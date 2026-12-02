@@ -14,6 +14,130 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ### Design system and screens
 
+- Followed campaigns and organizers hub (`/me/following`) and automated
+  48-hour closing-soon reminder cron: adds `/me/following`
+  (`apps/web/src/app/me/following/page.tsx`, `error.tsx`, `actions.ts`) wired
+  into `SiteHeader`, `MePage` (`"Đang theo dõi"` tab) and `/me/contributions`
+  `DonorImpactCard`, backed by `lib/follows.ts` (`listMyFollowedCampaigns`
+  calling `give.list_my_followed_campaigns`, handle-only
+  `listMyFollowedOrganizers` and `unfollowOrganizerByHandle` with zero
+  `organizer_id` exposure, and `unfollowCampaign` under RLS). Pre-launch
+  teasers zero `received_amount` and hide progress bars and raised totals,
+  other non-public statuses hide cover URLs and raised totals, supported
+  campaigns badge `"Đã ủng hộ"`, and navigation/hub links enforce 44px
+  `min-h-11` (`SiteHeader` `menuLink`, `MePage` `SectionNav`) and unclipped
+  `hit-area` targets (`DonorImpactCard` and `/me/following` organizer links with
+  inner-span `truncate` and `relative z-10` title links).
+  `GET /api/cron/remind-closing` (`"20 * * * *"` in `apps/web/vercel.json`)
+  runs a bounded drain loop (`MAX_BATCHES = 5`, `BATCH_LIMIT = 10_000`) over
+  `give.remind_closing_campaigns` to emit in-app `campaign_closing_soon`
+  notices only (zero `give.outbox` emails, excluding organizers, net-positive
+  donations, active/paid pledges and active monthly plans), and
+  `apps/web/src/lib/notices.ts` renders `campaign_closing_soon` notices
+  respecting `paymentRequestsStopped`, backed by `DOS/DOS.Me#1908` with Vitest
+  suites (#337 / #344).
+- Clickjacking-safe embeddable campaign widget (`/embed`, `/embed/[slug]`,
+  `/embed/[slug]/[...rest]`) and copyable `<iframe>` snippet:
+  `apps/web/src/app/embed/[slug]/page.tsx` renders a chrome-free, strictly
+  read-only campaign card via anonymous `dbAs()` (zero `getSession()`, cookies,
+  `<form>` mutations or inline VietQR/bank details; pre-launch `approved`
+  teasers omit `getMoneyTotals` and progress/amounts), supporting
+  `?theme=light|dark|auto` (`apps/web/src/app/globals.css`), `?compact=1`
+  (`180px` vs `280px` default height) and sanitized `?ref=` outbound links,
+  while `/embed`, `/embed/[slug]/[...rest]` and
+  `apps/web/src/app/embed/not-found.tsx` render `EmbedNotFoundCard`.
+  `apps/web/src/lib/embed.ts` (`EMBED_HEADER`, `parseEmbedOptions`,
+  `escapeHtmlAttr`, `buildEmbedIframeCode`) powers `EmbedWidgetDisclosure`
+  (`"Nhúng vào website / báo chí"`) on `/campaigns/[slug]`.
+  `apps/web/next.config.ts` scopes `Content-Security-Policy: frame-ancestors *`
+  without `X-Frame-Options` to `/embed/:path*` while preserving
+  `X-Frame-Options: DENY` on non-embed routes; `apps/web/src/proxy.ts` sets
+  `x-give-embed: "1"` exclusively on lowercase `/embed` and `/embed/*` without
+  touching cookies/OIDC refresh, neutralizes spoofed `x-give-embed` to `"0"`
+  elsewhere, and rejects mixed-case `/Embed*` paths with `404`,
+  `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`;
+  and `RootLayout` (`apps/web/src/app/layout.tsx`) exits early on
+  `x-give-embed === "1"` strictly before `getSession()` and `unreadNotices()`,
+  with Vitest suites (#335 / #342).
+- Quick-start Vietnamese campaign creation templates on `/start`:
+  `apps/web/src/lib/campaign-templates.ts` (`CAMPAIGN_TEMPLATES`,
+  `getCampaignTemplate`) defines 5 curated presets (`blank`,
+  `medical_emergency`, `education_community`, `relief_environment` and
+  `creative_product`), where the 4 non-blank presets supply suggested VND
+  goals, Vietnamese title placeholders, summaries, markdown stories and 3
+  starter FAQs. `StartCampaignForm`
+  (`apps/web/src/app/start/StartCampaignForm.tsx`) adds a `noscript:hidden`
+  progressive `radiogroup` picker with roving `tabIndex` keyboard navigation
+  while keeping `type`, `title` and `goal_amount` uncontrolled so pre-hydration
+  edits, manual overrides and zero-JS submissions remain intact.
+  `createCampaign` (`apps/web/src/app/start/actions.ts`) resolves `type`-matched
+  categories via `listCategories` and `categoriesFor`, seeds template `summary`
+  and `story`, and best-effort creates starter FAQs via
+  `give.upsert_campaign_faq`, with Vitest suites (#338 / #343).
+- Dynamic SEO growth engine (`robots.txt`, `sitemap.xml` and JSON-LD):
+  `apps/web/src/app/robots.ts` allows `/` and `/media/public/` while disallowing
+  `/admin`, `/me`, `/api`, `/auth`, `/donations`, `/plans`, `/email`, `/embed`,
+  `/invites` and `/start` and advertises `/sitemap.xml` when `siteOrigin()` is
+  set. `apps/web/src/app/sitemap.ts` builds `sitemap.xml` strictly via anonymous
+  `dbAs()` (paginating up to `5,000` visible campaigns, deriving unique
+  navigable organizer handles via chunked concurrent `listCampaignOrganizers`
+  calls to `give.public_campaign_organizers`, gating
+  `/campaigns/[slug]/statement` strictly on `isPublicStatus`, and failing open
+  to static `/` and `/campaigns` entries on errors).
+  `apps/web/src/lib/jsonld.ts` adds `safeJsonLd` (escaping `<`, `\u2028` and
+  `\u2029`), `buildWebsiteJsonLd` (`WebSite`/`SearchAction` emitted on `/` when
+  `siteOrigin()` is set), `buildFaqPageJsonLd` (`FAQPage` emitted on
+  non-preview, non-halted `/campaigns/[slug]` when FAQs exist, alongside
+  `BreadcrumbList` migrated to `safeJsonLd`) and `buildProfilePageJsonLd`
+  (`ProfilePage` emitted on `/u/[handle]` when `siteOrigin()` is set), while
+  `apps/web/src/proxy.ts` excludes `robots.txt` and `sitemap.xml` from session
+  cookie rotation, with Vitest suites (#334 / #341).
+- Public transparency statement CSV export and print-friendly PDF view:
+  `apps/web/src/lib/csv.ts` implements pure RFC-4180 serialization (`buildCsv`,
+  `neutralizeCsvFormula`, `csvFilenameSlug`) with UTF-8 BOM and formula-trigger
+  neutralization across leading `=`, `+`, `-`, `@`, `\t`, `\r` and `\p{Cc}` /
+  `\p{Cf}` / `\s` prefixes. `GET /campaigns/[slug]/statement/export`
+  (`apps/web/src/app/campaigns/[slug]/statement/export/route.ts` and
+  `apps/web/src/lib/statement.ts` `STATEMENT_EXPORT_MAX_ROWS`,
+  `statementCsvRow`) exports anonymous `dbAs()` `give.public_statement` rows
+  gated on `isPublicStatus` and public `getMoneyTotals` (`404` otherwise; zero
+  donor PII, raw account numbers or evidence URLs), capped at `5,000`
+  deduplicated rows (emitting `X-Statement-Truncated: true` when truncated),
+  with `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`,
+  `X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex, nofollow`, and
+  excluded from `apps/web/src/proxy.ts` so cached public CSV responses never
+  emit rotated `Set-Cookie` headers.
+  `apps/web/src/app/campaigns/[slug]/statement/page.tsx` adds
+  `"Tải CSV sao kê"`, `PrintStatementButton` (`"In / Lưu PDF"`), a
+  `.print-only` summary header, and `print:hidden` hiding (including
+  `PublicEvidenceList` `"Báo cáo ảnh"` in `PublicEvidence.tsx`), paired with
+  `@media print` styling in `apps/web/src/app/globals.css` and
+  `data-site-footer` in `SiteFooter`, with Vitest suites (#336 / #340).
+- Give v2.1 polish — Sprint 5 P3 fixes, `/me` ambassador leaderboard toggle and
+  `README.md` Production sync: `apps/web/src/app/me/actions.ts` adds
+  `toggleMyAmbassadorLeaderboard` strictly under the caller's own JWT
+  (`dbAs(session.accessToken)`) via `give.get_my_campaign_ambassador` and
+  `give.upsert_my_campaign_ambassador` (zero `dbService()`, preserving
+  `display_name` and working on ended campaigns), wired into `MyProfilePage`
+  (`/me/page.tsx`) and `MyAmbassadorLinksSection`
+  (`apps/web/src/components/me/MyAmbassadorLinksSection.tsx`) with per-link
+  `useActionState` controls and `/me` + `/campaigns/[slug]` revalidation.
+  `/admin/reports/wishes` (`apps/web/src/app/admin/reports/wishes/page.tsx`)
+  adds a bounded-list count notice when `totalCount > reports.length` and aligns
+  the hidden-wish action label (`“Xác nhận ẩn & chốt báo cáo”`);
+  `/campaigns/[slug]/ambassador-actions.ts` maps `GIVE_CAMPAIGN_NOT_ACCEPTING`;
+  `/campaigns/[slug]/opengraph-image.tsx` emits `Cache-Control: no-store` when
+  `totals === null` on live/ended campaigns so CDNs never cache `0 ₫` fallbacks;
+  `/campaigns/[slug]/pledge/page.tsx` gates the expired-Early-Bird tier switch
+  guidance on `accepting`; `/me/campaigns/[id]/disbursements/actions.ts` maps
+  `GIVE_DISBURSEMENT_NOT_FOUND` for unexplained disbursements;
+  `apps/web/src/lib/canvas-cards.ts` adds `resolveCanvasSansFont()` so client
+  QR poster and thank-you PNG exports inherit `next/font`'s computed
+  `Be Vietnam Pro` font family; UI/copy polish lands across
+  `TransparencySummaryBox.tsx`, `ClosingImpactReport.tsx`,
+  `ImpactReportSection.tsx`, `CampaignCard.tsx`, `MilestoneList.tsx`,
+  `lib/errors.ts` and `lib/validation.ts`; and `README.md` syncs Production
+  status, with Vitest suites (#331 / #332).
 - Moderated `"Tường lời chúc"` donor wishes wall, heart reactions, reporting
   and staff wish-report queue: `/campaigns/[slug]` adds `#tuong-loi-chuc`
   (`DonorWishesWall`, `WishHeartButton`, `wish-actions.ts`, `lib/donor-wishes.ts`)
@@ -871,6 +995,22 @@ trang"` gating, `"Quản lý"`, and `changes_requested` review notes),
 
 ### Database (DOS.Me)
 
+- Followed campaigns hub and automated 48-hour closing-soon reminders: adds
+  `contributions_campaign_contributor_idx` on `give.contributions`, extends
+  `give.notices` `notices_kind_check` with `campaign_closing_soon`, and adds
+  `authenticated`-only `give.list_my_followed_campaigns` (returning visible
+  followed campaigns via `give.is_public_campaign_visible` with cover and public
+  organizer handle fields, zero `organizer_id` exposure, forced `0`
+  `received_amount` on non-public pre-launch teasers, public raised-math parity
+  and `has_supported` across net-of-refunds donations, active/paid pledges and
+  active monthly plans) and `service_role`-only `give.remind_closing_campaigns`
+  (inserting in-app `campaign_closing_soon` notices into `give.notices` only —
+  never `give.outbox` — in `c.ends_at ASC, c.id ASC, u.id ASC` `LIMIT 10000`
+  batches with `FOR KEY SHARE OF u SKIP LOCKED` and `notices_dedupe_key`
+  deduplication for un-supporting active followers of live campaigns ending
+  within 48 hours with `payments_stopped_at IS NULL`), with 43 pgTAP
+  assertions (#337 / DOS/DOS.Me#1908, on Beta). Migration
+  `20261204110000_give_following_and_closing_reminders`.
 - Moderated donor wishes wall and heart reactions: adds message-moderation
   columns on `give.contributions`, `give.contribution_hearts` and
   `give.contribution_message_reports` with zero-PII RLS and `SECURITY DEFINER`
@@ -1136,6 +1276,79 @@ DOS/DOS.Me#1742 (merge commit `d6732a30`) applied `20261115120000` (#84),
 `20261115150000` (#72), `20261115170000` (#195), `20261116090000` (#71),
 `20261116120000` (#78), `20261116150000` (#199), `20261117090000` (#196) and
 `20261120090000` (#207), plus the CI fix of #174. Then Give `main` took `dev`
-through #224 (merge commit `84e42a23`), which deploys give.vn on Vercel. The
+through #224 (merge commit `84e42a23`), which deploys give.vn on Vercel, and
+later that day merged `dev` through #227 (merge commit `35916606`), deploying
+the #225 promotion record and `hi@give.vn` contact updates (#205 / #226). The
 test-only #135 and #144 changes reached DOS.Me `main` earlier (#155,
 DOS/DOS.Me#1673).
+
+### On Production (2026-11-18)
+
+Promoted with JOY's approval. Database first: the selective promotion
+DOS/DOS.Me#1769 (merge commit `a4c18cf5`) applied `20261121160000` (#138,
+`give.bank_transaction_refusal_reasons`). Then Give `main` merged `dev` through
+#238 (merge commit `51dfd645`), deploying refusal reasons on `/admin/unmatched`
+(#138 / #230), the Techcombank Business statement parser `tcb-business`
+(#17 / #231), home and campaign OpenGraph/canonical metadata (#232 / #236,
+#233 / #237), and campaign report/UI test follow-ups (#228 / #229, #234 / #235).
+
+### On Production (2026-11-19)
+
+Promoted with JOY's approval. Database first: the selective promotion
+DOS/DOS.Me#1779 (merge commit `dacc8b3a`) applied `20261122090000`
+(`give_statement_import_followups`), `20261122100000`
+(`give_statement_review_followups`) and `20261122120000`
+(`give_statement_restore_token`) (#57). Then Give `main` merged `dev` through
+#249 (merge commit `035ceaeb`), deploying statement import follow-ups and
+finance review/trust-restore UI (#57 / #243, #245, #246), Tingee M2 channel
+research (#239), and discovery, fulfillment and admin queue fixes (#240 / #247,
+#241 / #244, #242 / #248).
+
+### On Production (2026-11-22)
+
+Promoted with JOY's approval in two waves:
+
+- **Wave 1:** Database via DOS/DOS.Me#1869 (merge commit `1de1b0b4`) applied
+  `20261129120000` (#263 analytics), `20261129150000` (#262 comments),
+  `20261129160000` (#261 organizer public profiles), `20261129170000` (#264
+  co-organizers/invites), and monotonic late-apply
+  `20261129180000_give_outbox_and_donation_plans_late_apply` (consolidating
+  `20261123090000` #254, `20261124090000` #254 hold, and `20261125120000` #275
+  monthly plans A because `main` already carried `20261127130000`). Then Give
+  `main` merged `dev` through #301 (merge commit `d2df5d88`), deploying
+  Wave 1 campaigns features (#250–#253 / #295–#298, #299 / #300, #258–#260 /
+  #265–#267, #268–#270 / #271–#272, #274, #281–#283 / #284–#286, #287 / #288),
+  the email outbox (#254 / #257, #279; live sending still waits on AWS SES
+  production access), monthly plans A (#255 / #256 design, #275 / #276 / #290),
+  the `read-excel-file` bump (#289), and PO/agent docs updates (#280,
+  #292 / #293, #294).
+- **Wave 2:** Database via DOS/DOS.Me#1876 (merge commit `2cc2bb29`) applied
+  `20261130110000` (#273 email outbox follow-ups), `20261130120000` (#77
+  send-back race guard & pre-launch recovery), `20261130130000` (#291
+  `plan_account_swapped` notice), and `20261130140000` (#92 `back` campaign
+  account swaps & `payment_due` notices). Then Give `main` merged `dev` through
+  #312 (merge commit `9493c5ea`), deploying Wave 2 (#273 / #305, #77 / #306,
+  #291 / #307, #308 / #309, #92 / #310, #303 / #304, and #311).
+
+### On Production (2026-11-23)
+
+Promoted with JOY's approval in two releases:
+
+- **Give v2 (Sprint 5):** Database via DOS/DOS.Me#1890 (merge commit `66da2c4a`)
+  applied the consolidated monotonic late-apply migration
+  `20261202150000_give_sprint5_consolidated_late_apply` (consolidating
+  `20261201110000` #314, `20261201120000` #315, `20261201160000` #316,
+  `20261202110000` #317, `20261202120000` #318, `20261202130000` #319, and
+  `20261202140000` #320 in one atomic transaction because `main` already
+  carried `20261202100000`). Then Give `main` merged `dev` through #330 (merge
+  commit `7eb13347`), deploying Give v2 (#313–#320 / #321–#329).
+- **Give v2.1 polish:** Give `main` merged `dev` through #333 (merge commit
+  `55f4b609`), deploying #331 / #332 (`16a8357`, Sprint 5 P3 fixes, `/me`
+  ambassador leaderboard visibility toggle, and `README.md` Production sync)
+  with no new database migrations.
+
+### Pending Production (on `dev` / Beta, 2026-11-23)
+
+- Give v3 (#334–#338, PRs #340–#345 + DOS/DOS.Me#1908 migration
+  `20261204110000_give_following_and_closing_reminders`) is on `dev`
+  (`https://beta.give.vn`) only and awaits Production promotion.
