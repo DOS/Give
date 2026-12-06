@@ -46,11 +46,11 @@ Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-
 
 Toàn bộ **Give v3 (`#334`–`#338`)** đã merge vào `dev` (`PR #340`–`#345`, `DOS/DOS.Me#1908`) và được promote lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`); các tinh chỉnh sau review `#352` được theo dõi tại `#353`:
 
-- **`#334` (`PR #341`, `#353`) — SEO & Google Growth Engine:** `/robots.txt` (`allow: ["/", "/media/public/"]`, chặn vùng riêng tư và giữ `/embed` cho crawler đọc `noindex`), `/sitemap.xml` động qua `dbAs()` ẩn danh (tối đa 5.000 chiến dịch công khai, `/statement` chỉ khi `isPublicStatus`, hồ sơ `/u/[handle]`), cùng `WebSite`/`SearchAction`, `FAQPage` và `ProfilePage` JSON-LD qua `safeJsonLd`.
+- **`#334` (`PR #341`, tinh chỉnh `#353` trên Beta) — SEO & Google Growth Engine:** `/robots.txt` (`allow: ["/", "/media/public/"]`, chặn vùng riêng tư; `#353` bỏ `/embed` khỏi `disallow` để crawler đọc `noindex`), `/sitemap.xml` động qua `dbAs()` ẩn danh (tối đa 5.000 chiến dịch công khai, `/statement` chỉ khi `isPublicStatus`, hồ sơ `/u/[handle]`), cùng `WebSite`/`SearchAction`, `FAQPage` và `ProfilePage` JSON-LD qua `safeJsonLd`.
 - **`#335` (`PR #342`) — Embeddable campaign widget (`/embed/[slug]`):** thẻ nhúng chỉ đọc không cookie/không form/không lộ VietQR (`?theme=light|dark|auto`, `?compact=1`, `?ref=`), nút sao chép mã `<iframe>` trên `/campaigns/[slug]`, cách ly CSP `frame-ancestors *` (không gửi `X-Frame-Options`) trên `/embed/:path*` trong khi giữ `X-Frame-Options: DENY` cho các route ngoài `/embed` (đã xác minh trên `give.vn`), và chặn `/Embed*` viết hoa lẫn header giả mạo `x-give-embed` trong `src/proxy.ts`.
-- **`#336` (`PR #340`, `#353`) — Public transparency export:** tải CSV sao kê chuẩn RFC-4180 có UTF-8 BOM và vô hiệu hóa công thức (`GET /campaigns/[slug]/statement/export`, phân trang keyset ổn định theo `(booked_at, id)`, tối đa 5.000 dòng, `s-maxage=60`, loại khỏi session rotation của `proxy.ts`), kèm giao diện in / lưu PDF thân thiện (`@media print`, `.print-only`).
+- **`#336` (`PR #340`, tinh chỉnh `#353` trên Beta) — Public transparency export:** tải CSV sao kê chuẩn RFC-4180 có UTF-8 BOM và vô hiệu hóa công thức (`GET /campaigns/[slug]/statement/export`, tối đa 5.000 dòng, `s-maxage=60`, loại khỏi session rotation của `proxy.ts`; `#353` chuyển sang phân trang keyset ổn định theo `(booked_at, id)`), kèm giao diện in / lưu PDF thân thiện (`@media print`, `.print-only`).
 - **`#337` (`PR #344`, `DOS/DOS.Me#1908`, `DOS/DOS.Me#2127`) — Follower hub & 48h closing-soon reminders:** trang `/me/following` (chiến dịch & người tổ chức đang theo dõi, che số liệu đã nhận và tiến độ trên teaser sắp ra mắt, badge `"Đã ủng hộ"`), cùng cron hằng giờ `GET /api/cron/remind-closing` (`20 * * * *`) gọi `give.remind_closing_campaigns()` gửi thông báo `campaign_closing_soon` chỉ trong ứng dụng (`give.notices`, không chạm `give.outbox`).
-- **`#338` (`PR #343`, `#353`) — Quick-start campaign templates on `/start`:** bộ chọn 5 mẫu khởi tạo tiếng Việt (`blank` + 4 mẫu y tế, giáo dục/cộng đồng, cứu trợ/môi trường, sản phẩm sáng tạo) điền sẵn loại, danh mục gợi ý, mục tiêu gợi ý, tóm tắt, câu chuyện Markdown và 3 FAQ khởi đầu khớp mô hình gây quỹ.
+- **`#338` (`PR #343`, tinh chỉnh `#353` trên Beta) — Quick-start campaign templates on `/start`:** bộ chọn 5 mẫu khởi tạo tiếng Việt (`blank` + 4 mẫu y tế, giáo dục/cộng đồng, cứu trợ/môi trường, sản phẩm sáng tạo) điền sẵn loại, danh mục gợi ý, mục tiêu gợi ý, tóm tắt, câu chuyện Markdown và 3 FAQ khởi đầu (`#353` bảo đảm mẫu và FAQ luôn khớp mô hình gây quỹ).
 
 ---
 
@@ -66,7 +66,7 @@ Toàn bộ **Give v3 (`#334`–`#338`)** đã merge vào `dev` (`PR #340`–`#34
 
 ## 5. Hạng mục mở: Xác minh thực tế & Bị chặn bên ngoài
 
-Danh sách dưới đây đối chiếu trực tiếp 14 issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã xong trên Beta ở mục 3 và `#339` đang tạm dừng ở mục 4):
+Danh sách dưới đây đối chiếu trực tiếp 14 issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã lên Production ở mục 3 và `#353`/`#339` đang triển khai ở mục 4):
 
 ### 5.1 Đã có code/DB trên Production hoặc Beta, chờ xác minh thực tế / cổng ngoài
 

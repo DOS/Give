@@ -486,6 +486,12 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     expect(exactMax.res.headers.get("x-statement-truncated")).toBeNull()
     expect(exactMax.calls).toBe(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_EXPORT_BATCH_SIZE)
     expect(exactMax.lines).toHaveLength(STATEMENT_EXPORT_MAX_ROWS + 1)
+
+    const oneOverMax = await runWithTotal(STATEMENT_EXPORT_MAX_ROWS + 1)
+    expect(oneOverMax.res.status).toBe(200)
+    expect(oneOverMax.res.headers.get("x-statement-truncated")).toBe("true")
+    expect(oneOverMax.calls).toBe(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_EXPORT_BATCH_SIZE)
+    expect(oneOverMax.lines).toHaveLength(STATEMENT_EXPORT_MAX_ROWS + 1)
   })
 
   it("never drops rows when unexplained transactions are explained mid-export (DOS/Give#353)", async () => {

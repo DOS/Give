@@ -165,14 +165,17 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     expect(templateRadio("blank").getAttribute("aria-checked")).toBe("true")
     expect(goalInput().value).toBe("75.000.000")
 
-    // Same in reverse: switching a back template to give resets template_id to blank.
+    // Same in reverse: switching a back template with an untouched suggested goal
+    // to give resets template_id to blank and clears the untouched suggested goal.
     act(() => templateRadio("creative_product").click())
     expect(typeRadio("back").checked).toBe(true)
     expect(templateHiddenInput().value).toBe("creative_product")
+    expect(goalInput().value).toBe("80.000.000")
     act(() => typeRadio("give").click())
     expect(typeRadio("give").checked).toBe(true)
     expect(templateHiddenInput().value).toBe("blank")
     expect(templateRadio("blank").getAttribute("aria-checked")).toBe("true")
+    expect(goalInput().value).toBe("")
   })
 
   it("preserves pre-hydration edits to type, title, and goal_amount across React hydration", () => {

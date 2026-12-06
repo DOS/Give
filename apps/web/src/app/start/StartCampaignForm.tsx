@@ -64,6 +64,14 @@ export function StartCampaignForm({
   function handleTypeChange(nextType: CampaignType) {
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedId("blank")
+      const goalInput = goalInputRef.current
+      if (
+        goalInput &&
+        activeTemplate.suggestedGoal !== null &&
+        goalInput.value === formatTemplateGoal(activeTemplate.suggestedGoal)
+      ) {
+        goalInput.value = ""
+      }
     }
   }
 
