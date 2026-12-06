@@ -46,9 +46,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { slug } = await params
   if (!SLUG_PATTERN.test(slug) || slug.length > 80) return emptyStatus(404)
 
-  const { filter } = parseStatementParams({
+  const { filter, milestone, category, from, to, q } = parseStatementParams({
     filter: request.nextUrl.searchParams.get("filter") ?? undefined,
+    milestone: request.nextUrl.searchParams.get("milestone") ?? undefined,
+    category: request.nextUrl.searchParams.get("category") ?? undefined,
+    from: request.nextUrl.searchParams.get("from") ?? undefined,
+    to: request.nextUrl.searchParams.get("to") ?? undefined,
+    q: request.nextUrl.searchParams.get("q") ?? undefined,
   })
+  const searchFilters = { milestone, category, from, to, q }
 
   try {
     const db = dbAs()
@@ -58,7 +64,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const initialBatchLimit = Math.min(STATEMENT_EXPORT_BATCH_SIZE, STATEMENT_EXPORT_MAX_ROWS)
     const [totals, firstBatch] = await Promise.all([
       getMoneyTotals(db, campaign.id),
-      listStatementKeyset(db, campaign.id, filter, null, initialBatchLimit),
+      listStatementKeyset(db, campaign.id, filter, null, initialBatchLimit, searchFilters),
     ])
     if (!totals) return emptyStatus(404)
 
@@ -83,7 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       const remaining = STATEMENT_EXPORT_MAX_ROWS - rows.length
       const batchLimit = Math.min(STATEMENT_EXPORT_BATCH_SIZE, remaining)
       const prevCursor = cursor
-      const batch = await listStatementKeyset(db, campaign.id, filter, cursor, batchLimit)
+      const batch = await listStatementKeyset(db, campaign.id, filter, cursor, batchLimit, searchFilters)
       batches += 1
       const before = rows.length
       appendUnique(batch.rows)

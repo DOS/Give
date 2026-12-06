@@ -4,7 +4,9 @@ import { formatVnd } from "@/lib/format"
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
 import {
+  countActiveStatementFilters,
   counterpartyLabel,
+  escapeRegexPattern,
   explainedNotDonation,
   evidenceCampaignId,
   evidencePath,
@@ -12,6 +14,7 @@ import {
   explainedOutAmount,
   explainSchema,
   explanationOverdue,
+  formatStatementDateParam,
   getMoneyTotals,
   getOutgoing,
   listMoneyTotals,
@@ -23,7 +26,9 @@ import {
   listStatementKeyset,
   listStatementPairs,
   listUnexplainedOutgoing,
+  normalizeStatementSearch,
   parseEvidencePath,
+  parseStatementDate,
   parseStatementParams,
   publicEvidenceUrl,
   raisedAmount,
@@ -38,10 +43,13 @@ import {
   STATEMENT_CSV_HEADERS,
   STATEMENT_EXPORT_BATCH_SIZE,
   STATEMENT_PAGE_SIZE,
+  STATEMENT_SEARCH_MAX_LENGTH,
   statementCsvRow,
   statementCursorFilter,
+  statementDateBounds,
   statementExportHref,
   statementHref,
+  statementSearchFilter,
   type MoneyTotals,
   type StatementRow,
 } from "./statement"
@@ -331,10 +339,11 @@ describe("public statement", () => {
   })
 
   it("parses filter and page from the query string, falling back to safe defaults", () => {
-    expect(parseStatementParams({ filter: "out", page: "2" })).toEqual({ filter: "out", page: 2 })
-    expect(parseStatementParams({ filter: "evil", page: "-1" })).toEqual({ filter: "all", page: 1 })
-    expect(parseStatementParams({ filter: ["in", "out"], page: "1.5" })).toEqual({ filter: "in", page: 1 })
-    expect(parseStatementParams({ page: "100000" })).toEqual({ filter: "all", page: 1 })
+    const empty = { milestone: null, category: null, from: null, to: null, q: null }
+    expect(parseStatementParams({ filter: "out", page: "2" })).toEqual({ filter: "out", page: 2, ...empty })
+    expect(parseStatementParams({ filter: "evil", page: "-1" })).toEqual({ filter: "all", page: 1, ...empty })
+    expect(parseStatementParams({ filter: ["in", "out"], page: "1.5" })).toEqual({ filter: "in", page: 1, ...empty })
+    expect(parseStatementParams({ page: "100000" })).toEqual({ filter: "all", page: 1, ...empty })
   })
 
   it("builds statement links", () => {
@@ -1201,5 +1210,214 @@ describe("statement export helpers (DOS/Give#336)", () => {
     )
     expect(returnedInNoPair.slice(4, 7)).toEqual(["Không phải tiền ủng hộ", RETURNED_IN_LABEL, "Ngân hàng trả lại"])
     expect(returnedInNoPair[7]).toContain("Tiền chiến dịch đã chuyển đi quay về")
+  })
+})
+
+describe("public statement filters & search (DOS/Give#358)", () => {
+  const MILESTONE = "88888888-8888-4888-8888-888888888888"
+
+  it("parses and normalizes milestone, category, date range, and q safely", () => {
+    expect(
+      parseStatementParams({
+        filter: "out",
+        milestone: ` ${MILESTONE.toUpperCase()} `,
+        category: "goods",
+        from: "2026-11-01",
+        to: "2026-11-30",
+        q: "  Cô\t\nBa  ",
+        page: "3",
+      })
+    ).toEqual({
+      filter: "out",
+      page: 3,
+      milestone: MILESTONE,
+      category: "goods",
+      from: "2026-11-01",
+      to: "2026-11-30",
+      q: "Cô Ba",
+    })
+
+    // Rejects invalid UUIDs, unknown categories, impossible calendar dates, and control-only queries
+    expect(
+      parseStatementParams({
+        milestone: "not-a-uuid",
+        category: "secret_category",
+        from: "2026-02-30",
+        to: "2026-13-01",
+        q: "\u0000\t\r\n   ",
+      })
+    ).toEqual({
+      filter: "all",
+      page: 1,
+      milestone: null,
+      category: null,
+      from: null,
+      to: null,
+      q: null,
+    })
+
+    // Rejects out-of-range years and swaps inverted from > to dates
+    expect(parseStatementDate("1999-12-31")).toBeNull()
+    expect(parseStatementDate("2101-01-01")).toBeNull()
+    expect(parseStatementDate("2024-02-29")).toBe("2024-02-29")
+    expect(parseStatementDate("2026-02-29")).toBeNull()
+    expect(parseStatementParams({ from: "2026-11-20", to: "2026-11-10" })).toMatchObject({
+      from: "2026-11-10",
+      to: "2026-11-20",
+    })
+
+    // Caps search length at STATEMENT_SEARCH_MAX_LENGTH code points without splitting surrogate pairs
+    const longEmoji = "😀".repeat(STATEMENT_SEARCH_MAX_LENGTH + 15)
+    expect(Array.from(normalizeStatementSearch(longEmoji) ?? "")).toHaveLength(STATEMENT_SEARCH_MAX_LENGTH)
+    expect(formatStatementDateParam("2026-11-05")).toBe("05/11/2026")
+  })
+
+  it("computes inclusive Vietnam (+07:00) day boundaries including single-day and year rollover", () => {
+    expect(statementDateBounds("2026-11-10", "2026-11-10")).toEqual({
+      gte: "2026-11-09T17:00:00.000Z",
+      lt: "2026-11-10T17:00:00.000Z",
+    })
+    expect(statementDateBounds("2026-12-31", "2026-12-31")).toEqual({
+      gte: "2026-12-30T17:00:00.000Z",
+      lt: "2026-12-31T17:00:00.000Z",
+    })
+    expect(statementDateBounds("2026-11-01", null)).toEqual({
+      gte: "2026-10-31T17:00:00.000Z",
+      lt: null,
+    })
+    expect(statementDateBounds(null, "2026-11-15")).toEqual({
+      gte: null,
+      lt: "2026-11-15T17:00:00.000Z",
+    })
+    expect(statementDateBounds("invalid", "2026-02-30")).toEqual({ gte: null, lt: null })
+  })
+
+  it("escapes regex metacharacters and PostgREST logic-tree syntax safely without operator injection or *->% distortion", () => {
+    expect(escapeRegexPattern("****1234")).toBe("\\*\\*\\*\\*1234")
+    expect(escapeRegexPattern("***:a.b+c?d^e$f(g)[h]{i}|j\\k%l_m")).toBe(
+      "\\*\\*\\*:a\\.b\\+c\\?d\\^e\\$f\\(g\\)\\[h\\]\\{i\\}\\|j\\\\k%l_m"
+    )
+
+    // Neutralizes PostgREST operator/AST breakout attempts inside double-quoted values
+    const injection = '"),id.neq.0,or(campaign_id.neq.0),100%_\\*"'
+    const filter = statementSearchFilter(injection)
+    expect(filter).not.toBeNull()
+
+    // Expects exactly 4 top-level `and(...)` clauses over ONLY public columns using imatch (~*)
+    const expectedPattern = '"\\"\\\\),id\\\\.neq\\\\.0,or\\\\(campaign_id\\\\.neq\\\\.0\\\\),100%_\\\\\\\\\\\\*\\""'
+    expect(filter).toBe(
+      [
+        `and(donor_anonymous.not.is.true,donor_name.imatch.${expectedPattern})`,
+        `and(explained.is.true,recipient.imatch.${expectedPattern})`,
+        `and(explained.is.true,purpose.imatch.${expectedPattern})`,
+        `and(explained.is.true,is_refund.not.is.true,counterparty_account_masked.imatch.${expectedPattern})`,
+      ].join(",")
+    )
+
+    // Pasted masked account "****1234" keeps literal asterisks instead of ilike's * -> % rewrite
+    expect(statementSearchFilter("****1234")).toContain('counterparty_account_masked.imatch."\\\\*\\\\*\\\\*\\\\*1234"')
+    expect(statementSearchFilter("****1234")).not.toContain(".ilike.")
+
+    // Never searches private or hidden columns
+    for (const forbidden of [
+      "guest_email",
+      "guest_name",
+      "shipping",
+      "counterparty_name",
+      "description",
+      "reference_code",
+      "raw",
+      "provider_tx_id",
+    ]) {
+      expect(filter).not.toContain(forbidden)
+    }
+
+    // Empty / control-char-only search returns null
+    expect(statementSearchFilter("  \u0000\n\t ")).toBeNull()
+  })
+
+  it("applies every filter alone and combined in listStatement, including PGRST103 count fallback", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(
+      (call) =>
+        op(call, "range") ? { error: { code: "PGRST103", message: "Requested range not satisfiable" } } : { count: 4 },
+      calls
+    )
+    const filters = {
+      milestone: MILESTONE,
+      category: "goods" as const,
+      from: "2026-11-01",
+      to: "2026-11-30",
+      q: "Mua sách 100%",
+    }
+    const result = await listStatement(db as never, CAMPAIGN, "out", 5, filters)
+    expect(result).toEqual({ rows: [], total: 4 })
+    expect(calls).toHaveLength(2)
+
+    for (const call of calls) {
+      expect(call.target).toBe("public_statement")
+      expect(call.ops).toContainEqual(["eq", "campaign_id", CAMPAIGN])
+      expect(call.ops).toContainEqual(["eq", "direction", "out"])
+      expect(call.ops).toContainEqual(["eq", "milestone_id", MILESTONE])
+      expect(call.ops).toContainEqual(["eq", "category", "goods"])
+      expect(call.ops).toContainEqual(["gte", "booked_at", "2026-10-31T17:00:00.000Z"])
+      expect(call.ops).toContainEqual(["lt", "booked_at", "2026-11-30T17:00:00.000Z"])
+      expect(op(call, "or")).toEqual([statementSearchFilter("Mua sách 100%")])
+    }
+  })
+
+  it("composes search .or() and keyset cursor .or() as separate ANDed filters in listStatementKeyset", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(() => ({ data: [] }), calls)
+    const cursor = { booked_at: "2026-11-15T10:00:00.000Z", id: TX }
+    await listStatementKeyset(db as never, CAMPAIGN, "all", cursor, 100, {
+      milestone: MILESTONE,
+      category: "services",
+      from: "2026-11-01",
+      to: "2026-11-20",
+      q: "Cô Ba",
+    })
+    expect(calls).toHaveLength(1)
+    const orCalls = calls[0].ops.filter(([name]) => name === "or").map(([, expr]) => expr)
+    expect(orCalls).toEqual([statementSearchFilter("Cô Ba"), statementCursorFilter(cursor)])
+    expect(calls[0].ops).toContainEqual(["eq", "milestone_id", MILESTONE])
+    expect(calls[0].ops).toContainEqual(["eq", "category", "services"])
+    expect(calls[0].ops).toContainEqual(["gte", "booked_at", "2026-10-31T17:00:00.000Z"])
+    expect(calls[0].ops).toContainEqual(["lt", "booked_at", "2026-11-20T17:00:00.000Z"])
+  })
+
+  it("ignores invalid filters passed directly to listStatement (defense in depth)", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(() => ({ data: [] }), calls)
+    await listStatement(db as never, CAMPAIGN, "all", 1, {
+      milestone: "not-a-uuid",
+      category: "bad_cat" as never,
+      from: "bad-date",
+      to: "2026-02-31",
+      q: "   ",
+    })
+    expect(calls[0].ops.filter(([name]) => name === "eq")).toEqual([["eq", "campaign_id", CAMPAIGN]])
+    expect(op(calls[0], "gte")).toBeUndefined()
+    expect(op(calls[0], "lt")).toBeUndefined()
+    expect(op(calls[0], "or")).toBeUndefined()
+  })
+
+  it("builds statementHref, statementExportHref, and active filter counts cleanly", () => {
+    const filters = {
+      milestone: MILESTONE,
+      category: "goods" as const,
+      from: "2026-11-01",
+      to: "2026-11-10",
+      q: "Cô Ba",
+    }
+    expect(countActiveStatementFilters({ milestone: null, category: null, from: null, to: null, q: null })).toBe(0)
+    expect(countActiveStatementFilters({ ...filters, from: "2026-11-01", to: null })).toBe(4)
+    expect(countActiveStatementFilters(filters)).toBe(4)
+    expect(statementHref("quy-a", "out", 2, filters)).toBe(
+      `/campaigns/quy-a/statement?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba&page=2`
+    )
+    expect(statementExportHref("quy-a", "out", filters)).toBe(
+      `/campaigns/quy-a/statement/export?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba`
+    )
   })
 })
