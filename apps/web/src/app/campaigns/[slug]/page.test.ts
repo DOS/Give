@@ -2436,3 +2436,50 @@ describe("CampaignPage multi-photo gallery visibility (DOS/Give#356)", () => {
     expect(galleryImgs.some((src) => src.includes("/media/public/"))).toBe(false)
   })
 })
+
+describe("CampaignPage DonateForm min_contribution quick-pick filtering (DOS/Give#357)", () => {
+  const ACCOUNT = {
+    channel: "statement_import",
+    bank_bin: "970436",
+    account_number: "0123456789",
+    account_name: "QUY BAN MAY",
+  }
+
+  function withMinContribution(minContribution: number) {
+    state.serviceHandler = (call) => (call.target === "rpc:payment_account" ? { data: ACCOUNT } : undefined)
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), min_contribution: minContribution } }
+      }
+      return baseAnon(call)
+    }
+  }
+
+  it("hides quick-pick chips below campaign.min_contribution while keeping valid chips visible", async () => {
+    withMinContribution(200_000)
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const donateSection = doc.querySelector("section#ung-ho")!
+    expect(donateSection).not.toBeNull()
+
+    const chipLabels = [
+      ...donateSection.querySelectorAll('[role="group"][aria-label="Chọn nhanh số tiền ủng hộ"] button[type="button"]'),
+    ].map((btn) => btn.textContent)
+    expect(chipLabels).toEqual(["200.000\u00a0₫", "500.000\u00a0₫", "1.000.000\u00a0₫"])
+    expect(chipLabels).not.toContain("50.000\u00a0₫")
+    expect(chipLabels).not.toContain("100.000\u00a0₫")
+  })
+
+  it("omits quick-pick chips when campaign.min_contribution exceeds all presets while keeping the amount input", async () => {
+    withMinContribution(2_000_000)
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const donateSection = doc.querySelector("section#ung-ho")!
+    expect(donateSection).not.toBeNull()
+    expect(donateSection.querySelector('[role="group"][aria-label="Chọn nhanh số tiền ủng hộ"]')).toBeNull()
+    expect(donateSection.querySelector('input#donate-amount[name="amount"]')).not.toBeNull()
+  })
+})
