@@ -6,12 +6,13 @@ import { VerificationBadge } from "@/components/badges"
 import { CampaignCard } from "@/components/CampaignCard"
 import { FollowButton } from "@/components/FollowButton"
 import { OrganizerAvatar } from "@/components/OrganizerAvatar"
+import { OrganizerTransparencyScorecard } from "@/components/OrganizerTransparencyScorecard"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
-import type { CardCampaign } from "@/lib/campaigns"
+import { isPublicStatus, type CardCampaign } from "@/lib/campaigns"
 import { getOrganizerFollowerCountByHandle, isFollowingOrganizerByHandle } from "@/lib/follows"
 import { formatDate } from "@/lib/format"
 import { buildProfilePageJsonLd, safeJsonLd } from "@/lib/jsonld"
@@ -22,6 +23,7 @@ import {
   ORGANIZER_KIND_LABELS,
   type PublicOrganizerProfile,
 } from "@/lib/organizer-profile"
+import { computeOrganizerScorecard } from "@/lib/organizer-scorecard"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
@@ -131,7 +133,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
       s ? isFollowingOrganizerByHandle(dbAs(s.accessToken), profile.handle).catch(() => false) : false
     ),
   ])
-  const liveAndEndedIds = campaigns.filter((c) => c.status !== "approved").map((c) => c.id)
+  const liveAndEndedIds = campaigns.filter((c) => isPublicStatus(c.status)).map((c) => c.id)
   const [totals, impactReportIds] =
     liveAndEndedIds.length > 0
       ? await Promise.all([
@@ -140,9 +142,10 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         ])
       : [new Map<string, MoneyTotals>(), new Set<string>()]
 
+  const scorecard = computeOrganizerScorecard(campaigns, totals, impactReportIds)
   const liveCampaigns = campaigns.filter((c) => c.status === "live")
   const prelaunchCampaigns = campaigns.filter((c) => c.status === "approved")
-  const pastCampaigns = campaigns.filter((c) => c.status !== "live" && c.status !== "approved")
+  const pastCampaigns = campaigns.filter((c) => isPublicStatus(c.status) && c.status !== "live")
   const bio = profile.bio?.trim() || null
   const loginHref = `/auth/login?return_path=${encodeURIComponent(organizerProfileHref(profile.handle))}`
   const origin = siteOrigin()
@@ -170,7 +173,9 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
             <div className="flex flex-wrap items-center gap-2">
               <VerificationBadge status={profile.verification_status} />
               <Badge tone="neutral">{ORGANIZER_KIND_LABELS[profile.kind]}</Badge>
-              {impactReportIds.size > 0 && <Badge tone="brand">{impactReportIds.size} báo cáo tổng kết</Badge>}
+              {scorecard.publishedImpactReportCount > 0 && (
+                <Badge tone="brand">{scorecard.publishedImpactReportCount} báo cáo tổng kết</Badge>
+              )}
             </div>
             <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">{profile.display_name}</h1>
             <p className="mt-2 text-sm break-words text-muted">
@@ -188,6 +193,8 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
           className="shrink-0 sm:items-end"
         />
       </header>
+
+      <OrganizerTransparencyScorecard scorecard={scorecard} className="mt-8" />
 
       {campaigns.length === 0 ? (
         <section className="mt-16 lg:mt-24" aria-label="Chiến dịch công khai">
