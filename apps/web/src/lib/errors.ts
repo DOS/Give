@@ -246,6 +246,35 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_WISH_NOT_FOUND: "Không tìm thấy lời chúc này, hoặc lời chúc đã bị ẩn.",
   GIVE_STAFF_HIDE_LOCKED:
     "Lời chúc này đã bị kiểm duyệt viên ẩn nên chỉ kiểm duyệt viên hoặc quản trị viên mới có thể khôi phục.",
+  // Post-funding backer surveys for back campaigns (DOS/Give#339).
+  GIVE_PLEDGE_NOT_FOUND: "Không tìm thấy cam kết ủng hộ này, hoặc bạn không có quyền với cam kết này.",
+  GIVE_SURVEY_BACK_ONLY: "Chỉ dự án có quà tặng mới sử dụng được khảo sát người ủng hộ.",
+  GIVE_SURVEY_IMMUTABLE: "Không thể thay đổi trạng thái đã phát hành hoặc liên kết chiến dịch của khảo sát.",
+  GIVE_SURVEY_RESPONSE_CONTRIBUTION_MISMATCH: "Phản hồi khảo sát không khớp với cam kết ủng hộ này.",
+  GIVE_SURVEY_RESPONSE_IMMUTABLE: "Không thể thay đổi liên kết hoặc thời điểm gửi ban đầu của phản hồi khảo sát.",
+  GIVE_SURVEY_CAMPAIGN_NOT_SUCCEEDED:
+    "Chỉ gửi khảo sát, cập nhật khảo sát đã gửi hoặc trả lời khảo sát khi dự án đã gây quỹ thành công.",
+  GIVE_SURVEY_CAMPAIGN_STATUS_INVALID: "Chỉ soạn bản nháp khảo sát khi dự án đang gây quỹ hoặc đã gây quỹ thành công.",
+  GIVE_SURVEY_TITLE_INVALID: "Tiêu đề khảo sát phải từ 1 đến 160 ký tự.",
+  GIVE_SURVEY_INTRO_INVALID: "Lời giới thiệu khảo sát tối đa 2.000 ký tự.",
+  GIVE_SURVEY_QUESTIONS_INVALID:
+    "Danh sách câu hỏi không hợp lệ (cần từ 1 đến 15 câu hỏi, mã không trùng, câu hỏi lựa chọn cần từ 2 đến 20 phương án không trùng).",
+  GIVE_SURVEY_ANSWERED_QUESTION_LOCKED: "Không thể xóa câu hỏi đã có người ủng hộ trả lời.",
+  GIVE_SURVEY_ANSWERED_QUESTION_TYPE_LOCKED: "Không thể đổi loại của câu hỏi đã có người ủng hộ trả lời.",
+  GIVE_SURVEY_ANSWERED_OPTION_LOCKED: "Không thể xóa phương án lựa chọn đã có người ủng hộ chọn.",
+  GIVE_SURVEY_NOT_FOUND: "Không tìm thấy khảo sát của dự án này.",
+  GIVE_SURVEY_NOT_PUBLISHED: "Khảo sát này chưa được gửi cho người ủng hộ.",
+  GIVE_SURVEY_CLOSED: "Khảo sát đã đóng nhận phản hồi nên không thể gửi hoặc chỉnh sửa câu trả lời.",
+  GIVE_SURVEY_PLEDGE_REQUIRED: "Chỉ cam kết ủng hộ dự án có quà tặng mới tham gia khảo sát.",
+  GIVE_SURVEY_PLEDGE_NOT_PAID: "Chỉ cam kết đã thanh toán đủ mới có thể trả lời khảo sát.",
+  GIVE_SURVEY_FULFILLMENT_LOCKED:
+    "Quà của cam kết này đã được gửi đi hoặc đã giao nên không thể chỉnh sửa câu trả lời khảo sát.",
+  GIVE_SURVEY_ANSWERS_INVALID: "Dữ liệu câu trả lời khảo sát không hợp lệ.",
+  GIVE_SURVEY_UNKNOWN_QUESTION: "Có câu hỏi không tồn tại trong khảo sát hiện tại. Hãy tải lại trang và thử lại.",
+  GIVE_SURVEY_ANSWER_TYPE_INVALID: "Định dạng câu trả lời không hợp lệ.",
+  GIVE_SURVEY_REQUIRED_ANSWER_MISSING: "Vui lòng trả lời đầy đủ tất cả các câu hỏi bắt buộc.",
+  GIVE_SURVEY_ANSWER_TOO_LONG: "Câu trả lời vượt quá độ dài tối đa cho phép.",
+  GIVE_SURVEY_INVALID_CHOICE: "Phương án bạn chọn không còn nằm trong danh sách lựa chọn của câu hỏi.",
 }
 
 const PG_MESSAGES: Record<string, string> = {
@@ -729,4 +758,19 @@ export function wishDbErrorMessage(
   overrides: Record<string, string> = {}
 ): string {
   return commentDbErrorMessage(error, overrides)
+}
+
+/**
+ * Maps database errors from post-funding backer survey RPCs (DOS/Give#339),
+ * preserving retry-after guidance from `GIVE_RATE_LIMITED: <seconds>` without
+ * ever leaking raw Postgres error internals.
+ */
+export function surveyDbErrorMessage(
+  error: DbErrorLike | null | undefined,
+  overrides: Record<string, string> = {}
+): string {
+  return commentDbErrorMessage(error, {
+    GIVE_RATE_LIMITED: "Bạn thao tác quá nhanh. Hãy thử lại sau ít phút.",
+    ...overrides,
+  })
 }

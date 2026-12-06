@@ -563,6 +563,21 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         ...safeLink,
       }
     }
+    case "survey_ready": {
+      // Backer with a paid pledge whose succeeded back campaign published its survey (DOS/Give#339).
+      const surveyTitle = text(p, "survey_title")
+      const subject = campaignName(p, "dự án")
+      const body = surveyTitle
+        ? `Người tạo ${subject} vừa gửi khảo sát “${surveyTitle}”. Hãy điền thông tin nhận quà để dự án chuẩn bị giao quà đúng yêu cầu của bạn.`
+        : `Người tạo ${subject} vừa gửi khảo sát nhận quà. Hãy điền thông tin để dự án chuẩn bị giao quà đúng yêu cầu của bạn.`
+      const link = pledgeLink(p, "Trả lời khảo sát")
+      return {
+        title: "Khảo sát nhận quà đã sẵn sàng",
+        body,
+        href: link.href ? `${link.href}#khao-sat` : null,
+        linkLabel: link.linkLabel,
+      }
+    }
     default:
       return { title: "Thông báo", body: "Bạn có một thông báo mới.", href: null, linkLabel: null }
   }

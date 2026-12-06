@@ -21,6 +21,7 @@ import {
   REVIEW_MESSAGES,
   SUBMIT_MESSAGES,
   STATEMENT_ROW_MESSAGES,
+  surveyDbErrorMessage,
 } from "./errors"
 
 describe("giveErrorCode", () => {
@@ -462,4 +463,53 @@ describe("Early Bird reward tier error codes (DOS/Give#317)", () => {
       expect(msg).toContain("Early Bird")
     }
   )
+})
+
+describe("Post-funding backer survey error codes (DOS/Give#339)", () => {
+  const generic = dbErrorMessage(null)
+
+  const ALL_SURVEY_CODES = [
+    "GIVE_PLEDGE_NOT_FOUND",
+    "GIVE_SURVEY_BACK_ONLY",
+    "GIVE_SURVEY_IMMUTABLE",
+    "GIVE_SURVEY_RESPONSE_CONTRIBUTION_MISMATCH",
+    "GIVE_SURVEY_RESPONSE_IMMUTABLE",
+    "GIVE_SURVEY_CAMPAIGN_NOT_SUCCEEDED",
+    "GIVE_SURVEY_CAMPAIGN_STATUS_INVALID",
+    "GIVE_SURVEY_TITLE_INVALID",
+    "GIVE_SURVEY_INTRO_INVALID",
+    "GIVE_SURVEY_QUESTIONS_INVALID",
+    "GIVE_SURVEY_ANSWERED_QUESTION_LOCKED",
+    "GIVE_SURVEY_ANSWERED_QUESTION_TYPE_LOCKED",
+    "GIVE_SURVEY_ANSWERED_OPTION_LOCKED",
+    "GIVE_SURVEY_NOT_FOUND",
+    "GIVE_SURVEY_NOT_PUBLISHED",
+    "GIVE_SURVEY_CLOSED",
+    "GIVE_SURVEY_PLEDGE_REQUIRED",
+    "GIVE_SURVEY_PLEDGE_NOT_PAID",
+    "GIVE_SURVEY_FULFILLMENT_LOCKED",
+    "GIVE_SURVEY_ANSWERS_INVALID",
+    "GIVE_SURVEY_UNKNOWN_QUESTION",
+    "GIVE_SURVEY_ANSWER_TYPE_INVALID",
+    "GIVE_SURVEY_REQUIRED_ANSWER_MISSING",
+    "GIVE_SURVEY_ANSWER_TOO_LONG",
+    "GIVE_SURVEY_INVALID_CHOICE",
+  ] as const
+
+  it("maps GIVE_PLEDGE_NOT_FOUND and all 24 GIVE_SURVEY_* codes cleanly without falling back or leaking raw details", () => {
+    for (const code of ALL_SURVEY_CODES) {
+      const msg = surveyDbErrorMessage({ code: "23514", message: `${code}: shirt_size` })
+      expect(msg, code).not.toBe(generic)
+      expect(msg, code).not.toMatch(/GIVE_|shirt_size/)
+    }
+  })
+
+  it("formats retry-after seconds on GIVE_RATE_LIMITED", () => {
+    expect(surveyDbErrorMessage({ code: "PT429", message: "GIVE_RATE_LIMITED: 45" })).toBe(
+      "Bạn thao tác quá nhanh. Hãy thử lại sau 45 giây."
+    )
+    expect(surveyDbErrorMessage({ code: "PT429", message: "GIVE_RATE_LIMITED: 120" })).toBe(
+      "Bạn thao tác quá nhanh. Hãy thử lại sau khoảng 2 phút."
+    )
+  })
 })
