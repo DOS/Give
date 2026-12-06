@@ -34,6 +34,7 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
       disbursementsExplainedPercent: null,
       publishedImpactReportCount: 0,
       excludedNonVndCampaignCount: 0,
+      isTruncated: false,
     })
   })
 
@@ -107,6 +108,7 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
       disbursementsExplainedPercent: 90,
       publishedImpactReportCount: 2,
       excludedNonVndCampaignCount: 0,
+      isTruncated: false,
     })
   })
 
@@ -175,6 +177,23 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
     )
     expect(countAnomaly.disbursementsExplainedPercent).toBe(99)
 
+    // Data anomaly: unexplained_out_amount > 0 while unexplained_out_count === 0 must remain < 100%.
+    const amountWithoutCount = computeOrganizerScorecard(
+      [{ id: "c-1", status: "closed" }],
+      new Map([
+        [
+          "c-1",
+          totals({
+            disbursed_amount: 10_000_000,
+            unexplained_out_amount: 2_000_000,
+            unexplained_out_count: 0,
+          }),
+        ],
+      ]),
+      new Set()
+    )
+    expect(amountWithoutCount.disbursementsExplainedPercent).toBe(80)
+
     // 0% when disbursements exist and none are explained.
     const noneExplained = computeOrganizerScorecard(
       [{ id: "c-1", status: "live" }],
@@ -191,6 +210,38 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
       new Set()
     )
     expect(noneExplained.disbursementsExplainedPercent).toBe(0)
+  })
+
+  it("prevents cross-campaign bleeding when one campaign has unexplained_out_amount > disbursed_amount", () => {
+    const result = computeOrganizerScorecard(
+      [
+        { id: "c-anomaly", status: "closed" },
+        { id: "c-clean", status: "closed" },
+      ],
+      new Map([
+        [
+          "c-anomaly",
+          totals({
+            disbursed_amount: 5_000_000,
+            unexplained_out_amount: 12_000_000,
+            unexplained_out_count: 1,
+          }),
+        ],
+        [
+          "c-clean",
+          totals({
+            disbursed_amount: 15_000_000,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+          }),
+        ],
+      ]),
+      new Set()
+    )
+    // c-anomaly contributes 0 explained (not -7M), c-clean contributes 15M -> 15M / 20M = 75%.
+    expect(result.totalDisbursedVnd).toBe(20_000_000)
+    expect(result.totalExplainedOutVnd).toBe(15_000_000)
+    expect(result.disbursementsExplainedPercent).toBe(75)
   })
 
   it("enforces privacy invariants: excludes draft, in_review, changes_requested, pre-launch approved, suspended, cancelled, and extraneous IDs", () => {
@@ -231,17 +282,22 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
       disbursementsExplainedPercent: 100,
       publishedImpactReportCount: 0,
       excludedNonVndCampaignCount: 0,
+      isTruncated: false,
     })
   })
 
-  it("deduplicates duplicate campaign rows and excludes non-VND currency rows from VND sums", () => {
+  it("deduplicates duplicate campaign rows, handles missing totals, treats blank asset as non-VND and undefined asset as VND", () => {
     const campaigns: ScorecardCampaignInput[] = [
       { id: "c-vnd", status: "closed" },
       { id: "c-vnd", status: "closed" }, // duplicate must not double count
+      { id: "c-undef-asset", status: "live" },
+      { id: "c-missing-totals", status: "closed" },
       { id: "c-usd", status: "succeeded" },
+      { id: "c-blank-asset", status: "live" },
     ]
     const map = new Map<string, ScorecardMoneyTotals>([
       ["c-vnd", totals({ asset: "vnd", paid_amount: 20_000_000, disbursed_amount: 10_000_000 })],
+      ["c-undef-asset", totals({ asset: undefined, paid_amount: 5_000_000, disbursed_amount: 0 })],
       [
         "c-usd",
         totals({
@@ -252,20 +308,24 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
           unexplained_out_count: 2,
         }),
       ],
+      ["c-blank-asset", totals({ asset: "   ", paid_amount: 99_000_000 })],
     ])
 
-    const result = computeOrganizerScorecard(campaigns, map, new Set(["c-vnd", "c-usd"]))
+    const result = computeOrganizerScorecard(campaigns, map, new Set(["c-vnd", "c-usd"]), {
+      campaignLimitReached: true,
+    })
     expect(result).toEqual({
-      publicCampaignCount: 2,
-      liveCampaignCount: 0,
-      completedCampaignCount: 2,
-      totalVerifiedRaisedVnd: 20_000_000,
+      publicCampaignCount: 5,
+      liveCampaignCount: 2,
+      completedCampaignCount: 3, // c-vnd, c-missing-totals, c-usd
+      totalVerifiedRaisedVnd: 25_000_000, // c-vnd + c-undef-asset
       totalDisbursedVnd: 10_000_000,
       totalExplainedOutVnd: 10_000_000,
       totalUnexplainedOutCount: 0,
       disbursementsExplainedPercent: 100,
       publishedImpactReportCount: 2,
-      excludedNonVndCampaignCount: 1,
+      excludedNonVndCampaignCount: 2, // c-usd + c-blank-asset (c-missing-totals is NOT non-VND)
+      isTruncated: true,
     })
   })
 

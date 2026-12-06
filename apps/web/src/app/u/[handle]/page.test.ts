@@ -511,4 +511,106 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     // Draft report ID excluded -> only 1 public impact report counted.
     expect(doc.querySelector('[data-scorecard-metric="impact-reports"]')?.textContent).toBe("1")
   })
+
+  it("excludes uncollected back-campaign pledges from verified-raised and renders graceful zero state for prelaunch-only organizers (DOS/Give#359)", async () => {
+    const LIVE_BACK_ID = "66666666-6666-4666-8666-666666666666"
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_BACK_ID,
+              slug: "du-an-sach-vung-cao",
+              type: "back",
+              title: "Dự án sách vùng cao",
+              summary: null,
+              goal_amount: 80_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-20T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_BACK_ID,
+              type: "back",
+              asset: "VND",
+              goal_amount: 80_000_000,
+              pledged_amount: 50_000_000,
+              paid_amount: 0,
+              disbursable_amount: 0,
+              disbursed_amount: 0,
+              refunded_amount: 0,
+              unexplained_out_amount: 0,
+              unexplained_out_count: 0,
+              supporters_count: 0,
+              other_in_amount: 0,
+              refund_owed_amount: 0,
+              backers_count: 20,
+              payments_stopped_at: null,
+              payments_stopped_note: null,
+              own_transfer_amount: 0,
+            },
+          ],
+        }
+      }
+      return defaultHandler(call)
+    }
+
+    const backHtml = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    ).replace(/\u00a0/g, " ")
+    const backDoc = new Window().document
+    backDoc.body.innerHTML = backHtml
+
+    // Card shows pledged amount (50M), while scorecard verified-raised stays 0 ₫ until bank inflows arrive.
+    expect(backHtml).toContain("50.000.000 ₫")
+    expect(backDoc.querySelector('[data-scorecard-metric="verified-raised"]')?.textContent).toBe("0 ₫")
+    expect(backDoc.querySelector('[data-scorecard-metric="disbursements-explained"]')?.textContent).toBe("—")
+
+    // Pre-launch only organizer: "Sắp ra mắt" renders while scorecard shows zero-fundraising state.
+    const PRELAUNCH_ONLY_ID = "77777777-7777-4777-8777-777777777777"
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: [
+            {
+              id: PRELAUNCH_ONLY_ID,
+              slug: "sap-mo-ban-may",
+              type: "give",
+              title: "Sắp mở Bản Mây",
+              summary: null,
+              goal_amount: 30_000_000,
+              starts_at: "2999-01-01T00:00:00Z",
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "approved",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: null,
+              cover_alt: null,
+              created_at: "2026-11-21T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return defaultHandler(call)
+    }
+
+    const prelaunchHtml = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    ).replace(/\u00a0/g, " ")
+    const prelaunchDoc = new Window().document
+    prelaunchDoc.body.innerHTML = prelaunchHtml
+
+    expect(prelaunchDoc.querySelector("#prelaunch-campaigns")?.textContent).toContain("Sắp ra mắt")
+    expect(prelaunchHtml).toContain("Chưa có chiến dịch nào mở gây quỹ")
+    expect(prelaunchDoc.querySelector('[data-scorecard-metric="verified-raised"]')?.textContent).toBe("0 ₫")
+    expect(prelaunchDoc.querySelector('[data-scorecard-metric="disbursements-explained"]')?.textContent).toBe("—")
+  })
 })

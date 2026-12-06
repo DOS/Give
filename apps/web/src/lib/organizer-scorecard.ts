@@ -1,5 +1,5 @@
 import { isPublicStatus, type CampaignStatus } from "./campaigns"
-import { explainedOutAmount, type MoneyTotals } from "./statement"
+import type { MoneyTotals } from "./statement"
 
 /**
  * Pure calculation helper for the Organizer Transparency Scorecard on
@@ -19,6 +19,9 @@ import { explainedOutAmount, type MoneyTotals } from "./statement"
 
 export const COMPLETED_CAMPAIGN_STATUSES: readonly CampaignStatus[] = ["succeeded", "closed"]
 
+/** Default per-request row cap of `give.list_organizer_public_campaigns`. */
+export const ORGANIZER_SCORECARD_CAMPAIGN_LIMIT = 100
+
 export interface ScorecardCampaignInput {
   id: string
   status: CampaignStatus
@@ -26,8 +29,15 @@ export interface ScorecardCampaignInput {
 
 export type ScorecardMoneyTotals = Pick<
   MoneyTotals,
-  "asset" | "paid_amount" | "other_in_amount" | "disbursed_amount" | "unexplained_out_amount" | "unexplained_out_count"
->
+  "paid_amount" | "other_in_amount" | "disbursed_amount" | "unexplained_out_amount" | "unexplained_out_count"
+> & {
+  asset?: string | null
+}
+
+export interface ComputeOrganizerScorecardOptions {
+  /** Set true when the underlying campaign query reached its page cap (e.g. 100 rows). */
+  campaignLimitReached?: boolean
+}
 
 export interface OrganizerScorecard {
   /** Number of deduplicated public-status campaigns (`live`, `settling`, `succeeded`, `failed`, `closed`). */
@@ -57,6 +67,8 @@ export interface OrganizerScorecard {
   publishedImpactReportCount: number
   /** Number of public-status campaigns skipped from VND sums because their asset is not VND. */
   excludedNonVndCampaignCount: number
+  /** True when the source campaign list hit its query cap and may omit older campaigns. */
+  isTruncated: boolean
 }
 
 function safeNonNegative(value: number | null | undefined): number {
@@ -64,7 +76,8 @@ function safeNonNegative(value: number | null | undefined): number {
 }
 
 function isVndAsset(asset: string | null | undefined): boolean {
-  return (asset ?? "VND").trim().toUpperCase() === "VND"
+  if (asset == null) return true
+  return asset.trim().toUpperCase() === "VND"
 }
 
 export function isCompletedCampaignStatus(status: CampaignStatus): boolean {
@@ -78,7 +91,8 @@ export function isCompletedCampaignStatus(status: CampaignStatus): boolean {
 export function computeOrganizerScorecard(
   campaigns: readonly ScorecardCampaignInput[],
   totalsByCampaignId: ReadonlyMap<string, ScorecardMoneyTotals>,
-  publishedImpactReportIds: ReadonlySet<string>
+  publishedImpactReportIds: ReadonlySet<string>,
+  options: ComputeOrganizerScorecardOptions = {}
 ): OrganizerScorecard {
   const seenIds = new Set<string>()
   let publicCampaignCount = 0
@@ -118,13 +132,9 @@ export function computeOrganizerScorecard(
     const unexplainedAmount = safeNonNegative(totals.unexplained_out_amount)
     const unexplainedCount = Math.trunc(safeNonNegative(totals.unexplained_out_count))
 
-    const explained = Math.min(
-      disbursed,
-      explainedOutAmount({
-        disbursed_amount: disbursed,
-        unexplained_out_amount: unexplainedAmount,
-      } as MoneyTotals)
-    )
+    // Matches `explainedOutAmount` in statement.ts (clamped per campaign so an anomaly
+    // on one campaign can never bleed into another campaign's explained total).
+    const explained = Math.min(disbursed, Math.max(0, disbursed - unexplainedAmount))
 
     totalDisbursedVnd += disbursed
     totalExplainedOutVnd += explained
@@ -152,5 +162,6 @@ export function computeOrganizerScorecard(
     disbursementsExplainedPercent,
     publishedImpactReportCount,
     excludedNonVndCampaignCount,
+    isTruncated: Boolean(options.campaignLimitReached),
   }
 }

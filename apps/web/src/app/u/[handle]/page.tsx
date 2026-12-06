@@ -23,7 +23,7 @@ import {
   ORGANIZER_KIND_LABELS,
   type PublicOrganizerProfile,
 } from "@/lib/organizer-profile"
-import { computeOrganizerScorecard } from "@/lib/organizer-scorecard"
+import { computeOrganizerScorecard, ORGANIZER_SCORECARD_CAMPAIGN_LIMIT } from "@/lib/organizer-scorecard"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
@@ -142,7 +142,9 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         ])
       : [new Map<string, MoneyTotals>(), new Set<string>()]
 
-  const scorecard = computeOrganizerScorecard(campaigns, totals, impactReportIds)
+  const scorecard = computeOrganizerScorecard(campaigns, totals, impactReportIds, {
+    campaignLimitReached: campaigns.length >= ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
+  })
   const liveCampaigns = campaigns.filter((c) => c.status === "live")
   const prelaunchCampaigns = campaigns.filter((c) => c.status === "approved")
   const pastCampaigns = campaigns.filter((c) => isPublicStatus(c.status) && c.status !== "live")

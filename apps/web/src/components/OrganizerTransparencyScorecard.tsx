@@ -2,7 +2,7 @@ import clsx from "clsx"
 
 import { ShieldIcon } from "@/components/ui/icons"
 import { formatVnd } from "@/lib/format"
-import type { OrganizerScorecard } from "@/lib/organizer-scorecard"
+import { ORGANIZER_SCORECARD_CAMPAIGN_LIMIT, type OrganizerScorecard } from "@/lib/organizer-scorecard"
 
 /**
  * 3-Second Organizer Transparency Scorecard for `/u/[handle]` (DOS/Give#359).
@@ -19,6 +19,8 @@ export function OrganizerTransparencyScorecard({
   className?: string
 }) {
   const hasPublicCampaigns = scorecard.publicCampaignCount > 0
+  const hasNonVnd = scorecard.excludedNonVndCampaignCount > 0
+  const vndCampaignCount = Math.max(0, scorecard.publicCampaignCount - scorecard.excludedNonVndCampaignCount)
   const explainedPercent = scorecard.disbursementsExplainedPercent
   const hasUnexplained = scorecard.totalUnexplainedOutCount > 0
 
@@ -26,9 +28,13 @@ export function OrganizerTransparencyScorecard({
     ? "Tổng hợp tự động từ các chiến dịch công khai và sao kê tài khoản đã ghi nhận."
     : "Chưa có chiến dịch nào mở gây quỹ. Số liệu minh bạch sẽ tự cập nhật từ sao kê khi chiến dịch bắt đầu."
 
-  const raisedHelper = hasPublicCampaigns
-    ? `từ ${scorecard.publicCampaignCount} chiến dịch công khai`
-    : "Chưa có chiến dịch mở gây quỹ"
+  const raisedHelper = !hasPublicCampaigns
+    ? "Chưa có chiến dịch mở gây quỹ"
+    : hasNonVnd
+      ? vndCampaignCount > 0
+        ? `từ ${vndCampaignCount} chiến dịch VND`
+        : "Chưa có chiến dịch VND"
+      : `từ ${scorecard.publicCampaignCount} chiến dịch công khai`
 
   const completedHelper =
     scorecard.completedCampaignCount > 0
@@ -40,7 +46,19 @@ export function OrganizerTransparencyScorecard({
   const explainedValueClass =
     explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
 
+  const noDisbursementHelper = hasNonVnd && vndCampaignCount === 0 ? "Chưa có chiến dịch VND" : "Chưa có khoản chi"
+
   const impactHelper = scorecard.publishedImpactReportCount > 0 ? "báo cáo đã công bố" : "Chưa công bố báo cáo"
+
+  const scopeNotes: string[] = []
+  if (scorecard.isTruncated) {
+    scopeNotes.push(`Đang tổng hợp từ ${ORGANIZER_SCORECARD_CAMPAIGN_LIMIT} chiến dịch công khai gần nhất.`)
+  }
+  if (hasNonVnd) {
+    scopeNotes.push(
+      `Chỉ tổng hợp số liệu tài chính bằng VND (${scorecard.excludedNonVndCampaignCount} chiến dịch dùng đơn vị tiền khác không cộng vào tổng VND).`
+    )
+  }
 
   return (
     <section
@@ -89,7 +107,7 @@ export function OrganizerTransparencyScorecard({
             {explainedPercent !== null ? `${explainedPercent}%` : "—"}
           </dd>
           {explainedPercent === null ? (
-            <dd className="mt-1 text-sm text-muted">Chưa có khoản chi</dd>
+            <dd className="mt-1 text-sm text-muted">{noDisbursementHelper}</dd>
           ) : hasUnexplained ? (
             <dd className="mt-1 text-sm font-medium text-warning">
               Còn {scorecard.totalUnexplainedOutCount} khoản chưa giải trình
@@ -114,11 +132,8 @@ export function OrganizerTransparencyScorecard({
         </div>
       </dl>
 
-      {scorecard.excludedNonVndCampaignCount > 0 && (
-        <p className="mt-4 border-t border-border pt-3 text-sm text-muted">
-          Chỉ tổng hợp số liệu tài chính bằng VND ({scorecard.excludedNonVndCampaignCount} chiến dịch dùng đơn vị tiền
-          khác không cộng vào tổng VND).
-        </p>
+      {scopeNotes.length > 0 && (
+        <p className="mt-4 border-t border-border pt-3 text-sm text-muted">{scopeNotes.join(" ")}</p>
       )}
     </section>
   )
