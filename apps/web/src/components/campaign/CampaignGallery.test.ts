@@ -168,6 +168,21 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     })
     expect(dialog!.textContent).toContain("Ảnh 1 / 3")
 
+    // Modifier-key browser shortcuts (Cmd/Ctrl/Alt + Arrow) are never hijacked
+    for (const mod of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+      const ev = new KeyboardEvent("keydown", { key: "ArrowRight", ...mod, bubbles: true, cancelable: true })
+      act(() => {
+        document.dispatchEvent(ev)
+      })
+      expect(ev.defaultPrevented).toBe(false)
+      expect(dialog!.textContent).toContain("Ảnh 1 / 3")
+    }
+
+    // Desktop keyboard hint is hidden on narrow mobile viewports so Prev/Next stay side-by-side
+    const hint = [...dialog!.querySelectorAll("p")].find((p) => p.textContent?.includes("phím mũi tên"))
+    expect(hint?.className).toContain("hidden")
+    expect(hint?.className).toContain("sm:block")
+
     // Tab trapping: Shift+Tab from first focusable wraps to last focusable
     const nextBtn = dialog!.querySelector<HTMLButtonElement>('button[aria-label="Ảnh tiếp theo"]')!
     act(() => {

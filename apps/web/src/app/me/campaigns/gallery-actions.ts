@@ -258,6 +258,7 @@ export async function moveGalleryPhoto(
   if (!nextOrder) return fail(GALLERY_REORDER_INVALID)
 
   const currentSortById = new Map(loaded.rows.map((row) => [row.id, row.sort_order]))
+  let updatedAny = false
   for (let index = 0; index < nextOrder.length; index++) {
     const id = nextOrder[index]!
     const targetSortOrder = index + 1
@@ -270,7 +271,11 @@ export async function moveGalleryPhoto(
       .eq("kind", "image")
       .gt("sort_order", 0)
       .select("id")
-    if (updated.error) return fail(dbErrorMessage(updated.error))
+    if (updated.error) {
+      if (updatedAny) refreshGallery(campaign)
+      return fail(dbErrorMessage(updated.error))
+    }
+    updatedAny = true
   }
 
   refreshGallery(campaign)
@@ -315,7 +320,10 @@ export async function deleteGalleryPhoto(
 
   if (pathsToRemove.length > 0) {
     try {
-      await service.storage.from(MEDIA_BUCKET).remove(pathsToRemove)
+      const removed = await service.storage.from(MEDIA_BUCKET).remove(pathsToRemove)
+      if (removed.error) {
+        console.error("deleteGalleryPhoto storage cleanup failed", removed.error)
+      }
     } catch (error) {
       console.error("deleteGalleryPhoto storage cleanup failed", error)
     }

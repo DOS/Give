@@ -384,7 +384,10 @@ export default async function CampaignPage({
     listMilestones(db, campaign.id),
     listPublishedUpdates(db, campaign.id),
     listYoutubeMedia(db, campaign.id).catch(() => [] as YoutubeMediaRow[]),
-    listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch(() => [] as CampaignGalleryPhoto[]),
+    listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch((error: unknown) => {
+      console.error("campaign page: gallery lookup failed", error)
+      return [] as CampaignGalleryPhoto[]
+    }),
     preview
       ? Promise.resolve(null)
       : getPublicOrganizer(db, campaign.id).catch((error: unknown) => {

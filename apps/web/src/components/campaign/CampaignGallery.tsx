@@ -105,7 +105,7 @@ export function CampaignGallery({
         close()
         return
       }
-      if (photoCount > 1) {
+      if (photoCount > 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
         if (event.key === "ArrowLeft") {
           event.preventDefault()
           showPrev()
@@ -199,7 +199,9 @@ export function CampaignGallery({
                     sizes={
                       photoCount === 1
                         ? "(min-width: 1024px) 792px, 100vw"
-                        : "(min-width: 1024px) 256px, (min-width: 640px) 50vw, 100vw"
+                        : photoCount === 2
+                          ? "(min-width: 1024px) 388px, (min-width: 640px) 50vw, 100vw"
+                          : "(min-width: 1024px) 256px, (min-width: 640px) 50vw, 100vw"
                     }
                     className="object-cover"
                   />
@@ -249,6 +251,7 @@ export function CampaignGallery({
               <figure className="min-w-0 space-y-3">
                 <div className="relative aspect-video max-h-[65vh] w-full overflow-hidden rounded border border-border bg-surface">
                   <Image
+                    key={activePhoto.id}
                     src={activePhoto.src}
                     unoptimized={preview}
                     alt={activeAlt}
@@ -273,7 +276,9 @@ export function CampaignGallery({
                     <span aria-hidden>←</span>
                     <span>Ảnh trước</span>
                   </button>
-                  <p className="text-sm text-muted">Dùng phím mũi tên trái/phải để chuyển ảnh, Esc để đóng.</p>
+                  <p className="hidden text-sm text-muted sm:block">
+                    Dùng phím mũi tên trái/phải để chuyển ảnh, Esc để đóng.
+                  </p>
                   <button
                     type="button"
                     onClick={showNext}
