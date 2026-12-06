@@ -35,6 +35,15 @@ function dispatchPaste(input: HTMLInputElement, text: string) {
   return event
 }
 
+function dispatchDrop(input: HTMLInputElement, text: string) {
+  const event = new Event("drop", { bubbles: true, cancelable: true }) as DragEvent
+  Object.defineProperty(event, "dataTransfer", {
+    value: { getData: (type: string) => (type === "text/plain" || type === "text" ? text : "") },
+  })
+  input.dispatchEvent(event)
+  return event
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement("div")
@@ -368,5 +377,138 @@ describe("VndAmountField (DOS/Give#357)", () => {
     })
     expect(input.value).toBe("")
     expect(new FormData(form).get("amount")).toBe("")
+  })
+
+  it("validates drag-and-drop and defends against bypassed insertFromDrop/insertFromPaste input events", () => {
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(VndAmountField, {
+            id: "donate-amount",
+            label: "Số tiền ủng hộ (đồng)",
+          })
+        )
+      )
+    })
+
+    const form = container.querySelector("form")!
+    const input = container.querySelector<HTMLInputElement>("input#donate-amount")!
+    input.focus()
+
+    // Valid drop populates formatted value and exact integer hidden field
+    act(() => {
+      const ev = dispatchDrop(input, "200.000 ₫")
+      expect(ev.defaultPrevented).toBe(true)
+    })
+    expect(input.value).toBe("200.000")
+    expect(new FormData(form).get("amount")).toBe("200000")
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+
+    // Invalid decimal drop ("50.000,00") is blocked without mutating amount
+    input.setSelectionRange(0, input.value.length)
+    act(() => {
+      dispatchDrop(input, "50.000,00")
+    })
+    expect(input.value).toBe("200.000")
+    expect(new FormData(form).get("amount")).toBe("200000")
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Không thể dán định dạng này")
+
+    // Defense in depth: bypassed insertFromDrop reverts input.value to last valid formatted text
+    const beforeInput = new Event("beforeinput", { bubbles: true }) as InputEvent
+    Object.defineProperty(beforeInput, "inputType", { value: "insertFromDrop" })
+    act(() => {
+      input.dispatchEvent(beforeInput)
+      setInputValue(input, "50.000,00")
+    })
+    expect(input.value).toBe("200.000")
+    expect(new FormData(form).get("amount")).toBe("200000")
+  })
+
+  it("defers formatting during IME composition and formats cleanly on compositionend", () => {
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(VndAmountField, {
+            id: "donate-amount",
+            label: "Số tiền ủng hộ (đồng)",
+          })
+        )
+      )
+    })
+
+    const form = container.querySelector("form")!
+    const input = container.querySelector<HTMLInputElement>("input#donate-amount")!
+    input.focus()
+
+    act(() => {
+      input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
+      setInputValue(input, "200000", 6)
+    })
+    // While composing, DOM value is NOT rewritten out from under the IME
+    expect(input.value).toBe("200000")
+
+    act(() => {
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "200000" }))
+    })
+    expect(input.value).toBe("200.000")
+    expect(new FormData(form).get("amount")).toBe("200000")
+  })
+
+  it("ignores negative defaultAmount even if minAmount <= 0, and handles pre-hydration clearing of defaultAmount", () => {
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(VndAmountField, {
+            id: "neg-default",
+            label: "Số tiền ủng hộ (đồng)",
+            minAmount: -100_000,
+            defaultAmount: -50_000,
+          })
+        )
+      )
+    })
+    const negInput = container.querySelector<HTMLInputElement>("input#neg-default")!
+    expect(negInput.value).toBe("")
+    expect(new FormData(container.querySelector("form")!).get("amount")).toBe("")
+
+    // Pre-hydration clearing of a field that rendered with defaultAmount
+    const ssrWithDefault = createElement(
+      "form",
+      null,
+      createElement(VndAmountField, {
+        id: "prehydration-cleared",
+        label: "Số tiền ủng hộ (đồng)",
+        defaultAmount: 200_000,
+      })
+    )
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(ssrWithDefault)
+    document.body.append(host)
+
+    const preInput = host.querySelector<HTMLInputElement>("input#prehydration-cleared")!
+    expect(preInput.value).toBe("200.000")
+    preInput.value = ""
+
+    let hydratedRoot: Root | null = null
+    act(() => {
+      hydratedRoot = hydrateRoot(host, ssrWithDefault)
+    })
+
+    expect(preInput.value).toBe("")
+    expect(new FormData(host.querySelector("form")!).getAll("amount")).toEqual([""])
+    expect(
+      [...host.querySelectorAll<HTMLButtonElement>('button[type="button"]')].every(
+        (b) => b.getAttribute("aria-pressed") === "false"
+      )
+    ).toBe(true)
+
+    act(() => hydratedRoot?.unmount())
+    host.remove()
   })
 })

@@ -55,6 +55,33 @@ function groupDigitsWithDots(digits: string): string {
 }
 
 /**
+ * Validates pasted/dropped VND text against strict whole-number or consistent
+ * three-digit grouping formats and returns its raw ASCII digits (preserving
+ * leading zeros so partial mid-string pastes like `"0"`, `"000"`, `"050"` do
+ * not lose interior/trailing zeros).
+ */
+function extractValidatedPasteDigits(pasted: string): string | null {
+  const trimmed = pasted.trim()
+  if (trimmed === "") return null
+
+  const withoutCurrency = trimmed.replace(/[ \u00a0\u202f]*(?:vn[dđ]|₫|đ)$/i, "").trim()
+  if (withoutCurrency === "") return null
+
+  const isPlainDigits = /^[0-9]+$/.test(withoutCurrency)
+  const isDotGrouped = /^0*[0-9]{1,3}(?:\.[0-9]{3})+$/.test(withoutCurrency)
+  const isCommaGrouped = /^0*[0-9]{1,3}(?:,[0-9]{3})+$/.test(withoutCurrency)
+  // Restrict space grouping to inline horizontal spaces so multi-line or
+  // tab-separated spreadsheet cells ("20\t500", "1\n500") are rejected.
+  const isSpaceGrouped = /^0*[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+$/.test(withoutCurrency)
+
+  if (!isPlainDigits && !isDotGrouped && !isCommaGrouped && !isSpaceGrouped) {
+    return null
+  }
+
+  return withoutCurrency.replace(/[^0-9]/g, "")
+}
+
+/**
  * Strips every non-ASCII-digit character and leading zeros from user input
  * ("200.000 ₫", "0050.000", "000").
  */
@@ -79,31 +106,19 @@ export function formatVndDigits(input: string): string {
  * `VNĐ`) and leading zeros.
  *
  * Rejects (`null`) decimals (`"1.5"`, `"1,5"`, `"50.000,00"`, `"50,000.00"`),
- * mixed separators, negative numbers (`"-50.000"`), scientific notation
- * (`"1e6"`), and multi-number text (`"50.000 VND - 2026"`) so a paste can
- * never silently inflate (e.g. 100x) or mutate a donation amount.
+ * mixed separators, tab/newline-separated cells (`"20\t500"`, `"1\n500"`),
+ * negative numbers (`"-50.000"`), scientific notation (`"1e6"`), and
+ * multi-number text (`"50.000 VND - 2026"`) so a paste can never silently
+ * inflate (e.g. 100x) or mutate a donation amount.
  *
  * Returns `""` for zero-only pastes (`"0"`, `"000"`), canonical digit strings
  * for valid pastes (capped at 18 digits so oversized pastes remain invalid on
  * server validation), or `null` when malformed.
  */
 export function parseVndPaste(pasted: string): string | null {
-  const trimmed = pasted.trim()
-  if (trimmed === "") return null
-
-  const withoutCurrency = trimmed.replace(/\s*(?:vn[dđ]|₫|đ)$/i, "").trim()
-  if (withoutCurrency === "") return null
-
-  const isPlainDigits = /^[0-9]+$/.test(withoutCurrency)
-  const isDotGrouped = /^0*[0-9]{1,3}(?:\.[0-9]{3})+$/.test(withoutCurrency)
-  const isCommaGrouped = /^0*[0-9]{1,3}(?:,[0-9]{3})+$/.test(withoutCurrency)
-  const isSpaceGrouped = /^0*[0-9]{1,3}(?:[\s\u00a0][0-9]{3})+$/.test(withoutCurrency)
-
-  if (!isPlainDigits && !isDotGrouped && !isCommaGrouped && !isSpaceGrouped) {
-    return null
-  }
-
-  return sanitizeVndDigits(withoutCurrency)
+  const digits = extractValidatedPasteDigits(pasted)
+  if (digits === null) return null
+  return sanitizeVndDigits(digits)
 }
 
 /** Deterministic Vietnamese chip label ("50.000\u00a0₫") without ICU locale drift. */
@@ -184,9 +199,12 @@ export function applyVndInputChange(
   let effectiveSelection = selectionEnd
 
   // Mobile virtual keyboards often emit an unidentified keydown and only fire
-  // onChange when the user deletes a "." separator. Without this check,
-  // deleting only the dot leaves the same digits and appears stuck.
+  // onChange when the user deletes a "." separator. Only run this heuristic
+  // for delete inputs (or unknown inputType), never for insert* operations.
+  const canApplySeparatorDeleteHeuristic =
+    !inputType || inputType === "deleteContentBackward" || inputType === "deleteContentForward"
   if (
+    canApplySeparatorDeleteHeuristic &&
     effectiveSelection !== null &&
     nextRaw.length === prevFormatted.length - 1 &&
     prevFormatted[effectiveSelection] === "." &&
@@ -222,9 +240,15 @@ export function applyVndInputChange(
 }
 
 /**
- * Applies a validated paste into `[selectionStart, selectionEnd]` of the
- * current formatted value. Returns `null` when the pasted text is malformed
- * (e.g. decimals like `"50.000,00"` or `"1,5"`, negatives, or non-VND text).
+ * Applies a validated paste or drop into `[selectionStart, selectionEnd]` of
+ * the current formatted value. Returns `null` when the pasted text is malformed
+ * (e.g. decimals like `"50.000,00"` or `"1,5"`, negatives, tab/newline cells,
+ * or non-VND text).
+ *
+ * Partial pastes preserve leading zeros inside the pasted snippet (such as
+ * `"0"`, `"000"`, or `"050"`) before splicing and normalize leading zeros once
+ * on the merged result without triggering the mobile separator-deletion
+ * heuristic.
  */
 export function applyVndPaste(
   currentFormatted: string,
@@ -232,38 +256,36 @@ export function applyVndPaste(
   selectionStart: number,
   selectionEnd: number
 ): VndInputState | null {
+  const snippetDigits = extractValidatedPasteDigits(pastedText)
+  if (snippetDigits === null) return null
+
   const isFullReplace =
     currentFormatted.length === 0 || (selectionStart === 0 && selectionEnd === currentFormatted.length)
 
   if (isFullReplace) {
-    const parsed = parseVndPaste(pastedText)
-    if (parsed === null) return null
-    const formatted = groupDigitsWithDots(parsed)
-    return { editableDigits: parsed, rawDigits: parsed, formatted, caret: formatted.length }
+    const rawDigits = sanitizeVndDigits(snippetDigits)
+    const formatted = groupDigitsWithDots(rawDigits)
+    return { editableDigits: rawDigits, rawDigits, formatted, caret: formatted.length }
   }
-
-  // Partial paste inside an existing formatted value: only allow a clean VND
-  // paste (no decimals/signs/letters), spliced at the current selection.
-  const parsedSnippet = parseVndPaste(pastedText)
-  if (parsedSnippet === null) return null
 
   const clampedStart = Math.max(0, Math.min(selectionStart, currentFormatted.length))
   const clampedEnd = Math.max(clampedStart, Math.min(selectionEnd, currentFormatted.length))
-  const merged = currentFormatted.slice(0, clampedStart) + parsedSnippet + currentFormatted.slice(clampedEnd)
-  const nextCaretRaw = clampedStart + parsedSnippet.length
-  const next = applyVndInputChange(currentFormatted, merged, nextCaretRaw)
-  // Normalize leading zeros on paste so pasting into the start stays canonical.
-  const canonicalFormatted = groupDigitsWithDots(next.rawDigits)
-  const leadingRemoved = next.editableDigits.length - next.rawDigits.length
-  const digitsBeforeCaret = Math.max(
-    0,
-    Math.min(next.rawDigits.length, countAsciiDigits(merged.slice(0, nextCaretRaw)) - leadingRemoved)
-  )
+  const merged = currentFormatted.slice(0, clampedStart) + snippetDigits + currentFormatted.slice(clampedEnd)
+  const nextCaretRaw = clampedStart + snippetDigits.length
+
+  const allDigits = merged.replace(/[^0-9]/g, "")
+  const withoutLeadingZeros = allDigits.replace(/^0+/, "")
+  const leadingZeroCount = allDigits.length - withoutLeadingZeros.length
+  const rawDigits = withoutLeadingZeros.slice(0, MAX_RETAINED_DIGITS)
+  const formatted = groupDigitsWithDots(rawDigits)
+  const digitsBeforeCaretRaw = countAsciiDigits(merged.slice(0, nextCaretRaw))
+  const effectiveDigitsBeforeCaret = Math.min(rawDigits.length, Math.max(0, digitsBeforeCaretRaw - leadingZeroCount))
+
   return {
-    editableDigits: next.rawDigits,
-    rawDigits: next.rawDigits,
-    formatted: canonicalFormatted,
-    caret: caretIndexForDigitCount(canonicalFormatted, digitsBeforeCaret),
+    editableDigits: rawDigits,
+    rawDigits,
+    formatted,
+    caret: caretIndexForDigitCount(formatted, effectiveDigitsBeforeCaret),
   }
 }
 

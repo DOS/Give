@@ -9,6 +9,8 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
+  type CompositionEvent,
+  type DragEvent,
   type KeyboardEvent,
 } from "react"
 
@@ -76,6 +78,7 @@ export function VndAmountField({
   const initialDigits =
     defaultAmount !== undefined &&
     Number.isSafeInteger(defaultAmount) &&
+    defaultAmount >= 1 &&
     defaultAmount >= minAmount &&
     defaultAmount <= maxAmount &&
     defaultAmount <= MAX_VND_AMOUNT
@@ -95,6 +98,7 @@ export function VndAmountField({
   const inputRef = useRef<HTMLInputElement>(null)
   const lastFormattedRef = useRef(initialFormatted)
   const lastInputTypeRef = useRef<string | null>(null)
+  const isComposingRef = useRef(false)
 
   const validPresets = getValidVndPresets({ min: minAmount, max: maxAmount, presets })
   const submittedValue = unparsedFallback ?? rawDigits
@@ -108,6 +112,13 @@ export function VndAmountField({
     if (!input) return
     const domValue = input.value
     if (domValue === initialFormatted) return
+
+    if (domValue === "") {
+      lastFormattedRef.current = ""
+      setUnparsedFallback(null)
+      setRawDigits("")
+      return
+    }
 
     const parsed = parseVndPaste(domValue)
     if (parsed !== null) {
@@ -125,7 +136,7 @@ export function VndAmountField({
     }
   }, [initialFormatted])
 
-  // Sync form.reset() and track native beforeinput inputType for mobile separator deletion.
+  // Sync form.reset() and track native beforeinput inputType for mobile separator deletion and drop/paste defense.
   useEffect(() => {
     const input = inputRef.current
     if (!input) return
@@ -139,6 +150,7 @@ export function VndAmountField({
     const handleReset = () => {
       lastFormattedRef.current = initialFormatted
       lastInputTypeRef.current = null
+      isComposingRef.current = false
       setUnparsedFallback(null)
       setPasteError(null)
       setRawDigits(initialDigits)
@@ -154,8 +166,10 @@ export function VndAmountField({
   function applyDomEdit(formatted: string, caret: number, nextRawDigits: string) {
     const input = inputRef.current
     if (input) {
-      input.value = formatted
-      if (document.activeElement === input) {
+      if (input.value !== formatted) {
+        input.value = formatted
+      }
+      if (document.activeElement === input && (input.selectionStart !== caret || input.selectionEnd !== caret)) {
         input.setSelectionRange(caret, caret)
       }
     }
@@ -165,20 +179,59 @@ export function VndAmountField({
     setRawDigits(nextRawDigits)
   }
 
-  function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget
-    const next = applyVndInputChange(
-      lastFormattedRef.current,
-      input.value,
-      input.selectionEnd,
-      lastInputTypeRef.current
-    )
+  function applyValidatedTextInsertion(input: HTMLInputElement, insertedText: string) {
+    const start = input.selectionStart ?? input.value.length
+    const end = input.selectionEnd ?? input.value.length
+    const next = applyVndPaste(input.value, insertedText, start, end)
+    if (!next) {
+      setPasteError(INVALID_PASTE_MESSAGE)
+      return
+    }
+    applyDomEdit(next.formatted, next.caret, next.rawDigits)
+  }
+
+  function handleCompositionStart() {
+    isComposingRef.current = true
+  }
+
+  function handleCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
+    isComposingRef.current = false
     lastInputTypeRef.current = null
+    const input = event.currentTarget
+    const next = applyVndInputChange(lastFormattedRef.current, input.value, input.selectionEnd)
+    applyDomEdit(next.formatted, next.caret, next.rawDigits)
+  }
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    const inputType = lastInputTypeRef.current
+    lastInputTypeRef.current = null
+
+    if (isComposingRef.current || (event.nativeEvent as InputEvent).isComposing) {
+      return
+    }
+
+    const input = event.currentTarget
+
+    // Defense in depth: if a browser or synthetic drop/paste bypasses onPaste/onDrop,
+    // reject malformed text instead of stripping non-digits and inflating decimals.
+    if (inputType === "insertFromDrop" || inputType === "insertFromPaste") {
+      const parsed = parseVndPaste(input.value)
+      if (parsed === null) {
+        input.value = lastFormattedRef.current
+        setPasteError(INVALID_PASTE_MESSAGE)
+        return
+      }
+      const formatted = formatVndDigits(parsed)
+      applyDomEdit(formatted, formatted.length, parsed)
+      return
+    }
+
+    const next = applyVndInputChange(lastFormattedRef.current, input.value, input.selectionEnd, inputType)
     applyDomEdit(next.formatted, next.caret, next.rawDigits)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return
+    if (isComposingRef.current || event.nativeEvent.isComposing) return
     if (event.key !== "Backspace" && event.key !== "Delete") return
     const input = event.currentTarget
     if (input.selectionStart === null || input.selectionEnd === null) return
@@ -192,16 +245,13 @@ export function VndAmountField({
     const pasted = event.clipboardData?.getData("text")
     if (pasted === undefined) return
     event.preventDefault()
+    applyValidatedTextInsertion(event.currentTarget, pasted)
+  }
 
-    const input = event.currentTarget
-    const start = input.selectionStart ?? input.value.length
-    const end = input.selectionEnd ?? input.value.length
-    const next = applyVndPaste(input.value, pasted, start, end)
-    if (!next) {
-      setPasteError(INVALID_PASTE_MESSAGE)
-      return
-    }
-    applyDomEdit(next.formatted, next.caret, next.rawDigits)
+  function handleDrop(event: DragEvent<HTMLInputElement>) {
+    event.preventDefault()
+    const dropped = event.dataTransfer?.getData("text/plain") || event.dataTransfer?.getData("text") || ""
+    applyValidatedTextInsertion(event.currentTarget, dropped)
   }
 
   function handleBlur() {
@@ -218,7 +268,7 @@ export function VndAmountField({
     const nextDigits = String(preset)
     const formatted = formatVndDigits(nextDigits)
     const input = inputRef.current
-    if (input) {
+    if (input && input.value !== formatted) {
       input.value = formatted
     }
     lastFormattedRef.current = formatted
@@ -268,6 +318,9 @@ export function VndAmountField({
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
+        onDrop={handleDrop}
+        onCompositionStart={handleCompositionStart}
+        onCompositionEnd={handleCompositionEnd}
         onBlur={handleBlur}
         className="field font-semibold tabular-nums placeholder:font-normal"
       />

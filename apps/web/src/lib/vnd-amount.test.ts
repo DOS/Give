@@ -135,6 +135,8 @@ describe("parseVndPaste and applyVndPaste (money-safety against 100x decimal inf
     ["200.000", "200000"],
     ["200,000", "200000"],
     [" 200 000 ", "200000"],
+    ["200\u00a0000", "200000"],
+    ["200\u202f000", "200000"],
     ["1.000.000₫", "1000000"],
     ["1,000,000 ₫", "1000000"],
     ["500.000 đ", "500000"],
@@ -168,6 +170,10 @@ describe("parseVndPaste and applyVndPaste (money-safety against 100x decimal inf
     "50.000 VND - 2026",
     "50.000,000",
     "1.50.000",
+    "20\t500",
+    "1\n500",
+    "1\r\n500",
+    "20\t500 ₫",
     ",00",
     "abc",
   ])("rejects malformed or decimal paste %j to prevent silent mutation", (pasted) => {
@@ -176,7 +182,7 @@ describe("parseVndPaste and applyVndPaste (money-safety against 100x decimal inf
     expect(applyVndPaste("50.000", pasted, 6, 6)).toBeNull()
   })
 
-  it("supports full-replace and partial mid-string valid pastes", () => {
+  it("supports full-replace and partial mid-string valid pastes without dropping zeros or double-deleting", () => {
     expect(applyVndPaste("", " 1,000,000 ₫ ", 0, 0)).toEqual({
       editableDigits: "1000000",
       rawDigits: "1000000",
@@ -189,6 +195,38 @@ describe("parseVndPaste and applyVndPaste (money-safety against 100x decimal inf
       editableDigits: "500000",
       rawDigits: "500000",
       formatted: "500.000",
+      caret: 3,
+    })
+
+    // Regression: "250.000" -> select "5" -> paste "0" => "200.000" (NOT 10x smaller "20.000")
+    expect(applyVndPaste("250.000", "0", 1, 2)).toEqual({
+      editableDigits: "200000",
+      rawDigits: "200000",
+      formatted: "200.000",
+      caret: 2,
+    })
+
+    // Regression: "1.000.000" -> select "000" -> paste "050" => "1.050.000" (NOT "150.000")
+    expect(applyVndPaste("1.000.000", "050", 2, 5)).toEqual({
+      editableDigits: "1050000",
+      rawDigits: "1050000",
+      formatted: "1.050.000",
+      caret: 5,
+    })
+
+    // Regression: "200" -> caret at end -> paste "000" => "200.000" (NOT unchanged "200")
+    expect(applyVndPaste("200", "000", 3, 3)).toEqual({
+      editableDigits: "200000",
+      rawDigits: "200000",
+      formatted: "200.000",
+      caret: 7,
+    })
+
+    // Regression: "200.000" -> select "0." -> paste "0" => "200.000" (never triggers mobile dot-delete heuristic)
+    expect(applyVndPaste("200.000", "0", 2, 4)).toEqual({
+      editableDigits: "200000",
+      rawDigits: "200000",
+      formatted: "200.000",
       caret: 3,
     })
   })
@@ -308,6 +346,14 @@ describe("caret preservation, mid-edit leading zeros, and separator deletion", (
       rawDigits: "20000",
       formatted: "20.000",
       caret: 4,
+    })
+
+    // Insert operations (e.g. replacing "0." with "0") must NEVER trigger separator deletion
+    expect(applyVndInputChange("200.000", "200000", 3, "insertText")).toEqual({
+      editableDigits: "200000",
+      rawDigits: "200000",
+      formatted: "200.000",
+      caret: 3,
     })
   })
 
