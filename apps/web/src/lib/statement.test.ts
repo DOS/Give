@@ -20,6 +20,7 @@ import {
   getRefundable,
   listRefundable,
   listStatement,
+  listStatementKeyset,
   listStatementPairs,
   listUnexplainedOutgoing,
   parseEvidencePath,
@@ -35,8 +36,10 @@ import {
   returnedTransferText,
   returnedUnexplainedText,
   STATEMENT_CSV_HEADERS,
+  STATEMENT_EXPORT_BATCH_SIZE,
   STATEMENT_PAGE_SIZE,
   statementCsvRow,
+  statementCursorFilter,
   statementExportHref,
   statementHref,
   type MoneyTotals,
@@ -210,6 +213,121 @@ describe("public statement", () => {
       ["direction", "out"],
       ["explained", false],
     ])
+  })
+
+  it("builds PostgREST-quoted keyset cursor filters on (booked_at DESC, id DESC) (DOS/Give#353)", () => {
+    expect(
+      statementCursorFilter({
+        booked_at: "2026-11-10T02:30:00.123456+00:00",
+        id: TX,
+      })
+    ).toBe(
+      `booked_at.lt."2026-11-10T02:30:00.123456+00:00",and(booked_at.eq."2026-11-10T02:30:00.123456+00:00",id.lt."${TX}")`
+    )
+    expect(
+      statementCursorFilter({
+        booked_at: '2026-11-10"weird\\value',
+        id: 'id-"1"\\2',
+      })
+    ).toBe(
+      'booked_at.lt."2026-11-10\\"weird\\\\value",and(booked_at.eq."2026-11-10\\"weird\\\\value",id.lt."id-\\"1\\"\\\\2")'
+    )
+  })
+
+  it("reads keyset batches with limit+1 lookahead, deterministic ordering, and no count query (DOS/Give#353)", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(
+      () => ({
+        data: [
+          {
+            id: "tx-3",
+            direction: "out",
+            amount: "300000",
+            booked_at: "2026-11-10T03:00:00+00:00",
+            return_bank_fee: "5000",
+          },
+          {
+            id: "tx-2",
+            direction: "out",
+            amount: "200000",
+            booked_at: "2026-11-10T03:00:00+00:00",
+            return_bank_fee: null,
+          },
+          {
+            id: "tx-1",
+            direction: "out",
+            amount: "100000",
+            booked_at: "2026-11-09T01:00:00+00:00",
+            return_bank_fee: null,
+          },
+        ],
+      }),
+      calls
+    )
+
+    const result = await listStatementKeyset(
+      db as never,
+      CAMPAIGN,
+      "unexplained",
+      { booked_at: "2026-11-11T00:00:00+00:00", id: "tx-9" },
+      2
+    )
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].target).toBe("public_statement")
+    expect(op(calls[0], "select")).toHaveLength(1)
+    expect(selected(calls[0])).not.toContain("*")
+    expect(calls[0].ops.filter(([name]) => name === "eq").map((o) => o.slice(1))).toEqual([
+      ["campaign_id", CAMPAIGN],
+      ["direction", "out"],
+      ["explained", false],
+    ])
+    expect(op(calls[0], "or")).toEqual([
+      'booked_at.lt."2026-11-11T00:00:00+00:00",and(booked_at.eq."2026-11-11T00:00:00+00:00",id.lt."tx-9")',
+    ])
+    expect(calls[0].ops.filter(([name]) => name === "order").map((o) => o.slice(1))).toEqual([
+      ["booked_at", { ascending: false }],
+      ["id", { ascending: false }],
+    ])
+    expect(op(calls[0], "limit")).toEqual([3])
+    expect(op(calls[0], "range")).toBeUndefined()
+
+    expect(result.hasMore).toBe(true)
+    expect(result.rows).toHaveLength(2)
+    expect(result.rows[0].amount).toBe(300_000)
+    expect(result.rows[0].return_bank_fee).toBe(5_000)
+    expect(result.rows[1].id).toBe("tx-2")
+    expect(result.rows[1].return_bank_fee).toBeNull()
+    expect(result.nextCursor).toEqual({ booked_at: "2026-11-10T03:00:00+00:00", id: "tx-2" })
+  })
+
+  it("omits .or() on the first keyset batch, clears nextCursor at the end, and clamps limit safely (DOS/Give#353)", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(
+      () => ({
+        data: [
+          { id: "tx-2", direction: "in", amount: 200, booked_at: "2026-11-10T02:00:00Z", return_bank_fee: null },
+          { id: "tx-1", direction: "in", amount: 100, booked_at: "2026-11-10T01:00:00Z", return_bank_fee: null },
+        ],
+      }),
+      calls
+    )
+
+    const exact = await listStatementKeyset(db as never, CAMPAIGN, "in", null, 2)
+    expect(op(calls[0], "or")).toBeUndefined()
+    expect(op(calls[0], "limit")).toEqual([3])
+    expect(exact.hasMore).toBe(false)
+    expect(exact.nextCursor).toBeNull()
+    expect(exact.rows).toHaveLength(2)
+
+    await listStatementKeyset(db as never, CAMPAIGN, "all", null, 0)
+    expect(op(calls[1], "limit")).toEqual([2])
+
+    await listStatementKeyset(db as never, CAMPAIGN, "all", null, STATEMENT_EXPORT_BATCH_SIZE + 999)
+    expect(op(calls[2], "limit")).toEqual([STATEMENT_EXPORT_BATCH_SIZE + 1])
+
+    await listStatementKeyset(db as never, CAMPAIGN, "all", null, Number.NaN)
+    expect(op(calls[3], "limit")).toEqual([STATEMENT_EXPORT_BATCH_SIZE + 1])
   })
 
   it("parses filter and page from the query string, falling back to safe defaults", () => {

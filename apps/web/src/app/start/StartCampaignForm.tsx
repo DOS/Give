@@ -8,9 +8,11 @@ import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import {
   CAMPAIGN_TEMPLATES,
   formatTemplateGoal,
+  isTemplateCompatibleWithType,
   type CampaignTemplate,
   type CampaignTemplateId,
 } from "@/lib/campaign-templates"
+import type { CampaignType } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
 import { formatVnd } from "@/lib/format"
 
@@ -56,6 +58,12 @@ export function StartCampaignForm({
       goalInput.value === formatTemplateGoal(previous.suggestedGoal)
     ) {
       goalInput.value = ""
+    }
+  }
+
+  function handleTypeChange(nextType: CampaignType) {
+    if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
+      setSelectedId("blank")
     }
   }
 
@@ -168,6 +176,7 @@ export function StartCampaignForm({
               name="type"
               value="give"
               defaultChecked
+              onChange={() => handleTypeChange("give")}
               className="mt-1 size-5 shrink-0 accent-primary"
             />
             <span className="min-w-0">
@@ -184,6 +193,7 @@ export function StartCampaignForm({
               type="radio"
               name="type"
               value="back"
+              onChange={() => handleTypeChange("back")}
               className="mt-1 size-5 shrink-0 accent-primary"
             />
             <span className="min-w-0">

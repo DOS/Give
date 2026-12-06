@@ -141,7 +141,7 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     expect(container.querySelector("#title_hint")).toBeNull()
   })
 
-  it("preserves a custom goal amount when returning to blank and lets user override campaign type manually", () => {
+  it("preserves a custom goal amount when returning to blank and resets incompatible templates to blank when switching campaign type (DOS/Give#353)", () => {
     renderForm()
 
     act(() => templateRadio("medical_emergency").click())
@@ -155,16 +155,24 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     expect(typeRadio("give").checked).toBe(true)
     expect(goalInput().value).toBe("50.000.000")
 
-    // User manually switches campaign type after choosing a template.
+    // User manually switches campaign type to back after choosing a give template:
+    // template resets to blank so mismatched funding-model FAQs are never submitted,
+    // while keeping the user's chosen type and typed values intact.
+    setInputValue(goalInput(), "75.000.000")
     act(() => typeRadio("back").click())
     expect(typeRadio("back").checked).toBe(true)
-    expect(templateHiddenInput().value).toBe("education_community")
-
-    // Re-clicking the already-selected template does not clobber manual type or goal overrides.
-    setInputValue(goalInput(), "75.000.000")
-    act(() => templateRadio("education_community").click())
-    expect(typeRadio("back").checked).toBe(true)
+    expect(templateHiddenInput().value).toBe("blank")
+    expect(templateRadio("blank").getAttribute("aria-checked")).toBe("true")
     expect(goalInput().value).toBe("75.000.000")
+
+    // Same in reverse: switching a back template to give resets template_id to blank.
+    act(() => templateRadio("creative_product").click())
+    expect(typeRadio("back").checked).toBe(true)
+    expect(templateHiddenInput().value).toBe("creative_product")
+    act(() => typeRadio("give").click())
+    expect(typeRadio("give").checked).toBe(true)
+    expect(templateHiddenInput().value).toBe("blank")
+    expect(templateRadio("blank").getAttribute("aria-checked")).toBe("true")
   })
 
   it("preserves pre-hydration edits to type, title, and goal_amount across React hydration", () => {

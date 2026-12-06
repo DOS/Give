@@ -306,6 +306,13 @@ export function statementExportHref(slug: string, filter: StatementFilter = "all
 }
 
 export const STATEMENT_EXPORT_MAX_ROWS = 5_000
+/** Rows requested per keyset batch during CSV export (safely under PostgREST's 1,000-row cap even with +1 lookahead). */
+export const STATEMENT_EXPORT_BATCH_SIZE = 500
+
+export interface StatementCursor {
+  booked_at: string
+  id: string
+}
 
 export const STATEMENT_CSV_HEADERS = [
   "Thời gian (ISO)",
@@ -384,8 +391,38 @@ export function statementCsvRow(
   return [row.booked_at, displayedTime, directionLabel, row.amount, groupLabel, counterparty, statusLabel, details]
 }
 
-function statementQuery(db: Db, campaignId: string, filter: StatementFilter, columns: string, head = false) {
-  let query = db.from("public_statement").select(columns, { count: "exact", head }).eq("campaign_id", campaignId)
+function quotePostgrestValue(value: string): string {
+  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+}
+
+/**
+ * PostgREST `.or(...)` filter matching rows strictly after `cursor` in
+ * `(booked_at DESC, id DESC)` order for keyset pagination (DOS/Give#353).
+ */
+export function statementCursorFilter(cursor: StatementCursor): string {
+  const bookedAt = quotePostgrestValue(cursor.booked_at)
+  const id = quotePostgrestValue(cursor.id)
+  return `booked_at.lt.${bookedAt},and(booked_at.eq.${bookedAt},id.lt.${id})`
+}
+
+function mapStatementRows(data: unknown): StatementRow[] {
+  return ((data ?? []) as unknown as StatementRow[]).map((row) => ({
+    ...row,
+    amount: num(row.amount),
+    return_bank_fee: row.return_bank_fee == null ? null : num(row.return_bank_fee),
+  }))
+}
+
+function statementQuery(
+  db: Db,
+  campaignId: string,
+  filter: StatementFilter,
+  columns: string,
+  options?: { count?: "exact"; head?: boolean }
+) {
+  let query = options
+    ? db.from("public_statement").select(columns, options).eq("campaign_id", campaignId)
+    : db.from("public_statement").select(columns).eq("campaign_id", campaignId)
   if (filter === "in" || filter === "out") query = query.eq("direction", filter)
   if (filter === "unexplained") query = query.eq("direction", "out").eq("explained", false)
   return query
@@ -404,22 +441,54 @@ export async function listStatement(
   page = 1
 ): Promise<{ rows: StatementRow[]; total: number }> {
   const from = (page - 1) * STATEMENT_PAGE_SIZE
-  const { data, error, count } = await statementQuery(db, campaignId, filter, STATEMENT_COLUMNS)
+  const { data, error, count } = await statementQuery(db, campaignId, filter, STATEMENT_COLUMNS, {
+    count: "exact",
+    head: false,
+  })
     .order("booked_at", { ascending: false })
     .order("id", { ascending: false })
     .range(from, from + STATEMENT_PAGE_SIZE - 1)
   if (error?.code === "PGRST103") {
-    const counted = await statementQuery(db, campaignId, filter, "id", true)
+    const counted = await statementQuery(db, campaignId, filter, "id", { count: "exact", head: true })
     if (counted.error) throw counted.error
     return { rows: [], total: counted.count ?? 0 }
   }
   if (error) throw error
-  const rows = ((data ?? []) as unknown as StatementRow[]).map((row) => ({
-    ...row,
-    amount: num(row.amount),
-    return_bank_fee: row.return_bank_fee == null ? null : num(row.return_bank_fee),
-  }))
+  const rows = mapStatementRows(data)
   return { rows, total: count ?? rows.length }
+}
+
+/**
+ * Reads one batch of `give.public_statement` rows strictly after `cursor` in
+ * deterministic `(booked_at DESC, id DESC)` order using keyset pagination
+ * (DOS/Give#353). Requests `limit + 1` rows so callers detect truncation and
+ * more-pages reliably even when rows leave a filtered set mid-export (such as
+ * `filter=unexplained` rows explained concurrently).
+ */
+export async function listStatementKeyset(
+  db: Db,
+  campaignId: string,
+  filter: StatementFilter = "all",
+  cursor: StatementCursor | null = null,
+  limit = STATEMENT_EXPORT_BATCH_SIZE
+): Promise<{ rows: StatementRow[]; nextCursor: StatementCursor | null; hasMore: boolean }> {
+  const normalizedLimit = Number.isFinite(limit) ? Math.trunc(limit) : STATEMENT_EXPORT_BATCH_SIZE
+  const safeLimit = Math.max(1, Math.min(STATEMENT_EXPORT_BATCH_SIZE, normalizedLimit))
+  let query = statementQuery(db, campaignId, filter, STATEMENT_COLUMNS)
+  if (cursor) {
+    query = query.or(statementCursorFilter(cursor))
+  }
+  const { data, error } = await query
+    .order("booked_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(safeLimit + 1)
+  if (error) throw error
+  const fetched = mapStatementRows(data)
+  const hasMore = fetched.length > safeLimit
+  const rows = hasMore ? fetched.slice(0, safeLimit) : fetched
+  const last = rows.at(-1)
+  const nextCursor = hasMore && last ? { booked_at: last.booked_at, id: last.id } : null
+  return { rows, nextCursor, hasMore }
 }
 
 export const ANONYMOUS_LABEL = "Ẩn danh"

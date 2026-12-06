@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { CampaignStatus } from "@/lib/campaigns"
 import {
   STATEMENT_CSV_HEADERS,
+  STATEMENT_EXPORT_BATCH_SIZE,
   STATEMENT_EXPORT_MAX_ROWS,
-  STATEMENT_PAGE_SIZE,
+  type StatementCursor,
   type StatementRow,
 } from "@/lib/statement"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
@@ -101,6 +102,59 @@ function statementRow(overrides: Partial<StatementRow> = {}): StatementRow {
 function makeRequest(slug = SLUG, query = "") {
   const suffix = query ? `?${query}` : ""
   return new NextRequest(`https://give.dos.me/campaigns/${encodeURIComponent(slug)}/statement/export${suffix}`)
+}
+
+/** Parses `statementCursorFilter` output back into `{ booked_at, id }`. */
+function parseKeysetOr(filter: string | undefined): StatementCursor | null {
+  if (!filter) return null
+  const match = filter.match(
+    /^booked_at\.lt\."((?:\\.|[^"\\])*)",and\(booked_at\.eq\."((?:\\.|[^"\\])*)",id\.lt\."((?:\\.|[^"\\])*)"\)$/
+  )
+  if (!match || match[1] !== match[2]) throw new Error(`unexpected keyset .or() filter: ${filter}`)
+  const unquote = (raw: string) => raw.replaceAll('\\"', '"').replaceAll("\\\\", "\\")
+  return { booked_at: unquote(match[1]), id: unquote(match[3]) }
+}
+
+/** Compares two statement rows in `(booked_at DESC, id DESC)` order, matching Postgres `ORDER BY`. */
+function compareStatementDesc(a: Pick<StatementRow, "booked_at" | "id">, b: Pick<StatementRow, "booked_at" | "id">) {
+  const timeDiff = Date.parse(b.booked_at) - Date.parse(a.booked_at)
+  if (timeDiff !== 0) return timeDiff
+  if (a.id === b.id) return 0
+  return a.id < b.id ? 1 : -1
+}
+
+/** Simulates PostgREST filtering, keyset cursor, `(booked_at DESC, id DESC)` sort, and `.limit(n)`. */
+function queryStatementDataset(dataset: readonly StatementRow[], call: Call): StatementRow[] {
+  let rows = [...dataset]
+  for (const [, col, val] of call.ops.filter(([name]) => name === "eq")) {
+    if (col === "direction") rows = rows.filter((r) => r.direction === val)
+    if (col === "explained") rows = rows.filter((r) => r.explained === val)
+  }
+  const cursor = parseKeysetOr(op(call, "or")?.[0] as string | undefined)
+  if (cursor) {
+    const cursorTime = Date.parse(cursor.booked_at)
+    rows = rows.filter((r) => {
+      const rowTime = Date.parse(r.booked_at)
+      return rowTime < cursorTime || (rowTime === cursorTime && r.id < cursor.id)
+    })
+  }
+  rows.sort(compareStatementDesc)
+  const limit = op(call, "limit")?.[0] as number | undefined
+  return limit != null ? rows.slice(0, limit) : rows
+}
+
+/** Generates deterministic newest-first rows (valid distinct timestamps + lexicographically sortable IDs). */
+function makeSortedRows(count: number, customize?: (idx: number) => Partial<StatementRow>): StatementRow[] {
+  const baseMs = Date.parse("2026-11-30T12:00:00.000Z")
+  return Array.from({ length: count }, (_, idx) => {
+    const rank = count - idx
+    return statementRow({
+      id: `tx-${String(rank).padStart(6, "0")}`,
+      booked_at: new Date(baseMs - idx * 60_000).toISOString(),
+      amount: 1000 + idx,
+      ...(customize ? customize(idx) : {}),
+    })
+  })
 }
 
 beforeEach(() => {
@@ -345,21 +399,17 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     expect(noTotals.status).toBe(404)
   })
 
-  it("paginates across pages and caps at 5,000 rows with X-Statement-Truncated header when total > 5,000", async () => {
-    const total = STATEMENT_EXPORT_MAX_ROWS + 250
+  it("paginates via keyset cursor and caps at 5,000 rows with X-Statement-Truncated header when total > 5,000", async () => {
+    const dataset = makeSortedRows(STATEMENT_EXPORT_MAX_ROWS + 250)
     let statementCalls = 0
     state.anonHandler = (call) => {
       if (call.target === "campaigns") return { data: campaignRow("succeeded") }
       if (call.target === "public_campaigns") return { data: TOTALS_ROW }
       if (call.target === "public_statement") {
         statementCalls += 1
-        const [from, to] = op(call, "range") as [number, number]
-        const countOnPage = Math.min(STATEMENT_PAGE_SIZE, total - from)
-        const pageRows = Array.from({ length: Math.max(0, countOnPage) }, (_, idx) =>
-          statementRow({ id: `tx-${from + idx}`, amount: 1000 + from + idx })
-        )
-        expect(to - from + 1).toBe(STATEMENT_PAGE_SIZE)
-        return { data: pageRows, count: total }
+        expect(op(call, "range")).toBeUndefined()
+        expect(op(call, "limit")).toEqual([STATEMENT_EXPORT_BATCH_SIZE + 1])
+        return { data: queryStatementDataset(dataset, call) }
       }
       return undefined
     }
@@ -367,15 +417,17 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
     expect(res.status).toBe(200)
     expect(res.headers.get("x-statement-truncated")).toBe("true")
-    expect(statementCalls).toBe(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_PAGE_SIZE)
+    expect(statementCalls).toBe(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_EXPORT_BATCH_SIZE)
 
     const bytes = new Uint8Array(await res.arrayBuffer())
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
     const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
     const lines = body.slice(1).split("\r\n")
-    // 1 header row + 5,000 data rows
+    // 1 header row + 5,000 data rows, preserving newest-first order
     expect(lines).toHaveLength(STATEMENT_EXPORT_MAX_ROWS + 1)
     expect(lines[0]).toBe(STATEMENT_CSV_HEADERS.join(","))
+    expect(lines[1].split(",")[3]).toBe("1000")
+    expect(lines.at(-1)?.split(",")[3]).toBe(String(1000 + STATEMENT_EXPORT_MAX_ROWS - 1))
   })
 
   it("returns 503 with no-store when database query fails", async () => {
@@ -392,7 +444,7 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     state.anonHandler = (call) => {
       if (call.target === "campaigns") return { data: campaignRow("live") }
       if (call.target === "public_campaigns") return { data: TOTALS_ROW }
-      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_statement") return { data: [] }
       return undefined
     }
 
@@ -405,20 +457,16 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     expect(body).toBe(`\uFEFF${STATEMENT_CSV_HEADERS.join(",")}`)
   })
 
-  it("omits X-Statement-Truncated at exact 5,000-row boundary and handles partial last page cleanly", async () => {
+  it("omits X-Statement-Truncated at exact 5,000-row boundary and handles partial last batch cleanly", async () => {
     const runWithTotal = async (total: number) => {
+      const dataset = makeSortedRows(total)
       let calls = 0
       state.anonHandler = (call) => {
         if (call.target === "campaigns") return { data: campaignRow("live") }
         if (call.target === "public_campaigns") return { data: TOTALS_ROW }
         if (call.target === "public_statement") {
           calls += 1
-          const [from] = op(call, "range") as [number, number]
-          const countOnPage = Math.min(STATEMENT_PAGE_SIZE, total - from)
-          const pageRows = Array.from({ length: Math.max(0, countOnPage) }, (_, idx) =>
-            statementRow({ id: `tx-${from + idx}`, amount: 1000 + from + idx })
-          )
-          return { data: pageRows, count: total }
+          return { data: queryStatementDataset(dataset, call) }
         }
         return undefined
       }
@@ -427,90 +475,83 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
       return { res, calls, lines: body.slice(1).split("\r\n") }
     }
 
-    const partial = await runWithTotal(75)
+    const partial = await runWithTotal(STATEMENT_EXPORT_BATCH_SIZE + 250)
     expect(partial.res.status).toBe(200)
     expect(partial.res.headers.get("x-statement-truncated")).toBeNull()
     expect(partial.calls).toBe(2)
-    expect(partial.lines).toHaveLength(76)
+    expect(partial.lines).toHaveLength(STATEMENT_EXPORT_BATCH_SIZE + 251)
 
     const exactMax = await runWithTotal(STATEMENT_EXPORT_MAX_ROWS)
     expect(exactMax.res.status).toBe(200)
     expect(exactMax.res.headers.get("x-statement-truncated")).toBeNull()
-    expect(exactMax.calls).toBe(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_PAGE_SIZE)
+    expect(exactMax.calls).toBe(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_EXPORT_BATCH_SIZE)
     expect(exactMax.lines).toHaveLength(STATEMENT_EXPORT_MAX_ROWS + 1)
   })
 
-  it("deduplicates shifted boundary rows and fetches trailing page when total grows mid-export", async () => {
-    const dataset = Array.from({ length: 101 }, (_, idx) => statementRow({ id: `tx-${idx + 1}`, amount: 10_000 + idx }))
-    let pageCalls = 0
+  it("never drops rows when unexplained transactions are explained mid-export (DOS/Give#353)", async () => {
+    // 750 unexplained rows (batch 1 = 500, batch 2 = 250). After batch 1 is read,
+    // 250 rows from batch 1 are explained and leave `filter=unexplained`. Offset
+    // pagination would shift offsets and skip rows 500..749; keyset pagination keeps them all.
+    const totalUnexplained = STATEMENT_EXPORT_BATCH_SIZE + 250
+    const dataset = makeSortedRows(totalUnexplained, (idx) => ({
+      direction: "out",
+      matched: false,
+      explained: false,
+      donor_name: null,
+      donor_anonymous: null,
+      amount: 10_000 + idx,
+    }))
+    let batchCalls = 0
     state.anonHandler = (call) => {
       if (call.target === "campaigns") return { data: campaignRow("live") }
       if (call.target === "public_campaigns") return { data: TOTALS_ROW }
       if (call.target === "public_statement") {
-        pageCalls += 1
-        const [from, to] = op(call, "range") as [number, number]
-        if (from === 0) {
-          return { data: dataset.slice(1, 51), count: 100 }
-        }
-        return { data: dataset.slice(from, to + 1), count: 101 }
-      }
-      return undefined
-    }
-
-    const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
-    expect(res.status).toBe(200)
-    expect(res.headers.get("x-statement-truncated")).toBeNull()
-    expect(pageCalls).toBe(3)
-    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
-    const dataLines = body.slice(1).split("\r\n").slice(1)
-    expect(dataLines).toHaveLength(100)
-    const amounts = dataLines.map((line) => line.split(",")[3])
-    expect(new Set(amounts).size).toBe(100)
-    expect(amounts.at(-1)).toBe(String(10_000 + 100))
-  })
-
-  it("fetches past page 100 within maxPagesCap when concurrent inserts shift rows at the 5,000-row boundary", async () => {
-    const dataset = Array.from({ length: STATEMENT_EXPORT_MAX_ROWS + 2 }, (_, idx) =>
-      statementRow({ id: `tx-${idx + 1}`, amount: 1000 + idx })
-    )
-    const requestedPages: number[] = []
-    state.anonHandler = (call) => {
-      if (call.target === "campaigns") return { data: campaignRow("live") }
-      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
-      if (call.target === "public_statement") {
-        const [from, to] = op(call, "range") as [number, number]
-        requestedPages.push(from / STATEMENT_PAGE_SIZE + 1)
-        if (from === 0) {
-          return { data: dataset.slice(2, 52), count: STATEMENT_EXPORT_MAX_ROWS }
-        }
-        return { data: dataset.slice(from, to + 1), count: STATEMENT_EXPORT_MAX_ROWS + 2 }
-      }
-      return undefined
-    }
-
-    const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
-    expect(res.status).toBe(200)
-    expect(res.headers.get("x-statement-truncated")).toBe("true")
-    expect(requestedPages).toContain(101)
-    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
-    const dataLines = body.slice(1).split("\r\n").slice(1)
-    expect(dataLines).toHaveLength(STATEMENT_EXPORT_MAX_ROWS)
-  })
-
-  it("stops cleanly if rows shrink and subsequent page returns PGRST103", async () => {
-    state.anonHandler = (call) => {
-      if (call.target === "campaigns") return { data: campaignRow("live") }
-      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
-      if (call.target === "public_statement") {
-        const range = op(call, "range") as [number, number] | undefined
-        if (!range) return { count: 40 }
-        if (range[0] === 0) {
-          return {
-            data: Array.from({ length: 40 }, (_, i) => statementRow({ id: `tx-${i}` })),
-            count: 75,
+        batchCalls += 1
+        if (batchCalls === 2) {
+          // Explain 250 rows already fetched in batch 1 before batch 2 runs.
+          for (let i = 0; i < 250; i += 1) {
+            dataset[i] = { ...dataset[i], explained: true, purpose: "Đã giải trình" }
           }
         }
-        return { error: { code: "PGRST103", message: "Requested range not satisfiable" } }
+        return { data: queryStatementDataset(dataset, call) }
+      }
+      return undefined
+    }
+
+    const res = await GET(makeRequest(SLUG, "filter=unexplained"), { params: Promise.resolve({ slug: SLUG }) })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("x-statement-truncated")).toBeNull()
+    expect(batchCalls).toBe(2)
+
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    const dataLines = body.slice(1).split("\r\n").slice(1)
+    expect(dataLines).toHaveLength(totalUnexplained)
+    const amounts = dataLines.map((line) => Number(line.split(",")[3]))
+    expect(amounts[0]).toBe(10_000)
+    expect(amounts[STATEMENT_EXPORT_BATCH_SIZE]).toBe(10_000 + STATEMENT_EXPORT_BATCH_SIZE)
+    expect(amounts.at(-1)).toBe(10_000 + totalUnexplained - 1)
+    expect(new Set(amounts).size).toBe(totalUnexplained)
+  })
+
+  it("tie-breaks identical booked_at timestamps deterministically by id DESC across batch boundaries (DOS/Give#353)", async () => {
+    const sharedBookedAt = "2026-11-15T00:00:00.000Z"
+    const total = STATEMENT_EXPORT_BATCH_SIZE + 5
+    const dataset = Array.from({ length: total }, (_, idx) => {
+      const rank = total - idx
+      return statementRow({
+        id: `00000000-0000-4000-8000-${String(rank).padStart(12, "0")}`,
+        booked_at: sharedBookedAt,
+        booked_date_only: true,
+        amount: 20_000 + idx,
+      })
+    })
+    let batchCalls = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") {
+        batchCalls += 1
+        return { data: queryStatementDataset(dataset, call) }
       }
       return undefined
     }
@@ -518,21 +559,124 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
     expect(res.status).toBe(200)
     expect(res.headers.get("x-statement-truncated")).toBeNull()
+    expect(batchCalls).toBe(2)
+
     const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
-    expect(body.slice(1).split("\r\n")).toHaveLength(41)
+    const dataLines = body.slice(1).split("\r\n").slice(1)
+    expect(dataLines).toHaveLength(total)
+    const amounts = dataLines.map((line) => Number(line.split(",")[3]))
+    expect(amounts).toEqual(Array.from({ length: total }, (_, idx) => 20_000 + idx))
+  })
+
+  it("ignores newer concurrent inserts above the cursor and includes older backfilled rows without duplication (DOS/Give#353)", async () => {
+    const dataset = makeSortedRows(STATEMENT_EXPORT_BATCH_SIZE + 20, (idx) => ({ amount: 30_000 + idx }))
+    let batchCalls = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") {
+        batchCalls += 1
+        if (batchCalls === 2) {
+          // Concurrent newer row arrives before the cursor (must not duplicate boundary rows)
+          // and an older backfilled row arrives after the cursor (must be picked up cleanly).
+          dataset.unshift(
+            statementRow({
+              id: "tx-999999",
+              booked_at: "2026-12-01T00:00:00.000Z",
+              amount: 999_999,
+            })
+          )
+          dataset.push(
+            statementRow({
+              id: "tx-000000",
+              booked_at: "2026-01-01T00:00:00.000Z",
+              amount: 111_111,
+            })
+          )
+        }
+        return { data: queryStatementDataset(dataset, call) }
+      }
+      return undefined
+    }
+
+    const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("x-statement-truncated")).toBeNull()
+    expect(batchCalls).toBe(2)
+
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    const dataLines = body.slice(1).split("\r\n").slice(1)
+    expect(dataLines).toHaveLength(STATEMENT_EXPORT_BATCH_SIZE + 21)
+    const amounts = dataLines.map((line) => Number(line.split(",")[3]))
+    expect(new Set(amounts).size).toBe(STATEMENT_EXPORT_BATCH_SIZE + 21)
+    expect(amounts).not.toContain(999_999)
+    expect(amounts.at(-1)).toBe(111_111)
+  })
+
+  it("stops cleanly without truncation header when the lone lookahead row leaves the set before the next batch (DOS/Give#353)", async () => {
+    const dataset = makeSortedRows(STATEMENT_EXPORT_BATCH_SIZE + 1, () => ({
+      direction: "out",
+      matched: false,
+      explained: false,
+      donor_name: null,
+      donor_anonymous: null,
+    }))
+    let batchCalls = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") {
+        batchCalls += 1
+        if (batchCalls === 2) {
+          // The 501st row that triggered hasMore=true on batch 1 is explained before batch 2 runs.
+          dataset[STATEMENT_EXPORT_BATCH_SIZE] = {
+            ...dataset[STATEMENT_EXPORT_BATCH_SIZE],
+            explained: true,
+          }
+        }
+        return { data: queryStatementDataset(dataset, call) }
+      }
+      return undefined
+    }
+
+    const res = await GET(makeRequest(SLUG, "filter=unexplained"), { params: Promise.resolve({ slug: SLUG }) })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("x-statement-truncated")).toBeNull()
+    expect(batchCalls).toBe(2)
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    expect(body.slice(1).split("\r\n")).toHaveLength(STATEMENT_EXPORT_BATCH_SIZE + 1)
+  })
+
+  it("terminates safely if a backend returns a non-advancing cursor (DOS/Give#353)", async () => {
+    const repeated = makeSortedRows(STATEMENT_EXPORT_BATCH_SIZE + 1)
+    let batchCalls = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") {
+        batchCalls += 1
+        return { data: repeated }
+      }
+      return undefined
+    }
+
+    const res = await GET(makeRequest(), { params: Promise.resolve({ slug: SLUG }) })
+    expect(res.status).toBe(200)
+    expect(batchCalls).toBe(2)
+    expect(res.headers.get("x-statement-truncated")).toBe("true")
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    expect(body.slice(1).split("\r\n")).toHaveLength(STATEMENT_EXPORT_BATCH_SIZE + 1)
   })
 
   it("chunks returned-transfer pair queries in batches of 100 and degrades gracefully on pair lookup failure", async () => {
-    const returnedRows = Array.from({ length: 125 }, (_, i) =>
-      statementRow({
-        id: `in-${i}`,
-        direction: "in",
-        matched: false,
-        return_of: `out-${i}`,
-        donor_name: null,
-        donor_anonymous: null,
-      })
-    )
+    const returnedRows = makeSortedRows(125, (i) => ({
+      id: `in-${String(125 - i).padStart(4, "0")}`,
+      direction: "in",
+      matched: false,
+      return_of: `out-${i}`,
+      donor_name: null,
+      donor_anonymous: null,
+    }))
     const pairInBatchSizes: number[] = []
     state.anonHandler = (call) => {
       if (call.target === "campaigns") return { data: campaignRow("live") }
@@ -543,8 +687,7 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
           pairInBatchSizes.push(inArgs.length)
           return { error: { code: "57014", message: "pair timeout" } }
         }
-        const [from, to] = op(call, "range") as [number, number]
-        return { data: returnedRows.slice(from, to + 1), count: returnedRows.length }
+        return { data: queryStatementDataset(returnedRows, call) }
       }
       return undefined
     }

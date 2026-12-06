@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
 
 import { FAQ_ANSWER_MAX, FAQ_QUESTION_MAX } from "./campaign-faqs"
-import { CAMPAIGN_TEMPLATES, formatTemplateGoal, getCampaignTemplate } from "./campaign-templates"
+import {
+  CAMPAIGN_TEMPLATES,
+  formatTemplateGoal,
+  getCampaignTemplate,
+  isTemplateCompatibleWithType,
+} from "./campaign-templates"
 import { parseVnd } from "./format"
 import { campaignFaqSchema, MIN_GOAL } from "./validation"
 
@@ -93,6 +98,18 @@ describe("campaign-templates (DOS/Give#338)", () => {
         expect(faq.answer.length).toBeLessThanOrEqual(FAQ_ANSWER_MAX)
         expect(campaignFaqSchema.safeParse(faq).success).toBe(true)
       }
+    }
+  })
+
+  it("matches blank with both campaign types and restricts preset templates to their own funding-model type (DOS/Give#353)", () => {
+    const blank = getCampaignTemplate("blank")!
+    expect(isTemplateCompatibleWithType(blank, "give")).toBe(true)
+    expect(isTemplateCompatibleWithType(blank, "back")).toBe(true)
+
+    for (const template of CAMPAIGN_TEMPLATES.filter((t) => t.id !== "blank")) {
+      const otherType = template.type === "give" ? "back" : "give"
+      expect(isTemplateCompatibleWithType(template, template.type)).toBe(true)
+      expect(isTemplateCompatibleWithType(template, otherType)).toBe(false)
     }
   })
 })
