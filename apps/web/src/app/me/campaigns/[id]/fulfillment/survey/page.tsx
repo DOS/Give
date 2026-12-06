@@ -76,7 +76,7 @@ export default async function CampaignSurveyPage({ params }: { params: Promise<{
   const state = surveyState(survey)
   const stateBadge = SURVEY_STATE_LABELS[state]
   const answeredIds = [...answeredQuestionIds(responses)]
-  const chosenOptions = chosenOptionsByQuestion(responses)
+  const chosenOptions = chosenOptionsByQuestion(responses, survey?.questions ?? [])
 
   return (
     <MeDetail>

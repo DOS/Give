@@ -181,6 +181,26 @@ describe("saveSurvey & toggleSurveyClosed (DOS/Give#339)", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/me/contributions")
   })
 
+  it("reports live survey update (not draft) when a stale tab submits intent=draft on an already-published survey", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+      if (call.target === "rpc:save_campaign_survey") {
+        return { data: { published_at: "2026-11-12T00:00:00Z", notified_count: 0 } }
+      }
+      return undefined
+    }
+
+    const res = await saveSurvey(
+      CAMPAIGN,
+      null,
+      makeForm({ title: "Khảo sát đã phát hành", questions: VALID_QUESTIONS, intent: "draft" })
+    )
+    expect(res).toEqual({
+      ok: true,
+      message: "Đã lưu thay đổi vào khảo sát đã phát hành.",
+    })
+  })
+
   it("maps DB survey error codes cleanly on RPC failure", async () => {
     state.handler = (call) => {
       if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }

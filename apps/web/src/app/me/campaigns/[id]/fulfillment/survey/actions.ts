@@ -100,13 +100,16 @@ export async function saveSurvey(campaignId: string, _state: ActionResult, form:
   revalidatePath("/me/pledges/[code]", "page")
   revalidatePath("/me/notices")
 
-  if (!publish) {
+  if (!row?.published_at) {
     return done("Đã lưu bản nháp khảo sát người ủng hộ.")
   }
   if (notified > 0) {
     return done(`Đã gửi khảo sát và thông báo tới ${notified} lượt ủng hộ đã thanh toán.`)
   }
-  return done("Đã lưu và phát hành khảo sát người ủng hộ.")
+  if (publish) {
+    return done("Đã lưu và phát hành khảo sát người ủng hộ.")
+  }
+  return done("Đã lưu thay đổi vào khảo sát đã phát hành.")
 }
 
 export async function toggleSurveyClosed(

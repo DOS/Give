@@ -299,16 +299,28 @@ describe("parse helpers and locked-question detection", () => {
     expect(answers).toEqual({ shirt_size: "M" })
   })
 
-  it("extracts answeredQuestionIds and chosenOptionsByQuestion", () => {
+  it("extracts answeredQuestionIds and scopes chosenOptionsByQuestion strictly to valid choice options", () => {
     const responses: Pick<PledgeSurveyResponse, "answers">[] = [
-      { answers: { shirt_size: "M", engrave_name: "Minh" } },
+      {
+        answers: {
+          shirt_size: "M",
+          engrave_name: "Nguyễn Văn A - 0901234567",
+          delivery_note: "123 Lê Lợi, Q1, TP.HCM",
+        },
+      },
       { answers: { shirt_size: "S", delivery_note: "" } },
+      { answers: { shirt_size: "INVALID_OPTION" } },
     ]
-    expect([...answeredQuestionIds(responses)].sort()).toEqual(["engrave_name", "shirt_size"])
-    expect(chosenOptionsByQuestion(responses)).toEqual({
+    expect([...answeredQuestionIds(responses)].sort()).toEqual(["delivery_note", "engrave_name", "shirt_size"])
+    expect(chosenOptionsByQuestion(responses, SAMPLE_QUESTIONS)).toEqual({
       shirt_size: ["M", "S"],
-      engrave_name: ["Minh"],
     })
+    // Free-text and textarea answers must never leak into chosenOptions (PII / RSC payload protection).
+    const serialized = JSON.stringify(chosenOptionsByQuestion(responses, SAMPLE_QUESTIONS))
+    expect(serialized).not.toContain("Nguyễn Văn A")
+    expect(serialized).not.toContain("0901234567")
+    expect(serialized).not.toContain("123 Lê Lợi")
+    expect(serialized).not.toContain("INVALID_OPTION")
   })
 })
 

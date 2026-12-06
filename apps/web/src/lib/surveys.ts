@@ -464,15 +464,31 @@ export function answeredQuestionIds(responses: readonly Pick<PledgeSurveyRespons
   return locked
 }
 
-/** Map of `questionId -> Set<chosenOption>` across recorded responses (chosen options cannot be removed). */
+/**
+ * Map of `questionId -> chosenOption[]` across recorded responses, strictly
+ * scoped to `type === "choice"` questions and intersected with `q.options`.
+ * Free-text (`text` / `textarea`) backer answers are never included, preventing
+ * backer PII over-exposure in RSC payloads and bounding the map to valid choice
+ * options only.
+ */
 export function chosenOptionsByQuestion(
-  responses: readonly Pick<PledgeSurveyResponse, "answers">[]
+  responses: readonly Pick<PledgeSurveyResponse, "answers">[],
+  questions: readonly Pick<SurveyQuestion, "id" | "type" | "options">[]
 ): Record<string, string[]> {
+  const allowedByChoiceId = new Map<string, Set<string>>()
+  for (const q of questions) {
+    if (q.type === "choice" && Array.isArray(q.options) && q.options.length > 0) {
+      allowedByChoiceId.set(q.id, new Set(q.options))
+    }
+  }
+  if (allowedByChoiceId.size === 0) return {}
+
   const sets = new Map<string, Set<string>>()
   for (const r of responses) {
-    for (const [qid, value] of Object.entries(r.answers)) {
+    for (const [qid, allowed] of allowedByChoiceId) {
+      const value = Object.hasOwn(r.answers, qid) ? r.answers[qid] : undefined
       const trimmed = typeof value === "string" ? value.trim() : ""
-      if (!trimmed) continue
+      if (!trimmed || !allowed.has(trimmed)) continue
       let set = sets.get(qid)
       if (!set) {
         set = new Set<string>()

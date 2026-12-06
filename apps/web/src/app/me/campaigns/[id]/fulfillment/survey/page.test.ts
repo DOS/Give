@@ -147,7 +147,7 @@ describe("CampaignSurveyPage (DOS/Give#339)", () => {
               survey_id: SURVEY_ID,
               campaign_id: CAMPAIGN,
               contribution_id: "c1",
-              answers: { size: "L" },
+              answers: { size: "L", note: "Bí mật PII 0901999888" },
               submitted_at: "2026-11-13T00:00:00Z",
               updated_at: "2026-11-13T00:00:00Z",
             },
@@ -157,7 +157,8 @@ describe("CampaignSurveyPage (DOS/Give#339)", () => {
       return undefined
     }
 
-    const html = await renderPage()
+    const el = await CampaignSurveyPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    const html = renderToStaticMarkup(el).replace(/\u00a0/g, " ")
     expect(state.serviceUsed).toBe(false)
     expect(html).toContain("Đang mở nhận phản hồi")
     expect(html).toContain(">7<")
@@ -167,6 +168,9 @@ describe("CampaignSurveyPage (DOS/Give#339)", () => {
     expect(html).toContain("Đã có người trả lời")
     expect(html).toContain("Đã có người chọn")
     expect(html).toContain("Lưu thay đổi khảo sát")
+    // Free-text backer answers must never appear in serialized client props or SSR HTML.
+    expect(html).not.toContain("Bí mật PII")
+    expect(JSON.stringify(el)).not.toContain("Bí mật PII")
 
     // Ensure explicit column select never touches user_id or `*`.
     for (const call of state.calls.filter((c) => c.target === "pledge_survey_responses")) {
