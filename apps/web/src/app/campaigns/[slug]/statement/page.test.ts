@@ -235,3 +235,162 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
     }
   )
 })
+
+describe("StatementPage filter & search controls (DOS/Give#358)", () => {
+  const MILESTONE_ID = "99999999-9999-4999-8999-999999999999"
+  const MILESTONES = [
+    {
+      id: MILESTONE_ID,
+      campaign_id: CAMPAIGN_ID,
+      title: "Giai đoạn 1: Xây móng",
+      description: null,
+      target_amount: 50_000_000,
+      unlock_note: null,
+      sort_order: 1,
+    },
+  ]
+
+  it("renders filter form controls, active filter summary, milestone label on rows, and preserves params across pagination and export", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "campaign_milestones") return { data: MILESTONES }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "public_statement") {
+        return {
+          data: [
+            {
+              id: "tx-out-1",
+              direction: "out",
+              asset: "VND",
+              amount: 350_000,
+              booked_at: "2026-11-10T02:30:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: false,
+              counterparty_account_masked: "****1234",
+              explained: true,
+              purpose: "Mua xi măng đợt 1",
+              category: "goods",
+              recipient: "Cửa hàng VLXD A",
+              is_refund: false,
+              explained_at: "2026-11-11T03:00:00.000Z",
+              donor_name: null,
+              donor_anonymous: null,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+              milestone_id: MILESTONE_ID,
+            },
+          ],
+          count: 120,
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({
+          filter: "out",
+          milestone: MILESTONE_ID,
+          category: "goods",
+          from: "2026-11-01",
+          to: "2026-11-30",
+          q: "xi măng",
+          page: "2",
+        }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    // Filter form with preserved values
+    const form = doc.querySelector('form[role="search"]')
+    expect(form).not.toBeNull()
+    expect(form?.getAttribute("method")).toBe("get")
+    expect(form?.querySelector('input[name="filter"]')?.getAttribute("value")).toBe("out")
+    expect(form?.querySelector('input[name="q"]')?.getAttribute("value")).toBe("xi măng")
+    expect(form?.querySelector('input[name="from"]')?.getAttribute("value")).toBe("2026-11-01")
+    expect(form?.querySelector('input[name="to"]')?.getAttribute("value")).toBe("2026-11-30")
+    expect(form?.querySelector('select[name="category"]')).not.toBeNull()
+    expect(form?.querySelector('select[name="milestone"]')).not.toBeNull()
+    expect(form?.textContent).toContain("120 giao dịch")
+
+    // Active filter summary with count and removable chips
+    const summary = doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')
+    expect(summary?.textContent).toContain("Đang lọc (4):")
+    expect(summary?.textContent).toContain("Mốc: Giai đoạn 1: Xây móng")
+    expect(summary?.textContent).toContain("Danh mục: Mua hàng, vật phẩm")
+    expect(summary?.textContent).toContain("Từ 01/11/2026 đến 30/11/2026")
+    expect(summary?.textContent).toContain("“xi măng”")
+
+    // Linked milestone label rendered on disbursement row
+    expect(html).toContain("Mốc: Giai đoạn 1: Xây móng")
+
+    // CSV export link carries every active filter
+    const expectedFilterParams = `filter=out&milestone=${MILESTONE_ID}&category=goods&from=2026-11-01&to=2026-11-30&q=xi+m%C4%83ng`
+    expect(doc.querySelector(`a[href="/campaigns/${SLUG}/statement/export?${expectedFilterParams}"]`)).not.toBeNull()
+
+    // Pagination links preserve all active filters
+    expect(doc.querySelector(`a[href="/campaigns/${SLUG}/statement?${expectedFilterParams}"]`)).not.toBeNull()
+    expect(doc.querySelector(`a[href="/campaigns/${SLUG}/statement?${expectedFilterParams}&page=3"]`)).not.toBeNull()
+
+    // Print masthead includes filter context
+    const mastheadText = doc.querySelector(".print-only")?.textContent ?? ""
+    expect(mastheadText).toContain("Tiền ra")
+    expect(mastheadText).toContain("Giai đoạn 1: Xây móng")
+    expect(mastheadText).toContain("Mua hàng, vật phẩm")
+    expect(mastheadText).toContain("Từ 01/11/2026 đến 30/11/2026")
+    expect(mastheadText).toContain("“xi măng”")
+
+    // Never queries private tables
+    const targets = state.anonCalls.map((c) => c.target)
+    expect(targets).not.toContain("contributions")
+    expect(targets).not.toContain("bank_transactions")
+    expect(targets).not.toContain("disbursements")
+  })
+
+  it("shows DESIGN.md EmptyState with reset link when no rows match active filters, and hides disbursement-only selects on the incoming tab", async () => {
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "in", q: "không có" }),
+      })
+    )
+    const doc = parseDoc(html)
+    expect(doc.querySelector("h3")?.textContent).toBe("Không có giao dịch nào khớp bộ lọc")
+    const resetLinks = [...doc.querySelectorAll(`a[href="/campaigns/${SLUG}/statement"]`)].filter((el) =>
+      el.textContent?.includes("Xoá bộ lọc")
+    )
+    expect(resetLinks.length).toBeGreaterThanOrEqual(1)
+
+    // Incoming tab hides disbursement-only selects (category & milestone) to prevent guaranteed-empty combinations
+    const form = doc.querySelector('form[role="search"]')
+    expect(form?.querySelector('select[name="category"]')).toBeNull()
+    expect(form?.querySelector('select[name="milestone"]')).toBeNull()
+    expect(form?.querySelector('input[name="from"]')).not.toBeNull()
+    expect(form?.querySelector('input[name="to"]')).not.toBeNull()
+
+    // Active filter chips clamp to viewport width and truncate long text cleanly
+    const chip = doc.querySelector('[aria-label="Bộ lọc đang áp dụng"] a[aria-label*="Bỏ tìm"]')
+    expect(chip?.className).toContain("max-w-full")
+    expect(chip?.querySelector("span.truncate")).not.toBeNull()
+  })
+
+  it("preserves active filters when redirecting from a stale page past the end", async () => {
+    await expect(
+      StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "out", category: "goods", q: "sách", page: "4" }),
+      })
+    ).rejects.toThrow(`NEXT_REDIRECT:/campaigns/${SLUG}/statement?filter=out&category=goods&q=s%C3%A1ch`)
+  })
+})

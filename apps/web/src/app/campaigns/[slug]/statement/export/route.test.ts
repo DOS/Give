@@ -129,14 +129,44 @@ function queryStatementDataset(dataset: readonly StatementRow[], call: Call): St
   for (const [, col, val] of call.ops.filter(([name]) => name === "eq")) {
     if (col === "direction") rows = rows.filter((r) => r.direction === val)
     if (col === "explained") rows = rows.filter((r) => r.explained === val)
+    if (col === "milestone_id") rows = rows.filter((r) => r.milestone_id === val)
+    if (col === "category") rows = rows.filter((r) => r.category === val)
   }
-  const cursor = parseKeysetOr(op(call, "or")?.[0] as string | undefined)
-  if (cursor) {
-    const cursorTime = Date.parse(cursor.booked_at)
-    rows = rows.filter((r) => {
-      const rowTime = Date.parse(r.booked_at)
-      return rowTime < cursorTime || (rowTime === cursorTime && r.id < cursor.id)
-    })
+  for (const [, col, val] of call.ops.filter(([name]) => name === "gte")) {
+    if (col === "booked_at") rows = rows.filter((r) => Date.parse(r.booked_at) >= Date.parse(String(val)))
+  }
+  for (const [, col, val] of call.ops.filter(([name]) => name === "lt")) {
+    if (col === "booked_at") rows = rows.filter((r) => Date.parse(r.booked_at) < Date.parse(String(val)))
+  }
+  for (const [, rawOr] of call.ops.filter(([name]) => name === "or")) {
+    const expr = String(rawOr)
+    if (expr.startsWith("booked_at.lt.")) {
+      const cursor = parseKeysetOr(expr)
+      if (cursor) {
+        const cursorTime = Date.parse(cursor.booked_at)
+        rows = rows.filter((r) => {
+          const rowTime = Date.parse(r.booked_at)
+          return rowTime < cursorTime || (rowTime === cursorTime && r.id < cursor.id)
+        })
+      }
+      continue
+    }
+    const searchMatch = expr.match(
+      /^and\(donor_anonymous\.not\.is\.true,donor_name\.imatch\."((?:\\.|[^"\\])*)"\),and\(explained\.is\.true,recipient\.imatch\."((?:\\.|[^"\\])*)"\),and\(explained\.is\.true,purpose\.imatch\."((?:\\.|[^"\\])*)"\),and\(explained\.is\.true,is_refund\.not\.is\.true,counterparty_account_masked\.imatch\."((?:\\.|[^"\\])*)"\)$/
+    )
+    if (!searchMatch) throw new Error(`unexpected .or() filter: ${expr}`)
+    const unquotePostgrest = (raw: string) => raw.replaceAll('\\"', '"').replaceAll("\\\\", "\\")
+    const re = new RegExp(unquotePostgrest(searchMatch[1]), "i")
+    rows = rows.filter(
+      (r) =>
+        (r.donor_anonymous !== true && r.donor_name != null && re.test(r.donor_name)) ||
+        (r.explained === true && r.recipient != null && re.test(r.recipient)) ||
+        (r.explained === true && r.purpose != null && re.test(r.purpose)) ||
+        (r.explained === true &&
+          r.is_refund !== true &&
+          r.counterparty_account_masked != null &&
+          re.test(r.counterparty_account_masked))
+    )
   }
   rows.sort(compareStatementDesc)
   const limit = op(call, "limit")?.[0] as number | undefined
@@ -703,5 +733,185 @@ describe("GET /campaigns/[slug]/statement/export (DOS/Give#336)", () => {
     expect(pairInBatchSizes).toEqual([100, 25])
     const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
     expect(body.slice(1).split("\r\n")).toHaveLength(126)
+  })
+})
+
+describe("GET /campaigns/[slug]/statement/export with filters & search (DOS/Give#358)", () => {
+  const MILESTONE_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  const MILESTONE_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+  it("filters CSV export by milestone, category, VN date range, and search query while enforcing zero-PII boundary", async () => {
+    const dataset: StatementRow[] = [
+      statementRow({
+        id: "tx-match-disb",
+        direction: "out",
+        amount: 400_000,
+        booked_at: "2026-11-10T16:30:00.000Z", // 23:30 VN on 2026-11-10 (inside [11-10, 11-10])
+        matched: false,
+        explained: true,
+        category: "goods",
+        recipient: "Nhà sách 100%",
+        purpose: "Mua vở đợt 1",
+        counterparty_account_masked: "****1234",
+        milestone_id: MILESTONE_A,
+        donor_name: null,
+        donor_anonymous: null,
+      }),
+      statementRow({
+        id: "tx-next-day-vn",
+        direction: "out",
+        amount: 300_000,
+        booked_at: "2026-11-10T17:00:00.000Z", // 00:00 VN on 2026-11-11 (outside [11-10, 11-10])
+        matched: false,
+        explained: true,
+        category: "goods",
+        recipient: "Nhà sách 100%",
+        purpose: "Mua vở đợt 2",
+        milestone_id: MILESTONE_A,
+        donor_name: null,
+        donor_anonymous: null,
+      }),
+      statementRow({
+        id: "tx-other-milestone",
+        direction: "out",
+        amount: 200_000,
+        booked_at: "2026-11-10T05:00:00.000Z",
+        matched: false,
+        explained: true,
+        category: "goods",
+        recipient: "Nhà sách 100%",
+        purpose: "Mua vở mốc khác",
+        milestone_id: MILESTONE_B,
+        donor_name: null,
+        donor_anonymous: null,
+      }),
+      statementRow({
+        id: "tx-anon-secret",
+        direction: "in",
+        amount: 500_000,
+        booked_at: "2026-11-10T05:00:00.000Z",
+        matched: true,
+        donor_name: "Secret Anonymous Donor",
+        donor_anonymous: true,
+      }),
+      statementRow({
+        id: "tx-refund-masked",
+        direction: "out",
+        amount: 100_000,
+        booked_at: "2026-11-10T05:00:00.000Z",
+        matched: false,
+        explained: true,
+        is_refund: true,
+        category: "refund",
+        recipient: "Không công khai",
+        purpose: "Hoàn tiền",
+        counterparty_account_masked: "****9876",
+        donor_name: null,
+        donor_anonymous: null,
+      }),
+    ]
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") return { data: queryStatementDataset(dataset, call) }
+      return undefined
+    }
+
+    // Combined filters + literal "%" in q matches ONLY tx-match-disb
+    const res = await GET(
+      makeRequest(
+        SLUG,
+        `filter=out&milestone=${MILESTONE_A}&category=goods&from=2026-11-10&to=2026-11-10&q=${encodeURIComponent("100%")}`
+      ),
+      { params: Promise.resolve({ slug: SLUG }) }
+    )
+    expect(res.status).toBe(200)
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    const lines = body.slice(1).split("\r\n")
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain("400000")
+    expect(lines[1]).toContain("Nhà sách 100%")
+
+    // Searching for an anonymous donor's hidden name returns 0 rows (never leaks!)
+    const anonRes = await GET(makeRequest(SLUG, `q=${encodeURIComponent("Secret Anonymous")}`), {
+      params: Promise.resolve({ slug: SLUG }),
+    })
+    const anonBody = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await anonRes.arrayBuffer()))
+    expect(anonBody.slice(1).split("\r\n")).toHaveLength(1)
+
+    // Searching for a refund's masked account returns 0 rows
+    const refundRes = await GET(makeRequest(SLUG, "q=9876"), {
+      params: Promise.resolve({ slug: SLUG }),
+    })
+    const refundBody = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      new Uint8Array(await refundRes.arrayBuffer())
+    )
+    expect(refundBody.slice(1).split("\r\n")).toHaveLength(1)
+
+    // Pasting a displayed masked account ("****1234") matches literal asterisks cleanly
+    const maskedRes = await GET(makeRequest(SLUG, `q=${encodeURIComponent("****1234")}`), {
+      params: Promise.resolve({ slug: SLUG }),
+    })
+    const maskedBody = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      new Uint8Array(await maskedRes.arrayBuffer())
+    )
+    const maskedLines = maskedBody.slice(1).split("\r\n")
+    expect(maskedLines).toHaveLength(2)
+    expect(maskedLines[1]).toContain("TK ****1234")
+
+    // Literal "*" must NOT cross-match rows that only contain "%"
+    const starRes = await GET(makeRequest(SLUG, `filter=out&milestone=${MILESTONE_B}&q=${encodeURIComponent("*")}`), {
+      params: Promise.resolve({ slug: SLUG }),
+    })
+    const starBody = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await starRes.arrayBuffer()))
+    expect(starBody.slice(1).split("\r\n")).toHaveLength(1)
+  })
+
+  it("preserves keyset pagination across multiple batches when search query q and filters are active", async () => {
+    const totalMatching = STATEMENT_EXPORT_BATCH_SIZE + 120
+    const dataset = [
+      ...makeSortedRows(totalMatching, (idx) => ({
+        direction: "in",
+        donor_name: `Cô Ba #${idx}`,
+        donor_anonymous: false,
+        amount: 50_000 + idx,
+      })),
+      ...makeSortedRows(50, (idx) => ({
+        id: `tx-other-${idx}`,
+        direction: "in",
+        donor_name: "Người khác",
+        donor_anonymous: false,
+        amount: 1_000 + idx,
+      })),
+    ]
+    let batchCalls = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") {
+        batchCalls += 1
+        return { data: queryStatementDataset(dataset, call) }
+      }
+      return undefined
+    }
+
+    const res = await GET(makeRequest(SLUG, `filter=in&q=${encodeURIComponent("Cô Ba")}`), {
+      params: Promise.resolve({ slug: SLUG }),
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("x-statement-truncated")).toBeNull()
+    expect(batchCalls).toBe(2)
+
+    // Batch 2 must send BOTH search .or() and keyset cursor .or()
+    const stmtCalls = state.anonCalls.filter((c) => c.target === "public_statement")
+    expect(stmtCalls[0].ops.filter(([n]) => n === "or")).toHaveLength(1)
+    expect(stmtCalls[1].ops.filter(([n]) => n === "or")).toHaveLength(2)
+
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    const dataLines = body.slice(1).split("\r\n").slice(1)
+    expect(dataLines).toHaveLength(totalMatching)
+    expect(dataLines.every((line) => line.includes("Cô Ba"))).toBe(true)
+    expect(dataLines.some((line) => line.includes("Người khác"))).toBe(false)
   })
 })
