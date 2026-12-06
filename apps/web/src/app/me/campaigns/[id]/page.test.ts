@@ -1558,3 +1558,218 @@ describe("EditCampaignPage co-organizer Team tab and editor workspace guards (DO
     await expect(EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })).rejects.toThrow("NEXT_NOT_FOUND")
   })
 })
+
+describe("EditCampaignPage pre-submission readiness checklist & live Markdown preview (DOS/Give#360)", () => {
+  const verifiedAccount = [
+    {
+      id: "acc-verified",
+      owner_user_id: USER,
+      channel: "statement_import",
+      bank_bin: "970436",
+      account_number: "0011012345678",
+      account_name: "NGUYEN THI DAO",
+      account_kind: "standard",
+      public_statement_url: null,
+      verification_status: "verified",
+      verification_code: "GIVEV123",
+      review_note: null,
+      verified_at: "2026-11-01T00:00:00.000Z",
+      created_at: "2026-11-01T00:00:00.000Z",
+      updated_at: "2026-11-01T00:00:00.000Z",
+      bindings: [{ id: "b-ok", campaign_id: CAMPAIGN, bound_at: "2026-11-01T00:00:00.000Z", released_at: null }],
+    },
+  ]
+
+  it("renders the readiness checklist with valid jump links on an incomplete draft and hides it on live/in_review", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            category_id: null,
+            summary: "",
+            story: "Quá ngắn",
+            beneficiary_name: "",
+            ends_at: null,
+            cover: null,
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const card = doc.querySelector("#readiness")
+    expect(card).not.toBeNull()
+    expect(card?.textContent).toContain("Kiểm tra trước khi gửi duyệt")
+    expect(card?.textContent).toContain("Còn 6 mục bắt buộc")
+
+    const jumpHrefs = [...card!.querySelectorAll("a[href^='#']")].map((a) => a.getAttribute("href"))
+    expect(jumpHrefs).toEqual([
+      "#category_id",
+      "#summary",
+      "#story",
+      "#beneficiary_name",
+      "#ends_at",
+      "#receiving-account",
+      "#cover-image",
+    ])
+    // Every jump link target exists in the rendered DOM.
+    for (const href of jumpHrefs) {
+      expect(doc.querySelector(href!)).not.toBeNull()
+    }
+
+    // TOC includes the readiness anchor while editable.
+    expect(doc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#readiness"]')).not.toBeNull()
+
+    // Non-editable statuses omit the readiness card.
+    for (const lockedStatus of ["in_review", "live"] as const) {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: campaignRow(lockedStatus, "give") }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: verifiedAccount }
+        if (call.target === "organizers")
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+      const lockedDoc = new Window().document
+      lockedDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(lockedDoc.querySelector("#readiness")).toBeNull()
+    }
+  })
+
+  it("shows ready-to-submit status with #status shortcut when all required items pass", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            ends_at: "2030-12-31T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: verifiedAccount }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const card = doc.querySelector("#readiness")
+    expect(card?.textContent).toContain("Sẵn sàng gửi duyệt")
+    expect(card?.querySelector('a[href="#status"]')?.textContent).toContain("Đi tới mục Gửi duyệt")
+  })
+
+  it("omits owner-only receiving-account and #status submit links in the readiness checklist for co-organizer editors", async () => {
+    const OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("draft", "give"), organizer_id: OWNER, ends_at: "2030-12-31T00:00:00.000Z" } }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_media") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const card = doc.querySelector("#readiness")
+    expect(card).not.toBeNull()
+    expect(card?.querySelector('a[href="#receiving-account"]')).toBeNull()
+    expect(card?.querySelector('a[href="#status"]')).toBeNull()
+    expect(card?.textContent).toContain("do người tổ chức chính thực hiện")
+  })
+
+  it("wires live Markdown Write/Preview tabs into both Campaign Story and Public Updates editors", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("draft", "give"),
+            story: "## Kế hoạch triển khai\n\nHỗ trợ **100 em nhỏ** tại vùng cao.\n\n<script>alert(1)</script>",
+            ends_at: "2030-12-31T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: verifiedAccount }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      const pageElement = await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      await act(async () => {
+        root.render(pageElement)
+      })
+
+      // 1. Campaign Story preview
+      const storyPreviewTab = container.querySelector<HTMLButtonElement>("#story_tab_preview")!
+      const storyPreviewPanel = container.querySelector<HTMLDivElement>("#story_panel_preview")!
+      expect(storyPreviewTab).not.toBeNull()
+
+      await act(async () => {
+        storyPreviewTab.click()
+      })
+      expect(storyPreviewPanel.hidden).toBe(false)
+      expect(storyPreviewPanel.querySelector("h2")?.textContent).toBe("Kế hoạch triển khai")
+      expect(storyPreviewPanel.querySelector("strong")?.textContent).toBe("100 em nhỏ")
+      expect(storyPreviewPanel.querySelector("script")).toBeNull()
+
+      // 2. Updates composer preview
+      const updateTextarea = container.querySelector<HTMLTextAreaElement>("#update_body")!
+      const updatePreviewTab = container.querySelector<HTMLButtonElement>("#update_body_tab_preview")!
+      const updatePreviewPanel = container.querySelector<HTMLDivElement>("#update_body_panel_preview")!
+      updateTextarea.value = "- Đã giao **30 bộ sách**\n- [Xem ảnh](javascript:alert(2))"
+
+      await act(async () => {
+        updatePreviewTab.click()
+      })
+      expect(updatePreviewPanel.hidden).toBe(false)
+      expect(updatePreviewPanel.querySelector("strong")?.textContent).toBe("30 bộ sách")
+      expect(updatePreviewPanel.innerHTML).not.toContain("javascript:")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+})
