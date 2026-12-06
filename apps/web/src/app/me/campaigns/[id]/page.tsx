@@ -31,6 +31,7 @@ import {
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
 import { listCampaignFaqs } from "@/lib/campaign-faqs"
+import { listCampaignGallery } from "@/lib/campaign-gallery"
 import {
   getMyCampaignRole,
   listCampaignMemberInvites,
@@ -84,6 +85,7 @@ import { cancelAccountSwap, requestAccountSwap } from "../swap-actions"
 
 import { AnalyticsTab } from "./AnalyticsTab"
 import { FaqSection } from "./FaqSection"
+import { GallerySection } from "./GallerySection"
 import { saveImpactReport } from "./impact-report-actions"
 import { ImpactReportSection } from "./ImpactReportSection"
 import {
@@ -267,6 +269,7 @@ export default async function EditCampaignPage({
     totals,
     accounts,
     tiers,
+    galleryPhotos,
     youtubeState,
     statusEventsByCampaign,
     planSupporters,
@@ -291,6 +294,8 @@ export default async function EditCampaignPage({
       : Promise.resolve(null),
     // Reward tiers of a back campaign (DOS/Give#83); a failed read degrades its section only.
     isGive ? Promise.resolve(null) : listCampaignTiers(db, campaign.id).catch(() => null),
+    // Multi-photo gallery (DOS/Give#356); a failed read degrades its section only.
+    listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch(() => null),
     loadYoutubeVideo(db, campaign.id).catch(() => null),
     listStatusEventsByCampaign(db, [campaign.id]).catch(() => new Map<string, CampaignStatusEvent[]>()),
     // Monthly supporters (DOS/Give#276): strictly owner-only — never run for co-organizers.
@@ -326,6 +331,7 @@ export default async function EditCampaignPage({
     showMoney && { id: "money", label: "Sao kê và giải trình chi" },
     { id: "content", label: "Nội dung" },
     { id: "cover-image", label: "Ảnh bìa" },
+    { id: "photo-gallery", label: "Thư viện ảnh" },
     { id: "pitch-video", label: "Video giới thiệu" },
     { id: "milestones", label: "Các mốc mục tiêu" },
     !isGive && { id: "reward-tiers", label: "Phần thưởng" },
@@ -345,10 +351,10 @@ export default async function EditCampaignPage({
       <div className="space-y-4">
         {isEditor && (
           <Callout tone="info" title="Quyền đồng tổ chức (biên tập viên)">
-            Bạn có thể sửa nội dung, ảnh bìa, video giới thiệu, các mốc mục tiêu, phần thưởng, câu hỏi thường gặp, đăng
-            cập nhật và viết báo cáo tổng kết theo trạng thái chiến dịch. Tài khoản nhận tiền, sao kê, giải trình khoản
-            chi, giao quà, tạo bản sao, gửi duyệt, hủy chiến dịch và quản lý đội ngũ thuộc quyền riêng của người tổ chức
-            chính.
+            Bạn có thể sửa nội dung, ảnh bìa, thư viện ảnh, video giới thiệu, các mốc mục tiêu, phần thưởng, câu hỏi
+            thường gặp, đăng cập nhật và viết báo cáo tổng kết theo trạng thái chiến dịch. Tài khoản nhận tiền, sao kê,
+            giải trình khoản chi, giao quà, tạo bản sao, gửi duyệt, hủy chiến dịch và quản lý đội ngũ thuộc quyền riêng
+            của người tổ chức chính.
           </Callout>
         )}
         <StatusNotice
@@ -731,6 +737,8 @@ export default async function EditCampaignPage({
               )}
             </div>
           </Panel>
+
+          <GallerySection campaignId={campaign.id} status={campaign.status} photos={galleryPhotos} />
 
           <Panel
             id="pitch-video"

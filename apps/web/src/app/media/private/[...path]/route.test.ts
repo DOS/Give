@@ -73,6 +73,21 @@ describe("GET /media/private/[...path]", () => {
     expect(state.serviceCalls).toEqual([{ target: "storage:give-media", ops: [["download", PATH]] }])
   })
 
+  it("serves a private draft gallery photo (sort_order >= 1) to authorized viewers with no-store and noindex (DOS/Give#356)", async () => {
+    state.userHandler = (call) =>
+      call.target === "campaign_media"
+        ? { data: [{ id: MEDIA_ID, sort_order: 1, campaign: { cover_media_id: null } }] }
+        : undefined
+
+    const response = await GET(new Request(`http://localhost/media/private/${PATH}`), {
+      params: Promise.resolve({ path: SEGMENTS }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get("Cache-Control")).toBe(PRIVATE_COVER_CACHE)
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, noimageindex")
+  })
+
   it("refuses a replaced draft cover or RLS-hidden campaign without opening the service-role client", async () => {
     state.userHandler = () => ({ data: [{ id: MEDIA_ID, campaign: [{ cover_media_id: "newer-cover" }] }] })
 
