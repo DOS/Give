@@ -4,8 +4,9 @@ import type { Db } from "@/lib/campaigns"
 import { coverResponse, PRIVATE_COVER_CACHE, PUBLIC_COVER_CACHE } from "@/lib/cover-route"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
+const CAMPAIGN_ID = "22222222-2222-4222-8222-222222222222"
 const MEDIA_ID = "33333333-3333-4333-8333-333333333333"
-const SEGMENTS = ["campaigns", "22222222-2222-4222-8222-222222222222", `${MEDIA_ID}.webp`]
+const SEGMENTS = ["campaigns", CAMPAIGN_ID, `${MEDIA_ID}.webp`]
 const PATH = SEGMENTS.join("/")
 
 let viewerCalls: Call[]
@@ -41,12 +42,33 @@ describe("coverResponse", () => {
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff")
     expect(response.headers.get("X-Robots-Tag")).toBeNull()
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
-    expect(String(op(viewerCalls[0], "select")?.[0])).toContain(
-      "campaign:campaigns!campaigns_cover_media_fk!inner(cover_media_id)"
-    )
+    expect(String(op(viewerCalls[0], "select")?.[0])).toContain("campaign:campaigns!campaign_id!inner(cover_media_id)")
+    expect(viewerCalls[0].ops).toContainEqual(["eq", "campaign_id", CAMPAIGN_ID])
     expect(viewerCalls[0].ops).toContainEqual(["eq", "storage_path", PATH])
     expect(viewerCalls[0].ops).toContainEqual(["eq", "kind", "image"])
     expect(serviceCalls).toEqual([{ target: "storage:give-media", ops: [["download", PATH]] }])
+  })
+
+  it("serves an active gallery photo (sort_order >= 1) on both public and private routes (DOS/Give#356)", async () => {
+    const pub = dbs((call) =>
+      call.target === "campaign_media"
+        ? { data: [{ id: MEDIA_ID, sort_order: 2, campaign: { cover_media_id: "other-cover" } }] }
+        : undefined
+    )
+    const pubResponse = await coverResponse(SEGMENTS, pub.viewer, pub.service, "give-media", PUBLIC_COVER_CACHE)
+    expect(pubResponse.status).toBe(200)
+    expect(pubResponse.headers.get("Cache-Control")).toBe(PUBLIC_COVER_CACHE)
+    expect(pubResponse.headers.get("X-Robots-Tag")).toBeNull()
+
+    const priv = dbs((call) =>
+      call.target === "campaign_media"
+        ? { data: [{ id: MEDIA_ID, sort_order: 1, campaign: [{ cover_media_id: null }] }] }
+        : undefined
+    )
+    const privResponse = await coverResponse(SEGMENTS, priv.viewer, priv.service, "give-media", PRIVATE_COVER_CACHE)
+    expect(privResponse.status).toBe(200)
+    expect(privResponse.headers.get("Cache-Control")).toBe(PRIVATE_COVER_CACHE)
+    expect(privResponse.headers.get("X-Robots-Tag")).toBe("noindex, noimageindex")
   })
 
   it("adds X-Robots-Tag: noindex, noimageindex and accepts an object embed on private covers", async () => {
@@ -64,8 +86,16 @@ describe("coverResponse", () => {
 
   it.each([
     ["filtered out by the inner join", []],
-    ["campaign points to a newer cover", [{ id: MEDIA_ID, campaign: [{ cover_media_id: "other-cover" }] }]],
-    ["campaign has no active cover", [{ id: MEDIA_ID, campaign: null }]],
+    [
+      "campaign points to a newer cover and sort_order is 0",
+      [{ id: MEDIA_ID, sort_order: 0, campaign: [{ cover_media_id: "other-cover" }] }],
+    ],
+    [
+      "campaign points to a newer cover and sort_order is missing",
+      [{ id: MEDIA_ID, campaign: [{ cover_media_id: "other-cover" }] }],
+    ],
+    ["negative sort_order", [{ id: MEDIA_ID, sort_order: -1, campaign: [{ cover_media_id: "other-cover" }] }]],
+    ["campaign has no active cover", [{ id: MEDIA_ID, sort_order: 0, campaign: null }]],
   ])("refuses an orphaned/replaced draft cover (%s) without fetching Storage", async (_reason, rows) => {
     let openedService = false
     const { viewer, service } = dbs(() => ({ data: rows }))
