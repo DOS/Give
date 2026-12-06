@@ -5,6 +5,7 @@ import { parseVnd } from "./format"
 import { PLAN_MAX_AMOUNT, PLAN_MIN_AMOUNT, planSignupSchema } from "./plans"
 import {
   applyVndInputChange,
+  applyVndPaste,
   applyVndSeparatorKey,
   caretIndexForDigitCount,
   formatVndDigits,
@@ -14,6 +15,7 @@ import {
   MAX_VND_AMOUNT,
   MAX_VND_DIGITS,
   parseVndDigits,
+  parseVndPaste,
   sanitizeVndDigits,
   VND_AMOUNT_PRESETS,
 } from "./vnd-amount"
@@ -127,6 +129,71 @@ describe("sanitizeVndDigits and formatVndDigits", () => {
   })
 })
 
+describe("parseVndPaste and applyVndPaste (money-safety against 100x decimal inflation)", () => {
+  it.each([
+    ["200000", "200000"],
+    ["200.000", "200000"],
+    ["200,000", "200000"],
+    [" 200 000 ", "200000"],
+    ["1.000.000₫", "1000000"],
+    ["1,000,000 ₫", "1000000"],
+    ["500.000 đ", "500000"],
+    ["250.000 VND", "250000"],
+    ["250.000 vnđ", "250000"],
+    ["0050.000", "50000"],
+    ["00.100.000 ₫", "100000"],
+    ["00500,000 ₫", "500000"],
+    ["000", ""],
+    ["1903456789012345", "1903456789012345"],
+  ])("accepts valid VND paste %j -> %j", (pasted, expected) => {
+    expect(parseVndPaste(pasted)).toBe(expected)
+  })
+
+  it.each([
+    "",
+    "   ",
+    "₫",
+    "50.000,00",
+    "50,000.00",
+    "200.000,00 ₫",
+    "1.5",
+    "1,5",
+    "1.50",
+    "1.5 triệu",
+    "-50.000",
+    "-50000",
+    "+50000",
+    "1e6",
+    "12.5k",
+    "50.000 VND - 2026",
+    "50.000,000",
+    "1.50.000",
+    ",00",
+    "abc",
+  ])("rejects malformed or decimal paste %j to prevent silent mutation", (pasted) => {
+    expect(parseVndPaste(pasted)).toBeNull()
+    expect(applyVndPaste("", pasted, 0, 0)).toBeNull()
+    expect(applyVndPaste("50.000", pasted, 6, 6)).toBeNull()
+  })
+
+  it("supports full-replace and partial mid-string valid pastes", () => {
+    expect(applyVndPaste("", " 1,000,000 ₫ ", 0, 0)).toEqual({
+      editableDigits: "1000000",
+      rawDigits: "1000000",
+      formatted: "1.000.000",
+      caret: 9,
+    })
+
+    // Replacing "200" inside "200.000" with "500"
+    expect(applyVndPaste("200.000", "500", 0, 3)).toEqual({
+      editableDigits: "500000",
+      rawDigits: "500000",
+      formatted: "500.000",
+      caret: 3,
+    })
+  })
+})
+
 describe("parseVndDigits, getValidVndPresets, and matchVndPreset", () => {
   it("enforces exact positive safe integers and min/max boundaries", () => {
     expect(parseVndDigits("1")).toBe(1)
@@ -163,7 +230,7 @@ describe("parseVndDigits, getValidVndPresets, and matchVndPreset", () => {
   })
 })
 
-describe("caret preservation and separator deletion", () => {
+describe("caret preservation, mid-edit leading zeros, and separator deletion", () => {
   it("maps digit offsets onto formatted caret positions", () => {
     expect(caretIndexForDigitCount("200.000", 0)).toBe(0)
     expect(caretIndexForDigitCount("200.000", 1)).toBe(1)
@@ -177,6 +244,7 @@ describe("caret preservation and separator deletion", () => {
   it("preserves caret when typing at the end or middle of a formatted amount", () => {
     // Typing 4th digit "200" -> "2000" -> "2.000|"
     expect(applyVndInputChange("200", "2000", 4)).toEqual({
+      editableDigits: "2000",
       rawDigits: "2000",
       formatted: "2.000",
       caret: 5,
@@ -184,52 +252,69 @@ describe("caret preservation and separator deletion", () => {
 
     // Inserting "5" inside "20|0.000" -> "2050.000" -> "2.05|0.000"
     expect(applyVndInputChange("200.000", "2050.000", 3)).toEqual({
+      editableDigits: "2050000",
       rawDigits: "2050000",
       formatted: "2.050.000",
       caret: 4,
     })
 
-    // Typing a leading zero before "50.000" -> "|50.000" (does not jump to end)
-    expect(applyVndInputChange("50.000", "050.000", 1)).toEqual({
-      rawDigits: "50000",
-      formatted: "50.000",
-      caret: 0,
-    })
-
     // Typing an ignored letter in the middle "50|a.000" keeps caret at "50|.000"
     expect(applyVndInputChange("50.000", "50a.000", 3)).toEqual({
+      editableDigits: "50000",
       rawDigits: "50000",
       formatted: "50.000",
       caret: 2,
     })
   })
 
-  it("handles pasting formatted currency strings cleanly", () => {
-    expect(applyVndInputChange("", " 1,000,000 ₫ ", 13)).toEqual({
-      rawDigits: "1000000",
-      formatted: "1.000.000",
-      caret: 9,
+  it("preserves trailing zeros when deleting the leading digit of a preset so donor can replace it", () => {
+    // Donor picked 200.000, placed caret after "2", pressed Backspace -> "|00.000" (rawDigits "" so zero is never submitted)
+    const afterDelete = applyVndInputChange("200.000", "00.000", 0)
+    expect(afterDelete).toEqual({
+      editableDigits: "00000",
+      rawDigits: "",
+      formatted: "00.000",
+      caret: 0,
+    })
+    // Donor types "3" at caret 0 -> "3|00.000"
+    expect(applyVndInputChange(afterDelete.formatted, "300.000", 1)).toEqual({
+      editableDigits: "300000",
+      rawDigits: "300000",
+      formatted: "300.000",
+      caret: 1,
     })
 
-    expect(applyVndInputChange("", "00200.000đ", 10)).toEqual({
-      rawDigits: "200000",
-      formatted: "200.000",
-      caret: 7,
+    // Deleting "1" from "105.000" keeps "05.000" during edit while canonical rawDigits is "5000"
+    expect(applyVndInputChange("105.000", "05.000", 0)).toEqual({
+      editableDigits: "05000",
+      rawDigits: "5000",
+      formatted: "05.000",
+      caret: 0,
     })
   })
 
-  it("deletes the digit before a separator on mobile-keyboard Backspace over a dot", () => {
-    // User had "200.|000" (caret 4), mobile Backspace removed "." -> "200000" (caret 3)
-    expect(applyVndInputChange("200.000", "200000", 3)).toEqual({
+  it("handles mobile-keyboard Backspace vs forward-delete over a dot separator", () => {
+    // Mobile Backspace removed "." in "200.|000" -> "200000" (caret 3) => deletes digit before dot
+    expect(applyVndInputChange("200.000", "200000", 3, "deleteContentBackward")).toEqual({
+      editableDigits: "20000",
       rawDigits: "20000",
       formatted: "20.000",
       caret: 2,
+    })
+
+    // Forward-delete removed "." in "200|.000" -> "200000" (caret 3) => deletes digit after dot
+    expect(applyVndInputChange("200.000", "200000", 3, "deleteContentForward")).toEqual({
+      editableDigits: "20000",
+      rawDigits: "20000",
+      formatted: "20.000",
+      caret: 4,
     })
   })
 
   it("handles desktop Backspace and Delete adjacent to thousand separators", () => {
     // "200.|000" + Backspace -> "20|.000"
     expect(applyVndSeparatorKey("200.000", "Backspace", 4, 4)).toEqual({
+      editableDigits: "20000",
       rawDigits: "20000",
       formatted: "20.000",
       caret: 2,
@@ -237,20 +322,23 @@ describe("caret preservation and separator deletion", () => {
 
     // "1.|500" + Backspace -> "|500"
     expect(applyVndSeparatorKey("1.500", "Backspace", 2, 2)).toEqual({
+      editableDigits: "500",
       rawDigits: "500",
       formatted: "500",
       caret: 0,
     })
 
-    // "1.|000" + Backspace -> "" (remaining zeros are stripped)
+    // "1.|000" + Backspace -> "|000" (keeps editable zeros so user can type "2" -> "2.000", rawDigits is "")
     expect(applyVndSeparatorKey("1.000", "Backspace", 2, 2)).toEqual({
+      editableDigits: "000",
       rawDigits: "",
-      formatted: "",
+      formatted: "000",
       caret: 0,
     })
 
     // "200|.000" + Delete -> "20.0|00"
     expect(applyVndSeparatorKey("200.000", "Delete", 3, 3)).toEqual({
+      editableDigits: "20000",
       rawDigits: "20000",
       formatted: "20.000",
       caret: 4,

@@ -12,12 +12,14 @@ export function DonateForm({
   signedIn,
   ambassadorRef,
   ambassadorDisplayName,
+  minAmount = 1,
 }: {
   campaignId: string
   defaultName: string
   signedIn: boolean
   ambassadorRef?: string | null
   ambassadorDisplayName?: string | null
+  minAmount?: number
 }) {
   return (
     <ActionForm action={donate.bind(null, campaignId)} className="space-y-6">
@@ -31,6 +33,7 @@ export function DonateForm({
         id="donate-amount"
         label="Số tiền ủng hộ (đồng)"
         presetGroupLabel="Chọn nhanh số tiền ủng hộ"
+        minAmount={minAmount}
         maxAmount={MAX_DONATION}
       />
       <Field htmlFor="donate-name" label="Tên hiển thị">

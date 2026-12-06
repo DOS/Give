@@ -30,11 +30,13 @@ const CAMPAIGN_ID = "22222222-2222-4222-8222-222222222222"
 let container: HTMLDivElement
 let root: Root
 
-function setInputValue(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
-  setter.call(input, value)
-  input.setSelectionRange(value.length, value.length)
-  input.dispatchEvent(new Event("input", { bubbles: true }))
+function dispatchPaste(input: HTMLInputElement, text: string) {
+  const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent
+  Object.defineProperty(event, "clipboardData", {
+    value: { getData: (type: string) => (type === "text" ? text : "") },
+  })
+  input.dispatchEvent(event)
+  return event
 }
 
 beforeEach(() => {
@@ -110,7 +112,7 @@ describe("DonateForm quick-pick VND amounts & formatting (DOS/Give#357)", () => 
     const visibleInput = form.querySelector<HTMLInputElement>("input#donate-amount")!
 
     act(() => {
-      setInputValue(visibleInput, "001.250.000 ₫")
+      dispatchPaste(visibleInput, "001.250.000 ₫")
     })
     expect(visibleInput.value).toBe("1.250.000")
 
@@ -138,5 +140,21 @@ describe("DonateForm quick-pick VND amounts & formatting (DOS/Give#357)", () => 
     expect(amountInputs).toHaveLength(1)
     expect(amountInputs[0].id).toBe("donate-amount")
     expect(div.querySelector('label[for="donate-amount"]')?.textContent).toBe("Số tiền ủng hộ (đồng)")
+  })
+
+  it("filters quick-pick presets below an explicit minAmount", () => {
+    act(() => {
+      root.render(
+        createElement(DonateForm, {
+          campaignId: CAMPAIGN_ID,
+          defaultName: "Lan",
+          signedIn: true,
+          minAmount: 200_000,
+        })
+      )
+    })
+
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('[role="group"] button[type="button"]')]
+    expect(buttons.map((b) => b.textContent)).toEqual(["200.000\u00a0₫", "500.000\u00a0₫", "1.000.000\u00a0₫"])
   })
 })
