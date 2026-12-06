@@ -5,15 +5,15 @@
 
 ---
 
-## 1. Ảnh chụp trạng thái (2026-11-23)
+## 1. Ảnh chụp trạng thái (2026-12-06)
 
-Dự án đang tạm dừng gọn gàng theo quyết định của **JOY**:
+**Give v3 (`#334`–`#338`)** đã được promote lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`) và dự án đã mở lại theo quyết định của **JOY**:
 
-| Môi trường           | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                  | Ghi chú                                                                                                                 |
-| -------------------- | ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **Production**       | `main` | `https://give.vn`      | Give v1 + Wave 1/2 + Give v2 (`#313`–`#320`, `PR #330`) + **Give v2.1 Polish (`#331`, PRs `#332` / `#333`, `55f4b60`)** | Trực tiếp trên Vercel (`metados/give`) và Supabase Production; xem lịch sử promote tại [CHANGELOG.md](../CHANGELOG.md). |
-| **Beta**             | `dev`  | `https://beta.give.vn` | **Give v3 (`#334`–`#338`, PRs `#340`–`#345` + `DOS/DOS.Me#1908`)**                                                      | Sau Vercel Deployment Protection SSO; nhắm tới nhánh Supabase Beta. Đang chờ duyệt promote lên Production.              |
-| **Backlog tạm dừng** | —      | —                      | `#339` (Post-funding Backer Surveys)                                                                                    | Mở sẵn trên GitHub Board, chờ thực thi khi nối lại.                                                                     |
+| Môi trường                    | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                              | Ghi chú                                                                                                                 |
+| ----------------------------- | ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Production**                | `main` | `https://give.vn`      | Give v1 + Wave 1/2 + Give v2 (`#313`–`#320`, `PR #330`) + Give v2.1 (`#331`, `55f4b60`) + **Give v3 (`#334`–`#338`, `PR #352`, `DOS/DOS.Me#2127`)** | Trực tiếp trên Vercel (`metados/give`) và Supabase Production; xem lịch sử promote tại [CHANGELOG.md](../CHANGELOG.md). |
+| **Beta**                      | `dev`  | `https://beta.give.vn` | **Give v3 + các bản hoàn thiện sau review (`#353`)**                                                                                                | Sau Vercel Deployment Protection SSO; nhắm tới nhánh Supabase Beta.                                                     |
+| **Đang triển khai / Backlog** | —      | —                      | `#353` (Give v3 follow-ups), `#339` (Post-funding Backer Surveys), `#94` (kiểm tra xóa tài khoản)                                                   | Theo dõi trên GitHub Board.                                                                                             |
 
 Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-Technical-Design.md) và [AGENTS.md](../AGENTS.md)):
 
@@ -42,33 +42,31 @@ Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-
 
 ---
 
-## 3. Đã hoàn thành trên Beta (`dev` / `https://beta.give.vn`), chờ promote lên Production
+## 3. Give v3 — Đã phát hành trên Production (`DOS/Give#352`, `2026-12-02`)
 
-Toàn bộ **Give v3 (`#334`–`#338`)** đã merge vào `dev` (`PR #340`–`#345`) và `DOS/DOS.Me` `dev` (`DOS/DOS.Me#1908`):
+Toàn bộ **Give v3 (`#334`–`#338`)** đã merge vào `dev` (`PR #340`–`#345`, `DOS/DOS.Me#1908`) và được promote lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`); các tinh chỉnh sau review `#352` được theo dõi tại `#353`:
 
-- **`#334` (`PR #341`) — SEO & Google Growth Engine:** `/robots.txt` (`allow: ["/", "/media/public/"]`, chặn vùng riêng tư/nhúng), `/sitemap.xml` động qua `dbAs()` ẩn danh (tối đa 5.000 chiến dịch công khai, `/statement` chỉ khi `isPublicStatus`, hồ sơ `/u/[handle]`), cùng `WebSite`/`SearchAction`, `FAQPage` và `ProfilePage` JSON-LD qua `safeJsonLd`.
-- **`#335` (`PR #342`) — Embeddable campaign widget (`/embed/[slug]`):** thẻ nhúng chỉ đọc không cookie/không form/không lộ VietQR (`?theme=light|dark|auto`, `?compact=1`, `?ref=`), nút sao chép mã `<iframe>` trên `/campaigns/[slug]`, cách ly CSP `frame-ancestors *` trên `/embed/:path*` trong khi giữ `X-Frame-Options: DENY` toàn site và chặn `/Embed*` viết hoa lẫn header giả mạo `x-give-embed` trong `src/proxy.ts`.
-- **`#336` (`PR #340`) — Public transparency export:** tải CSV sao kê chuẩn RFC-4180 có UTF-8 BOM và vô hiệu hóa công thức (`GET /campaigns/[slug]/statement/export`, tối đa 5.000 dòng, `s-maxage=60`, loại khỏi session rotation của `proxy.ts`), kèm giao diện in / lưu PDF thân thiện (`@media print`, `.print-only`).
-- **`#337` (`PR #344`, `DOS/DOS.Me#1908`) — Follower hub & 48h closing-soon reminders:** trang `/me/following` (chiến dịch & người tổ chức đang theo dõi, che số liệu đã nhận và tiến độ trên teaser sắp ra mắt, badge `"Đã ủng hộ"`), cùng cron hằng giờ `GET /api/cron/remind-closing` (`20 * * * *`) gọi `give.remind_closing_campaigns()` gửi thông báo `campaign_closing_soon` chỉ trong ứng dụng (`give.notices`, không chạm `give.outbox`).
-- **`#338` (`PR #343`) — Quick-start campaign templates on `/start`:** bộ chọn 5 mẫu khởi tạo tiếng Việt (`blank` + 4 mẫu y tế, giáo dục/cộng đồng, cứu trợ/môi trường, sản phẩm sáng tạo) điền sẵn loại, danh mục gợi ý, mục tiêu gợi ý, tóm tắt, câu chuyện Markdown và 3 FAQ khởi đầu.
+- **`#334` (`PR #341`, tinh chỉnh `#353` trên Beta) — SEO & Google Growth Engine:** `/robots.txt` (`allow: ["/", "/media/public/"]`, chặn vùng riêng tư; `#353` bỏ `/embed` khỏi `disallow` để crawler đọc `noindex`), `/sitemap.xml` động qua `dbAs()` ẩn danh (tối đa 5.000 chiến dịch công khai, `/statement` chỉ khi `isPublicStatus`, hồ sơ `/u/[handle]`), cùng `WebSite`/`SearchAction`, `FAQPage` và `ProfilePage` JSON-LD qua `safeJsonLd`.
+- **`#335` (`PR #342`) — Embeddable campaign widget (`/embed/[slug]`):** thẻ nhúng chỉ đọc không cookie/không form/không lộ VietQR (`?theme=light|dark|auto`, `?compact=1`, `?ref=`), nút sao chép mã `<iframe>` trên `/campaigns/[slug]`, cách ly CSP `frame-ancestors *` (không gửi `X-Frame-Options`) trên `/embed/:path*` trong khi giữ `X-Frame-Options: DENY` cho các route ngoài `/embed` (đã xác minh trên `give.vn`), và chặn `/Embed*` viết hoa lẫn header giả mạo `x-give-embed` trong `src/proxy.ts`.
+- **`#336` (`PR #340`, tinh chỉnh `#353` trên Beta) — Public transparency export:** tải CSV sao kê chuẩn RFC-4180 có UTF-8 BOM và vô hiệu hóa công thức (`GET /campaigns/[slug]/statement/export`, tối đa 5.000 dòng, `s-maxage=60`, loại khỏi session rotation của `proxy.ts`; `#353` chuyển sang phân trang keyset ổn định theo `(booked_at, id)`), kèm giao diện in / lưu PDF thân thiện (`@media print`, `.print-only`).
+- **`#337` (`PR #344`, `DOS/DOS.Me#1908`, `DOS/DOS.Me#2127`) — Follower hub & 48h closing-soon reminders:** trang `/me/following` (chiến dịch & người tổ chức đang theo dõi, che số liệu đã nhận và tiến độ trên teaser sắp ra mắt, badge `"Đã ủng hộ"`), cùng cron hằng giờ `GET /api/cron/remind-closing` (`20 * * * *`) gọi `give.remind_closing_campaigns()` gửi thông báo `campaign_closing_soon` chỉ trong ứng dụng (`give.notices`, không chạm `give.outbox`).
+- **`#338` (`PR #343`, tinh chỉnh `#353` trên Beta) — Quick-start campaign templates on `/start`:** bộ chọn 5 mẫu khởi tạo tiếng Việt (`blank` + 4 mẫu y tế, giáo dục/cộng đồng, cứu trợ/môi trường, sản phẩm sáng tạo) điền sẵn loại, danh mục gợi ý, mục tiêu gợi ý, tóm tắt, câu chuyện Markdown và 3 FAQ khởi đầu (`#353` bảo đảm mẫu và FAQ luôn khớp mô hình gây quỹ).
 
 ---
 
-## 4. Ưu tiên khi nối lại (Next on Resume)
+## 4. Ưu tiên tiếp theo (Next Priorities)
 
-1. **Promote Give v3 (`#334`–`#338`) lên Production (`https://give.vn`):**
-   - Trong `DOS/DOS.Me`: tạo PR đưa `20261204110000_give_following_and_closing_reminders.sql` (`#1908`) lên `main` (kiểm tra xem trên `main` đã có migration timestamp lớn hơn `20261204110000` hay chưa; nếu có thì tạo consolidated `late_apply`, nếu chưa thì selective-promotion PR trực tiếp).
-   - Sau khi `DOS/DOS.Me` `main` áp dụng migration thành công, mở `DOS/Give` PR `dev -> main` sau khi xin **JOY** phê duyệt qua popup `ask_question` theo [docs/product-owner-config.md](product-owner-config.md).
+1. **Hoàn tất các bản tinh chỉnh Give v3 (`#353`):**
+   - Give v3 (`#334`–`#338`) đã lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`); `#353` xử lý phân trang keyset cho CSV sao kê, bỏ `/embed` khỏi `disallow` trong `robots.txt`, đồng bộ mẫu `/start` với mô hình gây quỹ và cập nhật tài liệu này.
 2. **Triển khai `#339` — Post-funding Backer Surveys cho chiến dịch `back`:**
-   - Hiện đang tạm dừng ở Backlog (chờ thực thi khi nối lại).
-   - Gồm `DOS/DOS.Me` migration `20261204120000_give_backer_surveys.sql` (sau `20261204110000`, giữ ranh giới `#264` chỉ chủ sở hữu chiến dịch quản lý khảo sát và xem câu trả lời) và `DOS/Give` PR: trình tạo khảo sát, form trả lời cho người đồng hành trên `/me/pledges/[code]`, thông báo `survey_ready`, và route xuất CSV giao quà/khảo sát tái sử dụng `lib/csv.ts`.
+   - Gồm `DOS/DOS.Me` migration `give_backer_surveys` (giữ ranh giới `#264` chỉ chủ sở hữu chiến dịch quản lý khảo sát và xem câu trả lời) và `DOS/Give` PR: trình tạo khảo sát, form trả lời cho người đồng hành trên `/me/pledges/[code]`, thông báo `survey_ready`, và route xuất CSV giao quà/khảo sát tái sử dụng `lib/csv.ts`.
 3. **Visual QA tùy chọn:** kiểm tra giao diện thực tế trên trình duyệt (`beta.give.vn` / `give.vn`) cho các luồng Give v2.1 và Give v3.
 
 ---
 
 ## 5. Hạng mục mở: Xác minh thực tế & Bị chặn bên ngoài
 
-Danh sách dưới đây đối chiếu trực tiếp 14 issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã xong trên Beta ở mục 3 và `#339` đang tạm dừng ở mục 4):
+Danh sách dưới đây đối chiếu trực tiếp 14 issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã lên Production ở mục 3 và `#353`/`#339` đang triển khai ở mục 4):
 
 ### 5.1 Đã có code/DB trên Production hoặc Beta, chờ xác minh thực tế / cổng ngoài
 
