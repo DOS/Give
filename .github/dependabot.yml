@@ -5,6 +5,11 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "weekly"
+    ignore:
+      # Hold TypeScript major bumps until typescript-eslint and eslint-config-next support TS 7 cleanly (DOS/Give#167).
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "dev"
