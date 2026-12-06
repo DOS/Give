@@ -2,6 +2,8 @@ import { donate } from "@/app/(public)/donations/actions"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
+import { VndAmountField } from "@/components/VndAmountField"
+import { MAX_DONATION } from "@/lib/contributions"
 
 /** Donation form for a live give campaign (section 4.1 step 5); the action opens the payment page. */
 export function DonateForm({
@@ -25,17 +27,12 @@ export function DonateForm({
           Bạn đang ủng hộ qua lời kêu gọi của <span className="font-semibold">{ambassadorDisplayName}</span>.
         </p>
       )}
-      <Field htmlFor="donate-amount" label="Số tiền ủng hộ (đồng)">
-        <input
-          id="donate-amount"
-          name="amount"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="Ví dụ: 200.000"
-          className="field font-semibold tabular-nums placeholder:font-normal"
-        />
-      </Field>
+      <VndAmountField
+        id="donate-amount"
+        label="Số tiền ủng hộ (đồng)"
+        presetGroupLabel="Chọn nhanh số tiền ủng hộ"
+        maxAmount={MAX_DONATION}
+      />
       <Field htmlFor="donate-name" label="Tên hiển thị">
         <input
           id="donate-name"
