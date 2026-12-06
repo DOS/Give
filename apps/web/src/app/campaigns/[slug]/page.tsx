@@ -1063,6 +1063,7 @@ export default async function CampaignPage({
                     signedIn={!!session}
                     ambassadorRef={validAmbassadorRef}
                     ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
+                    minAmount={campaign.min_contribution}
                   />
                 </div>
               </section>
