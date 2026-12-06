@@ -37,9 +37,13 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
     expect(html).toContain('aria-selected="true"')
     expect(html).toContain("Viết")
     expect(html).toContain("Xem trước")
-    // Write panel is visible on initial SSR (no hidden attribute on write panel), preview panel is hidden.
+    // Write panel is visible on initial SSR (no hidden attribute on write panel), preview panel is hidden,
+    // focusable when active (tabindex="0"), and does not eagerly serialize duplicate Markdown HTML.
     expect(html).toContain('id="story_panel_write" role="tabpanel" aria-labelledby="story_tab_write"><textarea')
-    expect(html).toContain('id="story_panel_preview" role="tabpanel" aria-labelledby="story_tab_preview" hidden=""')
+    expect(html).toContain(
+      'id="story_panel_preview" role="tabpanel" aria-labelledby="story_tab_preview" tabindex="0" hidden=""'
+    )
+    expect(html).not.toContain("<h2>Giới thiệu</h2>")
   })
 
   it("switches between Write and Preview tabs, renders safe Markdown, and keeps the textarea value for FormData", () => {
@@ -173,9 +177,11 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
       expect(document.activeElement).toBe(previewTab)
 
       act(() => {
-        previewTab.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }))
+        previewTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))
       })
       expect(writeTab.getAttribute("aria-selected")).toBe("true")
+      expect(writeTab.tabIndex).toBe(0)
+      expect(previewTab.tabIndex).toBe(-1)
       expect(document.activeElement).toBe(writeTab)
 
       act(() => {
@@ -183,6 +189,12 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
       })
       expect(previewTab.getAttribute("aria-selected")).toBe("true")
       expect(document.activeElement).toBe(previewTab)
+
+      act(() => {
+        previewTab.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }))
+      })
+      expect(writeTab.getAttribute("aria-selected")).toBe("true")
+      expect(document.activeElement).toBe(writeTab)
     } finally {
       act(() => {
         root.unmount()
@@ -190,7 +202,76 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
     }
   })
 
-  it("switches back to Write mode when an invalid event fires on a required textarea while in Preview mode", () => {
+  it("switches back to Write mode on label click, #id jump link click, and hashchange while in Preview mode", () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          createElement(
+            "div",
+            null,
+            createElement("a", { id: "jump_story", href: "#story" }, "Viết câu chuyện"),
+            createElement(MarkdownEditorField, {
+              id: "story",
+              name: "story",
+              label: "Câu chuyện",
+              defaultValue: "Nội dung ban đầu",
+            })
+          )
+        )
+      })
+
+      const label = container.querySelector<HTMLLabelElement>('label[for="story"]')!
+      const jumpLink = container.querySelector<HTMLAnchorElement>("#jump_story")!
+      const previewTab = container.querySelector<HTMLButtonElement>("#story_tab_preview")!
+      const writePanel = container.querySelector<HTMLDivElement>("#story_panel_write")!
+
+      // 1. Clicking <label htmlFor="story"> switches back to Write
+      act(() => {
+        previewTab.click()
+      })
+      expect(writePanel.hidden).toBe(true)
+
+      act(() => {
+        label.click()
+      })
+      expect(writePanel.hidden).toBe(false)
+
+      // 2. Clicking <a href="#story"> jump link switches back to Write
+      act(() => {
+        previewTab.click()
+      })
+      expect(writePanel.hidden).toBe(true)
+
+      act(() => {
+        jumpLink.click()
+      })
+      expect(writePanel.hidden).toBe(false)
+
+      // 3. hashchange to #story switches back to Write
+      act(() => {
+        previewTab.click()
+      })
+      expect(writePanel.hidden).toBe(true)
+
+      act(() => {
+        window.location.hash = "#story"
+        window.dispatchEvent(new Event("hashchange"))
+      })
+      expect(writePanel.hidden).toBe(false)
+    } finally {
+      window.location.hash = ""
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+
+  it("switches back to Write on invalid without stealing focus from an earlier invalid form field", async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     const container = document.createElement("div")
     document.body.append(container)
@@ -202,6 +283,7 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
           createElement(
             "form",
             null,
+            createElement("input", { id: "earlier_title", name: "title", required: true }),
             createElement(MarkdownEditorField, {
               id: "req_body",
               name: "body",
@@ -212,6 +294,7 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
         )
       })
 
+      const titleInput = container.querySelector<HTMLInputElement>("#earlier_title")!
       const textarea = container.querySelector<HTMLTextAreaElement>("#req_body")!
       const previewTab = container.querySelector<HTMLButtonElement>("#req_body_tab_preview")!
       const writePanel = container.querySelector<HTMLDivElement>("#req_body_panel_write")!
@@ -221,10 +304,27 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
       })
       expect(writePanel.hidden).toBe(true)
 
+      // Earlier required input is empty & focused when browser validates both controls.
+      titleInput.focus()
       act(() => {
         textarea.dispatchEvent(new Event("invalid", { cancelable: true }))
       })
+      await new Promise((resolve) => requestAnimationFrame(resolve))
       expect(writePanel.hidden).toBe(false)
+      expect(document.activeElement).toBe(titleInput)
+
+      // Once earlier input is valid and textarea is the first invalid field, invalid switches & focuses textarea.
+      titleInput.value = "Tiêu đề hợp lệ"
+      titleInput.focus()
+      act(() => {
+        previewTab.click()
+      })
+      act(() => {
+        textarea.dispatchEvent(new Event("invalid", { cancelable: true }))
+      })
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      expect(writePanel.hidden).toBe(false)
+      expect(document.activeElement).toBe(textarea)
     } finally {
       act(() => {
         root.unmount()

@@ -1703,9 +1703,63 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
 
     const card = doc.querySelector("#readiness")
     expect(card).not.toBeNull()
+    expect(card?.textContent).toContain("Nội dung đã đầy đủ")
+    expect(card?.textContent).not.toContain("Sẵn sàng gửi duyệt")
     expect(card?.querySelector('a[href="#receiving-account"]')).toBeNull()
     expect(card?.querySelector('a[href="#status"]')).toBeNull()
     expect(card?.textContent).toContain("do người tổ chức chính thực hiện")
+  })
+
+  it("renders the readiness checklist on changes_requested and flags invalid Early Bird tiers on back campaigns", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("changes_requested", "back"),
+            starts_at: "2030-01-10T00:00:00.000Z",
+            ends_at: "2030-02-10T00:00:00.000Z",
+          },
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") {
+        return {
+          data: [
+            {
+              id: "tier-eb",
+              campaign_id: CAMPAIGN,
+              title: "Early Bird",
+              description: "Ưu đãi mở bán",
+              min_amount: 100_000,
+              max_claims: 10,
+              claimed_count: 0,
+              estimated_delivery: "2030-06",
+              shipping_required: false,
+              available_until: "2030-02-20T00:00:00.000Z",
+              sort_order: 0,
+              status: "active",
+            },
+          ],
+        }
+      }
+      if (call.target === "receiving_accounts") return { data: verifiedAccount }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const card = doc.querySelector("#readiness")
+    expect(card).not.toBeNull()
+    expect(card?.textContent).toContain("Còn 1 mục bắt buộc")
+    expect(card?.textContent).toContain("Early Bird")
+    expect(card?.querySelector('a[href="#reward-tiers"]')).not.toBeNull()
+    expect(doc.querySelector("#reward-tiers")).not.toBeNull()
   })
 
   it("wires live Markdown Write/Preview tabs into both Campaign Story and Public Updates editors", async () => {

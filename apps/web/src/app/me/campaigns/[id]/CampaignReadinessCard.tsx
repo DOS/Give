@@ -19,7 +19,7 @@ export function CampaignReadinessCard({ readiness, isOwner }: { readiness: Campa
           Kiểm tra trước khi gửi duyệt
         </h2>
         {readiness.isReadyToSubmit ? (
-          <Badge tone="brand">Sẵn sàng gửi duyệt</Badge>
+          <Badge tone="brand">{isOwner ? "Sẵn sàng gửi duyệt" : "Nội dung đã đầy đủ"}</Badge>
         ) : (
           <Badge tone="warning">Còn {missingRequired} mục bắt buộc</Badge>
         )}
@@ -77,7 +77,7 @@ function ReadinessRow({ item }: { item: ReadinessCheckItem }) {
                 : "mt-0.5 flex size-5 shrink-0 items-center justify-center text-muted"
           }
         >
-          {item.passed ? <CheckIcon width={18} height={18} /> : <AlertCircleIcon width={18} height={18} />}
+          {item.passed ? <CheckIcon width={20} height={20} /> : <AlertCircleIcon width={20} height={20} />}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-base font-medium break-words text-fg">

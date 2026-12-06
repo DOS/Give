@@ -107,6 +107,18 @@ describe("evaluateCampaignReadiness (DOS/Give#360)", () => {
     expect(byId.get("story")).toMatchObject({ passed: false, href: "#story" })
     expect(byId.get("story")?.detail).toContain("/100 ký tự")
     expect(byId.get("beneficiary")).toMatchObject({ passed: false, href: "#beneficiary_name" })
+
+    // Title > 120 Unicode code points also fails
+    const longTitle = evaluateCampaignReadiness({
+      campaign: validCampaign({ title: "A".repeat(121) }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      now: NOW,
+    })
+    expect(longTitle.items.find((i) => i.id === "title")).toMatchObject({
+      passed: false,
+      href: "#title",
+    })
   })
 
   it("counts Unicode code points for story length to match PostgreSQL char_length", () => {
@@ -209,9 +221,22 @@ describe("evaluateCampaignReadiness (DOS/Give#360)", () => {
       now: NOW,
     })
     expect(overGive.items.find((i) => i.id === "goal_and_dates")?.passed).toBe(true)
+
+    // Back campaign with starts_at: null measures 60-day cap from now
+    const over60FromNow = new Date(NOW.getTime() + MAX_BACK_DURATION_DAYS * 86_400_000 + 1000).toISOString()
+    const overBackFromNow = evaluateCampaignReadiness({
+      campaign: validCampaign({ type: "back", starts_at: null, ends_at: over60FromNow }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      now: NOW,
+    })
+    expect(overBackFromNow.items.find((i) => i.id === "goal_and_dates")).toMatchObject({
+      passed: false,
+      detail: "Dự án có quà tặng chỉ được gây quỹ tối đa 60 ngày.",
+    })
   })
 
-  it("flags invalid goal_amount or stretch_goal_amount and jumps to #goal_amount", () => {
+  it("flags invalid goal_amount, min_contribution, or stretch_goal_amount with matching anchor links", () => {
     const lowGoal = evaluateCampaignReadiness({
       campaign: validCampaign({ goal_amount: 5_000, min_contribution: 5_000 }),
       isOwner: true,
@@ -221,6 +246,29 @@ describe("evaluateCampaignReadiness (DOS/Give#360)", () => {
     expect(lowGoal.items.find((i) => i.id === "goal_and_dates")).toMatchObject({
       passed: false,
       href: "#goal_amount",
+    })
+
+    const minExceedsGoal = evaluateCampaignReadiness({
+      campaign: validCampaign({ goal_amount: 50_000, min_contribution: 60_000 }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      now: NOW,
+    })
+    expect(minExceedsGoal.items.find((i) => i.id === "goal_and_dates")).toMatchObject({
+      passed: false,
+      href: "#goal_amount",
+    })
+
+    const badStretch = evaluateCampaignReadiness({
+      campaign: validCampaign({ type: "back", goal_amount: 50_000_000, stretch_goal_amount: 50_000_000 }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      now: NOW,
+    })
+    expect(badStretch.items.find((i) => i.id === "goal_and_dates")).toMatchObject({
+      passed: false,
+      href: "#stretch_goal_amount",
+      detail: "Mục tiêu mở rộng phải lớn hơn mục tiêu chính.",
     })
   })
 
@@ -263,6 +311,41 @@ describe("evaluateCampaignReadiness (DOS/Give#360)", () => {
     })
     expect(validAndRetired.isReadyToSubmit).toBe(true)
     expect(validAndRetired.items.find((i) => i.id === "reward_tier_dates")?.passed).toBe(true)
+
+    // Active tier with available_until <= now when starts_at is null or in the past -> fails
+    const pastEarlyBirdNoStart = evaluateCampaignReadiness({
+      campaign: validCampaign({ type: "back", starts_at: null, ends_at: FUTURE_END }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      tiers: [{ status: "active", available_until: NOW.toISOString() }],
+      now: NOW,
+    })
+    expect(pastEarlyBirdNoStart.items.find((i) => i.id === "reward_tier_dates")?.passed).toBe(false)
+
+    const pastEarlyBirdPastStart = evaluateCampaignReadiness({
+      campaign: validCampaign({ type: "back", starts_at: "2026-11-15T00:00:00.000Z", ends_at: FUTURE_END }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      tiers: [{ status: "active", available_until: "2026-11-30T00:00:00.000Z" }],
+      now: NOW,
+    })
+    expect(pastEarlyBirdPastStart.items.find((i) => i.id === "reward_tier_dates")?.passed).toBe(false)
+
+    // Failed tier load (tiers: null) on a back campaign fails closed rather than falsely passing
+    const failedTiersLoad = evaluateCampaignReadiness({
+      campaign: validCampaign({ type: "back", starts_at: FUTURE_START, ends_at: FUTURE_END }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      tiers: null,
+      now: NOW,
+    })
+    expect(failedTiersLoad.isReadyToSubmit).toBe(false)
+    expect(failedTiersLoad.items.find((i) => i.id === "reward_tier_dates")).toMatchObject({
+      passed: false,
+      required: true,
+      href: "#reward-tiers",
+    })
+    expect(failedTiersLoad.items.find((i) => i.id === "reward_tier_dates")?.detail).toContain("Không tải được")
   })
 
   it("checks bound receiving account and verified organizer for both give and back owners", () => {

@@ -81,7 +81,11 @@ export interface EvaluateCampaignReadinessInput {
   isOwner: boolean
   /** Owner's receiving-account state from loadEditorAccounts, or null when unavailable / co-organizer view. */
   accounts: ReadinessAccountsInput | null
-  /** Reward tiers for `back` campaigns, or null when unavailable / `give` campaign. */
+  /**
+   * Reward tiers for `back` campaigns:
+   * - `undefined`: not applicable (`give`) or omitted by caller
+   * - `null`: failed to load on a `back` campaign (fails closed on Early Bird deadline check)
+   */
   tiers?: readonly ReadinessTierInput[] | null
   /** Override current time for deterministic tests. */
   now?: Date
@@ -114,7 +118,7 @@ export function evaluateCampaignReadiness({
   categories,
   isOwner,
   accounts,
-  tiers = null,
+  tiers,
   now = new Date(),
 }: EvaluateCampaignReadinessInput): CampaignReadiness {
   const isGive = campaign.type === "give"
@@ -208,15 +212,16 @@ export function evaluateCampaignReadiness({
   const startsAtMs = parseTimestampMs(campaign.starts_at)
   const endsAtMs = parseTimestampMs(campaign.ends_at)
   const effectiveStartMs = startsAtMs ?? nowMs
-  const goalInvalid =
+  const baseGoalInvalid =
     !Number.isFinite(campaign.goal_amount) ||
     campaign.goal_amount < MIN_GOAL ||
     !Number.isFinite(campaign.min_contribution) ||
     campaign.min_contribution <= 0 ||
-    campaign.min_contribution > campaign.goal_amount ||
-    (!isGive &&
-      campaign.stretch_goal_amount !== null &&
-      (!Number.isFinite(campaign.stretch_goal_amount) || campaign.stretch_goal_amount <= campaign.goal_amount))
+    campaign.min_contribution > campaign.goal_amount
+  const stretchGoalInvalid =
+    !isGive &&
+    campaign.stretch_goal_amount !== null &&
+    (!Number.isFinite(campaign.stretch_goal_amount) || campaign.stretch_goal_amount <= campaign.goal_amount)
 
   let goalAndDatesDetail = isGive
     ? "Mục tiêu và ngày kết thúc hợp lệ."
@@ -224,10 +229,14 @@ export function evaluateCampaignReadiness({
   let goalAndDatesHref = "#ends_at"
   let goalAndDatesPassed = true
 
-  if (goalInvalid) {
+  if (baseGoalInvalid) {
     goalAndDatesPassed = false
     goalAndDatesHref = "#goal_amount"
     goalAndDatesDetail = "Kiểm tra lại mục tiêu (tối thiểu 10.000 ₫) và mức góp tối thiểu."
+  } else if (stretchGoalInvalid) {
+    goalAndDatesPassed = false
+    goalAndDatesHref = "#stretch_goal_amount"
+    goalAndDatesDetail = "Mục tiêu mở rộng phải lớn hơn mục tiêu chính."
   } else if (campaign.starts_at !== null && startsAtMs === null) {
     goalAndDatesPassed = false
     goalAndDatesHref = "#starts_at"
@@ -253,36 +262,51 @@ export function evaluateCampaignReadiness({
     passed: goalAndDatesPassed,
     required: true,
     href: goalAndDatesHref,
-    actionLabel: goalAndDatesHref === "#goal_amount" ? "Sửa mục tiêu" : "Cập nhật ngày",
+    actionLabel:
+      goalAndDatesHref === "#goal_amount" || goalAndDatesHref === "#stretch_goal_amount"
+        ? "Sửa mục tiêu"
+        : "Cập nhật ngày",
   })
 
   // 7. Early Bird reward tier deadlines (back campaigns only, GIVE_REWARD_TIER_DATES_INVALID)
-  if (!isGive && tiers !== null) {
-    const activeEarlyBirdWithDeadline = tiers.filter(
-      (tier) => tier.status === "active" && tier.available_until !== null
-    )
-    if (activeEarlyBirdWithDeadline.length > 0) {
-      const invalidCount = activeEarlyBirdWithDeadline.filter((tier) => {
-        const untilMs = parseTimestampMs(tier.available_until)
-        if (untilMs === null) return true
-        if (untilMs <= nowMs) return true
-        if (untilMs <= effectiveStartMs) return true
-        if (endsAtMs !== null && untilMs > endsAtMs) return true
-        return false
-      }).length
-
-      const tierDatesPassed = invalidCount === 0
+  if (!isGive) {
+    if (tiers === null) {
       items.push({
         id: "reward_tier_dates",
         label: "Thời hạn ưu đãi phần thưởng (Early Bird)",
-        detail: tierDatesPassed
-          ? "Thời hạn ưu đãi Early Bird nằm trong lịch gây quỹ."
-          : `${invalidCount} mức ưu đãi Early Bird có thời hạn đã qua hoặc nằm ngoài lịch gây quỹ.`,
-        passed: tierDatesPassed,
+        detail: "Không tải được danh sách phần thưởng để kiểm tra thời hạn ưu đãi Early Bird. Hãy tải lại trang.",
+        passed: false,
         required: true,
         href: "#reward-tiers",
-        actionLabel: "Kiểm tra phần thưởng",
+        actionLabel: "Kiểm tra",
       })
+    } else if (tiers !== undefined) {
+      const activeEarlyBirdWithDeadline = tiers.filter(
+        (tier) => tier.status === "active" && tier.available_until !== null
+      )
+      if (activeEarlyBirdWithDeadline.length > 0) {
+        const invalidCount = activeEarlyBirdWithDeadline.filter((tier) => {
+          const untilMs = parseTimestampMs(tier.available_until)
+          if (untilMs === null) return true
+          if (untilMs <= nowMs) return true
+          if (untilMs <= effectiveStartMs) return true
+          if (endsAtMs !== null && untilMs > endsAtMs) return true
+          return false
+        }).length
+
+        const tierDatesPassed = invalidCount === 0
+        items.push({
+          id: "reward_tier_dates",
+          label: "Thời hạn ưu đãi phần thưởng (Early Bird)",
+          detail: tierDatesPassed
+            ? "Thời hạn ưu đãi Early Bird nằm trong lịch gây quỹ."
+            : `${invalidCount} mức ưu đãi Early Bird có thời hạn đã qua hoặc nằm ngoài lịch gây quỹ.`,
+          passed: tierDatesPassed,
+          required: true,
+          href: "#reward-tiers",
+          actionLabel: "Kiểm tra phần thưởng",
+        })
+      }
     }
   }
 
@@ -335,7 +359,7 @@ export function evaluateCampaignReadiness({
   })
 
   // 10. Reward tiers presence for back campaigns (recommended, not required by give.transition_campaign)
-  if (!isGive && tiers !== null) {
+  if (!isGive && tiers != null) {
     const activeTierCount = tiers.filter((tier) => tier.status === "active").length
     const hasActiveTiers = activeTierCount > 0
     items.push({

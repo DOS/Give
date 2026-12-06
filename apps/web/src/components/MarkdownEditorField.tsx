@@ -51,7 +51,7 @@ export function MarkdownEditorField({
   disabled = false,
 }: MarkdownEditorFieldProps) {
   const [mode, setMode] = useState<EditorTab>("write")
-  const [previewText, setPreviewText] = useState(defaultValue)
+  const [previewText, setPreviewText] = useState("")
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const writePanelRef = useRef<HTMLDivElement>(null)
   const writeTabRef = useRef<HTMLButtonElement>(null)
@@ -61,29 +61,64 @@ export function MarkdownEditorField({
   const previewTabId = `${id}_tab_preview`
   const writePanelId = `${id}_panel_write`
   const previewPanelId = `${id}_panel_preview`
+  const showTabs = !disabled
 
   useEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
-    // Pick up any text typed before hydration.
-    if (textarea.value !== previewText) {
-      setPreviewText(textarea.value)
-    }
-
     const form = textarea.form
     if (!form) return
     const handleReset = () => {
       // `reset` fires just before controls revert to defaultValue.
-      setPreviewText(textarea.defaultValue)
+      setPreviewText("")
       setMode("write")
     }
     form.addEventListener("reset", handleReset)
     return () => {
       form.removeEventListener("reset", handleReset)
     }
-    // Only bind once per mounted textarea/form; previewText is read only on initial sync.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!showTabs) return
+    const hashTarget = `#${id}`
+
+    const revealWriteForAnchor = (scrollToTextarea: boolean) => {
+      if (!writePanelRef.current?.hidden) return
+      writePanelRef.current.hidden = false
+      setMode("write")
+      requestAnimationFrame(() => {
+        if (scrollToTextarea) {
+          textareaRef.current?.scrollIntoView?.({ block: "start" })
+        }
+        textareaRef.current?.focus()
+      })
+    }
+
+    const handleHashChange = () => {
+      if (window.location.hash === hashTarget) {
+        revealWriteForAnchor(true)
+      }
+    }
+
+    const handleDocumentClick = (event: MouseEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const anchor = target.closest("a[href]")
+      if (anchor?.getAttribute("href") === hashTarget) {
+        // Unhide synchronously before the browser performs anchor scroll; also
+        // scroll + focus explicitly when location.hash is already `#${id}`.
+        revealWriteForAnchor(window.location.hash === hashTarget)
+      }
+    }
+
+    window.addEventListener("hashchange", handleHashChange)
+    document.addEventListener("click", handleDocumentClick)
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange)
+      document.removeEventListener("click", handleDocumentClick)
+    }
+  }, [id, showTabs])
 
   const selectWrite = () => {
     setMode("write")
@@ -121,10 +156,8 @@ export function MarkdownEditorField({
     }
   }
 
-  const showTabs = !disabled
-
   return (
-    <div>
+    <div className="min-w-0">
       {showTabs ? (
         <div className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-border">
           <label
@@ -156,7 +189,7 @@ export function MarkdownEditorField({
               onClick={selectWrite}
               onKeyDown={handleTabKeyDown}
               className={clsx(
-                "relative -mx-1 inline-flex h-11 cursor-pointer items-center px-1 pb-0.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
+                "relative -mx-1 inline-flex h-11 min-w-11 cursor-pointer items-center justify-center px-1 pb-0.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
                 "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
                 mode === "write" ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
               )}
@@ -174,7 +207,7 @@ export function MarkdownEditorField({
               onClick={selectPreview}
               onKeyDown={handleTabKeyDown}
               className={clsx(
-                "relative -mx-1 inline-flex h-11 cursor-pointer items-center px-1 pb-0.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
+                "relative -mx-1 inline-flex h-11 min-w-11 cursor-pointer items-center justify-center px-1 pb-0.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
                 "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
                 mode === "preview" ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
               )}
@@ -200,7 +233,7 @@ export function MarkdownEditorField({
           ref={textareaRef}
           id={id}
           name={name}
-          className={clsx("field scroll-mt-24", textareaClassName)}
+          className={clsx("field scroll-mt-32", textareaClassName)}
           rows={rows}
           required={required}
           maxLength={maxLength}
@@ -208,12 +241,23 @@ export function MarkdownEditorField({
           aria-describedby={hintId}
           defaultValue={defaultValue}
           disabled={disabled}
-          onChange={(event) => setPreviewText(event.target.value)}
           onInvalid={() => {
             if (mode === "preview") {
               if (writePanelRef.current) writePanelRef.current.hidden = false
               setMode("write")
-              requestAnimationFrame(() => textareaRef.current?.focus())
+              const textarea = textareaRef.current
+              const firstInvalid = textarea?.form
+                ? Array.from(textarea.form.elements).find(
+                    (el): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+                      "validity" in el &&
+                      "willValidate" in el &&
+                      Boolean((el as HTMLInputElement).willValidate) &&
+                      !(el as HTMLInputElement).validity.valid
+                  )
+                : null
+              if (textarea && (!firstInvalid || firstInvalid === textarea)) {
+                requestAnimationFrame(() => textarea.focus())
+              }
             }
           }}
         />
@@ -224,16 +268,22 @@ export function MarkdownEditorField({
           id={previewPanelId}
           role="tabpanel"
           aria-labelledby={previewTabId}
+          tabIndex={0}
           hidden={mode !== "preview"}
-          className={clsx("rounded border border-border bg-surface p-4", rows >= 10 ? "min-h-64" : "min-h-36")}
-        >
-          {previewText.trim() ? (
-            <div className="max-w-[68ch] break-words">
-              <Markdown>{previewText}</Markdown>
-            </div>
-          ) : (
-            <p className="text-sm text-muted">Chưa có nội dung để xem trước.</p>
+          className={clsx(
+            "min-w-0 rounded border border-border bg-surface p-4 focus-visible:-outline-offset-2",
+            rows >= 10 ? "min-h-64" : "min-h-36"
           )}
+        >
+          {mode === "preview" ? (
+            previewText.trim() ? (
+              <div className="max-w-[68ch] break-words [&_pre]:overflow-x-auto">
+                <Markdown>{previewText}</Markdown>
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Chưa có nội dung để xem trước.</p>
+            )
+          ) : null}
         </div>
       )}
 

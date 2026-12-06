@@ -321,7 +321,9 @@ export default async function EditCampaignPage({
   const youtubeVideo = youtubeState?.video ?? null
   const statusEvents = statusEventsByCampaign.get(campaign.id) ?? []
   const editable = isEditableStatus(campaign.status)
-  const readiness = editable ? evaluateCampaignReadiness({ campaign, categories, isOwner, accounts, tiers }) : null
+  const readiness = editable
+    ? evaluateCampaignReadiness({ campaign, categories, isOwner, accounts, tiers: isGive ? undefined : tiers })
+    : null
   const submitBlocked = accounts?.submitBlocked ?? null
   const canUpdate = canPostUpdate(campaign.status)
   const canPublish = canUpdate && !editable && campaign.status !== "in_review"
@@ -587,7 +589,7 @@ export default async function EditCampaignPage({
                           <input
                             id="stretch_goal_amount"
                             name="stretch_goal_amount"
-                            className="field tabular-nums"
+                            className="field scroll-mt-24 tabular-nums"
                             inputMode="numeric"
                             defaultValue={campaign.stretch_goal_amount ? String(campaign.stretch_goal_amount) : ""}
                           />
