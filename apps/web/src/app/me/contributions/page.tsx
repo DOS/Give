@@ -5,6 +5,7 @@ import { Suspense } from "react"
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { HeartIcon, SparkIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
@@ -24,6 +25,12 @@ import { formatDate, formatVnd } from "@/lib/format"
 import { periodLabel, planDonationPayable, vnMonthStart } from "@/lib/plans"
 import { fulfillmentLabel, offersPayment, pledgeListSummary, withoutReplacedPledges } from "@/lib/pledges"
 import { dbAs, dbService } from "@/lib/supabase"
+import {
+  isSurveyFulfillmentLocked,
+  listOpenSurveysForCampaigns,
+  listRespondedContributionIds,
+  type CampaignSurvey,
+} from "@/lib/surveys"
 import { isThankYouCardEligible } from "@/lib/viral-sharing"
 import { paymentAccounts } from "@/server/contributions"
 import { pledgeBalances, type PledgeBalance } from "@/server/pledges"
@@ -158,7 +165,14 @@ async function ContributionList({ session }: { session: Session }) {
   const now = new Date()
   const contributions = withoutReplacedPledges((data ?? []) as unknown as MyContribution[])
   const planDonations = contributions.filter((c) => c.plan_id !== null)
-  const [plans, balances] = await Promise.all([
+  const surveyEligiblePledges = contributions.filter(
+    (c) =>
+      c.kind === "pledge" &&
+      c.status === "paid" &&
+      c.campaign?.status === "succeeded" &&
+      !isSurveyFulfillmentLocked(c.fulfillment_status)
+  )
+  const [plans, balances, openSurveys, respondedSurveyIds] = await Promise.all([
     withUsableAccounts((plansRead.data ?? []) as unknown as MyPlan[], planDonations, now),
     contributions.some((c) => c.kind === "pledge")
       ? pledgeBalances(dbService(), session.user.id).catch((e: unknown) => {
@@ -167,7 +181,29 @@ async function ContributionList({ session }: { session: Session }) {
           return new Map<string, PledgeBalance>()
         })
       : Promise.resolve(new Map<string, PledgeBalance>()),
+    surveyEligiblePledges.length > 0
+      ? listOpenSurveysForCampaigns(
+          db,
+          surveyEligiblePledges.map((p) => p.campaign_id)
+        ).catch((e: unknown) => {
+          console.error("contributions: open surveys lookup failed", (e as { code?: unknown } | null)?.code)
+          return new Map<string, CampaignSurvey>()
+        })
+      : Promise.resolve(new Map<string, CampaignSurvey>()),
+    surveyEligiblePledges.length > 0
+      ? listRespondedContributionIds(
+          db,
+          surveyEligiblePledges.map((p) => p.id)
+        ).catch((e: unknown) => {
+          console.error("contributions: survey responses lookup failed", (e as { code?: unknown } | null)?.code)
+          return null as Set<string> | null
+        })
+      : Promise.resolve(new Set<string>() as Set<string> | null),
   ])
+  const pendingSurveyPledges =
+    respondedSurveyIds !== null
+      ? surveyEligiblePledges.filter((p) => openSurveys.has(p.campaign_id) && !respondedSurveyIds.has(p.id))
+      : []
 
   const showImpactCard =
     impactSummary !== null &&
@@ -196,6 +232,31 @@ async function ContributionList({ session }: { session: Session }) {
 
   return (
     <div className="space-y-10">
+      {pendingSurveyPledges.length > 0 && (
+        <Callout tone="warning">
+          <p className="font-semibold">
+            {pendingSurveyPledges.length === 1
+              ? "Bạn có 1 khảo sát nhận quà đang chờ trả lời."
+              : `Bạn có ${pendingSurveyPledges.length} khảo sát nhận quà đang chờ trả lời.`}
+          </p>
+          <p>Điền thông tin để người tạo dự án chuẩn bị và giao đúng phần quà cho bạn:</p>
+          <div className="mt-2 flex flex-col gap-1.5">
+            {pendingSurveyPledges.map((p) => {
+              const survey = openSurveys.get(p.campaign_id)
+              return (
+                <div key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium text-fg">{p.campaign?.title ?? "Dự án"}</span>
+                  {survey && <span className="text-muted">({survey.title})</span>}
+                  <span>·</span>
+                  <Link href={`/me/pledges/${p.reference_code}#khao-sat`} className="link font-semibold">
+                    Trả lời khảo sát
+                  </Link>
+                </div>
+              )
+            })}
+          </div>
+        </Callout>
+      )}
       {showImpactCard && <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />}
       {plans.length > 0 && <PlanList plans={plans} donations={planDonations} now={now} />}
       {contributions.length > 0 &&
@@ -207,6 +268,8 @@ async function ContributionList({ session }: { session: Session }) {
             <MyContributionItems
               contributions={contributions}
               balances={balances}
+              openSurveys={openSurveys}
+              respondedSurveyIds={respondedSurveyIds}
               donorFallbackName={session.user.name}
               origin={origin}
             />
@@ -215,6 +278,8 @@ async function ContributionList({ session }: { session: Session }) {
           <MyContributionItems
             contributions={contributions}
             balances={balances}
+            openSurveys={openSurveys}
+            respondedSurveyIds={respondedSurveyIds}
             donorFallbackName={session.user.name}
             origin={origin}
           />
@@ -226,11 +291,15 @@ async function ContributionList({ session }: { session: Session }) {
 function MyContributionItems({
   contributions,
   balances,
+  openSurveys,
+  respondedSurveyIds,
   donorFallbackName,
   origin,
 }: {
   contributions: MyContribution[]
   balances: Map<string, PledgeBalance>
+  openSurveys: Map<string, CampaignSurvey>
+  respondedSurveyIds: Set<string> | null
   donorFallbackName: string | null
   origin?: string
 }) {
@@ -240,6 +309,14 @@ function MyContributionItems({
         const pledge = c.kind === "pledge"
         const Icon = pledge ? SparkIcon : HeartIcon
         const balance = balances.get(c.id) ?? null
+        const hasOpenSurvey =
+          pledge &&
+          c.status === "paid" &&
+          c.campaign?.status === "succeeded" &&
+          !isSurveyFulfillmentLocked(c.fulfillment_status) &&
+          openSurveys.has(c.campaign_id)
+        const surveyAnswered = hasOpenSurvey && respondedSurveyIds !== null && respondedSurveyIds.has(c.id)
+        const needsSurvey = hasOpenSurvey && respondedSurveyIds !== null && !surveyAnswered
         const receivedAmount = Number(c.received_amount)
         const cardAmount =
           pledge && balance
@@ -287,6 +364,8 @@ function MyContributionItems({
                   {pledge && c.status === "paid" && c.reward_tier_id && (
                     <span className="text-sm text-fg">Giao quà: {fulfillmentLabel(c.fulfillment_status)}</span>
                   )}
+                  {needsSurvey && <Badge tone="warning">Cần trả lời khảo sát</Badge>}
+                  {surveyAnswered && <Badge tone="info">Đã trả lời khảo sát</Badge>}
                   {c.plan_period && (
                     <span className="text-sm text-muted">Hằng tháng · tháng {periodLabel(c.plan_period)}</span>
                   )}
@@ -318,6 +397,11 @@ function MyContributionItems({
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {thankYouCard && (
                   <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
+                )}
+                {needsSurvey && (
+                  <ButtonLink href={`/me/pledges/${c.reference_code}#khao-sat`} variant="primary" className="shrink-0">
+                    Trả lời khảo sát
+                  </ButtonLink>
                 )}
                 <ButtonLink
                   href={`/me/pledges/${c.reference_code}`}

@@ -101,14 +101,12 @@ function fulfillmentQuery(
   campaignId: string,
   filters: Pick<FulfillmentFilters, "tier" | "status">,
   columns: string,
-  head = false
+  options?: { count?: "exact"; head?: boolean }
 ) {
-  let query = db
-    .from("contributions")
-    .select(columns, head ? { count: "exact", head: true } : { count: "exact" })
-    .eq("campaign_id", campaignId)
-    .eq("kind", "pledge")
-    .eq("status", "paid")
+  let query = options
+    ? db.from("contributions").select(columns, options).eq("campaign_id", campaignId)
+    : db.from("contributions").select(columns).eq("campaign_id", campaignId)
+  query = query.eq("kind", "pledge").eq("status", "paid")
   if (filters.tier === "none") query = query.is("reward_tier_id", null)
   else if (filters.tier) query = query.eq("reward_tier_id", filters.tier)
   if (filters.status === "none") query = query.is("fulfillment_status", null)
@@ -130,18 +128,72 @@ export async function listFulfillmentPledges(
   const page = Math.max(1, Math.trunc(filters.page ?? 1))
   const from = (page - 1) * FULFILLMENT_BATCH_MAX
   const to = page * FULFILLMENT_BATCH_MAX - 1
-  const { data, error, count } = await fulfillmentQuery(db, campaignId, filters, FULFILLMENT_PLEDGE_COLUMNS)
+  const { data, error, count } = await fulfillmentQuery(db, campaignId, filters, FULFILLMENT_PLEDGE_COLUMNS, {
+    count: "exact",
+    head: false,
+  })
     .order("created_at", { ascending: true })
     .order("id")
     .range(from, to)
   if (error?.code === "PGRST103") {
-    const counted = await fulfillmentQuery(db, campaignId, filters, "id", true)
+    const counted = await fulfillmentQuery(db, campaignId, filters, "id", { count: "exact", head: true })
     if (counted.error) throw counted.error
     return { pledges: [], total: counted.count ?? 0 }
   }
   if (error) throw error
   const pledges = (data ?? []) as unknown as FulfillmentPledge[]
   return { pledges, total: count ?? (pledges.length > 0 ? from + pledges.length : 0) }
+}
+
+export interface FulfillmentCursor {
+  created_at: string
+  id: string
+}
+
+function quotePostgrestValue(value: string): string {
+  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+}
+
+/**
+ * PostgREST `.or(...)` filter matching rows strictly after `cursor` in
+ * deterministic `(created_at ASC, id ASC)` order for keyset pagination.
+ */
+export function fulfillmentCursorFilter(cursor: FulfillmentCursor): string {
+  const createdAt = quotePostgrestValue(cursor.created_at)
+  const id = quotePostgrestValue(cursor.id)
+  return `created_at.gt.${createdAt},and(created_at.eq.${createdAt},id.gt.${id})`
+}
+
+/**
+ * Reads one batch of paid pledges strictly after `cursor` in deterministic
+ * `(created_at ASC, id ASC)` order using keyset pagination without `COUNT(*)`.
+ * Requests `limit + 1` rows so CSV export detects more rows and truncation
+ * accurately even if fulfillment statuses change mid-export.
+ */
+export async function listFulfillmentPledgesKeyset(
+  db: Db,
+  campaignId: string,
+  filters: Pick<FulfillmentFilters, "tier" | "status">,
+  cursor: FulfillmentCursor | null = null,
+  limit = FULFILLMENT_BATCH_MAX
+): Promise<{ pledges: FulfillmentPledge[]; nextCursor: FulfillmentCursor | null; hasMore: boolean }> {
+  const normalizedLimit = Number.isFinite(limit) ? Math.trunc(limit) : FULFILLMENT_BATCH_MAX
+  const safeLimit = Math.max(1, Math.min(FULFILLMENT_BATCH_MAX, normalizedLimit))
+  let query = fulfillmentQuery(db, campaignId, filters, FULFILLMENT_PLEDGE_COLUMNS)
+  if (cursor) {
+    query = query.or(fulfillmentCursorFilter(cursor))
+  }
+  const { data, error } = await query
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(safeLimit + 1)
+  if (error) throw error
+  const fetched = (data ?? []) as unknown as FulfillmentPledge[]
+  const hasMore = fetched.length > safeLimit
+  const pledges = hasMore ? fetched.slice(0, safeLimit) : fetched
+  const last = pledges.at(-1)
+  const nextCursor = hasMore && last ? { created_at: last.created_at, id: last.id } : null
+  return { pledges, nextCursor, hasMore }
 }
 
 /** The keys the pledge form stores (DOS/Give#31, lib/pledges.ts shippingAddressSchema), labelled. */

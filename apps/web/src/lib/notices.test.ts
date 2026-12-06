@@ -780,3 +780,54 @@ describe("describeNotice — campaign_closing_soon (DOS/Give#337)", () => {
     expect(view.linkLabel).toBe("Xem chiến dịch")
   })
 })
+
+describe("describeNotice — survey_ready (DOS/Give#339)", () => {
+  it("renders title, campaign & survey titles, and deep link to #khao-sat on the backer's pledge page", () => {
+    const view = describeNotice(
+      notice({
+        kind: "survey_ready",
+        payload: {
+          campaign_slug: "den-go-thu-cong",
+          campaign_title: "Đèn gỗ thủ công",
+          survey_id: "11111111-1111-4111-8111-111111111111",
+          survey_title: "Chọn kích cỡ áo & màu đèn",
+          contribution_id: "22222222-2222-4222-8222-222222222222",
+          reference_code: "GVAB12CD",
+        },
+      })
+    )
+    expect(view).toEqual({
+      title: "Khảo sát nhận quà đã sẵn sàng",
+      body: "Người tạo dự án “Đèn gỗ thủ công” vừa gửi khảo sát “Chọn kích cỡ áo & màu đèn”. Hãy điền thông tin nhận quà để dự án chuẩn bị giao quà đúng yêu cầu của bạn.",
+      href: "/me/pledges/GVAB12CD#khao-sat",
+      linkLabel: "Trả lời khảo sát",
+    })
+  })
+
+  it("handles missing titles and unsafe reference_code without producing broken links", () => {
+    const view = describeNotice(
+      notice({
+        kind: "survey_ready",
+        payload: { reference_code: "../evil" },
+      })
+    )
+    expect(view.title).toBe("Khảo sát nhận quà đã sẵn sàng")
+    expect(view.body).toContain("dự án của bạn")
+    expect(view.href).toBeNull()
+    expect(view.linkLabel).toBeNull()
+  })
+
+  it("does not trigger stopped-payment campaign queries because survey_ready is post-payment", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(() => ({ data: [] }), calls)
+    const stopped = await stoppedNoticeCampaigns(asDb(db), [
+      notice({
+        kind: "survey_ready",
+        campaign_id: "33333333-3333-4333-8333-333333333333",
+        payload: { reference_code: "GVAB12CD" },
+      }),
+    ])
+    expect(stopped.size).toBe(0)
+    expect(calls).toHaveLength(0)
+  })
+})

@@ -370,6 +370,91 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(emptyPage2Html).toContain(`href="/me/campaigns/${CAMPAIGN}/fulfillment?status=none"`)
       expect(emptyPage2Html).toContain(">Trang trước<")
     })
+
+    it("shows the live-campaign survey draft shortcut without extra DB queries", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "live" }) }
+        return undefined
+      }
+      const html = await renderPage()
+      expect(state.calls.map((c) => c.target)).toEqual(["rpc:managed_campaigns"])
+      expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/fulfillment/survey"`)
+      expect(html).toContain("Soạn trước khảo sát người ủng hộ")
+    })
+
+    it("renders survey bar, response count, filtered CSV download link, and inline backer survey answers", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") {
+          return {
+            data: {
+              id: "77777777-7777-4777-8777-777777777777",
+              campaign_id: CAMPAIGN,
+              title: "Khảo sát kích cỡ áo",
+              intro: null,
+              questions: [
+                { id: "size", label: "Kích cỡ áo", type: "choice", required: true, options: ["S", "M", "L"] },
+                { id: "engrave", label: "Tên khắc", type: "text", required: false },
+              ],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          }
+        }
+        if (call.target === "pledge_survey_responses") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            return { count: 1 }
+          }
+          return {
+            data: [
+              {
+                id: "resp-1",
+                survey_id: "77777777-7777-4777-8777-777777777777",
+                campaign_id: CAMPAIGN,
+                contribution_id: PLEDGE_1,
+                answers: { size: "L", engrave: "Minh" },
+                submitted_at: "2026-11-13T04:00:00Z",
+                updated_at: "2026-11-13T04:00:00Z",
+              },
+            ],
+          }
+        }
+        if (call.target === "contributions") {
+          return {
+            count: 2,
+            data: [
+              makePledge({ id: PLEDGE_1, reference_code: "GVBK1001" }),
+              makePledge({ id: PLEDGE_2, reference_code: "GVBK1002" }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, { tier: TIER_EARLY, status: "pending" })
+      expect(state.serviceUsed).toBe(false)
+      expect(html).toContain("Khảo sát kích cỡ áo")
+      expect(html).toContain("Đang mở khảo sát")
+      expect(html).toContain("Quản lý khảo sát")
+      expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/fulfillment/survey"`)
+      expect(html).toContain(
+        `href="/me/campaigns/${CAMPAIGN}/fulfillment/export?tier=${TIER_EARLY}&amp;status=pending"`
+      )
+      expect(html).toContain("Tải CSV giao quà &amp; khảo sát")
+
+      const rows = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+      expect(rows).toHaveLength(2)
+      expect(rows[0]).toContain("Đã trả lời khảo sát")
+      expect(rows[0]).toContain("Kích cỡ áo:")
+      expect(rows[0]).toContain(">L<")
+      expect(rows[0]).toContain("Tên khắc:")
+      expect(rows[0]).toContain(">Minh<")
+      expect(rows[1]).toContain("Chưa trả lời khảo sát")
+    })
   })
 })
 

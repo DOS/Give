@@ -455,3 +455,110 @@ describe("MyContributionsPage 'Tôi đã chung tay' thank-you card (DOS/Give#313
     expect(doc.querySelector('a[href="/u/quy-ban-may"]')?.textContent).toContain("Quỹ Bản Mây")
   })
 })
+
+describe("MyContributionsPage pending backer survey banner (DOS/Give#339)", () => {
+  it("shows top pending-survey banner and row CTA for eligible paid pledges, hides when answered or shipped", async () => {
+    const PLEDGE_PENDING = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const PLEDGE_ANSWERED = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const PLEDGE_SHIPPED = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const CAMP_OPEN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+    const CAMP_OPEN_2 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [] }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            donation({
+              id: PLEDGE_PENDING,
+              kind: "pledge",
+              campaign_id: CAMP_OPEN,
+              reference_code: "GVSURV01",
+              status: "paid",
+              intended_amount: 400000,
+              received_amount: 400000,
+              fulfillment_status: "pending",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+            donation({
+              id: PLEDGE_ANSWERED,
+              kind: "pledge",
+              campaign_id: CAMP_OPEN_2,
+              reference_code: "GVSURV02",
+              status: "paid",
+              intended_amount: 300000,
+              received_amount: 300000,
+              fulfillment_status: "in_progress",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "sach-anh", title: "Sách ảnh Việt Nam", status: "succeeded" },
+            }),
+            donation({
+              id: PLEDGE_SHIPPED,
+              kind: "pledge",
+              campaign_id: CAMP_OPEN,
+              reference_code: "GVSURV03",
+              status: "paid",
+              intended_amount: 400000,
+              received_amount: 400000,
+              fulfillment_status: "shipped",
+              plan_id: null,
+              plan_period: null,
+              campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+            }),
+          ],
+        }
+      }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: [
+            {
+              id: "survey-1",
+              campaign_id: CAMP_OPEN,
+              title: "Khảo sát chọn màu đèn",
+              intro: null,
+              questions: [{ id: "color", label: "Màu", type: "text", required: true }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+            {
+              id: "survey-2",
+              campaign_id: CAMP_OPEN_2,
+              title: "Khảo sát tên đề tặng",
+              intro: null,
+              questions: [{ id: "name", label: "Tên", type: "text", required: true }],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "pledge_survey_responses") {
+        return { data: [{ contribution_id: PLEDGE_ANSWERED }] }
+      }
+      return undefined
+    }
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return undefined
+    }
+
+    const { doc } = await render()
+    expect(doc.body.textContent).toContain("Bạn có 1 khảo sát nhận quà đang chờ trả lời.")
+    expect(doc.body.textContent).toContain("Khảo sát chọn màu đèn")
+    expect(doc.querySelector('a[href="/me/pledges/GVSURV01#khao-sat"]')?.textContent).toBe("Trả lời khảo sát")
+    expect(doc.querySelector('a[href="/me/pledges/GVSURV02#khao-sat"]')).toBeNull()
+    expect(doc.querySelector('a[href="/me/pledges/GVSURV03#khao-sat"]')).toBeNull()
+
+    const items = [...doc.querySelectorAll("ul.card > li")]
+    expect(items[0].textContent).toContain("Cần trả lời khảo sát")
+    expect(items[1].textContent).toContain("Đã trả lời khảo sát")
+    expect(items[2].textContent).not.toContain("Cần trả lời khảo sát")
+  })
+})
