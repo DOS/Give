@@ -467,4 +467,258 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(items[1]).toContain("Chiến dịch đã kết thúc")
     expect(items[1]).toContain('Tạo bản sao chiến dịch<span class="sr-only">: Chiến dịch đã kết thúc</span>')
   })
+
+  it("renders live campaign health progress and 1-click Action Center links for owned campaigns (DOS/Give#378)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+            { campaign_id: CAMPAIGN_C, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 20_000_000,
+              created_at: "2026-11-16T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "sach-anh-dep",
+              title: "Sách ảnh đẹp",
+              type: "back",
+              status: "succeeded",
+              goal_amount: 30_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "hoc-bong-2026",
+              title: "Học bổng 2026",
+              type: "give",
+              status: "closed",
+              goal_amount: 10_000_000,
+              created_at: "2026-11-12T03:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 16_000_000,
+              other_in_amount: 1_000_000,
+              unexplained_out_count: 2,
+              refund_owed_amount: 0,
+            },
+            {
+              id: CAMPAIGN_B,
+              type: "back",
+              asset: "VND",
+              goal_amount: 30_000_000,
+              pledged_amount: 33_000_000,
+              paid_amount: 30_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 250_000,
+            },
+            {
+              id: CAMPAIGN_C,
+              type: "give",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 0,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [{ campaign_id: CAMPAIGN_B }] }
+      }
+      if (call.target === "bank_transactions") {
+        const selectStr = String(call.ops.find(([n]) => n === "select")?.[1] ?? "")
+        if (selectStr.includes("inbound_explanation_returns")) return { data: [], count: 0 }
+        return {
+          data: [{ campaign_id: CAMPAIGN_A }, { campaign_id: CAMPAIGN_A }, { campaign_id: CAMPAIGN_A }],
+          count: 3,
+        }
+      }
+      if (call.target === "contributions") {
+        return { count: 6 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    expect(state.serviceUsed).toBe(false)
+    expect(state.tokens).toEqual(["organizer-jwt"])
+
+    // Top Action Center summary callout aggregates pending items across the 3 campaigns.
+    expect(html).toContain("Có 3 chiến dịch cần xử lý (5 việc cần làm)")
+    expect(html).toContain("2 khoản chi chưa giải trình")
+    expect(html).toContain("3 giao dịch chưa khớp")
+    expect(html).toContain("250.000 ₫ hoàn tiền còn nợ")
+    expect(html).toContain("6 lượt ủng hộ chờ giao quà")
+    expect(html).toContain("1 báo cáo tổng kết chưa công bố")
+
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(3)
+
+    // Row 0 (live give): 15M / 20M (excluding 1M other_in) = 75%, disbursements + unmatched links.
+    expect(items[0]).toContain("Đã nhận ")
+    expect(items[0]).toContain("15.000.000 ₫")
+    expect(items[0]).toContain("20.000.000 ₫")
+    expect(items[0]).toContain("75%")
+    expect(items[0]).toContain('aria-label="Tiến độ gây quỹ: Bếp ấm vùng cao"')
+    expect(items[0]).toContain("Việc cần làm:")
+    expect(items[0]).toContain(`href="/me/campaigns/${CAMPAIGN_A}/disbursements"`)
+    expect(items[0]).toContain('Giải trình 2 khoản chi<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[0]).toContain(`href="/me/campaigns/${CAMPAIGN_A}/unmatched"`)
+    expect(items[0]).toContain('Khớp 3 giao dịch<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[0]).toContain("min-h-11")
+
+    // Row 1 (succeeded back, report published): 33M / 30M = 100%, refund owed + fulfillment link, no missing report.
+    expect(items[1]).toContain("Đã cam kết ")
+    expect(items[1]).toContain("33.000.000 ₫")
+    expect(items[1]).toContain("100%")
+    expect(items[1]).toContain(`href="/me/campaigns/${CAMPAIGN_B}/disbursements"`)
+    expect(items[1]).toContain('Hoàn tiền còn nợ 250.000 ₫<span class="sr-only">: Sách ảnh đẹp</span>')
+    expect(items[1]).toContain(`href="/me/campaigns/${CAMPAIGN_B}/fulfillment"`)
+    expect(items[1]).toContain('Cập nhật giao quà (6)<span class="sr-only">: Sách ảnh đẹp</span>')
+    expect(items[1]).not.toContain("Viết báo cáo tổng kết")
+
+    // Row 2 (closed give, missing impact report): links directly to #impact-report anchor.
+    expect(items[2]).toContain(`href="/me/campaigns/${CAMPAIGN_C}#impact-report"`)
+    expect(items[2]).toContain('Viết báo cáo tổng kết<span class="sr-only">: Học bổng 2026</span>')
+  })
+
+  it("enforces strict #264 owner-only isolation for co-organizer editor rows (zero owner queries or money/fulfillment links)", async () => {
+    const OTHER_OWNER = "99999999-9999-4999-8999-999999999999"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN_A, role: "editor" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "du-an-dong-to-chuc",
+              title: "Dự án đồng tổ chức",
+              type: "back",
+              status: "succeeded",
+              organizer_id: OTHER_OWNER,
+              goal_amount: 10_000_000,
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "back",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 12_000_000,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 4,
+              refund_owed_amount: 500_000,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [] }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    expect(state.serviceUsed).toBe(false)
+
+    // Must never issue owner-only financial or fulfillment queries for editor rows.
+    const targets = state.calls.map((c) => c.target)
+    expect(targets).not.toContain("bank_transactions")
+    expect(targets).not.toContain("contributions")
+
+    // Editor sees public live progress and narrative closing impact report action only.
+    expect(html).toContain("Đã cam kết ")
+    expect(html).toContain("12.000.000 ₫")
+    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN_A}#impact-report"`)
+    expect(html).toContain('Viết báo cáo tổng kết<span class="sr-only">: Dự án đồng tổ chức</span>')
+    expect(html).toContain("Có 1 chiến dịch cần xử lý (1 việc cần làm)")
+
+    // Editor never sees owner-only routes or counts anywhere in the Action Center callout or campaign rows.
+    const bodyHtml = html.split("</header>")[1] ?? html
+    expect(bodyHtml).not.toContain("/disbursements")
+    expect(bodyHtml).not.toContain("/unmatched")
+    expect(bodyHtml).not.toContain("/fulfillment")
+    expect(bodyHtml).not.toContain("khoản chi")
+    expect(bodyHtml).not.toContain("giao dịch")
+    expect(bodyHtml).not.toContain("hoàn tiền")
+    expect(bodyHtml).not.toContain("giao quà")
+  })
+
+  it("renders /me/campaigns cleanly without crashing or raising false alarms if all secondary dashboard queries fail", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "chien-dich-da-dong",
+              title: "Chiến dịch đã đóng",
+              type: "back",
+              status: "succeeded",
+              goal_amount: 15_000_000,
+            }),
+          ],
+        }
+      }
+      if (
+        call.target === "public_campaigns" ||
+        call.target === "campaign_impact_reports" ||
+        call.target === "bank_transactions" ||
+        call.target === "contributions"
+      ) {
+        return { error: { code: "XX000", message: "transient failure" } }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    expect(html).toContain("Chiến dịch đã đóng")
+    expect(html).toContain("Mục tiêu")
+    expect(html).toContain("15.000.000 ₫")
+    expect(html).not.toContain("Đã nhận")
+    expect(html).not.toContain("Đã cam kết")
+    expect(html).not.toContain("Việc cần làm:")
+    expect(html).not.toContain("Viết báo cáo tổng kết")
+    expect(html).not.toContain("chiến dịch cần xử lý")
+  })
 })
