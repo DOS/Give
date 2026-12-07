@@ -66,10 +66,10 @@ Changes on `dev` since Give v4 (`f806de56`):
   `dbAs(session.accessToken)` explicit-column keyset pagination up to `5,000`
   visible rows with streaming replaced-pledge dedupe, `X-Export-Truncated: true`
   when truncated, UTF-8 BOM + RFC-4180 DDE formula neutralization via `buildCsv`,
-  and strict privacy headers (`Cache-Control: private, no-store`,
-  `Vary: Cookie`, `Referrer-Policy: no-referrer`,
-  `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex, nofollow`
-  across all responses), and `PrintContributionsButton`
+  and strict privacy headers `Cache-Control: private, no-store`, `Vary: Cookie`,
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
+  `X-Robots-Tag: noindex, nofollow` across all responses), and
+  `PrintContributionsButton`
   (`"In / Lưu PDF"`) alongside filter controls, `"Tải CSV"`, and a printable
   summary header on `/me/contributions`, with Vitest suites (#379 / #381).
 - Admin operations triage strip and role-scoped live pending queue badges across
