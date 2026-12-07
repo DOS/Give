@@ -2483,3 +2483,122 @@ describe("CampaignPage DonateForm min_contribution quick-pick filtering (DOS/Giv
     expect(donateSection.querySelector('input#donate-amount[name="amount"]')).not.toBeNull()
   })
 })
+
+describe("CampaignPage supporters-only updates & permalinks (DOS/Give#377)", () => {
+  const PUBLIC_UPDATE_ID = "3770a000-0000-4000-8000-000000000001"
+  const BACKERS_UPDATE_ID = "3770a000-0000-4000-8000-000000000002"
+
+  it("reads updates via anon rpc:list_campaign_updates_for_viewer, renders locked teaser without leaking body, and never touches dbService", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: BACKERS_UPDATE_ID,
+              campaign_id: CAMPAIGN,
+              title: "Báo cáo chi tiết cho người ủng hộ",
+              body: null,
+              visibility: "backers",
+              published_at: "2026-12-07T09:00:00.000Z",
+              created_at: "2026-12-07T08:30:00.000Z",
+              locked: true,
+            },
+            {
+              id: PUBLIC_UPDATE_ID,
+              campaign_id: CAMPAIGN,
+              title: "Tiến độ công khai",
+              body: "Đã hoàn tất giai đoạn 1.",
+              visibility: "public",
+              published_at: "2026-12-07T08:00:00.000Z",
+              created_at: "2026-12-07T07:30:00.000Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(true)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "campaign_updates")).toBe(false)
+
+    const backersCard = doc.getElementById(`cap-nhat-${BACKERS_UPDATE_ID}`)!
+    expect(backersCard).not.toBeNull()
+    expect(backersCard.textContent).toContain("Chỉ dành cho người ủng hộ")
+    expect(backersCard.textContent).toContain("Đăng nhập để xem")
+    expect(backersCard.querySelector("button")?.textContent).toContain("Sao chép liên kết")
+
+    const publicCard = doc.getElementById(`cap-nhat-${PUBLIC_UPDATE_ID}`)!
+    expect(publicCard).not.toBeNull()
+    expect(publicCard.textContent).toContain("Đã hoàn tất giai đoạn 1.")
+  })
+
+  it("uses caller JWT via dbAs(session.accessToken) to unlock backers updates for verified supporters and falls back to anon on PGRST301", async () => {
+    state.session = { user: { id: VIEWER, email: "backer@dos.me", name: "Người ủng hộ" }, accessToken: "backer-jwt" }
+    state.userHandler = (call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: BACKERS_UPDATE_ID,
+              campaign_id: CAMPAIGN,
+              title: "Báo cáo chi tiết cho người ủng hộ",
+              body: "Ảnh biên lai đầy đủ đã xác minh.",
+              visibility: "backers",
+              published_at: "2026-12-07T09:00:00.000Z",
+              created_at: "2026-12-07T08:30:00.000Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const unlockedHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(state.userCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(true)
+    expect(unlockedHtml).toContain("Dành cho người ủng hộ")
+    expect(unlockedHtml).toContain("Ảnh biên lai đầy đủ đã xác minh.")
+    expect(unlockedHtml).not.toContain("Nội dung dành riêng cho người ủng hộ")
+
+    // Expired JWT (PGRST301) falls back cleanly to anon redacted view instead of crashing the page.
+    state.anonCalls.length = 0
+    state.userCalls.length = 0
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: BACKERS_UPDATE_ID,
+              campaign_id: CAMPAIGN,
+              title: "Báo cáo chi tiết cho người ủng hộ",
+              body: null,
+              visibility: "backers",
+              published_at: "2026-12-07T09:00:00.000Z",
+              created_at: "2026-12-07T08:30:00.000Z",
+              locked: true,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+    state.userHandler = (call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return { error: { code: "PGRST301", message: "JWT expired" } }
+      }
+      return undefined
+    }
+
+    const fallbackHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(true)
+    expect(fallbackHtml).toContain("Chỉ dành cho người ủng hộ")
+    expect(fallbackHtml).not.toContain("Ảnh biên lai đầy đủ")
+  })
+})

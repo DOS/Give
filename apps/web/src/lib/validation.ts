@@ -184,9 +184,19 @@ export const rewardTierSchema = z
     path: ["available_until"],
   })
 
+export const updateVisibilitySchema = z.enum(["public", "backers"], {
+  error: "Chọn phạm vi hiển thị hợp lệ.",
+})
+
 export const updateSchema = z.object({
   title: z.string().trim().min(2, "Nhập tiêu đề").max(200),
   body: z.string().trim().min(1, "Nhập nội dung").max(50000),
+  visibility: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? undefined : v))
+    .pipe(updateVisibilitySchema.optional()),
 })
 
 export const campaignFaqSchema = z.object({

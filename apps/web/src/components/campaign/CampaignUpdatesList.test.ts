@@ -1,0 +1,247 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { ViewerCampaignUpdate } from "@/lib/campaigns"
+
+import { CampaignUpdatePermalinkButton } from "./CampaignUpdatePermalinkButton"
+import { CampaignUpdatesList } from "./CampaignUpdatesList"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+const CAMPAIGN = "3770c000-0000-4000-8000-000000000001"
+const PUBLIC_ID = "3770a000-0000-4000-8000-000000000001"
+const BACKERS_ID = "3770a000-0000-4000-8000-000000000002"
+
+const PUBLIC_UPDATE: ViewerCampaignUpdate = {
+  id: PUBLIC_ID,
+  campaign_id: CAMPAIGN,
+  title: "Đã mua xong 50 bộ sách",
+  body: "Nội dung **công khai** cho mọi người.",
+  visibility: "public",
+  published_at: "2026-12-07T08:00:00.000Z",
+  created_at: "2026-12-07T07:00:00.000Z",
+  locked: false,
+}
+
+const LOCKED_BACKERS_UPDATE: ViewerCampaignUpdate = {
+  id: BACKERS_ID,
+  campaign_id: CAMPAIGN,
+  title: "Báo cáo chi tiết riêng cho người ủng hộ",
+  body: null,
+  visibility: "backers",
+  published_at: "2026-12-07T09:00:00.000Z",
+  created_at: "2026-12-07T08:30:00.000Z",
+  locked: true,
+}
+
+const UNLOCKED_BACKERS_UPDATE: ViewerCampaignUpdate = {
+  ...LOCKED_BACKERS_UPDATE,
+  body: "Biên lai và danh sách chi tiết đã xác minh.",
+  locked: false,
+}
+
+describe("CampaignUpdatesList (DOS/Give#377)", () => {
+  it("renders empty state when there are no updates", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [],
+        slug: "xay-truong",
+        campaignType: "give",
+        signedIn: false,
+        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        supportHref: "#ung-ho",
+      })
+    )
+    expect(html).toContain("Chưa có cập nhật nào.")
+  })
+
+  it("renders #cap-nhat-<id> permalink anchors, scroll-mt-24, :target highlight, and copy buttons", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [UNLOCKED_BACKERS_UPDATE, PUBLIC_UPDATE],
+        slug: "xay-truong",
+        campaignType: "give",
+        origin: "https://give.vn",
+        signedIn: true,
+        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        supportHref: "#ung-ho",
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const backersLi = doc.getElementById(`cap-nhat-${BACKERS_ID}`)!
+    expect(backersLi).not.toBeNull()
+    expect(backersLi.className).toContain("scroll-mt-24")
+    expect(backersLi.className).toContain("target:border-primary")
+    expect(backersLi.textContent).toContain("Dành cho người ủng hộ")
+    expect(backersLi.textContent).toContain("Biên lai và danh sách chi tiết đã xác minh.")
+    expect(backersLi.querySelector(`a[href="#cap-nhat-${BACKERS_ID}"]`)).not.toBeNull()
+    expect(backersLi.querySelector("button")?.textContent).toContain("Sao chép liên kết")
+
+    const publicLi = doc.getElementById(`cap-nhat-${PUBLIC_ID}`)!
+    expect(publicLi).not.toBeNull()
+    expect(publicLi.textContent).not.toContain("Dành cho người ủng hộ")
+    expect(publicLi.textContent).toContain("công khai")
+  })
+
+  it("renders a locked teaser with sign-in + support CTAs for anonymous viewers and never renders private body", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [LOCKED_BACKERS_UPDATE],
+        slug: "xay-truong",
+        campaignType: "give",
+        origin: "https://give.vn",
+        signedIn: false,
+        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        supportHref: "#ung-ho",
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const li = doc.getElementById(`cap-nhat-${BACKERS_ID}`)!
+    expect(li.textContent).toContain("Chỉ dành cho người ủng hộ")
+    expect(li.textContent).toContain("Nội dung dành riêng cho người ủng hộ")
+    expect(li.querySelector('a[href="/auth/login?return_path=%2Fcampaigns%2Fxay-truong"]')?.textContent).toBe(
+      "Đăng nhập để xem"
+    )
+    expect(li.querySelector('a[href="#ung-ho"]')?.textContent).toBe("Ủng hộ chiến dịch")
+    expect(html).not.toContain("Biên lai và danh sách chi tiết")
+  })
+
+  it("renders support-to-unlock CTA for signed-in non-supporters on open back campaigns and omits CTA when closed", () => {
+    const openBackHtml = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [LOCKED_BACKERS_UPDATE],
+        slug: "du-an-sach",
+        campaignType: "back",
+        signedIn: true,
+        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fdu-an-sach",
+        supportHref: "/campaigns/du-an-sach/pledge",
+      })
+    )
+    const openDoc = new DOMParser().parseFromString(openBackHtml, "text/html")
+    expect(openDoc.querySelector('a[href="/campaigns/du-an-sach/pledge"]')?.textContent).toBe("Đồng hành để mở khóa")
+    expect(openBackHtml).not.toContain("Đăng nhập để xem")
+
+    const closedHtml = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [LOCKED_BACKERS_UPDATE],
+        slug: "du-an-sach",
+        campaignType: "back",
+        signedIn: true,
+        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fdu-an-sach",
+        supportHref: null,
+      })
+    )
+    const closedDoc = new DOMParser().parseFromString(closedHtml, "text/html")
+    expect(closedDoc.body.textContent).toContain("người đã đồng hành cùng dự án, người tổ chức và nhóm vận hành")
+    expect(closedDoc.querySelector('a[href="/campaigns/du-an-sach/pledge"]')).toBeNull()
+  })
+
+  it("hides copy-permalink buttons during unpublished campaign previews", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignUpdatesList, {
+        updates: [UNLOCKED_BACKERS_UPDATE],
+        slug: "xay-truong",
+        campaignType: "give",
+        signedIn: true,
+        loginHref: "/auth/login",
+        supportHref: null,
+        preview: true,
+      })
+    )
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    expect(doc.querySelector("button")).toBeNull()
+  })
+})
+
+describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
+  let container: HTMLDivElement
+  let root: Root
+  let originalClipboardDescriptor: PropertyDescriptor | undefined
+
+  function setClipboardWriteText(writeText: (data: string) => Promise<void>) {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    })
+  }
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    if (originalClipboardDescriptor) {
+      Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor)
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard")
+    }
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it("copies the full canonical permalink, announces success in aria-live, and resets after 2s", async () => {
+    vi.useFakeTimers()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeText)
+
+    act(() => {
+      root.render(
+        createElement(CampaignUpdatePermalinkButton, {
+          path: `/campaigns/xay-truong#cap-nhat-${BACKERS_ID}`,
+          origin: "https://give.vn",
+          title: "Báo cáo đợt 1",
+        })
+      )
+    })
+
+    const btn = container.querySelector<HTMLButtonElement>("button")!
+    expect(btn.className).toContain("min-h-11")
+    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Sao chép liên kết cho cập nhật Báo cáo đợt 1")
+
+    await act(async () => {
+      btn.click()
+      await Promise.resolve()
+    })
+    expect(writeText).toHaveBeenCalledWith(`https://give.vn/campaigns/xay-truong#cap-nhat-${BACKERS_ID}`)
+    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã chép liên kết cho cập nhật Báo cáo đợt 1")
+
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Sao chép liên kết cho cập nhật Báo cáo đợt 1")
+  })
+
+  it("announces clipboard failure gracefully without throwing", async () => {
+    setClipboardWriteText(vi.fn().mockRejectedValue(new Error("denied")))
+
+    act(() => {
+      root.render(
+        createElement(CampaignUpdatePermalinkButton, {
+          path: `/campaigns/xay-truong#cap-nhat-${PUBLIC_ID}`,
+          origin: "https://give.vn",
+          title: "Cập nhật 1",
+        })
+      )
+    })
+
+    const btn = container.querySelector<HTMLButtonElement>("button")!
+    await act(async () => {
+      btn.click()
+      await Promise.resolve()
+    })
+    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Không chép được cho cập nhật Cập nhật 1")
+  })
+})

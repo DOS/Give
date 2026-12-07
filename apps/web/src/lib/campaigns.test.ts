@@ -4,6 +4,8 @@ import { fakeDb, op, type Call } from "@/test/fake-db"
 
 import {
   accountProblemLabel,
+  campaignUpdateAnchor,
+  campaignUpdatePath,
   canPostUpdate,
   categoriesFor,
   DEFAULT_DISCOVERY,
@@ -18,6 +20,7 @@ import {
   listCampaignsNeedingRecovery,
   listOrganizersToVerify,
   listPublicCampaigns,
+  listViewerCampaignUpdates,
   listWaitingForAccount,
   recoveryAdvice,
   waitingAdvice,
@@ -968,5 +971,83 @@ describe("recoveryAdvice (DOS/Give#77)", () => {
       expect(orgResetTx.note).toContain("yêu cầu đổi tài khoản")
       expect(orgResetTx.sendBackReason).toContain("yêu cầu đổi tài khoản")
     }
+  })
+})
+
+describe("listViewerCampaignUpdates & update permalinks (DOS/Give#377)", () => {
+  const CAMPAIGN = "3770c000-0000-4000-8000-000000000001"
+  const UPDATE_1 = "3770a000-0000-4000-8000-000000000001"
+  const UPDATE_2 = "3770a000-0000-4000-8000-000000000002"
+
+  it("builds stable #cap-nhat-<id> anchors and encoded campaign update paths", () => {
+    expect(campaignUpdateAnchor(UPDATE_1)).toBe(`cap-nhat-${UPDATE_1}`)
+    expect(campaignUpdatePath("xay-truong", UPDATE_1)).toBe(`/campaigns/xay-truong#cap-nhat-${UPDATE_1}`)
+  })
+
+  it("calls rpc:list_campaign_updates_for_viewer, preserves unlocked bodies, and forces locked rows to body=null", async () => {
+    const log: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: UPDATE_2,
+              campaign_id: CAMPAIGN,
+              title: "Riêng người ủng hộ",
+              body: "SHOULD_NEVER_SURVIVE_IF_LOCKED",
+              visibility: "backers",
+              published_at: "2026-12-07T09:00:00.000Z",
+              created_at: "2026-12-07T08:00:00.000Z",
+              locked: true,
+            },
+            {
+              id: UPDATE_1,
+              campaign_id: CAMPAIGN,
+              title: "Công khai",
+              body: "Nội dung công khai",
+              visibility: "public",
+              published_at: "2026-12-07T08:00:00.000Z",
+              created_at: "2026-12-07T07:00:00.000Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }, log)
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = await listViewerCampaignUpdates(db as any, CAMPAIGN)
+    expect(log).toHaveLength(1)
+    expect(log[0].target).toBe("rpc:list_campaign_updates_for_viewer")
+    expect(log[0].ops).toEqual([["args", { p_campaign_id: CAMPAIGN }]])
+    expect(rows).toEqual([
+      {
+        id: UPDATE_2,
+        campaign_id: CAMPAIGN,
+        title: "Riêng người ủng hộ",
+        body: null,
+        visibility: "backers",
+        published_at: "2026-12-07T09:00:00.000Z",
+        created_at: "2026-12-07T08:00:00.000Z",
+        locked: true,
+      },
+      {
+        id: UPDATE_1,
+        campaign_id: CAMPAIGN,
+        title: "Công khai",
+        body: "Nội dung công khai",
+        visibility: "public",
+        published_at: "2026-12-07T08:00:00.000Z",
+        created_at: "2026-12-07T07:00:00.000Z",
+        locked: false,
+      },
+    ])
+  })
+
+  it("propagates RPC errors to the caller", async () => {
+    const db = fakeDb(() => ({ error: { code: "PGRST301", message: "JWT expired" } }))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await expect(listViewerCampaignUpdates(db as any, CAMPAIGN)).rejects.toMatchObject({ code: "PGRST301" })
   })
 })

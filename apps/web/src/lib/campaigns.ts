@@ -134,15 +134,41 @@ export interface Media {
   sort_order: number
 }
 
-/** author_id is withheld from clients: it is always the campaign's organizer. */
+export type CampaignUpdateVisibility = "public" | "backers"
+
+/** author_id is withheld from clients: it is always the campaign's organizer or editor. */
 export interface CampaignUpdate {
   id: string
   campaign_id: string
   title: string
   body: string
-  visibility: "public" | "backers"
+  visibility: CampaignUpdateVisibility
   published_at: string | null
   created_at: string
+}
+
+/**
+ * Published campaign update returned by `give.list_campaign_updates_for_viewer`:
+ * for `visibility = 'backers'` viewed by an unauthenticated or non-supporter
+ * caller, PostgreSQL redacts `body` to `null` and sets `locked = true`.
+ */
+export interface ViewerCampaignUpdate {
+  id: string
+  campaign_id: string
+  title: string
+  body: string | null
+  visibility: CampaignUpdateVisibility
+  published_at: string | null
+  created_at: string
+  locked: boolean
+}
+
+export function campaignUpdateAnchor(updateId: string): string {
+  return `cap-nhat-${updateId}`
+}
+
+export function campaignUpdatePath(slug: string, updateId: string): string {
+  return `/campaigns/${encodeURIComponent(slug)}#${campaignUpdateAnchor(updateId)}`
 }
 
 export interface Organizer {
@@ -616,7 +642,7 @@ export async function listMilestones(db: Db, campaignId: string): Promise<Milest
   return (data ?? []) as Milestone[]
 }
 
-/** Published public updates (what anonymous visitors see). */
+/** Published public updates (what anonymous visitors see directly under RLS). */
 export async function listPublishedUpdates(db: Db, campaignId: string): Promise<CampaignUpdate[]> {
   const { data, error } = await db
     .from("campaign_updates")
@@ -627,6 +653,33 @@ export async function listPublishedUpdates(db: Db, campaignId: string): Promise<
     .order("published_at", { ascending: false })
   if (error) throw error
   return (data ?? []) as CampaignUpdate[]
+}
+
+/**
+ * Published campaign updates tailored to the caller's session via
+ * `give.list_campaign_updates_for_viewer(uuid)` (DOS/Give#377):
+ * public updates include their full body; backers-only updates include their
+ * body only for verified supporters, the campaign owner, accepted co-organizer
+ * editors, and Give staff, and are redacted (`body: null, locked: true`) inside
+ * PostgreSQL for everyone else.
+ */
+export async function listViewerCampaignUpdates(db: Db, campaignId: string): Promise<ViewerCampaignUpdate[]> {
+  const { data, error } = await db.rpc("list_campaign_updates_for_viewer", { p_campaign_id: campaignId })
+  if (error) throw error
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+    const visibility: CampaignUpdateVisibility = row.visibility === "backers" ? "backers" : "public"
+    const locked = row.locked === true || (visibility === "backers" && typeof row.body !== "string")
+    return {
+      id: String(row.id),
+      campaign_id: String(row.campaign_id),
+      title: String(row.title),
+      body: locked ? null : typeof row.body === "string" ? row.body : null,
+      visibility,
+      published_at: typeof row.published_at === "string" ? row.published_at : null,
+      created_at: String(row.created_at),
+      locked,
+    }
+  })
 }
 
 /** Display name, kind, verification and optional handle of a published campaign's organizer. */
