@@ -5,15 +5,15 @@
 
 ---
 
-## 1. Ảnh chụp trạng thái (2026-12-06)
+## 1. Ảnh chụp trạng thái (2026-12-07)
 
-**Give v3 (`#334`–`#338`)** đã được promote lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`) và dự án đã mở lại theo quyết định của **JOY**:
+**Give v3 (`#334`–`#338`)** đang phục vụ trên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`), và **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` bước 1)** đã hoàn tất trên nhánh `dev` (`beta.give.vn`), sẵn sàng promote lên Production theo quyết định của **JOY**:
 
 | Môi trường                    | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                              | Ghi chú                                                                                                                 |
 | ----------------------------- | ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **Production**                | `main` | `https://give.vn`      | Give v1 + Wave 1/2 + Give v2 (`#313`–`#320`, `PR #330`) + Give v2.1 (`#331`, `55f4b60`) + **Give v3 (`#334`–`#338`, `PR #352`, `DOS/DOS.Me#2127`)** | Trực tiếp trên Vercel (`metados/give`) và Supabase Production; xem lịch sử promote tại [CHANGELOG.md](../CHANGELOG.md). |
-| **Beta**                      | `dev`  | `https://beta.give.vn` | **Give v3 + các bản hoàn thiện sau review (`#353`)**                                                                                                | Sau Vercel Deployment Protection SSO; nhắm tới nhánh Supabase Beta.                                                     |
-| **Đang triển khai / Backlog** | —      | —                      | `#353` (Give v3 follow-ups), `#339` (Post-funding Backer Surveys), `#94` (kiểm tra xóa tài khoản)                                                   | Theo dõi trên GitHub Board.                                                                                             |
+| **Beta**                      | `dev`  | `https://beta.give.vn` | **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` bước 1; PRs `#354`–`#355`, `#361`–`#367`, `DOS/DOS.Me#2252`, `#2255`)**                             | Sau Vercel Deployment Protection SSO; nhắm tới nhánh Supabase Beta; sẵn sàng promote lên Production.                    |
+| **Đang triển khai / Backlog** | —      | —                      | Promote Give v4 lên Production, `#94` bước 2 (gọi hàm xóa tài khoản từ DOS.Me), và các hạng mục xác minh/bị chặn bên ngoài (mục 5)                  | Theo dõi trên GitHub Board.                                                                                             |
 
 Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-Technical-Design.md) và [AGENTS.md](../AGENTS.md)):
 
@@ -54,19 +54,22 @@ Toàn bộ **Give v3 (`#334`–`#338`)** đã merge vào `dev` (`PR #340`–`#34
 
 ---
 
-## 4. Ưu tiên tiếp theo (Next Priorities)
+## 4. Give v4 — Đã hoàn tất trên Beta (`dev`, `2026-12-07`), sẵn sàng lên Production
 
-1. **Hoàn tất các bản tinh chỉnh Give v3 (`#353`):**
-   - Give v3 (`#334`–`#338`) đã lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`); `#353` xử lý phân trang keyset cho CSV sao kê, bỏ `/embed` khỏi `disallow` trong `robots.txt`, đồng bộ mẫu `/start` với mô hình gây quỹ và cập nhật tài liệu này.
-2. **Triển khai `#339` — Post-funding Backer Surveys cho chiến dịch `back`:**
-   - Gồm `DOS/DOS.Me` migration `give_backer_surveys` (giữ ranh giới `#264` chỉ chủ sở hữu chiến dịch quản lý khảo sát và xem câu trả lời) và `DOS/Give` PR: trình tạo khảo sát, form trả lời cho người đồng hành trên `/me/pledges/[code]`, thông báo `survey_ready`, và route xuất CSV giao quà/khảo sát tái sử dụng `lib/csv.ts`.
-3. **Visual QA tùy chọn:** kiểm tra giao diện thực tế trên trình duyệt (`beta.give.vn` / `give.vn`) cho các luồng Give v2.1 và Give v3.
+- **`#339` (`DOS/DOS.Me#2252`, `DOS/Give#365`) — Post-funding Backer Surveys:** trình tạo khảo sát chỉ dành cho chủ sở hữu chiến dịch `back` (`/me/campaigns/[id]/fulfillment/survey`, khóa câu hỏi/lựa chọn đã có phản hồi, giữ ranh giới `#264`), form trả lời cho người đồng hành tại `/me/pledges/[code]#khao-sat`, banner nhắc khảo sát chưa trả lời trên `/me/contributions` & `/me/pledges/[code]`, thông báo trong ứng dụng `'survey_ready'`, và route xuất CSV giao quà + khảo sát phân trang keyset chỉ cho chủ sở hữu (`/me/campaigns/[id]/fulfillment/export`).
+- **`#356` (`PR #362`) — Multi-photo campaign gallery:** thư viện tối đa 8 ảnh kèm chú thích cho chiến dịch (tái sử dụng `give.campaign_media` và `/media/{public,private}` với kiểm tra hiển thị công khai ở tầng ứng dụng).
+- **`#357` (`PR #361`, `#367`) — Quick-pick VND & live formatting:** nút chọn nhanh mệnh giá VND (`50.000`–`1.000.000 ₫`) lọc theo `min_contribution` và định dạng dấu chấm theo thời gian thực trên form ủng hộ một lần & hằng tháng.
+- **`#358` (`PR #364`) — Public statement filter & search:** lọc và tìm kiếm sao kê công khai theo mốc mục tiêu, hạng mục chi, khoảng ngày Việt Nam (`+07:00`) và từ khóa, đồng bộ trực tiếp với CSV xuất sao kê.
+- **`#359` (`PR #363`) — Organizer Transparency Scorecard:** bảng điểm minh bạch của người tổ chức trên `/u/[handle]` (tổng chiến dịch công khai, tổng tiền đối soát loại trừ `other_in`, tỷ lệ giải trình khoản chi, số báo cáo tác động đã xuất bản).
+- **`#360` (`PR #366`) — Pre-submission readiness checklist & Markdown preview:** danh sách kiểm tra đủ điều kiện trước khi gửi duyệt và chế độ chuyển đổi Viết / Xem trước Markdown trong trình soạn thảo `/me/campaigns/[id]`.
+- **`#94` bước 1 (`DOS/DOS.Me#2255`) — Tombstone deletion trigger:** cập nhật trigger xóa tài khoản của Give để xử lý soft-delete `auth.users.deleted_at` theo Luật 91/2025.
+- **`#353` (`PR #354`), `#167` (`PR #355`) & Dependabot (`#347`–`#351`):** hoàn thiện sau review Give v3 (CSV keyset, `/robots.txt`, khóa loại mẫu `/start`), bỏ qua nâng cấp major TypeScript 7 trong Dependabot cho tới khi hệ sinh thái ESLint hỗ trợ, và cập nhật phụ thuộc định kỳ.
 
 ---
 
 ## 5. Hạng mục mở: Xác minh thực tế & Bị chặn bên ngoài
 
-Danh sách dưới đây đối chiếu trực tiếp 14 issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã lên Production ở mục 3 và `#353`/`#339` đang triển khai ở mục 4):
+Danh sách dưới đây đối chiếu trực tiếp các issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã lên Production ở mục 3 và Give v4 đang chờ promote ở mục 4):
 
 ### 5.1 Đã có code/DB trên Production hoặc Beta, chờ xác minh thực tế / cổng ngoài
 
@@ -88,8 +91,8 @@ Danh sách dưới đây đối chiếu trực tiếp 14 issue xác minh/bị ch
 
 ### 5.4 Platform & bảo trì phụ trợ
 
-- **`#94`:** Gọi hàm kiểm tra điều kiện xóa tài khoản của Give từ luồng xóa tài khoản của `DOS.Me`.
-- **`#167`:** Nâng cấp TypeScript 7 (`typescript-eslint` chưa hỗ trợ TS 7.0; theo dõi chờ hỗ trợ hoặc chạy song song).
+- **`#94`:** Bước 1 (`DOS/DOS.Me#2255` — trigger xử lý tombstone `auth.users.deleted_at`) đã xong trên Beta; còn bước gọi hàm kiểm tra điều kiện xóa tài khoản của Give từ luồng xóa tài khoản của `DOS.Me`.
+- **`#167`:** Nâng cấp TypeScript 7 (`typescript-eslint` chưa hỗ trợ TS 7.0; đã thêm quy tắc bỏ qua major bump trong `.github/dependabot.yml` qua `PR #355`, tiếp tục theo dõi chờ hỗ trợ).
 
 ---
 
