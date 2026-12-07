@@ -1,0 +1,183 @@
+import { Window } from "happy-dom"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { PlatformStats } from "@/lib/platform-stats"
+
+const state = vi.hoisted(() => ({
+  stats: null as PlatformStats | null,
+  loadCalls: 0,
+}))
+
+vi.mock("@/lib/platform-stats", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/platform-stats")>()
+  return {
+    ...actual,
+    loadPlatformStats: async () => {
+      state.loadCalls += 1
+      return state.stats
+    },
+  }
+})
+
+const { default: TransparencyPage, metadata, revalidate, TRANSPARENCY_FAQS } = await import("./page")
+
+const parser = new new Window().DOMParser()
+
+async function renderPage() {
+  const element = await TransparencyPage()
+  const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
+  const doc = parser.parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+beforeEach(() => {
+  state.loadCalls = 0
+  state.stats = null
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("TransparencyPage (/transparency, DOS/Give#376)", () => {
+  it("exports revalidate = 300 and canonical/OpenGraph metadata", () => {
+    expect(revalidate).toBe(300)
+    expect(metadata.title).toBe("Minh bạch & Sổ cái công khai")
+    expect(metadata.alternates?.canonical).toBe("/transparency")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/transparency",
+    })
+  })
+
+  it("renders live platform aggregates, both Give/Back 3-step flows, Decree 93/2021 rules, CSV/PDF verification, and FAQPage JSON-LD", async () => {
+    state.stats = {
+      publicCampaignCount: 12,
+      liveCampaignCount: 4,
+      giveCampaignCount: 9,
+      backCampaignCount: 3,
+      totalVerifiedInflowVnd: 450_000_000,
+      totalDisbursedVnd: 200_000_000,
+      totalExplainedOutVnd: 180_000_000,
+      totalUnexplainedOutCount: 2,
+      disbursementsExplainedPercent: 90,
+      totalSupportersCount: 310,
+      totalBackersCount: 45,
+      totalContributorsCount: 355,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+
+    const { html, doc } = await renderPage()
+    expect(state.loadCalls).toBe(1)
+
+    // KPI strip live values
+    const ledger = doc.querySelector('[data-platform-ledger="live"]')
+    expect(ledger).toBeTruthy()
+    expect(doc.querySelector('[data-ledger-metric="public-campaigns"]')?.textContent?.trim()).toBe("12")
+    expect(doc.querySelector('[data-ledger-metric="verified-inflow"]')?.textContent?.trim()).toBe("450.000.000 ₫")
+    expect(doc.querySelector('[data-ledger-metric="disbursements-explained"]')?.textContent?.trim()).toBe("90%")
+    expect(doc.querySelector('[data-ledger-metric="contributors"]')?.textContent?.trim()).toBe("355")
+    expect(html).toContain("4 chiến dịch đang gây quỹ")
+    expect(html).toContain("còn 2 khoản chưa giải trình")
+    expect(html).toContain("310 ủng hộ · 45 đồng hành")
+    expect(doc.querySelector("[data-ledger-scope-notes]")).toBeNull()
+
+    // Core sections & copy
+    expect(doc.querySelector("h1")?.textContent).toContain("Give không giữ tiền")
+    expect(html).toContain("Từ thiện (Give)")
+    expect(html).toContain("Dự án sáng tạo (Back)")
+    expect(html).toContain("Nghị định 93/2021")
+    expect(html).toContain("GVA7K3M9P")
+    expect(html).toContain("Tải CSV")
+    expect(html).toContain("In / Lưu PDF")
+    expect(html).toContain("hi@give.vn")
+
+    // FAQPage JSON-LD matches visible FAQs
+    const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
+    expect(scripts).toHaveLength(1)
+    const parsed = JSON.parse(scripts[0].textContent ?? "")
+    expect(parsed["@context"]).toBe("https://schema.org")
+    expect(parsed["@type"]).toBe("FAQPage")
+    expect(parsed.mainEntity).toHaveLength(TRANSPARENCY_FAQS.length)
+    expect(parsed.mainEntity[0]).toEqual({
+      "@type": "Question",
+      name: TRANSPARENCY_FAQS[0].question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: TRANSPARENCY_FAQS[0].answer,
+      },
+    })
+  })
+
+  it("renders graceful empty/zero state with '—' for disbursement percentage when no disbursements exist", async () => {
+    state.stats = {
+      publicCampaignCount: 0,
+      liveCampaignCount: 0,
+      giveCampaignCount: 0,
+      backCampaignCount: 0,
+      totalVerifiedInflowVnd: 0,
+      totalDisbursedVnd: 0,
+      totalExplainedOutVnd: 0,
+      totalUnexplainedOutCount: 0,
+      disbursementsExplainedPercent: null,
+      totalSupportersCount: 0,
+      totalBackersCount: 0,
+      totalContributorsCount: 0,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+
+    const { html, doc } = await renderPage()
+    expect(doc.querySelector('[data-platform-ledger="live"]')).toBeTruthy()
+    expect(doc.querySelector('[data-ledger-metric="public-campaigns"]')?.textContent?.trim()).toBe("0")
+    expect(doc.querySelector('[data-ledger-metric="verified-inflow"]')?.textContent?.trim()).toBe("0 ₫")
+    expect(doc.querySelector('[data-ledger-metric="disbursements-explained"]')?.textContent?.trim()).toBe("—")
+    expect(doc.querySelector('[data-ledger-metric="contributors"]')?.textContent?.trim()).toBe("0")
+    expect(html).toContain("Chưa phát sinh khoản chi")
+    expect(html).not.toContain("NaN")
+  })
+
+  it("fails open cleanly to the full static transparency charter when loadPlatformStats returns null", async () => {
+    state.stats = null
+
+    const { html, doc } = await renderPage()
+    expect(doc.querySelector('[data-platform-ledger="unavailable"]')).toBeTruthy()
+    expect(doc.querySelector('[data-ledger-metric="public-campaigns"]')?.textContent?.trim()).toBe("—")
+    expect(doc.querySelector('[data-ledger-metric="verified-inflow"]')?.textContent?.trim()).toBe("—")
+    expect(doc.querySelector('[data-ledger-metric="disbursements-explained"]')?.textContent?.trim()).toBe("—")
+    expect(doc.querySelector('[data-ledger-metric="contributors"]')?.textContent?.trim()).toBe("—")
+    expect(html).toContain("Số liệu trực tiếp tạm thời chưa tải được")
+    // Full static guide and FAQ still render
+    expect(html).toContain("Hai hình thức gây quỹ, cùng một chuẩn minh bạch")
+    expect(html).toContain("Ai cũng có thể tự kiểm chứng độc lập")
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length)
+  })
+
+  it("shows scope notes when data is truncated or non-VND campaigns are excluded from VND totals", async () => {
+    state.stats = {
+      publicCampaignCount: 5000,
+      liveCampaignCount: 120,
+      giveCampaignCount: 4000,
+      backCampaignCount: 1000,
+      totalVerifiedInflowVnd: 10_000_000_000,
+      totalDisbursedVnd: 8_000_000_000,
+      totalExplainedOutVnd: 8_000_000_000,
+      totalUnexplainedOutCount: 0,
+      disbursementsExplainedPercent: 100,
+      totalSupportersCount: 9000,
+      totalBackersCount: 1500,
+      totalContributorsCount: 10500,
+      excludedNonVndCampaignCount: 3,
+      isTruncated: true,
+    }
+
+    const { doc } = await renderPage()
+    const note = doc.querySelector("[data-ledger-scope-notes]")?.textContent ?? ""
+    expect(note).toContain("5.000 chiến dịch công khai đầu tiên")
+    expect(note).toContain("3 chiến dịch dùng đơn vị tiền khác")
+  })
+})
