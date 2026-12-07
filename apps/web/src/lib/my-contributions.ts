@@ -270,20 +270,25 @@ export const MY_CONTRIBUTIONS_CSV_HEADERS = [
   "Loại",
   "Mã đối chiếu",
   "Số tiền dự định / cam kết (VND)",
-  "Số tiền đã ghi nhận / thanh toán (VND)",
+  "Số tiền đã khớp (VND)",
   "Trạng thái",
   "Sao kê công khai",
 ] as const
 
+export interface MyContributionCsvOptions {
+  origin?: string
+  balances?: ReadonlyMap<string, { received_amount: number | string; refunded_amount: number | string }>
+}
+
 /** Formats one personal contribution row into the CSV columns for `buildCsv`. */
 export function myContributionCsvRow(
   row: MyContributionExportRow,
-  options?: { origin?: string }
+  options?: MyContributionCsvOptions
 ): [string, string, "give" | "back", string, number, number, string, string] {
   const type: "give" | "back" = row.kind === "pledge" ? "back" : "give"
   const campaignTitle = row.campaign?.title ?? "Chiến dịch không còn công khai"
   const declaredAmount = nonNegativeAmount(row.intended_amount)
-  const verifiedAmount = verifiedContributionAmount(row)
+  const verifiedAmount = verifiedContributionAmount(row, options?.balances?.get(row.id) ?? null)
   const statementLink = publicCampaignStatementLink(row.campaign, options?.origin)
 
   return [
@@ -301,7 +306,7 @@ export function myContributionCsvRow(
 /** Serializes personal contributions into a UTF-8 BOM, formula-safe RFC-4180 CSV string. */
 export function buildMyContributionsCsv(
   rows: readonly MyContributionExportRow[],
-  options?: { origin?: string }
+  options?: MyContributionCsvOptions
 ): string {
   const csvRows: (readonly CsvCell[])[] = [
     MY_CONTRIBUTIONS_CSV_HEADERS,

@@ -199,6 +199,32 @@ describe("buildMyContributionsCsv & statement link guards", () => {
     )
   })
 
+  it("applies optional net-of-refund balances for paid pledges in buildMyContributionsCsv", () => {
+    const csv = buildMyContributionsCsv(
+      [
+        makeRow({
+          id: "55555555-5555-4555-8555-555555555555",
+          kind: "pledge",
+          reference_code: "GVBK0004",
+          campaign: { slug: "sach-anh", title: "Sách ảnh", status: "succeeded" },
+          intended_amount: 450_000,
+          received_amount: 500_000,
+          status: "paid",
+        }),
+      ],
+      {
+        origin: "https://give.vn",
+        balances: new Map([
+          ["55555555-5555-4555-8555-555555555555", { received_amount: 500_000, refunded_amount: 50_000 }],
+        ]),
+      }
+    )
+
+    const lines = csv.slice(1).split("\r\n")
+    expect(lines[0]).toContain("Số tiền đã khớp (VND)")
+    expect(lines[1]).toContain(",back,GVBK0004,450000,450000,Đã thanh toán,")
+  })
+
   it("rejects non-public statuses, null campaigns, and malformed slugs in publicCampaignStatementLink", () => {
     expect(publicCampaignStatementLink({ slug: "valid-slug", status: "live" })).toBe("/campaigns/valid-slug/statement")
     expect(publicCampaignStatementLink({ slug: "valid-slug", status: "closed" }, "https://give.vn")).toBe(

@@ -11,7 +11,6 @@ import {
   parseMyContributionFilters,
   type MyContributionExportRow,
 } from "@/lib/my-contributions"
-import { withoutReplacedPledges } from "@/lib/pledges"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -39,9 +38,13 @@ function emptyStatus(status: number) {
  * - Reads exclusively through `dbAs(session.accessToken)` under RLS with
  *   `.eq("contributor_user_id", session.user.id)` and an explicit column list
  *   (zero `dbService()`, zero `*`, zero shipping addresses or other users' PII).
+ *   Note: because this route strictly forbids `dbService()`, `give.pledge_balances`
+ *   (service-role only) is not queried here; refunded/refund_due pledges still
+ *   export `0`, while paid pledges export their matched `received_amount`.
  * - Uses deterministic `(created_at DESC, id DESC)` keyset pagination bounded at
- *   5,000 rows with `limit + 1` lookahead (`X-Export-Truncated: true` when more
- *   rows exist; zero `COUNT(*)`).
+ *   5,000 visible rows (streaming replaced-pledge filtering in newest-first order)
+ *   with `limit + 1` lookahead (`X-Export-Truncated: true` whenever any additional
+ *   visible or unfetched rows exist; zero `COUNT(*)`).
  * - Neutralizes CSV formula injection via `buildCsv` (UTF-8 BOM + RFC-4180).
  * - Applies `Cache-Control: private, no-store`, `Vary: Cookie`,
  *   `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
@@ -62,44 +65,60 @@ export async function GET(request: NextRequest) {
     const initialBatchLimit = Math.min(MY_CONTRIBUTION_EXPORT_BATCH_SIZE, MY_CONTRIBUTION_EXPORT_MAX_ROWS)
     const firstBatch = await listMyContributionsKeyset(db, session.user.id, filters, null, initialBatchLimit)
 
-    const rows: MyContributionExportRow[] = []
+    const visibleRows: MyContributionExportRow[] = []
     const seenIds = new Set<string>()
-    const appendUnique = (items: readonly MyContributionExportRow[]) => {
+    const seenPledgeCampaigns = new Set<string>()
+    let overflowed = false
+
+    const appendBatch = (items: readonly MyContributionExportRow[]): number => {
+      let rawAdded = 0
       for (const item of items) {
-        if (!seenIds.has(item.id)) {
-          seenIds.add(item.id)
-          rows.push(item)
+        if (seenIds.has(item.id)) continue
+        seenIds.add(item.id)
+        rawAdded += 1
+
+        // Same newest-first semantics as `withoutReplacedPledges`: skip older
+        // cancelled pledges superseded by a newer pledge on the same campaign.
+        if (item.kind === "pledge") {
+          const replaced = item.status === "cancelled" && seenPledgeCampaigns.has(item.campaign_id)
+          seenPledgeCampaigns.add(item.campaign_id)
+          if (replaced) continue
+        }
+
+        if (visibleRows.length < MY_CONTRIBUTION_EXPORT_MAX_ROWS) {
+          visibleRows.push(item)
+        } else {
+          overflowed = true
         }
       }
+      return rawAdded
     }
 
-    appendUnique(firstBatch.rows)
+    appendBatch(firstBatch.rows)
     let cursor = firstBatch.nextCursor
     let hasMore = firstBatch.hasMore
     const maxBatches = Math.ceil(MY_CONTRIBUTION_EXPORT_MAX_ROWS / MY_CONTRIBUTION_EXPORT_BATCH_SIZE) + 5
     let batches = 1
 
-    while (hasMore && cursor && rows.length < MY_CONTRIBUTION_EXPORT_MAX_ROWS && batches < maxBatches) {
-      const remaining = MY_CONTRIBUTION_EXPORT_MAX_ROWS - rows.length
-      const batchLimit = Math.min(MY_CONTRIBUTION_EXPORT_BATCH_SIZE, remaining)
+    while (hasMore && cursor && visibleRows.length < MY_CONTRIBUTION_EXPORT_MAX_ROWS && batches < maxBatches) {
       const prevCursor = cursor
-      const batch = await listMyContributionsKeyset(db, session.user.id, filters, cursor, batchLimit)
+      const batch = await listMyContributionsKeyset(
+        db,
+        session.user.id,
+        filters,
+        cursor,
+        MY_CONTRIBUTION_EXPORT_BATCH_SIZE
+      )
       batches += 1
-      const before = rows.length
-      appendUnique(batch.rows)
+      const rawAdded = appendBatch(batch.rows)
       hasMore = batch.hasMore
       cursor = batch.nextCursor
-      if (
-        rows.length === before ||
-        (cursor && cursor.created_at === prevCursor.created_at && cursor.id === prevCursor.id)
-      ) {
+      if (rawAdded === 0 || (cursor && cursor.created_at === prevCursor.created_at && cursor.id === prevCursor.id)) {
         break
       }
     }
 
-    const truncated = rows.length > MY_CONTRIBUTION_EXPORT_MAX_ROWS || hasMore
-    const boundedRows = rows.slice(0, MY_CONTRIBUTION_EXPORT_MAX_ROWS)
-    const visibleRows = withoutReplacedPledges(boundedRows)
+    const truncated = overflowed || hasMore
 
     const csv = buildMyContributionsCsv(visibleRows, { origin: siteOrigin() })
     const filename = myContributionsExportFilename(filters)

@@ -192,23 +192,29 @@ async function ContributionList({ session, filters }: { session: Session; filter
 
   const [{ data, error }, plansRead, impactSummary, followedOrganizers] = await Promise.all([
     contributionsQuery,
-    db
-      .from("donation_plans")
-      .select(
-        "id, campaign_id, amount, day_of_month, status, ended_reason, next_period, created_at, ended_at, " +
-          "campaign:campaigns(slug, title, status, ends_at)"
-      )
-      .eq("contributor_user_id", session.user.id)
-      .order("created_at", { ascending: false })
-      .limit(50),
-    getMyDonorImpactSummary(db).catch((e: unknown) => {
-      console.error("contributions: donor impact summary lookup failed", e)
-      return null as DonorImpactSummary | null
-    }),
-    listMyFollowedOrganizers(db).catch((e: unknown) => {
-      console.error("contributions: followed organizers lookup failed", e)
-      return [] as FollowedOrganizer[]
-    }),
+    hasActiveFilters
+      ? Promise.resolve({ data: [] as unknown[], error: null })
+      : db
+          .from("donation_plans")
+          .select(
+            "id, campaign_id, amount, day_of_month, status, ended_reason, next_period, created_at, ended_at, " +
+              "campaign:campaigns(slug, title, status, ends_at)"
+          )
+          .eq("contributor_user_id", session.user.id)
+          .order("created_at", { ascending: false })
+          .limit(50),
+    hasActiveFilters
+      ? Promise.resolve(null as DonorImpactSummary | null)
+      : getMyDonorImpactSummary(db).catch((e: unknown) => {
+          console.error("contributions: donor impact summary lookup failed", e)
+          return null as DonorImpactSummary | null
+        }),
+    hasActiveFilters
+      ? Promise.resolve([] as FollowedOrganizer[])
+      : listMyFollowedOrganizers(db).catch((e: unknown) => {
+          console.error("contributions: followed organizers lookup failed", e)
+          return [] as FollowedOrganizer[]
+        }),
   ])
   if (error) throw error
   if (plansRead.error) throw plansRead.error
@@ -261,22 +267,63 @@ async function ContributionList({ session, filters }: { session: Session; filter
       : []
 
   const showImpactCard =
+    !hasActiveFilters &&
     impactSummary !== null &&
     (contributions.length > 0 ||
       plans.length > 0 ||
-      hasActiveFilters ||
       impactSummary.total_matched_vnd > 0 ||
       impactSummary.followed_campaigns_count > 0 ||
       impactSummary.followed_organizers_count > 0)
 
+  const summary = summarizeMyContributions(contributions, balances)
+  const scopeLabel = filterScopeDescription(filters)
+  const printedAt = formatDateTime(now.toISOString())
+
+  const printSummaryHeader = (
+    <div className="print-only hidden border-b border-border pb-4 print:block">
+      <p className="text-sm font-semibold text-muted">Give · Tổng hợp ủng hộ cá nhân</p>
+      <p className="mt-1 text-h3 text-fg">Lịch sử ủng hộ của tôi</p>
+      <p className="mt-1 text-sm text-muted">
+        Phạm vi lọc: {scopeLabel}
+        {" · "}
+        In lúc: {printedAt}
+        {hasMoreRows ? ` · Hiển thị ${summary.totalCount} lượt mới nhất` : ""}
+      </p>
+      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
+        <div>
+          <dt className="inline text-muted">Tổng đã xác nhận: </dt>
+          <dd className="inline font-semibold text-fg">{formatVnd(summary.verifiedTotalVnd)}</dd>
+        </div>
+        <div>
+          <dt className="inline text-muted">Số lượt đã ghi nhận / đã thanh toán: </dt>
+          <dd className="inline font-semibold text-fg">
+            {summary.verifiedCount}/{summary.totalCount} lượt
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-sm text-muted">
+        Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế.
+      </p>
+    </div>
+  )
+
   if (!hasActiveFilters && contributions.length === 0 && plans.length === 0) {
     return (
-      <div className="space-y-8">
-        {showImpactCard && <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />}
+      <div className="space-y-8 print:space-y-6">
+        {printSummaryHeader}
+        {showImpactCard && (
+          <div className="print:hidden">
+            <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />
+          </div>
+        )}
         <EmptyState
           level={2}
           title="Bạn chưa ủng hộ chiến dịch hay dự án nào."
-          action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+          action={
+            <ButtonLink href="/campaigns" className="print:hidden">
+              Khám phá chiến dịch
+            </ButtonLink>
+          }
         >
           Mỗi lượt ủng hộ có một mã riêng; bạn theo dõi tiền đã đến đâu ngay tại đây.
         </EmptyState>
@@ -285,38 +332,11 @@ async function ContributionList({ session, filters }: { session: Session; filter
   }
 
   const origin = siteOrigin()
-  const summary = summarizeMyContributions(contributions, balances)
-  const scopeLabel = filterScopeDescription(filters)
-  const printedAt = formatDateTime(now.toISOString())
   const showFilterSection = contributions.length > 0 || hasActiveFilters
 
   return (
     <div className="space-y-10 print:space-y-6">
-      <div className="print-only hidden border-b border-border pb-4 print:block">
-        <p className="text-sm font-semibold text-muted">Give · Tổng hợp ủng hộ cá nhân</p>
-        <p className="mt-1 text-h3 text-fg">Lịch sử ủng hộ của tôi</p>
-        <p className="mt-1 text-sm text-muted">
-          Phạm vi lọc: {scopeLabel}
-          {" · "}
-          In lúc: {printedAt}
-          {hasMoreRows ? ` · Hiển thị ${MY_CONTRIBUTION_PAGE_LIMIT} lượt mới nhất` : ""}
-        </p>
-        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
-          <div>
-            <dt className="inline text-muted">Tổng đã xác nhận: </dt>
-            <dd className="inline font-semibold text-fg">{formatVnd(summary.verifiedTotalVnd)}</dd>
-          </div>
-          <div>
-            <dt className="inline text-muted">Số lượt đã ghi nhận / đã thanh toán: </dt>
-            <dd className="inline font-semibold text-fg">
-              {summary.verifiedCount}/{summary.totalCount} lượt
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-3 text-sm text-muted">
-          Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế.
-        </p>
-      </div>
+      {printSummaryHeader}
 
       {pendingSurveyPledges.length > 0 && (
         <div className="print:hidden">
@@ -345,7 +365,7 @@ async function ContributionList({ session, filters }: { session: Session; filter
           </Callout>
         </div>
       )}
-      {showImpactCard && !hasActiveFilters && (
+      {showImpactCard && (
         <div className="print:hidden">
           <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />
         </div>
@@ -386,7 +406,7 @@ async function ContributionList({ session, filters }: { session: Session; filter
               level={2}
               title="Không có lượt ủng hộ nào khớp bộ lọc hiện tại."
               action={
-                <ButtonLink href="/me/contributions" variant="secondary">
+                <ButtonLink href="/me/contributions" variant="secondary" className="print:hidden">
                   Xóa bộ lọc
                 </ButtonLink>
               }

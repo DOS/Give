@@ -202,6 +202,147 @@ describe("GET /me/contributions/export (DOS/Give#379)", () => {
     expect(op(contribCalls[0], "range")).toBeUndefined()
   })
 
+  it("streams replaced-pledge filtering across batches without stalling or false truncation, and detects mid-batch overflow", async () => {
+    const batchSize = MY_CONTRIBUTION_EXPORT_BATCH_SIZE
+    let batchNum = 0
+    state.handler = (call) => {
+      if (call.target !== "contributions") return undefined
+      batchNum += 1
+      // Batch 1: 1 newer pledge + (batchSize - 1) replaced cancelled pledges on the same campaign, plus 1 lookahead row
+      if (batchNum === 1) {
+        const rows = [
+          makeRow({
+            id: "00000000-0000-4000-8000-000000000001",
+            kind: "pledge",
+            campaign_id: CAMPAIGN,
+            reference_code: "GVNEW001",
+            status: "paid",
+            created_at: "2026-11-20T00:00:00.000Z",
+          }),
+          ...Array.from({ length: batchSize }, (_, i) => {
+            const seq = i + 2
+            return makeRow({
+              id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+              kind: "pledge",
+              campaign_id: CAMPAIGN,
+              reference_code: `GVOLD${String(seq).padStart(4, "0")}`,
+              status: "cancelled",
+              received_amount: 0,
+              created_at: new Date(Date.UTC(2026, 10, 20, 0, 0, 0) - seq * 1000).toISOString(),
+            })
+          }),
+        ]
+        return { data: rows }
+      }
+      // Batch 2: 2 visible donations, no more rows
+      return {
+        data: [
+          makeRow({
+            id: "00000000-0000-4000-8000-999999999991",
+            reference_code: "GVDON001",
+            created_at: "2026-11-19T00:00:00.000Z",
+          }),
+          makeRow({
+            id: "00000000-0000-4000-8000-999999999992",
+            reference_code: "GVDON002",
+            created_at: "2026-11-18T00:00:00.000Z",
+          }),
+        ],
+      }
+    }
+
+    const res = await GET(new NextRequest("https://give.vn/me/contributions/export"))
+    expect(res.status).toBe(200)
+    expectPrivateHeaders(res)
+    expect(res.headers.get("x-export-truncated")).toBeNull()
+    const body = await res.text()
+    const lines = body.replace(/^\uFEFF/, "").split("\r\n")
+    // Header + 1 newer pledge + 2 donations = 4 lines; replaced pledges omitted
+    expect(lines).toHaveLength(4)
+    expect(body).toContain("GVNEW001")
+    expect(body).toContain("GVDON001")
+    expect(body).toContain("GVDON002")
+    expect(body).not.toContain("GVOLD")
+
+    // Now test mid-batch overflow: 10 batches with 1 replaced pledge in batch 1, then batch 11 returns
+    // 2 visible rows (reaching 5,000 + 1 overflow) and hasMore=false -> X-Export-Truncated MUST be "true"
+    state.calls.length = 0
+    batchNum = 0
+    const totalBatchesBeforeLast = MY_CONTRIBUTION_EXPORT_MAX_ROWS / batchSize
+    state.handler = (call) => {
+      if (call.target !== "contributions") return undefined
+      batchNum += 1
+      if (batchNum === 1) {
+        // 1 newer pledge + 1 replaced cancelled pledge + (batchSize - 2) donations + 1 lookahead -> 499 visible rows
+        const rows = [
+          makeRow({
+            id: "00000000-0000-4000-8000-000000000001",
+            kind: "pledge",
+            campaign_id: CAMPAIGN,
+            reference_code: "GVPLDG01",
+            status: "paid",
+            created_at: new Date(Date.UTC(2026, 10, 20, 0, 0, 0) - 1000).toISOString(),
+          }),
+          makeRow({
+            id: "00000000-0000-4000-8000-000000000002",
+            kind: "pledge",
+            campaign_id: CAMPAIGN,
+            reference_code: "GVREPL01",
+            status: "cancelled",
+            received_amount: 0,
+            created_at: new Date(Date.UTC(2026, 10, 20, 0, 0, 0) - 2000).toISOString(),
+          }),
+          ...Array.from({ length: batchSize - 1 }, (_, i) => {
+            const seq = i + 3
+            return makeRow({
+              id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+              reference_code: `GV${String(seq).padStart(6, "0")}`,
+              created_at: new Date(Date.UTC(2026, 10, 20, 0, 0, 0) - seq * 1000).toISOString(),
+            })
+          }),
+        ]
+        return { data: rows }
+      }
+      if (batchNum <= totalBatchesBeforeLast) {
+        const rows = Array.from({ length: batchSize + 1 }, (_, i) => {
+          const seq = (batchNum - 1) * batchSize + i + 10
+          return makeRow({
+            id: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+            reference_code: `GV${String(seq).padStart(6, "0")}`,
+            created_at: new Date(Date.UTC(2026, 10, 20, 0, 0, 0) - seq * 1000).toISOString(),
+          })
+        })
+        return { data: rows }
+      }
+      // Final batch: 2 visible rows (4999 + 2 = 5001 -> overflowed!) with hasMore = false
+      return {
+        data: [
+          makeRow({
+            id: "00000000-0000-4000-8000-900000000001",
+            reference_code: "GVLAST01",
+            created_at: "2026-10-01T00:00:02.000Z",
+          }),
+          makeRow({
+            id: "00000000-0000-4000-8000-900000000002",
+            reference_code: "GVLAST02",
+            created_at: "2026-10-01T00:00:01.000Z",
+          }),
+        ],
+      }
+    }
+
+    const res2 = await GET(new NextRequest("https://give.vn/me/contributions/export"))
+    expect(res2.status).toBe(200)
+    expectPrivateHeaders(res2)
+    expect(res2.headers.get("x-export-truncated")).toBe("true")
+    const body2 = await res2.text()
+    const lines2 = body2.replace(/^\uFEFF/, "").split("\r\n")
+    expect(lines2).toHaveLength(MY_CONTRIBUTION_EXPORT_MAX_ROWS + 1)
+    expect(body2).toContain("GVLAST01")
+    expect(body2).not.toContain("GVLAST02")
+    expect(body2).not.toContain("GVREPL01")
+  })
+
   it("maps expired JWT (PGRST301) to 401 and DB errors to 503 with strict headers and zero PII logged", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     state.handler = () => ({ error: { code: "PGRST301", message: "JWT expired" } })

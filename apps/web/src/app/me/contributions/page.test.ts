@@ -605,6 +605,11 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
     expect(contribCall?.ops).toContainEqual(["in", "status", ["received", "paid"]])
     expect(contribCall?.ops).toContainEqual(["gte", "created_at", "2025-12-31T17:00:00.000Z"])
     expect(contribCall?.ops).toContainEqual(["lt", "created_at", "2026-12-31T17:00:00.000Z"])
+
+    // Filtered views skip monthly plans and donor-impact queries since those sections are hidden
+    expect(state.calls.some((c) => c.target === "donation_plans")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:my_donor_impact_summary")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:list_my_followed_organizers")).toBe(false)
   })
 
   it("renders .print-only personal summary counting ONLY verified received/paid rows (net of refunds) and shows non-tax-invoice disclaimer", async () => {
@@ -702,7 +707,7 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
     expect(doc.querySelector('a[href="/campaigns/du-an-huy/statement"]')).toBeNull()
   })
 
-  it("shows filtered empty state with clear-filter link when active filters match zero rows", async () => {
+  it("shows filtered empty state with clear-filter link (print:hidden) and .print-only header in both empty states", async () => {
     serve([], [])
 
     const { doc } = await render({ type: "back", year: "2024" })
@@ -710,6 +715,19 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
     expect(doc.querySelector('form[action="/me/contributions"][method="get"]')).not.toBeNull()
     expect(doc.body.textContent).toContain("Không có lượt ủng hộ nào khớp bộ lọc hiện tại.")
     expect(doc.body.textContent).not.toContain("Bạn chưa ủng hộ chiến dịch hay dự án nào.")
-    expect(doc.querySelector('a[href="/me/contributions"]')?.textContent).toContain("Xóa bộ lọc")
+    const clearLinks = [...doc.querySelectorAll('a[href="/me/contributions"]')]
+    expect(clearLinks.some((a) => a.textContent?.includes("Xóa bộ lọc") && a.className.includes("print:hidden"))).toBe(
+      true
+    )
+    expect(doc.querySelector(".print-only")?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+
+    // Completely empty state (no filters, no rows) also renders .print-only header and hides explore button on print
+    const { doc: emptyDoc } = await render()
+    expect(emptyDoc.querySelector(".print-only")?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+    expect(emptyDoc.querySelector('a[href="/campaigns"]')?.className).toContain("print:hidden")
   })
 })
