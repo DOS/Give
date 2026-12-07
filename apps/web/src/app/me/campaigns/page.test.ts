@@ -572,13 +572,15 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(state.serviceUsed).toBe(false)
     expect(state.tokens).toEqual(["organizer-jwt"])
 
-    // Top Action Center summary callout aggregates pending items across the 3 campaigns.
-    expect(html).toContain("Có 3 chiến dịch cần xử lý (5 việc cần làm)")
-    expect(html).toContain("2 khoản chi chưa giải trình")
-    expect(html).toContain("3 giao dịch chưa khớp")
-    expect(html).toContain("250.000 ₫ hoàn tiền còn nợ")
-    expect(html).toContain("6 lượt ủng hộ chờ giao quà")
-    expect(html).toContain("1 báo cáo tổng kết chưa công bố")
+    // Top Action Center summary callout aggregates pending items across the 3 campaigns with warning tone.
+    const cleanHtml = html.replace(/<!--\s*-->/g, "")
+    expect(cleanHtml).toContain("bg-warning-soft")
+    expect(cleanHtml).toContain("Có 3 chiến dịch cần xử lý (5 việc cần làm)")
+    expect(cleanHtml).toContain("2 khoản chi chưa giải trình")
+    expect(cleanHtml).toContain("3 giao dịch chưa khớp")
+    expect(cleanHtml).toContain("250.000 ₫ hoàn tiền còn nợ")
+    expect(cleanHtml).toContain("6 lượt ủng hộ chờ giao quà")
+    expect(cleanHtml).toContain("1 báo cáo tổng kết chưa công bố")
 
     const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
     expect(items).toHaveLength(3)
@@ -663,12 +665,14 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(targets).not.toContain("bank_transactions")
     expect(targets).not.toContain("contributions")
 
-    // Editor sees public live progress and narrative closing impact report action only.
-    expect(html).toContain("Đã cam kết ")
-    expect(html).toContain("12.000.000 ₫")
-    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN_A}#impact-report"`)
-    expect(html).toContain('Viết báo cáo tổng kết<span class="sr-only">: Dự án đồng tổ chức</span>')
-    expect(html).toContain("Có 1 chiến dịch cần xử lý (1 việc cần làm)")
+    // Editor sees public live progress and narrative closing impact report action only (calm info callout, no warning tone).
+    const cleanHtml = html.replace(/<!--\s*-->/g, "")
+    expect(cleanHtml).toContain("Đã cam kết ")
+    expect(cleanHtml).toContain("12.000.000 ₫")
+    expect(cleanHtml).toContain(`href="/me/campaigns/${CAMPAIGN_A}#impact-report"`)
+    expect(cleanHtml).toContain('Viết báo cáo tổng kết<span class="sr-only">: Dự án đồng tổ chức</span>')
+    expect(cleanHtml).toContain("Có 1 chiến dịch cần xử lý (1 việc cần làm)")
+    expect(cleanHtml).not.toContain("bg-warning-soft")
 
     // Editor never sees owner-only routes or counts anywhere in the Action Center callout or campaign rows.
     const bodyHtml = html.split("</header>")[1] ?? html
@@ -682,43 +686,49 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
   })
 
   it("renders /me/campaigns cleanly without crashing or raising false alarms if all secondary dashboard queries fail", async () => {
-    state.handler = (call) => {
-      if (call.target === "rpc:my_campaign_roles") {
-        return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
-      }
-      if (call.target === "rpc:managed_campaigns") {
-        return {
-          data: [
-            makeCampaign({
-              id: CAMPAIGN_A,
-              slug: "chien-dich-da-dong",
-              title: "Chiến dịch đã đóng",
-              type: "back",
-              status: "succeeded",
-              goal_amount: 15_000_000,
-            }),
-          ],
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      state.handler = (call) => {
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: [{ campaign_id: CAMPAIGN_A, role: "owner" }] }
         }
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: [
+              makeCampaign({
+                id: CAMPAIGN_A,
+                slug: "chien-dich-da-dong",
+                title: "Chiến dịch đã đóng",
+                type: "back",
+                status: "succeeded",
+                goal_amount: 15_000_000,
+              }),
+            ],
+          }
+        }
+        if (
+          call.target === "public_campaigns" ||
+          call.target === "campaign_impact_reports" ||
+          call.target === "bank_transactions" ||
+          call.target === "contributions"
+        ) {
+          return { error: { code: "XX000", message: "transient failure" } }
+        }
+        return undefined
       }
-      if (
-        call.target === "public_campaigns" ||
-        call.target === "campaign_impact_reports" ||
-        call.target === "bank_transactions" ||
-        call.target === "contributions"
-      ) {
-        return { error: { code: "XX000", message: "transient failure" } }
-      }
-      return undefined
-    }
 
-    const html = await renderAsync(await MyCampaignsPage())
-    expect(html).toContain("Chiến dịch đã đóng")
-    expect(html).toContain("Mục tiêu")
-    expect(html).toContain("15.000.000 ₫")
-    expect(html).not.toContain("Đã nhận")
-    expect(html).not.toContain("Đã cam kết")
-    expect(html).not.toContain("Việc cần làm:")
-    expect(html).not.toContain("Viết báo cáo tổng kết")
-    expect(html).not.toContain("chiến dịch cần xử lý")
+      const html = await renderAsync(await MyCampaignsPage())
+      expect(html).toContain("Chiến dịch đã đóng")
+      expect(html).toContain("Mục tiêu")
+      expect(html).toContain("15.000.000 ₫")
+      expect(html).not.toContain("Đã nhận")
+      expect(html).not.toContain("Đã cam kết")
+      expect(html).not.toContain("Việc cần làm:")
+      expect(html).not.toContain("Viết báo cáo tổng kết")
+      expect(html).not.toContain("chiến dịch cần xử lý")
+      expect(warnSpy).toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

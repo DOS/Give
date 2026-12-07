@@ -67,13 +67,22 @@ async function CampaignList({ session }: { session: Session }) {
 
   const dashboard = await loadOrganizerDashboard(db, campaigns)
   const summaryParts = dashboardSummaryParts(dashboard.summary)
+  const hasWarningActions =
+    dashboard.summary.totalUnexplainedOutCount > 0 ||
+    dashboard.summary.totalUnmatchedCount > 0 ||
+    dashboard.summary.totalRefundOwedVnd > 0
 
   return (
     <div className="space-y-6">
       {dashboard.summary.totalActionCount > 0 && (
         <Callout
-          tone="warning"
-          title={`Có ${dashboard.summary.campaignsNeedingActionCount} chiến dịch cần xử lý (${dashboard.summary.totalActionCount} việc cần làm)`}
+          tone={hasWarningActions ? "warning" : "info"}
+          title={
+            <span className="tabular-nums">
+              Có {dashboard.summary.campaignsNeedingActionCount} chiến dịch cần xử lý (
+              {dashboard.summary.totalActionCount} việc cần làm)
+            </span>
+          }
         >
           {summaryParts.length > 0 && <p className="text-sm text-fg tabular-nums">{summaryParts.join(" · ")}</p>}
         </Callout>

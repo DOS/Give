@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
@@ -302,6 +302,34 @@ describe("computeOrganizerDashboard (DOS/Give#378)", () => {
     expect(whenEmptySet.byCampaignId.get(C_GIVE_CLOSED)?.missingImpactReport).toBe(true)
     expect(whenEmptySet.byCampaignId.get(C_GIVE_LIVE)?.missingImpactReport).toBe(false)
   })
+
+  it("skips VND formatting for non-VND totals while keeping unitless disbursement counts", () => {
+    const campaign = makeCampaign({ id: C_GIVE_LIVE, type: "give", status: "live", goal_amount: 1_000 })
+    const dashboard = computeOrganizerDashboard([campaign], {
+      totalsByCampaignId: new Map([
+        [
+          C_GIVE_LIVE,
+          makeTotals({
+            campaign_id: C_GIVE_LIVE,
+            asset: "USDC",
+            paid_amount: 500,
+            unexplained_out_count: 2,
+            refund_owed_amount: 50,
+          }),
+        ],
+      ]),
+      publishedImpactReportIds: null,
+      unmatchedCountsByCampaignId: null,
+      pendingFulfillmentByCampaignId: null,
+    })
+
+    const health = dashboard.byCampaignId.get(C_GIVE_LIVE)!
+    expect(health.raisedAmount).toBeNull()
+    expect(health.progressPercent).toBeNull()
+    expect(health.refundOwedAmount).toBe(0)
+    expect(health.unexplainedOutCount).toBe(2)
+    expect(health.actions.map((a) => a.kind)).toEqual(["unexplained_disbursements"])
+  })
 })
 
 describe("loadOrganizerDashboard (DOS/Give#378)", () => {
@@ -483,46 +511,65 @@ describe("loadOrganizerDashboard (DOS/Give#378)", () => {
     expect(calls.filter((c) => c.target === "bank_transactions")).toHaveLength(6)
   })
 
-  it("fail-isolates individual secondary loader failures without crashing /me/campaigns", async () => {
-    const db = fakeDb((call) => {
-      if (call.target === "public_campaigns") {
-        return { error: { code: "XX000", message: "public_campaigns timeout" } }
-      }
-      if (call.target === "campaign_impact_reports") {
-        return { error: { code: "XX000", message: "impact reports failed" } }
-      }
-      if (call.target === "bank_transactions") {
-        return isReturnedUnmatchedQuery(call)
-          ? { data: [], count: 0 }
-          : { data: [{ campaign_id: C_BACK_SUCCEEDED }], count: 1 }
-      }
-      if (call.target === "contributions") {
-        const campaignId = call.ops.find(([k, col]) => k === "eq" && col === "campaign_id")?.[2]
-        if (campaignId === C_BACK_SUCCEEDED) {
-          return { error: { code: "XX000", message: "contributions query failed for campaign 1" } }
+  it("fail-isolates individual secondary loader failures without crashing /me/campaigns and logs warnings", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const db = fakeDb((call) => {
+        if (call.target === "public_campaigns") {
+          return { error: { code: "XX000", message: "public_campaigns timeout" } }
         }
-        return { count: 5 }
-      }
-      return undefined
-    }) as unknown as Db
+        if (call.target === "campaign_impact_reports") {
+          return { error: { code: "XX000", message: "impact reports failed" } }
+        }
+        if (call.target === "bank_transactions") {
+          return isReturnedUnmatchedQuery(call)
+            ? { data: [], count: 0 }
+            : { data: [{ campaign_id: C_BACK_SUCCEEDED }], count: 1 }
+        }
+        if (call.target === "contributions") {
+          const campaignId = call.ops.find(([k, col]) => k === "eq" && col === "campaign_id")?.[2]
+          if (campaignId === C_BACK_SUCCEEDED) {
+            return { error: { code: "XX000", message: "contributions query failed for campaign 1" } }
+          }
+          return { count: 5 }
+        }
+        return undefined
+      }) as unknown as Db
 
-    const dashboard = await loadOrganizerDashboard(db, [
-      makeCampaign({ id: C_BACK_SUCCEEDED, type: "back", status: "succeeded", role: "owner" }),
-      makeCampaign({ id: C_BACK_SUCCEEDED_2, type: "back", status: "succeeded", role: "owner" }),
-    ])
+      const dashboard = await loadOrganizerDashboard(db, [
+        makeCampaign({ id: C_BACK_SUCCEEDED, type: "back", status: "succeeded", role: "owner" }),
+        makeCampaign({ id: C_BACK_SUCCEEDED_2, type: "back", status: "succeeded", role: "owner" }),
+      ])
 
-    // Campaign 1: totals failed -> null progress; impact failed -> no false alarm; fulfillment failed -> null; unmatched STILL succeeded!
-    const c1 = dashboard.byCampaignId.get(C_BACK_SUCCEEDED)!
-    expect(c1.raisedAmount).toBeNull()
-    expect(c1.progressPercent).toBeNull()
-    expect(c1.missingImpactReport).toBe(false)
-    expect(c1.pendingFulfillmentCount).toBeNull()
-    expect(c1.unmatchedCount).toBe(1)
-    expect(c1.actions.map((a) => a.kind)).toEqual(["unmatched_transfers"])
+      // Campaign 1: totals failed -> null progress; impact failed -> no false alarm; fulfillment failed -> null; unmatched STILL succeeded!
+      const c1 = dashboard.byCampaignId.get(C_BACK_SUCCEEDED)!
+      expect(c1.raisedAmount).toBeNull()
+      expect(c1.progressPercent).toBeNull()
+      expect(c1.missingImpactReport).toBe(false)
+      expect(c1.pendingFulfillmentCount).toBeNull()
+      expect(c1.unmatchedCount).toBe(1)
+      expect(c1.actions.map((a) => a.kind)).toEqual(["unmatched_transfers"])
 
-    // Campaign 2: fulfillment succeeded independently despite campaign 1's fulfillment query failing!
-    const c2 = dashboard.byCampaignId.get(C_BACK_SUCCEEDED_2)!
-    expect(c2.pendingFulfillmentCount).toBe(5)
-    expect(c2.actions.map((a) => a.kind)).toEqual(["fulfillment"])
+      // Campaign 2: fulfillment succeeded independently despite campaign 1's fulfillment query failing!
+      const c2 = dashboard.byCampaignId.get(C_BACK_SUCCEEDED_2)!
+      expect(c2.pendingFulfillmentCount).toBe(5)
+      expect(c2.actions.map((a) => a.kind)).toEqual(["fulfillment"])
+
+      // Secondary failures are logged for production observability without breaking the page.
+      expect(warnSpy).toHaveBeenCalledWith("organizer-dashboard: listMoneyTotals failed", {
+        code: "XX000",
+        message: "public_campaigns timeout",
+      })
+      expect(warnSpy).toHaveBeenCalledWith("organizer-dashboard: listPublishedImpactReportCampaignIds failed", {
+        code: "XX000",
+        message: "impact reports failed",
+      })
+      expect(warnSpy).toHaveBeenCalledWith("organizer-dashboard: pending_fulfillment_count failed", {
+        code: "XX000",
+        message: "contributions query failed for campaign 1",
+      })
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

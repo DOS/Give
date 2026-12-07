@@ -109,6 +109,22 @@ function safeNonNegativeAmount(value: number | null | undefined): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0
 }
 
+function isVndAsset(asset: string | null | undefined): boolean {
+  if (asset == null) return true
+  return asset.trim().toUpperCase() === "VND"
+}
+
+function logDashboardLoaderFailure(loader: string, reason: unknown): void {
+  const detail =
+    reason && typeof reason === "object"
+      ? {
+          code: "code" in reason ? (reason as { code?: unknown }).code : undefined,
+          message: "message" in reason ? (reason as { message?: unknown }).message : undefined,
+        }
+      : String(reason)
+  console.warn(`organizer-dashboard: ${loader} failed`, detail)
+}
+
 function isUnmatchedEligible(campaign: Pick<DashboardCampaignInput, "role" | "status">): boolean {
   // Draft campaigns never have attributed bank transactions; editors never see money reconciliation (#264).
   return campaign.role === "owner" && campaign.status !== "draft"
@@ -147,13 +163,14 @@ export function computeOrganizerDashboard(
     const isOwner = campaign.role === "owner"
     const isPublic = isPublicStatus(campaign.status)
     const totals = isPublic ? (signals.totalsByCampaignId?.get(campaign.id) ?? null) : null
+    const vndTotals = totals && isVndAsset(totals.asset) ? totals : null
 
-    const raised = totals ? safeNonNegativeAmount(raisedAmount(totals, campaign.type)) : null
+    const raised = vndTotals ? safeNonNegativeAmount(raisedAmount(vndTotals, campaign.type)) : null
     const percent = raised !== null ? progressPercent(raised, campaign.goal_amount) : null
 
     // Strict #264 owner-only isolation: editors never receive financial or fulfillment counts/links.
     const unexplainedOutCount = isOwner && totals ? safeNonNegativeInt(totals.unexplained_out_count) : 0
-    const refundOwedAmount = isOwner && totals ? safeNonNegativeAmount(totals.refund_owed_amount) : 0
+    const refundOwedAmount = isOwner && vndTotals ? safeNonNegativeAmount(vndTotals.refund_owed_amount) : 0
 
     const rawUnmatched =
       isUnmatchedEligible(campaign) && signals.unmatchedCountsByCampaignId?.has(campaign.id)
@@ -322,62 +339,79 @@ async function countUnmatchedByCampaign(db: Db, campaignIds: readonly string[]):
     chunks.push(unique.slice(i, i + QUERY_CHUNK_SIZE))
   }
 
-  for (const chunk of chunks) {
-    const chunkSet = new Set(chunk)
-    const [open, returned] = await Promise.all([
-      db
-        .from("bank_transactions")
-        .select(UNMATCHED_OPEN_SELECT, { count: "exact" })
-        .eq("direction", "in")
-        .in("campaign_id", chunk)
-        .is("transaction_matches", null)
-        .is("own_in", null)
-        .is("returned_transfers", null)
-        .is("inbound_explanations", null),
-      db
-        .from("bank_transactions")
-        .select(UNMATCHED_RETURNED_SELECT, { count: "exact" })
-        .eq("direction", "in")
-        .in("campaign_id", chunk)
-        .is("transaction_matches", null)
-        .is("own_in", null)
-        .is("returned_transfers", null),
-    ])
+  const chunkResults = await Promise.allSettled(
+    chunks.map(async (chunk) => {
+      const chunkSet = new Set(chunk)
+      const [open, returned] = await Promise.all([
+        db
+          .from("bank_transactions")
+          .select(UNMATCHED_OPEN_SELECT, { count: "exact" })
+          .eq("direction", "in")
+          .in("campaign_id", chunk)
+          .is("transaction_matches", null)
+          .is("own_in", null)
+          .is("returned_transfers", null)
+          .is("inbound_explanations", null),
+        db
+          .from("bank_transactions")
+          .select(UNMATCHED_RETURNED_SELECT, { count: "exact" })
+          .eq("direction", "in")
+          .in("campaign_id", chunk)
+          .is("transaction_matches", null)
+          .is("own_in", null)
+          .is("returned_transfers", null),
+      ])
 
-    if (open.error) throw open.error
-    if (returned.error) throw returned.error
+      if (open.error) throw open.error
+      if (returned.error) throw returned.error
 
-    const openRows = (open.data ?? []) as { campaign_id?: unknown }[]
-    const returnedRows = (returned.data ?? []) as { campaign_id?: unknown }[]
-    const truncated =
-      (typeof open.count === "number" && open.count > openRows.length) ||
-      (typeof returned.count === "number" && returned.count > returnedRows.length)
+      const openRows = (open.data ?? []) as { campaign_id?: unknown }[]
+      const returnedRows = (returned.data ?? []) as { campaign_id?: unknown }[]
+      const truncated =
+        (typeof open.count === "number" && open.count > openRows.length) ||
+        (typeof returned.count === "number" && returned.count > returnedRows.length)
 
-    if (truncated) {
-      for (let i = 0; i < chunk.length; i += FULFILLMENT_CONCURRENCY) {
-        const batch = chunk.slice(i, i + FULFILLMENT_CONCURRENCY)
-        const settled = await Promise.allSettled(
-          batch.map(async (id) => [id, await countUnmatchedForSingleCampaign(db, id)] as const)
-        )
-        for (const result of settled) {
-          if (result.status === "fulfilled") {
-            counts.set(result.value[0], result.value[1])
+      const chunkCounts = new Map<string, number>()
+
+      if (truncated) {
+        for (let i = 0; i < chunk.length; i += FULFILLMENT_CONCURRENCY) {
+          const batch = chunk.slice(i, i + FULFILLMENT_CONCURRENCY)
+          const settled = await Promise.allSettled(
+            batch.map(async (id) => [id, await countUnmatchedForSingleCampaign(db, id)] as const)
+          )
+          for (const result of settled) {
+            if (result.status === "fulfilled") {
+              chunkCounts.set(result.value[0], result.value[1])
+            } else {
+              logDashboardLoaderFailure("unmatched_single_campaign_count", result.reason)
+            }
           }
         }
+        return chunkCounts
       }
-      continue
-    }
 
-    for (const id of chunk) counts.set(id, 0)
-    for (const row of openRows) {
-      if (typeof row.campaign_id === "string" && chunkSet.has(row.campaign_id)) {
-        counts.set(row.campaign_id, (counts.get(row.campaign_id) ?? 0) + 1)
+      for (const id of chunk) chunkCounts.set(id, 0)
+      for (const row of openRows) {
+        if (typeof row.campaign_id === "string" && chunkSet.has(row.campaign_id)) {
+          chunkCounts.set(row.campaign_id, (chunkCounts.get(row.campaign_id) ?? 0) + 1)
+        }
       }
-    }
-    for (const row of returnedRows) {
-      if (typeof row.campaign_id === "string" && chunkSet.has(row.campaign_id)) {
-        counts.set(row.campaign_id, (counts.get(row.campaign_id) ?? 0) + 1)
+      for (const row of returnedRows) {
+        if (typeof row.campaign_id === "string" && chunkSet.has(row.campaign_id)) {
+          chunkCounts.set(row.campaign_id, (chunkCounts.get(row.campaign_id) ?? 0) + 1)
+        }
       }
+      return chunkCounts
+    })
+  )
+
+  for (const result of chunkResults) {
+    if (result.status === "fulfilled") {
+      for (const [id, count] of result.value) {
+        counts.set(id, count)
+      }
+    } else {
+      logDashboardLoaderFailure("unmatched_chunk_count", result.reason)
     }
   }
 
@@ -414,6 +448,8 @@ async function countPendingFulfillmentByCampaign(db: Db, campaignIds: readonly s
     for (const result of settled) {
       if (result.status === "fulfilled") {
         counts.set(result.value[0], result.value[1])
+      } else {
+        logDashboardLoaderFailure("pending_fulfillment_count", result.reason)
       }
     }
   }
@@ -458,6 +494,19 @@ export async function loadOrganizerDashboard(
       ? countPendingFulfillmentByCampaign(db, fulfillmentOwnerIds)
       : Promise.resolve(new Map<string, number>()),
   ])
+
+  if (totalsResult.status === "rejected") {
+    logDashboardLoaderFailure("listMoneyTotals", totalsResult.reason)
+  }
+  if (impactResult.status === "rejected") {
+    logDashboardLoaderFailure("listPublishedImpactReportCampaignIds", impactResult.reason)
+  }
+  if (unmatchedResult.status === "rejected") {
+    logDashboardLoaderFailure("countUnmatchedByCampaign", unmatchedResult.reason)
+  }
+  if (fulfillmentResult.status === "rejected") {
+    logDashboardLoaderFailure("countPendingFulfillmentByCampaign", fulfillmentResult.reason)
+  }
 
   return computeOrganizerDashboard(campaigns, {
     totalsByCampaignId: totalsResult.status === "fulfilled" ? totalsResult.value : null,
