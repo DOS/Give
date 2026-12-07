@@ -654,21 +654,29 @@ export async function postUpdate(campaignId: string, _state: ActionResult, form:
   const publish = rawIntent !== "draft"
   if (publish && !canPublishUpdate(campaign.status)) return fail(CANNOT_PUBLISH_YET)
 
-  const parsed = updateSchema.safeParse(formFields(form, ["title", "body"]))
+  const parsed = updateSchema.safeParse(formFields(form, ["title", "body", "visibility"]))
   if (!parsed.success) return fail(firstError(parsed.error))
+  const visibility = parsed.data.visibility ?? "public"
 
   const { error } = await dbAs(session.accessToken)
     .from("campaign_updates")
     .insert({
       campaign_id: campaign.id,
       author_id: session.user.id,
-      ...parsed.data,
-      visibility: "public",
+      title: parsed.data.title,
+      body: parsed.data.body,
+      visibility,
       published_at: publish ? new Date().toISOString() : null,
     })
   if (error) return fail(dbErrorMessage(error))
   refresh(campaign)
-  return done(publish ? "Đã đăng cập nhật." : "Đã lưu bản nháp cập nhật.")
+  return done(
+    publish
+      ? visibility === "backers"
+        ? "Đã đăng cập nhật cho người ủng hộ."
+        : "Đã đăng cập nhật."
+      : "Đã lưu bản nháp cập nhật."
+  )
 }
 
 export async function updateDraftUpdate(
@@ -691,24 +699,33 @@ export async function updateDraftUpdate(
   const publish = rawIntent === "publish"
   if (publish && !canPublishUpdate(campaign.status)) return fail(CANNOT_PUBLISH_YET)
 
-  const parsed = updateSchema.safeParse(formFields(form, ["title", "body"]))
+  const parsed = updateSchema.safeParse(formFields(form, ["title", "body", "visibility"]))
   if (!parsed.success) return fail(firstError(parsed.error))
 
   const { data, error } = await dbAs(session.accessToken)
     .from("campaign_updates")
     .update({
-      ...parsed.data,
+      title: parsed.data.title,
+      body: parsed.data.body,
+      ...(parsed.data.visibility !== undefined ? { visibility: parsed.data.visibility } : {}),
       ...(publish ? { published_at: new Date().toISOString() } : {}),
     })
     .eq("id", updateId)
     .eq("campaign_id", campaign.id)
     .is("published_at", null)
-    .select("id")
+    .select("id, visibility")
   if (error) return fail(dbErrorMessage(error))
   if (!data?.length) return fail(DRAFT_UPDATE_NOT_FOUND)
 
+  const updatedVisibility = (data[0] as { visibility?: string } | undefined)?.visibility ?? parsed.data.visibility
   refresh(campaign)
-  return done(publish ? "Đã đăng cập nhật." : "Đã lưu bản nháp cập nhật.")
+  return done(
+    publish
+      ? updatedVisibility === "backers"
+        ? "Đã đăng cập nhật cho người ủng hộ."
+        : "Đã đăng cập nhật."
+      : "Đã lưu bản nháp cập nhật."
+  )
 }
 
 export async function publishDraftUpdate(
@@ -731,12 +748,13 @@ export async function publishDraftUpdate(
     .eq("id", updateId)
     .eq("campaign_id", campaign.id)
     .is("published_at", null)
-    .select("id")
+    .select("id, visibility")
   if (error) return fail(dbErrorMessage(error))
   if (!data?.length) return fail(DRAFT_UPDATE_NOT_FOUND)
 
+  const publishedVisibility = (data[0] as { visibility?: string } | undefined)?.visibility
   refresh(campaign)
-  return done("Đã đăng cập nhật.")
+  return done(publishedVisibility === "backers" ? "Đã đăng cập nhật cho người ủng hộ." : "Đã đăng cập nhật.")
 }
 
 export async function deleteDraftUpdate(

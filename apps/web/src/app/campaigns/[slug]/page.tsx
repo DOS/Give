@@ -12,6 +12,7 @@ import { AmbassadorLinkModal } from "@/components/campaign/AmbassadorLinkModal"
 import { CampaignFaqAccordion } from "@/components/campaign/CampaignFaqAccordion"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
 import { CampaignTeam } from "@/components/campaign/CampaignTeam"
+import { CampaignUpdatesList } from "@/components/campaign/CampaignUpdatesList"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
 import { ClosingImpactReport } from "@/components/campaign/ClosingImpactReport"
@@ -77,10 +78,11 @@ import {
   isPublicStatus,
   isStaff,
   listMilestones,
-  listPublishedUpdates,
+  listViewerCampaignUpdates,
   VERIFICATION_LABELS,
-  type PublicCampaign,
   type Db,
+  type PublicCampaign,
+  type ViewerCampaignUpdate,
 } from "@/lib/campaigns"
 import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { getCampaignFollowerCount, isFollowingCampaign } from "@/lib/follows"
@@ -307,6 +309,41 @@ async function loadPublicWishes(
   })
 }
 
+async function loadViewerUpdates(
+  campaignId: string,
+  preview: boolean,
+  previewDb: Db,
+  token: string | undefined
+): Promise<{ updates: ViewerCampaignUpdate[]; authenticated: boolean }> {
+  if (preview) {
+    return {
+      updates: await listViewerCampaignUpdates(previewDb, campaignId),
+      authenticated: true,
+    }
+  }
+  if (token) {
+    try {
+      return {
+        updates: await listViewerCampaignUpdates(dbAs(token), campaignId),
+        authenticated: true,
+      }
+    } catch (error: unknown) {
+      const code = (error as { code?: string } | null)?.code
+      if (typeof code === "string" && code.startsWith("PGRST30")) {
+        return {
+          updates: await listViewerCampaignUpdates(dbAs(), campaignId),
+          authenticated: false,
+        }
+      }
+      throw error
+    }
+  }
+  return {
+    updates: await listViewerCampaignUpdates(dbAs(), campaignId),
+    authenticated: false,
+  }
+}
+
 /**
  * The campaign page (DESIGN.md 8): breadcrumb, H1 and the organizer line,
  * then an 8/4 grid from 1024px: cover, tabs, story, statement and updates in
@@ -354,7 +391,7 @@ export default async function CampaignPage({
     : sessionPromise.then((s) => (s ? getMyCampaignRole(dbAs(s.accessToken), campaign.id).catch(() => null) : null))
   const [
     milestones,
-    updates,
+    updatesResult,
     youtubeMedia,
     galleryPhotos,
     organizer,
@@ -382,7 +419,9 @@ export default async function CampaignPage({
     myAmbassador,
   ] = await Promise.all([
     listMilestones(db, campaign.id),
-    listPublishedUpdates(db, campaign.id),
+    preview
+      ? loadViewerUpdates(campaign.id, true, db, undefined)
+      : sessionPromise.then((s) => loadViewerUpdates(campaign.id, false, db, s?.accessToken)),
     listYoutubeMedia(db, campaign.id).catch(() => [] as YoutubeMediaRow[]),
     listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch((error: unknown) => {
       console.error("campaign page: gallery lookup failed", error)
@@ -563,6 +602,7 @@ export default async function CampaignPage({
   const raised = raisedAmount(totals, campaign.type)
   const percent = progressPercent(raised, campaign.goal_amount)
   const days = daysLeft(campaign.ends_at)
+  const { updates, authenticated: updatesAuthenticated } = updatesResult
   const options = campaign.display_options
   const people = totals ? (isGive ? totals.supporters_count : totals.backers_count) : null
   const pledgePath = campaignPledgeHref(campaign.slug, { refCode: validAmbassadorRef })
@@ -1123,21 +1163,16 @@ export default async function CampaignPage({
               <h2 id="updates-heading" className="text-h2">
                 Cập nhật
               </h2>
-              {updates.length > 0 ? (
-                <ol className="mt-6 space-y-4">
-                  {updates.map((update) => (
-                    <li key={update.id} className="card p-4 sm:p-6">
-                      <p className="text-sm text-muted">{formatDate(update.published_at)}</p>
-                      <h3 className="mt-1 text-h3">{update.title}</h3>
-                      <div className="mt-2">
-                        <Markdown>{update.body}</Markdown>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="mt-6 text-muted">Chưa có cập nhật nào.</p>
-              )}
+              <CampaignUpdatesList
+                updates={updates}
+                slug={campaign.slug}
+                campaignType={campaign.type}
+                origin={origin}
+                signedIn={updatesAuthenticated}
+                loginHref={loginHref}
+                supportHref={canDonate ? "#ung-ho" : canPledge ? pledgePath : null}
+                preview={preview}
+              />
             </section>
 
             {isPublicLiveOrEnded && wishes && (

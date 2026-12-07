@@ -690,6 +690,42 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
     })
   })
 
+  it("deep-links campaign_update_posted to #cap-nhat-<update_id> and labels backers-only updates without leaking body (DOS/Give#377)", () => {
+    const updateId = "3770a000-0000-4000-8000-000000000002"
+    const backersView = describeNotice(
+      notice({
+        kind: "campaign_update_posted",
+        payload: {
+          campaign_slug: "xay-truong",
+          campaign_title: "Xây trường vùng cao",
+          update_id: updateId,
+          update_title: "Báo cáo đợt 1",
+          visibility: "backers",
+          body: "SECRET_SHOULD_NEVER_RENDER",
+        },
+      })
+    )
+    expect(backersView).toEqual({
+      title: "Cập nhật dành cho người ủng hộ",
+      body: "Chiến dịch “Xây trường vùng cao” vừa đăng cập nhật dành riêng cho người ủng hộ: “Báo cáo đợt 1”.",
+      href: `/campaigns/xay-truong#cap-nhat-${updateId}`,
+      linkLabel: "Đọc cập nhật",
+    })
+    expect(backersView.body).not.toContain("SECRET_SHOULD_NEVER_RENDER")
+
+    const badIdView = describeNotice(
+      notice({
+        kind: "campaign_update_posted",
+        payload: {
+          campaign_slug: "xay-truong",
+          update_id: "../evil",
+          visibility: "public",
+        },
+      })
+    )
+    expect(badIdView.href).toBe("/campaigns/xay-truong#cap-nhat")
+  })
+
   it("renders organizer_campaign_launched with campaign link or safe organizer profile fallback", () => {
     const withSlug = describeNotice(
       notice({

@@ -1,10 +1,7 @@
 import type { ReactNode } from "react"
 
+import { getCachedAdminQueueCounts, getCachedAdminRoles, sumAvailable } from "@/lib/admin-queues"
 import { getSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
-import { MODERATION_ROLES } from "@/lib/evidence-moderation"
-import { FINANCE_ROLES } from "@/lib/receiving-accounts"
-import { dbAs } from "@/lib/supabase"
 
 import { AdminNav, type AdminNavLink } from "./_components/AdminNav"
 
@@ -33,35 +30,52 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 async function adminLinks(): Promise<AdminNavLink[]> {
   const session = await getSession()
   if (!session) return []
-  const db = dbAs(session.accessToken)
-  const [moderates, finance, admin] = await Promise.all([
-    isStaff(db, MODERATION_ROLES),
-    isStaff(db, FINANCE_ROLES),
-    isStaff(db, ["admin"]),
-  ])
+  const { moderates, finance, admin } = await getCachedAdminRoles(session.accessToken)
+  // Non-staff callers receive empty navigation with zero queue count queries.
+  if (!moderates && !finance && !admin) return []
+
+  // Per-request memoized counts (shared with `/admin` page); roles are
+  // verified internally via `getCachedAdminRoles`, and `dbService()` is
+  // resolved lazily inside `Promise.allSettled` solely for `give.outbox`
+  // integer counts when `admin === true`.
+  const counts = await getCachedAdminQueueCounts(session.accessToken)
+
   return [
     ...(moderates
       ? [
-          { href: "/admin", label: "Kiểm duyệt" },
-          { href: "/admin/reports", label: "Báo cáo" },
-          { href: "/admin/evidence", label: "Ảnh chứng từ" },
+          {
+            href: "/admin",
+            label: "Kiểm duyệt",
+            count: sumAvailable(
+              counts.reviewCampaigns,
+              counts.waitingForAccount,
+              counts.recoveryCampaigns,
+              counts.pendingOrganizers
+            ),
+          },
+          {
+            href: "/admin/reports",
+            label: "Báo cáo",
+            count: sumAvailable(counts.campaignReports, counts.commentReports, counts.wishReports),
+          },
+          { href: "/admin/evidence", label: "Ảnh chứng từ", count: counts.evidenceReports },
           { href: "/admin/payment-requests", label: "Thanh toán" },
         ]
       : []),
     ...(finance
       ? [
-          { href: "/admin/accounts", label: "Tài khoản nhận" },
-          { href: "/admin/account-swaps", label: "Đổi tài khoản" },
+          { href: "/admin/accounts", label: "Tài khoản nhận", count: counts.pendingAccounts },
+          { href: "/admin/account-swaps", label: "Đổi tài khoản", count: counts.pendingAccountSwaps },
           { href: "/admin/own-transfers", label: "Chuyển tài khoản" },
-          { href: "/admin/statements", label: "Sao kê" },
-          { href: "/admin/unmatched", label: "Chưa khớp" },
-          { href: "/admin/refunds", label: "Hoàn tiền" },
-          { href: "/admin/inbound", label: "Tiền vào bị dừng" },
+          { href: "/admin/statements", label: "Sao kê", count: counts.ambiguousStatementRows },
+          { href: "/admin/unmatched", label: "Chưa khớp", count: counts.unmatchedTransactions },
+          { href: "/admin/refunds", label: "Hoàn tiền", count: counts.pendingRefunds },
+          { href: "/admin/inbound", label: "Tiền vào bị dừng", count: counts.parkedInboundEvents },
         ]
       : []),
     ...(admin
       ? [
-          { href: "/admin/emails", label: "Email" },
+          { href: "/admin/emails", label: "Email", count: counts.heldOrDeadEmails },
           { href: "/admin/roles", label: "Phân quyền" },
         ]
       : []),

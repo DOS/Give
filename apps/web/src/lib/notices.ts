@@ -499,15 +499,26 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       const slug = text(p, "campaign_slug")
       const campaignTitle = text(p, "campaign_title")
       const updateTitle = text(p, "update_title")
-      const subject = campaignTitle ? `chiến dịch “${campaignTitle}”` : "chiến dịch bạn theo dõi"
+      const updateId = text(p, "update_id")
+      const isBackersOnly = text(p, "visibility") === "backers"
+      const subject = campaignTitle
+        ? `chiến dịch “${campaignTitle}”`
+        : isBackersOnly
+          ? "chiến dịch bạn đã ủng hộ"
+          : "chiến dịch bạn theo dõi"
       const body = updateTitle
-        ? `${capitalize(subject)} vừa đăng cập nhật mới: “${updateTitle}”.`
-        : `${capitalize(subject)} vừa đăng một cập nhật mới.`
+        ? isBackersOnly
+          ? `${capitalize(subject)} vừa đăng cập nhật dành riêng cho người ủng hộ: “${updateTitle}”.`
+          : `${capitalize(subject)} vừa đăng cập nhật mới: “${updateTitle}”.`
+        : isBackersOnly
+          ? `${capitalize(subject)} vừa đăng một cập nhật dành riêng cho người ủng hộ.`
+          : `${capitalize(subject)} vừa đăng một cập nhật mới.`
+      const anchor = updateId && isUuid(updateId) ? `cap-nhat-${updateId}` : "cap-nhat"
       return {
-        title: "Cập nhật mới từ chiến dịch",
+        title: isBackersOnly ? "Cập nhật dành cho người ủng hộ" : "Cập nhật mới từ chiến dịch",
         body,
         ...(slug && SLUG_PATTERN.test(slug)
-          ? { href: `/campaigns/${slug}#cap-nhat`, linkLabel: "Đọc cập nhật" }
+          ? { href: `/campaigns/${slug}#${anchor}`, linkLabel: "Đọc cập nhật" }
           : { href: null, linkLabel: null }),
       }
     }

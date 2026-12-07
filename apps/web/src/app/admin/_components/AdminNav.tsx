@@ -8,6 +8,8 @@ import { SectionNav } from "@/components/ui/Tabs"
 export interface AdminNavLink {
   href: string
   label: string
+  /** Pending items awaiting action in this section; omitted when 0 or unavailable. */
+  count?: number | null
 }
 
 /**
@@ -19,13 +21,19 @@ export function AdminNav({ links }: { links: readonly AdminNavLink[] }) {
   return (
     <SectionNav
       label="Trang quản trị"
+      capCount
+      badgeTone="warning"
       heading={
         <>
           <ShieldIcon width={20} height={20} />
           Quản trị Give
         </>
       }
-      items={links.map((link) => ({ ...link, current: isCurrent(pathname, link.href) }))}
+      items={links.map((link) => ({
+        ...link,
+        countLabel: "mục chờ xử lý",
+        current: isCurrent(pathname, link.href),
+      }))}
     />
   )
 }

@@ -746,7 +746,7 @@ describe("EditCampaignPage draft and published campaign updates (DOS/Give#281)",
       b.className.includes("btn-primary")
     )
     expect(primaryButtonsInUpdates).toHaveLength(1)
-    expect(primaryButtonsInUpdates[0].textContent).toBe("Đăng công khai")
+    expect(primaryButtonsInUpdates[0].textContent).toBe("Đăng cập nhật")
 
     const rows = [...liveDoc.querySelectorAll("#updates ol > li")]
     expect(rows).toHaveLength(2)
@@ -842,7 +842,7 @@ describe("EditCampaignPage draft and published campaign updates (DOS/Give#281)",
       ].find((b) => b.textContent === "Lưu bản nháp")!
       const createPublishBtn = [
         ...container.querySelectorAll<HTMLButtonElement>('#updates > div > form button[type="submit"]'),
-      ].find((b) => b.textContent === "Đăng công khai")!
+      ].find((b) => b.textContent === "Đăng cập nhật")!
       expect(createSaveDraftBtn).toBeDefined()
       expect(createPublishBtn).toBeDefined()
 
@@ -902,6 +902,7 @@ describe("EditCampaignPage draft and published campaign updates (DOS/Give#281)",
         {
           title: "Chuẩn bị trao đợt 2 (đã chốt)",
           body: "Đang chốt danh sách điểm trường.",
+          visibility: "public",
         },
       ])
       expect(editUpdateCall?.ops).toContainEqual(["eq", "id", UPDATE_DRAFT])
@@ -1820,6 +1821,118 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
       expect(updatePreviewPanel.querySelector("strong")?.textContent).toBe("30 bộ sách")
       expect(updatePreviewPanel.innerHTML).not.toContain("javascript:")
     } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+})
+
+describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#377)", () => {
+  const BACKERS_DRAFT = "55555555-5555-4555-8555-555555555556"
+  const BACKERS_PUBLISHED = "55555555-5555-4555-8555-555555555557"
+
+  it("renders visibility selector, backers-only badges, permalink link on published updates, and backers confirm copy", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("live", "give") }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_updates") {
+        if (op(call, "insert")) return { data: [{ id: BACKERS_DRAFT }] }
+        return {
+          data: [
+            {
+              id: BACKERS_DRAFT,
+              campaign_id: CAMPAIGN,
+              title: "Bản nháp riêng cho người ủng hộ",
+              body: "Nội dung chi tiết nội bộ.",
+              visibility: "backers",
+              published_at: null,
+              created_at: "2026-12-07T08:00:00.000Z",
+            },
+            {
+              id: BACKERS_PUBLISHED,
+              campaign_id: CAMPAIGN,
+              title: "Báo cáo riêng đợt 1",
+              body: "Đã gửi chứng từ.",
+              visibility: "backers",
+              published_at: "2026-12-07T09:00:00.000Z",
+              created_at: "2026-12-07T08:30:00.000Z",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+    const originalConfirm = window.confirm
+    const confirmMock = vi.fn<(message?: string) => boolean>().mockReturnValue(false)
+    window.confirm = confirmMock
+
+    try {
+      const pageElement = await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      await act(async () => {
+        root.render(pageElement)
+      })
+
+      // Visibility radio options exist in create form with default = public.
+      const publicRadio = container.querySelector<HTMLInputElement>(
+        '#updates > div > form input[type="radio"][name="visibility"][value="public"]'
+      )!
+      const backersRadio = container.querySelector<HTMLInputElement>(
+        '#updates > div > form input[type="radio"][name="visibility"][value="backers"]'
+      )!
+      expect(publicRadio.checked).toBe(true)
+      expect(backersRadio.checked).toBe(false)
+
+      // Selecting backers and publishing inserts visibility: "backers".
+      const titleInput = container.querySelector<HTMLInputElement>('#updates #update_title[name="title"]')!
+      const bodyInput = container.querySelector<HTMLTextAreaElement>('#updates #update_body[name="body"]')!
+      titleInput.value = "Cập nhật riêng mới"
+      bodyInput.value = "Chỉ dành cho người đã ủng hộ."
+      backersRadio.checked = true
+
+      const publishBtn = [
+        ...container.querySelectorAll<HTMLButtonElement>('#updates > div > form button[type="submit"]'),
+      ].find((b) => b.textContent === "Đăng cập nhật")!
+      state.calls.length = 0
+      await act(async () => {
+        publishBtn.click()
+      })
+      const insertCall = state.calls.find((c) => c.target === "campaign_updates" && Boolean(op(c, "insert")))
+      expect(op(insertCall, "insert")).toEqual([
+        expect.objectContaining({
+          title: "Cập nhật riêng mới",
+          visibility: "backers",
+        }),
+      ])
+
+      // Existing rows render "Chỉ dành cho người ủng hộ" badge, permalink on published row, and backers-specific confirm on draft row.
+      const rows = [...container.querySelectorAll("#updates ol > li")]
+      expect(rows).toHaveLength(2)
+      expect(rows[0].textContent).toContain("Chỉ dành cho người ủng hộ")
+      expect(rows[1].textContent).toContain("Chỉ dành cho người ủng hộ")
+      expect(rows[1].querySelector(`a[href="/campaigns/chien-dich-a#cap-nhat-${BACKERS_PUBLISHED}"]`)).not.toBeNull()
+
+      const publishBackersDraftBtn = [...rows[0].querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find(
+        (b) => b.textContent === "Đăng cho người ủng hộ: Bản nháp riêng cho người ủng hộ"
+      )!
+      expect(publishBackersDraftBtn).toBeDefined()
+      await act(async () => {
+        publishBackersDraftBtn.click()
+      })
+      expect(confirmMock).toHaveBeenCalledWith(
+        "Đăng bản nháp “Bản nháp riêng cho người ủng hộ” cho người ủng hộ? Chỉ người ủng hộ hợp lệ đọc được nội dung đầy đủ và cập nhật đã đăng không thể sửa hay xóa."
+      )
+    } finally {
+      window.confirm = originalConfirm
       await act(async () => {
         root.unmount()
       })

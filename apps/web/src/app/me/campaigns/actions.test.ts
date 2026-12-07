@@ -1214,6 +1214,38 @@ describe("postUpdate", () => {
     })
     expect(state.userCalls.some((c) => c.target === "campaign_updates")).toBe(false)
   })
+
+  it("supports visibility = 'backers' on postUpdate and rejects tampered visibility values (DOS/Give#377)", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-07T10:30:00.000Z"))
+      state.userHandler = (call) => (op(call, "maybeSingle") ? { data: owned({ status: "live" }) } : undefined)
+
+      expect(await postUpdate(CAMPAIGN, null, updateForm({ visibility: "friends" }))).toEqual({
+        ok: false,
+        message: "Chọn phạm vi hiển thị hợp lệ.",
+      })
+      expect(state.userCalls.some((c) => c.target === "campaign_updates")).toBe(false)
+
+      const res = await postUpdate(CAMPAIGN, null, updateForm({ visibility: "backers", intent: "publish" }))
+      expect(res).toEqual({ ok: true, message: "Đã đăng cập nhật cho người ủng hộ." })
+
+      const insert = state.userCalls.find((c) => c.target === "campaign_updates")
+      expect(op(insert, "insert")).toEqual([
+        {
+          campaign_id: CAMPAIGN,
+          author_id: USER,
+          title: "Đã trao đợt 1",
+          body: "50 phần sách giáo khoa đã tới tay học sinh.",
+          visibility: "backers",
+          published_at: "2026-12-07T10:30:00.000Z",
+        },
+      ])
+      expect(state.serviceCalls).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 const DRAFT_UPDATE = "55555555-5555-4555-8555-555555555555"
@@ -1294,7 +1326,7 @@ describe("updateDraftUpdate", () => {
     expect(updateCall?.ops).toContainEqual(["eq", "id", DRAFT_UPDATE])
     expect(updateCall?.ops).toContainEqual(["eq", "campaign_id", CAMPAIGN])
     expect(updateCall?.ops).toContainEqual(["is", "published_at", null])
-    expect(updateCall?.ops).toContainEqual(["select", "id"])
+    expect(updateCall?.ops).toContainEqual(["select", "id, visibility"])
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
@@ -1351,6 +1383,33 @@ describe("updateDraftUpdate", () => {
     })
     expect(vi.mocked(revalidatePath)).not.toHaveBeenCalled()
   })
+
+  it("updates draft visibility when provided and rejects invalid visibility values (DOS/Give#377)", async () => {
+    state.userHandler = (call) => {
+      if (op(call, "maybeSingle")) return { data: owned({ status: "live" }) }
+      if (call.target === "campaign_updates" && op(call, "update")) return { data: [{ id: DRAFT_UPDATE }] }
+      return undefined
+    }
+
+    expect(await updateDraftUpdate(CAMPAIGN, DRAFT_UPDATE, null, draftForm({ visibility: "private" }))).toEqual({
+      ok: false,
+      message: "Chọn phạm vi hiển thị hợp lệ.",
+    })
+    expect(state.userCalls.some((c) => c.target === "campaign_updates")).toBe(false)
+
+    expect(await updateDraftUpdate(CAMPAIGN, DRAFT_UPDATE, null, draftForm({ visibility: "backers" }))).toEqual({
+      ok: true,
+      message: "Đã lưu bản nháp cập nhật.",
+    })
+    const updateCall = state.userCalls.find((c) => c.target === "campaign_updates")
+    expect(op(updateCall, "update")).toEqual([
+      {
+        title: "Cập nhật đợt 1 (đã sửa)",
+        body: "Đã đối chiếu danh sách 50 học sinh nhận sách.",
+        visibility: "backers",
+      },
+    ])
+  })
 })
 
 describe("publishDraftUpdate & deleteDraftUpdate", () => {
@@ -1402,7 +1461,9 @@ describe("publishDraftUpdate & deleteDraftUpdate", () => {
       vi.setSystemTime(new Date("2026-11-19T09:15:00.000Z"))
       state.userHandler = (call) => {
         if (op(call, "maybeSingle")) return { data: owned({ status: "live" }) }
-        if (call.target === "campaign_updates" && op(call, "update")) return { data: [{ id: DRAFT_UPDATE }] }
+        if (call.target === "campaign_updates" && op(call, "update")) {
+          return { data: [{ id: DRAFT_UPDATE, visibility: "public" }] }
+        }
         return undefined
       }
 
@@ -1416,12 +1477,26 @@ describe("publishDraftUpdate & deleteDraftUpdate", () => {
       expect(updateCall?.ops).toContainEqual(["eq", "id", DRAFT_UPDATE])
       expect(updateCall?.ops).toContainEqual(["eq", "campaign_id", CAMPAIGN])
       expect(updateCall?.ops).toContainEqual(["is", "published_at", null])
-      expect(updateCall?.ops).toContainEqual(["select", "id"])
+      expect(updateCall?.ops).toContainEqual(["select", "id, visibility"])
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
         ["/campaigns/quy-hoc-bong-abcde"],
       ])
+
+      // Publishing a backers-only draft returns the backers-specific confirmation copy.
+      vi.mocked(revalidatePath).mockClear()
+      state.userHandler = (call) => {
+        if (op(call, "maybeSingle")) return { data: owned({ status: "live" }) }
+        if (call.target === "campaign_updates" && op(call, "update")) {
+          return { data: [{ id: DRAFT_UPDATE, visibility: "backers" }] }
+        }
+        return undefined
+      }
+      expect(await publishDraftUpdate(CAMPAIGN, DRAFT_UPDATE)).toEqual({
+        ok: true,
+        message: "Đã đăng cập nhật cho người ủng hộ.",
+      })
 
       // Already-published row returns 0 rows and fails cleanly without revalidating.
       vi.mocked(revalidatePath).mockClear()
