@@ -12,6 +12,81 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v5 (2026-12-07)
+
+Changes on `dev` since Give v4 (`f806de56`):
+
+- Public Transparency Charter and Live Platform Ledger (`/transparency`): adds
+  `apps/web/src/lib/platform-stats.ts` (`loadPlatformStats`,
+  `computePlatformStats`, 300-second `unstable_cache` over anonymous `dbAs()`
+  reads from `give.public_campaigns` bounded at `PLATFORM_STATS_CAMPAIGN_LIMIT =
+5000` rows with `isTruncated` detection, VND-only verified inflow excluding
+  `other_in_amount`, and floored `disbursementsExplainedPercent` capped at `99%`
+  whenever unexplained outflows remain) and
+  `apps/web/src/app/transparency/page.tsx` (`"Minh bạch & Sổ cái công khai"`,
+  `revalidate = 300`, fail-open static charter when `stats === null`, live
+  platform ledger KPIs, Give vs Back cashflow flows, Decree 93/2021 4-layer
+  trust mechanisms, independent CSV/PDF verification guide, and 6-item Trust &
+  Safety FAQ emitting `FAQPage` JSON-LD via `buildFaqPageJsonLd` +
+  `safeJsonLd`), wired into `SiteFooter`, Home `/` (`"Tìm hiểu cách Give đối
+soát →"`), and `/sitemap.xml`, with Vitest suites (#376 / #383).
+- Supporters-only campaign updates and shareable update permalinks: extends
+  `apps/web/src/lib/validation.ts`, `apps/web/src/app/me/campaigns/actions.ts`
+  (`postUpdate`, `updateDraftUpdate`, `publishDraftUpdate`), and
+  `/me/campaigns/[id]` `#updates` with `"public"` vs `"backers"` visibility
+  selection; reads published updates on `/campaigns/[slug]` via
+  `listViewerCampaignUpdates` (`give.list_campaign_updates_for_viewer`,
+  fail-closed PostgreSQL redaction returning `body: null, locked: true` for
+  non-supporters while unlocking for verified supporters, the campaign owner,
+  accepted co-organizer editors, and Give staff); and adds
+  `CampaignUpdatesList` + `CampaignUpdatePermalinkButton` (`#cap-nhat-<id>`
+  anchors, `"Sao chép liên kết"` copy button with `aria-live` feedback, locked
+  teaser sign-in/support CTAs, and `"Dành cho người ủng hộ"` / `"Chỉ dành cho
+người ủng hộ"` badges). Extends `apps/web/src/lib/notices.ts`
+  (`campaign_update_posted`) to label backers-only updates and deep-link
+  directly to `/campaigns/[slug]#cap-nhat-<id>`, backed by `DOS/DOS.Me#2271`
+  (`20261230120000_give_backers_only_updates`) with Vitest suites (#377 / #385).
+- Organizer Action Center and live campaign health on `/me/campaigns`: adds
+  `apps/web/src/lib/organizer-dashboard.ts` (`loadOrganizerDashboard`,
+  `dashboardSummaryParts`, fail-isolated `Promise.allSettled` loaders strictly
+  under `dbAs(session.accessToken)` with zero `dbService()`, enforcing `#264`
+  owner-only isolation so co-organizer editors never trigger or receive
+  financial/fulfillment queries or action alerts, and scoping VND totals to VND
+  asset rows) and renders a top Action Center `Callout` (`warning` tone for
+  unexplained disbursements, unmatched incoming transfers, or refunds owed;
+  `info` tone when only pending fulfillment or missing closing impact reports
+  remain), live VND `ProgressBar` rows, and 1-click per-campaign action links on
+  `/me/campaigns`, with Vitest suites (#378 / #384).
+- Donor contribution filters, personal CSV export, and printable summary on
+  `/me/contributions`: adds `apps/web/src/lib/my-contributions.ts`
+  (`parseMyContributionFilters` for `type`, `status`, and Vietnam `UTC+07:00`
+  half-open `[gte, lt)` calendar `year` bounds via `vnYearBounds`,
+  verified-paid-only `summarizeMyContributions`, `listMyContributionsKeyset`,
+  and `buildMyContributionsCsv`), `GET /me/contributions/export` (authenticated
+  `dbAs(session.accessToken)` explicit-column keyset pagination up to `5,000`
+  visible rows with streaming replaced-pledge dedupe, `X-Export-Truncated: true`
+  when truncated, UTF-8 BOM + RFC-4180 DDE formula neutralization via `buildCsv`,
+  and `Cache-Control: private, no-store`, `Vary: Cookie`, `Referrer-Policy:
+no-referrer`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex,
+nofollow` across all responses), and `PrintContributionsButton`
+  (`"In / Lưu PDF"`) alongside filter controls, `"Tải CSV"`, and a printable
+  summary header on `/me/contributions`, with Vitest suites (#379 / #381).
+- Admin operations triage strip and role-scoped live pending queue badges across
+  `/admin`: adds `apps/web/src/lib/admin-queues.ts` (React `cache()` per-request
+  memoized `getCachedAdminRoles` and `getCachedAdminQueueCounts`, fail-isolated
+  `Promise.allSettled` role-scoped counts across moderation, finance, and admin
+  queues using `dbAs(session.accessToken)` for moderation/finance and lazy
+  `dbService()` `head: true` integer counts solely for `give.outbox` when
+  `admin === true`, `formatQueueBadge` capping counts at `"99+"`, and
+  `buildAdminTriageSummary`), adds live pending count badges to `AdminLayout` /
+  `AdminNav` (`Tabs.tsx`), and renders `TriageStrip` at the top of `/admin` with
+  scroll-offset hash headings, with Vitest suites (#380 / #382).
+- Dependency maintenance: configures `.github/dependabot.yml` to ignore
+  `@types/node` semver-major bumps so Node 24 LTS parity is preserved (`#372` /
+  #375), and updates `@supabase/supabase-js` (`2.119.2` -> `2.120.0`),
+  `prettier` (`3.9.10` -> `3.10.2`), `turbo` (`2.11.10` -> `2.11.13`), and
+  `vitest` (`5.1.0` -> `5.1.2`) (#370, #371, #373, #374).
+
 ### Give v4 (2026-12-07)
 
 Changes on `dev` since Give v3 (`d550b5bd`):
@@ -1446,10 +1521,26 @@ Promoted with JOY's approval:
   Vietnamese campaign templates (`#338` / #343), `/me/following` hub & 48h
   closing-soon reminder cron (`#337` / #344), and v3 docs sync (#345, #346).
 
+### On Production (2026-12-07)
+
+Promoted with JOY's approval:
+
+- **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` Step 1, `#167`):** Database
+  via DOS/DOS.Me#2259 (merge commit `da8fadd4`) applied
+  `20261228120000_give_backer_surveys` (`#339`, DOS/DOS.Me#2252) and
+  `20261228130000_give_tombstone_deletion_trigger` (`#94` Step 1,
+  DOS/DOS.Me#2255). Then Give `main` merged `dev` through #369 (merge commit
+  `f806de56`), deploying post-funding backer surveys & owner-only
+  fulfillment+survey CSV export (`#339` / #365), multi-photo campaign gallery
+  (`#356` / #362), quick-pick VND amounts & live formatting (`#357` / #361,
+  #367), public statement filter & search (`#358` / #364), Organizer
+  Transparency Scorecard (`#359` / #363), pre-submission readiness checklist &
+  live Markdown preview (`#360` / #366), Give v3 review follow-ups (`#353` /
+  #354), Dependabot TypeScript ignore & updates (`#167` / #355, #347–#351), and
+  Give v4 release docs (#368).
+
 ### Pending Production (on `dev` / Beta, 2026-12-07)
 
-- **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` Step 1, `#167`):** PRs
-  #347–#351, #354–#355, and #361–#367 plus DOS/DOS.Me#2252
-  (`20261228120000_give_backer_surveys`) and DOS/DOS.Me#2255
-  (`20261228130000_give_tombstone_deletion_trigger`) are on `dev`
-  (`https://beta.give.vn`) and await Production promotion.
+- **Give v5 (`#376`–`#380`, `#372`):** PRs #370, #371, #373–#375, and
+  #381–#385 plus DOS/DOS.Me#2271 (`20261230120000_give_backers_only_updates`)
+  are on `dev` (`https://beta.give.vn`) and await Production promotion.
