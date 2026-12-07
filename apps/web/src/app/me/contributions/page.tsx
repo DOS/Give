@@ -4,10 +4,10 @@ import { Suspense } from "react"
 
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { Badge } from "@/components/ui/Badge"
-import { ButtonLink } from "@/components/ui/Button"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { HeartIcon, SparkIcon } from "@/components/ui/icons"
+import { DownloadIcon, HeartIcon, SparkIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { SkeletonList } from "@/components/ui/Skeleton"
@@ -21,7 +21,25 @@ import {
   type DonorImpactSummary,
   type FollowedOrganizer,
 } from "@/lib/follows"
-import { formatDate, formatVnd } from "@/lib/format"
+import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import {
+  applyMyContributionFilters,
+  filterScopeDescription,
+  hasActiveMyContributionFilters,
+  MY_CONTRIBUTION_PAGE_LIMIT,
+  MY_CONTRIBUTION_STATUS_LABELS,
+  MY_CONTRIBUTION_STATUSES,
+  MY_CONTRIBUTION_TYPE_LABELS,
+  MY_CONTRIBUTION_TYPES,
+  myContributionsExportFilename,
+  myContributionsExportHref,
+  myContributionsHref,
+  parseMyContributionFilters,
+  publicCampaignStatementLink,
+  selectableContributionYears,
+  summarizeMyContributions,
+  type MyContributionFilters,
+} from "@/lib/my-contributions"
 import { periodLabel, planDonationPayable, vnMonthStart } from "@/lib/plans"
 import { fulfillmentLabel, offersPayment, pledgeListSummary, withoutReplacedPledges } from "@/lib/pledges"
 import { dbAs, dbService } from "@/lib/supabase"
@@ -41,6 +59,7 @@ import { RefCode } from "@/components/ui/RefCode"
 
 import { DonorImpactCard } from "./DonorImpactCard"
 import { currentPlanDonation, PlanList, type MyPlan } from "./PlanList"
+import { PrintContributionsButton } from "./PrintContributionsButton"
 
 export const metadata: Metadata = { title: "Ủng hộ của tôi", robots: { index: false } }
 
@@ -64,16 +83,40 @@ interface MyContribution {
   campaign: { slug: string; title: string; status: CampaignStatus } | null
 }
 
-export default async function MyContributionsPage() {
-  const session = await requireSession("/me/contributions")
+export default async function MyContributionsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const filters = parseMyContributionFilters(searchParams ? await searchParams : {})
+  const session = await requireSession(myContributionsHref(filters))
+  const exportHref = myContributionsExportHref(filters)
+  const exportFilename = myContributionsExportFilename(filters)
 
   return (
     <MePage section="contributions">
-      <PageHeader title="Ủng hộ của tôi">
-        Các lượt ủng hộ chiến dịch từ thiện và cam kết dự án sáng tạo của bạn, mới nhất ở trên.
-      </PageHeader>
+      <div className="print:hidden">
+        <PageHeader
+          title="Ủng hộ của tôi"
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={exportHref}
+                download={exportFilename}
+                className={buttonClass({ variant: "secondary", size: "sm" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV</span>
+              </a>
+              <PrintContributionsButton />
+            </div>
+          }
+        >
+          Các lượt ủng hộ chiến dịch từ thiện và cam kết dự án sáng tạo của bạn, mới nhất ở trên.
+        </PageHeader>
+      </div>
       <Suspense fallback={<SkeletonList label="Đang tải lượt ủng hộ…" />}>
-        <ContributionList session={session} />
+        <ContributionList session={session} filters={filters} />
       </Suspense>
     </MePage>
   )
@@ -130,18 +173,25 @@ async function withUsableAccounts(plans: MyPlan[], donations: readonly MyContrib
  * Monthly plans (DOS/Give#276) come first, also read under RLS; this month's
  * donation of each is among the newest contributions.
  */
-async function ContributionList({ session }: { session: Session }) {
+async function ContributionList({ session, filters }: { session: Session; filters: MyContributionFilters }) {
   const db = dbAs(session.accessToken)
-  const [{ data, error }, plansRead, impactSummary, followedOrganizers] = await Promise.all([
+  const hasActiveFilters = hasActiveMyContributionFilters(filters)
+  const contributionsQuery = applyMyContributionFilters(
     db
       .from("contributions")
       .select(
         "id, kind, campaign_id, reference_code, intended_amount, received_amount, status, public_name, is_anonymous, payment_due_at, " +
           "fulfillment_status, reward_tier_id, created_at, plan_id, plan_period, campaign:campaigns(slug, title, status)"
       )
-      .eq("contributor_user_id", session.user.id)
-      .order("created_at", { ascending: false })
-      .limit(200),
+      .eq("contributor_user_id", session.user.id),
+    filters
+  )
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(MY_CONTRIBUTION_PAGE_LIMIT + 1)
+
+  const [{ data, error }, plansRead, impactSummary, followedOrganizers] = await Promise.all([
+    contributionsQuery,
     db
       .from("donation_plans")
       .select(
@@ -163,7 +213,10 @@ async function ContributionList({ session }: { session: Session }) {
   if (error) throw error
   if (plansRead.error) throw plansRead.error
   const now = new Date()
-  const contributions = withoutReplacedPledges((data ?? []) as unknown as MyContribution[])
+  const rawRows = (data ?? []) as unknown as MyContribution[]
+  const hasMoreRows = rawRows.length > MY_CONTRIBUTION_PAGE_LIMIT
+  const boundedRows = hasMoreRows ? rawRows.slice(0, MY_CONTRIBUTION_PAGE_LIMIT) : rawRows
+  const contributions = withoutReplacedPledges(boundedRows)
   const planDonations = contributions.filter((c) => c.plan_id !== null)
   const surveyEligiblePledges = contributions.filter(
     (c) =>
@@ -173,7 +226,9 @@ async function ContributionList({ session }: { session: Session }) {
       !isSurveyFulfillmentLocked(c.fulfillment_status)
   )
   const [plans, balances, openSurveys, respondedSurveyIds] = await Promise.all([
-    withUsableAccounts((plansRead.data ?? []) as unknown as MyPlan[], planDonations, now),
+    hasActiveFilters
+      ? Promise.resolve([] as MyPlan[])
+      : withUsableAccounts((plansRead.data ?? []) as unknown as MyPlan[], planDonations, now),
     contributions.some((c) => c.kind === "pledge")
       ? pledgeBalances(dbService(), session.user.id).catch((e: unknown) => {
           // The list still renders; pledge lines leave out what refunds could change.
@@ -209,11 +264,12 @@ async function ContributionList({ session }: { session: Session }) {
     impactSummary !== null &&
     (contributions.length > 0 ||
       plans.length > 0 ||
+      hasActiveFilters ||
       impactSummary.total_matched_vnd > 0 ||
       impactSummary.followed_campaigns_count > 0 ||
       impactSummary.followed_organizers_count > 0)
 
-  if (contributions.length === 0 && plans.length === 0) {
+  if (!hasActiveFilters && contributions.length === 0 && plans.length === 0) {
     return (
       <div className="space-y-8">
         {showImpactCard && <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />}
@@ -229,42 +285,94 @@ async function ContributionList({ session }: { session: Session }) {
   }
 
   const origin = siteOrigin()
+  const summary = summarizeMyContributions(contributions, balances)
+  const scopeLabel = filterScopeDescription(filters)
+  const printedAt = formatDateTime(now.toISOString())
+  const showFilterSection = contributions.length > 0 || hasActiveFilters
 
   return (
-    <div className="space-y-10">
-      {pendingSurveyPledges.length > 0 && (
-        <Callout tone="warning">
-          <p className="font-semibold">
-            {pendingSurveyPledges.length === 1
-              ? "Bạn có 1 khảo sát nhận quà đang chờ trả lời."
-              : `Bạn có ${pendingSurveyPledges.length} khảo sát nhận quà đang chờ trả lời.`}
-          </p>
-          <p>Điền thông tin để người tạo dự án chuẩn bị và giao đúng phần quà cho bạn:</p>
-          <div className="mt-2 flex flex-col gap-1.5">
-            {pendingSurveyPledges.map((p) => {
-              const survey = openSurveys.get(p.campaign_id)
-              return (
-                <div key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-medium text-fg">{p.campaign?.title ?? "Dự án"}</span>
-                  {survey && <span className="text-muted">({survey.title})</span>}
-                  <span>·</span>
-                  <Link href={`/me/pledges/${p.reference_code}#khao-sat`} className="link font-semibold">
-                    Trả lời khảo sát
-                  </Link>
-                </div>
-              )
-            })}
+    <div className="space-y-10 print:space-y-6">
+      <div className="print-only hidden border-b border-border pb-4 print:block">
+        <p className="text-sm font-semibold text-muted">Give · Tổng hợp ủng hộ cá nhân</p>
+        <p className="mt-1 text-h3 text-fg">Lịch sử ủng hộ của tôi</p>
+        <p className="mt-1 text-sm text-muted">
+          Phạm vi lọc: {scopeLabel}
+          {" · "}
+          In lúc: {printedAt}
+          {hasMoreRows ? ` · Hiển thị ${MY_CONTRIBUTION_PAGE_LIMIT} lượt mới nhất` : ""}
+        </p>
+        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
+          <div>
+            <dt className="inline text-muted">Tổng đã xác nhận: </dt>
+            <dd className="inline font-semibold text-fg">{formatVnd(summary.verifiedTotalVnd)}</dd>
           </div>
-        </Callout>
+          <div>
+            <dt className="inline text-muted">Số lượt đã ghi nhận / đã thanh toán: </dt>
+            <dd className="inline font-semibold text-fg">
+              {summary.verifiedCount}/{summary.totalCount} lượt
+            </dd>
+          </div>
+        </dl>
+        <p className="mt-3 text-sm text-muted">
+          Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế.
+        </p>
+      </div>
+
+      {pendingSurveyPledges.length > 0 && (
+        <div className="print:hidden">
+          <Callout tone="warning">
+            <p className="font-semibold">
+              {pendingSurveyPledges.length === 1
+                ? "Bạn có 1 khảo sát nhận quà đang chờ trả lời."
+                : `Bạn có ${pendingSurveyPledges.length} khảo sát nhận quà đang chờ trả lời.`}
+            </p>
+            <p>Điền thông tin để người tạo dự án chuẩn bị và giao đúng phần quà cho bạn:</p>
+            <div className="mt-2 flex flex-col gap-1.5">
+              {pendingSurveyPledges.map((p) => {
+                const survey = openSurveys.get(p.campaign_id)
+                return (
+                  <div key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-medium text-fg">{p.campaign?.title ?? "Dự án"}</span>
+                    {survey && <span className="text-muted">({survey.title})</span>}
+                    <span>·</span>
+                    <Link href={`/me/pledges/${p.reference_code}#khao-sat`} className="link font-semibold">
+                      Trả lời khảo sát
+                    </Link>
+                  </div>
+                )
+              })}
+            </div>
+          </Callout>
+        </div>
       )}
-      {showImpactCard && <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />}
-      {plans.length > 0 && <PlanList plans={plans} donations={planDonations} now={now} />}
-      {contributions.length > 0 &&
-        (plans.length > 0 ? (
-          <section aria-labelledby="all-contributions-title" className="space-y-4">
-            <h2 id="all-contributions-title" className="text-h2">
+      {showImpactCard && !hasActiveFilters && (
+        <div className="print:hidden">
+          <DonorImpactCard summary={impactSummary} followedOrganizers={followedOrganizers} />
+        </div>
+      )}
+      {plans.length > 0 && (
+        <div className="print:hidden">
+          <PlanList plans={plans} donations={planDonations} now={now} />
+        </div>
+      )}
+      {showFilterSection && (
+        <section
+          aria-labelledby={plans.length > 0 ? "all-contributions-title" : undefined}
+          aria-label={plans.length > 0 ? undefined : "Lịch sử ủng hộ"}
+          className="space-y-4"
+        >
+          {plans.length > 0 && (
+            <h2 id="all-contributions-title" className="text-h2 print:hidden">
               Tất cả lượt ủng hộ
             </h2>
+          )}
+          <MyContributionsFilterForm
+            filters={filters}
+            now={now}
+            resultCount={contributions.length}
+            hasMoreRows={hasMoreRows}
+          />
+          {contributions.length > 0 ? (
             <MyContributionItems
               contributions={contributions}
               balances={balances}
@@ -273,18 +381,111 @@ async function ContributionList({ session }: { session: Session }) {
               donorFallbackName={session.user.name}
               origin={origin}
             />
-          </section>
-        ) : (
-          <MyContributionItems
-            contributions={contributions}
-            balances={balances}
-            openSurveys={openSurveys}
-            respondedSurveyIds={respondedSurveyIds}
-            donorFallbackName={session.user.name}
-            origin={origin}
-          />
-        ))}
+          ) : (
+            <EmptyState
+              level={2}
+              title="Không có lượt ủng hộ nào khớp bộ lọc hiện tại."
+              action={
+                <ButtonLink href="/me/contributions" variant="secondary">
+                  Xóa bộ lọc
+                </ButtonLink>
+              }
+            >
+              Hãy thử mở rộng năm, loại chiến dịch hoặc trạng thái để xem đầy đủ lịch sử ủng hộ của bạn.
+            </EmptyState>
+          )}
+        </section>
+      )}
     </div>
+  )
+}
+
+function MyContributionsFilterForm({
+  filters,
+  now,
+  resultCount,
+  hasMoreRows,
+}: {
+  filters: MyContributionFilters
+  now: Date
+  resultCount: number
+  hasMoreRows: boolean
+}) {
+  const years = selectableContributionYears(now, filters.year)
+  const hasActiveFilters = hasActiveMyContributionFilters(filters)
+  const formKey = [filters.type, filters.status, filters.year ?? ""].join("\0")
+
+  return (
+    <form
+      key={formKey}
+      action="/me/contributions"
+      method="get"
+      aria-label="Lọc lịch sử ủng hộ"
+      className="space-y-4 card p-4 sm:p-6 print:hidden"
+    >
+      <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
+        <div>
+          <label htmlFor="contributions-type" className="label">
+            Loại
+          </label>
+          <select id="contributions-type" name="type" className="field" defaultValue={filters.type}>
+            {MY_CONTRIBUTION_TYPES.map((value) => (
+              <option key={value} value={value}>
+                {MY_CONTRIBUTION_TYPE_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="contributions-status" className="label">
+            Trạng thái
+          </label>
+          <select id="contributions-status" name="status" className="field" defaultValue={filters.status}>
+            {MY_CONTRIBUTION_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {MY_CONTRIBUTION_STATUS_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="contributions-year" className="label">
+            Năm
+          </label>
+          <select
+            id="contributions-year"
+            name="year"
+            className="field"
+            defaultValue={filters.year !== null ? String(filters.year) : ""}
+          >
+            <option value="">Tất cả các năm</option>
+            {years.map((year) => (
+              <option key={year} value={String(year)}>
+                Năm {year}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            Áp dụng bộ lọc
+          </button>
+          {hasActiveFilters && (
+            <Link href="/me/contributions" className="text-sm link">
+              Xóa bộ lọc
+            </Link>
+          )}
+        </div>
+        <p className="text-sm text-muted tabular-nums">
+          {hasMoreRows
+            ? `Đang hiển thị ${resultCount} lượt mới nhất · Dùng “Tải CSV” để xuất đầy đủ.`
+            : `${resultCount} lượt ủng hộ`}
+        </p>
+      </div>
+    </form>
   )
 }
 
@@ -323,6 +524,8 @@ function MyContributionItems({
             ? Math.max(0, Number(balance.received_amount) - Number(balance.refunded_amount))
             : receivedAmount
         const hasPublicCampaign = c.campaign !== null && isPublicStatus(c.campaign.status)
+        const statementPath = publicCampaignStatementLink(c.campaign)
+        const statementUrl = publicCampaignStatementLink(c.campaign, origin)
         const canShareThankYou = isThankYouCardEligible({
           kind: c.kind,
           status: c.status,
@@ -345,11 +548,14 @@ function MyContributionItems({
               }
             : null
         return (
-          <li key={c.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
+          <li
+            key={c.id}
+            className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6 print:break-inside-avoid"
+          >
             <div className="flex min-w-0 flex-1 gap-4">
               <span
                 aria-hidden
-                className={`hidden size-11 shrink-0 items-center justify-center rounded sm:flex ${pledge ? "bg-accent-soft text-accent" : "bg-primary-soft text-primary"}`}
+                className={`hidden size-11 shrink-0 items-center justify-center rounded sm:flex print:hidden ${pledge ? "bg-accent-soft text-accent" : "bg-primary-soft text-primary"}`}
               >
                 <Icon width={20} height={20} />
               </span>
@@ -390,11 +596,20 @@ function MyContributionItems({
                 </p>
                 <p className="mt-1 text-sm text-muted">
                   Mã <RefCode>{c.reference_code}</RefCode> · {formatDate(c.created_at)}
+                  {statementPath && (
+                    <>
+                      {" · "}
+                      <Link href={statementPath} className="link">
+                        Sao kê công khai
+                      </Link>
+                      {statementUrl && <span className="hidden print:inline"> ({statementUrl})</span>}
+                    </>
+                  )}
                 </p>
               </div>
             </div>
             {pledge ? (
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 print:hidden">
                 {thankYouCard && (
                   <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
                 )}
@@ -412,12 +627,16 @@ function MyContributionItems({
                 </ButtonLink>
               </div>
             ) : thankYouCard ? (
-              <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
+              <div className="shrink-0 print:hidden">
+                <ThankYouCardButton card={thankYouCard} label="Thẻ “Tôi đã chung tay”" className="shrink-0" />
+              </div>
             ) : (
               c.status !== "received" && (
-                <ButtonLink href={`/donations/${c.reference_code}`} variant="secondary" className="shrink-0">
-                  {c.status === "awaiting_transfer" ? "Xem cách chuyển khoản" : "Xem trạng thái"}
-                </ButtonLink>
+                <div className="shrink-0 print:hidden">
+                  <ButtonLink href={`/donations/${c.reference_code}`} variant="secondary" className="shrink-0">
+                    {c.status === "awaiting_transfer" ? "Xem cách chuyển khoản" : "Xem trạng thái"}
+                  </ButtonLink>
+                </div>
               )
             )}
           </li>
