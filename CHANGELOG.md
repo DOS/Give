@@ -19,8 +19,8 @@ Changes on `dev` since Give v4 (`f806de56`):
 - Public Transparency Charter and Live Platform Ledger (`/transparency`): adds
   `apps/web/src/lib/platform-stats.ts` (`loadPlatformStats`,
   `computePlatformStats`, 300-second `unstable_cache` over anonymous `dbAs()`
-  reads from `give.public_campaigns` bounded at `PLATFORM_STATS_CAMPAIGN_LIMIT =
-5000` rows with `isTruncated` detection, VND-only verified inflow excluding
+  reads from `give.public_campaigns` bounded at `PLATFORM_STATS_CAMPAIGN_LIMIT`
+  (`5000`) rows with `isTruncated` detection, VND-only verified inflow excluding
   `other_in_amount`, and floored `disbursementsExplainedPercent` capped at `99%`
   whenever unexplained outflows remain) and
   `apps/web/src/app/transparency/page.tsx` (`"Minh bạch & Sổ cái công khai"`,
@@ -28,8 +28,8 @@ Changes on `dev` since Give v4 (`f806de56`):
   platform ledger KPIs, Give vs Back cashflow flows, Decree 93/2021 4-layer
   trust mechanisms, independent CSV/PDF verification guide, and 6-item Trust &
   Safety FAQ emitting `FAQPage` JSON-LD via `buildFaqPageJsonLd` +
-  `safeJsonLd`), wired into `SiteFooter`, Home `/` (`"Tìm hiểu cách Give đối
-soát →"`), and `/sitemap.xml`, with Vitest suites (#376 / #383).
+  `safeJsonLd`), wired into `SiteFooter`, Home `/` ("Tìm hiểu cách Give đối soát
+  →"), and `/sitemap.xml`, with Vitest suites (#376 / #383).
 - Supporters-only campaign updates and shareable update permalinks: extends
   `apps/web/src/lib/validation.ts`, `apps/web/src/app/me/campaigns/actions.ts`
   (`postUpdate`, `updateDraftUpdate`, `publishDraftUpdate`), and
@@ -40,9 +40,9 @@ soát →"`), and `/sitemap.xml`, with Vitest suites (#376 / #383).
   non-supporters while unlocking for verified supporters, the campaign owner,
   accepted co-organizer editors, and Give staff); and adds
   `CampaignUpdatesList` + `CampaignUpdatePermalinkButton` (`#cap-nhat-<id>`
-  anchors, `"Sao chép liên kết"` copy button with `aria-live` feedback, locked
-  teaser sign-in/support CTAs, and `"Dành cho người ủng hộ"` / `"Chỉ dành cho
-người ủng hộ"` badges). Extends `apps/web/src/lib/notices.ts`
+  anchors, "Sao chép liên kết" copy button with `aria-live` feedback, locked
+  teaser sign-in/support CTAs, and "Dành cho người ủng hộ" / "Chỉ dành cho người
+  ủng hộ" badges). Extends `apps/web/src/lib/notices.ts`
   (`campaign_update_posted`) to label backers-only updates and deep-link
   directly to `/campaigns/[slug]#cap-nhat-<id>`, backed by `DOS/DOS.Me#2271`
   (`20261230120000_give_backers_only_updates`) with Vitest suites (#377 / #385).
@@ -66,9 +66,10 @@ người ủng hộ"` badges). Extends `apps/web/src/lib/notices.ts`
   `dbAs(session.accessToken)` explicit-column keyset pagination up to `5,000`
   visible rows with streaming replaced-pledge dedupe, `X-Export-Truncated: true`
   when truncated, UTF-8 BOM + RFC-4180 DDE formula neutralization via `buildCsv`,
-  and `Cache-Control: private, no-store`, `Vary: Cookie`, `Referrer-Policy:
-no-referrer`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex,
-nofollow` across all responses), and `PrintContributionsButton`
+  and strict privacy headers (`Cache-Control: private, no-store`,
+  `Vary: Cookie`, `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex, nofollow`
+  across all responses), and `PrintContributionsButton`
   (`"In / Lưu PDF"`) alongside filter controls, `"Tải CSV"`, and a printable
   summary header on `/me/contributions`, with Vitest suites (#379 / #381).
 - Admin operations triage strip and role-scoped live pending queue badges across
