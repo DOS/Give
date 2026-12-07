@@ -61,13 +61,13 @@ export function CampaignUpdatesList({
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`#${anchor}`}
-                    className="text-sm text-muted tabular-nums hover:text-fg hover:underline"
+                    className="inline-flex min-h-11 items-center text-sm text-muted tabular-nums hover:text-fg hover:underline"
                     aria-label={`Liên kết cố định tới cập nhật ${update.title}`}
                   >
                     {formatDate(update.published_at)}
                   </a>
                   {isBackersOnly && (
-                    <Badge tone="brand" icon={<LockIcon width={14} height={14} />}>
+                    <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
                       {update.locked ? "Chỉ dành cho người ủng hộ" : "Dành cho người ủng hộ"}
                     </Badge>
                   )}
@@ -79,14 +79,14 @@ export function CampaignUpdatesList({
             </div>
 
             {update.locked ? (
-              <div className="mt-4 rounded-md border border-border bg-surface p-4 sm:p-5">
+              <div className="mt-4 rounded-md bg-surface p-4">
                 <div className="flex items-start gap-3">
                   <span className="mt-0.5 shrink-0 text-primary">
                     <LockIcon width={20} height={20} />
                   </span>
                   <div className="min-w-0 flex-1 space-y-3">
                     <p className="font-semibold text-fg">Nội dung dành riêng cho người ủng hộ</p>
-                    <p className="text-sm text-muted">
+                    <p className="text-sm text-fg">
                       {!signedIn
                         ? isBack
                           ? "Đăng nhập bằng tài khoản đã đồng hành cùng dự án này để đọc trọn vẹn cập nhật."
@@ -99,35 +99,37 @@ export function CampaignUpdatesList({
                             ? "Cập nhật này chỉ hiển thị cho người đã đồng hành cùng dự án, người tổ chức và nhóm vận hành."
                             : "Cập nhật này chỉ hiển thị cho người đã ủng hộ chiến dịch, người tổ chức và nhóm vận hành."}
                     </p>
-                    <div className="flex flex-wrap gap-3">
-                      {!signedIn && (
-                        <a href={loginHref} className={buttonClass({ variant: "secondary", className: "min-h-11" })}>
-                          Đăng nhập để xem
-                        </a>
-                      )}
-                      {supportHref &&
-                        (supportHref.startsWith("#") ? (
-                          <a
-                            href={supportHref}
-                            className={buttonClass({ variant: "secondary", className: "min-h-11" })}
-                          >
-                            {signedIn ? "Ủng hộ để mở khóa" : "Ủng hộ chiến dịch"}
+                    {(!signedIn || supportHref) && (
+                      <div className="flex flex-wrap gap-3">
+                        {!signedIn && (
+                          <a href={loginHref} className={buttonClass({ variant: "secondary", className: "min-h-11" })}>
+                            Đăng nhập để xem
                           </a>
-                        ) : (
-                          <Link
-                            href={supportHref}
-                            className={buttonClass({ variant: "secondary", className: "min-h-11" })}
-                          >
-                            {signedIn
-                              ? isBack
-                                ? "Đồng hành để mở khóa"
-                                : "Ủng hộ để mở khóa"
-                              : isBack
-                                ? "Đồng hành dự án"
-                                : "Ủng hộ chiến dịch"}
-                          </Link>
-                        ))}
-                    </div>
+                        )}
+                        {supportHref &&
+                          (supportHref.startsWith("#") ? (
+                            <a
+                              href={supportHref}
+                              className={buttonClass({ variant: "secondary", className: "min-h-11" })}
+                            >
+                              {signedIn ? "Ủng hộ để mở khóa" : "Ủng hộ chiến dịch"}
+                            </a>
+                          ) : (
+                            <Link
+                              href={supportHref}
+                              className={buttonClass({ variant: "secondary", className: "min-h-11" })}
+                            >
+                              {signedIn
+                                ? isBack
+                                  ? "Đồng hành để mở khóa"
+                                  : "Ủng hộ để mở khóa"
+                                : isBack
+                                  ? "Đồng hành dự án"
+                                  : "Ủng hộ chiến dịch"}
+                            </Link>
+                          ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

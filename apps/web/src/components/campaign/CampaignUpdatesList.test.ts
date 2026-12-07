@@ -140,6 +140,8 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
     const closedDoc = new DOMParser().parseFromString(closedHtml, "text/html")
     expect(closedDoc.body.textContent).toContain("người đã đồng hành cùng dự án, người tổ chức và nhóm vận hành")
     expect(closedDoc.querySelector('a[href="/campaigns/du-an-sach/pledge"]')).toBeNull()
+    expect(closedDoc.querySelector(`#cap-nhat-${BACKERS_ID} .bg-surface`)?.className).not.toContain("border-border")
+    expect(closedDoc.querySelector(`#cap-nhat-${BACKERS_ID} .bg-surface .flex.flex-wrap`)).toBeNull()
   })
 
   it("hides copy-permalink buttons during unpublished campaign previews", () => {
@@ -208,20 +210,24 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
     })
 
     const btn = container.querySelector<HTMLButtonElement>("button")!
+    const liveRegion = container.querySelector<HTMLElement>('[aria-live="polite"]')!
     expect(btn.className).toContain("min-h-11")
-    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Sao chép liên kết cho cập nhật Báo cáo đợt 1")
+    expect(btn.textContent).toBe("Sao chép liên kết cho cập nhật Báo cáo đợt 1")
+    expect(liveRegion.textContent).toBe("")
 
     await act(async () => {
       btn.click()
       await Promise.resolve()
     })
     expect(writeText).toHaveBeenCalledWith(`https://give.vn/campaigns/xay-truong#cap-nhat-${BACKERS_ID}`)
-    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã chép liên kết cho cập nhật Báo cáo đợt 1")
+    expect(btn.textContent).toBe("Đã chép liên kết cho cập nhật Báo cáo đợt 1")
+    expect(liveRegion.textContent).toBe("Đã chép liên kết cho cập nhật Báo cáo đợt 1")
 
     act(() => {
       vi.advanceTimersByTime(2000)
     })
-    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Sao chép liên kết cho cập nhật Báo cáo đợt 1")
+    expect(btn.textContent).toBe("Sao chép liên kết cho cập nhật Báo cáo đợt 1")
+    expect(liveRegion.textContent).toBe("")
   })
 
   it("announces clipboard failure gracefully without throwing", async () => {
@@ -238,10 +244,12 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
     })
 
     const btn = container.querySelector<HTMLButtonElement>("button")!
+    const liveRegion = container.querySelector<HTMLElement>('[aria-live="polite"]')!
     await act(async () => {
       btn.click()
       await Promise.resolve()
     })
-    expect(btn.querySelector('[aria-live="polite"]')?.textContent).toBe("Không chép được cho cập nhật Cập nhật 1")
+    expect(btn.textContent).toBe("Không chép được cho cập nhật Cập nhật 1")
+    expect(liveRegion.textContent).toBe("Không chép được liên kết cho cập nhật Cập nhật 1")
   })
 })

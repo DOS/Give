@@ -1326,7 +1326,7 @@ describe("updateDraftUpdate", () => {
     expect(updateCall?.ops).toContainEqual(["eq", "id", DRAFT_UPDATE])
     expect(updateCall?.ops).toContainEqual(["eq", "campaign_id", CAMPAIGN])
     expect(updateCall?.ops).toContainEqual(["is", "published_at", null])
-    expect(updateCall?.ops).toContainEqual(["select", "id"])
+    expect(updateCall?.ops).toContainEqual(["select", "id, visibility"])
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
@@ -1461,7 +1461,9 @@ describe("publishDraftUpdate & deleteDraftUpdate", () => {
       vi.setSystemTime(new Date("2026-11-19T09:15:00.000Z"))
       state.userHandler = (call) => {
         if (op(call, "maybeSingle")) return { data: owned({ status: "live" }) }
-        if (call.target === "campaign_updates" && op(call, "update")) return { data: [{ id: DRAFT_UPDATE }] }
+        if (call.target === "campaign_updates" && op(call, "update")) {
+          return { data: [{ id: DRAFT_UPDATE, visibility: "public" }] }
+        }
         return undefined
       }
 
@@ -1475,12 +1477,26 @@ describe("publishDraftUpdate & deleteDraftUpdate", () => {
       expect(updateCall?.ops).toContainEqual(["eq", "id", DRAFT_UPDATE])
       expect(updateCall?.ops).toContainEqual(["eq", "campaign_id", CAMPAIGN])
       expect(updateCall?.ops).toContainEqual(["is", "published_at", null])
-      expect(updateCall?.ops).toContainEqual(["select", "id"])
+      expect(updateCall?.ops).toContainEqual(["select", "id, visibility"])
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
         ["/campaigns/quy-hoc-bong-abcde"],
       ])
+
+      // Publishing a backers-only draft returns the backers-specific confirmation copy.
+      vi.mocked(revalidatePath).mockClear()
+      state.userHandler = (call) => {
+        if (op(call, "maybeSingle")) return { data: owned({ status: "live" }) }
+        if (call.target === "campaign_updates" && op(call, "update")) {
+          return { data: [{ id: DRAFT_UPDATE, visibility: "backers" }] }
+        }
+        return undefined
+      }
+      expect(await publishDraftUpdate(CAMPAIGN, DRAFT_UPDATE)).toEqual({
+        ok: true,
+        message: "Đã đăng cập nhật cho người ủng hộ.",
+      })
 
       // Already-published row returns 0 rows and fails cleanly without revalidating.
       vi.mocked(revalidatePath).mockClear()

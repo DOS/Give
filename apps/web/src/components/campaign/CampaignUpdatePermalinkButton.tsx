@@ -55,23 +55,38 @@ export function CampaignUpdatePermalinkButton({
       if (!mountedRef.current) return
       setCopied(false)
     }
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+    }
     timerRef.current = setTimeout(() => {
       timerRef.current = null
       setCopied(null)
     }, 2000)
   }
 
+  const liveAnnouncement =
+    copied === null
+      ? ""
+      : copied
+        ? `Đã chép liên kết cho cập nhật ${title}`
+        : `Không chép được liên kết cho cập nhật ${title}`
+
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 px-3 text-sm" })}
-    >
-      {copied ? <CheckIcon width={18} height={18} /> : <LinkIcon width={18} height={18} />}
-      <span aria-live="polite">
-        {copied === null ? "Sao chép liên kết" : copied ? "Đã chép liên kết" : "Không chép được"}
-        <span className="sr-only"> cho cập nhật {title}</span>
+    <span className="inline-flex shrink-0 items-center">
+      <button
+        type="button"
+        onClick={handleCopy}
+        className={buttonClass({ variant: "secondary", className: "min-h-11 shrink-0 px-3 text-sm" })}
+      >
+        {copied ? <CheckIcon width={20} height={20} /> : <LinkIcon width={20} height={20} />}
+        <span>
+          {copied === null ? "Sao chép liên kết" : copied ? "Đã chép liên kết" : "Không chép được"}
+          <span className="sr-only"> cho cập nhật {title}</span>
+        </span>
+      </button>
+      <span className="sr-only" aria-live="polite">
+        {liveAnnouncement}
       </span>
-    </button>
+    </span>
   )
 }

@@ -986,14 +986,17 @@ export default async function EditCampaignPage({
                                   </span>
                                 )}
                                 {isBackersOnly ? (
-                                  <Badge tone="brand" icon={<LockIcon width={14} height={14} />}>
+                                  <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
                                     Chỉ dành cho người ủng hộ
                                   </Badge>
                                 ) : (
                                   <Badge tone="neutral">Công khai</Badge>
                                 )}
-                                {!isDraft && isPublicStatus(campaign.status) && (
-                                  <Link href={campaignUpdatePath(campaign.slug, update.id)} className="text-sm link">
+                                {!isDraft && isPublicCampaignVisible(campaign) && (
+                                  <Link
+                                    href={campaignUpdatePath(campaign.slug, update.id)}
+                                    className="inline-flex min-h-11 items-center text-sm link"
+                                  >
                                     Xem liên kết<span className="sr-only">: {update.title}</span>
                                   </Link>
                                 )}
@@ -1549,7 +1552,7 @@ function UpdateFields({
       <fieldset className="space-y-2">
         <legend className="label">Phạm vi hiển thị</legend>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-bg p-3 text-sm transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary-soft/40">
+          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-md bg-surface p-3 text-sm transition-colors has-[:checked]:bg-primary-soft">
             <input
               type="radio"
               name="visibility"
@@ -1557,14 +1560,14 @@ function UpdateFields({
               defaultChecked={visibility === "public"}
               className="mt-0.5 size-4 shrink-0 accent-primary"
             />
-            <span className="min-w-0 space-y-0.5">
+            <span className="min-w-0 space-y-1">
               <span className="block font-semibold text-fg">Công khai</span>
               <span className="block text-muted">
                 Mọi người đều đọc được trên trang chiến dịch; người đang theo dõi nhận thông báo trong ứng dụng.
               </span>
             </span>
           </label>
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-border bg-bg p-3 text-sm transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary-soft/40">
+          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-md bg-surface p-3 text-sm transition-colors has-[:checked]:bg-primary-soft">
             <input
               type="radio"
               name="visibility"
@@ -1572,7 +1575,7 @@ function UpdateFields({
               defaultChecked={visibility === "backers"}
               className="mt-0.5 size-4 shrink-0 accent-primary"
             />
-            <span className="min-w-0 space-y-0.5">
+            <span className="min-w-0 space-y-1">
               <span className="block font-semibold text-fg">Chỉ dành cho người ủng hộ</span>
               <span className="block text-muted">
                 Chỉ người đã ủng hộ hợp lệ, người tổ chức và đồng tổ chức đọc được nội dung; thông báo trong ứng dụng

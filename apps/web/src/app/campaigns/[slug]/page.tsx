@@ -314,22 +314,34 @@ async function loadViewerUpdates(
   preview: boolean,
   previewDb: Db,
   token: string | undefined
-): Promise<ViewerCampaignUpdate[]> {
+): Promise<{ updates: ViewerCampaignUpdate[]; authenticated: boolean }> {
   if (preview) {
-    return listViewerCampaignUpdates(previewDb, campaignId)
+    return {
+      updates: await listViewerCampaignUpdates(previewDb, campaignId),
+      authenticated: true,
+    }
   }
   if (token) {
     try {
-      return await listViewerCampaignUpdates(dbAs(token), campaignId)
+      return {
+        updates: await listViewerCampaignUpdates(dbAs(token), campaignId),
+        authenticated: true,
+      }
     } catch (error: unknown) {
       const code = (error as { code?: string } | null)?.code
       if (typeof code === "string" && code.startsWith("PGRST30")) {
-        return listViewerCampaignUpdates(dbAs(), campaignId)
+        return {
+          updates: await listViewerCampaignUpdates(dbAs(), campaignId),
+          authenticated: false,
+        }
       }
       throw error
     }
   }
-  return listViewerCampaignUpdates(dbAs(), campaignId)
+  return {
+    updates: await listViewerCampaignUpdates(dbAs(), campaignId),
+    authenticated: false,
+  }
 }
 
 /**
@@ -379,7 +391,7 @@ export default async function CampaignPage({
     : sessionPromise.then((s) => (s ? getMyCampaignRole(dbAs(s.accessToken), campaign.id).catch(() => null) : null))
   const [
     milestones,
-    updates,
+    updatesResult,
     youtubeMedia,
     galleryPhotos,
     organizer,
@@ -590,6 +602,7 @@ export default async function CampaignPage({
   const raised = raisedAmount(totals, campaign.type)
   const percent = progressPercent(raised, campaign.goal_amount)
   const days = daysLeft(campaign.ends_at)
+  const { updates, authenticated: updatesAuthenticated } = updatesResult
   const options = campaign.display_options
   const people = totals ? (isGive ? totals.supporters_count : totals.backers_count) : null
   const pledgePath = campaignPledgeHref(campaign.slug, { refCode: validAmbassadorRef })
@@ -1155,7 +1168,7 @@ export default async function CampaignPage({
                 slug={campaign.slug}
                 campaignType={campaign.type}
                 origin={origin}
-                signedIn={!!session}
+                signedIn={updatesAuthenticated}
                 loginHref={loginHref}
                 supportHref={canDonate ? "#ung-ho" : canPledge ? pledgePath : null}
                 preview={preview}

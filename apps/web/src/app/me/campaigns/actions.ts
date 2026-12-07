@@ -713,14 +713,15 @@ export async function updateDraftUpdate(
     .eq("id", updateId)
     .eq("campaign_id", campaign.id)
     .is("published_at", null)
-    .select("id")
+    .select("id, visibility")
   if (error) return fail(dbErrorMessage(error))
   if (!data?.length) return fail(DRAFT_UPDATE_NOT_FOUND)
 
+  const updatedVisibility = (data[0] as { visibility?: string } | undefined)?.visibility ?? parsed.data.visibility
   refresh(campaign)
   return done(
     publish
-      ? parsed.data.visibility === "backers"
+      ? updatedVisibility === "backers"
         ? "Đã đăng cập nhật cho người ủng hộ."
         : "Đã đăng cập nhật."
       : "Đã lưu bản nháp cập nhật."
@@ -747,12 +748,13 @@ export async function publishDraftUpdate(
     .eq("id", updateId)
     .eq("campaign_id", campaign.id)
     .is("published_at", null)
-    .select("id")
+    .select("id, visibility")
   if (error) return fail(dbErrorMessage(error))
   if (!data?.length) return fail(DRAFT_UPDATE_NOT_FOUND)
 
+  const publishedVisibility = (data[0] as { visibility?: string } | undefined)?.visibility
   refresh(campaign)
-  return done("Đã đăng cập nhật.")
+  return done(publishedVisibility === "backers" ? "Đã đăng cập nhật cho người ủng hộ." : "Đã đăng cập nhật.")
 }
 
 export async function deleteDraftUpdate(
