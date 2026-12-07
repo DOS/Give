@@ -1,17 +1,44 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Db } from "@/lib/campaigns"
 import { THROTTLE_HOLD_PREFIX } from "@/lib/email-outbox"
+import { MODERATION_ROLES } from "@/lib/evidence-moderation"
+import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
-import {
+const cachedState = vi.hoisted(() => ({
+  dbHandler: (() => undefined) as Handler,
+  outboxHandler: (() => undefined) as Handler,
+  dbCalls: [] as Call[],
+  outboxCalls: [] as Call[],
+  dbServiceError: null as Error | null,
+}))
+
+const dbAsMock = vi.hoisted(() =>
+  vi.fn((_token?: string) => fakeDb((call) => cachedState.dbHandler(call), cachedState.dbCalls))
+)
+const dbServiceMock = vi.hoisted(() =>
+  vi.fn(() => {
+    if (cachedState.dbServiceError) throw cachedState.dbServiceError
+    return fakeDb((call) => cachedState.outboxHandler(call), cachedState.outboxCalls)
+  })
+)
+
+vi.mock("@/lib/supabase", () => ({
+  dbAs: dbAsMock,
+  dbService: dbServiceMock,
+}))
+
+const {
   buildAdminTriageSummary,
   EMPTY_ADMIN_QUEUE_COUNTS,
   formatQueueBadge,
   getAdminQueueCounts,
+  getCachedAdminQueueCounts,
+  getCachedAdminRoles,
   sumAvailable,
-  type AdminQueueCounts,
-} from "./admin-queues"
+} = await import("./admin-queues")
+import type { AdminQueueCounts } from "./admin-queues"
 
 function makeDb(handler: Handler): { db: Db; calls: Call[] } {
   const calls: Call[] = []
@@ -60,28 +87,39 @@ function allCountsHandler(overrides: Partial<Record<string, unknown>> = {}): Han
   }
 }
 
+beforeEach(() => {
+  cachedState.dbCalls.length = 0
+  cachedState.outboxCalls.length = 0
+  cachedState.dbServiceError = null
+  dbAsMock.mockClear()
+  dbServiceMock.mockClear()
+})
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
 describe("admin-queues (DOS/Give#380)", () => {
   describe("strict role isolation and dbService boundary", () => {
-    it("executes ZERO queries on db and outboxDb for non-staff callers", async () => {
+    it("executes ZERO queries on db and never invokes getOutboxDb for non-staff callers", async () => {
       const { db, calls } = makeDb(allCountsHandler())
       const { db: outboxDb, calls: outboxCalls } = makeDb(allCountsHandler())
+      const getOutboxDb = vi.fn(() => outboxDb)
 
-      const counts = await getAdminQueueCounts(db, { moderates: false, finance: false, admin: false }, { outboxDb })
+      const counts = await getAdminQueueCounts(db, { moderates: false, finance: false, admin: false }, { getOutboxDb })
 
       expect(counts).toEqual(EMPTY_ADMIN_QUEUE_COUNTS)
       expect(calls).toHaveLength(0)
+      expect(getOutboxDb).not.toHaveBeenCalled()
       expect(outboxCalls).toHaveLength(0)
     })
 
-    it("executes ONLY moderation queries on db for moderator-only callers and never touches finance tables or outboxDb", async () => {
+    it("executes ONLY moderation queries on db for moderator-only callers and never touches finance tables or getOutboxDb", async () => {
       const { db, calls } = makeDb(allCountsHandler())
       const { db: outboxDb, calls: outboxCalls } = makeDb(allCountsHandler())
+      const getOutboxDb = vi.fn(() => outboxDb)
 
-      const counts = await getAdminQueueCounts(db, { moderates: true, finance: false, admin: false }, { outboxDb })
+      const counts = await getAdminQueueCounts(db, { moderates: true, finance: false, admin: false }, { getOutboxDb })
 
       expect(counts).toEqual({
         ...EMPTY_ADMIN_QUEUE_COUNTS,
@@ -108,6 +146,7 @@ describe("admin-queues (DOS/Give#380)", () => {
           "evidence_reports",
         ])
       )
+      expect(getOutboxDb).not.toHaveBeenCalled()
       expect(outboxCalls).toHaveLength(0)
 
       // Organizers PK is `user_id` (not `id`) and excludes already-rejected rows.
@@ -122,11 +161,12 @@ describe("admin-queues (DOS/Give#380)", () => {
       expect(op(evidenceCall, "is")).toEqual(["resolution", null])
     })
 
-    it("executes ONLY finance queries on db for finance-only callers and never touches moderation tables or outboxDb", async () => {
+    it("executes ONLY finance queries on db for finance-only callers and never touches moderation tables or getOutboxDb", async () => {
       const { db, calls } = makeDb(allCountsHandler())
       const { db: outboxDb, calls: outboxCalls } = makeDb(allCountsHandler())
+      const getOutboxDb = vi.fn(() => outboxDb)
 
-      const counts = await getAdminQueueCounts(db, { moderates: false, finance: true, admin: false }, { outboxDb })
+      const counts = await getAdminQueueCounts(db, { moderates: false, finance: true, admin: false }, { getOutboxDb })
 
       expect(counts).toEqual({
         ...EMPTY_ADMIN_QUEUE_COUNTS,
@@ -148,6 +188,7 @@ describe("admin-queues (DOS/Give#380)", () => {
           "parked_inbound_events",
         ])
       )
+      expect(getOutboxDb).not.toHaveBeenCalled()
       expect(outboxCalls).toHaveLength(0)
 
       // Verify exact filters on bank_transactions (2 disjoint unmatched IN queries + 1 refund OUT query).
@@ -161,13 +202,15 @@ describe("admin-queues (DOS/Give#380)", () => {
       expect(String(op(outCall, "select")?.[0])).toContain("returned_transfers!original_transaction_id(linked_at)")
     })
 
-    it("keeps moderation & finance strictly on db while querying ONLY outbox on outboxDb when admin === true", async () => {
+    it("keeps moderation & finance strictly on db while querying ONLY outbox via getOutboxDb when admin === true", async () => {
       const { db, calls } = makeDb(allCountsHandler())
       const { db: outboxDb, calls: outboxCalls } = makeDb(allCountsHandler())
+      const getOutboxDb = vi.fn(() => outboxDb)
 
-      const counts = await getAdminQueueCounts(db, { moderates: true, finance: true, admin: true }, { outboxDb })
+      const counts = await getAdminQueueCounts(db, { moderates: true, finance: true, admin: true }, { getOutboxDb })
 
       expect(counts.heldOrDeadEmails).toBe(6) // 2 dead + 4 THROTTLE:% held
+      expect(getOutboxDb).toHaveBeenCalledTimes(1)
       expect(calls.some((c) => c.target === "outbox")).toBe(false)
       expect(outboxCalls.map((c) => c.target)).toEqual(["outbox", "outbox"])
 
@@ -178,13 +221,85 @@ describe("admin-queues (DOS/Give#380)", () => {
       expect(op(heldCall, "like")).toEqual(["last_error", `${THROTTLE_HOLD_PREFIX}%`])
     })
 
-    it("returns null for heldOrDeadEmails when admin === true but outboxDb is omitted", async () => {
+    it("returns null for heldOrDeadEmails when admin === true but getOutboxDb is omitted", async () => {
       const { db, calls } = makeDb(allCountsHandler())
 
       const counts = await getAdminQueueCounts(db, { moderates: false, finance: false, admin: true })
 
       expect(counts).toEqual(EMPTY_ADMIN_QUEUE_COUNTS)
       expect(calls).toHaveLength(0)
+    })
+  })
+
+  describe("getCachedAdminRoles & getCachedAdminQueueCounts (internal role enforcement + lazy dbService)", () => {
+    function setupCachedRoles(roles: { moderates: boolean; finance: boolean; admin: boolean }) {
+      const base = allCountsHandler()
+      cachedState.dbHandler = (call) => {
+        if (call.target === "rpc:is_admin") {
+          const pRoles = (op(call, "args")?.[0] as { p_roles: readonly string[] } | undefined)?.p_roles ?? []
+          if (pRoles === MODERATION_ROLES || pRoles.includes("moderator")) return { data: roles.moderates }
+          if (pRoles === FINANCE_ROLES || pRoles.includes("finance")) return { data: roles.finance }
+          return { data: roles.admin }
+        }
+        return base(call)
+      }
+      cachedState.outboxHandler = base
+    }
+
+    it("derives roles internally via isStaff and NEVER calls dbService when admin is false", async () => {
+      const cases = [
+        { moderates: false, finance: false, admin: false },
+        { moderates: true, finance: false, admin: false },
+        { moderates: false, finance: true, admin: false },
+        { moderates: true, finance: true, admin: false },
+      ]
+
+      for (const roleSet of cases) {
+        cachedState.dbCalls.length = 0
+        cachedState.outboxCalls.length = 0
+        dbServiceMock.mockClear()
+        setupCachedRoles(roleSet)
+
+        const resolvedRoles = await getCachedAdminRoles("caller-token")
+        expect(resolvedRoles).toEqual(roleSet)
+
+        const counts = await getCachedAdminQueueCounts("caller-token")
+        expect(counts.heldOrDeadEmails).toBeNull()
+        expect(dbServiceMock).not.toHaveBeenCalled()
+        expect(cachedState.outboxCalls).toHaveLength(0)
+      }
+    })
+
+    it("isolates a synchronous dbService() throw inside Promise.allSettled to heldOrDeadEmails: null while returning all 14 other queues", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      setupCachedRoles({ moderates: true, finance: true, admin: true })
+      cachedState.dbServiceError = new Error("Missing SUPABASE_SERVICE_ROLE_KEY")
+
+      const counts = await getCachedAdminQueueCounts("admin-token")
+
+      expect(dbServiceMock).toHaveBeenCalledTimes(1)
+      expect(counts).toEqual({
+        reviewCampaigns: 2,
+        waitingForAccount: 1,
+        recoveryCampaigns: 2,
+        pendingOrganizers: 3,
+        campaignReports: 4,
+        commentReports: 5,
+        wishReports: 6,
+        evidenceReports: 1,
+        pendingAccounts: 7,
+        pendingAccountSwaps: 2,
+        ambiguousStatementRows: 8,
+        unmatchedTransactions: 11,
+        pendingRefunds: 3,
+        parkedInboundEvents: 1,
+        heldOrDeadEmails: null,
+      })
+      expect(errorSpy).toHaveBeenCalledWith(
+        'admin queue count "heldOrDeadEmails" failed',
+        "unknown",
+        "Missing SUPABASE_SERVICE_ROLE_KEY"
+      )
     })
   })
 
@@ -208,7 +323,11 @@ describe("admin-queues (DOS/Give#380)", () => {
         return base(call)
       })
 
-      const counts = await getAdminQueueCounts(db, { moderates: true, finance: true, admin: true }, { outboxDb })
+      const counts = await getAdminQueueCounts(
+        db,
+        { moderates: true, finance: true, admin: true },
+        { getOutboxDb: () => outboxDb }
+      )
 
       expect(counts.evidenceReports).toBeNull()
       expect(counts.ambiguousStatementRows).toBeNull()

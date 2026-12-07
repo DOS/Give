@@ -141,7 +141,7 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     const { doc } = await renderLayout()
 
     expect(doc.querySelector("nav")).toBeNull()
-    expect(state.dbCalls.map((c) => c.target)).toEqual(["rpc:is_admin", "rpc:is_admin", "rpc:is_admin"])
+    expect(state.dbCalls.map((c) => c.target)).toEqual(["rpc:is_admin", "rpc:is_admin"])
     expect(dbServiceMock).not.toHaveBeenCalled()
     expect(state.outboxCalls).toHaveLength(0)
   })

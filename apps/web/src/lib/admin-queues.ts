@@ -1,9 +1,13 @@
+import "server-only"
+
 import { cache } from "react"
 
 import { listCommentReports } from "./campaign-comments"
-import type { Db } from "./campaigns"
+import { isStaff, type Db } from "./campaigns"
 import { listReportedContributionMessages } from "./donor-wishes"
 import { THROTTLE_HOLD_PREFIX } from "./email-outbox"
+import { MODERATION_ROLES } from "./evidence-moderation"
+import { FINANCE_ROLES } from "./receiving-accounts"
 import { dbAs, dbService } from "./supabase"
 
 /**
@@ -18,9 +22,11 @@ import { dbAs, dbService } from "./supabase"
  *   queries.
  * - `give.outbox` has no client-role grants in Postgres (see
  *   `apps/web/src/app/admin/emails/page.tsx`): ONLY when `roles.admin === true`
- *   and the caller passes `options.outboxDb` (instantiated via `dbService()`
- *   after verifying `isStaff(dbAs(token), ["admin"])`) do we run `head: true`
- *   integer counts on `outbox`. Zero row data and zero PII are read.
+ *   and the caller supplies `options.getOutboxDb` (a lazy getter resolving
+ *   `dbService()` inside `Promise.allSettled` after verifying
+ *   `isStaff(dbAs(token), ["admin"])`) do we run `head: true` integer counts
+ *   on `outbox`. Zero row data and zero PII are read, and a missing
+ *   `SUPABASE_SERVICE_ROLE_KEY` degrades only `heldOrDeadEmails` to `null`.
  * - Every individual queue count is fail-isolated via `Promise.allSettled`:
  *   a failed table/RPC logs an error and resolves to `null` (omitting that
  *   badge) without breaking `/admin`.
@@ -55,12 +61,14 @@ export interface AdminQueueCounts {
 
 export interface AdminQueueCountOptions {
   /**
-   * Optional service-role client used ONLY for `give.outbox` integer counts
-   * when `roles.admin === true` (mirroring `/admin/emails/page.tsx`). Callers
-   * MUST verify `isStaff(dbAs(token), ["admin"])` before supplying this client.
-   * Never used for moderation or finance queues.
+   * Optional lazy getter returning a service-role client used ONLY for
+   * `give.outbox` integer counts when `roles.admin === true` (mirroring
+   * `/admin/emails/page.tsx`). Resolved inside `Promise.allSettled` so a
+   * misconfigured service-role key degrades only `heldOrDeadEmails` to `null`.
+   * Callers MUST verify `isStaff(dbAs(token), ["admin"])` before supplying this
+   * getter. Never used for moderation or finance queues.
    */
-  outboxDb?: Db
+  getOutboxDb?: () => Db
   /**
    * Optional counts already fetched by the calling page (for example `/admin`
    * already loads `#queue`, `#waiting`, and `#recovery`), avoiding duplicate
@@ -331,9 +339,9 @@ export async function getAdminQueueCounts(
     schedule("parkedInboundEvents", () => countParkedInboundEvents(db))
   }
 
-  if (roles.admin && options.outboxDb) {
-    const outboxDb = options.outboxDb
-    schedule("heldOrDeadEmails", () => countHeldOrDeadEmails(outboxDb))
+  if (roles.admin && options.getOutboxDb) {
+    const resolveOutboxDb = options.getOutboxDb
+    schedule("heldOrDeadEmails", async () => countHeldOrDeadEmails(resolveOutboxDb()))
   }
 
   const settled = await Promise.allSettled(tasks.map((task) => task.run()))
@@ -352,21 +360,40 @@ export async function getAdminQueueCounts(
 }
 
 /**
+ * Per-request memoized staff role resolution shared between `AdminLayout` and
+ * `/admin`. Always derives roles strictly via `isStaff(dbAs(accessToken), ...)`
+ * so callers cannot forge or transpose role booleans.
+ */
+export const getCachedAdminRoles = cache(async (accessToken: string): Promise<AdminRoles> => {
+  const db = dbAs(accessToken)
+  const [moderates, finance] = await Promise.all([isStaff(db, MODERATION_ROLES), isStaff(db, FINANCE_ROLES)])
+  // Both `MODERATION_ROLES` and `FINANCE_ROLES` include `"admin"`, so an
+  // `"admin"` caller always satisfies both checks. Skipping the third RPC when
+  // either is false saves a roundtrip for non-staff, moderator-only, and
+  // finance-only callers while failing closed on read errors.
+  const admin = moderates && finance ? await isStaff(db, ["admin"]) : false
+  return { moderates, finance, admin }
+})
+
+/**
  * Per-request memoized queue counts shared between `AdminLayout` and `/admin`
  * so navigating to `/admin` runs each role-scoped count query only once per
  * RSC render and keeps navigation badges consistent with `TriageStrip`.
  *
- * Callers MUST resolve `(moderates, finance, admin)` via `isStaff(dbAs(token), ...)`
- * first. `dbService()` is instantiated strictly for `give.outbox` integer counts
- * and ONLY when `admin === true` (mirroring `/admin/emails/page.tsx`).
+ * Accepts ONLY `accessToken` and resolves roles internally via
+ * `getCachedAdminRoles(accessToken)` so no caller can supply unverified role
+ * booleans to reach `dbService()`. `dbService()` is resolved lazily inside
+ * `Promise.allSettled` strictly for `give.outbox` integer counts when
+ * `roles.admin === true` (mirroring `/admin/emails/page.tsx`).
  */
-export const getCachedAdminQueueCounts = cache(
-  async (accessToken: string, moderates: boolean, finance: boolean, admin: boolean): Promise<AdminQueueCounts> => {
-    if (!moderates && !finance && !admin) return { ...EMPTY_ADMIN_QUEUE_COUNTS }
-    const db = dbAs(accessToken)
-    return getAdminQueueCounts(db, { moderates, finance, admin }, admin ? { outboxDb: dbService() } : undefined)
+export const getCachedAdminQueueCounts = cache(async (accessToken: string): Promise<AdminQueueCounts> => {
+  const roles = await getCachedAdminRoles(accessToken)
+  if (!roles.moderates && !roles.finance && !roles.admin) {
+    return { ...EMPTY_ADMIN_QUEUE_COUNTS }
   }
-)
+  const db = dbAs(accessToken)
+  return getAdminQueueCounts(db, roles, roles.admin ? { getOutboxDb: () => dbService() } : undefined)
+})
 
 interface QueueSpec {
   key: QueueKey

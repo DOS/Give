@@ -914,11 +914,16 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
         },
       })
 
-      const { triageSection } = await renderAdmin()
+      const { triageSection, queueSection, waitingSection, recoverySection, organizersSection } = await renderAdmin()
 
       expect(dbServiceMock).not.toHaveBeenCalled()
       expect(state.outboxCalls).toHaveLength(0)
       expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+
+      // Hash jump targets clear the sticky site header (`scroll-mt-24`).
+      for (const section of [queueSection, waitingSection, recoverySection, organizersSection]) {
+        expect(section.querySelector("h2")?.className).toContain("scroll-mt-24")
+      }
 
       const links = Array.from(triageSection.querySelectorAll("a"))
       expect(links.map((a) => a.getAttribute("href"))).toEqual([

@@ -1,11 +1,7 @@
 import type { ReactNode } from "react"
 
-import { getCachedAdminQueueCounts, sumAvailable } from "@/lib/admin-queues"
+import { getCachedAdminQueueCounts, getCachedAdminRoles, sumAvailable } from "@/lib/admin-queues"
 import { getSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
-import { MODERATION_ROLES } from "@/lib/evidence-moderation"
-import { FINANCE_ROLES } from "@/lib/receiving-accounts"
-import { dbAs } from "@/lib/supabase"
 
 import { AdminNav, type AdminNavLink } from "./_components/AdminNav"
 
@@ -34,18 +30,15 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 async function adminLinks(): Promise<AdminNavLink[]> {
   const session = await getSession()
   if (!session) return []
-  const db = dbAs(session.accessToken)
-  const [moderates, finance, admin] = await Promise.all([
-    isStaff(db, MODERATION_ROLES),
-    isStaff(db, FINANCE_ROLES),
-    isStaff(db, ["admin"]),
-  ])
+  const { moderates, finance, admin } = await getCachedAdminRoles(session.accessToken)
   // Non-staff callers receive empty navigation with zero queue count queries.
   if (!moderates && !finance && !admin) return []
 
-  // Per-request memoized counts (shared with `/admin` page); `dbService()` is
-  // instantiated inside only for `give.outbox` integer counts when `admin === true`.
-  const counts = await getCachedAdminQueueCounts(session.accessToken, moderates, finance, admin)
+  // Per-request memoized counts (shared with `/admin` page); roles are
+  // verified internally via `getCachedAdminRoles`, and `dbService()` is
+  // resolved lazily inside `Promise.allSettled` solely for `give.outbox`
+  // integer counts when `admin === true`.
+  const counts = await getCachedAdminQueueCounts(session.accessToken)
 
   return [
     ...(moderates

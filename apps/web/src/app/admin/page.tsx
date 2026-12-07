@@ -18,12 +18,12 @@ import {
   buildAdminTriageSummary,
   formatQueueBadge,
   getCachedAdminQueueCounts,
+  getCachedAdminRoles,
   type AdminTriageItem,
 } from "@/lib/admin-queues"
 import { requireSession } from "@/lib/auth/session"
 import {
   accountProblemLabel,
-  isStaff,
   listCampaignsNeedingRecovery,
   listOrganizersToVerify,
   listReviewQueue,
@@ -35,7 +35,6 @@ import {
   type WaitingForAccount,
 } from "@/lib/campaigns"
 import { formatDate, formatVnd } from "@/lib/format"
-import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
 
 import { AdminPage, AdminSection, Fact, Facts, ItemActions, ItemCard, ItemList } from "./_components/ui"
@@ -45,19 +44,17 @@ export const metadata: Metadata = { title: "Kiểm duyệt", robots: { index: fa
 
 export default async function AdminReviewPage() {
   const session = await requireSession("/admin")
-  const db = dbAs(session.accessToken)
-  const [moderates, reviewsAccounts] = await Promise.all([isStaff(db), isStaff(db, FINANCE_ROLES)])
+  const roles = await getCachedAdminRoles(session.accessToken)
   // Finance-only staff work on receiving accounts; everyone else who is not
   // staff gets a plain 404 so the page does not advertise itself.
-  if (!moderates) {
-    if (reviewsAccounts) redirect("/admin/accounts")
+  if (!roles.moderates) {
+    if (roles.finance) redirect("/admin/accounts")
     notFound()
   }
 
+  const db = dbAs(session.accessToken)
   // Links to the other admin pages are the admin layout's tabs.
-  // Only finance/admin staff can hold the `admin` role (`FINANCE_ROLES`
-  // includes `"admin"`), so moderator-only staff skip the extra RPC.
-  const [queue, waiting, recovery, organizers, isAdmin] = await Promise.all([
+  const [queue, waiting, recovery, organizers] = await Promise.all([
     listReviewQueue(db),
     // A read error hides only this section, not the review queue.
     listWaitingForAccount(db).catch((e: { code?: string; message?: string } | null): WaitingForAccount[] | null => {
@@ -71,10 +68,7 @@ export default async function AdminReviewPage() {
       }
     ),
     listOrganizersToVerify(db),
-    reviewsAccounts ? isStaff(db, ["admin"]) : Promise.resolve(false),
   ])
-
-  const roles = { moderates: true, finance: reviewsAccounts, admin: isAdmin }
 
   const [statusEventsByCampaign, sharedQueueCounts] = await Promise.all([
     listStatusEventsByCampaign(db, [
@@ -82,10 +76,9 @@ export default async function AdminReviewPage() {
       ...(waiting ?? []).map((campaign) => campaign.id),
       ...(recovery ?? []).map((campaign) => campaign.id),
     ]).catch(() => new Map<string, CampaignStatusEvent[]>()),
-    // Reuses the per-request memoized counts fetched by `AdminLayout` (zero
-    // duplicate queue queries in RSC render); `dbService()` is used strictly
-    // for `give.outbox` integer counts when `isAdmin === true`.
-    getCachedAdminQueueCounts(session.accessToken, true, reviewsAccounts, isAdmin),
+    // Reuses the per-request memoized roles + counts fetched by `AdminLayout`
+    // (zero duplicate `is_admin` or queue queries in RSC render).
+    getCachedAdminQueueCounts(session.accessToken),
   ])
 
   // Overlay the page's loaded sections so TriageStrip stays exact even if a
