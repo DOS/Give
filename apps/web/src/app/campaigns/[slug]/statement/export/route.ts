@@ -5,12 +5,12 @@ import { buildCsv, csvFilenameSlug } from "@/lib/csv"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   getMoneyTotals,
-  listStatement,
+  listStatementKeyset,
   listStatementPairs,
   parseStatementParams,
   STATEMENT_CSV_HEADERS,
+  STATEMENT_EXPORT_BATCH_SIZE,
   STATEMENT_EXPORT_MAX_ROWS,
-  STATEMENT_PAGE_SIZE,
   statementCsvRow,
   type StatementPair,
   type StatementRow,
@@ -19,7 +19,6 @@ import { dbAs } from "@/lib/supabase"
 
 export const dynamic = "force-dynamic"
 
-const EXPORT_FETCH_CONCURRENCY = 5
 const PAIR_IDS_PER_REQUEST = 100
 
 const NO_STORE_HEADERS = {
@@ -47,18 +46,25 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { slug } = await params
   if (!SLUG_PATTERN.test(slug) || slug.length > 80) return emptyStatus(404)
 
-  const { filter } = parseStatementParams({
+  const { filter, milestone, category, from, to, q } = parseStatementParams({
     filter: request.nextUrl.searchParams.get("filter") ?? undefined,
+    milestone: request.nextUrl.searchParams.get("milestone") ?? undefined,
+    category: request.nextUrl.searchParams.get("category") ?? undefined,
+    from: request.nextUrl.searchParams.get("from") ?? undefined,
+    to: request.nextUrl.searchParams.get("to") ?? undefined,
+    q: request.nextUrl.searchParams.get("q") ?? undefined,
   })
+  const searchFilters = { milestone, category, from, to, q }
 
   try {
     const db = dbAs()
     const campaign = await getCampaignBySlug(db, slug)
     if (!campaign || !isPublicStatus(campaign.status)) return emptyStatus(404)
 
-    const [totals, firstPage] = await Promise.all([
+    const initialBatchLimit = Math.min(STATEMENT_EXPORT_BATCH_SIZE, STATEMENT_EXPORT_MAX_ROWS)
+    const [totals, firstBatch] = await Promise.all([
       getMoneyTotals(db, campaign.id),
-      listStatement(db, campaign.id, filter, 1),
+      listStatementKeyset(db, campaign.id, filter, null, initialBatchLimit, searchFilters),
     ])
     if (!totals) return emptyStatus(404)
 
@@ -73,45 +79,31 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }
     }
 
-    appendUnique(firstPage.rows)
-    let latestTotal = firstPage.total
-    let nextPage = 2
-    // Allow a small margin past nominal max pages in case concurrent inserts shift rows across pages.
-    const maxPagesCap = Math.ceil(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_PAGE_SIZE) + 5
+    appendUnique(firstBatch.rows)
+    let cursor = firstBatch.nextCursor
+    let hasMore = firstBatch.hasMore
+    const maxBatches = Math.ceil(STATEMENT_EXPORT_MAX_ROWS / STATEMENT_EXPORT_BATCH_SIZE) + 5
+    let batches = 1
 
-    if (firstPage.rows.length > 0) {
-      while (rows.length < STATEMENT_EXPORT_MAX_ROWS && nextPage <= maxPagesCap) {
-        const pagesForRemaining = Math.ceil((STATEMENT_EXPORT_MAX_ROWS - rows.length) / STATEMENT_PAGE_SIZE)
-        const targetPages = Math.min(
-          nextPage + pagesForRemaining - 1,
-          Math.ceil(latestTotal / STATEMENT_PAGE_SIZE),
-          maxPagesCap
-        )
-        if (nextPage > targetPages) break
-        const pages: number[] = []
-        for (let page = nextPage; page < nextPage + EXPORT_FETCH_CONCURRENCY && page <= targetPages; page += 1) {
-          pages.push(page)
-        }
-        const batch = await Promise.all(pages.map((page) => listStatement(db, campaign.id, filter, page)))
-        nextPage += pages.length
-        let hitEnd = false
-        for (const result of batch) {
-          latestTotal = result.total
-          if (result.rows.length === 0) {
-            hitEnd = true
-            break
-          }
-          appendUnique(result.rows)
-          if (rows.length >= STATEMENT_EXPORT_MAX_ROWS) {
-            hitEnd = true
-            break
-          }
-        }
-        if (hitEnd) break
+    while (hasMore && cursor && rows.length < STATEMENT_EXPORT_MAX_ROWS && batches < maxBatches) {
+      const remaining = STATEMENT_EXPORT_MAX_ROWS - rows.length
+      const batchLimit = Math.min(STATEMENT_EXPORT_BATCH_SIZE, remaining)
+      const prevCursor = cursor
+      const batch = await listStatementKeyset(db, campaign.id, filter, cursor, batchLimit, searchFilters)
+      batches += 1
+      const before = rows.length
+      appendUnique(batch.rows)
+      hasMore = batch.hasMore
+      cursor = batch.nextCursor
+      if (
+        rows.length === before ||
+        (cursor && cursor.booked_at === prevCursor.booked_at && cursor.id === prevCursor.id)
+      ) {
+        break
       }
     }
 
-    const truncated = latestTotal > STATEMENT_EXPORT_MAX_ROWS || rows.length > STATEMENT_EXPORT_MAX_ROWS
+    const truncated = rows.length > STATEMENT_EXPORT_MAX_ROWS || hasMore
     const exportedRows = rows.slice(0, STATEMENT_EXPORT_MAX_ROWS)
 
     const returnedRows = exportedRows.filter((row) => row.return_of || row.returned_by)

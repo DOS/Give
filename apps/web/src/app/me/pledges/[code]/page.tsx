@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { TransferDetails } from "@/components/TransferDetails"
+import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
 import { Money } from "@/components/ui/Money"
@@ -22,11 +23,23 @@ import {
 } from "@/lib/pledges"
 import { stopHoldsPledge } from "@/lib/payment-requests"
 import { dbAs, dbService } from "@/lib/supabase"
+import {
+  canBackerSubmitSurvey,
+  getCampaignSurvey,
+  getPledgeSurveyResponse,
+  isSurveyFulfillmentLocked,
+  SURVEY_TEXT_ANSWER_MAX,
+  SURVEY_TEXTAREA_ANSWER_MAX,
+  type CampaignSurvey,
+  type PledgeSurveyResponse,
+} from "@/lib/surveys"
 import { cancelPledge } from "@/app/campaigns/[slug]/pledge/actions"
 import { isSessionRejected, paymentCampaign } from "@/server/contributions"
 import { getTierTitle, loadPledgeMoney, ownPledgeByCode, type OwnPledge } from "@/server/pledges"
 import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/vietqr"
 import { RefCode } from "@/components/ui/RefCode"
+
+import { submitPledgeSurveyResponse } from "./actions"
 
 export const metadata: Metadata = { title: "Cam kết ủng hộ", robots: { index: false, follow: false } }
 
@@ -79,13 +92,42 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   const { pledge, userId, token } = await loadPledge(code)
 
   const service = dbService()
+  const userDb = dbAs(token)
   const [campaign, tier] = await Promise.all([
     paymentCampaign(service, pledge.campaign_id),
-    pledge.reward_tier_id ? getTierTitle(dbAs(token), pledge.reward_tier_id).catch(() => null) : null,
+    pledge.reward_tier_id ? getTierTitle(userDb, pledge.reward_tier_id).catch(() => null) : null,
   ])
   if (!campaign) notFound()
   // Never asks for the payment details while payment requests are stopped.
-  const { payment, balance } = await loadPledgeMoney(service, pledge, campaign, userId)
+  const canHaveSurvey = pledge.status === "paid" && campaign.type === "back" && campaign.status === "succeeded"
+  const [{ payment, balance }, survey] = await Promise.all([
+    loadPledgeMoney(service, pledge, campaign, userId),
+    canHaveSurvey
+      ? getCampaignSurvey(userDb, pledge.campaign_id).catch((error: unknown) => {
+          console.error("pledge page: campaign survey lookup failed", (error as { code?: unknown } | null)?.code)
+          return null as CampaignSurvey | null
+        })
+      : Promise.resolve(null as CampaignSurvey | null),
+  ])
+  const publishedSurvey = survey?.published_at ? survey : null
+  let surveyResponse: PledgeSurveyResponse | null = null
+  let surveyResponseFailed = false
+  if (publishedSurvey) {
+    try {
+      surveyResponse = await getPledgeSurveyResponse(userDb, pledge.id)
+    } catch (error: unknown) {
+      surveyResponseFailed = true
+      console.error("pledge page: survey response lookup failed", (error as { code?: unknown } | null)?.code)
+    }
+  }
+  const canEditSurvey = canBackerSubmitSurvey({
+    pledgeStatus: pledge.status,
+    fulfillmentStatus: pledge.fulfillment_status,
+    campaignType: campaign.type,
+    campaignStatus: campaign.status,
+    survey: publishedSurvey,
+  })
+  const needsSurveyBanner = canEditSurvey && !surveyResponseFailed && surveyResponse === null
   // Without the balance, amounts that refunds could change are left out.
   const excess = balance ? (pledge.status === "paid" ? balance.refund_owed_amount : 0) : null
   const refunded = balance?.refunded_amount ?? 0
@@ -314,7 +356,29 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         </aside>
 
         <div className="min-w-0 space-y-8 lg:col-span-8 lg:row-start-1">
+          {needsSurveyBanner && publishedSurvey && (
+            <Note tone="amber">
+              <p className="font-semibold">Người tạo dự án cần thông tin nhận quà từ bạn.</p>
+              <p>
+                Vui lòng điền khảo sát “{publishedSurvey.title}” để dự án chuẩn bị và giao đúng phần quà của bạn.{" "}
+                <a href="#khao-sat" className="link font-semibold">
+                  Trả lời khảo sát nhận quà
+                </a>
+              </p>
+            </Note>
+          )}
+
           {body}
+
+          {publishedSurvey && (
+            <PledgeSurveySection
+              pledge={pledge}
+              survey={publishedSurvey}
+              response={surveyResponse}
+              responseFailed={surveyResponseFailed}
+              canEdit={canEditSurvey}
+            />
+          )}
 
           <section aria-labelledby="pledge-details">
             <h2 id="pledge-details" className="text-h2">
@@ -341,5 +405,167 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         </div>
       </div>
     </div>
+  )
+}
+
+function PledgeSurveySection({
+  pledge,
+  survey,
+  response,
+  responseFailed,
+  canEdit,
+}: {
+  pledge: OwnPledge
+  survey: CampaignSurvey
+  response: PledgeSurveyResponse | null
+  responseFailed: boolean
+  canEdit: boolean
+}) {
+  const lockedByFulfillment = isSurveyFulfillmentLocked(pledge.fulfillment_status)
+  const closed = Boolean(survey.closed_at)
+  const badge = responseFailed
+    ? { label: "Chưa tải được phản hồi", tone: "warning" as const }
+    : response
+      ? { label: "Đã trả lời", tone: "info" as const }
+      : lockedByFulfillment
+        ? { label: "Đã khóa sau khi gửi quà", tone: "neutral" as const }
+        : closed
+          ? { label: "Khảo sát đã đóng", tone: "neutral" as const }
+          : { label: "Cần trả lời", tone: "warning" as const }
+
+  return (
+    <section id="khao-sat" aria-labelledby="pledge-survey-heading" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="pledge-survey-heading" className="text-h2">
+          Khảo sát nhận quà
+        </h2>
+        <Badge tone={badge.tone}>{badge.label}</Badge>
+      </div>
+
+      <div className="space-y-1">
+        <p className="font-semibold text-fg">{survey.title}</p>
+        {survey.intro && <p className="whitespace-pre-line text-fg">{survey.intro}</p>}
+      </div>
+
+      {responseFailed ? (
+        <Callout tone="warning">
+          Give tạm thời chưa tải được câu trả lời khảo sát trước đó của bạn. Hãy tải lại trang để xem hoặc cập nhật câu
+          trả lời nhằm tránh ghi đè dữ liệu đã lưu.
+        </Callout>
+      ) : canEdit ? (
+        <ActionForm
+          action={submitPledgeSurveyResponse.bind(null, pledge.id, pledge.reference_code)}
+          className="space-y-5 card p-4 sm:p-6"
+        >
+          {/* Keyed on the saved response timestamp inside the unkeyed ActionForm so RSC
+              refreshes sync defaultValue without wiping useActionState confirmation messages. */}
+          <div key={response?.updated_at ?? "new"} className="space-y-5">
+            {survey.questions.map((q) => {
+              const fieldId = `survey-answer-${q.id}`
+              const helpId = q.help_text ? `survey-help-${q.id}` : undefined
+              const defaultVal = response?.answers[q.id] ?? ""
+              return (
+                <div key={q.id} className="space-y-1.5">
+                  <label htmlFor={fieldId} className="label">
+                    {q.label}
+                    {q.required ? (
+                      <span className="text-danger" aria-label="Bắt buộc">
+                        {" "}
+                        *
+                      </span>
+                    ) : (
+                      <span className="font-normal text-muted"> (không bắt buộc)</span>
+                    )}
+                  </label>
+                  {q.help_text && (
+                    <p id={helpId} className="text-sm text-muted">
+                      {q.help_text}
+                    </p>
+                  )}
+                  {q.type === "text" && (
+                    <input
+                      id={fieldId}
+                      name={`answer_${q.id}`}
+                      type="text"
+                      required={q.required}
+                      maxLength={SURVEY_TEXT_ANSWER_MAX}
+                      placeholder={q.placeholder}
+                      defaultValue={defaultVal}
+                      aria-describedby={helpId}
+                      className="field"
+                    />
+                  )}
+                  {q.type === "textarea" && (
+                    <textarea
+                      id={fieldId}
+                      name={`answer_${q.id}`}
+                      rows={4}
+                      required={q.required}
+                      maxLength={SURVEY_TEXTAREA_ANSWER_MAX}
+                      placeholder={q.placeholder}
+                      defaultValue={defaultVal}
+                      aria-describedby={helpId}
+                      className="field"
+                    />
+                  )}
+                  {q.type === "choice" && (
+                    <select
+                      id={fieldId}
+                      name={`answer_${q.id}`}
+                      required={q.required}
+                      defaultValue={defaultVal}
+                      aria-describedby={helpId}
+                      className="field"
+                    >
+                      <option value="">-- Chọn một phương án --</option>
+                      {(q.options ?? []).map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="space-y-2 pt-2">
+            <SubmitButton className={buttonClass()}>
+              {response ? "Cập nhật câu trả lời" : "Gửi câu trả lời khảo sát"}
+            </SubmitButton>
+            <p className="text-sm text-muted">
+              {response && `Đã gửi lúc ${formatDateTime(response.updated_at || response.submitted_at)}. `}
+              Bạn có thể sửa câu trả lời cho tới khi người tạo dự án đóng khảo sát hoặc chuyển quà sang trạng thái đã
+              gửi đi.
+            </p>
+          </div>
+        </ActionForm>
+      ) : (
+        <div className="space-y-4">
+          <Callout>
+            {lockedByFulfillment
+              ? "Quà của cam kết này đã được gửi đi hoặc đã giao nên câu trả lời khảo sát đã được khóa."
+              : "Người tạo dự án đã đóng khảo sát nhận phản hồi nên không thể gửi hoặc chỉnh sửa câu trả lời."}
+          </Callout>
+          {response ? (
+            <div className="card p-4 sm:p-6">
+              <p className="text-sm text-muted">
+                Câu trả lời đã lưu (cập nhật lúc {formatDateTime(response.updated_at || response.submitted_at)}):
+              </p>
+              <dl className="mt-3 divide-y divide-border border-t border-border">
+                {survey.questions.map((q) => (
+                  <Detail key={q.id} label={q.label}>
+                    <span className="whitespace-pre-line">{response.answers[q.id] || "—"}</span>
+                  </Detail>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Bạn chưa gửi câu trả lời trước khi khảo sát kết thúc.</p>
+          )}
+        </div>
+      )}
+    </section>
   )
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
 import { getSession } from "@/lib/auth/session"
-import { getCampaignTemplate } from "@/lib/campaign-templates"
+import { getCampaignTemplate, isTemplateCompatibleWithType } from "@/lib/campaign-templates"
 import { categoriesFor, fundingModelFor, getOrganizer, listCategories } from "@/lib/campaigns"
 import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
 import { uniqueSlug } from "@/lib/slug"
@@ -67,6 +67,12 @@ export async function createCampaign(_state: ActionResult, form: FormData): Prom
 
   const template = getCampaignTemplate(form.get("template_id"))
   const activeTemplate = template && template.id !== "blank" ? template : null
+  if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, type)) {
+    const expectedLabel = activeTemplate.type === "give" ? "Từ thiện" : "Dự án có quà tặng"
+    return fail(
+      `Mẫu "${activeTemplate.name}" chỉ dành cho chiến dịch ${expectedLabel}. Hãy chọn "Tự tạo từ đầu" hoặc đổi lại loại chiến dịch.`
+    )
+  }
 
   const db = dbAs(session.accessToken)
   let categoryId: string | null = null

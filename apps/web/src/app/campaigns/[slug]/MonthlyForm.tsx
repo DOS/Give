@@ -1,7 +1,8 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
-import { PLAN_ANONYMITY_WARNING } from "@/lib/plans"
+import { VndAmountField } from "@/components/VndAmountField"
+import { PLAN_ANONYMITY_WARNING, PLAN_MAX_AMOUNT, PLAN_MIN_AMOUNT } from "@/lib/plans"
 
 import { startMonthlyPlan } from "./monthly-actions"
 
@@ -29,17 +30,13 @@ export function MonthlyForm({
 }) {
   return (
     <ActionForm action={startMonthlyPlan.bind(null, campaignId)} className="space-y-6">
-      <Field htmlFor="monthly-amount" label="Số tiền mỗi tháng (đồng)">
-        <input
-          id="monthly-amount"
-          name="amount"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="Ví dụ: 200.000"
-          className="field font-semibold tabular-nums placeholder:font-normal"
-        />
-      </Field>
+      <VndAmountField
+        id="monthly-amount"
+        label="Số tiền mỗi tháng (đồng)"
+        presetGroupLabel="Chọn nhanh số tiền mỗi tháng"
+        minAmount={PLAN_MIN_AMOUNT}
+        maxAmount={PLAN_MAX_AMOUNT}
+      />
       <Field
         htmlFor="monthly-day"
         label="Ngày nhắc hằng tháng"

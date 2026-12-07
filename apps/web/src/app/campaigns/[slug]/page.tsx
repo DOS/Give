@@ -10,6 +10,7 @@ import { StatusBadge, TypeBadge } from "@/components/badges"
 import { AmbassadorLeaderboard } from "@/components/campaign/AmbassadorLeaderboard"
 import { AmbassadorLinkModal } from "@/components/campaign/AmbassadorLinkModal"
 import { CampaignFaqAccordion } from "@/components/campaign/CampaignFaqAccordion"
+import { CampaignGallery } from "@/components/campaign/CampaignGallery"
 import { CampaignTeam } from "@/components/campaign/CampaignTeam"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
@@ -57,6 +58,7 @@ import {
   type CampaignCommentsPage,
 } from "@/lib/campaign-comments"
 import { listCampaignFaqs, sortFaqs, type CampaignFaq } from "@/lib/campaign-faqs"
+import { listCampaignGallery, type CampaignGalleryPhoto } from "@/lib/campaign-gallery"
 import { getMyCampaignRole, listCampaignPublicTeam, type PublicTeamMember } from "@/lib/campaign-members"
 import {
   listCampaignWishes,
@@ -354,6 +356,7 @@ export default async function CampaignPage({
     milestones,
     updates,
     youtubeMedia,
+    galleryPhotos,
     organizer,
     account,
     session,
@@ -381,6 +384,10 @@ export default async function CampaignPage({
     listMilestones(db, campaign.id),
     listPublishedUpdates(db, campaign.id),
     listYoutubeMedia(db, campaign.id).catch(() => [] as YoutubeMediaRow[]),
+    listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch((error: unknown) => {
+      console.error("campaign page: gallery lookup failed", error)
+      return [] as CampaignGalleryPhoto[]
+    }),
     preview
       ? Promise.resolve(null)
       : getPublicOrganizer(db, campaign.id).catch((error: unknown) => {
@@ -564,6 +571,9 @@ export default async function CampaignPage({
   const publishedImpactReport = isPublicLiveOrEnded && impactReport?.published_at ? impactReport : null
   const tabs: TabItem[] = [
     { href: `/campaigns/${campaign.slug}`, label: "Câu chuyện", current: true },
+    ...(galleryPhotos.length > 0
+      ? [{ href: "#thu-vien-anh", label: "Hình ảnh", current: false, count: galleryPhotos.length }]
+      : []),
     // The statement only exists for public live/ended campaigns (never pre-launch or preview).
     ...(!isPublicLiveOrEnded ? [] : [{ href: statementHref(campaign.slug, "all"), label: "Sao kê", current: false }]),
     ...(publishedImpactReport ? [{ href: "#bao-cao-tong-ket", label: "Báo cáo tổng kết", current: false }] : []),
@@ -605,6 +615,11 @@ export default async function CampaignPage({
       ? privateCoverUrl(campaign.cover.storage_path)
       : publicCoverUrl(campaign.cover.storage_path)
     : null
+  const galleryItems = galleryPhotos.map((photo) => ({
+    id: photo.id,
+    src: preview ? privateCoverUrl(photo.storage_path) : publicCoverUrl(photo.storage_path),
+    alt: photo.alt,
+  }))
 
   const organizerInitial = organizer ? (Array.from(organizer.display_name.trim())[0]?.toUpperCase() ?? "") : ""
   const stats = [
@@ -1031,6 +1046,8 @@ export default async function CampaignPage({
               </div>
             </section>
 
+            <CampaignGallery photos={galleryItems} campaignTitle={campaign.title} preview={preview} />
+
             {canDonate && (
               <section id="ung-ho" aria-labelledby="donate-heading" className="max-w-[640px] scroll-mt-24">
                 <h2 id="donate-heading" className="text-h2">
@@ -1046,6 +1063,7 @@ export default async function CampaignPage({
                     signedIn={!!session}
                     ambassadorRef={validAmbassadorRef}
                     ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
+                    minAmount={campaign.min_contribution}
                   />
                 </div>
               </section>

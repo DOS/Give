@@ -265,6 +265,35 @@ export const STATEMENT_FILTER_LABELS: Record<StatementFilter, string> = {
 
 export const STATEMENT_PAGE_SIZE = 50
 
+/** Maximum code points accepted for public statement text search (`?q=`). */
+export const STATEMENT_SEARCH_MAX_LENGTH = 80
+
+const STATEMENT_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+const STATEMENT_MIN_YEAR = 2000
+const STATEMENT_MAX_YEAR = 2100
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
+
+export interface StatementSearchFilters {
+  milestone?: string | null
+  category?: DisbursementCategory | null
+  from?: string | null
+  to?: string | null
+  q?: string | null
+}
+
+export interface NormalizedStatementSearchFilters {
+  milestone: string | null
+  category: DisbursementCategory | null
+  from: string | null
+  to: string | null
+  q: string | null
+}
+
+export interface StatementQuery extends NormalizedStatementSearchFilters {
+  filter: StatementFilter
+  page: number
+}
+
 const optionalText = (max: number, message: string) =>
   z
     .string()
@@ -278,34 +307,156 @@ function firstParam(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? ""
 }
 
-export function parseStatementParams(params: Record<string, string | string[] | undefined>): {
-  filter: StatementFilter
-  page: number
-} {
+/** Validates a `YYYY-MM-DD` calendar date within [2000, 2100], rejecting impossible dates like 2026-02-30. */
+export function parseStatementDate(value: string | null | undefined): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  const match = STATEMENT_DATE_RE.exec(trimmed)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (year < STATEMENT_MIN_YEAR || year > STATEMENT_MAX_YEAR || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null
+  }
+  const check = new Date(Date.UTC(year, month - 1, day))
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+    return null
+  }
+  return trimmed
+}
+
+/** Formats a validated `YYYY-MM-DD` date parameter for Vietnamese UI (`DD/MM/YYYY`). */
+export function formatStatementDateParam(ymd: string): string {
+  const match = STATEMENT_DATE_RE.exec(ymd)
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : ymd
+}
+
+/**
+ * Converts inclusive Vietnam-time (`UTC+07:00`) `from`/`to` calendar dates into
+ * half-open UTC ISO timestamp bounds `[gte, lt)` matching `formatDate` / `formatDateTime`
+ * and `booked_date_only` rows (`YYYY-MM-DDT00:00:00+07:00`).
+ */
+export function statementDateBounds(
+  from: string | null | undefined,
+  to: string | null | undefined
+): { gte: string | null; lt: string | null } {
+  const validFrom = parseStatementDate(from)
+  const validTo = parseStatementDate(to)
+  let gte: string | null = null
+  let lt: string | null = null
+  if (validFrom) {
+    const [, y, m, d] = STATEMENT_DATE_RE.exec(validFrom)!
+    gte = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)) - VIETNAM_OFFSET_MS).toISOString()
+  }
+  if (validTo) {
+    const [, y, m, d] = STATEMENT_DATE_RE.exec(validTo)!
+    // Start of the next Vietnam day so every microsecond of `to` is included.
+    lt = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d) + 1) - VIETNAM_OFFSET_MS).toISOString()
+  }
+  return { gte, lt }
+}
+
+/** Strips ASCII control characters, collapses whitespace, and caps length to `STATEMENT_SEARCH_MAX_LENGTH`. */
+export function normalizeStatementSearch(value: string | null | undefined): string | null {
+  if (!value) return null
+  const cleaned = value
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+  if (!cleaned) return null
+  const bounded = Array.from(cleaned).slice(0, STATEMENT_SEARCH_MAX_LENGTH).join("").trim()
+  return bounded || null
+}
+
+/** Validates and normalizes secondary public statement filters; swaps inverted `from > to` ranges cleanly. */
+export function normalizeStatementSearchFilters(raw?: StatementSearchFilters | null): NormalizedStatementSearchFilters {
+  if (!raw) {
+    return { milestone: null, category: null, from: null, to: null, q: null }
+  }
+  const rawMilestone = typeof raw.milestone === "string" ? raw.milestone.trim() : ""
+  const milestone = isUuid(rawMilestone) ? rawMilestone.toLowerCase() : null
+  const rawCategory = typeof raw.category === "string" ? raw.category.trim() : ""
+  const category = isDisbursementCategory(rawCategory) ? rawCategory : null
+  let from = parseStatementDate(raw.from)
+  let to = parseStatementDate(raw.to)
+  if (from && to && from > to) {
+    ;[from, to] = [to, from]
+  }
+  const q = normalizeStatementSearch(raw.q)
+  return { milestone, category, from, to, q }
+}
+
+/** Counts active secondary search/filter criteria (matches the removable chips shown on the statement page). */
+export function countActiveStatementFilters(filters: NormalizedStatementSearchFilters): number {
+  let count = 0
+  if (filters.milestone) count += 1
+  if (filters.category) count += 1
+  if (filters.from || filters.to) count += 1
+  if (filters.q) count += 1
+  return count
+}
+
+export function parseStatementParams(params: Record<string, string | string[] | undefined>): StatementQuery {
   const filter = firstParam(params.filter)
   const page = Number(firstParam(params.page))
+  const normalized = normalizeStatementSearchFilters({
+    milestone: firstParam(params.milestone),
+    category: firstParam(params.category) as DisbursementCategory,
+    from: firstParam(params.from),
+    to: firstParam(params.to),
+    q: firstParam(params.q),
+  })
   return {
     filter: (STATEMENT_FILTERS as readonly string[]).includes(filter) ? (filter as StatementFilter) : "all",
     page: Number.isInteger(page) && page >= 1 && page <= MAX_PAGE ? page : 1,
+    ...normalized,
   }
 }
 
-export function statementHref(slug: string, filter: StatementFilter, page = 1): string {
+function appendStatementSearchParams(params: URLSearchParams, filters?: StatementSearchFilters | null) {
+  const normalized = normalizeStatementSearchFilters(filters)
+  if (normalized.milestone) params.set("milestone", normalized.milestone)
+  if (normalized.category) params.set("category", normalized.category)
+  if (normalized.from) params.set("from", normalized.from)
+  if (normalized.to) params.set("to", normalized.to)
+  if (normalized.q) params.set("q", normalized.q)
+}
+
+export function statementHref(
+  slug: string,
+  filter: StatementFilter,
+  page = 1,
+  filters?: StatementSearchFilters | null
+): string {
   const params = new URLSearchParams()
   if (filter !== "all") params.set("filter", filter)
+  appendStatementSearchParams(params, filters)
   if (page > 1) params.set("page", String(page))
   const query = params.toString()
   return `/campaigns/${slug}/statement${query ? `?${query}` : ""}`
 }
 
-export function statementExportHref(slug: string, filter: StatementFilter = "all"): string {
+export function statementExportHref(
+  slug: string,
+  filter: StatementFilter = "all",
+  filters?: StatementSearchFilters | null
+): string {
   const params = new URLSearchParams()
   if (filter !== "all") params.set("filter", filter)
+  appendStatementSearchParams(params, filters)
   const query = params.toString()
   return `/campaigns/${slug}/statement/export${query ? `?${query}` : ""}`
 }
 
 export const STATEMENT_EXPORT_MAX_ROWS = 5_000
+/** Rows requested per keyset batch during CSV export (safely under PostgREST's 1,000-row cap even with +1 lookahead). */
+export const STATEMENT_EXPORT_BATCH_SIZE = 500
+
+export interface StatementCursor {
+  booked_at: string
+  id: string
+}
 
 export const STATEMENT_CSV_HEADERS = [
   "Thời gian (ISO)",
@@ -384,10 +535,92 @@ export function statementCsvRow(
   return [row.booked_at, displayedTime, directionLabel, row.amount, groupLabel, counterparty, statusLabel, details]
 }
 
-function statementQuery(db: Db, campaignId: string, filter: StatementFilter, columns: string, head = false) {
-  let query = db.from("public_statement").select(columns, { count: "exact", head }).eq("campaign_id", campaignId)
+function quotePostgrestValue(value: string): string {
+  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
+}
+
+/**
+ * Escapes POSIX ERE / PostgreSQL ARE regex metacharacters so user text passed
+ * to PostgREST `imatch` (`~*`) is matched strictly as a literal substring with
+ * zero quantifiers, character classes, lookarounds, or ARE directives (`***:`).
+ *
+ * Using `imatch` instead of `ilike` avoids PostgREST's unconditional `* -> %`
+ * rewrite (which turns literal `*` in pasted masked accounts like `****1234`
+ * into `%` even when backslash-escaped).
+ */
+export function escapeRegexPattern(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+/**
+ * PostgREST `.or(...)` filter for public statement text search (DOS/Give#358).
+ *
+ * Searches ONLY public columns already exposed by `give.public_statement` and
+ * reinforces the zero-PII boundary in depth:
+ * - `donor_name`: excludes anonymous donations (`donor_anonymous.not.is.true`)
+ * - `recipient` & `purpose`: explained disbursements only (`explained.is.true`)
+ * - `counterparty_account_masked`: explained non-refund disbursements only
+ *
+ * The value is regex-escaped first (`escapeRegexPattern`), then double-quoted
+ * for PostgREST's logic-tree parser (`\"` and `\\` escaped) so commas,
+ * parentheses, dots, quotes, backslashes, and regex metacharacters in user
+ * input can never alter the PostgREST filter AST or trigger regex backtracking.
+ */
+export function statementSearchFilter(rawQuery: string): string | null {
+  const clean = normalizeStatementSearch(rawQuery)
+  if (!clean) return null
+  const pattern = quotePostgrestValue(escapeRegexPattern(clean))
+  return [
+    `and(donor_anonymous.not.is.true,donor_name.imatch.${pattern})`,
+    `and(explained.is.true,recipient.imatch.${pattern})`,
+    `and(explained.is.true,purpose.imatch.${pattern})`,
+    `and(explained.is.true,is_refund.not.is.true,counterparty_account_masked.imatch.${pattern})`,
+  ].join(",")
+}
+
+/**
+ * PostgREST `.or(...)` filter matching rows strictly after `cursor` in
+ * `(booked_at DESC, id DESC)` order for keyset pagination (DOS/Give#353).
+ */
+export function statementCursorFilter(cursor: StatementCursor): string {
+  const bookedAt = quotePostgrestValue(cursor.booked_at)
+  const id = quotePostgrestValue(cursor.id)
+  return `booked_at.lt.${bookedAt},and(booked_at.eq.${bookedAt},id.lt.${id})`
+}
+
+function mapStatementRows(data: unknown): StatementRow[] {
+  return ((data ?? []) as unknown as StatementRow[]).map((row) => ({
+    ...row,
+    amount: num(row.amount),
+    return_bank_fee: row.return_bank_fee == null ? null : num(row.return_bank_fee),
+  }))
+}
+
+function statementQuery(
+  db: Db,
+  campaignId: string,
+  filter: StatementFilter,
+  columns: string,
+  options?: { count?: "exact"; head?: boolean },
+  searchFilters?: StatementSearchFilters | null
+) {
+  let query = options
+    ? db.from("public_statement").select(columns, options).eq("campaign_id", campaignId)
+    : db.from("public_statement").select(columns).eq("campaign_id", campaignId)
   if (filter === "in" || filter === "out") query = query.eq("direction", filter)
   if (filter === "unexplained") query = query.eq("direction", "out").eq("explained", false)
+
+  const normalized = normalizeStatementSearchFilters(searchFilters)
+  if (normalized.milestone) query = query.eq("milestone_id", normalized.milestone)
+  if (normalized.category) query = query.eq("category", normalized.category)
+  const { gte, lt } = statementDateBounds(normalized.from, normalized.to)
+  if (gte) query = query.gte("booked_at", gte)
+  if (lt) query = query.lt("booked_at", lt)
+  if (normalized.q) {
+    const searchOr = statementSearchFilter(normalized.q)
+    if (searchOr) query = query.or(searchOr)
+  }
+
   return query
 }
 
@@ -401,25 +634,66 @@ export async function listStatement(
   db: Db,
   campaignId: string,
   filter: StatementFilter = "all",
-  page = 1
+  page = 1,
+  searchFilters?: StatementSearchFilters | null
 ): Promise<{ rows: StatementRow[]; total: number }> {
   const from = (page - 1) * STATEMENT_PAGE_SIZE
-  const { data, error, count } = await statementQuery(db, campaignId, filter, STATEMENT_COLUMNS)
+  const { data, error, count } = await statementQuery(
+    db,
+    campaignId,
+    filter,
+    STATEMENT_COLUMNS,
+    {
+      count: "exact",
+      head: false,
+    },
+    searchFilters
+  )
     .order("booked_at", { ascending: false })
     .order("id", { ascending: false })
     .range(from, from + STATEMENT_PAGE_SIZE - 1)
   if (error?.code === "PGRST103") {
-    const counted = await statementQuery(db, campaignId, filter, "id", true)
+    const counted = await statementQuery(db, campaignId, filter, "id", { count: "exact", head: true }, searchFilters)
     if (counted.error) throw counted.error
     return { rows: [], total: counted.count ?? 0 }
   }
   if (error) throw error
-  const rows = ((data ?? []) as unknown as StatementRow[]).map((row) => ({
-    ...row,
-    amount: num(row.amount),
-    return_bank_fee: row.return_bank_fee == null ? null : num(row.return_bank_fee),
-  }))
+  const rows = mapStatementRows(data)
   return { rows, total: count ?? rows.length }
+}
+
+/**
+ * Reads one batch of `give.public_statement` rows strictly after `cursor` in
+ * deterministic `(booked_at DESC, id DESC)` order using keyset pagination
+ * (DOS/Give#353). Requests `limit + 1` rows so callers detect truncation and
+ * more-pages reliably even when rows leave a filtered set mid-export (such as
+ * `filter=unexplained` rows explained concurrently).
+ */
+export async function listStatementKeyset(
+  db: Db,
+  campaignId: string,
+  filter: StatementFilter = "all",
+  cursor: StatementCursor | null = null,
+  limit = STATEMENT_EXPORT_BATCH_SIZE,
+  searchFilters?: StatementSearchFilters | null
+): Promise<{ rows: StatementRow[]; nextCursor: StatementCursor | null; hasMore: boolean }> {
+  const normalizedLimit = Number.isFinite(limit) ? Math.trunc(limit) : STATEMENT_EXPORT_BATCH_SIZE
+  const safeLimit = Math.max(1, Math.min(STATEMENT_EXPORT_BATCH_SIZE, normalizedLimit))
+  let query = statementQuery(db, campaignId, filter, STATEMENT_COLUMNS, undefined, searchFilters)
+  if (cursor) {
+    query = query.or(statementCursorFilter(cursor))
+  }
+  const { data, error } = await query
+    .order("booked_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(safeLimit + 1)
+  if (error) throw error
+  const fetched = mapStatementRows(data)
+  const hasMore = fetched.length > safeLimit
+  const rows = hasMore ? fetched.slice(0, safeLimit) : fetched
+  const last = rows.at(-1)
+  const nextCursor = hasMore && last ? { booked_at: last.booked_at, id: last.id } : null
+  return { rows, nextCursor, hasMore }
 }
 
 export const ANONYMOUS_LABEL = "Ẩn danh"

@@ -37,7 +37,7 @@ describe("GET /media/public/[...path]", () => {
   it("looks up the active cover as anon and serves it with public cache, CSP, nosniff and no X-Robots-Tag", async () => {
     state.anonHandler = (call) =>
       call.target === "campaign_media"
-        ? { data: [{ id: MEDIA_ID, campaign: [{ cover_media_id: MEDIA_ID }] }] }
+        ? { data: [{ id: MEDIA_ID, campaign: [{ cover_media_id: MEDIA_ID, status: "live" }] }] }
         : undefined
 
     const response = await GET(new Request(`http://localhost/media/public/${PATH}`), {
@@ -54,6 +54,43 @@ describe("GET /media/public/[...path]", () => {
     expect(response.headers.get("X-Robots-Tag")).toBeNull()
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([9, 8, 7]))
     expect(state.serviceCalls).toEqual([{ target: "storage:give-media", ops: [["download", PATH]] }])
+  })
+
+  it("serves an active public gallery photo (sort_order >= 1) and refuses private draft gallery photos (DOS/Give#356)", async () => {
+    state.anonHandler = (call) =>
+      call.target === "campaign_media"
+        ? { data: [{ id: MEDIA_ID, sort_order: 3, campaign: { cover_media_id: "other-cover", status: "live" } }] }
+        : undefined
+
+    const publicRes = await GET(new Request(`http://localhost/media/public/${PATH}`), {
+      params: Promise.resolve({ path: SEGMENTS }),
+    })
+    expect(publicRes.status).toBe(200)
+    expect(publicRes.headers.get("Cache-Control")).toBe(PUBLIC_COVER_CACHE)
+
+    // Private draft gallery photo: anon RLS returns no rows; service client must never be called.
+    vi.clearAllMocks()
+    state.serviceCalls.length = 0
+    state.anonHandler = () => ({ data: [] })
+    const privateDraftRes = await GET(new Request(`http://localhost/media/public/${PATH}`), {
+      params: Promise.resolve({ path: SEGMENTS }),
+    })
+    expect(privateDraftRes.status).toBe(404)
+    expect(privateDraftRes.headers.get("Cache-Control")).toBe("no-store")
+    expect(dbService).not.toHaveBeenCalled()
+
+    // Defense-in-depth: even if a draft row were returned by viewer, /media/public refuses it without calling Storage.
+    vi.clearAllMocks()
+    state.serviceCalls.length = 0
+    state.anonHandler = () => ({
+      data: [{ id: MEDIA_ID, sort_order: 1, campaign: { cover_media_id: "other-cover", status: "draft" } }],
+    })
+    const draftLeakRes = await GET(new Request(`http://localhost/media/public/${PATH}`), {
+      params: Promise.resolve({ path: SEGMENTS }),
+    })
+    expect(draftLeakRes.status).toBe(404)
+    expect(draftLeakRes.headers.get("Cache-Control")).toBe("no-store")
+    expect(dbService).not.toHaveBeenCalled()
   })
 
   it("refuses a replaced draft cover or unpublished campaign without opening the service-role client", async () => {

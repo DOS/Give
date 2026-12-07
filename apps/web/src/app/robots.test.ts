@@ -7,7 +7,7 @@ afterEach(() => {
 })
 
 describe("robots.ts", () => {
-  it("allows / and /media/public/ (overriding /me prefix) while disallowing private/transactional/embed routes, omitting sitemap when siteOrigin() is unset", () => {
+  it("allows / and /media/public/ (overriding /me prefix) while disallowing private/transactional routes and leaving /embed crawlable for noindex (DOS/Give#353)", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
 
     const result = robots()
@@ -16,12 +16,13 @@ describe("robots.ts", () => {
       rules: {
         userAgent: "*",
         allow: ["/", "/media/public/"],
-        disallow: ["/admin", "/me", "/api", "/auth", "/donations", "/plans", "/email", "/embed", "/invites", "/start"],
+        disallow: ["/admin", "/me", "/api", "/auth", "/donations", "/plans", "/email", "/invites", "/start"],
       },
     })
     const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules
     expect(rule.allow).toContain("/media/public/")
     expect(rule.disallow).toContain("/me")
+    expect(rule.disallow).not.toContain("/embed")
     expect("sitemap" in result).toBe(false)
   })
 

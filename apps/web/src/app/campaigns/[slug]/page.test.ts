@@ -2358,3 +2358,128 @@ describe("EmbedWidgetDisclosure on /campaigns/[slug] (DOS/Give#335)", () => {
     expect(suspendedHtml).not.toContain("Nhúng vào website / báo chí")
   })
 })
+
+describe("CampaignPage multi-photo gallery visibility (DOS/Give#356)", () => {
+  const GALLERY_1 = "77777777-7777-4777-8777-777777777777"
+  const GALLERY_2 = "88888888-8888-4888-8888-888888888888"
+  const galleryRows = [
+    {
+      id: GALLERY_1,
+      storage_path: `campaigns/${CAMPAIGN}/${GALLERY_1}.webp`,
+      alt: "Phòng học hiện tại",
+      sort_order: 1,
+      created_at: "2026-12-01T00:00:01Z",
+    },
+    {
+      id: GALLERY_2,
+      storage_path: `campaigns/${CAMPAIGN}/${GALLERY_2}.webp`,
+      alt: null,
+      sort_order: 2,
+      created_at: "2026-12-01T00:00:02Z",
+    },
+  ]
+
+  it("renders public gallery photos with /media/public URLs and tab link on live campaigns", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaign_media") {
+        const isImage = call.ops.some(([name, col, val]) => name === "eq" && col === "kind" && val === "image")
+        return { data: isImage ? galleryRows : [] }
+      }
+      return baseAnon(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(html).toContain('id="thu-vien-anh"')
+    expect(html).toContain("Thư viện ảnh")
+    expect(html).toContain("Hình ảnh")
+    expect(html).toContain("Phòng học hiện tại")
+    const doc = parseDoc(html)
+    const galleryImgs = [...doc.querySelectorAll("#thu-vien-anh img")].map((img) =>
+      decodeURIComponent(img.getAttribute("src") ?? "")
+    )
+    expect(galleryImgs).toHaveLength(2)
+    expect(galleryImgs[0]).toContain(`/media/public/campaigns/${CAMPAIGN}/${GALLERY_1}.webp`)
+    expect(galleryImgs[1]).toContain(`/media/public/campaigns/${CAMPAIGN}/${GALLERY_2}.webp`)
+    expect(galleryImgs.some((src) => src.includes("/media/private/"))).toBe(false)
+  })
+
+  it("uses /media/private URLs on draft preview and never leaks /media/public URLs", async () => {
+    state.session = { user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" }, accessToken: "org-jwt" }
+    state.anonHandler = () => ({ data: null })
+    state.userHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("draft") }
+      if (call.target === "campaign_media") {
+        const isImage = call.ops.some(([name, col, val]) => name === "eq" && col === "kind" && val === "image")
+        return { data: isImage ? galleryRows : [] }
+      }
+      if (
+        call.target === "campaign_milestones" ||
+        call.target === "campaign_updates" ||
+        call.target === "campaign_faqs"
+      ) {
+        return { data: [] }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(html).toContain('id="thu-vien-anh"')
+    expect(html).toContain("Phòng học hiện tại")
+    const doc = parseDoc(html)
+    const galleryImgs = [...doc.querySelectorAll("#thu-vien-anh img")].map((img) =>
+      decodeURIComponent(img.getAttribute("src") ?? "")
+    )
+    expect(galleryImgs).toHaveLength(2)
+    expect(galleryImgs[0]).toContain(`/media/private/campaigns/${CAMPAIGN}/${GALLERY_1}.webp`)
+    expect(galleryImgs[1]).toContain(`/media/private/campaigns/${CAMPAIGN}/${GALLERY_2}.webp`)
+    expect(galleryImgs.some((src) => src.includes("/media/public/"))).toBe(false)
+  })
+})
+
+describe("CampaignPage DonateForm min_contribution quick-pick filtering (DOS/Give#357)", () => {
+  const ACCOUNT = {
+    channel: "statement_import",
+    bank_bin: "970436",
+    account_number: "0123456789",
+    account_name: "QUY BAN MAY",
+  }
+
+  function withMinContribution(minContribution: number) {
+    state.serviceHandler = (call) => (call.target === "rpc:payment_account" ? { data: ACCOUNT } : undefined)
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), min_contribution: minContribution } }
+      }
+      return baseAnon(call)
+    }
+  }
+
+  it("hides quick-pick chips below campaign.min_contribution while keeping valid chips visible", async () => {
+    withMinContribution(200_000)
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const donateSection = doc.querySelector("section#ung-ho")!
+    expect(donateSection).not.toBeNull()
+
+    const chipLabels = [
+      ...donateSection.querySelectorAll('[role="group"][aria-label="Chọn nhanh số tiền ủng hộ"] button[type="button"]'),
+    ].map((btn) => btn.textContent)
+    expect(chipLabels).toEqual(["200.000\u00a0₫", "500.000\u00a0₫", "1.000.000\u00a0₫"])
+    expect(chipLabels).not.toContain("50.000\u00a0₫")
+    expect(chipLabels).not.toContain("100.000\u00a0₫")
+  })
+
+  it("omits quick-pick chips when campaign.min_contribution exceeds all presets while keeping the amount input", async () => {
+    withMinContribution(2_000_000)
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const donateSection = doc.querySelector("section#ung-ho")!
+    expect(donateSection).not.toBeNull()
+    expect(donateSection.querySelector('[role="group"][aria-label="Chọn nhanh số tiền ủng hộ"]')).toBeNull()
+    expect(donateSection.querySelector('input#donate-amount[name="amount"]')).not.toBeNull()
+  })
+})

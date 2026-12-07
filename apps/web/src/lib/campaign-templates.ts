@@ -228,3 +228,12 @@ export function getCampaignTemplate(id: unknown): CampaignTemplate | null {
   if (typeof id !== "string") return null
   return CAMPAIGN_TEMPLATES.find((template) => template.id === id) ?? null
 }
+
+/**
+ * Whether a template's copy and starter FAQs match the submitted campaign type
+ * (and therefore its funding model: `give` = flexible, `back` = all_or_nothing).
+ * `blank` has no preset copy and is compatible with both types (DOS/Give#353).
+ */
+export function isTemplateCompatibleWithType(template: CampaignTemplate, type: CampaignType): boolean {
+  return template.id === "blank" || template.type === type
+}

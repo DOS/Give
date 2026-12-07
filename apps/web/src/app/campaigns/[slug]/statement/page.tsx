@@ -8,19 +8,24 @@ import { MoneyTotals } from "@/components/MoneyTotals"
 import { PublicEvidenceList } from "@/components/PublicEvidence"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
-import { DownloadIcon } from "@/components/ui/icons"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { CloseIcon, DownloadIcon, SearchIcon } from "@/components/ui/icons"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
+import { TagLink } from "@/components/ui/Tag"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
-import { getCampaignBySlug, isPublicStatus } from "@/lib/campaigns"
+import { getCampaignBySlug, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
 import { csvFilenameSlug } from "@/lib/csv"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   categoryLabel,
+  countActiveStatementFilters,
   counterpartyLabel,
+  DISBURSEMENT_CATEGORIES,
   explainedNotDonation,
+  formatStatementDateParam,
   getMoneyTotals,
   listPublicEvidence,
   listStatement,
@@ -31,16 +36,34 @@ import {
   STATEMENT_FILTER_LABELS,
   STATEMENT_FILTERS,
   STATEMENT_PAGE_SIZE,
+  STATEMENT_SEARCH_MAX_LENGTH,
   statementExportHref,
   statementHref,
+  type DisbursementCategory,
   type PublicEvidence,
   type StatementPair,
   type StatementRow,
+  type StatementSearchFilters,
 } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
 import { PrintStatementButton } from "./PrintStatementButton"
 import { reportEvidence } from "./actions"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+const CATEGORY_ENTRIES = Object.entries(DISBURSEMENT_CATEGORIES) as [DisbursementCategory, string][]
+
+function dateRangeLabel(from: string | null, to: string | null): string {
+  if (from && to) {
+    return from === to
+      ? `Ngày ${formatStatementDateParam(from)}`
+      : `Từ ${formatStatementDateParam(from)} đến ${formatStatementDateParam(to)}`
+  }
+  if (from) return `Từ ngày ${formatStatementDateParam(from)}`
+  if (to) return `Đến ngày ${formatStatementDateParam(to)}`
+  return ""
+}
 
 /**
  * Public statement of a campaign (design section 2.4): every transaction of
@@ -75,19 +98,23 @@ export default async function StatementPage({
   const loaded = await loadCampaign((await params).slug)
   if (!loaded) notFound()
   const { campaign, db } = loaded
-  const { filter, page } = parseStatementParams(await searchParams)
+  const { filter, page, milestone, category, from, to, q } = parseStatementParams(await searchParams)
+  const activeFilters: StatementSearchFilters = { milestone, category, from, to, q }
+  const activeSearchCount = countActiveStatementFilters({ milestone, category, from, to, q })
+  const hasAnyFilter = filter !== "all" || activeSearchCount > 0
 
-  const [totals, { rows, total }, session, accountChanges] = await Promise.all([
+  const [totals, { rows, total }, session, accountChanges, milestones] = await Promise.all([
     getMoneyTotals(db, campaign.id),
-    listStatement(db, campaign.id, filter, page),
+    listStatement(db, campaign.id, filter, page, activeFilters),
     getSession(),
     // A failed read hides the notice rather than the statement.
     listPublicAccountChanges(db, campaign.id).catch(() => []),
+    listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
   ])
   if (!totals) notFound()
   const pages = Math.max(1, Math.ceil(total / STATEMENT_PAGE_SIZE))
   // A stale link past the end (rows were explained since) goes to the last page.
-  if (page > pages) redirect(statementHref(campaign.slug, filter, pages))
+  if (page > pages) redirect(statementHref(campaign.slug, filter, pages, activeFilters))
   const [evidence, pairs] = await Promise.all([
     listPublicEvidence(
       db,
@@ -98,8 +125,22 @@ export default async function StatementPage({
     // A failed read leaves out the other row's amount and day, not the returned-transfer note.
     listStatementPairs(db, campaign.id, rows).catch(() => new Map<string, StatementPair>()),
   ])
-  const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page))}`
-  const exportHref = statementExportHref(campaign.slug, filter)
+  const milestoneById = new Map(milestones.map((m) => [m.id, m.title]))
+  const selectedMilestoneTitle = milestone ? (milestoneById.get(milestone) ?? "Mốc đã chọn") : null
+  const showDisbursementFilters = filter === "all" || filter === "out"
+  const showCategoryControl = showDisbursementFilters || category !== null
+  const showMilestoneControl = (showDisbursementFilters && milestones.length > 0) || milestone !== null
+  const formKey = [filter, milestone ?? "", category ?? "", from ?? "", to ?? "", q ?? ""].join("\0")
+  const rangeText = dateRangeLabel(from, to)
+  const printFilterParts: string[] = []
+  if (filter !== "all") printFilterParts.push(STATEMENT_FILTER_LABELS[filter])
+  if (selectedMilestoneTitle) printFilterParts.push(`Mốc: ${selectedMilestoneTitle}`)
+  if (category) printFilterParts.push(`Danh mục: ${DISBURSEMENT_CATEGORIES[category]}`)
+  if (rangeText) printFilterParts.push(rangeText)
+  if (q) printFilterParts.push(`Từ khoá: “${q}”`)
+
+  const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page, activeFilters))}`
+  const exportHref = statementExportHref(campaign.slug, filter, activeFilters)
   const safeSlug = csvFilenameSlug(campaign.slug, "sao-ke")
   const canonicalPath = `/campaigns/${campaign.slug}/statement`
   const origin = siteOrigin()
@@ -118,7 +159,7 @@ export default async function StatementPage({
           </a>
           {" · "}
           In lúc: {printedAt}
-          {filter !== "all" ? ` · Bộ lọc: ${STATEMENT_FILTER_LABELS[filter]}` : ""}
+          {printFilterParts.length > 0 ? ` · Bộ lọc: ${printFilterParts.join(" · ")}` : ""}
           {pages > 1 ? ` · Trang ${page}/${pages} (${rows.length}/${total} giao dịch)` : ""}
         </p>
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
@@ -205,19 +246,191 @@ export default async function StatementPage({
           <FilterNav
             label="Lọc giao dịch"
             items={STATEMENT_FILTERS.map((value) => ({
-              href: statementHref(campaign.slug, value),
+              href: statementHref(
+                campaign.slug,
+                value,
+                1,
+                value === "in" || value === "unexplained"
+                  ? { ...activeFilters, milestone: null, category: null }
+                  : activeFilters
+              ),
               label: STATEMENT_FILTER_LABELS[value],
               current: filter === value,
               count: value === "unexplained" ? totals.unexplained_out_count : undefined,
             }))}
           />
 
+          <form
+            key={formKey}
+            action={`/campaigns/${campaign.slug}/statement`}
+            method="get"
+            role="search"
+            aria-label="Tìm kiếm và lọc sao kê"
+            className="mt-4 space-y-4 card p-4 sm:p-6 print:hidden"
+          >
+            {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
+            <div className="min-w-0">
+              <label htmlFor="statement-q" className="label">
+                Tìm trong sao kê
+              </label>
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+                <input
+                  id="statement-q"
+                  name="q"
+                  type="search"
+                  defaultValue={q ?? ""}
+                  maxLength={STATEMENT_SEARCH_MAX_LENGTH}
+                  placeholder="Tên người ủng hộ, người nhận, mục đích chi hoặc 4 số cuối tài khoản"
+                  className="field pl-10"
+                />
+              </div>
+            </div>
+
+            {(showCategoryControl || showMilestoneControl) && (
+              <div
+                className={
+                  showCategoryControl && showMilestoneControl
+                    ? "grid gap-4 sm:grid-cols-2 [&>*]:min-w-0"
+                    : "grid gap-4 [&>*]:min-w-0"
+                }
+              >
+                {showCategoryControl && (
+                  <div>
+                    <label htmlFor="statement-category" className="label">
+                      Danh mục chi
+                    </label>
+                    <select id="statement-category" name="category" className="field" defaultValue={category ?? ""}>
+                      <option value="">Tất cả danh mục</option>
+                      {CATEGORY_ENTRIES.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {showMilestoneControl && (
+                  <div>
+                    <label htmlFor="statement-milestone" className="label">
+                      Mốc mục tiêu
+                    </label>
+                    <select id="statement-milestone" name="milestone" className="field" defaultValue={milestone ?? ""}>
+                      <option value="">Tất cả mốc mục tiêu</option>
+                      {milestones.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                      {milestone && !milestoneById.has(milestone) && <option value={milestone}>Mốc đã chọn</option>}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+              <div>
+                <label htmlFor="statement-from" className="label">
+                  Từ ngày
+                </label>
+                <input id="statement-from" name="from" type="date" className="field" defaultValue={from ?? ""} />
+              </div>
+              <div>
+                <label htmlFor="statement-to" className="label">
+                  Đến ngày
+                </label>
+                <input id="statement-to" name="to" type="date" className="field" defaultValue={to ?? ""} />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="submit" className={buttonClass({ variant: "secondary" })}>
+                  Áp dụng bộ lọc
+                </button>
+                {hasAnyFilter && (
+                  <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
+                    Xoá bộ lọc
+                  </Link>
+                )}
+              </div>
+              <p className="text-sm text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
+            </div>
+          </form>
+
+          {activeSearchCount > 0 && (
+            <div
+              className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden"
+              aria-label="Bộ lọc đang áp dụng"
+            >
+              <span className="text-muted">Đang lọc ({activeSearchCount}):</span>
+              {milestone && selectedMilestoneTitle && (
+                <TagLink
+                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, milestone: null })}
+                  aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {category && (
+                <TagLink
+                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, category: null })}
+                  aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[category]}`}
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[category]}</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {rangeText && (
+                <TagLink
+                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, from: null, to: null })}
+                  aria-label="Bỏ lọc khoảng thời gian"
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">{rangeText}</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {q && (
+                <TagLink
+                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, q: null })}
+                  aria-label={`Bỏ tìm “${q}”`}
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">“{q}”</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              <Link href={statementHref(campaign.slug, filter)} className="inline-flex min-h-11 items-center link">
+                Xoá tất cả
+              </Link>
+            </div>
+          )}
+
           {rows.length === 0 ? (
-            <p className="mt-6 text-muted">
-              {filter === "unexplained"
-                ? "Không có khoản chi nào chưa giải trình."
-                : "Chưa có giao dịch nào trong sao kê."}
-            </p>
+            activeSearchCount > 0 ? (
+              <EmptyState
+                title="Không có giao dịch nào khớp bộ lọc"
+                icon={<SearchIcon width={40} height={40} />}
+                action={
+                  <Link href={statementHref(campaign.slug, "all")} className={buttonClass({ variant: "secondary" })}>
+                    Xoá bộ lọc
+                  </Link>
+                }
+              >
+                Thử từ khoá ngắn hơn, đổi khoảng ngày hoặc bỏ bớt bộ lọc.
+              </EmptyState>
+            ) : (
+              <p className="mt-6 text-muted">
+                {filter === "unexplained"
+                  ? "Không có khoản chi nào chưa giải trình."
+                  : "Chưa có giao dịch nào trong sao kê."}
+              </p>
+            )
           ) : (
             <ol className="mt-6 divide-y divide-border card">
               {rows.map((row) => (
@@ -226,6 +439,7 @@ export default async function StatementPage({
                   row={row}
                   evidence={evidence.get(row.id) ?? []}
                   pair={pairs.get(row.id) ?? null}
+                  milestoneTitle={row.milestone_id ? (milestoneById.get(row.milestone_id) ?? null) : null}
                   report={session ? reportEvidence : null}
                   loginHref={loginHref}
                 />
@@ -237,7 +451,7 @@ export default async function StatementPage({
             <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Trang">
               {page > 1 ? (
                 <Link
-                  href={statementHref(campaign.slug, filter, page - 1)}
+                  href={statementHref(campaign.slug, filter, page - 1, activeFilters)}
                   className={buttonClass({ variant: "secondary" })}
                 >
                   ← Mới hơn
@@ -250,7 +464,7 @@ export default async function StatementPage({
               </span>
               {page < pages ? (
                 <Link
-                  href={statementHref(campaign.slug, filter, page + 1)}
+                  href={statementHref(campaign.slug, filter, page + 1, activeFilters)}
                   className={buttonClass({ variant: "secondary" })}
                 >
                   Cũ hơn →
@@ -270,6 +484,7 @@ function StatementItem({
   row,
   evidence,
   pair,
+  milestoneTitle,
   report,
   loginHref,
 }: {
@@ -277,6 +492,7 @@ function StatementItem({
   evidence: PublicEvidence[]
   /** The other row of a returned transfer, when this row is one. */
   pair: StatementPair | null
+  milestoneTitle: string | null
   report: typeof reportEvidence | null
   loginHref: string
 }) {
@@ -319,6 +535,7 @@ function StatementItem({
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
               {row.is_refund && <Badge tone="info">Hoàn tiền</Badge>}
               {category && <span>{category}</span>}
+              {milestoneTitle && <span>Mốc: {milestoneTitle}</span>}
               {row.explained_at && <span>Giải trình ngày {formatDate(row.explained_at)}</span>}
             </p>
             <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />

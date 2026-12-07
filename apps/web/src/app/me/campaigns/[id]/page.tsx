@@ -12,6 +12,7 @@ import {
 } from "@/components/campaign/StatusHistory"
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { MarkdownEditorField } from "@/components/MarkdownEditorField"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
@@ -31,6 +32,8 @@ import {
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
 import { listCampaignFaqs } from "@/lib/campaign-faqs"
+import { listCampaignGallery } from "@/lib/campaign-gallery"
+import { evaluateCampaignReadiness } from "@/lib/campaign-readiness"
 import {
   getMyCampaignRole,
   listCampaignMemberInvites,
@@ -83,7 +86,9 @@ import { bindAccount, releaseAccount } from "../../accounts/actions"
 import { cancelAccountSwap, requestAccountSwap } from "../swap-actions"
 
 import { AnalyticsTab } from "./AnalyticsTab"
+import { CampaignReadinessCard } from "./CampaignReadinessCard"
 import { FaqSection } from "./FaqSection"
+import { GallerySection } from "./GallerySection"
 import { saveImpactReport } from "./impact-report-actions"
 import { ImpactReportSection } from "./ImpactReportSection"
 import {
@@ -267,6 +272,7 @@ export default async function EditCampaignPage({
     totals,
     accounts,
     tiers,
+    galleryPhotos,
     youtubeState,
     statusEventsByCampaign,
     planSupporters,
@@ -291,6 +297,8 @@ export default async function EditCampaignPage({
       : Promise.resolve(null),
     // Reward tiers of a back campaign (DOS/Give#83); a failed read degrades its section only.
     isGive ? Promise.resolve(null) : listCampaignTiers(db, campaign.id).catch(() => null),
+    // Multi-photo gallery (DOS/Give#356); a failed read degrades its section only.
+    listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch(() => null),
     loadYoutubeVideo(db, campaign.id).catch(() => null),
     listStatusEventsByCampaign(db, [campaign.id]).catch(() => new Map<string, CampaignStatusEvent[]>()),
     // Monthly supporters (DOS/Give#276): strictly owner-only — never run for co-organizers.
@@ -313,6 +321,9 @@ export default async function EditCampaignPage({
   const youtubeVideo = youtubeState?.video ?? null
   const statusEvents = statusEventsByCampaign.get(campaign.id) ?? []
   const editable = isEditableStatus(campaign.status)
+  const readiness = editable
+    ? evaluateCampaignReadiness({ campaign, categories, isOwner, accounts, tiers: isGive ? undefined : tiers })
+    : null
   const submitBlocked = accounts?.submitBlocked ?? null
   const canUpdate = canPostUpdate(campaign.status)
   const canPublish = canUpdate && !editable && campaign.status !== "in_review"
@@ -322,10 +333,12 @@ export default async function EditCampaignPage({
   const showFulfillment = isOwner && !isGive && canUpdateFulfillment(campaign)
   const showImpactReport = canEditImpactReport(campaign.status) || impactReport !== null
   const toc = [
+    readiness && { id: "readiness", label: "Sẵn sàng gửi duyệt" },
     showFulfillment && { id: "fulfillment", label: "Giao quà" },
     showMoney && { id: "money", label: "Sao kê và giải trình chi" },
     { id: "content", label: "Nội dung" },
     { id: "cover-image", label: "Ảnh bìa" },
+    { id: "photo-gallery", label: "Thư viện ảnh" },
     { id: "pitch-video", label: "Video giới thiệu" },
     { id: "milestones", label: "Các mốc mục tiêu" },
     !isGive && { id: "reward-tiers", label: "Phần thưởng" },
@@ -345,10 +358,10 @@ export default async function EditCampaignPage({
       <div className="space-y-4">
         {isEditor && (
           <Callout tone="info" title="Quyền đồng tổ chức (biên tập viên)">
-            Bạn có thể sửa nội dung, ảnh bìa, video giới thiệu, các mốc mục tiêu, phần thưởng, câu hỏi thường gặp, đăng
-            cập nhật và viết báo cáo tổng kết theo trạng thái chiến dịch. Tài khoản nhận tiền, sao kê, giải trình khoản
-            chi, giao quà, tạo bản sao, gửi duyệt, hủy chiến dịch và quản lý đội ngũ thuộc quyền riêng của người tổ chức
-            chính.
+            Bạn có thể sửa nội dung, ảnh bìa, thư viện ảnh, video giới thiệu, các mốc mục tiêu, phần thưởng, câu hỏi
+            thường gặp, đăng cập nhật và viết báo cáo tổng kết theo trạng thái chiến dịch. Tài khoản nhận tiền, sao kê,
+            giải trình khoản chi, giao quà, tạo bản sao, gửi duyệt, hủy chiến dịch và quản lý đội ngũ thuộc quyền riêng
+            của người tổ chức chính.
           </Callout>
         )}
         <StatusNotice
@@ -396,6 +409,8 @@ export default async function EditCampaignPage({
         </nav>
 
         <div className="min-w-0 space-y-12 lg:col-span-8 lg:row-start-1">
+          {readiness && <CampaignReadinessCard readiness={readiness} isOwner={isOwner} />}
+
           {showFulfillment && <FulfillmentLink campaignId={campaign.id} />}
 
           {showMoney && (
@@ -447,7 +462,7 @@ export default async function EditCampaignPage({
                     <input
                       id="title"
                       name="title"
-                      className="field"
+                      className="field scroll-mt-24"
                       defaultValue={campaign.title}
                       required
                       minLength={5}
@@ -461,7 +476,7 @@ export default async function EditCampaignPage({
                     <select
                       id="category_id"
                       name="category_id"
-                      className="field"
+                      className="field scroll-mt-24"
                       defaultValue={campaign.category_id ?? ""}
                     >
                       <option value="">Chọn danh mục</option>
@@ -479,7 +494,7 @@ export default async function EditCampaignPage({
                     <textarea
                       id="summary"
                       name="summary"
-                      className="field"
+                      className="field scroll-mt-24"
                       rows={2}
                       maxLength={200}
                       aria-describedby="summary_hint"
@@ -489,23 +504,18 @@ export default async function EditCampaignPage({
                       Tối đa 200 ký tự, hiện ở đầu phần Câu chuyện trên trang chiến dịch.
                     </p>
                   </div>
-                  <div>
-                    <label htmlFor="story" className="label">
-                      Câu chuyện
-                    </label>
-                    <textarea
-                      id="story"
-                      name="story"
-                      className="field font-mono leading-relaxed"
-                      rows={12}
-                      maxLength={50000}
-                      aria-describedby="story_hint"
-                      defaultValue={campaign.story ?? ""}
-                    />
-                    <p id="story_hint" className="hint">
-                      Ít nhất 100 ký tự. Hỗ trợ Markdown (tiêu đề, danh sách, liên kết).
-                    </p>
-                  </div>
+                  <MarkdownEditorField
+                    id="story"
+                    name="story"
+                    label="Câu chuyện"
+                    defaultValue={campaign.story ?? ""}
+                    rows={12}
+                    maxLength={50000}
+                    hintId="story_hint"
+                    hint="Ít nhất 100 ký tự. Hỗ trợ Markdown (tiêu đề, danh sách, liên kết)."
+                    textareaClassName="font-mono leading-relaxed"
+                    disabled={!editable}
+                  />
                 </div>
 
                 {isGive && (
@@ -519,7 +529,7 @@ export default async function EditCampaignPage({
                         <input
                           id="beneficiary_name"
                           name="beneficiary_name"
-                          className="field"
+                          className="field scroll-mt-24"
                           maxLength={120}
                           defaultValue={campaign.beneficiary_name ?? ""}
                         />
@@ -551,7 +561,7 @@ export default async function EditCampaignPage({
                       <input
                         id="goal_amount"
                         name="goal_amount"
-                        className="field tabular-nums"
+                        className="field scroll-mt-24 tabular-nums"
                         inputMode="numeric"
                         required
                         defaultValue={String(campaign.goal_amount)}
@@ -579,7 +589,7 @@ export default async function EditCampaignPage({
                           <input
                             id="stretch_goal_amount"
                             name="stretch_goal_amount"
-                            className="field tabular-nums"
+                            className="field scroll-mt-24 tabular-nums"
                             inputMode="numeric"
                             defaultValue={campaign.stretch_goal_amount ? String(campaign.stretch_goal_amount) : ""}
                           />
@@ -609,7 +619,7 @@ export default async function EditCampaignPage({
                         id="starts_at"
                         name="starts_at"
                         type="datetime-local"
-                        className="field"
+                        className="field scroll-mt-24"
                         aria-describedby="starts_at_hint"
                         defaultValue={toVietnamLocalInput(campaign.starts_at)}
                       />
@@ -625,7 +635,7 @@ export default async function EditCampaignPage({
                         id="ends_at"
                         name="ends_at"
                         type="datetime-local"
-                        className="field"
+                        className="field scroll-mt-24"
                         aria-describedby={isGive ? undefined : "ends_at_hint"}
                         defaultValue={toVietnamLocalInput(campaign.ends_at)}
                       />
@@ -731,6 +741,8 @@ export default async function EditCampaignPage({
               )}
             </div>
           </Panel>
+
+          <GallerySection campaignId={campaign.id} status={campaign.status} photos={galleryPhotos} />
 
           <Panel
             id="pitch-video"
@@ -936,8 +948,8 @@ export default async function EditCampaignPage({
                     update={null}
                     bodyHint={
                       canPublish
-                        ? "Bản nháp chỉ mình bạn thấy và có thể sửa hoặc xóa bất cứ lúc nào. Cập nhật đã đăng công khai không thể sửa hay xóa."
-                        : "Bản nháp chỉ mình bạn thấy; sau khi chiến dịch được duyệt, bạn có thể đăng công khai."
+                        ? "Hỗ trợ Markdown (tiêu đề, danh sách, liên kết). Bản nháp chỉ mình bạn thấy và có thể sửa hoặc xóa bất cứ lúc nào. Cập nhật đã đăng công khai không thể sửa hay xóa."
+                        : "Hỗ trợ Markdown (tiêu đề, danh sách, liên kết). Bản nháp chỉ mình bạn thấy; sau khi chiến dịch được duyệt, bạn có thể đăng công khai."
                     }
                   />
                   <div className="flex flex-wrap gap-3">
@@ -1498,7 +1510,8 @@ function UpdateFields({
   update: CampaignUpdate | null
   bodyHint?: string
 }) {
-  const bodyHintId = bodyHint ? `${prefix}_body_hint` : undefined
+  const resolvedHint = bodyHint ?? "Hỗ trợ Markdown (tiêu đề, danh sách, liên kết)."
+  const bodyHintId = `${prefix}_body_hint`
   const fieldKey = update ? `${update.title}:${update.body}` : "new"
   return (
     <div key={fieldKey} className="space-y-6">
@@ -1513,18 +1526,17 @@ function UpdateFields({
           defaultValue={update?.title ?? ""}
         />
       </Field>
-      <Field htmlFor={`${prefix}_body`} label="Nội dung" hintId={bodyHintId} hint={bodyHint}>
-        <textarea
-          id={`${prefix}_body`}
-          name="body"
-          className="field"
-          rows={5}
-          required
-          maxLength={50000}
-          aria-describedby={bodyHintId}
-          defaultValue={update?.body ?? ""}
-        />
-      </Field>
+      <MarkdownEditorField
+        id={`${prefix}_body`}
+        name="body"
+        label="Nội dung"
+        defaultValue={update?.body ?? ""}
+        rows={5}
+        required
+        maxLength={50000}
+        hintId={bodyHintId}
+        hint={resolvedHint}
+      />
     </div>
   )
 }

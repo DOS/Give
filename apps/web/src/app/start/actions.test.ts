@@ -520,10 +520,40 @@ describe("createCampaign templates (DOS/Give#338)", () => {
     expect(redirect).toHaveBeenCalledExactlyOnceWith(`/me/campaigns/${CAMPAIGN}`)
   })
 
-  it("omits category_id when the user manually overrides type to one incompatible with the template category", async () => {
+  it.each([
+    ["education_community", "back", "Từ thiện"],
+    ["creative_product", "give", "Dự án có quà tặng"],
+    ["medical_emergency", "back", "Từ thiện"],
+    ["relief_environment", "back", "Từ thiện"],
+  ] as const)(
+    "rejects mismatched template %s submitted as %s before querying DB so funding-model copy never contradicts campaign type (DOS/Give#353)",
+    async (template_id, submittedType, expectedLabel) => {
+      const template = getCampaignTemplate(template_id)!
+      const result = await createCampaign(
+        null,
+        campaignForm({
+          type: submittedType,
+          title: "Chiến dịch thử nghiệm",
+          goal_amount: "50.000.000",
+          template_id,
+        })
+      )
+
+      expect(result).toEqual({
+        ok: false,
+        message: `Mẫu "${template.name}" chỉ dành cho chiến dịch ${expectedLabel}. Hãy chọn "Tự tạo từ đầu" hoặc đổi lại loại chiến dịch.`,
+      })
+      expect(dbAs).not.toHaveBeenCalled()
+      expect(state.calls).toHaveLength(0)
+      expect(uniqueSlug).not.toHaveBeenCalled()
+      noNavigation()
+    }
+  )
+
+  it("omits category_id cleanly when no category matching the template slug and type exists in the database", async () => {
     const template = getCampaignTemplate("medical_emergency")!
     state.handler = (call) => {
-      if (call.target === "categories") return { data: [HEALTHCARE_CAT, TECH_CAT] }
+      if (call.target === "categories") return { data: [TECH_CAT] }
       if (call.target === "campaigns") return { data: { id: CAMPAIGN } }
       return undefined
     }
@@ -532,8 +562,8 @@ describe("createCampaign templates (DOS/Give#338)", () => {
       createCampaign(
         null,
         campaignForm({
-          type: "back",
-          title: "Dự án thiết bị y tế",
+          type: "give",
+          title: "Hỗ trợ phẫu thuật khẩn cấp",
           goal_amount: "100.000.000",
           template_id: "medical_emergency",
         })
@@ -543,8 +573,8 @@ describe("createCampaign templates (DOS/Give#338)", () => {
     const inserted = op(state.calls[1], "insert")?.[0] as Record<string, unknown>
     expect(inserted).not.toHaveProperty("category_id")
     expect(inserted).toMatchObject({
-      type: "back",
-      funding_model: "all_or_nothing",
+      type: "give",
+      funding_model: "flexible",
       summary: template.summary,
       story: template.story,
     })

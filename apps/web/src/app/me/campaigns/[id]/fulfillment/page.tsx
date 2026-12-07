@@ -8,11 +8,13 @@ import { SelectAll } from "@/components/SelectAll"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
+import { DownloadIcon } from "@/components/ui/icons"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById } from "@/lib/campaigns"
+import { csvFilenameSlug } from "@/lib/csv"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import {
   canUpdateFulfillment,
@@ -32,6 +34,15 @@ import {
 import { isUuid } from "@/lib/ids"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
 import { dbAs } from "@/lib/supabase"
+import {
+  countCampaignSurveyResponses,
+  fulfillmentExportHref,
+  getCampaignSurvey,
+  listCampaignSurveyResponses,
+  surveyState,
+  type CampaignSurvey,
+  type PledgeSurveyResponse,
+} from "@/lib/surveys"
 
 import { MeDetail } from "../../../_components/MePage"
 import { checkInputClass } from "../../../_components/Panel"
@@ -63,15 +74,36 @@ export default async function FulfillmentPage({
 
   const open = canUpdateFulfillment(campaign)
   const filters = parseFulfillmentFilters(await searchParams)
-  const [tiers, { pledges, total }] = open
-    ? await Promise.all([listCampaignTiers(db, campaign.id), listFulfillmentPledges(db, campaign.id, filters)])
-    : [[], { pledges: [], total: 0 }]
+  const [tiers, { pledges, total }, survey] = open
+    ? await Promise.all([
+        listCampaignTiers(db, campaign.id),
+        listFulfillmentPledges(db, campaign.id, filters),
+        getCampaignSurvey(db, campaign.id),
+      ])
+    : [[], { pledges: [], total: 0 }, null]
+  const surveyPublished = Boolean(survey?.published_at)
+  const [surveyResponseCount, surveyResponses] =
+    open && surveyPublished
+      ? await Promise.all([
+          countCampaignSurveyResponses(db, campaign.id),
+          pledges.length > 0
+            ? listCampaignSurveyResponses(
+                db,
+                campaign.id,
+                pledges.map((p) => p.id)
+              )
+            : Promise.resolve(new Map<string, PledgeSurveyResponse>()),
+        ])
+      : [0, new Map<string, PledgeSurveyResponse>()]
   const tierTitle = new Map(tiers.map((t) => [t.id, t.title]))
   const counts = countByStatus(pledges)
   const filtered = filters.tier !== null || filters.status !== null
   const totalPages = Math.max(1, Math.ceil(total / FULFILLMENT_BATCH_MAX))
   const hasPrev = filters.page > 1
   const hasNext = filters.page < totalPages
+  const currentSurveyState = surveyState(survey)
+  const exportHref = fulfillmentExportHref(campaign.id, filters)
+  const safeSlug = csvFilenameSlug(campaign.slug, "giao-qua")
 
   return (
     <MeDetail>
@@ -85,12 +117,73 @@ export default async function FulfillmentPage({
       </PageHeader>
 
       {!open ? (
-        <Callout>
-          Chỉ cập nhật giao quà được khi dự án đã gây quỹ thành công. Trạng thái hiện tại:{" "}
-          <StatusBadge status={campaign.status} />
-        </Callout>
+        <div className="space-y-4">
+          <Callout>
+            Chỉ cập nhật giao quà được khi dự án đã gây quỹ thành công. Trạng thái hiện tại:{" "}
+            <StatusBadge status={campaign.status} />
+          </Callout>
+          {campaign.status === "live" && (
+            <div className="flex flex-wrap items-center justify-between gap-4 card p-4 sm:p-6">
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-h3 text-fg">Khảo sát người ủng hộ</h2>
+                <p className="text-sm text-muted">
+                  Bạn có thể soạn sẵn bản nháp khảo sát (kích cỡ, màu sắc, ghi chú nhận quà) ngay trong lúc dự án đang
+                  gây quỹ, và gửi tới người ủng hộ khi dự án đạt mục tiêu.
+                </p>
+              </div>
+              <ButtonLink href={`/me/campaigns/${campaign.id}/fulfillment/survey`} variant="secondary">
+                Soạn trước khảo sát người ủng hộ
+              </ButtonLink>
+            </div>
+          )}
+        </div>
       ) : (
         <>
+          <section
+            aria-labelledby="fulfillment-survey-bar-heading"
+            className="flex flex-wrap items-center justify-between gap-4 card p-4 sm:p-6"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="fulfillment-survey-bar-heading" className="text-h3 text-fg">
+                  Khảo sát người ủng hộ &amp; xuất dữ liệu
+                </h2>
+                {currentSurveyState === "draft" && <Badge tone="warning">Bản nháp</Badge>}
+                {currentSurveyState === "open" && <Badge tone="brand">Đang mở khảo sát</Badge>}
+                {currentSurveyState === "closed" && <Badge tone="neutral">Đã đóng khảo sát</Badge>}
+              </div>
+              <p className="text-sm text-muted">
+                {surveyPublished && survey ? (
+                  <>
+                    <span className="font-medium text-fg">{survey.title}</span> · Đã nhận{" "}
+                    <span className="font-semibold text-fg tabular-nums">{surveyResponseCount}</span> phản hồi.
+                  </>
+                ) : currentSurveyState === "draft" ? (
+                  "Bạn đã có bản nháp khảo sát chưa phát hành. Mở trình soạn thảo để hoàn tất và gửi tới người ủng hộ."
+                ) : (
+                  "Tạo khảo sát để thu thập kích cỡ, màu sắc hoặc ghi chú nhận quà từ người ủng hộ đã thanh toán đủ."
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ButtonLink href={`/me/campaigns/${campaign.id}/fulfillment/survey`} variant="secondary">
+                {currentSurveyState === "none"
+                  ? "Tạo khảo sát người ủng hộ"
+                  : currentSurveyState === "draft"
+                    ? "Tiếp tục soạn khảo sát"
+                    : "Quản lý khảo sát"}
+              </ButtonLink>
+              <a
+                href={exportHref}
+                download={`giao-qua-${safeSlug}.csv`}
+                className={buttonClass({ variant: "secondary" })}
+              >
+                <DownloadIcon aria-hidden />
+                <span>Tải CSV giao quà &amp; khảo sát</span>
+              </a>
+            </div>
+          </section>
+
           <form
             method="get"
             aria-label="Lọc người ủng hộ"
@@ -156,6 +249,8 @@ export default async function FulfillmentPage({
                 tierTitle={tierTitle}
                 counts={counts}
                 filters={filters}
+                survey={surveyPublished ? survey : null}
+                surveyResponses={surveyResponses}
               />
             )}
 
@@ -198,6 +293,8 @@ function FulfillmentForm({
   tierTitle,
   counts,
   filters,
+  survey,
+  surveyResponses,
 }: {
   campaignId: string
   pledges: Awaited<ReturnType<typeof listFulfillmentPledges>>["pledges"]
@@ -205,6 +302,8 @@ function FulfillmentForm({
   tierTitle: Map<string, string>
   counts: ReturnType<typeof countByStatus>
   filters: FulfillmentFilters
+  survey: CampaignSurvey | null
+  surveyResponses: Map<string, PledgeSurveyResponse>
 }) {
   const rangeStart = (filters.page - 1) * FULFILLMENT_BATCH_MAX + 1
   const rangeEnd = rangeStart + pledges.length - 1
@@ -271,6 +370,7 @@ function FulfillmentForm({
           const address = shippingLines(pledge.shipping_address)
           const status = isFulfillmentStatus(pledge.fulfillment_status) ? pledge.fulfillment_status : null
           const rowStateKey = `${pledge.fulfillment_status ?? "none"}:${pledge.fulfillment_updated_at ?? ""}:${pledge.fulfillment_note ?? ""}`
+          const surveyResponse = survey ? (surveyResponses.get(pledge.id) ?? null) : null
           return (
             <li key={pledge.id} className="grid gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="flex min-w-0 gap-1">
@@ -292,6 +392,11 @@ function FulfillmentForm({
                     </span>
                     {pledge.is_anonymous && <span className="text-sm text-muted">(ẩn danh trên trang công khai)</span>}
                     <Badge tone={status ? FULFILLMENT_TONES[status] : "warning"}>{fulfillmentLabel(status)}</Badge>
+                    {survey && (
+                      <Badge tone={surveyResponse ? "info" : "neutral"}>
+                        {surveyResponse ? "Đã trả lời khảo sát" : "Chưa trả lời khảo sát"}
+                      </Badge>
+                    )}
                   </div>
                   <p className="break-words text-fg">
                     {pledge.reward_tier_id ? (tierTitle.get(pledge.reward_tier_id) ?? "Phần thưởng") : "Không nhận quà"}{" "}
@@ -310,6 +415,32 @@ function FulfillmentForm({
                   {pledge.fulfillment_note && <p className="break-words text-fg">Ghi chú: {pledge.fulfillment_note}</p>}
                   {pledge.fulfillment_updated_at && (
                     <p className="text-sm text-muted">Cập nhật lúc {formatDateTime(pledge.fulfillment_updated_at)}</p>
+                  )}
+                  {survey && surveyResponse && (
+                    <div className="mt-2 rounded-md bg-surface p-3 text-sm">
+                      <p className="font-medium text-fg">
+                        Câu trả lời khảo sát{" "}
+                        <span className="font-normal text-muted">
+                          (gửi lúc {formatDateTime(surveyResponse.updated_at || surveyResponse.submitted_at)})
+                        </span>
+                      </p>
+                      {survey.questions.some((q) => Boolean(surveyResponse.answers[q.id])) ? (
+                        <dl className="mt-1.5 space-y-1">
+                          {survey.questions.map((q) => {
+                            const answer = surveyResponse.answers[q.id]
+                            if (!answer) return null
+                            return (
+                              <div key={q.id} className="break-words">
+                                <dt className="inline text-muted">{q.label}: </dt>
+                                <dd className="inline whitespace-pre-line text-fg">{answer}</dd>
+                              </div>
+                            )
+                          })}
+                        </dl>
+                      ) : (
+                        <p className="mt-1 text-muted">Đã gửi khảo sát (chưa điền câu trả lời nào).</p>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
