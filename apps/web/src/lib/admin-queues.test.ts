@@ -158,9 +158,7 @@ describe("admin-queues (DOS/Give#380)", () => {
         expect(op(bankCall, "not")).toEqual(["campaign_id", "is", null])
       }
       const outCall = bankCalls.find((c) => op(c, "eq")?.[1] === "out")
-      expect(String(op(outCall, "select")?.[0])).toContain(
-        "returned:returned_transfers!original_transaction_id(linked_at)"
-      )
+      expect(String(op(outCall, "select")?.[0])).toContain("returned_transfers!original_transaction_id(linked_at)")
     })
 
     it("keeps moderation & finance strictly on db while querying ONLY outbox on outboxDb when admin === true", async () => {

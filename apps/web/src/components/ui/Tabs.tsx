@@ -105,22 +105,28 @@ export function SectionNav({
   label,
   heading,
   items,
+  capCount = false,
+  badgeTone = "neutral",
 }: {
   label: string
   /** A small caption above the vertical list, such as "Quản trị Give". */
   heading?: ReactNode
   items: readonly TabItem[]
+  /** Cap visual counts above 99 as "99+" while keeping exact counts for screen readers. */
+  capCount?: boolean
+  /** Visual tone for inactive item count badges (`"warning"` for pending attention queues). */
+  badgeTone?: "neutral" | "warning"
 }) {
   return (
     <div className="lg:sticky lg:top-24">
       {heading && <p className="flex items-center gap-2 text-sm font-medium text-muted lg:mb-2 lg:px-3">{heading}</p>}
       <CurrentTabInView>
-        <TabNav label={label} items={items} capCount className="lg:hidden" />
+        <TabNav label={label} items={items} capCount={capCount} className="lg:hidden" />
       </CurrentTabInView>
       <nav aria-label={label} className="hidden lg:block">
         <ul className="space-y-1">
           {items.map((item) => {
-            const formatted = formatNavCount(item.count, true)
+            const formatted = formatNavCount(item.count, capCount)
             return (
               <li key={item.href}>
                 <Link
@@ -137,8 +143,12 @@ export function SectionNav({
                       <span
                         aria-hidden="true"
                         className={clsx(
-                          "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1.5 text-xs font-semibold tabular-nums",
-                          item.current ? "bg-primary text-primary-fg" : "bg-warning-soft text-warning"
+                          "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-2 text-xs font-semibold tabular-nums",
+                          item.current
+                            ? "bg-primary text-primary-fg"
+                            : badgeTone === "warning"
+                              ? "bg-warning-soft text-warning"
+                              : "bg-surface text-muted"
                         )}
                       >
                         {formatted.display}

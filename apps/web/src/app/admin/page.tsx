@@ -17,7 +17,7 @@ import { Field } from "@/components/ui/Field"
 import {
   buildAdminTriageSummary,
   formatQueueBadge,
-  getAdminQueueCounts,
+  getCachedAdminQueueCounts,
   type AdminTriageItem,
 } from "@/lib/admin-queues"
 import { requireSession } from "@/lib/auth/session"
@@ -36,7 +36,7 @@ import {
 } from "@/lib/campaigns"
 import { formatDate, formatVnd } from "@/lib/format"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
-import { dbAs, dbService } from "@/lib/supabase"
+import { dbAs } from "@/lib/supabase"
 
 import { AdminPage, AdminSection, Fact, Facts, ItemActions, ItemCard, ItemList } from "./_components/ui"
 import { approveCampaign, requestChanges, setVerification } from "./actions"
@@ -76,24 +76,26 @@ export default async function AdminReviewPage() {
 
   const roles = { moderates: true, finance: reviewsAccounts, admin: isAdmin }
 
-  const [statusEventsByCampaign, queueCounts] = await Promise.all([
+  const [statusEventsByCampaign, sharedQueueCounts] = await Promise.all([
     listStatusEventsByCampaign(db, [
       ...queue.map((campaign) => campaign.id),
       ...(waiting ?? []).map((campaign) => campaign.id),
       ...(recovery ?? []).map((campaign) => campaign.id),
     ]).catch(() => new Map<string, CampaignStatusEvent[]>()),
-    // `give.outbox` has no client-role grants in Postgres (see
-    // `apps/web/src/app/admin/emails/page.tsx`): supply `dbService()` strictly
-    // for outbox integer counts and ONLY when `isAdmin === true`.
-    getAdminQueueCounts(db, roles, {
-      outboxDb: isAdmin ? dbService() : undefined,
-      precomputed: {
-        reviewCampaigns: queue.length,
-        waitingForAccount: waiting ? waiting.length : null,
-        recoveryCampaigns: recovery ? recovery.length : null,
-      },
-    }),
+    // Reuses the per-request memoized counts fetched by `AdminLayout` (zero
+    // duplicate queue queries in RSC render); `dbService()` is used strictly
+    // for `give.outbox` integer counts when `isAdmin === true`.
+    getCachedAdminQueueCounts(session.accessToken, true, reviewsAccounts, isAdmin),
   ])
+
+  // Overlay the page's loaded sections so TriageStrip stays exact even if a
+  // list read failed or changed mid-request.
+  const queueCounts = {
+    ...sharedQueueCounts,
+    reviewCampaigns: queue.length,
+    waitingForAccount: waiting ? waiting.length : null,
+    recoveryCampaigns: recovery ? recovery.length : null,
+  }
 
   const triage = buildAdminTriageSummary(queueCounts, roles)
 
@@ -468,7 +470,7 @@ function TriageStrip({ items, failedCount }: { items: readonly AdminTriageItem[]
                     <>
                       <span
                         aria-hidden="true"
-                        className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded bg-warning-soft px-1.5 text-xs font-semibold text-warning tabular-nums"
+                        className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded bg-warning-soft px-2 text-xs font-semibold text-warning tabular-nums"
                       >
                         {badge}
                       </span>
@@ -494,7 +496,7 @@ function TriageStrip({ items, failedCount }: { items: readonly AdminTriageItem[]
             })}
           </ul>
           {failedCount > 0 && (
-            <p className="text-xs text-muted">Chưa tải được {failedCount} hàng chờ khác; tải lại trang sau nếu cần.</p>
+            <p className="text-sm text-muted">Chưa tải được {failedCount} hàng chờ khác; tải lại trang sau nếu cần.</p>
           )}
         </>
       )}

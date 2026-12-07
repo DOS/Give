@@ -241,6 +241,9 @@ function setupAdmin({
           : organizers
       return { data: filtered.slice(0, lim), count: filtered.length }
     }
+    if (call.target === "campaigns") {
+      return { count: queue.length }
+    }
     if (call.target === "campaign_reports") {
       if (queueCounts.campaignReports === null) return { error: { code: "42501", message: "denied" } }
       return { count: queueCounts.campaignReports ?? 0 }

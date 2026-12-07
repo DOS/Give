@@ -1,7 +1,10 @@
+import { cache } from "react"
+
 import { listCommentReports } from "./campaign-comments"
 import type { Db } from "./campaigns"
 import { listReportedContributionMessages } from "./donor-wishes"
 import { THROTTLE_HOLD_PREFIX } from "./email-outbox"
+import { dbAs, dbService } from "./supabase"
 
 /**
  * Role-scoped live pending queue counts for `/admin` navigation badges and
@@ -246,14 +249,14 @@ async function countPendingRefunds(db: Db): Promise<number> {
   const result = await db
     .from("bank_transactions")
     .select(
-      "id, disbursements(bank_transaction_id), own_out:own_account_transfers!out_transaction_id(id), returned:returned_transfers!original_transaction_id(linked_at)",
+      "id, disbursements(bank_transaction_id), own_out:own_account_transfers!out_transaction_id(id), returned_transfers!original_transaction_id(linked_at)",
       { count: "exact", head: true }
     )
     .eq("direction", "out")
     .not("campaign_id", "is", null)
     .is("disbursements", null)
     .is("own_out", null)
-    .is("returned", null)
+    .is("returned_transfers", null)
   return exactCount(result)
 }
 
@@ -348,6 +351,23 @@ export async function getAdminQueueCounts(
   return counts
 }
 
+/**
+ * Per-request memoized queue counts shared between `AdminLayout` and `/admin`
+ * so navigating to `/admin` runs each role-scoped count query only once per
+ * RSC render and keeps navigation badges consistent with `TriageStrip`.
+ *
+ * Callers MUST resolve `(moderates, finance, admin)` via `isStaff(dbAs(token), ...)`
+ * first. `dbService()` is instantiated strictly for `give.outbox` integer counts
+ * and ONLY when `admin === true` (mirroring `/admin/emails/page.tsx`).
+ */
+export const getCachedAdminQueueCounts = cache(
+  async (accessToken: string, moderates: boolean, finance: boolean, admin: boolean): Promise<AdminQueueCounts> => {
+    if (!moderates && !finance && !admin) return { ...EMPTY_ADMIN_QUEUE_COUNTS }
+    const db = dbAs(accessToken)
+    return getAdminQueueCounts(db, { moderates, finance, admin }, admin ? { outboxDb: dbService() } : undefined)
+  }
+)
+
 interface QueueSpec {
   key: QueueKey
   label: string
@@ -364,7 +384,7 @@ const QUEUE_SPECS: readonly QueueSpec[] = [
   { key: "campaignReports", label: "Báo cáo chiến dịch", href: "/admin/reports", group: "moderation" },
   { key: "commentReports", label: "Báo cáo bình luận", href: "/admin/reports/comments", group: "moderation" },
   { key: "wishReports", label: "Báo cáo lời chúc", href: "/admin/reports/wishes", group: "moderation" },
-  { key: "evidenceReports", label: "Ảnh chứng từ bị báo cáo", href: "/admin/evidence", group: "moderation" },
+  { key: "evidenceReports", label: "Báo cáo ảnh chứng từ", href: "/admin/evidence", group: "moderation" },
   // Finance
   { key: "pendingAccounts", label: "Tài khoản nhận chờ xác minh", href: "/admin/accounts", group: "finance" },
   { key: "pendingAccountSwaps", label: "Yêu cầu đổi tài khoản", href: "/admin/account-swaps", group: "finance" },

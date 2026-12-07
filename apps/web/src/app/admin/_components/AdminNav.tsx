@@ -21,6 +21,8 @@ export function AdminNav({ links }: { links: readonly AdminNavLink[] }) {
   return (
     <SectionNav
       label="Trang quản trị"
+      capCount
+      badgeTone="warning"
       heading={
         <>
           <ShieldIcon width={20} height={20} />

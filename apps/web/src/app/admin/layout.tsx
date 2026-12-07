@@ -1,11 +1,11 @@
 import type { ReactNode } from "react"
 
-import { getAdminQueueCounts, sumAvailable } from "@/lib/admin-queues"
+import { getCachedAdminQueueCounts, sumAvailable } from "@/lib/admin-queues"
 import { getSession } from "@/lib/auth/session"
 import { isStaff } from "@/lib/campaigns"
 import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
-import { dbAs, dbService } from "@/lib/supabase"
+import { dbAs } from "@/lib/supabase"
 
 import { AdminNav, type AdminNavLink } from "./_components/AdminNav"
 
@@ -43,14 +43,9 @@ async function adminLinks(): Promise<AdminNavLink[]> {
   // Non-staff callers receive empty navigation with zero queue count queries.
   if (!moderates && !finance && !admin) return []
 
-  // `give.outbox` has no client-role grants in Postgres (see
-  // `apps/web/src/app/admin/emails/page.tsx`): pass `dbService()` strictly for
-  // outbox integer counts and ONLY after verifying `admin === true` via `dbAs()`.
-  const counts = await getAdminQueueCounts(
-    db,
-    { moderates, finance, admin },
-    admin ? { outboxDb: dbService() } : undefined
-  )
+  // Per-request memoized counts (shared with `/admin` page); `dbService()` is
+  // instantiated inside only for `give.outbox` integer counts when `admin === true`.
+  const counts = await getCachedAdminQueueCounts(session.accessToken, moderates, finance, admin)
 
   return [
     ...(moderates
