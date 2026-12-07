@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache"
+
 import { isPublicStatus, PUBLIC_STATUSES, type CampaignStatus, type CampaignType, type Db } from "./campaigns"
 import { dbAs } from "./supabase"
 
@@ -24,6 +26,9 @@ export const PLATFORM_STATS_PAGE_SIZE = 1000
 
 /** Hard upper bound on rows scanned for `/transparency` aggregates. */
 export const PLATFORM_STATS_CAMPAIGN_LIMIT = 5000
+
+/** Cache lifetime (seconds) for the anonymous platform-wide aggregates on `/transparency`. */
+export const PLATFORM_STATS_REVALIDATE_SECONDS = 300
 
 export const PLATFORM_STATS_COLUMNS =
   "id, type, status, asset, paid_amount, other_in_amount, disbursed_amount, " +
@@ -216,6 +221,10 @@ export async function fetchPlatformStats(db: Db, options: FetchPlatformStatsOpti
       .order("id", { ascending: true })
       .range(from, to)
 
+    if (error?.code === "PGRST103") {
+      hitCap = false
+      break
+    }
     if (error) throw error
     const page = (data ?? []) as unknown as PlatformCampaignStatsRow[]
     rows.push(...page)
@@ -239,20 +248,37 @@ export async function fetchPlatformStats(db: Db, options: FetchPlatformStatsOpti
       .order("id", { ascending: true })
       .range(maxRows, maxRows)
 
-    if (error) throw error
-    isTruncated = Array.isArray(data) && data.length > 0
+    if (error && error.code !== "PGRST103") throw error
+    isTruncated = !error && Array.isArray(data) && data.length > 0
   }
 
   return computePlatformStats(rows, { isTruncated })
 }
 
+const getCachedPlatformStats = unstable_cache(async () => fetchPlatformStats(dbAs()), ["give-platform-stats-v1"], {
+  revalidate: PLATFORM_STATS_REVALIDATE_SECONDS,
+})
+
 /**
- * Anonymous, fail-open loader for `/transparency`: returns `null` if env vars
- * are missing or the database query fails so the static charter still renders.
+ * Anonymous, cached (300s), fail-open loader for `/transparency`: returns
+ * `null` if env vars are missing or the database query fails so the static
+ * transparency charter always renders. Errors are never cached.
  */
 export async function loadPlatformStats(options?: FetchPlatformStatsOptions): Promise<PlatformStats | null> {
   try {
-    return await fetchPlatformStats(dbAs(), options)
+    if (options) {
+      return await fetchPlatformStats(dbAs(), options)
+    }
+    try {
+      return await getCachedPlatformStats()
+    } catch (cacheError) {
+      // Outside a Next.js request context (e.g. unit tests without mocked next/cache),
+      // unstable_cache throws "incrementalCache missing"; fall back to a direct read.
+      if (cacheError instanceof Error && cacheError.message.includes("incrementalCache")) {
+        return await fetchPlatformStats(dbAs())
+      }
+      throw cacheError
+    }
   } catch (error) {
     console.warn("platform-stats: failed to load public platform stats", error)
     return null

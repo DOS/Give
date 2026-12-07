@@ -11,6 +11,18 @@ const state = vi.hoisted(() => ({
   dbAsArgs: [] as unknown[][],
   dbServiceCalled: false,
   throwOnDbAs: false,
+  cacheConfigs: [] as { keyParts?: string[]; options?: { revalidate?: number | false; tags?: string[] } }[],
+}))
+
+vi.mock("next/cache", () => ({
+  unstable_cache: <T extends (...args: unknown[]) => Promise<unknown>>(
+    fn: T,
+    keyParts?: string[],
+    options?: { revalidate?: number | false; tags?: string[] }
+  ) => {
+    state.cacheConfigs.push({ keyParts, options })
+    return fn
+  },
 }))
 
 vi.mock("./supabase", () => ({
@@ -32,6 +44,7 @@ const {
   PLATFORM_STATS_CAMPAIGN_LIMIT,
   PLATFORM_STATS_COLUMNS,
   PLATFORM_STATS_PAGE_SIZE,
+  PLATFORM_STATS_REVALIDATE_SECONDS,
 } = await import("./platform-stats")
 
 function makeRow(overrides: Partial<PlatformCampaignStatsRow> = {}): PlatformCampaignStatsRow {
@@ -172,6 +185,27 @@ describe("computePlatformStats (DOS/Give#376)", () => {
     ])
 
     expect(result.totalVerifiedInflowVnd).toBe(10_000_000)
+  })
+
+  it("clamps per-campaign explained disbursements >= 0 when unexplained_out_amount exceeds disbursed_amount so one anomaly never reduces another campaign", () => {
+    const result = computePlatformStats([
+      makeRow({
+        id: "c-out-anomaly",
+        disbursed_amount: 2_000_000,
+        unexplained_out_amount: 5_000_000,
+        unexplained_out_count: 1,
+      }),
+      makeRow({
+        id: "c-out-clean",
+        disbursed_amount: 8_000_000,
+        unexplained_out_amount: 0,
+        unexplained_out_count: 0,
+      }),
+    ])
+
+    expect(result.totalDisbursedVnd).toBe(10_000_000)
+    expect(result.totalExplainedOutVnd).toBe(8_000_000)
+    expect(result.disbursementsExplainedPercent).toBe(80)
   })
 
   it("never reports 100% when unexplained_out_count > 0 even if unexplained amount rounds to 100% or is 0", () => {
@@ -384,9 +418,44 @@ describe("fetchPlatformStats & loadPlatformStats (DOS/Give#376)", () => {
     expect(truncated.result.isTruncated).toBe(true)
   })
 
-  it("caps default pagination at PLATFORM_STATS_CAMPAIGN_LIMIT (5000)", () => {
+  it("caps default pagination at PLATFORM_STATS_CAMPAIGN_LIMIT (5000) and configures 300s unstable_cache", () => {
     expect(PLATFORM_STATS_PAGE_SIZE).toBe(1000)
     expect(PLATFORM_STATS_CAMPAIGN_LIMIT).toBe(5000)
+    expect(PLATFORM_STATS_REVALIDATE_SECONDS).toBe(300)
+    expect(state.cacheConfigs).toContainEqual({
+      keyParts: ["give-platform-stats-v1"],
+      options: { revalidate: 300 },
+    })
+  })
+
+  it("treats PostgREST PGRST103 (range not satisfiable) on trailing page or truncation probe as end-of-data instead of failing", async () => {
+    const rows = Array.from({ length: 4 }, (_, i) =>
+      makeRow({
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        paid_amount: 1_000_000,
+      })
+    )
+
+    // Case 1: trailing page beyond exact pageSize multiple returns PGRST103
+    const dbTrailing = fakeDb((call) => {
+      const [from, to] = (op(call, "range") as [number, number]) ?? [0, 1]
+      if (from >= rows.length) return { error: { code: "PGRST103", message: "Requested range not satisfiable" } }
+      return { data: rows.slice(from, to + 1) }
+    })
+    const trailingResult = await fetchPlatformStats(dbTrailing as unknown as Db, { pageSize: 2, maxRows: 10 })
+    expect(trailingResult.publicCampaignCount).toBe(4)
+    expect(trailingResult.totalVerifiedInflowVnd).toBe(4_000_000)
+    expect(trailingResult.isTruncated).toBe(false)
+
+    // Case 2: [maxRows, maxRows] probe returns PGRST103 -> not truncated
+    const dbProbe = fakeDb((call) => {
+      const [from, to] = (op(call, "range") as [number, number]) ?? [0, 1]
+      if (from >= rows.length) return { error: { code: "PGRST103", message: "Requested range not satisfiable" } }
+      return { data: rows.slice(from, to + 1) }
+    })
+    const probeResult = await fetchPlatformStats(dbProbe as unknown as Db, { pageSize: 2, maxRows: 4 })
+    expect(probeResult.publicCampaignCount).toBe(4)
+    expect(probeResult.isTruncated).toBe(false)
   })
 
   it("fails open cleanly (returns null) when DB query returns an error or dbAs() throws", async () => {

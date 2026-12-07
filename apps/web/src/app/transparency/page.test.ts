@@ -22,7 +22,8 @@ vi.mock("@/lib/platform-stats", async (importOriginal) => {
 
 const { default: TransparencyPage, metadata, revalidate, TRANSPARENCY_FAQS } = await import("./page")
 
-const parser = new new Window().DOMParser()
+const window = new Window()
+const parser = new window.DOMParser()
 
 async function renderPage() {
   const element = await TransparencyPage()
@@ -74,9 +75,10 @@ describe("TransparencyPage (/transparency, DOS/Give#376)", () => {
     const { html, doc } = await renderPage()
     expect(state.loadCalls).toBe(1)
 
-    // KPI strip live values
-    const ledger = doc.querySelector('[data-platform-ledger="live"]')
+    // KPI strip live values (accessible <section aria-labelledby>, not generic <div>)
+    const ledger = doc.querySelector('section[data-platform-ledger="live"]')
     expect(ledger).toBeTruthy()
+    expect(ledger?.getAttribute("aria-labelledby")).toBe("platform-ledger-heading")
     expect(doc.querySelector('[data-ledger-metric="public-campaigns"]')?.textContent?.trim()).toBe("12")
     expect(doc.querySelector('[data-ledger-metric="verified-inflow"]')?.textContent?.trim()).toBe("450.000.000 ₫")
     expect(doc.querySelector('[data-ledger-metric="disbursements-explained"]')?.textContent?.trim()).toBe("90%")
@@ -86,14 +88,16 @@ describe("TransparencyPage (/transparency, DOS/Give#376)", () => {
     expect(html).toContain("310 ủng hộ · 45 đồng hành")
     expect(doc.querySelector("[data-ledger-scope-notes]")).toBeNull()
 
-    // Core sections & copy
+    // Core sections & copy (aligned with real public_statement / CSV export behavior)
     expect(doc.querySelector("h1")?.textContent).toContain("Give không giữ tiền")
     expect(html).toContain("Từ thiện (Give)")
     expect(html).toContain("Dự án sáng tạo (Back)")
     expect(html).toContain("Nghị định 93/2021")
     expect(html).toContain("GVA7K3M9P")
-    expect(html).toContain("Tải CSV")
+    expect(html).toContain("Mốc mục tiêu")
+    expect(html).toContain("Tải CSV sao kê")
     expect(html).toContain("In / Lưu PDF")
+    expect(html).toContain("Chưa khớp với lượt ủng hộ nào")
     expect(html).toContain("hi@give.vn")
 
     // FAQPage JSON-LD matches visible FAQs

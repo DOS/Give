@@ -61,7 +61,7 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
     id: "missing-code",
     question: "Nếu tôi quên ghi mã GV… khi chuyển khoản thì tiền có bị mất không?",
     answer:
-      'Tiền của bạn vẫn đã vào thẳng tài khoản nhận của chiến dịch và vẫn xuất hiện công khai trên trang sao kê ở mục "Chưa khớp mã", vẫn được tính vào số dư thực nhận của chiến dịch. Người tổ chức hoặc bộ phận tài chính của Give có thể đối chiếu và ghép giao dịch đó vào đúng khoản ủng hộ của bạn.',
+      'Tiền của bạn vẫn đã vào thẳng tài khoản nhận của chiến dịch và vẫn xuất hiện công khai trên trang sao kê với nhãn "Chưa khớp với lượt ủng hộ nào", vẫn được tính vào số dư thực nhận của chiến dịch. Người tổ chức hoặc bộ phận tài chính của Give có thể đối chiếu và ghép giao dịch đó vào đúng khoản ủng hộ của bạn.',
   },
   {
     id: "account-verification",
@@ -85,7 +85,7 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
     id: "donor-privacy",
     question: "Thông tin cá nhân của người ủng hộ có bị lộ trên sao kê công khai không?",
     answer:
-      'Không. Trang sao kê và tệp CSV công khai chỉ hiển thị mã ủng hộ, số tiền, thời gian, lời nhắn (nếu có) và tên hiển thị bạn chọn (hoặc "Người ủng hộ ẩn danh" nếu bạn chọn ẩn danh). Email, số điện thoại và số tài khoản đầy đủ của người gửi không bao giờ được công khai.',
+      'Không. Trang sao kê và tệp CSV công khai của Give chỉ hiển thị thời gian, chiều giao dịch, số tiền, trạng thái khớp hoặc giải trình, mục đích chi (với khoản chi) và tên hiển thị bạn chọn (hoặc "Ẩn danh" nếu bạn chọn ẩn danh). Mã ủng hộ, tên chủ tài khoản ngân hàng, nội dung chuyển khoản gốc, email, số điện thoại và số tài khoản đầy đủ của người gửi không bao giờ được công khai trên Give. Lưu ý: ẩn danh áp dụng trên các trang của Give; nếu ngân hàng có trang sao kê công khai riêng cho tài khoản từ thiện, ngân hàng có thể hiển thị tên người chuyển theo quy định của ngân hàng đó.',
   },
 ]
 
@@ -113,7 +113,7 @@ export default async function TransparencyPage() {
             <h1 className="max-w-[22ch] text-h1-phone tracking-tight sm:text-h1">
               Give không giữ tiền. Mọi đồng vào và ra đều có sao kê.
             </h1>
-            <p className="mt-4 max-w-[68ch] text-lg text-muted sm:mt-6">
+            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give chỉ ghi nhận,
               đối soát tự động với dữ liệu ngân hàng và công khai toàn bộ để ai cũng có thể tự kiểm chứng.
             </p>
@@ -131,7 +131,7 @@ export default async function TransparencyPage() {
         </div>
       </section>
 
-      <section id="hai-cach" aria-labelledby="hai-cach-heading" className="container-page scroll-mt-20 pt-16 lg:pt-24">
+      <section id="hai-cach" aria-labelledby="hai-cach-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
         <h2 id="hai-cach-heading" className="text-h2">
           Hai hình thức gây quỹ, cùng một chuẩn minh bạch
         </h2>
@@ -204,7 +204,7 @@ export default async function TransparencyPage() {
         </div>
       </section>
 
-      <section id="co-che" aria-labelledby="co-che-heading" className="container-page scroll-mt-20 pt-16 lg:pt-24">
+      <section id="co-che" aria-labelledby="co-che-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
         <h2 id="co-che-heading" className="text-h2">
           Give minh bạch thế nào mà không giữ tiền?
         </h2>
@@ -243,7 +243,7 @@ export default async function TransparencyPage() {
       <section
         id="kiem-chung"
         aria-labelledby="kiem-chung-heading"
-        className="container-page scroll-mt-20 pt-16 lg:pt-24"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="kiem-chung-heading" className="text-h2">
           Ai cũng có thể tự kiểm chứng độc lập
@@ -261,8 +261,10 @@ export default async function TransparencyPage() {
               </span>
               <h3 className="mt-4 text-h3">1. Tra cứu trên trang sao kê</h3>
               <p className="mt-2 text-muted">
-                Vào mục &ldquo;Sao kê&rdquo; của từng chiến dịch để lọc tiền vào, tiền ra, khoản chưa giải trình, mốc
-                ngân sách hoặc tìm chính xác theo mã <RefCode>GV…</RefCode>.
+                Vào mục &ldquo;Sao kê&rdquo; của từng chiến dịch để lọc Tiền vào, Tiền ra, Chưa giải trình, Danh mục
+                chi, Mốc mục tiêu, khoảng ngày, hoặc tìm theo tên người ủng hộ, người nhận, mục đích chi hay 4 số cuối
+                tài khoản nhận chi. Riêng mã <RefCode>GV…</RefCode> dùng để đối soát tự động và tra cứu trạng thái khoản
+                ủng hộ của chính bạn.
               </p>
             </li>
             <li className="min-w-0">
@@ -271,8 +273,8 @@ export default async function TransparencyPage() {
               </span>
               <h3 className="mt-4 text-h3">2. Tải CSV về tự tính lại</h3>
               <p className="mt-2 text-muted">
-                Chọn &ldquo;Tải CSV&rdquo; để mở toàn bộ giao dịch công khai bằng Excel hoặc Google Sheets, tự cộng lại
-                tổng thu — tổng chi và đối chiếu với sao kê gốc từ ngân hàng.
+                Chọn &ldquo;Tải CSV sao kê&rdquo; để mở toàn bộ giao dịch công khai bằng Excel hoặc Google Sheets, tự
+                cộng lại tổng thu — tổng chi và đối chiếu với sao kê gốc từ ngân hàng.
               </p>
             </li>
             <li className="min-w-0">
@@ -306,7 +308,7 @@ export default async function TransparencyPage() {
         </div>
       </section>
 
-      <section id="hoi-dap" aria-labelledby="hoi-dap-heading" className="container-page scroll-mt-20 py-16 lg:py-24">
+      <section id="hoi-dap" aria-labelledby="hoi-dap-heading" className="container-page scroll-mt-24 py-16 lg:py-24">
         <h2 id="hoi-dap-heading" className="text-h2">
           Câu hỏi thường gặp về minh bạch
         </h2>
@@ -406,7 +408,7 @@ function PlatformLedgerStrip({ stats }: { stats: PlatformStats | null }) {
   }
 
   return (
-    <div
+    <section
       aria-labelledby="platform-ledger-heading"
       data-platform-ledger={isUnavailable ? "unavailable" : "live"}
       className="mt-8 min-w-0 card p-4 sm:mt-12 sm:p-6"
@@ -494,7 +496,7 @@ function PlatformLedgerStrip({ stats }: { stats: PlatformStats | null }) {
           {scopeNotes.join(" ")}
         </p>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -534,7 +536,7 @@ function FlowPanel({
             <span
               aria-hidden
               className={clsx(
-                "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded text-sm font-semibold tabular-nums",
+                "inline-flex size-6 shrink-0 items-center justify-center rounded text-sm font-semibold tabular-nums",
                 tileClass
               )}
             >
