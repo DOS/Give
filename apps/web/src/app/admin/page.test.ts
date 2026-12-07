@@ -37,7 +37,9 @@ const REJECTED_USER = "44444444-4444-4444-8444-444444444444"
 
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
+  outboxHandler: (() => undefined) as Handler,
   calls: [] as Call[],
+  outboxCalls: [] as Call[],
 }))
 
 const redirectMock = vi.hoisted(() =>
@@ -62,6 +64,7 @@ const requireSessionMock = vi.hoisted(() => vi.fn(async (_next?: string) => sess
 const getSessionMock = vi.hoisted(() => vi.fn(async () => sessionValue))
 
 const dbAsMock = vi.hoisted(() => vi.fn((_token?: string) => fakeDb((call) => state.handler(call), state.calls)))
+const dbServiceMock = vi.hoisted(() => vi.fn(() => fakeDb((call) => state.outboxHandler(call), state.outboxCalls)))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/navigation", () => ({
@@ -74,6 +77,7 @@ vi.mock("@/lib/auth/session", () => ({
 }))
 vi.mock("@/lib/supabase", () => ({
   dbAs: dbAsMock,
+  dbService: dbServiceMock,
 }))
 
 const { default: AdminReviewPage, metadata } = await import("./page")
@@ -170,6 +174,7 @@ function organizerRow(userId: string, overrides: Partial<Organizer> = {}): Organ
 function setupAdmin({
   moderates = true,
   reviewsAccounts = false,
+  isAdmin = false,
   queue = [] as ReviewItem[],
   waiting = [] as WaitingForAccount[],
   waitingError = null as { code?: string; message?: string } | null,
@@ -178,10 +183,12 @@ function setupAdmin({
   organizers = [] as Organizer[],
   statusEvents = [] as CampaignStatusEvent[],
   statusEventsError = null as { code?: string; message?: string } | null,
+  queueCounts = {} as Partial<Record<string, number | null>>,
 } = {}) {
   state.handler = (call) => {
     if (call.target === "rpc:is_admin") {
       const roles = (op(call, "args")?.[0] as { p_roles: readonly string[] } | undefined)?.p_roles ?? []
+      if (roles.length === 1 && roles[0] === "admin") return { data: isAdmin }
       return { data: roles === FINANCE_ROLES || roles.includes("finance") ? reviewsAccounts : moderates }
     }
     if (call.target === "rpc:campaigns_waiting_for_account") {
@@ -232,9 +239,44 @@ function setupAdmin({
         : eqStatus
           ? organizers.filter((o) => o.verification_status === eqStatus)
           : organizers
-      return { data: filtered.slice(0, lim) }
+      return { data: filtered.slice(0, lim), count: filtered.length }
     }
+    if (call.target === "campaign_reports") {
+      if (queueCounts.campaignReports === null) return { error: { code: "42501", message: "denied" } }
+      return { count: queueCounts.campaignReports ?? 0 }
+    }
+    if (call.target === "rpc:list_comment_reports") {
+      if (queueCounts.commentReports === null) return { error: { code: "42501", message: "denied" } }
+      const n = queueCounts.commentReports ?? 0
+      return { data: n > 0 ? [{ id: "c1", total_count: n }] : [] }
+    }
+    if (call.target === "rpc:list_reported_contribution_messages") {
+      if (queueCounts.wishReports === null) return { error: { code: "42501", message: "denied" } }
+      const n = queueCounts.wishReports ?? 0
+      return { data: n > 0 ? [{ id: "w1", total_count: n }] : [] }
+    }
+    if (call.target === "evidence_reports") {
+      if (queueCounts.evidenceReports === null) return { error: { code: "42501", message: "denied" } }
+      return { count: queueCounts.evidenceReports ?? 0 }
+    }
+    if (call.target === "receiving_accounts") return { count: queueCounts.pendingAccounts ?? 0 }
+    if (call.target === "account_swap_requests") return { count: queueCounts.pendingAccountSwaps ?? 0 }
+    if (call.target === "statement_import_rows") return { count: queueCounts.ambiguousStatementRows ?? 0 }
+    if (call.target === "bank_transactions") {
+      if (op(call, "eq")?.[1] === "out") return { count: queueCounts.pendingRefunds ?? 0 }
+      const select = String(op(call, "select")?.[0] ?? "")
+      if (select.includes("inbound_explanation_returns!inner")) return { count: 0 }
+      return { count: queueCounts.unmatchedTransactions ?? 0 }
+    }
+    if (call.target === "parked_inbound_events") return { count: queueCounts.parkedInboundEvents ?? 0 }
     if (call.target === "rpc:set_organizer_verification") return { data: null }
+    return undefined
+  }
+  state.outboxHandler = (call) => {
+    if (call.target === "outbox") {
+      if (op(call, "eq")?.[1] === "dead") return { count: queueCounts.outboxDead ?? 0 }
+      return { count: queueCounts.outboxHeld ?? 0 }
+    }
     return undefined
   }
 }
@@ -248,6 +290,7 @@ async function renderAdmin() {
   return {
     html,
     doc,
+    triageSection: doc.querySelector('section[aria-labelledby="triage"]')!,
     queueSection: doc.querySelector('section[aria-labelledby="queue"]')!,
     waitingSection: doc.querySelector('section[aria-labelledby="waiting"]')!,
     recoverySection: doc.querySelector('section[aria-labelledby="recovery"]')!,
@@ -257,10 +300,12 @@ async function renderAdmin() {
 
 beforeEach(() => {
   state.calls.length = 0
+  state.outboxCalls.length = 0
   redirectMock.mockClear()
   notFoundMock.mockClear()
   requireSessionMock.mockClear()
   dbAsMock.mockClear()
+  dbServiceMock.mockClear()
   setupAdmin()
 })
 
@@ -835,6 +880,95 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       // 5) moderator's own suspended campaign -> self-review guard, no form
       expect(cards[4]!.textContent).toContain("Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý.")
       expect(cards[4]!.querySelectorAll("form")).toHaveLength(0)
+    })
+  })
+
+  describe("Cần xử lý ngay triage summary strip (DOS/Give#380)", () => {
+    it("renders the clean empty state when all queues for the caller's roles are zero and never calls dbService", async () => {
+      setupAdmin({ moderates: true, reviewsAccounts: false, isAdmin: false })
+      const { triageSection } = await renderAdmin()
+
+      expect(triageSection.querySelector("h2")?.textContent.trim()).toBe("Cần xử lý ngay")
+      expect(triageSection.textContent).toContain("Không có hàng chờ tồn đọng.")
+      expect(triageSection.querySelectorAll("a")).toHaveLength(0)
+      expect(dbServiceMock).not.toHaveBeenCalled()
+    })
+
+    it("renders role-scoped moderation jump links with 99+ cap and never queries finance or outbox for moderators", async () => {
+      const queued = reviewRow("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+      const org = organizerRow(OTHER_USER)
+      setupAdmin({
+        moderates: true,
+        reviewsAccounts: false,
+        isAdmin: false,
+        queue: [queued],
+        organizers: [org],
+        queueCounts: {
+          campaignReports: 120,
+          evidenceReports: 2,
+          pendingAccounts: 9, // out of scope for moderator-only
+          outboxDead: 5, // out of scope for moderator-only
+        },
+      })
+
+      const { triageSection } = await renderAdmin()
+
+      expect(dbServiceMock).not.toHaveBeenCalled()
+      expect(state.outboxCalls).toHaveLength(0)
+      expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+
+      const links = Array.from(triageSection.querySelectorAll("a"))
+      expect(links.map((a) => a.getAttribute("href"))).toEqual([
+        "#queue",
+        "#organizers",
+        "/admin/reports",
+        "/admin/evidence",
+      ])
+      const reportsLink = triageSection.querySelector('a[href="/admin/reports"]')!
+      expect(reportsLink.querySelector('[aria-hidden="true"]')?.textContent).toBe("99+")
+      expect(reportsLink.querySelector(".sr-only")?.textContent).toContain("120 mục chờ xử lý")
+      expect(triageSection.querySelector('a[href="/admin/accounts"]')).toBeNull()
+      expect(triageSection.querySelector('a[href="/admin/emails"]')).toBeNull()
+    })
+
+    it("renders finance and email triage links for admins using dbService strictly for outbox", async () => {
+      setupAdmin({
+        moderates: true,
+        reviewsAccounts: true,
+        isAdmin: true,
+        queueCounts: {
+          commentReports: 3,
+          pendingAccounts: 4,
+          unmatchedTransactions: 7,
+          outboxDead: 1,
+          outboxHeld: 2,
+        },
+      })
+
+      const { triageSection } = await renderAdmin()
+
+      expect(dbServiceMock).toHaveBeenCalledTimes(1)
+      expect(state.outboxCalls.map((c) => c.target)).toEqual(["outbox", "outbox"])
+
+      const hrefs = Array.from(triageSection.querySelectorAll("a")).map((a) => a.getAttribute("href"))
+      expect(hrefs).toEqual(["/admin/reports/comments", "/admin/accounts", "/admin/unmatched", "/admin/emails"])
+      expect(triageSection.querySelector('a[href="/admin/emails"] [aria-hidden="true"]')?.textContent).toBe("3")
+    })
+
+    it("notes partial read failures without claiming zero pending queues", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      setupAdmin({
+        moderates: true,
+        reviewsAccounts: false,
+        isAdmin: false,
+        queueCounts: { evidenceReports: null },
+      })
+
+      const { triageSection } = await renderAdmin()
+
+      expect(errorSpy).toHaveBeenCalledTimes(1)
+      expect(triageSection.textContent).toContain("Chưa tải được 1 hàng chờ.")
+      expect(triageSection.textContent).not.toContain("Không có hàng chờ tồn đọng.")
     })
   })
 })

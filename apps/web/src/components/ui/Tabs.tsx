@@ -10,8 +10,17 @@ export interface TabItem {
   href: string
   label: string
   current: boolean
-  /** Shown after the label, e.g. how many updates there are. */
-  count?: number
+  /** Shown after the label, e.g. how many updates or pending items there are. */
+  count?: number | null
+  /** Optional unit for the screen-reader exact count, e.g. "mục chờ xử lý". */
+  countLabel?: string
+}
+
+function formatNavCount(count: number | null | undefined, cap: boolean): { display: string; exact: number } | null {
+  if (count == null || !Number.isFinite(count)) return null
+  const exact = Math.trunc(count)
+  if (exact <= 0) return null
+  return { display: cap && exact > 99 ? "99+" : String(exact), exact }
 }
 
 /**
@@ -30,26 +39,54 @@ export interface TabItem {
  * underline keeps to the label. The row's ring room holds those 4px at
  * each end.
  */
-export function TabNav({ label, items, className }: { label: string; items: readonly TabItem[]; className?: string }) {
+export function TabNav({
+  label,
+  items,
+  className,
+  capCount = false,
+}: {
+  label: string
+  items: readonly TabItem[]
+  className?: string
+  /** Cap counts above 99 as "99+" visually while keeping the exact count for screen readers. */
+  capCount?: boolean
+}) {
   return (
     <nav aria-label={label} className={clsx("border-b border-border", className)}>
       <ScrollRow as="ul" ringRoom wrapClassName="-mb-px" className="gap-6" fadeClassName="bottom-0.5">
-        {items.map((item) => (
-          <li key={item.href} className="shrink-0">
-            <Link
-              href={item.href}
-              aria-current={item.current ? "page" : undefined}
-              className={clsx(
-                "relative -mx-1 inline-flex h-11 items-center gap-1 px-1 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
-                "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
-                item.current ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
-              )}
-            >
-              {item.label}
-              {item.count !== undefined && item.count > 0 && <span className="tabular-nums">({item.count})</span>}
-            </Link>
-          </li>
-        ))}
+        {items.map((item) => {
+          const formatted = formatNavCount(item.count, capCount)
+          return (
+            <li key={item.href} className="shrink-0">
+              <Link
+                href={item.href}
+                aria-current={item.current ? "page" : undefined}
+                className={clsx(
+                  "relative -mx-1 inline-flex h-11 items-center gap-1 px-1 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
+                  "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
+                  item.current ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
+                )}
+              >
+                {item.label}
+                {formatted &&
+                  (capCount || item.countLabel ? (
+                    <>
+                      <span className="tabular-nums" aria-hidden="true">
+                        ({formatted.display})
+                      </span>
+                      <span className="sr-only">
+                        {" "}
+                        ({formatted.exact}
+                        {item.countLabel ? ` ${item.countLabel}` : ""})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="tabular-nums">({formatted.display})</span>
+                  ))}
+              </Link>
+            </li>
+          )
+        })}
       </ScrollRow>
     </nav>
   )
@@ -78,24 +115,45 @@ export function SectionNav({
     <div className="lg:sticky lg:top-24">
       {heading && <p className="flex items-center gap-2 text-sm font-medium text-muted lg:mb-2 lg:px-3">{heading}</p>}
       <CurrentTabInView>
-        <TabNav label={label} items={items} className="lg:hidden" />
+        <TabNav label={label} items={items} capCount className="lg:hidden" />
       </CurrentTabInView>
       <nav aria-label={label} className="hidden lg:block">
         <ul className="space-y-1">
-          {items.map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                aria-current={item.current ? "page" : undefined}
-                className={clsx(
-                  "flex min-h-11 items-center rounded px-3 text-base transition-colors duration-150 focus-visible:-outline-offset-4",
-                  item.current ? "bg-primary-soft font-semibold text-primary" : "text-fg hover:bg-surface"
-                )}
-              >
-                {item.label}
-              </Link>
-            </li>
-          ))}
+          {items.map((item) => {
+            const formatted = formatNavCount(item.count, true)
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-current={item.current ? "page" : undefined}
+                  className={clsx(
+                    "flex min-h-11 items-center justify-between gap-2 rounded px-3 text-base transition-colors duration-150 focus-visible:-outline-offset-4",
+                    item.current ? "bg-primary-soft font-semibold text-primary" : "text-fg hover:bg-surface"
+                  )}
+                >
+                  <span className="min-w-0 truncate">{item.label}</span>
+                  {formatted && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className={clsx(
+                          "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1.5 text-xs font-semibold tabular-nums",
+                          item.current ? "bg-primary text-primary-fg" : "bg-warning-soft text-warning"
+                        )}
+                      >
+                        {formatted.display}
+                      </span>
+                      <span className="sr-only">
+                        {" "}
+                        ({formatted.exact}
+                        {item.countLabel ? ` ${item.countLabel}` : ""})
+                      </span>
+                    </>
+                  )}
+                </Link>
+              </li>
+            )
+          })}
         </ul>
       </nav>
     </div>
@@ -122,12 +180,15 @@ export function FilterNav({
   return (
     <nav aria-label={label} className={className}>
       <ScrollRow ringRoom fadeClassName="" className="gap-2 py-2">
-        {items.map((item) => (
-          <TagLink key={item.href} href={item.href} current={item.current}>
-            {item.label}
-            {item.count !== undefined && item.count > 0 && <span className="tabular-nums">({item.count})</span>}
-          </TagLink>
-        ))}
+        {items.map((item) => {
+          const formatted = formatNavCount(item.count, false)
+          return (
+            <TagLink key={item.href} href={item.href} current={item.current}>
+              {item.label}
+              {formatted && <span className="tabular-nums">({formatted.display})</span>}
+            </TagLink>
+          )
+        })}
       </ScrollRow>
     </nav>
   )
