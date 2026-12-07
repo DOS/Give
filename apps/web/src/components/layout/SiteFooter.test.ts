@@ -22,4 +22,12 @@ describe("SiteFooter", () => {
       /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/campaigns">Khám phá chiến dịch<\/a><\/li>/
     )
   })
+
+  it("links /transparency under the Minh bạch column (DOS/Give#376)", () => {
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/transparency">Cam kết minh bạch &amp; sổ cái<\/a><\/li>/
+    )
+  })
 })

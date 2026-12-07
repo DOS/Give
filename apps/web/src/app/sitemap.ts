@@ -81,6 +81,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "hourly",
       priority: 0.9,
     },
+    {
+      url: `${origin}/transparency`,
+      changeFrequency: "daily",
+      priority: 0.8,
+    },
   ]
 
   try {

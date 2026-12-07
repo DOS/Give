@@ -189,6 +189,7 @@ describe("sitemap.ts", () => {
     expect(entries).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
       {
         url: "https://give.vn/campaigns/xay-truong-ban-may",
         lastModified: new Date("2026-11-22T10:00:00Z"),
@@ -284,6 +285,7 @@ describe("sitemap.ts", () => {
     expect(onDbError).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -292,6 +294,7 @@ describe("sitemap.ts", () => {
     expect(onThrow).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
@@ -326,6 +329,7 @@ describe("sitemap.ts", () => {
     expect(entries.map((e) => e.url)).toEqual([
       "https://give.vn/",
       "https://give.vn/campaigns",
+      "https://give.vn/transparency",
       "https://give.vn/campaigns/chien-dich-1",
       "https://give.vn/campaigns/chien-dich-1/statement",
     ])
@@ -362,7 +366,7 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 2 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(2 + 1250 + 1250)
+    // 3 static + 1250 campaign URLs + 1250 statement URLs
+    expect(entries).toHaveLength(3 + 1250 + 1250)
   })
 })

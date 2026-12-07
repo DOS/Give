@@ -223,6 +223,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             Khoản chi chưa có giải trình được đánh dấu công khai cho tới khi người tổ chức giải trình.
           </TrustPoint>
         </ul>
+        <div className="mt-6">
+          <Link href="/transparency" className="inline-flex min-h-11 items-center link">
+            Tìm hiểu cách Give đối soát →
+          </Link>
+        </div>
       </section>
 
       <section aria-labelledby="to-chuc-heading" className="border-t border-border bg-surface">

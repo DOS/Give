@@ -239,8 +239,11 @@ describe("HomePage (/, DOS/Give#233)", () => {
       ])
       expect(wayLinks.every((l) => l.href?.startsWith("/campaigns"))).toBe(true)
 
-      // Trust strip and bottom organizer band still render.
-      expect(doc.querySelector("#minh-bach")).toBeTruthy()
+      // Trust strip (with /transparency charter link) and bottom organizer band still render.
+      const trustStrip = doc.querySelector("#minh-bach")
+      expect(trustStrip).toBeTruthy()
+      const transparencyLink = trustStrip!.querySelector('a[href="/transparency"]')
+      expect(transparencyLink?.textContent?.trim()).toBe("Tìm hiểu cách Give đối soát →")
       expect(doc.querySelector("#to-chuc-heading")?.textContent.trim()).toBe("Bạn có một việc cần gây quỹ?")
     })
   })
