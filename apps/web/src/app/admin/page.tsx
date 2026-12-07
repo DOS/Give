@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
@@ -13,10 +14,16 @@ import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
+import {
+  buildAdminTriageSummary,
+  formatQueueBadge,
+  getCachedAdminQueueCounts,
+  getCachedAdminRoles,
+  type AdminTriageItem,
+} from "@/lib/admin-queues"
 import { requireSession } from "@/lib/auth/session"
 import {
   accountProblemLabel,
-  isStaff,
   listCampaignsNeedingRecovery,
   listOrganizersToVerify,
   listReviewQueue,
@@ -28,7 +35,6 @@ import {
   type WaitingForAccount,
 } from "@/lib/campaigns"
 import { formatDate, formatVnd } from "@/lib/format"
-import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
 
 import { AdminPage, AdminSection, Fact, Facts, ItemActions, ItemCard, ItemList } from "./_components/ui"
@@ -38,15 +44,15 @@ export const metadata: Metadata = { title: "Kiểm duyệt", robots: { index: fa
 
 export default async function AdminReviewPage() {
   const session = await requireSession("/admin")
-  const db = dbAs(session.accessToken)
-  const [moderates, reviewsAccounts] = await Promise.all([isStaff(db), isStaff(db, FINANCE_ROLES)])
+  const roles = await getCachedAdminRoles(session.accessToken)
   // Finance-only staff work on receiving accounts; everyone else who is not
   // staff gets a plain 404 so the page does not advertise itself.
-  if (!moderates) {
-    if (reviewsAccounts) redirect("/admin/accounts")
+  if (!roles.moderates) {
+    if (roles.finance) redirect("/admin/accounts")
     notFound()
   }
 
+  const db = dbAs(session.accessToken)
   // Links to the other admin pages are the admin layout's tabs.
   const [queue, waiting, recovery, organizers] = await Promise.all([
     listReviewQueue(db),
@@ -64,14 +70,32 @@ export default async function AdminReviewPage() {
     listOrganizersToVerify(db),
   ])
 
-  const statusEventsByCampaign = await listStatusEventsByCampaign(db, [
-    ...queue.map((campaign) => campaign.id),
-    ...(waiting ?? []).map((campaign) => campaign.id),
-    ...(recovery ?? []).map((campaign) => campaign.id),
-  ]).catch(() => new Map<string, CampaignStatusEvent[]>())
+  const [statusEventsByCampaign, sharedQueueCounts] = await Promise.all([
+    listStatusEventsByCampaign(db, [
+      ...queue.map((campaign) => campaign.id),
+      ...(waiting ?? []).map((campaign) => campaign.id),
+      ...(recovery ?? []).map((campaign) => campaign.id),
+    ]).catch(() => new Map<string, CampaignStatusEvent[]>()),
+    // Reuses the per-request memoized roles + counts fetched by `AdminLayout`
+    // (zero duplicate `is_admin` or queue queries in RSC render).
+    getCachedAdminQueueCounts(session.accessToken),
+  ])
+
+  // Overlay the page's loaded sections so TriageStrip stays exact even if a
+  // list read failed or changed mid-request.
+  const queueCounts = {
+    ...sharedQueueCounts,
+    reviewCampaigns: queue.length,
+    waitingForAccount: waiting ? waiting.length : null,
+    recoveryCampaigns: recovery ? recovery.length : null,
+  }
+
+  const triage = buildAdminTriageSummary(queueCounts, roles)
 
   return (
     <AdminPage title="Kiểm duyệt">
+      <TriageStrip items={triage.items} failedCount={triage.failedCount} />
+
       <AdminSection id="queue" title="Chiến dịch chờ duyệt" count={queue.length}>
         {queue.length === 0 ? (
           <EmptyState title="Không có chiến dịch nào chờ duyệt.">
@@ -399,6 +423,77 @@ export default async function AdminReviewPage() {
         )}
       </AdminSection>
     </AdminPage>
+  )
+}
+
+/** Role-scoped summary of pending queues with 1-click jump links (DESIGN.md: flat .card, no nested bordered boxes). */
+function TriageStrip({ items, failedCount }: { items: readonly AdminTriageItem[]; failedCount: number }) {
+  const totalPending = items.reduce((sum, item) => sum + item.count, 0)
+  const itemClassName =
+    "flex min-h-11 items-center justify-between gap-3 rounded bg-surface px-3 py-2 transition-colors duration-150 hover:bg-border focus-visible:-outline-offset-2"
+
+  return (
+    <section aria-labelledby="triage" className="space-y-4 card p-4 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="triage" className="text-h2">
+          Cần xử lý ngay
+        </h2>
+        {totalPending > 0 && (
+          <p className="text-sm font-medium text-muted tabular-nums">
+            {totalPending} mục · {items.length} hàng chờ
+          </p>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="text-sm text-muted">
+          {failedCount > 0
+            ? `Chưa tải được ${failedCount} hàng chờ. Các danh sách bên dưới vẫn dùng được.`
+            : "Không có hàng chờ tồn đọng."}
+        </p>
+      ) : (
+        <>
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {items.map((item) => {
+              const badge = formatQueueBadge(item.count)
+              const content = (
+                <>
+                  <span className="min-w-0 truncate text-sm font-medium text-fg">{item.label}</span>
+                  {badge && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded bg-warning-soft px-2 text-xs font-semibold text-warning tabular-nums"
+                      >
+                        {badge}
+                      </span>
+                      <span className="sr-only"> ({item.count} mục chờ xử lý)</span>
+                    </>
+                  )}
+                </>
+              )
+
+              return (
+                <li key={item.id}>
+                  {item.href.startsWith("#") ? (
+                    <a href={item.href} className={itemClassName}>
+                      {content}
+                    </a>
+                  ) : (
+                    <Link href={item.href} className={itemClassName}>
+                      {content}
+                    </Link>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {failedCount > 0 && (
+            <p className="text-sm text-muted">Chưa tải được {failedCount} hàng chờ khác; tải lại trang sau nếu cần.</p>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 

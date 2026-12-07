@@ -54,7 +54,7 @@ export function AdminSection({
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-6">
       <div className="space-y-2">
-        <h2 id={id} className="flex flex-wrap items-center gap-3 text-h2">
+        <h2 id={id} className="flex scroll-mt-24 flex-wrap items-center gap-3 text-h2">
           {title}
           {count !== undefined && (
             <Badge size="md" className="tabular-nums">
