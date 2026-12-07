@@ -19,7 +19,7 @@ import { Callout, type CalloutTone } from "@/components/ui/Callout"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
-import { BankIcon, ChevronDownIcon } from "@/components/ui/icons"
+import { BankIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { TabNav } from "@/components/ui/Tabs"
 import {
@@ -53,6 +53,7 @@ import {
   type EditorAccounts,
 } from "@/lib/campaign-account"
 import {
+  campaignUpdatePath,
   canPostUpdate,
   type CampaignStatus,
   type CampaignType,
@@ -958,7 +959,7 @@ export default async function EditCampaignPage({
                     </SubmitButton>
                     {canPublish && (
                       <SubmitButton name="intent" value="publish" className={buttonClass()}>
-                        Đăng công khai
+                        Đăng cập nhật
                       </SubmitButton>
                     )}
                   </div>
@@ -971,6 +972,7 @@ export default async function EditCampaignPage({
                   <ol className="mt-3 divide-y divide-border rounded-md border border-border">
                     {updates.map((update) => {
                       const isDraft = update.published_at === null
+                      const isBackersOnly = update.visibility === "backers"
                       return (
                         <li key={update.id} className="min-w-0 space-y-3 p-4">
                           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -983,6 +985,21 @@ export default async function EditCampaignPage({
                                     Đã đăng {formatDate(update.published_at)}
                                   </span>
                                 )}
+                                {isBackersOnly ? (
+                                  <Badge tone="brand" icon={<LockIcon width={16} height={16} />}>
+                                    Chỉ dành cho người ủng hộ
+                                  </Badge>
+                                ) : (
+                                  <Badge tone="neutral">Công khai</Badge>
+                                )}
+                                {!isDraft && isPublicCampaignVisible(campaign) && (
+                                  <Link
+                                    href={campaignUpdatePath(campaign.slug, update.id)}
+                                    className="inline-flex min-h-11 items-center text-sm link"
+                                  >
+                                    Xem liên kết<span className="sr-only">: {update.title}</span>
+                                  </Link>
+                                )}
                               </div>
                               <p className="mt-1 font-semibold break-words text-fg">{update.title}</p>
                               <p className="mt-1 max-w-[68ch] break-words whitespace-pre-line text-fg">{update.body}</p>
@@ -992,10 +1009,15 @@ export default async function EditCampaignPage({
                                 {canPublish && (
                                   <ActionForm
                                     action={publishDraftUpdate.bind(null, campaign.id, update.id)}
-                                    confirm={`Đăng công khai bản nháp “${update.title}”? Cập nhật đã đăng sẽ hiện công khai và không thể sửa hay xóa.`}
+                                    confirm={
+                                      isBackersOnly
+                                        ? `Đăng bản nháp “${update.title}” cho người ủng hộ? Chỉ người ủng hộ hợp lệ đọc được nội dung đầy đủ và cập nhật đã đăng không thể sửa hay xóa.`
+                                        : `Đăng công khai bản nháp “${update.title}”? Cập nhật đã đăng sẽ hiện công khai và không thể sửa hay xóa.`
+                                    }
                                   >
                                     <SubmitButton className={buttonClass({ variant: "secondary", size: "sm" })}>
-                                      Đăng công khai<span className="sr-only">: {update.title}</span>
+                                      {isBackersOnly ? "Đăng cho người ủng hộ" : "Đăng công khai"}
+                                      <span className="sr-only">: {update.title}</span>
                                     </SubmitButton>
                                   </ActionForm>
                                 )}
@@ -1512,7 +1534,8 @@ function UpdateFields({
 }) {
   const resolvedHint = bodyHint ?? "Hỗ trợ Markdown (tiêu đề, danh sách, liên kết)."
   const bodyHintId = `${prefix}_body_hint`
-  const fieldKey = update ? `${update.title}:${update.body}` : "new"
+  const visibility = update?.visibility ?? "public"
+  const fieldKey = update ? `${update.title}:${update.body}:${update.visibility}` : "new"
   return (
     <div key={fieldKey} className="space-y-6">
       <Field htmlFor={`${prefix}_title`} label="Tiêu đề">
@@ -1526,6 +1549,42 @@ function UpdateFields({
           defaultValue={update?.title ?? ""}
         />
       </Field>
+      <fieldset className="space-y-2">
+        <legend className="label">Phạm vi hiển thị</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-md bg-surface p-3 text-sm transition-colors has-[:checked]:bg-primary-soft">
+            <input
+              type="radio"
+              name="visibility"
+              value="public"
+              defaultChecked={visibility === "public"}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            <span className="min-w-0 space-y-1">
+              <span className="block font-semibold text-fg">Công khai</span>
+              <span className="block text-muted">
+                Mọi người đều đọc được trên trang chiến dịch; người đang theo dõi nhận thông báo trong ứng dụng.
+              </span>
+            </span>
+          </label>
+          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-md bg-surface p-3 text-sm transition-colors has-[:checked]:bg-primary-soft">
+            <input
+              type="radio"
+              name="visibility"
+              value="backers"
+              defaultChecked={visibility === "backers"}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            <span className="min-w-0 space-y-1">
+              <span className="block font-semibold text-fg">Chỉ dành cho người ủng hộ</span>
+              <span className="block text-muted">
+                Chỉ người đã ủng hộ hợp lệ, người tổ chức và đồng tổ chức đọc được nội dung; thông báo trong ứng dụng
+                chỉ gửi tới người ủng hộ hợp lệ (không kèm nội dung bài viết).
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
       <MarkdownEditorField
         id={`${prefix}_body`}
         name="body"
