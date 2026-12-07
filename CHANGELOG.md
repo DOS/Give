@@ -12,6 +12,91 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v4 (2026-12-07)
+
+Changes on `dev` since Give v3 (`d550b5bd`):
+
+- Post-funding Backer Surveys for `back` campaigns and owner-only fulfillment +
+  survey CSV export: adds `apps/web/src/lib/surveys.ts` (explicit-column reads
+  omitting `user_id`, validation constants/helpers for up to 15 `text` /
+  `textarea` / `choice` questions, and `buildFulfillmentCsvRows`), maps
+  `GIVE_PLEDGE_NOT_FOUND` and all 24 `GIVE_SURVEY_*` codes in
+  `apps/web/src/lib/errors.ts`, and renders `'survey_ready'` in-app notices in
+  `apps/web/src/lib/notices.ts` linking to `/me/pledges/[code]#khao-sat`.
+  `/me/campaigns/[id]/fulfillment/survey` (`SurveyBuilderForm`, `actions.ts`)
+  gives the owning organizer a draft/publish/close survey builder with answered
+  question/option locking (`chosenOptionsByQuestion` scoped strictly to
+  `choice` questions so zero free-text/textarea backer PII enters client RSC
+  payloads), `/me/campaigns/[id]/fulfillment` surfaces survey status and inline
+  pledge answers, `GET /me/campaigns/[id]/fulfillment/export` exports
+  formula-safe RFC-4180 CSV (`UTF-8 BOM`, deterministic `(created_at ASC, id
+ASC)` keyset pagination up to `10,000` rows with `X-Export-Truncated: true`,
+  `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`,
+  `X-Robots-Tag: noindex, nofollow`, strictly enforcing `#264` owner-only
+  isolation via `dbAs(session.accessToken)`), and `/me/pledges/[code]#khao-sat`
+  adds the backer `"Khảo sát nhận quà"` response form paired with pending-survey
+  banners on `/me/contributions` and `/me/pledges/[code]`, backed by
+  `DOS/DOS.Me#2252` (`20261228120000_give_backer_surveys`) with Vitest suites
+  (#339 / #365).
+- Multi-photo campaign gallery (up to 8 captioned photos): reuses
+  `give.campaign_media` (`sort_order >= 1`, `alt <= 200` chars) and first-party
+  `/media/public/...` & `/media/private/...` routes with app-level public
+  campaign visibility checks in `apps/web/src/lib/cover-route.ts`
+  (`coverResponse`). Adds `apps/web/src/lib/campaign-gallery.ts`
+  (`MAX_GALLERY_PHOTOS = 8`, `sanitizeGalleryCaption`, `sortGalleryPhotos`,
+  `filterValidGalleryPhotos`), `/me/campaigns/[id]` `GallerySection` and
+  `apps/web/src/app/me/campaigns/gallery-actions.ts` (upload, caption edit,
+  reorder, delete), and public `CampaignGallery` lightbox on `/campaigns/[slug]`
+  with mobile layout and keyboard shortcuts, with Vitest suites (#356 / #362).
+- Quick-pick VND donation amounts and live Vietnamese formatting: adds
+  `apps/web/src/lib/vnd-amount.ts` (`VND_AMOUNT_PRESETS`: `50.000`, `100.000`,
+  `200.000`, `500.000`, `1.000.000` VND; pure ASCII-digit grouping with `.`
+  separators, paste/drop/IME/caret hardening) and `VndAmountField` wired into
+  `DonateForm` and `MonthlyForm` on `/campaigns/[slug]`, plus follow-up passing
+  `minAmount={campaign.min_contribution}` into `DonateForm` so preset chips
+  below a campaign's minimum contribution are hidden, with Vitest suites
+  (#357 / #361, #367).
+- Public statement filter and search aligned with CSV export: extends
+  `apps/web/src/lib/statement.ts` (`parseStatementParams`,
+  `normalizeStatementSearchFilters`, `statementSearchFilter` via escaped
+  PostgREST `imatch` over public non-anonymous columns only,
+  `statementDateBounds` in Vietnam `+07:00`, `statementHref`,
+  `statementExportHref`) and `/campaigns/[slug]/statement` +
+  `GET /campaigns/[slug]/statement/export` so visitors can filter public
+  statements by milestone, disbursement category, Vietnam `+07:00` date range
+  (`from`/`to`), and keyword search (`q`) with removable chips and matching CSV
+  downloads, with Vitest suites (#358 / #364).
+- Organizer Transparency Scorecard on `/u/[handle]`: adds
+  `apps/web/src/lib/organizer-scorecard.ts` (`computeOrganizerScorecard`,
+  strictly aggregating anonymous `dbAs()` public campaigns, VND ledger totals
+  excluding `other_in_amount`, floored disbursement explanation percentage
+  capped at `99%` whenever any unexplained disbursement remains, and published
+  closing impact reports, while excluding non-public/pre-launch campaigns) and
+  `OrganizerTransparencyScorecard` rendered on `/u/[handle]`, with Vitest
+  suites (#359 / #363).
+- Pre-submission readiness checklist and live Markdown Write/Preview toggle in
+  campaign editor: adds `apps/web/src/lib/campaign-readiness.ts`
+  (`evaluateCampaignReadiness` checking required `transition_campaign` gates
+  plus recommended cover/reward items with in-page jump links),
+  `CampaignReadinessCard` on `/me/campaigns/[id]`, and `MarkdownEditorField`
+  giving organizers a Write/Preview toggle synced with the public `Markdown`
+  renderer, with Vitest suites (#360 / #366).
+- Give tombstone deletion database trigger (`#94` Step 1): `DOS/DOS.Me#2255`
+  (`20261228130000_give_tombstone_deletion_trigger`) updates Give's account
+  deletion trigger to handle `auth.users.deleted_at` soft-deletes under
+  Law 91/2025 alongside hard deletes, backed by pgTAP coverage (#94 /
+  DOS/DOS.Me#2255).
+- Give v3 review follow-ups and dependency hygiene: switches public statement
+  CSV export to deterministic `(booked_at DESC, id DESC)` keyset pagination
+  with `limit + 1` lookahead (`listStatementKeyset` / `statementCursorFilter`),
+  removes `/embed` from `/robots.txt` `disallow` so crawlers read its `noindex`
+  metadata, enforces template/campaign-type compatibility on `/start`
+  (`isTemplateCompatibleWithType`), and updates `README.md` and
+  `docs/Platform-Roadmap.md` (#353 / #354); configures `.github/dependabot.yml`
+  to ignore `typescript` semver-major updates until ESLint/typescript-eslint
+  support TS 7 cleanly (#167 / #355); and updates `jose`, `read-excel-file`,
+  `eslint`, `@supabase/supabase-js`, and `eslint-config-next` (#347–#351).
+
 ### Design system and screens
 
 - Followed campaigns and organizers hub (`/me/following`) and automated
@@ -1347,8 +1432,24 @@ Promoted with JOY's approval in two releases:
   ambassador leaderboard visibility toggle, and `README.md` Production sync)
   with no new database migrations.
 
-### Pending Production (on `dev` / Beta, 2026-11-23)
+### On Production (2026-12-02)
 
-- Give v3 (#334–#338, PRs #340–#345 + DOS/DOS.Me#1908 migration
-  `20261204110000_give_following_and_closing_reminders`) is on `dev`
-  (`https://beta.give.vn`) only and awaits Production promotion.
+Promoted with JOY's approval:
+
+- **Give v3 (`#334`–`#338`):** Database via DOS/DOS.Me#2127 (merge commit
+  `1b5a8445`) applied the monotonic late-apply migration
+  `20261218100000_give_following_and_closing_reminders_late_apply` (`#337`,
+  originally `20261204110000` in DOS/DOS.Me#1908). Then Give `main` merged `dev`
+  through #352 (merge commit `d550b5bd`), deploying dynamic SEO (`#334` / #341),
+  clickjacking-safe `/embed/[slug]` widget (`#335` / #342), formula-safe
+  statement CSV export & print-friendly PDF view (`#336` / #340), `/start`
+  Vietnamese campaign templates (`#338` / #343), `/me/following` hub & 48h
+  closing-soon reminder cron (`#337` / #344), and v3 docs sync (#345, #346).
+
+### Pending Production (on `dev` / Beta, 2026-12-07)
+
+- **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` Step 1, `#167`):** PRs
+  #347–#351, #354–#355, and #361–#367 plus DOS/DOS.Me#2252
+  (`20261228120000_give_backer_surveys`) and DOS/DOS.Me#2255
+  (`20261228130000_give_tombstone_deletion_trigger`) are on `dev`
+  (`https://beta.give.vn`) and await Production promotion.
