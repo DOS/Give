@@ -65,8 +65,10 @@ function renderAsync(node: ReactNode): Promise<string> {
   })
 }
 
-async function render() {
-  const html = await renderAsync(await MyContributionsPage())
+async function render(params?: Record<string, string | string[] | undefined>) {
+  const html = await renderAsync(
+    await (params ? MyContributionsPage({ searchParams: Promise.resolve(params) }) : MyContributionsPage())
+  )
   const win = new Window()
   win.document.body.innerHTML = html
   return { html, doc: win.document }
@@ -560,5 +562,172 @@ describe("MyContributionsPage pending backer survey banner (DOS/Give#339)", () =
     expect(items[0].textContent).toContain("Cần trả lời khảo sát")
     expect(items[1].textContent).toContain("Đã trả lời khảo sát")
     expect(items[2].textContent).not.toContain("Cần trả lời khảo sát")
+  })
+})
+
+describe("MyContributionsPage filters, personal CSV export, and printable summary (DOS/Give#379)", () => {
+  it("renders GET filter form, plain <a download> CSV link, print button, and forwards VN-year filters to DB", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-ok",
+          reference_code: "GV2026OK",
+          status: "received",
+          intended_amount: 300_000,
+          received_amount: 300_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+
+    const { doc } = await render({ type: "give", status: "matched", year: "2026" })
+
+    const form = doc.querySelector('form[action="/me/contributions"][method="get"]')
+    expect(form).not.toBeNull()
+    expect(form?.className).toContain("print:hidden")
+    expect(form?.querySelector('select[name="type"] option[selected]')?.getAttribute("value")).toBe("give")
+    expect(form?.querySelector('select[name="status"] option[selected]')?.getAttribute("value")).toBe("matched")
+    expect(form?.querySelector('select[name="year"] option[selected]')?.getAttribute("value")).toBe("2026")
+    expect(form?.querySelector('a[href="/me/contributions"]')?.textContent).toContain("Xóa bộ lọc")
+
+    const csvLink = doc.querySelector('a[href="/me/contributions/export?type=give&status=matched&year=2026"]')
+    expect(csvLink).not.toBeNull()
+    expect(csvLink?.getAttribute("download")).toBe("give-lich-su-ung-ho-2026-give-matched.csv")
+    expect(csvLink?.textContent).toContain("Tải CSV")
+
+    expect(doc.body.textContent).toContain("In / Lưu PDF")
+
+    const contribCall = state.calls.find((c) => c.target === "contributions")
+    expect(contribCall?.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    expect(contribCall?.ops).toContainEqual(["eq", "kind", "donation"])
+    expect(contribCall?.ops).toContainEqual(["in", "status", ["received", "paid"]])
+    expect(contribCall?.ops).toContainEqual(["gte", "created_at", "2025-12-31T17:00:00.000Z"])
+    expect(contribCall?.ops).toContainEqual(["lt", "created_at", "2026-12-31T17:00:00.000Z"])
+
+    // Filtered views skip monthly plans and donor-impact queries since those sections are hidden
+    expect(state.calls.some((c) => c.target === "donation_plans")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:my_donor_impact_summary")).toBe(false)
+    expect(state.calls.some((c) => c.target === "rpc:list_my_followed_organizers")).toBe(false)
+  })
+
+  it("renders .print-only personal summary counting ONLY verified received/paid rows (net of refunds) and shows non-tax-invoice disclaimer", async () => {
+    serve(
+      [],
+      [
+        donation({
+          id: "d-received",
+          reference_code: "GVRECV01",
+          status: "received",
+          intended_amount: 200_000,
+          received_amount: 200_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "d-awaiting",
+          reference_code: "GVAWAIT1",
+          status: "awaiting_transfer",
+          intended_amount: 999_000,
+          received_amount: 999_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+        donation({
+          id: "p-paid",
+          kind: "pledge",
+          reference_code: "GVPAID01",
+          status: "paid",
+          intended_amount: 500_000,
+          received_amount: 500_000,
+          plan_id: null,
+          plan_period: null,
+          campaign: { slug: "den-go", title: "Đèn gỗ thủ công", status: "succeeded" },
+        }),
+        donation({
+          id: "p-cancelled",
+          kind: "pledge",
+          campaign_id: OTHER_CAMPAIGN,
+          reference_code: "GVCANC01",
+          status: "cancelled",
+          intended_amount: 800_000,
+          received_amount: 800_000,
+          plan_id: null,
+          plan_period: null,
+          campaign: { slug: "du-an-huy", title: "Dự án đã hủy", status: "suspended" },
+        }),
+        donation({
+          id: "p-refunded",
+          kind: "pledge",
+          campaign_id: "77777777-7777-4777-8777-777777777777",
+          reference_code: "GVREFU01",
+          status: "refunded",
+          intended_amount: 400_000,
+          received_amount: 400_000,
+          plan_id: null,
+          plan_period: null,
+        }),
+      ]
+    )
+    const baseService = state.service
+    state.service = (call) => {
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: "p-paid",
+              intended_amount: 500_000,
+              received_amount: 500_000,
+              refunded_amount: 100_000,
+              payments_stopped_at: null,
+            },
+          ],
+        }
+      }
+      return baseService(call)
+    }
+
+    const { doc } = await render({ year: "2026" })
+
+    const printHeader = doc.querySelector(".print-only")
+    expect(printHeader).not.toBeNull()
+    expect(printHeader?.textContent).toContain("Phạm vi lọc: Năm 2026")
+    // 200,000 (received donation) + (500,000 - 100,000) (paid pledge net of refund) = 600,000 ₫
+    // awaiting_transfer (999k), cancelled (800k), and refunded (400k) MUST NOT be counted!
+    expect(printHeader?.textContent).toContain(formatVnd(600_000))
+    expect(printHeader?.textContent).toContain("2/5 lượt")
+    expect(printHeader?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+
+    // Public campaigns link to their public statement; suspended campaign does NOT
+    expect(doc.querySelector('a[href="/campaigns/bua-trua/statement"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/campaigns/den-go/statement"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/campaigns/du-an-huy/statement"]')).toBeNull()
+  })
+
+  it("shows filtered empty state with clear-filter link (print:hidden) and .print-only header in both empty states", async () => {
+    serve([], [])
+
+    const { doc } = await render({ type: "back", year: "2024" })
+
+    expect(doc.querySelector('form[action="/me/contributions"][method="get"]')).not.toBeNull()
+    expect(doc.body.textContent).toContain("Không có lượt ủng hộ nào khớp bộ lọc hiện tại.")
+    expect(doc.body.textContent).not.toContain("Bạn chưa ủng hộ chiến dịch hay dự án nào.")
+    const clearLinks = [...doc.querySelectorAll('a[href="/me/contributions"]')]
+    expect(clearLinks.some((a) => a.textContent?.includes("Xóa bộ lọc") && a.className.includes("print:hidden"))).toBe(
+      true
+    )
+    expect(doc.querySelector(".print-only")?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+
+    // Completely empty state (no filters, no rows) also renders .print-only header and hides explore button on print
+    const { doc: emptyDoc } = await render()
+    expect(emptyDoc.querySelector(".print-only")?.textContent).toContain(
+      "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
+    )
+    expect(emptyDoc.querySelector('a[href="/campaigns"]')?.className).toContain("print:hidden")
   })
 })
