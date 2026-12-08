@@ -203,4 +203,117 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     expect(html).toContain("Không tải được số liệu thống kê")
     expect(html).toContain("Có lỗi xảy ra. Hãy thử lại sau.")
   })
+
+  it("renders CSV download button, Goal-Pacing card (on-track, needs-push, reached, suppressed), and Ambassador Impact panel (DOS/Give#409)", () => {
+    const activeHtml = renderToStaticMarkup(
+      createElement(AnalyticsTab, {
+        campaignId: CAMPAIGN,
+        campaignSlug: "xay-truong-vung-cao",
+        campaignType: "give",
+        campaignStatus: "live",
+        days: 30,
+        analytics: sampleAnalytics(),
+        error: null,
+        goalPacing: {
+          kind: "active",
+          pacingStatus: "needs_push",
+          raisedVnd: 40_000_000,
+          goalVnd: 100_000_000,
+          remainingVnd: 60_000_000,
+          progressPct: 40,
+          daysRemaining: 30,
+          windowDays: 30,
+          averageContributionVnd: 550_000,
+          dailyRunRateVnd: 1_000_000,
+          requiredDailyVnd: 2_000_000,
+          dailyGapVnd: 1_000_000,
+          projectedDaysToGoal: 60,
+        },
+        ambassadorImpact: {
+          rows: [
+            {
+              refCode: "ab12cd34",
+              displayName: "Nguyễn Minh Anh",
+              matchedCount: 8,
+              matchedTotalVnd: 10_000_000,
+              sharePercent: 25,
+            },
+          ],
+          totalMatchedCount: 8,
+          totalMatchedVnd: 10_000_000,
+          totalSharePercent: 25,
+        },
+      })
+    )
+    const doc = renderDoc(activeHtml)
+
+    // CSV export button links to owner-only export endpoint with sanitized filename
+    const exportLink = doc.querySelector(`a[href="/me/campaigns/${CAMPAIGN}/analytics/export?days=30"]`)
+    expect(exportLink?.textContent).toContain("Tải CSV")
+    expect(exportLink?.getAttribute("download")).toBe("thong-ke-xay-truong-vung-cao-30ngay.csv")
+
+    // Goal-pacing card
+    const pacingSection = doc.querySelector('[data-section="goal-pacing"]')
+    expect(pacingSection?.getAttribute("data-pacing-status")).toBe("needs_push")
+    expect(pacingSection?.textContent).toContain("Cần đẩy mạnh")
+    expect(doc.querySelector('[data-pacing-metric="avg_contribution"]')?.textContent).toContain("550.000")
+    expect(doc.querySelector('[data-pacing-metric="daily_run_rate"]')?.textContent).toContain("1.000.000")
+    expect(doc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).toContain("60.000.000")
+    expect(doc.querySelector('[data-pacing-metric="required_daily_vnd"]')?.textContent).toContain("2.000.000")
+
+    // Ambassador Referral Impact panel
+    const ambSection = doc.querySelector('[data-section="ambassador-impact"]')
+    expect(ambSection?.textContent).toContain("Nguyễn Minh Anh")
+    expect(ambSection?.textContent).toContain("10.000.000")
+    expect(ambSection?.textContent).toContain("25% tổng gây quỹ")
+    expect(ambSection?.textContent).toContain("không bao gồm thông tin cá nhân người ủng hộ")
+
+    // Goal-already-reached state shows "Đã đạt mục tiêu" with 0 ₫ remaining (never negative)
+    const reachedHtml = renderToStaticMarkup(
+      createElement(AnalyticsTab, {
+        campaignId: CAMPAIGN,
+        campaignType: "give",
+        campaignStatus: "live",
+        days: 30,
+        analytics: sampleAnalytics(),
+        error: null,
+        goalPacing: {
+          kind: "reached",
+          raisedVnd: 120_000_000,
+          goalVnd: 100_000_000,
+          remainingVnd: 0,
+          progressPct: 100,
+          daysRemaining: 10,
+          windowDays: 30,
+          averageContributionVnd: 550_000,
+          dailyRunRateVnd: 4_000_000,
+        },
+      })
+    )
+    const reachedDoc = renderDoc(reachedHtml)
+    expect(reachedDoc.querySelector('[data-section="goal-pacing"]')?.getAttribute("data-pacing-status")).toBe("reached")
+    expect(reachedDoc.querySelector('[data-section="goal-pacing"]')?.textContent).toContain("Đã đạt mục tiêu")
+    expect(reachedDoc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).toContain("0")
+    expect(reachedDoc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).not.toContain("-")
+
+    // Suppressed pacing omits Goal-Pacing card; ambassador error degrades fail-open cleanly
+    const suppressedHtml = renderToStaticMarkup(
+      createElement(AnalyticsTab, {
+        campaignId: CAMPAIGN,
+        campaignType: "give",
+        campaignStatus: "closed",
+        days: 30,
+        analytics: sampleAnalytics(),
+        error: null,
+        goalPacing: { kind: "suppressed", reason: "ended" },
+        ambassadorImpact: null,
+        ambassadorError: true,
+      })
+    )
+    const suppressedDoc = renderDoc(suppressedHtml)
+    expect(suppressedDoc.querySelector('[data-section="goal-pacing"]')).toBeNull()
+    expect(suppressedDoc.querySelector('[data-section="ambassador-impact"]')?.textContent).toContain(
+      "Tạm thời không tải được số liệu đại sứ lan tỏa"
+    )
+  })
 })

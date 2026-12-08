@@ -1385,6 +1385,91 @@ describe("EditCampaignPage Thống kê tab (DOS/Give#252)", () => {
     expect(requireSessionMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}?tab=analytics&days=7`)
     expect(state.calls).toHaveLength(0)
   })
+
+  it("renders goal-pacing forecast with honest VND math, opt-in ambassador impact, and CSV link without dbService (DOS/Give#409)", async () => {
+    const futureEnd = new Date(Date.now() + 20 * 86_400_000).toISOString()
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            goal_amount: 100_000_000,
+            starts_at: "2026-01-01T00:00:00Z",
+            ends_at: futureEnd,
+          },
+        }
+      }
+      if (call.target === "rpc:get_campaign_analytics") return { data: analyticsData }
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            id: CAMPAIGN,
+            type: "give",
+            asset: "VND",
+            goal_amount: 100_000_000,
+            pledged_amount: 0,
+            paid_amount: 50_000_000,
+            disbursable_amount: 50_000_000,
+            disbursed_amount: 0,
+            refunded_amount: 0,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            supporters_count: 12,
+            other_in_amount: 10_000_000, // Honest raised = 40M, remaining = 60M
+            refund_owed_amount: 0,
+            backers_count: 0,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      if (call.target === "rpc:campaign_ambassador_leaderboard") {
+        return {
+          data: [{ ref_code: "ab12cd34", display_name: "Lê Lan", matched_count: 5, matched_total_vnd: 10_000_000 }],
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await EditCampaignPage({
+        params: Promise.resolve({ id: CAMPAIGN }),
+        searchParams: Promise.resolve({ tab: "analytics", days: "30" }),
+      })
+    )
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(state.serviceCalls).toHaveLength(0)
+    expect(doc.querySelector('[data-section="goal-pacing"]')?.textContent).toContain("60.000.000")
+    expect(doc.querySelector('[data-section="ambassador-impact"]')?.textContent).toContain("Lê Lan")
+    expect(doc.querySelector('[data-section="ambassador-impact"]')?.textContent).toContain("25% tổng gây quỹ")
+    expect(doc.querySelector(`a[href="/me/campaigns/${CAMPAIGN}/analytics/export?days=30"]`)).not.toBeNull()
+  })
+
+  it("degrades fail-open when ambassador leaderboard fails on tab=analytics (DOS/Give#409)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("live", "give") }
+      if (call.target === "rpc:get_campaign_analytics") return { data: analyticsData }
+      if (call.target === "rpc:campaign_ambassador_leaderboard") {
+        return { error: { code: "57014", message: "timeout" } }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await EditCampaignPage({
+        params: Promise.resolve({ id: CAMPAIGN }),
+        searchParams: Promise.resolve({ tab: "analytics" }),
+      })
+    )
+    expect(html).toContain("310")
+    expect(html).toContain("Tạm thời không tải được số liệu đại sứ lan tỏa")
+    expect(state.serviceCalls).toHaveLength(0)
+    errorSpy.mockRestore()
+  })
 })
 
 describe("EditCampaignPage co-organizer Team tab and editor workspace guards (DOS/Give#253)", () => {
