@@ -10,8 +10,9 @@ import { Money } from "@/components/ui/Money"
 import { RefCode } from "@/components/ui/RefCode"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
-import { isPublicStatus, type CampaignStatus } from "@/lib/campaigns"
+import { getPublicOrganizer, isPublicStatus, type CampaignStatus } from "@/lib/campaigns"
 import { donationTrackingPath, qrExpiresAt } from "@/lib/contributions"
+import { isDonationReceiptEligible } from "@/lib/donation-receipt"
 import { NEW_CODE_EVERY_MONTH, periodEnd, periodLabel, planDonationPayable, planQrUntil } from "@/lib/plans"
 import { dbAs, dbService } from "@/lib/supabase"
 import {
@@ -106,9 +107,14 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
   const payable = planPeriod
     ? planDonationPayable({ status: donation.status, plan_period: planPeriod, campaign }, now)
     : true
+  const isPublicCampaign = isPublicStatus(campaign.status as CampaignStatus)
   // A received donation, or one on a closed campaign, shows no payment details,
-  // so its page does not depend on the account lookup.
-  const account = !received && open ? await paymentAccount(service, donation.campaign_id) : null
+  // so its page does not depend on the account lookup. Public organizer info
+  // is fetched strictly through the anonymous client for public campaigns only.
+  const [account, organizer] = await Promise.all([
+    !received && open ? paymentAccount(service, donation.campaign_id) : Promise.resolve(null),
+    isPublicCampaign ? getPublicOrganizer(dbAs(), campaign.id).catch(() => null) : Promise.resolve(null),
+  ])
 
   const closedNote = (
     <Callout tone="warning" title="Chiến dịch hiện không nhận chuyển khoản">
@@ -184,23 +190,60 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
   }
 
   const origin = siteOrigin()
-  const thankYou = isPublicStatus(campaign.status as CampaignStatus)
+  const donorNameForViewer = guestToken
+    ? null
+    : donation.is_anonymous
+      ? null
+      : donation.public_name?.trim() || donorDisplayName
+  const isAnonymousForViewer = guestToken ? false : donation.is_anonymous === true
+  const thankYou = isPublicCampaign
     ? {
         kind: "donation" as const,
         campaignTitle: campaign.title,
         campaignSlug: campaign.slug,
         campaignType: campaign.type,
         // Guest tracking views never expose donor PII; signed-in owners respect anonymity.
-        donorName: guestToken ? null : donation.is_anonymous ? null : donation.public_name?.trim() || donorDisplayName,
-        isAnonymous: guestToken ? false : donation.is_anonymous === true,
+        donorName: donorNameForViewer,
+        isAnonymous: isAnonymousForViewer,
         createdAt: donation.created_at,
         origin,
       }
     : null
+  const hasInitialReceipt = isDonationReceiptEligible({
+    status: donation.status,
+    receivedAmount: donation.received_amount,
+  })
+  const receipt = {
+    referenceCode: donation.reference_code,
+    createdAt: donation.created_at,
+    issuedAt: hasInitialReceipt ? now.toISOString() : null,
+    planPeriod,
+    // Strict guest/donor boundary: guests never pass or display donor name or PII.
+    viewerKind: guestToken ? ("guest" as const) : ("donor" as const),
+    donorName: donorNameForViewer,
+    isAnonymous: isAnonymousForViewer,
+    campaign: {
+      title: campaign.title,
+      slug: campaign.slug,
+      status: campaign.status,
+      type: campaign.type,
+    },
+    organizer:
+      isPublicCampaign && organizer
+        ? {
+            displayName: organizer.display_name,
+            verified: organizer.verification_status === "verified",
+          }
+        : null,
+    origin,
+  }
+  const receiptChromePrintClass = hasInitialReceipt
+    ? "print:hidden"
+    : "group-has-[[data-verified-receipt]]/donation:print:hidden"
 
   return (
-    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24">
-      <header className="min-w-0">
+    <div className="group/donation container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:p-0">
+      <header className={`min-w-0 ${receiptChromePrintClass}`}>
         <p className="text-sm text-muted">
           {planPeriod ? `Ủng hộ hằng tháng · tháng ${periodLabel(planPeriod)}` : "Ủng hộ chiến dịch"}
         </p>
@@ -210,10 +253,10 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
           </Link>
         </h1>
       </header>
-      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6">
+      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 print:mt-0 print:block">
         <aside
           aria-label="Khoản ủng hộ"
-          className="min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start"
+          className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start ${receiptChromePrintClass}`}
         >
           <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
             <div className="min-w-0">
@@ -240,7 +283,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             </div>
           )}
           {guestToken && (
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-3 print:hidden">
               <p className="max-w-[68ch] text-sm text-fg">
                 Lưu đường dẫn theo dõi để xem trạng thái khoản ủng hộ này trên thiết bị khác trong 7 ngày. Đường dẫn
                 không chứa thông tin cá nhân.
@@ -249,7 +292,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             </div>
           )}
         </aside>
-        <div className="min-w-0 lg:col-span-8 lg:row-start-1">
+        <div className="min-w-0 lg:col-span-8 lg:row-start-1 print:w-full">
           <DonationStatus
             code={donation.reference_code}
             initial={{ status: donation.status, received_amount: Number(donation.received_amount) }}
@@ -257,6 +300,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             qrMsLeft={expiresAt ? Math.max(0, expiresAt.getTime() - now.getTime()) : 0}
             expiredNote={expiredNote}
             thankYou={thankYou}
+            receipt={receipt}
           >
             {instructions}
           </DonationStatus>

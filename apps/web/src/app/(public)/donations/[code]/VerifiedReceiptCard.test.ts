@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  buildDonationReceiptModel,
+  NON_PUBLIC_STATEMENT_NOTE,
+  NON_TAX_INVOICE_DISCLAIMER,
+  type DonationReceiptInput,
+  type DonationReceiptModel,
+} from "@/lib/donation-receipt"
+
+import { VerifiedReceiptCard } from "./VerifiedReceiptCard"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  container = document.createElement("div")
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.restoreAllMocks()
+})
+
+function makeReceipt(overrides: Partial<DonationReceiptInput> = {}): DonationReceiptModel {
+  const model = buildDonationReceiptModel({
+    status: "received",
+    receivedAmount: 250_000,
+    referenceCode: "GVABCDEFG",
+    createdAt: "2026-11-10T02:15:00.000Z",
+    issuedAt: "2026-11-10T03:30:00.000Z",
+    viewerKind: "donor",
+    donorName: "Nguyễn Minh",
+    isAnonymous: false,
+    campaign: {
+      title: "Bữa trưa cho em",
+      slug: "nuoi-em",
+      status: "live",
+      type: "give",
+    },
+    organizer: {
+      displayName: "Quỹ Bữa Trưa",
+      verified: true,
+    },
+    origin: "https://give.vn",
+    ...overrides,
+  })
+  if (!model) throw new Error("Expected valid receipt model")
+  return model
+}
+
+describe("VerifiedReceiptCard (DOS/Give#395)", () => {
+  it("renders verified reconciliation fields, public statement link, disclaimer, and prints on click", async () => {
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true })
+
+    await act(async () => {
+      root.render(createElement(VerifiedReceiptCard, { receipt: makeReceipt() }))
+    })
+
+    const article = container.querySelector("article[data-verified-receipt]")!
+    expect(article).not.toBeNull()
+    expect(article.className).toContain("print:max-w-[180mm]")
+    expect(article.className).toContain("print:break-inside-avoid")
+
+    expect(article.textContent).toContain("Biên nhận đối soát minh bạch")
+    expect(article.textContent).toContain("Đã đối soát")
+    expect(article.textContent).toContain("250.000")
+    expect(article.textContent).toContain("GVABCDEFG")
+    expect(article.textContent).toContain("Bữa trưa cho em")
+    expect(article.textContent).toContain("Quỹ Bữa Trưa")
+    expect(article.textContent).toContain("Đã xác minh")
+    expect(article.textContent).toContain("Nguyễn Minh")
+    expect(article.textContent).toContain("https://give.vn/campaigns/nuoi-em/statement")
+    expect(article.textContent).toContain(NON_TAX_INVOICE_DISCLAIMER)
+
+    const links = Array.from(article.querySelectorAll('a[href="/campaigns/nuoi-em/statement"]'))
+    expect(links.length).toBeGreaterThanOrEqual(1)
+
+    const button = article.querySelector("button")!
+    expect(button).not.toBeNull()
+    expect(button.getAttribute("type")).toBe("button")
+    expect(button.textContent).toContain("In / Lưu biên nhận PDF")
+    expect(button.parentElement?.className).toContain("print:hidden")
+
+    await act(async () => {
+      button.click()
+    })
+
+    expect(printSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("omits the donor row completely for guest viewers", async () => {
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({ viewerKind: "guest", donorName: "Private Guest Name" }),
+        })
+      )
+    })
+
+    expect(container.textContent).not.toContain("Người ủng hộ")
+    expect(container.textContent).not.toContain("Private Guest Name")
+  })
+
+  it("renders 'Ẩn danh' and never leaks donor name for anonymous signed-in donors", async () => {
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({ viewerKind: "donor", donorName: "Secret Real Name", isAnonymous: true }),
+        })
+      )
+    })
+
+    expect(container.textContent).toContain("Người ủng hộ")
+    expect(container.textContent).toContain("Ẩn danh")
+    expect(container.textContent).not.toContain("Secret Real Name")
+  })
+
+  it("withholds statement links and organizer name when campaign is non-public", async () => {
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({
+            campaign: { title: "Chiến dịch tạm dừng", slug: "tam-dung", status: "suspended", type: "give" },
+            organizer: { displayName: "Hidden Org", verified: true },
+          }),
+        })
+      )
+    })
+
+    expect(container.querySelector("a")).toBeNull()
+    expect(container.textContent).not.toContain("/campaigns/tam-dung/statement")
+    expect(container.textContent).not.toContain("Hidden Org")
+    expect(container.textContent).toContain(NON_PUBLIC_STATEMENT_NOTE)
+  })
+
+  it("refuses to render if passed an ineligible zero-amount model directly", async () => {
+    const tampered = { ...makeReceipt(), receivedAmount: 0 }
+
+    await act(async () => {
+      root.render(createElement(VerifiedReceiptCard, { receipt: tampered }))
+    })
+
+    expect(container.innerHTML).toBe("")
+  })
+})

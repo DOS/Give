@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SVGProps } from "react"
 
+import { VerifiedReceiptCard } from "@/app/(public)/donations/[code]/VerifiedReceiptCard"
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { buttonClass } from "@/components/ui/Button"
 import { ClockIcon } from "@/components/ui/icons"
 import { donationStatusLabel, POLL_INTERVAL_MS, POLL_WINDOW_MS, type ContributionStatus } from "@/lib/contributions"
+import { buildDonationReceiptModel, isDonationReceiptEligible, type DonationReceiptInput } from "@/lib/donation-receipt"
 import { formatVnd } from "@/lib/format"
 import type { ThankYouCardInput } from "@/lib/viral-sharing"
 
@@ -45,6 +47,7 @@ export function DonationStatus({
   qrMsLeft,
   expiredNote,
   thankYou,
+  receipt,
   children,
 }: {
   code: string
@@ -56,10 +59,13 @@ export function DonationStatus({
   expiredNote: ReactNode
   /** Public campaign + non-PII card details shown once the donation is received (DOS/Give#313). */
   thankYou?: Omit<ThankYouCardInput, "referenceCode" | "amount"> | null
-  children: ReactNode
+  /** Safe reconciliation receipt context unlocked strictly when status === "received" and received_amount > 0 (DOS/Give#395). */
+  receipt?: Omit<DonationReceiptInput, "status" | "receivedAmount"> | null
+  children?: ReactNode
 }) {
   const [status, setStatus] = useState(initial)
   const received = status.status === "received"
+  const [issuedAt, setIssuedAt] = useState<string | null>(receipt?.issuedAt ?? null)
   const [watch, setWatch] = useState<Watch>(received ? "paused" : "watching")
   const [qrExpired, setQrExpired] = useState(qrExpiredAtRender)
   const resumeNow = useRef(false)
@@ -90,7 +96,12 @@ export function DonationStatus({
       const next = await check()
       if (stopped) return
       if (typeof next === "string") return setWatch(next)
-      if (next) setStatus(next)
+      if (next) {
+        setStatus(next)
+        if (isDonationReceiptEligible({ status: next.status, receivedAmount: next.received_amount })) {
+          setIssuedAt((prev) => prev ?? new Date().toISOString())
+        }
+      }
       if (Date.now() - startedAt >= POLL_WINDOW_MS) return setWatch("paused")
       timer = setTimeout(round, POLL_INTERVAL_MS)
     }
@@ -109,28 +120,44 @@ export function DonationStatus({
     return () => clearTimeout(timer)
   }, [qrMsLeft, qrExpired])
 
+  const receiptModel = receipt
+    ? buildDonationReceiptModel({
+        ...receipt,
+        status: status.status,
+        receivedAmount: status.received_amount,
+        issuedAt,
+      })
+    : null
+
   if (received) {
     return (
-      <div
-        role="status"
-        className="flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6"
-      >
-        <span className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
-          <CheckIcon width={24} height={24} strokeWidth={2} />
-        </span>
-        <p className="mt-4 text-h2 text-fg">Đã nhận {formatVnd(status.received_amount)}. Cảm ơn bạn!</p>
-        <p className="mt-2 max-w-[68ch] text-fg">Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.</p>
-        {thankYou && status.received_amount > 0 && (
-          <div className="mt-6">
-            <ThankYouCardButton
-              card={{
-                ...thankYou,
-                referenceCode: code,
-                amount: status.received_amount,
-              }}
-            />
-          </div>
-        )}
+      <div className="space-y-6 print:space-y-0">
+        <div
+          role="status"
+          className={
+            receiptModel
+              ? "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6 print:hidden"
+              : "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6"
+          }
+        >
+          <span className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
+            <CheckIcon width={24} height={24} strokeWidth={2} />
+          </span>
+          <p className="mt-4 text-h2 text-fg">Đã nhận {formatVnd(status.received_amount)}. Cảm ơn bạn!</p>
+          <p className="mt-2 max-w-[68ch] text-fg">Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.</p>
+          {thankYou && status.received_amount > 0 && (
+            <div className="mt-6">
+              <ThankYouCardButton
+                card={{
+                  ...thankYou,
+                  referenceCode: code,
+                  amount: status.received_amount,
+                }}
+              />
+            </div>
+          )}
+        </div>
+        {receiptModel && <VerifiedReceiptCard receipt={receiptModel} />}
       </div>
     )
   }

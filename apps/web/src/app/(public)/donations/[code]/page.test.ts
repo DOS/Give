@@ -11,7 +11,7 @@ const TOKEN = "0123456789abcdef".repeat(4)
 const TOKEN_SHA256 = "4884fdaafea47c29fea7159d0daddd9c085d6200e1359e85bb81736af6b7c837"
 
 const state = vi.hoisted(() => ({
-  session: null as { user: { id: string; email: null; name: null }; accessToken: string } | null,
+  session: null as { user: { id: string; email: null; name: string | null }; accessToken: string } | null,
   cookieMap: new Map<string, string>(),
   host: "give.dos.me",
   userHandler: (() => undefined) as Handler,
@@ -259,5 +259,107 @@ describe("DonationPage for a monthly plan's donation (DOS/Give#276)", () => {
     setUp(ownRow({ status: "received", received_amount: 200000, public_name: "Nguyễn Minh", is_anonymous: false }))
     const receivedHtml = await render()
     expect(receivedHtml).toContain("Tải thẻ “Tôi đã chung tay”")
+  })
+})
+
+describe("DonationPage printable verified reconciliation receipt (DOS/Give#395)", () => {
+  it("unlocks the verified receipt for a guest with valid cookie, using anon public_organizer and leaking zero PII or bank secrets", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    state.userHandler = (call) =>
+      call.target === "rpc:public_organizer"
+        ? { data: [{ display_name: "Quỹ Bữa Trưa", kind: "organization", verification_status: "verified" }] }
+        : undefined
+
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+
+    expect(html).toContain("Biên nhận đối soát minh bạch")
+    expect(html).toContain("In / Lưu biên nhận PDF")
+    expect(html).toContain("Quỹ Bữa Trưa")
+    expect(html).toContain("Đã xác minh")
+    expect(html).toContain("/campaigns/nuoi-em/statement")
+    expect(html).toContain("không phải hóa đơn tài chính")
+    expect(html).toContain("khấu trừ thuế")
+    expect(html).toContain("data-verified-receipt")
+    // Strict guest privacy & zero bank secrets boundary.
+    expect(html).not.toContain("Người ủng hộ")
+    expect(html).not.toContain("0123456789")
+    expect(html).not.toContain(TOKEN)
+    for (const pii of ["Secret Donor", "donor@example.com", "Minh", "Private donor message"]) {
+      expect(html).not.toContain(pii)
+    }
+    // Public organizer lookup runs via dbAs() (anon), never dbService().
+    expect(state.userCalls.some((c) => c.target === "rpc:public_organizer")).toBe(true)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:public_organizer" || c.target === "organizers")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:payment_account")).toBe(false)
+  })
+
+  it("shows donor display name for signed-in non-anonymous donations and hides name when anonymous", async () => {
+    state.session = { user: { id: USER, email: null, name: "Tài khoản Minh" }, accessToken: "jwt" }
+    state.userHandler = (call) => {
+      if (call.target === "contributions") {
+        return { data: guestRow({ public_name: "Nguyễn Minh", is_anonymous: false }) }
+      }
+      if (call.target === "rpc:public_organizer") {
+        return { data: [{ display_name: "Quỹ Bữa Trưa", kind: "organization", verification_status: "verified" }] }
+      }
+      return undefined
+    }
+
+    const publicDonorHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(publicDonorHtml).toContain("Biên nhận đối soát minh bạch")
+    expect(publicDonorHtml).toContain("Người ủng hộ")
+    expect(publicDonorHtml).toContain("Nguyễn Minh")
+    expect(publicDonorHtml).not.toContain("0123456789")
+
+    state.userHandler = (call) => {
+      if (call.target === "contributions") {
+        return { data: guestRow({ public_name: "Secret Public Name", is_anonymous: true }) }
+      }
+      if (call.target === "rpc:public_organizer") {
+        return { data: [{ display_name: "Quỹ Bữa Trưa", kind: "organization", verification_status: "verified" }] }
+      }
+      return undefined
+    }
+
+    const anonHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(anonHtml).toContain("Biên nhận đối soát minh bạch")
+    expect(anonHtml).toContain("Ẩn danh")
+    expect(anonHtml).not.toContain("Secret Public Name")
+    expect(anonHtml).not.toContain("Tài khoản Minh")
+    expect(anonHtml).not.toContain("donor@example.com")
+  })
+
+  it("never unlocks the verified receipt for awaiting, expired, or zero-amount received donations", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+
+    for (const overrides of [
+      { status: "awaiting_transfer", received_amount: 0 },
+      { status: "expired", received_amount: 0 },
+      { status: "received", received_amount: 0 },
+    ]) {
+      const base = state.serviceHandler
+      state.serviceHandler = (call) => (call.target === "contributions" ? { data: guestRow(overrides) } : base(call))
+
+      const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+      expect(html).not.toContain("Biên nhận đối soát minh bạch")
+      expect(html).not.toContain("In / Lưu biên nhận PDF")
+      expect(html).not.toContain('data-verified-receipt=""')
+    }
+  })
+
+  it("omits public statement links and skips public organizer lookup for non-public campaigns", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: guestRow() }
+      if (call.target === "campaigns") return { data: { ...campaignRow(), status: "suspended" } }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(html).toContain("Biên nhận đối soát minh bạch")
+    expect(html).toContain("In / Lưu biên nhận PDF")
+    expect(html).not.toContain("/campaigns/nuoi-em/statement")
+    expect(html).toContain("Sao kê công khai hiện không khả dụng")
+    expect(state.userCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
   })
 })
