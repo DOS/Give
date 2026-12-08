@@ -22,7 +22,10 @@ import { discoveryHref } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { formatVnd } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "@/lib/platform-stats"
+
+import { OpenLedgerSection } from "./OpenLedgerSection"
 
 export const revalidate = 300
 
@@ -100,7 +103,7 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
  * - Uses `safeJsonLd(buildFaqPageJsonLd(...))` for structured FAQ data.
  */
 export default async function TransparencyPage() {
-  const stats = await loadPlatformStats()
+  const [stats, openLedger] = await Promise.all([loadPlatformStats(), loadOpenTransparencyLedger()])
   const faqJsonLd = buildFaqPageJsonLd(TRANSPARENCY_FAQS)
 
   return (
@@ -130,6 +133,8 @@ export default async function TransparencyPage() {
           <PlatformLedgerStrip stats={stats} />
         </div>
       </section>
+
+      <OpenLedgerSection ledger={openLedger} />
 
       <section id="hai-cach" aria-labelledby="hai-cach-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
         <h2 id="hai-cach-heading" className="text-h2">
