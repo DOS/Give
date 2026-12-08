@@ -471,6 +471,9 @@ export default async function EditCampaignPage({
               }
             >
               <div className="flex flex-wrap gap-3">
+                <ButtonLink href={`/me/campaigns/${campaign.id}/supporters`} variant="secondary">
+                  {isGive ? "Danh sách người ủng hộ" : "Danh sách cam kết & ủng hộ"}
+                </ButtonLink>
                 <ButtonLink href={`/me/campaigns/${campaign.id}/unmatched`} variant="secondary">
                   Khớp tiền vào chưa có mã
                 </ButtonLink>
