@@ -44,7 +44,7 @@ export const metadata: Metadata = { title: "Nhật ký kiểm toán", robots: { 
 const DOMAIN_BADGE_TONES: Record<AdminAuditBucket, BadgeTone> = {
   reconciliation: "brand",
   campaigns: "info",
-  accounts: "accent",
+  accounts: "neutral",
   moderation: "warning",
   roles: "danger",
   system: "neutral",

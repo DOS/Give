@@ -261,6 +261,33 @@ describe("recursive sanitization & redaction", () => {
       `Chiến dịch ${UUID_A} nhận 20000000 VND`
     )
 
+    // Vietnamese 4-3-3, 3-3-4, and "+84 " phone formats are all redacted
+    for (const phone of [
+      "0912 345 678",
+      "0912.345.678",
+      "0912-345-678",
+      "+84 912 345 678",
+      "+84 90 123 4567",
+      "+84-912-345-678",
+    ]) {
+      const redacted = redactSensitiveString(`Liên hệ ${phone} để đối soát`)
+      expect(redacted, `expected ${phone} to be redacted`).toBe(`Liên hệ ${REDACTED_VALUE} để đối soát`)
+    }
+
+    // Linear-time email regex guard against quadratic ReDoS on pathological 40 KB input
+    const started = performance.now()
+    const pathological = redactSensitiveString(".a".repeat(20_000))
+    const elapsedMs = performance.now() - started
+    expect(pathological.length).toBeLessThanOrEqual(200)
+    expect(elapsedMs).toBeLessThan(200)
+
+    // Prototype-key safety: "__proto__" cannot mutate prototypes
+    const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"status":"ok"}') as Record<string, unknown>
+    const protoSanitized = sanitizeAuditPayload(protoPayload)!
+    expect(Object.getPrototypeOf(protoSanitized)).toBeNull()
+    expect(protoSanitized.status).toBe("ok")
+    expect(({} as { polluted?: unknown }).polluted).toBeUndefined()
+
     // Surrogate-pair-safe truncation never leaves a lone high surrogate before "…"
     const boundaryEmoji = `${"a".repeat(198)}🎉tail`
     const truncated = redactSensitiveString(boundaryEmoji)

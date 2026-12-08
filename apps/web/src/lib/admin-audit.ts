@@ -691,13 +691,13 @@ export function isSensitiveAuditKey(key: string): boolean {
   return parts.some((part) => SENSITIVE_TOKEN_WORDS.has(part))
 }
 
-const HAS_EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i
-const INLINE_EMAIL_RE = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
+const HAS_EMAIL_RE = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,64}@(?:[A-Z0-9-]{1,63}\.)+[A-Z]{2,24}\b/i
+const INLINE_EMAIL_RE = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,64}@(?:[A-Z0-9-]{1,63}\.)+[A-Z]{2,24}\b/gi
 const INLINE_BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}\b/gi
 const INLINE_JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g
 const INLINE_SECRET_PREFIX_RE = /\b(?:sk_(?:live|test)|sb_secret)_[A-Za-z0-9_-]{10,}\b/g
 const INLINE_VN_PHONE_RE =
-  /(?<![0-9a-fA-F-])(?:\+84|0)(?:[35789]\d[\s.-]?\d{3}[\s.-]?\d{4}|[35789]\d{8})(?![0-9a-fA-F-])/g
+  /(?<![0-9a-fA-F-])(?:\+84[\s.-]?|0)(?:[35789]\d{2}[\s.-]?\d{3}[\s.-]?\d{3}|[35789]\d[\s.-]?\d{3}[\s.-]?\d{4})(?![0-9a-fA-F-])/g
 
 function stripControlChars(value: string): string {
   let out = ""
@@ -748,7 +748,7 @@ function sanitizeAuditValue(value: unknown, depth: number, seen: WeakSet<object>
       return value.map((item) => sanitizeAuditValue(item, depth + 1, seen))
     }
 
-    const out: Record<string, unknown> = {}
+    const out = Object.create(null) as Record<string, unknown>
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (isSensitiveAuditKey(k)) {
         out[k] = REDACTED_VALUE
