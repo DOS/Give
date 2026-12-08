@@ -2,7 +2,6 @@ import { unstable_cache } from "next/cache"
 
 import {
   isPublicStatus,
-  listCampaignOrganizers,
   listCategories,
   PUBLIC_STATUSES,
   STATUS_LABELS,
@@ -16,6 +15,7 @@ import {
   type VerificationStatus,
 } from "./campaigns"
 import { buildCsv, type CsvCell } from "./csv"
+import { isNavigableOrganizerHandle, organizerProfileHref } from "./organizer-handle"
 import {
   PLATFORM_STATS_CAMPAIGN_LIMIT,
   PLATFORM_STATS_COLUMNS,
@@ -708,7 +708,7 @@ export async function fetchOpenTransparencyLedger(
   const [categories, metaById, organizersById, publishedImpactReportIds] = await Promise.all([
     listCategories(db),
     fetchPublicCampaignMetadata(db, publicIds, statuses),
-    listCampaignOrganizers(db, publicIds),
+    fetchPublicCampaignOrganizersStrict(db, publicIds),
     fetchPublishedImpactReportIdsBatched(db, publicIds),
   ])
 
@@ -753,6 +753,45 @@ async function fetchPublicCampaignMetadata(
     }
   }
   return metaById
+}
+
+/**
+ * Fetches `give.public_campaign_organizers` in bounded chunks (`<= 100` IDs,
+ * concurrency `5`) and THROWS on any RPC error — unlike `listCampaignOrganizers`,
+ * which swallows errors for campaign cards — so a transient RPC failure never
+ * strips organizer metadata and poisons `unstable_cache` / CDN caches.
+ */
+async function fetchPublicCampaignOrganizersStrict(
+  db: Db,
+  campaignIds: readonly string[]
+): Promise<Map<string, PublicOrganizer>> {
+  const organizers = new Map<string, PublicOrganizer>()
+  const uniqueIds = [...new Set(campaignIds)]
+  if (uniqueIds.length === 0) return organizers
+
+  for (const batch of chunks(chunks(uniqueIds, IDS_PER_REQUEST), CONCURRENT_CHUNKS)) {
+    const pages = await Promise.all(
+      batch.map(async (chunk) => {
+        const { data, error } = await db.rpc("public_campaign_organizers", {
+          p_campaign_ids: chunk,
+        })
+        if (error) throw error
+        return (data ?? []) as (PublicOrganizer & { campaign_id?: unknown })[]
+      })
+    )
+    for (const rows of pages) {
+      for (const row of rows) {
+        if (typeof row.campaign_id !== "string" || !row.campaign_id) continue
+        organizers.set(row.campaign_id, {
+          display_name: row.display_name,
+          kind: row.kind,
+          verification_status: row.verification_status,
+          handle: row.handle ?? null,
+        })
+      }
+    }
+  }
+  return organizers
 }
 
 async function fetchPublishedImpactReportIdsBatched(db: Db, campaignIds: readonly string[]): Promise<Set<string>> {
@@ -884,7 +923,7 @@ export function openLedgerCsvRow(entry: OpenLedgerCampaignEntry): CsvCell[] {
     STATUS_LABELS[entry.status],
     entry.categoryName ?? UNCATEGORIZED_LABEL,
     entry.organizerDisplayName ?? "",
-    entry.organizerHandle ? `/u/${entry.organizerHandle}` : "",
+    isNavigableOrganizerHandle(entry.organizerHandle) ? organizerProfileHref(entry.organizerHandle) : "",
     entry.organizerVerificationStatus ? VERIFICATION_LABELS[entry.organizerVerificationStatus] : "",
     entry.asset,
     entry.goalVnd,

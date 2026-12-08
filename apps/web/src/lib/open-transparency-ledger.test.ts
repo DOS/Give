@@ -417,6 +417,7 @@ describe("computeDisbursementsExplainedPercent & computeOpenTransparencyLedger (
     expect(lines[1]).toContain("'=CMD|' /C calc'!A0")
     expect(lines[1]).toContain("'\u200B+SUM(A1:A2)")
     expect(lines[1]).toContain("'@evil_org")
+    expect(lines[1]).toContain(",/u/evil-org,")
     expect(lines[1]).toContain(",5000000,2000000,2000000,0,0,100,")
 
     const json = buildOpenLedgerJsonPayload(ledger)
@@ -426,6 +427,44 @@ describe("computeDisbursementsExplainedPercent & computeOpenTransparencyLedger (
     expect(json.campaigns[0]).not.toHaveProperty("organizer_id")
     expect(json.campaigns[0]).not.toHaveProperty("review_note")
     expect(json.campaigns[0]?.verified_inflow_vnd).toBe(5_000_000)
+  })
+
+  it("omits non-navigable or reserved organizer handles from CSV profile paths", () => {
+    const ledger = computeOpenTransparencyLedger({
+      publicRows: [makePublicRow({ id: "c-bad-handle" }), makePublicRow({ id: "c-reserved-handle" })],
+      metaById: new Map([
+        ["c-bad-handle", makeMetaRow({ id: "c-bad-handle", slug: "bad-handle" })],
+        ["c-reserved-handle", makeMetaRow({ id: "c-reserved-handle", slug: "reserved-handle" })],
+      ]),
+      categories: [],
+      organizersById: new Map([
+        [
+          "c-bad-handle",
+          {
+            display_name: "Bad Handle Org",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "../evil?x=1",
+          },
+        ],
+        [
+          "c-reserved-handle",
+          {
+            display_name: "Reserved Handle Org",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "admin",
+          },
+        ],
+      ]),
+      publishedImpactReportIds: new Set(),
+      isTruncated: false,
+      generatedAt: "2026-12-08T18:00:00.000Z",
+    })
+
+    const csv = buildOpenLedgerCsv(ledger)
+    expect(csv).not.toContain("/u/../evil")
+    expect(csv).not.toContain("/u/admin")
   })
 })
 
@@ -548,6 +587,34 @@ describe("fetchOpenTransparencyLedger & loaders (DOS/Give#429)", () => {
     await expect(loadOpenTransparencyLedgerStrict()).rejects.toThrow("placeholder")
     expect(await loadOpenTransparencyLedger()).toBeNull()
     expect(state.calls).toHaveLength(0)
+  })
+
+  it("fails closed when rpc:public_campaign_organizers errors so degraded payloads are never cached", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    state.handler = (call) => {
+      if (call.target === "public_campaigns") {
+        return { data: [makePublicRow({ id: "c1", paid_amount: 10_000_000 })] }
+      }
+      if (call.target === "campaigns") {
+        return { data: [makeMetaRow({ id: "c1", slug: "c1", title: "Chiến dịch 1" })] }
+      }
+      if (call.target === "categories") {
+        return { data: [makeCategory()] }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [] }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return { error: { code: "PGRST500", message: "public_campaign_organizers rpc unavailable" } }
+      }
+      return undefined
+    }
+
+    await expect(loadOpenTransparencyLedgerStrict()).rejects.toMatchObject({
+      code: "PGRST500",
+    })
+    expect(await loadOpenTransparencyLedger()).toBeNull()
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 })
 
