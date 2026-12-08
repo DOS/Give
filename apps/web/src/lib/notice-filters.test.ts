@@ -135,6 +135,7 @@ describe("parseNoticeFilters & noticesHref", () => {
     })
     expect(parseNoticeFilters({ page: "0" }).page).toBe(1)
     expect(parseNoticeFilters({ page: "000" }).page).toBe(1)
+    expect(parseNoticeFilters({ page: "0000000002" }).page).toBe(2)
     expect(parseNoticeFilters({ page: "1.5" }).page).toBe(1)
     expect(parseNoticeFilters({ page: "2abc" }).page).toBe(1)
     expect(parseNoticeFilters({ page: "1e5" }).page).toBe(1)

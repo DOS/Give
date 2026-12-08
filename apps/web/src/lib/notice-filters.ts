@@ -129,9 +129,11 @@ function firstParam(value: string | string[] | undefined): string {
 }
 
 function parsePage(raw: string): number {
-  if (!/^\d+$/.test(raw) || /^0+$/.test(raw)) return 1
-  if (raw.length > 9) return NOTICE_MAX_PAGE
-  const parsed = Number.parseInt(raw, 10)
+  if (!/^\d+$/.test(raw)) return 1
+  const normalized = raw.replace(/^0+/, "")
+  if (!normalized) return 1
+  if (normalized.length > 9) return NOTICE_MAX_PAGE
+  const parsed = Number.parseInt(normalized, 10)
   if (!Number.isSafeInteger(parsed) || parsed < 1) return 1
   return Math.min(parsed, NOTICE_MAX_PAGE)
 }

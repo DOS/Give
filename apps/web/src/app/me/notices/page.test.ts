@@ -466,6 +466,44 @@ describe("MyNoticesPage — smart inbox filters, pagination & invariants (DOS/Gi
     expect(html).not.toContain("Trang sau")
   })
 
+  it("hides bulk mark-all-read on page 2+ when latestUnreadNoticeAt fails instead of submitting an older watermark", async () => {
+    state.handler = (call) => {
+      if (call.target === "notices") {
+        if (op(call, "limit")) {
+          return { error: { code: "57014", message: "timeout" } }
+        }
+        return {
+          count: 45,
+          data: [
+            {
+              id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+              kind: "campaign_update_posted",
+              campaign_id: ACTIVE_CAMPAIGN,
+              payload: { campaign_slug: "xay-truong", campaign_title: "Xây trường" },
+              created_at: "2026-12-07T02:00:00Z",
+              read_at: null,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(
+      await MyNoticesPage({
+        searchParams: Promise.resolve({ status: "unread", page: "2" }),
+      })
+    )
+
+    // status=unread & topic=all derives unread count directly from pageResult.total (no redundant head count)
+    expect(state.calls.filter((c) => c.target === "notices" && isHeadCount(c))).toHaveLength(0)
+    expect(html).toContain("Bạn có 45 thông báo chưa đọc.")
+    expect(html).toContain("Trang 2 / 3 (45 thông báo)")
+    // Bulk action hidden when exact scope watermark cannot be fetched; per-row "Đã đọc" remains
+    expect(html).not.toContain('name="before"')
+    expect(html).toContain("Đã đọc")
+  })
+
   it("renders a helpful filtered empty state with a reset link when no notices match", async () => {
     state.handler = (call) => {
       if (call.target === "notices") {

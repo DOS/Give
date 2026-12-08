@@ -63,10 +63,15 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
   const db = dbAs(session.accessToken)
   // The unread count covers every notice, like the header badge, not only
   // the current page: "mark all" must stay reachable while any is unread.
+  // When status === "unread", listFilteredNotices already computes the exact
+  // unread count for the active topic in pageResult.total, avoiding redundant
+  // count queries and count/total drift.
   const [pageResult, totalUnreadCount, topicUnreadCount] = await Promise.all([
     listFilteredNotices(db, session.user.id, filters),
-    countUnreadNotices(db, session.user.id),
-    filters.topic === "all"
+    filters.status === "unread" && filters.topic === "all"
+      ? Promise.resolve<number | null>(null)
+      : countUnreadNotices(db, session.user.id),
+    filters.status === "unread" || filters.topic === "all"
       ? Promise.resolve<number | null>(null)
       : countFilteredUnreadNotices(db, session.user.id, filters.topic),
   ])
@@ -74,20 +79,23 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
   const { notices, total, page, totalPages } = pageResult
   // Count returns 0 on an error; never show fewer than the visible page holds.
   const visibleUnread = notices.filter((n) => !n.read_at).length
-  const scopeUnread = Math.max(topicUnreadCount ?? totalUnreadCount, visibleUnread)
-  const totalUnread = Math.max(totalUnreadCount, scopeUnread)
+  const scopeUnread =
+    filters.status === "unread"
+      ? Math.max(total, visibleUnread)
+      : Math.max(topicUnreadCount ?? totalUnreadCount ?? 0, visibleUnread)
+  const totalUnread = Math.max(totalUnreadCount ?? scopeUnread, scopeUnread)
 
   // Preserve stoppedNoticeCampaigns fail-closed invariant across all filtered/paginated views:
   // any database error here must propagate rather than rendering stale payment CTAs.
+  // On page 2+, hide the bulk action if the exact scope watermark cannot be read rather
+  // than falling back to an older page-2 timestamp that would under-mark page 1.
   const [stoppedCampaigns, markReadBefore] = await Promise.all([
     stoppedNoticeCampaigns(db, notices),
     scopeUnread === 0 || notices.length === 0
       ? Promise.resolve<string | null>(null)
       : page === 1
         ? Promise.resolve(notices[0].created_at)
-        : latestUnreadNoticeAt(db, session.user.id, filters.topic).then(
-            (ts) => ts ?? notices.find((n) => !n.read_at)?.created_at ?? null
-          ),
+        : latestUnreadNoticeAt(db, session.user.id, filters.topic),
   ])
 
   const activeFilters = hasActiveNoticeFilters(filters)
