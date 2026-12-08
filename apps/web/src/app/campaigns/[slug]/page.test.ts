@@ -2603,3 +2603,244 @@ describe("CampaignPage supporters-only updates & permalinks (DOS/Give#377)", () 
     expect(fallbackHtml).not.toContain("Ảnh biên lai đầy đủ")
   })
 })
+
+describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
+  const REL_1 = "44444444-4444-4444-8444-444444444441"
+  const REL_2 = "44444444-4444-4444-8444-444444444442"
+  const REL_3 = "44444444-4444-4444-8444-444444444443"
+
+  function relatedCampaignRow(
+    id: string,
+    slug: string,
+    title: string,
+    categoryId: string,
+    status: CampaignStatus = "live"
+  ) {
+    return {
+      id,
+      slug,
+      type: "give" as const,
+      category_id: categoryId,
+      title,
+      goal_amount: 100_000_000,
+      starts_at: null,
+      ends_at: "2099-12-31T00:00:00.000Z",
+      status,
+      prelaunch_public: false,
+      display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+      approved_at: "2026-12-05T00:00:00.000Z",
+      created_at: "2026-12-01T00:00:00.000Z",
+      cover: null,
+    }
+  }
+
+  function installRelatedAnonHandler(currentStatus: CampaignStatus = "live", paymentsStoppedAt: string | null = null) {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        // Single-campaign lookup uses eq("slug", ...); related batch uses in("id", ...).
+        const hasSlugEq = call.ops.some(([name, col]) => name === "eq" && col === "slug")
+        if (hasSlugEq) {
+          return { data: { ...campaignFixture(currentStatus), payments_stopped_at: paymentsStoppedAt } }
+        }
+        return {
+          data: [
+            relatedCampaignRow(REL_1, "lop-hoc-vung-cao", "Lớp học vùng cao", "cat-1", "live"),
+            relatedCampaignRow(REL_2, "bua-an-cho-em", "Bữa ăn cho em", "cat-1", "live"),
+            relatedCampaignRow(REL_3, "nuoc-sach-mien-tay", "Nước sạch miền Tây", "cat-2", "live"),
+          ],
+        }
+      }
+      if (call.target === "rpc:discover_campaigns") {
+        return {
+          data: [{ campaign_id: CAMPAIGN }, { campaign_id: REL_1 }, { campaign_id: REL_2 }, { campaign_id: REL_3 }],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        const hasIn = call.ops.some(([name]) => name === "in")
+        if (hasIn) {
+          return {
+            data: [
+              {
+                id: REL_1,
+                type: "give",
+                asset: "VND",
+                goal_amount: 100_000_000,
+                paid_amount: 80_000_000,
+                other_in_amount: 0,
+                supporters_count: 14,
+                pledged_amount: 0,
+                backers_count: 0,
+                disbursable_amount: 80_000_000,
+                disbursed_amount: 0,
+                refunded_amount: 0,
+                unexplained_out_amount: 0,
+                unexplained_out_count: 0,
+                refund_owed_amount: 0,
+                payments_stopped_at: null,
+                payments_stopped_note: null,
+                own_transfer_amount: 0,
+              },
+            ],
+          }
+        }
+        return {
+          data: {
+            id: CAMPAIGN,
+            type: "give",
+            asset: "VND",
+            goal_amount: 100_000_000,
+            paid_amount: 10_000_000,
+            other_in_amount: 0,
+            supporters_count: 5,
+            pledged_amount: 0,
+            backers_count: 0,
+            disbursable_amount: 10_000_000,
+            disbursed_amount: 0,
+            refunded_amount: 0,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            refund_owed_amount: 0,
+            payments_stopped_at: paymentsStoppedAt,
+            payments_stopped_note: paymentsStoppedAt ? "Tạm dừng để xác minh" : null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: REL_1,
+              display_name: "Quỹ Ánh Sáng",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "quy-anh-sang",
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+  }
+
+  it("renders related live campaigns via strictly anonymous dbAs() even when a signed-in organizer views the page", async () => {
+    state.session = {
+      user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" },
+      accessToken: "org-jwt",
+    }
+    installRelatedAnonHandler("live")
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const section = doc.querySelector("section#chien-dich-lien-quan")
+    expect(section).not.toBeNull()
+    expect(section?.querySelector("h2")?.textContent).toBe("Chiến dịch liên quan đang gây quỹ")
+    expect(section?.querySelector('a[href="/campaigns"]')?.textContent).toBe("Khám phá thêm chiến dịch →")
+    expect(section?.querySelectorAll("article")).toHaveLength(3)
+    expect(section?.textContent).toContain("Lớp học vùng cao")
+    expect(section?.textContent).toContain("Bữa ăn cho em")
+    expect(section?.textContent).toContain("Nước sạch miền Tây")
+
+    // Strictly anonymous dbAs(): discover_campaigns must NEVER run with the caller's session token or dbService().
+    expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(true)
+    expect(state.userCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "campaigns")).toBe(false)
+  })
+
+  it("uses ended-campaign retention heading on succeeded/closed/failed campaigns", async () => {
+    installRelatedAnonHandler("succeeded")
+
+    const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const section = doc.querySelector("section#chien-dich-lien-quan")
+    expect(section).not.toBeNull()
+    expect(section?.querySelector("h2")?.textContent).toBe("Các chiến dịch đang gây quỹ khác")
+    expect(section?.textContent).toContain("Chiến dịch này không còn nhận ủng hộ.")
+  })
+
+  it("suppresses related campaigns in preview mode (unpublished draft and ?preview=1) and on halted/stopped campaigns", async () => {
+    // 1) Explicit ?preview=1 on a live campaign
+    installRelatedAnonHandler("live")
+    const previewParamDoc = parseDoc(
+      renderToStaticMarkup(
+        await CampaignPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ preview: "1" }),
+        })
+      )
+    )
+    expect(previewParamDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
+    expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+
+    // 2) Unpublished draft preview viewed by organizer
+    state.anonCalls.length = 0
+    state.userCalls.length = 0
+    state.session = {
+      user: { id: VIEWER, email: "org@dos.me", name: "Người tổ chức" },
+      accessToken: "org-jwt",
+    }
+    state.anonHandler = () => ({ data: null })
+    state.userHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("draft") }
+      if (
+        call.target === "campaign_milestones" ||
+        call.target === "campaign_updates" ||
+        call.target === "campaign_media"
+      )
+        return { data: [] }
+      return undefined
+    }
+    const draftDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(draftDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
+    expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+    expect(state.userCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+
+    // 3) Halted (suspended / cancelled) viewed by staff
+    for (const haltedStatus of ["suspended", "cancelled"] as const) {
+      state.anonCalls.length = 0
+      state.userCalls.length = 0
+      state.userHandler = (call) => {
+        if (call.target === "campaigns") return { data: campaignFixture(haltedStatus) }
+        if (
+          call.target === "campaign_milestones" ||
+          call.target === "campaign_updates" ||
+          call.target === "campaign_media"
+        )
+          return { data: [] }
+        return undefined
+      }
+      const haltedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(haltedDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
+      expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+    }
+
+    // 4) Succeeded campaign with payments_stopped_at set
+    state.session = null
+    state.anonCalls.length = 0
+    installRelatedAnonHandler("succeeded", "2026-12-01T00:00:00.000Z")
+    const stoppedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(stoppedDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
+    expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+  })
+
+  it("fails open and still renders the campaign page when related campaigns lookup errors", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        return { error: { code: "57014", message: "related query timeout" } }
+      }
+      return baseAnon(call)
+    }
+
+    try {
+      const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      expect(doc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
+      expect(doc.querySelector("section#chien-dich-lien-quan")).toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+})

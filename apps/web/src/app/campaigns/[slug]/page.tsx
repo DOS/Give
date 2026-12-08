@@ -18,6 +18,7 @@ import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
 import { ClosingImpactReport } from "@/components/campaign/ClosingImpactReport"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
 import { RecentSupporters } from "@/components/campaign/RecentSupporters"
+import { RelatedCampaignsSection } from "@/components/campaign/RelatedCampaignsSection"
 import { StatementPreview } from "@/components/campaign/StatementPreview"
 import { StickyAside } from "@/components/campaign/StickyAside"
 import { TransparencySummaryBox } from "@/components/campaign/TransparencySummaryBox"
@@ -90,6 +91,12 @@ import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { acceptsPledges } from "@/lib/pledges"
+import {
+  loadRelatedLiveCampaigns,
+  parsePreviewQueryParam,
+  shouldShowRelatedCampaigns,
+  type RelatedCampaignItem,
+} from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { privateCoverUrl, publicCoverUrl } from "@/lib/cover-urls"
@@ -377,6 +384,8 @@ export default async function CampaignPage({
   const pledgesOpen = isPublicLiveOrEnded && acceptsPledges(campaign)
   const rawAmbassadorRef = sanitizeAmbassadorRef(queryParams.ref)
   const ambassadorLinkEligible = canCreateAmbassadorLink(campaign, preview)
+  const previewParam = parsePreviewQueryParam(queryParams)
+  const relatedCampaignsEligible = shouldShowRelatedCampaigns(campaign, preview || previewParam)
   const sessionPromise = getSession()
   const isModeratorPromise = !isPublicLiveOrEnded
     ? Promise.resolve(false)
@@ -417,6 +426,7 @@ export default async function CampaignPage({
     activeAmbassadorRef,
     ambassadorLeaderboard,
     myAmbassador,
+    relatedCampaigns,
   ] = await Promise.all([
     listMilestones(db, campaign.id),
     preview
@@ -560,6 +570,19 @@ export default async function CampaignPage({
       : sessionPromise.then((s) =>
           s ? getMyCampaignAmbassador(dbAs(s.accessToken), campaign.id).catch(() => null) : null
         ),
+    // Related live public campaigns (DOS/Give#394): strictly anonymous dbAs(), live-only,
+    // suppressed on preview / halted pages, fail-open so a secondary error never breaks the page.
+    !relatedCampaignsEligible
+      ? Promise.resolve<RelatedCampaignItem[]>([])
+      : loadRelatedLiveCampaigns({
+          id: campaign.id,
+          slug: campaign.slug,
+          type: campaign.type,
+          categoryId: campaign.category_id,
+        }).catch((error: unknown) => {
+          console.error("campaign page: related campaigns lookup failed", error)
+          return [] as RelatedCampaignItem[]
+        }),
   ])
   const showHiddenComments = isModerator && requestedShowHidden
   const isCampaignOwnerOrEditor = ownCampaign || campaignRole === "owner" || campaignRole === "editor"
@@ -677,6 +700,7 @@ export default async function CampaignPage({
   const posterData = isPublicLiveOrEnded
     ? buildServerPosterData({ campaign, totals, organizer, account, origin })
     : null
+  const showRelatedCampaigns = relatedCampaignsEligible && !totals?.payments_stopped_at && relatedCampaigns.length > 0
 
   return (
     <article>
@@ -1206,6 +1230,15 @@ export default async function CampaignPage({
           </div>
         </div>
       </div>
+
+      {showRelatedCampaigns && (
+        <RelatedCampaignsSection
+          items={relatedCampaigns}
+          currentStatus={campaign.status}
+          currentType={campaign.type}
+          categoryName={campaign.category?.name ?? null}
+        />
+      )}
 
       {(canDonate || canPledge) && (
         <MobileActionBar>
