@@ -382,6 +382,43 @@ describe("listFulfillmentWorkbenchPledges", () => {
     expect(calls).toHaveLength(1)
     expect(op(calls[0], "range")).toEqual([0, 499])
   })
+
+  it("continues keyset scanning when an intermediate batch contains only rows skipped by runtime guard", async () => {
+    const unpaidRow1 = {
+      ...makePledge({ id: PLEDGE_1, reference_code: "GVUNP1", created_at: "2026-11-10T01:00:00Z" }),
+      status: "pending",
+    } as unknown as FulfillmentPledge
+    const paidRow2 = makePledge({
+      id: PLEDGE_2,
+      reference_code: "GVBK2002",
+      public_name: "Trần Lan",
+      created_at: "2026-11-10T02:00:00Z",
+    })
+
+    let batchNum = 0
+    const db = fakeDb((call) => {
+      if (call.target === "contributions") {
+        batchNum += 1
+        // Batch 1 returns unpaidRow1 + lookahead paidRow2 -> only unpaidRow1 is in batch.pledges, hasMore=true
+        if (batchNum === 1) return { data: [unpaidRow1, paidRow2] }
+        // Batch 2 returns paidRow2
+        return { data: [paidRow2] }
+      }
+      return undefined
+    })
+
+    const result = await listFulfillmentWorkbenchPledges(db as never, CAMPAIGN, {
+      filters: { tier: null, status: null, q: "GVBK2002", survey: null, page: 1 },
+      surveyPublished: false,
+      pageSize: 1,
+      scanMaxRows: 1,
+    })
+
+    expect(batchNum).toBe(2)
+    expect(result.total).toBe(1)
+    expect(result.pledges.map((p) => p.reference_code)).toEqual(["GVBK2002"])
+    expect(result.scanTruncated).toBe(false)
+  })
 })
 
 describe("buildPackingSlipsBatch", () => {

@@ -391,18 +391,20 @@ export async function listFulfillmentWorkbenchPledges(
       batchLimit
     )
     batches += 1
-    const before = scanned.length
+    let unseenRaw = 0
     for (const item of batch.pledges) {
-      if (!isPaidPledgeRuntimeGuard(item)) continue
       if (!seenIds.has(item.id)) {
         seenIds.add(item.id)
-        scanned.push(item)
+        unseenRaw += 1
+        if (isPaidPledgeRuntimeGuard(item)) {
+          scanned.push(item)
+        }
       }
     }
     hasMore = batch.hasMore
     cursor = batch.nextCursor
     if (
-      scanned.length === before ||
+      unseenRaw === 0 ||
       (cursor && prevCursor && cursor.created_at === prevCursor.created_at && cursor.id === prevCursor.id)
     ) {
       break
