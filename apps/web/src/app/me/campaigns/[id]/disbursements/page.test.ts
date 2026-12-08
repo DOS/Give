@@ -4,12 +4,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
+const OTHER_USER = "99999999-9999-4999-8999-999999999999"
 const CAMPAIGN = "22222222-2222-4222-8222-222222222222"
 const PENDING = "33333333-3333-4333-8333-333333333333"
 const RETURNED = "44444444-4444-4444-8444-444444444444"
 const EXPLAINED = "55555555-5555-4555-8555-555555555555"
+const MILESTONE_1 = "66666666-6666-4666-8666-666666666666"
+const MILESTONE_2 = "77777777-7777-4777-8777-777777777777"
 
-const state = vi.hoisted(() => ({ handler: (() => undefined) as Handler, calls: [] as Call[] }))
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  dbServiceCalls: 0,
+}))
 
 vi.mock("next/navigation", () => ({
   notFound: vi.fn(() => {
@@ -30,7 +37,10 @@ vi.mock("@/lib/auth/session", () => ({
 }))
 vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.handler(call), state.calls),
-  dbService: () => fakeDb(() => undefined),
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must not be called on disbursements page")
+  },
   MEDIA_BUCKET: "give-media",
 }))
 
@@ -52,20 +62,60 @@ const tx = (id: string, amount: number, booked_at: string) => ({
 
 const link = { linked_at: "2026-11-12T03:00:00Z", back: { amount: "289000", booked_at: "2026-11-10T03:00:00Z" } }
 
+const defaultTotals = {
+  id: CAMPAIGN,
+  type: "give",
+  asset: "VND",
+  goal_amount: 10_000_000,
+  pledged_amount: 0,
+  paid_amount: 4_000_000,
+  disbursable_amount: 4_000_000,
+  disbursed_amount: 600_000,
+  refunded_amount: 100_000,
+  unexplained_out_amount: 100_000,
+  unexplained_out_count: 1,
+  supporters_count: 5,
+  other_in_amount: 0,
+  refund_owed_amount: 0,
+  backers_count: 0,
+  payments_stopped_at: null,
+  payments_stopped_note: null,
+  own_transfer_amount: 0,
+}
+
 /** The campaign, its unexplained transfers and its explained ones, as the organizer reads them. */
-function handler({ unexplained = [] as unknown[], explained = [] as unknown[] } = {}): Handler {
+function handler({
+  campaignRow = campaign as Record<string, unknown> | null,
+  unexplained = [] as unknown[],
+  explained = [] as unknown[],
+  milestones = [] as unknown[],
+  hidden = [] as unknown[],
+  totals = defaultTotals as Record<string, unknown> | null,
+} = {}): Handler {
   return (call) => {
-    if (call.target === "rpc:managed_campaigns") return { data: campaign }
+    if (call.target === "rpc:managed_campaigns") return { data: campaignRow }
+    if (call.target === "public_campaigns") return { data: totals }
+    if (call.target === "campaign_milestones") return { data: milestones }
+    if (call.target === "evidence_moderation") return { data: hidden }
     if (call.target === "bank_transactions") {
       const select = String(op(call, "select")?.[0])
-      return { data: select.includes("disbursements!inner") ? explained : unexplained }
+      const range = op(call, "range") as [number, number] | undefined
+      const source = select.includes("disbursements!inner") ? explained : unexplained
+      if (range) {
+        const [from, to] = range
+        return { data: source.slice(from, to + 1) }
+      }
+      return { data: source }
     }
     return { data: [] }
   }
 }
 
-async function render(): Promise<string> {
-  const page = await DisbursementsPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+async function render(searchParams?: Record<string, string | string[] | undefined>, id = CAMPAIGN): Promise<string> {
+  const page = await DisbursementsPage({
+    params: Promise.resolve({ id }),
+    ...(searchParams ? { searchParams: Promise.resolve(searchParams) } : {}),
+  })
   return renderToStaticMarkup(page).replace(/ /g, " ")
 }
 
@@ -85,6 +135,7 @@ function section(html: string, headingId: string): string {
 
 beforeEach(() => {
   state.calls.length = 0
+  state.dbServiceCalls = 0
   state.handler = handler({
     unexplained: [
       { ...tx(PENDING, 100_000, "2026-11-01T02:00:00Z"), disbursements: null, own_out: null, returned: null },
@@ -99,12 +150,39 @@ beforeEach(() => {
           recipient: null,
           is_refund: false,
           refund_contribution_id: null,
+          milestone_id: null,
           explained_at: "2026-11-04T02:00:00Z",
           evidence: [],
         },
         returned: { linked_at: "2026-11-12T03:00:00Z", back: { amount: 500_000, booked_at: "2026-11-11T03:00:00Z" } },
       },
     ],
+  })
+})
+
+describe("disbursements page: owner-only #264 isolation & security", () => {
+  it("returns 404 for invalid UUID and never hits DB or dbService", async () => {
+    await expect(render(undefined, "not-a-uuid")).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(state.calls).toHaveLength(0)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("returns 404 for co-organizer editor (campaign.organizer_id !== session.user.id) before reading bank_transactions", async () => {
+    state.handler = handler({
+      campaignRow: { ...campaign, organizer_id: OTHER_USER },
+    })
+    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(state.calls.some((c) => c.target === "bank_transactions")).toBe(false)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("redirects to login when Supabase rejects an expired JWT", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return { data: [] }
+    }
+    await expect(render({ missing: "evidence" })).rejects.toThrow("NEXT_REDIRECT /auth/login?return_path=")
+    expect(state.dbServiceCalls).toBe(0)
   })
 })
 
@@ -153,6 +231,209 @@ describe("disbursements page: transfers a bank returned (DOS/Give#194)", () => {
     expect(section(html, "returned-heading")).toBe("")
     expect(html).not.toContain('data-notice="returned"')
     expect(section(html, "pending-heading")).toMatch(/Chưa giải trình<span[^>]*>1<\/span>/)
+  })
+})
+
+describe("disbursements page: health KPI strip, smart gap filters & honest cap counts (DOS/Give#407)", () => {
+  it("renders the top Disbursement Health KPI strip and audit CSV export button without dbService", async () => {
+    const EXP_NO_EV = "55555555-5555-4555-8555-555555555501"
+    const EXP_COMPLETE = "55555555-5555-4555-8555-555555555502"
+    state.handler = handler({
+      milestones: [
+        {
+          id: MILESTONE_1,
+          campaign_id: CAMPAIGN,
+          title: "Mốc 1",
+          description: null,
+          target_amount: 2_000_000,
+          unlock_note: null,
+          sort_order: 1,
+        },
+      ],
+      unexplained: [
+        { ...tx(PENDING, 100_000, "2026-11-01T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+        { ...tx(RETURNED, 300_000, "2026-11-02T02:00:00Z"), disbursements: null, own_out: null, returned: link },
+      ],
+      explained: [
+        {
+          ...tx(EXP_NO_EV, 200_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua bàn ghế",
+            category: "goods",
+            recipient: "Xưởng mộc",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_COMPLETE, 300_000, "2026-11-04T02:00:00Z"),
+          disbursement: {
+            purpose: "Chuyển trợ cấp",
+            category: "beneficiary",
+            recipient: "Gia đình A",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: MILESTONE_1,
+            explained_at: "2026-11-05T02:00:00Z",
+            evidence: [
+              {
+                id: "ev-1",
+                storage_path: `disbursements/${CAMPAIGN}/${EXP_COMPLETE}/88888888-8888-4888-8888-888888888888.webp`,
+                kind: "receipt",
+                created_at: "2026-11-05T02:00:00Z",
+              },
+            ],
+          },
+          returned: null,
+        },
+      ],
+    })
+
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const strip = section(html, "health-strip-heading")
+    expect(strip).toContain("Tình trạng giải ngân &amp; tuân thủ")
+    // Remaining disbursable balance: 4,000,000 - 600,000 - 100,000 = 3,300,000 ₫
+    expect(strip).toContain("3.300.000 ₫")
+    // Total disbursed: 600,000 ₫
+    expect(strip).toContain("600.000 ₫")
+    // Pending = 1, Overdue > 7 days = 1 (never includes RETURNED)
+    expect(strip).toContain("1 khoản")
+    expect(strip).toContain("Quá hạn &gt; 7 ngày: 1 khoản")
+    expect(strip).toContain("Không tính 1 khoản bị trả lại")
+    // Missing evidence = 1, Missing milestone = 1
+    expect(strip).toContain("Lọc khoản thiếu chứng từ →")
+    expect(strip).toContain("Lọc khoản chưa gắn mốc →")
+    // Audit CSV download link
+    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/disbursements/export"`)
+    expect(html).toContain("Tải CSV kiểm toán")
+  })
+
+  it("applies URL Smart Gap Filters cleanly, shows removable active chips, and preserves filters on export link", async () => {
+    const EXP_GOODS = "55555555-5555-4555-8555-555555555511"
+    const EXP_REFUND = "55555555-5555-4555-8555-555555555512"
+    state.handler = handler({
+      milestones: [
+        {
+          id: MILESTONE_1,
+          campaign_id: CAMPAIGN,
+          title: "Mốc xây phòng",
+          description: null,
+          target_amount: 2_000_000,
+          unlock_note: null,
+          sort_order: 1,
+        },
+        {
+          id: MILESTONE_2,
+          campaign_id: CAMPAIGN,
+          title: "Mốc sách vở",
+          description: null,
+          target_amount: 1_000_000,
+          unlock_note: null,
+          sort_order: 2,
+        },
+      ],
+      explained: [
+        {
+          ...tx(EXP_GOODS, 200_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua xi măng",
+            category: "goods",
+            recipient: "Cửa hàng VLXD",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: MILESTONE_1,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+        {
+          ...tx(EXP_REFUND, 150_000, "2026-11-04T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền chuyển nhầm",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-1",
+            milestone_id: null,
+            explained_at: "2026-11-05T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+    })
+
+    const html = await render({
+      kind: "expense",
+      category: "goods",
+      milestone: MILESTONE_1,
+      missing: "evidence",
+    })
+
+    const doneSec = section(html, "done-heading")
+    expect(doneSec).toContain("Mua xi măng")
+    expect(doneSec).not.toContain("Hoàn tiền chuyển nhầm")
+    expect(doneSec).toContain("Đang lọc (4):")
+    expect(doneSec).toContain("Loại: Khoản chi")
+    expect(doneSec).toContain("Danh mục: Mua hàng, vật phẩm")
+    expect(doneSec).toContain("Mốc: Mốc xây phòng")
+    expect(doneSec).toContain("Thiếu ảnh chứng từ")
+    expect(html).toContain(
+      `href="/me/campaigns/${CAMPAIGN}/disbursements/export?kind=expense&amp;category=goods&amp;milestone=${MILESTONE_1}&amp;missing=evidence"`
+    )
+    expect(html).toContain("Tải CSV (đang lọc)")
+  })
+
+  it("computes honest health KPIs and filter matches past the 100-row UI display cap", async () => {
+    const manyExplained = Array.from({ length: 105 }, (_, i) => {
+      const id = `55555555-5555-4555-8555-${String(i + 1).padStart(12, "0")}`
+      const isOlderGap = i >= 100
+      return {
+        ...tx(id, 50_000, `2026-11-${String(1 + (i % 28)).padStart(2, "0")}T02:00:00Z`),
+        disbursement: {
+          purpose: isOlderGap ? `Khoản cũ thiếu chứng từ #${i}` : `Khoản đủ chứng từ #${i}`,
+          category: "goods",
+          recipient: "NCC",
+          is_refund: false,
+          refund_contribution_id: null,
+          milestone_id: MILESTONE_1,
+          explained_at: "2026-11-29T02:00:00Z",
+          evidence: isOlderGap
+            ? []
+            : [
+                {
+                  id: `ev-${i}`,
+                  storage_path: `disbursements/${CAMPAIGN}/${id}/88888888-8888-4888-8888-888888888888.webp`,
+                  kind: "receipt",
+                  created_at: "2026-11-29T02:00:00Z",
+                },
+              ],
+        },
+        returned: null,
+      }
+    })
+
+    state.handler = handler({ explained: manyExplained })
+
+    // Unfiltered: KPI strip reports all 5 missing-evidence items (even though they sit at indices 100..104)
+    const fullHtml = await render()
+    const strip = section(fullHtml, "health-strip-heading")
+    expect(strip).toContain("5 khoản")
+    expect(fullHtml).toContain("Đang hiện 100 / 105 khoản gần nhất")
+
+    // Filtering by ?missing=evidence surfaces all 5 older gap rows cleanly
+    const gapHtml = await render({ missing: "evidence" })
+    const doneSec = section(gapHtml, "done-heading")
+    expect(doneSec).toContain("Khoản cũ thiếu chứng từ #100")
+    expect(doneSec).toContain("Khoản cũ thiếu chứng từ #104")
+    expect(doneSec).toContain("Khớp 5 / 105 khoản đã giải trình")
   })
 })
 

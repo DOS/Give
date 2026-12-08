@@ -1,17 +1,41 @@
+import clsx from "clsx"
 import type { Metadata } from "next"
 import Link from "next/link"
+import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
-import { notFound } from "next/navigation"
 
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
-import { buttonClass } from "@/components/ui/Button"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
+import { RefCode } from "@/components/ui/RefCode"
+import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
+import {
+  computeDisbursementHealth,
+  countActiveDisbursementFilters,
+  DISBURSEMENT_KIND_FILTERS,
+  DISBURSEMENT_KIND_LABELS,
+  DISBURSEMENT_MISSING_FILTERS,
+  DISBURSEMENT_MISSING_LABELS,
+  disbursementExportFilename,
+  disbursementExportHref,
+  disbursementWorkbenchHref,
+  filterExplainedDisbursements,
+  hasActiveDisbursementFilters,
+  listExplainedOutgoingPaginated,
+  listReferenceCodesChunked,
+  listUnexplainedOutgoingPaginated,
+  parseDisbursementWorkbenchFilters,
+  type DisbursementHealthSummary,
+  type DisbursementWorkbenchFilters,
+} from "@/lib/disbursement-workbench"
+import { listHiddenEvidence, type EvidenceState } from "@/lib/evidence-moderation"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { OWN_CONTRIBUTION_SCOPE } from "@/lib/own-contribution"
@@ -23,9 +47,7 @@ import {
   evidenceUrl,
   EXPLAINED_PAGE_LIMIT,
   explanationOverdue,
-  listExplainedOutgoing,
-  listUnexplainedOutgoing,
-  listReferenceCodes,
+  getMoneyTotals,
   listRefundable,
   MAX_EVIDENCE_FILES,
   MAX_EVIDENCE_PER_TRANSACTION,
@@ -34,54 +56,139 @@ import {
   returnedUnexplainedText,
   statementHref,
   type Disbursement,
+  type DisbursementCategory,
   type OutgoingTransaction,
   type RefundableContribution,
 } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
-import { listHiddenEvidence, type EvidenceState } from "@/lib/evidence-moderation"
+import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
 import { fileInputClass } from "../../../_components/Panel"
 
 import { addEvidence, explainDisbursement, linkDisbursementMilestone } from "./actions"
-import { RefCode } from "@/components/ui/RefCode"
 
 export const metadata: Metadata = { title: "Giải trình khoản chi", robots: { index: false } }
 
+const COUNT = new Intl.NumberFormat("vi-VN")
+const CATEGORY_ENTRIES = Object.entries(DISBURSEMENT_CATEGORIES) as [DisbursementCategory, string][]
+
 /**
- * The organizer's list of outgoing transactions from the campaign's receiving
- * account, each with its explanation or a form to give one. Everything is
- * read under RLS with the organizer's token.
+ * The organizer's Disbursement Workbench (DOS/Give#407): Decree 93/2021 health
+ * strip, unexplained outgoing queue, bank-returned separation (#194/#195),
+ * URL-driven Smart Gap Filters, and owner-only audit CSV export.
+ *
+ * Security invariant (#264): strictly owner-only (`campaign.organizer_id ===
+ * session.user.id`), reading exclusively through `dbAs(session.accessToken)`.
+ * Co-organizer editors receive `404`.
  */
-export default async function DisbursementsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function DisbursementsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { id } = await params
-  const session = await requireSession(`/me/campaigns/${id}/disbursements`)
+  const filters = parseDisbursementWorkbenchFilters(searchParams ? await searchParams : {})
+  const returnPath = isUuid(id) ? disbursementWorkbenchHref(id, filters) : "/me/campaigns"
+  const session = await requireSession(returnPath)
   if (!isUuid(id)) notFound()
+
   const db = dbAs(session.accessToken)
-  const campaign = await getCampaignById(db, id)
+  let campaign
+  try {
+    campaign = await getCampaignById(db, id)
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
   if (!campaign || campaign.organizer_id !== session.user.id) notFound()
 
   // A transfer the bank returned is not spending to explain (DOS/Give#194):
   // it is listed apart and never counts as "chưa giải trình".
-  const [{ pending, returned }, done, refundable, milestones] = await Promise.all([
-    listUnexplainedOutgoing(db, campaign.id),
-    listExplainedOutgoing(db, campaign.id),
-    listRefundable(db, campaign.id, session.user),
-    listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
-  ])
-  const milestoneById = new Map(milestones.map((m) => [m.id, m]))
-  const [refundCodes, hiddenEvidence] = await Promise.all([
-    listReferenceCodes(
-      db,
-      campaign.id,
-      done.flatMap((tx) => (tx.disbursement.refund_contribution_id ? [tx.disbursement.refund_contribution_id] : []))
-    ),
-    listHiddenEvidence(db),
-  ])
+  let unexplained
+  let explained
+  let refundable
+  let milestones: Milestone[]
+  let hiddenEvidence: Map<string, EvidenceState>
+  let totals
+  try {
+    ;[unexplained, explained, refundable, milestones, hiddenEvidence, totals] = await Promise.all([
+      listUnexplainedOutgoingPaginated(db, campaign.id),
+      listExplainedOutgoingPaginated(db, campaign.id),
+      listRefundable(db, campaign.id, session.user),
+      listMilestones(db, campaign.id).catch((err) => {
+        if (isSessionRejected(err)) throw err
+        return [] as Milestone[]
+      }),
+      listHiddenEvidence(db),
+      isPublicStatus(campaign.status)
+        ? getMoneyTotals(db, campaign.id)
+            .then((row) => (row && typeof row.campaign_id === "string" ? row : null))
+            .catch((err) => {
+              if (isSessionRejected(err)) throw err
+              return null
+            })
+        : Promise.resolve(null),
+    ])
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
+
+  const { pending, returned, isTruncated: pendingTruncated } = unexplained
+  const { rows: done, isTruncated: explainedTruncated } = explained
+  const hiddenEvidenceIds = new Set(hiddenEvidence.keys())
+  const now = new Date()
+
+  const health = computeDisbursementHealth({
+    totals,
+    pending,
+    returnedUnexplained: returned,
+    explained: done,
+    hiddenEvidenceIds,
+    now,
+    pendingTruncated,
+    explainedTruncated,
+  })
+
+  const filteredDone = filterExplainedDisbursements(done, filters, hiddenEvidenceIds)
+  const visibleDone = filteredDone.slice(0, EXPLAINED_PAGE_LIMIT)
+  const hasFilters = hasActiveDisbursementFilters(filters)
+  const activeFilterCount = countActiveDisbursementFilters(filters)
+  const milestoneById = new Map(milestones.map((m) => [m.id.toLowerCase(), m]))
+  const selectedMilestoneTitle = filters.milestone
+    ? (milestoneById.get(filters.milestone)?.title ?? "Mốc đã chọn")
+    : null
+
+  const refundCodes = await listReferenceCodesChunked(
+    db,
+    campaign.id,
+    visibleDone.flatMap((tx) =>
+      tx.disbursement.refund_contribution_id ? [tx.disbursement.refund_contribution_id] : []
+    )
+  )
+
+  const exportHref = disbursementExportHref(campaign.id, filters)
+  const exportFilename = disbursementExportFilename(campaign, filters)
+  const resetHref = disbursementWorkbenchHref(campaign.id)
+  const formKey = [filters.kind ?? "", filters.category ?? "", filters.milestone ?? "", filters.missing ?? ""].join(
+    "\0"
+  )
 
   return (
     <MeDetail>
-      <PageHeader back={{ href: `/me/campaigns/${campaign.id}`, label: campaign.title }} title="Giải trình khoản chi">
+      <PageHeader
+        back={{ href: `/me/campaigns/${campaign.id}`, label: campaign.title }}
+        title="Giải trình khoản chi"
+        actions={
+          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <DownloadIcon aria-hidden />
+            <span>{hasFilters ? "Tải CSV (đang lọc)" : "Tải CSV kiểm toán"}</span>
+          </a>
+        }
+      >
         <p>
           Mỗi khoản tiền ra khỏi tài khoản nhận (trừ khoản bị ngân hàng trả lại) cần được giải trình trong{" "}
           {EXPLAIN_WITHIN_DAYS} ngày. Mục đích, loại khoản chi, người nhận và ảnh chứng từ sẽ hiện công khai trên sao
@@ -94,6 +201,13 @@ export default async function DisbursementsPage({ params }: { params: Promise<{ 
           </Link>
         )}
       </PageHeader>
+
+      <DisbursementHealthStrip
+        campaignId={campaign.id}
+        health={health}
+        filters={filters}
+        hasMilestones={milestones.length > 0}
+      />
 
       {/* One 8-column reading column (DESIGN.md 2.2): the explain forms stay within 640px. */}
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
@@ -110,7 +224,7 @@ export default async function DisbursementsPage({ params }: { params: Promise<{ 
                 {pending.map((tx) => (
                   <li key={tx.id} className="min-w-0 card p-4 sm:p-6">
                     <TransactionHeader tx={tx} />
-                    {explanationOverdue(tx.booked_at) && (
+                    {explanationOverdue(tx.booked_at, now) && (
                       <Callout tone="warning" className="mt-4">
                         Đã quá {EXPLAIN_WITHIN_DAYS} ngày, hãy giải trình ngay.
                       </Callout>
@@ -144,18 +258,191 @@ export default async function DisbursementsPage({ params }: { params: Promise<{ 
           <section aria-labelledby="done-heading">
             <h2 id="done-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
               Đã giải trình
-              {done.length < EXPLAINED_PAGE_LIMIT && <Badge>{done.length}</Badge>}
+              {hasFilters ? (
+                <Badge tone="brand">
+                  {COUNT.format(filteredDone.length)} / {COUNT.format(done.length)}
+                  {explainedTruncated ? "+" : ""}
+                </Badge>
+              ) : (
+                <Badge>
+                  {COUNT.format(done.length)}
+                  {explainedTruncated ? "+" : ""}
+                </Badge>
+              )}
             </h2>
-            {done.length >= EXPLAINED_PAGE_LIMIT && (
-              <p className="mb-6 text-muted">
-                Hiện {EXPLAINED_PAGE_LIMIT} khoản gần nhất. Xem toàn bộ trên sao kê công khai.
+
+            {(done.length > 0 || hasFilters) && (
+              <form
+                key={formKey}
+                action={resetHref}
+                method="get"
+                aria-label="Lọc khoản đã giải trình"
+                className="mb-6 space-y-4 card p-4 sm:p-6"
+              >
+                <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                  <div>
+                    <label htmlFor="workbench-kind" className="label">
+                      Loại giao dịch
+                    </label>
+                    <select id="workbench-kind" name="kind" className="field" defaultValue={filters.kind ?? ""}>
+                      <option value="">Tất cả loại</option>
+                      {DISBURSEMENT_KIND_FILTERS.map((value) => (
+                        <option key={value} value={value}>
+                          {DISBURSEMENT_KIND_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="workbench-category" className="label">
+                      Danh mục chi
+                    </label>
+                    <select
+                      id="workbench-category"
+                      name="category"
+                      className="field"
+                      defaultValue={filters.category ?? ""}
+                    >
+                      <option value="">Tất cả danh mục</option>
+                      {CATEGORY_ENTRIES.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {(milestones.length > 0 || filters.milestone !== null) && (
+                    <div>
+                      <label htmlFor="workbench-milestone" className="label">
+                        Mốc mục tiêu
+                      </label>
+                      <select
+                        id="workbench-milestone"
+                        name="milestone"
+                        className="field"
+                        defaultValue={filters.milestone ?? ""}
+                      >
+                        <option value="">Tất cả mốc mục tiêu</option>
+                        {milestones.map((item) => (
+                          <option key={item.id} value={item.id.toLowerCase()}>
+                            {item.title}
+                          </option>
+                        ))}
+                        {filters.milestone && !milestoneById.has(filters.milestone) && (
+                          <option value={filters.milestone}>Mốc đã chọn</option>
+                        )}
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="workbench-missing" className="label">
+                      Khoảng trống hồ sơ
+                    </label>
+                    <select
+                      id="workbench-missing"
+                      name="missing"
+                      className="field"
+                      defaultValue={filters.missing ?? ""}
+                    >
+                      <option value="">Tất cả trạng thái hồ sơ</option>
+                      {DISBURSEMENT_MISSING_FILTERS.map((value) => (
+                        <option key={value} value={value}>
+                          {DISBURSEMENT_MISSING_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                      Áp dụng bộ lọc
+                    </button>
+                    {hasFilters && (
+                      <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+                        Xóa bộ lọc
+                      </Link>
+                    )}
+                  </div>
+                  <p className="text-sm text-muted tabular-nums">
+                    {hasFilters
+                      ? `Khớp ${COUNT.format(filteredDone.length)} / ${COUNT.format(done.length)}${explainedTruncated ? "+" : ""} khoản đã giải trình`
+                      : `${COUNT.format(done.length)}${explainedTruncated ? "+" : ""} khoản đã giải trình`}
+                  </p>
+                </div>
+              </form>
+            )}
+
+            {activeFilterCount > 0 && (
+              <div className="mb-6 flex flex-wrap items-center gap-2 text-sm" aria-label="Bộ lọc đang áp dụng">
+                <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+                {filters.kind && (
+                  <TagLink
+                    href={disbursementWorkbenchHref(campaign.id, { ...filters, kind: null })}
+                    aria-label={`Bỏ lọc loại ${DISBURSEMENT_KIND_LABELS[filters.kind]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Loại: {DISBURSEMENT_KIND_LABELS[filters.kind]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {filters.category && (
+                  <TagLink
+                    href={disbursementWorkbenchHref(campaign.id, { ...filters, category: null })}
+                    aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[filters.category]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[filters.category]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {filters.milestone && selectedMilestoneTitle && (
+                  <TagLink
+                    href={disbursementWorkbenchHref(campaign.id, { ...filters, milestone: null })}
+                    aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {filters.missing && (
+                  <TagLink
+                    href={disbursementWorkbenchHref(campaign.id, { ...filters, missing: null })}
+                    aria-label={`Bỏ lọc ${DISBURSEMENT_MISSING_LABELS[filters.missing]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">{DISBURSEMENT_MISSING_LABELS[filters.missing]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+              </div>
+            )}
+
+            {filteredDone.length > EXPLAINED_PAGE_LIMIT && (
+              <p className="mb-6 text-sm text-muted tabular-nums">
+                Đang hiện {COUNT.format(EXPLAINED_PAGE_LIMIT)} / {COUNT.format(filteredDone.length)} khoản gần nhất
+                {hasFilters ? " khớp bộ lọc" : ""}. Tải CSV kiểm toán để xem đầy đủ.
               </p>
             )}
-            {done.length === 0 ? (
+
+            {done.length === 0 && !hasFilters ? (
               <EmptyState title="Chưa có khoản chi nào được giải trình." />
+            ) : visibleDone.length === 0 ? (
+              <EmptyState
+                title="Không có khoản đã giải trình nào khớp bộ lọc hiện tại."
+                action={
+                  <ButtonLink href={resetHref} variant="secondary">
+                    Xóa bộ lọc
+                  </ButtonLink>
+                }
+              >
+                Hãy bỏ bớt tiêu chí lọc hoặc tải CSV kiểm toán để rà soát toàn bộ giao dịch.
+              </EmptyState>
             ) : (
               <ol className="space-y-6">
-                {done.map((tx) => (
+                {visibleDone.map((tx) => (
                   <li key={tx.id} className="min-w-0 card p-4 sm:p-6">
                     <TransactionHeader tx={tx} />
                     {tx.returned && (
@@ -173,7 +460,9 @@ export default async function DisbursementsPage({ params }: { params: Promise<{ 
                       disbursement={tx.disbursement}
                       refundCode={refundCodes.get(tx.disbursement.refund_contribution_id ?? "")}
                       milestone={
-                        tx.disbursement.milestone_id ? milestoneById.get(tx.disbursement.milestone_id) : undefined
+                        tx.disbursement.milestone_id
+                          ? milestoneById.get(tx.disbursement.milestone_id.toLowerCase())
+                          : undefined
                       }
                       hidden={hiddenEvidence}
                     />
@@ -231,6 +520,146 @@ export default async function DisbursementsPage({ params }: { params: Promise<{ 
         </div>
       </div>
     </MeDetail>
+  )
+}
+
+/**
+ * Top Disbursement Health KPI Strip (DOS/Give#407).
+ * Single flat `card` without nested bordered boxes (DESIGN.md 1.2 & 2.2),
+ * tabular VND figures, and 1-click gap filters.
+ */
+function DisbursementHealthStrip({
+  campaignId,
+  health,
+  filters,
+  hasMilestones,
+}: {
+  campaignId: string
+  health: DisbursementHealthSummary
+  filters: DisbursementWorkbenchFilters
+  hasMilestones: boolean
+}) {
+  const missingEvidenceActive = filters.missing === "evidence"
+  const missingMilestoneActive = filters.missing === "milestone"
+  const missingEvidenceHref = `${disbursementWorkbenchHref(campaignId, {
+    ...filters,
+    missing: missingEvidenceActive ? null : "evidence",
+  })}#done-heading`
+  const missingMilestoneHref = `${disbursementWorkbenchHref(campaignId, {
+    ...filters,
+    missing: missingMilestoneActive ? null : "milestone",
+  })}#done-heading`
+
+  return (
+    <section aria-labelledby="health-strip-heading" data-health-strip className="min-w-0 space-y-4 card p-4 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="health-strip-heading" className="text-h3 text-fg">
+          Tình trạng giải ngân &amp; tuân thủ
+        </h2>
+        <p className="text-sm text-muted">Hạn giải trình: {EXPLAIN_WITHIN_DAYS} ngày (Nghị định 93/2021)</p>
+      </div>
+
+      <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
+        <div data-kpi="remaining">
+          <dt className="text-sm text-muted">Còn lại có thể chi</dt>
+          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+            {health.remainingDisbursableVnd !== null ? formatVnd(health.remainingDisbursableVnd) : "—"}
+          </dd>
+          <p className="mt-1 text-sm text-muted">
+            {health.remainingDisbursableVnd !== null
+              ? "Đã nhận − đã chi − đã hoàn lại"
+              : "Chỉ hiển thị khi chiến dịch đang mở hoặc đã kết thúc"}
+          </p>
+        </div>
+
+        <div data-kpi="disbursed">
+          <dt className="text-sm text-muted">Tổng đã chi</dt>
+          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVnd(health.totalDisbursedVnd)}</dd>
+          <p className="mt-1 text-sm text-muted tabular-nums">
+            {health.totalRefundedVnd > 0
+              ? `Đã hoàn riêng ${formatVnd(health.totalRefundedVnd)}`
+              : "Không gồm khoản hoàn tiền hoặc tiền ngân hàng trả lại"}
+            {health.returnedBankFeeVnd > 0
+              ? ` · Gồm ${formatVnd(health.returnedBankFeeVnd)} phí ngân hàng giữ khi trả lại`
+              : ""}
+          </p>
+        </div>
+
+        <div data-kpi="pending">
+          <dt className="text-sm text-muted">Chưa giải trình</dt>
+          <dd
+            className={clsx(
+              "mt-1 text-h2 font-bold tabular-nums",
+              health.overdueUnexplainedCount > 0
+                ? "text-danger"
+                : health.pendingUnexplainedCount > 0
+                  ? "text-warning"
+                  : "text-fg"
+            )}
+          >
+            {COUNT.format(health.pendingUnexplainedCount)} khoản
+          </dd>
+          <p className="mt-1 text-sm text-muted tabular-nums">
+            {health.overdueUnexplainedCount > 0 ? (
+              <span className="font-semibold text-danger">
+                Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày: {COUNT.format(health.overdueUnexplainedCount)} khoản
+              </span>
+            ) : health.pendingUnexplainedCount > 0 ? (
+              `Trong hạn ${EXPLAIN_WITHIN_DAYS} ngày · ${formatVnd(health.pendingUnexplainedAmountVnd)}`
+            ) : (
+              "Đúng hạn giải trình 7 ngày"
+            )}
+            {health.returnedUnexplainedCount > 0
+              ? ` · Không tính ${COUNT.format(health.returnedUnexplainedCount)} khoản bị trả lại`
+              : ""}
+          </p>
+        </div>
+
+        <div data-kpi="missing-evidence">
+          <dt className="text-sm text-muted">Đã giải trình nhưng thiếu chứng từ</dt>
+          <dd
+            className={clsx(
+              "mt-1 text-h2 font-bold tabular-nums",
+              health.explainedMissingEvidenceCount > 0 ? "text-warning" : "text-fg"
+            )}
+          >
+            {COUNT.format(health.explainedMissingEvidenceCount)} khoản
+          </dd>
+          {health.explainedMissingEvidenceCount > 0 || missingEvidenceActive ? (
+            <Link href={missingEvidenceHref} className="inline-flex min-h-11 items-center text-sm link">
+              {missingEvidenceActive ? "Đang lọc thiếu chứng từ (bỏ lọc)" : "Lọc khoản thiếu chứng từ →"}
+            </Link>
+          ) : (
+            <p className="mt-1 text-sm text-muted">Mọi khoản đã giải trình đều có chứng từ hiển thị</p>
+          )}
+        </div>
+
+        <div data-kpi="missing-milestone">
+          <dt className="text-sm text-muted">Đã giải trình nhưng chưa gắn mốc</dt>
+          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+            {COUNT.format(health.explainedMissingMilestoneCount)} khoản
+          </dd>
+          {hasMilestones && (health.explainedMissingMilestoneCount > 0 || missingMilestoneActive) ? (
+            <Link href={missingMilestoneHref} className="inline-flex min-h-11 items-center text-sm link">
+              {missingMilestoneActive ? "Đang lọc chưa gắn mốc (bỏ lọc)" : "Lọc khoản chưa gắn mốc →"}
+            </Link>
+          ) : !hasMilestones ? (
+            <p className="mt-1 text-sm text-muted">Chiến dịch chưa thiết lập mốc mục tiêu</p>
+          ) : (
+            <p className="mt-1 text-sm text-muted">Mọi khoản chi đều đã gắn mốc mục tiêu</p>
+          )}
+        </div>
+      </dl>
+
+      {health.isTruncated && (
+        <Callout tone="warning" title="Đang tổng hợp trong giới hạn 5.000 dòng">
+          <p className="tabular-nums">
+            Chiến dịch có hơn {COUNT.format(health.maxRows)} giao dịch tiền ra; số liệu thiếu chứng từ hoặc chưa gắn mốc
+            phản ánh {COUNT.format(health.maxRows)} dòng gần nhất.
+          </p>
+        </Callout>
+      )}
+    </section>
   )
 }
 
