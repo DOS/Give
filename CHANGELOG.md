@@ -12,6 +12,91 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v7 (2026-12-08)
+
+Changes on `dev` since Give v6 (`2369dc90`, 100% App-only release — zero new
+database migrations):
+
+- Public Verified Organizers Directory (`/organizers`): adds
+  `apps/web/src/lib/organizer-directory.ts` (`loadOrganizerDirectory`,
+  `fetchOrganizerDirectory`, `filterAndSortOrganizers`,
+  `parseOrganizerDirectoryFilters`, `organizerDirectoryHref`,
+  `buildOrganizerDirectoryJsonLd`, strictly anonymous `dbAs()` with zero
+  `dbService()`, zero cookies, and zero PII, 300-second `unstable_cache` over
+  healthy reads, bounded `PGRST103`-safe pagination up to
+  `ORGANIZER_DIRECTORY_CAMPAIGN_LIMIT` (`5,000`) public campaigns with
+  `isTruncated` detection, navigable handle + `isPublicStatus` campaign gating,
+  and VND-only transparency/scorecard metrics matching `organizer-scorecard.ts`
+  and `platform-stats.ts`) and `apps/web/src/app/organizers/page.tsx` +
+  `error.tsx` (`revalidate = 300`, kind/activity/search/sort filters, `"Xem
+thêm"` pagination capped at `ORGANIZER_DIRECTORY_MAX_PAGE = 20`, and
+  `CollectionPage` + `ItemList` JSON-LD via `safeJsonLd`), wired into
+  `SiteFooter` and `/sitemap.xml`, with Vitest suites (#405 / #411).
+- Printable verified backer pledge receipt and thank-you card on
+  `/me/pledges/[code]`: adds `apps/web/src/lib/pledge-receipt.ts`
+  (`isPledgeReceiptEligible`, `buildPledgeReceiptModel`,
+  `resolvePledgeThankYouAmount`, strictly unlocking only when
+  `status === "paid"` and positive whole-VND `receivedAmount > 0` with balance
+  snapshot drift guards, honest overpayment/refund/net contribution disclosure,
+  fail-closed `isAnonymous`, zero shipping address, raw bank account, raw
+  transfer memo, or survey PII, and public statement verification links gated on
+  `isPublicStatus` + `SLUG_PATTERN`) and
+  `apps/web/src/app/me/pledges/[code]/VerifiedPledgeReceiptCard.tsx` wired into
+  the private owner-only `/me/pledges/[code]` page (`dbAs(session.accessToken)`,
+  `robots: { index: false, follow: false }`) with an A4 print layout,
+  `NON_TAX_INVOICE_DISCLAIMER`, and `ThankYouCardButton` integration, with
+  Vitest suites (#406 / #413).
+- Organizer disbursement workbench — health strip, gap filters, and owner-only
+  audit CSV on `/me/campaigns/[id]/disbursements` and
+  `GET /me/campaigns/[id]/disbursements/export`: adds
+  `apps/web/src/lib/disbursement-workbench.ts` (strictly caller-authenticated
+  `dbAs(session.accessToken)` with explicit column lists, zero `dbService()`,
+  preserving `#194`/`#195` bank-returned transfer separation and bank-fee
+  accounting, Decree 93/2021 health KPIs, URL-driven `category`/`milestone`/
+  `missing` (`evidence`, `milestone`)/`kind` (`expense`, `refund`) smart gap
+  filters, and bounded `PGRST103`-safe pagination up to
+  `DISBURSEMENT_WORKBENCH_MAX_ROWS` (`5,000`) with `id` dedupe and lookahead
+  truncation), upgrades `/me/campaigns/[id]/disbursements` with the health KPI
+  strip and gap filters, and adds `GET /me/campaigns/[id]/disbursements/export`
+  enforcing `#264` owner-only isolation, minimal zero-PII columns (omitting raw
+  bank account numbers, counterparty names, raw transfer memos, and donor PII;
+  refunds emit only the opaque `GV...` code), UTF-8 BOM + RFC-4180 DDE formula
+  neutralization via `buildCsv`, `X-Export-Filtered` / `X-Export-Truncated`
+  headers, and strict `Cache-Control: private, no-store`, `Vary: Cookie`,
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
+  `X-Robots-Tag: noindex, nofollow` headers across all responses, with Vitest
+  suites (#407 / #414).
+- Following Hub 2.0 — live updates stream, impact badges, and status filters on
+  `/me/following`: adds `apps/web/src/lib/following-feed.ts` (strictly
+  caller-authenticated `dbAs(session.accessToken)` with zero `dbService()`,
+  allowlisted `?status=` filter tabs across `all`/`live`/`prelaunch`/`ended`
+  immune to open redirects, 7-day `"Sắp hết hạn"` urgency and published closing
+  impact report badges, and a unified updates stream fetched via
+  `listViewerCampaignUpdates` bounded to `FOLLOWING_UPDATES_MAX_CAMPAIGNS`
+  (`20`) public followed campaigns in chunks of `5` via fail-isolated
+  `Promise.allSettled`, capped at `FOLLOWING_UPDATES_MAX_ITEMS` (`15`), with
+  ReDoS-safe plain-text excerpts always `null` for locked backers-only updates
+  and validated `#cap-nhat-<id>` deep links) and
+  `apps/web/src/app/me/following/FollowingUpdatesStream.tsx` wired into
+  `/me/following`, with Vitest suites (#408 / #410).
+- Organizer Analytics 2.0 — goal-pacing forecast, ambassador impact, and
+  owner-only CSV export on `/me/campaigns/[id]?tab=analytics` and
+  `GET /me/campaigns/[id]/analytics/export`: adds
+  `apps/web/src/lib/analytics-insights.ts` (`computeGoalPacing`,
+  `computeAmbassadorImpact`, `honestRaisedVnd`, `parseStrictAnalyticsDays`,
+  `buildAnalyticsCsv`, `analyticsExportFilename`, VND-only goal-pacing forecast
+  with daily run-rate/gap/projection cleanly suppressed on non-VND, halted,
+  pre-launch, ended, invalid-goal, or missing-totals campaigns, and opt-in
+  public ambassador attribution via `listCampaignAmbassadorLeaderboard` with
+  zero donor or non-opted-in PII), upgrades `AnalyticsTab.tsx`, and adds
+  `GET /me/campaigns/[id]/analytics/export` enforcing `#264` owner-only
+  isolation exclusively under `dbAs(session.accessToken)` (zero `dbService()`),
+  strict `[7, 30, 90]` `?days=` validation, UTF-8 BOM + RFC-4180 DDE formula
+  neutralization via `buildCsv`, and strict `Cache-Control: private, no-store`,
+  `Vary: Cookie`, `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex, nofollow`
+  headers across all responses, with Vitest suites (#409 / #412).
+
 ### Give v6 (2026-12-08)
 
 Changes on `dev` since Give v5 (`6b426af2`, 100% App-only release — zero new
@@ -1631,8 +1716,23 @@ Promoted with JOY's approval:
   `/admin` (`#380` / #382), Dependabot Node 24 LTS maintenance (`#372` / #375,
   #370, #371, #373, #374), and Give v5 release docs (#386).
 
+### On Production (2026-12-08)
+
+Promoted with JOY's approval:
+
+- **Give v6 (`#393`–`#397`, 100% App-only release):** Give `main` merged `dev`
+  through #404 (merge commit `2369dc90`, zero new database migrations),
+  deploying the disbursement breakdown chart & milestone allocation on
+  `/campaigns/[slug]/statement` (`#393` / #399), related live campaigns & donor
+  retention discovery on `/campaigns/[slug]` (`#394` / #398), printable verified
+  reconciliation receipt on `/donations/[code]` (`#395` / #400), dynamic Open
+  Graph preview cards for `/`, `/transparency`, and `/u/[handle]` with exact
+  `proxy.ts` CDN cache exemption (`#396` / #401), smart notifications inbox on
+  `/me/notices` (`#397` / #402), dependency/security maintenance (#388–#392), and
+  Give v6 release docs (#403).
+
 ### Pending Production (on `dev` / Beta, 2026-12-08)
 
-- **Give v6 (`#393`–`#397`, 100% App-only release):** PRs #388–#392 and
-  #398–#402 are on `dev` (`https://beta.give.vn`) and await Production
-  promotion (zero new database migrations).
+- **Give v7 (`#405`–`#409`, 100% App-only release):** PRs #410–#414 are on `dev`
+  (`https://beta.give.vn`) and await Production promotion (zero new database
+  migrations).
