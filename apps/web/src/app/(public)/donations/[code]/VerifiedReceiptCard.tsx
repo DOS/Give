@@ -1,0 +1,178 @@
+"use client"
+
+import Link from "next/link"
+import { useSyncExternalStore } from "react"
+
+import { Badge } from "@/components/ui/Badge"
+import { Button } from "@/components/ui/Button"
+import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { RefCode } from "@/components/ui/RefCode"
+import { siteOrigin } from "@/lib/auth/origin"
+import { isDonationReceiptEligible, type DonationReceiptModel } from "@/lib/donation-receipt"
+
+const noSubscribe = () => () => {}
+
+/**
+ * A4-ready printable verified reconciliation receipt card on `/donations/[code]`
+ * (DOS/Give#395).
+ *
+ * Renders ONLY for reconciled donations (`status === "received"` and
+ * `receivedAmount > 0`), uses semantic DESIGN.md tokens with monochrome-friendly
+ * print contrast, hides interactive chrome under `@media print`, and never
+ * renders donor PII for guests or raw bank account / transfer narrative fields.
+ */
+export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel }) {
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
+
+  if (
+    !isDonationReceiptEligible({ status: "received", receivedAmount: receipt.receivedAmount }) ||
+    receipt.referenceCode.trim().length === 0
+  ) {
+    return null
+  }
+
+  const displayStatementUrl = receipt.statementLink
+    ? receipt.statementLink.url === receipt.statementLink.path && browserOrigin
+      ? `${browserOrigin}${receipt.statementLink.path}`
+      : receipt.statementLink.url
+    : null
+
+  return (
+    <article
+      aria-labelledby="verified-receipt-heading"
+      data-verified-receipt=""
+      className="min-w-0 card bg-raised text-fg print:mx-auto print:max-w-[180mm] print:break-inside-avoid print:border print:border-border print:bg-bg print:shadow-none"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border p-4 sm:p-6">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-muted">Give · {receipt.subtitle}</p>
+          <h2 id="verified-receipt-heading" className="mt-1 text-h3 text-fg">
+            {receipt.title}
+          </h2>
+        </div>
+        <Badge
+          tone="brand"
+          icon={<ShieldIcon width={16} height={16} />}
+          className="shrink-0 print:border print:border-border print:bg-bg print:text-fg"
+        >
+          {receipt.statusLabel}
+        </Badge>
+      </div>
+
+      <div className="border-b border-border bg-primary-soft px-4 py-4 sm:px-6 sm:py-6 print:bg-bg">
+        <p className="text-sm text-muted">Số tiền đã đối soát</p>
+        <p className="mt-1 text-figure font-bold text-fg tabular-nums" data-figure="receipt-verified-amount">
+          {receipt.receivedAmountText}
+        </p>
+        <p className="mt-1 text-sm text-fg">Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.</p>
+      </div>
+
+      <div className="p-4 sm:p-6">
+        <dl className="divide-y divide-border text-sm">
+          <div className="flex flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <dt className="shrink-0 text-muted">Mã đối chiếu</dt>
+            <dd className="min-w-0 sm:text-right print:text-right">
+              <RefCode>{receipt.referenceCode}</RefCode>
+            </dd>
+          </div>
+
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <dt className="shrink-0 text-muted">Chiến dịch</dt>
+            <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
+              <span>{receipt.campaignTitle}</span>
+              <span className="ml-2 text-muted">({receipt.campaignTypeLabel})</span>
+            </dd>
+          </div>
+
+          {receipt.planPeriodLabel && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+              <dt className="shrink-0 text-muted">Kỳ ủng hộ hằng tháng</dt>
+              <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.planPeriodLabel}
+              </dd>
+            </div>
+          )}
+
+          {receipt.organizerName && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+              <dt className="shrink-0 text-muted">Người tổ chức</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-2 font-medium break-words text-fg sm:justify-end sm:text-right print:justify-end print:text-right">
+                <span>{receipt.organizerName}</span>
+                {receipt.organizerVerified && (
+                  <span className="inline-flex items-center gap-1 text-primary print:text-fg">
+                    <CheckBadgeIcon width={16} height={16} />
+                    <span>Đã xác minh</span>
+                  </span>
+                )}
+              </dd>
+            </div>
+          )}
+
+          {receipt.donorDisplayLabel && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+              <dt className="shrink-0 text-muted">Người ủng hộ</dt>
+              <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
+                {receipt.donorDisplayLabel}
+              </dd>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <dt className="shrink-0 text-muted">Thời gian tạo khoản (GMT+7)</dt>
+            <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+              {receipt.createdAtText}
+            </dd>
+          </div>
+
+          {receipt.issuedAtText && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+              <dt className="shrink-0 text-muted">Xuất biên nhận lúc (GMT+7)</dt>
+              <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.issuedAtText}
+              </dd>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1 py-3 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <dt className="shrink-0 text-muted">Đối chiếu sao kê công khai</dt>
+            <dd className="min-w-0 break-words sm:text-right print:text-right">
+              {receipt.statementLink ? (
+                <Link
+                  href={receipt.statementLink.path}
+                  className="link break-all print:font-normal print:text-fg print:no-underline"
+                >
+                  {displayStatementUrl}
+                </Link>
+              ) : (
+                <span className="text-muted">{receipt.nonPublicStatementNote}</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 print:hidden">
+          <Button variant="primary" size="md" onClick={() => window.print()}>
+            <PrinterIcon aria-hidden />
+            <span>In / Lưu biên nhận PDF</span>
+          </Button>
+          {receipt.statementLink && (
+            <Link href={receipt.statementLink.path} className="inline-flex min-h-11 items-center text-sm link">
+              Xem sao kê công khai
+            </Link>
+          )}
+        </div>
+
+        <footer className="mt-6 border-t border-dashed border-border pt-4 text-sm text-muted">
+          <p className="max-w-[68ch]">
+            <strong className="font-semibold text-fg">Lưu ý minh bạch:</strong> {receipt.disclaimer}
+          </p>
+          <p className="mt-2">{receipt.footerNote}</p>
+        </footer>
+      </div>
+    </article>
+  )
+}
