@@ -21,6 +21,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
     title: "Minh bạch",
     links: [
       { href: "/transparency", label: "Cam kết minh bạch & sổ cái" },
+      { href: "/organizers", label: "Người tổ chức minh bạch" },
       { href: "/#minh-bach", label: "Tiền đi thẳng vào tài khoản" },
       { href: "/#hai-hinh-thuc", label: "Hai cách gây quỹ" },
     ],

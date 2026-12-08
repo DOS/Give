@@ -1,0 +1,272 @@
+"use client"
+
+import Link from "next/link"
+import { useSyncExternalStore } from "react"
+
+import { Badge } from "@/components/ui/Badge"
+import { Button } from "@/components/ui/Button"
+import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { RefCode } from "@/components/ui/RefCode"
+import { siteOrigin } from "@/lib/auth/origin"
+import { isPledgeReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type PledgeReceiptModel } from "@/lib/pledge-receipt"
+import { SLUG_PATTERN } from "@/lib/slug"
+
+const noSubscribe = () => () => {}
+
+/** Validates a statement path strictly against `/campaigns/<valid-slug>/statement` (max 80-char slug). */
+function isSafeStatementPath(path: string): boolean {
+  const prefix = "/campaigns/"
+  const suffix = "/statement"
+  if (!path.startsWith(prefix) || !path.endsWith(suffix)) return false
+  const slug = path.slice(prefix.length, -suffix.length)
+  return slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)
+}
+
+/** Validates an absolute statement URL matches a safe http(s) origin + exact statement path. */
+function resolveSafeStatementUrl(
+  link: PledgeReceiptModel["statementLink"],
+  browserOrigin: string
+): { path: string; displayUrl: string } | null {
+  if (!link || !isSafeStatementPath(link.path)) return null
+  if (link.url === link.path) {
+    return {
+      path: link.path,
+      displayUrl: browserOrigin ? `${browserOrigin}${link.path}` : link.path,
+    }
+  }
+  const safeOrigin = siteOrigin(link.url)
+  if (!safeOrigin || link.url !== `${safeOrigin}${link.path}`) {
+    return {
+      path: link.path,
+      displayUrl: browserOrigin ? `${browserOrigin}${link.path}` : link.path,
+    }
+  }
+  return { path: link.path, displayUrl: link.url }
+}
+
+/**
+ * A4-ready printable verified pledge reconciliation receipt card on
+ * `/me/pledges/[code]` (DOS/Give#406).
+ *
+ * Renders ONLY for paid pledges (`status === "paid"` and positive whole-VND
+ * `receivedAmount`), uses semantic DESIGN.md tokens with monochrome-friendly
+ * print contrast, hides interactive chrome under `@media print`, honestly
+ * discloses overpayment/refund figures, and never accepts or renders shipping
+ * address PII or raw bank account / transfer narrative fields.
+ */
+export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptModel }) {
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
+
+  if (
+    !isPledgeReceiptEligible({ status: "paid", receivedAmount: receipt.receivedAmount }) ||
+    receipt.referenceCode.trim().length === 0 ||
+    receipt.campaignTitle.trim().length === 0
+  ) {
+    return null
+  }
+
+  const safeStatement = resolveSafeStatementUrl(receipt.statementLink, browserOrigin)
+  const showDetailedMoneyBreakdown = receipt.hasRefundDisclosure || receipt.overpaymentBalanceUnavailable
+
+  return (
+    <article
+      aria-labelledby="verified-pledge-receipt-heading"
+      data-verified-receipt=""
+      className="min-w-0 card bg-raised text-fg print:mx-auto print:max-w-[180mm] print:break-inside-avoid print:border print:border-border print:bg-bg print:shadow-none"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border p-4 sm:p-6 print:p-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-muted">Give · {receipt.subtitle}</p>
+          <h2 id="verified-pledge-receipt-heading" className="mt-1 text-h3 text-fg">
+            {receipt.title}
+          </h2>
+        </div>
+        <Badge
+          tone="brand"
+          icon={<ShieldIcon width={16} height={16} />}
+          className="shrink-0 print:border print:border-border print:bg-bg print:text-fg"
+        >
+          {receipt.statusLabel}
+        </Badge>
+      </div>
+
+      <div className="border-b border-border bg-primary-soft px-4 py-4 sm:px-6 sm:py-6 print:bg-bg print:px-4 print:py-3">
+        <p className="text-sm text-muted">Số tiền đã đối soát</p>
+        <p className="mt-1 text-figure font-bold text-fg tabular-nums" data-figure="receipt-verified-amount">
+          {receipt.receivedAmountText}
+        </p>
+        {receipt.hasRefundDisclosure ? (
+          <p className="mt-1 max-w-[68ch] text-sm text-fg tabular-nums" data-refund-disclosure="">
+            Khoản chuyển đã đối soát vượt mức cam kết hoặc có điều chỉnh hoàn tiền.
+            {receipt.netContributionAmountText !== null && (
+              <>
+                {" "}
+                Đóng góp ròng cho dự án:{" "}
+                <strong className="font-semibold text-fg">{receipt.netContributionAmountText}</strong>.
+              </>
+            )}
+          </p>
+        ) : receipt.overpaymentBalanceUnavailable ? (
+          <p className="mt-1 max-w-[68ch] text-sm text-fg" data-refund-disclosure="">
+            {receipt.overpaymentBalanceUnavailableNote}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-fg">Khoản thanh toán cam kết đã vào tài khoản nhận của dự án.</p>
+        )}
+      </div>
+
+      <div className="p-4 sm:p-6 print:p-4">
+        <dl className="divide-y divide-border text-sm">
+          <div className="flex flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+            <dt className="shrink-0 text-muted">Mã đối chiếu</dt>
+            <dd className="min-w-0 sm:text-right print:text-right">
+              <RefCode>{receipt.referenceCode}</RefCode>
+            </dd>
+          </div>
+
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+            <dt className="shrink-0 text-muted">Dự án</dt>
+            <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
+              <span>{receipt.campaignTitle}</span>
+              <span className="ml-2 text-muted">({receipt.campaignTypeLabel})</span>
+            </dd>
+          </div>
+
+          {receipt.intendedAmountText && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Số tiền cam kết</dt>
+              <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.intendedAmountText}
+              </dd>
+            </div>
+          )}
+
+          {showDetailedMoneyBreakdown && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Số tiền đã đối soát</dt>
+              <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.receivedAmountText}
+              </dd>
+            </div>
+          )}
+
+          {receipt.refundedAmountText && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Đã hoàn lại</dt>
+              <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.refundedAmountText}
+              </dd>
+            </div>
+          )}
+
+          {receipt.refundOwedAmountText && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Còn phải hoàn lại</dt>
+              <dd className="min-w-0 font-semibold text-warning tabular-nums sm:text-right print:text-right print:text-fg">
+                {receipt.refundOwedAmountText}
+              </dd>
+            </div>
+          )}
+
+          {receipt.hasRefundDisclosure && receipt.netContributionAmountText && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Đóng góp ròng sau hoàn tiền</dt>
+              <dd className="min-w-0 font-semibold text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.netContributionAmountText}
+              </dd>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+            <dt className="shrink-0 text-muted">Phần quà</dt>
+            <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
+              <span>{receipt.rewardTierLabel}</span>
+              {receipt.estimatedDeliveryLabel && (
+                <span className="text-muted"> · dự kiến giao {receipt.estimatedDeliveryLabel}</span>
+              )}
+            </dd>
+          </div>
+
+          {receipt.organizerName && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Người tạo dự án</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-2 font-medium break-words text-fg sm:justify-end sm:text-right print:justify-end print:text-right">
+                <span>{receipt.organizerName}</span>
+                {receipt.organizerVerified && (
+                  <span className="inline-flex items-center gap-1 text-primary print:text-fg">
+                    <CheckBadgeIcon width={16} height={16} />
+                    <span>Đã xác minh</span>
+                  </span>
+                )}
+              </dd>
+            </div>
+          )}
+
+          {receipt.backerDisplayLabel && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Người đồng hành</dt>
+              <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
+                {receipt.backerDisplayLabel}
+              </dd>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+            <dt className="shrink-0 text-muted">Thời gian cam kết (GMT+7)</dt>
+            <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+              {receipt.createdAtText}
+            </dd>
+          </div>
+
+          {receipt.issuedAtText && (
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+              <dt className="shrink-0 text-muted">Xuất biên nhận lúc (GMT+7)</dt>
+              <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
+                {receipt.issuedAtText}
+              </dd>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1 py-3 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
+            <dt className="shrink-0 text-muted">Đối chiếu sao kê công khai</dt>
+            <dd className="min-w-0 break-words sm:text-right print:text-right">
+              {safeStatement ? (
+                <Link
+                  href={safeStatement.path}
+                  className="link break-all print:font-normal print:text-fg print:no-underline"
+                >
+                  {safeStatement.displayUrl}
+                </Link>
+              ) : (
+                <span className="text-muted">{receipt.nonPublicStatementNote ?? NON_PUBLIC_STATEMENT_NOTE}</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 print:hidden">
+          <Button variant="primary" size="md" onClick={() => window.print()}>
+            <PrinterIcon aria-hidden />
+            <span>In / Lưu biên nhận PDF</span>
+          </Button>
+          {safeStatement && (
+            <Link href={safeStatement.path} className="inline-flex min-h-11 items-center text-sm link">
+              Xem sao kê công khai
+            </Link>
+          )}
+        </div>
+
+        <footer className="mt-6 border-t border-dashed border-border pt-4 text-sm text-muted print:mt-4 print:pt-3">
+          <p className="max-w-[68ch]">
+            <strong className="font-semibold text-fg">Lưu ý minh bạch:</strong> {receipt.disclaimer}
+          </p>
+          <p className="mt-2">{receipt.footerNote}</p>
+        </footer>
+      </div>
+    </article>
+  )
+}

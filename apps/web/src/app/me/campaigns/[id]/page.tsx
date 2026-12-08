@@ -23,12 +23,18 @@ import { BankIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { TabNav } from "@/components/ui/Tabs"
 import {
+  AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT,
+  listCampaignAmbassadorLeaderboard,
+  type AmbassadorLeaderboardRow,
+} from "@/lib/ambassadors"
+import {
   analyticsTabHref,
   getCampaignAnalytics,
   parseAnalyticsDays,
   parseCampaignManageTab,
   type CampaignAnalytics,
 } from "@/lib/analytics"
+import { computeAmbassadorImpact, computeGoalPacing, honestRaisedVnd } from "@/lib/analytics-insights"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
 import { listCampaignFaqs } from "@/lib/campaign-faqs"
@@ -77,7 +83,7 @@ import { privateCoverUrl } from "@/lib/cover-urls"
 import { canUpdateFulfillment } from "@/lib/fulfillment"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
-import { getMoneyTotals } from "@/lib/statement"
+import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
 
@@ -234,28 +240,62 @@ export default async function EditCampaignPage({
   }
 
   if (tab === "analytics") {
+    const publicCampaign = isPublicStatus(campaign.status)
     let analytics: CampaignAnalytics | null = null
     let analyticsError: string | null = null
-    try {
-      analytics = await getCampaignAnalytics(db, campaign.id, days)
-    } catch (error) {
-      const dbError = error as DbErrorLike | null
+    const [analyticsResult, analyticsTotals, ambassadors] = await Promise.all([
+      getCampaignAnalytics(db, campaign.id, days)
+        .then((data) => ({ data, error: null as unknown }))
+        .catch((error: unknown) => ({ data: null as CampaignAnalytics | null, error })),
+      publicCampaign
+        ? getMoneyTotals(db, campaign.id).catch((): MoneyTotals | null => null)
+        : Promise.resolve<MoneyTotals | null>(null),
+      publicCampaign
+        ? listCampaignAmbassadorLeaderboard(db, campaign.id, AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT).catch(
+            (error: unknown): AmbassadorLeaderboardRow[] | null => {
+              const code = (error as { code?: unknown } | null)?.code
+              console.error(
+                "analytics tab: ambassador leaderboard lookup failed",
+                typeof code === "string" && code.length > 0 ? code : "unknown"
+              )
+              return null
+            }
+          )
+        : Promise.resolve<AmbassadorLeaderboardRow[]>([]),
+    ])
+
+    if (analyticsResult.error) {
+      const dbError = analyticsResult.error as DbErrorLike | null
       if (giveErrorCode(dbError) === "GIVE_CAMPAIGN_NOT_FOUND" || dbError?.code === "P0002") {
         notFound()
       }
       analyticsError = dbErrorMessage(dbError)
+    } else {
+      analytics = analyticsResult.data
     }
+
+    const goalPacing = computeGoalPacing({
+      campaign,
+      totals: analyticsTotals,
+      analytics,
+    })
+    const raisedVnd = honestRaisedVnd(campaign, analyticsTotals)
+    const ambassadorImpact = ambassadors !== null ? computeAmbassadorImpact(ambassadors, raisedVnd) : null
 
     return (
       <MeDetail>
         {headerAndTabs}
         <AnalyticsTab
           campaignId={campaign.id}
+          campaignSlug={campaign.slug}
           campaignType={campaign.type}
           campaignStatus={campaign.status}
           days={days}
           analytics={analytics}
           error={analyticsError}
+          goalPacing={goalPacing}
+          ambassadorImpact={ambassadorImpact}
+          ambassadorError={publicCampaign && ambassadors === null}
         />
       </MeDetail>
     )
