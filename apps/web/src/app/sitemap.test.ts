@@ -189,6 +189,7 @@ describe("sitemap.ts", () => {
     expect(entries).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
       {
         url: "https://give.vn/campaigns/xay-truong-ban-may",
@@ -285,6 +286,7 @@ describe("sitemap.ts", () => {
     expect(onDbError).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
@@ -294,6 +296,7 @@ describe("sitemap.ts", () => {
     expect(onThrow).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(2)
@@ -329,6 +332,7 @@ describe("sitemap.ts", () => {
     expect(entries.map((e) => e.url)).toEqual([
       "https://give.vn/",
       "https://give.vn/campaigns",
+      "https://give.vn/organizers",
       "https://give.vn/transparency",
       "https://give.vn/campaigns/chien-dich-1",
       "https://give.vn/campaigns/chien-dich-1/statement",
@@ -366,7 +370,7 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 3 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(3 + 1250 + 1250)
+    // 4 static + 1250 campaign URLs + 1250 statement URLs
+    expect(entries).toHaveLength(4 + 1250 + 1250)
   })
 })
