@@ -235,4 +235,80 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
 
     expect(doc.body.textContent).toContain("Chỉ tổng hợp khoản chi bằng VND (1 giao dịch tiền ra dùng đơn vị tiền khác")
   })
+
+  it("highlights active category and milestone on default filter='all' but not on filter='in', and formats sub-1% milestone target as (<1%)", () => {
+    const rows: StatementBreakdownRow[] = [
+      {
+        id: "t1",
+        direction: "out",
+        asset: "VND",
+        amount: 500_000,
+        explained: true,
+        category: "goods",
+        milestone_id: M1,
+      },
+    ]
+    const breakdown = computeStatementBreakdown(rows, [
+      { id: M1, title: "Giai đoạn 1: Xây móng", target_amount: 100_000_000, sort_order: 1 },
+    ])
+
+    const allHtml = renderToStaticMarkup(
+      createElement(DisbursementBreakdownCard, {
+        slug: SLUG,
+        breakdown,
+        activeFilter: "all",
+        activeCategory: "goods",
+        activeMilestone: M1,
+      })
+    )
+    const allDoc = parseDoc(allHtml)
+    expect(
+      allDoc
+        .querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=goods"]`)
+        ?.getAttribute("aria-current")
+    ).toBe("true")
+    const m1Link = allDoc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${M1}"]`)
+    expect(m1Link?.getAttribute("aria-current")).toBe("true")
+    expect(m1Link?.textContent?.replace(/\u00a0/g, " ")).toContain("Mục tiêu 100.000.000 ₫ (<1%)")
+
+    const inHtml = renderToStaticMarkup(
+      createElement(DisbursementBreakdownCard, {
+        slug: SLUG,
+        breakdown,
+        activeFilter: "in",
+        activeCategory: "goods",
+        activeMilestone: M1,
+      })
+    )
+    const inDoc = parseDoc(inHtml)
+    expect(inDoc.querySelector('[aria-current="true"]')).toBeNull()
+  })
+
+  it("uses honest empty-state subtitles when totalDisbursedVnd is 0 alongside truncation or non-VND rows", () => {
+    const truncatedZero = computeStatementBreakdown(
+      [
+        {
+          id: "t-ref",
+          direction: "out",
+          asset: "VND",
+          amount: 100_000,
+          explained: true,
+          is_refund: true,
+          category: "refund",
+        },
+      ],
+      [],
+      { isTruncated: true, maxRows: 5000 }
+    )
+    const html1 = renderToStaticMarkup(
+      createElement(DisbursementBreakdownCard, { slug: SLUG, breakdown: truncatedZero })
+    )
+    expect(html1).toContain("Không có khoản chi VND nào trong 1 khoản tiền ra gần nhất.")
+
+    const nonVndOnly = computeStatementBreakdown([
+      { id: "t-usd", direction: "out", asset: "USD", amount: 50, explained: true, category: "goods" },
+    ])
+    const html2 = renderToStaticMarkup(createElement(DisbursementBreakdownCard, { slug: SLUG, breakdown: nonVndOnly }))
+    expect(html2).toContain("Chưa có khoản chi bằng VND nào được ghi nhận trên sao kê của chiến dịch.")
+  })
 })

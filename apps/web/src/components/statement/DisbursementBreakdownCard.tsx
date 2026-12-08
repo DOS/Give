@@ -56,7 +56,14 @@ export function DisbursementBreakdownCard({
 }: DisbursementBreakdownCardProps) {
   const hasDisbursements = breakdown.totalDisbursedVnd > 0
   const hasMilestones = breakdown.milestones.length > 0
+  const isDisbursementFilter = activeFilter === "all" || activeFilter === "out"
   const normalizedActiveMilestone = activeMilestone?.trim().toLowerCase() ?? null
+
+  const emptySubtitle = breakdown.isTruncated
+    ? `Không có khoản chi VND nào trong ${COUNT.format(breakdown.scannedRowCount)} khoản tiền ra gần nhất.`
+    : breakdown.excludedNonVndCount > 0
+      ? "Chưa có khoản chi bằng VND nào được ghi nhận trên sao kê của chiến dịch."
+      : "Chưa có khoản chi nào được ghi nhận trên sao kê của chiến dịch."
 
   const overviewSegments = hasDisbursements ? buildOverviewSegments(breakdown) : []
 
@@ -98,9 +105,7 @@ export function DisbursementBreakdownCard({
               chi. <span className="print:hidden">Chọn một mục bên dưới để lọc sao kê.</span>
             </p>
           ) : (
-            <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Chưa có khoản chi nào được ghi nhận trên sao kê của chiến dịch.
-            </p>
+            <p className="mt-1 max-w-[68ch] text-sm text-muted tabular-nums">{emptySubtitle}</p>
           )}
         </div>
       </div>
@@ -132,7 +137,7 @@ export function DisbursementBreakdownCard({
                 aria-label={overviewAriaLabel}
                 viewBox="0 0 100 8"
                 preserveAspectRatio="none"
-                className="block h-2.5 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
+                className="block h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
               >
                 {overviewSegments.map((segment) => (
                   <rect key={segment.key} x={segment.x} y={0} width={segment.width} height={8} fill={segment.fill} />
@@ -156,7 +161,7 @@ export function DisbursementBreakdownCard({
                         : null
                   const isActive =
                     item.category !== null
-                      ? activeFilter === "out" && activeCategory === item.category
+                      ? isDisbursementFilter && activeCategory === item.category
                       : item.key === "unexplained"
                         ? activeFilter === "unexplained"
                         : false
@@ -174,16 +179,16 @@ export function DisbursementBreakdownCard({
                         >
                           {item.label}
                         </span>
-                        <span className="shrink-0 text-right tabular-nums">
+                        <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
                           <span className="font-semibold text-fg">{formatVnd(item.amountVnd)}</span>
-                          <span className="ml-2 text-muted">
+                          <span className="text-muted">
                             {pctText} · {COUNT.format(item.transactionCount)} khoản
                           </span>
                         </span>
                       </div>
                       <div
                         aria-hidden="true"
-                        className="mt-1.5 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
+                        className="mt-2 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
                       >
                         <div
                           className={clsx("h-full rounded [print-color-adjust:exact]", barToneClass(item.tone))}
@@ -234,8 +239,7 @@ export function DisbursementBreakdownCard({
               <ul aria-labelledby="breakdown-milestones-heading" className="mt-2 space-y-1">
                 {breakdown.milestones.map((item) => {
                   const href = statementHref(slug, "out", 1, { milestone: item.milestoneId })
-                  const isActive =
-                    activeFilter === "out" && normalizedActiveMilestone === item.milestoneId.toLowerCase()
+                  const isActive = isDisbursementFilter && normalizedActiveMilestone === item.milestoneId.toLowerCase()
                   const pctText = formatSharePercent(item.amountVnd, item.sharePercent)
                   const widthPct = barWidthPercent(item.amountVnd, item.sharePercent)
 
@@ -251,25 +255,27 @@ export function DisbursementBreakdownCard({
                       >
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
                           <span className="min-w-0 flex-1 font-medium break-words text-fg">{item.title}</span>
-                          <span className="shrink-0 text-right tabular-nums">
+                          <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
                             <span className="font-semibold text-fg">{formatVnd(item.amountVnd)}</span>
-                            <span className="ml-2 text-muted">{pctText}</span>
+                            <span className="text-muted">{pctText}</span>
                           </span>
                         </div>
-                        <p className="mt-0.5 text-sm text-muted tabular-nums">
+                        <p className="mt-1 text-sm text-muted tabular-nums">
                           {item.transactionCount > 0
                             ? `${COUNT.format(item.transactionCount)} khoản chi`
                             : "Chưa có khoản chi gắn mốc này"}
                           {item.targetAmountVnd > 0 && (
                             <>
                               {" · "}Mục tiêu {formatVnd(item.targetAmountVnd)}
-                              {item.targetPercent !== null && item.amountVnd > 0 ? ` (${item.targetPercent}%)` : ""}
+                              {item.targetPercent !== null && item.amountVnd > 0
+                                ? ` (${formatSharePercent(item.amountVnd, item.targetPercent)})`
+                                : ""}
                             </>
                           )}
                         </p>
                         <div
                           aria-hidden="true"
-                          className="mt-1.5 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
+                          className="mt-2 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
                         >
                           <div
                             className="h-full rounded bg-primary [print-color-adjust:exact]"
@@ -286,9 +292,9 @@ export function DisbursementBreakdownCard({
                     <div className="-mx-2 flex min-h-11 flex-col justify-center rounded px-2 py-2">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
                         <span className="min-w-0 flex-1 font-medium break-words text-fg">Chưa gắn mốc mục tiêu</span>
-                        <span className="shrink-0 text-right tabular-nums">
+                        <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
                           <span className="font-semibold text-fg">{formatVnd(breakdown.unassignedMilestoneVnd)}</span>
-                          <span className="ml-2 text-muted">
+                          <span className="text-muted">
                             {formatSharePercent(
                               breakdown.unassignedMilestoneVnd,
                               breakdown.unassignedMilestoneSharePercent
@@ -296,13 +302,13 @@ export function DisbursementBreakdownCard({
                           </span>
                         </span>
                       </div>
-                      <p className="mt-0.5 text-sm text-muted tabular-nums">
+                      <p className="mt-1 text-sm text-muted tabular-nums">
                         {COUNT.format(breakdown.unassignedMilestoneCount)} khoản chi
                         {breakdown.unexplainedVnd > 0 ? " · gồm cả khoản chi chưa giải trình" : ""}
                       </p>
                       <div
                         aria-hidden="true"
-                        className="mt-1.5 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
+                        className="mt-2 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
                       >
                         <div
                           className="h-full rounded bg-muted [print-color-adjust:exact]"

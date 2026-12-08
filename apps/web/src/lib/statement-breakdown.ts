@@ -193,6 +193,12 @@ export function computeSharePercent(part: number, total: number): number {
   return Math.min(99, Math.max(0, rounded))
 }
 
+function normalizePositiveInt(value: number | undefined, fallback: number, max?: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback
+  const floored = Math.max(1, Math.trunc(value))
+  return max !== undefined ? Math.min(max, floored) : floored
+}
+
 /**
  * Pure aggregation over outgoing `give.public_statement` rows and
  * `give.campaign_milestones` rows.
@@ -405,7 +411,7 @@ export function computeStatementBreakdown(
     unassignedMilestoneSharePercent: computeSharePercent(unassignedMilestoneVnd, totalDisbursedVnd),
     excludedNonVndCount,
     scannedRowCount,
-    maxRows: Math.max(1, Math.trunc(options.maxRows ?? STATEMENT_BREAKDOWN_MAX_ROWS)),
+    maxRows: normalizePositiveInt(options.maxRows, STATEMENT_BREAKDOWN_MAX_ROWS),
     isTruncated: Boolean(options.isTruncated),
   }
 }
@@ -420,8 +426,8 @@ export async function fetchStatementBreakdownRows(
   campaignId: string,
   options: FetchStatementBreakdownRowsOptions = {}
 ): Promise<FetchStatementBreakdownRowsResult> {
-  const pageSize = Math.max(1, Math.trunc(options.pageSize ?? STATEMENT_BREAKDOWN_PAGE_SIZE))
-  const maxRows = Math.max(1, Math.trunc(options.maxRows ?? STATEMENT_BREAKDOWN_MAX_ROWS))
+  const pageSize = normalizePositiveInt(options.pageSize, STATEMENT_BREAKDOWN_PAGE_SIZE, STATEMENT_BREAKDOWN_PAGE_SIZE)
+  const maxRows = normalizePositiveInt(options.maxRows, STATEMENT_BREAKDOWN_MAX_ROWS)
 
   const rows: StatementBreakdownRow[] = []
   let hitCap = false

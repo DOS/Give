@@ -356,4 +356,19 @@ describe("fetchStatementBreakdownRows & fetchStatementBreakdown", () => {
       code: "57014",
     })
   })
+
+  it("clamps pageSize to PostgREST max (1000) and guards non-finite pageSize/maxRows safely", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(() => ({ data: [] }), calls)
+
+    const fetched = await fetchStatementBreakdownRows(db as never, CAMPAIGN_ID, {
+      pageSize: 5000,
+      maxRows: Number.NaN,
+    })
+    expect(op(calls[0], "range")).toEqual([0, 999])
+    expect(fetched.maxRows).toBe(5000)
+
+    const fromNaN = computeStatementBreakdown([], [], { maxRows: Number.POSITIVE_INFINITY })
+    expect(fromNaN.maxRows).toBe(5000)
+  })
 })
