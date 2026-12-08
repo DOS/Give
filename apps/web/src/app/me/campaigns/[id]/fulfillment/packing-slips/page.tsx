@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
 import { StatusBadge } from "@/components/badges"
 import { Badge } from "@/components/ui/Badge"
@@ -28,6 +28,7 @@ import { isUuid } from "@/lib/ids"
 import { listCampaignTiers } from "@/lib/reward-tiers"
 import { dbAs } from "@/lib/supabase"
 import { getCampaignSurvey, type CampaignSurvey } from "@/lib/surveys"
+import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../../_components/MePage"
 import { FULFILLMENT_TONES } from "../../../../_components/tones"
@@ -64,11 +65,18 @@ export default async function PackingSlipsPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>
 }) {
   const { id } = await params
-  const session = await requireSession(`/me/campaigns/${id}/fulfillment/packing-slips`)
+  const returnPath = isUuid(id) ? `/me/campaigns/${id}/fulfillment/packing-slips` : "/me/campaigns"
+  const session = await requireSession(returnPath)
   if (!isUuid(id)) notFound()
 
   const db = dbAs(session.accessToken)
-  const campaign = await getCampaignById(db, id)
+  let campaign: Awaited<ReturnType<typeof getCampaignById>>
+  try {
+    campaign = await getCampaignById(db, id)
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
   if (!campaign || campaign.organizer_id !== session.user.id || campaign.type !== "back") notFound()
 
   const open = canUpdateFulfillment(campaign)
@@ -91,21 +99,27 @@ export default async function PackingSlipsPage({
     )
   }
 
-  const [tiers, survey]: [Awaited<ReturnType<typeof listCampaignTiers>>, CampaignSurvey | null] = await Promise.all([
-    listCampaignTiers(db, campaign.id),
-    getCampaignSurvey(db, campaign.id),
-  ])
-  const surveyPublished = Boolean(survey?.published_at)
-  const effectiveFilters: FulfillmentWorkbenchFilters = {
-    ...filters,
-    survey: surveyPublished ? filters.survey : null,
+  let tiers: Awaited<ReturnType<typeof listCampaignTiers>>
+  let survey: CampaignSurvey | null
+  let surveyPublished = false
+  let effectiveFilters: FulfillmentWorkbenchFilters
+  let workbench: Awaited<ReturnType<typeof listFulfillmentWorkbenchPledges>>
+  try {
+    ;[tiers, survey] = await Promise.all([listCampaignTiers(db, campaign.id), getCampaignSurvey(db, campaign.id)])
+    surveyPublished = Boolean(survey?.published_at)
+    effectiveFilters = {
+      ...filters,
+      survey: surveyPublished ? filters.survey : null,
+    }
+    workbench = await listFulfillmentWorkbenchPledges(db, campaign.id, {
+      filters: effectiveFilters,
+      surveyPublished,
+      pageSize: PACKING_SLIPS_BATCH_MAX,
+    })
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
   }
-
-  const workbench = await listFulfillmentWorkbenchPledges(db, campaign.id, {
-    filters: effectiveFilters,
-    surveyPublished,
-    pageSize: PACKING_SLIPS_BATCH_MAX,
-  })
 
   const rangeStart = (workbench.page - 1) * PACKING_SLIPS_BATCH_MAX + 1
   const batch = buildPackingSlipsBatch({
@@ -119,6 +133,9 @@ export default async function PackingSlipsPage({
   const rangeEnd = batch.slips.length > 0 ? rangeStart + batch.slips.length - 1 : 0
   const hasPrev = workbench.page > 1
   const hasNext = workbench.page < workbench.totalPages
+  const displayTotalPages = Math.max(workbench.page, workbench.totalPages)
+  const totalLabel = `${COUNT.format(workbench.total)}${workbench.scanTruncated ? "+" : ""}`
+  const totalPagesLabel = `${displayTotalPages}${workbench.scanTruncated ? "+" : ""}`
   const filtered = hasActiveWorkbenchFilters(effectiveFilters, surveyPublished)
   const tierTitle = new Map(tiers.map((t) => [t.id, t.title]))
 
@@ -187,8 +204,8 @@ export default async function PackingSlipsPage({
               Để trình duyệt in A4 ổn định và không bị tràn bộ nhớ, mỗi đợt chỉ hiển thị tối đa{" "}
               {COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu đóng gói. Đang hiển thị{" "}
               {batch.slips.length > 0 ? `phiếu ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)}` : "0 phiếu"} trong
-              tổng số {COUNT.format(workbench.total)} lượt ủng hộ (Đợt {workbench.page} / {workbench.totalPages}). Hãy
-              in xong đợt này rồi chuyển sang đợt tiếp theo.
+              tổng số {totalLabel} lượt ủng hộ (Đợt {workbench.page} / {totalPagesLabel}). Hãy in xong đợt này rồi
+              chuyển sang đợt tiếp theo.
             </p>
           </Callout>
         )}
@@ -230,8 +247,7 @@ export default async function PackingSlipsPage({
               className="flex flex-wrap items-center justify-between gap-4 print:hidden"
             >
               <p className="text-sm text-muted tabular-nums">
-                Đợt {workbench.page} / {Math.max(workbench.page, workbench.totalPages)} ({COUNT.format(workbench.total)}{" "}
-                phiếu)
+                Đợt {workbench.page} / {totalPagesLabel} ({totalLabel} phiếu)
               </p>
               <ButtonLink
                 href={packingSlipsHref(campaign.id, {
@@ -264,14 +280,14 @@ export default async function PackingSlipsPage({
               </div>
               <div className="text-sm text-muted tabular-nums sm:text-right print:text-right">
                 <p className="font-semibold text-fg">
-                  Đợt {workbench.page} / {workbench.totalPages} · Phiếu {COUNT.format(rangeStart)}–
-                  {COUNT.format(rangeEnd)} / {COUNT.format(workbench.total)}
+                  Đợt {workbench.page} / {totalPagesLabel} · Phiếu {COUNT.format(rangeStart)}–{COUNT.format(rangeEnd)} /{" "}
+                  {totalLabel}
                 </p>
                 <p>Xuất lúc {generatedAtText} (GMT+7)</p>
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-muted">
@@ -319,6 +335,17 @@ export default async function PackingSlipsPage({
                 {batch.missingSurveyCount > 0
                   ? ` ${COUNT.format(batch.missingSurveyCount)} phiếu chưa có phản hồi khảo sát.`
                   : ""}
+              </p>
+            )}
+
+            {workbench.scanTruncated && (
+              <p
+                data-manifest-truncated-caveat=""
+                className="border-t border-border pt-3 text-sm text-warning tabular-nums print:text-fg"
+              >
+                Lưu ý phạm vi quét: Kết quả lọc chỉ quét {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đã thanh toán đầu
+                tiên nên tổng số phiếu có thể còn thêm — hãy thu hẹp bộ lọc theo phần thưởng hoặc tình trạng giao quà
+                trước khi đóng gói toàn bộ.
               </p>
             )}
           </section>
@@ -444,8 +471,7 @@ export default async function PackingSlipsPage({
               className="flex flex-wrap items-center justify-between gap-4 print:hidden"
             >
               <p className="text-sm text-muted tabular-nums">
-                Đợt {workbench.page} / {Math.max(workbench.page, workbench.totalPages)} ({COUNT.format(workbench.total)}{" "}
-                phiếu)
+                Đợt {workbench.page} / {totalPagesLabel} ({totalLabel} phiếu)
               </p>
               <div className="flex flex-wrap gap-2">
                 {hasPrev && (

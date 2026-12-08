@@ -1,7 +1,7 @@
 import clsx from "clsx"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
 import { StatusBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
@@ -60,6 +60,7 @@ import {
   type CampaignSurvey,
   type PledgeSurveyResponse,
 } from "@/lib/surveys"
+import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
 import { checkInputClass } from "../../../_components/Panel"
@@ -93,10 +94,17 @@ export default async function FulfillmentPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const { id } = await params
-  const session = await requireSession(`/me/campaigns/${id}/fulfillment`)
+  const returnPath = isUuid(id) ? `/me/campaigns/${id}/fulfillment` : "/me/campaigns"
+  const session = await requireSession(returnPath)
   if (!isUuid(id)) notFound()
   const db = dbAs(session.accessToken)
-  const campaign = await getCampaignById(db, id)
+  let campaign
+  try {
+    campaign = await getCampaignById(db, id)
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
   if (!campaign || campaign.organizer_id !== session.user.id || campaign.type !== "back") notFound()
 
   const open = canUpdateFulfillment(campaign)
@@ -113,62 +121,67 @@ export default async function FulfillmentPage({
   let health: FulfillmentHealthSummary | null = null
 
   if (open) {
-    if (filters.q === null && filters.survey === null) {
-      const [fetchedTiers, fetchedPledges, fetchedSurvey, statusCounts] = await Promise.all([
-        listCampaignTiers(db, campaign.id),
-        listFulfillmentPledges(db, campaign.id, filters),
-        getCampaignSurvey(db, campaign.id),
-        getFulfillmentStatusCounts(db, campaign.id),
-      ])
-      tiers = fetchedTiers
-      survey = fetchedSurvey
-      pledges = fetchedPledges.pledges
-      total = fetchedPledges.total
-      totalPages = Math.max(1, Math.ceil(total / FULFILLMENT_BATCH_MAX))
-      const surveyPublished = Boolean(survey?.published_at)
-      if (surveyPublished) {
-        ;[surveyResponseCount, surveyResponses] = await Promise.all([
-          countCampaignSurveyResponses(db, campaign.id),
-          pledges.length > 0
-            ? listCampaignSurveyResponses(
-                db,
-                campaign.id,
-                pledges.map((p) => p.id)
-              )
-            : Promise.resolve(new Map<string, PledgeSurveyResponse>()),
+    try {
+      if (filters.q === null && filters.survey === null) {
+        const [fetchedTiers, fetchedPledges, fetchedSurvey, statusCounts] = await Promise.all([
+          listCampaignTiers(db, campaign.id),
+          listFulfillmentPledges(db, campaign.id, filters),
+          getCampaignSurvey(db, campaign.id),
+          getFulfillmentStatusCounts(db, campaign.id),
         ])
+        tiers = fetchedTiers
+        survey = fetchedSurvey
+        pledges = fetchedPledges.pledges
+        total = fetchedPledges.total
+        totalPages = Math.max(1, Math.ceil(total / FULFILLMENT_BATCH_MAX))
+        const surveyPublished = Boolean(survey?.published_at)
+        if (surveyPublished) {
+          ;[surveyResponseCount, surveyResponses] = await Promise.all([
+            countCampaignSurveyResponses(db, campaign.id),
+            pledges.length > 0
+              ? listCampaignSurveyResponses(
+                  db,
+                  campaign.id,
+                  pledges.map((p) => p.id)
+                )
+              : Promise.resolve(new Map<string, PledgeSurveyResponse>()),
+          ])
+        }
+        health = computeFulfillmentHealthSummary(statusCounts, {
+          published: surveyPublished,
+          respondedCount: surveyResponseCount,
+        })
+      } else {
+        const [fetchedTiers, fetchedSurvey, statusCounts] = await Promise.all([
+          listCampaignTiers(db, campaign.id),
+          getCampaignSurvey(db, campaign.id),
+          getFulfillmentStatusCounts(db, campaign.id),
+        ])
+        tiers = fetchedTiers
+        survey = fetchedSurvey
+        const surveyPublished = Boolean(survey?.published_at)
+        const [workbench, responseCount] = await Promise.all([
+          listFulfillmentWorkbenchPledges(db, campaign.id, {
+            filters,
+            surveyPublished,
+            pageSize: FULFILLMENT_BATCH_MAX,
+          }),
+          surveyPublished ? countCampaignSurveyResponses(db, campaign.id) : Promise.resolve(0),
+        ])
+        pledges = workbench.pledges
+        total = workbench.total
+        totalPages = workbench.totalPages
+        surveyResponses = workbench.surveyResponses
+        scanTruncated = workbench.scanTruncated
+        surveyResponseCount = responseCount
+        health = computeFulfillmentHealthSummary(statusCounts, {
+          published: surveyPublished,
+          respondedCount: surveyResponseCount,
+        })
       }
-      health = computeFulfillmentHealthSummary(statusCounts, {
-        published: surveyPublished,
-        respondedCount: surveyResponseCount,
-      })
-    } else {
-      const [fetchedTiers, fetchedSurvey, statusCounts] = await Promise.all([
-        listCampaignTiers(db, campaign.id),
-        getCampaignSurvey(db, campaign.id),
-        getFulfillmentStatusCounts(db, campaign.id),
-      ])
-      tiers = fetchedTiers
-      survey = fetchedSurvey
-      const surveyPublished = Boolean(survey?.published_at)
-      const [workbench, responseCount] = await Promise.all([
-        listFulfillmentWorkbenchPledges(db, campaign.id, {
-          filters,
-          surveyPublished,
-          pageSize: FULFILLMENT_BATCH_MAX,
-        }),
-        surveyPublished ? countCampaignSurveyResponses(db, campaign.id) : Promise.resolve(0),
-      ])
-      pledges = workbench.pledges
-      total = workbench.total
-      totalPages = workbench.totalPages
-      surveyResponses = workbench.surveyResponses
-      scanTruncated = workbench.scanTruncated
-      surveyResponseCount = responseCount
-      health = computeFulfillmentHealthSummary(statusCounts, {
-        published: surveyPublished,
-        respondedCount: surveyResponseCount,
-      })
+    } catch (error) {
+      if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+      throw error
     }
   }
 
@@ -454,6 +467,7 @@ export default async function FulfillmentPage({
                 counts={counts}
                 filters={effectiveFilters}
                 filtered={filtered}
+                scanTruncated={scanTruncated}
                 survey={surveyPublished ? survey : null}
                 surveyResponses={surveyResponses}
               />
@@ -462,7 +476,9 @@ export default async function FulfillmentPage({
             {(hasPrev || hasNext) && (
               <nav aria-label="Phân trang người ủng hộ" className="flex flex-wrap items-center justify-between gap-4">
                 <p className="text-sm text-muted tabular-nums">
-                  Trang {effectiveFilters.page} / {Math.max(effectiveFilters.page, totalPages)} ({total} lượt ủng hộ)
+                  Trang {effectiveFilters.page} / {Math.max(effectiveFilters.page, totalPages)}
+                  {scanTruncated ? "+" : ""} ({total}
+                  {scanTruncated ? "+" : ""} lượt ủng hộ)
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {hasPrev && (
@@ -608,7 +624,7 @@ function FulfillmentHealthStrip({
         className="flex flex-wrap items-center gap-2 border-t border-border pt-4"
       >
         <TagLink
-          href={fulfillmentWorkbenchHref(campaignId, { ...filters, status: null, page: 1 })}
+          href={fulfillmentWorkbenchHref(campaignId, { ...filters, status: null, survey: null, page: 1 })}
           current={filters.status === null && filters.survey === null}
         >
           Tất cả ({COUNT.format(health.totalPaid)})
@@ -654,6 +670,7 @@ function FulfillmentForm({
   counts,
   filters,
   filtered,
+  scanTruncated,
   survey,
   surveyResponses,
 }: {
@@ -664,12 +681,14 @@ function FulfillmentForm({
   counts: ReturnType<typeof countByStatus>
   filters: FulfillmentWorkbenchFilters
   filtered: boolean
+  scanTruncated: boolean
   survey: CampaignSurvey | null
   surveyResponses: Map<string, PledgeSurveyResponse>
 }) {
   const rangeStart = (filters.page - 1) * FULFILLMENT_BATCH_MAX + 1
   const rangeEnd = rangeStart + pledges.length - 1
   const multiPage = total > pledges.length || filters.page > 1
+  const totalLabel = `${total}${scanTruncated ? "+" : ""}`
   const savedStateKey = pledges
     .map(
       (p) => `${p.id}:${p.fulfillment_status ?? "none"}:${p.fulfillment_updated_at ?? ""}:${p.fulfillment_note ?? ""}`
@@ -683,8 +702,8 @@ function FulfillmentForm({
 
       <p className="max-w-[68ch] text-fg">
         {multiPage
-          ? `Hiện ${rangeStart}–${rangeEnd} trong ${total} lượt ủng hộ${filtered ? " khớp bộ lọc" : ""} (tối đa ${FULFILLMENT_BATCH_MAX} mỗi trang).`
-          : `${pledges.length} lượt ủng hộ${filtered ? " khớp bộ lọc" : ""}.`}{" "}
+          ? `Hiện ${rangeStart}–${rangeEnd} trong ${totalLabel} lượt ủng hộ${filtered ? " khớp bộ lọc" : ""} (tối đa ${FULFILLMENT_BATCH_MAX} mỗi trang).`
+          : `${pledges.length}${scanTruncated ? "+" : ""} lượt ủng hộ${filtered ? " khớp bộ lọc" : ""}.`}{" "}
         {counts.none > 0 && `${counts.none} chưa cập nhật. `}
         {FULFILLMENT_STATUSES.filter((s) => counts[s] > 0)
           .map((s) => `${counts[s]} ${FULFILLMENT_LABELS[s].toLowerCase()}`)

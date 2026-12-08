@@ -216,6 +216,7 @@ describe("computeFulfillmentHealthSummary & getFulfillmentStatusCounts", () => {
       { none: 0, pending: 0, in_progress: 0, shipped: 0, delivered: 10, issue: 0 },
       { published: true, respondedCount: 12 }
     )
+    expect(clamped.surveyRespondedCount).toBe(10)
     expect(clamped.surveyResponseRatePct).toBe(100)
     expect(clamped.surveyMissingCount).toBe(0)
   })

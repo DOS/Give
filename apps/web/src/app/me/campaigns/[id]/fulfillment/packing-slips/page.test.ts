@@ -8,7 +8,7 @@ import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
 import type { FulfillmentPledge } from "@/lib/fulfillment"
 import { PACKING_SLIPS_BATCH_MAX } from "@/lib/fulfillment-workbench"
 import type { RewardTier } from "@/lib/reward-tiers"
-import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 import { PrintPackingSlipsButton } from "./PrintPackingSlipsButton"
 
@@ -33,6 +33,12 @@ const notFoundMock = vi.hoisted(() =>
   })
 )
 
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
 const requireSessionMock = vi.hoisted(() =>
   vi.fn(async () => ({
     user: { id: USER, email: "creator@example.vn", name: "Creator" },
@@ -42,6 +48,7 @@ const requireSessionMock = vi.hoisted(() =>
 
 vi.mock("next/navigation", () => ({
   notFound: notFoundMock,
+  redirect: redirectMock,
 }))
 vi.mock("@/lib/auth/session", () => ({
   requireSession: requireSessionMock,
@@ -133,6 +140,7 @@ async function renderPage(
 
 beforeEach(() => {
   notFoundMock.mockClear()
+  redirectMock.mockClear()
   requireSessionMock.mockClear()
   state.calls.length = 0
   state.tokens.length = 0
@@ -146,11 +154,31 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
   })
 
   describe("security & owner-only guards (#264)", () => {
-    it("calls requireSession and triggers notFound() on invalid UUID without querying DB", async () => {
+    it("calls requireSession with safe fallback returnPath and triggers notFound() on invalid UUID without querying DB", async () => {
       await expect(renderPage("bad-id")).rejects.toThrow("NEXT_NOT_FOUND")
-      expect(requireSessionMock).toHaveBeenCalledWith("/me/campaigns/bad-id/fulfillment/packing-slips")
+      expect(requireSessionMock).toHaveBeenCalledWith("/me/campaigns")
       expect(notFoundMock).toHaveBeenCalledTimes(1)
       expect(state.calls).toHaveLength(0)
+      expect(state.serviceUsed).toBe(false)
+    })
+
+    it.each([
+      ["PGRST301 on campaign lookup", "rpc:managed_campaigns", "PGRST301"],
+      ["PGRST303 on contributions lookup", "contributions", "PGRST303"],
+    ] as const)("redirects to login with safe return_path on %s", async (_label, failingTarget, code) => {
+      state.handler = (call) => {
+        if (call.target === failingTarget) return { error: { code, message: "JWT expired" } }
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        return { data: [], count: 0 }
+      }
+
+      const expectedUrl = `/auth/login?return_path=${encodeURIComponent(
+        `/me/campaigns/${CAMPAIGN}/fulfillment/packing-slips`
+      )}`
+      await expect(renderPage(CAMPAIGN)).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`)
+      expect(redirectMock).toHaveBeenCalledWith(expectedUrl)
       expect(state.serviceUsed).toBe(false)
     })
 
@@ -254,6 +282,16 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       const html = await renderPage(CAMPAIGN, { tier: TIER_EARLY, status: "in_progress" })
       expect(state.serviceUsed).toBe(false)
 
+      // Contributions query strictly enforces paid pledges + active tier & fulfillment_status filters
+      const contribCall = state.calls.find((c) => c.target === "contributions")
+      expect(contribCall).toBeDefined()
+      const eqOps = contribCall!.ops.filter(([name]) => name === "eq").map(([, col, val]) => [col, val])
+      expect(eqOps).toContainEqual(["campaign_id", CAMPAIGN])
+      expect(eqOps).toContainEqual(["kind", "pledge"])
+      expect(eqOps).toContainEqual(["status", "paid"])
+      expect(eqOps).toContainEqual(["reward_tier_id", TIER_EARLY])
+      expect(eqOps).toContainEqual(["fulfillment_status", "in_progress"])
+
       // Privacy warning & print button
       expect(html).toContain("data-privacy-notice")
       expect(html).toContain("Không chụp màn hình, đăng công khai hoặc chia sẻ")
@@ -261,6 +299,7 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
 
       // Shipping Manifest summary
       expect(html).toContain("data-shipping-manifest")
+      expect(html).toContain("overflow-x-auto print:overflow-visible")
       expect(html).toContain("Bảng tổng hợp soạn hàng (A4)")
       expect(html.indexOf("Bản sớm")).toBeLessThan(html.indexOf("Bản đặc biệt"))
       expect(html).toContain("1 phiếu cần vận chuyển nhưng chưa có địa chỉ.")
@@ -327,6 +366,54 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       const html = await renderPage(CAMPAIGN, { q: "KHONGCO" })
       expect(html).toContain("Không có lượt ủng hộ đã thanh toán nào khớp bộ lọc.")
       expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*In \/ Lưu phiếu đóng gói \(A4 PDF\)/)
+    })
+
+    it("renders scan-truncated notice, printed A4 manifest caveat, '+' total labels, and consistent batch-cap pages", async () => {
+      let scanBatch = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          const batchIdx = scanBatch++
+          const start = batchIdx * 500
+          return {
+            data: Array.from({ length: 501 }, (_, i) => {
+              const n = start + i + 1
+              return makePledge({
+                id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+                reference_code: `GVBK${String(n).padStart(5, "0")}`,
+                created_at: `2026-11-01T00:00:${String(n % 60).padStart(2, "0")}Z`,
+              })
+            }),
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, { q: "GVBK", page: "1" })
+      expect(html).toContain("data-scan-truncated-notice")
+      expect(html).toContain("data-manifest-truncated-caveat")
+      expect(html).toContain("Đợt 1 / 50+ · Phiếu 1–100 / 5.000+")
+      expect(html).toContain("tổng số 5.000+ lượt ủng hộ (Đợt 1 / 50+)")
+      expect(html).toContain("Đợt 1 / 50+ (5.000+ phiếu)")
+
+      // Out-of-range page > totalPages keeps batch-cap notice consistent with pagination denominator
+      state.calls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 1)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          return op(call, "range")
+            ? { error: { code: "PGRST103", message: "Requested range not satisfiable" } }
+            : { count: 240 }
+        }
+        return undefined
+      }
+      const emptyPageHtml = await renderPage(CAMPAIGN, { page: "5" })
+      expect(emptyPageHtml).toContain("tổng số 240 lượt ủng hộ (Đợt 5 / 5)")
+      expect(emptyPageHtml).toContain("Đợt 5 / 5 (240 phiếu)")
     })
   })
 })

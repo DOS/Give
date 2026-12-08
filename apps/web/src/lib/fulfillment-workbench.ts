@@ -226,7 +226,7 @@ export function computeFulfillmentHealthSummary(
 
   const deliveredPct = totalPaid > 0 ? Math.min(100, Math.round((normalized.delivered / totalPaid) * 100)) : 0
   const shippedOrDeliveredCount = normalized.shipped + normalized.delivered
-  const respondedCount = survey.published ? safe(survey.respondedCount) : 0
+  const respondedCount = survey.published ? Math.min(totalPaid, safe(survey.respondedCount)) : 0
   const surveyMissingCount = survey.published ? Math.max(0, totalPaid - respondedCount) : 0
   const surveyResponseRatePct = !survey.published
     ? null
