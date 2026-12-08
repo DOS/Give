@@ -588,15 +588,24 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               data-dossier-truncated-warning
               className="mt-4 rounded-md bg-warning-soft p-4 text-sm text-fg [print-color-adjust:exact]"
             >
-              <p className="font-semibold text-warning">Phân bổ danh mục chưa quét hết toàn bộ sao kê</p>
+              <p className="font-semibold text-warning">
+                {dossier.milestoneSource === "rollup"
+                  ? "Phân bổ danh mục chưa quét hết toàn bộ sao kê"
+                  : "Phân bổ giải ngân chưa quét hết toàn bộ sao kê"}
+              </p>
               <p className="mt-1 max-w-[68ch] tabular-nums">
-                Bảng phân bổ theo danh mục dưới đây tổng hợp từ{" "}
+                {dossier.milestoneSource === "rollup"
+                  ? "Bảng phân bổ theo danh mục dưới đây tổng hợp từ "
+                  : "Bảng phân bổ theo danh mục và theo mốc mục tiêu dưới đây tổng hợp từ "}
                 <span className="font-semibold">
                   {COUNT.format(dossier.breakdownScannedRows ?? 0)} khoản tiền ra gần nhất
                 </span>{" "}
                 (giới hạn quét {COUNT.format(dossier.breakdownMaxRows ?? 0)} dòng). Chiến dịch có nhiều giao dịch hơn
-                nên tỷ trọng từng danh mục chưa đại diện cho 100% sao kê; vui lòng tải tệp CSV sao kê để kiểm tra đầy
-                đủ.
+                nên{" "}
+                {dossier.milestoneSource === "rollup"
+                  ? "tỷ trọng từng danh mục chưa đại diện cho 100% sao kê"
+                  : "tỷ trọng theo danh mục và theo mốc mục tiêu chưa đại diện cho 100% sao kê"}
+                ; vui lòng tải tệp CSV sao kê để kiểm tra đầy đủ.
                 {dossier.milestoneSource === "rollup" &&
                   " Riêng bảng tổng hợp theo mốc mục tiêu và số liệu thu – chi ở Mục 2 vẫn tính trên toàn bộ giao dịch."}
               </p>
@@ -605,10 +614,17 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
 
           {caveats.isBreakdownUnavailable && (
             <div role="note" data-dossier-breakdown-unavailable className="mt-4 rounded-md bg-surface p-4 text-sm">
-              <p className="font-semibold text-fg">Tạm thời không tải được bảng phân bổ danh mục</p>
+              <p className="font-semibold text-fg">
+                {hasMilestones && dossier.milestoneSource === "none"
+                  ? "Tạm thời không tải được bảng phân bổ danh mục và mốc mục tiêu"
+                  : "Tạm thời không tải được bảng phân bổ danh mục"}
+              </p>
               <p className="mt-1 max-w-[68ch] text-muted">
-                Số liệu tổng hợp thu – chi ở Mục 2 vẫn đầy đủ. Bạn có thể xem chi tiết từng khoản chi tại sao kê công
-                khai hoặc tệp CSV đi kèm.
+                Số liệu tổng hợp thu – chi ở Mục 2 vẫn đầy đủ.
+                {hasMilestones && dossier.milestoneSource === "none"
+                  ? " Số liệu giải ngân theo từng mốc mục tiêu được để trống (—) thay vì hiển thị 0."
+                  : ""}{" "}
+                Bạn có thể xem chi tiết từng khoản chi tại sao kê công khai hoặc tệp CSV đi kèm.
               </p>
             </div>
           )}
@@ -744,13 +760,19 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                         <td className="py-3 pr-4 text-right text-muted">
                           {row.targetAmountVnd > 0 ? formatVnd(row.targetAmountVnd) : "—"}
                         </td>
-                        <td className="py-3 pr-4 text-right font-semibold text-fg">{formatVnd(row.disbursedVnd)}</td>
-                        <td className="py-3 pr-4 text-right text-muted">{COUNT.format(row.disbursementCount)}</td>
+                        <td className="py-3 pr-4 text-right font-semibold text-fg">
+                          {row.disbursedVnd !== null ? formatVnd(row.disbursedVnd) : "—"}
+                        </td>
+                        <td className="py-3 pr-4 text-right text-muted">
+                          {row.disbursementCount !== null ? COUNT.format(row.disbursementCount) : "—"}
+                        </td>
                         <td className="py-3 pr-4 text-right text-muted">
                           {row.evidenceCount !== null ? `${COUNT.format(row.evidenceCount)} ảnh` : "—"}
                         </td>
                         <td className="py-3 text-right text-muted">
-                          {formatShare(row.disbursedVnd, row.sharePercent)}
+                          {row.disbursedVnd !== null && row.sharePercent !== null
+                            ? formatShare(row.disbursedVnd, row.sharePercent)
+                            : "—"}
                         </td>
                       </tr>
                     ))}
@@ -786,7 +808,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <section
           aria-labelledby="dossier-impact-heading"
           data-dossier-impact-section
-          className="card p-4 sm:p-6 print:break-inside-auto"
+          className="rounded-md border border-border bg-raised p-4 sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="dossier-impact-heading" className="text-h2">

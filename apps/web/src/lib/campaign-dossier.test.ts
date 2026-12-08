@@ -345,6 +345,64 @@ describe("campaign-dossier VND math, caveats, and invariants", () => {
     expect(dossier.unassignedMilestoneVnd).toBeNull()
   })
 
+  it("emits null milestone disbursed/count/share (never fabricated 0 VND / 0%) when transparency and breakdown are both null despite disbursed_amount > 0", () => {
+    const dossier = buildCampaignDossier(
+      baseInput({
+        totals: totalsFixture({ disbursed_amount: 50_000_000 }),
+        transparency: null,
+        breakdown: null,
+      })
+    )!
+
+    expect(dossier.milestoneSource).toBe("none")
+    expect(dossier.milestones).toHaveLength(2)
+    for (const row of dossier.milestones) {
+      expect(row.disbursedVnd).toBeNull()
+      expect(row.disbursementCount).toBeNull()
+      expect(row.evidenceCount).toBeNull()
+      expect(row.sharePercent).toBeNull()
+      expect(row.targetPercent).toBeNull()
+    }
+    expect(dossier.unassignedMilestoneVnd).toBeNull()
+  })
+
+  it("defensively handles stringified bigints and nullable runtime fields without throwing", () => {
+    const dossier = buildCampaignDossier(
+      baseInput({
+        totals: totalsFixture({
+          paid_amount: "25000000" as unknown as number,
+          disbursed_amount: "10000000" as unknown as number,
+          pledged_amount: "30000000" as unknown as number,
+        }),
+        organizer: organizerFixture({ display_name: null as unknown as string }),
+        milestones: [
+          {
+            id: MILESTONE_1,
+            campaign_id: CAMPAIGN_ID,
+            title: null as unknown as string,
+            description: null,
+            target_amount: "15000000" as unknown as number,
+            unlock_note: null,
+            sort_order: null as unknown as number,
+          },
+        ],
+        impactReport: impactReportFixture({
+          summary: null as unknown as string,
+          highlights: null as unknown as CampaignImpactReport["highlights"],
+        }),
+      })
+    )!
+
+    expect(dossier.organizer).toBeNull()
+    expect(dossier.ledger.paidVnd).toBe(25_000_000)
+    expect(dossier.ledger.disbursedVnd).toBe(10_000_000)
+    expect(dossier.ledger.pledgedVnd).toBe(30_000_000)
+    expect(dossier.milestones[0]?.title).toBe("Mốc mục tiêu")
+    expect(dossier.milestones[0]?.targetAmountVnd).toBe(15_000_000)
+    expect(dossier.milestones[0]?.sortOrder).toBe(0)
+    expect(dossier.impactReport).toBeNull()
+  })
+
   it("clamps malformed unexplained_out_amount so explained + unexplained === disbursed", () => {
     const dossier = buildCampaignDossier(
       baseInput({

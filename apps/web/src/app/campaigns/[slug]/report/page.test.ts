@@ -434,4 +434,68 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(doc.querySelector("[data-dossier-impact-empty]")).not.toBeNull()
     expect(html).toContain("120.000.000")
   })
+
+  it("renders em-dashes (never fabricated 0 VND / 0%) in milestone rows when milestones exist but both transparency and breakdown fail", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:campaign_transparency_summary") return { error: new Error("summary down") }
+      if (call.target === "public_statement") return { error: new Error("statement down") }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const unavailable = doc.querySelector("[data-dossier-breakdown-unavailable]")
+    expect(unavailable?.textContent).toContain("danh mục và mốc mục tiêu")
+
+    const milestoneRow = doc.querySelector("[data-dossier-milestones] tbody tr")
+    expect(milestoneRow).not.toBeNull()
+    const cells = [...milestoneRow!.querySelectorAll("td")].map((td) => td.textContent?.trim())
+    expect(cells[0]).toBe("Xây dựng phòng học")
+    expect(cells[2]).toBe("—")
+    expect(cells[3]).toBe("—")
+    expect(cells[4]).toBe("—")
+    expect(cells[5]).toBe("—")
+    expect(milestoneRow!.textContent).not.toContain("0%")
+  })
+
+  it("mentions both category and milestone tables in truncation warning when transparency rollup is unavailable", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:campaign_transparency_summary") return { error: new Error("summary down") }
+      if (call.target === "public_statement") {
+        const rangeArgs = op(call, "range")
+        const offset = Number(rangeArgs?.[0] ?? 0)
+        const end = Number(rangeArgs?.[1] ?? 999)
+        const count = Math.max(0, end - offset + 1)
+        return {
+          data: Array.from({ length: count }, (_, idx) => ({
+            id: `tx-${offset + idx}`,
+            direction: "out",
+            asset: "VND",
+            amount: 10_000,
+            explained: true,
+            category: "goods",
+            is_refund: false,
+            own_transfer_id: null,
+            own_transfer_label: null,
+            returned_by: null,
+            return_bank_fee: 0,
+            milestone_id: MILESTONE_1,
+          })),
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const truncated = doc.querySelector("[data-dossier-truncated-warning]")
+    expect(truncated).not.toBeNull()
+    expect(truncated?.textContent).toContain("Phân bổ giải ngân chưa quét hết toàn bộ sao kê")
+    expect(truncated?.textContent).toContain("theo danh mục và theo mốc mục tiêu")
+    expect(doc.querySelector("[data-dossier-impact-section]")?.getAttribute("class")).not.toContain("card")
+  })
 })

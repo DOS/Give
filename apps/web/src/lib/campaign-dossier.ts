@@ -151,13 +151,15 @@ export interface DossierMilestoneRow {
   title: string
   targetAmountVnd: number
   sortOrder: number
-  disbursedVnd: number
-  disbursementCount: number
+  /** Disbursed VND allocated to this milestone, or null when neither SQL rollups nor breakdown are available. */
+  disbursedVnd: number | null
+  /** Count of disbursements linked to this milestone, or null when unavailable. */
+  disbursementCount: number | null
   /** Public invoice/receipt evidence count linked to this milestone, or null when unavailable. */
   evidenceCount: number | null
-  /** Whole-number share (0..100) of total disbursed VND. */
-  sharePercent: number
-  /** Floored share of `targetAmountVnd` disbursed, or null when `targetAmountVnd <= 0`. */
+  /** Whole-number share (0..100) of total disbursed VND, or null when unavailable. */
+  sharePercent: number | null
+  /** Floored share of `targetAmountVnd` disbursed, or null when `targetAmountVnd <= 0` or unavailable. */
   targetPercent: number | null
 }
 
@@ -248,9 +250,19 @@ export interface BuildCampaignDossierInput {
   now?: Date
 }
 
-function safeNonNegativeInt(value: number | null | undefined): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0
-  return Math.trunc(value)
+/** bigint sums may arrive as strings from PostgREST; rejects NaN, Infinity, and negatives. */
+function safeNonNegativeInt(value: number | string | null | undefined): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0
+}
+
+function safeSortOrder(value: number | string | null | undefined): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
+  return Number.isFinite(n) ? Math.trunc(n) : 0
+}
+
+function safeTrim(value: string | null | undefined): string {
+  return typeof value === "string" ? value.trim() : ""
 }
 
 function normalizeOrigin(origin: string | undefined): string | null {
@@ -261,9 +273,9 @@ function normalizeOrigin(origin: string | undefined): string | null {
 
 function buildOrganizer(organizer: PublicOrganizer | null): DossierOrganizer | null {
   if (!organizer) return null
-  const displayName = organizer.display_name.trim()
+  const displayName = safeTrim(organizer.display_name)
   if (!displayName) return null
-  const handle = organizer.handle?.trim() ? organizer.handle.trim() : null
+  const handle = safeTrim(organizer.handle) || null
   return {
     displayName,
     kind: organizer.kind,
@@ -278,7 +290,7 @@ function buildOrganizer(organizer: PublicOrganizer | null): DossierOrganizer | n
 
 function buildPublishedImpactReport(report: CampaignImpactReport | null): DossierImpactReport | null {
   if (!report || !report.published_at) return null
-  const summary = report.summary.trim()
+  const summary = safeTrim(report.summary)
   if (!summary) return null
 
   const publishedMs = Date.parse(report.published_at)
@@ -288,7 +300,7 @@ function buildPublishedImpactReport(report: CampaignImpactReport | null): Dossie
 
   return {
     summary,
-    highlights: report.highlights,
+    highlights: Array.isArray(report.highlights) ? report.highlights : [],
     publishedAt: report.published_at,
     publishedAtText: formatDate(report.published_at),
     updatedAt: report.updated_at || null,
@@ -302,49 +314,54 @@ function buildMilestoneRows(
   rollups: readonly MilestoneRollup[] | undefined,
   breakdown: DisbursementBreakdown | null,
   totalDisbursedVnd: number,
-  useSqlRollup: boolean
+  milestoneSource: "breakdown" | "rollup" | "none"
 ): DossierMilestoneRow[] {
   const rollupById = new Map<string, MilestoneRollup>()
   for (const r of rollups ?? []) {
-    rollupById.set(r.milestone_id.trim().toLowerCase(), r)
+    const key = safeTrim(r.milestone_id).toLowerCase()
+    if (key) rollupById.set(key, r)
   }
 
   const breakdownById = new Map<string, DisbursementBreakdown["milestones"][number]>()
   for (const m of breakdown?.milestones ?? []) {
-    breakdownById.set(m.milestoneId.trim().toLowerCase(), m)
+    const key = safeTrim(m.milestoneId).toLowerCase()
+    if (key) breakdownById.set(key, m)
   }
 
   // Merge all known milestones preserving canonical (sort_order, target_amount, id) order.
   const baseById = new Map<string, { milestoneId: string; title: string; targetAmountVnd: number; sortOrder: number }>()
 
   for (const m of milestones) {
-    const key = m.id.trim().toLowerCase()
+    const id = safeTrim(m.id)
+    const key = id.toLowerCase()
     if (!key || baseById.has(key)) continue
     baseById.set(key, {
-      milestoneId: m.id.trim(),
-      title: m.title.trim() || "Mốc mục tiêu",
+      milestoneId: id,
+      title: safeTrim(m.title) || "Mốc mục tiêu",
       targetAmountVnd: safeNonNegativeInt(m.target_amount),
-      sortOrder: Math.trunc(m.sort_order),
+      sortOrder: safeSortOrder(m.sort_order),
     })
   }
   for (const r of rollups ?? []) {
-    const key = r.milestone_id.trim().toLowerCase()
+    const id = safeTrim(r.milestone_id)
+    const key = id.toLowerCase()
     if (!key || baseById.has(key)) continue
     baseById.set(key, {
-      milestoneId: r.milestone_id.trim(),
-      title: r.title.trim() || "Mốc mục tiêu",
+      milestoneId: id,
+      title: safeTrim(r.title) || "Mốc mục tiêu",
       targetAmountVnd: safeNonNegativeInt(r.target_amount),
-      sortOrder: Math.trunc(r.sort_order),
+      sortOrder: safeSortOrder(r.sort_order),
     })
   }
   for (const bm of breakdown?.milestones ?? []) {
-    const key = bm.milestoneId.trim().toLowerCase()
+    const id = safeTrim(bm.milestoneId)
+    const key = id.toLowerCase()
     if (!key || baseById.has(key)) continue
     baseById.set(key, {
-      milestoneId: bm.milestoneId.trim(),
-      title: bm.title.trim() || "Mốc mục tiêu",
+      milestoneId: id,
+      title: safeTrim(bm.title) || "Mốc mục tiêu",
       targetAmountVnd: safeNonNegativeInt(bm.targetAmountVnd),
-      sortOrder: Math.trunc(bm.sortOrder),
+      sortOrder: safeSortOrder(bm.sortOrder),
     })
   }
 
@@ -359,11 +376,26 @@ function buildMilestoneRows(
     const rollup = rollupById.get(key)
     const bm = breakdownById.get(key)
 
+    // Never fabricate 0 VND / 0% when both transparency rollups and breakdown failed to load.
+    if (milestoneSource === "none") {
+      return {
+        milestoneId: base.milestoneId,
+        title: base.title,
+        targetAmountVnd: base.targetAmountVnd,
+        sortOrder: base.sortOrder,
+        disbursedVnd: null,
+        disbursementCount: null,
+        evidenceCount: null,
+        sharePercent: null,
+        targetPercent: null,
+      }
+    }
+
     let disbursedVnd = 0
     let disbursementCount = 0
     let sharePercent = 0
 
-    if (useSqlRollup) {
+    if (milestoneSource === "rollup") {
       if (rollup) {
         disbursedVnd = safeNonNegativeInt(rollup.disbursed_total)
         disbursementCount = safeNonNegativeInt(rollup.disbursement_count)
@@ -472,7 +504,7 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
     disbursedSharePercent,
     evidenceCount: transparency !== null ? safeNonNegativeInt(transparency.evidence_count) : null,
     supportersCount: safeNonNegativeInt(totals.supporters_count),
-    pledgedVnd: safeNonNegativeInt(totals.pledged_amount),
+    pledgedVnd,
     backersCount: safeNonNegativeInt(totals.backers_count),
     refundOwedVnd: safeNonNegativeInt(totals.refund_owed_amount),
     paymentsStoppedAt: totals.payments_stopped_at,
@@ -500,7 +532,7 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
     transparency?.milestone_rollups,
     breakdown,
     disbursedVnd,
-    useSqlRollup
+    milestoneSource
   )
 
   let unassignedMilestoneVnd: number | null = null
@@ -513,7 +545,7 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
       unassignedMilestoneCount = breakdown.unassignedMilestoneCount
       unassignedMilestoneSharePercent = breakdown.unassignedMilestoneSharePercent
     } else if (milestoneSource === "rollup") {
-      const assignedDisbursedVnd = milestoneRows.reduce((sum, row) => sum + row.disbursedVnd, 0)
+      const assignedDisbursedVnd = milestoneRows.reduce((sum, row) => sum + (row.disbursedVnd ?? 0), 0)
       unassignedMilestoneVnd = Math.max(0, disbursedVnd - assignedDisbursedVnd)
       unassignedMilestoneCount = null
       unassignedMilestoneSharePercent = computeSharePercent(unassignedMilestoneVnd, disbursedVnd)
