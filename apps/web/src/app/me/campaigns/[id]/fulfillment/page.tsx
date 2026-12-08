@@ -1,3 +1,4 @@
+import clsx from "clsx"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -8,10 +9,11 @@ import { SelectAll } from "@/components/SelectAll"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import { DownloadIcon } from "@/components/ui/icons"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { CloseIcon, DownloadIcon, PrinterIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
+import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById } from "@/lib/campaigns"
 import { csvFilenameSlug } from "@/lib/csv"
@@ -27,10 +29,25 @@ import {
   fulfillmentLabel,
   isFulfillmentStatus,
   listFulfillmentPledges,
-  parseFulfillmentFilters,
   shippingLines,
-  type FulfillmentFilters,
+  type FulfillmentPledge,
 } from "@/lib/fulfillment"
+import {
+  computeFulfillmentHealthSummary,
+  countActiveWorkbenchFilters,
+  FULFILLMENT_QUERY_MAX,
+  fulfillmentWorkbenchHref,
+  getFulfillmentStatusCounts,
+  hasActiveWorkbenchFilters,
+  listFulfillmentWorkbenchPledges,
+  packingSlipsHref,
+  parseFulfillmentWorkbenchFilters,
+  SURVEY_FILTER_LABELS,
+  SURVEY_FILTER_VALUES,
+  WORKBENCH_SCAN_MAX_ROWS,
+  type FulfillmentHealthSummary,
+  type FulfillmentWorkbenchFilters,
+} from "@/lib/fulfillment-workbench"
 import { isUuid } from "@/lib/ids"
 import { listCampaignTiers, sortTiers } from "@/lib/reward-tiers"
 import { dbAs } from "@/lib/supabase"
@@ -50,13 +67,23 @@ import { FULFILLMENT_TONES } from "../../../_components/tones"
 
 import { setFulfillment } from "./actions"
 
-export const metadata: Metadata = { title: "Giao quà cho người ủng hộ", robots: { index: false } }
+export const metadata: Metadata = {
+  title: "Giao quà cho người ủng hộ",
+  robots: { index: false, follow: false },
+}
+
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
- * The creator's delivery report for a succeeded back campaign (DOS/Give#83):
- * the paid pledges, filtered by tier and delivery status, each with its own
- * status and note, plus one status and note for every ticked pledge. Read
- * under RLS with the creator's token.
+ * Backer Fulfillment Command Center 2.0 for a succeeded `back` campaign
+ * (DOS/Give#83, #339, #420):
+ * - Campaign-wide Fulfillment Health KPI strip with true totals across all paid
+ *   pledges and 1-click status/survey filter pills.
+ * - `?q=` search (reference code / backer display name), `?survey=answered|missing`,
+ *   reward tier & delivery status filters, plus active filter chips.
+ * - Direct link to owner-only printable A4 Packing Slips & Shipping Manifest.
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (zero `dbService()`),
+ *   enforcing DOS/Give#264 owner-only isolation.
  */
 export default async function FulfillmentPage({
   params,
@@ -73,18 +100,34 @@ export default async function FulfillmentPage({
   if (!campaign || campaign.organizer_id !== session.user.id || campaign.type !== "back") notFound()
 
   const open = canUpdateFulfillment(campaign)
-  const filters = parseFulfillmentFilters(await searchParams)
-  const [tiers, { pledges, total }, survey] = open
-    ? await Promise.all([
+  const filters = parseFulfillmentWorkbenchFilters(await searchParams)
+
+  let tiers: Awaited<ReturnType<typeof listCampaignTiers>> = []
+  let survey: CampaignSurvey | null = null
+  let pledges: FulfillmentPledge[] = []
+  let total = 0
+  let totalPages = 1
+  let surveyResponseCount = 0
+  let surveyResponses = new Map<string, PledgeSurveyResponse>()
+  let scanTruncated = false
+  let health: FulfillmentHealthSummary | null = null
+
+  if (open) {
+    if (filters.q === null && filters.survey === null) {
+      const [fetchedTiers, fetchedPledges, fetchedSurvey, statusCounts] = await Promise.all([
         listCampaignTiers(db, campaign.id),
         listFulfillmentPledges(db, campaign.id, filters),
         getCampaignSurvey(db, campaign.id),
+        getFulfillmentStatusCounts(db, campaign.id),
       ])
-    : [[], { pledges: [], total: 0 }, null]
-  const surveyPublished = Boolean(survey?.published_at)
-  const [surveyResponseCount, surveyResponses] =
-    open && surveyPublished
-      ? await Promise.all([
+      tiers = fetchedTiers
+      survey = fetchedSurvey
+      pledges = fetchedPledges.pledges
+      total = fetchedPledges.total
+      totalPages = Math.max(1, Math.ceil(total / FULFILLMENT_BATCH_MAX))
+      const surveyPublished = Boolean(survey?.published_at)
+      if (surveyPublished) {
+        ;[surveyResponseCount, surveyResponses] = await Promise.all([
           countCampaignSurveyResponses(db, campaign.id),
           pledges.length > 0
             ? listCampaignSurveyResponses(
@@ -94,16 +137,67 @@ export default async function FulfillmentPage({
               )
             : Promise.resolve(new Map<string, PledgeSurveyResponse>()),
         ])
-      : [0, new Map<string, PledgeSurveyResponse>()]
+      }
+      health = computeFulfillmentHealthSummary(statusCounts, {
+        published: surveyPublished,
+        respondedCount: surveyResponseCount,
+      })
+    } else {
+      const [fetchedTiers, fetchedSurvey, statusCounts] = await Promise.all([
+        listCampaignTiers(db, campaign.id),
+        getCampaignSurvey(db, campaign.id),
+        getFulfillmentStatusCounts(db, campaign.id),
+      ])
+      tiers = fetchedTiers
+      survey = fetchedSurvey
+      const surveyPublished = Boolean(survey?.published_at)
+      const [workbench, responseCount] = await Promise.all([
+        listFulfillmentWorkbenchPledges(db, campaign.id, {
+          filters,
+          surveyPublished,
+          pageSize: FULFILLMENT_BATCH_MAX,
+        }),
+        surveyPublished ? countCampaignSurveyResponses(db, campaign.id) : Promise.resolve(0),
+      ])
+      pledges = workbench.pledges
+      total = workbench.total
+      totalPages = workbench.totalPages
+      surveyResponses = workbench.surveyResponses
+      scanTruncated = workbench.scanTruncated
+      surveyResponseCount = responseCount
+      health = computeFulfillmentHealthSummary(statusCounts, {
+        published: surveyPublished,
+        respondedCount: surveyResponseCount,
+      })
+    }
+  }
+
+  const surveyPublished = Boolean(survey?.published_at)
+  const effectiveFilters: FulfillmentWorkbenchFilters = {
+    ...filters,
+    survey: surveyPublished ? filters.survey : null,
+  }
   const tierTitle = new Map(tiers.map((t) => [t.id, t.title]))
   const counts = countByStatus(pledges)
-  const filtered = filters.tier !== null || filters.status !== null
-  const totalPages = Math.max(1, Math.ceil(total / FULFILLMENT_BATCH_MAX))
-  const hasPrev = filters.page > 1
-  const hasNext = filters.page < totalPages
+  const activeFilterCount = countActiveWorkbenchFilters(effectiveFilters, surveyPublished)
+  const filtered = hasActiveWorkbenchFilters(effectiveFilters, surveyPublished)
+  const hasPrev = effectiveFilters.page > 1
+  const hasNext = effectiveFilters.page < totalPages
   const currentSurveyState = surveyState(survey)
-  const exportHref = fulfillmentExportHref(campaign.id, filters)
+  const exportHref = fulfillmentExportHref(campaign.id, effectiveFilters)
+  const slipsLinkHref = packingSlipsHref(campaign.id, {
+    tier: effectiveFilters.tier,
+    status: effectiveFilters.status,
+    q: effectiveFilters.q,
+    survey: effectiveFilters.survey,
+  })
   const safeSlug = csvFilenameSlug(campaign.slug, "giao-qua")
+  const formKey = [
+    effectiveFilters.tier ?? "",
+    effectiveFilters.status ?? "",
+    effectiveFilters.q ?? "",
+    effectiveFilters.survey ?? "",
+  ].join("\0")
 
   return (
     <MeDetail>
@@ -139,6 +233,8 @@ export default async function FulfillmentPage({
         </div>
       ) : (
         <>
+          {health && <FulfillmentHealthStrip campaignId={campaign.id} health={health} filters={effectiveFilters} />}
+
           <section
             aria-labelledby="fulfillment-survey-bar-heading"
             className="flex flex-wrap items-center justify-between gap-4 card p-4 sm:p-6"
@@ -173,6 +269,10 @@ export default async function FulfillmentPage({
                     ? "Tiếp tục soạn khảo sát"
                     : "Quản lý khảo sát"}
               </ButtonLink>
+              <ButtonLink href={slipsLinkHref} variant="secondary">
+                <PrinterIcon aria-hidden />
+                <span>In phiếu đóng gói (A4)</span>
+              </ButtonLink>
               <a
                 href={exportHref}
                 download={`giao-qua-${safeSlug}.csv`}
@@ -184,38 +284,75 @@ export default async function FulfillmentPage({
             </div>
           </section>
 
-          <form
-            method="get"
-            aria-label="Lọc người ủng hộ"
-            className="grid gap-4 card p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-6 [&>*]:min-w-0"
-          >
-            <div>
-              <label htmlFor="filter_tier" className="label">
-                Phần thưởng
-              </label>
-              <select id="filter_tier" name="tier" className="field" defaultValue={filters.tier ?? ""}>
-                <option value="">Tất cả</option>
-                {sortTiers(tiers).map((tier) => (
-                  <option key={tier.id} value={tier.id}>
-                    {tier.title}
-                  </option>
-                ))}
-                <option value="none">Không nhận quà</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="filter_status" className="label">
-                Tình trạng giao quà
-              </label>
-              <select id="filter_status" name="status" className="field" defaultValue={filters.status ?? ""}>
-                <option value="">Tất cả</option>
-                <option value="none">Chưa cập nhật</option>
-                {FULFILLMENT_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {FULFILLMENT_LABELS[status]}
-                  </option>
-                ))}
-              </select>
+          <form key={formKey} method="get" aria-label="Lọc người ủng hộ" className="space-y-4 card p-4 sm:p-6">
+            <div
+              className={clsx(
+                "grid gap-4 [&>*]:min-w-0",
+                surveyPublished ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+              )}
+            >
+              <div>
+                <label htmlFor="filter_q" className="label">
+                  Tìm mã cam kết hoặc tên
+                </label>
+                <input
+                  id="filter_q"
+                  name="q"
+                  type="search"
+                  className="field"
+                  maxLength={FULFILLMENT_QUERY_MAX}
+                  defaultValue={effectiveFilters.q ?? ""}
+                  placeholder="Ví dụ: GVBK1001 hoặc Nguyễn Minh"
+                />
+              </div>
+              <div>
+                <label htmlFor="filter_tier" className="label">
+                  Phần thưởng
+                </label>
+                <select id="filter_tier" name="tier" className="field" defaultValue={effectiveFilters.tier ?? ""}>
+                  <option value="">Tất cả</option>
+                  {sortTiers(tiers).map((tier) => (
+                    <option key={tier.id} value={tier.id}>
+                      {tier.title}
+                    </option>
+                  ))}
+                  <option value="none">Không nhận quà</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="filter_status" className="label">
+                  Tình trạng giao quà
+                </label>
+                <select id="filter_status" name="status" className="field" defaultValue={effectiveFilters.status ?? ""}>
+                  <option value="">Tất cả</option>
+                  <option value="none">Chưa cập nhật</option>
+                  {FULFILLMENT_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {FULFILLMENT_LABELS[status]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {surveyPublished && (
+                <div>
+                  <label htmlFor="filter_survey" className="label">
+                    Trạng thái khảo sát
+                  </label>
+                  <select
+                    id="filter_survey"
+                    name="survey"
+                    className="field"
+                    defaultValue={effectiveFilters.survey ?? ""}
+                  >
+                    <option value="">Tất cả</option>
+                    {SURVEY_FILTER_VALUES.map((value) => (
+                      <option key={value} value={value}>
+                        {SURVEY_FILTER_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <button type="submit" className={buttonClass({ variant: "secondary" })}>
@@ -228,6 +365,73 @@ export default async function FulfillmentPage({
               )}
             </div>
           </form>
+
+          {activeFilterCount > 0 && (
+            <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+              {effectiveFilters.q && (
+                <TagLink
+                  href={fulfillmentWorkbenchHref(campaign.id, { ...effectiveFilters, q: null, page: 1 })}
+                  aria-label={`Bỏ tìm kiếm ${effectiveFilters.q}`}
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">Tìm: “{effectiveFilters.q}”</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {effectiveFilters.tier && (
+                <TagLink
+                  href={fulfillmentWorkbenchHref(campaign.id, { ...effectiveFilters, tier: null, page: 1 })}
+                  aria-label="Bỏ lọc phần thưởng"
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">
+                    Phần thưởng:{" "}
+                    {effectiveFilters.tier === "none"
+                      ? "Không nhận quà"
+                      : (tierTitle.get(effectiveFilters.tier) ?? "Phần thưởng đã chọn")}
+                  </span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {effectiveFilters.status && (
+                <TagLink
+                  href={fulfillmentWorkbenchHref(campaign.id, { ...effectiveFilters, status: null, page: 1 })}
+                  aria-label="Bỏ lọc tình trạng giao quà"
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">
+                    Tình trạng:{" "}
+                    {effectiveFilters.status === "none" ? "Chưa cập nhật" : FULFILLMENT_LABELS[effectiveFilters.status]}
+                  </span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+              {effectiveFilters.survey && (
+                <TagLink
+                  href={fulfillmentWorkbenchHref(campaign.id, { ...effectiveFilters, survey: null, page: 1 })}
+                  aria-label={`Bỏ lọc ${SURVEY_FILTER_LABELS[effectiveFilters.survey]}`}
+                  className="max-w-full"
+                >
+                  <span className="min-w-0 truncate">{SURVEY_FILTER_LABELS[effectiveFilters.survey]}</span>
+                  <CloseIcon width={16} height={16} className="shrink-0" />
+                </TagLink>
+              )}
+            </div>
+          )}
+
+          {scanTruncated && (
+            <Callout
+              tone="warning"
+              title={`Kết quả tìm kiếm / khảo sát giới hạn trong ${COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đầu`}
+            >
+              <p className="tabular-nums">
+                Dự án có nhiều hơn {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt ủng hộ đã thanh toán khớp phần thưởng
+                &amp; trạng thái hiện tại. Hãy thu hẹp thêm theo phần thưởng hoặc tình trạng giao quà để tìm chính xác
+                hơn.
+              </p>
+            </Callout>
+          )}
 
           <div className="space-y-6">
             {pledges.length === 0 ? (
@@ -248,7 +452,8 @@ export default async function FulfillmentPage({
                 total={total}
                 tierTitle={tierTitle}
                 counts={counts}
-                filters={filters}
+                filters={effectiveFilters}
+                filtered={filtered}
                 survey={surveyPublished ? survey : null}
                 surveyResponses={surveyResponses}
               />
@@ -256,13 +461,16 @@ export default async function FulfillmentPage({
 
             {(hasPrev || hasNext) && (
               <nav aria-label="Phân trang người ủng hộ" className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-muted">
-                  Trang {filters.page} / {Math.max(filters.page, totalPages)} ({total} lượt ủng hộ)
+                <p className="text-sm text-muted tabular-nums">
+                  Trang {effectiveFilters.page} / {Math.max(effectiveFilters.page, totalPages)} ({total} lượt ủng hộ)
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {hasPrev && (
                     <ButtonLink
-                      href={fulfillmentHref(campaign.id, { ...filters, page: Math.min(filters.page - 1, totalPages) })}
+                      href={fulfillmentWorkbenchHref(campaign.id, {
+                        ...effectiveFilters,
+                        page: Math.min(effectiveFilters.page - 1, totalPages),
+                      })}
                       variant="secondary"
                     >
                       Trang trước
@@ -270,7 +478,10 @@ export default async function FulfillmentPage({
                   )}
                   {hasNext && (
                     <ButtonLink
-                      href={fulfillmentHref(campaign.id, { ...filters, page: filters.page + 1 })}
+                      href={fulfillmentWorkbenchHref(campaign.id, {
+                        ...effectiveFilters,
+                        page: effectiveFilters.page + 1,
+                      })}
                       variant="secondary"
                     >
                       Trang sau
@@ -286,6 +497,155 @@ export default async function FulfillmentPage({
   )
 }
 
+function FulfillmentHealthStrip({
+  campaignId,
+  health,
+  filters,
+}: {
+  campaignId: string
+  health: FulfillmentHealthSummary
+  filters: FulfillmentWorkbenchFilters
+}) {
+  const statusPillHref = (target: FulfillmentWorkbenchFilters["status"]) =>
+    fulfillmentWorkbenchHref(campaignId, {
+      ...filters,
+      status: filters.status === target ? null : target,
+      page: 1,
+    })
+
+  const surveyPillHref = (target: FulfillmentWorkbenchFilters["survey"]) =>
+    fulfillmentWorkbenchHref(campaignId, {
+      ...filters,
+      survey: filters.survey === target ? null : target,
+      page: 1,
+    })
+
+  return (
+    <section
+      aria-labelledby="fulfillment-health-heading"
+      data-fulfillment-health=""
+      className="min-w-0 space-y-4 card p-4 sm:p-6"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="fulfillment-health-heading" className="text-h3 text-fg">
+          Tiến độ giao quà toàn dự án
+        </h2>
+        <p className="text-sm text-muted tabular-nums">Tổng {COUNT.format(health.totalPaid)} lượt đã thanh toán đủ</p>
+      </div>
+
+      <div
+        role="progressbar"
+        aria-label="Tỷ lệ giao quà hoàn tất"
+        aria-valuenow={health.deliveredPct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2 w-full overflow-hidden rounded bg-surface"
+      >
+        <div
+          className="h-full bg-primary transition-[width] duration-150"
+          style={{ width: `${health.deliveredPct}%` }}
+        />
+      </div>
+
+      <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
+        <div data-kpi="delivered">
+          <dt className="text-sm text-muted">Đã giao hoàn tất</dt>
+          <dd className="mt-1 text-h2 font-bold text-primary tabular-nums">{health.deliveredPct}%</dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
+            {COUNT.format(health.counts.delivered)} / {COUNT.format(health.totalPaid)} lượt đã giao
+          </dd>
+        </div>
+
+        <div data-kpi="shipped">
+          <dt className="text-sm text-muted">Đã gửi đi</dt>
+          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{COUNT.format(health.counts.shipped)}</dd>
+          <dd className="mt-1 text-sm text-muted">Đang vận chuyển tới người ủng hộ</dd>
+        </div>
+
+        <div data-kpi="in-progress">
+          <dt className="text-sm text-muted">Đang chuẩn bị</dt>
+          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{COUNT.format(health.counts.in_progress)}</dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
+            Chờ chuẩn bị: {COUNT.format(health.counts.pending)} lượt
+          </dd>
+        </div>
+
+        <div data-kpi="unupdated">
+          <dt className="text-sm text-muted">Chưa cập nhật</dt>
+          <dd
+            className={clsx("mt-1 text-h2 font-bold tabular-nums", health.counts.none > 0 ? "text-warning" : "text-fg")}
+          >
+            {COUNT.format(health.counts.none)}
+          </dd>
+          <dd className="mt-1 text-sm text-muted">Chưa ghi nhận tình trạng giao quà</dd>
+        </div>
+
+        <div data-kpi="issue">
+          <dt className="text-sm text-muted">Có vấn đề</dt>
+          <dd
+            className={clsx("mt-1 text-h2 font-bold tabular-nums", health.counts.issue > 0 ? "text-danger" : "text-fg")}
+          >
+            {COUNT.format(health.counts.issue)}
+          </dd>
+          <dd className="mt-1 text-sm text-muted">Cần rà soát hoặc liên hệ người ủng hộ</dd>
+        </div>
+
+        {health.surveyPublished && health.surveyResponseRatePct !== null && (
+          <div data-kpi="survey-rate">
+            <dt className="text-sm text-muted">Phản hồi khảo sát</dt>
+            <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{health.surveyResponseRatePct}%</dd>
+            <dd className="mt-1 text-sm text-muted tabular-nums">
+              {COUNT.format(health.surveyRespondedCount)} đã trả lời · {COUNT.format(health.surveyMissingCount)} chưa
+              trả lời
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <div
+        role="group"
+        aria-label="Lọc nhanh theo tình trạng giao quà"
+        className="flex flex-wrap items-center gap-2 border-t border-border pt-4"
+      >
+        <TagLink
+          href={fulfillmentWorkbenchHref(campaignId, { ...filters, status: null, page: 1 })}
+          current={filters.status === null && filters.survey === null}
+        >
+          Tất cả ({COUNT.format(health.totalPaid)})
+        </TagLink>
+        <TagLink href={statusPillHref("none")} current={filters.status === "none"}>
+          Chưa cập nhật ({COUNT.format(health.counts.none)})
+        </TagLink>
+        <TagLink href={statusPillHref("pending")} current={filters.status === "pending"}>
+          {FULFILLMENT_LABELS.pending} ({COUNT.format(health.counts.pending)})
+        </TagLink>
+        <TagLink href={statusPillHref("in_progress")} current={filters.status === "in_progress"}>
+          {FULFILLMENT_LABELS.in_progress} ({COUNT.format(health.counts.in_progress)})
+        </TagLink>
+        <TagLink href={statusPillHref("shipped")} current={filters.status === "shipped"}>
+          {FULFILLMENT_LABELS.shipped} ({COUNT.format(health.counts.shipped)})
+        </TagLink>
+        <TagLink href={statusPillHref("delivered")} current={filters.status === "delivered"}>
+          {FULFILLMENT_LABELS.delivered} ({COUNT.format(health.counts.delivered)})
+        </TagLink>
+        <TagLink href={statusPillHref("issue")} current={filters.status === "issue"}>
+          {FULFILLMENT_LABELS.issue} ({COUNT.format(health.counts.issue)})
+        </TagLink>
+        {health.surveyPublished && (
+          <>
+            <TagLink href={surveyPillHref("missing")} current={filters.survey === "missing"}>
+              Chưa trả lời khảo sát ({COUNT.format(health.surveyMissingCount)})
+            </TagLink>
+            <TagLink href={surveyPillHref("answered")} current={filters.survey === "answered"}>
+              Đã trả lời khảo sát ({COUNT.format(health.surveyRespondedCount)})
+            </TagLink>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function FulfillmentForm({
   campaignId,
   pledges,
@@ -293,15 +653,17 @@ function FulfillmentForm({
   tierTitle,
   counts,
   filters,
+  filtered,
   survey,
   surveyResponses,
 }: {
   campaignId: string
-  pledges: Awaited<ReturnType<typeof listFulfillmentPledges>>["pledges"]
+  pledges: FulfillmentPledge[]
   total: number
   tierTitle: Map<string, string>
   counts: ReturnType<typeof countByStatus>
-  filters: FulfillmentFilters
+  filters: FulfillmentWorkbenchFilters
+  filtered: boolean
   survey: CampaignSurvey | null
   surveyResponses: Map<string, PledgeSurveyResponse>
 }) {
@@ -321,8 +683,8 @@ function FulfillmentForm({
 
       <p className="max-w-[68ch] text-fg">
         {multiPage
-          ? `Hiện ${rangeStart}–${rangeEnd} trong ${total} lượt ủng hộ${filters.tier || filters.status ? " khớp bộ lọc" : ""} (tối đa ${FULFILLMENT_BATCH_MAX} mỗi trang).`
-          : `${pledges.length} lượt ủng hộ${filters.tier || filters.status ? " khớp bộ lọc" : ""}.`}{" "}
+          ? `Hiện ${rangeStart}–${rangeEnd} trong ${total} lượt ủng hộ${filtered ? " khớp bộ lọc" : ""} (tối đa ${FULFILLMENT_BATCH_MAX} mỗi trang).`
+          : `${pledges.length} lượt ủng hộ${filtered ? " khớp bộ lọc" : ""}.`}{" "}
         {counts.none > 0 && `${counts.none} chưa cập nhật. `}
         {FULFILLMENT_STATUSES.filter((s) => counts[s] > 0)
           .map((s) => `${counts[s]} ${FULFILLMENT_LABELS[s].toLowerCase()}`)
@@ -425,7 +787,7 @@ function FulfillmentForm({
                         </span>
                       </p>
                       {survey.questions.some((q) => Boolean(surveyResponse.answers[q.id])) ? (
-                        <dl className="mt-1.5 space-y-1">
+                        <dl className="mt-2 space-y-1">
                           {survey.questions.map((q) => {
                             const answer = surveyResponse.answers[q.id]
                             if (!answer) return null
