@@ -14,6 +14,10 @@ const USER = "11111111-1111-4111-8111-111111111111"
 const CAMPAIGN_LIVE = "22222222-2222-4222-8222-222222222222"
 const CAMPAIGN_PRELAUNCH = "33333333-3333-4333-8333-333333333333"
 const CAMPAIGN_SUSPENDED = "44444444-4444-4444-8444-444444444444"
+const CAMPAIGN_CLOSING_SOON = "55555555-5555-4555-8555-555555555555"
+const CAMPAIGN_CLOSED_IMPACT = "66666666-6666-4666-8666-666666666666"
+const UPDATE_PUBLIC = "77777777-7777-4777-8777-777777777777"
+const UPDATE_LOCKED = "88888888-8888-4888-8888-888888888888"
 const FORBIDDEN_ORG_ID = "99999999-9999-4999-8999-999999999999"
 
 const state = vi.hoisted(() => ({
@@ -102,8 +106,9 @@ function renderAsync(node: ReactNode): Promise<string> {
   })
 }
 
-async function render() {
-  const html = await renderAsync(await MyFollowingPage())
+async function render(searchParams?: Record<string, string | string[] | undefined>) {
+  const props = searchParams ? { searchParams: Promise.resolve(searchParams) } : undefined
+  const html = await renderAsync(await MyFollowingPage(props))
   const doc = new Window().document
   doc.body.innerHTML = html
   return { html, doc }
@@ -116,7 +121,7 @@ beforeEach(() => {
   state.serviceUsed = false
 })
 
-describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
+describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
   it("has non-indexed metadata", () => {
     expect(metadata).toEqual({ title: "Đang theo dõi", robots: { index: false } })
   })
@@ -132,7 +137,22 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
     }
   )
 
-  it("renders empty state linking to /campaigns when following nothing", async () => {
+  it("keeps requireSession and login redirect safe from open redirects on ?status=", async () => {
+    state.handler = () => ({ data: [] })
+
+    await render({ status: "live" })
+    expect(requireSessionMock).toHaveBeenLastCalledWith("/me/following?status=live")
+
+    await render({ status: "https://evil.test/phish" })
+    expect(requireSessionMock).toHaveBeenLastCalledWith("/me/following")
+
+    state.handler = () => ({ error: { code: "PGRST301", message: "JWT expired" } })
+    await expect(
+      renderAsync(await MyFollowingPage({ searchParams: Promise.resolve({ status: "ended" }) }))
+    ).rejects.toThrow(`NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/following?status=ended")}`)
+  })
+
+  it("renders empty state linking to /campaigns without querying updates or impact reports when following nothing", async () => {
     state.handler = () => ({ data: [] })
 
     const { html, doc } = await render()
@@ -143,12 +163,15 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
     expect(doc.querySelector("h1")?.textContent).toBe("Đang theo dõi")
     expect(html).toContain("Bạn chưa theo dõi chiến dịch hay người tổ chức nào.")
     expect(doc.querySelector('a[href="/campaigns"]')?.textContent).toBe("Khám phá chiến dịch")
+    expect(state.calls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(false)
+    expect(state.calls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
   })
 
-  it("renders followed campaigns (live with progress & 'Đã ủng hộ', pre-launch teaser without raised totals, non-public without cover/totals) and handle-only organizers", async () => {
+  it("renders updates stream, status tabs, closing-soon & impact report badges, and enforces all security/privacy invariants", async () => {
     const liveCover = `campaigns/${CAMPAIGN_LIVE}/cover.webp`
     const prelaunchCover = `campaigns/${CAMPAIGN_PRELAUNCH}/cover.webp`
     const suspendedCover = `campaigns/${CAMPAIGN_SUSPENDED}/cover.webp`
+    const soonEndsAt = new Date(Date.now() + 3 * 86_400_000).toISOString()
 
     state.handler = (call) => {
       if (call.target === "rpc:list_my_followed_campaigns") {
@@ -172,6 +195,46 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
               organizer_verification_status: "verified",
               received_amount: 45_000_000,
               followed_at: "2026-11-20T00:00:00Z",
+              has_supported: true,
+            },
+            {
+              campaign_id: CAMPAIGN_CLOSING_SOON,
+              slug: "ao-am-mua-dong",
+              type: "give",
+              title: "Áo ấm mùa đông",
+              summary: null,
+              status: "live",
+              goal_amount: 50_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: soonEndsAt,
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 40_000_000,
+              followed_at: "2026-11-22T00:00:00Z",
+              has_supported: false,
+            },
+            {
+              campaign_id: CAMPAIGN_CLOSED_IMPACT,
+              slug: "thu-vien-vung-cao",
+              type: "back",
+              title: "Thư viện vùng cao",
+              summary: null,
+              status: "closed",
+              goal_amount: 60_000_000,
+              starts_at: "2026-09-01T00:00:00Z",
+              ends_at: "2026-10-01T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 65_000_000,
+              followed_at: "2026-10-05T00:00:00Z",
               has_supported: true,
             },
             {
@@ -203,7 +266,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
               status: "suspended",
               goal_amount: 50_000_000,
               starts_at: "2026-11-01T00:00:00Z",
-              ends_at: "2026-12-01T00:00:00Z",
+              ends_at: soonEndsAt, // Even within 7 days, suspended must NOT show Sắp hết hạn
               prelaunch_public: false,
               cover_storage_path: suspendedCover,
               cover_alt: null,
@@ -227,7 +290,6 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
               kind: "organization",
               verification_status: "verified",
               followed_at: "2026-11-18T00:00:00Z",
-              // Extra leaked field must never render anywhere in HTML.
               organizer_id: FORBIDDEN_ORG_ID,
               user_id: FORBIDDEN_ORG_ID,
             },
@@ -242,17 +304,75 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
           ],
         }
       }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        const args = (op(call, "args")?.[0] ?? {}) as { p_campaign_id?: string }
+        if (args.p_campaign_id === CAMPAIGN_LIVE) {
+          return {
+            data: [
+              {
+                id: UPDATE_PUBLIC,
+                campaign_id: CAMPAIGN_LIVE,
+                title: "Đã bàn giao bếp ăn đợt 1",
+                body: "## Tin vui\n\nChúng tôi đã **hoàn thành** lắp đặt bếp ăn với [sao kê công khai](https://give.vn).",
+                visibility: "public",
+                published_at: "2026-12-07T09:00:00Z",
+                created_at: "2026-12-07T09:00:00Z",
+                locked: false,
+              },
+            ],
+          }
+        }
+        if (args.p_campaign_id === CAMPAIGN_CLOSING_SOON) {
+          return {
+            data: [
+              {
+                id: UPDATE_LOCKED,
+                campaign_id: CAMPAIGN_CLOSING_SOON,
+                title: "Báo cáo riêng cho người ủng hộ",
+                body: null,
+                visibility: "backers",
+                published_at: "2026-12-08T02:00:00Z",
+                created_at: "2026-12-08T02:00:00Z",
+                locked: true,
+              },
+            ],
+          }
+        }
+        return { data: [] }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return {
+          data: [{ campaign_id: CAMPAIGN_CLOSED_IMPACT }],
+        }
+      }
       return undefined
     }
 
     const { html, doc } = await render()
     expect(state.serviceUsed).toBe(false)
+    expect(state.tokens).toEqual(["donor-jwt"])
     expect(
       op(
         state.calls.find((c) => c.target === "rpc:list_my_followed_campaigns"),
         "args"
       )
     ).toEqual([{ p_limit: 100, p_offset: 0 }])
+
+    // Non-public & pre-launch protection: updates & impact reports queried ONLY for isPublicStatus campaigns
+    const updateCalls = state.calls.filter((c) => c.target === "rpc:list_campaign_updates_for_viewer")
+    const queriedUpdateCampaignIds = updateCalls.map(
+      (c) => ((op(c, "args")?.[0] ?? {}) as { p_campaign_id?: string }).p_campaign_id
+    )
+    expect(queriedUpdateCampaignIds).toEqual([CAMPAIGN_LIVE, CAMPAIGN_CLOSING_SOON, CAMPAIGN_CLOSED_IMPACT])
+    expect(queriedUpdateCampaignIds).not.toContain(CAMPAIGN_PRELAUNCH)
+    expect(queriedUpdateCampaignIds).not.toContain(CAMPAIGN_SUSPENDED)
+
+    const impactCall = state.calls.find((c) => c.target === "campaign_impact_reports")
+    expect(impactCall).toBeDefined()
+    expect(op(impactCall, "in")).toEqual([
+      "campaign_id",
+      [CAMPAIGN_LIVE, CAMPAIGN_CLOSING_SOON, CAMPAIGN_CLOSED_IMPACT],
+    ])
 
     // Security invariant: zero organizer_id or user_id anywhere in rendered HTML, URLs, or form inputs.
     expect(html).not.toContain("organizer_id")
@@ -262,18 +382,50 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
     expect(doc.querySelector('a[href="/u/admin"]')).toBeNull()
 
     const sections = [...doc.querySelectorAll("section")]
-    expect(sections).toHaveLength(2)
+    expect(sections).toHaveLength(3)
 
-    const campaignItems = [...sections[0].querySelectorAll("li")]
-    expect(campaignItems).toHaveLength(3)
+    // Section 0: Live Updates Stream ("Cập nhật mới nhất")
+    expect(sections[0].querySelector("h2")?.textContent).toContain("Cập nhật mới nhất")
+    const updateItems = [...sections[0].querySelectorAll("ol > li")]
+    expect(updateItems).toHaveLength(2)
+    // Newest first: UPDATE_LOCKED (Dec 8) then UPDATE_PUBLIC (Dec 7)
+    expect(updateItems[0].textContent).toContain("Báo cáo riêng cho người ủng hộ")
+    expect(updateItems[0].textContent).toContain("Chỉ dành cho người ủng hộ")
+    expect(updateItems[0].querySelector(`a[href="/campaigns/ao-am-mua-dong#cap-nhat-${UPDATE_LOCKED}"]`)).not.toBeNull()
+    expect(updateItems[1].textContent).toContain("Đã bàn giao bếp ăn đợt 1")
+    expect(updateItems[1].textContent).toContain("Chúng tôi đã hoàn thành lắp đặt bếp ăn với sao kê công khai.")
+    expect(
+      updateItems[1].querySelector(`a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
+    ).not.toBeNull()
 
-    // 1) Live supported campaign: public cover, progress bar, raised/goal, Đã ủng hộ, verified /u/<handle> link, unfollow input.
+    // Section 1: Followed campaigns + Status filter tabs
+    const filterNav = sections[1].querySelector('nav[aria-label="Lọc chiến dịch theo trạng thái"]')
+    expect(filterNav).not.toBeNull()
+    const tabLinks = [...filterNav!.querySelectorAll("a")]
+    expect(tabLinks.map((a) => a.getAttribute("href"))).toEqual([
+      "/me/following",
+      "/me/following?status=live",
+      "/me/following?status=prelaunch",
+      "/me/following?status=ended",
+    ])
+    expect(tabLinks[0].getAttribute("aria-current")).toBe("page")
+    expect(tabLinks[0].textContent).toContain("Tất cả")
+    expect(tabLinks[1].textContent).toContain("Đang gây quỹ")
+    expect(tabLinks[2].textContent).toContain("Sắp ra mắt")
+    expect(tabLinks[3].textContent).toContain("Đã kết thúc")
+
+    const campaignItems = [...sections[1].querySelectorAll("ul.card > li")]
+    expect(campaignItems).toHaveLength(5)
+
+    // 1) Live supported campaign (>7d away): no Sắp hết hạn, no Có báo cáo tổng kết
     const liveHtml = campaignItems[0].innerHTML
     const liveText = campaignItems[0].textContent ?? ""
     expect(liveHtml).toContain(`src="${publicCoverUrl(liveCover)}"`)
     expect(liveHtml).toContain(">Từ thiện<")
     expect(liveHtml).toContain(">Đang gây quỹ<")
     expect(liveHtml).toContain(">Đã ủng hộ<")
+    expect(liveHtml).not.toContain("Sắp hết hạn")
+    expect(liveHtml).not.toContain("Có báo cáo tổng kết")
     expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao"]')?.textContent).toBe("Bếp ấm vùng cao")
     const orgLink = campaignItems[0].querySelector('a[href="/u/quy-ban-may"]')
     expect(orgLink?.textContent).toBe("Quỹ Bản Mây")
@@ -288,30 +440,42 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
     expect(campaignItems[0].querySelector('input[name="campaign_slug"]')?.getAttribute("value")).toBe("bep-am-vung-cao")
     expect(campaignItems[0].querySelector('button[type="submit"]')?.className).toBe("btn-secondary")
 
-    // 2) Pre-launch teaser: public cover, "Sắp ra mắt", starts_at launch date, ZERO ProgressBar and ZERO raised totals.
-    const prelaunchHtml = campaignItems[1].innerHTML
-    const prelaunchText = campaignItems[1].textContent ?? ""
+    // 2) Live campaign closing within 7 days: shows "Sắp hết hạn" badge
+    expect(campaignItems[1].textContent).toContain("Sắp hết hạn")
+    expect(campaignItems[1].textContent).not.toContain("Có báo cáo tổng kết")
+
+    // 3) Closed campaign with published impact report: shows "Có báo cáo tổng kết" badge, not "Sắp hết hạn"
+    expect(campaignItems[2].textContent).toContain("Có báo cáo tổng kết")
+    expect(campaignItems[2].textContent).not.toContain("Sắp hết hạn")
+
+    // 4) Pre-launch teaser: public cover, "Sắp ra mắt", starts_at launch date, ZERO ProgressBar and ZERO raised totals.
+    const prelaunchHtml = campaignItems[3].innerHTML
+    const prelaunchText = campaignItems[3].textContent ?? ""
     expect(prelaunchHtml).toContain(`src="${publicCoverUrl(prelaunchCover)}"`)
     expect(prelaunchHtml).toContain(">Dự án sáng tạo<")
     expect(prelaunchHtml).toContain(">Sắp ra mắt<")
     expect(prelaunchHtml).not.toContain(">Đã ủng hộ<")
+    expect(prelaunchHtml).not.toContain("Sắp hết hạn")
+    expect(prelaunchHtml).not.toContain("Có báo cáo tổng kết")
     expect(prelaunchText).toContain("Mở ngày 15/12/2099")
-    expect(campaignItems[1].querySelector('[role="progressbar"]')).toBeNull()
+    expect(campaignItems[3].querySelector('[role="progressbar"]')).toBeNull()
     expect(prelaunchText).not.toContain("đã nhận")
     expect(prelaunchText).not.toContain("đã cam kết")
     expect(prelaunchText).not.toContain(formatVnd(9_999_999))
-    expect(campaignItems[1].querySelector('a[href="/u/admin"]')).toBeNull()
+    expect(campaignItems[3].querySelector('a[href="/u/admin"]')).toBeNull()
 
-    // 3) Suspended non-public campaign: hides cover URL and hides raised totals / progress bar.
-    const suspendedHtml = campaignItems[2].innerHTML
-    const suspendedText = campaignItems[2].textContent ?? ""
+    // 5) Suspended non-public campaign: hides cover URL, raised totals, progress bar, and urgency/impact badges.
+    const suspendedHtml = campaignItems[4].innerHTML
+    const suspendedText = campaignItems[4].textContent ?? ""
     expect(suspendedHtml).not.toContain(`src="${publicCoverUrl(suspendedCover)}"`)
     expect(suspendedHtml).toContain(">Tạm dừng<")
-    expect(campaignItems[2].querySelector('[role="progressbar"]')).toBeNull()
+    expect(suspendedHtml).not.toContain("Sắp hết hạn")
+    expect(suspendedHtml).not.toContain("Có báo cáo tổng kết")
+    expect(campaignItems[4].querySelector('[role="progressbar"]')).toBeNull()
     expect(suspendedText).not.toContain(formatVnd(12_345_678))
 
-    // Followed organizers section: handle-only link, verification badge, kind, follow date, handle-only unfollow input.
-    const orgItems = [...sections[1].querySelectorAll("li")]
+    // Section 2: Followed organizers section: handle-only link, verification badge, kind, follow date, handle-only unfollow input.
+    const orgItems = [...sections[2].querySelectorAll("li")]
     expect(orgItems).toHaveLength(1)
     expect(orgItems[0].querySelector('a[href="/u/quy-ban-may"]')?.textContent).toBe("Quỹ Bản Mây")
     expect(orgItems[0].innerHTML).toContain("Đã xác minh")
@@ -320,5 +484,124 @@ describe("MyFollowingPage (/me/following, DOS/Give#337)", () => {
     expect(orgItems[0].querySelector('input[name="handle"]')?.getAttribute("value")).toBe("quy-ban-may")
     expect(orgItems[0].textContent).toContain("Bỏ theo dõi")
     expect(orgItems[0].querySelector('button[type="submit"]')?.className).toBe("btn-secondary")
+  })
+
+  it("filters followed campaigns by ?status= and shows reset empty state when filtered bucket is empty", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_LIVE,
+              slug: "bep-am-vung-cao",
+              type: "give",
+              title: "Bếp ấm vùng cao",
+              summary: null,
+              status: "live",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 45_000_000,
+              followed_at: "2026-11-20T00:00:00Z",
+              has_supported: true,
+            },
+            {
+              campaign_id: CAMPAIGN_PRELAUNCH,
+              slug: "den-hoc-thong-minh",
+              type: "back",
+              title: "Đèn học thông minh",
+              summary: null,
+              status: "approved",
+              goal_amount: 80_000_000,
+              starts_at: "2099-12-15T00:00:00Z",
+              ends_at: "2100-01-15T00:00:00Z",
+              prelaunch_public: true,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Xưởng Ánh Sáng",
+              organizer_handle: null,
+              organizer_verification_status: "pending",
+              received_amount: 0,
+              followed_at: "2026-11-21T00:00:00Z",
+              has_supported: false,
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    // Filter ?status=prelaunch shows only prelaunch campaign
+    const pre = await render({ status: "prelaunch" })
+    const preCampaignSection = pre.doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')!
+    const preItems = [...preCampaignSection.querySelectorAll("ul.card > li")]
+    expect(preItems).toHaveLength(1)
+    expect(preItems[0].textContent).toContain("Đèn học thông minh")
+    expect(
+      preCampaignSection.querySelector('a[href="/me/following?status=prelaunch"]')?.getAttribute("aria-current")
+    ).toBe("page")
+
+    // Filter ?status=ended has 0 matches -> shows empty filter state with reset link to /me/following
+    const ended = await render({ status: "ended" })
+    const endedSection = ended.doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')!
+    expect(endedSection.querySelector("ul.card")).toBeNull()
+    expect(endedSection.textContent).toContain("Không có chiến dịch nào ở mục “Đã kết thúc”.")
+    expect(endedSection.querySelector('a[href="/me/following"]')?.textContent).toContain("Tất cả")
+    const resetLinks = [...endedSection.querySelectorAll('a[href="/me/following"]')]
+    expect(resetLinks.some((a) => a.textContent === "Xem tất cả chiến dịch")).toBe(true)
+  })
+
+  it("isolates failures in updates and impact report queries so /me/following still renders cleanly", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_LIVE,
+              slug: "bep-am-vung-cao",
+              type: "give",
+              title: "Bếp ấm vùng cao",
+              summary: null,
+              status: "live",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 45_000_000,
+              followed_at: "2026-11-20T00:00:00Z",
+              has_supported: true,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") return { data: [] }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await render()
+    warnSpy.mockRestore()
+
+    expect(html).toContain("Tạm thời không tải được cập nhật mới nhất.")
+    expect(doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')?.textContent).toContain(
+      "Bếp ấm vùng cao"
+    )
   })
 })
