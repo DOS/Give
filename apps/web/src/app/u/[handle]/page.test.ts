@@ -264,18 +264,19 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(permanentRedirectMock).toHaveBeenCalledWith("/u/quy-ban-may")
   })
 
-  it("builds canonical Open Graph metadata for existing organizers and noindex metadata when not found", async () => {
+  it("builds canonical Open Graph metadata without overriding the dynamic opengraph-image route and emits noindex when not found", async () => {
     const foundMeta = await generateMetadata({ params: Promise.resolve({ handle: "quy-ban-may" }) })
     expect(foundMeta.title).toBe("Quỹ Bản Mây")
     expect(foundMeta.alternates?.canonical).toBe("/u/quy-ban-may")
-    expect(foundMeta.openGraph).toMatchObject({
+    expect(foundMeta.openGraph).toStrictEqual({
       type: "profile",
       siteName: "Give",
       locale: "vi_VN",
       title: "Quỹ Bản Mây",
+      description: "Xây trường cho trẻ em vùng cao. <script>alert(1)</script>",
       url: "/u/quy-ban-may",
-      images: ["https://cdn.dos.me/avatars/ban-may.webp"],
     })
+    expect(foundMeta.openGraph).not.toHaveProperty("images")
 
     state.handler = () => ({ data: [] })
     const missingMeta = await generateMetadata({ params: Promise.resolve({ handle: "khong-ton-tai" }) })
