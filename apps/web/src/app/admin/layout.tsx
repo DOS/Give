@@ -77,6 +77,7 @@ async function adminLinks(): Promise<AdminNavLink[]> {
       ? [
           { href: "/admin/emails", label: "Email", count: counts.heldOrDeadEmails },
           { href: "/admin/roles", label: "Phân quyền" },
+          { href: "/admin/audit", label: "Nhật ký kiểm toán" },
         ]
       : []),
   ]

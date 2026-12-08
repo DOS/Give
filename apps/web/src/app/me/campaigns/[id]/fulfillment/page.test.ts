@@ -33,6 +33,12 @@ const notFoundMock = vi.hoisted(() =>
   })
 )
 
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
 const requireSessionMock = vi.hoisted(() =>
   vi.fn(async () => ({
     user: { id: USER, email: "creator@example.vn", name: "Creator" },
@@ -42,6 +48,7 @@ const requireSessionMock = vi.hoisted(() =>
 
 vi.mock("next/navigation", () => ({
   notFound: notFoundMock,
+  redirect: redirectMock,
   usePathname: () => `/me/campaigns/${CAMPAIGN}/fulfillment`,
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -131,6 +138,7 @@ async function renderPage(
 
 beforeEach(() => {
   notFoundMock.mockClear()
+  redirectMock.mockClear()
   requireSessionMock.mockClear()
   state.calls.length = 0
   state.serviceCalls.length = 0
@@ -141,11 +149,29 @@ beforeEach(() => {
 
 describe("FulfillmentPage (DOS/Give#217)", () => {
   describe("session and route guards", () => {
-    it("calls requireSession with the fulfillment path and triggers notFound() on non-UUID id without querying DB", async () => {
+    it("calls requireSession with a safe fallback returnPath and triggers notFound() on non-UUID id without querying DB", async () => {
       await expect(renderPage("not-a-uuid")).rejects.toThrow("NEXT_NOT_FOUND")
-      expect(requireSessionMock).toHaveBeenCalledWith("/me/campaigns/not-a-uuid/fulfillment")
+      expect(requireSessionMock).toHaveBeenCalledWith("/me/campaigns")
       expect(notFoundMock).toHaveBeenCalledTimes(1)
       expect(state.calls).toHaveLength(0)
+    })
+
+    it.each([
+      ["PGRST301 on campaign lookup", "rpc:managed_campaigns", "PGRST301"],
+      ["PGRST303 on contributions lookup", "contributions", "PGRST303"],
+    ] as const)("redirects to login with safe return_path on %s", async (_label, failingTarget, code) => {
+      state.handler = (call) => {
+        if (call.target === failingTarget) return { error: { code, message: "JWT expired" } }
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        return { data: [], count: 0 }
+      }
+
+      const expectedUrl = `/auth/login?return_path=${encodeURIComponent(`/me/campaigns/${CAMPAIGN}/fulfillment`)}`
+      await expect(renderPage(CAMPAIGN)).rejects.toThrow(`NEXT_REDIRECT:${expectedUrl}`)
+      expect(redirectMock).toHaveBeenCalledWith(expectedUrl)
+      expect(state.serviceUsed).toBe(false)
     })
 
     it.each([
@@ -454,6 +480,148 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       expect(rows[0]).toContain("Tên khắc:")
       expect(rows[0]).toContain(">Minh<")
       expect(rows[1]).toContain("Chưa trả lời khảo sát")
+    })
+
+    it("renders campaign-wide Fulfillment Health KPI strip, 1-click filter pills, ?q= & ?survey= filters, and filter-preserving packing-slips link (DOS/Give#420)", async () => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") {
+          return {
+            data: {
+              id: "77777777-7777-4777-8777-777777777777",
+              campaign_id: CAMPAIGN,
+              title: "Khảo sát kích cỡ áo",
+              intro: null,
+              questions: [
+                { id: "size", label: "Kích cỡ áo", type: "choice", required: true, options: ["S", "M", "L"] },
+              ],
+              published_at: "2026-11-12T00:00:00Z",
+              closed_at: null,
+              created_at: "2026-11-11T00:00:00Z",
+              updated_at: "2026-11-12T00:00:00Z",
+            },
+          }
+        }
+        if (call.target === "pledge_survey_responses") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            return { count: 75 }
+          }
+          return {
+            data: [
+              {
+                id: "resp-1",
+                survey_id: "77777777-7777-4777-8777-777777777777",
+                campaign_id: CAMPAIGN,
+                contribution_id: PLEDGE_1,
+                answers: { size: "L" },
+                submitted_at: "2026-11-13T04:00:00Z",
+                updated_at: "2026-11-13T04:00:00Z",
+              },
+            ],
+          }
+        }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) {
+            const isOp = op(call, "is")
+            if (isOp?.[0] === "fulfillment_status" && isOp[1] === null) return { count: 10 }
+            const statusEq = call.ops.find(([n, col]) => n === "eq" && col === "fulfillment_status")
+            const bucketCounts: Record<string, number> = {
+              pending: 5,
+              in_progress: 15,
+              shipped: 20,
+              delivered: 45,
+              issue: 5,
+            }
+            return { count: bucketCounts[String(statusEq?.[2])] ?? 0 }
+          }
+          return {
+            count: 2,
+            data: [
+              makePledge({ id: PLEDGE_1, reference_code: "GVBK1001", public_name: "Trần Thu Hà" }),
+              makePledge({ id: PLEDGE_2, reference_code: "GVBK1002", public_name: "Trần Minh Quân" }),
+            ],
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, {
+        tier: TIER_EARLY,
+        status: "in_progress",
+        q: "tran",
+        survey: "missing",
+      })
+
+      expect(state.serviceUsed).toBe(false)
+
+      // Campaign-wide KPI strip (100 total paid pledges: 45% delivered, 75% survey response rate)
+      expect(html).toContain("data-fulfillment-health")
+      expect(html).toContain("Tổng 100 lượt đã thanh toán đủ")
+      expect(html).toContain('aria-valuenow="45"')
+      expect(html).toContain("45 / 100 lượt đã giao")
+      expect(html).toContain("75%")
+      expect(html).toContain("75 đã trả lời · 25 chưa trả lời")
+
+      // 1-click filter pills in health strip — "Tất cả" clears BOTH status and survey
+      expect(html).toContain('aria-label="Lọc nhanh theo tình trạng giao quà"')
+      expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/fulfillment?tier=${TIER_EARLY}&amp;q=tran">Tất cả (100)`)
+      expect(html).toContain("Chưa cập nhật (10)")
+      expect(html).toContain("Đã gửi đi (20)")
+      expect(html).toContain("Có vấn đề (5)")
+      expect(html).toContain("Chưa trả lời khảo sát (25)")
+      expect(html).toContain("Đã trả lời khảo sát (75)")
+
+      // Search & survey controls + active filter chips
+      expect(html).toContain('name="q"')
+      expect(html).toContain('value="tran"')
+      expect(html).toContain('name="survey"')
+      expect(html).toContain('aria-label="Bộ lọc đang áp dụng"')
+      expect(html).toContain("Đang lọc (4):")
+
+      // Packing slips link preserves active filters (tier, status, q, survey)
+      expect(html).toContain("In phiếu đóng gói (A4)")
+      expect(html).toContain(
+        `href="/me/campaigns/${CAMPAIGN}/fulfillment/packing-slips?tier=${TIER_EARLY}&amp;status=in_progress&amp;q=tran&amp;survey=missing"`
+      )
+
+      // ?q=tran + ?survey=missing keeps ONLY PLEDGE_2 (PLEDGE_1 answered the survey)
+      const rows = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toContain("GVBK1002")
+      expect(rows[0]).toContain("Trần Minh Quân")
+    })
+
+    it("appends '+' to total and totalPages when filtered scan hits WORKBENCH_SCAN_MAX_ROWS", async () => {
+      let scanBatch = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") return { data: makeCampaign({ status: "succeeded" }) }
+        if (call.target === "reward_tiers") return { data: [makeTier(TIER_EARLY, "Bản sớm", 0)] }
+        if (call.target === "campaign_surveys") return { data: null }
+        if (call.target === "contributions") {
+          const selectArg = op(call, "select")
+          if (selectArg?.[1] && (selectArg[1] as { head?: boolean }).head) return { count: 0 }
+          const batchIdx = scanBatch++
+          const start = batchIdx * 500
+          return {
+            data: Array.from({ length: 501 }, (_, i) => {
+              const n = start + i + 1
+              return makePledge({
+                id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+                reference_code: `GVBK${String(n).padStart(5, "0")}`,
+                created_at: `2026-11-01T00:00:${String(n % 60).padStart(2, "0")}Z`,
+              })
+            }),
+          }
+        }
+        return undefined
+      }
+
+      const html = await renderPage(CAMPAIGN, { q: "GVBK" })
+      expect(html).toContain("5000+ lượt ủng hộ khớp bộ lọc")
+      expect(html).toContain("Trang 1 / 10+ (5000+ lượt ủng hộ)")
     })
   })
 })

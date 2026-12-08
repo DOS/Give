@@ -197,6 +197,7 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     // Finance and admin links are absent.
     expect(desktopNav!.querySelector('a[href="/admin/accounts"]')).toBeNull()
     expect(desktopNav!.querySelector('a[href="/admin/emails"]')).toBeNull()
+    expect(desktopNav!.querySelector('a[href="/admin/audit"]')).toBeNull()
   })
 
   it("renders finance badges and email outbox badge via dbService only when admin === true", async () => {
@@ -232,5 +233,24 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     expect(desktopNav.querySelector('a[href="/admin/inbound"] [aria-hidden="true"]')?.textContent).toBe("2")
     expect(desktopNav.querySelector('a[href="/admin/emails"] [aria-hidden="true"]')?.textContent).toBe("7")
     expect(desktopNav.querySelector('a[href="/admin/emails"]')?.getAttribute("aria-current")).toBe("page")
+    const auditLink = desktopNav.querySelector('a[href="/admin/audit"]')
+    expect(auditLink?.textContent).toBe("Nhật ký kiểm toán")
+    expect(auditLink?.querySelector('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it("hides /admin/audit from finance-only staff and marks it active for admins (DOS/Give#421)", async () => {
+    setupRoles({ moderates: false, finance: true, admin: false })
+    const { doc: financeDoc } = await renderLayout()
+    const financeDesktopNav = financeDoc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
+    expect(financeDesktopNav.querySelector('a[href="/admin/accounts"]')).not.toBeNull()
+    expect(financeDesktopNav.querySelector('a[href="/admin/audit"]')).toBeNull()
+
+    state.pathname = "/admin/audit"
+    setupRoles({ moderates: true, finance: true, admin: true })
+    const { doc: adminDoc } = await renderLayout()
+    const adminDesktopNav = adminDoc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
+    const auditLink = adminDesktopNav.querySelector('a[href="/admin/audit"]')
+    expect(auditLink?.textContent).toBe("Nhật ký kiểm toán")
+    expect(auditLink?.getAttribute("aria-current")).toBe("page")
   })
 })

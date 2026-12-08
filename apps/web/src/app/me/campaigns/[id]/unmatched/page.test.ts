@@ -1,0 +1,368 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const OTHER_USER = "99999999-9999-4999-8999-999999999999"
+const CAMPAIGN = "22222222-2222-4222-8222-222222222222"
+const ACCOUNT = "33333333-3333-4333-8333-333333333333"
+const TX_SUGGESTED = "44444444-4444-4444-8444-444444444401"
+const TX_LATE = "44444444-4444-4444-8444-444444444402"
+const TX_RETURNED = "44444444-4444-4444-8444-444444444403"
+const TX_BLOCKED = "44444444-4444-4444-8444-444444444404"
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  dbServiceCalls: 0,
+}))
+
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND")
+  }),
+  redirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`)
+  }),
+  useRouter: () => ({ refresh: vi.fn() }),
+}))
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("@/lib/auth/session", () => ({
+  getSession: vi.fn(async () => ({
+    user: { id: USER, email: "To.Chuc@Example.vn", name: null },
+    accessToken: "token",
+  })),
+  requireSession: vi.fn(async () => ({
+    user: { id: USER, email: "To.Chuc@Example.vn", name: null },
+    accessToken: "token",
+  })),
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: () => fakeDb((call) => state.handler(call), state.calls),
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must not be called on unmatched page")
+  },
+}))
+
+const { default: UnmatchedPage } = await import("./page")
+
+const campaign = { id: CAMPAIGN, organizer_id: USER, slug: "quy-a", title: "Quỹ A", status: "live" }
+
+function makeUnmatchedRow(id: string, amount: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    campaign_id: CAMPAIGN,
+    receiving_account_id: ACCOUNT,
+    provider_tx_id: `FT-${id.slice(-4)}`,
+    asset: "VND",
+    amount,
+    booked_at: "2026-11-10T04:00:00.000Z",
+    booked_date_only: false,
+    description: null,
+    counterparty_name: "NGUYEN VAN KHACH",
+    counterparty_account_masked: "****1234",
+    source: "statement_import",
+    after_close: false,
+    account: { owner_user_id: USER },
+    binding: { receiving_account_id: ACCOUNT },
+    ...overrides,
+  }
+}
+
+function makeCandidateRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "cand-1",
+    kind: "donation",
+    reference_code: "GVA7K3M9P",
+    intended_amount: 200_000,
+    received_amount: 0,
+    status: "awaiting_transfer",
+    public_name: "Nguyễn Văn An",
+    guest_name: null,
+    is_anonymous: false,
+    created_at: "2026-11-10T03:00:00.000Z",
+    contributor_user_id: null,
+    guest_email: "an@example.vn",
+    refunds: [],
+    ...overrides,
+  }
+}
+
+const defaultBreakdown = {
+  received_amount: 2_000_000,
+  unmatched_amount: 1_000_000,
+  other_amount: 0,
+  paid_amount: 3_000_000,
+}
+
+function handler({
+  campaignRow = campaign as Record<string, unknown> | null,
+  open = [] as unknown[],
+  returned = [] as unknown[],
+  candidates = [] as unknown[],
+  matches = [] as unknown[],
+  breakdown = defaultBreakdown as Record<string, unknown> | null,
+} = {}): Handler {
+  return (call) => {
+    if (call.target === "rpc:managed_campaigns") return { data: campaignRow }
+    if (call.target === "rpc:campaign_paid") return { data: breakdown }
+    if (call.target === "contributions") return { data: candidates }
+    if (call.target === "transaction_matches") return { data: matches }
+    if (call.target === "bank_transactions") {
+      const select = String(op(call, "select")?.[0] ?? "")
+      const range = op(call, "range") as [number, number] | undefined
+      const source = select.includes("inbound_explanation_returns!inner") ? returned : open
+      if (range) {
+        if (range[0] >= source.length) {
+          return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        }
+        return { data: source.slice(range[0], range[1] + 1) }
+      }
+      return { data: source }
+    }
+    return { data: [] }
+  }
+}
+
+async function render(searchParams?: Record<string, string | string[] | undefined>, id = CAMPAIGN): Promise<string> {
+  const page = await UnmatchedPage({
+    params: Promise.resolve({ id }),
+    ...(searchParams ? { searchParams: Promise.resolve(searchParams) } : {}),
+  })
+  return renderToStaticMarkup(page).replace(/\u00a0/g, " ")
+}
+
+function section(html: string, headingId: string): string {
+  const at = html.indexOf(`id="${headingId}"`)
+  if (at < 0) return ""
+  return html.slice(html.lastIndexOf("<section", at), html.indexOf("</section>", at))
+}
+
+function txCard(html: string, txId: string): string {
+  const marker = `data-unmatched-tx="${txId}"`
+  const at = html.indexOf(marker)
+  if (at < 0) return ""
+  const start = html.lastIndexOf("<li", at)
+  const nextCard = html.indexOf('data-unmatched-tx="', at + marker.length)
+  const end = nextCard > 0 ? html.lastIndexOf("</li>", nextCard) + 5 : html.indexOf("</section>", at)
+  return html.slice(start, end)
+}
+
+beforeEach(() => {
+  state.calls.length = 0
+  state.dbServiceCalls = 0
+  state.handler = handler({
+    open: [
+      makeUnmatchedRow(TX_SUGGESTED, 200_000, {
+        description: "UNG HO GVA7K3M9P",
+        counterparty_name: "NGUYEN VAN AN",
+        booked_at: "2026-11-10T04:00:00.000Z",
+      }),
+      makeUnmatchedRow(TX_LATE, 500_000, {
+        after_close: true,
+        counterparty_name: "LE THI BINH",
+        booked_at: "2026-11-11T04:00:00.000Z",
+      }),
+      makeUnmatchedRow(TX_BLOCKED, 200_000, {
+        account: { owner_user_id: OTHER_USER },
+        counterparty_name: "TRAN VAN DUNG",
+        booked_at: "2026-11-12T04:00:00.000Z",
+      }),
+    ],
+    returned: [
+      {
+        ...makeUnmatchedRow(TX_RETURNED, 100_000, {
+          counterparty_name: "PHAM VAN CUONG",
+          booked_at: "2026-11-08T04:00:00.000Z",
+        }),
+        explanation: {
+          kind: "bank_adjustment",
+          returned: { returned_at: "2026-11-09T02:00:00.000Z", reason: "PRIVATE_ADMIN_NOTE_SECRET" },
+        },
+      },
+    ],
+    candidates: [makeCandidateRow()],
+  })
+})
+
+describe("unmatched page: owner-only #264 isolation & security", () => {
+  it("returns 404 for invalid UUID and never hits DB or dbService", async () => {
+    await expect(render(undefined, "not-a-uuid")).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(state.calls).toHaveLength(0)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("returns 404 for co-organizer editor (campaign.organizer_id !== session.user.id) before reading bank_transactions", async () => {
+    state.handler = handler({
+      campaignRow: { ...campaign, organizer_id: OTHER_USER },
+    })
+    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(state.calls.some((c) => c.target === "bank_transactions")).toBe(false)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("redirects to login with preserved return_path when Supabase rejects an expired JWT", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return { data: [] }
+    }
+    await expect(render({ filter: "suggested" })).rejects.toThrow(
+      `NEXT_REDIRECT /auth/login?return_path=${encodeURIComponent(`/me/campaigns/${CAMPAIGN}/unmatched?filter=suggested`)}`
+    )
+    expect(state.dbServiceCalls).toBe(0)
+  })
+})
+
+describe("unmatched page: KPI strip, smart candidate ranking, #199/#119/#148/#196 invariants & URL filters (DOS/Give#419)", () => {
+  it("renders Reconciliation Health KPI strip, valid <dl> HTML, header audit CSV button, and ranked suggestion reasons", async () => {
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const strip = section(html, "reconciliation-health-heading")
+    expect(strip).toContain("Tình trạng đối soát tiền vào")
+    expect(strip).toContain("4 khoản")
+    expect(strip).toContain("1.000.000 ₫")
+    expect(strip).toContain("1 khoản bị chặn khớp")
+    expect(strip).toContain("Lọc 200.000 ₫ →")
+    expect(strip).toContain("Lọc 500.000 ₫ →")
+    expect(strip).toContain("Lọc 100.000 ₫ →")
+
+    // Valid HTML inside <dl>: no direct <p> or bare <a> sibling after </dd>
+    const dlMatch = strip.match(/<dl[^>]*>([\s\S]*?)<\/dl>/)
+    expect(dlMatch).not.toBeNull()
+    expect(dlMatch![1]).not.toMatch(/<p[\s>]/)
+    expect(dlMatch![1]).not.toMatch(/<\/dd>\s*<a[\s>]/)
+
+    // Full audit CSV link in PageHeader
+    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/unmatched/export"`)
+    expect(html).toContain("Tải CSV kiểm toán")
+
+    // Suggested card shows transparent Vietnamese reason pills and explicit no-auto-match wording
+    const suggestedCard = txCard(html, TX_SUGGESTED)
+    expect(suggestedCard).toContain("Gợi ý lượt ủng hộ phù hợp")
+    expect(suggestedCard).toContain("không tự động khớp")
+    expect(suggestedCard).toContain("GVA7K3M9P")
+    expect(suggestedCard).toContain("Trùng mã ủng hộ trong nội dung")
+    expect(suggestedCard).toContain("Đúng số tiền chờ khớp")
+    expect(suggestedCard).toContain("Trùng tên người chuyển")
+    expect(suggestedCard).toContain("Gần ngày tạo lượt ủng hộ")
+    expect(suggestedCard).toContain("Chọn gợi ý")
+
+    // #119/#148 blocked card hides match form and suggestions, shows contact notice
+    const blockedCard = txCard(html, TX_BLOCKED)
+    expect(blockedCard).toContain("Không thể khớp")
+    expect(blockedCard).toContain("mailto:hi@give.vn")
+    expect(blockedCard).not.toContain("data-suggestions")
+    expect(blockedCard).not.toContain("<form")
+
+    // #196 returned explanation shows kind and timestamp, NEVER selects or renders private admin reason
+    const returnedCard = txCard(html, TX_RETURNED)
+    expect(returnedCard).toContain("Đưa về từ giải trình")
+    expect(returnedCard).toContain("Ngân hàng hoàn phí hoặc điều chỉnh")
+    expect(html).not.toContain("PRIVATE_ADMIN_NOTE_SECRET")
+    for (const call of state.calls.filter((c) => c.target === "bank_transactions")) {
+      expect(String(op(call, "select")?.[0] ?? "")).not.toContain("reason")
+    }
+  })
+
+  it("enforces #199 own-contribution exclusion (signed-in id and guest email) and never leaks guest_email", async () => {
+    state.handler = handler({
+      open: [makeUnmatchedRow(TX_SUGGESTED, 200_000, { description: "GVMINE001 GVMINE002 GVLAN0003" })],
+      candidates: [
+        makeCandidateRow({
+          id: "c-own-id",
+          reference_code: "GVMINE001",
+          public_name: "Tài khoản chủ",
+          contributor_user_id: USER,
+          guest_email: null,
+        }),
+        makeCandidateRow({
+          id: "c-own-email",
+          reference_code: "GVMINE002",
+          public_name: null,
+          guest_name: "Khách trùng email",
+          contributor_user_id: null,
+          guest_email: " to.chuc@EXAMPLE.vn ",
+        }),
+        makeCandidateRow({
+          id: "c-other",
+          reference_code: "GVLAN0003",
+          public_name: "Lan",
+          contributor_user_id: null,
+          guest_email: "lan-private@example.vn",
+        }),
+      ],
+    })
+
+    const html = await render()
+    expect(html).toContain("GVLAN0003")
+    expect(html).not.toContain('data-suggestion="GVMINE001"')
+    expect(html).not.toContain('data-suggestion="GVMINE002"')
+    expect(html).not.toContain("Tài khoản chủ")
+    expect(html).not.toContain("Khách trùng email")
+    expect(html).not.toContain("lan-private@example.vn")
+  })
+
+  it("applies URL filters, search, and sort, keeps full CSV in header, and omits q from filtered CSV link", async () => {
+    const html = await render({ filter: "after_close", q: "lê thị bình", sort: "amount_desc" })
+    const unmatchedSec = section(html, "unmatched-heading")
+
+    expect(unmatchedSec).toContain(TX_LATE)
+    expect(unmatchedSec).not.toContain(TX_SUGGESTED)
+    expect(unmatchedSec).not.toContain(TX_RETURNED)
+    expect(unmatchedSec).toContain('role="group"')
+    expect(unmatchedSec).toContain("Đang lọc (3):")
+    expect(unmatchedSec).toContain("Nhóm: Tiền vào sau khi đóng")
+    expect(unmatchedSec).toContain("Từ khóa: lê thị bình")
+    expect(unmatchedSec).toContain("Sắp xếp: Số tiền lớn nhất")
+
+    // Header keeps unfiltered export; active bar links filtered export WITHOUT q=
+    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/unmatched/export"`)
+    expect(unmatchedSec).toContain(
+      `href="/me/campaigns/${CAMPAIGN}/unmatched/export?filter=after_close&amp;sort=amount_desc"`
+    )
+    expect(unmatchedSec).toContain("Tải CSV nhóm này")
+  })
+
+  it("renders empty states for zero transactions and zero filter matches", async () => {
+    state.handler = handler({ open: [], returned: [] })
+    const emptyHtml = await render()
+    expect(emptyHtml).toContain("Không có giao dịch nào chờ khớp.")
+
+    state.handler = handler({ open: [makeUnmatchedRow(TX_SUGGESTED, 200_000)] })
+    const noMatchHtml = await render({ q: "KHONGTONTAI999" })
+    expect(noMatchHtml).toContain("Không có giao dịch chưa khớp nào khớp bộ lọc hiện tại.")
+    expect(noMatchHtml).toContain("Xóa bộ lọc")
+  })
+
+  it("renders honest 100-row UI cap notice and 5,000-row scan cap truncation callout with '+' suffixes", async () => {
+    const total = 5_001
+    const base = handler({})
+    state.handler = (call) => {
+      if (call.target === "bank_transactions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (select.includes("inbound_explanation_returns!inner")) return { data: [] }
+        const [from, to] = op(call, "range") as [number, number]
+        if (from >= total) return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        const count = Math.min(to - from + 1, total - from)
+        return {
+          data: Array.from({ length: count }, (_, idx) =>
+            makeUnmatchedRow(`44444444-4444-4444-8444-${String(from + idx + 1).padStart(12, "0")}`, 10_000)
+          ),
+        }
+      }
+      return base(call)
+    }
+
+    const html = await render()
+    const strip = section(html, "reconciliation-health-heading")
+    expect(strip).toContain("Đang tổng hợp trong giới hạn 5.000 giao dịch")
+    expect(strip).toContain("5.000+ khoản")
+    const unmatchedSec = section(html, "unmatched-heading")
+    expect(unmatchedSec).toContain(
+      "Đang hiện 100 / 5.000+ giao dịch. Tải CSV kiểm toán để xem tối đa 5.000 dòng gần nhất."
+    )
+  })
+})

@@ -1,48 +1,144 @@
+import clsx from "clsx"
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import Link from "next/link"
+import { notFound, redirect } from "next/navigation"
 
 import { ManualMatchList, PaidBreakdownCard } from "@/components/Reconciliation"
-import { UnmatchedTransactionCard } from "@/components/UnmatchedTransaction"
 import { Badge } from "@/components/ui/Badge"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
+import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById } from "@/lib/campaigns"
+import { formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { OWN_CONTRIBUTION_SCOPE } from "@/lib/own-contribution"
-import {
-  listManualMatches,
-  listMatchCandidates,
-  listUnmatched,
-  ownerMismatchNotice,
-  paidBreakdown,
-} from "@/lib/reconciliation"
+import { listManualMatches, listMatchCandidates, paidBreakdown } from "@/lib/reconciliation"
 import { dbAs } from "@/lib/supabase"
+import {
+  buildUnmatchedWorkbenchItems,
+  computeUnmatchedHealth,
+  countActiveUnmatchedFilters,
+  filterAndSortUnmatchedItems,
+  hasActiveUnmatchedFilters,
+  listUnmatchedPaginated,
+  parseUnmatchedWorkbenchFilters,
+  UNMATCHED_FILTER_LABELS,
+  UNMATCHED_FILTERS,
+  UNMATCHED_QUERY_MAX_LENGTH,
+  UNMATCHED_SORT_LABELS,
+  UNMATCHED_SORTS,
+  UNMATCHED_UI_PAGE_LIMIT,
+  unmatchedExportFilename,
+  unmatchedExportHref,
+  unmatchedWorkbenchHref,
+  type UnmatchedHealthSummary,
+  type UnmatchedWorkbenchFilters,
+} from "@/lib/unmatched-workbench"
+import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
 
 import { matchTransaction } from "./actions"
+import { UnmatchedWorkbenchCard } from "./UnmatchedWorkbenchCard"
 
 export const metadata: Metadata = { title: "Giao dịch chưa khớp", robots: { index: false } }
 
-export default async function UnmatchedPage({ params }: { params: Promise<{ id: string }> }) {
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+/**
+ * Organizer Unmatched Reconciliation Workbench 2.0 (DOS/Give#419):
+ * Reconciliation Health KPI strip, deterministic server-side candidate ranking,
+ * URL-driven priority filters/search/sort, and owner-only zero-PII audit CSV export.
+ *
+ * Security invariant (#264): strictly owner-only (`campaign.organizer_id ===
+ * session.user.id`), reading exclusively through `dbAs(session.accessToken)`
+ * (ZERO `dbService()`). Co-organizer editors receive `404`.
+ */
+export default async function UnmatchedPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { id } = await params
-  const session = await requireSession(`/me/campaigns/${id}/unmatched`)
+  const filters = parseUnmatchedWorkbenchFilters(searchParams ? await searchParams : {})
+  const returnPath = isUuid(id) ? unmatchedWorkbenchHref(id, filters) : "/me/campaigns"
+  const session = await requireSession(returnPath)
   if (!isUuid(id)) notFound()
+
   const db = dbAs(session.accessToken)
-  const campaign = await getCampaignById(db, id)
+  let campaign
+  try {
+    campaign = await getCampaignById(db, id)
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
   if (!campaign || campaign.organizer_id !== session.user.id) notFound()
 
-  const [{ transactions: unmatched, total }, breakdown, matches, candidates] = await Promise.all([
-    listUnmatched(db, { campaignId: campaign.id }),
-    paidBreakdown(db, campaign.id),
-    listManualMatches(db, { campaignId: campaign.id }),
-    listMatchCandidates(db, campaign.id, session.user),
-  ])
+  let unmatchedResult
+  let breakdown
+  let matches
+  let candidates
+  try {
+    ;[unmatchedResult, breakdown, matches, candidates] = await Promise.all([
+      listUnmatchedPaginated(db, campaign.id),
+      paidBreakdown(db, campaign.id),
+      listManualMatches(db, { campaignId: campaign.id }),
+      listMatchCandidates(db, campaign.id, session.user),
+    ])
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
+
+  const { transactions: unmatched, isTruncated } = unmatchedResult
+  const items = buildUnmatchedWorkbenchItems({
+    transactions: unmatched,
+    candidates,
+    organizerId: campaign.organizer_id,
+    viewerId: session.user.id,
+  })
+
+  const health = computeUnmatchedHealth({
+    items,
+    breakdown,
+    isTruncated,
+  })
+
+  const filteredItems = filterAndSortUnmatchedItems(items, filters)
+  const visibleItems = filteredItems.slice(0, UNMATCHED_UI_PAGE_LIMIT)
+  const hasFilters = hasActiveUnmatchedFilters(filters)
+  const activeFilterCount = countActiveUnmatchedFilters(filters)
+
+  const fullExportHref = unmatchedExportHref(campaign.id)
+  const fullExportFilename = unmatchedExportFilename(campaign)
+  const filteredExportHref = unmatchedExportHref(campaign.id, filters)
+  const filteredExportFilename = unmatchedExportFilename(campaign, filters)
+  const resetHref = unmatchedWorkbenchHref(campaign.id)
+  const formKey = [filters.filter, filters.q, filters.sort].join("\0")
 
   return (
     <MeDetail>
-      <PageHeader back={{ href: `/me/campaigns/${campaign.id}`, label: campaign.title }} title="Giao dịch chưa khớp">
+      <PageHeader
+        back={{ href: `/me/campaigns/${campaign.id}`, label: campaign.title }}
+        title="Giao dịch chưa khớp"
+        actions={
+          <a
+            href={fullExportHref}
+            download={fullExportFilename}
+            className={buttonClass({ variant: "secondary", size: "sm" })}
+          >
+            <DownloadIcon aria-hidden />
+            <span>Tải CSV kiểm toán</span>
+          </a>
+        }
+      >
         Tiền đã vào tài khoản nhận nhưng nội dung chuyển khoản không có mã ủng hộ hợp lệ. Nếu bạn biết khoản này của
         lượt ủng hộ nào (người ủng hộ báo lại, hoặc đúng tên và số tiền), hãy khớp tay. Khớp tay chỉ chuyển khoản tiền
         từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;: tổng đã thanh toán không đổi. Mọi lần khớp tay được ghi vào
@@ -50,6 +146,8 @@ export default async function UnmatchedPage({ params }: { params: Promise<{ id: 
         lượt đó không có trong danh sách: khoản tiền cho lượt ủng hộ của bạn tự khớp khi nội dung chuyển khoản có đúng
         mã ủng hộ; nếu không, nhân viên tài chính của Give sẽ khớp giúp.
       </PageHeader>
+
+      <UnmatchedHealthStrip campaignId={campaign.id} health={health} filters={filters} />
 
       {/* One 8-column reading column (DESIGN.md 2.2). */}
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
@@ -59,22 +157,173 @@ export default async function UnmatchedPage({ params }: { params: Promise<{ id: 
           <section aria-labelledby="unmatched-heading">
             <h2 id="unmatched-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
               Chờ khớp
-              <Badge tone={total > 0 ? "warning" : "neutral"}>
-                {total > unmatched.length ? `${unmatched.length} mới nhất / ${total}` : total}
-              </Badge>
+              {hasFilters ? (
+                <Badge tone="brand">
+                  {COUNT.format(filteredItems.length)} / {COUNT.format(items.length)}
+                  {isTruncated ? "+" : ""}
+                </Badge>
+              ) : (
+                <Badge tone={items.length > 0 ? "warning" : "neutral"}>
+                  {COUNT.format(items.length)}
+                  {isTruncated ? "+" : ""}
+                </Badge>
+              )}
             </h2>
-            {unmatched.length === 0 ? (
+
+            {(items.length > 0 || hasFilters) && (
+              <form
+                key={formKey}
+                action={resetHref}
+                method="get"
+                aria-label="Lọc và tìm giao dịch chưa khớp"
+                className="mb-6 space-y-4 card p-4 sm:p-6"
+              >
+                <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                  <div>
+                    <label htmlFor="unmatched-filter" className="label">
+                      Nhóm ưu tiên
+                    </label>
+                    <select id="unmatched-filter" name="filter" className="field" defaultValue={filters.filter}>
+                      {UNMATCHED_FILTERS.map((value) => (
+                        <option key={value} value={value}>
+                          {UNMATCHED_FILTER_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="unmatched-sort" className="label">
+                      Sắp xếp
+                    </label>
+                    <select id="unmatched-sort" name="sort" className="field" defaultValue={filters.sort}>
+                      {UNMATCHED_SORTS.map((value) => (
+                        <option key={value} value={value}>
+                          {UNMATCHED_SORT_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="unmatched-search" className="label">
+                      Tìm giao dịch
+                    </label>
+                    <input
+                      id="unmatched-search"
+                      name="q"
+                      type="search"
+                      className="field"
+                      maxLength={UNMATCHED_QUERY_MAX_LENGTH}
+                      defaultValue={filters.q}
+                      placeholder="Tìm theo tên người chuyển, nội dung, mã giao dịch, mã GV… hoặc số tiền"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                      Áp dụng bộ lọc
+                    </button>
+                    {hasFilters && (
+                      <Link href={resetHref} className="inline-flex min-h-11 items-center text-sm link">
+                        Xóa bộ lọc
+                      </Link>
+                    )}
+                  </div>
+                  <p className="text-sm text-muted tabular-nums">
+                    {hasFilters
+                      ? `Khớp ${COUNT.format(filteredItems.length)} / ${COUNT.format(items.length)}${isTruncated ? "+" : ""} giao dịch`
+                      : `${COUNT.format(items.length)}${isTruncated ? "+" : ""} giao dịch chờ khớp`}
+                  </p>
+                </div>
+              </form>
+            )}
+
+            {activeFilterCount > 0 && (
+              <div
+                role="group"
+                className="mb-6 flex flex-wrap items-center gap-2 text-sm"
+                aria-label="Bộ lọc đang áp dụng"
+              >
+                <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
+                {filters.filter !== "all" && (
+                  <TagLink
+                    href={unmatchedWorkbenchHref(campaign.id, { ...filters, filter: "all" })}
+                    aria-label={`Bỏ lọc ${UNMATCHED_FILTER_LABELS[filters.filter]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Nhóm: {UNMATCHED_FILTER_LABELS[filters.filter]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {filters.q !== "" && (
+                  <TagLink
+                    href={unmatchedWorkbenchHref(campaign.id, { ...filters, q: "" })}
+                    aria-label={`Bỏ tìm kiếm ${filters.q}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Từ khóa: {filters.q}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {filters.sort !== "newest" && (
+                  <TagLink
+                    href={unmatchedWorkbenchHref(campaign.id, { ...filters, sort: "newest" })}
+                    aria-label={`Bỏ sắp xếp ${UNMATCHED_SORT_LABELS[filters.sort]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Sắp xếp: {UNMATCHED_SORT_LABELS[filters.sort]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {filters.filter !== "all" && (
+                  <a
+                    href={filteredExportHref}
+                    download={filteredExportFilename}
+                    className="inline-flex min-h-11 items-center gap-2 link"
+                  >
+                    <DownloadIcon width={16} height={16} aria-hidden />
+                    <span>Tải CSV nhóm này</span>
+                  </a>
+                )}
+              </div>
+            )}
+
+            {filteredItems.length > UNMATCHED_UI_PAGE_LIMIT && (
+              <p className="mb-6 text-sm text-muted tabular-nums">
+                Đang hiện {COUNT.format(UNMATCHED_UI_PAGE_LIMIT)} / {COUNT.format(filteredItems.length)}
+                {isTruncated ? "+" : ""} giao dịch
+                {hasFilters ? " khớp bộ lọc" : ""}.{" "}
+                {isTruncated
+                  ? `Tải CSV kiểm toán để xem tối đa ${COUNT.format(health.maxRows)} dòng gần nhất.`
+                  : "Tải CSV kiểm toán để xem đầy đủ."}
+              </p>
+            )}
+
+            {items.length === 0 && !hasFilters ? (
               <EmptyState title="Không có giao dịch nào chờ khớp." />
+            ) : visibleItems.length === 0 ? (
+              <EmptyState
+                title="Không có giao dịch chưa khớp nào khớp bộ lọc hiện tại."
+                action={
+                  <ButtonLink href={resetHref} variant="secondary">
+                    Xóa bộ lọc
+                  </ButtonLink>
+                }
+              >
+                Hãy bỏ bớt tiêu chí lọc hoặc đổi từ khóa tìm kiếm để xem toàn bộ danh sách chờ khớp.
+              </EmptyState>
             ) : (
               <ul className="space-y-4">
-                {unmatched.map((tx) => (
-                  <UnmatchedTransactionCard
-                    key={tx.id}
-                    tx={tx}
+                {visibleItems.map((item) => (
+                  <UnmatchedWorkbenchCard
+                    key={item.tx.id}
+                    tx={item.tx}
                     candidates={candidates}
-                    action={matchTransaction.bind(null, tx.id)}
-                    matchBlocked={ownerMismatchNotice(tx, campaign.organizer_id, session.user.id)}
-                    returnedExplanation={tx.returned_explanation}
+                    suggestions={item.suggestions}
+                    action={matchTransaction.bind(null, item.tx.id)}
+                    matchBlocked={item.matchBlocked}
+                    returnedExplanation={item.tx.returned_explanation}
                   />
                 ))}
               </ul>
@@ -85,5 +334,144 @@ export default async function UnmatchedPage({ params }: { params: Promise<{ id: 
         </div>
       </div>
     </MeDetail>
+  )
+}
+
+/**
+ * Top Reconciliation Health KPI Strip (DOS/Give#419).
+ * Single flat `card` without nested bordered boxes (DESIGN.md 1.2 & 2.2),
+ * tabular VND figures, and 1-click priority filter shortcuts.
+ */
+function UnmatchedHealthStrip({
+  campaignId,
+  health,
+  filters,
+}: {
+  campaignId: string
+  health: UnmatchedHealthSummary
+  filters: UnmatchedWorkbenchFilters
+}) {
+  const suggestedActive = filters.filter === "suggested"
+  const afterCloseActive = filters.filter === "after_close"
+  const returnedActive = filters.filter === "returned"
+
+  const filterHref = (target: UnmatchedWorkbenchFilters["filter"]) =>
+    `${unmatchedWorkbenchHref(campaignId, {
+      ...filters,
+      filter: filters.filter === target ? "all" : target,
+    })}#unmatched-heading`
+
+  return (
+    <section
+      aria-labelledby="reconciliation-health-heading"
+      data-health-strip
+      className="min-w-0 space-y-4 card p-4 sm:p-6"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="reconciliation-health-heading" className="text-h3 text-fg">
+          Tình trạng đối soát tiền vào
+        </h2>
+        <p className="text-sm text-muted">
+          Mọi lần khớp tay cần người tổ chức xác nhận và được lưu vào nhật ký kiểm toán
+        </p>
+      </div>
+
+      <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+        <div data-kpi="unmatched-total">
+          <dt className="text-sm text-muted">Đang chờ khớp</dt>
+          <dd
+            className={clsx(
+              "mt-1 text-h2 font-bold tabular-nums",
+              health.unmatchedCount > 0 ? "text-warning" : "text-fg"
+            )}
+          >
+            {COUNT.format(health.unmatchedCount)}
+            {health.isTruncated ? "+" : ""} khoản
+          </dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
+            {formatVnd(health.unmatchedAmountVnd)}
+            {health.isTruncated && health.totalsSource === "computed" ? "+" : ""}
+            {health.blockedCount > 0 ? ` · ${COUNT.format(health.blockedCount)} khoản bị chặn khớp` : ""}
+          </dd>
+        </div>
+
+        <div data-kpi="suggested-ready">
+          <dt className="text-sm text-muted">Có gợi ý khớp cao</dt>
+          <dd
+            className={clsx(
+              "mt-1 text-h2 font-bold tabular-nums",
+              health.suggestedReadyCount > 0 ? "text-primary" : "text-fg"
+            )}
+          >
+            {COUNT.format(health.suggestedReadyCount)}
+            {health.isTruncated ? "+" : ""} khoản
+          </dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
+            {health.suggestedReadyCount > 0 || suggestedActive ? (
+              <Link href={filterHref("suggested")} className="inline-flex min-h-11 items-center link">
+                {suggestedActive ? "Đang lọc gợi ý cao (bỏ lọc)" : `Lọc ${formatVnd(health.suggestedReadyAmountVnd)} →`}
+              </Link>
+            ) : (
+              "Chưa có giao dịch trùng tín hiệu cao"
+            )}
+          </dd>
+        </div>
+
+        <div data-kpi="after-close">
+          <dt className="text-sm text-muted">Tiền vào sau khi đóng</dt>
+          <dd
+            className={clsx(
+              "mt-1 text-h2 font-bold tabular-nums",
+              health.afterCloseCount > 0 ? "text-warning" : "text-fg"
+            )}
+          >
+            {COUNT.format(health.afterCloseCount)}
+            {health.isTruncated ? "+" : ""} khoản
+          </dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
+            {health.afterCloseCount > 0 || afterCloseActive ? (
+              <Link href={filterHref("after_close")} className="inline-flex min-h-11 items-center link">
+                {afterCloseActive
+                  ? "Đang lọc tiền vào muộn (bỏ lọc)"
+                  : `Lọc ${formatVnd(health.afterCloseAmountVnd)} →`}
+              </Link>
+            ) : (
+              "Không có khoản chuyển sau khi đóng"
+            )}
+          </dd>
+        </div>
+
+        <div data-kpi="returned-explanations">
+          <dt className="text-sm text-muted">Giải trình bị đưa về</dt>
+          <dd
+            className={clsx(
+              "mt-1 text-h2 font-bold tabular-nums",
+              health.returnedCount > 0 ? "text-warning" : "text-fg"
+            )}
+          >
+            {COUNT.format(health.returnedCount)}
+            {health.isTruncated ? "+" : ""} khoản
+          </dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
+            {health.returnedCount > 0 || returnedActive ? (
+              <Link href={filterHref("returned")} className="inline-flex min-h-11 items-center link">
+                {returnedActive ? "Đang lọc khoản bị đưa về (bỏ lọc)" : `Lọc ${formatVnd(health.returnedAmountVnd)} →`}
+              </Link>
+            ) : (
+              "Không có giải trình nào cần khớp lại"
+            )}
+          </dd>
+        </div>
+      </dl>
+
+      {health.isTruncated && (
+        <Callout tone="warning" title={`Đang tổng hợp trong giới hạn ${COUNT.format(health.maxRows)} giao dịch`}>
+          <p className="tabular-nums">
+            Chiến dịch có hơn {COUNT.format(health.maxRows)} giao dịch chưa khớp; các chỉ số và danh sách hiển thị đang
+            tính trên {COUNT.format(health.maxRows)} giao dịch mới nhất.
+          </p>
+        </Callout>
+      )}
+    </section>
   )
 }

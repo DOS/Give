@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+import { Window } from "happy-dom"
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { ADMIN_AUDIT_COLUMNS, REDACTED_VALUE } from "@/lib/admin-audit"
+import type { AuditEntry } from "@/lib/statement-import"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const ADMIN_ID = "11111111-1111-4111-8111-111111111111"
+const ENTITY_ID = "33333333-3333-4333-8333-333333333333"
+
+const NOT_FOUND = Symbol("notFound")
+const REDIRECT = Symbol("redirect")
+
+const state = vi.hoisted(() => ({
+  session: null as { user: { id: string; email: string; name: string }; accessToken: string } | null,
+  redirectTo: null as string | null,
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw NOT_FOUND
+  },
+}))
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: vi.fn(async (nextPath: string) => {
+    if (!state.session) {
+      state.redirectTo = nextPath
+      throw REDIRECT
+    }
+    return state.session
+  }),
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must never be called in /admin/audit")
+  },
+}))
+
+const { default: AdminAuditPage, metadata } = await import("./page")
+const parser = new new Window().DOMParser()
+
+function makeEntry(overrides: Partial<AuditEntry> & { id: number }): AuditEntry {
+  return {
+    actor_id: ADMIN_ID,
+    action: "bank_transaction.explain_inbound",
+    entity: "bank_transaction",
+    entity_id: ENTITY_ID,
+    before: { bucket: "unmatched_in", raw_memo: "SECRET_MEMO_123" },
+    after: {
+      bucket: "other_in",
+      amount: 250_000,
+      email: "hidden@example.vn",
+      phone: "0912345678",
+      account_number: "9876543210",
+      reason: "Hoàn phí ngân hàng",
+    },
+    created_at: "2026-11-10T04:00:00.000Z",
+    ...overrides,
+  }
+}
+
+async function renderPage(searchParams?: Record<string, string | string[] | undefined>) {
+  const el = await AdminAuditPage(searchParams ? { searchParams: Promise.resolve(searchParams) } : {})
+  const html = renderToStaticMarkup(el)
+  return { html, doc: parser.parseFromString(html, "text/html") }
+}
+
+beforeEach(() => {
+  state.session = {
+    user: { id: ADMIN_ID, email: "admin@dos.me", name: "Nguyễn An" },
+    accessToken: "admin-jwt",
+  }
+  state.redirectTo = null
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.dbServiceCalls = 0
+  state.handler = (call) => {
+    if (call.target === "rpc:is_admin") return { data: true }
+    if (call.target === "rpc:list_admins") {
+      return {
+        data: [
+          {
+            user_id: ADMIN_ID,
+            role: "admin",
+            created_at: "2026-10-01T00:00:00Z",
+            email: "admin@dos.me",
+            display_name: "Nguyễn An",
+          },
+        ],
+      }
+    }
+    if (call.target === "audit_log") return { data: [makeEntry({ id: 10 })], count: 1 }
+    return undefined
+  }
+})
+
+describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
+  it("sets noindex metadata and redirects guests to login preserving filter URL", async () => {
+    expect(metadata.robots).toEqual({ index: false })
+    state.session = null
+
+    await expect(renderPage({ domain: "roles", from: "2026-11-01" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe("/admin/audit?domain=roles&from=2026-11-01")
+    expect(state.calls).toHaveLength(0)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("returns 404 for non-admin staff (moderators/finance/regular users) without querying audit_log", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: false }
+      return undefined
+    }
+
+    await expect(renderPage()).rejects.toBe(NOT_FOUND)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(op(state.calls[0], "args")).toEqual([{ p_roles: ["admin"] }])
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("renders domain tabs, filter controls, CSV export link, and redacted audit entries for admins", async () => {
+    const { html, doc } = await renderPage({
+      domain: "reconciliation",
+      from: "2026-11-01",
+      to: "2026-11-30",
+    })
+
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.tokens).toEqual(["admin-jwt"])
+
+    const auditCall = state.calls.find((c) => c.target === "audit_log")!
+    expect(op(auditCall, "select")?.[0]).toBe(ADMIN_AUDIT_COLUMNS)
+
+    // 7 domain filter tabs present with reconciliation active
+    const domainNav = doc.querySelector('nav[aria-label="Lọc theo miền kiểm toán"]')!
+    const tabs = Array.from(domainNav.querySelectorAll("a"))
+    expect(tabs).toHaveLength(7)
+    expect(tabs.find((a) => a.getAttribute("aria-current") === "page")?.textContent).toBe("Đối soát")
+
+    // Filter-aligned CSV export link omits page and carries active filters
+    const exportLink = doc.querySelector('a[href^="/admin/audit/export"]')!
+    expect(exportLink.getAttribute("href")).toBe(
+      "/admin/audit/export?domain=reconciliation&from=2026-11-01&to=2026-11-30"
+    )
+
+    // Actor dropdown includes "system" option and staff display name without raw email
+    const actorSelect = doc.querySelector('select[name="actor"]')!
+    expect(actorSelect.querySelector('option[value="system"]')?.textContent).toContain("Hệ thống")
+    expect(html).toContain("Nguyễn An (Quản trị viên)")
+
+    // Sensitive keys and raw emails never appear in rendered HTML
+    expect(html).toContain(REDACTED_VALUE)
+    expect(html).toContain("Hoàn phí ngân hàng")
+    expect(html).not.toContain("admin@dos.me")
+    expect(html).not.toContain("hidden@example.vn")
+    expect(html).not.toContain("0912345678")
+    expect(html).not.toContain("SECRET_MEMO_123")
+    expect(html).not.toContain("9876543210")
+  })
+
+  it("shows validation callout and omits export link on malformed entity_id without querying audit_log", async () => {
+    const { html, doc } = await renderPage({ entity_id: "bad-id" })
+
+    expect(html).toContain("Mã đối tượng không hợp lệ")
+    expect(doc.querySelector('a[href^="/admin/audit/export"]')).toBeNull()
+    expect(state.calls.some((c) => c.target === "audit_log")).toBe(false)
+  })
+
+  it("recovers from PGRST103 out-of-range page and renders bounded pagination links preserving filters", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:list_admins") return { data: [] }
+      if (call.target === "audit_log") {
+        const selectOpts = op(call, "select")?.[1] as { head?: boolean } | undefined
+        if (selectOpts?.head) return { count: 120 }
+        const range = op(call, "range") as [number, number] | undefined
+        if (range && range[0] >= 120) {
+          return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        }
+        return { data: [makeEntry({ id: 5, actor_id: null })], count: 120 }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await renderPage({ domain: "system", actor: "system", page: "99" })
+    expect(html).toContain("Trang 3 / 3")
+    expect(html).toContain("Hệ thống (tự động)")
+
+    const pagination = doc.querySelector('nav[aria-label="Phân trang nhật ký kiểm toán"]')!
+    const prevLink = pagination.querySelector('a[href*="page=2"]')!
+    expect(prevLink.getAttribute("href")).toBe("/admin/audit?domain=system&actor=system&page=2")
+  })
+})

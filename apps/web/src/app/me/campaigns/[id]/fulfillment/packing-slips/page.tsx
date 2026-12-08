@@ -1,0 +1,506 @@
+import type { Metadata } from "next"
+import { notFound, redirect } from "next/navigation"
+
+import { StatusBadge } from "@/components/badges"
+import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { PageHeader } from "@/components/ui/PageHeader"
+import { RefCode } from "@/components/ui/RefCode"
+import { requireSession } from "@/lib/auth/session"
+import { getCampaignById } from "@/lib/campaigns"
+import { formatDateTime, formatVnd } from "@/lib/format"
+import { canUpdateFulfillment, FULFILLMENT_LABELS } from "@/lib/fulfillment"
+import {
+  buildPackingSlipsBatch,
+  fulfillmentWorkbenchHref,
+  hasActiveWorkbenchFilters,
+  listFulfillmentWorkbenchPledges,
+  PACKING_SLIPS_BATCH_MAX,
+  packingSlipsHref,
+  parseFulfillmentWorkbenchFilters,
+  SURVEY_FILTER_LABELS,
+  WORKBENCH_SCAN_MAX_ROWS,
+  type FulfillmentWorkbenchFilters,
+} from "@/lib/fulfillment-workbench"
+import { isUuid } from "@/lib/ids"
+import { listCampaignTiers } from "@/lib/reward-tiers"
+import { dbAs } from "@/lib/supabase"
+import { getCampaignSurvey, type CampaignSurvey } from "@/lib/surveys"
+import { isSessionRejected } from "@/server/contributions"
+
+import { MeDetail } from "../../../../_components/MePage"
+import { FULFILLMENT_TONES } from "../../../../_components/tones"
+
+import { PrintPackingSlipsButton } from "./PrintPackingSlipsButton"
+
+export const dynamic = "force-dynamic"
+
+export const metadata: Metadata = {
+  title: "Phiếu đóng gói & danh sách gửi quà",
+  robots: { index: false, follow: false },
+}
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+/**
+ * Private, owner-only Printable A4 Packing Slips & Shipping Manifest view
+ * (`/me/campaigns/[id]/fulfillment/packing-slips`, DOS/Give#420).
+ *
+ * Security & privacy invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (zero `dbService()`).
+ * - Enforces DOS/Give#264 owner-only boundary (`campaign.organizer_id === session.user.id
+ *   && campaign.type === "back"`, `404` otherwise), unlocked only when `canUpdateFulfillment`.
+ * - Dynamic uncached SSR (`force-dynamic`) with `robots: { index: false, follow: false }`.
+ * - Includes ONLY `status === "paid"` pledges (`kind === "pledge"`).
+ * - Caps printable slips per batch at `PACKING_SLIPS_BATCH_MAX` (100) with explicit
+ *   batch pagination/truncation banner and prominent privacy warning.
+ */
+export default async function PackingSlipsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const { id } = await params
+  const returnPath = isUuid(id) ? `/me/campaigns/${id}/fulfillment/packing-slips` : "/me/campaigns"
+  const session = await requireSession(returnPath)
+  if (!isUuid(id)) notFound()
+
+  const db = dbAs(session.accessToken)
+  let campaign: Awaited<ReturnType<typeof getCampaignById>>
+  try {
+    campaign = await getCampaignById(db, id)
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
+  if (!campaign || campaign.organizer_id !== session.user.id || campaign.type !== "back") notFound()
+
+  const open = canUpdateFulfillment(campaign)
+  const filters = parseFulfillmentWorkbenchFilters(searchParams ? await searchParams : {})
+
+  if (!open) {
+    return (
+      <MeDetail>
+        <PageHeader
+          back={{ href: `/me/campaigns/${campaign.id}/fulfillment`, label: "Giao quà cho người ủng hộ" }}
+          title="Phiếu đóng gói & danh sách gửi quà"
+        >
+          Trang in phiếu đóng gói A4 chỉ dành riêng cho người tạo dự án sau khi dự án gây quỹ thành công.
+        </PageHeader>
+        <Callout>
+          Chỉ in phiếu đóng gói được khi dự án đã gây quỹ thành công. Trạng thái hiện tại:{" "}
+          <StatusBadge status={campaign.status} />
+        </Callout>
+      </MeDetail>
+    )
+  }
+
+  let tiers: Awaited<ReturnType<typeof listCampaignTiers>>
+  let survey: CampaignSurvey | null
+  let surveyPublished = false
+  let effectiveFilters: FulfillmentWorkbenchFilters
+  let workbench: Awaited<ReturnType<typeof listFulfillmentWorkbenchPledges>>
+  try {
+    ;[tiers, survey] = await Promise.all([listCampaignTiers(db, campaign.id), getCampaignSurvey(db, campaign.id)])
+    surveyPublished = Boolean(survey?.published_at)
+    effectiveFilters = {
+      ...filters,
+      survey: surveyPublished ? filters.survey : null,
+    }
+    workbench = await listFulfillmentWorkbenchPledges(db, campaign.id, {
+      filters: effectiveFilters,
+      surveyPublished,
+      pageSize: PACKING_SLIPS_BATCH_MAX,
+    })
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
+
+  const rangeStart = (workbench.page - 1) * PACKING_SLIPS_BATCH_MAX + 1
+  const batch = buildPackingSlipsBatch({
+    pledges: workbench.pledges,
+    startIndex: rangeStart,
+    tiers,
+    survey: surveyPublished ? survey : null,
+    responsesByContributionId: workbench.surveyResponses,
+  })
+
+  const rangeEnd = batch.slips.length > 0 ? rangeStart + batch.slips.length - 1 : 0
+  const hasPrev = workbench.page > 1
+  const hasNext = workbench.page < workbench.totalPages
+  const displayTotalPages = Math.max(workbench.page, workbench.totalPages)
+  const totalLabel = `${COUNT.format(workbench.total)}${workbench.scanTruncated ? "+" : ""}`
+  const totalPagesLabel = `${displayTotalPages}${workbench.scanTruncated ? "+" : ""}`
+  const filtered = hasActiveWorkbenchFilters(effectiveFilters, surveyPublished)
+  const tierTitle = new Map(tiers.map((t) => [t.id, t.title]))
+
+  const filterSummaryParts: string[] = []
+  if (effectiveFilters.tier) {
+    filterSummaryParts.push(
+      `Phần thưởng: ${
+        effectiveFilters.tier === "none"
+          ? "Không nhận quà"
+          : (tierTitle.get(effectiveFilters.tier) ?? "Phần thưởng đã chọn")
+      }`
+    )
+  }
+  if (effectiveFilters.status) {
+    filterSummaryParts.push(
+      `Tình trạng: ${
+        effectiveFilters.status === "none" ? "Chưa cập nhật" : FULFILLMENT_LABELS[effectiveFilters.status]
+      }`
+    )
+  }
+  if (effectiveFilters.q) {
+    filterSummaryParts.push(`Từ khóa: “${effectiveFilters.q}”`)
+  }
+  if (effectiveFilters.survey) {
+    filterSummaryParts.push(`Khảo sát: ${SURVEY_FILTER_LABELS[effectiveFilters.survey]}`)
+  }
+
+  const backToFulfillmentHref = fulfillmentWorkbenchHref(campaign.id, {
+    tier: effectiveFilters.tier,
+    status: effectiveFilters.status,
+    q: effectiveFilters.q,
+    survey: effectiveFilters.survey,
+    page: 1,
+  })
+
+  const generatedAtText = formatDateTime(new Date().toISOString())
+
+  return (
+    <MeDetail>
+      <div className="space-y-6 print:hidden">
+        <PageHeader
+          back={{ href: backToFulfillmentHref, label: "Quay lại quản lý giao quà" }}
+          title="Phiếu đóng gói & danh sách gửi quà"
+          actions={<PrintPackingSlipsButton disabled={batch.slips.length === 0} />}
+        >
+          Bản in A4 dành riêng cho khâu soạn hàng và đóng gói các lượt ủng hộ đã thanh toán đủ. Chọn{" "}
+          <strong className="font-semibold text-fg">In / Lưu phiếu đóng gói (A4 PDF)</strong> để in trực tiếp hoặc lưu
+          tệp PDF.
+        </PageHeader>
+
+        <Callout tone="warning" title="Bảo mật thông tin giao quà của người ủng hộ" className="print:hidden">
+          <p data-privacy-notice="" className="max-w-[68ch]">
+            Trang này chỉ dành riêng cho người tạo dự án và chứa thông tin cá nhân của người ủng hộ (tên, số điện thoại,
+            địa chỉ giao quà, câu trả lời khảo sát). Không chụp màn hình, đăng công khai hoặc chia sẻ cho bên không liên
+            quan tới việc đóng gói và vận chuyển.
+          </p>
+        </Callout>
+
+        {workbench.total > PACKING_SLIPS_BATCH_MAX && (
+          <Callout
+            tone="info"
+            title={`Giới hạn ${COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu mỗi đợt in`}
+            className="print:hidden"
+          >
+            <p data-batch-cap-notice="" className="max-w-[68ch] tabular-nums">
+              Để trình duyệt in A4 ổn định và không bị tràn bộ nhớ, mỗi đợt chỉ hiển thị tối đa{" "}
+              {COUNT.format(PACKING_SLIPS_BATCH_MAX)} phiếu đóng gói. Đang hiển thị{" "}
+              {batch.slips.length > 0 ? `phiếu ${COUNT.format(rangeStart)}–${COUNT.format(rangeEnd)}` : "0 phiếu"} trong
+              tổng số {totalLabel} lượt ủng hộ (Đợt {workbench.page} / {totalPagesLabel}). Hãy in xong đợt này rồi
+              chuyển sang đợt tiếp theo.
+            </p>
+          </Callout>
+        )}
+
+        {workbench.scanTruncated && (
+          <Callout
+            tone="warning"
+            title={`Bộ lọc tìm kiếm / khảo sát giới hạn trong ${COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đầu`}
+            className="print:hidden"
+          >
+            <p data-scan-truncated-notice="" className="max-w-[68ch] tabular-nums">
+              Dự án có hơn {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đã thanh toán khớp phần thưởng &amp; trạng thái
+              hiện tại. Hãy thu hẹp bộ lọc theo phần thưởng hoặc tình trạng giao quà trước khi in để không bỏ sót phiếu.
+            </p>
+          </Callout>
+        )}
+      </div>
+
+      {batch.slips.length === 0 ? (
+        <div className="space-y-6">
+          <EmptyState
+            level={2}
+            title={
+              hasPrev && workbench.total > 0
+                ? "Đợt in này không còn phiếu đóng gói nào."
+                : filtered
+                  ? "Không có lượt ủng hộ đã thanh toán nào khớp bộ lọc."
+                  : "Chưa có người ủng hộ nào thanh toán đủ để in phiếu đóng gói."
+            }
+            action={
+              <ButtonLink href={backToFulfillmentHref} variant="secondary">
+                Quay lại quản lý giao quà
+              </ButtonLink>
+            }
+          />
+          {hasPrev && (
+            <nav
+              aria-label="Phân trang đợt in phiếu đóng gói"
+              className="flex flex-wrap items-center justify-between gap-4 print:hidden"
+            >
+              <p className="text-sm text-muted tabular-nums">
+                Đợt {workbench.page} / {totalPagesLabel} ({totalLabel} phiếu)
+              </p>
+              <ButtonLink
+                href={packingSlipsHref(campaign.id, {
+                  ...effectiveFilters,
+                  page: Math.min(workbench.page - 1, workbench.totalPages),
+                })}
+                variant="secondary"
+              >
+                Đợt trước
+              </ButtonLink>
+            </nav>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-8 print:space-y-6">
+          <section
+            aria-labelledby="packing-manifest-heading"
+            data-shipping-manifest=""
+            className="min-w-0 space-y-4 card p-4 sm:p-6 print:break-inside-avoid print:border print:border-border print:bg-bg print:p-4 print:shadow-none"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-semibold text-muted">Give · Bảng tổng hợp soạn hàng (A4)</p>
+                <h2 id="packing-manifest-heading" className="text-h2 break-words text-fg">
+                  {campaign.title}
+                </h2>
+                {filterSummaryParts.length > 0 && (
+                  <p className="text-sm break-words text-muted">Bộ lọc: {filterSummaryParts.join(" · ")}</p>
+                )}
+              </div>
+              <div className="text-sm text-muted tabular-nums sm:text-right print:text-right">
+                <p className="font-semibold text-fg">
+                  Đợt {workbench.page} / {totalPagesLabel} · Phiếu {COUNT.format(rangeStart)}–{COUNT.format(rangeEnd)} /{" "}
+                  {totalLabel}
+                </p>
+                <p>Xuất lúc {generatedAtText} (GMT+7)</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border text-muted">
+                    <th scope="col" className="py-2 pr-4 font-semibold">
+                      Phần thưởng
+                    </th>
+                    <th scope="col" className="py-2 pr-4 text-right font-semibold tabular-nums">
+                      Số phiếu
+                    </th>
+                    <th scope="col" className="py-2 pr-4 text-right font-semibold tabular-nums">
+                      Có địa chỉ
+                    </th>
+                    {surveyPublished && (
+                      <th scope="col" className="py-2 text-right font-semibold tabular-nums">
+                        Đã trả lời khảo sát
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border text-fg">
+                  {batch.manifest.map((row) => (
+                    <tr key={row.tierId ?? "none"}>
+                      <td className="py-2 pr-4 font-medium break-words">{row.tierTitle}</td>
+                      <td className="py-2 pr-4 text-right font-semibold tabular-nums">{COUNT.format(row.count)}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums">
+                        {COUNT.format(row.withAddressCount)} / {COUNT.format(row.count)}
+                      </td>
+                      {surveyPublished && (
+                        <td className="py-2 text-right tabular-nums">
+                          {COUNT.format(row.surveyAnsweredCount)} / {COUNT.format(row.count)}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {(batch.missingAddressCount > 0 || batch.missingSurveyCount > 0) && (
+              <p className="border-t border-border pt-3 text-sm text-warning tabular-nums print:text-fg">
+                Lưu ý trước khi đóng gói:
+                {batch.missingAddressCount > 0
+                  ? ` ${COUNT.format(batch.missingAddressCount)} phiếu cần vận chuyển nhưng chưa có địa chỉ.`
+                  : ""}
+                {batch.missingSurveyCount > 0
+                  ? ` ${COUNT.format(batch.missingSurveyCount)} phiếu chưa có phản hồi khảo sát.`
+                  : ""}
+              </p>
+            )}
+
+            {workbench.scanTruncated && (
+              <p
+                data-manifest-truncated-caveat=""
+                className="border-t border-border pt-3 text-sm text-warning tabular-nums print:text-fg"
+              >
+                Lưu ý phạm vi quét: Kết quả lọc chỉ quét {COUNT.format(WORKBENCH_SCAN_MAX_ROWS)} lượt đã thanh toán đầu
+                tiên nên tổng số phiếu có thể còn thêm — hãy thu hẹp bộ lọc theo phần thưởng hoặc tình trạng giao quà
+                trước khi đóng gói toàn bộ.
+              </p>
+            )}
+          </section>
+
+          <ol aria-label="Danh sách phiếu đóng gói" className="space-y-6 print:space-y-4">
+            {batch.slips.map((slip) => (
+              <li
+                key={slip.contributionId}
+                data-packing-slip={slip.referenceCode}
+                className="min-w-0 card p-4 sm:p-6 print:break-inside-avoid print:border print:border-border print:bg-bg print:p-4 print:shadow-none"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border pb-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm text-muted tabular-nums">
+                      Phiếu #{COUNT.format(slip.slipNumber)} · {campaign.title}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-h3 break-words text-fg">{slip.backerName}</h3>
+                      {slip.isAnonymous && <span className="text-sm text-muted">(ẩn danh trên trang công khai)</span>}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <RefCode>{slip.referenceCode}</RefCode>
+                    <Badge
+                      tone={slip.fulfillmentStatus ? FULFILLMENT_TONES[slip.fulfillmentStatus] : "warning"}
+                      className="print:border print:border-border print:bg-bg print:text-fg"
+                    >
+                      {slip.fulfillmentStatusLabel}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="grid gap-6 pt-4 sm:grid-cols-2 print:grid-cols-2 [&>*]:min-w-0">
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-sm font-medium text-muted">Phần thưởng</p>
+                      <p className="mt-1 font-semibold break-words text-fg">{slip.tierTitle}</p>
+                      <p className="mt-1 text-sm text-muted tabular-nums">
+                        Đã thanh toán đủ · {formatVnd(slip.intendedAmount)}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-medium text-muted">Địa chỉ giao quà</p>
+                      {slip.hasShippingAddress ? (
+                        <address className="mt-1 space-y-1 text-sm text-fg not-italic">
+                          {slip.shippingAddressLines.map((line, index) => (
+                            <span key={index} className="block break-words">
+                              {line}
+                            </span>
+                          ))}
+                        </address>
+                      ) : (
+                        <p className="mt-1 text-sm text-muted">
+                          {slip.requiresShipping
+                            ? "Chưa có địa chỉ giao hàng — cần liên hệ người ủng hộ."
+                            : "Phần thưởng không yêu cầu vận chuyển vật lý."}
+                        </p>
+                      )}
+                    </div>
+
+                    {slip.fulfillmentNote && (
+                      <div>
+                        <p className="text-sm font-medium text-muted">Ghi chú giao quà</p>
+                        <p className="mt-1 text-sm break-words text-fg">{slip.fulfillmentNote}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-4">
+                    {slip.surveyPublished && (
+                      <div className="rounded-md bg-surface p-3 text-sm print:border print:border-border print:bg-bg">
+                        <p className="font-semibold text-fg">
+                          Thông tin khảo sát
+                          {slip.surveySubmittedAt && (
+                            <span className="ml-1 font-normal text-muted">
+                              ({formatDateTime(slip.surveySubmittedAt)})
+                            </span>
+                          )}
+                        </p>
+                        {slip.surveyAnswered ? (
+                          slip.surveyEntries.length > 0 ? (
+                            <dl className="mt-2 space-y-1">
+                              {slip.surveyEntries.map((entry) => (
+                                <div key={entry.questionId} className="break-words">
+                                  <dt className="inline text-muted">{entry.label}: </dt>
+                                  <dd className="inline font-medium whitespace-pre-line text-fg">{entry.answer}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          ) : (
+                            <p className="mt-1 text-muted">Đã gửi khảo sát (chưa điền câu trả lời nào).</p>
+                          )
+                        ) : (
+                          <p className="mt-1 font-medium text-warning print:text-fg">Chưa trả lời khảo sát</p>
+                        )}
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-sm font-medium text-muted">Kiểm tra đóng gói</p>
+                      <div className="mt-2 space-y-2 text-sm text-fg">
+                        {slip.checklistItems.map((item, idx) => (
+                          <div key={idx} className="flex items-start gap-2">
+                            <span
+                              aria-hidden
+                              className="mt-1 inline-block size-4 shrink-0 rounded border border-border bg-bg"
+                            />
+                            <span className="min-w-0 break-words">{item}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {(hasPrev || hasNext) && (
+            <nav
+              aria-label="Phân trang đợt in phiếu đóng gói"
+              className="flex flex-wrap items-center justify-between gap-4 print:hidden"
+            >
+              <p className="text-sm text-muted tabular-nums">
+                Đợt {workbench.page} / {totalPagesLabel} ({totalLabel} phiếu)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {hasPrev && (
+                  <ButtonLink
+                    href={packingSlipsHref(campaign.id, {
+                      ...effectiveFilters,
+                      page: Math.min(workbench.page - 1, workbench.totalPages),
+                    })}
+                    variant="secondary"
+                  >
+                    Đợt trước
+                  </ButtonLink>
+                )}
+                {hasNext && (
+                  <ButtonLink
+                    href={packingSlipsHref(campaign.id, {
+                      ...effectiveFilters,
+                      page: workbench.page + 1,
+                    })}
+                    variant="secondary"
+                  >
+                    Đợt sau
+                  </ButtonLink>
+                )}
+              </div>
+            </nav>
+          )}
+        </div>
+      )}
+    </MeDetail>
+  )
+}
