@@ -1,0 +1,556 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { redirect } from "next/navigation"
+
+import { Badge } from "@/components/ui/Badge"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { DownloadIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { RefCode } from "@/components/ui/RefCode"
+import {
+  annualGivingReportHref,
+  buildAnnualGivingReport,
+  fetchAnnualReportRows,
+  parseAnnualReportYear,
+  selectableContributionYears,
+  type AnnualReportScanResult,
+} from "@/lib/annual-giving-report"
+import { siteOrigin } from "@/lib/auth/origin"
+import { requireSession } from "@/lib/auth/session"
+import { formatVnd } from "@/lib/format"
+import { myContributionsExportFilename, myContributionsExportHref, myContributionsHref } from "@/lib/my-contributions"
+import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
+
+import { PrintAnnualReportButton } from "./PrintAnnualReportButton"
+
+export const dynamic = "force-dynamic"
+
+export const metadata: Metadata = {
+  title: "Hồ sơ tổng hợp ủng hộ năm",
+  robots: { index: false, follow: false },
+}
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+/**
+ * Route-scoped A4 print CSS for `/me/contributions/report` (DOS/Give#432).
+ * Kept inside this route instead of `globals.css` so other pages keep their
+ * default print rules, and paired with utility classes (never `.card`) on long
+ * multi-page sections so Tailwind v4 print pagination never clips tall tables.
+ */
+const ANNUAL_REPORT_PRINT_STYLES = `
+@page {
+  size: A4 portrait;
+  margin: 14mm 12mm 16mm 12mm;
+}
+@media print {
+  [data-annual-giving-report] thead {
+    display: table-header-group;
+  }
+  [data-annual-giving-report] tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  [data-annual-giving-report] h2,
+  [data-annual-giving-report] h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}
+`
+
+function formatShare(amountVnd: number, sharePercent: number): string {
+  if (amountVnd <= 0) return "0%"
+  if (sharePercent === 0) return "<1%"
+  return `${sharePercent}%`
+}
+
+function barWidth(amountVnd: number, sharePercent: number): number {
+  if (amountVnd <= 0) return 0
+  return Math.min(100, Math.max(1, sharePercent))
+}
+
+/**
+ * Printable A4 Annual Personal Giving & Impact Dossier at
+ * `/me/contributions/report` (`?year=YYYY`, DOS/Give#432).
+ *
+ * Security, privacy & money invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ *   Handles both unauthenticated requests and expired/rejected JWTs (`isSessionRejected`)
+ *   with a clean redirect to `/auth/login?return_path=...`.
+ * - Confirmed-only honest totals: counts ONLY `donation.status === "received"` and
+ *   `pledge.status === "paid"` using `received_amount` (never `intended_amount`),
+ *   excluding replaced pledges (`withoutReplacedPledges`), within exact Vietnam
+ *   calendar year bounds (`Asia/Ho_Chi_Minh`).
+ * - Displays both `NON_TAX_INVOICE_DISCLAIMER` and the gross-received vs post-payment
+ *   refund caveat (`pledge_balances` is not queried via `dbService()`).
+ * - Uses explicit `MY_CONTRIBUTION_EXPORT_COLUMNS` (zero shipping/guest/token PII)
+ *   and emits public statement links ONLY for valid public campaigns.
+ * - Bounded keyset scan capped at 5,000 rows with a visible truncation notice in
+ *   BOTH screen and print views (`print:block`, never `print:hidden`).
+ */
+export default async function AnnualGivingReportPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const now = new Date()
+  const params = searchParams ? await searchParams : {}
+  const year = parseAnnualReportYear(params, now)
+  const returnPath = annualGivingReportHref(year)
+  const session = await requireSession(returnPath)
+
+  const db = dbAs(session.accessToken)
+  let scan: AnnualReportScanResult
+  try {
+    scan = await fetchAnnualReportRows(db, session.user.id, year)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+
+  const origin = siteOrigin()
+  const report = buildAnnualGivingReport({
+    year,
+    rows: scan.rows,
+    isTruncated: scan.isTruncated,
+    maxRows: scan.maxRows,
+    scannedRows: scan.scannedRows,
+    donorName: session.user.name,
+    generatedAt: now,
+    origin,
+  })
+
+  const years = selectableContributionYears(now, year)
+  const backHref = myContributionsHref({ year })
+  const exportHref = myContributionsExportHref({ status: "matched", year })
+  const exportFilename = myContributionsExportFilename({ status: "matched", year })
+  const hasContributions = report.totalConfirmedCount > 0
+
+  return (
+    <div
+      className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:max-w-none print:px-0 print:pt-0 print:pb-0"
+      data-annual-giving-report
+    >
+      <style>{ANNUAL_REPORT_PRINT_STYLES}</style>
+
+      {/* Print-only A4 letterhead */}
+      <div className="print-only mb-6 hidden border-b border-border pb-4 print:block">
+        <p className="text-sm font-semibold text-muted">Give · Hồ sơ tổng hợp ủng hộ cá nhân năm {report.year}</p>
+        <p className="mt-1 text-h3 text-fg">
+          {report.donorDisplayName ? `Người ủng hộ: ${report.donorDisplayName}` : "Tài khoản Give cá nhân"}
+        </p>
+        <p className="mt-1 text-sm break-words text-muted tabular-nums">
+          Kỳ báo cáo: {report.periodLabel}
+          {" · "}
+          Xuất lúc: {report.generatedAtText}
+        </p>
+      </div>
+
+      {/* Screen-only navigation, year switcher & actions */}
+      <nav aria-label="Điều hướng hồ sơ năm" className="flex flex-wrap items-center justify-between gap-4 print:hidden">
+        <Link
+          href={backHref}
+          className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-sm text-muted hover:text-fg hover:underline"
+        >
+          <span aria-hidden>←</span>
+          <span>Ủng hộ của tôi</span>
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <form
+            key={report.year}
+            action="/me/contributions/report"
+            method="get"
+            aria-label="Chọn năm báo cáo"
+            className="flex items-center gap-2"
+          >
+            <label htmlFor="annual-report-year" className="sr-only">
+              Chọn năm báo cáo
+            </label>
+            <select
+              id="annual-report-year"
+              name="year"
+              defaultValue={String(report.year)}
+              className="min-h-11 rounded border border-border bg-surface px-3 text-sm font-medium text-fg focus:border-primary focus:ring-2 focus:ring-primary focus:outline-none sm:min-h-9"
+            >
+              {years.map((y) => (
+                <option key={y} value={String(y)}>
+                  Năm {y}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className={buttonClass({ variant: "secondary", size: "sm" })}>
+              Xem năm
+            </button>
+          </form>
+
+          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <DownloadIcon aria-hidden />
+            <span>Tải CSV năm {report.year}</span>
+          </a>
+
+          <PrintAnnualReportButton />
+        </div>
+      </nav>
+
+      {/* Document Title Header */}
+      <header className="mt-6 space-y-3 border-b border-border pb-6 print:mt-0 print:pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="brand">Hồ sơ năm {report.year}</Badge>
+          <Badge tone="info">Chỉ gồm khoản đã xác nhận</Badge>
+          <span className="text-sm text-muted">Bản lưu cá nhân · Khổ A4</span>
+        </div>
+
+        <h1 className="text-h1-phone tracking-tight sm:text-h1">Hồ sơ tổng hợp ủng hộ cá nhân năm {report.year}</h1>
+        <p className="max-w-[68ch] text-fg">
+          Bản tổng hợp các khoản ủng hộ chiến dịch từ thiện và đồng hành dự án sáng tạo đã được xác nhận thực nhận trong
+          năm {report.year}, kèm liên kết sao kê công khai để đối chiếu độc lập.
+        </p>
+
+        <dl className="grid gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="min-w-0">
+            <dt className="text-sm font-medium text-muted">Người ủng hộ</dt>
+            <dd className="mt-1 text-base font-semibold break-words text-fg">
+              {report.donorDisplayName ?? "Tài khoản Give cá nhân"}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm font-medium text-muted">Kỳ tổng hợp</dt>
+            <dd className="mt-1 text-base text-fg tabular-nums">{report.periodLabel}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm font-medium text-muted">Thời điểm xuất hồ sơ</dt>
+            <dd className="mt-1 text-base text-fg tabular-nums">{report.generatedAtText}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-sm font-medium text-muted">Phạm vi ghi nhận</dt>
+            <dd className="mt-1 text-base text-fg">Đã ghi nhận &amp; Đã thanh toán</dd>
+          </div>
+        </dl>
+      </header>
+
+      <div className="mt-8 space-y-8 print:mt-6 print:space-y-6">
+        {/* Truncation Warning: strictly visible in BOTH screen AND print views */}
+        {report.isTruncated && (
+          <div
+            role="note"
+            data-annual-report-truncated
+            className="rounded-md border border-warning bg-warning-soft p-4 text-sm text-fg [print-color-adjust:exact] print:block print:break-inside-avoid"
+          >
+            <p className="font-semibold text-warning">
+              Lưu ý: Số lượt ủng hộ vượt giới hạn quét {COUNT.format(report.maxRows)} dòng
+            </p>
+            <p className="mt-1 max-w-[68ch] tabular-nums">
+              Hồ sơ này mới tổng hợp{" "}
+              <span className="font-semibold">{COUNT.format(report.scannedRows)} lượt đã xác nhận gần nhất</span> trong
+              năm {report.year} (giới hạn quét tối đa {COUNT.format(report.maxRows)} dòng). Tổng tiền VND, bảng theo
+              chiến dịch và phụ lục mã đối chiếu bên dưới chưa bao gồm các lượt vượt quá giới hạn này; vui lòng đối
+              chiếu thêm tại trang Ủng hộ của tôi hoặc xuất CSV theo từng bộ lọc nhỏ hơn.
+            </p>
+          </div>
+        )}
+
+        {!hasContributions ? (
+          <div className="rounded-md border border-border bg-raised p-4 sm:p-6">
+            <EmptyState
+              level={2}
+              title={`Chưa có khoản ủng hộ đã xác nhận nào trong năm ${report.year}.`}
+              action={
+                <ButtonLink href="/campaigns" className="print:hidden">
+                  Khám phá chiến dịch
+                </ButtonLink>
+              }
+            >
+              Hồ sơ năm chỉ tính các khoản đã được đối soát thực nhận (Đã ghi nhận / Đã thanh toán). Bạn có thể chọn năm
+              khác ở phía trên hoặc quay lại trang Ủng hộ của tôi để xem các lượt đang chờ chuyển khoản.
+            </EmptyState>
+          </div>
+        ) : (
+          <>
+            {/* Section 1: Confirmed VND Totals Split (Charity vs Reward Backing) */}
+            <section
+              aria-labelledby="annual-report-summary-heading"
+              className="rounded-md border border-border bg-raised p-4 sm:p-6 print:break-inside-avoid"
+            >
+              <div className="flex items-start gap-3">
+                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary [print-color-adjust:exact]">
+                  <ShieldIcon width={20} height={20} />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="annual-report-summary-heading" className="text-h2">
+                    1. Tổng quan đóng góp đã xác nhận (VND)
+                  </h2>
+                  <p className="mt-2 max-w-[68ch] text-sm text-muted">
+                    Tổng hợp theo số tiền thực nhận (<span className="font-medium text-fg">received_amount</span>) của
+                    các khoản đã xác nhận trong năm {report.year}. Các lượt chờ chuyển khoản, đã hủy, quá hạn hoặc đã
+                    hoàn tiền không được cộng vào số liệu này.
+                  </p>
+                </div>
+              </div>
+
+              <dl className="mt-6 grid gap-3 md:grid-cols-3">
+                <div className="min-w-0 rounded-md bg-primary-soft/60 p-4 [print-color-adjust:exact]">
+                  <dt className="text-sm font-medium text-muted">Tổng đóng góp đã xác nhận</dt>
+                  <dd className="mt-1 text-h2 break-words text-primary tabular-nums">
+                    {formatVnd(report.totalConfirmedVnd)}
+                  </dd>
+                  <p className="mt-1 text-sm text-fg tabular-nums">
+                    {COUNT.format(report.totalConfirmedCount)} lượt · {COUNT.format(report.uniqueCampaignCount)} chiến
+                    dịch / dự án
+                  </p>
+                </div>
+
+                <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
+                  <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+                    <HeartIcon width={16} height={16} className="shrink-0 text-primary" />
+                    <span>Chiến dịch từ thiện (Give)</span>
+                  </dt>
+                  <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVnd(report.charityTotalVnd)}</dd>
+                  <p className="mt-1 text-sm text-muted tabular-nums">
+                    {COUNT.format(report.charityCount)} lượt · {COUNT.format(report.charityCampaignCount)} chiến dịch (
+                    {formatShare(report.charityTotalVnd, report.charitySharePercent)})
+                  </p>
+                </div>
+
+                <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
+                  <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+                    <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
+                    <span>Dự án sáng tạo (Back)</span>
+                  </dt>
+                  <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVnd(report.backingTotalVnd)}</dd>
+                  <p className="mt-1 text-sm text-muted tabular-nums">
+                    {COUNT.format(report.backingCount)} lượt · {COUNT.format(report.backingCampaignCount)} dự án (
+                    {formatShare(report.backingTotalVnd, report.backingSharePercent)})
+                  </p>
+                </div>
+              </dl>
+
+              {/* Proportion bar */}
+              <div className="mt-6 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted tabular-nums">
+                  <span>
+                    Từ thiện:{" "}
+                    <strong className="font-semibold text-fg">
+                      {formatShare(report.charityTotalVnd, report.charitySharePercent)}
+                    </strong>
+                  </span>
+                  <span>
+                    Dự án sáng tạo:{" "}
+                    <strong className="font-semibold text-fg">
+                      {formatShare(report.backingTotalVnd, report.backingSharePercent)}
+                    </strong>
+                  </span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="flex h-2.5 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
+                >
+                  {report.charityTotalVnd > 0 && (
+                    <div
+                      className="h-full bg-primary [print-color-adjust:exact]"
+                      style={{ width: `${barWidth(report.charityTotalVnd, report.charitySharePercent)}%` }}
+                    />
+                  )}
+                  {report.backingTotalVnd > 0 && (
+                    <div
+                      className="h-full bg-accent [print-color-adjust:exact]"
+                      style={{ width: `${barWidth(report.backingTotalVnd, report.backingSharePercent)}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Section 2: Campaign-Grouped Summary (multi-page safe: NO `.card` class) */}
+            <section
+              aria-labelledby="annual-report-campaigns-heading"
+              data-annual-report-campaigns
+              className="rounded-md border border-border bg-raised p-4 sm:p-6"
+            >
+              <h2 id="annual-report-campaigns-heading" className="text-h2">
+                2. Tổng hợp theo chiến dịch &amp; dự án ({COUNT.format(report.uniqueCampaignCount)})
+              </h2>
+              <p className="mt-2 max-w-[68ch] text-sm text-muted">
+                Sắp xếp theo tổng số tiền đã xác nhận giảm dần. Liên kết sao kê công khai chỉ hiển thị đối với các chiến
+                dịch / dự án đang ở trạng thái công khai hợp lệ.
+              </p>
+
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-muted">
+                      <th scope="col" className="py-2 pr-4 font-semibold">
+                        Chiến dịch / Dự án
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">
+                        Loại
+                      </th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                        Số lượt
+                      </th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                        Đã xác nhận (VND)
+                      </th>
+                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                        Tỷ trọng
+                      </th>
+                      <th scope="col" className="py-2 font-semibold">
+                        Sao kê đối chiếu
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {report.campaigns.map((group) => (
+                      <tr key={group.campaignId}>
+                        <td className="py-3 pr-4">
+                          <div className="min-w-0">
+                            {group.campaignPath ? (
+                              <Link
+                                href={group.campaignPath}
+                                className="font-semibold break-words text-fg underline-offset-4 hover:text-primary hover:underline print:no-underline"
+                              >
+                                {group.title}
+                              </Link>
+                            ) : (
+                              <span className="font-semibold break-words text-fg">{group.title}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <Badge tone={group.type === "back" ? "accent" : "brand"}>{group.typeLabel}</Badge>
+                        </td>
+                        <td className="py-3 pr-4 text-right text-muted">{COUNT.format(group.confirmedCount)}</td>
+                        <td className="py-3 pr-4 text-right font-semibold text-fg">
+                          {formatVnd(group.confirmedTotalVnd)}
+                        </td>
+                        <td className="py-3 pr-4 text-right text-muted">
+                          {formatShare(group.confirmedTotalVnd, group.sharePercent)}
+                        </td>
+                        <td className="py-3">
+                          {group.statementPath ? (
+                            <div className="min-w-0">
+                              <Link href={group.statementPath} className="link print:hidden">
+                                Xem sao kê
+                              </Link>
+                              <span className="hidden text-sm break-all text-muted print:inline">
+                                {group.statementUrl ?? group.statementPath}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted">Không công khai</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Section 3: Chronological Confirmed GV… Appendix (multi-page safe: NO `.card` class) */}
+            <section
+              aria-labelledby="annual-report-appendix-heading"
+              data-annual-report-appendix
+              className="rounded-md border border-border bg-raised p-4 sm:p-6"
+            >
+              <h2 id="annual-report-appendix-heading" className="text-h2">
+                3. Phụ lục chi tiết các lượt đã xác nhận ({COUNT.format(report.appendix.length)} lượt)
+              </h2>
+              <p className="mt-2 max-w-[68ch] text-sm text-muted">
+                Liệt kê theo trình tự thời gian từ đầu năm đến cuối năm (giờ Việt Nam, UTC+7). Mỗi mã tham chiếu có thể
+                dùng để đối chiếu trực tiếp trên sao kê công khai của chiến dịch tương ứng.
+              </p>
+
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-muted">
+                      <th scope="col" className="py-2 pr-3 font-semibold">
+                        #
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">
+                        Thời gian (VN)
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">
+                        Mã đối chiếu
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">
+                        Chiến dịch / Dự án
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold">
+                        Trạng thái
+                      </th>
+                      <th scope="col" className="py-2 text-right font-semibold">
+                        Thực nhận (VND)
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {report.appendix.map((entry, idx) => (
+                      <tr key={entry.id}>
+                        <td className="py-3 pr-3 text-muted">{COUNT.format(idx + 1)}</td>
+                        <td className="py-3 pr-4 whitespace-nowrap text-fg">{entry.createdAtText}</td>
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <RefCode>{entry.referenceCode}</RefCode>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="min-w-0">
+                            <span className="font-medium break-words text-fg">{entry.campaignTitle}</span>
+                            <span className="ml-2 text-muted">({entry.typeLabel})</span>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap text-fg">{entry.statusLabel}</td>
+                        <td className="py-3 text-right font-semibold whitespace-nowrap text-fg">
+                          {formatVnd(entry.receivedAmountVnd)}
+                        </td>
+                      </tr>
+                    ))}
+
+                    <tr className="bg-surface/60 [print-color-adjust:exact]">
+                      <th scope="row" colSpan={5} className="py-3 pr-4 font-semibold text-fg">
+                        Tổng cộng thực nhận đã xác nhận năm {report.year} ({COUNT.format(report.totalConfirmedCount)}{" "}
+                        lượt)
+                      </th>
+                      <td className="py-3 text-right font-bold whitespace-nowrap text-primary">
+                        {formatVnd(report.totalConfirmedVnd)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+
+        {/* Section 4: Gross-vs-Refund Caveat & Non-Tax-Invoice Legal Disclaimer */}
+        <section
+          aria-labelledby="annual-report-disclaimer-heading"
+          data-annual-report-disclaimer
+          className="rounded-md bg-surface p-4 [print-color-adjust:exact] sm:p-6 print:break-inside-avoid"
+        >
+          <h2 id="annual-report-disclaimer-heading" className="text-h3">
+            {hasContributions ? "4." : "1."} Lưu ý về phạm vi số liệu &amp; giá trị pháp lý
+          </h2>
+
+          <div className="mt-3 space-y-3 text-sm">
+            <p className="max-w-[68ch] text-fg" data-annual-report-non-tax-disclaimer>
+              {report.nonTaxDisclaimer}
+            </p>
+            <p
+              className={report.hasRewardBacking ? "max-w-[68ch] font-medium text-fg" : "max-w-[68ch] text-muted"}
+              data-annual-report-refund-caveat
+            >
+              <strong className="font-semibold text-fg">Về số tiền thực nhận và hoàn trả sau thanh toán: </strong>
+              {report.grossRefundCaveat}
+            </p>
+            <p className="max-w-[68ch] text-muted">{report.footerNote}</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
