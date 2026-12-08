@@ -22,8 +22,10 @@ const redirectMock = vi.hoisted(() =>
 )
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
+  anonHandler: (() => undefined) as Handler,
   serviceHandler: (() => undefined) as Handler,
   calls: [] as Call[],
+  anonCalls: [] as Call[],
   serviceCalls: [] as Call[],
 }))
 
@@ -41,7 +43,10 @@ vi.mock("@/lib/auth/session", () => ({
   })),
 }))
 vi.mock("@/lib/supabase", () => ({
-  dbAs: () => fakeDb((call) => state.handler(call), state.calls),
+  dbAs: (token?: string) =>
+    token
+      ? fakeDb((call) => state.handler(call), state.calls)
+      : fakeDb((call) => state.anonHandler(call), state.anonCalls),
   dbService: () => fakeDb((call) => state.serviceHandler(call), state.serviceCalls),
 }))
 
@@ -113,8 +118,10 @@ beforeEach(() => {
   notFoundMock.mockClear()
   redirectMock.mockClear()
   state.calls.length = 0
+  state.anonCalls.length = 0
   state.serviceCalls.length = 0
   state.handler = () => undefined
+  state.anonHandler = () => undefined
   state.serviceHandler = (call) => {
     if (call.target === "campaigns") return { data: makeCampaign() }
     if (call.target === "rpc:pledge_balances") return { data: [] }
@@ -253,5 +260,201 @@ describe("PledgePaymentPage survey section (DOS/Give#339)", () => {
     expect(html).toContain("Give tạm thời chưa tải được câu trả lời khảo sát trước đó của bạn.")
     expect(errorSpy).toHaveBeenCalledWith("pledge page: survey response lookup failed", "57014")
     errorSpy.mockRestore()
+  })
+})
+
+describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Give#406)", () => {
+  function extractReceiptArticleHtml(html: string): string {
+    const match = /<article[^>]*data-verified-receipt=""[^>]*>[\s\S]*?<\/article>/.exec(html)
+    return match ? match[0] : ""
+  }
+
+  it("unlocks verified receipt and thank-you card for a paid pledge, uses anon public_organizer, and keeps shipping/bank PII off the receipt and print view", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: makePledge({
+            shipping_address: {
+              recipient: "Trần Bảo Mật",
+              phone: "0988777666",
+              address: "99 Đường Riêng Tư, Quận 1, TP.HCM",
+            },
+            fulfillment_note: "Ghi chú riêng 0988777666",
+          }),
+        }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: "2027-03-01" } }
+      return undefined
+    }
+    state.anonHandler = (call) =>
+      call.target === "rpc:public_organizer"
+        ? { data: [{ display_name: "Xưởng Đèn Gỗ", kind: "organization", verification_status: "verified" }] }
+        : undefined
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: PLEDGE,
+              status: "paid",
+              received_amount: 350_000,
+              refunded_amount: 0,
+              amount_due: 0,
+              refund_owed_amount: 0,
+              payments_stopped: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    expect(html).toContain("Tải thẻ “Tôi đã đồng hành”")
+    expect(html).toContain("Biên nhận đối soát minh bạch")
+    expect(html).toContain("In / Lưu biên nhận PDF")
+    expect(html).toContain("Xưởng Đèn Gỗ")
+    expect(html).toContain("Đã xác minh")
+    expect(html).toContain("/campaigns/den-go/statement")
+    expect(html).toContain("không phải hóa đơn tài chính")
+    expect(html).toContain("khấu trừ thuế")
+
+    // Zero shipping PII or fulfillment notes inside the printed receipt card.
+    const receiptHtml = extractReceiptArticleHtml(html)
+    expect(receiptHtml).not.toBe("")
+    for (const pii of ["Trần Bảo Mật", "0988777666", "99 Đường Riêng Tư", "Ghi chú riêng"]) {
+      expect(receiptHtml).not.toContain(pii)
+    }
+
+    // Print chrome & shipping-containing pledge details section are hidden on print when receipt is active.
+    expect(html).toContain('<header class="min-w-0 print:hidden">')
+    expect(html).toContain("print:static print:hidden")
+    expect(html).toContain('<section aria-labelledby="pledge-details" class="print:hidden">')
+
+    // Public organizer lookup runs strictly through anonymous dbAs(), never user token or dbService().
+    expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(true)
+    expect(state.calls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:public_organizer" || c.target === "organizers")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:pledge_payment")).toBe(false)
+  })
+
+  it("honestly discloses pledged, verified received, refunded, refund-owed, and net contribution when overpaid", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: makePledge({ intended_amount: 350_000, received_amount: 500_000 }) }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: PLEDGE,
+              status: "paid",
+              received_amount: 500_000,
+              refunded_amount: 100_000,
+              amount_due: 0,
+              refund_owed_amount: 50_000,
+              payments_stopped: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const receiptHtml = extractReceiptArticleHtml(html)
+    expect(receiptHtml).toContain("350.000")
+    expect(receiptHtml).toContain("500.000")
+    expect(receiptHtml).toContain("Đã hoàn lại")
+    expect(receiptHtml).toContain("100.000")
+    expect(receiptHtml).toContain("Còn phải hoàn lại")
+    expect(receiptHtml).toContain("50.000")
+    expect(receiptHtml).toContain("Đóng góp ròng sau hoàn tiền")
+  })
+
+  it("fails closed on is_anonymous (true or omitted) and never leaks public_name or account name on the receipt", async () => {
+    for (const overrides of [
+      { is_anonymous: true, public_name: "Secret Public Name" },
+      { is_anonymous: undefined, public_name: "Omitted Flag Name" },
+    ]) {
+      state.handler = (call) => {
+        if (call.target === "contributions") return { data: makePledge(overrides) }
+        if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+        return undefined
+      }
+
+      const html = await renderPage()
+      const receiptHtml = extractReceiptArticleHtml(html)
+      expect(receiptHtml).toContain("Ẩn danh")
+      expect(receiptHtml).not.toContain("Secret Public Name")
+      expect(receiptHtml).not.toContain("Omitted Flag Name")
+      expect(receiptHtml).not.toContain("Backer")
+    }
+  })
+
+  it("never unlocks receipt or thank-you card for non-paid statuses or zero received_amount, and keeps non-paid pages cleanly printable", async () => {
+    for (const overrides of [
+      { status: "pledged", received_amount: 0 },
+      { status: "payment_due", received_amount: 0, payment_due_at: "2099-01-01T00:00:00Z" },
+      { status: "partially_paid", received_amount: 100_000, payment_due_at: "2099-01-01T00:00:00Z" },
+      { status: "refund_due", received_amount: 100_000, refund_due_at: "2099-01-01T00:00:00Z" },
+      { status: "refunded", received_amount: 100_000 },
+      { status: "lapsed", received_amount: 0 },
+      { status: "cancelled", received_amount: 0 },
+      { status: "paid", received_amount: 0 },
+    ]) {
+      state.anonCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "contributions") return { data: makePledge(overrides) }
+        if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(html).not.toContain("Biên nhận đối soát minh bạch")
+      expect(html).not.toContain("In / Lưu biên nhận PDF")
+      expect(html).not.toContain('data-verified-receipt=""')
+      expect(html).not.toContain("Tải thẻ “Tôi đã đồng hành”")
+      // Non-paid pledges remain cleanly printable without hiding their header/details.
+      expect(html).toContain('<header class="min-w-0">')
+      expect(html).toContain('<section aria-labelledby="pledge-details">')
+      expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
+    }
+  })
+
+  it("withholds statement link, organizer lookup, and thank-you card when campaign is non-public or has an invalid slug", async () => {
+    for (const campaignOverrides of [
+      { status: "suspended", slug: "den-go" },
+      { status: "cancelled", slug: "den-go" },
+      { status: "succeeded", slug: "../evil" },
+    ]) {
+      state.anonCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "contributions") return { data: makePledge() }
+        if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+        return undefined
+      }
+      state.serviceHandler = (call) => {
+        if (call.target === "campaigns") return { data: makeCampaign(campaignOverrides) }
+        if (call.target === "rpc:pledge_balances") return { data: [] }
+        return undefined
+      }
+
+      const html = await renderPage()
+      expect(html).toContain("Biên nhận đối soát minh bạch")
+      expect(html).toContain("Sao kê công khai hiện không khả dụng")
+      expect(html).not.toContain("/statement")
+      expect(html).not.toContain("Tải thẻ “Tôi đã đồng hành”")
+      expect(html).not.toContain(`href="/campaigns/${campaignOverrides.slug}"`)
+      if (campaignOverrides.status !== "succeeded") {
+        expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
+      }
+    }
   })
 })
