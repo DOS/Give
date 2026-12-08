@@ -19,6 +19,7 @@ import {
   type AnalyticsPeriod,
   type CampaignAnalytics,
 } from "@/lib/analytics"
+import { AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT } from "@/lib/ambassadors"
 import {
   analyticsExportFilename,
   analyticsExportHref,
@@ -87,7 +88,9 @@ function GoalPacingCard({
       takeaway = `Cần tăng thêm khoảng ${formatVnd(pacing.dailyGapVnd)}/ngày so với tốc độ ${pacing.windowDays} ngày qua để đạt 100% mục tiêu trong ${daysText} còn lại.`
     } else if (pacing.requiredDailyVnd !== null) {
       const periodText = pacing.windowDays > 0 ? `${pacing.windowDays} ngày qua` : "kỳ đã chọn"
-      takeaway = `Chưa ghi nhận nguồn thu mới trong ${periodText}. Cần trung bình ${formatVnd(pacing.requiredDailyVnd)}/ngày trong ${daysText} còn lại để đạt mục tiêu.`
+      takeaway = isGive
+        ? `Chưa ghi nhận khoản ủng hộ mới trong ${periodText}. Cần trung bình ${formatVnd(pacing.requiredDailyVnd)}/ngày trong ${daysText} còn lại để đạt mục tiêu.`
+        : `Chưa ghi nhận lượt cam kết mới trong ${periodText}. Cần trung bình ${formatVnd(pacing.requiredDailyVnd)}/ngày trong ${daysText} còn lại để đạt mục tiêu.`
     } else {
       takeaway = "Cần đẩy mạnh chia sẻ chiến dịch để sớm đạt mục tiêu."
     }
@@ -213,8 +216,11 @@ function AmbassadorImpactSection({
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-muted tabular-nums" data-ambassador-summary>
-            Tổng từ đại sứ công khai: <span className="font-semibold text-fg">{formatVnd(impact.totalMatchedVnd)}</span>{" "}
-            ({formatCount(impact.totalMatchedCount)} {contributionUnit}
+            {impact.rows.length >= AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT
+              ? `Tổng từ top ${impact.rows.length} đại sứ công khai:`
+              : "Tổng từ đại sứ công khai:"}{" "}
+            <span className="font-semibold text-fg">{formatVnd(impact.totalMatchedVnd)}</span> (
+            {formatCount(impact.totalMatchedCount)} {contributionUnit}
             {impact.totalSharePercent !== null ? ` · ${formatSharePercent(impact.totalSharePercent)} tổng gây quỹ` : ""}
             )
           </p>
@@ -226,14 +232,14 @@ function AmbassadorImpactSection({
                 <li key={row.refCode} className="space-y-2">
                   <div className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="min-w-0 font-medium break-words text-fg">
-                      <span className="mr-1.5 text-muted tabular-nums">#{index + 1}</span>
+                      <span className="mr-2 text-muted tabular-nums">#{index + 1}</span>
                       {row.displayName}
                     </span>
                     <span className="shrink-0 font-semibold text-primary tabular-nums">
                       {formatVnd(row.matchedTotalVnd)}
                     </span>
                   </div>
-                  <div className="flex items-baseline justify-between gap-3 text-sm text-muted tabular-nums">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm text-muted tabular-nums">
                     <span>
                       {formatCount(row.matchedCount)} {contributionUnit}
                     </span>
@@ -256,8 +262,8 @@ function AmbassadorImpactSection({
       )}
 
       <p className="border-t border-border pt-4 text-sm text-muted">
-        Chỉ hiển thị đại sứ đồng ý công khai trên bảng xếp hạng; số liệu tính lũy kế toàn chiến dịch, không bao gồm
-        thông tin cá nhân người ủng hộ.
+        Chỉ hiển thị tối đa {AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT} đại sứ dẫn đầu đồng ý công khai trên bảng xếp hạng;
+        số liệu tính lũy kế toàn chiến dịch, không bao gồm thông tin cá nhân người ủng hộ.
       </p>
     </section>
   )
@@ -499,10 +505,10 @@ export function AnalyticsTab({
               <EmptyState icon={<EyeIcon width={40} height={40} />} title={emptyTitle}>
                 {emptyDescription}
               </EmptyState>
-              {showAmbassadors && ambassadorImpact && ambassadorImpact.rows.length > 0 && (
+              {showAmbassadors && (ambassadorError || (ambassadorImpact && ambassadorImpact.rows.length > 0)) && (
                 <AmbassadorImpactSection
-                  impact={ambassadorImpact}
-                  error={false}
+                  impact={ambassadorImpact ?? null}
+                  error={ambassadorError}
                   contributionUnit={contributionUnit}
                   className="border-t border-border pt-8"
                 />

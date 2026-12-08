@@ -164,6 +164,22 @@ function isNonVndAsset(asset: string | null | undefined): boolean {
 }
 
 /**
+ * Canonical VND raised amount using `raisedAmount(totals, campaign.type)`
+ * (excludes `other_in_amount` on `give` campaigns; uses `pledged_amount` on
+ * `back` campaigns). Returns `null` when totals are unavailable or when either
+ * the campaign or totals asset is non-VND so VND ratios are never divided by
+ * non-VND denominators.
+ */
+export function honestRaisedVnd(
+  campaign: { type: CampaignType; asset?: string | null },
+  totals: MoneyTotals | null
+): number | null {
+  if (!totals || isNonVndAsset(campaign.asset) || isNonVndAsset(totals.asset)) return null
+  const raw = raisedAmount(totals, campaign.type)
+  return Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0
+}
+
+/**
  * Computes honest VND goal-pacing and velocity metrics for a live campaign.
  *
  * Invariants:
@@ -435,7 +451,7 @@ export function buildAnalyticsCsv(input: AnalyticsCsvInput): string {
 
   for (const ref of analytics.referrers) {
     const views = safeNonNegInt(ref.views)
-    const sharePct: CsvCell = totalViews > 0 ? roundTo((views / totalViews) * 100, 1) : 0
+    const sharePct: CsvCell = totalViews > 0 ? roundTo((views / totalViews) * 100, 1) : ""
     rows.push([referrerLabel(ref.bucket), ref.bucket, views, sharePct])
   }
 

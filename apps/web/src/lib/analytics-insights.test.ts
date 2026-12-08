@@ -9,6 +9,7 @@ import {
   computeAmbassadorImpact,
   computeGoalPacing,
   formatSharePercent,
+  honestRaisedVnd,
   parseStrictAnalyticsDays,
 } from "./analytics-insights"
 import type { CampaignStatus, CampaignType } from "./campaigns"
@@ -368,6 +369,21 @@ describe("computeAmbassadorImpact", () => {
     expect(capped.rows[0].sharePercent).toBe(100)
     expect(capped.totalSharePercent).toBe(100)
   })
+
+  it("honestRaisedVnd returns null for non-VND assets or missing totals, and excludes other_in on give", () => {
+    expect(honestRaisedVnd({ type: "give", asset: "VND" }, null)).toBeNull()
+    expect(honestRaisedVnd({ type: "give", asset: "USD" }, sampleTotals())).toBeNull()
+    expect(honestRaisedVnd({ type: "give", asset: "VND" }, sampleTotals({ asset: "USDT" }))).toBeNull()
+    expect(
+      honestRaisedVnd(
+        { type: "give", asset: "VND" },
+        sampleTotals({ paid_amount: 50_000_000, other_in_amount: 10_000_000 })
+      )
+    ).toBe(40_000_000)
+    expect(
+      honestRaisedVnd({ type: "back", asset: "VND" }, sampleTotals({ type: "back", pledged_amount: 70_000_000 }))
+    ).toBe(70_000_000)
+  })
 })
 
 describe("buildAnalyticsCsv", () => {
@@ -414,5 +430,18 @@ describe("buildAnalyticsCsv", () => {
     expect(csv).toContain("Facebook,facebook.com,600,60")
     expect(csv).toContain("Đại sứ lan tỏa (công khai)")
     expect(csv).toContain("ab12cd34,3,4000000,10")
+
+    // Empty-denominator referrer share emits empty cell "" uniformly (not 0)
+    const zeroViewsCsv = buildAnalyticsCsv({
+      campaign: { title: "Zero Views", slug: "zero-views", type: "give" },
+      days: 7,
+      analytics: {
+        ...sampleAnalytics(),
+        totals: { views: 0, share_clicks: 0, contributions_count: 0, contributions_amount: 0, conversion_rate: 0 },
+        daily: [],
+        referrers: [{ bucket: "direct", views: 5 }],
+      },
+    })
+    expect(zeroViewsCsv.endsWith("Truy cập trực tiếp,direct,5,")).toBe(true)
   })
 })

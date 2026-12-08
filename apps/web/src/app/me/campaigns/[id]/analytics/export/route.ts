@@ -11,13 +11,14 @@ import {
   buildAnalyticsCsv,
   computeAmbassadorImpact,
   computeGoalPacing,
+  honestRaisedVnd,
   parseStrictAnalyticsDays,
 } from "@/lib/analytics-insights"
 import { getSession } from "@/lib/auth/session"
 import { getCampaignById, isPublicStatus } from "@/lib/campaigns"
 import { giveErrorCode, type DbErrorLike } from "@/lib/errors"
 import { isUuid } from "@/lib/ids"
-import { getMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
+import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     ])
 
     const goalPacing = computeGoalPacing({ campaign, totals, analytics })
-    const raisedVnd = totals ? raisedAmount(totals, campaign.type) : null
+    const raisedVnd = honestRaisedVnd(campaign, totals)
     const ambassadorImpact = computeAmbassadorImpact(ambassadors, raisedVnd)
 
     const csv = buildAnalyticsCsv({

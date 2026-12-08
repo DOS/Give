@@ -315,5 +315,47 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     expect(suppressedDoc.querySelector('[data-section="ambassador-impact"]')?.textContent).toContain(
       "Tạm thời không tải được số liệu đại sứ lan tỏa"
     )
+
+    // Ambassador error state stays visible even when analytics has zero activity in the selected window
+    const zeroActivityAmbErrorHtml = renderToStaticMarkup(
+      createElement(AnalyticsTab, {
+        campaignId: CAMPAIGN,
+        campaignType: "back",
+        campaignStatus: "live",
+        days: 7,
+        analytics: sampleAnalytics({
+          campaign_type: "back",
+          days: 7,
+          totals: { views: 0, share_clicks: 0, contributions_count: 0, contributions_amount: 0, conversion_rate: 0 },
+          daily: [],
+          referrers: [],
+        }),
+        error: null,
+        goalPacing: {
+          kind: "active",
+          pacingStatus: "needs_push",
+          raisedVnd: 10_000_000,
+          goalVnd: 50_000_000,
+          remainingVnd: 40_000_000,
+          progressPct: 20,
+          daysRemaining: 10,
+          windowDays: 7,
+          averageContributionVnd: null,
+          dailyRunRateVnd: 0,
+          requiredDailyVnd: 4_000_000,
+          dailyGapVnd: 4_000_000,
+          projectedDaysToGoal: null,
+        },
+        ambassadorImpact: null,
+        ambassadorError: true,
+      })
+    )
+    const zeroDoc = renderDoc(zeroActivityAmbErrorHtml)
+    expect(zeroDoc.querySelector('[data-section="ambassador-impact"]')?.textContent).toContain(
+      "Tạm thời không tải được số liệu đại sứ lan tỏa"
+    )
+    // Back campaign uses pledge terminology ("lượt cam kết mới"), never "nguồn thu mới"
+    expect(zeroDoc.querySelector('[data-section="goal-pacing"]')?.textContent).toContain("lượt cam kết mới")
+    expect(zeroDoc.querySelector('[data-section="goal-pacing"]')?.textContent).not.toContain("nguồn thu mới")
   })
 })

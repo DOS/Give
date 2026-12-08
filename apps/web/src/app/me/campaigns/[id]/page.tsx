@@ -34,7 +34,7 @@ import {
   parseCampaignManageTab,
   type CampaignAnalytics,
 } from "@/lib/analytics"
-import { computeAmbassadorImpact, computeGoalPacing } from "@/lib/analytics-insights"
+import { computeAmbassadorImpact, computeGoalPacing, honestRaisedVnd } from "@/lib/analytics-insights"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
 import { listCampaignFaqs } from "@/lib/campaign-faqs"
@@ -83,7 +83,7 @@ import { privateCoverUrl } from "@/lib/cover-urls"
 import { canUpdateFulfillment } from "@/lib/fulfillment"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
-import { getMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
+import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
 
@@ -279,7 +279,7 @@ export default async function EditCampaignPage({
       totals: analyticsTotals,
       analytics,
     })
-    const raisedVnd = analyticsTotals ? raisedAmount(analyticsTotals, campaign.type) : null
+    const raisedVnd = honestRaisedVnd(campaign, analyticsTotals)
     const ambassadorImpact = ambassadors !== null ? computeAmbassadorImpact(ambassadors, raisedVnd) : null
 
     return (
