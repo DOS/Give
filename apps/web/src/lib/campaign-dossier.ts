@@ -1,0 +1,599 @@
+import { describeAccountChange, type PublicAccountChange } from "./account-swaps"
+import {
+  isPublicStatus,
+  STATUS_LABELS,
+  TYPE_LABELS,
+  VERIFICATION_LABELS,
+  type CampaignStatus,
+  type CampaignType,
+  type Milestone,
+  type OrganizerKind,
+  type PublicCampaign,
+  type PublicOrganizer,
+  type VerificationStatus,
+} from "./campaigns"
+import { formatDate, formatDateTime, progressPercent } from "./format"
+import {
+  explainedOutAmount,
+  raisedAmount,
+  remainingAmount,
+  statementExportHref,
+  statementHref,
+  type MoneyTotals,
+} from "./statement"
+import { computeSharePercent, type CategoryBreakdownItem, type DisbursementBreakdown } from "./statement-breakdown"
+import {
+  canEditImpactReport,
+  disbursedPercent,
+  unexplainedTotal,
+  type CampaignImpactReport,
+  type CampaignTransparencySummary,
+  type ImpactHighlight,
+  type MilestoneRollup,
+} from "./transparency"
+
+/**
+ * Pure data model & builder for the A4-printable Decree 93/2021 Campaign
+ * Transparency & Closing Dossier at `/campaigns/[slug]/report` (DOS/Give#417).
+ *
+ * Security, privacy & money invariants:
+ * - Strictly public, anonymous `dbAs()` inputs ONLY — never accepts or exposes
+ *   `organizer_id`, `review_note`, `updated_by`, donor PII, raw bank account
+ *   numbers, or raw bank transfer memos.
+ * - Strictly gated on `isPublicStatus(campaign.status)` (excludes `draft`,
+ *   `in_review`, `changes_requested`, pre-launch `approved`, `suspended`, and
+ *   `cancelled`).
+ * - VND-only integer math with zero fabricated numbers:
+ *   - Matched vs. unmatched incoming breakdown is computed ONLY when
+ *     `transparency` summary data is available; otherwise left `null`.
+ *   - When `transparency` is present, `matchedIncomingVnd + unmatchedIncomingVnd + otherInVnd === paidVnd`.
+ *   - Explicitly surfaces `unexplained_out_count > 0`, `unexplained_inbound_count > 0`,
+ *     `isTruncated`, and `excludedNonVndCount` caveats.
+ * - Closing impact report content (`summary` and `highlights`) is exposed ONLY
+ *   when `impactReport.published_at !== null`.
+ */
+
+export const DOSSIER_DECREE_REFERENCE = "Nghị định 93/2021/NĐ-CP"
+
+export const CAMPAIGN_DOSSIER_DISCLAIMER =
+  "Hồ sơ này do Give tổng hợp tự động từ sao kê tài khoản nhận của chiến dịch, lịch sử đổi tài khoản đã duyệt, các giải trình chi kèm số lượng chứng từ công khai và báo cáo tổng kết (nếu có) nhằm hỗ trợ minh bạch công khai theo tinh thần Nghị định 93/2021/NĐ-CP. Give không giữ tiền, không phải đơn vị kiểm toán độc lập và hồ sơ này không thay thế báo cáo kiểm toán hay xác nhận pháp lý của cơ quan nhà nước có thẩm quyền. Người tổ chức chiến dịch chịu trách nhiệm trước pháp luật về tính chính xác của nội dung giải trình, chứng từ hóa đơn và báo cáo kết quả; mọi cá nhân, tổ chức có thể đối chiếu từng giao dịch gốc tại sao kê công khai và tệp CSV đi kèm."
+
+export const CAMPAIGN_DOSSIER_FOOTER_NOTE =
+  "Give không giữ tiền: toàn bộ tiền ủng hộ chuyển trực tiếp vào tài khoản nhận của chiến dịch và được phản ánh nguyên trạng từ sao kê ngân hàng."
+
+export const ORGANIZER_KIND_LABELS: Record<OrganizerKind, string> = {
+  individual: "Cá nhân",
+  organization: "Tổ chức",
+}
+
+const CLOSING_STATUSES: ReadonlySet<CampaignStatus> = new Set(["closed", "succeeded", "failed"])
+
+export function isDossierEligibleStatus(status: CampaignStatus): boolean {
+  return isPublicStatus(status)
+}
+
+export function isClosingDossierStatus(status: CampaignStatus): boolean {
+  return CLOSING_STATUSES.has(status)
+}
+
+export function campaignReportHref(slug: string): string {
+  return `/campaigns/${encodeURIComponent(slug)}/report`
+}
+
+export interface DossierOrganizer {
+  displayName: string
+  kind: OrganizerKind
+  kindLabel: string
+  verificationStatus: VerificationStatus
+  verificationLabel: string
+  isVerified: boolean
+  handle: string | null
+  profilePath: string | null
+}
+
+export interface DossierLedger {
+  asset: "VND"
+  goalAmountVnd: number
+  /** Headline raised amount (donations in for give, pledged for back). */
+  raisedAmountVnd: number
+  goalProgressPercent: number
+  /** Total money that reached the receiving account (matched + unmatched + other_in). */
+  paidVnd: number
+  /** Donation/contribution pool (`paidVnd - otherInVnd`). */
+  donationsInVnd: number
+  /** Matched incoming contributions from `campaign_transparency_summary`, or null when unavailable. */
+  matchedIncomingVnd: number | null
+  /** Unmatched incoming inflows (`donationsInVnd - matchedIncomingVnd`), or null when unavailable. */
+  unmatchedIncomingVnd: number | null
+  /** Explained non-donation inflows (`other_in_amount`: top-up, bank adjustment, interest). */
+  otherInVnd: number
+  /** Paired own-account transfers between old and new accounts after an account swap (excluded from totals). */
+  ownTransferVnd: number
+  /** Total non-refund outgoing disbursements, net of returned transfer principals. */
+  disbursedVnd: number
+  /** Explained part of `disbursedVnd`. */
+  explainedOutVnd: number
+  /** Unexplained part of `disbursedVnd`. */
+  unexplainedOutVnd: number
+  unexplainedOutCount: number
+  /** Unexplained incoming count from transparency summary, or null when unavailable. */
+  unexplainedInboundCount: number | null
+  /** Total unexplained transactions (outbound, plus inbound when transparency summary is available). */
+  unexplainedTotalCount: number
+  /** Total refunded to supporters/backers. */
+  refundedVnd: number
+  /** Remaining balance (`max(0, paidVnd - disbursedVnd - refundedVnd)`). */
+  remainingVnd: number
+  /** Floored share of `paidVnd` that has been disbursed (0..100), or null when `paidVnd === 0`. */
+  disbursedSharePercent: number | null
+  /** Total public invoice/receipt evidence images across the campaign, or null when unavailable. */
+  evidenceCount: number | null
+  supportersCount: number
+  /** Back-campaign fields. */
+  pledgedVnd: number
+  backersCount: number
+  refundOwedVnd: number
+  paymentsStoppedAt: string | null
+  paymentsStoppedAtText: string | null
+  paymentsStoppedNote: string | null
+}
+
+export interface DossierAccountChange {
+  id: string
+  changedAt: string
+  changedAtText: string
+  description: string
+  publicNote: string | null
+}
+
+export interface DossierMilestoneRow {
+  milestoneId: string
+  title: string
+  targetAmountVnd: number
+  sortOrder: number
+  disbursedVnd: number
+  disbursementCount: number
+  /** Public invoice/receipt evidence count linked to this milestone, or null when unavailable. */
+  evidenceCount: number | null
+  /** Whole-number share (0..100) of total disbursed VND. */
+  sharePercent: number
+  /** Floored share of `targetAmountVnd` disbursed, or null when `targetAmountVnd <= 0`. */
+  targetPercent: number | null
+}
+
+export interface DossierImpactReport {
+  summary: string
+  highlights: ImpactHighlight[]
+  publishedAt: string
+  publishedAtText: string
+  updatedAt: string | null
+  updatedAfterPublish: boolean
+  updatedAtText: string | null
+}
+
+export interface DossierCaveats {
+  isInterim: boolean
+  hasUnexplainedOut: boolean
+  hasUnexplainedInbound: boolean
+  isBreakdownTruncated: boolean
+  isBreakdownUnavailable: boolean
+  hasExcludedNonVnd: boolean
+  excludedNonVndCount: number
+  hasAccountChanges: boolean
+  hasRefundOwed: boolean
+  canOrganizerPublishImpactReport: boolean
+}
+
+export interface DossierLinks {
+  campaignPath: string
+  reportPath: string
+  reportUrl: string
+  statementPath: string
+  statementUrl: string
+  unexplainedStatementPath: string
+  csvExportPath: string
+}
+
+export interface CampaignDossierModel {
+  campaignId: string
+  slug: string
+  title: string
+  summary: string | null
+  type: CampaignType
+  typeLabel: string
+  status: CampaignStatus
+  statusLabel: string
+  documentTitle: string
+  documentBadgeLabel: string
+  categoryName: string | null
+  beneficiaryName: string | null
+  beneficiaryRelation: string | null
+  startsAtText: string | null
+  endsAtText: string | null
+  approvedAtText: string | null
+  outcomeAtText: string | null
+  lastStatementAt: string | null
+  lastStatementAtText: string | null
+  generatedAtIso: string
+  generatedAtText: string
+  organizer: DossierOrganizer | null
+  ledger: DossierLedger
+  accountChanges: DossierAccountChange[]
+  categories: CategoryBreakdownItem[]
+  breakdownScannedRows: number | null
+  breakdownMaxRows: number | null
+  breakdownTotalDisbursedVnd: number | null
+  milestones: DossierMilestoneRow[]
+  milestoneSource: "breakdown" | "rollup" | "none"
+  unassignedMilestoneVnd: number | null
+  unassignedMilestoneCount: number | null
+  unassignedMilestoneSharePercent: number | null
+  impactReport: DossierImpactReport | null
+  caveats: DossierCaveats
+  links: DossierLinks
+  disclaimer: string
+  footerNote: string
+}
+
+export interface BuildCampaignDossierInput {
+  campaign: PublicCampaign
+  totals: MoneyTotals
+  organizer: PublicOrganizer | null
+  transparency: CampaignTransparencySummary | null
+  impactReport: CampaignImpactReport | null
+  milestones: readonly Milestone[]
+  accountChanges: readonly PublicAccountChange[]
+  breakdown: DisbursementBreakdown | null
+  origin?: string
+  now?: Date
+}
+
+function safeNonNegativeInt(value: number | null | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0
+  return Math.trunc(value)
+}
+
+function normalizeOrigin(origin: string | undefined): string | null {
+  if (!origin) return null
+  const trimmed = origin.trim().replace(/\/+$/, "")
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function buildOrganizer(organizer: PublicOrganizer | null): DossierOrganizer | null {
+  if (!organizer) return null
+  const displayName = organizer.display_name.trim()
+  if (!displayName) return null
+  const handle = organizer.handle?.trim() ? organizer.handle.trim() : null
+  return {
+    displayName,
+    kind: organizer.kind,
+    kindLabel: ORGANIZER_KIND_LABELS[organizer.kind],
+    verificationStatus: organizer.verification_status,
+    verificationLabel: VERIFICATION_LABELS[organizer.verification_status],
+    isVerified: organizer.verification_status === "verified",
+    handle,
+    profilePath: handle ? `/u/${encodeURIComponent(handle)}` : null,
+  }
+}
+
+function buildPublishedImpactReport(report: CampaignImpactReport | null): DossierImpactReport | null {
+  if (!report || !report.published_at) return null
+  const summary = report.summary.trim()
+  if (!summary) return null
+
+  const publishedMs = Date.parse(report.published_at)
+  const updatedMs = report.updated_at ? Date.parse(report.updated_at) : NaN
+  const updatedAfterPublish =
+    Number.isFinite(publishedMs) && Number.isFinite(updatedMs) && updatedMs - publishedMs > 60_000
+
+  return {
+    summary,
+    highlights: report.highlights,
+    publishedAt: report.published_at,
+    publishedAtText: formatDate(report.published_at),
+    updatedAt: report.updated_at || null,
+    updatedAfterPublish,
+    updatedAtText: updatedAfterPublish ? formatDate(report.updated_at) : null,
+  }
+}
+
+function buildMilestoneRows(
+  milestones: readonly Milestone[],
+  rollups: readonly MilestoneRollup[] | undefined,
+  breakdown: DisbursementBreakdown | null,
+  totalDisbursedVnd: number,
+  useSqlRollup: boolean
+): DossierMilestoneRow[] {
+  const rollupById = new Map<string, MilestoneRollup>()
+  for (const r of rollups ?? []) {
+    rollupById.set(r.milestone_id.trim().toLowerCase(), r)
+  }
+
+  const breakdownById = new Map<string, DisbursementBreakdown["milestones"][number]>()
+  for (const m of breakdown?.milestones ?? []) {
+    breakdownById.set(m.milestoneId.trim().toLowerCase(), m)
+  }
+
+  // Merge all known milestones preserving canonical (sort_order, target_amount, id) order.
+  const baseById = new Map<string, { milestoneId: string; title: string; targetAmountVnd: number; sortOrder: number }>()
+
+  for (const m of milestones) {
+    const key = m.id.trim().toLowerCase()
+    if (!key || baseById.has(key)) continue
+    baseById.set(key, {
+      milestoneId: m.id.trim(),
+      title: m.title.trim() || "Mốc mục tiêu",
+      targetAmountVnd: safeNonNegativeInt(m.target_amount),
+      sortOrder: Math.trunc(m.sort_order),
+    })
+  }
+  for (const r of rollups ?? []) {
+    const key = r.milestone_id.trim().toLowerCase()
+    if (!key || baseById.has(key)) continue
+    baseById.set(key, {
+      milestoneId: r.milestone_id.trim(),
+      title: r.title.trim() || "Mốc mục tiêu",
+      targetAmountVnd: safeNonNegativeInt(r.target_amount),
+      sortOrder: Math.trunc(r.sort_order),
+    })
+  }
+  for (const bm of breakdown?.milestones ?? []) {
+    const key = bm.milestoneId.trim().toLowerCase()
+    if (!key || baseById.has(key)) continue
+    baseById.set(key, {
+      milestoneId: bm.milestoneId.trim(),
+      title: bm.title.trim() || "Mốc mục tiêu",
+      targetAmountVnd: safeNonNegativeInt(bm.targetAmountVnd),
+      sortOrder: Math.trunc(bm.sortOrder),
+    })
+  }
+
+  const sorted = [...baseById.values()].sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder
+    if (a.targetAmountVnd !== b.targetAmountVnd) return a.targetAmountVnd - b.targetAmountVnd
+    return a.milestoneId.localeCompare(b.milestoneId)
+  })
+
+  return sorted.map((base) => {
+    const key = base.milestoneId.toLowerCase()
+    const rollup = rollupById.get(key)
+    const bm = breakdownById.get(key)
+
+    let disbursedVnd = 0
+    let disbursementCount = 0
+    let sharePercent = 0
+
+    if (useSqlRollup) {
+      if (rollup) {
+        disbursedVnd = safeNonNegativeInt(rollup.disbursed_total)
+        disbursementCount = safeNonNegativeInt(rollup.disbursement_count)
+        sharePercent = computeSharePercent(disbursedVnd, totalDisbursedVnd)
+      }
+    } else if (bm) {
+      disbursedVnd = safeNonNegativeInt(bm.amountVnd)
+      disbursementCount = safeNonNegativeInt(bm.transactionCount)
+      sharePercent = bm.sharePercent
+    }
+
+    const targetPercent = base.targetAmountVnd > 0 ? Math.floor((disbursedVnd * 100) / base.targetAmountVnd) : null
+
+    return {
+      milestoneId: base.milestoneId,
+      title: base.title,
+      targetAmountVnd: base.targetAmountVnd,
+      sortOrder: base.sortOrder,
+      disbursedVnd,
+      disbursementCount,
+      evidenceCount: rollup ? safeNonNegativeInt(rollup.evidence_count) : null,
+      sharePercent,
+      targetPercent,
+    }
+  })
+}
+
+/**
+ * Builds the printable Campaign Transparency & Closing Dossier view-model.
+ * Returns `null` when the campaign status is not publicly eligible (`!isPublicStatus`).
+ */
+export function buildCampaignDossier(input: BuildCampaignDossierInput): CampaignDossierModel | null {
+  const { campaign, totals, organizer, transparency, impactReport, milestones, accountChanges, breakdown } = input
+
+  if (!isDossierEligibleStatus(campaign.status)) return null
+
+  const nowIso = (input.now ?? new Date()).toISOString()
+  const origin = normalizeOrigin(input.origin)
+
+  const paidVnd = safeNonNegativeInt(totals.paid_amount)
+  const otherInVnd = Math.min(paidVnd, safeNonNegativeInt(totals.other_in_amount))
+  const donationsInVnd = Math.max(0, paidVnd - otherInVnd)
+  const matchedIncomingVnd =
+    transparency !== null ? Math.min(donationsInVnd, safeNonNegativeInt(transparency.matched_incoming_total)) : null
+  const unmatchedIncomingVnd = matchedIncomingVnd !== null ? Math.max(0, donationsInVnd - matchedIncomingVnd) : null
+
+  const disbursedVnd = safeNonNegativeInt(totals.disbursed_amount)
+  const unexplainedOutVnd = Math.min(disbursedVnd, safeNonNegativeInt(totals.unexplained_out_amount))
+  const explainedOutVnd = explainedOutAmount({
+    ...totals,
+    disbursed_amount: disbursedVnd,
+    unexplained_out_amount: unexplainedOutVnd,
+  })
+  const unexplainedOutCount = safeNonNegativeInt(totals.unexplained_out_count)
+  const unexplainedInboundCount =
+    transparency !== null ? safeNonNegativeInt(transparency.unexplained_inbound_count) : null
+  const unexplainedTotalCount =
+    unexplainedInboundCount !== null
+      ? unexplainedTotal({
+          unexplained_inbound_count: unexplainedInboundCount,
+          unexplained_out_count: unexplainedOutCount,
+        })
+      : unexplainedOutCount
+
+  const refundedVnd = safeNonNegativeInt(totals.refunded_amount)
+  const pledgedVnd = safeNonNegativeInt(totals.pledged_amount)
+  const remainingVnd = remainingAmount({
+    ...totals,
+    paid_amount: paidVnd,
+    disbursed_amount: disbursedVnd,
+    refunded_amount: refundedVnd,
+  })
+  const ownTransferVnd = safeNonNegativeInt(totals.own_transfer_amount)
+  const goalAmountVnd = safeNonNegativeInt(totals.goal_amount)
+  const raisedAmountVnd = safeNonNegativeInt(
+    raisedAmount(
+      { ...totals, paid_amount: paidVnd, other_in_amount: otherInVnd, pledged_amount: pledgedVnd },
+      campaign.type
+    )
+  )
+  const goalProgressPercent = progressPercent(raisedAmountVnd, goalAmountVnd)
+  const disbursedSharePercent = disbursedPercent({
+    disbursable_total: paidVnd,
+    disbursed_total: disbursedVnd,
+  })
+
+  const ledger: DossierLedger = {
+    asset: "VND",
+    goalAmountVnd,
+    raisedAmountVnd,
+    goalProgressPercent,
+    paidVnd,
+    donationsInVnd,
+    matchedIncomingVnd,
+    unmatchedIncomingVnd,
+    otherInVnd,
+    ownTransferVnd,
+    disbursedVnd,
+    explainedOutVnd,
+    unexplainedOutVnd,
+    unexplainedOutCount,
+    unexplainedInboundCount,
+    unexplainedTotalCount,
+    refundedVnd,
+    remainingVnd,
+    disbursedSharePercent,
+    evidenceCount: transparency !== null ? safeNonNegativeInt(transparency.evidence_count) : null,
+    supportersCount: safeNonNegativeInt(totals.supporters_count),
+    pledgedVnd: safeNonNegativeInt(totals.pledged_amount),
+    backersCount: safeNonNegativeInt(totals.backers_count),
+    refundOwedVnd: safeNonNegativeInt(totals.refund_owed_amount),
+    paymentsStoppedAt: totals.payments_stopped_at,
+    paymentsStoppedAtText: totals.payments_stopped_at ? formatDate(totals.payments_stopped_at) : null,
+    paymentsStoppedNote: totals.payments_stopped_note,
+  }
+
+  const mappedAccountChanges: DossierAccountChange[] = accountChanges.map((change) => ({
+    id: change.id,
+    changedAt: change.changed_at,
+    changedAtText: formatDateTime(change.changed_at),
+    description: describeAccountChange(change),
+    publicNote: change.public_note?.trim() ? change.public_note.trim() : null,
+  }))
+
+  // Prefer SQL rollup figures when breakdown is missing or truncated because SQL rollups scan all rows.
+  const useSqlRollup = (breakdown === null || breakdown.isTruncated) && transparency !== null
+  const milestoneSource: "breakdown" | "rollup" | "none" = useSqlRollup
+    ? "rollup"
+    : breakdown !== null
+      ? "breakdown"
+      : "none"
+  const milestoneRows = buildMilestoneRows(
+    milestones,
+    transparency?.milestone_rollups,
+    breakdown,
+    disbursedVnd,
+    useSqlRollup
+  )
+
+  let unassignedMilestoneVnd: number | null = null
+  let unassignedMilestoneCount: number | null = null
+  let unassignedMilestoneSharePercent: number | null = null
+
+  if (milestoneRows.length > 0) {
+    if (milestoneSource === "breakdown" && breakdown) {
+      unassignedMilestoneVnd = breakdown.unassignedMilestoneVnd
+      unassignedMilestoneCount = breakdown.unassignedMilestoneCount
+      unassignedMilestoneSharePercent = breakdown.unassignedMilestoneSharePercent
+    } else if (milestoneSource === "rollup") {
+      const assignedDisbursedVnd = milestoneRows.reduce((sum, row) => sum + row.disbursedVnd, 0)
+      unassignedMilestoneVnd = Math.max(0, disbursedVnd - assignedDisbursedVnd)
+      unassignedMilestoneCount = null
+      unassignedMilestoneSharePercent = computeSharePercent(unassignedMilestoneVnd, disbursedVnd)
+    }
+  }
+  const publishedImpact = buildPublishedImpactReport(impactReport)
+
+  const isInterim = !isClosingDossierStatus(campaign.status)
+  const documentTitle = isInterim
+    ? "Hồ sơ minh bạch tài chính (đang cập nhật)"
+    : "Hồ sơ quyết toán & tổng kết chiến dịch"
+  const documentBadgeLabel = isInterim ? "Hồ sơ minh bạch tạm thời" : "Hồ sơ quyết toán công khai"
+
+  const campaignPath = `/campaigns/${encodeURIComponent(campaign.slug)}`
+  const reportPath = campaignReportHref(campaign.slug)
+  const statementPath = statementHref(campaign.slug, "all")
+  const unexplainedStatementPath = statementHref(campaign.slug, "unexplained")
+  const csvExportPath = statementExportHref(campaign.slug, "all")
+
+  const links: DossierLinks = {
+    campaignPath,
+    reportPath,
+    reportUrl: origin ? `${origin}${reportPath}` : reportPath,
+    statementPath,
+    statementUrl: origin ? `${origin}${statementPath}` : statementPath,
+    unexplainedStatementPath,
+    csvExportPath,
+  }
+
+  const caveats: DossierCaveats = {
+    isInterim,
+    hasUnexplainedOut: unexplainedOutCount > 0 || unexplainedOutVnd > 0,
+    hasUnexplainedInbound: (unexplainedInboundCount ?? 0) > 0,
+    isBreakdownTruncated: breakdown?.isTruncated === true,
+    isBreakdownUnavailable: breakdown === null,
+    hasExcludedNonVnd: (breakdown?.excludedNonVndCount ?? 0) > 0,
+    excludedNonVndCount: breakdown?.excludedNonVndCount ?? 0,
+    hasAccountChanges: mappedAccountChanges.length > 0,
+    hasRefundOwed: campaign.type === "back" && ledger.refundOwedVnd > 0,
+    canOrganizerPublishImpactReport: canEditImpactReport(campaign.status),
+  }
+
+  return {
+    campaignId: campaign.id,
+    slug: campaign.slug,
+    title: campaign.title,
+    summary: campaign.summary?.trim() ? campaign.summary.trim() : null,
+    type: campaign.type,
+    typeLabel: TYPE_LABELS[campaign.type],
+    status: campaign.status,
+    statusLabel: STATUS_LABELS[campaign.status],
+    documentTitle,
+    documentBadgeLabel,
+    categoryName: campaign.category?.name ?? null,
+    beneficiaryName: campaign.beneficiary_name?.trim() ? campaign.beneficiary_name.trim() : null,
+    beneficiaryRelation: campaign.beneficiary_relation?.trim() ? campaign.beneficiary_relation.trim() : null,
+    startsAtText: campaign.starts_at ? formatDate(campaign.starts_at) : null,
+    endsAtText: campaign.ends_at ? formatDate(campaign.ends_at) : null,
+    approvedAtText: campaign.approved_at ? formatDate(campaign.approved_at) : null,
+    outcomeAtText: campaign.outcome_at ? formatDate(campaign.outcome_at) : null,
+    lastStatementAt: transparency?.last_statement_at ?? null,
+    lastStatementAtText: transparency?.last_statement_at ? formatDateTime(transparency.last_statement_at) : null,
+    generatedAtIso: nowIso,
+    generatedAtText: formatDateTime(nowIso),
+    organizer: buildOrganizer(organizer),
+    ledger,
+    accountChanges: mappedAccountChanges,
+    categories: breakdown?.categories ?? [],
+    breakdownScannedRows: breakdown ? breakdown.scannedRowCount : null,
+    breakdownMaxRows: breakdown ? breakdown.maxRows : null,
+    breakdownTotalDisbursedVnd: breakdown ? breakdown.totalDisbursedVnd : null,
+    milestones: milestoneRows,
+    milestoneSource,
+    unassignedMilestoneVnd,
+    unassignedMilestoneCount,
+    unassignedMilestoneSharePercent,
+    impactReport: publishedImpact,
+    caveats,
+    links,
+    disclaimer: CAMPAIGN_DOSSIER_DISCLAIMER,
+    footerNote: CAMPAIGN_DOSSIER_FOOTER_NOTE,
+  }
+}

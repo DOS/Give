@@ -2,18 +2,19 @@ import Link from "next/link"
 
 import { Badge } from "@/components/ui/Badge"
 import { ShieldIcon } from "@/components/ui/icons"
+import { campaignReportHref } from "@/lib/campaign-dossier"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import { statementHref } from "@/lib/statement"
 import { disbursedPercent, unexplainedTotal, type CampaignTransparencySummary } from "@/lib/transparency"
 
 /**
  * 3-Second Transparency Summary Box near the top of `/campaigns/[slug]`
- * (DOS/Give#314).
+ * (DOS/Give#314, extended in DOS/Give#417 with a link to `/campaigns/[slug]/report`).
  *
  * Surfaces statement freshness, disbursed share + public invoice/receipt
- * evidence count, unexplained transaction count, and direct jump to
- * `/campaigns/[slug]/statement`. Driven strictly by
- * `give.campaign_transparency_summary` — zero PII, zero raw account numbers.
+ * evidence count, unexplained transaction count, and direct jumps to
+ * `/campaigns/[slug]/report` and `/campaigns/[slug]/statement`. Driven strictly
+ * by `give.campaign_transparency_summary` — zero PII, zero raw account numbers.
  */
 export function TransparencySummaryBox({
   slug,
@@ -28,6 +29,7 @@ export function TransparencySummaryBox({
   const pct = disbursedPercent(summary)
   const unexplained = unexplainedTotal(summary)
   const statementUrl = statementHref(slug, "all")
+  const reportUrl = campaignReportHref(slug)
 
   return (
     <section
@@ -37,19 +39,19 @@ export function TransparencySummaryBox({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <ShieldIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
+          <ShieldIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
           <div>
             <h2 id="transparency-summary-heading" className="text-base font-semibold text-fg">
               Tóm tắt minh bạch sao kê
             </h2>
-            <p className="mt-0.5 text-sm text-muted">
+            <p className="mt-1 text-sm text-muted">
               {summary.last_statement_at
                 ? `Sao kê cập nhật lúc ${formatDateTime(summary.last_statement_at)}`
                 : "Chưa có giao dịch sao kê nào được ghi nhận"}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {showImpactReportLink && (
             <Link
               href="#bao-cao-tong-ket"
@@ -58,6 +60,12 @@ export function TransparencySummaryBox({
               Đã có báo cáo tổng kết →
             </Link>
           )}
+          <Link
+            href={reportUrl}
+            className="inline-flex min-h-9 items-center text-sm font-semibold text-primary hover:underline"
+          >
+            Hồ sơ quyết toán &amp; tổng kết →
+          </Link>
           <Link
             href={statementUrl}
             className="inline-flex min-h-9 items-center text-sm font-semibold text-primary hover:underline"
