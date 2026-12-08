@@ -179,7 +179,7 @@ export function normalizeOrganizerSearch(input: string): string | null {
     .trim()
     .slice(0, 80)
     .trim()
-  return cleaned.length >= 1 ? cleaned : null
+  return cleaned.length >= 1 && /[\p{L}\p{N}]/u.test(cleaned) ? cleaned : null
 }
 
 /**
@@ -241,9 +241,16 @@ function foldSearchText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐ]/g, "d")
     .toLowerCase()
-    .replace(/[-_]+/g, " ")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
+}
+
+function normalizeVerificationStatus(value: unknown): VerificationStatus {
+  if (value === "verified" || value === "pending" || value === "rejected" || value === "unverified") {
+    return value
+  }
+  return "unverified"
 }
 
 interface MutableOrganizerAccumulator {
@@ -303,7 +310,7 @@ export function computeOrganizerDirectory(
         handle: organizer.handle,
         displayName,
         kind: organizer.kind === "organization" ? "organization" : "individual",
-        verificationStatus: organizer.verification_status,
+        verificationStatus: normalizeVerificationStatus(organizer.verification_status),
         publicCampaignCount: 0,
         liveCampaignCount: 0,
         completedCampaignCount: 0,
@@ -467,9 +474,10 @@ export function filterAndSortOrganizers(
   const filtered = organizers.filter((entry) => {
     if (filters.kind && entry.kind !== filters.kind) return false
     if (filters.activity === "live" && entry.liveCampaignCount <= 0) return false
-    if (foldedQuery) {
-      const nameMatch = foldSearchText(entry.displayName).includes(foldedQuery)
-      const handleFoldedMatch = foldSearchText(entry.handle).includes(foldedQuery)
+    if (filters.q) {
+      if (!foldedQuery && !rawHandleQuery) return false
+      const nameMatch = foldedQuery ? foldSearchText(entry.displayName).includes(foldedQuery) : false
+      const handleFoldedMatch = foldedQuery ? foldSearchText(entry.handle).includes(foldedQuery) : false
       const handleRawMatch = rawHandleQuery ? entry.handle.includes(rawHandleQuery) : false
       if (!nameMatch && !handleFoldedMatch && !handleRawMatch) return false
     }

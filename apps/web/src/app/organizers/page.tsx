@@ -261,7 +261,13 @@ export default async function OrganizersPage({
         Tìm kiếm và so sánh các tổ chức, cá nhân công khai sao kê từng đồng trên Give.
       </p>
 
-      <form action="/organizers" method="get" className="mt-6 flex max-w-[480px] gap-2" role="search">
+      <form
+        action="/organizers"
+        method="get"
+        className="mt-6 flex max-w-[480px] gap-2"
+        role="search"
+        aria-label="Tìm người tổ chức"
+      >
         {filters.kind && <input type="hidden" name="kind" value={filters.kind} />}
         {filters.activity !== DEFAULT_ORGANIZER_DIRECTORY.activity && (
           <input type="hidden" name="activity" value={filters.activity} />
@@ -273,6 +279,7 @@ export default async function OrganizersPage({
         <div className="relative min-w-0 flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
           <input
+            key={filters.q ?? ""}
             id="organizer-q"
             name="q"
             type="search"

@@ -345,6 +345,8 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
     })
 
     expect(normalizeOrganizerSearch("Quỹ Bản Mây!!")).toBe("Quỹ Bản Mây")
+    expect(normalizeOrganizerSearch("---")).toBeNull()
+    expect(normalizeOrganizerSearch("@---")).toBeNull()
     expect(organizerDirectoryHref(DEFAULT_ORGANIZER_DIRECTORY)).toBe("/organizers")
     expect(
       organizerDirectoryHref(
@@ -413,6 +415,39 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
         (e) => e.handle
       )
     ).toEqual(["lan-phuong"])
+
+    // Punctuated display name matches normalized query (e.g. "TP.HCM" -> "TP HCM") and hyphen-only q does not match all
+    const punctuated = computeOrganizerDirectory(
+      [makeCampaign({ id: "c-hcm" })],
+      new Map([
+        [
+          "c-hcm",
+          makeOrganizer({
+            handle: "ctd-tphcm",
+            display_name: "Hội Chữ Thập Đỏ (TP.HCM)",
+            verification_status: "unexpected" as unknown as PublicOrganizer["verification_status"],
+          }),
+        ],
+      ]),
+      new Set()
+    ).organizers
+    expect(punctuated[0]?.verificationStatus).toBe("unverified")
+    expect(
+      filterAndSortOrganizers(punctuated, {
+        kind: null,
+        activity: "all",
+        q: normalizeOrganizerSearch("TP.HCM"),
+        sort: "transparency",
+      }).map((e) => e.handle)
+    ).toEqual(["ctd-tphcm"])
+    expect(
+      filterAndSortOrganizers(punctuated, {
+        kind: null,
+        activity: "all",
+        q: "---",
+        sort: "transparency",
+      })
+    ).toEqual([])
 
     // Kind & activity filters
     expect(

@@ -1,7 +1,9 @@
 import { Window } from "happy-dom"
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SiteFooter } from "@/components/layout/SiteFooter"
 import type { OrganizerDirectoryEntry, OrganizerDirectorySnapshot } from "@/lib/organizer-directory"
 
 const state = vi.hoisted(() => ({
@@ -107,6 +109,7 @@ describe("OrganizersPage (/organizers, DOS/Give#405)", () => {
     expect(state.loadCalls).toBe(1)
 
     expect(doc.querySelector("h1")?.textContent?.trim()).toBe("Người tổ chức minh bạch")
+    expect(doc.querySelector('form[role="search"]')?.getAttribute("aria-label")).toBe("Tìm người tổ chức")
     expect(doc.querySelector('[data-organizer-directory="live"]')).toBeTruthy()
 
     const cards = doc.querySelectorAll("[data-organizer-card]")
@@ -205,5 +208,12 @@ describe("OrganizersPage (/organizers, DOS/Give#405)", () => {
     const { doc, html } = await renderPage()
     expect(doc.querySelector('[data-organizer-directory="live"]')).toBeTruthy()
     expect(html).toContain("Chưa có người tổ chức công khai nào")
+  })
+
+  it("links /organizers under the Minh bạch column in SiteFooter", () => {
+    const footerHtml = renderToStaticMarkup(createElement(SiteFooter))
+    const minhBachNav = footerHtml.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(/href="\/organizers"[^>]*>Người tổ chức minh bạch<\/a>/)
   })
 })
