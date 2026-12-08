@@ -12,6 +12,84 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v6 (2026-12-08)
+
+Changes on `dev` since Give v5 (`6b426af2`, 100% App-only release — zero new
+database migrations):
+
+- Disbursement breakdown chart and milestone allocation on public statements
+  (`/campaigns/[slug]/statement`): adds
+  `apps/web/src/lib/statement-breakdown.ts` (`computeStatementBreakdown`,
+  `fetchStatementBreakdownRows`, `fetchStatementBreakdown`,
+  `computeSharePercent`, reading strictly from `give.public_statement` and
+  `give.campaign_milestones` via anonymous `dbAs()` with zero `dbService()` and
+  zero PII, VND-only filtering, bounded deterministic
+  `(booked_at DESC, id DESC)` pagination up to `STATEMENT_BREAKDOWN_MAX_ROWS`
+  (`5000`) with `PGRST103` handling, `id` dedupe, and `isTruncated` lookahead,
+  and exact
+  `MoneyTotals.disbursed_amount` parity excluding refunds, own-account
+  transfers, and returned principals while accounting for non-zero
+  `return_bank_fee` once) and `DisbursementBreakdownCard`
+  (`apps/web/src/components/statement/DisbursementBreakdownCard.tsx`) with
+  click-to-filter links into `?filter=out&category=...`,
+  `?filter=out&milestone=...`, and `?filter=unexplained`, with Vitest suites
+  (#393 / #399).
+- Related live campaigns and donor retention discovery on `/campaigns/[slug]`:
+  adds `apps/web/src/lib/related-campaigns.ts` (`shouldShowRelatedCampaigns`,
+  `parsePreviewQueryParam`, `isOpenLiveCandidate`, `isEndedCampaignStatus`,
+  `selectRelatedLiveCampaigns`, `loadRelatedLiveCampaigns`, strictly reading
+  anonymous `dbAs()` live public campaigns with zero `organizer_id` /
+  `review_note` exposure, prioritizing same-category active campaigns up to
+  `RELATED_CAMPAIGNS_LIMIT` (`3`)) and `RelatedCampaignsSection`
+  (`apps/web/src/components/campaign/RelatedCampaignsSection.tsx`) rendered
+  below public campaign articles while strictly suppressed on `?preview=1`,
+  `suspended`, `cancelled`, `payments_stopped_at`, and non-public pages, with
+  Vitest suites (#394 / #398).
+- Printable verified reconciliation receipt on `/donations/[code]`: adds
+  `apps/web/src/lib/donation-receipt.ts` (`isDonationReceiptEligible`,
+  `buildPublicStatementVerificationLink`, `resolveReceiptDonorDisplay`,
+  `buildDonationReceiptModel`, strictly unlocking only when
+  `status === "received"` and positive whole-VND `receivedAmount > 0`,
+  enforcing guest privacy with zero donor PII, honoring `isAnonymous` for
+  signed-in donors, omitting raw bank account numbers and raw transfer memos,
+  and gating public statement verification links on `isPublicStatus` +
+  `SLUG_PATTERN`) and `VerifiedReceiptCard`
+  (`apps/web/src/app/(public)/donations/[code]/VerifiedReceiptCard.tsx`) wired
+  into `/donations/[code]` and `DonationStatus` with an A4 print layout and
+  non-tax-invoice transparency disclaimer (`NON_TAX_INVOICE_DISCLAIMER`), with
+  Vitest suites (#395 / #400).
+- Dynamic Open Graph preview cards for Home (`/`), `/transparency`, and
+  `/u/[handle]`: adds `apps/web/src/lib/og-cards.ts` (`loadOgFonts`,
+  `ogFontsOption`, `ogImageHeaders`, `ogNotFoundResponse`,
+  `ogUnavailableResponse`, `sanitizeOgText`, `buildHomeOgCardModel`,
+  `buildTransparencyOgCardModel`, `buildOrganizerOgCardModel`,
+  `hasCompletePublicTotals`) and `opengraph-image.tsx` route handlers at `/`,
+  `/transparency`, and `/u/[handle]` rendering `1200×630` PNG cards with
+  bundled local `BeVietnamPro` TTFs (zero external `fetch()` / zero SSRF,
+  bundled-font glyph allowlist, `Cache-Control: no-store` when live metrics
+  cannot load, `404` on invalid/unknown handles, and `503` on env errors),
+  while extending `apps/web/src/proxy.ts` (`EXACT_PUBLIC_OG_IMAGE_RE` +
+  `config.matcher`) so public Open Graph card routes bypass session refresh and
+  never emit rotated `Set-Cookie` headers, with Vitest suites (#396 / #401).
+- Smart notifications inbox on `/me/notices`: adds
+  `apps/web/src/lib/notice-filters.ts` (`NOTICE_KIND_TOPICS` exhaustive mapping
+  across `donations`, `campaigns`, `following`, and `other` fallback so unknown
+  kinds are never dropped, `parseNoticeFilters`, `noticesHref`,
+  `applyNoticeTopicFilter`, `listFilteredNotices`,
+  `countFilteredUnreadNotices`, `latestUnreadNoticeAt`, strictly under
+  caller-authenticated `dbAs(session.accessToken)` with
+  `.eq("user_id", userId)` and zero `dbService()`, bounded at
+  `NOTICE_INBOX_PAGE_SIZE = 20` and `NOTICE_MAX_PAGE = 500` with
+  `PGRST103`-safe page clamping) and extends `/me/notices` (`page.tsx`,
+  `actions.ts`) with unread/topic filter tabs,
+  topic-scoped watermark-safe `markAllNoticesRead` (`before` timestamp +
+  fail-closed `topic` validation), and bounded pagination, with Vitest suites
+  (#397 / #402).
+- Dependency and security maintenance: updates `next` (`16.4.6` -> `16.5.0`,
+  #389), `nodemailer` (`10.3.1` -> `10.6.3`, #390, CWE-488/DoS/UTS-46 fixes),
+  `jose` (`6.2.18` -> `6.2.19`, #392), `eslint` (`10.15.0` -> `10.16.0`, #388),
+  and `@types/node` (`24.19.2` -> `24.19.4`, #391).
+
 ### Give v5 (2026-12-07)
 
 Changes on `dev` since Give v4 (`f806de56`):
@@ -1540,8 +1618,21 @@ Promoted with JOY's approval:
   #354), Dependabot TypeScript ignore & updates (`#167` / #355, #347–#351), and
   Give v4 release docs (#368).
 
-### Pending Production (on `dev` / Beta, 2026-12-07)
+- **Give v5 (`#376`–`#380`, `#372`):** Database via DOS/DOS.Me#2273 (merge
+  commit `a70a30dc`) selectively promoted
+  `20261230120000_give_backers_only_updates` (`#377`, DOS/DOS.Me#2271). Then
+  Give `main` merged `dev` through #387 (merge commit `6b426af2`), deploying
+  Public Transparency Charter & Live Platform Ledger (`/transparency`, `#376` /
+  #383), supporters-only campaign updates & shareable `#cap-nhat-<id>`
+  permalinks (`#377` / #385), Organizer Action Center & live campaign health on
+  `/me/campaigns` (`#378` / #384), donor contribution filters, personal CSV
+  export & printable summary on `/me/contributions` (`#379` / #381), admin
+  operations triage strip & role-scoped live pending queue badges across
+  `/admin` (`#380` / #382), Dependabot Node 24 LTS maintenance (`#372` / #375,
+  #370, #371, #373, #374), and Give v5 release docs (#386).
 
-- **Give v5 (`#376`–`#380`, `#372`):** PRs #370, #371, #373–#375, and
-  #381–#385 plus DOS/DOS.Me#2271 (`20261230120000_give_backers_only_updates`)
-  are on `dev` (`https://beta.give.vn`) and await Production promotion.
+### Pending Production (on `dev` / Beta, 2026-12-08)
+
+- **Give v6 (`#393`–`#397`, 100% App-only release):** PRs #388–#392 and
+  #398–#402 are on `dev` (`https://beta.give.vn`) and await Production
+  promotion (zero new database migrations).
