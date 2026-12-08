@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import { act, createElement, type ComponentProps } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { OrganizerEmbedDisclosure } from "./OrganizerEmbedDisclosure"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+let container: HTMLDivElement
+let root: Root
+let originalClipboardDescriptor: PropertyDescriptor | undefined
+
+function setClipboardWriteText(writeText: (data: string) => Promise<void>) {
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+    writable: true,
+  })
+}
+
+function renderDisclosure(props: ComponentProps<typeof OrganizerEmbedDisclosure>) {
+  act(() => {
+    root.render(createElement(OrganizerEmbedDisclosure, props))
+  })
+}
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+  setClipboardWriteText(vi.fn().mockResolvedValue(undefined))
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  if (originalClipboardDescriptor) {
+    Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "clipboard")
+  }
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
+  it("renders collapsible disclosure, switches compact/theme modes, escapes display name, and copies snippet", async () => {
+    vi.useFakeTimers()
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeTextMock)
+
+    renderDisclosure({
+      handle: "quy-ban-may",
+      displayName: 'Quỹ "Bản Mây" & <Trẻ Em>',
+      origin: "https://give.vn",
+    })
+
+    const details = container.querySelector("details[data-organizer-embed-disclosure]")!
+    expect(details).not.toBeNull()
+    const summary = details.querySelector("summary")!
+    expect(summary.textContent).toContain("Nhúng huy hiệu minh bạch")
+
+    const textarea = container.querySelector("textarea")!
+    expect(textarea.value).toBe(
+      '<iframe src="https://give.vn/embed/u/quy-ban-may" title="Hồ sơ minh bạch Quỹ &quot;Bản Mây&quot; &amp; &lt;Trẻ Em&gt; · Give" width="100%" height="280" style="border:0;border-radius:6px;overflow:hidden" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>'
+    )
+
+    const compactBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Thu gọn"))!
+    const darkBtn = [...container.querySelectorAll("button")].find((b) => b.textContent === "Tối")!
+    const autoBtn = [...container.querySelectorAll("button")].find((b) => b.textContent === "Tự động")!
+
+    act(() => {
+      compactBtn.click()
+      darkBtn.click()
+    })
+
+    expect(compactBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(darkBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(textarea.value).toContain('src="https://give.vn/embed/u/quy-ban-may?theme=dark&amp;compact=1"')
+    expect(textarea.value).toContain('height="180"')
+
+    act(() => {
+      autoBtn.click()
+    })
+    expect(autoBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(textarea.value).toContain('src="https://give.vn/embed/u/quy-ban-may?theme=auto&amp;compact=1"')
+
+    const copyBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Sao chép mã nhúng"))!
+    await act(async () => {
+      copyBtn.click()
+    })
+    await Promise.resolve()
+
+    expect(writeTextMock).toHaveBeenCalledWith(textarea.value)
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã sao chép mã nhúng")
+
+    act(() => {
+      vi.advanceTimersByTime(3000)
+    })
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("")
+  })
+
+  it("handles clipboard failure gracefully, falls back to window origin, and clears timer on unmount", async () => {
+    vi.useFakeTimers()
+    const writeTextMock = vi.fn().mockRejectedValue(new Error("Clipboard denied"))
+    setClipboardWriteText(writeTextMock)
+
+    renderDisclosure({
+      handle: "quy-ban-may",
+      displayName: "Quỹ Bản Mây",
+    })
+
+    const textarea = container.querySelector("textarea")!
+    expect(textarea.value).toContain("/embed/u/quy-ban-may")
+
+    const copyBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Sao chép mã nhúng"))!
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toContain("Không chép được tự động")
+    expect(vi.getTimerCount()).toBe(1)
+
+    act(() => {
+      root.unmount()
+    })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
