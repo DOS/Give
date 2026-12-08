@@ -4,14 +4,19 @@ import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { TransferDetails } from "@/components/TransferDetails"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
 import { Money } from "@/components/ui/Money"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
+import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
+import { getPublicOrganizer, isPublicStatus, type CampaignStatus } from "@/lib/campaigns"
+import { buildPublicStatementVerificationLink } from "@/lib/donation-receipt"
 import { formatDateTime, formatVnd } from "@/lib/format"
+import { buildPledgeReceiptModel, isPledgeReceiptEligible, resolvePledgeThankYouAmount } from "@/lib/pledge-receipt"
 import {
   acceptsPledges,
   overpaid,
@@ -33,6 +38,7 @@ import {
   type CampaignSurvey,
   type PledgeSurveyResponse,
 } from "@/lib/surveys"
+import { isThankYouCardEligible } from "@/lib/viral-sharing"
 import { cancelPledge } from "@/app/campaigns/[slug]/pledge/actions"
 import { isSessionRejected, paymentCampaign } from "@/server/contributions"
 import { getTierTitle, loadPledgeMoney, ownPledgeByCode, type OwnPledge } from "@/server/pledges"
@@ -40,16 +46,19 @@ import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/
 import { RefCode } from "@/components/ui/RefCode"
 
 import { submitPledgeSurveyResponse } from "./actions"
+import { VerifiedPledgeReceiptCard } from "./VerifiedPledgeReceiptCard"
 
 export const metadata: Metadata = { title: "Cam kết ủng hộ", robots: { index: false, follow: false } }
 
 /** The signed-in backer's own pledge; anyone else gets the not-found page. */
-async function loadPledge(code: string): Promise<{ pledge: OwnPledge; userId: string; token: string }> {
+async function loadPledge(
+  code: string
+): Promise<{ pledge: OwnPledge; userId: string; token: string; userName: string | null }> {
   const session = await requireSession(`/me/pledges/${code}`)
   try {
     const pledge = await ownPledgeByCode(dbAs(session.accessToken), session.user.id, code)
     if (!pledge) notFound()
-    return { pledge, userId: session.user.id, token: session.accessToken }
+    return { pledge, userId: session.user.id, token: session.accessToken, userName: session.user.name ?? null }
   } catch (error) {
     if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(`/me/pledges/${code}`)}`)
     throw error
@@ -89,7 +98,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 export default async function PledgePaymentPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
   if (!isDonationCode(code)) notFound()
-  const { pledge, userId, token } = await loadPledge(code)
+  const { pledge, userId, token, userName } = await loadPledge(code)
 
   const service = dbService()
   const userDb = dbAs(token)
@@ -98,9 +107,17 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
     pledge.reward_tier_id ? getTierTitle(userDb, pledge.reward_tier_id).catch(() => null) : null,
   ])
   if (!campaign) notFound()
+  const origin = siteOrigin()
+  const statementLink = buildPublicStatementVerificationLink(campaign, origin)
+  const hasSafePublicCampaign = isPublicStatus(campaign.status as CampaignStatus) && statementLink !== null
+  const receiptEligible = isPledgeReceiptEligible({
+    status: pledge.status,
+    receivedAmount: pledge.received_amount,
+  })
   // Never asks for the payment details while payment requests are stopped.
+  // Public organizer info is fetched strictly through the anonymous client for public campaigns only.
   const canHaveSurvey = pledge.status === "paid" && campaign.type === "back" && campaign.status === "succeeded"
-  const [{ payment, balance }, survey] = await Promise.all([
+  const [{ payment, balance }, survey, organizer] = await Promise.all([
     loadPledgeMoney(service, pledge, campaign, userId),
     canHaveSurvey
       ? getCampaignSurvey(userDb, pledge.campaign_id).catch((error: unknown) => {
@@ -108,6 +125,9 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
           return null as CampaignSurvey | null
         })
       : Promise.resolve(null as CampaignSurvey | null),
+    receiptEligible && hasSafePublicCampaign
+      ? getPublicOrganizer(dbAs(), campaign.id).catch(() => null)
+      : Promise.resolve(null),
   ])
   const publishedSurvey = survey?.published_at ? survey : null
   let surveyResponse: PledgeSurveyResponse | null = null
@@ -134,6 +154,81 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   const shipping = readShippingAddress(pledge.shipping_address)
   const fulfillment = pledge.status === "paid" ? fulfillmentLabel(pledge.fulfillment_status) : null
   const month = deliveryMonth(tier?.estimated_delivery)
+
+  const now = new Date()
+  // Fail closed: only expose a display name when is_anonymous is explicitly false.
+  const isAnonymous = pledge.is_anonymous !== false
+  const backerNameForReceipt = isAnonymous ? null : pledge.public_name?.trim() || userName
+  const receiptBalance = balance
+    ? {
+        status: balance.status,
+        receivedAmount: balance.received_amount,
+        refundedAmount: balance.refunded_amount,
+        refundOwedAmount: balance.refund_owed_amount,
+      }
+    : null
+  const receiptModel = receiptEligible
+    ? buildPledgeReceiptModel({
+        status: pledge.status,
+        intendedAmount: pledge.intended_amount,
+        receivedAmount: pledge.received_amount,
+        referenceCode: pledge.reference_code,
+        createdAt: pledge.created_at,
+        issuedAt: now.toISOString(),
+        backerName: backerNameForReceipt,
+        isAnonymous,
+        hasRewardTier: Boolean(pledge.reward_tier_id),
+        rewardTierTitle: tier?.title ?? null,
+        estimatedDelivery: tier?.estimated_delivery ?? null,
+        balance: receiptBalance,
+        campaign: {
+          title: campaign.title,
+          slug: campaign.slug,
+          status: campaign.status,
+          type: campaign.type,
+        },
+        organizer:
+          hasSafePublicCampaign && organizer
+            ? {
+                displayName: organizer.display_name,
+                verified: organizer.verification_status === "verified",
+              }
+            : null,
+        origin,
+      })
+    : null
+  const hasReceipt = receiptModel !== null
+  const thankYouAmount = receiptModel
+    ? resolvePledgeThankYouAmount({
+        status: pledge.status,
+        intendedAmount: pledge.intended_amount,
+        receivedAmount: pledge.received_amount,
+        balance: receiptBalance,
+      })
+    : null
+  const thankYouCard =
+    receiptModel &&
+    receiptModel.isCampaignPublic &&
+    thankYouAmount !== null &&
+    isThankYouCardEligible({
+      kind: "pledge",
+      status: pledge.status,
+      receivedAmount: thankYouAmount,
+      hasPublicCampaign: receiptModel.isCampaignPublic,
+    })
+      ? {
+          kind: "pledge" as const,
+          referenceCode: receiptModel.referenceCode,
+          amount: thankYouAmount,
+          campaignTitle: campaign.title,
+          campaignSlug: campaign.slug,
+          campaignType: campaign.type,
+          donorName: backerNameForReceipt,
+          isAnonymous,
+          createdAt: pledge.created_at,
+          origin,
+        }
+      : null
 
   let body: ReactNode = null
   switch (pledge.status) {
@@ -281,6 +376,11 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
             </p>
           )}
           {pledge.fulfillment_note && <p className="whitespace-pre-line">Ghi chú: {pledge.fulfillment_note}</p>}
+          {thankYouCard && (
+            <div className="pt-2">
+              <ThankYouCardButton card={thankYouCard} label="Tải thẻ “Tôi đã đồng hành”" />
+            </div>
+          )}
         </Note>
       )
       break
@@ -317,21 +417,30 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       break
   }
 
+  const receiptContainerPrintClass = hasReceipt ? " print:p-0" : ""
+  const receiptChromePrintClass = hasReceipt ? " print:hidden" : ""
+  const receiptGridPrintClass = hasReceipt ? " print:mt-0 print:block print:space-y-0" : " print:block print:space-y-6"
+  const receiptMainPrintClass = hasReceipt ? " print:w-full print:space-y-0" : " print:w-full"
+
   return (
-    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24">
-      <header className="min-w-0">
+    <div className={`container-page pt-6 pb-16 sm:pt-8 lg:pb-24${receiptContainerPrintClass}`}>
+      <header className={`min-w-0${receiptChromePrintClass}`}>
         <p className="text-sm text-muted">Cam kết ủng hộ dự án</p>
         <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">
-          <Link href={`/campaigns/${campaign.slug}`} className="underline-offset-4 hover:underline">
-            {campaign.title}
-          </Link>
+          {hasSafePublicCampaign ? (
+            <Link href={`/campaigns/${campaign.slug}`} className="underline-offset-4 hover:underline">
+              {campaign.title}
+            </Link>
+          ) : (
+            campaign.title
+          )}
         </h1>
       </header>
 
-      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6">
+      <div className={`mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6${receiptGridPrintClass}`}>
         <aside
           aria-label="Cam kết"
-          className="min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start"
+          className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static${receiptChromePrintClass}`}
         >
           <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
             <div className="min-w-0">
@@ -355,32 +464,47 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
           </dl>
         </aside>
 
-        <div className="min-w-0 space-y-8 lg:col-span-8 lg:row-start-1">
+        <div className={`min-w-0 space-y-8 lg:col-span-8 lg:row-start-1${receiptMainPrintClass}`}>
           {needsSurveyBanner && publishedSurvey && (
-            <Note tone="amber">
-              <p className="font-semibold">Người tạo dự án cần thông tin nhận quà từ bạn.</p>
-              <p>
-                Vui lòng điền khảo sát “{publishedSurvey.title}” để dự án chuẩn bị và giao đúng phần quà của bạn.{" "}
-                <a href="#khao-sat" className="link font-semibold">
-                  Trả lời khảo sát nhận quà
-                </a>
-              </p>
-            </Note>
+            <div className={hasReceipt ? "print:hidden" : undefined}>
+              <Note tone="amber">
+                <p className="font-semibold">Người tạo dự án cần thông tin nhận quà từ bạn.</p>
+                <p>
+                  Vui lòng điền khảo sát “{publishedSurvey.title}” để dự án chuẩn bị và giao đúng phần quà của bạn.{" "}
+                  <a href="#khao-sat" className="link font-semibold">
+                    Trả lời khảo sát nhận quà
+                  </a>
+                </p>
+              </Note>
+            </div>
           )}
 
-          {body}
+          {body && (hasReceipt ? <div className="print:hidden">{body}</div> : body)}
 
-          {publishedSurvey && (
-            <PledgeSurveySection
-              pledge={pledge}
-              survey={publishedSurvey}
-              response={surveyResponse}
-              responseFailed={surveyResponseFailed}
-              canEdit={canEditSurvey}
-            />
-          )}
+          {receiptModel && <VerifiedPledgeReceiptCard receipt={receiptModel} />}
 
-          <section aria-labelledby="pledge-details">
+          {publishedSurvey &&
+            (hasReceipt ? (
+              <div className="print:hidden">
+                <PledgeSurveySection
+                  pledge={pledge}
+                  survey={publishedSurvey}
+                  response={surveyResponse}
+                  responseFailed={surveyResponseFailed}
+                  canEdit={canEditSurvey}
+                />
+              </div>
+            ) : (
+              <PledgeSurveySection
+                pledge={pledge}
+                survey={publishedSurvey}
+                response={surveyResponse}
+                responseFailed={surveyResponseFailed}
+                canEdit={canEditSurvey}
+              />
+            ))}
+
+          <section aria-labelledby="pledge-details" className={hasReceipt ? "print:hidden" : undefined}>
             <h2 id="pledge-details" className="text-h2">
               Chi tiết cam kết
             </h2>
@@ -398,7 +522,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
                   {shipping.address}
                 </Detail>
               )}
-              <Detail label="Hiển thị">{pledge.is_anonymous ? "Ẩn danh" : (pledge.public_name ?? "—")}</Detail>
+              <Detail label="Hiển thị">{isAnonymous ? "Ẩn danh" : (pledge.public_name ?? "—")}</Detail>
               <Detail label="Cam kết lúc">{formatDateTime(pledge.created_at)}</Detail>
             </dl>
           </section>
