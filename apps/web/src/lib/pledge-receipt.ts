@@ -20,10 +20,11 @@ import { deliveryMonth } from "./pledges"
  * - Strictly unlocks ONLY when `status === "paid"` AND `receivedAmount` is a
  *   positive whole-VND safe integer (`> 0`). Never unlocks for `pledged`,
  *   `payment_due`, `partially_paid`, `refund_due`, `refunded`, `lapsed`, or
- *   `cancelled`.
+ *   `cancelled`, nor when a newer balance snapshot reports a non-paid status.
  * - Discloses pledged amount, verified received amount, refunded / refund-owed
  *   amounts, and net contribution honestly whenever overpayment or refund
- *   adjustments exist (never misstates net contribution).
+ *   adjustments exist (never misstates net contribution or subtracts across
+ *   mismatched balance snapshots).
  * - NEVER accepts or renders `shipping_address` (recipient/phone/street),
  *   raw bank account numbers, raw bank transfer memos/narratives, backer
  *   messages, fulfillment notes, or survey answers.
@@ -66,6 +67,10 @@ export interface PledgeReceiptOrganizer {
 }
 
 export interface PledgeReceiptBalance {
+  /** Optional status from `give.pledge_balances` to detect status drift between queries. */
+  status?: string | null
+  /** Optional received_amount from `give.pledge_balances` to detect snapshot drift between queries. */
+  receivedAmount?: number | string | null
   refundedAmount?: number | string | null
   refundOwedAmount?: number | string | null
 }
@@ -159,6 +164,38 @@ function parseNonNegativeAmount(value: number | string | null | undefined): numb
   return null
 }
 
+interface ValidatedBalanceSnapshot {
+  refunded: number
+  refundOwed: number
+}
+
+/**
+ * Validates that a `PledgeReceiptBalance` snapshot is consistent with the
+ * pledge's `receivedAmount` and `intendedAmount`:
+ * - Explicit non-null, non-negative safe integers for both `refundedAmount` and `refundOwedAmount`.
+ * - If `balance.receivedAmount` is provided, it MUST equal `receivedAmount` (prevents cross-snapshot subtraction).
+ * - If `intendedAmount` is known and `receivedAmount > intendedAmount`, `refunded + refundOwed` MUST account for
+ *   at least `receivedAmount - intendedAmount` (otherwise the balance snapshot is inconsistent with overpayment).
+ */
+function parseConsistentBalance(
+  balance: PledgeReceiptBalance | null | undefined,
+  receivedAmount: number,
+  intendedAmount: number | null
+): ValidatedBalanceSnapshot | null {
+  if (balance == null) return null
+  if (balance.receivedAmount !== undefined && balance.receivedAmount !== null) {
+    if (parsePositiveAmount(balance.receivedAmount) !== receivedAmount) return null
+  }
+  const refunded = parseNonNegativeAmount(balance.refundedAmount)
+  const refundOwed = parseNonNegativeAmount(balance.refundOwedAmount)
+  if (refunded === null || refundOwed === null) return null
+  if (intendedAmount !== null && receivedAmount > intendedAmount) {
+    const expectedExcess = receivedAmount - intendedAmount
+    if (refunded + refundOwed < expectedExcess) return null
+  }
+  return { refunded, refundOwed }
+}
+
 /**
  * Strict unlock condition for the verified pledge reconciliation receipt and
  * thank-you card: ONLY `status === "paid"` AND `receivedAmount` is a positive
@@ -187,12 +224,13 @@ export function resolvePledgeReceiptBackerDisplay({
 
 /**
  * Computes the honest net contribution VND amount for a paid pledge's shareable
- * thank-you card, returning `null` when ineligible or when net contribution is
- * not a positive whole-VND safe integer.
+ * thank-you card, returning `null` when ineligible, when a newer balance
+ * snapshot reports a non-paid status, or when net contribution is not a
+ * positive whole-VND safe integer.
  *
  * When a backer overpaid, this never overstates the gross overpaid transfer as
- * their net contribution (deducts refunded + refund-owed when balance is known,
- * or caps at `intendedAmount` when balance lookup is unavailable).
+ * their net contribution (deducts refunded + refund-owed when balance is
+ * consistent and caps at `intendedAmount` whenever `received > intended`).
  */
 export function resolvePledgeThankYouAmount({
   status,
@@ -207,15 +245,14 @@ export function resolvePledgeThankYouAmount({
 }): number | null {
   const received = parsePositiveAmount(receivedAmount)
   if (status !== "paid" || received === null) return null
+  if (balance?.status != null && balance.status !== "paid") return null
 
   const intended = parsePositiveAmount(intendedAmount)
-  if (balance != null) {
-    const refunded = parseNonNegativeAmount(balance.refundedAmount ?? 0)
-    const refundOwed = parseNonNegativeAmount(balance.refundOwedAmount ?? 0)
-    if (refunded !== null && refundOwed !== null) {
-      const net = received - refunded - refundOwed
-      return Number.isSafeInteger(net) && net > 0 ? net : null
-    }
+  const validBalance = parseConsistentBalance(balance, received, intended)
+  if (validBalance !== null) {
+    const rawNet = received - validBalance.refunded - validBalance.refundOwed
+    const net = intended !== null && received > intended ? Math.min(rawNet, intended) : rawNet
+    return Number.isSafeInteger(net) && net > 0 ? net : null
   }
 
   if (intended !== null && received > intended) {
@@ -232,12 +269,13 @@ function formatReceiptTimestamp(iso: string | null | undefined): string | null {
 /**
  * Builds the printable verified pledge reconciliation receipt view-model, or
  * returns `null` when the pledge does not meet the strict unlock condition
- * (`status === "paid"` AND positive whole-VND safe integer `receivedAmount`)
- * or lacks required identifiers.
+ * (`status === "paid"` AND positive whole-VND safe integer `receivedAmount`,
+ * with no non-paid status drift in `balance`) or lacks required identifiers.
  */
 export function buildPledgeReceiptModel(input: PledgeReceiptInput): PledgeReceiptModel | null {
   const receivedAmount = parsePositiveAmount(input.receivedAmount)
   if (input.status !== "paid" || receivedAmount === null) return null
+  if (input.balance?.status != null && input.balance.status !== "paid") return null
 
   const referenceCode = input.referenceCode.trim().toUpperCase()
   if (referenceCode.length === 0) return null
@@ -247,28 +285,22 @@ export function buildPledgeReceiptModel(input: PledgeReceiptInput): PledgeReceip
   if (!campaign || campaignTitle.length === 0) return null
 
   const intendedAmount = parsePositiveAmount(input.intendedAmount)
+  const validBalance = parseConsistentBalance(input.balance, receivedAmount, intendedAmount)
 
-  const hasValidBalance =
-    input.balance != null &&
-    parseNonNegativeAmount(input.balance.refundedAmount ?? 0) !== null &&
-    parseNonNegativeAmount(input.balance.refundOwedAmount ?? 0) !== null
-
-  const parsedRefunded = hasValidBalance ? parseNonNegativeAmount(input.balance?.refundedAmount ?? 0)! : null
-  const parsedRefundOwed = hasValidBalance ? parseNonNegativeAmount(input.balance?.refundOwedAmount ?? 0)! : null
-
-  const refundedAmount = parsedRefunded !== null && parsedRefunded > 0 ? parsedRefunded : null
-  const refundOwedAmount = parsedRefundOwed !== null && parsedRefundOwed > 0 ? parsedRefundOwed : null
+  const refundedAmount = validBalance !== null && validBalance.refunded > 0 ? validBalance.refunded : null
+  const refundOwedAmount = validBalance !== null && validBalance.refundOwed > 0 ? validBalance.refundOwed : null
   const hasRefundDisclosure = refundedAmount !== null || refundOwedAmount !== null
 
   let netContributionAmount: number | null = null
-  if (hasRefundDisclosure && parsedRefunded !== null && parsedRefundOwed !== null) {
-    const rawNet = receivedAmount - parsedRefunded - parsedRefundOwed
+  if (hasRefundDisclosure && validBalance !== null) {
+    const rawNet = receivedAmount - validBalance.refunded - validBalance.refundOwed
     if (Number.isSafeInteger(rawNet) && rawNet >= 0) {
       netContributionAmount = rawNet
     }
   }
 
-  const overpaymentBalanceUnavailable = !hasValidBalance && intendedAmount !== null && receivedAmount > intendedAmount
+  const overpaymentBalanceUnavailable =
+    validBalance === null && intendedAmount !== null && receivedAmount > intendedAmount
 
   const statementLink = buildPublicStatementVerificationLink(campaign, input.origin)
   const isCampaignPublic = statementLink !== null

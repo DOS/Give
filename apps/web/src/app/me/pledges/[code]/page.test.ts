@@ -376,6 +376,114 @@ describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Giv
     expect(receiptHtml).toContain("Còn phải hoàn lại")
     expect(receiptHtml).toContain("50.000")
     expect(receiptHtml).toContain("Đóng góp ròng sau hoàn tiền")
+    expect(html).toContain("Tải thẻ “Tôi đã đồng hành”")
+  })
+
+  it("shows unavailable-balance notice when overpaid and pledge_balances fails, suppresses thank-you card when net is 0, and fails closed on balance status drift", async () => {
+    // 1. Overpaid with empty/unavailable balance
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: makePledge({ intended_amount: 350_000, received_amount: 500_000 }) }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return undefined
+    }
+    const unavailableHtml = await renderPage()
+    const unavailableReceipt = extractReceiptArticleHtml(unavailableHtml)
+    expect(unavailableReceipt).toContain("thông tin hoàn phần thừa hiện chưa tải được")
+    expect(unavailableReceipt).not.toContain("Đã hoàn lại")
+    expect(unavailableReceipt).not.toContain("Đóng góp ròng sau hoàn tiền")
+
+    // 2. Paid pledge whose balance shows full refund (net === 0) suppresses ThankYouCardButton
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: makePledge({ intended_amount: 350_000, received_amount: 350_000 }) }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: PLEDGE,
+              status: "paid",
+              received_amount: 350_000,
+              refunded_amount: 350_000,
+              amount_due: 0,
+              refund_owed_amount: 0,
+              payments_stopped: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+    const zeroNetHtml = await renderPage()
+    expect(zeroNetHtml).not.toContain("Tải thẻ “Tôi đã đồng hành”")
+
+    // 3. Stale paid pledge whose newer balance snapshot transitioned to refund_due fails closed
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_balances") {
+        return {
+          data: [
+            {
+              contribution_id: PLEDGE,
+              status: "refund_due",
+              received_amount: 350_000,
+              refunded_amount: 0,
+              amount_due: 0,
+              refund_owed_amount: 350_000,
+              payments_stopped: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+    const driftedHtml = await renderPage()
+    expect(driftedHtml).not.toContain("Biên nhận đối soát minh bạch")
+    expect(driftedHtml).not.toContain("Tải thẻ “Tôi đã đồng hành”")
+  })
+
+  it("keeps survey responses and backer messages off the printed receipt and hides the survey section on print", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return { data: makePledge({ message: "Lời nhắn riêng tư không in lên biên nhận" }) }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      if (call.target === "campaign_surveys") return { data: makeSurvey() }
+      if (call.target === "pledge_survey_responses") {
+        return {
+          data: {
+            id: "resp-1",
+            survey_id: SURVEY_ID,
+            campaign_id: CAMPAIGN,
+            contribution_id: PLEDGE,
+            answers: { size: "L", note: "Khắc tên bí mật 0999" },
+            submitted_at: "2026-11-13T00:00:00Z",
+            updated_at: "2026-11-13T00:00:00Z",
+          },
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPage()
+    const receiptHtml = extractReceiptArticleHtml(html)
+    expect(receiptHtml).not.toBe("")
+    expect(receiptHtml).not.toContain("Lời nhắn riêng tư")
+    expect(receiptHtml).not.toContain("Khắc tên bí mật 0999")
+    expect(receiptHtml).not.toContain("Khảo sát kích cỡ áo")
+    expect(html).toContain('<div class="print:hidden"><section id="khao-sat"')
   })
 
   it("fails closed on is_anonymous (true or omitted) and never leaks public_name or account name on the receipt", async () => {
@@ -452,9 +560,7 @@ describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Giv
       expect(html).not.toContain("/statement")
       expect(html).not.toContain("Tải thẻ “Tôi đã đồng hành”")
       expect(html).not.toContain(`href="/campaigns/${campaignOverrides.slug}"`)
-      if (campaignOverrides.status !== "succeeded") {
-        expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
-      }
+      expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
     }
   })
 })

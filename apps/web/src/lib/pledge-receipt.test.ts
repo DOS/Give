@@ -166,7 +166,7 @@ describe("resolvePledgeThankYouAmount (DOS/Give#406)", () => {
     ).toBe(350_000)
   })
 
-  it("returns null for non-paid statuses, non-positive amounts, or fully refunded net zero", () => {
+  it("returns null for non-paid statuses, non-positive amounts, status drift, or fully refunded net zero", () => {
     for (const status of [
       "pledged",
       "payment_due",
@@ -184,9 +184,54 @@ describe("resolvePledgeThankYouAmount (DOS/Give#406)", () => {
         status: "paid",
         intendedAmount: 350_000,
         receivedAmount: 350_000,
+        balance: { status: "refund_due", receivedAmount: 350_000, refundedAmount: 0, refundOwedAmount: 350_000 },
+      })
+    ).toBeNull()
+    expect(
+      resolvePledgeThankYouAmount({
+        status: "paid",
+        intendedAmount: 350_000,
+        receivedAmount: 350_000,
         balance: { refundedAmount: 350_000, refundOwedAmount: 0 },
       })
     ).toBeNull()
+  })
+
+  it("handles digit-string amounts, snapshot mismatch, and zero/nullish overpaid balances without overstating net contribution", () => {
+    expect(
+      resolvePledgeThankYouAmount({
+        status: "paid",
+        intendedAmount: "350000",
+        receivedAmount: "500000",
+        balance: { status: "paid", receivedAmount: "500000", refundedAmount: "100000", refundOwedAmount: "50000" },
+      })
+    ).toBe(350_000)
+
+    // Snapshot mismatch: query 1 saw 350k, query 2 saw 500k + 150k owed -> must NOT fabricate 350k - 150k = 200k
+    expect(
+      resolvePledgeThankYouAmount({
+        status: "paid",
+        intendedAmount: 350_000,
+        receivedAmount: 350_000,
+        balance: { status: "paid", receivedAmount: 500_000, refundedAmount: 0, refundOwedAmount: 150_000 },
+      })
+    ).toBe(350_000)
+
+    // Overpaid with zero or nullish balance fields -> must NOT overstate gross 500k
+    for (const balance of [
+      { refundedAmount: 0, refundOwedAmount: 0 },
+      { refundedAmount: null, refundOwedAmount: null },
+      { refundedAmount: 50_000, refundOwedAmount: 0 },
+    ]) {
+      expect(
+        resolvePledgeThankYouAmount({
+          status: "paid",
+          intendedAmount: 350_000,
+          receivedAmount: 500_000,
+          balance,
+        })
+      ).toBe(350_000)
+    }
   })
 })
 
@@ -275,21 +320,68 @@ describe("buildPledgeReceiptModel (DOS/Give#406)", () => {
     expect(refundedOnly!.netContributionAmount).toBe(350_000)
   })
 
-  it("flags unavailable balance honestly when overpaid and balance lookup failed (never fabricates refund totals)", () => {
-    const model = buildPledgeReceiptModel(
+  it("flags unavailable balance honestly when overpaid and balance is null, nullish, zero, or inconsistent (never fabricates refund totals)", () => {
+    for (const balance of [
+      null,
+      { refundedAmount: null, refundOwedAmount: null },
+      { refundedAmount: 0, refundOwedAmount: 0 },
+      { refundedAmount: 50_000, refundOwedAmount: 0 },
+      { status: "paid", receivedAmount: 600_000, refundedAmount: 0, refundOwedAmount: 250_000 },
+    ]) {
+      const model = buildPledgeReceiptModel(
+        baseInput({
+          intendedAmount: 350_000,
+          receivedAmount: 500_000,
+          balance,
+        })
+      )
+      expect(model).not.toBeNull()
+      expect(model!.hasRefundDisclosure).toBe(false)
+      expect(model!.refundedAmount).toBeNull()
+      expect(model!.refundOwedAmount).toBeNull()
+      expect(model!.netContributionAmount).toBeNull()
+      expect(model!.overpaymentBalanceUnavailable).toBe(true)
+      expect(model!.overpaymentBalanceUnavailableNote).toBe(OVERPAYMENT_BALANCE_UNAVAILABLE_NOTE)
+    }
+  })
+
+  it("fails closed on balance status drift and avoids cross-snapshot subtraction on received_amount drift", () => {
+    // Status drifted out of paid between pledge query and balance query
+    expect(
+      buildPledgeReceiptModel(
+        baseInput({
+          balance: { status: "refund_due", receivedAmount: 350_000, refundedAmount: 0, refundOwedAmount: 350_000 },
+        })
+      )
+    ).toBeNull()
+
+    // Query 1 saw 350k, query 2 saw 500k + 150k owed -> must NOT fabricate net 200k
+    const drifted = buildPledgeReceiptModel(
       baseInput({
         intendedAmount: 350_000,
-        receivedAmount: 500_000,
-        balance: null,
+        receivedAmount: 350_000,
+        balance: { status: "paid", receivedAmount: 500_000, refundedAmount: 0, refundOwedAmount: 150_000 },
+      })
+    )
+    expect(drifted).not.toBeNull()
+    expect(drifted!.hasRefundDisclosure).toBe(false)
+    expect(drifted!.netContributionAmount).toBeNull()
+    expect(drifted!.refundOwedAmount).toBeNull()
+  })
+
+  it("discloses partial refunds even when receivedAmount equals intendedAmount (overpaid === 0) and accepts digit-string amounts", () => {
+    const model = buildPledgeReceiptModel(
+      baseInput({
+        intendedAmount: "350000",
+        receivedAmount: "350000",
+        balance: { status: "paid", receivedAmount: "350000", refundedAmount: "50000", refundOwedAmount: "0" },
       })
     )
     expect(model).not.toBeNull()
-    expect(model!.hasRefundDisclosure).toBe(false)
-    expect(model!.refundedAmount).toBeNull()
+    expect(model!.hasRefundDisclosure).toBe(true)
+    expect(model!.refundedAmount).toBe(50_000)
     expect(model!.refundOwedAmount).toBeNull()
-    expect(model!.netContributionAmount).toBeNull()
-    expect(model!.overpaymentBalanceUnavailable).toBe(true)
-    expect(model!.overpaymentBalanceUnavailableNote).toBe(OVERPAYMENT_BALANCE_UNAVAILABLE_NOTE)
+    expect(model!.netContributionAmount).toBe(300_000)
   })
 
   it("omits netContributionAmount instead of printing a negative figure if balance refund totals exceed received", () => {

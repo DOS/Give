@@ -107,7 +107,9 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
     pledge.reward_tier_id ? getTierTitle(userDb, pledge.reward_tier_id).catch(() => null) : null,
   ])
   if (!campaign) notFound()
-  const isPublicCampaign = isPublicStatus(campaign.status as CampaignStatus)
+  const origin = siteOrigin()
+  const statementLink = buildPublicStatementVerificationLink(campaign, origin)
+  const hasSafePublicCampaign = isPublicStatus(campaign.status as CampaignStatus) && statementLink !== null
   const receiptEligible = isPledgeReceiptEligible({
     status: pledge.status,
     receivedAmount: pledge.received_amount,
@@ -123,7 +125,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
           return null as CampaignSurvey | null
         })
       : Promise.resolve(null as CampaignSurvey | null),
-    receiptEligible && isPublicCampaign
+    receiptEligible && hasSafePublicCampaign
       ? getPublicOrganizer(dbAs(), campaign.id).catch(() => null)
       : Promise.resolve(null),
   ])
@@ -154,14 +156,13 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   const month = deliveryMonth(tier?.estimated_delivery)
 
   const now = new Date()
-  const origin = siteOrigin()
   // Fail closed: only expose a display name when is_anonymous is explicitly false.
   const isAnonymous = pledge.is_anonymous !== false
   const backerNameForReceipt = isAnonymous ? null : pledge.public_name?.trim() || userName
-  const statementLink = buildPublicStatementVerificationLink(campaign, origin)
-  const hasSafePublicCampaign = statementLink !== null
   const receiptBalance = balance
     ? {
+        status: balance.status,
+        receivedAmount: balance.received_amount,
         refundedAmount: balance.refunded_amount,
         refundOwedAmount: balance.refund_owed_amount,
       }

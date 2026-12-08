@@ -191,16 +191,47 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     expect(noteSpan?.parentElement?.className).not.toContain("break-all")
   })
 
-  it("refuses to render if passed an ineligible zero-amount, fractional, or blank-code model directly", async () => {
+  it("upgrades relative statement URL with browser origin via useSyncExternalStore when origin is omitted", async () => {
+    await act(async () => {
+      root.render(
+        createElement(VerifiedPledgeReceiptCard, {
+          receipt: makeReceipt({ origin: undefined }),
+        })
+      )
+    })
+
+    const link = container.querySelector('a[href="/campaigns/den-go/statement"]')
+    expect(link).not.toBeNull()
+    expect(link?.textContent).toBe(`${window.location.origin}/campaigns/den-go/statement`)
+  })
+
+  it("refuses to render tampered zero-amount, fractional, blank-code, or blank-title models and blocks unsafe statement links", async () => {
     for (const tampered of [
       { ...makeReceipt(), receivedAmount: 0 },
       { ...makeReceipt(), receivedAmount: 0.4 },
       { ...makeReceipt(), referenceCode: "   " },
+      { ...makeReceipt(), campaignTitle: "   " },
     ]) {
       await act(async () => {
         root.render(createElement(VerifiedPledgeReceiptCard, { receipt: tampered }))
       })
       expect(container.innerHTML).toBe("")
+    }
+
+    for (const badLink of [
+      { path: "javascript:alert(1)", url: "javascript:alert(1)" },
+      { path: "//evil.com/campaigns/den-go/statement", url: "//evil.com/campaigns/den-go/statement" },
+      { path: "/campaigns/../admin/statement", url: "https://give.vn/campaigns/../admin/statement" },
+    ]) {
+      await act(async () => {
+        root.render(
+          createElement(VerifiedPledgeReceiptCard, {
+            receipt: { ...makeReceipt(), statementLink: badLink, nonPublicStatementNote: null },
+          })
+        )
+      })
+      expect(container.querySelector("a")).toBeNull()
+      expect(container.textContent).toContain(NON_PUBLIC_STATEMENT_NOTE)
     }
   })
 })

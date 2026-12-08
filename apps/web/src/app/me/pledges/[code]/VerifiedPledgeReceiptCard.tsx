@@ -8,9 +8,41 @@ import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
 import { siteOrigin } from "@/lib/auth/origin"
-import { isPledgeReceiptEligible, type PledgeReceiptModel } from "@/lib/pledge-receipt"
+import { isPledgeReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type PledgeReceiptModel } from "@/lib/pledge-receipt"
+import { SLUG_PATTERN } from "@/lib/slug"
 
 const noSubscribe = () => () => {}
+
+/** Validates a statement path strictly against `/campaigns/<valid-slug>/statement` (max 80-char slug). */
+function isSafeStatementPath(path: string): boolean {
+  const prefix = "/campaigns/"
+  const suffix = "/statement"
+  if (!path.startsWith(prefix) || !path.endsWith(suffix)) return false
+  const slug = path.slice(prefix.length, -suffix.length)
+  return slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)
+}
+
+/** Validates an absolute statement URL matches a safe http(s) origin + exact statement path. */
+function resolveSafeStatementUrl(
+  link: PledgeReceiptModel["statementLink"],
+  browserOrigin: string
+): { path: string; displayUrl: string } | null {
+  if (!link || !isSafeStatementPath(link.path)) return null
+  if (link.url === link.path) {
+    return {
+      path: link.path,
+      displayUrl: browserOrigin ? `${browserOrigin}${link.path}` : link.path,
+    }
+  }
+  const safeOrigin = siteOrigin(link.url)
+  if (!safeOrigin || link.url !== `${safeOrigin}${link.path}`) {
+    return {
+      path: link.path,
+      displayUrl: browserOrigin ? `${browserOrigin}${link.path}` : link.path,
+    }
+  }
+  return { path: link.path, displayUrl: link.url }
+}
 
 /**
  * A4-ready printable verified pledge reconciliation receipt card on
@@ -31,17 +63,13 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
 
   if (
     !isPledgeReceiptEligible({ status: "paid", receivedAmount: receipt.receivedAmount }) ||
-    receipt.referenceCode.trim().length === 0
+    receipt.referenceCode.trim().length === 0 ||
+    receipt.campaignTitle.trim().length === 0
   ) {
     return null
   }
 
-  const displayStatementUrl = receipt.statementLink
-    ? receipt.statementLink.url === receipt.statementLink.path && browserOrigin
-      ? `${browserOrigin}${receipt.statementLink.path}`
-      : receipt.statementLink.url
-    : null
-
+  const safeStatement = resolveSafeStatementUrl(receipt.statementLink, browserOrigin)
   const showDetailedMoneyBreakdown = receipt.hasRefundDisclosure || receipt.overpaymentBalanceUnavailable
 
   return (
@@ -50,7 +78,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
       data-verified-receipt=""
       className="min-w-0 card bg-raised text-fg print:mx-auto print:max-w-[180mm] print:break-inside-avoid print:border print:border-border print:bg-bg print:shadow-none"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-dashed border-border p-4 sm:p-6 print:p-4">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-muted">Give · {receipt.subtitle}</p>
           <h2 id="verified-pledge-receipt-heading" className="mt-1 text-h3 text-fg">
@@ -66,7 +94,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
         </Badge>
       </div>
 
-      <div className="border-b border-border bg-primary-soft px-4 py-4 sm:px-6 sm:py-6 print:bg-bg">
+      <div className="border-b border-border bg-primary-soft px-4 py-4 sm:px-6 sm:py-6 print:bg-bg print:px-4 print:py-3">
         <p className="text-sm text-muted">Số tiền đã đối soát</p>
         <p className="mt-1 text-figure font-bold text-fg tabular-nums" data-figure="receipt-verified-amount">
           {receipt.receivedAmountText}
@@ -91,16 +119,16 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
         )}
       </div>
 
-      <div className="p-4 sm:p-6">
+      <div className="p-4 sm:p-6 print:p-4">
         <dl className="divide-y divide-border text-sm">
-          <div className="flex flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+          <div className="flex flex-col gap-1 py-3 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
             <dt className="shrink-0 text-muted">Mã đối chiếu</dt>
             <dd className="min-w-0 sm:text-right print:text-right">
               <RefCode>{receipt.referenceCode}</RefCode>
             </dd>
           </div>
 
-          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
             <dt className="shrink-0 text-muted">Dự án</dt>
             <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
               <span>{receipt.campaignTitle}</span>
@@ -109,7 +137,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           </div>
 
           {receipt.intendedAmountText && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Số tiền cam kết</dt>
               <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
                 {receipt.intendedAmountText}
@@ -118,7 +146,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           )}
 
           {showDetailedMoneyBreakdown && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Số tiền đã đối soát</dt>
               <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
                 {receipt.receivedAmountText}
@@ -127,7 +155,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           )}
 
           {receipt.refundedAmountText && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Đã hoàn lại</dt>
               <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
                 {receipt.refundedAmountText}
@@ -136,7 +164,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           )}
 
           {receipt.refundOwedAmountText && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Còn phải hoàn lại</dt>
               <dd className="min-w-0 font-semibold text-warning tabular-nums sm:text-right print:text-right print:text-fg">
                 {receipt.refundOwedAmountText}
@@ -145,7 +173,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           )}
 
           {receipt.hasRefundDisclosure && receipt.netContributionAmountText && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Đóng góp ròng sau hoàn tiền</dt>
               <dd className="min-w-0 font-semibold text-fg tabular-nums sm:text-right print:text-right">
                 {receipt.netContributionAmountText}
@@ -153,7 +181,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             </div>
           )}
 
-          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
             <dt className="shrink-0 text-muted">Phần quà</dt>
             <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
               <span>{receipt.rewardTierLabel}</span>
@@ -164,7 +192,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           </div>
 
           {receipt.organizerName && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Người tạo dự án</dt>
               <dd className="flex min-w-0 flex-wrap items-center gap-2 font-medium break-words text-fg sm:justify-end sm:text-right print:justify-end print:text-right">
                 <span>{receipt.organizerName}</span>
@@ -179,7 +207,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           )}
 
           {receipt.backerDisplayLabel && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Người đồng hành</dt>
               <dd className="min-w-0 font-medium break-words text-fg sm:text-right print:text-right">
                 {receipt.backerDisplayLabel}
@@ -187,7 +215,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             </div>
           )}
 
-          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+          <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
             <dt className="shrink-0 text-muted">Thời gian cam kết (GMT+7)</dt>
             <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
               {receipt.createdAtText}
@@ -195,7 +223,7 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
           </div>
 
           {receipt.issuedAtText && (
-            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+            <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
               <dt className="shrink-0 text-muted">Xuất biên nhận lúc (GMT+7)</dt>
               <dd className="min-w-0 font-medium text-fg tabular-nums sm:text-right print:text-right">
                 {receipt.issuedAtText}
@@ -203,18 +231,18 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             </div>
           )}
 
-          <div className="flex flex-col gap-1 py-3 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
+          <div className="flex flex-col gap-1 py-3 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4 print:py-2">
             <dt className="shrink-0 text-muted">Đối chiếu sao kê công khai</dt>
             <dd className="min-w-0 break-words sm:text-right print:text-right">
-              {receipt.statementLink ? (
+              {safeStatement ? (
                 <Link
-                  href={receipt.statementLink.path}
+                  href={safeStatement.path}
                   className="link break-all print:font-normal print:text-fg print:no-underline"
                 >
-                  {displayStatementUrl}
+                  {safeStatement.displayUrl}
                 </Link>
               ) : (
-                <span className="text-muted">{receipt.nonPublicStatementNote}</span>
+                <span className="text-muted">{receipt.nonPublicStatementNote ?? NON_PUBLIC_STATEMENT_NOTE}</span>
               )}
             </dd>
           </div>
@@ -225,14 +253,14 @@ export function VerifiedPledgeReceiptCard({ receipt }: { receipt: PledgeReceiptM
             <PrinterIcon aria-hidden />
             <span>In / Lưu biên nhận PDF</span>
           </Button>
-          {receipt.statementLink && (
-            <Link href={receipt.statementLink.path} className="inline-flex min-h-11 items-center text-sm link">
+          {safeStatement && (
+            <Link href={safeStatement.path} className="inline-flex min-h-11 items-center text-sm link">
               Xem sao kê công khai
             </Link>
           )}
         </div>
 
-        <footer className="mt-6 border-t border-dashed border-border pt-4 text-sm text-muted">
+        <footer className="mt-6 border-t border-dashed border-border pt-4 text-sm text-muted print:mt-4 print:pt-3">
           <p className="max-w-[68ch]">
             <strong className="font-semibold text-fg">Lưu ý minh bạch:</strong> {receipt.disclaimer}
           </p>
