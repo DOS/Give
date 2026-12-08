@@ -221,7 +221,7 @@ describe("GET /admin/audit/export (DOS/Give#421)", () => {
   })
 
   it("returns 401 on rejected session error and 503 on unexpected DB error with private headers", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }
@@ -240,7 +240,7 @@ describe("GET /admin/audit/export (DOS/Give#421)", () => {
     const failed = await GET(new NextRequest("https://give.vn/admin/audit/export"))
     expect(failed.status).toBe(503)
     expectPrivateHeaders(failed)
-    expect(errorSpy).toHaveBeenCalledWith("admin audit export failed", "57014")
-    errorSpy.mockRestore()
+    expect(warnSpy).toHaveBeenCalledWith("admin audit export failed", { code: "57014" })
+    warnSpy.mockRestore()
   })
 })

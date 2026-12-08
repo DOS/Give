@@ -712,6 +712,14 @@ function stripControlChars(value: string): string {
   return out.replace(/\s+/g, " ").trim()
 }
 
+function truncateText(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text
+  const sliced = text.slice(0, maxLen - 1)
+  const lastCode = sliced.charCodeAt(sliced.length - 1)
+  const safeSliced = lastCode >= 0xd800 && lastCode <= 0xdbff ? sliced.slice(0, -1) : sliced
+  return `${safeSliced}…`
+}
+
 /** Redacts inline emails, tokens/JWTs, and Vietnamese phone numbers from free-text values. */
 export function redactSensitiveString(value: string): string {
   const cleaned = stripControlChars(value)
@@ -721,8 +729,7 @@ export function redactSensitiveString(value: string): string {
     .replace(INLINE_EMAIL_RE, REDACTED_VALUE)
     .replace(INLINE_VN_PHONE_RE, REDACTED_VALUE)
 
-  if (cleaned.length <= MAX_STRING_LENGTH) return cleaned
-  return `${cleaned.slice(0, MAX_STRING_LENGTH - 1)}…`
+  return truncateText(cleaned, MAX_STRING_LENGTH)
 }
 
 function sanitizeAuditValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
@@ -783,11 +790,6 @@ function formatCompactValue(value: unknown, depth = 0): string {
   if (entries.length === 0) return "{}"
   const parts = entries.map(([k, v]) => `${k}: ${formatCompactValue(v, depth + 1)}`)
   return `{${parts.join(", ")}}`
-}
-
-function truncateText(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text
-  return `${text.slice(0, maxLen - 1)}…`
 }
 
 function formatObjectSummary(obj: Record<string, unknown> | null): string {

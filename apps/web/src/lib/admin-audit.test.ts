@@ -260,6 +260,12 @@ describe("recursive sanitization & redaction", () => {
     expect(redactSensitiveString(`Chiến dịch ${UUID_A} nhận 20000000 VND`)).toBe(
       `Chiến dịch ${UUID_A} nhận 20000000 VND`
     )
+
+    // Surrogate-pair-safe truncation never leaves a lone high surrogate before "…"
+    const boundaryEmoji = `${"a".repeat(198)}🎉tail`
+    const truncated = redactSensitiveString(boundaryEmoji)
+    expect(truncated).toBe(`${"a".repeat(198)}…`)
+    expect(truncated.isWellFormed()).toBe(true)
   })
 
   it("never exposes staff emails in actor labels and summarizes before/after safely", () => {

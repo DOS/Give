@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
     if (isSessionRejected(error)) return emptyStatus(401)
     const rawCode = (error as { code?: unknown } | null)?.code
     const code = typeof rawCode === "string" && rawCode.length > 0 ? rawCode : "unknown"
-    console.error("admin audit export failed", code)
+    console.warn("admin audit export failed", { code })
     return emptyStatus(503)
   }
 }
