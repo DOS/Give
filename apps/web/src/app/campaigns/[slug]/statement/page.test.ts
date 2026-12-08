@@ -394,3 +394,175 @@ describe("StatementPage filter & search controls (DOS/Give#358)", () => {
     ).rejects.toThrow(`NEXT_REDIRECT:/campaigns/${SLUG}/statement?filter=out&category=goods&q=s%C3%A1ch`)
   })
 })
+
+describe("StatementPage disbursement breakdown card (DOS/Give#393)", () => {
+  const MILESTONE_ID = "99999999-9999-4999-8999-999999999999"
+  const MILESTONES = [
+    {
+      id: MILESTONE_ID,
+      campaign_id: CAMPAIGN_ID,
+      title: "Giai đoạn 1: Xây móng",
+      description: null,
+      target_amount: 1_000_000,
+      unlock_note: null,
+      sort_order: 1,
+    },
+  ]
+
+  it("renders breakdown card with exact MoneyTotals parity and working click-to-filter links", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "campaign_milestones") return { data: MILESTONES }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "public_statement") {
+        const isBreakdown =
+          call.ops.some(([name, arg]) => name === "range" && arg === 0) &&
+          call.ops.some(([name, ...args]) => name === "eq" && args[0] === "direction" && args[1] === "out") &&
+          !call.ops.some(([name, , opts]) => name === "select" && typeof opts === "object" && opts !== null)
+        if (isBreakdown) {
+          return {
+            data: [
+              // 500k explained goods -> M1
+              {
+                id: "b-1",
+                direction: "out",
+                asset: "VND",
+                amount: 500_000,
+                explained: true,
+                category: "goods",
+                is_refund: false,
+                own_transfer_id: null,
+                own_transfer_label: null,
+                returned_by: null,
+                return_bank_fee: null,
+                milestone_id: MILESTONE_ID,
+              },
+              // 200k unexplained
+              {
+                id: "b-2",
+                direction: "out",
+                asset: "VND",
+                amount: 200_000,
+                explained: false,
+                category: null,
+                is_refund: false,
+                own_transfer_id: null,
+                own_transfer_label: null,
+                returned_by: null,
+                return_bank_fee: null,
+                milestone_id: null,
+              },
+              // Excluded refund (100k)
+              {
+                id: "b-refund",
+                direction: "out",
+                asset: "VND",
+                amount: 100_000,
+                explained: true,
+                category: "refund",
+                is_refund: true,
+                own_transfer_id: null,
+                own_transfer_label: null,
+                returned_by: null,
+                return_bank_fee: null,
+                milestone_id: null,
+              },
+              // Excluded own-account transfer (400k)
+              {
+                id: "b-own",
+                direction: "out",
+                asset: "VND",
+                amount: 400_000,
+                explained: true,
+                category: "other",
+                is_refund: false,
+                own_transfer_id: "own-1",
+                own_transfer_label: "Chuyển sang tài khoản mới",
+                returned_by: null,
+                return_bank_fee: null,
+                milestone_id: null,
+              },
+              // Excluded bank-returned pair (300k, 0 fee)
+              {
+                id: "b-returned",
+                direction: "out",
+                asset: "VND",
+                amount: 300_000,
+                explained: true,
+                category: "services",
+                is_refund: false,
+                own_transfer_id: null,
+                own_transfer_label: null,
+                returned_by: "in-ret-1",
+                return_bank_fee: 0,
+                milestone_id: MILESTONE_ID,
+              },
+            ],
+          }
+        }
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const card = doc.querySelector("[data-disbursement-breakdown]")
+    expect(card).not.toBeNull()
+    const cardText = (card?.textContent ?? "").replace(/\u00a0/g, " ")
+    // Matches TOTALS_ROW.disbursed_amount (700_000 = 500k goods + 200k unexplained)
+    expect(cardText).toContain("700.000 ₫")
+    expect(card?.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=goods"]`)).not.toBeNull()
+    expect(card?.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=unexplained"]`)).not.toBeNull()
+    expect(
+      card?.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${MILESTONE_ID}"]`)
+    ).not.toBeNull()
+
+    // Never queries counterparty_name or private tables
+    for (const call of state.anonCalls) {
+      const selectOp = call.ops.find(([name]) => name === "select")
+      expect(String(selectOp?.[1] ?? "")).not.toContain("counterparty_name")
+    }
+  })
+
+  it("fails open and still renders the statement page when the breakdown query errors", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "campaign_milestones") return { data: MILESTONES }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "public_statement") {
+        const isBreakdown =
+          call.ops.some(([name, ...args]) => name === "eq" && args[0] === "direction" && args[1] === "out") &&
+          !call.ops.some(([name, , opts]) => name === "select" && typeof opts === "object" && opts !== null)
+        if (isBreakdown) {
+          return { error: { code: "57014", message: "statement timeout" } }
+        }
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    // Statement page and MoneyTotals render cleanly even though breakdown failed
+    expect(doc.querySelector("h1")?.textContent).toBe("Sao kê chiến dịch")
+    expect(doc.querySelector("#money-totals-heading")?.textContent).toBe("Minh bạch tài chính")
+    expect(doc.querySelector("[data-disbursement-breakdown]")).toBeNull()
+  })
+})

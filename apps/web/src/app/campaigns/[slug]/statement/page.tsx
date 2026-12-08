@@ -6,6 +6,7 @@ import { cache } from "react"
 import { AccountChanges } from "@/components/AccountChanges"
 import { MoneyTotals } from "@/components/MoneyTotals"
 import { PublicEvidenceList } from "@/components/PublicEvidence"
+import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBreakdownCard"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -45,6 +46,7 @@ import {
   type StatementRow,
   type StatementSearchFilters,
 } from "@/lib/statement"
+import { computeStatementBreakdown, fetchStatementBreakdownRows } from "@/lib/statement-breakdown"
 import { dbAs } from "@/lib/supabase"
 
 import { PrintStatementButton } from "./PrintStatementButton"
@@ -103,15 +105,23 @@ export default async function StatementPage({
   const activeSearchCount = countActiveStatementFilters({ milestone, category, from, to, q })
   const hasAnyFilter = filter !== "all" || activeSearchCount > 0
 
-  const [totals, { rows, total }, session, accountChanges, milestones] = await Promise.all([
+  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows] = await Promise.all([
     getMoneyTotals(db, campaign.id),
     listStatement(db, campaign.id, filter, page, activeFilters),
     getSession(),
     // A failed read hides the notice rather than the statement.
     listPublicAccountChanges(db, campaign.id).catch(() => []),
     listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
+    // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
+    fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
   ])
   if (!totals) notFound()
+  const breakdown = breakdownRows
+    ? computeStatementBreakdown(breakdownRows.rows, milestones, {
+        isTruncated: breakdownRows.isTruncated,
+        maxRows: breakdownRows.maxRows,
+      })
+    : null
   const pages = Math.max(1, Math.ceil(total / STATEMENT_PAGE_SIZE))
   // A stale link past the end (rows were explained since) goes to the last page.
   if (page > pages) redirect(statementHref(campaign.slug, filter, pages, activeFilters))
@@ -239,242 +249,258 @@ export default async function StatementPage({
           <AccountChanges changes={accountChanges} />
         </div>
 
-        <section className="min-w-0 lg:col-span-8 lg:row-start-1" aria-labelledby="statement-heading">
-          <h2 id="statement-heading" className="sr-only">
-            Giao dịch
-          </h2>
-          <FilterNav
-            label="Lọc giao dịch"
-            items={STATEMENT_FILTERS.map((value) => ({
-              href: statementHref(
-                campaign.slug,
-                value,
-                1,
-                value === "in" || value === "unexplained"
-                  ? { ...activeFilters, milestone: null, category: null }
-                  : activeFilters
-              ),
-              label: STATEMENT_FILTER_LABELS[value],
-              current: filter === value,
-              count: value === "unexplained" ? totals.unexplained_out_count : undefined,
-            }))}
-          />
+        <div className="min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">
+          {breakdown && (
+            <DisbursementBreakdownCard
+              slug={campaign.slug}
+              breakdown={breakdown}
+              activeFilter={filter}
+              activeCategory={category}
+              activeMilestone={milestone}
+            />
+          )}
+          <section className="min-w-0" aria-labelledby="statement-heading">
+            <h2 id="statement-heading" className="sr-only">
+              Giao dịch
+            </h2>
+            <FilterNav
+              label="Lọc giao dịch"
+              items={STATEMENT_FILTERS.map((value) => ({
+                href: statementHref(
+                  campaign.slug,
+                  value,
+                  1,
+                  value === "in" || value === "unexplained"
+                    ? { ...activeFilters, milestone: null, category: null }
+                    : activeFilters
+                ),
+                label: STATEMENT_FILTER_LABELS[value],
+                current: filter === value,
+                count: value === "unexplained" ? totals.unexplained_out_count : undefined,
+              }))}
+            />
 
-          <form
-            key={formKey}
-            action={`/campaigns/${campaign.slug}/statement`}
-            method="get"
-            role="search"
-            aria-label="Tìm kiếm và lọc sao kê"
-            className="mt-4 space-y-4 card p-4 sm:p-6 print:hidden"
-          >
-            {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
-            <div className="min-w-0">
-              <label htmlFor="statement-q" className="label">
-                Tìm trong sao kê
-              </label>
-              <div className="relative">
-                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-                <input
-                  id="statement-q"
-                  name="q"
-                  type="search"
-                  defaultValue={q ?? ""}
-                  maxLength={STATEMENT_SEARCH_MAX_LENGTH}
-                  placeholder="Tên người ủng hộ, người nhận, mục đích chi hoặc 4 số cuối tài khoản"
-                  className="field pl-10"
-                />
+            <form
+              key={formKey}
+              action={`/campaigns/${campaign.slug}/statement`}
+              method="get"
+              role="search"
+              aria-label="Tìm kiếm và lọc sao kê"
+              className="mt-4 space-y-4 card p-4 sm:p-6 print:hidden"
+            >
+              {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
+              <div className="min-w-0">
+                <label htmlFor="statement-q" className="label">
+                  Tìm trong sao kê
+                </label>
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+                  <input
+                    id="statement-q"
+                    name="q"
+                    type="search"
+                    defaultValue={q ?? ""}
+                    maxLength={STATEMENT_SEARCH_MAX_LENGTH}
+                    placeholder="Tên người ủng hộ, người nhận, mục đích chi hoặc 4 số cuối tài khoản"
+                    className="field pl-10"
+                  />
+                </div>
               </div>
-            </div>
 
-            {(showCategoryControl || showMilestoneControl) && (
+              {(showCategoryControl || showMilestoneControl) && (
+                <div
+                  className={
+                    showCategoryControl && showMilestoneControl
+                      ? "grid gap-4 sm:grid-cols-2 [&>*]:min-w-0"
+                      : "grid gap-4 [&>*]:min-w-0"
+                  }
+                >
+                  {showCategoryControl && (
+                    <div>
+                      <label htmlFor="statement-category" className="label">
+                        Danh mục chi
+                      </label>
+                      <select id="statement-category" name="category" className="field" defaultValue={category ?? ""}>
+                        <option value="">Tất cả danh mục</option>
+                        {CATEGORY_ENTRIES.map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {showMilestoneControl && (
+                    <div>
+                      <label htmlFor="statement-milestone" className="label">
+                        Mốc mục tiêu
+                      </label>
+                      <select
+                        id="statement-milestone"
+                        name="milestone"
+                        className="field"
+                        defaultValue={milestone ?? ""}
+                      >
+                        <option value="">Tất cả mốc mục tiêu</option>
+                        {milestones.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                        {milestone && !milestoneById.has(milestone) && <option value={milestone}>Mốc đã chọn</option>}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                <div>
+                  <label htmlFor="statement-from" className="label">
+                    Từ ngày
+                  </label>
+                  <input id="statement-from" name="from" type="date" className="field" defaultValue={from ?? ""} />
+                </div>
+                <div>
+                  <label htmlFor="statement-to" className="label">
+                    Đến ngày
+                  </label>
+                  <input id="statement-to" name="to" type="date" className="field" defaultValue={to ?? ""} />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="submit" className={buttonClass({ variant: "secondary" })}>
+                    Áp dụng bộ lọc
+                  </button>
+                  {hasAnyFilter && (
+                    <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
+                      Xoá bộ lọc
+                    </Link>
+                  )}
+                </div>
+                <p className="text-sm text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
+              </div>
+            </form>
+
+            {activeSearchCount > 0 && (
               <div
-                className={
-                  showCategoryControl && showMilestoneControl
-                    ? "grid gap-4 sm:grid-cols-2 [&>*]:min-w-0"
-                    : "grid gap-4 [&>*]:min-w-0"
-                }
+                className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden"
+                aria-label="Bộ lọc đang áp dụng"
               >
-                {showCategoryControl && (
-                  <div>
-                    <label htmlFor="statement-category" className="label">
-                      Danh mục chi
-                    </label>
-                    <select id="statement-category" name="category" className="field" defaultValue={category ?? ""}>
-                      <option value="">Tất cả danh mục</option>
-                      {CATEGORY_ENTRIES.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <span className="text-muted">Đang lọc ({activeSearchCount}):</span>
+                {milestone && selectedMilestoneTitle && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, milestone: null })}
+                    aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
                 )}
-                {showMilestoneControl && (
-                  <div>
-                    <label htmlFor="statement-milestone" className="label">
-                      Mốc mục tiêu
-                    </label>
-                    <select id="statement-milestone" name="milestone" className="field" defaultValue={milestone ?? ""}>
-                      <option value="">Tất cả mốc mục tiêu</option>
-                      {milestones.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.title}
-                        </option>
-                      ))}
-                      {milestone && !milestoneById.has(milestone) && <option value={milestone}>Mốc đã chọn</option>}
-                    </select>
-                  </div>
+                {category && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, category: null })}
+                    aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[category]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[category]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
                 )}
+                {rangeText && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, from: null, to: null })}
+                    aria-label="Bỏ lọc khoảng thời gian"
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">{rangeText}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {q && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, q: null })}
+                    aria-label={`Bỏ tìm “${q}”`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">“{q}”</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                <Link href={statementHref(campaign.slug, filter)} className="inline-flex min-h-11 items-center link">
+                  Xoá tất cả
+                </Link>
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-              <div>
-                <label htmlFor="statement-from" className="label">
-                  Từ ngày
-                </label>
-                <input id="statement-from" name="from" type="date" className="field" defaultValue={from ?? ""} />
-              </div>
-              <div>
-                <label htmlFor="statement-to" className="label">
-                  Đến ngày
-                </label>
-                <input id="statement-to" name="to" type="date" className="field" defaultValue={to ?? ""} />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="submit" className={buttonClass({ variant: "secondary" })}>
-                  Áp dụng bộ lọc
-                </button>
-                {hasAnyFilter && (
-                  <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
-                    Xoá bộ lọc
-                  </Link>
-                )}
-              </div>
-              <p className="text-sm text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
-            </div>
-          </form>
-
-          {activeSearchCount > 0 && (
-            <div
-              className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden"
-              aria-label="Bộ lọc đang áp dụng"
-            >
-              <span className="text-muted">Đang lọc ({activeSearchCount}):</span>
-              {milestone && selectedMilestoneTitle && (
-                <TagLink
-                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, milestone: null })}
-                  aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
-                  className="max-w-full"
+            {rows.length === 0 ? (
+              activeSearchCount > 0 ? (
+                <EmptyState
+                  title="Không có giao dịch nào khớp bộ lọc"
+                  icon={<SearchIcon width={40} height={40} />}
+                  action={
+                    <Link href={statementHref(campaign.slug, "all")} className={buttonClass({ variant: "secondary" })}>
+                      Xoá bộ lọc
+                    </Link>
+                  }
                 >
-                  <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
-                  <CloseIcon width={16} height={16} className="shrink-0" />
-                </TagLink>
-              )}
-              {category && (
-                <TagLink
-                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, category: null })}
-                  aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[category]}`}
-                  className="max-w-full"
-                >
-                  <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[category]}</span>
-                  <CloseIcon width={16} height={16} className="shrink-0" />
-                </TagLink>
-              )}
-              {rangeText && (
-                <TagLink
-                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, from: null, to: null })}
-                  aria-label="Bỏ lọc khoảng thời gian"
-                  className="max-w-full"
-                >
-                  <span className="min-w-0 truncate">{rangeText}</span>
-                  <CloseIcon width={16} height={16} className="shrink-0" />
-                </TagLink>
-              )}
-              {q && (
-                <TagLink
-                  href={statementHref(campaign.slug, filter, 1, { ...activeFilters, q: null })}
-                  aria-label={`Bỏ tìm “${q}”`}
-                  className="max-w-full"
-                >
-                  <span className="min-w-0 truncate">“{q}”</span>
-                  <CloseIcon width={16} height={16} className="shrink-0" />
-                </TagLink>
-              )}
-              <Link href={statementHref(campaign.slug, filter)} className="inline-flex min-h-11 items-center link">
-                Xoá tất cả
-              </Link>
-            </div>
-          )}
-
-          {rows.length === 0 ? (
-            activeSearchCount > 0 ? (
-              <EmptyState
-                title="Không có giao dịch nào khớp bộ lọc"
-                icon={<SearchIcon width={40} height={40} />}
-                action={
-                  <Link href={statementHref(campaign.slug, "all")} className={buttonClass({ variant: "secondary" })}>
-                    Xoá bộ lọc
-                  </Link>
-                }
-              >
-                Thử từ khoá ngắn hơn, đổi khoảng ngày hoặc bỏ bớt bộ lọc.
-              </EmptyState>
+                  Thử từ khoá ngắn hơn, đổi khoảng ngày hoặc bỏ bớt bộ lọc.
+                </EmptyState>
+              ) : (
+                <p className="mt-6 text-muted">
+                  {filter === "unexplained"
+                    ? "Không có khoản chi nào chưa giải trình."
+                    : "Chưa có giao dịch nào trong sao kê."}
+                </p>
+              )
             ) : (
-              <p className="mt-6 text-muted">
-                {filter === "unexplained"
-                  ? "Không có khoản chi nào chưa giải trình."
-                  : "Chưa có giao dịch nào trong sao kê."}
-              </p>
-            )
-          ) : (
-            <ol className="mt-6 divide-y divide-border card">
-              {rows.map((row) => (
-                <StatementItem
-                  key={row.id}
-                  row={row}
-                  evidence={evidence.get(row.id) ?? []}
-                  pair={pairs.get(row.id) ?? null}
-                  milestoneTitle={row.milestone_id ? (milestoneById.get(row.milestone_id) ?? null) : null}
-                  report={session ? reportEvidence : null}
-                  loginHref={loginHref}
-                />
-              ))}
-            </ol>
-          )}
+              <ol className="mt-6 divide-y divide-border card">
+                {rows.map((row) => (
+                  <StatementItem
+                    key={row.id}
+                    row={row}
+                    evidence={evidence.get(row.id) ?? []}
+                    pair={pairs.get(row.id) ?? null}
+                    milestoneTitle={row.milestone_id ? (milestoneById.get(row.milestone_id) ?? null) : null}
+                    report={session ? reportEvidence : null}
+                    loginHref={loginHref}
+                  />
+                ))}
+              </ol>
+            )}
 
-          {pages > 1 && (
-            <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Trang">
-              {page > 1 ? (
-                <Link
-                  href={statementHref(campaign.slug, filter, page - 1, activeFilters)}
-                  className={buttonClass({ variant: "secondary" })}
-                >
-                  ← Mới hơn
-                </Link>
-              ) : (
-                <span />
-              )}
-              <span className="text-muted">
-                Trang {page} / {pages}
-              </span>
-              {page < pages ? (
-                <Link
-                  href={statementHref(campaign.slug, filter, page + 1, activeFilters)}
-                  className={buttonClass({ variant: "secondary" })}
-                >
-                  Cũ hơn →
-                </Link>
-              ) : (
-                <span />
-              )}
-            </nav>
-          )}
-        </section>
+            {pages > 1 && (
+              <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Trang">
+                {page > 1 ? (
+                  <Link
+                    href={statementHref(campaign.slug, filter, page - 1, activeFilters)}
+                    className={buttonClass({ variant: "secondary" })}
+                  >
+                    ← Mới hơn
+                  </Link>
+                ) : (
+                  <span />
+                )}
+                <span className="text-muted">
+                  Trang {page} / {pages}
+                </span>
+                {page < pages ? (
+                  <Link
+                    href={statementHref(campaign.slug, filter, page + 1, activeFilters)}
+                    className={buttonClass({ variant: "secondary" })}
+                  >
+                    Cũ hơn →
+                  </Link>
+                ) : (
+                  <span />
+                )}
+              </nav>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   )
