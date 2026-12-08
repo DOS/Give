@@ -187,6 +187,7 @@ function setupAnonDb({
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
   state.anonCalls = []
   state.dbAsTokens = []
   state.dbServiceCalls = 0
@@ -194,6 +195,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
