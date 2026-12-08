@@ -12,6 +12,101 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v8 (2026-12-08)
+
+Changes on `dev` since Give v7 (`de95508b`, 100% App-only release — zero new
+database migrations):
+
+- Printable Decree 93/2021 Campaign Transparency & Closing Dossier
+  (`/campaigns/[slug]/report`): adds `apps/web/src/lib/campaign-dossier.ts`
+  (`buildCampaignDossier`, `isDossierEligibleStatus`, `isClosingDossierStatus`,
+  `campaignReportHref`, `DOSSIER_DECREE_REFERENCE`,
+  `CAMPAIGN_DOSSIER_DISCLAIMER`, strictly anonymous `dbAs()` with zero
+  `dbService()`, zero cookies, zero PII, and zero `organizer_id`/`review_note`/
+  `updated_by` exposure, gated on `SLUG_PATTERN` + `isPublicStatus`, VND-only
+  integer math with zero fabricated numbers leaving `matchedIncomingVnd`/
+  `unmatchedIncomingVnd` `null` when transparency summary data is unavailable,
+  explicit `unexplained_out_count`/`unexplained_inbound_count`/`isTruncated`
+  caveats, and published-only closing impact report via safe `<Markdown>`),
+  `apps/web/src/app/campaigns/[slug]/report/page.tsx` +
+  `PrintReportButton.tsx` + `error.tsx` + `not-found.tsx` (A4 print layout),
+  and a direct link from `TransparencySummaryBox`, with Vitest suites (#417 /
+  #424).
+- Embeddable Verified Organizer Transparency Widget (`/embed/u/[handle]`): adds
+  `apps/web/src/lib/organizer-embed.ts` (`parseOrganizerEmbedOptions`,
+  `buildOrganizerEmbedPath`, `buildOrganizerEmbedUrl`,
+  `buildOrganizerOutboundUrl`, `buildOrganizerEmbedIframeCode`,
+  `escapeHtmlAttr`, strictly allowlisting `?theme=light|dark|auto` and
+  `?compact=1` with XSS-escaped `<iframe>` attributes),
+  `apps/web/src/app/embed/u/[handle]/page.tsx` + `/embed/u/page.tsx` +
+  `/embed/u/[handle]/[...rest]/page.tsx` (clickjacking-safe, chrome-free,
+  strictly read-only anonymous `dbAs()` widget with zero `getSession()`, zero
+  cookies, zero `dbService()`, zero PII, `robots: { index: false, follow: false }`,
+  and `computeOrganizerScorecard` parity), and
+  `apps/web/src/components/OrganizerEmbedDisclosure.tsx` copyable embed
+  disclosure wired into `/u/[handle]`, with Vitest suites (#418 / #423).
+- Organizer Unmatched Reconciliation Workbench 2.0 & zero-PII audit CSV
+  (`/me/campaigns/[id]/unmatched` and
+  `GET /me/campaigns/[id]/unmatched/export`): adds
+  `apps/web/src/lib/unmatched-workbench.ts` (strictly caller-authenticated
+  `dbAs(session.accessToken)` with explicit column lists, zero `dbService()`,
+  reconciliation health KPIs, deterministic server-side candidate ranking with
+  confidence levels and match reasons preserving `#199` own-contribution
+  exclusion, `#119`/`#148` `ownerMismatchNotice` blocking, `#196` private
+  return-reason confidentiality, and mandatory manual organizer confirmation,
+  URL-driven `filter`/`q`/`sort` controls, and bounded `PGRST103`-safe
+  pagination up to `UNMATCHED_WORKBENCH_MAX_ROWS` (`5,000`) with `id` dedupe
+  and lookahead truncation), upgrades `/me/campaigns/[id]/unmatched` with
+  `UnmatchedWorkbenchCard.tsx`, and adds
+  `GET /me/campaigns/[id]/unmatched/export` enforcing `#264` owner-only
+  isolation, minimal zero-PII columns (`exportMinimal: true` +
+  `anonymizeCandidatesForExport`, omitting raw bank account numbers,
+  counterparty names, masked accounts, raw transfer memos, and private return
+  reasons; suggestions emit only opaque `GV...` codes), UTF-8 BOM + RFC-4180
+  DDE formula neutralization via `buildCsv`, `X-Export-Filtered` /
+  `X-Export-Truncated` headers, and strict `Cache-Control: private, no-store`,
+  `Vary: Cookie`, `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex, nofollow`
+  headers across all responses, with Vitest suites (#419 / #422).
+- Backer Fulfillment Command Center 2.0 & Printable A4 Packing Slips
+  (`/me/campaigns/[id]/fulfillment` and
+  `/me/campaigns/[id]/fulfillment/packing-slips`): adds
+  `apps/web/src/lib/fulfillment-workbench.ts`
+  (`parseFulfillmentWorkbenchFilters`, `sanitizeFulfillmentQuery`,
+  `fulfillmentWorkbenchHref`, `packingSlipsHref`,
+  `listFulfillmentWorkbenchPledges`, `buildPackingSlipsBatch`, strictly
+  caller-authenticated `dbAs(session.accessToken)` with zero `dbService()`,
+  strictly `kind = 'pledge'` and `status = 'paid'` only, `?q=` matching only
+  `reference_code` and `public_name` with zero shipping PII in URLs,
+  `?survey=answered|missing` filters, bounded keyset scan up to
+  `WORKBENCH_SCAN_MAX_ROWS` (`5,000`) with truncation reporting, and
+  `PACKING_SLIPS_BATCH_MAX` (`100`) per-batch cap), upgrades
+  `/me/campaigns/[id]/fulfillment` with a campaign-wide KPI strip and `?q=` /
+  `?survey=` filters, and adds `/me/campaigns/[id]/fulfillment/packing-slips`
+  (`page.tsx`, `PrintPackingSlipsButton.tsx`, `force-dynamic`,
+  `robots: { index: false, follow: false }`, `#264` owner-only `back` project
+  isolation unlocked only when `canUpdateFulfillment`, A4 print layout with
+  privacy warning and batch pagination), with Vitest suites (#420 / #425).
+- Admin Unified Audit Log Explorer & Compliance CSV Export (`/admin/audit` and
+  `GET /admin/audit/export`): adds `apps/web/src/lib/admin-audit.ts` (strictly
+  caller-authenticated `dbAs(session.accessToken)` with explicit
+  `ADMIN_AUDIT_COLUMNS` and zero `dbService()`, strict `isStaff(db, ["admin"])`
+  RBAC matching `give.audit_log` RLS, recursive `sanitizeAuditPayload`
+  redacting sensitive keys, secrets, tokens, raw bank memos/accounts, personal
+  addresses, and inline PII using linear ReDoS-safe email and Vietnam phone
+  regexes with prototype-pollution safety and surrogate-safe truncation,
+  Vietnam `UTC+07:00` date bounds, domain/entity/`entity_id`/actor filters,
+  bounded `PGRST103`-safe pagination up to `ADMIN_AUDIT_MAX_PAGE = 500`, and
+  `id DESC` keyset CSV export capped at `ADMIN_AUDIT_EXPORT_MAX_ROWS` (`5,000`)
+  with `limit + 1` lookahead), adds `/admin/audit` (`page.tsx`, wired into
+  `apps/web/src/app/admin/layout.tsx`) and `GET /admin/audit/export`
+  (`401`/`404`/`400` malformed `entity_id` guards, UTF-8 BOM + RFC-4180
+  DDE-safe `buildCsv`, `X-Export-Truncated`, and strict
+  `Cache-Control: private, no-store`, `Vary: Cookie`,
+  `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and
+  `X-Robots-Tag: noindex, nofollow` headers across all responses), with Vitest
+  suites (#421 / #426).
+
 ### Give v7 (2026-12-08)
 
 Changes on `dev` since Give v6 (`2369dc90`, 100% App-only release — zero new
@@ -1730,9 +1825,21 @@ Promoted with JOY's approval:
   `proxy.ts` CDN cache exemption (`#396` / #401), smart notifications inbox on
   `/me/notices` (`#397` / #402), dependency/security maintenance (#388–#392), and
   Give v6 release docs (#403).
+- **Give v7 (`#405`–`#409`, 100% App-only release):** Give `main` merged `dev`
+  through #416 (merge commit `de95508b`, zero new database migrations),
+  deploying the public Verified Organizers Directory on `/organizers` (`#405` /
+  #411), printable verified backer pledge receipt & thank-you card on
+  `/me/pledges/[code]` (`#406` / #413), organizer disbursement workbench with
+  health strip, gap filters & owner-only zero-PII audit CSV on
+  `/me/campaigns/[id]/disbursements` & `/export` (`#407` / #414), Following Hub
+  2.0 with live updates stream, impact badges & status filters on
+  `/me/following` (`#408` / #410), Organizer Analytics 2.0 with goal-pacing
+  forecast, opt-in ambassador impact & owner-only CSV export on
+  `/me/campaigns/[id]?tab=analytics` & `/analytics/export` (`#409` / #412), and
+  Give v7 release docs (#415).
 
 ### Pending Production (on `dev` / Beta, 2026-12-08)
 
-- **Give v7 (`#405`–`#409`, 100% App-only release):** PRs #410–#414 are on `dev`
+- **Give v8 (`#417`–`#421`, 100% App-only release):** PRs #422–#426 are on `dev`
   (`https://beta.give.vn`) and await Production promotion (zero new database
   migrations).
