@@ -309,12 +309,17 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
     // Missing evidence = 1, Missing milestone = 1
     expect(strip).toContain("Lọc khoản thiếu chứng từ →")
     expect(strip).toContain("Lọc khoản chưa gắn mốc →")
+    // Valid HTML inside <dl>: every <div data-kpi="..."> contains only <dt> and <dd> (no direct <p> or <a>)
+    const dlMatch = strip.match(/<dl[^>]*>([\s\S]*?)<\/dl>/)
+    expect(dlMatch).not.toBeNull()
+    expect(dlMatch![1]).not.toMatch(/<p[\s>]/)
+    expect(dlMatch![1]).not.toMatch(/<\/dd>\s*<a[\s>]/)
     // Audit CSV download link
     expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/disbursements/export"`)
     expect(html).toContain("Tải CSV kiểm toán")
   })
 
-  it("applies URL Smart Gap Filters cleanly, shows removable active chips, and preserves filters on export link", async () => {
+  it("applies URL Smart Gap Filters cleanly, shows removable active chips, keeps full audit CSV + offers filtered CSV, and clears conflicting milestone filters", async () => {
     const EXP_GOODS = "55555555-5555-4555-8555-555555555511"
     const EXP_REFUND = "55555555-5555-4555-8555-555555555512"
     state.handler = handler({
@@ -367,6 +372,20 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
           },
           returned: null,
         },
+        {
+          ...tx("55555555-5555-4555-8555-555555555513", 120_000, "2026-11-03T02:00:00Z"),
+          disbursement: {
+            purpose: "Chi chưa gắn mốc",
+            category: "goods",
+            recipient: "NCC 2",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-04T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
       ],
     })
 
@@ -380,15 +399,85 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
     const doneSec = section(html, "done-heading")
     expect(doneSec).toContain("Mua xi măng")
     expect(doneSec).not.toContain("Hoàn tiền chuyển nhầm")
+    expect(doneSec).toContain('role="group"')
     expect(doneSec).toContain("Đang lọc (4):")
     expect(doneSec).toContain("Loại: Khoản chi")
     expect(doneSec).toContain("Danh mục: Mua hàng, vật phẩm")
     expect(doneSec).toContain("Mốc: Mốc xây phòng")
     expect(doneSec).toContain("Thiếu ảnh chứng từ")
-    expect(html).toContain(
+    // Header button ALWAYS links to the full unfiltered audit CSV; active filter bar offers filtered CSV
+    expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/disbursements/export"`)
+    expect(html).toContain("Tải CSV kiểm toán")
+    expect(doneSec).toContain(
       `href="/me/campaigns/${CAMPAIGN}/disbursements/export?kind=expense&amp;category=goods&amp;milestone=${MILESTONE_1}&amp;missing=evidence"`
     )
-    expect(html).toContain("Tải CSV (đang lọc)")
+    expect(doneSec).toContain("Tải CSV đã lọc")
+
+    // Health strip 1-click "Lọc khoản chưa gắn mốc →" clears conflicting milestone & refund filters
+    const strip = section(html, "health-strip-heading")
+    expect(strip).toContain(
+      `href="/me/campaigns/${CAMPAIGN}/disbursements?kind=expense&amp;category=goods&amp;missing=milestone#done-heading"`
+    )
+  })
+
+  it("renders '—' for missing-milestone KPI when campaign has zero milestones, surfaces truncation callout, and redirects on expired session during refund code lookup", async () => {
+    // 1) Zero milestones -> KPI displays "—" instead of a confusing count
+    state.handler = handler({
+      milestones: [],
+      explained: [
+        {
+          ...tx(EXPLAINED, 100_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua đồ",
+            category: "goods",
+            recipient: "NCC",
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+    })
+    const noMsHtml = await render()
+    const missingMsMatch = noMsHtml.match(/data-kpi="missing-milestone"[\s\S]*?<\/div>/)
+    expect(missingMsMatch).not.toBeNull()
+    expect(missingMsMatch![0]).toContain(">—</dd>")
+    expect(missingMsMatch![0]).toContain("Chiến dịch chưa thiết lập mốc mục tiêu")
+
+    // 2) Session expiry (PGRST301) during listReferenceCodesChunked redirects cleanly to login
+    const base = handler({
+      explained: [
+        {
+          ...tx(EXPLAINED, 100_000, "2026-11-05T02:00:00Z"),
+          disbursement: {
+            purpose: "Hoàn tiền",
+            category: "refund",
+            recipient: null,
+            is_refund: true,
+            refund_contribution_id: "c-ref-expired",
+            milestone_id: null,
+            explained_at: "2026-11-06T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+    })
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (select === "id, reference_code") {
+          return { error: { code: "PGRST301", message: "JWT expired" } }
+        }
+      }
+      return base(call)
+    }
+    await expect(render()).rejects.toThrow(
+      `NEXT_REDIRECT /auth/login?return_path=%2Fme%2Fcampaigns%2F${CAMPAIGN}%2Fdisbursements`
+    )
   })
 
   it("computes honest health KPIs and filter matches past the 100-row UI display cap", async () => {
@@ -434,6 +523,49 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
     expect(doneSec).toContain("Khoản cũ thiếu chứng từ #100")
     expect(doneSec).toContain("Khoản cũ thiếu chứng từ #104")
     expect(doneSec).toContain("Khớp 5 / 105 khoản đã giải trình")
+  })
+
+  it("renders honest truncation callout and '+' suffixes when explained rows exceed the 5,000-row scan cap", async () => {
+    const base = handler({})
+    const total = 5_001
+    state.handler = (call) => {
+      if (call.target === "bank_transactions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (select.includes("disbursements!inner")) {
+          const range = op(call, "range") as [number, number] | undefined
+          if (!range) return { data: [] }
+          const [from, to] = range
+          if (from >= total) return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+          const count = Math.min(to - from + 1, total - from)
+          return {
+            data: Array.from({ length: count }, (_, idx) => ({
+              ...tx(
+                `66666666-6666-4666-8666-${String(from + idx + 1).padStart(12, "0")}`,
+                10_000,
+                "2026-11-10T02:00:00Z"
+              ),
+              disbursement: {
+                purpose: `Chi #${from + idx}`,
+                category: "goods",
+                recipient: "NCC",
+                is_refund: false,
+                refund_contribution_id: null,
+                milestone_id: null,
+                explained_at: "2026-11-11T02:00:00Z",
+                evidence: [],
+              },
+              returned: null,
+            })),
+          }
+        }
+      }
+      return base(call)
+    }
+
+    const html = await render()
+    const strip = section(html, "health-strip-heading")
+    expect(strip).toContain("Đang tổng hợp trong giới hạn 5.000 dòng")
+    expect(strip).toContain("5.000+ khoản")
   })
 })
 

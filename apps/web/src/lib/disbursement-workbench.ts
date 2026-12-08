@@ -72,12 +72,19 @@ const WORKBENCH_OUTGOING_COLUMNS =
   "id, campaign_id, amount, asset, booked_at, booked_date_only, description, counterparty_name, counterparty_account_masked"
 
 /**
- * Minimal zero-PII outgoing columns for the audit CSV export: omits
- * `counterparty_name` (bank account-holder name) and raw `description` so
+ * Minimal zero-PII outgoing columns for explained rows in the audit CSV export:
+ * omits `counterparty_name` (bank account-holder name) and raw `description` so
  * donor PII or raw transfer memos cannot leak even at the query layer.
  */
 const EXPORT_OUTGOING_COLUMNS =
   "id, campaign_id, amount, asset, booked_at, booked_date_only, counterparty_account_masked"
+
+/**
+ * Even stricter projection for unexplained outgoing rows in the audit CSV export:
+ * also omits `counterparty_account_masked` because an unexplained transfer may be
+ * an unclassified refund to a donor (including an anonymous donor).
+ */
+const EXPORT_UNEXPLAINED_OUTGOING_COLUMNS = "id, campaign_id, amount, asset, booked_at, booked_date_only"
 
 const WORKBENCH_DISBURSEMENT_COLUMNS =
   "purpose, category, recipient, is_refund, refund_contribution_id, milestone_id, explained_at, " +
@@ -395,6 +402,11 @@ export function computeDisbursementHealth({
 
   const hasLedgerTotals = totals !== null && isVndAsset(totals.asset)
   const remainingDisbursableVnd = hasLedgerTotals ? remainingAmount(totals) : null
+  // Exact parity with `MoneyTotals.disbursed_amount` (see `explainedOutAmount` in
+  // `statement.ts` and `computeStatementBreakdown` in `statement-breakdown.ts`):
+  // `disbursed_amount` covers all non-refund, non-own-transfer, non-returned
+  // outgoing spending (explained + pending unexplained) plus any bank fees
+  // retained on returned outgoing transfers (#194 / #195).
   const totalDisbursedVnd = hasLedgerTotals
     ? safeNonNegativeAmount(totals.disbursed_amount)
     : explainedExpenseVnd + pendingUnexplainedAmountVnd + totalReturnedBankFeeVnd
@@ -463,7 +475,7 @@ export async function listUnexplainedOutgoingPaginated(
     DISBURSEMENT_WORKBENCH_PAGE_SIZE
   )
   const maxRows = normalizePositiveInt(options.maxRows, DISBURSEMENT_WORKBENCH_MAX_ROWS)
-  const outgoingCols = options.exportMinimal ? EXPORT_OUTGOING_COLUMNS : WORKBENCH_OUTGOING_COLUMNS
+  const outgoingCols = options.exportMinimal ? EXPORT_UNEXPLAINED_OUTGOING_COLUMNS : WORKBENCH_OUTGOING_COLUMNS
   const select = `${outgoingCols}, disbursements(bank_transaction_id), own_out:own_account_transfers!out_transaction_id(id), ${WORKBENCH_RETURNED_EMBED}`
 
   const pending: OutgoingTransaction[] = []
@@ -724,58 +736,72 @@ function displayedBookedTime(tx: Pick<OutgoingTransaction, "booked_at" | "booked
 
 function pendingCsvRow(tx: OutgoingTransaction, now: Date): CsvCell[] {
   const overdue = explanationOverdue(tx.booked_at, now)
+  const isVnd = isVndAsset(tx.asset)
   const amount = safeNonNegativeAmount(tx.amount)
+  const alerts: string[] = [
+    overdue
+      ? `Quá hạn giải trình ${EXPLAIN_WITHIN_DAYS} ngày (Nghị định 93/2021)`
+      : `Cần giải trình trong ${EXPLAIN_WITHIN_DAYS} ngày`,
+  ]
+  if (!isVnd) alerts.push(`Giao dịch không phải VND (${tx.asset || "không rõ"})`)
+
   return [
     tx.id,
     tx.booked_at,
     displayedBookedTime(tx),
     overdue ? `Chưa giải trình (quá hạn > ${EXPLAIN_WITHIN_DAYS} ngày)` : "Chưa giải trình",
     "Chưa giải trình",
-    amount,
+    isVnd ? amount : "",
+    isVnd ? 0 : "",
+    isVnd ? 0 : "",
+    isVnd ? amount : "",
+    isVnd ? 0 : "",
+    "",
+    "",
+    // Privacy defense-in-depth: never emit counterparty_account_masked on
+    // unexplained rows (an unexplained transfer could be an unclassified refund
+    // to an anonymous donor — mirrors `give.public_statement`).
+    "",
+    "",
+    "",
+    "",
     0,
     0,
-    amount,
-    0,
     "",
-    "",
-    tx.counterparty_account_masked ?? "",
-    "",
-    "",
-    "",
-    0,
-    0,
-    "",
-    overdue
-      ? `Quá hạn giải trình ${EXPLAIN_WITHIN_DAYS} ngày (Nghị định 93/2021)`
-      : `Cần giải trình trong ${EXPLAIN_WITHIN_DAYS} ngày`,
+    alerts.join("; "),
   ]
 }
 
 function returnedUnexplainedCsvRow(tx: ReturnedUnexplained): CsvCell[] {
+  const isVnd = isVndAsset(tx.asset)
   const amount = safeNonNegativeAmount(tx.amount)
   const returnedBackVnd = tx.returned ? Math.min(amount, safeNonNegativeAmount(tx.returned.amount)) : 0
   const feeVnd = returnedTransferFee(amount, tx.returned)
+  const alerts = ["Give đang xử lý giao dịch bị ngân hàng trả lại"]
+  if (!isVnd) alerts.push(`Giao dịch không phải VND (${tx.asset || "không rõ"})`)
+
   return [
     tx.id,
     tx.booked_at,
     displayedBookedTime(tx),
     "Bị ngân hàng trả lại (chưa giải trình)",
     "Bị ngân hàng trả lại",
-    amount,
-    returnedBackVnd,
-    feeVnd,
-    feeVnd,
+    isVnd ? amount : "",
+    isVnd ? returnedBackVnd : "",
+    isVnd ? feeVnd : "",
+    isVnd ? feeVnd : "",
+    isVnd ? 0 : "",
+    "",
+    "",
+    // Privacy defense-in-depth: withhold counterparty_account_masked until explained.
+    "",
+    "",
+    "",
+    "",
+    0,
     0,
     "",
-    "",
-    tx.counterparty_account_masked ?? "",
-    "",
-    "",
-    "",
-    0,
-    0,
-    "",
-    "Give đang xử lý giao dịch bị ngân hàng trả lại",
+    alerts.join("; "),
   ]
 }
 
@@ -785,6 +811,7 @@ function explainedCsvRow(
   refundCodes: ReadonlyMap<string, string>,
   hiddenEvidenceIds: ReadonlySet<string>
 ): CsvCell[] {
+  const isVnd = isVndAsset(tx.asset)
   const amount = safeNonNegativeAmount(tx.amount)
   const isRefund = tx.disbursement.is_refund
   const isReturned = tx.returned !== null
@@ -829,8 +856,11 @@ function explainedCsvRow(
     alerts.push("Hoàn tiền chưa đến người ủng hộ; cần chuyển hoàn lại đủ số tiền gốc")
   } else if (!isReturned) {
     if (visibleCount === 0) alerts.push("Thiếu ảnh chứng từ")
-    if (!isRefund && !tx.disbursement.milestone_id) alerts.push("Chưa gắn mốc mục tiêu")
+    if (milestoneById.size > 0 && !isRefund && !tx.disbursement.milestone_id) {
+      alerts.push("Chưa gắn mốc mục tiêu")
+    }
   }
+  if (!isVnd) alerts.push(`Giao dịch không phải VND (${tx.asset || "không rõ"})`)
 
   return [
     tx.id,
@@ -838,11 +868,11 @@ function explainedCsvRow(
     displayedBookedTime(tx),
     statusLabel,
     kindLabel,
-    amount,
-    returnedBackVnd,
-    feeVnd,
-    countedDisbursedVnd,
-    countedRefundedVnd,
+    isVnd ? amount : "",
+    isVnd ? returnedBackVnd : "",
+    isVnd ? feeVnd : "",
+    isVnd ? countedDisbursedVnd : "",
+    isVnd ? countedRefundedVnd : "",
     categoryLabel(tx.disbursement.category) ?? "",
     publicRecipient,
     maskedAccount,

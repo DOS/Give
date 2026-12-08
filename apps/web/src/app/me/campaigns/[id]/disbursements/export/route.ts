@@ -73,6 +73,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const hasFilters = hasActiveDisbursementFilters(filters)
+    // Unfiltered audit exports include every outgoing category (pending unexplained,
+    // bank-returned unexplained, and explained rows). Filtered requests scope strictly
+    // to matching explained rows — surfaced via `X-Export-Filtered: true` and the
+    // filter-suffixed filename so auditors never confuse a subset with a full export.
     const [unexplained, explained, milestones, hiddenEvidence] = await Promise.all([
       hasFilters
         ? Promise.resolve({ pending: [], returned: [], isTruncated: false })
@@ -113,6 +117,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       ...PRIVATE_NO_STORE_HEADERS,
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,
+    }
+    if (hasFilters) {
+      headers["X-Export-Filtered"] = "true"
     }
     if (truncated) {
       headers["X-Export-Truncated"] = "true"

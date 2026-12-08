@@ -162,16 +162,24 @@ export default async function DisbursementsPage({
     ? (milestoneById.get(filters.milestone)?.title ?? "Mốc đã chọn")
     : null
 
-  const refundCodes = await listReferenceCodesChunked(
-    db,
-    campaign.id,
-    visibleDone.flatMap((tx) =>
-      tx.disbursement.refund_contribution_id ? [tx.disbursement.refund_contribution_id] : []
+  let refundCodes: Map<string, string>
+  try {
+    refundCodes = await listReferenceCodesChunked(
+      db,
+      campaign.id,
+      visibleDone.flatMap((tx) =>
+        tx.disbursement.refund_contribution_id ? [tx.disbursement.refund_contribution_id] : []
+      )
     )
-  )
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
 
-  const exportHref = disbursementExportHref(campaign.id, filters)
-  const exportFilename = disbursementExportFilename(campaign, filters)
+  const fullExportHref = disbursementExportHref(campaign.id)
+  const fullExportFilename = disbursementExportFilename(campaign)
+  const filteredExportHref = disbursementExportHref(campaign.id, filters)
+  const filteredExportFilename = disbursementExportFilename(campaign, filters)
   const resetHref = disbursementWorkbenchHref(campaign.id)
   const formKey = [filters.kind ?? "", filters.category ?? "", filters.milestone ?? "", filters.missing ?? ""].join(
     "\0"
@@ -183,9 +191,13 @@ export default async function DisbursementsPage({
         back={{ href: `/me/campaigns/${campaign.id}`, label: campaign.title }}
         title="Giải trình khoản chi"
         actions={
-          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+          <a
+            href={fullExportHref}
+            download={fullExportFilename}
+            className={buttonClass({ variant: "secondary", size: "sm" })}
+          >
             <DownloadIcon aria-hidden />
-            <span>{hasFilters ? "Tải CSV (đang lọc)" : "Tải CSV kiểm toán"}</span>
+            <span>Tải CSV kiểm toán</span>
           </a>
         }
       >
@@ -215,7 +227,10 @@ export default async function DisbursementsPage({
           <section aria-labelledby="pending-heading">
             <h2 id="pending-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
               Chưa giải trình
-              <Badge tone={pending.length > 0 ? "warning" : "neutral"}>{pending.length}</Badge>
+              <Badge tone={pending.length > 0 ? "warning" : "neutral"}>
+                {COUNT.format(pending.length)}
+                {pendingTruncated ? "+" : ""}
+              </Badge>
             </h2>
             {pending.length === 0 ? (
               <EmptyState title="Không có khoản chi nào đang chờ giải trình." />
@@ -240,7 +255,10 @@ export default async function DisbursementsPage({
             <section aria-labelledby="returned-heading">
               <h2 id="returned-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
                 Bị ngân hàng trả lại
-                <Badge>{returned.length}</Badge>
+                <Badge>
+                  {COUNT.format(returned.length)}
+                  {pendingTruncated ? "+" : ""}
+                </Badge>
               </h2>
               <ol className="space-y-6">
                 {returned.map((tx) => (
@@ -375,7 +393,11 @@ export default async function DisbursementsPage({
             )}
 
             {activeFilterCount > 0 && (
-              <div className="mb-6 flex flex-wrap items-center gap-2 text-sm" aria-label="Bộ lọc đang áp dụng">
+              <div
+                role="group"
+                className="mb-6 flex flex-wrap items-center gap-2 text-sm"
+                aria-label="Bộ lọc đang áp dụng"
+              >
                 <span className="text-muted">Đang lọc ({activeFilterCount}):</span>
                 {filters.kind && (
                   <TagLink
@@ -417,6 +439,14 @@ export default async function DisbursementsPage({
                     <CloseIcon width={16} height={16} className="shrink-0" />
                   </TagLink>
                 )}
+                <a
+                  href={filteredExportHref}
+                  download={filteredExportFilename}
+                  className="inline-flex min-h-11 items-center gap-1.5 link"
+                >
+                  <DownloadIcon width={16} height={16} aria-hidden />
+                  <span>Tải CSV đã lọc</span>
+                </a>
               </div>
             )}
 
@@ -545,10 +575,34 @@ function DisbursementHealthStrip({
     ...filters,
     missing: missingEvidenceActive ? null : "evidence",
   })}#done-heading`
-  const missingMilestoneHref = `${disbursementWorkbenchHref(campaignId, {
-    ...filters,
-    missing: missingMilestoneActive ? null : "milestone",
-  })}#done-heading`
+  // Turning `missing=milestone` ON clears conflicting filters (a specific milestone,
+  // `kind=refund`, or `category=refund`) so the 1-click shortcut never lands on a
+  // guaranteed 0-row contradiction.
+  const missingMilestoneHref = `${disbursementWorkbenchHref(
+    campaignId,
+    missingMilestoneActive
+      ? { ...filters, missing: null }
+      : {
+          ...filters,
+          milestone: null,
+          kind: filters.kind === "refund" ? null : filters.kind,
+          category: filters.category === "refund" ? null : filters.category,
+          missing: "milestone",
+        }
+  )}#done-heading`
+
+  const truncationParts: string[] = []
+  if (health.pendingTruncated) {
+    truncationParts.push(`khoản chưa giải trình (${COUNT.format(health.maxRows)} dòng cũ nhất)`)
+  }
+  if (health.explainedTruncated) {
+    truncationParts.push(
+      `khoản đã giải trình / thiếu chứng từ / chưa gắn mốc (${COUNT.format(health.maxRows)} dòng gần nhất)`
+    )
+  }
+  if (health.totalsSource === "computed") {
+    truncationParts.push("tổng đã chi tạm tính")
+  }
 
   return (
     <section aria-labelledby="health-strip-heading" data-health-strip className="min-w-0 space-y-4 card p-4 sm:p-6">
@@ -565,24 +619,27 @@ function DisbursementHealthStrip({
           <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
             {health.remainingDisbursableVnd !== null ? formatVnd(health.remainingDisbursableVnd) : "—"}
           </dd>
-          <p className="mt-1 text-sm text-muted">
+          <dd className="mt-1 text-sm text-muted">
             {health.remainingDisbursableVnd !== null
               ? "Đã nhận − đã chi − đã hoàn lại"
               : "Chỉ hiển thị khi chiến dịch đang mở hoặc đã kết thúc"}
-          </p>
+          </dd>
         </div>
 
         <div data-kpi="disbursed">
           <dt className="text-sm text-muted">Tổng đã chi</dt>
-          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">{formatVnd(health.totalDisbursedVnd)}</dd>
-          <p className="mt-1 text-sm text-muted tabular-nums">
+          <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+            {formatVnd(health.totalDisbursedVnd)}
+            {health.isTruncated && health.totalsSource === "computed" ? "+" : ""}
+          </dd>
+          <dd className="mt-1 text-sm text-muted tabular-nums">
             {health.totalRefundedVnd > 0
               ? `Đã hoàn riêng ${formatVnd(health.totalRefundedVnd)}`
               : "Không gồm khoản hoàn tiền hoặc tiền ngân hàng trả lại"}
             {health.returnedBankFeeVnd > 0
               ? ` · Gồm ${formatVnd(health.returnedBankFeeVnd)} phí ngân hàng giữ khi trả lại`
               : ""}
-          </p>
+          </dd>
         </div>
 
         <div data-kpi="pending">
@@ -597,12 +654,14 @@ function DisbursementHealthStrip({
                   : "text-fg"
             )}
           >
-            {COUNT.format(health.pendingUnexplainedCount)} khoản
+            {COUNT.format(health.pendingUnexplainedCount)}
+            {health.pendingTruncated ? "+" : ""} khoản
           </dd>
-          <p className="mt-1 text-sm text-muted tabular-nums">
+          <dd className="mt-1 text-sm text-muted tabular-nums">
             {health.overdueUnexplainedCount > 0 ? (
               <span className="font-semibold text-danger">
-                Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày: {COUNT.format(health.overdueUnexplainedCount)} khoản
+                Quá hạn &gt; {EXPLAIN_WITHIN_DAYS} ngày: {COUNT.format(health.overdueUnexplainedCount)}
+                {health.pendingTruncated ? "+" : ""} khoản
               </span>
             ) : health.pendingUnexplainedCount > 0 ? (
               `Trong hạn ${EXPLAIN_WITHIN_DAYS} ngày · ${formatVnd(health.pendingUnexplainedAmountVnd)}`
@@ -612,7 +671,7 @@ function DisbursementHealthStrip({
             {health.returnedUnexplainedCount > 0
               ? ` · Không tính ${COUNT.format(health.returnedUnexplainedCount)} khoản bị trả lại`
               : ""}
-          </p>
+          </dd>
         </div>
 
         <div data-kpi="missing-evidence">
@@ -623,39 +682,46 @@ function DisbursementHealthStrip({
               health.explainedMissingEvidenceCount > 0 ? "text-warning" : "text-fg"
             )}
           >
-            {COUNT.format(health.explainedMissingEvidenceCount)} khoản
+            {COUNT.format(health.explainedMissingEvidenceCount)}
+            {health.explainedTruncated ? "+" : ""} khoản
           </dd>
-          {health.explainedMissingEvidenceCount > 0 || missingEvidenceActive ? (
-            <Link href={missingEvidenceHref} className="inline-flex min-h-11 items-center text-sm link">
-              {missingEvidenceActive ? "Đang lọc thiếu chứng từ (bỏ lọc)" : "Lọc khoản thiếu chứng từ →"}
-            </Link>
-          ) : (
-            <p className="mt-1 text-sm text-muted">Mọi khoản đã giải trình đều có chứng từ hiển thị</p>
-          )}
+          <dd className="mt-1 text-sm text-muted">
+            {health.explainedMissingEvidenceCount > 0 || missingEvidenceActive ? (
+              <Link href={missingEvidenceHref} className="inline-flex min-h-11 items-center link">
+                {missingEvidenceActive ? "Đang lọc thiếu chứng từ (bỏ lọc)" : "Lọc khoản thiếu chứng từ →"}
+              </Link>
+            ) : (
+              "Mọi khoản đã giải trình đều có chứng từ hiển thị"
+            )}
+          </dd>
         </div>
 
         <div data-kpi="missing-milestone">
           <dt className="text-sm text-muted">Đã giải trình nhưng chưa gắn mốc</dt>
           <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
-            {COUNT.format(health.explainedMissingMilestoneCount)} khoản
+            {hasMilestones
+              ? `${COUNT.format(health.explainedMissingMilestoneCount)}${health.explainedTruncated ? "+" : ""} khoản`
+              : "—"}
           </dd>
-          {hasMilestones && (health.explainedMissingMilestoneCount > 0 || missingMilestoneActive) ? (
-            <Link href={missingMilestoneHref} className="inline-flex min-h-11 items-center text-sm link">
-              {missingMilestoneActive ? "Đang lọc chưa gắn mốc (bỏ lọc)" : "Lọc khoản chưa gắn mốc →"}
-            </Link>
-          ) : !hasMilestones ? (
-            <p className="mt-1 text-sm text-muted">Chiến dịch chưa thiết lập mốc mục tiêu</p>
-          ) : (
-            <p className="mt-1 text-sm text-muted">Mọi khoản chi đều đã gắn mốc mục tiêu</p>
-          )}
+          <dd className="mt-1 text-sm text-muted">
+            {hasMilestones && (health.explainedMissingMilestoneCount > 0 || missingMilestoneActive) ? (
+              <Link href={missingMilestoneHref} className="inline-flex min-h-11 items-center link">
+                {missingMilestoneActive ? "Đang lọc chưa gắn mốc (bỏ lọc)" : "Lọc khoản chưa gắn mốc →"}
+              </Link>
+            ) : !hasMilestones ? (
+              "Chiến dịch chưa thiết lập mốc mục tiêu"
+            ) : (
+              "Mọi khoản chi đều đã gắn mốc mục tiêu"
+            )}
+          </dd>
         </div>
       </dl>
 
       {health.isTruncated && (
-        <Callout tone="warning" title="Đang tổng hợp trong giới hạn 5.000 dòng">
+        <Callout tone="warning" title={`Đang tổng hợp trong giới hạn ${COUNT.format(health.maxRows)} dòng`}>
           <p className="tabular-nums">
-            Chiến dịch có hơn {COUNT.format(health.maxRows)} giao dịch tiền ra; số liệu thiếu chứng từ hoặc chưa gắn mốc
-            phản ánh {COUNT.format(health.maxRows)} dòng gần nhất.
+            Chiến dịch có hơn {COUNT.format(health.maxRows)} giao dịch tiền ra; các chỉ số đang được giới hạn cho{" "}
+            {truncationParts.join(", ")}.
           </p>
         </Callout>
       )}

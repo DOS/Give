@@ -295,6 +295,7 @@ describe("GET /me/campaigns/[id]/disbursements/export (DOS/Give#407)", () => {
     })
     expect(res.status).toBe(200)
     expectPrivateHeaders(res)
+    expect(res.headers.get("x-export-filtered")).toBe("true")
     expect(res.headers.get("content-disposition")).toBe(
       'attachment; filename="giai-trinh-xay-truong-ban-may-expense-thieu-evidence.csv"'
     )
@@ -350,7 +351,99 @@ describe("GET /me/campaigns/[id]/disbursements/export (DOS/Give#407)", () => {
     const over = await runWithTotal(DISBURSEMENT_WORKBENCH_MAX_ROWS + 1)
     expect(over.res.status).toBe(200)
     expect(over.res.headers.get("x-export-truncated")).toBe("true")
+    expect(over.res.headers.get("x-export-filtered")).toBeNull()
     expect(over.lines).toHaveLength(DISBURSEMENT_WORKBENCH_MAX_ROWS + 1)
+  })
+
+  it("sets X-Export-Truncated when combined pending + explained exceeds 5,000 rows or filtered explained is truncated", async () => {
+    // 1) Combined pending (3,000) + explained (2,500) = 5,500 > 5,000 even though each loader alone <= 5,000
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaign }
+      if (call.target === "bank_transactions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        const [from, to] = op(call, "range") as [number, number]
+        if (select.includes("disbursements!inner")) {
+          const total = 2_500
+          if (from >= total) return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+          const count = Math.min(to - from + 1, total - from)
+          return {
+            data: Array.from({ length: count }, (_, idx) => ({
+              ...makeOutgoingRow(`exp-${from + idx}`, 10_000),
+              disbursement: {
+                purpose: `Chi #${from + idx}`,
+                category: "goods",
+                recipient: "NCC",
+                is_refund: false,
+                refund_contribution_id: null,
+                milestone_id: null,
+                explained_at: "2026-11-11T03:00:00.000Z",
+                evidence: [],
+              },
+              returned: null,
+            })),
+          }
+        }
+        // Unexplained export query must not select counterparty_account_masked
+        expect(select).not.toContain("counterparty_account_masked")
+        const total = 3_000
+        if (from >= total) return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        const count = Math.min(to - from + 1, total - from)
+        return {
+          data: Array.from({ length: count }, (_, idx) => ({
+            ...makeOutgoingRow(`pend-${from + idx}`, 10_000),
+            disbursements: null,
+            own_out: null,
+            returned: null,
+          })),
+        }
+      }
+      return { data: [] }
+    }
+
+    const combined = await GET(makeRequest(), { params: Promise.resolve({ id: CAMPAIGN }) })
+    expect(combined.status).toBe(200)
+    expect(combined.headers.get("x-export-truncated")).toBe("true")
+    const combinedBody = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      new Uint8Array(await combined.arrayBuffer())
+    )
+    expect(combinedBody.slice(1).split("\r\n")).toHaveLength(DISBURSEMENT_WORKBENCH_MAX_ROWS + 1)
+
+    // 2) Filtered export still reports X-Export-Truncated when explained scan hits >5,000 rows
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaign }
+      if (call.target === "bank_transactions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (!select.includes("disbursements!inner")) return { data: [] }
+        const [from, to] = op(call, "range") as [number, number]
+        const total = DISBURSEMENT_WORKBENCH_MAX_ROWS + 1
+        if (from >= total) return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        const count = Math.min(to - from + 1, total - from)
+        return {
+          data: Array.from({ length: count }, (_, idx) => ({
+            ...makeOutgoingRow(`fexp-${from + idx}`, 10_000),
+            disbursement: {
+              purpose: `Chi #${from + idx}`,
+              category: from + idx === 0 ? "goods" : "shipping",
+              recipient: "NCC",
+              is_refund: false,
+              refund_contribution_id: null,
+              milestone_id: null,
+              explained_at: "2026-11-11T03:00:00.000Z",
+              evidence: [],
+            },
+            returned: null,
+          })),
+        }
+      }
+      return { data: [] }
+    }
+
+    const filteredTrunc = await GET(makeRequest(CAMPAIGN, "category=goods"), {
+      params: Promise.resolve({ id: CAMPAIGN }),
+    })
+    expect(filteredTrunc.status).toBe(200)
+    expect(filteredTrunc.headers.get("x-export-filtered")).toBe("true")
+    expect(filteredTrunc.headers.get("x-export-truncated")).toBe("true")
   })
 
   it("returns 401 on expired JWT and 503 on unexpected DB error, both with strict private headers", async () => {

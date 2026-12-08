@@ -512,12 +512,17 @@ describe("buildDisbursementAuditCsv (DDE safety, zero PII, #194/#195)", () => {
     expect(lines[0]).toBe(DISBURSEMENT_AUDIT_CSV_HEADERS.join(","))
     expect(lines).toHaveLength(5)
 
-    // Zero donor PII or bank account-holder names leaked anywhere
+    // Zero donor PII, bank account-holder names, or unclassified masked accounts leaked anywhere
     expect(built.csv).not.toContain("Secret Pending Donor Name")
     expect(built.csv).not.toContain("Secret Returned Name")
     expect(built.csv).not.toContain("Donor Real Name Leak")
     expect(built.csv).not.toContain("Donor Recipient Leak")
     expect(built.csv).not.toContain("****7777")
+    // Privacy defense-in-depth: unexplained & returned-unexplained rows withhold masked accounts too
+    const pendingLineCheck = lines.find((line) => line.startsWith("p-over,"))!
+    expect(pendingLineCheck).not.toContain("****9999")
+    const retUnexpLineCheck = lines.find((line) => line.startsWith("r-unexp,"))!
+    expect(retUnexpLineCheck).not.toContain("****9999")
 
     // Refund emits opaque GV... code only
     expect(built.csv).toContain("GVA7K3M9P")
@@ -555,5 +560,69 @@ describe("buildDisbursementAuditCsv (DDE safety, zero PII, #194/#195)", () => {
     expect(built.rowCount).toBe(2)
     expect(built.truncated).toBe(true)
     expect(DISBURSEMENT_WORKBENCH_MAX_ROWS).toBe(5_000)
+  })
+
+  it("omits missing-milestone CSV alert when campaign has zero milestones and guards non-VND amounts", () => {
+    const built = buildDisbursementAuditCsv({
+      pending: [makeOutgoing({ id: "p-usd", asset: "USD", amount: 100, counterparty_account_masked: "****5555" })],
+      returnedUnexplained: [],
+      explained: [
+        makeExplained({
+          id: "e-no-ms",
+          amount: 100_000,
+          disbursement: {
+            milestone_id: null,
+            evidence: [{ id: "ev-1", storage_path: "p", kind: "receipt", created_at: "2026-12-06T00:00:00Z" }],
+          },
+        }),
+        makeExplained({
+          id: "e-usd",
+          asset: "USD",
+          amount: 250,
+          disbursement: { milestone_id: null, evidence: [] },
+        }),
+      ],
+      milestones: [],
+      refundCodes: new Map(),
+      hiddenEvidenceIds: new Set(),
+      now: NOW,
+    })
+
+    const lines = built.csv.slice(1).split("\r\n")
+    const noMsLine = lines.find((l) => l.startsWith("e-no-ms,"))!
+    expect(noMsLine).not.toContain("Chưa gắn mốc mục tiêu")
+
+    const pUsdLine = lines.find((l) => l.startsWith("p-usd,"))!
+    expect(pUsdLine).toContain("Giao dịch không phải VND (USD)")
+    expect(pUsdLine).toContain(",Chưa giải trình,,,,,,")
+    expect(pUsdLine).not.toContain("****5555")
+
+    const eUsdLine = lines.find((l) => l.startsWith("e-usd,"))!
+    expect(eUsdLine).toContain("Giao dịch không phải VND (USD)")
+    expect(eUsdLine).toContain(",Khoản chi,,,,,,")
+  })
+
+  it("enforces exact Decree 93 7-day overdue boundary (7d exact = not overdue, +1ms = overdue, future = not overdue)", () => {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
+    const exactBoundary = new Date(NOW.getTime() - sevenDaysMs).toISOString()
+    const oneMsPast = new Date(NOW.getTime() - sevenDaysMs - 1).toISOString()
+    const futureBooked = new Date(NOW.getTime() + 60_000).toISOString()
+
+    const health = computeDisbursementHealth({
+      totals: null,
+      pending: [
+        makeOutgoing({ id: "p-exact", amount: 100_000, booked_at: exactBoundary }),
+        makeOutgoing({ id: "p-past", amount: 200_000, booked_at: oneMsPast }),
+        makeOutgoing({ id: "p-future", amount: 300_000, booked_at: futureBooked }),
+      ],
+      returnedUnexplained: [],
+      explained: [],
+      hiddenEvidenceIds: new Set(),
+      now: NOW,
+    })
+
+    expect(health.pendingUnexplainedCount).toBe(3)
+    expect(health.overdueUnexplainedCount).toBe(1)
+    expect(health.overdueUnexplainedAmountVnd).toBe(200_000)
   })
 })
