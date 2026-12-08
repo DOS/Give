@@ -321,5 +321,19 @@ describe("buildOrganizerOgCardModel", () => {
     expect(emojiOnly.displayName).toBe("@quy-ban-may")
     expect(emojiOnly.initial).toBe("Q")
     expect(emojiOnly.emptyStateTitle).toBe("Hồ sơ gây quỹ minh bạch trên Give")
+
+    // µ.toUpperCase() produces uncovered Greek Μ (U+039C); keep µ to avoid external font fetch.
+    const micro = buildOrganizerOgCardModel({
+      profile: organizerProfileFixture({ display_name: "\u00b5-fund" }),
+      scorecard: scorecardFixture(),
+    })
+    expect(micro.initial).toBe("\u00b5")
+
+    // ß.toUpperCase() expands to 2 chars ("SS"); keep a single character.
+    const eszett = buildOrganizerOgCardModel({
+      profile: organizerProfileFixture({ display_name: "ß-fund" }),
+      scorecard: scorecardFixture(),
+    })
+    expect(eszett.initial).toBe("S")
   })
 })

@@ -192,10 +192,15 @@ export function sanitizeOgText(text: string | null | undefined, maxChars: number
   return truncateCodePoints(filtered, maxChars)
 }
 
-/** Derives a safe single-character initial from already-sanitized text, falling back to handle or "G". */
+/** Derives a safe single-character initial covered by the bundled font, falling back to handle or "G". */
 function ogOrganizerInitial(sanitizedDisplayName: string, handle: string): string {
   const match = sanitizedDisplayName.match(/[\p{L}\p{N}]/u)
-  if (match?.[0]) return match[0].toUpperCase()
+  if (match?.[0]) {
+    const upper = Array.from(match[0].toUpperCase())[0]
+    const cp = upper?.codePointAt(0)
+    if (upper && cp !== undefined && isCoveredByBundledFont(cp)) return upper
+    return match[0]
+  }
   const handleMatch = handle.match(/[a-z0-9]/i)
   if (handleMatch?.[0]) return handleMatch[0].toUpperCase()
   return "G"
