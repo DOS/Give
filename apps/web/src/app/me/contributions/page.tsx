@@ -7,10 +7,11 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { DownloadIcon, HeartIcon, SparkIcon } from "@/components/ui/icons"
+import { DownloadIcon, HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { SkeletonList } from "@/components/ui/Skeleton"
+import { annualGivingReportHref } from "@/lib/annual-giving-report"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession, type Session } from "@/lib/auth/session"
 import { isPublicStatus, type CampaignStatus } from "@/lib/campaigns"
@@ -38,6 +39,7 @@ import {
   publicCampaignStatementLink,
   selectableContributionYears,
   summarizeMyContributions,
+  vnCurrentYear,
   type MyContributionFilters,
 } from "@/lib/my-contributions"
 import { periodLabel, planDonationPayable, vnMonthStart } from "@/lib/plans"
@@ -92,6 +94,8 @@ export default async function MyContributionsPage({
   const session = await requireSession(myContributionsHref(filters))
   const exportHref = myContributionsExportHref(filters)
   const exportFilename = myContributionsExportFilename(filters)
+  const reportYear = filters.year ?? vnCurrentYear()
+  const reportHref = annualGivingReportHref(reportYear)
 
   return (
     <MePage section="contributions">
@@ -100,6 +104,10 @@ export default async function MyContributionsPage({
           title="Ủng hộ của tôi"
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <Link href={reportHref} className={buttonClass({ variant: "secondary", size: "sm" })}>
+                <LedgerIcon aria-hidden />
+                <span>Hồ sơ năm {reportYear}</span>
+              </Link>
               <a
                 href={exportHref}
                 download={exportFilename}
