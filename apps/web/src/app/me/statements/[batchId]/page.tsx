@@ -116,8 +116,9 @@ export default async function BatchPage({
   const filteredExportHref = batchExportHref(batch.id, { status: filters.status, direction: filters.direction })
   const filteredExportFilename = batchExportFilename(batch, { status: filters.status, direction: filters.direction })
 
-  const hasPrev = pageResult.page > 1
-  const hasNext = !pageResult.isOutOfRange && pageResult.page < pageResult.totalPages
+  const totalRowsLabel = `${COUNT.format(kpis.totalRows)}${kpis.isTruncated ? "+" : ""}`
+  const hasPrev = !pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.page > 1
+  const hasNext = !pageResult.isOutOfRange && pageResult.rows.length > 0 && pageResult.page < pageResult.totalPages
   const rangeStart = pageResult.rows.length > 0 ? (pageResult.page - 1) * pageResult.pageSize + 1 : 0
   const rangeEnd = rangeStart > 0 ? rangeStart + pageResult.rows.length - 1 : 0
 
@@ -193,9 +194,7 @@ export default async function BatchPage({
           <h2 id="rows-heading" className="flex flex-wrap items-center gap-3 text-h2">
             Các dòng của sao kê
             <Badge tone={hasFilters ? "brand" : "neutral"}>
-              {hasFilters
-                ? `${COUNT.format(pageResult.total)} / ${COUNT.format(kpis.totalRows)}`
-                : COUNT.format(kpis.totalRows)}
+              {hasFilters ? `${COUNT.format(pageResult.total)} / ${totalRowsLabel}` : totalRowsLabel}
             </Badge>
           </h2>
           {pageResult.rows.length > 0 && (
@@ -209,7 +208,7 @@ export default async function BatchPage({
           <div className="space-y-3">
             <div role="group" aria-label="Lọc nhanh theo trạng thái dòng" className="flex flex-wrap items-center gap-2">
               <TagLink href={resetHref} current={!hasFilters}>
-                Tất cả ({COUNT.format(kpis.totalRows)})
+                Tất cả ({totalRowsLabel})
               </TagLink>
               {ROW_STATUS_ORDER.map((status) => {
                 const count = kpis.statusCounts[status]
@@ -306,9 +305,7 @@ export default async function BatchPage({
               </ButtonLink>
             }
           >
-            {pageResult.total > 0
-              ? `Danh sách hiện có ${COUNT.format(pageResult.totalPages)} trang (${COUNT.format(pageResult.total)} dòng).`
-              : "Không có dòng nào khớp bộ lọc hiện tại."}
+            Danh sách hiện có {COUNT.format(pageResult.totalPages)} trang ({COUNT.format(pageResult.total)} dòng).
           </EmptyState>
         ) : pageResult.rows.length === 0 ? (
           <EmptyState
@@ -394,7 +391,7 @@ export default async function BatchPage({
         {(hasPrev || hasNext) && (
           <nav aria-label="Phân trang dòng sao kê" className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-muted tabular-nums">
-              Trang {COUNT.format(pageResult.page)} / {COUNT.format(Math.max(pageResult.page, pageResult.totalPages))} (
+              Trang {COUNT.format(pageResult.page)} / {COUNT.format(pageResult.totalPages)} (
               {COUNT.format(pageResult.total)} dòng)
             </p>
             <div className="flex flex-wrap gap-2">
@@ -403,7 +400,7 @@ export default async function BatchPage({
                   href={batchInspectorHref(batch.id, {
                     status: filters.status,
                     direction: filters.direction,
-                    page: Math.min(pageResult.page - 1, pageResult.totalPages),
+                    page: pageResult.page - 1,
                   })}
                   variant="secondary"
                 >
@@ -460,6 +457,14 @@ function BatchKpiStrip({
           {kpis.isTruncated ? "+" : ""} dòng trong file sao kê
         </p>
       </div>
+
+      {kpis.isTruncated && (
+        <Callout tone="warning">
+          File sao kê này có hơn {COUNT.format(kpis.totalRows)} dòng. Tổng tiền vào/ra và số đếm theo trạng thái, chiều
+          giao dịch ở bảng tóm tắt này chỉ tính trên {COUNT.format(kpis.totalRows)} dòng đầu tiên (theo thứ tự dòng);
+          bảng chi tiết bên dưới vẫn phân trang toàn bộ các dòng trong file.
+        </Callout>
+      )}
 
       <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
         <div data-kpi="batch-in">

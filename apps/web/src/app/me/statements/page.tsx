@@ -61,6 +61,7 @@ const FRESHNESS_TONES: Record<AccountFreshnessStatus, BadgeTone> = {
   aging: "warning",
   stale: "danger",
   never: "neutral",
+  outside_window: "neutral",
 }
 
 export default async function StatementsPage({
@@ -75,13 +76,13 @@ export default async function StatementsPage({
 
   let staff: boolean
   let accounts
-  let batches
+  let hubBatches
   let reviewSettings
   let waiting
   let labels
   try {
     staff = await isStaff(db, FINANCE_ROLES)
-    ;[accounts, batches, reviewSettings] = await Promise.all([
+    ;[accounts, hubBatches, reviewSettings] = await Promise.all([
       listUploadAccounts(db, session.user.id, staff),
       listHubBatches(db, { accountId: filters.account }),
       getReviewSettings(db),
@@ -89,11 +90,11 @@ export default async function StatementsPage({
     ;[waiting, labels] = await Promise.all([
       countWaitingRows(
         db,
-        batches.map((b) => b.id)
+        hubBatches.batches.map((b) => b.id)
       ),
       accountLabels(
         db,
-        batches.map((b) => b.receiving_account_id)
+        hubBatches.batches.map((b) => b.receiving_account_id)
       ),
     ])
   } catch (error) {
@@ -103,6 +104,8 @@ export default async function StatementsPage({
     throw error
   }
 
+  const { recentBatches, batches, isWindowCapped, windowLimit } = hubBatches
+
   const allAccountLabels = new Map<string, string>(labels)
   for (const account of accounts) {
     if (!allAccountLabels.has(account.id)) {
@@ -110,11 +113,16 @@ export default async function StatementsPage({
     }
   }
 
+  // Always compute freshness from the global recent window (independent of `?account=`)
+  // and pass `isWindowCapped` so accounts outside a saturated 50-batch window are
+  // honestly labeled instead of falsely shown as "Chưa tải sao kê" / "0 dòng".
   const freshness = computeAccountFreshness({
     accounts,
-    batches,
+    batches: recentBatches,
     waitingCounts: waiting,
     viewerId: session.user.id,
+    isWindowCapped,
+    windowLimit,
   })
 
   const filteredBatches = filterStatementBatches(batches, waiting, filters)
@@ -196,8 +204,10 @@ export default async function StatementsPage({
             Các lần tải gần đây
             <Badge tone={hasFilters ? "brand" : "neutral"}>
               {hasFilters
-                ? `${COUNT.format(filteredBatches.length)} / ${COUNT.format(batches.length)}`
-                : COUNT.format(batches.length)}
+                ? filters.account !== null && isWindowCapped
+                  ? `${COUNT.format(filteredBatches.length)} lần tải`
+                  : `${COUNT.format(filteredBatches.length)} / ${COUNT.format(recentBatches.length)}`
+                : COUNT.format(recentBatches.length)}
             </Badge>
           </h2>
         </div>
@@ -206,7 +216,7 @@ export default async function StatementsPage({
           <div className="mb-6 space-y-4">
             <div role="group" aria-label="Lọc nhanh theo trạng thái" className="flex flex-wrap items-center gap-2">
               <TagLink href={resetHref} current={!hasFilters}>
-                Tất cả ({COUNT.format(batches.length)})
+                Tất cả ({COUNT.format(recentBatches.length)})
               </TagLink>
               {(["waiting", "imported", "processing"] as const).map((state) => {
                 const active = filters.state === state
@@ -393,8 +403,16 @@ function AccountFreshnessStrip({
 }) {
   const prioritized: AccountFreshnessItem[] = [...summary.items].sort((a, b) => {
     if (a.isOwn !== b.isOwn) return a.isOwn ? -1 : 1
-    if (a.waitingRowCount !== b.waitingRowCount) return b.waitingRowCount - a.waitingRowCount
-    const rank: Record<AccountFreshnessStatus, number> = { stale: 0, never: 1, aging: 2, fresh: 3 }
+    const waitingA = a.waitingRowCount ?? -1
+    const waitingB = b.waitingRowCount ?? -1
+    if (waitingA !== waitingB) return waitingB - waitingA
+    const rank: Record<AccountFreshnessStatus, number> = {
+      stale: 0,
+      never: 1,
+      aging: 2,
+      outside_window: 3,
+      fresh: 4,
+    }
     return rank[a.freshness] - rank[b.freshness]
   })
   const visible = prioritized.slice(0, MAX_FRESHNESS_CARDS)
@@ -416,9 +434,17 @@ function AccountFreshnessStrip({
         </p>
       </div>
 
+      {summary.isWindowCapped && (
+        <p className="text-sm text-muted">
+          Tóm tắt độ mới dựa trên {COUNT.format(summary.windowLimit)} lần tải sao kê gần nhất trên hệ thống; chọn từng
+          tài khoản để xem đầy đủ lịch sử của tài khoản đó.
+        </p>
+      )}
+
       <ul className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
         {visible.map((item) => {
           const isSelected = filters.account === item.accountId.toLowerCase()
+          const isOutsideWindow = item.freshness === "outside_window"
           const filterHref = isSelected
             ? `${statementHubHref({ account: null, state: filters.state })}#batches-heading`
             : `${statementHubHref({ account: item.accountId, state: filters.state })}#batches-heading`
@@ -437,7 +463,11 @@ function AccountFreshnessStrip({
                 <div className="flex flex-wrap justify-between gap-2">
                   <dt>Tải gần nhất</dt>
                   <dd className="text-fg tabular-nums">
-                    {item.lastStagedAt ? formatDateTime(item.lastStagedAt) : "Chưa có lần tải"}
+                    {item.lastStagedAt
+                      ? formatDateTime(item.lastStagedAt)
+                      : isOutsideWindow
+                        ? `Ngoài ${COUNT.format(summary.windowLimit)} lần gần nhất`
+                        : "Chưa có lần tải"}
                   </dd>
                 </div>
                 {item.lastPeriodTo && (
@@ -450,17 +480,23 @@ function AccountFreshnessStrip({
                   <dt>Chờ nhân viên tài chính</dt>
                   <dd
                     className={
-                      item.waitingRowCount > 0 ? "font-semibold text-warning tabular-nums" : "text-fg tabular-nums"
+                      (item.waitingRowCount ?? 0) > 0
+                        ? "font-semibold text-warning tabular-nums"
+                        : "text-fg tabular-nums"
                     }
                   >
-                    {COUNT.format(item.waitingRowCount)} dòng
+                    {item.waitingRowCount === null ? "—" : `${COUNT.format(item.waitingRowCount)} dòng`}
                   </dd>
                 </div>
               </dl>
 
               <div>
                 <Link href={filterHref} className="inline-flex min-h-11 items-center text-sm link">
-                  {isSelected ? "Đang lọc tài khoản này (bỏ lọc)" : `Xem ${COUNT.format(item.batchCount)} lần tải →`}
+                  {isSelected
+                    ? "Đang lọc tài khoản này (bỏ lọc)"
+                    : isOutsideWindow
+                      ? "Xem lần tải của tài khoản →"
+                      : `Xem ${COUNT.format(item.batchCount)} lần tải →`}
                 </Link>
               </div>
             </li>

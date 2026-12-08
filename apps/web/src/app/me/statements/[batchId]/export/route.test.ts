@@ -265,7 +265,7 @@ describe("GET /me/statements/[batchId]/export (DOS/Give#431)", () => {
     expect(eqCalls).toContainEqual(["direction", "out"])
   })
 
-  it("caps export at 5,000 rows, sets X-Give-Truncated accurately, and handles PGRST103 cleanly", async () => {
+  it("caps export at 5,000 rows via keyset pagination on row_no and sets X-Give-Truncated accurately", async () => {
     const runWithTotal = async (total: number) => {
       state.calls.length = 0
       state.handler = (call) => {
@@ -273,13 +273,14 @@ describe("GET /me/statements/[batchId]/export (DOS/Give#431)", () => {
         if (call.target === "receiving_accounts") return { data: accountRecord }
         if (call.target === "rpc:is_admin") return { data: false }
         if (call.target === "statement_import_rows") {
-          const [from, to] = op(call, "range") as [number, number]
-          if (from >= total) {
-            return { error: { code: "PGRST103", message: "Requested range not satisfiable" } }
-          }
-          const count = Math.min(to - from + 1, total - from)
+          expect(op(call, "range")).toBeUndefined()
+          const gtOp = op(call, "gt") as [string, number] | undefined
+          const limitOp = op(call, "limit") as [number] | undefined
+          const startRowNo = gtOp && gtOp[0] === "row_no" ? gtOp[1] + 1 : 1
+          const remaining = Math.max(0, total - startRowNo + 1)
+          const count = limitOp ? Math.min(limitOp[0], remaining) : remaining
           return {
-            data: Array.from({ length: count }, (_, idx) => makeExportRow(from + idx + 1)),
+            data: Array.from({ length: count }, (_, idx) => makeExportRow(startRowNo + idx)),
           }
         }
         return { data: [] }

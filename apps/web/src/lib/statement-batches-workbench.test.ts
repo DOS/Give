@@ -215,7 +215,55 @@ describe("computeAccountFreshness", () => {
     const c = summary.items.find((i) => i.accountId === ACCOUNT_C)!
     expect(c.lastStagedAt).toBeNull()
     expect(c.freshness).toBe("never")
+    expect(c.waitingRowCount).toBe(0)
     expect(c.batchCount).toBe(0)
+    expect(summary.isWindowCapped).toBe(false)
+    expect(summary.outsideWindowCount).toBe(0)
+  })
+
+  it("marks absent accounts as outside_window (not never / 0 rows) when the global 50-batch window is saturated", () => {
+    const now = new Date("2026-11-20T12:00:00.000Z")
+    const accounts: UploadAccount[] = [
+      makeAccount({ id: ACCOUNT_A, owner_user_id: OWNER_ID, verification_status: "verified" }),
+      makeAccount({
+        id: ACCOUNT_B,
+        owner_user_id: OWNER_ID,
+        verification_status: "verified",
+        account_number: "99998888",
+      }),
+    ]
+    const recentBatches: StatementBatch[] = [
+      makeBatch({
+        id: BATCH_1,
+        receiving_account_id: ACCOUNT_A,
+        staged_at: "2026-11-19T10:00:00.000Z",
+      }),
+    ]
+
+    const summary = computeAccountFreshness({
+      accounts,
+      batches: recentBatches,
+      waitingCounts: new Map([[BATCH_1, 3]]),
+      viewerId: OWNER_ID,
+      isWindowCapped: true,
+      windowLimit: 50,
+      now,
+    })
+
+    expect(summary.isWindowCapped).toBe(true)
+    expect(summary.windowLimit).toBe(50)
+    expect(summary.outsideWindowCount).toBe(1)
+    expect(summary.staleOrNeverCount).toBe(0)
+    expect(summary.totalWaitingRows).toBe(3)
+
+    const a = summary.items.find((i) => i.accountId === ACCOUNT_A)!
+    expect(a.freshness).toBe("fresh")
+    expect(a.waitingRowCount).toBe(3)
+
+    const b = summary.items.find((i) => i.accountId === ACCOUNT_B)!
+    expect(b.freshness).toBe("outside_window")
+    expect(b.lastStagedAt).toBeNull()
+    expect(b.waitingRowCount).toBeNull()
   })
 })
 
@@ -289,7 +337,7 @@ describe("batch authorization, inspector filters, and KPI computation", () => {
 })
 
 describe("bounded DB loaders and zero-PII CSV serialization", () => {
-  it("listHubBatches merges recent and account-scoped batches without duplicates and fails closed on errors", async () => {
+  it("listHubBatches keeps recentBatches independent of ?account=, reports isWindowCapped, and merges without duplicates", async () => {
     const calls: Call[] = []
     const db = testDb((call) => {
       const eqAccount = op(call, "eq")
@@ -309,8 +357,15 @@ describe("bounded DB loaders and zero-PII CSV serialization", () => {
       }
     }, calls)
 
-    const batches = await listHubBatches(db, { accountId: ACCOUNT_A })
-    expect(batches.map((b) => b.id)).toEqual([BATCH_1, BATCH_2, BATCH_3])
+    const result = await listHubBatches(db, { limit: 2, accountId: ACCOUNT_A })
+    expect(result.recentBatches.map((b) => b.id)).toEqual([BATCH_1, BATCH_2])
+    expect(result.batches.map((b) => b.id)).toEqual([BATCH_1, BATCH_2, BATCH_3])
+    expect(result.isWindowCapped).toBe(true)
+    expect(result.windowLimit).toBe(2)
+
+    const uncapped = await listHubBatches(db, { limit: 50, accountId: null })
+    expect(uncapped.isWindowCapped).toBe(false)
+    expect(uncapped.batches.map((b) => b.id)).toEqual([BATCH_1, BATCH_2])
 
     const failingDb = testDb(() => ({ error: { code: "57014", message: "timeout" } }))
     await expect(listHubBatches(failingDb)).rejects.toMatchObject({ code: "57014" })
@@ -371,6 +426,22 @@ describe("bounded DB loaders and zero-PII CSV serialization", () => {
     expect(page9.totalPages).toBe(1)
     expect(page9.isOutOfRange).toBe(true)
 
+    // PGRST103 with 0 matching rows (e.g. ?status=ambiguous&page=999) must set isOutOfRange: false
+    const emptyFilterDb = testDb((call) => {
+      const selectOpts = op(call, "select")?.[1] as { head?: boolean } | undefined
+      if (selectOpts?.head) return { count: 0 }
+      return { error: { code: "PGRST103", message: "Requested range not satisfiable" } }
+    })
+    const emptyPage999 = await listBatchRowsPage(emptyFilterDb, BATCH_1, {
+      status: "ambiguous",
+      direction: "all",
+      page: 999,
+    })
+    expect(emptyPage999.rows).toEqual([])
+    expect(emptyPage999.total).toBe(0)
+    expect(emptyPage999.totalPages).toBe(1)
+    expect(emptyPage999.isOutOfRange).toBe(false)
+
     // Non-PGRST103 DB errors still fail closed
     const brokenDb = testDb(() => ({ error: { code: "57014", message: "db down" } }))
     await expect(
@@ -405,37 +476,54 @@ describe("bounded DB loaders and zero-PII CSV serialization", () => {
     await expect(loadBatchKpiSummary(failingDb, BATCH_1)).rejects.toMatchObject({ code: "08006" })
   })
 
-  it("listBatchAuditExportRows selects strictly zero-PII columns and detects exact truncation via lookahead", async () => {
+  it("listBatchAuditExportRows keyset-paginates on row_no, omits PII columns, survives mid-export status changes, and detects exact truncation", async () => {
     const calls: Call[] = []
-    const makeRows = (total: number) =>
+    const makeRows = (dataset: StatementAuditExportRow[]) =>
       testDb((call) => {
-        const [from, to] = op(call, "range") as [number, number]
-        if (from >= total) return { error: { code: "PGRST103", message: "range" } }
-        const count = Math.min(to - from + 1, total - from)
-        return {
-          data: Array.from({ length: count }, (_, idx) => ({
-            row_no: from + idx + 1,
-            booked_at: "2026-11-10T04:00:00.000Z",
-            direction: "in",
-            amount: 100_000,
-            asset: "VND",
-            status: "imported",
-            bank_transaction_id: `tx-${from + idx + 1}`,
-            created_at: "2026-11-10T05:00:00.000Z",
-          })),
-        }
+        // Keyset pagination must never use offset .range(...)
+        expect(op(call, "range")).toBeUndefined()
+        const gtOp = op(call, "gt") as [string, number] | undefined
+        const limitOp = op(call, "limit") as [number] | undefined
+        const eqStatus = call.ops.find(([m, col]) => m === "eq" && col === "status")?.[2] as string | undefined
+
+        const filtered = dataset.filter((row) => {
+          if (eqStatus && row.status !== eqStatus) return false
+          if (gtOp && gtOp[0] === "row_no" && row.row_no <= gtOp[1]) return false
+          return true
+        })
+        const slice = limitOp ? filtered.slice(0, limitOp[0]) : filtered
+        return { data: slice }
       }, calls)
 
+    const buildRows = (
+      count: number,
+      status: StatementAuditExportRow["status"] = "imported"
+    ): StatementAuditExportRow[] =>
+      Array.from({ length: count }, (_, idx) => ({
+        row_no: idx + 1,
+        booked_at: "2026-11-10T04:00:00.000Z",
+        direction: "in",
+        amount: 100_000,
+        asset: "VND",
+        status,
+        bank_transaction_id: `tx-${idx + 1}`,
+        created_at: "2026-11-10T05:00:00.000Z",
+      }))
+
     const exact = await listBatchAuditExportRows(
-      makeRows(4),
+      makeRows(buildRows(4)),
       BATCH_1,
       { status: "all", direction: "all" },
       { pageSize: 2, maxRows: 4 }
     )
-    expect(exact.rows).toHaveLength(4)
+    expect(exact.rows.map((r) => r.row_no)).toEqual([1, 2, 3, 4])
     expect(exact.isTruncated).toBe(false)
 
-    // Verify SQL projection strictly omits PII columns
+    // Verify SQL projection strictly omits PII columns and uses keyset gt("row_no", ...) + limit(...)
+    expect(calls.length).toBe(3) // 2 data pages + 1-row keyset lookahead
+    expect(op(calls[1], "gt")).toEqual(["row_no", 2])
+    expect(op(calls[2], "gt")).toEqual(["row_no", 4])
+    expect(op(calls[2], "limit")).toEqual([1])
     for (const call of calls) {
       const sel = String(op(call, "select")?.[0] ?? "")
       expect(sel).not.toContain("description")
@@ -449,13 +537,39 @@ describe("bounded DB loaders and zero-PII CSV serialization", () => {
     )
 
     const over = await listBatchAuditExportRows(
-      makeRows(5),
+      makeRows(buildRows(5)),
       BATCH_1,
       { status: "all", direction: "all" },
       { pageSize: 2, maxRows: 4 }
     )
-    expect(over.rows).toHaveLength(4)
+    expect(over.rows.map((r) => r.row_no)).toEqual([1, 2, 3, 4])
     expect(over.isTruncated).toBe(true)
+
+    // Mid-export mutation: finance staff resolves row_no=1 from ambiguous -> imported after page 1.
+    // Keyset pagination (gt("row_no", 2)) must NOT skip row_no=3!
+    const mutableRows = buildRows(4, "ambiguous")
+    let fetchCount = 0
+    const mutatingDb = testDb((call) => {
+      fetchCount += 1
+      const gtOp = op(call, "gt") as [string, number] | undefined
+      const limitOp = op(call, "limit") as [number] | undefined
+      if (fetchCount === 2) {
+        // Resolve row 1 between page 1 and page 2
+        mutableRows[0] = { ...mutableRows[0], status: "imported" }
+      }
+      const matching = mutableRows.filter(
+        (r) => r.status === "ambiguous" && (!gtOp || (gtOp[0] === "row_no" && r.row_no > gtOp[1]))
+      )
+      return { data: limitOp ? matching.slice(0, limitOp[0]) : matching }
+    })
+    const midExport = await listBatchAuditExportRows(
+      mutatingDb,
+      BATCH_1,
+      { status: "ambiguous", direction: "all" },
+      { pageSize: 2, maxRows: 10 }
+    )
+    expect(midExport.rows.map((r) => r.row_no)).toEqual([1, 2, 3, 4])
+    expect(midExport.isTruncated).toBe(false)
   })
 
   it("buildStatementBatchAuditCsv emits UTF-8 BOM, exact zero-PII headers, and DDE formula neutralization", () => {

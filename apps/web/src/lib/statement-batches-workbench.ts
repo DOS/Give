@@ -27,9 +27,9 @@ import {
  *   asset, status, bank_transaction_id, created_at` at the SQL layer — strictly
  *   omitting `description`, `counterparty_name`, `counterparty_account_masked`,
  *   `provider_tx_id`, and `resolution_note`.
- * - Bounded deterministic pagination (`PGRST103`-safe): 50 rows/page on the batch
- *   inspector UI and capped at 5,000 rows with exact 1-row lookahead truncation
- *   detection on the CSV export.
+ * - Bounded deterministic pagination: 50 rows/page (`PGRST103`-safe) on the
+ *   batch inspector UI, and keyset pagination on `row_no` capped at 5,000 rows
+ *   with exact 1-row keyset lookahead truncation detection on the CSV export.
  * - Fails closed on database errors (never fabricates zero KPI totals).
  */
 
@@ -133,13 +133,14 @@ export function filterStatementBatches(
 // Account Statement Freshness Strip (/me/statements)
 // ---------------------------------------------------------------------------
 
-export type AccountFreshnessStatus = "fresh" | "aging" | "stale" | "never"
+export type AccountFreshnessStatus = "fresh" | "aging" | "stale" | "never" | "outside_window"
 
 export const ACCOUNT_FRESHNESS_LABELS: Record<AccountFreshnessStatus, string> = {
   fresh: "Mới cập nhật",
   aging: "Cần tải sớm",
   stale: "Quá 30 ngày",
   never: "Chưa tải sao kê",
+  outside_window: "Ngoài 50 lần gần nhất",
 }
 
 export interface AccountFreshnessItem {
@@ -149,7 +150,7 @@ export interface AccountFreshnessItem {
   batchCount: number
   lastStagedAt: string | null
   lastPeriodTo: string | null
-  waitingRowCount: number
+  waitingRowCount: number | null
   daysSinceLastUpload: number | null
   freshness: AccountFreshnessStatus
 }
@@ -158,7 +159,10 @@ export interface StatementHubFreshnessSummary {
   items: AccountFreshnessItem[]
   verifiedAccountCount: number
   staleOrNeverCount: number
+  outsideWindowCount: number
   totalWaitingRows: number
+  isWindowCapped: boolean
+  windowLimit: number
 }
 
 const DAY_MS = 86_400_000
@@ -178,19 +182,27 @@ function classifyFreshness(daysSinceLastUpload: number | null): AccountFreshness
 
 /**
  * Computes per-verified-account statement freshness from verified upload accounts,
- * recent batches, and waiting-row counts.
+ * the global recent batch window (independent of `?account=`), and waiting-row counts.
+ *
+ * When `isWindowCapped` is true (the recent batch window hit `windowLimit`),
+ * accounts absent from that window are marked `"outside_window"` with
+ * `waitingRowCount: null` instead of falsely claiming `"never"` / `0` rows.
  */
 export function computeAccountFreshness({
   accounts,
   batches,
   waitingCounts,
   viewerId,
+  isWindowCapped = false,
+  windowLimit = STATEMENT_HUB_BATCH_LIMIT,
   now = new Date(),
 }: {
   accounts: readonly UploadAccount[]
   batches: readonly StatementBatch[]
   waitingCounts: ReadonlyMap<string, number>
   viewerId: string
+  isWindowCapped?: boolean
+  windowLimit?: number
   now?: Date
 }): StatementHubFreshnessSummary {
   const verifiedAccounts = accounts.filter((account) => account.verification_status === "verified")
@@ -237,10 +249,26 @@ export function computeAccountFreshness({
   }
 
   let staleOrNeverCount = 0
+  let outsideWindowCount = 0
   let totalWaitingRows = 0
 
   const items: AccountFreshnessItem[] = verifiedAccounts.map((account) => {
     const stats = statsByAccount.get(account.id)
+    if (!stats && isWindowCapped) {
+      outsideWindowCount += 1
+      return {
+        accountId: account.id,
+        label: accountLabel(account),
+        isOwn: account.owner_user_id === viewerId,
+        batchCount: 0,
+        lastStagedAt: null,
+        lastPeriodTo: null,
+        waitingRowCount: null,
+        daysSinceLastUpload: null,
+        freshness: "outside_window",
+      }
+    }
+
     const lastStagedMs = stats?.lastStagedMs ?? null
     const daysSinceLastUpload =
       lastStagedMs !== null && Number.isFinite(nowMs) ? Math.max(0, Math.floor((nowMs - lastStagedMs) / DAY_MS)) : null
@@ -267,7 +295,10 @@ export function computeAccountFreshness({
     items,
     verifiedAccountCount: verifiedAccounts.length,
     staleOrNeverCount,
+    outsideWindowCount,
     totalWaitingRows,
+    isWindowCapped,
+    windowLimit,
   }
 }
 
@@ -566,22 +597,39 @@ function toStatementRowView(raw: StatementRowView): StatementRowView {
   }
 }
 
+export interface HubBatchesResult {
+  /** Global recent batch window (always independent of `?account=`). */
+  recentBatches: StatementBatch[]
+  /** Merged batches for table rendering (includes account-scoped history when filtered). */
+  batches: StatementBatch[]
+  /** True when `recentBatches` hit `windowLimit`, so older batches may exist outside the window. */
+  isWindowCapped: boolean
+  windowLimit: number
+}
+
 /**
- * Loads recent batches for `/me/statements` (caller-scoped `dbAs`), optionally
- * ensuring batches for a selected account are included when filtered.
+ * Loads recent batches for `/me/statements` (caller-scoped `dbAs`), keeping the
+ * global `recentBatches` window independent of `?account=` so account freshness
+ * stays stable while still loading full account history when filtered.
  */
 export async function listHubBatches(
   db: Db,
   { limit = STATEMENT_HUB_BATCH_LIMIT, accountId = null }: { limit?: number; accountId?: string | null } = {}
-): Promise<StatementBatch[]> {
+): Promise<HubBatchesResult> {
   const cap = normalizePositiveInt(limit, STATEMENT_HUB_BATCH_LIMIT, 200)
   if (!accountId || !isUuid(accountId)) {
-    return listBatches(db, cap)
+    const recentBatches = await listBatches(db, cap)
+    return {
+      recentBatches,
+      batches: recentBatches,
+      isWindowCapped: recentBatches.length >= cap,
+      windowLimit: cap,
+    }
   }
 
   const columns =
     "id, batch_no, receiving_account_id, parser, period_from, period_to, row_count, staged_at, imported_at"
-  const [recent, accountRes] = await Promise.all([
+  const [recentBatches, accountRes] = await Promise.all([
     listBatches(db, cap),
     db
       .from("statement_import_batches")
@@ -593,10 +641,15 @@ export async function listHubBatches(
   if (accountRes.error) throw accountRes.error
 
   const merged = new Map<string, StatementBatch>()
-  for (const batch of [...recent, ...((accountRes.data ?? []) as StatementBatch[])]) {
+  for (const batch of [...recentBatches, ...((accountRes.data ?? []) as StatementBatch[])]) {
     if (!merged.has(batch.id)) merged.set(batch.id, batch)
   }
-  return [...merged.values()].sort((a, b) => b.batch_no - a.batch_no)
+  return {
+    recentBatches,
+    batches: [...merged.values()].sort((a, b) => b.batch_no - a.batch_no),
+    isWindowCapped: recentBatches.length >= cap,
+    windowLimit: cap,
+  }
 }
 
 /**
@@ -722,7 +775,7 @@ export async function listBatchRowsPage(
       page,
       pageSize: safePageSize,
       totalPages,
-      isOutOfRange: page > 1,
+      isOutOfRange: page > 1 && total > 0,
     }
   }
   if (error) throw error
@@ -763,9 +816,11 @@ export interface PaginatedAuditExportResult {
 }
 
 /**
- * Deterministically paginates zero-PII audit rows of one batch (`row_no ASC`),
- * `PGRST103`-safe, deduped by `row_no`, up to `maxRows` (default 5,000) with a
- * 1-row lookahead so `isTruncated` is exact (`true` iff > `maxRows` rows match).
+ * Deterministically keyset-paginates zero-PII audit rows of one batch on the
+ * unique, immutable, strictly ascending `row_no` column (`gt("row_no", lastRowNo)`),
+ * up to `maxRows` (default 5,000) with a 1-row keyset lookahead so `isTruncated`
+ * is exact (`true` iff > `maxRows` rows match). Using keyset pagination avoids
+ * offset drift if a row's status changes mid-export and avoids `PGRST103`.
  */
 export async function listBatchAuditExportRows(
   db: Db,
@@ -782,29 +837,36 @@ export async function listBatchAuditExportRows(
 
   const rows: StatementAuditExportRow[] = []
   const seenRowNos = new Set<number>()
+  let lastRowNo: number | null = null
   let hitCap = false
   let overflowed = false
 
-  for (let from = 0; from < maxRows; from += pageSize) {
-    const to = Math.min(from + pageSize, maxRows) - 1
-    const expected = to - from + 1
+  while (rows.length < maxRows) {
+    const remaining = maxRows - rows.length
+    const fetchSize = Math.min(pageSize, remaining)
 
     let pageQuery = db.from("statement_import_rows").select(EXPORT_AUDIT_ROW_COLUMNS).eq("import_batch_id", batchId)
     if (filters.status !== "all") pageQuery = pageQuery.eq("status", filters.status)
     if (filters.direction !== "all") pageQuery = pageQuery.eq("direction", filters.direction)
+    if (lastRowNo !== null) pageQuery = pageQuery.gt("row_no", lastRowNo)
 
-    const { data, error } = await pageQuery.order("row_no", { ascending: true }).range(from, to)
-
-    if (error?.code === "PGRST103") {
-      hitCap = false
-      break
-    }
+    const { data, error } = await pageQuery.order("row_no", { ascending: true }).limit(fetchSize)
     if (error) throw error
 
     const page = (data ?? []) as unknown as StatementAuditExportRow[]
+    if (page.length === 0) {
+      hitCap = false
+      break
+    }
+
+    let pageMaxRowNo: number | null = null
     for (const raw of page) {
       const rowNo = Number(raw.row_no)
-      if (!Number.isSafeInteger(rowNo) || seenRowNos.has(rowNo)) continue
+      if (!Number.isSafeInteger(rowNo)) continue
+      if (pageMaxRowNo === null || rowNo > pageMaxRowNo) {
+        pageMaxRowNo = rowNo
+      }
+      if (seenRowNos.has(rowNo)) continue
       if (rows.length >= maxRows) {
         overflowed = true
         break
@@ -822,26 +884,39 @@ export async function listBatchAuditExportRows(
       })
     }
 
-    if (overflowed || page.length < expected) {
-      hitCap = overflowed
+    if (pageMaxRowNo === null || (lastRowNo !== null && pageMaxRowNo <= lastRowNo)) {
+      hitCap = rows.length >= maxRows
       break
     }
-    if (from + page.length >= maxRows) {
+    lastRowNo = pageMaxRowNo
+
+    if (overflowed) {
+      hitCap = true
+      break
+    }
+    if (page.length < fetchSize) {
+      hitCap = false
+      break
+    }
+    if (rows.length >= maxRows) {
       hitCap = true
       break
     }
   }
 
   let isTruncated = overflowed
-  if (hitCap && !isTruncated) {
-    let lookaheadQuery = db.from("statement_import_rows").select("row_no").eq("import_batch_id", batchId)
+  if (hitCap && !isTruncated && lastRowNo !== null) {
+    let lookaheadQuery = db
+      .from("statement_import_rows")
+      .select("row_no")
+      .eq("import_batch_id", batchId)
+      .gt("row_no", lastRowNo)
     if (filters.status !== "all") lookaheadQuery = lookaheadQuery.eq("status", filters.status)
     if (filters.direction !== "all") lookaheadQuery = lookaheadQuery.eq("direction", filters.direction)
 
-    const { data, error } = await lookaheadQuery.order("row_no", { ascending: true }).range(maxRows, maxRows)
-
-    if (error && error.code !== "PGRST103") throw error
-    isTruncated = !error && Array.isArray(data) && data.length > 0
+    const { data, error } = await lookaheadQuery.order("row_no", { ascending: true }).limit(1)
+    if (error) throw error
+    isTruncated = Array.isArray(data) && data.length > 0
   }
 
   return { rows, isTruncated }
