@@ -56,9 +56,10 @@ export default async function OrganizerOpenGraphImage({ params }: { params: Prom
   const { handle: rawHandle } = await params
   if (!isValidOgOrganizerHandle(rawHandle)) return ogNotFoundResponse()
 
-  const anon = dbAs()
+  let anon: ReturnType<typeof dbAs>
   let profile: Awaited<ReturnType<typeof getPublicOrganizerProfile>>
   try {
+    anon = dbAs()
     profile = await getPublicOrganizerProfile(anon, rawHandle)
   } catch {
     return ogUnavailableResponse()
@@ -227,7 +228,7 @@ export default async function OrganizerOpenGraphImage({ params }: { params: Prom
             >
               {model.initial}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+            <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
               <div
                 style={{
                   display: "flex",
@@ -235,6 +236,8 @@ export default async function OrganizerOpenGraphImage({ params }: { params: Prom
                   fontWeight: 700,
                   lineHeight: 1.18,
                   color: OG_COLORS.text,
+                  overflowWrap: "break-word",
+                  wordBreak: "break-word",
                 }}
               >
                 {model.displayName}
@@ -251,6 +254,8 @@ export default async function OrganizerOpenGraphImage({ params }: { params: Prom
               fontSize: "21px",
               lineHeight: 1.45,
               color: OG_COLORS.muted,
+              overflowWrap: "break-word",
+              wordBreak: "break-word",
             }}
           >
             {model.bio}

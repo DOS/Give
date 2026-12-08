@@ -103,9 +103,13 @@ describe("og-cards shared helpers & bundled local fonts (DOS/Give#396)", () => {
     expect(res.headers.get("x-content-type-options")).toBe("nosniff")
   })
 
-  it("sanitizes control characters and truncates Vietnamese diacritics cleanly by code points", () => {
+  it("sanitizes control chars, emojis, and non-Latin scripts while preserving NFD/NFC Vietnamese diacritics", () => {
     expect(sanitizeOgText("Quỹ\u0000Bản\nMây\t  vùng cao", 100)).toBe("Quỹ Bản Mây vùng cao")
     expect(sanitizeOgText("Chiến dịch hỗ trợ trẻ em miền núi phía Bắc", 15)).toBe("Chiến dịch hỗ…")
+    expect(sanitizeOgText("🇻🇳 Quỹ Bản Mây ❤️🌱🩷 ©®™", 100)).toBe("Quỹ Bản Mây")
+    expect(sanitizeOgText("Chung tay vì trẻ em 🙏 日本語 한국어 ไทย العربية", 100)).toBe("Chung tay vì trẻ em")
+    // Decomposed NFD Vietnamese ("lễ") normalizes to NFC ("lễ") covered by BeVietnamPro.
+    expect(sanitizeOgText("le\u0302\u0303", 20)).toBe("lễ")
     expect(sanitizeOgText(null, 20)).toBe("")
   })
 
@@ -194,6 +198,31 @@ describe("buildHomeOgCardModel", () => {
     expect(model.pillars).toHaveLength(3)
     expect(JSON.stringify(model)).not.toContain("0 ₫")
   })
+
+  it("handles all-non-VND campaigns without rendering misleading 0 ₫ and labels truncated platform stats", () => {
+    const allNonVnd = buildHomeOgCardModel(
+      platformStatsFixture({
+        publicCampaignCount: 2,
+        excludedNonVndCampaignCount: 2,
+        totalVerifiedInflowVnd: 0,
+        totalDisbursedVnd: 0,
+        disbursementsExplainedPercent: null,
+      })
+    )
+    expect(allNonVnd.metrics?.[0]).toMatchObject({ value: "—", helper: "Chưa có chiến dịch VND", tone: "muted" })
+    expect(JSON.stringify(allNonVnd)).not.toContain("0 ₫")
+
+    const truncated = buildHomeOgCardModel(
+      platformStatsFixture({
+        publicCampaignCount: 5000,
+        excludedNonVndCampaignCount: 1,
+        isTruncated: true,
+      })
+    )
+    expect(truncated.metrics?.[0]?.helper).toContain("ngoại tệ")
+    expect(truncated.metrics?.[2]?.value).toBe("5.000+")
+    expect(truncated.metrics?.[2]?.helper).toContain("5.000")
+  })
 })
 
 describe("buildTransparencyOgCardModel", () => {
@@ -266,5 +295,31 @@ describe("buildOrganizerOgCardModel", () => {
     expect(degraded.metrics).toBeNull()
     expect(degraded.emptyStateTitle).toContain("minh bạch")
     expect(JSON.stringify(degraded)).not.toContain("0 ₫")
+  })
+
+  it("derives clean initials for emoji-prefixed or emoji-only names, avoids 0 ₫ for all-non-VND, and labels truncated scorecards", () => {
+    const emojiPrefixed = buildOrganizerOgCardModel({
+      profile: organizerProfileFixture({ display_name: "🇻🇳 Quỹ Bản Mây ❤️🌱🩷" }),
+      scorecard: scorecardFixture({
+        publicCampaignCount: 100,
+        excludedNonVndCampaignCount: 100,
+        totalVerifiedRaisedVnd: 0,
+        disbursementsExplainedPercent: null,
+        isTruncated: true,
+      }),
+    })
+    expect(emojiPrefixed.displayName).toBe("Quỹ Bản Mây")
+    expect(emojiPrefixed.initial).toBe("Q")
+    expect(emojiPrefixed.metrics?.[0]).toMatchObject({ value: "—", helper: "Chưa có chiến dịch VND", tone: "muted" })
+    expect(emojiPrefixed.metrics?.[2]).toMatchObject({ value: "100+", helper: "Trong 100 chiến dịch gần nhất" })
+    expect(JSON.stringify(emojiPrefixed)).not.toContain("0 ₫")
+
+    const emojiOnly = buildOrganizerOgCardModel({
+      profile: organizerProfileFixture({ display_name: "🇻🇳 ❤️" }),
+      scorecard: scorecardFixture({ publicCampaignCount: 0, isTruncated: true }),
+    })
+    expect(emojiOnly.displayName).toBe("@quy-ban-may")
+    expect(emojiOnly.initial).toBe("Q")
+    expect(emojiOnly.emptyStateTitle).toBe("Hồ sơ gây quỹ minh bạch trên Give")
   })
 })

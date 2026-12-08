@@ -11,11 +11,13 @@ const state = vi.hoisted(() => ({
   anonHandler: (() => undefined) as Handler,
   anonCalls: [] as Call[],
   dbAsTokens: [] as (string | undefined)[],
+  dbAsThrow: null as Error | null,
 }))
 
 vi.mock("@/lib/supabase", () => ({
   dbAs: (token?: string) => {
     state.dbAsTokens.push(token)
+    if (state.dbAsThrow) throw state.dbAsThrow
     return fakeDb((call) => state.anonHandler(call), state.anonCalls)
   },
 }))
@@ -129,6 +131,7 @@ function defaultHandler(call: Call) {
 beforeEach(() => {
   state.anonCalls.length = 0
   state.dbAsTokens.length = 0
+  state.dbAsThrow = null
   state.anonHandler = defaultHandler
 })
 
@@ -230,6 +233,53 @@ describe("OrganizerOpenGraphImage (/u/[handle]/opengraph-image, DOS/Give#396)", 
     const response = await OrganizerOpenGraphImage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
     expect(response.status).toBe(503)
     expect(response.headers.get("cache-control")).toBe("no-store")
+  })
+
+  it("returns 503 with no-store when dbAs() throws synchronously (e.g. missing env config)", async () => {
+    state.dbAsThrow = new Error("NEXT_PUBLIC_SUPABASE_URL is not set")
+
+    const response = await OrganizerOpenGraphImage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    expect(response.status).toBe(503)
+    expect(response.headers.get("cache-control")).toBe("no-store")
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff")
+  })
+
+  it("renders emojis, non-Latin scripts, and long unbroken strings cleanly with ZERO outbound fetch() calls", async () => {
+    const externalFetchUrls: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+        if (/^https?:\/\//i.test(url)) externalFetchUrls.push(url)
+        throw new Error(`Blocked fetch in OG card test: ${url}`)
+      })
+    )
+
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:public_organizer_profile") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "🇻🇳 Quỹ Bản Mây ❤️🌱🩷",
+              avatar_url: "https://evil.internal.example/ssrf-avatar.png",
+              kind: "organization",
+              verification_status: "verified",
+              bio: `Chung tay vì trẻ em 🙏 日本語 ${"W".repeat(80)}`,
+              created_at: "2026-10-01T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return defaultHandler(call)
+    }
+
+    const response = await OrganizerOpenGraphImage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    expect(externalFetchUrls).toEqual([])
+    expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   })
 
   it("returns Cache-Control: no-store when campaign list or public_campaigns totals read fails or is incomplete (never caches 0 ₫)", async () => {

@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises"
 import { isPublicCampaignVisible, isPublicStatus, type CampaignStatus } from "./campaigns"
 import { PUBLIC_COVER_CACHE } from "./cover-route"
 import { formatDate, formatVnd } from "./format"
-import { isNavigableOrganizerHandle, organizerInitial } from "./organizer-handle"
+import { isNavigableOrganizerHandle } from "./organizer-handle"
 import { ORGANIZER_KIND_LABELS, type PublicOrganizerProfile } from "./organizer-profile"
-import type { OrganizerScorecard } from "./organizer-scorecard"
-import type { PlatformStats } from "./platform-stats"
+import { ORGANIZER_SCORECARD_CAMPAIGN_LIMIT, type OrganizerScorecard } from "./organizer-scorecard"
+import { PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "./platform-stats"
 import { truncateCodePoints } from "./viral-sharing"
 
 /**
@@ -115,11 +115,90 @@ export function formatOgCount(value: number): string {
   return COUNT_FORMAT.format(safe)
 }
 
-/** Strips ASCII control chars and normalizes whitespace before truncating by Unicode code points. */
+/**
+ * Exact code-point ranges present in both bundled BeVietnamPro-Regular.ttf and
+ * BeVietnamPro-Bold.ttf (excluding Emoji-property symbols ©/®/™ and soft hyphen)
+ * so user-controlled text rendered by Satori (`next/og`) can NEVER trigger
+ * outbound Twemoji or Google Fonts `fetch()` calls.
+ */
+const BUNDLED_FONT_CHAR_RANGES: readonly (readonly [number, number])[] = [
+  [0x0020, 0x007e],
+  [0x00a0, 0x00a8],
+  [0x00aa, 0x00ac],
+  [0x00af, 0x0107],
+  [0x010a, 0x0113],
+  [0x0116, 0x011b],
+  [0x011e, 0x0121],
+  [0x0126, 0x012b],
+  [0x012e, 0x0131],
+  [0x0139, 0x013a],
+  [0x013d, 0x013e],
+  [0x0141, 0x0144],
+  [0x0147, 0x0148],
+  [0x014c, 0x014d],
+  [0x0150, 0x0155],
+  [0x0158, 0x015b],
+  [0x015e, 0x016b],
+  [0x016e, 0x017e],
+  [0x01a0, 0x01a1],
+  [0x01af, 0x01b0],
+  [0x01e6, 0x01e7],
+  [0x1e20, 0x1e21],
+  [0x1e80, 0x1e85],
+  [0x1e9e, 0x1e9e],
+  [0x1ea0, 0x1ef9],
+  [0x2013, 0x2014],
+  [0x2018, 0x201a],
+  [0x201c, 0x201e],
+  [0x2020, 0x2022],
+  [0x2026, 0x2026],
+  [0x2030, 0x2030],
+  [0x2039, 0x203a],
+  [0x2044, 0x2044],
+  [0x20ab, 0x20ac],
+  [0x2212, 0x2212],
+  [0x2215, 0x2215],
+  [0x2248, 0x2248],
+  [0x2260, 0x2260],
+  [0x2264, 0x2265],
+]
+
+function isCoveredByBundledFont(codePoint: number): boolean {
+  for (const [start, end] of BUNDLED_FONT_CHAR_RANGES) {
+    if (codePoint < start) return false
+    if (codePoint <= end) return true
+  }
+  return false
+}
+
+/**
+ * Normalizes to NFC, keeps ONLY glyphs covered by the bundled BeVietnamPro TTFs
+ * (stripping control chars, emojis, regional indicators, variation selectors,
+ * ZWJ, and non-Latin scripts so Satori never issues outbound CDN/font fetches),
+ * and truncates cleanly by Unicode code points.
+ */
 export function sanitizeOgText(text: string | null | undefined, maxChars: number): string {
   if (!text) return ""
-  const stripped = text.replace(/[\u0000-\u001f\u007f]/g, " ")
-  return truncateCodePoints(stripped, maxChars)
+  const normalized = text.normalize("NFC")
+  let filtered = ""
+  for (const ch of normalized) {
+    const cp = ch.codePointAt(0)
+    if (cp !== undefined && isCoveredByBundledFont(cp)) {
+      filtered += ch
+    } else {
+      filtered += " "
+    }
+  }
+  return truncateCodePoints(filtered, maxChars)
+}
+
+/** Derives a safe single-character initial from already-sanitized text, falling back to handle or "G". */
+function ogOrganizerInitial(sanitizedDisplayName: string, handle: string): string {
+  const match = sanitizedDisplayName.match(/[\p{L}\p{N}]/u)
+  if (match?.[0]) return match[0].toUpperCase()
+  const handleMatch = handle.match(/[a-z0-9]/i)
+  if (handleMatch?.[0]) return handleMatch[0].toUpperCase()
+  return "G"
 }
 
 /** Validates a canonical lowercase organizer handle before hitting the database. */
@@ -204,6 +283,37 @@ function explainedMetric(
   }
 }
 
+function inflowMetric({
+  amountVnd,
+  publicCampaignCount,
+  excludedNonVndCampaignCount,
+  defaultHelper,
+}: {
+  amountVnd: number
+  publicCampaignCount: number
+  excludedNonVndCampaignCount: number
+  defaultHelper: string
+}): OgMetricItem {
+  if (excludedNonVndCampaignCount > 0 && excludedNonVndCampaignCount >= publicCampaignCount) {
+    return {
+      label: "Tiền ủng hộ đã vào tài khoản",
+      value: "—",
+      helper: "Chưa có chiến dịch VND",
+      tone: "muted",
+    }
+  }
+  const helper =
+    excludedNonVndCampaignCount > 0
+      ? `Tổng VND (không gồm ${formatOgCount(excludedNonVndCampaignCount)} ngoại tệ)`
+      : defaultHelper
+  return {
+    label: "Tiền ủng hộ đã vào tài khoản",
+    value: formatVnd(amountVnd),
+    helper,
+    tone: "default",
+  }
+}
+
 export function buildHomeOgCardModel(stats: PlatformStats | null): HomeOgCardModel {
   const headline = "Gây quỹ minh bạch, từng đồng đều có sao kê"
   const subtitle =
@@ -235,33 +345,37 @@ export function buildHomeOgCardModel(stats: PlatformStats | null): HomeOgCardMod
   }
 
   const explained = explainedMetric(stats.disbursementsExplainedPercent, stats.totalUnexplainedOutCount)
-  const campaignHelper =
-    stats.liveCampaignCount > 0
+  const campaignValue = stats.isTruncated
+    ? `${formatOgCount(stats.publicCampaignCount)}+`
+    : formatOgCount(stats.publicCampaignCount)
+  const campaignHelper = stats.isTruncated
+    ? `Trong ${formatOgCount(PLATFORM_STATS_CAMPAIGN_LIMIT)} chiến dịch đầu tiên`
+    : stats.liveCampaignCount > 0
       ? `${formatOgCount(stats.liveCampaignCount)} đang gây quỹ`
       : "Đã ghi nhận trên sổ cái công khai"
 
   const footerLeft =
     stats.totalContributorsCount > 0
-      ? `${formatOgCount(stats.totalContributorsCount)} lượt ủng hộ & đồng hành trên sổ cái công khai`
+      ? `${formatOgCount(stats.totalContributorsCount)}${stats.isTruncated ? "+" : ""} lượt ủng hộ & đồng hành trên sổ cái công khai`
       : "Mỗi chiến dịch một tài khoản riêng · Nghị định 93/2021"
 
   return {
     headline,
     subtitle,
     metrics: [
-      {
-        label: "Tiền ủng hộ đã vào tài khoản",
-        value: formatVnd(stats.totalVerifiedInflowVnd),
-        helper: "Đã đối chiếu sao kê ngân hàng",
-        tone: "default",
-      },
+      inflowMetric({
+        amountVnd: stats.totalVerifiedInflowVnd,
+        publicCampaignCount: stats.publicCampaignCount,
+        excludedNonVndCampaignCount: stats.excludedNonVndCampaignCount,
+        defaultHelper: "Đã đối chiếu sao kê ngân hàng",
+      }),
       {
         label: "Chi tiêu đã giải trình",
         ...explained,
       },
       {
         label: "Chiến dịch công khai",
-        value: formatOgCount(stats.publicCampaignCount),
+        value: campaignValue,
         helper: campaignHelper,
         tone: "default",
       },
@@ -342,14 +456,18 @@ export function buildTransparencyOgCardModel(stats: PlatformStats | null): Trans
   }
 
   const explained = explainedMetric(stats.disbursementsExplainedPercent, stats.totalUnexplainedOutCount)
-  const campaignHelper =
-    stats.liveCampaignCount > 0
+  const campaignValue = stats.isTruncated
+    ? `${formatOgCount(stats.publicCampaignCount)}+`
+    : formatOgCount(stats.publicCampaignCount)
+  const campaignHelper = stats.isTruncated
+    ? `Trong ${formatOgCount(PLATFORM_STATS_CAMPAIGN_LIMIT)} chiến dịch đầu tiên`
+    : stats.liveCampaignCount > 0
       ? `${formatOgCount(stats.liveCampaignCount)} chiến dịch đang gây quỹ`
       : "Trên sổ cái công khai"
 
   const footerLeft =
     stats.totalContributorsCount > 0
-      ? `${formatOgCount(stats.totalContributorsCount)} lượt ủng hộ & đồng hành · Tải CSV tự kiểm chứng`
+      ? `${formatOgCount(stats.totalContributorsCount)}${stats.isTruncated ? "+" : ""} lượt ủng hộ & đồng hành · Tải CSV tự kiểm chứng`
       : "Tải CSV sao kê · Tự kiểm chứng độc lập không cần tài khoản"
 
   return {
@@ -358,19 +476,19 @@ export function buildTransparencyOgCardModel(stats: PlatformStats | null): Trans
     headline,
     subtitle,
     metrics: [
-      {
-        label: "Tiền ủng hộ đã vào tài khoản",
-        value: formatVnd(stats.totalVerifiedInflowVnd),
-        helper: "Không tính tự nạp & cam kết chưa góp",
-        tone: "default",
-      },
+      inflowMetric({
+        amountVnd: stats.totalVerifiedInflowVnd,
+        publicCampaignCount: stats.publicCampaignCount,
+        excludedNonVndCampaignCount: stats.excludedNonVndCampaignCount,
+        defaultHelper: "Không tính tự nạp & cam kết chưa góp",
+      }),
       {
         label: "Chi tiêu đã giải trình",
         ...explained,
       },
       {
         label: "Chiến dịch công khai",
-        value: formatOgCount(stats.publicCampaignCount),
+        value: campaignValue,
         helper: campaignHelper,
         tone: "default",
       },
@@ -452,7 +570,7 @@ export function buildOrganizerOgCardModel({
   prelaunchCount?: number
 }): OrganizerOgCardModel {
   const displayName = sanitizeOgText(profile.display_name, ORGANIZER_NAME_MAX_CHARS) || `@${profile.handle}`
-  const initial = organizerInitial(displayName) || "G"
+  const initial = ogOrganizerInitial(displayName, profile.handle)
   const verified = profile.verification_status === "verified"
   const kindLabel = ORGANIZER_KIND_LABELS[profile.kind]
   const validCreatedAt =
@@ -482,6 +600,23 @@ export function buildOrganizerOgCardModel({
   }
 
   if (scorecard.publicCampaignCount <= 0) {
+    if (scorecard.isTruncated) {
+      return {
+        handle: profile.handle,
+        displayName,
+        initial,
+        kindLabel,
+        verified,
+        joinedText,
+        bio,
+        metrics: null,
+        emptyStateTitle: "Hồ sơ gây quỹ minh bạch trên Give",
+        emptyStateBody: "Xem danh sách đầy đủ các chiến dịch và sao kê đối chiếu ngân hàng trực tiếp trên trang hồ sơ.",
+        footerLeft,
+        footerRight,
+        cacheable: true,
+      }
+    }
     const safePrelaunch = Number.isFinite(prelaunchCount) && prelaunchCount > 0 ? Math.trunc(prelaunchCount) : 0
     return {
       handle: profile.handle,
@@ -507,8 +642,12 @@ export function buildOrganizerOgCardModel({
   }
 
   const explained = explainedMetric(scorecard.disbursementsExplainedPercent, scorecard.totalUnexplainedOutCount)
-  const campaignHelper =
-    scorecard.liveCampaignCount > 0
+  const campaignValue = scorecard.isTruncated
+    ? `${formatOgCount(scorecard.publicCampaignCount)}+`
+    : formatOgCount(scorecard.publicCampaignCount)
+  const campaignHelper = scorecard.isTruncated
+    ? `Trong ${formatOgCount(ORGANIZER_SCORECARD_CAMPAIGN_LIMIT)} chiến dịch gần nhất`
+    : scorecard.liveCampaignCount > 0
       ? `${formatOgCount(scorecard.liveCampaignCount)} đang gây quỹ`
       : scorecard.completedCampaignCount > 0
         ? `${formatOgCount(scorecard.completedCampaignCount)} đã hoàn thành`
@@ -523,19 +662,19 @@ export function buildOrganizerOgCardModel({
     joinedText,
     bio,
     metrics: [
-      {
-        label: "Tiền ủng hộ đã vào tài khoản",
-        value: formatVnd(scorecard.totalVerifiedRaisedVnd),
-        helper: "Đã đối chiếu sao kê ngân hàng",
-        tone: "default",
-      },
+      inflowMetric({
+        amountVnd: scorecard.totalVerifiedRaisedVnd,
+        publicCampaignCount: scorecard.publicCampaignCount,
+        excludedNonVndCampaignCount: scorecard.excludedNonVndCampaignCount,
+        defaultHelper: "Đã đối chiếu sao kê ngân hàng",
+      }),
       {
         label: "Chi tiêu đã giải trình",
         ...explained,
       },
       {
         label: "Chiến dịch công khai",
-        value: formatOgCount(scorecard.publicCampaignCount),
+        value: campaignValue,
         helper: campaignHelper,
         tone: "default",
       },
