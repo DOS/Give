@@ -250,11 +250,12 @@ export function plainTextExcerpt(
   text = text.replace(/^[ \t]*\[[^\]\n]+\]:[ \t]+\S+.*$/gm, " ")
 
   // Drop Markdown images completely (matches Markdown.tsx which strips <img>)
-  // and unwrap inline/reference links to their visible label (handles one level
-  // of balanced parens in URLs such as Wikipedia links or `javascript:alert(1)`).
-  text = text.replace(/!\[[^\]\n]*\]\((?:[^()\n]+|\([^()\n]*\))*\)/g, " ")
+  // and unwrap inline/reference links to their visible label. Uses an O(n)
+  // zero-backtracking pattern for one level of balanced parens (e.g. Wikipedia
+  // URLs or `javascript:alert(1)`).
+  text = text.replace(/!\[[^\]\n]*\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, " ")
   text = text.replace(/!\[[^\]\n]*\]\[[^\]\n]*\]/g, " ")
-  text = text.replace(/\[([^\]\n]+)\]\((?:[^()\n]+|\([^()\n]*\))*\)/g, "$1")
+  text = text.replace(/\[([^\]\n]+)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)/g, "$1")
   text = text.replace(/\[([^\]\n]+)\]\[[^\]\n]*\]/g, "$1")
 
   // Strip block-level markers: horizontal rules, headings, blockquotes, list bullets.

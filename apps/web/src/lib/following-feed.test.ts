@@ -237,6 +237,15 @@ describe("plainTextExcerpt", () => {
     expect(Array.from(truncated).length).toBeLessThanOrEqual(80)
     expect(truncated.endsWith("…")).toBe(true)
     expect(truncated).not.toContain("END_MARKER")
+
+    // ReDoS regression guard: unclosed link/image with 500 chars must finish in linear time
+    const start = Date.now()
+    const unclosedLink = plainTextExcerpt(`[x](${"a".repeat(500)}`, 60)
+    const unclosedImg = plainTextExcerpt(`![x](${"a".repeat(500)}`, 60)
+    expect(Date.now() - start).toBeLessThan(200)
+    expect(unclosedLink.length).toBeLessThanOrEqual(60)
+    expect(unclosedImg.length).toBeLessThanOrEqual(60)
+    expect(plainTextExcerpt("[Give](https://en.wikipedia.org/wiki/Give_(charity))", 60)).toBe("Give")
   })
 })
 
