@@ -442,7 +442,7 @@ export default async function DisbursementsPage({
                 <a
                   href={filteredExportHref}
                   download={filteredExportFilename}
-                  className="inline-flex min-h-11 items-center gap-1.5 link"
+                  className="inline-flex min-h-11 items-center gap-2 link"
                 >
                   <DownloadIcon width={16} height={16} aria-hidden />
                   <span>Tải CSV đã lọc</span>
@@ -452,8 +452,12 @@ export default async function DisbursementsPage({
 
             {filteredDone.length > EXPLAINED_PAGE_LIMIT && (
               <p className="mb-6 text-sm text-muted tabular-nums">
-                Đang hiện {COUNT.format(EXPLAINED_PAGE_LIMIT)} / {COUNT.format(filteredDone.length)} khoản gần nhất
-                {hasFilters ? " khớp bộ lọc" : ""}. Tải CSV kiểm toán để xem đầy đủ.
+                Đang hiện {COUNT.format(EXPLAINED_PAGE_LIMIT)} / {COUNT.format(filteredDone.length)}
+                {explainedTruncated ? "+" : ""} khoản gần nhất
+                {hasFilters ? " khớp bộ lọc" : ""}.{" "}
+                {explainedTruncated
+                  ? `Tải CSV kiểm toán để xem tối đa ${COUNT.format(health.maxRows)} dòng gần nhất.`
+                  : "Tải CSV kiểm toán để xem đầy đủ."}
               </p>
             )}
 

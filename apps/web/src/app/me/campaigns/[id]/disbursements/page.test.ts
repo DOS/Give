@@ -515,7 +515,7 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
     const fullHtml = await render()
     const strip = section(fullHtml, "health-strip-heading")
     expect(strip).toContain("5 khoản")
-    expect(fullHtml).toContain("Đang hiện 100 / 105 khoản gần nhất")
+    expect(fullHtml).toContain("Đang hiện 100 / 105 khoản gần nhất. Tải CSV kiểm toán để xem đầy đủ.")
 
     // Filtering by ?missing=evidence surfaces all 5 older gap rows cleanly
     const gapHtml = await render({ missing: "evidence" })
@@ -566,6 +566,10 @@ describe("disbursements page: health KPI strip, smart gap filters & honest cap c
     const strip = section(html, "health-strip-heading")
     expect(strip).toContain("Đang tổng hợp trong giới hạn 5.000 dòng")
     expect(strip).toContain("5.000+ khoản")
+    const doneSec = section(html, "done-heading")
+    expect(doneSec).toContain(
+      "Đang hiện 100 / 5.000+ khoản gần nhất. Tải CSV kiểm toán để xem tối đa 5.000 dòng gần nhất."
+    )
   })
 })
 

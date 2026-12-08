@@ -522,7 +522,7 @@ describe("buildDisbursementAuditCsv (DDE safety, zero PII, #194/#195)", () => {
     const pendingLineCheck = lines.find((line) => line.startsWith("p-over,"))!
     expect(pendingLineCheck).not.toContain("****9999")
     const retUnexpLineCheck = lines.find((line) => line.startsWith("r-unexp,"))!
-    expect(retUnexpLineCheck).not.toContain("****9999")
+    expect(retUnexpLineCheck).not.toContain("****8888")
 
     // Refund emits opaque GV... code only
     expect(built.csv).toContain("GVA7K3M9P")
