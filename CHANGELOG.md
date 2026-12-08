@@ -12,6 +12,127 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v9 (2026-12-09)
+
+Changes on `dev` since Give v8 (`9301debe`, 100% App-only release — zero new
+database migrations):
+
+- Public Open Transparency Data Portal & Downloadable Platform Ledger
+  (`/transparency`, `GET /transparency/export`, and
+  `GET /transparency/ledger.json`): adds
+  `apps/web/src/lib/open-transparency-ledger.ts`
+  (`loadOpenTransparencyLedger`, `loadOpenTransparencyLedgerStrict`,
+  `fetchOpenTransparencyLedger`, `computeOpenTransparencyLedger`,
+  `buildOpenLedgerCsv`, `buildOpenLedgerJsonPayload`, `openLedgerCsvFilename`,
+  strictly anonymous `dbAs()` with zero `dbService()`, zero cookies, zero PII,
+  and zero `organizer_id` or `review_note` exposure, filtering `PUBLIC_STATUSES`
+  in SQL and double-checking `isPublicStatus()` in TypeScript, VND-only honest
+  math matching `platform-stats.ts` and `organizer-scorecard.ts` with non-VND
+  rows carrying `null` in `*_vnd` fields, bounded pagination up to
+  `OPEN_LEDGER_CAMPAIGN_LIMIT` (`5,000`) with explicit `isTruncated` disclosure,
+  and fail-closed `503` + `Cache-Control: no-store` on DB/RPC failures),
+  `apps/web/src/app/transparency/OpenLedgerSection.tsx` wired into
+  `/transparency` with live type/category/campaign breakdowns and download
+  actions, `GET /transparency/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV via
+  `buildCsv`) and `GET /transparency/ledger.json` (versioned schema `1.0` JSON
+  snapshot), both with
+  `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`,
+  `X-Give-Truncated: true|false`, `X-Content-Type-Options: nosniff`,
+  `X-Robots-Tag: noindex, nofollow`, and exact `apps/web/src/proxy.ts` CDN cache
+  exemption so public responses never carry rotated `Set-Cookie` headers, with
+  Vitest suites (#429 / #435).
+- Printable A4/A5 Offline Fundraising Poster & Ambassador Standee
+  (`/campaigns/[slug]/poster`, `?ref=`, `?size=a4|a5`): adds
+  `apps/web/src/lib/campaign-poster.ts` (`isPrintablePosterEligible`,
+  `parsePosterSize`, `campaignPosterHref`, `qrMatrixToSvgPath`,
+  `buildPosterQrSvg`, `posterPagePrintCss`, `buildPrintablePosterModel`,
+  strictly client-safe with fail-closed public-live safety gate returning `404`
+  on invalid slugs, non-public, non-`live`, `payments_stopped_at`, expired
+  dates, or unavailable totals, fail-open `?ref=` & `?size=a4|a5` sanitization,
+  zero raw bank account numbers or static VietQR so every offline donor scans
+  the primary vector SVG QR to `/campaigns/[slug]` with optional DB-validated
+  `?ref=` for a unique auto-reconciling `GV...` code alongside a secondary
+  vector SVG QR to `/campaigns/[slug]/statement` for on-site Decree 93/2021
+  proof), `apps/web/src/app/campaigns/[slug]/poster/page.tsx` +
+  `PrintPosterButton.tsx` + `not-found.tsx` (strictly anonymous `dbAs()`, zero
+  `dbService()`, zero cookies, `robots: { index: false, follow: true }`,
+  zero-JS-required SSR vector SVG QR + route-scoped `@page` A4/A5 CSS), and a
+  direct `"Mở bản in A4 sự kiện"` link in `QrPosterButton.tsx`, with Vitest
+  suites (#430 / #434).
+- Organizer Bank Statement Import Hub 2.0, Batch Row Inspector & Zero-PII Audit
+  CSV (`/me/statements`, `/me/statements/[batchId]`, and
+  `GET /me/statements/[batchId]/export`): adds
+  `apps/web/src/lib/statement-batches-workbench.ts` (strictly
+  caller-authenticated `dbAs(session.accessToken)` with explicit column lists
+  and zero `dbService()`, `parseStatementHubFilters`, `statementHubHref`,
+  `computeAccountFreshness` classifying verified accounts as
+  `fresh`/`aging`/`stale`/`never`/`outside_window` without falsely flagging
+  accounts outside the 50-batch window, `canAccessStatementBatch` enforcing
+  owner or finance/admin staff access returning `404` to unauthorized callers,
+  `parseBatchInspectorFilters`, `loadBatchKpiSummary`, `listBatchRowsPage` with
+  50-row `PGRST103`-safe pagination up to `STATEMENT_BATCH_MAX_PAGE = 1,000`,
+  and `listBatchAuditExportRows` + `buildStatementBatchAuditCsv` selecting only
+  `row_no`, `booked_at`, `direction`, `amount`, `asset`, `status`,
+  `bank_transaction_id`, and `created_at` at the SQL layer while omitting raw
+  `description`, `counterparty_name`, `counterparty_account_masked`,
+  `provider_tx_id`, and `resolution_note`), upgrades `/me/statements` with
+  per-account freshness strip and `?account=`/`?state=` filters, upgrades
+  `/me/statements/[batchId]` with batch KPIs, status/direction row filters,
+  pagination, and audit CSV export link, and adds
+  `GET /me/statements/[batchId]/export` (`row_no` keyset pagination up to
+  `STATEMENT_BATCH_EXPORT_MAX_ROWS = 5,000` with exact 1-row lookahead,
+  `X-Give-Truncated: true|false`, `X-Export-Filtered`, UTF-8 BOM + RFC-4180
+  DDE-safe `buildCsv`, and strict `Cache-Control: private, no-store, max-age=0`,
+  `Pragma: no-cache`, `Vary: Cookie`, `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex, nofollow`
+  headers across all responses), with Vitest suites (#431 / #438).
+- Printable A4 Annual Personal Giving & Impact Dossier
+  (`/me/contributions/report`, `?year=YYYY`): adds
+  `apps/web/src/lib/annual-giving-report.ts` (`parseAnnualReportYear`,
+  `annualGivingReportHref`, `annualReportPeriodLabel`, `fetchAnnualReportRows`,
+  `buildAnnualGivingReport`, `GROSS_RECEIVED_REFUND_CAVEAT`, strictly
+  caller-authenticated `dbAs(session.accessToken)` via `listMyContributionsKeyset`
+  with explicit `MY_CONTRIBUTION_EXPORT_COLUMNS` and zero `dbService()`, zero
+  `shipping_address`/`guest_email`/`status_token_hash` PII, confirmed-only
+  honest VND totals summing strictly `received_amount` on `donation`
+  (`status === "received"`) and `pledge` (`status === "paid"`) while excluding
+  replaced pledges via `withoutReplacedPledges`, exact Vietnam `Asia/Ho_Chi_Minh`
+  calendar year bounds, `__proto__`-safe `Map` campaign grouping, public
+  statement links gated on `isPublicStatus` + `SLUG_PATTERN`, and bounded
+  keyset scan up to `ANNUAL_REPORT_MAX_ROWS = 5,000` with explicit truncation
+  disclosure), `apps/web/src/app/me/contributions/report/page.tsx` +
+  `PrintAnnualReportButton.tsx` (`force-dynamic`,
+  `robots: { index: false, follow: false }`, clean expired-session redirect,
+  route-scoped A4 print CSS with `print:overflow-visible` tables,
+  `NON_TAX_INVOICE_DISCLAIMER`, and gross-received vs post-payment refund
+  caveat), and a direct `"Hồ sơ năm YYYY"` link from `/me/contributions`, with
+  Vitest suites (#432 / #436).
+- Organizer Campaign Supporters & Pledges Roster + Zero-PII Reconciliation CSV
+  (`/me/campaigns/[id]/supporters` and
+  `GET /me/campaigns/[id]/supporters/export`): adds
+  `apps/web/src/lib/supporters-roster.ts` (strictly caller-authenticated
+  `dbAs(session.accessToken)` with explicit `SUPPORTERS_ROSTER_COLUMNS` and
+  zero `dbService()`, never selecting `guest_email`, `guest_name`,
+  `shipping_address`, `contributor_user_id`, or `status_token_hash`, scrubbing
+  `public_name` to `null` and masking every `is_anonymous === true` row as
+  `"Người ủng hộ ẩn danh"` at the mapping boundary, honest net-refund accounting
+  via embedded `refunds:ledger_entries!contribution_id(amount)` that fails
+  closed if the embed is missing, linear-time PostgREST-injection-safe `imatch`
+  search never matching `public_name` on anonymous rows, URL-driven
+  `status`/`tier`/`q`/`page` filters with 50-row pagination up to
+  `SUPPORTERS_ROSTER_MAX_PAGE = 10,000`, and `(created_at DESC, id DESC)` keyset
+  CSV export capped at `SUPPORTERS_EXPORT_MAX_ROWS = 5,000`),
+  `apps/web/src/app/me/campaigns/[id]/supporters/page.tsx` (enforcing `#264`
+  strict owner-only isolation returning `404` to co-organizer editors and
+  non-owners, `robots: { index: false, follow: false }`, wired from
+  `/me/campaigns/[id]`), and `GET /me/campaigns/[id]/supporters/export`
+  (`401`/`404`/`503` fail-closed guards, UTF-8 BOM + RFC-4180 DDE-safe
+  `buildCsv`, `X-Give-Truncated: true|false`, and strict
+  `Cache-Control: private, no-store, max-age=0`, `Pragma: no-cache`,
+  `Vary: Cookie`, `Referrer-Policy: no-referrer`,
+  `X-Content-Type-Options: nosniff`, and `X-Robots-Tag: noindex, nofollow`
+  headers across all responses), with Vitest suites (#433 / #437).
+
 ### Give v8 (2026-12-08)
 
 Changes on `dev` since Give v7 (`de95508b`, 100% App-only release — zero new
@@ -1839,8 +1960,20 @@ Promoted with JOY's approval:
   `/me/campaigns/[id]?tab=analytics` & `/analytics/export` (`#409` / #412), and
   Give v7 release docs (#415).
 
-### Pending Production (on `dev` / Beta, 2026-12-08)
+- **Give v8 (`#417`–`#421`, 100% App-only release):** Give `main` merged `dev`
+  through #428 (merge commit `9301debe`, zero new database migrations),
+  deploying the printable Decree 93/2021 Campaign Transparency & Closing Dossier
+  on `/campaigns/[slug]/report` (`#417` / #424), embeddable Verified Organizer
+  Transparency Widget on `/embed/u/[handle]` & copyable disclosure on
+  `/u/[handle]` (`#418` / #423), Organizer Unmatched Reconciliation Workbench
+  2.0 & owner-only zero-PII audit CSV on `/me/campaigns/[id]/unmatched` &
+  `/export` (`#419` / #422), Backer Fulfillment Command Center 2.0 & printable
+  A4 packing slips on `/me/campaigns/[id]/fulfillment` & `/packing-slips`
+  (`#420` / #425), Admin Unified Audit Log Explorer & compliance CSV export on
+  `/admin/audit` & `/export` (`#421` / #426), and Give v8 release docs (#427).
 
-- **Give v8 (`#417`–`#421`, 100% App-only release):** PRs #422–#426 are on `dev`
+### Pending Production (on `dev` / Beta, 2026-12-09)
+
+- **Give v9 (`#429`–`#433`, 100% App-only release):** PRs #434–#438 are on `dev`
   (`https://beta.give.vn`) and await Production promotion (zero new database
   migrations).
