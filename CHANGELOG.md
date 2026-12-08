@@ -22,12 +22,13 @@ database migrations):
   (`buildCampaignDossier`, `isDossierEligibleStatus`, `isClosingDossierStatus`,
   `campaignReportHref`, `DOSSIER_DECREE_REFERENCE`,
   `CAMPAIGN_DOSSIER_DISCLAIMER`, strictly anonymous `dbAs()` with zero
-  `dbService()`, zero cookies, zero PII, and zero `organizer_id`/`review_note`/
-  `updated_by` exposure, gated on `SLUG_PATTERN` + `isPublicStatus`, VND-only
-  integer math with zero fabricated numbers leaving `matchedIncomingVnd`/
-  `unmatchedIncomingVnd` `null` when transparency summary data is unavailable,
-  explicit `unexplained_out_count`/`unexplained_inbound_count`/`isTruncated`
-  caveats, and published-only closing impact report via safe `<Markdown>`),
+  `dbService()`, zero cookies, zero PII, and zero `organizer_id`,
+  `review_note`, or `updated_by` exposure, gated on `SLUG_PATTERN` +
+  `isPublicStatus`, VND-only integer math with zero fabricated numbers leaving
+  `matchedIncomingVnd` and `unmatchedIncomingVnd` `null` when transparency
+  summary data is unavailable, explicit `unexplained_out_count`,
+  `unexplained_inbound_count`, and `isTruncated` caveats, and published-only
+  closing impact report via safe `<Markdown>`),
   `apps/web/src/app/campaigns/[slug]/report/page.tsx` +
   `PrintReportButton.tsx` + `error.tsx` + `not-found.tsx` (A4 print layout),
   and a direct link from `TransparencySummaryBox`, with Vitest suites (#417 /
