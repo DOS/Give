@@ -120,6 +120,8 @@ export function DonationStatus({
     return () => clearTimeout(timer)
   }, [qrMsLeft, qrExpired])
 
+  const normalizedReceivedAmount = Number(status.received_amount)
+  const hasPositiveReceivedAmount = Number.isSafeInteger(normalizedReceivedAmount) && normalizedReceivedAmount > 0
   const receiptModel = receipt
     ? buildDonationReceiptModel({
         ...receipt,
@@ -143,15 +145,17 @@ export function DonationStatus({
           <span className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
             <CheckIcon width={24} height={24} strokeWidth={2} />
           </span>
-          <p className="mt-4 text-h2 text-fg">Đã nhận {formatVnd(status.received_amount)}. Cảm ơn bạn!</p>
+          <p className="mt-4 text-h2 text-fg">
+            Đã nhận {formatVnd(Number.isFinite(normalizedReceivedAmount) ? normalizedReceivedAmount : 0)}. Cảm ơn bạn!
+          </p>
           <p className="mt-2 max-w-[68ch] text-fg">Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.</p>
-          {thankYou && status.received_amount > 0 && (
+          {thankYou && hasPositiveReceivedAmount && (
             <div className="mt-6">
               <ThankYouCardButton
                 card={{
                   ...thankYou,
                   referenceCode: code,
-                  amount: status.received_amount,
+                  amount: normalizedReceivedAmount,
                 }}
               />
             </div>

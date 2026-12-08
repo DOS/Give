@@ -327,6 +327,18 @@ describe("DonationPage printable verified reconciliation receipt (DOS/Give#395)"
     expect(anonHtml).not.toContain("Secret Public Name")
     expect(anonHtml).not.toContain("Tài khoản Minh")
     expect(anonHtml).not.toContain("donor@example.com")
+
+    // Fail-closed privacy boundary: omitted is_anonymous must never expose donor name.
+    state.userHandler = (call) => {
+      if (call.target === "contributions") {
+        return { data: guestRow({ public_name: "Omitted Flag Name" }) }
+      }
+      return undefined
+    }
+    const omittedFlagHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(omittedFlagHtml).toContain("Ẩn danh")
+    expect(omittedFlagHtml).not.toContain("Omitted Flag Name")
+    expect(omittedFlagHtml).not.toContain("Tài khoản Minh")
   })
 
   it("never unlocks the verified receipt for awaiting, expired, or zero-amount received donations", async () => {
@@ -359,7 +371,24 @@ describe("DonationPage printable verified reconciliation receipt (DOS/Give#395)"
     expect(html).toContain("Biên nhận đối soát minh bạch")
     expect(html).toContain("In / Lưu biên nhận PDF")
     expect(html).not.toContain("/campaigns/nuoi-em/statement")
+    expect(html).not.toContain('href="/campaigns/nuoi-em"')
     expect(html).toContain("Sao kê công khai hiện không khả dụng")
     expect(state.userCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
+  })
+
+  it("hides web chrome on print when received and keeps awaiting-transfer print chrome conditional", async () => {
+    state.cookieMap.set("__Host-give_dn_GVABCDEFG", TOKEN)
+    const receivedHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(receivedHtml).toContain('<header class="min-w-0 print:hidden">')
+    expect(receivedHtml).toContain("print:static print:hidden")
+
+    const base = state.serviceHandler
+    state.serviceHandler = (call) =>
+      call.target === "contributions"
+        ? { data: guestRow({ status: "awaiting_transfer", received_amount: 0 }) }
+        : base(call)
+    const awaitingHtml = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(awaitingHtml).toContain('<header class="min-w-0 group-has-[[data-verified-receipt]]/donation:print:hidden">')
+    expect(awaitingHtml).toContain("print:static group-has-[[data-verified-receipt]]/donation:print:hidden")
   })
 })

@@ -99,16 +99,18 @@ export interface DonationReceiptModel {
   footerNote: string
 }
 
-/** Parses a positive finite VND amount from a number or numeric string; returns null otherwise. */
+const VALID_PLAN_PERIOD = /^\d{4}-(0[1-9]|1[0-2])-01$/
+
+/** Parses a positive whole-VND safe integer from a number or digit-only string; returns null otherwise. */
 function parsePositiveAmount(value: number | string | null | undefined): number | null {
   if (typeof value === "number") {
-    return Number.isFinite(value) && value > 0 ? value : null
+    return Number.isSafeInteger(value) && value > 0 ? value : null
   }
   if (typeof value === "string") {
     const trimmed = value.trim()
-    if (trimmed.length === 0) return null
+    if (!/^\d+$/.test(trimmed)) return null
     const parsed = Number(trimmed)
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
   }
   return null
 }
@@ -148,9 +150,9 @@ export function buildPublicStatementVerificationLink(
 }
 
 /**
- * Resolves the donor display line under strict privacy boundaries:
+ * Resolves the donor display line under strict fail-closed privacy boundaries:
  * - Guest viewers NEVER receive or print any donor name (`null`).
- * - Signed-in donors with `isAnonymous === true` ALWAYS render as `"Ẩn danh"`.
+ * - Signed-in donors render as `"Ẩn danh"` unless `isAnonymous === false` explicitly.
  * - Non-anonymous signed-in donors render their trimmed display name when present.
  */
 export function resolveReceiptDonorDisplay({
@@ -163,7 +165,7 @@ export function resolveReceiptDonorDisplay({
   isAnonymous?: boolean | null
 }): string | null {
   if (viewerKind !== "donor") return null
-  if (isAnonymous === true) return ANONYMOUS_RECEIPT_DONOR_LABEL
+  if (isAnonymous !== false) return ANONYMOUS_RECEIPT_DONOR_LABEL
   const trimmed = donorName?.trim() ?? ""
   return trimmed.length > 0 ? trimmed : null
 }
@@ -202,7 +204,8 @@ export function buildDonationReceiptModel(input: DonationReceiptInput): Donation
   })
 
   const rawPlanPeriod = input.planPeriod?.trim() ?? ""
-  const planPeriodLabel = rawPlanPeriod.length > 0 ? `Tháng ${periodLabel(rawPlanPeriod)}` : null
+  const planPeriodLabel = VALID_PLAN_PERIOD.test(rawPlanPeriod) ? `Tháng ${periodLabel(rawPlanPeriod)}` : null
+  const campaignTypeLabel = Object.hasOwn(TYPE_LABELS, campaign.type) ? TYPE_LABELS[campaign.type] : TYPE_LABELS.give
 
   return {
     title: VERIFIED_RECEIPT_TITLE,
@@ -212,7 +215,7 @@ export function buildDonationReceiptModel(input: DonationReceiptInput): Donation
     receivedAmount,
     receivedAmountText: formatVnd(receivedAmount),
     campaignTitle,
-    campaignTypeLabel: TYPE_LABELS[campaign.type],
+    campaignTypeLabel,
     isCampaignPublic,
     organizerName,
     organizerVerified,

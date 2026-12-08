@@ -146,13 +146,48 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
     expect(container.textContent).toContain(NON_PUBLIC_STATEMENT_NOTE)
   })
 
-  it("refuses to render if passed an ineligible zero-amount model directly", async () => {
-    const tampered = { ...makeReceipt(), receivedAmount: 0 }
-
+  it("renders plan period when valid and omits issuedAt row when null", async () => {
     await act(async () => {
-      root.render(createElement(VerifiedReceiptCard, { receipt: tampered }))
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({ planPeriod: "2026-11-01", issuedAt: null }),
+        })
+      )
     })
 
-    expect(container.innerHTML).toBe("")
+    expect(container.textContent).toContain("Kỳ ủng hộ hằng tháng")
+    expect(container.textContent).toContain("Tháng 11/2026")
+    expect(container.textContent).not.toContain("Xuất biên nhận lúc")
+  })
+
+  it("applies break-words to non-public prose instead of break-all", async () => {
+    await act(async () => {
+      root.render(
+        createElement(VerifiedReceiptCard, {
+          receipt: makeReceipt({
+            campaign: { title: "Chiến dịch tạm dừng", slug: "tam-dung", status: "suspended", type: "give" },
+          }),
+        })
+      )
+    })
+
+    const noteSpan = Array.from(container.querySelectorAll("span")).find((el) =>
+      el.textContent?.includes(NON_PUBLIC_STATEMENT_NOTE)
+    )
+    expect(noteSpan?.parentElement?.className).toContain("break-words")
+    expect(noteSpan?.parentElement?.className).not.toContain("break-all")
+  })
+
+  it("refuses to render if passed an ineligible zero-amount or blank-code model directly", async () => {
+    for (const tampered of [
+      { ...makeReceipt(), receivedAmount: 0 },
+      { ...makeReceipt(), receivedAmount: 0.4 },
+      { ...makeReceipt(), referenceCode: "   " },
+    ]) {
+      await act(async () => {
+        root.render(createElement(VerifiedReceiptCard, { receipt: tampered }))
+      })
+      expect(container.innerHTML).toBe("")
+    }
   })
 })

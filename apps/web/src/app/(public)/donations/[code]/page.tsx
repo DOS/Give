@@ -190,12 +190,10 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
   }
 
   const origin = siteOrigin()
-  const donorNameForViewer = guestToken
-    ? null
-    : donation.is_anonymous
-      ? null
-      : donation.public_name?.trim() || donorDisplayName
-  const isAnonymousForViewer = guestToken ? false : donation.is_anonymous === true
+  // Fail closed: guests never pass donor PII; signed-in donors only expose a name when is_anonymous is explicitly false.
+  const isAnonymousForViewer = guestToken ? false : donation.is_anonymous !== false
+  const donorNameForViewer =
+    guestToken || donation.is_anonymous !== false ? null : donation.public_name?.trim() || donorDisplayName
   const thankYou = isPublicCampaign
     ? {
         kind: "donation" as const,
@@ -237,26 +235,34 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
         : null,
     origin,
   }
+  const receiptContainerPrintClass = hasInitialReceipt ? "print:p-0" : "has-[[data-verified-receipt]]:print:p-0"
   const receiptChromePrintClass = hasInitialReceipt
     ? "print:hidden"
     : "group-has-[[data-verified-receipt]]/donation:print:hidden"
+  const receiptGridPrintClass = hasInitialReceipt
+    ? "print:mt-0 print:block print:space-y-0"
+    : "print:block print:space-y-6 group-has-[[data-verified-receipt]]/donation:print:mt-0 group-has-[[data-verified-receipt]]/donation:print:space-y-0"
 
   return (
-    <div className="group/donation container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:p-0">
+    <div className={`group/donation container-page pt-6 pb-16 sm:pt-8 lg:pb-24 ${receiptContainerPrintClass}`}>
       <header className={`min-w-0 ${receiptChromePrintClass}`}>
         <p className="text-sm text-muted">
           {planPeriod ? `Ủng hộ hằng tháng · tháng ${periodLabel(planPeriod)}` : "Ủng hộ chiến dịch"}
         </p>
         <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">
-          <Link href={`/campaigns/${campaign.slug}`} className="underline-offset-4 hover:underline">
-            {campaign.title}
-          </Link>
+          {isPublicCampaign ? (
+            <Link href={`/campaigns/${campaign.slug}`} className="underline-offset-4 hover:underline">
+              {campaign.title}
+            </Link>
+          ) : (
+            campaign.title
+          )}
         </h1>
       </header>
-      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 print:mt-0 print:block">
+      <div className={`mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 ${receiptGridPrintClass}`}>
         <aside
           aria-label="Khoản ủng hộ"
-          className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start ${receiptChromePrintClass}`}
+          className={`min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static ${receiptChromePrintClass}`}
         >
           <dl className="grid gap-4 card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-1">
             <div className="min-w-0">

@@ -92,6 +92,7 @@ describe("DonationStatus verified receipt unlock (DOS/Give#395)", () => {
           createElement(
             DonationStatus,
             {
+              key: `${initial.status}-${initial.received_amount}`,
               code: "GVABCDEFG",
               initial,
               qrExpired: false,
@@ -185,5 +186,59 @@ describe("DonationStatus verified receipt unlock (DOS/Give#395)", () => {
 
     expect(container.querySelector("article[data-verified-receipt]")).toBeNull()
     expect(container.textContent).not.toContain("In / Lưu biên nhận PDF")
+    expect(container.querySelector('[role="status"]')?.className).not.toContain("print:hidden")
+  })
+
+  it("handles string and malformed received_amount payloads from polling safely", async () => {
+    vi.useFakeTimers()
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "received", received_amount: "300000" }),
+    } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 60_000,
+            expiredNote: createElement("p", null, "Expired"),
+            receipt: { ...RECEIPT_CONTEXT, issuedAt: null },
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+
+    expect(container.querySelector("article[data-verified-receipt]")?.textContent).toContain("300.000")
+
+    for (const badAmount of [-50_000, Number.NaN, 0.5]) {
+      await act(async () => {
+        root.render(
+          createElement(
+            DonationStatus,
+            {
+              key: `bad-${String(badAmount)}`,
+              code: "GVABCDEFG",
+              initial: { status: "received", received_amount: badAmount },
+              qrExpired: false,
+              qrMsLeft: 0,
+              expiredNote: createElement("p", null, "Expired"),
+              receipt: RECEIPT_CONTEXT,
+            },
+            createElement("p", null, "QR instructions")
+          )
+        )
+      })
+      expect(container.querySelector("article[data-verified-receipt]")).toBeNull()
+    }
   })
 })

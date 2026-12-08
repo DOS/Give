@@ -1,12 +1,16 @@
 "use client"
 
 import Link from "next/link"
+import { useSyncExternalStore } from "react"
 
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
+import { siteOrigin } from "@/lib/auth/origin"
 import { isDonationReceiptEligible, type DonationReceiptModel } from "@/lib/donation-receipt"
+
+const noSubscribe = () => () => {}
 
 /**
  * A4-ready printable verified reconciliation receipt card on `/donations/[code]`
@@ -18,12 +22,24 @@ import { isDonationReceiptEligible, type DonationReceiptModel } from "@/lib/dona
  * renders donor PII for guests or raw bank account / transfer narrative fields.
  */
 export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel }) {
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
+
   if (
     !isDonationReceiptEligible({ status: "received", receivedAmount: receipt.receivedAmount }) ||
     receipt.referenceCode.trim().length === 0
   ) {
     return null
   }
+
+  const displayStatementUrl = receipt.statementLink
+    ? receipt.statementLink.url === receipt.statementLink.path && browserOrigin
+      ? `${browserOrigin}${receipt.statementLink.path}`
+      : receipt.statementLink.url
+    : null
 
   return (
     <article
@@ -123,13 +139,13 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
 
           <div className="flex flex-col gap-1 py-3 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
             <dt className="shrink-0 text-muted">Đối chiếu sao kê công khai</dt>
-            <dd className="min-w-0 break-all sm:text-right print:text-right">
+            <dd className="min-w-0 break-words sm:text-right print:text-right">
               {receipt.statementLink ? (
                 <Link
                   href={receipt.statementLink.path}
-                  className="link print:font-normal print:text-fg print:no-underline"
+                  className="link break-all print:font-normal print:text-fg print:no-underline"
                 >
-                  {receipt.statementLink.url}
+                  {displayStatementUrl}
                 </Link>
               ) : (
                 <span className="text-muted">{receipt.nonPublicStatementNote}</span>

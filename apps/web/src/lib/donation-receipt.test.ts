@@ -52,8 +52,23 @@ describe("isDonationReceiptEligible (DOS/Give#395)", () => {
     }
   })
 
-  it("rejects zero, negative, empty, NaN, and non-finite amounts even when status is received", () => {
-    for (const amount of [0, -1000, "0", "", "   ", Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) {
+  it("rejects zero, negative, fractional, hex, empty, NaN, and non-finite amounts even when status is received", () => {
+    for (const amount of [
+      0,
+      -1000,
+      0.4,
+      10.5,
+      "0",
+      "0.1",
+      "0x10",
+      "1e5",
+      "",
+      "   ",
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      null,
+      undefined,
+    ]) {
       expect(isDonationReceiptEligible({ status: "received", receivedAmount: amount })).toBe(false)
     }
   })
@@ -102,11 +117,17 @@ describe("resolveReceiptDonorDisplay (DOS/Give#395)", () => {
     expect(resolveReceiptDonorDisplay({ viewerKind: "guest", donorName: "Secret Guest", isAnonymous: true })).toBeNull()
   })
 
-  it("strictly honors isAnonymous for signed-in donors", () => {
+  it("strictly honors isAnonymous and fails closed when isAnonymous is undefined or null for signed-in donors", () => {
     expect(resolveReceiptDonorDisplay({ viewerKind: "donor", donorName: "Nguyễn Minh", isAnonymous: true })).toBe(
       ANONYMOUS_RECEIPT_DONOR_LABEL
     )
     expect(resolveReceiptDonorDisplay({ viewerKind: "donor", donorName: null, isAnonymous: true })).toBe(
+      ANONYMOUS_RECEIPT_DONOR_LABEL
+    )
+    expect(resolveReceiptDonorDisplay({ viewerKind: "donor", donorName: "Nguyễn Minh", isAnonymous: undefined })).toBe(
+      ANONYMOUS_RECEIPT_DONOR_LABEL
+    )
+    expect(resolveReceiptDonorDisplay({ viewerKind: "donor", donorName: "Nguyễn Minh", isAnonymous: null })).toBe(
       ANONYMOUS_RECEIPT_DONOR_LABEL
     )
   })
@@ -187,11 +208,24 @@ describe("buildDonationReceiptModel (DOS/Give#395)", () => {
     ).toBeNull()
   })
 
-  it("handles invalid timestamps gracefully without throwing", () => {
-    const model = buildDonationReceiptModel(baseInput({ createdAt: "invalid-date", issuedAt: "bad-date" }))
+  it("handles invalid timestamps, malformed plan periods, and back campaign types gracefully", () => {
+    const model = buildDonationReceiptModel(
+      baseInput({
+        createdAt: "invalid-date",
+        issuedAt: "bad-date",
+        planPeriod: "2026-13-01",
+        campaign: { title: "Dự án mẫu", slug: "du-an-mau", status: "live", type: "back" },
+      })
+    )
 
     expect(model).not.toBeNull()
     expect(model!.createdAtText).toBe("—")
     expect(model!.issuedAtText).toBeNull()
+    expect(model!.planPeriodLabel).toBeNull()
+    expect(model!.campaignTypeLabel).toBe("Dự án")
+
+    for (const badPeriod of ["not-a-date", "2026-00-01", "2026-11-15"]) {
+      expect(buildDonationReceiptModel(baseInput({ planPeriod: badPeriod }))?.planPeriodLabel).toBeNull()
+    }
   })
 })
