@@ -281,6 +281,46 @@ describe("proxy session refresh", () => {
       expect(response.headers.get("x-content-type-options")).toBe("nosniff")
     }
   })
+
+  it("skips session refresh and Set-Cookie on exact public opengraph-image routes while still neutralizing spoofed x-give-embed and refreshing protected/spoofed paths (DOS/Give#396)", async () => {
+    for (const ogPath of [
+      "/opengraph-image",
+      "/opengraph-image/",
+      "/transparency/opengraph-image",
+      "/u/quy-ban-may/opengraph-image",
+      "/campaigns/xay-truong-ban-may/opengraph-image",
+    ]) {
+      const response = await proxy(
+        new NextRequest(`https://give.example${ogPath}`, {
+          headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
+        })
+      )
+      expect(fetchMock).not.toHaveBeenCalled()
+      expectCookiesKept(response)
+      expect(response.headers.get("x-middleware-request-x-give-embed")).toBe("0")
+    }
+
+    for (const protectedPath of [
+      "/",
+      "/transparency",
+      "/u/quy-ban-may",
+      "/me/opengraph-image",
+      "/admin/opengraph-image",
+      "/api/opengraph-image",
+      "/u/quy-ban-may/opengraph-image/extra",
+      "/opengraph-image-other",
+    ]) {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
+      )
+      const response = await proxy(
+        new NextRequest(`https://give.example${protectedPath}`, {
+          headers: { cookie: "__Host-give_rt=rt-1" },
+        })
+      )
+      expect(response.cookies.get("__Host-give_at")?.value).toBe("at-2")
+    }
+  })
 })
 
 describe("proxy matcher exclusions", () => {
@@ -373,5 +413,61 @@ describe("proxy matcher exclusions", () => {
         url: "https://give.example/embed/test-slug",
       })
     ).toBe(true)
+  })
+
+  it("excludes ONLY the exact public opengraph-image routes and never exempts /me, /admin, /api, HTML pages, or spoofed/suffix paths (DOS/Give#396)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/opengraph-image",
+      "https://give.example/opengraph-image/",
+      "https://give.example/opengraph-image?a1b2c3d4",
+      "https://give.example/transparency/opengraph-image",
+      "https://give.example/transparency/opengraph-image/",
+      "https://give.example/transparency/opengraph-image?a1b2c3d4",
+      "https://give.example/u/quy-ban-may/opengraph-image",
+      "https://give.example/u/quy-ban-may/opengraph-image/",
+      "https://give.example/u/quy-ban-may/opengraph-image?a1b2c3d4",
+      "https://give.example/campaigns/xay-truong-ban-may/opengraph-image",
+      "https://give.example/campaigns/xay-truong-ban-may/opengraph-image?a1b2c3d4",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/",
+      "https://give.example/transparency",
+      "https://give.example/u/quy-ban-may",
+      "https://give.example/campaigns/xay-truong-ban-may",
+      "https://give.example/me",
+      "https://give.example/me/opengraph-image",
+      "https://give.example/me/campaigns/123/opengraph-image",
+      "https://give.example/admin",
+      "https://give.example/admin/opengraph-image",
+      "https://give.example/api/opengraph-image",
+      "https://give.example/api/v1/opengraph-image",
+      "https://give.example/embed/opengraph-image",
+      "https://give.example/u/opengraph-image",
+      "https://give.example/u/a/b/opengraph-image",
+      "https://give.example/campaigns/opengraph-image",
+      "https://give.example/campaigns/a/b/opengraph-image",
+      "https://give.example/u/Quy-Ban-May/opengraph-image",
+      "https://give.example/u/..%2Fme/opengraph-image",
+      "https://give.example/u/quy-ban-may/opengraph-image/extra",
+      "https://give.example/u/quy-ban-may/opengraph-image-other",
+      "https://give.example/campaigns/xay-truong-ban-may/opengraph-image/extra",
+      "https://give.example/transparency/opengraph-image/extra",
+      "https://give.example/transparency/opengraph-image-other",
+      "https://give.example/opengraph-image/extra",
+      "https://give.example/opengraph-image-other",
+      "https://give.example/OPENGRAPH-IMAGE",
+      "https://give.example/Transparency/opengraph-image",
+      "https://give.example/u/quy-ban-may/OPENGRAPH-IMAGE",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
   })
 })

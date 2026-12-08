@@ -63,7 +63,6 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
       title: profile.display_name,
       description,
       url: canonicalPath,
-      ...(profile.avatar_url ? { images: [profile.avatar_url] } : {}),
     },
   }
 }

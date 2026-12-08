@@ -10,6 +10,8 @@ export { EMBED_HEADER }
 
 const EXACT_EMBED_RE = /^\/embed(?:\/|$)/
 const ANY_CASE_EMBED_RE = /^\/embed(?:\/|$)/i
+const EXACT_PUBLIC_OG_IMAGE_RE =
+  /^\/(?:opengraph-image|transparency\/opengraph-image|(?:u|campaigns)\/[a-z0-9-]+\/opengraph-image)\/?$/
 
 /**
  * Keeps the session's access token fresh. When it is missing or about to
@@ -45,6 +47,14 @@ export async function proxy(request: NextRequest) {
 
   const hadSpoofedEmbed = request.headers.has(EMBED_HEADER)
   if (hadSpoofedEmbed) request.headers.set(EMBED_HEADER, "0")
+
+  // Public Open Graph cards ignore the session so CDN-cached images never
+  // trigger token refresh or carry Set-Cookie headers (DOS/Give#396).
+  if (EXACT_PUBLIC_OG_IMAGE_RE.test(pathname)) {
+    return hadSpoofedEmbed
+      ? NextResponse.next({ request: { headers: new Headers(request.headers) } })
+      : NextResponse.next()
+  }
 
   const { hostname } = request.nextUrl
   const accessName = cookieName(SESSION_ACCESS, hostname)
@@ -87,9 +97,10 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Public covers, statement CSV exports, crawlers, and anonymous analytics ignore
-  // the session, so they must never trigger token refresh or carry rotated session cookies.
+  // Public covers, Open Graph cards, statement CSV exports, crawlers, and anonymous
+  // analytics ignore the session, so they must never trigger token refresh or carry
+  // rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|campaigns/[^/]+/statement/export(?:/|\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|campaigns/[^/]+/statement/export(?:/|\\?|$)|(?:opengraph-image|transparency/opengraph-image|(?:u|campaigns)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }
