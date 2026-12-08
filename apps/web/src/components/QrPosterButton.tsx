@@ -1,12 +1,14 @@
 "use client"
 
 import clsx from "clsx"
+import Link from "next/link"
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
-import { DownloadIcon, QrCodeIcon } from "@/components/ui/icons"
+import { DownloadIcon, PrinterIcon, QrCodeIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { trackShareClick } from "@/lib/analytics-client"
+import { campaignPosterHref } from "@/lib/campaign-poster"
 import { exportCanvasPng, renderPosterCanvas, waitForCanvasFonts } from "@/lib/canvas-cards"
 import { POSTER_DIMENSIONS, type CampaignPosterData, type PosterFormat } from "@/lib/viral-sharing"
 
@@ -138,6 +140,10 @@ export function QrPosterButton({ data }: { data: CampaignPosterData }) {
         </div>
 
         <div className="mt-4 space-y-2">
+          <Link href={campaignPosterHref(data.slug)} className={buttonClass({ variant: "secondary", full: true })}>
+            <PrinterIcon />
+            Mở bản in A4 sự kiện
+          </Link>
           <button
             type="button"
             disabled={busy}
