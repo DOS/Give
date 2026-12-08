@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { KNOWN_NOTICE_KINDS, NOTICE_TOPIC_KINDS } from "@/lib/notice-filters"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -76,9 +77,10 @@ describe("markAllNoticesRead", () => {
   // PostgREST returns microseconds; the cutoff must reach the database unchanged.
   const NEWEST_SHOWN = "2026-11-02T02:00:00.123456+00:00"
 
-  function allForm(before: string | null = NEWEST_SHOWN) {
+  function allForm(before: string | null = NEWEST_SHOWN, topic?: string) {
     const f = form()
     if (before !== null) f.set("before", before)
+    if (topic !== undefined) f.set("topic", topic)
     return f
   }
 
@@ -90,11 +92,41 @@ describe("markAllNoticesRead", () => {
     expect(call.ops.filter(([name]) => name === "eq")).toEqual([["eq", "user_id", USER]])
     expect(op(call, "is")).toEqual(["read_at", null])
     expect(op(call, "lte")).toEqual(["created_at", NEWEST_SHOWN])
+    expect(op(call, "in")).toBeUndefined()
+    expect(op(call, "not")).toBeUndefined()
     expect(state.serviceUsed).toBe(false)
+  })
+
+  it("scopes mark-all-read to a specific known topic while preserving exact user_id and before watermark", async () => {
+    const result = await markAllNoticesRead(null, allForm(NEWEST_SHOWN, "donations"))
+    expect(result).toEqual({ ok: true, message: "Đã đánh dấu tất cả thông báo mục Ủng hộ & thanh toán là đã đọc." })
+    const [call] = state.calls
+    expect(call.target).toBe("notices")
+    expect(call.ops.filter(([name]) => name === "eq")).toEqual([["eq", "user_id", USER]])
+    expect(op(call, "is")).toEqual(["read_at", null])
+    expect(op(call, "lte")).toEqual(["created_at", NEWEST_SHOWN])
+    expect(op(call, "in")).toEqual(["kind", [...NOTICE_TOPIC_KINDS.donations]])
+    expect(state.serviceUsed).toBe(false)
+  })
+
+  it("scopes mark-all-read to the 'other' fallback topic using .not('kind', 'in', ...)", async () => {
+    const result = await markAllNoticesRead(null, allForm(NEWEST_SHOWN, "other"))
+    expect(result).toEqual({ ok: true, message: "Đã đánh dấu tất cả thông báo mục Khác là đã đọc." })
+    const [call] = state.calls
+    expect(op(call, "not")).toEqual(["kind", "in", `(${KNOWN_NOTICE_KINDS.join(",")})`])
+    expect(op(call, "lte")).toEqual(["created_at", NEWEST_SHOWN])
+    expect(state.serviceUsed).toBe(false)
+  })
+
+  it("fails closed on an unrecognized topic without widening to mark all notices read", async () => {
+    const result = await markAllNoticesRead(null, allForm(NEWEST_SHOWN, "bogus-topic"))
+    expect(result?.ok).toBe(false)
+    expect(state.calls).toHaveLength(0)
   })
 
   it.each([
     ["no cutoff", null],
+    ["blank cutoff", "   "],
     ["a cutoff that is not a time", "yesterday-ish"],
     ["an oversized cutoff", `${NEWEST_SHOWN}${"0".repeat(40)}`],
   ])("refuses %s without a query", async (_name, before) => {
