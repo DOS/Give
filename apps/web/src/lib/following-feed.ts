@@ -233,21 +233,28 @@ export function plainTextExcerpt(
 
   let text = markdown.slice(0, MARKDOWN_SCAN_LIMIT).replace(/\r\n?/g, "\n")
 
-  // Drop raw script/style blocks, HTML comments, and HTML-like tags.
-  text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-  text = text.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+  // Preserve GFM autolinks before stripping HTML tags.
+  text = text.replace(/<(https?:\/\/[^>\s]+|mailto:[^>\s]+)>/gi, "$1")
+
+  // Drop raw script/style blocks (including whitespace before `>` or unclosed tails),
+  // HTML comments (closed or unclosed), and single/multi-line HTML-like tags.
+  text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ")
+  text = text.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ")
+  text = text.replace(/<(?:script|style)\b[\s\S]*$/gi, " ")
   text = text.replace(/<!--[\s\S]*?-->/g, " ")
-  text = text.replace(/<\/?[a-zA-Z][^>\n]*>/g, " ")
+  text = text.replace(/<!--[\s\S]*$/g, " ")
+  text = text.replace(/<\/?[a-zA-Z][^>]*>/g, " ")
 
   // Drop fenced code delimiters and reference link definitions.
   text = text.replace(/^[ \t]*(?:`{3,}|~{3,})[^\n]*$/gm, " ")
   text = text.replace(/^[ \t]*\[[^\]\n]+\]:[ \t]+\S+.*$/gm, " ")
 
   // Drop Markdown images completely (matches Markdown.tsx which strips <img>)
-  // and unwrap inline/reference links to their visible label.
-  text = text.replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, " ")
+  // and unwrap inline/reference links to their visible label (handles one level
+  // of balanced parens in URLs such as Wikipedia links or `javascript:alert(1)`).
+  text = text.replace(/!\[[^\]\n]*\]\((?:[^()\n]+|\([^()\n]*\))*\)/g, " ")
   text = text.replace(/!\[[^\]\n]*\]\[[^\]\n]*\]/g, " ")
-  text = text.replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, "$1")
+  text = text.replace(/\[([^\]\n]+)\]\((?:[^()\n]+|\([^()\n]*\))*\)/g, "$1")
   text = text.replace(/\[([^\]\n]+)\]\[[^\]\n]*\]/g, "$1")
 
   // Strip block-level markers: horizontal rules, headings, blockquotes, list bullets.
@@ -284,6 +291,11 @@ export function plainTextExcerpt(
 // ---------------------------------------------------------------------------
 // Bounded, fail-isolated data loaders (caller-authenticated dbAs only)
 // ---------------------------------------------------------------------------
+
+function isJwtRejectedError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  return code === "PGRST301" || code === "PGRST303"
+}
 
 function dedupePublicFollowedCampaigns(campaigns: readonly FollowedCampaign[]): FollowedCampaign[] {
   const seen = new Set<string>()
@@ -351,6 +363,9 @@ export async function loadFollowingUpdatesStream(
     for (let j = 0; j < settled.length; j += 1) {
       const outcome = settled[j]
       if (outcome.status === "rejected") {
+        if (isJwtRejectedError(outcome.reason)) {
+          throw outcome.reason
+        }
         failedCampaignCount += 1
         console.warn("following-feed: listViewerCampaignUpdates failed", {
           campaignId: chunk[j]?.campaign_id,
@@ -429,6 +444,7 @@ export async function loadFollowingImpactReportIds(
     }
     return filtered
   } catch (error) {
+    if (isJwtRejectedError(error)) throw error
     console.warn("following-feed: listPublishedImpactReportCampaignIds failed", {
       code:
         error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : undefined,

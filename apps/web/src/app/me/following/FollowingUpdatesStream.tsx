@@ -62,7 +62,11 @@ export function FollowingUpdatesStream({ stream }: FollowingUpdatesStreamProps) 
       {allFailed ? (
         <p className="text-sm text-muted">Tạm thời không tải được cập nhật mới nhất. Vui lòng thử lại sau.</p>
       ) : safeUpdates.length === 0 ? (
-        <p className="text-sm text-muted">Các chiến dịch công khai bạn đang theo dõi chưa có cập nhật mới.</p>
+        <p className="text-sm text-muted">
+          {failedCampaignCount > 0
+            ? "Chưa có cập nhật mới từ các chiến dịch đã tải được. Một số chiến dịch khác tạm thời chưa tải được cập nhật."
+            : "Các chiến dịch công khai bạn đang theo dõi chưa có cập nhật mới."}
+        </p>
       ) : (
         <>
           {failedCampaignCount > 0 && (
@@ -90,28 +94,28 @@ export function FollowingUpdatesStream({ stream }: FollowingUpdatesStreamProps) 
                     )}
                   </div>
 
-                  <p className="mt-2 text-sm text-muted">
-                    <Link
-                      href={`/campaigns/${update.campaign_slug}`}
-                      className="font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
-                    >
-                      {update.campaign_title}
-                    </Link>
-                  </p>
-
-                  <h3 className="mt-1 text-h3 break-words">
-                    <Link href={href} className="text-fg hover:text-primary hover:underline">
+                  <h3 className="mt-2 text-h3 break-words">
+                    <Link href={href} className="relative z-10 text-fg hover:text-primary hover:underline">
                       {update.title}
                     </Link>
                   </h3>
 
+                  <p className="mt-3 flex min-w-0 items-center text-sm text-muted">
+                    <Link
+                      href={`/campaigns/${update.campaign_slug}`}
+                      className="hit-area min-w-0 font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
+                    >
+                      <span className="block truncate">{update.campaign_title}</span>
+                    </Link>
+                  </p>
+
                   {isLocked ? (
-                    <p className="mt-2 max-w-[68ch] text-sm text-muted">
+                    <p className="mt-3 max-w-[68ch] text-sm text-fg">
                       Nội dung chỉ hiển thị cho người ủng hộ chiến dịch này. Mở cập nhật trên trang chiến dịch để xem
                       hoặc mở khóa.
                     </p>
                   ) : update.excerpt ? (
-                    <p className="mt-2 max-w-[68ch] text-sm break-words text-fg">{update.excerpt}</p>
+                    <p className="mt-3 max-w-[68ch] text-sm break-words text-fg">{update.excerpt}</p>
                   ) : null}
 
                   <div className="mt-2">

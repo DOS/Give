@@ -105,10 +105,17 @@ async function FollowingList({
     )
   }
 
-  const [updatesStream, impactReportCampaignIds] = await Promise.all([
-    loadFollowingUpdatesStream(db, campaigns),
-    loadFollowingImpactReportIds(db, campaigns),
-  ])
+  let updatesStream: Awaited<ReturnType<typeof loadFollowingUpdatesStream>>
+  let impactReportCampaignIds: Set<string>
+  try {
+    ;[updatesStream, impactReportCampaignIds] = await Promise.all([
+      loadFollowingUpdatesStream(db, campaigns),
+      loadFollowingImpactReportIds(db, campaigns),
+    ])
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
 
   const now = new Date()
   const statusCounts = countFollowingByStatus(campaigns, now)

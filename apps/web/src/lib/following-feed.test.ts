@@ -220,6 +220,24 @@ describe("plainTextExcerpt", () => {
     expect(plainTextExcerpt(undefined)).toBe("")
     expect(plainTextExcerpt("   \n\t  ")).toBe("")
   })
+
+  it("handles javascript: links, GFM autolinks, multi-line tags, script whitespace, unclosed comments, and >4000 char bodies", () => {
+    const raw = [
+      "[Xem sao kê](javascript:alert(1)) tại <https://give.vn>.",
+      '<div\n class="x">Nội dung</div>',
+      "<script>steal()</script >",
+      "<!-- unclosed comment tail should be dropped",
+    ].join("\n")
+    const out = plainTextExcerpt(raw, 220)
+    expect(out).toBe("Xem sao kê tại https://give.vn. Nội dung")
+
+    const huge = `${"Đoạn cập nhật dài ".repeat(300)}END_MARKER`
+    expect(huge.length).toBeGreaterThan(4000)
+    const truncated = plainTextExcerpt(huge, 80)
+    expect(Array.from(truncated).length).toBeLessThanOrEqual(80)
+    expect(truncated.endsWith("…")).toBe(true)
+    expect(truncated).not.toContain("END_MARKER")
+  })
 })
 
 describe("loadFollowingUpdatesStream", () => {
@@ -396,6 +414,102 @@ describe("loadFollowingUpdatesStream", () => {
     })
     expect(calls).toHaveLength(0)
   })
+
+  it("deduplicates duplicate campaigns and update ids, drops mismatched/blank rows, and locks null-body backers updates", async () => {
+    const campaign = makeCampaign({ campaign_id: uuid(1), slug: "bep-am", status: "live" })
+    const otherCampaignId = uuid(99)
+    const validId = uuid(501)
+    const nullBackersId = uuid(502)
+    const blankTitleId = uuid(503)
+    const mismatchedId = uuid(504)
+    const calls: Call[] = []
+
+    const db = fakeDb((call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: validId,
+              campaign_id: campaign.campaign_id,
+              title: "Hợp lệ",
+              body: "Nội dung 1",
+              visibility: "public",
+              published_at: "2026-12-07T10:00:00Z",
+              created_at: "2026-12-07T10:00:00Z",
+              locked: false,
+            },
+            {
+              // Duplicate update id must be skipped
+              id: validId,
+              campaign_id: campaign.campaign_id,
+              title: "Trùng ID",
+              body: "Nội dung trùng",
+              visibility: "public",
+              published_at: "2026-12-07T10:00:00Z",
+              created_at: "2026-12-07T10:00:00Z",
+              locked: false,
+            },
+            {
+              // Backers update with locked: false but body: null must still be treated as locked
+              id: nullBackersId,
+              campaign_id: campaign.campaign_id,
+              title: "Backers null body",
+              body: null,
+              visibility: "backers",
+              published_at: "2026-12-06T10:00:00Z",
+              created_at: "2026-12-06T10:00:00Z",
+              locked: false,
+            },
+            {
+              id: blankTitleId,
+              campaign_id: campaign.campaign_id,
+              title: "   ",
+              body: "Blank title",
+              visibility: "public",
+              published_at: "2026-12-08T10:00:00Z",
+              created_at: "2026-12-08T10:00:00Z",
+              locked: false,
+            },
+            {
+              id: mismatchedId,
+              campaign_id: otherCampaignId,
+              title: "Sai campaign_id",
+              body: "Mismatched",
+              visibility: "public",
+              published_at: "2026-12-08T10:00:00Z",
+              created_at: "2026-12-08T10:00:00Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      return undefined
+    }, calls)
+
+    // Duplicate campaign_id passed twice must only be queried once
+    const result = await loadFollowingUpdatesStream(db as unknown as Db, [campaign, campaign])
+    expect(calls).toHaveLength(1)
+    expect(result.scannedCampaignCount).toBe(1)
+    expect(result.totalPublicCampaignCount).toBe(1)
+    expect(result.updates.map((u) => u.id)).toEqual([validId, nullBackersId])
+    expect(result.updates[1].locked).toBe(true)
+    expect(result.updates[1].excerpt).toBeNull()
+  })
+
+  it.each(["PGRST301", "PGRST303"])(
+    "rethrows JWT rejection (%s) and short-circuits remaining fan-out chunks",
+    async (code) => {
+      const campaigns = Array.from({ length: 8 }, (_, idx) =>
+        makeCampaign({ campaign_id: uuid(idx + 1), slug: `pub-${idx + 1}`, status: "live" })
+      )
+      const calls: Call[] = []
+      const db = fakeDb(() => ({ error: { code, message: "JWT expired" } }), calls)
+
+      await expect(loadFollowingUpdatesStream(db as unknown as Db, campaigns)).rejects.toMatchObject({ code })
+      // Short-circuits after chunk 1 (5 calls), never issues chunk 2 (remaining 3)
+      expect(calls).toHaveLength(FOLLOWING_UPDATES_CONCURRENCY)
+    }
+  )
 })
 
 describe("loadFollowingImpactReportIds", () => {
@@ -442,5 +556,11 @@ describe("loadFollowingImpactReportIds", () => {
     const dbErr = fakeDb(() => ({ error: { code: "57014", message: "timeout" } }))
     expect(await loadFollowingImpactReportIds(dbErr as unknown as Db, [closed])).toEqual(new Set())
     warnSpy.mockRestore()
+  })
+
+  it.each(["PGRST301", "PGRST303"])("rethrows JWT rejection (%s) instead of swallowing it", async (code) => {
+    const closed = makeCampaign({ campaign_id: uuid(2), slug: "closed-1", status: "closed" })
+    const dbJwt = fakeDb(() => ({ error: { code, message: "JWT expired" } }))
+    await expect(loadFollowingImpactReportIds(dbJwt as unknown as Db, [closed])).rejects.toMatchObject({ code })
   })
 })

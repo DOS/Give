@@ -604,4 +604,132 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
       "Bếp ấm vùng cao"
     )
   })
+
+  it("redirects to login when JWT expires during secondary updates or impact-report queries", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_LIVE,
+              slug: "bep-am-vung-cao",
+              type: "give",
+              title: "Bếp ấm vùng cao",
+              summary: null,
+              status: "live",
+              goal_amount: 100_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2099-12-31T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Quỹ Bản Mây",
+              organizer_handle: "quy-ban-may",
+              organizer_verification_status: "verified",
+              received_amount: 45_000_000,
+              followed_at: "2026-11-20T00:00:00Z",
+              has_supported: true,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") return { data: [] }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return { error: { code: "PGRST303", message: "JWT expired" } }
+      }
+      if (call.target === "campaign_impact_reports") return { data: [] }
+      return undefined
+    }
+
+    await expect(
+      renderAsync(await MyFollowingPage({ searchParams: Promise.resolve({ status: "live" }) }))
+    ).rejects.toThrow(`NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/following?status=live")}`)
+  })
+
+  it("omits updates stream and issues zero update/impact queries when following only organizers or non-public campaigns", async () => {
+    // 1) Following only an organizer
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") return { data: [] }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-18T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const orgOnly = await render()
+    expect(orgOnly.doc.querySelector("#following-updates-heading")).toBeNull()
+    expect(orgOnly.doc.querySelector("#followed-organizers-heading")).not.toBeNull()
+    expect(state.calls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(false)
+    expect(state.calls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
+
+    // 2) Following only pre-launch / suspended campaigns
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:list_my_followed_campaigns") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN_PRELAUNCH,
+              slug: "den-hoc-thong-minh",
+              type: "back",
+              title: "Đèn học thông minh",
+              summary: null,
+              status: "approved",
+              goal_amount: 80_000_000,
+              starts_at: "2099-12-15T00:00:00Z",
+              ends_at: "2100-01-15T00:00:00Z",
+              prelaunch_public: true,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Xưởng Ánh Sáng",
+              organizer_handle: null,
+              organizer_verification_status: "pending",
+              received_amount: 0,
+              followed_at: "2026-11-21T00:00:00Z",
+              has_supported: false,
+            },
+            {
+              campaign_id: CAMPAIGN_SUSPENDED,
+              slug: "tam-dung-test",
+              type: "give",
+              title: "Chiến dịch tạm dừng",
+              summary: null,
+              status: "suspended",
+              goal_amount: 50_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: "2026-12-01T00:00:00Z",
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Tổ chức X",
+              organizer_handle: null,
+              organizer_verification_status: "unverified",
+              received_amount: 0,
+              followed_at: "2026-11-19T00:00:00Z",
+              has_supported: false,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_my_followed_organizers") return { data: [] }
+      return undefined
+    }
+
+    const nonPublicOnly = await render()
+    expect(nonPublicOnly.doc.querySelector("#following-updates-heading")).toBeNull()
+    expect(nonPublicOnly.doc.querySelector("#followed-campaigns-heading")).not.toBeNull()
+    expect(state.calls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(false)
+    expect(state.calls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
+  })
 })

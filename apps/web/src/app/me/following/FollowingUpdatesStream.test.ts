@@ -75,6 +75,17 @@ describe("FollowingUpdatesStream", () => {
     expect(html).toContain("Tạm thời không tải được cập nhật mới nhất.")
   })
 
+  it("renders partial failure caveat when surviving campaigns have 0 updates", () => {
+    const { html, doc } = renderStream({
+      updates: [],
+      scannedCampaignCount: 2,
+      totalPublicCampaignCount: 2,
+      failedCampaignCount: 1,
+    })
+    expect(html).toContain("Một số chiến dịch khác tạm thời chưa tải được cập nhật.")
+    expect(doc.querySelector("ol")).toBeNull()
+  })
+
   it("renders public, unlocked backers-only, and locked backers-only updates while strictly redacting locked excerpts", () => {
     const { html, doc } = renderStream({
       updates: [
@@ -118,15 +129,21 @@ describe("FollowingUpdatesStream", () => {
     expect(items).toHaveLength(3)
 
     // 1) Public update
-    expect(items[0].querySelector(`a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)).not.toBeNull()
-    expect(items[0].querySelector('a[href="/campaigns/bep-am-vung-cao"]')?.textContent).toBe("Bếp ấm vùng cao")
+    const titleLink = items[0].querySelector(`h3 > a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
+    expect(titleLink).not.toBeNull()
+    expect(titleLink?.className).toContain("relative z-10")
+    const campaignLink = items[0].querySelector('a[href="/campaigns/bep-am-vung-cao"]')
+    expect(campaignLink?.textContent).toBe("Bếp ấm vùng cao")
+    expect(campaignLink?.className).toContain("hit-area")
+    expect(campaignLink?.querySelector("span")?.className).toContain("truncate")
     expect(items[0].textContent).toContain("Đã hoàn thành 100% hạng mục.")
     expect(items[0].textContent).toContain("Đọc cập nhật")
     expect(items[0].textContent).not.toContain("Chỉ dành cho người ủng hộ")
 
-    // 2) Locked backers-only update: NEVER renders secret body text
+    // 2) Locked backers-only update: NEVER renders secret body text, actionable copy uses text-fg
     expect(items[1].textContent).toContain("Chỉ dành cho người ủng hộ")
     expect(items[1].textContent).toContain("Xem trên trang chiến dịch")
+    expect(items[1].querySelector("p.text-fg")?.textContent).toContain("Nội dung chỉ hiển thị cho người ủng hộ")
     expect(items[1].querySelector(`a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_LOCKED}"]`)).not.toBeNull()
     expect(html).not.toContain("SECRET_BACKERS_TEXT_MUST_NEVER_RENDER")
 
