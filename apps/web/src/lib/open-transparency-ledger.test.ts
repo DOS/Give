@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   dbAsArgs: [] as unknown[][],
   dbServiceCalled: false,
   throwOnDbAs: false,
+  placeholderClient: false,
   cacheConfigs: [] as { keyParts?: string[]; options?: { revalidate?: number | false; tags?: string[] } }[],
 }))
 
@@ -32,7 +33,14 @@ vi.mock("./supabase", () => ({
   dbAs: (...args: unknown[]) => {
     state.dbAsArgs.push(args)
     if (state.throwOnDbAs) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set")
-    return fakeDb((call) => state.handler(call), state.calls)
+    const db = fakeDb((call) => state.handler(call), state.calls)
+    if (state.placeholderClient) {
+      return Object.assign(db, {
+        supabaseUrl: "https://example.supabase.co",
+        supabaseKey: "ci-placeholder",
+      })
+    }
+    return db
   },
   dbService: () => {
     state.dbServiceCalled = true
@@ -114,6 +122,7 @@ beforeEach(() => {
   state.dbAsArgs.length = 0
   state.dbServiceCalled = false
   state.throwOnDbAs = false
+  state.placeholderClient = false
   state.handler = () => ({ data: [] })
 })
 
@@ -532,6 +541,13 @@ describe("fetchOpenTransparencyLedger & loaders (DOS/Give#429)", () => {
     state.throwOnDbAs = true
     await expect(loadOpenTransparencyLedgerStrict()).rejects.toThrow("NEXT_PUBLIC_SUPABASE_URL")
     expect(await loadOpenTransparencyLedger()).toBeNull()
+
+    state.throwOnDbAs = false
+    state.placeholderClient = true
+    state.calls.length = 0
+    await expect(loadOpenTransparencyLedgerStrict()).rejects.toThrow("placeholder")
+    expect(await loadOpenTransparencyLedger()).toBeNull()
+    expect(state.calls).toHaveLength(0)
   })
 })
 

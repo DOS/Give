@@ -764,8 +764,34 @@ async function fetchPublishedImpactReportIdsBatched(db: Db, campaignIds: readonl
   return combined
 }
 
+function isPlaceholderSupabaseClient(db: Db): boolean {
+  const client = db as unknown as { supabaseUrl?: unknown; supabaseKey?: unknown }
+  if (typeof client.supabaseKey === "string" && client.supabaseKey === "ci-placeholder") {
+    return true
+  }
+  if (typeof client.supabaseUrl === "string") {
+    try {
+      const { hostname } = new URL(client.supabaseUrl)
+      if (hostname === "example.supabase.co" || hostname === "example.com" || hostname.endsWith(".example")) {
+        return true
+      }
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+function anonymousDb(): Db {
+  const db = dbAs()
+  if (isPlaceholderSupabaseClient(db)) {
+    throw new Error("Supabase placeholder configuration cannot be contacted")
+  }
+  return db
+}
+
 const getCachedOpenTransparencyLedger = unstable_cache(
-  async () => fetchOpenTransparencyLedger(dbAs()),
+  async () => fetchOpenTransparencyLedger(anonymousDb()),
   ["give-open-transparency-ledger-v1"],
   { revalidate: OPEN_LEDGER_REVALIDATE_SECONDS }
 )
@@ -779,7 +805,7 @@ export async function loadOpenTransparencyLedgerStrict(
   options?: FetchOpenLedgerOptions
 ): Promise<OpenTransparencyLedger> {
   if (options) {
-    return fetchOpenTransparencyLedger(dbAs(), options)
+    return fetchOpenTransparencyLedger(anonymousDb(), options)
   }
   try {
     return await getCachedOpenTransparencyLedger()
@@ -787,7 +813,7 @@ export async function loadOpenTransparencyLedgerStrict(
     // Outside a Next.js request context (e.g. unit tests without mocked next/cache),
     // unstable_cache throws "incrementalCache missing"; fall back to a direct read.
     if (cacheError instanceof Error && cacheError.message.includes("incrementalCache")) {
-      return fetchOpenTransparencyLedger(dbAs())
+      return fetchOpenTransparencyLedger(anonymousDb())
     }
     throw cacheError
   }
