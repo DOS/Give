@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { getSession } from "@/lib/auth/session"
 import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
 import { isUuid } from "@/lib/ids"
+import { applyNoticeTopicFilter, isNoticeTopicFilter, NOTICE_TOPIC_LABELS } from "@/lib/notice-filters"
 import { dbAs } from "@/lib/supabase"
 
 /**
@@ -32,26 +33,47 @@ export async function markNoticeRead(noticeId: string, _state: ActionResult, _fo
 }
 
 /**
- * Marks every unread notice created up to `before`, the newest notice the page
- * showed, so one that arrived after the page loaded stays unread. The value is
- * passed back to the database as is: parsing it into a Date would drop the
- * microseconds and leave that newest notice unread.
+ * Marks every unread notice created up to `before`, the newest notice timestamp
+ * captured at render time, so one that arrived after the page loaded stays
+ * unread. The value is passed back to the database as is: parsing it into a
+ * Date would drop the microseconds and leave that newest notice unread.
+ *
+ * When a `topic` is supplied in the form, the update is strictly scoped to that
+ * topic; an unrecognized non-empty `topic` fails closed without touching the DB.
  */
 export async function markAllNoticesRead(_state: ActionResult, form: FormData): Promise<ActionResult> {
   const session = await getSession()
   if (!session) return fail(SIGNED_OUT)
   const before = form.get("before")
-  if (typeof before !== "string" || before.length > 40 || Number.isNaN(Date.parse(before))) {
+  if (typeof before !== "string" || before.trim() === "" || before.length > 40 || Number.isNaN(Date.parse(before))) {
     return fail("Hãy tải lại trang rồi thử lại.")
   }
 
-  const { error } = await dbAs(session.accessToken)
-    .from("notices")
-    .update({ read_at: new Date().toISOString() })
-    .eq("user_id", session.user.id)
-    .is("read_at", null)
-    .lte("created_at", before)
+  const rawTopic = form.get("topic")
+  if (rawTopic !== null && typeof rawTopic !== "string") {
+    return fail("Hãy tải lại trang rồi thử lại.")
+  }
+  const topic = rawTopic === null || rawTopic.trim() === "" ? "all" : rawTopic.trim()
+  if (!isNoticeTopicFilter(topic)) {
+    return fail("Hãy tải lại trang rồi thử lại.")
+  }
+
+  const query = applyNoticeTopicFilter(
+    dbAs(session.accessToken)
+      .from("notices")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", session.user.id)
+      .is("read_at", null)
+      .lte("created_at", before),
+    topic
+  )
+
+  const { error } = await query
   if (error) return fail(dbErrorMessage(error))
   revalidatePath("/", "layout")
-  return done("Đã đánh dấu tất cả là đã đọc.")
+  return done(
+    topic === "all"
+      ? "Đã đánh dấu tất cả là đã đọc."
+      : `Đã đánh dấu tất cả thông báo mục ${NOTICE_TOPIC_LABELS[topic]} là đã đọc.`
+  )
 }
