@@ -137,16 +137,10 @@ export default async function AnnualGivingReportPage({
     >
       <style>{ANNUAL_REPORT_PRINT_STYLES}</style>
 
-      {/* Print-only A4 letterhead */}
-      <div className="print-only mb-6 hidden border-b border-border pb-4 print:block">
-        <p className="text-sm font-semibold text-muted">Give · Hồ sơ tổng hợp ủng hộ cá nhân năm {report.year}</p>
-        <p className="mt-1 text-h3 text-fg">
-          {report.donorDisplayName ? `Người ủng hộ: ${report.donorDisplayName}` : "Tài khoản Give cá nhân"}
-        </p>
-        <p className="mt-1 text-sm break-words text-muted tabular-nums">
-          Kỳ báo cáo: {report.periodLabel}
-          {" · "}
-          Xuất lúc: {report.generatedAtText}
+      {/* Print-only A4 brand letterhead (avoids duplicating header metadata on Page 1) */}
+      <div className="print-only mb-4 hidden border-b border-border pb-3 print:block">
+        <p className="text-sm font-semibold text-muted">
+          Give · give.vn · Hồ sơ tổng hợp ủng hộ cá nhân năm {report.year}
         </p>
       </div>
 
@@ -379,7 +373,7 @@ export default async function AnnualGivingReportPage({
                 dịch / dự án đang ở trạng thái công khai hợp lệ.
               </p>
 
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 overflow-x-auto print:overflow-visible">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-border text-muted">
@@ -465,7 +459,7 @@ export default async function AnnualGivingReportPage({
                 dùng để đối chiếu trực tiếp trên sao kê công khai của chiến dịch tương ứng.
               </p>
 
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 overflow-x-auto print:overflow-visible">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-border text-muted">
