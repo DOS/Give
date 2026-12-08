@@ -6,6 +6,7 @@ import { VerificationBadge } from "@/components/badges"
 import { CampaignCard } from "@/components/CampaignCard"
 import { FollowButton } from "@/components/FollowButton"
 import { OrganizerAvatar } from "@/components/OrganizerAvatar"
+import { OrganizerEmbedDisclosure } from "@/components/OrganizerEmbedDisclosure"
 import { OrganizerTransparencyScorecard } from "@/components/OrganizerTransparencyScorecard"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
@@ -196,6 +197,13 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
       </header>
 
       <OrganizerTransparencyScorecard scorecard={scorecard} className="mt-8" />
+
+      <OrganizerEmbedDisclosure
+        handle={profile.handle}
+        displayName={profile.display_name}
+        origin={origin}
+        className="mt-4"
+      />
 
       {campaigns.length === 0 ? (
         <section className="mt-16 lg:mt-24" aria-label="Chiến dịch công khai">

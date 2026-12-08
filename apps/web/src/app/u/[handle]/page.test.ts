@@ -614,4 +614,30 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(prelaunchDoc.querySelector('[data-scorecard-metric="verified-raised"]')?.textContent).toBe("0 ₫")
     expect(prelaunchDoc.querySelector('[data-scorecard-metric="disbursements-explained"]')?.textContent).toBe("—")
   })
+
+  it("renders the OrganizerEmbedDisclosure below the scorecard with a canonical, HTML-escaped iframe snippet and zero PII (DOS/Give#418)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const disclosure = doc.querySelector("details[data-organizer-embed-disclosure]")!
+    expect(disclosure).not.toBeNull()
+    expect(disclosure.querySelector("summary")?.textContent).toContain("Nhúng huy hiệu minh bạch")
+
+    // Disclosure sits directly below the scorecard (not nested inside the scorecard card).
+    const scorecard = doc.querySelector("section[data-organizer-scorecard]")!
+    expect(scorecard.contains(disclosure)).toBe(false)
+    expect(scorecard.nextElementSibling).toBe(disclosure)
+
+    const textarea = disclosure.querySelector("textarea")!
+    expect(textarea.textContent).toContain('src="https://give.vn/embed/u/quy-ban-may"')
+    expect(textarea.textContent).toContain('title="Hồ sơ minh bạch Quỹ Bản Mây · Give"')
+    expect(textarea.textContent).toContain('height="280"')
+    expect(textarea.textContent).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
+    expect(textarea.textContent).not.toContain("0909999888")
+    expect(textarea.textContent).not.toContain("private@example.vn")
+  })
 })
