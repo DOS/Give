@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { CampaignCard } from "@/components/CampaignCard"
-import type { CampaignStatus, CampaignType } from "@/lib/campaigns"
+import { isPublicStatus, type CampaignStatus, type CampaignType } from "@/lib/campaigns"
 import { isEndedCampaignStatus, type RelatedCampaignItem } from "@/lib/related-campaigns"
 
 export interface RelatedCampaignsSectionProps {
@@ -13,10 +13,11 @@ export interface RelatedCampaignsSectionProps {
 
 /**
  * Full-width 3-column related live campaigns band shown below the campaign
- * detail grid on public, non-preview, non-halted pages (DOS/Give#394).
+ * `<article>` on public, non-preview, non-halted pages (DOS/Give#394).
  *
  * Follows DESIGN.md flat tokens (`border-border`, `text-h2`, `text-muted`,
- * `link`, `CampaignCard`) and hides cleanly when no live candidates exist.
+ * `link`, `CampaignCard`) and hides cleanly when no live candidates exist or
+ * when the current campaign is halted / non-public.
  */
 export function RelatedCampaignsSection({
   items,
@@ -24,7 +25,8 @@ export function RelatedCampaignsSection({
   currentType,
   categoryName,
 }: RelatedCampaignsSectionProps) {
-  // Defense-in-depth: never render non-live campaigns in this discovery band.
+  // Defense-in-depth: never render on halted/non-public statuses and never render non-live cards.
+  if (!isPublicStatus(currentStatus) && currentStatus !== "approved") return null
   const liveItems = items.filter((item) => item.campaign.status === "live")
   if (liveItems.length === 0) return null
 
@@ -35,10 +37,12 @@ export function RelatedCampaignsSection({
       ? "Chiến dịch này không còn nhận ủng hộ. Bạn có thể tiếp tục đồng hành cùng các chiến dịch đang mở trên Give."
       : "Dự án này không còn nhận cam kết. Bạn có thể tiếp tục đồng hành cùng các chiến dịch đang mở trên Give."
     : currentStatus === "approved"
-      ? "Trong lúc chờ mở nhận ủng hộ, bạn có thể xem các chiến dịch khác đang gây quỹ trên Give."
+      ? currentType === "give"
+        ? "Trong lúc chờ mở nhận ủng hộ, bạn có thể xem các chiến dịch khác đang gây quỹ trên Give."
+        : "Trong lúc chờ mở nhận cam kết, bạn có thể xem các chiến dịch khác đang gây quỹ trên Give."
       : categoryName
         ? `Ưu tiên các chiến dịch cùng danh mục ${categoryName} đang mở trên Give.`
-        : "Các chiến dịch công khai khác đang mở nhận ủng hộ trên Give."
+        : "Các chiến dịch công khai khác đang gây quỹ trên Give."
 
   return (
     <section
@@ -56,7 +60,7 @@ export function RelatedCampaignsSection({
           </div>
           <Link
             href="/campaigns"
-            className="inline-flex min-h-11 shrink-0 items-center self-start link whitespace-nowrap sm:self-end"
+            className="inline-flex min-h-11 shrink-0 items-center self-start link sm:self-end sm:whitespace-nowrap"
           >
             Khám phá thêm chiến dịch →
           </Link>

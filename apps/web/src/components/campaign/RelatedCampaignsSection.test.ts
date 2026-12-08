@@ -47,7 +47,7 @@ function parseDoc(html: string) {
 }
 
 describe("RelatedCampaignsSection (DOS/Give#394)", () => {
-  it("renders nothing when items is empty or contains only non-live campaigns", () => {
+  it("renders nothing when items is empty, contains only non-live campaigns, or currentStatus is halted/non-public", () => {
     expect(
       renderToStaticMarkup(
         createElement(RelatedCampaignsSection, {
@@ -69,6 +69,18 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
         })
       )
     ).toBe("")
+
+    for (const blockedStatus of ["draft", "in_review", "changes_requested", "suspended", "cancelled"] as const) {
+      expect(
+        renderToStaticMarkup(
+          createElement(RelatedCampaignsSection, {
+            items: [itemFixture("live-1")],
+            currentStatus: blockedStatus,
+            currentType: "give",
+          })
+        )
+      ).toBe("")
+    }
   })
 
   it("renders a 3-column CampaignCard grid, live context heading, print:hidden, and min-h-11 CTA", () => {
@@ -95,6 +107,8 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
     const cta = section?.querySelector('a[href="/campaigns"]')
     expect(cta?.textContent).toBe("Khám phá thêm chiến dịch →")
     expect(cta?.className).toContain("min-h-11")
+    expect(cta?.className).toContain("sm:whitespace-nowrap")
+    expect(cta?.className).not.toMatch(/(?:^|\s)whitespace-nowrap(?:\s|$)/)
 
     const grid = section?.querySelector(".grid")
     expect(grid?.className).toContain("sm:grid-cols-2")
@@ -137,8 +151,8 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
     }
   )
 
-  it("renders pre-launch teaser copy when currentStatus is approved and strips any non-live card defensively", () => {
-    const html = renderToStaticMarkup(
+  it("renders type-accurate pre-launch copy for give and back, and strips non-live cards defensively", () => {
+    const giveHtml = renderToStaticMarkup(
       createElement(RelatedCampaignsSection, {
         items: [
           itemFixture("live-1", { status: "live", title: "Chiến dịch đang mở" }),
@@ -149,13 +163,36 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
         categoryName: "<script>alert(1)</script>",
       })
     )
-    const doc = parseDoc(html)
+    const giveDoc = parseDoc(giveHtml)
 
-    expect(doc.querySelector("h2")?.textContent).toBe("Chiến dịch liên quan đang gây quỹ")
-    expect(doc.body.textContent).toContain("Trong lúc chờ mở nhận ủng hộ")
-    expect(doc.querySelectorAll("article")).toHaveLength(1)
-    expect(doc.body.textContent).toContain("Chiến dịch đang mở")
-    expect(doc.body.textContent).not.toContain("Bản nháp bí mật")
-    expect(doc.querySelector("script")).toBeNull()
+    expect(giveDoc.querySelector("h2")?.textContent).toBe("Chiến dịch liên quan đang gây quỹ")
+    expect(giveDoc.body.textContent).toContain("Trong lúc chờ mở nhận ủng hộ")
+    expect(giveDoc.querySelectorAll("article")).toHaveLength(1)
+    expect(giveDoc.body.textContent).toContain("Chiến dịch đang mở")
+    expect(giveDoc.body.textContent).not.toContain("Bản nháp bí mật")
+    expect(giveDoc.querySelector("script")).toBeNull()
+
+    const backDoc = parseDoc(
+      renderToStaticMarkup(
+        createElement(RelatedCampaignsSection, {
+          items: [itemFixture("live-1", { status: "live" })],
+          currentStatus: "approved",
+          currentType: "back",
+        })
+      )
+    )
+    expect(backDoc.body.textContent).toContain("Trong lúc chờ mở nhận cam kết")
+
+    const noCatLiveDoc = parseDoc(
+      renderToStaticMarkup(
+        createElement(RelatedCampaignsSection, {
+          items: [itemFixture("live-1", { status: "live" })],
+          currentStatus: "live",
+          currentType: "back",
+          categoryName: null,
+        })
+      )
+    )
+    expect(noCatLiveDoc.body.textContent).toContain("Các chiến dịch công khai khác đang gây quỹ trên Give.")
   })
 })

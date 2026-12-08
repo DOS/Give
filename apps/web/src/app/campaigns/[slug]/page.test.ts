@@ -2638,10 +2638,11 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
     const baseAnon = state.anonHandler
     state.anonHandler = (call) => {
       if (call.target === "campaigns") {
-        // Single-campaign lookup uses eq("slug", ...); related batch uses in("id", ...).
+        // Single-campaign lookup uses eq("slug", ...) with PUBLIC_CAMPAIGN_WITH_REFS
+        // (which omits payments_stopped_at in Postgres); related batch uses in("id", ...).
         const hasSlugEq = call.ops.some(([name, col]) => name === "eq" && col === "slug")
         if (hasSlugEq) {
-          return { data: { ...campaignFixture(currentStatus), payments_stopped_at: paymentsStoppedAt } }
+          return { data: campaignFixture(currentStatus) }
         }
         return {
           data: [
@@ -2736,6 +2737,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
 
     const section = doc.querySelector("section#chien-dich-lien-quan")
     expect(section).not.toBeNull()
+    expect(section?.closest("article")).toBeNull()
     expect(section?.querySelector("h2")?.textContent).toBe("Chiến dịch liên quan đang gây quỹ")
     expect(section?.querySelector('a[href="/campaigns"]')?.textContent).toBe("Khám phá thêm chiến dịch →")
     expect(section?.querySelectorAll("article")).toHaveLength(3)
@@ -2816,12 +2818,25 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
       expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
     }
 
-    // 4) Succeeded campaign with payments_stopped_at set
+    // 4) Succeeded campaign with payments_stopped_at set ONLY on public_campaigns (real PostgREST shape)
     state.session = null
     state.anonCalls.length = 0
     installRelatedAnonHandler("succeeded", "2026-12-01T00:00:00.000Z")
     const stoppedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(stoppedDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
+    expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
+
+    // 5) Public campaign whose public_campaigns totals row is null -> fails closed without querying related campaigns
+    state.anonCalls.length = 0
+    const prevHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") return { data: null }
+      return prevHandler(call)
+    }
+    const nullTotalsDoc = parseDoc(
+      renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(nullTotalsDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
   })
 

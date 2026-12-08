@@ -25,6 +25,7 @@ vi.mock("@/lib/supabase", () => ({
 const {
   RELATED_CAMPAIGNS_LIMIT,
   isEndedCampaignStatus,
+  isOpenLiveCandidate,
   loadRelatedLiveCampaigns,
   parsePreviewQueryParam,
   selectRelatedLiveCampaigns,
@@ -32,6 +33,8 @@ const {
 } = await import("./related-campaigns")
 
 import type { RelatedCandidateRow } from "./related-campaigns"
+
+const NOW = new Date("2026-12-08T00:00:00.000Z")
 
 function candidate(overrides: Partial<RelatedCandidateRow> & { id: string; slug: string }): RelatedCandidateRow {
   return {
@@ -83,12 +86,10 @@ beforeEach(() => {
 })
 
 describe("shouldShowRelatedCampaigns & helpers (DOS/Give#394)", () => {
-  const now = new Date("2026-12-08T00:00:00.000Z")
-
   it.each(["live", "settling", "succeeded", "failed", "closed"] as const)(
     "allows related campaigns on public non-preview %s campaigns",
     (status) => {
-      expect(shouldShowRelatedCampaigns({ status, prelaunch_public: false, starts_at: null }, false, now)).toBe(true)
+      expect(shouldShowRelatedCampaigns({ status, prelaunch_public: false, starts_at: null }, false, NOW)).toBe(true)
     }
   )
 
@@ -97,7 +98,7 @@ describe("shouldShowRelatedCampaigns & helpers (DOS/Give#394)", () => {
       shouldShowRelatedCampaigns(
         { status: "approved", prelaunch_public: true, starts_at: "2026-12-20T00:00:00.000Z" },
         false,
-        now
+        NOW
       )
     ).toBe(true)
   })
@@ -105,15 +106,15 @@ describe("shouldShowRelatedCampaigns & helpers (DOS/Give#394)", () => {
   it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
     "suppresses related campaigns on non-public or halted %s campaigns",
     (status) => {
-      expect(shouldShowRelatedCampaigns({ status, prelaunch_public: false, starts_at: null }, false, now)).toBe(false)
+      expect(shouldShowRelatedCampaigns({ status, prelaunch_public: false, starts_at: null }, false, NOW)).toBe(false)
     }
   )
 
   it("always suppresses in preview mode or when payments_stopped_at is set", () => {
-    expect(shouldShowRelatedCampaigns({ status: "live" }, true, now)).toBe(false)
-    expect(shouldShowRelatedCampaigns({ status: "succeeded" }, true, now)).toBe(false)
+    expect(shouldShowRelatedCampaigns({ status: "live" }, true, NOW)).toBe(false)
+    expect(shouldShowRelatedCampaigns({ status: "succeeded" }, true, NOW)).toBe(false)
     expect(
-      shouldShowRelatedCampaigns({ status: "succeeded", payments_stopped_at: "2026-12-01T00:00:00.000Z" }, false, now)
+      shouldShowRelatedCampaigns({ status: "succeeded", payments_stopped_at: "2026-12-01T00:00:00.000Z" }, false, NOW)
     ).toBe(false)
   })
 
@@ -131,6 +132,24 @@ describe("shouldShowRelatedCampaigns & helpers (DOS/Give#394)", () => {
     expect(parsePreviewQueryParam({ preview: "0" })).toBe(false)
     expect(parsePreviewQueryParam({})).toBe(false)
   })
+
+  it("checks open live time window strictly (future starts_at, past ends_at, invalid dates)", () => {
+    expect(isOpenLiveCandidate({ status: "live", starts_at: null, ends_at: null }, NOW)).toBe(true)
+    expect(
+      isOpenLiveCandidate(
+        { status: "live", starts_at: "2026-12-01T00:00:00.000Z", ends_at: "2026-12-10T00:00:00.000Z" },
+        NOW
+      )
+    ).toBe(true)
+    expect(isOpenLiveCandidate({ status: "live", starts_at: "2026-12-09T00:00:00.000Z", ends_at: null }, NOW)).toBe(
+      false
+    )
+    expect(isOpenLiveCandidate({ status: "live", starts_at: null, ends_at: "2026-12-08T00:00:00.000Z" }, NOW)).toBe(
+      false
+    )
+    expect(isOpenLiveCandidate({ status: "live", starts_at: "not-a-date", ends_at: null }, NOW)).toBe(false)
+    expect(isOpenLiveCandidate({ status: "live", starts_at: null, ends_at: "not-a-date" }, NOW)).toBe(false)
+  })
 })
 
 describe("selectRelatedLiveCampaigns", () => {
@@ -141,7 +160,7 @@ describe("selectRelatedLiveCampaigns", () => {
     categoryId: "cat-edu",
   }
 
-  it("strictly includes status='live' only and excludes current campaign + all non-live statuses", () => {
+  it("strictly includes open status='live' only and excludes current, non-live, expired, future-start, and stopped-payment campaigns", () => {
     const nonLiveStatuses: CampaignStatus[] = [
       "draft",
       "in_review",
@@ -166,10 +185,17 @@ describe("selectRelatedLiveCampaigns", () => {
           starts_at: status === "approved" ? "2099-01-01T00:00:00.000Z" : null,
         })
       ),
+      candidate({ id: "expired-live", slug: "expired-live", ends_at: "2026-12-01T00:00:00.000Z" }),
+      candidate({ id: "future-live", slug: "future-live", starts_at: "2026-12-20T00:00:00.000Z" }),
+      candidate({ id: "invalid-date-live", slug: "invalid-date-live", ends_at: "invalid" }),
+      candidate({ id: "stopped-live", slug: "stopped-live" }),
       candidate({ id: "live-ok", slug: "live-ok", status: "live" }),
     ]
+    const totals = new Map<string, MoneyTotals>([
+      ["stopped-live", totalsRow("stopped-live", { payments_stopped_at: "2026-12-07T00:00:00.000Z" })],
+    ])
 
-    const selected = selectRelatedLiveCampaigns(rows, current, new Map(), new Map())
+    const selected = selectRelatedLiveCampaigns(rows, current, totals, new Map(), RELATED_CAMPAIGNS_LIMIT, NOW)
     expect(selected.map((item) => item.campaign.id)).toEqual(["live-ok"])
   })
 
@@ -184,7 +210,7 @@ describe("selectRelatedLiveCampaigns", () => {
       candidate({ id: "c-z-dup-slug", slug: "same-cat-back", type: "back", category_id: "cat-edu" }),
     ]
 
-    const selected = selectRelatedLiveCampaigns(rows, current, new Map(), new Map(), RELATED_CAMPAIGNS_LIMIT)
+    const selected = selectRelatedLiveCampaigns(rows, current, new Map(), new Map(), RELATED_CAMPAIGNS_LIMIT, NOW)
     expect(selected.map((item) => item.campaign.id)).toEqual(["c-best", "c-same-cat-other-type", "c-same-type"])
   })
 
@@ -232,7 +258,7 @@ describe("selectRelatedLiveCampaigns", () => {
       ],
     ])
 
-    const selected = selectRelatedLiveCampaigns(rows, current, totals, organizers, 4)
+    const selected = selectRelatedLiveCampaigns(rows, current, totals, organizers, 4, NOW)
     expect(selected.map((item) => item.campaign.id)).toEqual([
       "c-near-80",
       "c-near-50-newer",
@@ -246,6 +272,43 @@ describe("selectRelatedLiveCampaigns", () => {
         organizer: { display_name: "Quỹ Ánh Sáng", verification_status: "verified", handle: "anh-sang" },
       },
     })
+  })
+
+  it("handles string bigint goal_amount, zero/negative goals, invalid recency dates, and non-positive/NaN limits safely", () => {
+    const rows = [
+      candidate({
+        id: "c-string-goal",
+        slug: "string-goal",
+        goal_amount: "100000000" as unknown as number,
+        approved_at: "invalid-date",
+        created_at: "invalid-date",
+      }),
+      candidate({
+        id: "c-zero-goal",
+        slug: "zero-goal",
+        goal_amount: 0,
+        approved_at: "2026-12-06T00:00:00.000Z",
+      }),
+      candidate({
+        id: "c-neg-goal",
+        slug: "neg-goal",
+        goal_amount: -50_000,
+        approved_at: "2026-12-05T00:00:00.000Z",
+      }),
+    ]
+    const totals = new Map<string, MoneyTotals>([
+      ["c-string-goal", totalsRow("c-string-goal", { paid_amount: 75_000_000, supporters_count: 7 })],
+      ["c-zero-goal", totalsRow("c-zero-goal", { paid_amount: 10_000_000, supporters_count: 2 })],
+    ])
+
+    const selected = selectRelatedLiveCampaigns(rows, current, totals, new Map(), 3, NOW)
+    expect(selected.map((i) => i.campaign.id)).toEqual(["c-string-goal", "c-zero-goal", "c-neg-goal"])
+    expect(selected[0].campaign.goal_amount).toBe(100_000_000)
+    expect(selected[2].campaign.goal_amount).toBe(0)
+
+    expect(selectRelatedLiveCampaigns(rows, current, totals, new Map(), 0, NOW)).toEqual([])
+    expect(selectRelatedLiveCampaigns(rows, current, totals, new Map(), -2, NOW)).toEqual([])
+    expect(selectRelatedLiveCampaigns(rows, current, totals, new Map(), Number.NaN, NOW)).toEqual([])
   })
 
   it("uses pledged_amount and backers_count for back campaigns and falls back to deterministic id on equal timestamps", () => {
@@ -263,7 +326,8 @@ describe("selectRelatedLiveCampaigns", () => {
       { id: "cur", slug: "cur", type: "back", categoryId: null },
       totals,
       new Map(),
-      3
+      3,
+      NOW
     )
     expect(selected.map((i) => i.campaign.id)).toEqual(["b-1", "b-2"])
     expect(selected[0].raised).toBe(25_000_000)
@@ -279,12 +343,15 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
     categoryId: "cat-edu",
   }
 
-  it("uses strictly anonymous dbAs() (zero args, never dbService()), enforces live-only SQL filters, and backfills deterministically", async () => {
+  it("uses strictly anonymous dbAs() (zero args, never dbService()), queries disjoint Stage 2 buckets, and backfills deterministically", async () => {
     state.anonHandler = (call) => {
       if (call.target === "rpc:discover_campaigns") {
         const args = op(call, "args")?.[0] as { p_type: string | null; p_category_id: string | null }
         if (args.p_category_id === "cat-edu" && args.p_type === "give") {
           return { data: [{ campaign_id: "cur-1" }, { campaign_id: "live-1" }] }
+        }
+        if (args.p_category_id === "cat-edu" && args.p_type === "back") {
+          return { data: [] }
         }
         if (args.p_category_id === null && args.p_type === "give") {
           return { data: [{ campaign_id: "live-2" }] }
@@ -336,18 +403,22 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
       return undefined
     }
 
-    const items = await loadRelatedLiveCampaigns(current)
+    const items = await loadRelatedLiveCampaigns(current, RELATED_CAMPAIGNS_LIMIT, NOW)
 
     // Strictly anonymous dbAs() with zero arguments, never dbService().
     expect(state.dbAsArgs).toEqual([[]])
     expect(state.serviceCalled).toBe(0)
 
-    // Every discover_campaigns call must explicitly request p_status: "live" and p_sort: "near_goal".
+    // Every discover_campaigns call must explicitly request p_status: "live" and p_sort: "near_goal",
+    // and Stage 2 same-category bucket queries disjoint otherType ("back").
     const discoverCalls = state.anonCalls.filter((c) => c.target === "rpc:discover_campaigns")
-    expect(discoverCalls.length).toBeGreaterThanOrEqual(2)
-    for (const call of discoverCalls) {
-      expect(op(call, "args")?.[0]).toMatchObject({ p_status: "live", p_sort: "near_goal", p_search: null })
-    }
+    expect(discoverCalls).toHaveLength(4)
+    expect(discoverCalls.map((c) => op(c, "args")?.[0])).toEqual([
+      { p_status: "live", p_type: "give", p_category_id: "cat-edu", p_search: null, p_sort: "near_goal", p_limit: 6 },
+      { p_status: "live", p_type: "back", p_category_id: "cat-edu", p_search: null, p_sort: "near_goal", p_limit: 6 },
+      { p_status: "live", p_type: "give", p_category_id: null, p_search: null, p_sort: "near_goal", p_limit: 6 },
+      { p_status: "live", p_type: null, p_category_id: null, p_search: null, p_sort: "near_goal", p_limit: 6 },
+    ])
 
     // campaigns table read selects explicit non-PII columns and filters eq("status", "live").
     const campaignsRead = state.anonCalls.find((c) => c.target === "campaigns")
@@ -364,7 +435,30 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
     expect(items[2].people).toBe(30)
   })
 
-  it("skips backfill RPC calls when same-category+same-type already yields enough live candidates", async () => {
+  it("queries only same-type and any-live buckets when current.categoryId is null", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        return { data: [{ campaign_id: "live-1" }] }
+      }
+      if (call.target === "campaigns") {
+        return { data: [candidate({ id: "live-1", slug: "live-1", category_id: null })] }
+      }
+      if (call.target === "public_campaigns") return { data: [] }
+      if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+      return undefined
+    }
+
+    const items = await loadRelatedLiveCampaigns({ ...current, categoryId: null }, 3, NOW)
+    expect(items).toHaveLength(1)
+    const discoverCalls = state.anonCalls.filter((c) => c.target === "rpc:discover_campaigns")
+    expect(discoverCalls.map((c) => op(c, "args")?.[0])).toEqual([
+      { p_status: "live", p_type: "give", p_category_id: null, p_search: null, p_sort: "near_goal", p_limit: 6 },
+      { p_status: "live", p_type: null, p_category_id: null, p_search: null, p_sort: "near_goal", p_limit: 6 },
+    ])
+  })
+
+  it("skips backfill RPC calls when Stage 1 yields enough open live candidates, and recovers via Stage 2 if Stage 1 rows drop out", async () => {
+    // 1) Happy path: Stage 1 has 5 open live candidates -> 1 discover_campaigns call only.
     state.anonHandler = (call) => {
       if (call.target === "rpc:discover_campaigns") {
         return {
@@ -378,8 +472,53 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
         }
       }
       if (call.target === "campaigns") {
+        return { data: ["c1", "c2", "c3", "c4", "c5"].map((id) => candidate({ id, slug: id })) }
+      }
+      if (call.target === "public_campaigns") return { data: [] }
+      if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+      return undefined
+    }
+
+    const happy = await loadRelatedLiveCampaigns(current, 3, NOW)
+    expect(happy).toHaveLength(3)
+    expect(state.anonCalls.filter((c) => c.target === "rpc:discover_campaigns")).toHaveLength(1)
+
+    // 2) Recovery path: Stage 1 returned 5 IDs, but 4 expired / vanished before the campaigns fetch -> Stage 2 backfills!
+    state.anonCalls.length = 0
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        const args = op(call, "args")?.[0] as { p_type: string | null; p_category_id: string | null }
+        if (args.p_category_id === "cat-edu" && args.p_type === "give") {
+          return {
+            data: [
+              { campaign_id: "s1-ok" },
+              { campaign_id: "s1-gone-1" },
+              { campaign_id: "s1-gone-2" },
+              { campaign_id: "s1-gone-3" },
+              { campaign_id: "s1-expired" },
+            ],
+          }
+        }
+        if (args.p_category_id === null && args.p_type === "give") {
+          return { data: [{ campaign_id: "s2-1" }, { campaign_id: "s2-2" }] }
+        }
+        return { data: [] }
+      }
+      if (call.target === "campaigns") {
+        const ids = op(call, "in")?.[1] as string[]
+        if (ids.includes("s1-ok")) {
+          return {
+            data: [
+              candidate({ id: "s1-ok", slug: "s1-ok" }),
+              candidate({ id: "s1-expired", slug: "s1-expired", ends_at: "2026-12-01T00:00:00.000Z" }),
+            ],
+          }
+        }
         return {
-          data: ["c1", "c2", "c3", "c4", "c5"].map((id) => candidate({ id, slug: id })),
+          data: [
+            candidate({ id: "s2-1", slug: "s2-1", category_id: "cat-health" }),
+            candidate({ id: "s2-2", slug: "s2-2", category_id: "cat-health" }),
+          ],
         }
       }
       if (call.target === "public_campaigns") return { data: [] }
@@ -387,16 +526,22 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
       return undefined
     }
 
-    const items = await loadRelatedLiveCampaigns(current, 3)
-    expect(items).toHaveLength(3)
-    expect(state.anonCalls.filter((c) => c.target === "rpc:discover_campaigns")).toHaveLength(1)
+    const recovered = await loadRelatedLiveCampaigns(current, 3, NOW)
+    expect(recovered.map((i) => i.campaign.id)).toEqual(["s1-ok", "s2-1", "s2-2"])
+  })
+
+  it("returns empty without querying the DB for zero, negative, or NaN limits", async () => {
+    expect(await loadRelatedLiveCampaigns(current, 0, NOW)).toEqual([])
+    expect(await loadRelatedLiveCampaigns(current, -3, NOW)).toEqual([])
+    expect(await loadRelatedLiveCampaigns(current, Number.NaN, NOW)).toEqual([])
+    expect(state.anonCalls).toHaveLength(0)
   })
 
   it("fails open to an empty list when discover_campaigns or campaigns lookup errors", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
       state.anonHandler = () => ({ error: { code: "57014", message: "timeout" } })
-      expect(await loadRelatedLiveCampaigns(current)).toEqual([])
+      expect(await loadRelatedLiveCampaigns(current, 3, NOW)).toEqual([])
       expect(errorSpy).toHaveBeenCalled()
 
       errorSpy.mockClear()
@@ -405,7 +550,7 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
         if (call.target === "campaigns") return { error: { code: "XX000", message: "db error" } }
         return undefined
       }
-      expect(await loadRelatedLiveCampaigns(current)).toEqual([])
+      expect(await loadRelatedLiveCampaigns(current, 3, NOW)).toEqual([])
       expect(errorSpy).toHaveBeenCalledWith(
         "related campaigns: campaigns lookup failed",
         expect.objectContaining({ message: "db error" })
@@ -428,7 +573,7 @@ describe("loadRelatedLiveCampaigns (anonymous dbAs(), backfill, fail-open)", () 
         return undefined
       }
 
-      const items = await loadRelatedLiveCampaigns(current)
+      const items = await loadRelatedLiveCampaigns(current, 3, NOW)
       expect(items).toHaveLength(1)
       expect(items[0]).toMatchObject({
         campaign: { id: "live-1", organizer: null },
