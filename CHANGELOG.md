@@ -12,6 +12,125 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v12 (2026-12-09)
+
+Changes on `dev` since Give v11 (`1ed81816`, 100% App-only release — zero new
+database migrations):
+
+- Admin Refund Lifecycle & Unexplained Outgoing Command Center 2.0
+  (`/admin/refunds` and `GET /admin/refunds/export`): adds
+  `apps/web/src/lib/admin-refunds-workbench.ts` (`isFinanceStaffForRefunds`,
+  `loadAdminRefundsWorkbench`, `computeWaitAgeDays`, `classifyAgingBucket`,
+  `enrichRefundCampaigns`, `computeAdminRefundsSummary`,
+  `parseAdminRefundsFilters`, `countActiveAdminRefundsFilters`,
+  `hasActiveAdminRefundsFilters`, `adminRefundsHref`, `adminRefundsExportHref`,
+  `adminRefundsExportFilename`, `matchesCampaignStatusFilter`,
+  `filterAndSortAdminRefunds`, `neutralizeRefundCsvCell`,
+  `buildAdminRefundsCsv`, strictly caller-authenticated `dbAs(session.accessToken)`
+  enforcing `FINANCE_ROLES` (`finance`, `admin`) with zero `dbService()`, SLA
+  aging buckets `overdue_7d` / `warning_3d` / `fresh`, status/aging/search/sort
+  filters, and bounded scan truncation disclosure), upgrades
+  `apps/web/src/app/admin/refunds/page.tsx` + `AdminRefundsWorkbench.tsx` +
+  `RefundsMetricsSummary.tsx` + `error.tsx`, and adds
+  `GET /admin/refunds/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV,
+  `X-Export-Truncated: true` when truncated, fail-closed `401`/`403`/`503`, and
+  strict private `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` /
+  `noindex, nofollow` headers), with Vitest suites (#465 / #470).
+- Admin Receiving-Account Verification & Governance Workbench 2.0
+  (`/admin/accounts` and `GET /admin/accounts/export`): adds
+  `apps/web/src/lib/admin-accounts-workbench.ts` (`parseAdminAccountsFilters`,
+  `hasActiveAdminAccountsFilters`, `countActiveAdminAccountsFilters`,
+  `adminAccountsHref`, `adminAccountsExportHref`, `adminAccountsExportFilename`,
+  `isAdminAccountsStaffStrict`, `buildAdminAccountWorkbenchItem`,
+  `computeAdminAccountsSummary`, `buildAdminAccountsWorkbench`,
+  `fetchAdminAccountsWorkbench`, `filterAndSortAdminAccounts`,
+  `buildAdminAccountsCsv`, strictly caller-authenticated
+  `dbAs(session.accessToken)` enforcing `FINANCE_ROLES` (`finance`, `admin`)
+  with zero `dbService()`, status/kind/search/sort governance filters, active
+  campaign bindings and verification-readiness cues, and zero
+  `verification_code` leakage), upgrades
+  `apps/web/src/app/admin/accounts/page.tsx` + `AdminAccountsWorkbench.tsx` +
+  `AccountGovernanceCard.tsx` + `error.tsx`, and adds
+  `GET /admin/accounts/export` (UTF-8 BOM + RFC-4180 DDE-safe governance CSV
+  omitting `verification_code`, `X-Export-Filtered: true|false`, fail-closed
+  `401`/`403`/`503`, and strict private `no-store` / `Vary: Cookie` /
+  `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#466 / #472).
+- Admin Inbound Bank Feeds & Transactional Email Deliverability Health Monitor
+  2.0 (`/admin/emails`, `GET /admin/emails/export`, `/admin/inbound`, and
+  `GET /admin/inbound/export`): adds
+  `apps/web/src/lib/admin-ops-health-workbench.ts` (`isAdminOnlyStrict`,
+  `isFinanceOrAdminStrict`, `maskEmailsInText`, `formatDurationHoursVi`,
+  `formatMaskedEmailRecipient`, `computeAdminEmailWorkbench`,
+  `fetchAdminEmailWorkbench`, `parseAdminEmailFilters`, `adminEmailHref`,
+  `adminEmailExportHref`, `adminEmailExportFilename`,
+  `filterAndSortAdminEmailItems`, `buildAdminEmailCsv`, `classifyInboundError`,
+  `computeAdminInboundWorkbench`, `fetchAdminInboundWorkbench`,
+  `parseAdminInboundFilters`, `adminInboundHref`, `adminInboundExportHref`,
+  `adminInboundExportFilename`, `filterAndSortAdminInboundItems`,
+  `buildAdminInboundCsv`, enforcing `["admin"]`-only via
+  `isAdminOnlyStrict(dbAs(token))` before `dbService()` outbox queries on
+  `/admin/emails` with strict `maskEmail` + `maskEmailsInText` redaction so raw
+  addresses never leak, and strictly caller-authenticated `dbAs(token)` with
+  `FINANCE_ROLES` (`finance`, `admin`) and zero `dbService()` on
+  `/admin/inbound` with error-category/channel/age-severity triage and zero raw
+  payload exposure), upgrades `apps/web/src/app/admin/emails/page.tsx` +
+  `AdminEmailsWorkbench.tsx` + `error.tsx` and
+  `apps/web/src/app/admin/inbound/page.tsx` + `AdminInboundWorkbench.tsx` +
+  `error.tsx`, and adds `GET /admin/emails/export` and
+  `GET /admin/inbound/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV,
+  `X-Export-Filtered: true|false`, `X-Give-Truncated: true|false`, fail-closed
+  `401`/`403`/`503`, and strict private `no-store` / `Vary: Cookie` /
+  `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#467 / #474).
+- Admin Payment Requests & Fraud-Stop Governance Workbench 2.0
+  (`/admin/payment-requests` and `GET /admin/payment-requests/export`): adds
+  `apps/web/src/lib/admin-payment-requests-workbench.ts` (`computePaidRatio`,
+  `ratioToPercent`, `formatCollectionPercent`, `computeStoppedDurationDays`,
+  `enrichPaymentRequestCampaign`, `computeAdminPaymentRequestsSummary`,
+  `buildAdminPaymentRequestsWorkbench`, `fetchAdminPaymentRequestsWorkbench`,
+  `parseAdminPaymentRequestsFilters`, `hasActiveAdminPaymentRequestsFilters`,
+  `countActiveAdminPaymentRequestsFilters`, `adminPaymentRequestsHref`,
+  `adminPaymentRequestsExportHref`, `adminPaymentRequestsExportFilename`,
+  `filterAndSortAdminPaymentRequests`, `neutralizePaymentRequestCsvCell`,
+  `buildAdminPaymentRequestsCsv`, strictly caller-authenticated
+  `dbAs(session.accessToken)` enforcing `MODERATION_ROLES` (`moderator`,
+  `admin`) with fail-closed JWT/DB error handling and zero `dbService()`,
+  collection-ratio & stopped-duration tracking, `active` / `stopped` /
+  `refund_owed` filters, and zero internal audit reasons or user PII), upgrades
+  `apps/web/src/app/admin/payment-requests/page.tsx` +
+  `AdminPaymentRequestsWorkbench.tsx` + `PaymentRequestCampaignCard.tsx` +
+  `PaymentRequestsMetricsSummary.tsx` + `error.tsx`, and adds
+  `GET /admin/payment-requests/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV,
+  `X-Export-Filtered: true|false`, `X-Give-Truncated: true|false`, fail-closed
+  `401`/`403`/`503`, and strict private `no-store` / `Vary: Cookie` /
+  `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#468 / #471).
+- Supporter Notification Command Center & Action Digest 2.0 (`/me/notices` and
+  `GET /me/notices/export`): adds `apps/web/src/lib/notices-workbench.ts`
+  (`isNoticeWindowFilter`, `normalizeNoticeQuery`,
+  `parseNoticeWorkbenchFilters`, `hasActiveNoticeWorkbenchFilters`,
+  `noticesWorkbenchHref`, `noticesExportHref`, `noticesExportFilename`,
+  `noticeWindowCutoffIso`, `urgentNoticeLabel`, `isUrgentUnreadNotice`,
+  `renderNoticeItem`, `foldVietnameseSearchText`, `matchesRenderedNoticeQuery`,
+  `noticeCursorFilter`, `listWindowedNotices`, `scanFilteredNoticesBounded`,
+  `loadTopicUnreadCounts`, `listUrgentUnreadCandidates`,
+  `loadNoticeWorkbenchPage`, `loadNoticesForExport`, `neutralizeNoticeCsvCell`,
+  `buildNoticesCsv`, strictly caller-authenticated `dbAs(session.accessToken)`
+  scoped to `user_id` under RLS with zero `dbService()`, fail-closed
+  `stoppedNoticeCampaigns` suppression so halted campaigns never surface stale
+  payment CTAs, per-topic unread counters, urgent-action digest strip,
+  7d/30d/90d time windows, Vietnamese diacritic-folded keyword search, and
+  bounded `(created_at DESC, id DESC)` scan caps), upgrades
+  `apps/web/src/app/me/notices/page.tsx` + `NoticeDigestStrip.tsx` +
+  `NoticeFilterBar.tsx` + `error.tsx`, and adds `GET /me/notices/export`
+  (UTF-8 BOM + RFC-4180 DDE-safe CSV emitting only rendered user-visible fields
+  up to `NOTICE_EXPORT_MAX_ROWS = 1,000`, `X-Export-Filtered: true|false`,
+  `X-Export-Truncated: true|false`, `X-Export-Scan-Capped: true` when capped,
+  fail-closed `401`/`503`, and strict private `no-store` / `Vary: Cookie` /
+  `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#469 / #473).
+
 ### Give v11 (2026-12-09)
 
 Changes on `dev` since Give v10 (`edb258bb`, 100% App-only release — zero new
@@ -2231,9 +2350,21 @@ Promoted with JOY's approval:
   on `/me/plans` & `/me/plans/export` (`#444` / #447), Admin Finance Decree 93
   Compliance & Financial Risk Radar on `/admin/compliance` &
   `/admin/compliance/export` (`#445` / #448), and Give v10 release docs (#451).
+- **Give v11 (`#453`–`#457`, 100% App-only release):** Give `main` merged `dev`
+  through #464 (merge commit `1ed81816`, zero new database migrations, verified
+  live on `https://give.vn`), deploying the Backer Reward Fulfillment Command
+  Center & Backing Portfolio Hub on `/me/pledges` & `/me/pledges/export`
+  (`#453` / #459), Organizer Multi-Bank Receiving Accounts & Lifecycle
+  Verification Workbench on `/me/accounts` & `/me/accounts/export` (`#454` /
+  #460), Admin Central Financial Reconciliation & Unmatched Clearing Workbench
+  2.0 on `/admin/unmatched` & `/admin/unmatched/export` (`#455` / #462), Admin
+  Disbursement Evidence & Personal Data Protection Moderation Command Center on
+  `/admin/evidence` & `/admin/evidence/export` (`#456` / #458), Public Campaign
+  Journey, Milestone Roadmap & Updates Hub on `/campaigns/[slug]/updates`
+  (`#457` / #461), and Give v11 release docs (#463).
 
 ### Pending Production (on `dev` / Beta, 2026-12-09)
 
-- **Give v11 (`#453`–`#457`, 100% App-only release):** PRs #458–#462 are on
+- **Give v12 (`#465`–`#469`, 100% App-only release):** PRs #470–#474 are on
   `dev` (`https://beta.give.vn`) and await Production promotion (zero new
   database migrations).
