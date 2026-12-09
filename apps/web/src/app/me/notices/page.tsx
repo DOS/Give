@@ -1,46 +1,69 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 import { Suspense } from "react"
 
 import { ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { DownloadIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { SkeletonList } from "@/components/ui/Skeleton"
-import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { requireSession, type Session } from "@/lib/auth/session"
 import { formatDateTime } from "@/lib/format"
+import { NOTICE_TOPIC_LABELS } from "@/lib/notice-filters"
 import {
-  countFilteredUnreadNotices,
-  hasActiveNoticeFilters,
-  latestUnreadNoticeAt,
-  listFilteredNotices,
-  NOTICE_STATUS_FILTERS,
-  NOTICE_STATUS_LABELS,
-  NOTICE_TOPIC_FILTERS,
-  NOTICE_TOPIC_LABELS,
-  noticesHref,
-  noticeTopicOfKind,
-  parseNoticeFilters,
-  type NoticeFilters,
-} from "@/lib/notice-filters"
-import { countUnreadNotices, describeNotice, stoppedNoticeCampaigns } from "@/lib/notices"
+  hasActiveNoticeWorkbenchFilters,
+  loadNoticeWorkbenchPage,
+  NOTICE_SEARCH_SCAN_CAP,
+  NOTICE_WINDOW_LABELS,
+  noticesExportFilename,
+  noticesExportHref,
+  noticesWorkbenchHref,
+  parseNoticeWorkbenchFilters,
+  type NoticeWorkbenchFilters,
+  type NoticeWorkbenchPageData,
+} from "@/lib/notices-workbench"
 import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "../_components/MePage"
 
 import { markAllNoticesRead, markNoticeRead } from "./actions"
+import { NoticeDigestStrip } from "./NoticeDigestStrip"
+import { NoticeFilterBar } from "./NoticeFilterBar"
 
-export const metadata: Metadata = { title: "Thông báo", robots: { index: false } }
+export const dynamic = "force-dynamic"
 
+export const metadata: Metadata = {
+  title: "Thông báo",
+  robots: { index: false, follow: false },
+}
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+/**
+ * Supporter Notification Command Center & Action Digest 2.0
+ * (`/me/notices`, DOS/Give#469).
+ *
+ * Security, privacy & money invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ * - Sanitizes allowlisted query params before passing `returnPath` to `requireSession`
+ *   and redirects rejected/expired JWTs (`isSessionRejected`) to `/auth/login?return_path=...`.
+ * - Preserves `stoppedNoticeCampaigns` fail-closed error propagation across all views.
+ * - Preserves exact `markAllNoticesRead` DB timestamp watermark (`before`) and `topic`
+ *   scope so keyword/window filters never corrupt bulk mark-read behavior.
+ */
 export default async function MyNoticesPage({
   searchParams,
 }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>
 } = {}) {
-  const filters = parseNoticeFilters(searchParams ? await searchParams : {})
-  const session = await requireSession(noticesHref(filters))
+  const filters = parseNoticeWorkbenchFilters(searchParams ? await searchParams : {})
+  const returnPath = noticesWorkbenchHref(filters)
+  const session = await requireSession(returnPath)
 
   return (
     <MePage section="notices">
@@ -52,67 +75,41 @@ export default async function MyNoticesPage({
           </>
         }
       >
-        <NoticeList session={session} filters={filters} />
+        <NoticeCommandCenter session={session} filters={filters} returnPath={returnPath} />
       </Suspense>
     </MePage>
   )
 }
 
-/** The signed-in user's notices, read with their own token under RLS. */
-async function NoticeList({ session, filters }: { session: Session; filters: NoticeFilters }) {
+/** The signed-in user's notification command center, read with their own token under RLS. */
+async function NoticeCommandCenter({
+  session,
+  filters,
+  returnPath,
+}: {
+  session: Session
+  filters: NoticeWorkbenchFilters
+  returnPath: string
+}) {
   const db = dbAs(session.accessToken)
-  // The unread count covers every notice, like the header badge, not only
-  // the current page: "mark all" must stay reachable while any is unread.
-  // When status === "unread", listFilteredNotices already computes the exact
-  // unread count for the active topic in pageResult.total, avoiding redundant
-  // count queries and count/total drift.
-  const [pageResult, totalUnreadCount, topicUnreadCount] = await Promise.all([
-    listFilteredNotices(db, session.user.id, filters),
-    filters.status === "unread" && filters.topic === "all"
-      ? Promise.resolve<number | null>(null)
-      : countUnreadNotices(db, session.user.id),
-    filters.status === "unread" || filters.topic === "all"
-      ? Promise.resolve<number | null>(null)
-      : countFilteredUnreadNotices(db, session.user.id, filters.topic),
-  ])
+  let data: NoticeWorkbenchPageData
+  try {
+    data = await loadNoticeWorkbenchPage(db, session.user.id, filters)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
 
-  const { notices, total, page, totalPages } = pageResult
-  // Count returns 0 on an error; never show fewer than the visible page holds.
-  const visibleUnread = notices.filter((n) => !n.read_at).length
-  const scopeUnread =
-    filters.status === "unread"
-      ? Math.max(total, visibleUnread)
-      : Math.max(topicUnreadCount ?? totalUnreadCount ?? 0, visibleUnread)
-  const totalUnread = Math.max(totalUnreadCount ?? scopeUnread, scopeUnread)
+  const { items, total, page, totalPages, isSearchTruncated, digest, markReadBefore } = data
+  const { totalUnread, scopeUnread, topicUnread } = digest
 
-  // Preserve stoppedNoticeCampaigns fail-closed invariant across all filtered/paginated views:
-  // any database error here must propagate rather than rendering stale payment CTAs.
-  // On page 2+, hide the bulk action if the exact scope watermark cannot be read rather
-  // than falling back to an older page-2 timestamp that would under-mark page 1.
-  const [stoppedCampaigns, markReadBefore] = await Promise.all([
-    stoppedNoticeCampaigns(db, notices),
-    scopeUnread === 0 || notices.length === 0
-      ? Promise.resolve<string | null>(null)
-      : page === 1
-        ? Promise.resolve(notices[0].created_at)
-        : latestUnreadNoticeAt(db, session.user.id, filters.topic),
-  ])
-
-  const activeFilters = hasActiveNoticeFilters(filters)
+  const activeFilters = hasActiveNoticeWorkbenchFilters(filters)
   const topicLabel = NOTICE_TOPIC_LABELS[filters.topic]
-
-  const statusItems = NOTICE_STATUS_FILTERS.map((status) => ({
-    href: noticesHref({ status, topic: filters.topic, page: 1 }),
-    label: NOTICE_STATUS_LABELS[status],
-    current: filters.status === status,
-    count: status === "unread" && scopeUnread > 0 ? scopeUnread : undefined,
-  }))
-
-  const topicItems = NOTICE_TOPIC_FILTERS.map((topic) => ({
-    href: noticesHref({ status: filters.status, topic, page: 1 }),
-    label: NOTICE_TOPIC_LABELS[topic],
-    current: filters.topic === topic,
-  }))
+  const windowLabel = NOTICE_WINDOW_LABELS[filters.window]
+  const exportHref = noticesExportHref(filters)
+  const exportFilename = noticesExportFilename(filters)
 
   const headerSummary =
     filters.topic === "all"
@@ -125,22 +122,43 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
           ? `Không còn thông báo chưa đọc trong mục ${topicLabel} (tổng ${totalUnread} chưa đọc ở tất cả các mục).`
           : `Bạn đã đọc hết thông báo trong mục ${topicLabel}.`
 
+  const emptyTitle = filters.q
+    ? `Không tìm thấy thông báo khớp “${filters.q}”.`
+    : filters.window !== "all"
+      ? filters.topic !== "all"
+        ? `Không có thông báo trong mục ${topicLabel} (${windowLabel.toLowerCase()}).`
+        : `Không có thông báo trong ${windowLabel.toLowerCase()}.`
+      : filters.topic !== "all"
+        ? filters.status === "unread"
+          ? `Không có thông báo chưa đọc trong mục ${topicLabel}.`
+          : `Chưa có thông báo nào trong mục ${topicLabel}.`
+        : "Không có thông báo chưa đọc."
+
   return (
     <>
       <PageHeader
         title="Thông báo"
         actions={
-          scopeUnread > 0 &&
-          markReadBefore !== null && (
-            <ActionForm action={markAllNoticesRead}>
-              {/* Exact DB timestamp captured at render: any notice arriving later stays unread. */}
-              <input type="hidden" name="before" value={markReadBefore} />
-              {filters.topic !== "all" && <input type="hidden" name="topic" value={filters.topic} />}
-              <SubmitButton className={buttonClass({ variant: "secondary" })}>
-                {filters.topic === "all" ? "Đánh dấu tất cả đã đọc" : "Đánh dấu mục này đã đọc"}
-              </SubmitButton>
-            </ActionForm>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{activeFilters ? "Tải CSV đang lọc" : "Tải CSV thông báo"}</span>
+            </a>
+            {scopeUnread > 0 && markReadBefore !== null && (
+              <ActionForm action={markAllNoticesRead}>
+                {/* Exact DB timestamp captured at render: any notice arriving later stays unread. */}
+                <input type="hidden" name="before" value={markReadBefore} />
+                {filters.topic !== "all" && <input type="hidden" name="topic" value={filters.topic} />}
+                <SubmitButton className={buttonClass({ variant: "secondary", size: "sm" })}>
+                  {filters.topic === "all" ? "Đánh dấu tất cả đã đọc" : "Đánh dấu mục này đã đọc"}
+                </SubmitButton>
+              </ActionForm>
+            )}
+          </div>
         }
       >
         {headerSummary}
@@ -148,31 +166,35 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
       </PageHeader>
 
       <section aria-label="Hộp thư thông báo" className="min-w-0 space-y-6">
-        <div className="min-w-0 space-y-3">
-          <TabNav label="Trạng thái thông báo" items={statusItems} />
-          <FilterNav label="Chủ đề thông báo" items={topicItems} />
-        </div>
+        <NoticeDigestStrip digest={digest} filters={filters} />
 
-        {notices.length === 0 ? (
+        <NoticeFilterBar filters={filters} scopeUnread={scopeUnread} topicUnread={topicUnread} />
+
+        {isSearchTruncated && (
+          <Callout tone="warning" title="Phạm vi tìm kiếm đang được giới hạn">
+            <p className="tabular-nums">
+              Tìm kiếm theo từ khóa đang rà soát {COUNT.format(NOTICE_SEARCH_SCAN_CAP)} thông báo mới nhất trong bộ lọc
+              hiện tại. Hãy thu hẹp theo chủ đề hoặc khoảng thời gian nếu cần tìm các thông báo cũ hơn.
+            </p>
+          </Callout>
+        )}
+
+        {items.length === 0 ? (
           activeFilters ? (
             <EmptyState
               level={2}
-              title={
-                filters.topic !== "all"
-                  ? filters.status === "unread"
-                    ? `Không có thông báo chưa đọc trong mục ${topicLabel}.`
-                    : `Chưa có thông báo nào trong mục ${topicLabel}.`
-                  : "Không có thông báo chưa đọc."
-              }
+              title={emptyTitle}
               action={
                 <ButtonLink href="/me/notices" variant="secondary">
                   Xem tất cả thông báo
                 </ButtonLink>
               }
             >
-              {filters.topic !== "all"
-                ? "Chọn chủ đề khác hoặc xem tất cả thông báo để không bỏ lỡ cập nhật quan trọng."
-                : "Bạn đã đọc hết các thông báo hiện có. Chuyển sang “Tất cả” để xem lại lịch sử thông báo."}
+              {filters.q || filters.window !== "all"
+                ? "Thử từ khóa khác, mở rộng khoảng thời gian hoặc xóa bộ lọc để xem toàn bộ thông báo."
+                : filters.topic !== "all"
+                  ? "Chọn chủ đề khác hoặc xem tất cả thông báo để không bỏ lỡ cập nhật quan trọng."
+                  : "Bạn đã đọc hết các thông báo hiện có. Chuyển sang “Tất cả” để xem lại lịch sử thông báo."}
             </EmptyState>
           ) : (
             <EmptyState level={2} title="Chưa có thông báo nào.">
@@ -182,45 +204,40 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
         ) : (
           <>
             <ul aria-label="Danh sách thông báo" className="divide-y divide-border overflow-hidden card">
-              {notices.map((notice) => {
-                const view = describeNotice(notice, {
-                  paymentRequestsStopped: notice.campaign_id !== null && stoppedCampaigns.has(notice.campaign_id),
-                })
-                const noticeTopic = NOTICE_TOPIC_LABELS[noticeTopicOfKind(notice.kind)]
-                return (
-                  <li
-                    key={notice.id}
-                    className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:gap-6 sm:p-6 ${
-                      notice.read_at ? "" : "bg-primary-soft"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!notice.read_at && <Badge tone="brand">Mới</Badge>}
-                        <h2 className="min-w-0 text-h3 break-words">{view.title}</h2>
-                      </div>
-                      <p className="mt-1 max-w-[68ch] break-words whitespace-pre-line text-fg">
-                        <ContactText text={view.body} />
-                      </p>
-                      <p className="mt-1 text-sm text-muted">
-                        {formatDateTime(notice.created_at)} · {noticeTopic}
-                      </p>
+              {items.map(({ notice, view, topicLabel: itemTopicLabel, isUrgent, urgentLabel }) => (
+                <li
+                  key={notice.id}
+                  className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:gap-6 sm:p-6 ${
+                    notice.read_at ? "" : "bg-primary-soft"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!notice.read_at && <Badge tone="brand">Mới</Badge>}
+                      {isUrgent && urgentLabel && <Badge tone="warning">{urgentLabel}</Badge>}
+                      <h2 className="min-w-0 text-h3 break-words">{view.title}</h2>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
-                      {view.href && view.linkLabel && (
-                        <ButtonLink href={view.href} variant="secondary">
-                          {view.linkLabel}
-                        </ButtonLink>
-                      )}
-                      {!notice.read_at && (
-                        <ActionForm action={markNoticeRead.bind(null, notice.id)}>
-                          <SubmitButton className={buttonClass({ variant: "ghost" })}>Đã đọc</SubmitButton>
-                        </ActionForm>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
+                    <p className="mt-1 max-w-[68ch] break-words whitespace-pre-line text-fg">
+                      <ContactText text={view.body} />
+                    </p>
+                    <p className="mt-1 text-sm text-muted">
+                      {formatDateTime(notice.created_at)} · {itemTopicLabel}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
+                    {view.href && view.linkLabel && (
+                      <ButtonLink href={view.href} variant="secondary">
+                        {view.linkLabel}
+                      </ButtonLink>
+                    )}
+                    {!notice.read_at && (
+                      <ActionForm action={markNoticeRead.bind(null, notice.id)}>
+                        <SubmitButton className={buttonClass({ variant: "ghost" })}>Đã đọc</SubmitButton>
+                      </ActionForm>
+                    )}
+                  </div>
+                </li>
+              ))}
             </ul>
 
             {totalPages > 1 && (
@@ -229,7 +246,13 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
                 <div className="flex flex-wrap gap-2">
                   {page > 1 && (
                     <ButtonLink
-                      href={noticesHref({ status: filters.status, topic: filters.topic, page: page - 1 })}
+                      href={noticesWorkbenchHref({
+                        status: filters.status,
+                        topic: filters.topic,
+                        window: filters.window,
+                        q: filters.q,
+                        page: page - 1,
+                      })}
                       variant="secondary"
                     >
                       Trang trước
@@ -237,7 +260,13 @@ async function NoticeList({ session, filters }: { session: Session; filters: Not
                   )}
                   {page < totalPages && (
                     <ButtonLink
-                      href={noticesHref({ status: filters.status, topic: filters.topic, page: page + 1 })}
+                      href={noticesWorkbenchHref({
+                        status: filters.status,
+                        topic: filters.topic,
+                        window: filters.window,
+                        q: filters.q,
+                        page: page + 1,
+                      })}
                       variant="secondary"
                     >
                       Trang sau
