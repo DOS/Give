@@ -1,0 +1,384 @@
+// @vitest-environment happy-dom
+import { Writable } from "node:stream"
+
+import { Window } from "happy-dom"
+import { createElement, type ReactNode } from "react"
+import { renderToPipeableStream } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { ACCOUNTS_MAX_ROWS, DECREE_93_ADVISORY_NOTE } from "@/lib/accounts-workbench"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const ACC_1 = "44444444-4444-4444-8444-444444444441"
+const ACC_2 = "44444444-4444-4444-8444-444444444442"
+const ACC_3 = "44444444-4444-4444-8444-444444444443"
+const CAMP_LIVE = "22222222-2222-4222-8222-222222222221"
+const CAMP_DRAFT = "22222222-2222-4222-8222-222222222222"
+const CAMP_CLOSED = "22222222-2222-4222-8222-222222222223"
+const BIND_ACTIVE = "55555555-5555-4555-8555-555555555551"
+const BIND_OLD = "55555555-5555-4555-8555-555555555552"
+const SWAP_PENDING = "66666666-6666-4666-8666-666666666661"
+const SWAP_REJECTED = "66666666-6666-4666-8666-666666666662"
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: { id: USER, email: "org@example.vn", name: "Đào" },
+    accessToken: "organizer-jwt",
+  }))
+)
+
+vi.mock("next/navigation", () => ({ redirect: redirectMock }))
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
+vi.mock("@/lib/auth/session", () => ({ requireSession: requireSessionMock }))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must NEVER be called in /me/accounts page")
+  },
+}))
+vi.mock("../_components/MePage", () => ({
+  MePage: ({ section, children }: { section: string; children: ReactNode }) =>
+    createElement("main", { "data-section": section }, children),
+}))
+vi.mock("./actions", () => ({
+  registerAccount: vi.fn(async () => ({ ok: true, message: "ok" })),
+  bindAccount: vi.fn(async () => ({ ok: true, message: "ok" })),
+  releaseAccount: vi.fn(async () => ({ ok: true, message: "ok" })),
+}))
+
+const { default: MyAccountsPage, dynamic, metadata } = await import("./page")
+
+function renderAsync(node: ReactNode): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let html = ""
+    let failed = false
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        html += chunk.toString()
+        callback()
+      },
+    })
+    const { pipe, abort } = renderToPipeableStream(node, {
+      onAllReady() {
+        if (!failed) pipe(sink)
+      },
+      onError(error) {
+        failed = true
+        abort()
+        reject(error)
+      },
+    })
+    sink.on("finish", () => {
+      if (!failed) resolve(html)
+    })
+    sink.on("error", reject)
+  })
+}
+
+async function render(params?: Record<string, string | string[] | undefined>) {
+  const html = await renderAsync(
+    await (params ? MyAccountsPage({ searchParams: Promise.resolve(params) }) : MyAccountsPage())
+  )
+  const win = new Window()
+  win.document.body.innerHTML = html
+  return { html, doc: win.document }
+}
+
+const organizer = {
+  user_id: USER,
+  kind: "individual",
+  legal_name: "Nguyễn Thị Đào",
+  display_name: "Quỹ Đào",
+  verification_status: "verified",
+  verified_at: "2026-10-01T00:00:00.000Z",
+  created_at: "2026-09-15T00:00:00.000Z",
+}
+
+const accountsFixture = [
+  {
+    id: ACC_1,
+    owner_user_id: USER,
+    channel: "statement_import",
+    bank_bin: "970436",
+    account_number: "0011012345678",
+    account_name: "NGUYEN THI DAO",
+    account_kind: "transparent_charity",
+    public_statement_url: "https://thiennguyen.app/user/dao",
+    verification_status: "verified",
+    verification_code: "GVVER001",
+    review_note: null,
+    verified_at: "2026-10-10T00:00:00.000Z",
+    created_at: "2026-10-05T00:00:00.000Z",
+    updated_at: "2026-10-10T00:00:00.000Z",
+    bindings: [
+      { id: BIND_ACTIVE, campaign_id: CAMP_LIVE, bound_at: "2026-10-12T00:00:00.000Z", released_at: null },
+      {
+        id: BIND_OLD,
+        campaign_id: CAMP_CLOSED,
+        bound_at: "2025-11-01T00:00:00.000Z",
+        released_at: "2026-02-01T00:00:00.000Z",
+      },
+    ],
+  },
+  {
+    id: ACC_2,
+    owner_user_id: USER,
+    channel: "statement_import",
+    bank_bin: "970422",
+    account_number: "998877665544",
+    account_name: "NGUYEN THI DAO",
+    account_kind: "standard",
+    public_statement_url: null,
+    verification_status: "verified",
+    verification_code: "GVVER002",
+    review_note: null,
+    verified_at: "2026-10-11T00:00:00.000Z",
+    created_at: "2026-10-06T00:00:00.000Z",
+    updated_at: "2026-10-11T00:00:00.000Z",
+    bindings: [],
+  },
+  {
+    id: ACC_3,
+    owner_user_id: USER,
+    channel: "statement_import",
+    bank_bin: "970416",
+    account_number: "88881234",
+    account_name: "TRAN VAN KHAC",
+    account_kind: "standard",
+    public_statement_url: null,
+    verification_status: "pending",
+    verification_code: "GVVER003",
+    review_note: null,
+    verified_at: null,
+    created_at: "2026-11-01T00:00:00.000Z",
+    updated_at: "2026-11-01T00:00:00.000Z",
+    bindings: [],
+  },
+]
+
+const campaignsFixture = [
+  {
+    id: CAMP_LIVE,
+    slug: "bua-trua-cho-em",
+    title: "Bữa trưa cho em",
+    type: "give",
+    status: "live",
+    ends_at: "2027-01-15T00:00:00.000Z",
+    outcome_at: null,
+    payments_stopped_at: null,
+    created_at: "2026-10-01T00:00:00.000Z",
+  },
+  {
+    id: CAMP_DRAFT,
+    slug: "hoc-bong-mua-he",
+    title: "Học bổng mùa hè",
+    type: "give",
+    status: "draft",
+    ends_at: null,
+    outcome_at: null,
+    payments_stopped_at: null,
+    created_at: "2026-11-01T00:00:00.000Z",
+  },
+  {
+    id: CAMP_CLOSED,
+    slug: "mua-dong-am-2025",
+    title: "Mùa đông ấm 2025",
+    type: "give",
+    status: "closed",
+    ends_at: "2025-12-31T00:00:00.000Z",
+    outcome_at: "2026-01-01T00:00:00.000Z",
+    payments_stopped_at: null,
+    created_at: "2025-10-01T00:00:00.000Z",
+  },
+]
+
+const swapsFixture = [
+  {
+    id: SWAP_PENDING,
+    campaign_id: CAMP_LIVE,
+    old_binding_id: BIND_ACTIVE,
+    new_receiving_account_id: ACC_2,
+    new_binding_id: null,
+    reason: "Tài khoản Vietcombank tạm giới hạn chuyển khoản",
+    status: "pending",
+    decided_at: null,
+    decision_note: null,
+    public_note: null,
+    created_at: "2026-11-15T03:00:00.000Z",
+  },
+  {
+    id: SWAP_REJECTED,
+    campaign_id: CAMP_CLOSED,
+    old_binding_id: BIND_OLD,
+    new_receiving_account_id: ACC_2,
+    new_binding_id: null,
+    reason: "Đổi thử nghiệm",
+    status: "rejected",
+    decided_at: "2026-01-10T03:00:00.000Z",
+    decision_note: "Chiến dịch đã kết thúc nên không cần đổi tài khoản.",
+    public_note: null,
+    created_at: "2026-01-09T03:00:00.000Z",
+  },
+]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.dbServiceCalls = 0
+  state.handler = (call) => {
+    if (call.target === "organizers") return { data: organizer }
+    if (call.target === "receiving_accounts") return { data: accountsFixture }
+    if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+    if (call.target === "account_swap_requests") return { data: swapsFixture }
+    return { data: [] }
+  }
+})
+
+describe("/me/accounts page (DOS/Give#454)", () => {
+  it("exports force-dynamic and noindex/nofollow metadata", () => {
+    expect(dynamic).toBe("force-dynamic")
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+  })
+
+  it("sanitizes query params for requireSession returnPath", async () => {
+    await render({ status: "verified", binding: "bound", bank: "970436", evil: "//attacker.test" })
+    expect(requireSessionMock).toHaveBeenCalledWith("/me/accounts?status=verified&binding=bound&bank=970436")
+
+    requireSessionMock.mockClear()
+    await render({ status: "invalid", bank: "999999" })
+    expect(requireSessionMock).toHaveBeenCalledWith("/me/accounts")
+  })
+
+  it("redirects cleanly to /auth/login on expired/invalid JWT (PGRST301 / PGRST303)", async () => {
+    for (const code of ["PGRST301", "PGRST303"]) {
+      state.handler = () => ({ error: { code, message: "JWT rejected" } })
+      await expect(render({ status: "pending" })).rejects.toThrow(
+        `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/accounts?status=pending")}`
+      )
+    }
+  })
+
+  it("fails closed by rethrowing non-auth DB/RPC errors (never swallows into empty state)", async () => {
+    state.handler = (call) => {
+      if (call.target === "account_swap_requests") return { error: { code: "57014", message: "timeout" } }
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: accountsFixture }
+      if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+      return { data: [] }
+    }
+    await expect(render()).rejects.toMatchObject({ code: "57014" })
+  })
+
+  it("renders no-organizer empty state cleanly", async () => {
+    state.handler = (call) => (call.target === "organizers" ? { data: null } : { data: [] })
+    const { html } = await render()
+    expect(html).toContain("Bạn chưa có hồ sơ người tổ chức.")
+    expect(html).toContain("/start")
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("renders readiness checklist, legal-name parity, active & historical bindings, swap tracker, and preserves actions", async () => {
+    const { doc } = await render()
+
+    expect(state.tokens).toEqual(["organizer-jwt"])
+    expect(state.dbServiceCalls).toBe(0)
+
+    const text = doc.body.textContent ?? ""
+
+    // Decree 93 readiness checklist + advisory disclaimer
+    expect(text).toContain("Kiểm tra sẵn sàng tài khoản (tham khảo Nghị định 93/2021)")
+    expect(text).toContain("NGUYEN THI DAO")
+    expect(text).toContain(DECREE_93_ADVISORY_NOTE)
+
+    // Legal-name parity + preserved verification code + active & historical bindings
+    expect(text).toContain("Khớp tên sau chuẩn hóa dấu/khoảng trắng (tham khảo)")
+    expect(text).toContain("Chưa khớp tên pháp lý")
+    expect(text).toContain("GVVER003")
+    expect(text).toContain("0011012345678")
+    expect(text).toContain("Bữa trưa cho em")
+    expect(text).toContain("Lịch sử gắn kết đã nhả / đã đổi (1)")
+    expect(text).toContain("Mùa đông ấm 2025")
+
+    // Live swap tracker (pending + rejected with decision_note)
+    expect(text).toContain("Yêu cầu đổi tài khoản (2)")
+    expect(text).toContain("Vietcombank •••• 5678 → MBBank •••• 5544")
+    expect(text).toContain("Chờ tài chính duyệt")
+    expect(text).toContain("Chiến dịch đã kết thúc nên không cần đổi tài khoản.")
+
+    // Preserved bind form & register form
+    expect(text).toContain("Gắn tài khoản")
+    expect(text).toContain("Khai báo tài khoản mới")
+    expect(text).toContain("Học bổng mùa hè")
+
+    // Export link + statements link
+    const exportAnchor = doc.querySelector('a[href="/me/accounts/export"]')
+    expect(exportAnchor).not.toBeNull()
+    expect(exportAnchor?.textContent).toContain("Tải CSV kiểm toán")
+    expect(doc.querySelector('a[href="/me/statements"]')).not.toBeNull()
+  })
+
+  it("applies status/binding/bank filters and provides a clean Tất cả reset to /me/accounts", async () => {
+    const { html, doc } = await render({ status: "verified", binding: "available", bank: "970422" })
+    expect(html).toContain("998877665544")
+    expect(html).not.toContain("0011012345678")
+    expect(html).not.toContain("88881234")
+
+    const resetLink = doc.querySelector('a[href="/me/accounts"]')
+    expect(resetLink).not.toBeNull()
+    expect(resetLink?.textContent).toContain("Tất cả")
+
+    const filteredExport = doc.querySelector(
+      'a[href="/me/accounts/export?status=verified&binding=available&bank=970422"]'
+    )
+    expect(filteredExport).not.toBeNull()
+    expect(filteredExport?.textContent).toContain("Tải CSV đang lọc")
+  })
+
+  it("shows truncation banner only when rows exceed exact cap boundary", async () => {
+    const makeAccs = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...accountsFixture[1],
+        id: `44444444-4444-4444-8444-${String(i).padStart(12, "0")}`,
+      }))
+
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: makeAccs(ACCOUNTS_MAX_ROWS) }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      return { data: [] }
+    }
+    const exact = await render()
+    expect(exact.html).not.toContain("Dữ liệu hiển thị đang được giới hạn")
+
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: makeAccs(ACCOUNTS_MAX_ROWS + 1) }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      return { data: [] }
+    }
+    const over = await render()
+    expect(over.html).toContain("Dữ liệu hiển thị đang được giới hạn")
+  })
+})

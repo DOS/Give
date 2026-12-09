@@ -1,43 +1,89 @@
 import type { Metadata } from "next"
-import Link from "next/link"
+import { redirect } from "next/navigation"
 
-import { AccountStatusBadge, VerificationBadge } from "@/components/badges"
-import { CopyButton } from "@/components/CopyButton"
+import { VerificationBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { BankIcon } from "@/components/ui/icons"
+import { DownloadIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
+import {
+  ACCOUNTS_MAX_ROWS,
+  accountsExportFilename,
+  accountsExportHref,
+  accountsWorkbenchHref,
+  CAMPAIGNS_MAX_ROWS,
+  fetchAccountsWorkbenchData,
+  filterAccountWorkbenchItems,
+  hasActiveAccountsFilters,
+  parseAccountsWorkbenchFilters,
+  SWAPS_MAX_ROWS,
+  type AccountsWorkbenchData,
+} from "@/lib/accounts-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { BANKS, bankLabel } from "@/lib/banks"
-import { getOrganizer, listMyCampaigns, type Organizer } from "@/lib/campaigns"
-import { formatDate, formatVnd } from "@/lib/format"
+import { BANKS } from "@/lib/banks"
 import {
   ACCOUNT_KIND_LABELS,
-  accountUnusableReason,
   activeBinding,
   bindRefusalReason,
-  canAskRelease,
-  listMyAccounts,
+  MAX_PENDING_ACCOUNTS,
   normalizePersonName,
-  VERIFICATION_TRANSFER_AMOUNT,
-  type ReceivingAccount,
 } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "../_components/MePage"
 import { checkInputClass, checkLabelClass } from "../_components/Panel"
 
-import { bindAccount, registerAccount, releaseAccount } from "./actions"
-import { RefCode } from "@/components/ui/RefCode"
+import { AccountLifecycleWorkbench, type BindChoice } from "./AccountLifecycleWorkbench"
+import { AccountReadinessChecklist } from "./AccountReadinessChecklist"
+import { registerAccount } from "./actions"
 
-export const metadata: Metadata = { title: "Tài khoản nhận tiền", robots: { index: false } }
+export const dynamic = "force-dynamic"
 
-export default async function MyAccountsPage() {
-  const session = await requireSession("/me/accounts")
+export const metadata: Metadata = {
+  title: "Tài khoản nhận tiền",
+  robots: { index: false, follow: false },
+}
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+/**
+ * Organizer Multi-Bank Receiving Accounts & Lifecycle Verification Workbench
+ * (`/me/accounts`, DOS/Give#454).
+ *
+ * Security, privacy & Decree 93 invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ * - Sanitizes allowlisted query params (`status`, `binding`, `bank`) before
+ *   passing `returnPath` to `requireSession`.
+ * - Expired/invalid JWTs (`isSessionRejected` / `PGRST301`/`PGRST303`) cleanly
+ *   redirect to `/auth/login?return_path=...`.
+ * - Non-auth DB/RPC errors fail closed to `error.tsx` (never swallowed into
+ *   fake `0` counts or empty lists).
+ */
+export default async function MyAccountsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const resolvedSearch = searchParams ? await searchParams : {}
+  const filters = parseAccountsWorkbenchFilters(resolvedSearch)
+  const returnPath = accountsWorkbenchHref(filters)
+  const session = await requireSession(returnPath)
+
   const db = dbAs(session.accessToken)
-  const organizer = await getOrganizer(db, session.user.id)
+  let data: AccountsWorkbenchData
+  try {
+    data = await fetchAccountsWorkbenchData(db, session.user.id)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+
+  const { organizer, accounts, campaigns, swaps, items, summary, isTruncated, truncationFlags } = data
 
   if (!organizer) {
     return (
@@ -55,11 +101,6 @@ export default async function MyAccountsPage() {
     )
   }
 
-  const [accounts, campaigns] = await Promise.all([
-    listMyAccounts(db, session.user.id),
-    listMyCampaigns(db, session.user.id),
-  ])
-  const campaignById = new Map(campaigns.map((c) => [c.id, c]))
   // Only the organizer's own accounts can be bound to their campaigns, so
   // their bindings tell which campaigns already have an account.
   const campaignsWithAccount = new Set(
@@ -71,33 +112,84 @@ export default async function MyAccountsPage() {
     disabledReason: bindRefusalReason(c.status, campaignsWithAccount.has(c.id)),
   }))
 
+  const filteredItems = filterAccountWorkbenchItems(items, filters)
+  const isFiltered = hasActiveAccountsFilters(filters)
+  const exportHref = accountsExportHref(filters)
+  const exportFilename = accountsExportFilename(filters)
+
   return (
     <MePage section="accounts">
       <PageHeader
         title="Tài khoản nhận tiền"
         actions={
-          <ButtonLink href="/me/statements" variant="secondary">
-            Tải sao kê
-          </ButtonLink>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={exportHref}
+              download={exportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV kiểm toán"}</span>
+            </a>
+            <ButtonLink href="/me/statements" variant="secondary" size="sm">
+              Tải sao kê
+            </ButtonLink>
+          </div>
         }
       >
         Tiền ủng hộ đi thẳng vào tài khoản ngân hàng của bạn; Give không giữ tiền. Mỗi tài khoản cần được xác minh là
         của bạn, rồi gắn với một chiến dịch.
       </PageHeader>
 
+      {isTruncated && (
+        <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
+          <p className="tabular-nums">
+            {truncationFlags.accounts
+              ? `Đang hiển thị tối đa ${COUNT.format(ACCOUNTS_MAX_ROWS)} tài khoản mới nhất. `
+              : ""}
+            {truncationFlags.campaigns
+              ? `Danh sách chiến dịch đang giới hạn ở ${COUNT.format(CAMPAIGNS_MAX_ROWS)} chiến dịch mới nhất. `
+              : ""}
+            {truncationFlags.swaps
+              ? `Lịch sử đổi tài khoản đang giới hạn ở ${COUNT.format(SWAPS_MAX_ROWS)} yêu cầu mới nhất.`
+              : ""}
+          </p>
+        </Callout>
+      )}
+
       <section aria-label="Hồ sơ người tổ chức" className="space-y-4">
-        <dl className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-          <div>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+          <div className="card p-4">
             <dt className="text-sm text-muted">Tên pháp lý</dt>
             <dd className="mt-1 text-h3 break-words text-fg">{organizer.legal_name}</dd>
           </div>
-          <div>
+          <div className="card p-4">
             <dt className="text-sm text-muted">Hồ sơ người tổ chức</dt>
             <dd className="mt-1">
               <VerificationBadge status={organizer.verification_status} />
             </dd>
           </div>
+          <div className="card p-4">
+            <dt className="text-sm text-muted">Tài khoản sẵn sàng / đang gắn</dt>
+            <dd className="mt-1 text-h3 text-fg tabular-nums">
+              {COUNT.format(summary.readyToBindCount)} sẵn sàng · {COUNT.format(summary.boundActiveCount)} đang gắn
+            </dd>
+            <dd className="mt-0.5 text-xs text-muted tabular-nums">
+              {COUNT.format(summary.distinctBankCount)} ngân hàng · {COUNT.format(summary.verifiedCount)} đã xác minh
+            </dd>
+          </div>
+          <div className="card p-4">
+            <dt className="text-sm text-muted">Hạn mức chờ xác minh</dt>
+            <dd className="mt-1 text-h3 text-fg tabular-nums">
+              {COUNT.format(summary.pendingCount)}/{COUNT.format(MAX_PENDING_ACCOUNTS)} đang chờ
+            </dd>
+            <dd className="mt-0.5 text-xs text-muted tabular-nums">
+              Còn {COUNT.format(summary.pendingSlotsRemaining)} lượt khai báo chờ duyệt ·{" "}
+              {COUNT.format(summary.pendingSwapCount)} yêu cầu đổi chờ duyệt
+            </dd>
+          </div>
         </dl>
+
         {organizer.verification_status !== "verified" && (
           <Callout tone="warning">
             Give chỉ xác minh tài khoản nhận sau khi hồ sơ người tổ chức đã được xác minh. Bạn vẫn có thể khai báo tài
@@ -106,30 +198,16 @@ export default async function MyAccountsPage() {
         )}
       </section>
 
-      <section aria-labelledby="accounts-heading" className="min-w-0">
-        <h2 id="accounts-heading" className="mb-6 text-h2">
-          Tài khoản đã khai báo ({accounts.length})
-        </h2>
-        {accounts.length === 0 ? (
-          <EmptyState title="Bạn chưa khai báo tài khoản nào.">
-            Khai báo tài khoản ở mục Khai báo tài khoản mới, rồi chuyển khoản xác minh để Give xác nhận tài khoản là của
-            bạn.
-          </EmptyState>
-        ) : (
-          <ul className="space-y-4">
-            {accounts.map((account) => (
-              <AccountItem
-                key={account.id}
-                account={account}
-                organizer={organizer}
-                boundTitle={(id) => campaignById.get(id)?.title ?? "Chiến dịch"}
-                boundReleasable={(id) => canAskRelease(campaignById.get(id)?.status, campaignById.get(id)?.type)}
-                bindChoices={bindChoices}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+      <AccountReadinessChecklist organizer={organizer} summary={summary} />
+
+      <AccountLifecycleWorkbench
+        items={items}
+        filteredItems={filteredItems}
+        swaps={swaps}
+        summary={summary}
+        filters={filters}
+        bindChoices={bindChoices}
+      />
 
       <section aria-labelledby="new-account-heading" className="min-w-0 border-t border-border pt-8">
         <h2 id="new-account-heading" className="text-h2">
@@ -211,175 +289,5 @@ export default async function MyAccountsPage() {
         </ActionForm>
       </section>
     </MePage>
-  )
-}
-
-interface BindChoice {
-  id: string
-  title: string
-  /** Why the campaign cannot take this account now, or null when it can. */
-  disabledReason: string | null
-}
-
-function AccountItem({
-  account,
-  organizer,
-  boundTitle,
-  boundReleasable,
-  bindChoices,
-}: {
-  account: ReceivingAccount
-  organizer: Organizer
-  boundTitle: (campaignId: string) => string
-  /** Whether the bound campaign's status lets the owner ask for a release. */
-  boundReleasable: (campaignId: string) => boolean
-  bindChoices: BindChoice[]
-}) {
-  const holder = activeBinding(account)
-  // A verified account stops being usable when the organizer's identity changes.
-  const unusable = account.verification_status === "verified" ? accountUnusableReason(account, organizer) : null
-  const canBind = account.verification_status === "verified" && !unusable && !holder
-  const anyBindable = bindChoices.some((c) => !c.disabledReason)
-
-  return (
-    <li className="min-w-0 space-y-4 card p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-1 gap-4">
-          <span
-            aria-hidden
-            className="hidden size-11 shrink-0 items-center justify-center rounded bg-surface text-muted sm:flex"
-          >
-            <BankIcon width={20} height={20} />
-          </span>
-          <div className="min-w-0">
-            {/* The owner's own page: the full number (RLS keeps other users out). */}
-            <p className="text-h3 break-words text-fg">
-              {bankLabel(account.bank_bin)} · <span className="tabular-nums">{account.account_number}</span>
-            </p>
-            <p className="break-words text-fg">{account.account_name}</p>
-            <p className="text-sm text-muted">
-              {account.account_kind ? ACCOUNT_KIND_LABELS[account.account_kind] : ""} · Khai báo ngày{" "}
-              {formatDate(account.created_at)}
-            </p>
-            {account.public_statement_url && (
-              <a
-                href={account.public_statement_url}
-                className="inline-flex min-h-11 items-center link"
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-              >
-                Trang sao kê công khai
-              </a>
-            )}
-          </div>
-        </div>
-        <AccountStatusBadge status={account.verification_status} />
-      </div>
-
-      {account.verification_status === "pending" && (
-        <Callout tone="warning" title="Chuyển khoản xác minh">
-          <p>
-            Từ chính tài khoản này, chuyển{" "}
-            <span className="font-semibold">{formatVnd(VERIFICATION_TRANSFER_AMOUNT)}</span> tới một tài khoản khác của
-            bạn, với nội dung chuyển khoản đúng là:
-          </p>
-          <p className="flex flex-wrap items-center justify-between gap-3">
-            <RefCode size="lg">{account.verification_code}</RefCode>
-            <CopyButton value={account.verification_code} name="nội dung chuyển khoản xác minh" />
-          </p>
-          <p>
-            Give đối chiếu giao dịch này trên sao kê của tài khoản (trang sao kê công khai nếu có) rồi xác minh. Nếu
-            cần, đội ngũ Give sẽ liên hệ để xem biên lai.
-          </p>
-        </Callout>
-      )}
-      {(account.verification_status === "rejected" || account.verification_status === "disabled") &&
-        account.review_note && (
-          <Callout tone="danger" className="break-words">
-            Lý do: {account.review_note}
-          </Callout>
-        )}
-
-      {holder && (
-        <div className="border-t border-border pt-4 text-fg">
-          <p>
-            Đang gắn với chiến dịch{" "}
-            <Link href={`/me/campaigns/${holder.campaign_id}`} className="link">
-              {boundTitle(holder.campaign_id)}
-            </Link>{" "}
-            từ ngày {formatDate(holder.bound_at)}.
-          </p>
-          <p className="mt-1 text-sm text-fg">
-            Khi chiến dịch còn là bản nháp, hoặc được yêu cầu chỉnh sửa mà tài khoản chưa nhận giao dịch nào, bạn có thể
-            nhả tài khoản để đổi tài khoản khác; ngoài ra, sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đó
-            đã xong hẳn phần tiền.
-          </p>
-          {(account.verification_status === "disabled" || unusable) && (
-            <p className="mt-2 font-semibold text-danger">
-              Chiến dịch này hiện không nhận được tiền ủng hộ qua tài khoản này.
-            </p>
-          )}
-        </div>
-      )}
-      {holder && boundReleasable(holder.campaign_id) && (
-        <ActionForm
-          action={releaseAccount.bind(null, account.id)}
-          confirm="Nhả tài khoản này khỏi chiến dịch? Chiến dịch sẽ không còn tài khoản nhận cho đến khi bạn gắn tài khoản khác."
-        >
-          <SubmitButton className={buttonClass({ variant: "secondary" })}>Nhả tài khoản</SubmitButton>
-        </ActionForm>
-      )}
-      {unusable && <Callout tone="warning">Tài khoản tạm không dùng được: {unusable}</Callout>}
-
-      {canBind &&
-        (bindChoices.length === 0 ? (
-          <p className="border-t border-border pt-4 text-fg">
-            Tạo chiến dịch, rồi quay lại đây để gắn tài khoản trước khi gửi duyệt.{" "}
-            <Link href="/start" className="link">
-              Tạo chiến dịch
-            </Link>
-          </p>
-        ) : (
-          <ActionForm
-            action={bindAccount.bind(null, account.id)}
-            confirm="Gắn tài khoản này với chiến dịch đã chọn? Sau khi gửi duyệt, tài khoản chỉ được nhả khi chiến dịch đã xong hẳn phần tiền, hoặc khi chiến dịch được yêu cầu chỉnh sửa mà tài khoản chưa nhận giao dịch nào."
-            className="max-w-160 border-t border-border pt-4"
-          >
-            <label htmlFor={`campaign-${account.id}`} className="label">
-              Gắn với chiến dịch
-            </label>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <select
-                id={`campaign-${account.id}`}
-                name="campaign_id"
-                className="field sm:flex-1"
-                required
-                defaultValue=""
-                disabled={!anyBindable}
-              >
-                <option value="" disabled>
-                  Chọn chiến dịch
-                </option>
-                {bindChoices.map((choice) => (
-                  <option key={choice.id} value={choice.id} disabled={Boolean(choice.disabledReason)}>
-                    {choice.title}
-                    {choice.disabledReason ? ` (${choice.disabledReason})` : ""}
-                  </option>
-                ))}
-              </select>
-              {anyBindable && (
-                <SubmitButton className={buttonClass({ variant: "secondary", className: "shrink-0" })}>
-                  Gắn tài khoản
-                </SubmitButton>
-              )}
-            </div>
-            {!anyBindable && (
-              <p className="hint">
-                Chỉ gắn được tài khoản với chiến dịch chưa kết thúc (kể cả bản nháp) và chưa có tài khoản nhận khác.
-              </p>
-            )}
-          </ActionForm>
-        ))}
-    </li>
   )
 }
