@@ -5,10 +5,12 @@ import {
   isPublicCampaignVisible,
   isPublicStatus,
   listCampaignOrganizers,
+  listCategories,
   PUBLIC_STATUSES,
   type CampaignStatus,
   type Db,
 } from "@/lib/campaigns"
+import { isValidCategorySlug } from "@/lib/category-hubs"
 import { isNavigableOrganizerHandle } from "@/lib/organizer-handle"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { dbAs } from "@/lib/supabase"
@@ -56,10 +58,11 @@ async function listSitemapCampaigns(db: Db): Promise<SitemapCampaignRow[]> {
 }
 
 /**
- * Dynamic sitemap.xml for public Give campaigns, statements, and organizer profiles.
+ * Dynamic sitemap.xml for public Give categories, campaigns, statements, and organizer profiles.
  *
  * Security invariants:
  * - Anonymous `dbAs()` only (never `dbService()`).
+ * - Active categories only via `listCategories(db)` validated with `isValidCategorySlug`.
  * - Filters publicly visible campaigns via RLS (`campaigns_read`) and double-checks
  *   in TypeScript with `isPublicCampaignVisible`.
  * - Emits `/statement` only for `isPublicStatus` (never pre-launch teasers).
@@ -82,6 +85,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
     },
     {
+      url: `${origin}/categories`,
+      changeFrequency: "daily",
+      priority: 0.8,
+    },
+    {
       url: `${origin}/organizers`,
       changeFrequency: "daily",
       priority: 0.8,
@@ -95,7 +103,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const db = dbAs()
-    const rows = await listSitemapCampaigns(db)
+    const [categories, rows] = await Promise.all([
+      listCategories(db).catch((error) => {
+        console.warn("sitemap: failed to load active categories; omitting category hub entries", error)
+        return []
+      }),
+      listSitemapCampaigns(db),
+    ])
+
+    const seenCategorySlugs = new Set<string>()
+    const categoryEntries: MetadataRoute.Sitemap = []
+    for (const category of categories) {
+      if (!isValidCategorySlug(category.slug) || seenCategorySlugs.has(category.slug)) continue
+      seenCategorySlugs.add(category.slug)
+      categoryEntries.push({
+        url: `${origin}/categories/${encodeURIComponent(category.slug)}`,
+        changeFrequency: "daily",
+        priority: 0.7,
+      })
+    }
 
     const now = new Date()
     const seenSlugs = new Set<string>()
@@ -117,7 +143,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       visibleCampaigns.push(row)
     }
 
-    if (visibleCampaigns.length === 0) return staticEntries
+    if (visibleCampaigns.length === 0) return [...staticEntries, ...categoryEntries]
 
     const organizers = await listCampaignOrganizers(
       db,
@@ -169,7 +195,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       })
     }
 
-    return [...staticEntries, ...campaignEntries, ...statementEntries, ...organizerEntries]
+    return [...staticEntries, ...categoryEntries, ...campaignEntries, ...statementEntries, ...organizerEntries]
   } catch (error) {
     console.warn("sitemap: failed to load public campaigns; returning static entries only", error)
     return staticEntries

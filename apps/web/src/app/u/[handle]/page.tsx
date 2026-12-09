@@ -9,14 +9,16 @@ import { OrganizerAvatar } from "@/components/OrganizerAvatar"
 import { OrganizerEmbedDisclosure } from "@/components/OrganizerEmbedDisclosure"
 import { OrganizerTransparencyScorecard } from "@/components/OrganizerTransparencyScorecard"
 import { Badge } from "@/components/ui/Badge"
-import { ButtonLink } from "@/components/ui/Button"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
+import { DownloadIcon, LedgerIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
 import { isPublicStatus, type CardCampaign } from "@/lib/campaigns"
 import { getOrganizerFollowerCountByHandle, isFollowingOrganizerByHandle } from "@/lib/follows"
 import { formatDate } from "@/lib/format"
 import { buildProfilePageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { organizerLedgerCsvFilename, organizerLedgerCsvHref, organizerReportHref } from "@/lib/organizer-dossier"
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import {
   getPublicOrganizerProfile,
@@ -204,6 +206,21 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         origin={origin}
         className="mt-4"
       />
+
+      <div data-organizer-dossier-actions className="mt-3 flex flex-wrap items-center gap-2">
+        <ButtonLink href={organizerReportHref(profile.handle)} variant="secondary" size="sm">
+          <LedgerIcon aria-hidden />
+          <span>Hồ sơ minh bạch A4</span>
+        </ButtonLink>
+        <a
+          href={organizerLedgerCsvHref(profile.handle)}
+          download={organizerLedgerCsvFilename(profile.handle)}
+          className={buttonClass({ variant: "secondary", size: "sm" })}
+        >
+          <DownloadIcon aria-hidden />
+          <span>Tải CSV sổ cái</span>
+        </a>
+      </div>
 
       {campaigns.length === 0 ? (
         <section className="mt-16 lg:mt-24" aria-label="Chiến dịch công khai">

@@ -1,0 +1,361 @@
+// @vitest-environment happy-dom
+import { Writable } from "node:stream"
+
+import { Window } from "happy-dom"
+import { createElement, type ReactNode } from "react"
+import { renderToPipeableStream } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { formatVnd } from "@/lib/format"
+import { PLAN_CONTRIBUTIONS_MAX_ROWS } from "@/lib/monthly-plans-hub"
+import { NEW_CODE_EVERY_MONTH, PLAN_ANONYMITY_WARNING, PLAN_ENDED_REASON_LABELS } from "@/lib/plans"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const CAMP_LIVE = "22222222-2222-4222-8222-222222222221"
+const CAMP_SUSP = "22222222-2222-4222-8222-222222222222"
+const PLAN_ACTIVE = "44444444-4444-4444-8444-444444444441"
+const PLAN_ENDED = "44444444-4444-4444-8444-444444444442"
+// 10:00 on 20/11/2026 in Vietnam (UTC+07:00)
+const NOW = new Date("2026-11-20T03:00:00.000Z")
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: { id: USER, email: "donor@example.vn", name: "Minh" },
+    accessToken: "donor-jwt",
+  }))
+)
+
+vi.mock("next/navigation", () => ({ redirect: redirectMock }))
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
+vi.mock("@/lib/auth/session", () => ({ requireSession: requireSessionMock }))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must NEVER be called in /me/plans")
+  },
+}))
+vi.mock("../_components/MePage", () => ({
+  MePage: ({ section, children }: { section: string; children: ReactNode }) =>
+    createElement("main", { "data-section": section }, children),
+}))
+vi.mock("../contributions/actions", () => ({
+  updatePlan: vi.fn(async () => ({ ok: true, message: "ok" })),
+  cancelPlan: vi.fn(async () => ({ ok: true, message: "ok" })),
+}))
+
+const { default: MyMonthlyPlansPage, metadata } = await import("./page")
+
+function renderAsync(node: ReactNode): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let html = ""
+    let failed = false
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        html += chunk.toString()
+        callback()
+      },
+    })
+    const { pipe, abort } = renderToPipeableStream(node, {
+      onAllReady() {
+        if (!failed) pipe(sink)
+      },
+      onError(error) {
+        failed = true
+        abort()
+        reject(error)
+      },
+    })
+    sink.on("finish", () => {
+      if (!failed) resolve(html)
+    })
+    sink.on("error", reject)
+  })
+}
+
+async function render(params?: Record<string, string | string[] | undefined>) {
+  const html = await renderAsync(
+    await (params ? MyMonthlyPlansPage({ searchParams: Promise.resolve(params) }) : MyMonthlyPlansPage())
+  )
+  const win = new Window()
+  win.document.body.innerHTML = html
+  return { html, doc: win.document }
+}
+
+const liveCampaign = {
+  slug: "bua-trua-cho-em",
+  title: "Bữa trưa cho em",
+  status: "live",
+  ends_at: "2027-06-30T17:00:00.000Z",
+}
+
+const suspendedCampaign = {
+  slug: "chien-dich-tam-dung",
+  title: "Chiến dịch tạm dừng",
+  status: "suspended",
+  ends_at: "2027-06-30T17:00:00.000Z",
+}
+
+function makePlan(overrides: Record<string, unknown> = {}) {
+  return {
+    id: PLAN_ACTIVE,
+    campaign_id: CAMP_LIVE,
+    amount: 200_000,
+    day_of_month: 5,
+    status: "active",
+    ended_reason: null,
+    next_period: "2026-12-01",
+    created_at: "2026-09-05T01:00:00.000Z",
+    ended_at: null,
+    campaign: liveCampaign,
+    ...overrides,
+  }
+}
+
+function makeContribution(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "33333333-3333-4333-8333-333333333331",
+    kind: "donation",
+    campaign_id: CAMP_LIVE,
+    reference_code: "GVPLAN111",
+    intended_amount: 200_000,
+    received_amount: 0,
+    status: "awaiting_transfer",
+    is_anonymous: false,
+    created_at: "2026-11-05T01:00:00.000Z",
+    plan_id: PLAN_ACTIVE,
+    plan_period: "2026-11-01",
+    campaign: { slug: liveCampaign.slug, title: liveCampaign.title, status: liveCampaign.status },
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(NOW)
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.dbServiceCalls = 0
+  state.handler = () => ({ data: [] })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe("MyMonthlyPlansPage (/me/plans, DOS/Give#444)", () => {
+  it("exports non-indexed metadata (noindex, nofollow)", () => {
+    expect(metadata).toEqual({
+      title: "Ủng hộ hằng tháng",
+      robots: { index: false, follow: false },
+    })
+  })
+
+  it.each(["PGRST301", "PGRST303"])(
+    "redirects expired/rejected JWT (%s) cleanly to login preserving safe return_path",
+    async (code) => {
+      state.handler = () => ({ error: { code, message: "JWT rejected" } })
+      await expect(MyMonthlyPlansPage({ searchParams: Promise.resolve({ status: "active" }) })).rejects.toThrow(
+        `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/plans?status=active")}`
+      )
+      expect(redirectMock).toHaveBeenCalledWith(
+        `/auth/login?return_path=${encodeURIComponent("/me/plans?status=active")}`
+      )
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  )
+
+  it("sanitizes unsafe ?status= values before passing return_path to requireSession", async () => {
+    await render({ status: "https://evil.test/phish" })
+    expect(requireSessionMock).toHaveBeenCalledWith("/me/plans")
+  })
+
+  it("renders honest VND summary, 30-day schedule with VietQR CTA, Decree 93 copy, inline controls, and per-plan timeline using dbAs ONLY", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") {
+        return {
+          data: [
+            makePlan(),
+            makePlan({
+              id: PLAN_ENDED,
+              campaign_id: CAMP_SUSP,
+              amount: 500_000,
+              status: "ended",
+              ended_reason: "donor_cancelled",
+              ended_at: "2026-10-20T00:00:00.000Z",
+              campaign: suspendedCampaign,
+            }),
+          ],
+        }
+      }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeContribution({
+              id: "c-nov",
+              reference_code: "GVNOV2026",
+              status: "awaiting_transfer",
+              intended_amount: 200_000,
+              received_amount: 0,
+              plan_period: "2026-11-01",
+            }),
+            makeContribution({
+              id: "c-oct",
+              reference_code: "GVOCT2026",
+              status: "received",
+              intended_amount: 200_000,
+              received_amount: 200_000,
+              plan_period: "2026-10-01",
+              created_at: "2026-10-05T01:00:00.000Z",
+            }),
+            makeContribution({
+              id: "c-sep",
+              reference_code: "GVSEP2026",
+              status: "expired",
+              intended_amount: 200_000,
+              received_amount: 0,
+              plan_period: "2026-09-01",
+              created_at: "2026-09-05T01:00:00.000Z",
+            }),
+            makeContribution({
+              id: "c-ended-received",
+              plan_id: PLAN_ENDED,
+              campaign_id: CAMP_SUSP,
+              reference_code: "GVEND2026",
+              status: "received",
+              intended_amount: 500_000,
+              received_amount: 500_000,
+              plan_period: "2026-10-01",
+              created_at: "2026-10-02T01:00:00.000Z",
+              campaign: { slug: suspendedCampaign.slug, title: suspendedCampaign.title, status: "suspended" },
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { html, doc } = await render()
+
+    // Strict caller-authenticated dbAs ONLY & explicit zero-PII columns
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.tokens).toEqual(["donor-jwt"])
+    const plansCall = state.calls.find((c) => c.target === "donation_plans")!
+    expect(plansCall.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    const contribCall = state.calls.find((c) => c.target === "contributions")!
+    expect(contribCall.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    expect(contribCall.ops).toContainEqual(["not", "plan_id", "is", null])
+    const selectCols = String(op(contribCall, "select")?.[0] ?? "")
+    expect(selectCols).not.toContain("*")
+    for (const pii of ["shipping_address", "guest_email", "guest_name", "status_token_hash"]) {
+      expect(selectCols).not.toContain(pii)
+    }
+
+    // Decree 93 Art. 4.3 voluntary copy + required notices
+    expect(html).toContain(NEW_CODE_EVERY_MONTH)
+    expect(html).toContain(PLAN_ANONYMITY_WARNING)
+    const lowerHtml = html.toLowerCase()
+    for (const forbidden of ["quá hạn", "nợ", "overdue", "owed", "còn thiếu", "tự trừ"]) {
+      expect(lowerHtml).not.toContain(forbidden)
+    }
+
+    // Honest VND summary: active intention = 200k; lifetime confirmed = 200k + 500k = 700k (NOT 1,100k!)
+    const summarySection = doc.querySelector('section[aria-labelledby="plans-summary-heading"]')!
+    expect(summarySection.textContent).toContain(formatVnd(200_000))
+    expect(summarySection.textContent).toContain(formatVnd(700_000))
+    expect(summarySection.textContent).toContain("2 kỳ đã khớp sao kê ngân hàng")
+
+    // 30-day upcoming reminder schedule: Nov payable_now VietQR + Dec 05 scheduled
+    const scheduleSection = doc.querySelector('section[aria-labelledby="upcoming-reminders-heading"]')!
+    expect(scheduleSection.querySelector('a[href="/donations/GVNOV2026"]')?.textContent).toContain("Mở mã VietQR")
+    expect(scheduleSection.textContent).toContain("Tháng 12/2026 · Ngày 05/12/2026")
+    expect(scheduleSection.textContent).toContain("Còn 15 ngày")
+
+    // Public statement link strictly gated on isPublicStatus + SLUG_PATTERN
+    expect(doc.querySelector('a[href="/campaigns/bua-trua-cho-em/statement"]')?.textContent).toContain(
+      "Sao kê công khai"
+    )
+    expect(doc.querySelector('a[href="/campaigns/chien-dich-tam-dung/statement"]')).toBeNull()
+    expect(doc.querySelector('a[href="/campaigns/chien-dich-tam-dung"]')).toBeNull()
+
+    // Inline edit & stop controls on active plan, absent on ended plan
+    const listSection = doc.querySelector('section[aria-labelledby="plans-list-heading"]')!
+    const planCards = [...listSection.querySelectorAll("ul.card > li")]
+    expect(planCards).toHaveLength(2)
+    expect(planCards[0].querySelector('input[name="amount"]')?.getAttribute("value")).toBe("200.000")
+    expect(planCards[0].textContent).toContain("Dừng ủng hộ hằng tháng")
+    expect(planCards[0].textContent).toContain("GVNOV2026")
+    expect(planCards[0].textContent).toContain("GVOCT2026")
+    expect(planCards[0].textContent).toContain("GVSEP2026")
+
+    expect(planCards[1].textContent).toContain(PLAN_ENDED_REASON_LABELS.donor_cancelled)
+    expect(planCards[1].querySelector("form")).toBeNull()
+
+    // CSV export link
+    const csvLink = doc.querySelector('a[href="/me/plans/export"]')
+    expect(csvLink?.getAttribute("download")).toBe("give-ung-ho-hang-thang.csv")
+  })
+
+  it("filters by ?status=active|ended and shows clean reset pills when filtered bucket is empty", async () => {
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      return { data: [] }
+    }
+
+    const activeView = await render({ status: "active" })
+    expect(activeView.doc.querySelector('a[href="/me/plans/export?status=active"]')).not.toBeNull()
+    expect(activeView.doc.querySelector('a[href="/me/plans"]')?.textContent).toContain("Xem tất cả")
+
+    const endedEmpty = await render({ status: "ended" })
+    expect(endedEmpty.doc.body.textContent).toContain("Không có kế hoạch nào ở mục “Đã dừng”.")
+    const resetLinks = [...endedEmpty.doc.querySelectorAll('a[href="/me/plans"]')]
+    expect(resetLinks.some((a) => a.textContent === "Xem tất cả kế hoạch")).toBe(true)
+  })
+
+  it("displays explicit truncation disclosure when contribution scan hits the 5,000-row cap", async () => {
+    const oversized = Array.from({ length: PLAN_CONTRIBUTIONS_MAX_ROWS + 1 }, (_, idx) =>
+      makeContribution({
+        id: `33333333-3333-4333-8333-${String(PLAN_CONTRIBUTIONS_MAX_ROWS + 1 - idx).padStart(12, "0")}`,
+        reference_code: `GV${String(idx).padStart(7, "2")}`,
+        created_at: new Date(Date.UTC(2026, 10, 20, 0, 0, 0) - idx * 1000).toISOString(),
+      })
+    )
+    let offset = 0
+    state.handler = (call) => {
+      if (call.target === "donation_plans") return { data: [makePlan()] }
+      if (call.target === "contributions") {
+        const limit = Number(op(call, "limit")?.[0] ?? 501)
+        const slice = oversized.slice(offset, offset + limit)
+        offset += Math.min(limit - 1, slice.length)
+        return { data: slice }
+      }
+      return { data: [] }
+    }
+
+    const { html } = await render()
+    expect(html).toContain("Dữ liệu hiển thị đang được giới hạn")
+    expect(html).toContain("5.000 lượt ủng hộ hằng tháng mới nhất")
+  })
+})

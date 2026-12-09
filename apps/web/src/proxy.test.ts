@@ -470,4 +470,33 @@ describe("proxy matcher exclusions", () => {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
   })
+
+  it("excludes ONLY exact lowercase /u/[handle]/ledger.csv routes while keeping mixed-case, report, and sibling paths matched (DOS/Give#441)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/u/quy-ban-may/ledger.csv",
+      "https://give.example/u/quy-ban-may/ledger.csv/",
+      "https://give.example/u/quy-ban-may/ledger.csv?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/u/quy-ban-may",
+      "https://give.example/u/quy-ban-may/report",
+      "https://give.example/u/Quy-Ban-May/ledger.csv",
+      "https://give.example/u/quy-ban-may/LEDGER.CSV",
+      "https://give.example/u/quy-ban-may/ledger.csv/extra",
+      "https://give.example/u/quy-ban-may/ledger.csv-other",
+      "https://give.example/u/a/b/ledger.csv",
+      "https://give.example/me/ledger.csv",
+      "https://give.example/admin/ledger.csv",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
 })

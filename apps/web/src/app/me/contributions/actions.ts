@@ -70,6 +70,7 @@ export async function updatePlan(planId: string, _state: ActionResult, form: For
   const nextPeriod = (data as { next_period?: string } | null)?.next_period
 
   revalidatePath("/me/contributions")
+  revalidatePath("/me/plans")
   return done(
     nextPeriod
       ? `Đã lưu. Số tiền và ngày mới áp dụng từ mã ủng hộ tháng ${periodLabel(nextPeriod)}; mã đã tạo giữ nguyên.`
@@ -87,5 +88,6 @@ export async function cancelPlan(planId: string, _state: ActionResult, _form: Fo
   if (error) return fail(dbErrorMessage(error, PLAN_MESSAGES))
 
   revalidatePath("/me/contributions")
+  revalidatePath("/me/plans")
   return done("Đã dừng ủng hộ hằng tháng. Mã ủng hộ đã có của tháng này vẫn dùng được nếu bạn muốn chuyển khoản.")
 }

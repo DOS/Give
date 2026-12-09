@@ -88,9 +88,14 @@ export function PlanList({
   return (
     <section aria-labelledby="monthly-plans-title" className="space-y-4">
       <div>
-        <h2 id="monthly-plans-title" className="text-h2">
-          Ủng hộ hằng tháng
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="monthly-plans-title" className="text-h2">
+            Ủng hộ hằng tháng
+          </h2>
+          <Link href="/me/plans" className="inline-flex min-h-11 shrink-0 items-center text-sm link font-medium">
+            Quản lý lịch sử &amp; lịch nhắc hằng tháng →
+          </Link>
+        </div>
         <p className="mt-2 max-w-[68ch] text-sm text-fg">{NEW_CODE_EVERY_MONTH}</p>
       </div>
       <ul className="divide-y divide-border card">

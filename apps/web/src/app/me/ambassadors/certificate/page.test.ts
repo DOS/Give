@@ -1,0 +1,185 @@
+import { Window } from "happy-dom"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { MyAmbassadorLink } from "@/lib/ambassadors"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  serviceCalled: false,
+}))
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: { id: USER, email: "amb@example.vn", name: "Minh" },
+    accessToken: "amb-jwt",
+  }))
+)
+
+vi.mock("next/navigation", () => ({ redirect: redirectMock }))
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
+vi.mock("@/lib/auth/session", () => ({ requireSession: requireSessionMock }))
+vi.mock("@/lib/auth/origin", () => ({ siteOrigin: () => "https://give.vn" }))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.serviceCalled = true
+    throw new Error("/me/ambassadors/certificate must NEVER call dbService()")
+  },
+}))
+
+const { default: AmbassadorCertificatePage, metadata } = await import("./page")
+
+function verifiedLinks(): MyAmbassadorLink[] {
+  return [
+    {
+      campaign_id: "22222222-2222-4222-8222-222222222222",
+      campaign_slug: "xay-truong-ban-may",
+      campaign_title: "Xây trường Bản Mây",
+      campaign_status: "live",
+      campaign_type: "give",
+      ref_code: "ab23cd45ef",
+      display_name: "CLB Sinh viên Xanh",
+      show_on_leaderboard: true,
+      matched_count: 5,
+      matched_total_vnd: 2_500_000,
+      created_at: "2026-11-15T04:00:00.000Z",
+      updated_at: "2026-11-22T04:00:00.000Z",
+    },
+    {
+      campaign_id: "33333333-3333-4333-8333-333333333333",
+      campaign_slug: "chien-dich-tam-dung",
+      campaign_title: "Chiến dịch tạm dừng",
+      campaign_status: "suspended",
+      campaign_type: "back",
+      ref_code: "xy98zw76ab",
+      display_name: "CLB Sinh viên Xanh",
+      show_on_leaderboard: false,
+      matched_count: 1,
+      matched_total_vnd: 500_000,
+      created_at: "2026-11-10T04:00:00.000Z",
+      updated_at: "2026-11-12T04:00:00.000Z",
+    },
+    {
+      campaign_id: "44444444-4444-4444-8444-444444444444",
+      campaign_slug: "chua-co-luot",
+      campaign_title: "Chưa có lượt đối soát",
+      campaign_status: "live",
+      campaign_type: "give",
+      ref_code: "zz11yy22xx",
+      display_name: "CLB Sinh viên Xanh",
+      show_on_leaderboard: true,
+      matched_count: 0,
+      matched_total_vnd: 0,
+      created_at: "2026-11-25T04:00:00.000Z",
+      updated_at: "2026-11-25T04:00:00.000Z",
+    },
+  ]
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.serviceCalled = false
+  state.handler = (call) => (call.target === "rpc:list_my_ambassador_links" ? { data: verifiedLinks() } : undefined)
+})
+
+describe("AmbassadorCertificatePage (/me/ambassadors/certificate, DOS/Give#443)", () => {
+  it("sets noindex, nofollow robots metadata", () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+  })
+
+  it("redirects expired JWT errors to /auth/login?return_path=%2Fme%2Fambassadors%2Fcertificate", async () => {
+    state.handler = () => ({ error: { code: "PGRST301", message: "JWT expired" } })
+    await expect(AmbassadorCertificatePage()).rejects.toThrow(
+      "NEXT_REDIRECT:/auth/login?return_path=%2Fme%2Fambassadors%2Fcertificate"
+    )
+    expect(redirectMock).toHaveBeenCalledWith("/auth/login?return_path=%2Fme%2Fambassadors%2Fcertificate")
+    expect(state.serviceCalled).toBe(false)
+  })
+
+  it("fails closed on non-auth DB errors instead of rendering a locked state", async () => {
+    state.handler = () => ({ error: { code: "57014", message: "timeout" } })
+    await expect(AmbassadorCertificatePage()).rejects.toMatchObject({ code: "57014" })
+    expect(state.serviceCalled).toBe(false)
+  })
+
+  it("stays strictly locked when totalMatchedVnd === 0 or totalMatchedCount === 0 (never shows print button)", async () => {
+    state.handler = (call) =>
+      call.target === "rpc:list_my_ambassador_links"
+        ? {
+            data: [
+              {
+                ...verifiedLinks()[2],
+                matched_count: 0,
+                matched_total_vnd: 0,
+              },
+            ],
+          }
+        : undefined
+
+    const html = renderToStaticMarkup(await AmbassadorCertificatePage())
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector("[data-ambassador-certificate-locked]")).not.toBeNull()
+    expect(doc.querySelector("[data-ambassador-certificate-unlocked]")).toBeNull()
+    expect(html).toContain("Chứng nhận Đại sứ Lan tỏa chưa mở khóa")
+    expect(html).not.toContain("In / Lưu PDF (A4)")
+    expect(html).toContain("Nghị định 93/2021/NĐ-CP")
+  })
+
+  it("renders printable A4 certificate with route-scoped @page CSS, overflow-visible multi-page table (no .card), gated statement links, and Decree 93 disclaimer", async () => {
+    const html = renderToStaticMarkup(await AmbassadorCertificatePage())
+    expect(requireSessionMock).toHaveBeenCalledWith("/me/ambassadors/certificate")
+    expect(state.tokens).toEqual(["amb-jwt"])
+    expect(state.serviceCalled).toBe(false)
+
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector("[data-ambassador-certificate-unlocked]")).not.toBeNull()
+    expect(html).toContain("@page")
+    expect(html).toContain("size: A4 portrait")
+    expect(html).toContain("In / Lưu PDF (A4)")
+    expect(html).toContain("CLB Sinh viên Xanh")
+    expect(html).toContain("3.000.000")
+    expect(html).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(html).toContain("không phải hóa đơn tài chính")
+
+    // Multi-page table safety: NO `.card` on table section and ALWAYS `overflow-x-auto print:overflow-visible`
+    const tableSection = doc.querySelector("[data-ambassador-certificate-table]")!
+    expect(tableSection).not.toBeNull()
+    expect(tableSection.className).not.toContain("card")
+    expect(tableSection.innerHTML).toContain("overflow-x-auto print:overflow-visible")
+
+    // Zero-matched campaign is omitted from verified certificate table
+    expect(tableSection.textContent).toContain("Xây trường Bản Mây")
+    expect(tableSection.textContent).toContain("Chiến dịch tạm dừng")
+    expect(tableSection.textContent).not.toContain("Chưa có lượt đối soát")
+
+    // Statement verification links strictly gated on public status
+    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/statement"]')).not.toBeNull()
+    expect(doc.querySelector('a[href*="/campaigns/chien-dich-tam-dung/statement"]')).toBeNull()
+    expect(tableSection.textContent).toContain("Không công khai")
+  })
+})
