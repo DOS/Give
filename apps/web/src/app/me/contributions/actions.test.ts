@@ -63,7 +63,7 @@ describe("updatePlan (DOS/Give#276)", () => {
     expect(op(state.serviceCalls[0], "args")).toEqual([
       { p_plan_id: PLAN, p_user_id: USER, p_amount: 300000, p_day_of_month: 10 },
     ])
-    expect(state.revalidated).toEqual(["/me/contributions"])
+    expect(state.revalidated).toEqual(["/me/contributions", "/me/plans"])
   })
 
   it.each([
@@ -105,7 +105,7 @@ describe("cancelPlan (DOS/Give#276)", () => {
     expect(state.userCalls[0].ops).toContainEqual(["eq", "contributor_user_id", USER])
     expect(state.serviceCalls[0].target).toBe("rpc:cancel_donation_plan")
     expect(op(state.serviceCalls[0], "args")).toEqual([{ p_plan_id: PLAN, p_user_id: USER }])
-    expect(state.revalidated).toEqual(["/me/contributions"])
+    expect(state.revalidated).toEqual(["/me/contributions", "/me/plans"])
   })
 
   it("changes nothing for a plan that already ended", async () => {
