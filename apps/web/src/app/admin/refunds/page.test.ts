@@ -1,0 +1,257 @@
+// @vitest-environment happy-dom
+/**
+ * Covers `/admin/refunds` RSC (`AdminRefundsPage`, DOS/Give#203 & DOS/Give#465):
+ * - Preserves `robots: { index: false }` metadata
+ * - Preserves `requireSession("/admin/refunds")` + `FINANCE_ROLES` -> `notFound()` gate BEFORE DB reads
+ * - Expired JWT (`PGRST301`/`PGRST303`) cleanly redirects to `/auth/login?return_path=...`
+ * - DB errors fail closed (propagate to `error.tsx`)
+ * - Never calls `dbService()` (strictly caller `dbAs(session.accessToken)`)
+ * - Renders KPI summary cards, truncation callout, filter/search/sort controls,
+ *   SLA aging badges, drill-down links to `/admin/refunds/[id]`, filtered CSV
+ *   export link, and clear-filters empty state
+ */
+import { Window } from "happy-dom"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { FINANCE_ROLES } from "@/lib/receiving-accounts"
+import { UNEXPLAINED_SCAN_LIMIT } from "@/lib/staff-refunds"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const FINANCE_USER = "11111111-1111-4111-8111-111111111111"
+const CAMP_OVERDUE = "aaaaaaaa-0000-4000-8000-000000000001"
+const CAMP_WARNING = "aaaaaaaa-0000-4000-8000-000000000002"
+const CAMP_FRESH = "aaaaaaaa-0000-4000-8000-000000000003"
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  session: null as { user: { id: string; email: string | null; name: string | null }; accessToken: string } | null,
+  dbServiceCalls: 0,
+}))
+
+const notFoundMock = vi.hoisted(() =>
+  vi.fn((): never => {
+    throw new Error("NEXT_NOT_FOUND")
+  })
+)
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async (_next?: string) => {
+    if (!state.session) throw new Error("NEXT_REDIRECT:/auth/login")
+    return state.session
+  })
+)
+
+const dbAsMock = vi.hoisted(() => vi.fn((_token?: string) => fakeDb((call) => state.handler(call), state.calls)))
+
+vi.mock("next/navigation", () => ({
+  notFound: notFoundMock,
+  redirect: redirectMock,
+  usePathname: () => "/admin/refunds",
+}))
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: requireSessionMock,
+  getSession: vi.fn(async () => state.session),
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: dbAsMock,
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must never be called in /admin/refunds")
+  },
+}))
+
+const { default: AdminRefundsPage, metadata } = await import("./page")
+
+function parseDoc(html: string) {
+  const win = new Window()
+  win.document.body.innerHTML = html
+  return win.document
+}
+
+function defaultHandler(): Handler {
+  return (call) => {
+    if (call.target === "rpc:is_admin") return { data: true }
+    if (call.target === "bank_transactions") {
+      return {
+        data: [
+          { campaign_id: CAMP_OVERDUE, amount: "600000", booked_at: "2026-12-01T08:00:00.000Z", returned: [] },
+          { campaign_id: CAMP_OVERDUE, amount: "400000", booked_at: "2026-12-02T08:00:00.000Z", returned: [] },
+          { campaign_id: CAMP_WARNING, amount: "500000", booked_at: "2026-12-06T08:00:00.000Z", returned: [] },
+          { campaign_id: CAMP_FRESH, amount: "250000", booked_at: "2026-12-09T08:00:00.000Z", returned: [] },
+        ],
+      }
+    }
+    if (call.target === "rpc:managed_campaigns") {
+      return {
+        data: [
+          { id: CAMP_OVERDUE, title: "Quỹ Cứu Trợ Miền Trung", status: "live" },
+          { id: CAMP_WARNING, title: "Học bổng Vùng Cao", status: "closed" },
+          { id: CAMP_FRESH, title: "Thư Viện Cho Em", status: "succeeded" },
+        ],
+      }
+    }
+    return { data: [] }
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date("2026-12-10T12:00:00.000Z"))
+  notFoundMock.mockClear()
+  redirectMock.mockClear()
+  requireSessionMock.mockClear()
+  dbAsMock.mockClear()
+  state.calls.length = 0
+  state.dbServiceCalls = 0
+  state.session = {
+    user: { id: FINANCE_USER, email: "tai.chinh@give.vn", name: "Tài chính" },
+    accessToken: "finance-access-token",
+  }
+  state.handler = defaultHandler()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe("AdminRefundsPage: metadata, RBAC & fail-closed security", () => {
+  it("sets robots noindex metadata", () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+  })
+
+  it("404s non-finance/non-admin users BEFORE querying bank_transactions", async () => {
+    state.handler = (call) => (call.target === "rpc:is_admin" ? { data: false } : { data: [] })
+
+    await expect(AdminRefundsPage()).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(requireSessionMock).toHaveBeenCalledWith("/admin/refunds")
+    expect(dbAsMock).toHaveBeenCalledWith("finance-access-token")
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(op(state.calls[0], "args")?.[0]).toEqual({ p_roles: FINANCE_ROLES })
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("redirects to /auth/login?return_path=... on expired JWT (PGRST301/PGRST303)", async () => {
+    state.handler = (call) =>
+      call.target === "rpc:is_admin" ? { error: { code: "PGRST301", message: "JWT expired" } } : { data: [] }
+
+    await expect(
+      AdminRefundsPage({ searchParams: Promise.resolve({ aging: "overdue_7d", sort: "amount_desc" }) })
+    ).rejects.toThrow(
+      "NEXT_REDIRECT:/auth/login?return_path=%2Fadmin%2Frefunds%3Faging%3Doverdue_7d%26sort%3Damount_desc"
+    )
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "bank_transactions") return { error: { code: "PGRST303", message: "JWT expired" } }
+      return { data: [] }
+    }
+    await expect(AdminRefundsPage()).rejects.toThrow("NEXT_REDIRECT:/auth/login?return_path=%2Fadmin%2Frefunds")
+  })
+
+  it("fails closed (throws to error.tsx) on database errors", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "bank_transactions") return { error: { code: "57014", message: "statement timeout" } }
+      return { data: [] }
+    }
+    await expect(AdminRefundsPage()).rejects.toMatchObject({ code: "57014" })
+  })
+})
+
+describe("AdminRefundsPage: Command Center 2.0 UI, filters, badges & export link", () => {
+  it("renders KPI summary cards, SLA aging badges, drill-down links, and unfiltered CSV export link", async () => {
+    const html = renderToStaticMarkup(await AdminRefundsPage())
+    const doc = parseDoc(html)
+
+    expect(state.dbServiceCalls).toBe(0)
+    // KPI metrics: 1.750.000 ₫ total exposure, 4 unexplained transfers, 3 affected campaigns, 1 overdue, 9 days oldest
+    expect(html).toContain("1.750.000")
+    expect(html).toContain("4 khoản đang chờ giải trình")
+    expect(html).toContain("1 chiến dịch")
+    expect(html).toContain("9 ngày")
+
+    // SLA aging badges
+    expect(html).toContain("Quá hạn &gt;= 7 ngày")
+    expect(html).toContain("Chờ 3–6 ngày")
+    expect(html).toContain("Mới &lt; 3 ngày")
+
+    // Drill-down links to /admin/refunds/[id]
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMP_OVERDUE}"]`)).not.toBeNull()
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMP_WARNING}"]`)).not.toBeNull()
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMP_FRESH}"]`)).not.toBeNull()
+
+    // CSV export button with date-stamped filename
+    const exportLink = doc.querySelector('a[href="/admin/refunds/export"]')
+    expect(exportLink).not.toBeNull()
+    expect(exportLink?.getAttribute("download")).toBe("give-admin-refunds-2026-12-10.csv")
+  })
+
+  it("filters campaigns via searchParams and preserves active filters on the CSV export link", async () => {
+    const html = renderToStaticMarkup(
+      await AdminRefundsPage({
+        searchParams: Promise.resolve({ aging: "overdue_7d", status: "live", q: "Miền Trung", sort: "amount_desc" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMP_OVERDUE}"]`)).not.toBeNull()
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMP_WARNING}"]`)).toBeNull()
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMP_FRESH}"]`)).toBeNull()
+
+    const exportLink = doc.querySelector('a[href^="/admin/refunds/export?"]')
+    expect(exportLink).not.toBeNull()
+    expect(exportLink?.getAttribute("href")).toBe(
+      "/admin/refunds/export?aging=overdue_7d&status=live&q=Mi%E1%BB%81n+Trung&sort=amount_desc"
+    )
+    expect(exportLink?.textContent).toContain("Tải CSV theo bộ lọc")
+  })
+
+  it("shows clear-filters empty state when active filters match zero campaigns", async () => {
+    const html = renderToStaticMarkup(
+      await AdminRefundsPage({
+        searchParams: Promise.resolve({ status: "failed" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    expect(html).toContain("Không có chiến dịch nào khớp bộ lọc.")
+    const clearLinks = [...doc.querySelectorAll('a[href="/admin/refunds"]')].filter((a) =>
+      a.textContent?.includes("Xóa bộ lọc")
+    )
+    expect(clearLinks.length).toBeGreaterThan(0)
+  })
+
+  it("shows default empty state when no campaigns have unexplained outgoing transfers", async () => {
+    state.handler = (call) => (call.target === "rpc:is_admin" ? { data: true } : { data: [] })
+    const html = renderToStaticMarkup(await AdminRefundsPage())
+    expect(html).toContain("Không có khoản tiền ra nào chờ giải trình.")
+  })
+
+  it("renders truncation callout when scan hits UNEXPLAINED_SCAN_LIMIT", async () => {
+    const limitRows = Array.from({ length: UNEXPLAINED_SCAN_LIMIT }, (_, i) => ({
+      campaign_id: CAMP_OVERDUE,
+      amount: "1000",
+      booked_at: `2026-12-01T00:00:${String(i % 60).padStart(2, "0")}.000Z`,
+      returned: [],
+    }))
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "bank_transactions") return { data: limitRows }
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: [{ id: CAMP_OVERDUE, title: "Quỹ Lớn", status: "live" }] }
+      }
+      return { data: [] }
+    }
+
+    const html = renderToStaticMarkup(await AdminRefundsPage())
+    expect(html).toContain("Danh sách đã chạm giới hạn quét 1.000 khoản tiền ra chờ lâu nhất")
+  })
+})
