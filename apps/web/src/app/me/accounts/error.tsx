@@ -2,6 +2,7 @@
 
 import { MeError } from "../_components/MeError"
 
-export default function ErrorPage({ retry }: { error: unknown; retry: () => void }) {
+/** Next.js 16.5.0 route error boundary for `/me/accounts`. */
+export default function ErrorPage({ error: _error, retry }: { error: unknown; retry: () => void }) {
   return <MeError retry={retry} />
 }

@@ -1,22 +1,29 @@
 // @vitest-environment happy-dom
 /**
- * Covers the "Tiền vào không thuộc chiến dịch nào" section of the
- * `/admin/unmatched` RSC (`AdminUnmatchedPage`) for DOS/Give#138: each
- * unattributed transaction shows why it was not given to a campaign, read
- * through give.bank_transaction_refusal_reasons, with a link to the campaign;
- * a database without the function, or a failing read, shows no reason and no
- * error; non-staff get a 404.
+ * Covers `/admin/unmatched` RSC (`AdminUnmatchedPage`, DOS/Give#138 & DOS/Give#455):
+ * - Strict RBAC (`FINANCE_ROLES` -> `404` before any bank_transactions query)
+ * - Expired JWT (`PGRST301`/`PGRST303`) cleanly redirects to `/auth/login?return_path=...`
+ * - Fail-closed DB/RPC errors propagate to `error.tsx` (never silently swallowed into `0`)
+ * - Preserves `#138` refusal reasons on unattributed transactions (with `PGRST202` graceful
+ *   degradation for missing function)
+ * - Honest VND-only KPIs + non-VND currency disclosure (never `"1 giao dịch · 0 ₫"`)
+ * - Multi-criteria filtering, active chips, clean `"Tất cả"` reset to `/admin/unmatched`
+ * - Pagination + out-of-range recovery hiding `<nav>`
+ * - Role-gated admin-only `/admin/audit` link (hidden from finance-only staff)
+ * - PII masking in rendered descriptions & counterparty accounts
  */
 import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ADMIN_UNMATCHED_PAGE_SIZE } from "@/lib/admin-unmatched-workbench"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const FINANCE_USER = "11111111-1111-4111-8111-111111111111"
 const TX_MISMATCH = "aaaaaaaa-0000-4000-8000-000000000001"
 const TX_PLAIN = "aaaaaaaa-0000-4000-8000-000000000002"
+const TX_ATTR_1 = "aaaaaaaa-0000-4000-8000-000000000010"
 const ACCOUNT = "bbbbbbbb-0000-4000-8000-000000000001"
 const REFUSED_CAMPAIGN = "cccccccc-0000-4000-8000-000000000001"
 const CLOSED_CAMPAIGN = "cccccccc-0000-4000-8000-000000000002"
@@ -34,6 +41,12 @@ const notFoundMock = vi.hoisted(() =>
   })
 )
 
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
 const requireSessionMock = vi.hoisted(() =>
   vi.fn(async (_next?: string) => {
     if (!state.session) throw new Error("NEXT_REDIRECT:/auth/login")
@@ -46,7 +59,7 @@ const dbAsMock = vi.hoisted(() => vi.fn((_token?: string) => fakeDb((call) => st
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/navigation", () => ({
   notFound: notFoundMock,
-  redirect: vi.fn(),
+  redirect: redirectMock,
   usePathname: () => "/admin/unmatched",
 }))
 vi.mock("@/lib/auth/session", () => ({
@@ -64,11 +77,12 @@ vi.mock("@/app/me/campaigns/[id]/unmatched/actions", () => ({ matchTransaction: 
 
 const { default: AdminUnmatchedPage } = await import("./page")
 
-function unattributedRow(id: string, providerTxId: string) {
+function unattributedRow(id: string, providerTxId: string, extra: Record<string, unknown> = {}) {
   return {
     id,
     receiving_account_id: ACCOUNT,
     provider_tx_id: providerTxId,
+    asset: "VND",
     amount: "300000",
     booked_at: "2026-11-16T02:00:00.000Z",
     booked_date_only: false,
@@ -76,6 +90,28 @@ function unattributedRow(id: string, providerTxId: string) {
     counterparty_name: "NGUYEN VAN A",
     counterparty_account_masked: "****1234",
     source: "statement_import",
+    ...extra,
+  }
+}
+
+function attributedRow(id: string, providerTxId: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    campaign_id: REFUSED_CAMPAIGN,
+    receiving_account_id: ACCOUNT,
+    provider_tx_id: providerTxId,
+    asset: "VND",
+    amount: "500000",
+    booked_at: "2026-11-16T04:00:00.000Z",
+    booked_date_only: false,
+    description: "UNG HO",
+    counterparty_name: "LE VAN C",
+    counterparty_account_masked: "****4321",
+    source: "webhook",
+    after_close: false,
+    account: { owner_user_id: "99999999-9999-4999-8999-999999999999" },
+    binding: { receiving_account_id: ACCOUNT },
+    ...extra,
   }
 }
 
@@ -87,23 +123,34 @@ const MISMATCH_ROW = {
   created_at: "2026-11-16T02:00:01.000Z",
 }
 
-/** Every read answers empty except the staff check, the unattributed list and what `extra` answers. */
-function handlerWith(extra: Handler): Handler {
+function handlerWith(extra: Handler, { isAdmin = false }: { isAdmin?: boolean } = {}): Handler {
   return (call) => {
     const answer = extra(call)
     if (answer) return answer
-    if (call.target === "rpc:is_admin") return { data: true }
+    if (call.target === "rpc:is_admin") {
+      const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles
+      if (roles?.length === 1 && roles[0] === "admin") return { data: isAdmin }
+      return { data: true }
+    }
     if (call.target === "bank_transactions" && call.ops.some(([n, col]) => n === "is" && col === "campaign_id")) {
       return { data: [unattributedRow(TX_MISMATCH, "FT-MISMATCH"), unattributedRow(TX_PLAIN, "FT-PLAIN")], count: 2 }
+    }
+    if (call.target === "receiving_accounts") {
+      return { data: [{ id: ACCOUNT, bank_bin: "970436", account_number: "0011012345678" }] }
     }
     return { data: [], count: 0 }
   }
 }
 
-function unattributedSection(html: string) {
+function parseDoc(html: string) {
   const win = new Window()
   win.document.body.innerHTML = html
-  const section = win.document.querySelector('section[aria-labelledby="unattributed"]')
+  return win.document
+}
+
+function unattributedSection(html: string) {
+  const doc = parseDoc(html)
+  const section = doc.querySelector('section[aria-labelledby="unattributed"]')
   if (!section) throw new Error("no #unattributed section")
   const rows = [...section.querySelectorAll("li")]
   const row = (providerTxId: string) => rows.find((li) => li.textContent?.includes(providerTxId))
@@ -112,6 +159,7 @@ function unattributedSection(html: string) {
 
 beforeEach(() => {
   notFoundMock.mockClear()
+  redirectMock.mockClear()
   requireSessionMock.mockClear()
   dbAsMock.mockClear()
   state.calls.length = 0
@@ -121,15 +169,56 @@ beforeEach(() => {
   }
 })
 
-describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/Give#138)", () => {
-  it("404s a signed-in user without a finance or admin role and never reads the reasons", async () => {
+describe("AdminUnmatchedPage: RBAC, expired JWT & fail-closed security", () => {
+  it("404s a signed-in user without a finance or admin role BEFORE any bank_transactions query", async () => {
     state.handler = (call) => (call.target === "rpc:is_admin" ? { data: false } : { data: [] })
     await expect(AdminUnmatchedPage()).rejects.toThrow("NEXT_NOT_FOUND")
     expect(requireSessionMock).toHaveBeenCalledWith("/admin/unmatched")
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
     expect(op(state.calls[0], "args")?.[0]).toEqual({ p_roles: FINANCE_ROLES })
-    expect(state.calls.some((c) => c.target === "rpc:bank_transaction_refusal_reasons")).toBe(false)
   })
 
+  it("redirects to /auth/login?return_path=... on expired JWT (PGRST301/PGRST303) during RBAC or data reads", async () => {
+    state.handler = (call) =>
+      call.target === "rpc:is_admin" ? { error: { code: "PGRST301", message: "JWT expired" } } : { data: [] }
+
+    await expect(AdminUnmatchedPage({ searchParams: Promise.resolve({ status: "orphan" }) })).rejects.toThrow(
+      "NEXT_REDIRECT:/auth/login?return_path=%2Fadmin%2Funmatched%3Fstatus%3Dorphan"
+    )
+
+    state.calls.length = 0
+    state.handler = handlerWith((call) =>
+      call.target === "rpc:bank_transaction_refusal_reasons"
+        ? { error: { code: "PGRST303", message: "JWT expired" } }
+        : undefined
+    )
+    await expect(AdminUnmatchedPage()).rejects.toThrow("NEXT_REDIRECT:/auth/login?return_path=%2Fadmin%2Funmatched")
+  })
+
+  it("fails closed (throws to error.tsx) on DB/RPC errors instead of silently returning 0 counts", async () => {
+    state.handler = handlerWith((call) =>
+      call.target === "receiving_accounts" ? { error: { code: "57014", message: "statement timeout" } } : undefined
+    )
+    await expect(AdminUnmatchedPage()).rejects.toMatchObject({ code: "57014" })
+
+    state.handler = handlerWith((call) =>
+      call.target === "returned_transfers" ? { error: { code: "57014", message: "timeout" } } : undefined
+    )
+    await expect(AdminUnmatchedPage()).rejects.toMatchObject({ code: "57014" })
+  })
+
+  it("gates the admin-only /admin/audit link so finance-only staff never see it", async () => {
+    state.handler = handlerWith(() => undefined, { isAdmin: false })
+    const financeHtml = renderToStaticMarkup(await AdminUnmatchedPage())
+    expect(financeHtml).not.toContain('href="/admin/audit"')
+
+    state.handler = handlerWith(() => undefined, { isAdmin: true })
+    const adminHtml = renderToStaticMarkup(await AdminUnmatchedPage())
+    expect(adminHtml).toContain('href="/admin/audit"')
+  })
+})
+
+describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/Give#138)", () => {
   it("shows the account-owner reason with a link to the refused campaign, and no reason on a row without one", async () => {
     state.handler = handlerWith((call) => {
       if (call.target === "rpc:bank_transaction_refusal_reasons") return { data: [MISMATCH_ROW] }
@@ -144,11 +233,12 @@ describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/
 
     const { row } = unattributedSection(renderToStaticMarkup(await AdminUnmatchedPage()))
 
-    // Read with the finance user's own token, for exactly the listed transactions.
     expect(dbAsMock).toHaveBeenCalledWith("finance-access-token")
     const rpc = state.calls.filter((c) => c.target === "rpc:bank_transaction_refusal_reasons")
     expect(rpc).toHaveLength(1)
-    expect(op(rpc[0], "args")?.[0]).toEqual({ p_bank_transaction_ids: [TX_MISMATCH, TX_PLAIN] })
+    const refusalIds = (op(rpc[0], "args")?.[0] as { p_bank_transaction_ids: string[] }).p_bank_transaction_ids
+    expect(refusalIds).toHaveLength(2)
+    expect(refusalIds).toEqual(expect.arrayContaining([TX_MISMATCH, TX_PLAIN]))
 
     const mismatch = row("FT-MISMATCH")
     expect(mismatch?.textContent).toContain("Lý do: Tài khoản nhận không thuộc người tổ chức chiến dịch.")
@@ -163,7 +253,7 @@ describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/
     expect(plain?.querySelector("a")).toBeNull()
   })
 
-  it("words the after-close reason, and names the campaign by id when its title cannot be read", async () => {
+  it("words the after-close reason and names the campaign by id when no campaign ref row exists", async () => {
     state.handler = handlerWith((call) => {
       if (call.target === "rpc:bank_transaction_refusal_reasons") {
         return {
@@ -178,12 +268,9 @@ describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/
           ],
         }
       }
-      if (call.target === "campaigns" && JSON.stringify(op(call, "in")) === JSON.stringify(["id", [CLOSED_CAMPAIGN]])) {
-        return { error: { code: "PGRST301", message: "JWT expired" } }
-      }
+      if (call.target === "campaigns") return { data: [] }
       return undefined
     })
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
 
     const { row } = unattributedSection(renderToStaticMarkup(await AdminUnmatchedPage()))
 
@@ -192,22 +279,14 @@ describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/
     expect(late?.textContent).toContain(CLOSED_CAMPAIGN)
     expect(late?.querySelector("a")).toBeNull()
     expect(row("FT-MISMATCH")?.textContent).not.toContain("Lý do:")
-    expect(consoleError).toHaveBeenCalledWith("refused campaign refs failed", "PGRST301", "JWT expired")
-    consoleError.mockRestore()
   })
 
-  it.each([
-    [
-      "the database does not have the function yet",
-      { code: "PGRST202", message: "Could not find the function" },
-      false,
-    ],
-    ["the read fails", { code: "PGRST301", message: "JWT expired" }, true],
-  ])("shows the list without any reason or error when %s", async (_case, error, logged) => {
+  it("shows the list without any reason or error when the database does not have bank_transaction_refusal_reasons yet (PGRST202)", async () => {
     state.handler = handlerWith((call) =>
-      call.target === "rpc:bank_transaction_refusal_reasons" ? { error } : undefined
+      call.target === "rpc:bank_transaction_refusal_reasons"
+        ? { error: { code: "PGRST202", message: "Could not find the function" } }
+        : undefined
     )
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     const { section, row } = unattributedSection(renderToStaticMarkup(await AdminUnmatchedPage()))
@@ -215,10 +294,92 @@ describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/
     expect(row("FT-MISMATCH")).toBeDefined()
     expect(row("FT-PLAIN")).toBeDefined()
     expect(section.textContent).not.toContain("Lý do:")
-    expect(section.textContent).not.toContain("Chưa tải được danh sách này.")
-    expect(consoleError.mock.calls.some(([msg]) => msg === "bank_transaction_refusal_reasons failed")).toBe(logged)
-    expect(consoleWarn.mock.calls.some(([msg]) => msg === "bank_transaction_refusal_reasons unavailable")).toBe(!logged)
-    consoleError.mockRestore()
+    expect(consoleWarn).toHaveBeenCalledWith("bank_transaction_refusal_reasons unavailable", "PGRST202")
     consoleWarn.mockRestore()
+  })
+})
+
+describe("AdminUnmatchedPage: Workbench 2.0 KPIs, currency honesty, filters, pagination & PII masking", () => {
+  it("discloses non-VND currency honestly without '1 giao dịch · 0 ₫' contradiction and masks PII in descriptions", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles
+        if (roles?.length === 1 && roles[0] === "admin") return { data: false }
+        return { data: true }
+      }
+      if (call.target === "bank_transactions") {
+        const isOrphan = call.ops.some(([n, col]) => n === "is" && col === "campaign_id")
+        if (isOrphan) return { data: [] }
+        const isNeverExplained = call.ops.some(([n, col]) => n === "is" && col === "inbound_explanations")
+        if (!isNeverExplained) return { data: [] }
+        return {
+          data: [
+            attributedRow(TX_ATTR_1, "FT-USD-1", {
+              asset: "USD",
+              amount: "150",
+              description: "DONOR 0912345678 donor@example.com TK 0011012345678",
+              counterparty_account_masked: "0011012345678",
+            }),
+          ],
+        }
+      }
+      if (call.target === "receiving_accounts") {
+        return { data: [{ id: ACCOUNT, bank_bin: "970436", account_number: "0011012345678" }] }
+      }
+      if (call.target === "campaigns") {
+        return { data: [{ id: REFUSED_CAMPAIGN, slug: "quy-usd", title: "Quỹ USD", status: "live" }] }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: [{ id: REFUSED_CAMPAIGN, organizer_id: "99999999-9999-4999-8999-999999999999" }] }
+      }
+      return { data: [] }
+    }
+
+    const html = renderToStaticMarkup(await AdminUnmatchedPage())
+    expect(html).toContain("Có giao dịch không phải tiền tệ VND")
+    expect(html).toContain("Chỉ có ngoại tệ")
+    expect(html).toContain("1 GD USD (150 USD)")
+    // Raw PII never rendered
+    expect(html).not.toContain("0912345678")
+    expect(html).not.toContain("donor@example.com")
+    expect(html).not.toContain("0011012345678")
+    expect(html).toContain("****5678")
+    expect(html).toContain("[email]")
+    // Existing mutation forms preserved
+    expect(html).toContain("Khớp")
+    expect(html).toContain("Không phải tiền ủng hộ? Giải trình khoản này")
+  })
+
+  it("renders clean 'Tất cả' reset to /admin/unmatched, filtered export href, pagination nav, and out-of-range guard", async () => {
+    const manyOrphans = Array.from({ length: ADMIN_UNMATCHED_PAGE_SIZE + 5 }, (_, i) =>
+      unattributedRow(`aaaaaaaa-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, `FT-PAGE-${i + 1}`)
+    )
+
+    state.handler = handlerWith((call) => {
+      if (call.target === "bank_transactions" && call.ops.some(([n, col]) => n === "is" && col === "campaign_id")) {
+        return { data: manyOrphans }
+      }
+      return undefined
+    })
+
+    // Page 1 with filter: has clean Tất cả reset to /admin/unmatched, filtered export href, and pagination <nav>
+    const page1Html = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ status: "orphan", bank: "970436" }) })
+    )
+    const doc1 = parseDoc(page1Html)
+    expect(doc1.querySelector('a[href="/admin/unmatched"]')?.textContent).toContain("Tất cả")
+    expect(doc1.querySelector('a[href="/admin/unmatched/export?status=orphan&bank=970436"]')).not.toBeNull()
+    const nav1 = doc1.querySelector('nav[aria-label="Phân trang đối soát giao dịch chưa khớp"]')
+    expect(nav1).not.toBeNull()
+    expect(nav1?.textContent).toContain("Trang 1 / 2")
+
+    // Out-of-range page=9: hides <nav> and renders out-of-range recovery callout
+    const outOfRangeHtml = renderToStaticMarkup(
+      await AdminUnmatchedPage({ searchParams: Promise.resolve({ status: "orphan", page: "9" }) })
+    )
+    const docOor = parseDoc(outOfRangeHtml)
+    expect(docOor.querySelector('nav[aria-label="Phân trang đối soát giao dịch chưa khớp"]')).toBeNull()
+    expect(outOfRangeHtml).toContain("Trang không tồn tại")
+    expect(docOor.querySelector('a[href="/admin/unmatched?status=orphan"]')).not.toBeNull()
   })
 })

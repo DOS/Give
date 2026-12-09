@@ -1,17 +1,6 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
-import {
-  type CorrectionOffer,
-  InboundExplanationList,
-  ManualMatchList,
-  ReturnedTransferList,
-  type ReturnToUnmatchedOffer,
-  UnattributedList,
-} from "@/components/Reconciliation"
-import { UnmatchedTransactionCard } from "@/components/UnmatchedTransaction"
-import { Callout } from "@/components/ui/Callout"
-import { EmptyState } from "@/components/ui/EmptyState"
 import {
   correctExplanation,
   explainTransaction,
@@ -19,99 +8,190 @@ import {
   returnToUnmatched,
 } from "@/app/admin/unmatched/actions"
 import { matchTransaction } from "@/app/me/campaigns/[id]/unmatched/actions"
-import { requireSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
-import { campaignRefs, FINANCE_ROLES, type CampaignRef } from "@/lib/receiving-accounts"
 import {
-  campaignOrganizers,
+  InboundExplanationList,
+  ManualMatchList,
+  ReturnedTransferList,
+  type CorrectionOffer,
+  type ReturnToUnmatchedOffer,
+} from "@/components/Reconciliation"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { DownloadIcon } from "@/components/ui/icons"
+import {
+  adminUnmatchedExportFilename,
+  adminUnmatchedExportHref,
+  adminUnmatchedHref,
+  computeAdminUnmatchedSummary,
+  fetchAdminRecentClearingActivity,
+  fetchAdminUnmatchedWorkbench,
+  fetchCampaignOrganizersStrict,
+  fetchCampaignRefsStrict,
+  filterAndSortAdminUnmatchedItems,
+  hasActiveAdminUnmatchedFilters,
+  isAdminStaffStrict,
+  isFinanceStaffStrict,
+  paginateAdminUnmatchedItems,
+  parseAdminUnmatchedFilters,
+  type AdminRecentClearingActivity,
+  type AdminUnmatchedWorkbenchData,
+} from "@/lib/admin-unmatched-workbench"
+import { requireSession } from "@/lib/auth/session"
+import { OWN_CONTRIBUTION_SCOPE, type Viewer } from "@/lib/own-contribution"
+import type { CampaignRef } from "@/lib/receiving-accounts"
+import {
   correctionBlocked,
   correctionCandidates,
   explainersOf,
   explanationOpen,
-  listInboundExplanations,
-  listManualMatches,
   listMatchCandidates,
   listReturnCandidates,
-  listReturnedTransfers,
-  listUnattributed,
-  listUnmatched,
-  ownerMismatchNotice,
-  refusalReasons,
-  returnCandidatesFor,
   returnToUnmatchedBlocked,
-  UNATTRIBUTED_CAUSES,
   type InboundExplanation,
   type MatchCandidate,
-  type RefusalReason,
   type ReturnCandidate,
-  type UnattributedTransaction,
 } from "@/lib/reconciliation"
-import { OWN_CONTRIBUTION_SCOPE, type Viewer } from "@/lib/own-contribution"
-import { accountLabels } from "@/lib/statement-import"
 import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
 
-import { AdminPage, AdminSection, ItemList } from "../_components/ui"
+import { AdminPage } from "../_components/ui"
 
-export const metadata: Metadata = { title: "Giao dịch chưa khớp", robots: { index: false } }
+import { AdminUnmatchedWorkbench } from "./AdminUnmatchedWorkbench"
+import { UnmatchedMetricsSummary } from "./UnmatchedMetricsSummary"
 
-export default async function AdminUnmatchedPage() {
-  const session = await requireSession("/admin/unmatched")
+export const metadata: Metadata = {
+  title: "Giao dịch chưa khớp",
+  robots: { index: false, follow: false },
+}
+
+/**
+ * Admin Central Financial Reconciliation & Unmatched Clearing Workbench 2.0
+ * (`/admin/unmatched`, DOS/Give#455).
+ *
+ * Security, privacy & money invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ * - Strictly gated on `FINANCE_ROLES` (`finance`, `admin`) via `isFinanceStaffStrict`
+ *   BEFORE any bank transaction query; unauthorized callers get `404` (`notFound()`),
+ *   expired JWTs (`PGRST301`/`PGRST303`) cleanly redirect to `/auth/login?return_path=...`.
+ * - Every DB/RPC query fails closed (bubbling to `error.tsx`; never swallowing errors
+ *   into `0` KPI counts).
+ * - Preserves all existing manual match, inbound explanation, returned-transfer,
+ *   admin correction, and admin return-to-unmatched mutation actions.
+ */
+export default async function AdminUnmatchedPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const filters = parseAdminUnmatchedFilters(searchParams ? await searchParams : {})
+  const returnPath = adminUnmatchedHref(filters)
+  const session = await requireSession(returnPath)
   const db = dbAs(session.accessToken)
-  // Finance and admin staff only; others get a 404.
-  if (!(await isStaff(db, FINANCE_ROLES))) notFound()
 
-  const [{ transactions: unmatched, total }, unattributed, matches, explanations, returns] = await Promise.all([
-    listUnmatched(db),
-    // A read error hides only this read-only section, not the queue above.
-    listUnattributed(db).catch((e: { code?: string; message?: string } | null) => {
-      console.error("unattributed bank_transactions failed", e?.code, e?.message)
-      return null
-    }),
-    listManualMatches(db),
-    listInboundExplanations(db),
-    // A read error hides only this list, not the queue above.
-    listReturnedTransfers(db).catch((e: { code?: string; message?: string } | null) => {
-      console.error("returned_transfers failed", e?.code, e?.message)
-      return []
-    }),
-  ])
-  const campaignIds = [...new Set(unmatched.map((tx) => tx.campaign_id))]
-  const [refs, candidateLists, organizers, accounts, returnCandidates, refusals] = await Promise.all([
-    campaignRefs(db, [
-      ...campaignIds,
-      ...matches.map((m) => m.tx.campaign_id),
-      ...explanations.map((e) => e.tx.campaign_id),
-      ...returns.map((r) => r.tx.campaign_id),
-    ]),
-    Promise.all(campaignIds.map((id) => listMatchCandidates(db, id, session.user))),
-    // Without organizers the match forms stay and the database still refuses.
-    campaignOrganizers(db, campaignIds).catch((e: { code?: string; message?: string } | null) => {
-      console.error("managed_campaigns organizers failed", e?.code, e?.message)
-      return new Map<string, string>()
-    }),
-    // Without labels each row names "Tài khoản nhận" and keeps its transaction id.
-    accountLabels(db, unattributed?.transactions.map((tx) => tx.receiving_account_id) ?? []).catch(
-      (e: { code?: string; message?: string } | null) => {
-        console.error("receiving account labels failed", e?.code, e?.message)
-        return new Map<string, string>()
-      }
-    ),
-    // Without candidates the return form says none fits; matching and explaining still work.
-    Promise.all(campaignIds.map((id) => listReturnCandidates(db, id, session.user)))
-      .then((lists) => lists.flat())
-      .catch((e: { code?: string; message?: string } | null) => {
-        console.error("return candidates failed", e?.code, e?.message)
-        return [] as ReturnCandidate[]
-      }),
-    unattributedRefusals(db, unattributed?.transactions ?? []),
-  ])
-  const candidates = new Map(campaignIds.map((id, i) => [id, candidateLists[i]]))
-  const titles = new Map([...refs].map(([id, ref]) => [id, ref.title]))
-  const { corrections, returns: returnOffers } = await explanationOffers(db, session.user, explanations, candidates)
+  let allowed = false
+  try {
+    allowed = await isFinanceStaffStrict(db)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+  if (!allowed) notFound()
+
+  let workbench: AdminUnmatchedWorkbenchData
+  let activity: AdminRecentClearingActivity
+  let isAdmin = false
+  let extraCampaignRefs: Map<string, CampaignRef>
+  let candidatesByCampaignId: Map<string, MatchCandidate[]>
+  let returnCandidates: ReturnCandidate[]
+  let corrections: Map<string, CorrectionOffer>
+  let returnOffers: Map<string, ReturnToUnmatchedOffer>
+
+  try {
+    ;[workbench, activity, isAdmin] = await Promise.all([
+      fetchAdminUnmatchedWorkbench(db),
+      fetchAdminRecentClearingActivity(db),
+      isAdminStaffStrict(db),
+    ])
+
+    const filteredItems = filterAndSortAdminUnmatchedItems(workbench.items, filters)
+    const pageSlice = paginateAdminUnmatchedItems(filteredItems, filters.page)
+
+    const visibleUnmatchedCampaignIds = [
+      ...new Set(
+        pageSlice.rows
+          .filter((item) => item.bucket === "unmatched" && item.campaignId !== null)
+          .map((item) => item.campaignId as string)
+      ),
+    ]
+
+    const extraHistoryCampaignIds = [
+      ...new Set([
+        ...activity.matches.map((m) => m.tx.campaign_id),
+        ...activity.explanations.map((e) => e.tx.campaign_id),
+        ...activity.returns.map((r) => r.tx.campaign_id),
+      ]),
+    ].filter((id) => !workbench.campaignsById.has(id))
+
+    const [loadedExtraRefs, candidateLists, returnCandidateLists] = await Promise.all([
+      fetchCampaignRefsStrict(db, extraHistoryCampaignIds),
+      Promise.all(visibleUnmatchedCampaignIds.map((id) => listMatchCandidates(db, id, session.user))),
+      Promise.all(visibleUnmatchedCampaignIds.map((id) => listReturnCandidates(db, id, session.user))),
+    ])
+
+    extraCampaignRefs = loadedExtraRefs
+    candidatesByCampaignId = new Map(visibleUnmatchedCampaignIds.map((id, i) => [id, candidateLists[i]]))
+    returnCandidates = returnCandidateLists.flat()
+
+    const offers = await explanationOffers(
+      db,
+      session.user,
+      activity.explanations,
+      candidatesByCampaignId,
+      isAdmin,
+      workbench.organizersByCampaignId
+    )
+    corrections = offers.corrections
+    returnOffers = offers.returns
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+
+  const summary = computeAdminUnmatchedSummary(workbench.items, activity, {
+    isTruncated: workbench.isTruncated,
+    limit: workbench.limit,
+  })
+  const filteredItems = filterAndSortAdminUnmatchedItems(workbench.items, filters)
+  const pageSlice = paginateAdminUnmatchedItems(filteredItems, filters.page)
+  const filteredUnmatchedCount = filteredItems.filter((item) => item.bucket === "unmatched").length
+  const filteredOrphanCount = filteredItems.filter((item) => item.bucket === "orphan").length
+
+  const allCampaignsById = new Map<string, CampaignRef>([...workbench.campaignsById, ...extraCampaignRefs])
+  const titles = new Map([...allCampaignsById].map(([id, ref]) => [id, ref.title]))
+
+  const hasFilters = hasActiveAdminUnmatchedFilters(filters)
+  const exportHref = adminUnmatchedExportHref(filters)
+  const exportFilename = adminUnmatchedExportFilename(filters)
 
   return (
     <AdminPage
       title="Giao dịch chưa khớp"
+      action={
+        <>
+          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <DownloadIcon aria-hidden />
+            <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV đối soát"}</span>
+          </a>
+          {isAdmin && (
+            <ButtonLink href="/admin/audit" variant="secondary" size="sm">
+              Nhật ký kiểm toán
+            </ButtonLink>
+          )}
+        </>
+      }
       intro={
         <>
           <p>
@@ -132,133 +212,85 @@ export default async function AdminUnmatchedPage() {
           </p>
           <p>
             Tiền của khoản chi hay khoản hoàn tiền bị ngân hàng trả lại thì ghi nhận ở từng giao dịch, mục &quot;Tiền
-            chuyển đi bị ngân hàng trả lại?&quot;.
-          </p>
-          <p>
-            Giải trình nhầm một khoản thực ra là tiền ủng hộ: nếu đã rõ của lượt nào, quản trị viên dùng &quot;Sửa giải
-            trình&quot;; nếu chưa rõ, dùng &quot;Đưa về chưa khớp&quot; ở mục &quot;Đã giải trình gần đây&quot;. Khoản
-            được đưa về hiện lại ở mục &quot;Chờ khớp&quot; để khớp với lượt ủng hộ, và không giải trình lại được là
-            &quot;không phải tiền ủng hộ&quot;.
+            chuyển đi bị ngân hàng trả lại?&quot;. Giải trình nhầm một khoản thực ra là tiền ủng hộ: quản trị viên dùng
+            &quot;Sửa giải trình&quot; hoặc &quot;Đưa về chưa khớp&quot; ở mục &quot;Đã giải trình gần đây&quot;.
           </p>
         </>
       }
     >
-      <AdminSection
-        id="unmatched"
-        title="Chờ khớp"
-        count={total > unmatched.length ? `${unmatched.length} mới nhất / ${total}` : total}
-      >
-        {unmatched.length === 0 ? (
-          <EmptyState title="Không có giao dịch nào chờ khớp.">
-            Tiền vào không có mã ủng hộ hợp lệ sẽ hiện ở đây để khớp tay hoặc giải trình.
-          </EmptyState>
-        ) : (
-          <ItemList>
-            {unmatched.map((tx) => (
-              <UnmatchedTransactionCard
-                key={tx.id}
-                tx={tx}
-                candidates={candidates.get(tx.campaign_id) ?? []}
-                action={matchTransaction.bind(null, tx.id)}
-                explainAction={explainTransaction.bind(null, tx.id)}
-                campaignTitle={titles.get(tx.campaign_id) ?? tx.campaign_id}
-                matchBlocked={ownerMismatchNotice(tx, organizers.get(tx.campaign_id), session.user.id)}
-                returnAction={linkReturnedTransfer.bind(null, tx.id)}
-                returnCandidates={returnCandidatesFor(tx, returnCandidates)}
-                returnedExplanation={tx.returned_explanation}
-                showReturnReason
-              />
-            ))}
-          </ItemList>
-        )}
-      </AdminSection>
+      <UnmatchedMetricsSummary summary={summary} />
 
-      <AdminSection
-        id="unattributed"
-        title="Tiền vào không thuộc chiến dịch nào"
-        count={
-          !unattributed
-            ? undefined
-            : unattributed.total > unattributed.transactions.length
-              ? `${unattributed.transactions.length} mới nhất / ${unattributed.total}`
-              : unattributed.total
-        }
-        lead={`Tiền đã vào một tài khoản nhận nhưng không được tính cho chiến dịch nào. Lý do có thể là: ${UNATTRIBUTED_CAUSES}. Các khoản này không nằm trong tổng của chiến dịch nào và không khớp hay giải trình được ở đây. Khoản chuyển thử để xác minh tài khoản là bình thường; các khoản khác cần quản trị viên kiểm tra tài khoản nhận.`}
-      >
-        {!unattributed ? (
-          <Callout tone="danger" title="Chưa tải được danh sách này.">
-            Các phần khác của trang vẫn dùng được. Hãy tải lại trang sau.
-          </Callout>
-        ) : unattributed.transactions.length === 0 ? (
-          <EmptyState title="Không có khoản tiền vào nào ngoài chiến dịch.">
-            Tiền vào tài khoản nhận mà không thuộc chiến dịch nào sẽ hiện ở đây.
-          </EmptyState>
-        ) : (
-          <UnattributedList
-            transactions={unattributed.transactions}
-            total={unattributed.total}
-            accounts={accounts}
-            reasons={refusals.reasons}
-            campaigns={refusals.campaigns}
-          />
-        )}
-      </AdminSection>
+      <AdminUnmatchedWorkbench
+        summary={summary}
+        filters={filters}
+        pageSlice={pageSlice}
+        filteredUnmatchedCount={filteredUnmatchedCount}
+        filteredOrphanCount={filteredOrphanCount}
+        accountsById={workbench.accountsById}
+        campaignsById={allCampaignsById}
+        organizersByCampaignId={workbench.organizersByCampaignId}
+        candidatesByCampaignId={candidatesByCampaignId}
+        returnCandidates={returnCandidates}
+        refusalReasonsByTxId={workbench.refusalReasonsByTxId}
+        refusalCampaignsById={workbench.refusalCampaignsById}
+        viewerId={session.user.id}
+        actions={{
+          matchTransaction,
+          explainTransaction,
+          linkReturnedTransfer,
+        }}
+      />
 
-      <ManualMatchList matches={matches} titles={titles} />
+      <ManualMatchList matches={activity.matches} titles={titles} />
 
       <InboundExplanationList
-        explanations={explanations}
+        explanations={activity.explanations}
         titles={titles}
         corrections={corrections}
         returns={returnOffers}
       />
 
-      <ReturnedTransferList returns={returns} titles={titles} />
+      <ReturnedTransferList returns={activity.returns} titles={titles} />
     </AdminPage>
   )
 }
 
 /**
  * "Đưa về chưa khớp" (DOS/Give#196) and "Sửa giải trình" (DOS/Give#71) for
- * admins: every explanation that is neither corrected nor returned gets each
- * form, or the reason this admin may not use it (their own campaign or their
- * own explanation; for a return, also a released binding). Finance staff get
- * nothing. A failed read leaves an offer out or keeps it;
- * give.return_inbound_to_unmatched and give.correct_inbound_explanation check
- * everything again.
+ * admins only. Runs strictly fail-closed under `dbAs(session.accessToken)`.
  */
 async function explanationOffers(
   db: ReturnType<typeof dbAs>,
   viewer: Viewer,
   explanations: InboundExplanation[],
-  known: Map<string, MatchCandidate[]>
+  knownCandidates: ReadonlyMap<string, MatchCandidate[]>,
+  isAdmin: boolean,
+  knownOrganizers: ReadonlyMap<string, string>
 ): Promise<{ corrections: Map<string, CorrectionOffer>; returns: Map<string, ReturnToUnmatchedOffer> }> {
-  const none = { corrections: new Map<string, CorrectionOffer>(), returns: new Map<string, ReturnToUnmatchedOffer>() }
+  const corrections = new Map<string, CorrectionOffer>()
+  const returns = new Map<string, ReturnToUnmatchedOffer>()
   const open = explanations.filter(explanationOpen)
-  if (open.length === 0 || !(await isStaff(db, ["admin"]))) return none
+  if (!isAdmin || open.length === 0) return { corrections, returns }
+
   const campaignIds = [...new Set(open.map((e) => e.tx.campaign_id))]
-  const missing = campaignIds.filter((id) => !known.has(id))
-  const [organizers, explainers, lists] = await Promise.all([
-    campaignOrganizers(db, campaignIds).catch((e: { code?: string; message?: string } | null) => {
-      console.error("managed_campaigns organizers failed", e?.code, e?.message)
-      return new Map<string, string>()
-    }),
+  const missingOrganizerIds = campaignIds.filter((id) => !knownOrganizers.has(id))
+  const missingCandidateIds = campaignIds.filter((id) => !knownCandidates.has(id))
+
+  const [extraOrganizers, explainers, missingCandidateLists] = await Promise.all([
+    fetchCampaignOrganizersStrict(db, missingOrganizerIds),
     explainersOf(
       db,
       open.map((e) => e.bank_transaction_id)
-    ).catch((e: { code?: string; message?: string } | null) => {
-      console.error("audit_log explainers failed", e?.code, e?.message)
-      return new Map<string, string>()
-    }),
-    // Without candidates the campaign's explanations offer no correction this time.
-    Promise.all(missing.map((id) => listMatchCandidates(db, id, viewer).catch(() => null))),
+    ),
+    Promise.all(missingCandidateIds.map((id) => listMatchCandidates(db, id, viewer))),
   ])
-  const candidates = new Map(known)
-  missing.forEach((id, i) => {
-    const list = lists[i]
-    if (list) candidates.set(id, list)
+
+  const organizers = new Map<string, string>([...knownOrganizers, ...extraOrganizers])
+  const candidates = new Map<string, MatchCandidate[]>(knownCandidates)
+  missingCandidateIds.forEach((id, i) => {
+    candidates.set(id, missingCandidateLists[i])
   })
-  const { corrections, returns } = none
+
   for (const e of open) {
     const who = {
       id: viewer.id,
@@ -283,30 +315,6 @@ async function explanationOffers(
       candidates: correctionCandidates(list, viewer.id),
     })
   }
-  return { corrections, returns }
-}
 
-/**
- * Why each unattributed transaction was not given to a campaign, and the
- * campaigns those reasons name (DOS/Give#138). Only shown: without the
- * reasons (a read error, or a database without the function yet) each row
- * shows none, and without the campaigns a reason names its campaign by id.
- */
-async function unattributedRefusals(
-  db: ReturnType<typeof dbAs>,
-  transactions: UnattributedTransaction[]
-): Promise<{ reasons: Map<string, RefusalReason[]>; campaigns: Map<string, CampaignRef> }> {
-  const reasons = await refusalReasons(
-    db,
-    transactions.map((tx) => tx.id)
-  ).catch((e: { code?: string; message?: string } | null) => {
-    console.error("bank_transaction_refusal_reasons failed", e?.code, e?.message)
-    return new Map<string, RefusalReason[]>()
-  })
-  const ids = [...reasons.values()].flat().flatMap((r) => (r.campaign_id ? [r.campaign_id] : []))
-  const campaigns = await campaignRefs(db, ids).catch((e: { code?: string; message?: string } | null) => {
-    console.error("refused campaign refs failed", e?.code, e?.message)
-    return new Map<string, CampaignRef>()
-  })
-  return { reasons, campaigns }
+  return { corrections, returns }
 }

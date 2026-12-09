@@ -1,163 +1,102 @@
 import type { Metadata } from "next"
-import Image from "next/image"
-import Link from "next/link"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
-import { ActionForm, SubmitButton } from "@/components/forms"
-import { Callout } from "@/components/ui/Callout"
-import { EmptyState } from "@/components/ui/EmptyState"
-import { Field } from "@/components/ui/Field"
+import { buttonClass } from "@/components/ui/Button"
+import { DownloadIcon } from "@/components/ui/icons"
+import {
+  adminEvidenceExportFilename,
+  adminEvidenceExportHref,
+  adminEvidenceHref,
+  fetchAdminEvidenceWorkbench,
+  filterAdminEvidenceItems,
+  hasActiveAdminEvidenceFilters,
+  isEvidenceModeratorStrict,
+  paginateAdminEvidenceItems,
+  parseAdminEvidenceFilters,
+  type AdminEvidenceWorkbenchData,
+} from "@/lib/admin-evidence-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
-import { HIDDEN_LIMIT, listModerationQueue, MODERATION_ROLES, type ModerationItem } from "@/lib/evidence-moderation"
-import { formatDateTime } from "@/lib/format"
-import { campaignRefs } from "@/lib/receiving-accounts"
-import { EVIDENCE_KINDS, evidenceUrl } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
 
-import { AdminPage, AdminSection, ItemList } from "../_components/ui"
-import { moderateEvidence } from "./actions"
+import { AdminPage } from "../_components/ui"
+import { AdminEvidenceWorkbench } from "./AdminEvidenceWorkbench"
 
-export const metadata: Metadata = { title: "Ảnh chứng từ bị báo cáo", robots: { index: false } }
+export const metadata: Metadata = {
+  title: "Kiểm duyệt ảnh chứng từ",
+  robots: { index: false, follow: false },
+}
 
 /**
- * Moderator queue for public disbursement evidence (owner decision on
- * DOS/Give#58): images people reported as exposing personal data, and the
- * images currently hidden. Images load through /media/evidence under RLS,
- * which lets moderators see reported and hidden ones.
+ * Admin Disbursement Evidence & Personal Data Protection Moderation Command
+ * Center (`/admin/evidence`, DOS/Give#456).
+ *
+ * Security & privacy invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ * - Strict `MODERATION_ROLES` (`moderator`, `admin`) RBAC checked BEFORE any
+ *   evidence/report query (`404` otherwise, including for finance-only staff).
+ * - Expired/invalid JWTs (`isSessionRejected` / `PGRST301`/`PGRST303`) cleanly
+ *   redirect to `/auth/login?return_path=...`; other DB errors fail closed to
+ *   `error.tsx` (never fabricating `0` counts).
+ * - Preserves 100% of existing `moderateEvidence` hide/unhide actions, audit
+ *   logging, and `/media/evidence` preview patterns.
  */
-export default async function AdminEvidencePage() {
-  const session = await requireSession("/admin/evidence")
+export default async function AdminEvidencePage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const filters = parseAdminEvidenceFilters(searchParams ? await searchParams : {})
+  const returnPath = adminEvidenceHref(filters)
+  const session = await requireSession(returnPath)
   const db = dbAs(session.accessToken)
-  // Moderator and admin staff only; others get a 404.
-  if (!(await isStaff(db, MODERATION_ROLES))) notFound()
 
-  const { reported, hidden } = await listModerationQueue(db)
-  const refs = await campaignRefs(
-    db,
-    [...reported, ...hidden].flatMap((item) => (item.campaign_id ? [item.campaign_id] : []))
-  )
+  let allowed = false
+  try {
+    allowed = await isEvidenceModeratorStrict(db)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+  if (!allowed) notFound()
+
+  let workbench: AdminEvidenceWorkbenchData
+  try {
+    workbench = await fetchAdminEvidenceWorkbench(db)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+
+  const filteredItems = filterAdminEvidenceItems(workbench.items, filters)
+  const pageSlice = paginateAdminEvidenceItems(filteredItems, filters.page)
+  const hasFilters = hasActiveAdminEvidenceFilters(filters)
+  const exportHref = adminEvidenceExportHref(filters)
+  const exportFilename = adminEvidenceExportFilename(filters)
 
   return (
     <AdminPage
-      title="Ảnh chứng từ bị báo cáo"
+      title="Kiểm duyệt ảnh chứng từ & bảo vệ dữ liệu cá nhân"
+      action={
+        <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+          <DownloadIcon aria-hidden />
+          <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV kiểm duyệt"}</span>
+        </a>
+      }
       intro={
         <p>
-          Ảnh chứng từ khoản chi được công khai trên sao kê. Người tổ chức phải che thông tin cá nhân của người nhận (số
-          CCCD, số điện thoại, địa chỉ…). Ẩn ảnh nào lộ thông tin cá nhân: ảnh biến khỏi sao kê công khai ngay, người tổ
-          chức vẫn thấy ảnh đã bị ẩn để tải lại bản đã che. Giữ ảnh nếu báo cáo không đúng. Mỗi lần ẩn hoặc hiện lại
-          được ghi vào nhật ký kiểm toán.
+          Trung tâm kiểm duyệt ảnh chứng từ khoản chi theo Nghị định 93/2021/NĐ-CP và bảo vệ dữ liệu cá nhân theo Nghị
+          định 13/2023/NĐ-CP. Ẩn ngay ảnh lộ thông tin cá nhân để gỡ khỏi sao kê công khai (người tổ chức vẫn thấy ảnh
+          bị ẩn để tải lại bản đã che), hoặc giữ ảnh nếu báo cáo không đúng. Mọi thao tác ẩn/hiện đều ghi nhật ký kiểm
+          toán; tệp CSV xuất ra không chứa dữ liệu cá nhân người báo cáo.
         </p>
       }
     >
-      <AdminSection id="reported" title="Chờ xem xét" count={reported.length}>
-        {reported.length === 0 ? (
-          <EmptyState title="Không có ảnh nào bị báo cáo.">
-            Ảnh chứng từ bị người xem báo cáo lộ thông tin cá nhân sẽ hiện ở đây.
-          </EmptyState>
-        ) : (
-          <ItemList>
-            {reported.map((item) => (
-              <EvidenceCard key={item.evidence_id} item={item} campaign={refs.get(item.campaign_id ?? "")} />
-            ))}
-          </ItemList>
-        )}
-      </AdminSection>
-
-      <AdminSection
-        id="hidden"
-        title="Đang ẩn"
-        count={hidden.length < HIDDEN_LIMIT ? hidden.length : `${HIDDEN_LIMIT} gần nhất`}
-      >
-        {hidden.length === 0 ? (
-          <EmptyState title="Không có ảnh nào đang bị ẩn." />
-        ) : (
-          <ItemList>
-            {hidden.map((item) => (
-              <EvidenceCard key={item.evidence_id} item={item} campaign={refs.get(item.campaign_id ?? "")} />
-            ))}
-          </ItemList>
-        )}
-      </AdminSection>
+      <AdminEvidenceWorkbench workbench={workbench} filters={filters} pageSlice={pageSlice} />
     </AdminPage>
-  )
-}
-
-function EvidenceCard({
-  item,
-  campaign,
-}: {
-  item: ModerationItem
-  campaign: { slug: string; title: string } | undefined
-}) {
-  const isHidden = item.state?.hidden ?? false
-  const kind = EVIDENCE_KINDS[item.kind] ?? item.kind
-  return (
-    <li className="flex min-w-0 flex-col gap-6 card p-4 sm:flex-row sm:p-6">
-      <a
-        href={evidenceUrl(item.storage_path)}
-        target="_blank"
-        rel="noreferrer"
-        className="shrink-0 self-start rounded"
-        aria-label={`${kind}: mở ảnh cỡ đầy đủ trong thẻ mới`}
-      >
-        <Image
-          src={evidenceUrl(item.storage_path)}
-          alt={kind}
-          width={192}
-          height={192}
-          unoptimized
-          className="h-48 w-48 rounded border border-border bg-surface object-contain"
-        />
-      </a>
-      <div className="min-w-0 flex-1 space-y-4">
-        <p className="text-sm text-muted">
-          {kind} · tải lên {formatDateTime(item.uploaded_at)}
-          {campaign && (
-            <>
-              {" · "}
-              <Link href={`/campaigns/${campaign.slug}/statement`} className="link" target="_blank">
-                {campaign.title}
-                <span className="sr-only"> (mở thẻ mới)</span>
-              </Link>
-            </>
-          )}
-        </p>
-        {isHidden && (
-          <Callout tone="danger">
-            Đang ẩn từ {formatDateTime(item.state!.moderated_at)}
-            {item.state?.reason ? `: ${item.state.reason}` : ""}
-          </Callout>
-        )}
-        {item.reports.length > 0 && (
-          <div>
-            <p className="font-semibold text-fg">{item.reports.length} báo cáo đang mở</p>
-            <ul className="mt-2 list-disc space-y-1 pl-6 text-fg">
-              {item.reports.map((r) => (
-                <li key={r.id} className="break-words">
-                  {r.reason ?? <span className="text-muted">(không ghi lý do)</span>}{" "}
-                  <span className="text-sm text-muted">{formatDateTime(r.created_at)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <ActionForm action={moderateEvidence.bind(null, item.evidence_id)} className="max-w-160 space-y-4">
-          <Field htmlFor={`reason-${item.evidence_id}`} label="Lý do (bắt buộc khi ẩn)">
-            <input id={`reason-${item.evidence_id}`} name="reason" maxLength={500} className="field" />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            {!isHidden && (
-              <SubmitButton name="decision" value="hide" className="btn-primary">
-                Ẩn ảnh
-              </SubmitButton>
-            )}
-            <SubmitButton name="decision" value="show" className="btn-secondary">
-              {isHidden ? "Hiện lại ảnh" : "Giữ ảnh"}
-            </SubmitButton>
-          </div>
-        </ActionForm>
-      </div>
-    </li>
   )
 }
