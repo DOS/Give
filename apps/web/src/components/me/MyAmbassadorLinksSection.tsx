@@ -211,15 +211,20 @@ export function MyAmbassadorLinksSection({
 
   return (
     <section aria-labelledby="my-ambassador-links-heading" className="max-w-160 border-t border-border pt-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="my-ambassador-links-heading" className="text-h2">
-          Liên kết đồng hành của tôi
-        </h2>
-        {links.length > 0 && (
-          <p className="text-sm text-muted tabular-nums">
-            {COUNT.format(totalMatchedCount)} lượt đã đối soát · {formatVnd(totalMatchedVnd)}
-          </p>
-        )}
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h2 id="my-ambassador-links-heading" className="text-h2">
+            Liên kết đồng hành của tôi
+          </h2>
+          {links.length > 0 && (
+            <p className="text-sm text-muted tabular-nums">
+              {COUNT.format(totalMatchedCount)} lượt đã đối soát · {formatVnd(totalMatchedVnd)}
+            </p>
+          )}
+        </div>
+        <ButtonLink href="/me/ambassadors" variant="secondary" size="sm">
+          Mở Trung tâm Đại sứ &amp; Chứng nhận →
+        </ButtonLink>
       </div>
       <p className="mt-2 max-w-[68ch] text-sm text-muted">
         Các liên kết bạn đã tạo để lan tỏa chiến dịch trên Give. Chỉ tính các khoản đã đối soát thực tế (đã trừ hoàn
