@@ -71,6 +71,7 @@ async function adminLinks(): Promise<AdminNavLink[]> {
           { href: "/admin/unmatched", label: "Chưa khớp", count: counts.unmatchedTransactions },
           { href: "/admin/refunds", label: "Hoàn tiền", count: counts.pendingRefunds },
           { href: "/admin/inbound", label: "Tiền vào bị dừng", count: counts.parkedInboundEvents },
+          { href: "/admin/compliance", label: "Giám sát NĐ 93" },
         ]
       : []),
     ...(admin
