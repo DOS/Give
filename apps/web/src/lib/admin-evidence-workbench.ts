@@ -726,6 +726,31 @@ async function scanBoundedRows<T>(
   return { rows, isTruncated }
 }
 
+async function fetchPublicModerationStatesStrict(
+  db: Db,
+  evidenceIds: readonly string[]
+): Promise<EvidenceModerationRow[]> {
+  const uniqueIds = [...new Set(evidenceIds)]
+  if (uniqueIds.length === 0) return []
+  const result: EvidenceModerationRow[] = []
+
+  for (const batch of chunks(chunks(uniqueIds, IDS_PER_REQUEST), CONCURRENT_CHUNKS)) {
+    const pages = await Promise.all(
+      batch.map(async (chunk) => {
+        const { data, error } = await db
+          .from("evidence_moderation")
+          .select(ADMIN_EVIDENCE_MODERATION_COLUMNS)
+          .in("evidence_id", chunk)
+        if (error) throw error
+        return (data ?? []) as unknown as EvidenceModerationRow[]
+      })
+    )
+    for (const rows of pages) result.push(...rows)
+  }
+
+  return result
+}
+
 async function fetchMissingEvidenceRowsStrict(db: Db, ids: readonly string[]): Promise<RawEvidenceRow[]> {
   const uniqueIds = [...new Set(ids)]
   if (uniqueIds.length === 0) return []
@@ -819,7 +844,7 @@ export async function fetchAdminEvidenceWorkbench(
   const maxRows = Math.max(1, Math.trunc(options.maxRows ?? ADMIN_EVIDENCE_SCAN_LIMIT))
   const now = options.now ?? new Date()
 
-  const [publicScan, reportScan, moderationScan] = await Promise.all([
+  const [publicScan, reportScan, hiddenScan] = await Promise.all([
     scanBoundedRows<PublicEvidenceRow>(
       async (from, to) =>
         db
@@ -858,11 +883,14 @@ export async function fetchAdminEvidenceWorkbench(
       pageSize,
       maxRows
     ),
+    // Filter strictly on `hidden = true` (uses partial index `evidence_moderation_hidden_idx`)
+    // so historical `hidden = false` rows can never crowd active hidden items out of the 5,000-row scan.
     scanBoundedRows<EvidenceModerationRow>(
       async (from, to) =>
         db
           .from("evidence_moderation")
           .select(ADMIN_EVIDENCE_MODERATION_COLUMNS)
+          .eq("hidden", true)
           .order("moderated_at", { ascending: false })
           .order("evidence_id", { ascending: true })
           .range(from, to),
@@ -870,6 +898,7 @@ export async function fetchAdminEvidenceWorkbench(
         db
           .from("evidence_moderation")
           .select("evidence_id")
+          .eq("hidden", true)
           .order("moderated_at", { ascending: false })
           .order("evidence_id", { ascending: true })
           .range(idx, idx),
@@ -893,15 +922,19 @@ export async function fetchAdminEvidenceWorkbench(
       missingEvidenceIds.push(report.evidence_id)
     }
   }
-  for (const mod of moderationScan.rows) {
+  for (const mod of hiddenScan.rows) {
     if (mod.hidden && mod.evidence_id && !publicById.has(mod.evidence_id) && !seenMissing.has(mod.evidence_id)) {
       seenMissing.add(mod.evidence_id)
       missingEvidenceIds.push(mod.evidence_id)
     }
   }
 
-  const missingEvidenceRows = await fetchMissingEvidenceRowsStrict(db, missingEvidenceIds)
+  const [missingEvidenceRows, publicModerationRows] = await Promise.all([
+    fetchMissingEvidenceRowsStrict(db, missingEvidenceIds),
+    fetchPublicModerationStatesStrict(db, [...publicById.keys()]),
+  ])
   const allEvidenceRows: (PublicEvidenceRow | RawEvidenceRow)[] = [...publicScan.rows, ...missingEvidenceRows]
+  const moderationRows: EvidenceModerationRow[] = [...publicModerationRows, ...hiddenScan.rows]
 
   const transactionIds: string[] = []
   const initialCampaignIds: string[] = []
@@ -937,10 +970,10 @@ export async function fetchAdminEvidenceWorkbench(
   return computeAdminEvidenceWorkbench({
     evidenceRows: allEvidenceRows,
     openReports: reportScan.rows,
-    moderationRows: moderationScan.rows,
+    moderationRows,
     transactionsById,
     campaignsById,
-    isTruncated: publicScan.isTruncated || reportScan.isTruncated || moderationScan.isTruncated,
+    isTruncated: publicScan.isTruncated || reportScan.isTruncated || hiddenScan.isTruncated,
     limit: maxRows,
     now,
   })

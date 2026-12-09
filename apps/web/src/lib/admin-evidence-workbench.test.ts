@@ -429,8 +429,31 @@ describe("isEvidenceModeratorStrict & fetchAdminEvidenceWorkbench", () => {
     }
   })
 
-  it("does NOT resurrect hidden:false moderation rows absent from public_disbursement_evidence as active", async () => {
+  it("scans hidden=true with partial index, looks up public moderation states by id, and does NOT resurrect non-public hidden:false rows", async () => {
     const NON_PUBLIC_EV = "99999999-9999-4999-8999-999999999999"
+    const allModerationRows = [
+      {
+        // Unhidden non-public/refund evidence absent from public_disbursement_evidence
+        evidence_id: NON_PUBLIC_EV,
+        hidden: false,
+        reason: null,
+        moderated_at: "2026-12-04T09:00:00.000Z",
+      },
+      {
+        // Unhidden public evidence PRESENT in public_disbursement_evidence
+        evidence_id: EV_1,
+        hidden: false,
+        reason: null,
+        moderated_at: "2026-12-03T09:00:00.000Z",
+      },
+      {
+        // Hidden evidence absent from public_disbursement_evidence (MUST be fetched)
+        evidence_id: EV_2,
+        hidden: true,
+        reason: "Lộ CCCD",
+        moderated_at: "2026-12-02T09:00:00.000Z",
+      },
+    ]
     const calls: Call[] = []
     const db = fakeDb((call) => {
       if (call.target === "public_disbursement_evidence") {
@@ -448,31 +471,15 @@ describe("isEvidenceModeratorStrict & fetchAdminEvidenceWorkbench", () => {
         }
       }
       if (call.target === "evidence_moderation") {
-        return {
-          data: [
-            {
-              // Unhidden non-public/refund evidence absent from public_disbursement_evidence
-              evidence_id: NON_PUBLIC_EV,
-              hidden: false,
-              reason: null,
-              moderated_at: "2026-12-04T09:00:00.000Z",
-            },
-            {
-              // Unhidden public evidence PRESENT in public_disbursement_evidence
-              evidence_id: EV_1,
-              hidden: false,
-              reason: null,
-              moderated_at: "2026-12-03T09:00:00.000Z",
-            },
-            {
-              // Hidden evidence absent from public_disbursement_evidence (MUST be fetched)
-              evidence_id: EV_2,
-              hidden: true,
-              reason: "Lộ CCCD",
-              moderated_at: "2026-12-02T09:00:00.000Z",
-            },
-          ],
+        const eqArgs = op(call, "eq")
+        if (eqArgs && eqArgs[0] === "hidden" && eqArgs[1] === true) {
+          return { data: allModerationRows.filter((r) => r.hidden) }
         }
+        const inIds = op(call, "in")?.[1] as string[] | undefined
+        if (inIds) {
+          return { data: allModerationRows.filter((r) => inIds.includes(r.evidence_id)) }
+        }
+        return { data: allModerationRows }
       }
       if (call.target === "disbursement_evidence") {
         const ids = (op(call, "in")?.[1] as string[]) ?? []
@@ -494,6 +501,10 @@ describe("isEvidenceModeratorStrict & fetchAdminEvidenceWorkbench", () => {
       [EV_2, "hidden"],
       [EV_1, "active"],
     ])
+    // Bounded moderation scan explicitly filters hidden=true
+    const modCalls = calls.filter((c) => c.target === "evidence_moderation")
+    expect(modCalls.some((c) => op(c, "eq")?.[0] === "hidden" && op(c, "eq")?.[1] === true)).toBe(true)
+    expect(modCalls.some((c) => JSON.stringify(op(c, "in")?.[1]) === JSON.stringify([EV_1]))).toBe(true)
     // NON_PUBLIC_EV must NOT be queried from disbursement_evidence or resurrected as active
     const deCalls = calls.filter((c) => c.target === "disbursement_evidence")
     expect(deCalls).toHaveLength(1)
