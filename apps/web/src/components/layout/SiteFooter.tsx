@@ -12,6 +12,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
     title: "Gây quỹ",
     links: [
       { href: "/campaigns", label: "Khám phá chiến dịch" },
+      { href: "/categories", label: "Danh mục gây quỹ" },
       { href: discoveryHref({ type: "give" }), label: "Từ thiện" },
       { href: discoveryHref({ type: "back" }), label: "Dự án sáng tạo" },
       { href: "/start", label: "Tạo chiến dịch" },
