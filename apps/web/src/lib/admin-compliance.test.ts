@@ -13,12 +13,14 @@ import {
   fetchAdminComplianceRadar,
   hasActiveAdminComplianceFilters,
   isFinanceStaffStrict,
+  isModerationStaffStrict,
   paginateComplianceItems,
   parseAdminComplianceFilters,
   type ManagedCampaignComplianceRow,
   type PublicCampaignComplianceRow,
 } from "@/lib/admin-compliance"
 import type { Db, PublicOrganizer } from "@/lib/campaigns"
+import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
@@ -265,7 +267,7 @@ describe("computeAdminComplianceRadar (Decree 93 risk logic & VND-only math)", (
       totalVerifiedInflowVnd: 175_000_000, // 70M + 50M + 30M + 25M (c5 USDT excluded)
       totalDisbursedVnd: 95_000_000, // 40M + 0 + 30M + 25M (c5 excluded)
       totalUnexplainedOutVnd: 15_000_000, // c1 only (c5 excluded)
-      totalUnexplainedOutCount: 2, // VND unexplained count
+      totalUnexplainedOutCount: 3, // c1 (2) + c5 USDT (1), currency-agnostic to match unexplainedCampaignCount
       totalRefundOwedVnd: 12_000_000, // c2
       totalExposureVnd: 27_000_000, // 15M + 12M
       excludedNonVndCampaignCount: 1, // c5
@@ -376,6 +378,16 @@ describe("fetchAdminComplianceRadar & isFinanceStaffStrict (strict fail-closed &
 
     const expiredDb = fakeDb(() => ({ error: { code: "PGRST301", message: "JWT expired" } })) as unknown as Db
     await expect(isFinanceStaffStrict(expiredDb)).rejects.toMatchObject({ code: "PGRST301" })
+
+    const modCalls: Call[] = []
+    const modOkDb = fakeDb(() => ({ data: true }), modCalls) as unknown as Db
+    expect(await isModerationStaffStrict(modOkDb)).toBe(true)
+    expect(op(modCalls[0], "args")).toEqual([{ p_roles: [...MODERATION_ROLES] }])
+
+    const modDeniedDb = fakeDb(() => ({ data: false })) as unknown as Db
+    expect(await isModerationStaffStrict(modDeniedDb)).toBe(false)
+
+    await expect(isModerationStaffStrict(expiredDb)).rejects.toMatchObject({ code: "PGRST301" })
   })
 
   it("paginates public_campaigns with lookahead truncation, selects explicit zero-PII columns, and chunks >100 IDs", async () => {
@@ -426,6 +438,59 @@ describe("fetchAdminComplianceRadar & isFinanceStaffStrict (strict fail-closed &
 
     const organizerCalls = calls.filter((c) => c.target === "rpc:public_campaign_organizers")
     expect(organizerCalls).toHaveLength(2)
+  })
+
+  it("sets isTruncated=false at exact maxRows (both PGRST103 and empty lookahead) and true at maxRows + 1", async () => {
+    const maxRows = 100
+    const pageSize = 50
+    const buildDb = (total: number, lookaheadMode: "pgrst103" | "empty") => {
+      const allPublic = Array.from({ length: total }, (_, i) =>
+        makePublicRow({ id: `c-${String(i + 1).padStart(3, "0")}` })
+      )
+      const allManaged = new Map(allPublic.map((r) => [r.id, makeManagedRow({ id: r.id })]))
+      return fakeDb((call) => {
+        if (call.target === "public_campaigns") {
+          const range = op(call, "range") as [number, number] | undefined
+          if (!range) return { data: [] }
+          const [from, to] = range
+          if (from >= total) {
+            return lookaheadMode === "pgrst103"
+              ? { error: { code: "PGRST103", message: "Range not satisfiable" } }
+              : { data: [] }
+          }
+          return { data: allPublic.slice(from, to + 1) }
+        }
+        if (call.target === "rpc:managed_campaigns") {
+          const ids = (op(call, "in")?.[1] as string[]) ?? []
+          return { data: ids.flatMap((id) => allManaged.get(id) ?? []) }
+        }
+        return { data: [] }
+      }) as unknown as Db
+    }
+
+    const exactPgrst103 = await fetchAdminComplianceRadar(buildDb(maxRows, "pgrst103"), {
+      pageSize,
+      maxRows,
+      now: NOW,
+    })
+    expect(exactPgrst103.summary.scannedCampaignCount).toBe(maxRows)
+    expect(exactPgrst103.isTruncated).toBe(false)
+
+    const exactEmpty = await fetchAdminComplianceRadar(buildDb(maxRows, "empty"), {
+      pageSize,
+      maxRows,
+      now: NOW,
+    })
+    expect(exactEmpty.summary.scannedCampaignCount).toBe(maxRows)
+    expect(exactEmpty.isTruncated).toBe(false)
+
+    const overCap = await fetchAdminComplianceRadar(buildDb(maxRows + 1, "pgrst103"), {
+      pageSize,
+      maxRows,
+      now: NOW,
+    })
+    expect(overCap.summary.scannedCampaignCount).toBe(maxRows)
+    expect(overCap.isTruncated).toBe(true)
   })
 
   it.each([

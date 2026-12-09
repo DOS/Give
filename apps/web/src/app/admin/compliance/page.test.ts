@@ -9,6 +9,7 @@ import {
   type ManagedCampaignComplianceRow,
   type PublicCampaignComplianceRow,
 } from "@/lib/admin-compliance"
+import { MODERATION_ROLES } from "@/lib/evidence-moderation"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
@@ -269,6 +270,58 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(doc.querySelector('a[href="/u/quy-minh-bach"]')?.textContent).toBe("Quỹ Minh Bạch")
     expect(doc.querySelector('a[href="/u/admin"]')).toBeNull()
     expect(html).toContain("Nhóm Dự Án")
+  })
+
+  it("hides /admin/payment-requests drill-down for finance-only staff while showing it for admin/moderator staff", async () => {
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles ?? []
+        const isFinanceCheck = roles.includes("finance")
+        const isModCheck = roles.includes("moderator")
+        if (isFinanceCheck) return { data: true }
+        if (isModCheck) return { data: false }
+      }
+      return baseHandler(call)
+    }
+
+    const financeOnly = await renderPage()
+    expect(financeOnly.doc.querySelector('a[href="/admin/payment-requests"]')).toBeNull()
+    // Finance drill-downs remain intact for finance-only staff
+    expect(financeOnly.doc.querySelector(`a[href="/admin/refunds/${CAMPAIGN_ID_1}"]`)).not.toBeNull()
+    expect(financeOnly.doc.querySelector('a[href="/campaigns/du-an-usdt/report"]')).not.toBeNull()
+
+    const isAdminCalls = state.calls.filter((c) => c.target === "rpc:is_admin")
+    expect(isAdminCalls.map((c) => op(c, "args")?.[0])).toEqual([
+      { p_roles: FINANCE_ROLES },
+      { p_roles: [...MODERATION_ROLES] },
+    ])
+
+    // Fail closed if the moderation role RPC returns an unexpected error
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles ?? []
+        if (roles.includes("moderator")) return { error: { code: "57014", message: "timeout" } }
+        return { data: true }
+      }
+      return baseHandler(call)
+    }
+    await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
+
+    // Expired JWT during moderation role check redirects cleanly to login
+    state.redirectTo = null
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles ?? []
+        if (roles.includes("moderator")) return { error: { code: "PGRST303", message: "JWT expired" } }
+        return { data: true }
+      }
+      return baseHandler(call)
+    }
+    await expect(renderPage({ risk: "payments_stopped" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(
+      `/auth/login?return_path=${encodeURIComponent("/admin/compliance?risk=payments_stopped")}`
+    )
   })
 
   it("hides pagination nav on out-of-range page, displays exact totalPages, and renders valid multi-page nav", async () => {

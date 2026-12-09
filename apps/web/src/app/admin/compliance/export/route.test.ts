@@ -176,32 +176,55 @@ describe("GET /admin/compliance/export (DOS/Give#445)", () => {
     )
   })
 
-  it("sets X-Give-Truncated: true when public_campaigns exceeds 5,000 rows", async () => {
-    const total = ADMIN_COMPLIANCE_SCAN_LIMIT + 1
-    const allPublic = Array.from({ length: total }, (_, i) =>
-      makePublicRow({ id: `c-${String(i + 1).padStart(5, "0")}` })
-    )
-    const managedMap = new Map(allPublic.map((r) => [r.id, makeManagedRow({ id: r.id, slug: r.id, title: r.id })]))
-
-    state.handler = (call) => {
-      if (call.target === "rpc:is_admin") return { data: true }
-      if (call.target === "public_campaigns") {
-        const range = op(call, "range") as [number, number] | undefined
-        if (!range) return { data: [] }
-        return { data: allPublic.slice(range[0], range[1] + 1) }
-      }
-      if (call.target === "rpc:managed_campaigns") {
-        const ids = (op(call, "in")?.[1] as string[]) ?? []
-        return { data: ids.flatMap((id) => managedMap.get(id) ?? []) }
-      }
-      return { data: [] }
+  it("sets X-Give-Truncated: false at exact 5,000 cap (PGRST103 or empty lookahead) and true at 5,001 rows", async () => {
+    const makeRows = (total: number) => {
+      const allPublic = Array.from({ length: total }, (_, i) =>
+        makePublicRow({ id: `c-${String(i + 1).padStart(5, "0")}` })
+      )
+      const managedMap = new Map(allPublic.map((r) => [r.id, makeManagedRow({ id: r.id, slug: r.id, title: r.id })]))
+      return { allPublic, managedMap }
     }
 
-    const res = await GET(new NextRequest("https://give.vn/admin/compliance/export"))
-    expect(res.status).toBe(200)
-    expectPrivateHeaders(res)
-    expect(res.headers.get("x-give-truncated")).toBe("true")
-    expect(res.headers.get("x-export-filtered")).toBe("false")
+    const runBoundary = async (total: number, lookaheadMode: "pgrst103" | "empty") => {
+      const { allPublic, managedMap } = makeRows(total)
+      state.handler = (call) => {
+        if (call.target === "rpc:is_admin") return { data: true }
+        if (call.target === "public_campaigns") {
+          const range = op(call, "range") as [number, number] | undefined
+          if (!range) return { data: [] }
+          const [from, to] = range
+          if (from >= total) {
+            return lookaheadMode === "pgrst103"
+              ? { error: { code: "PGRST103", message: "Range not satisfiable" } }
+              : { data: [] }
+          }
+          return { data: allPublic.slice(from, to + 1) }
+        }
+        if (call.target === "rpc:managed_campaigns") {
+          const ids = (op(call, "in")?.[1] as string[]) ?? []
+          return { data: ids.flatMap((id) => managedMap.get(id) ?? []) }
+        }
+        return { data: [] }
+      }
+      return GET(new NextRequest("https://give.vn/admin/compliance/export"))
+    }
+
+    const exactPgrst103 = await runBoundary(ADMIN_COMPLIANCE_SCAN_LIMIT, "pgrst103")
+    expect(exactPgrst103.status).toBe(200)
+    expectPrivateHeaders(exactPgrst103)
+    expect(exactPgrst103.headers.get("x-give-truncated")).toBe("false")
+    expect(exactPgrst103.headers.get("x-export-filtered")).toBe("false")
+
+    const exactEmpty = await runBoundary(ADMIN_COMPLIANCE_SCAN_LIMIT, "empty")
+    expect(exactEmpty.status).toBe(200)
+    expectPrivateHeaders(exactEmpty)
+    expect(exactEmpty.headers.get("x-give-truncated")).toBe("false")
+
+    const overCap = await runBoundary(ADMIN_COMPLIANCE_SCAN_LIMIT + 1, "pgrst103")
+    expect(overCap.status).toBe(200)
+    expectPrivateHeaders(overCap)
+    expect(overCap.headers.get("x-give-truncated")).toBe("true")
+    expect(overCap.headers.get("x-export-filtered")).toBe("false")
   })
 
   it("returns 401 on expired JWT (PGRST301/PGRST303) and fails closed with 503 on any RPC/DB error", async () => {

@@ -10,6 +10,7 @@ import {
   type VerificationStatus,
 } from "./campaigns"
 import { buildCsv, csvFilenameSlug, type CsvCell } from "./csv"
+import { MODERATION_ROLES } from "./evidence-moderation"
 import { isNavigableOrganizerHandle } from "./organizer-handle"
 import { FINANCE_ROLES } from "./receiving-accounts"
 
@@ -622,6 +623,7 @@ export function computeAdminComplianceRadar(input: ComputeAdminComplianceInput):
     }
 
     if (hasUnexplainedOut) unexplainedCampaignCount += 1
+    totalUnexplainedOutCount += unexplainedOutCount
     if (hasRefundOwed) refundOwedCampaignCount += 1
     if (hasPaymentsStopped) paymentsStoppedCampaignCount += 1
     if (hasStaleStatement) {
@@ -638,7 +640,6 @@ export function computeAdminComplianceRadar(input: ComputeAdminComplianceInput):
     totalVerifiedInflowVnd += verifiedInflow
     totalDisbursedVnd += disbursed
     totalUnexplainedOutVnd += unexplainedOut
-    totalUnexplainedOutCount += unexplainedOutCount
     totalRefundOwedVnd += refundOwed
     totalExposureVnd += exposureVnd
   }
@@ -783,6 +784,18 @@ export function paginateComplianceItems(
  */
 export async function isFinanceStaffStrict(db: Db): Promise<boolean> {
   const { data, error } = await db.rpc("is_admin", { p_roles: FINANCE_ROLES })
+  if (error) throw error
+  return data === true
+}
+
+/**
+ * Strictly checks `give.is_admin(p_roles => MODERATION_ROLES)` (`moderator` or
+ * `admin`) without swallowing PostgREST / JWT / DB errors. Used after
+ * `isFinanceStaffStrict` to gate moderation-only drill-downs such as
+ * `/admin/payment-requests` so `finance`-only staff never receive a `404` link.
+ */
+export async function isModerationStaffStrict(db: Db): Promise<boolean> {
+  const { data, error } = await db.rpc("is_admin", { p_roles: [...MODERATION_ROLES] })
   if (error) throw error
   return data === true
 }

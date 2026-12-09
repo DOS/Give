@@ -29,6 +29,7 @@ import {
   fetchAdminComplianceRadar,
   hasActiveAdminComplianceFilters,
   isFinanceStaffStrict,
+  isModerationStaffStrict,
   paginateComplianceItems,
   parseAdminComplianceFilters,
   STALE_STATEMENT_DAYS,
@@ -143,8 +144,9 @@ export default async function AdminCompliancePage({
   if (!allowed) notFound()
 
   let radar: AdminComplianceRadar
+  let canManagePaymentRequests = false
   try {
-    radar = await fetchAdminComplianceRadar(db)
+    ;[radar, canManagePaymentRequests] = await Promise.all([fetchAdminComplianceRadar(db), isModerationStaffStrict(db)])
   } catch (error) {
     if (isSessionRejected(error)) {
       redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
@@ -553,7 +555,7 @@ export default async function AdminCompliancePage({
                       <Link href={item.reportPath} className="link">
                         Hồ sơ NĐ 93
                       </Link>
-                      {item.paymentsStoppedAt && (
+                      {item.paymentsStoppedAt && canManagePaymentRequests && (
                         <Link href="/admin/payment-requests" className="link">
                           Yêu cầu thanh toán
                         </Link>
