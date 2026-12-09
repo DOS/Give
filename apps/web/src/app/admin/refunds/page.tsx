@@ -1,75 +1,95 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
-import { StatusBadge } from "@/components/badges"
-import { ButtonLink } from "@/components/ui/Button"
-import { Callout } from "@/components/ui/Callout"
-import { EmptyState } from "@/components/ui/EmptyState"
+import { buttonClass } from "@/components/ui/Button"
+import { DownloadIcon } from "@/components/ui/icons"
+import {
+  adminRefundsExportFilename,
+  adminRefundsExportHref,
+  adminRefundsHref,
+  filterAndSortAdminRefunds,
+  hasActiveAdminRefundsFilters,
+  isFinanceStaffForRefunds,
+  loadAdminRefundsWorkbench,
+  parseAdminRefundsFilters,
+  type AdminRefundsWorkbenchData,
+} from "@/lib/admin-refunds-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
-import { formatDate, formatVnd } from "@/lib/format"
-import { FINANCE_ROLES } from "@/lib/receiving-accounts"
-import { listCampaignsWithUnexplainedOutgoing, UNEXPLAINED_SCAN_LIMIT } from "@/lib/staff-refunds"
 import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
 
-import { AdminPage, AdminSection, Fact, Facts, ItemCard, ItemList } from "../_components/ui"
+import { AdminPage } from "../_components/ui"
+
+import { AdminRefundsWorkbench } from "./AdminRefundsWorkbench"
 import { RefundsIntro } from "./RefundsIntro"
+import { RefundsMetricsSummary } from "./RefundsMetricsSummary"
 
-export const metadata: Metadata = { title: "Ghi khoản hoàn tiền", robots: { index: false } }
+export const metadata: Metadata = {
+  title: "Ghi khoản hoàn tiền",
+  robots: { index: false, follow: false },
+}
 
 /**
- * Finance's list of campaigns with transfers out still to explain
- * (DOS/Give#203). Each opens the campaign's transfers out, where staff record
- * one as a refund to a contribution the organizer cannot refund themselves.
+ * Admin Refund Lifecycle & Unexplained Outgoing Command Center 2.0
+ * (`/admin/refunds`, DOS/Give#203 & DOS/Give#465).
+ *
+ * Security, privacy & money invariants:
+ * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ * - Strictly gated on `FINANCE_ROLES` (`finance`, `admin`) via
+ *   `isFinanceStaffForRefunds(db)` BEFORE any bank transaction query; non-finance
+ *   callers receive `404` (`notFound()`), expired JWTs (`PGRST301`/`PGRST303`)
+ *   cleanly redirect to `/auth/login?return_path=...`, and DB errors fail closed
+ *   to `error.tsx`.
  */
-export default async function AdminRefundsPage() {
-  const session = await requireSession("/admin/refunds")
+export default async function AdminRefundsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const filters = parseAdminRefundsFilters(searchParams ? await searchParams : {})
+  const returnPath = adminRefundsHref(filters)
+  const session = await requireSession(returnPath)
   const db = dbAs(session.accessToken)
-  // Finance and admin staff only; others get a 404.
-  if (!(await isStaff(db, FINANCE_ROLES))) notFound()
 
-  const { campaigns, truncated } = await listCampaignsWithUnexplainedOutgoing(db)
+  let allowed = false
+  try {
+    allowed = await isFinanceStaffForRefunds(db)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+  if (!allowed) notFound()
+
+  let workbench: AdminRefundsWorkbenchData
+  try {
+    workbench = await loadAdminRefundsWorkbench(db)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+
+  const filteredItems = filterAndSortAdminRefunds(workbench.items, filters)
+  const hasFilters = hasActiveAdminRefundsFilters(filters)
+  const exportHref = adminRefundsExportHref(filters)
+  const exportFilename = adminRefundsExportFilename()
 
   return (
-    <AdminPage title="Ghi khoản hoàn tiền" intro={<RefundsIntro />}>
-      <AdminSection id="campaigns" title="Chiến dịch có khoản tiền ra chưa giải trình" count={campaigns.length}>
-        {truncated && (
-          <Callout tone="warning">
-            Danh sách chỉ tính {UNEXPLAINED_SCAN_LIMIT} khoản tiền ra chờ lâu nhất. Chiến dịch có khoản mới hơn có thể
-            chưa hiện ở đây.
-          </Callout>
-        )}
-        {campaigns.length === 0 ? (
-          <EmptyState title="Không có khoản tiền ra nào chờ giải trình.">
-            Chiến dịch có khoản tiền ra chưa giải trình sẽ hiện ở đây, chờ lâu nhất ở trên cùng.
-          </EmptyState>
-        ) : (
-          <ItemList>
-            {campaigns.map((c) => (
-              <ItemCard key={c.campaign_id}>
-                <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-h3 break-words">
-                  {c.title ?? c.campaign_id}
-                  {c.status && <StatusBadge status={c.status} />}
-                </h3>
-                <Facts>
-                  <Fact label="Chưa giải trình">
-                    <span className="tabular-nums">{c.count} khoản</span>
-                  </Fact>
-                  <Fact label="Tổng tiền ra">
-                    <span className="font-semibold tabular-nums">{formatVnd(c.amount)}</span>
-                  </Fact>
-                  <Fact label="Khoản cũ nhất">{formatDate(c.oldest_booked_at)}</Fact>
-                </Facts>
-                <div className="border-t border-border pt-6">
-                  <ButtonLink href={`/admin/refunds/${c.campaign_id}`} variant="secondary">
-                    Xem các khoản tiền ra
-                  </ButtonLink>
-                </div>
-              </ItemCard>
-            ))}
-          </ItemList>
-        )}
-      </AdminSection>
+    <AdminPage
+      title="Ghi khoản hoàn tiền"
+      action={
+        <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+          <DownloadIcon aria-hidden />
+          <span>{hasFilters ? "Tải CSV theo bộ lọc" : "Tải CSV hoàn tiền"}</span>
+        </a>
+      }
+      intro={<RefundsIntro />}
+    >
+      <RefundsMetricsSummary summary={workbench.summary} />
+      <AdminRefundsWorkbench items={filteredItems} summary={workbench.summary} filters={filters} />
     </AdminPage>
   )
 }
