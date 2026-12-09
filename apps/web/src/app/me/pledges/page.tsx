@@ -1,0 +1,210 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { redirect } from "next/navigation"
+
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { DownloadIcon, SparkIcon } from "@/components/ui/icons"
+import { PageHeader } from "@/components/ui/PageHeader"
+import { requireSession } from "@/lib/auth/session"
+import {
+  BACKER_PLEDGES_MAX_ROWS,
+  backerPledgesExportFilename,
+  backerPledgesExportHref,
+  backerPledgesHref,
+  filterBackerPledges,
+  hasActiveBackerPledgesFilters,
+  loadBackerPledgesHub,
+  paginateBackerPledges,
+  parseBackerPledgesFilters,
+  type BackerPledgesHubData,
+} from "@/lib/backer-pledges-hub"
+import { formatVnd } from "@/lib/format"
+import { dbAs } from "@/lib/supabase"
+import { isSessionRejected } from "@/server/contributions"
+
+import { MePage } from "../_components/MePage"
+
+import { BackerPledgesList } from "./BackerPledgesList"
+import { BackerSurveyBanner } from "./BackerSurveyBanner"
+
+export const dynamic = "force-dynamic"
+
+export const metadata: Metadata = {
+  title: "Cam kết & phần quà của tôi",
+  robots: { index: false, follow: false },
+}
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+/**
+ * Backer Reward Fulfillment Command Center & Backing Portfolio Hub
+ * (`/me/pledges`, DOS/Give#453).
+ *
+ * Security, privacy, and money invariants:
+ * - Strict `force-dynamic`, `noindex, nofollow`, caller-authenticated
+ *   `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
+ * - Sanitizes allowlisted query params before passing `returnPath` to
+ *   `requireSession` and redirects expired/rejected JWTs (`isSessionRejected`)
+ *   cleanly to `/auth/login?return_path=...`.
+ * - Non-auth DB errors fail closed (propagate to `error.tsx`; never render
+ *   fake `0 ₫` or empty states on DB failure).
+ * - Confirmed backed VND sums strictly `received_amount` where `status === "paid"`
+ *   on VND campaigns (with explicit disclosure if any non-VND pledge exists).
+ * - Bounded 5,000-row `(created_at DESC, id DESC)` keyset scan with explicit
+ *   truncation banner when > 5,000 pledges exist.
+ */
+export default async function MyBackerPledgesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}) {
+  const resolvedSearch = searchParams ? await searchParams : {}
+  const filters = parseBackerPledgesFilters(resolvedSearch)
+  const returnPath = backerPledgesHref(filters)
+  const session = await requireSession(returnPath)
+
+  const db = dbAs(session.accessToken)
+  const now = new Date()
+  let hub: BackerPledgesHubData
+
+  try {
+    hub = await loadBackerPledgesHub(db, session.user.id, now)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+
+  const filteredItems = filterBackerPledges(hub.items, filters)
+  const pageSlice = paginateBackerPledges(filteredItems, filters.page)
+  const isFiltered = hasActiveBackerPledgesFilters(filters)
+  const exportHref = backerPledgesExportHref(filters)
+  const exportFilename = backerPledgesExportFilename(filters)
+  const { summary } = hub
+
+  return (
+    <MePage section="contributions">
+      <PageHeader
+        back={{ href: "/me/contributions", label: "Ủng hộ của tôi" }}
+        title="Cam kết & phần quà của tôi"
+        actions={
+          <a href={exportHref} download={exportFilename} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <DownloadIcon aria-hidden />
+            <span>{isFiltered ? "Tải CSV đang lọc" : "Tải CSV danh mục"}</span>
+          </a>
+        }
+      >
+        <p>
+          Theo dõi toàn bộ cam kết dự án sáng tạo, hạn thanh toán VietQR, khảo sát nhận quà đang mở và tiến độ giao quà
+          từ người tạo dự án tại một nơi duy nhất.
+        </p>
+      </PageHeader>
+
+      {hub.isTruncated && (
+        <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
+          <p className="tabular-nums">
+            Tổng số liệu và danh sách đang tính trên {COUNT.format(BACKER_PLEDGES_MAX_ROWS)} cam kết mới nhất của bạn.
+            Hãy dùng bộ lọc trạng thái hoặc tải CSV để đối chiếu từng nhóm cụ thể.
+          </p>
+        </Callout>
+      )}
+
+      {hub.items.length === 0 ? (
+        <EmptyState
+          level={2}
+          icon={<SparkIcon width={40} height={40} />}
+          title="Bạn chưa có cam kết dự án sáng tạo nào."
+          action={<ButtonLink href="/campaigns?type=back">Khám phá dự án sáng tạo</ButtonLink>}
+        >
+          Khi bạn chọn một phần quà trên dự án sáng tạo (mô hình đủ mục tiêu mới thực hiện), Give sẽ theo dõi tiến độ
+          đạt mục tiêu, hạn chuyển khoản VietQR, khảo sát và trạng thái giao quà ngay tại đây.
+        </EmptyState>
+      ) : (
+        <>
+          <BackerSurveyBanner pendingSurveys={hub.pendingSurveys} activeSurveyFilter={filters.survey} />
+
+          <section aria-labelledby="pledges-summary-heading" className="min-w-0 space-y-4 card p-4 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="pledges-summary-heading" className="text-h3 text-fg">
+                Tổng quan danh mục cam kết
+              </h2>
+              <p className="text-sm text-muted tabular-nums">
+                {COUNT.format(summary.totalPledgesCount)} cam kết hiện hành
+              </p>
+            </div>
+
+            <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+              <div>
+                <dt className="text-sm text-muted">Tổng đã thanh toán (VND)</dt>
+                <dd className="mt-1 text-h2 font-bold text-primary tabular-nums">
+                  {formatVnd(summary.confirmedBackedVnd)}
+                </dd>
+                <dd className="mt-1 text-sm text-muted tabular-nums">
+                  {COUNT.format(summary.paidPledgesCount)} cam kết đã thanh toán khớp sao kê
+                </dd>
+                {summary.nonVndPaidCount > 0 && (
+                  <dd className="mt-1 text-xs text-muted">
+                    Chưa cộng {COUNT.format(summary.nonVndPaidCount)} cam kết bằng {summary.nonVndAssets.join(", ")}{" "}
+                    (chỉ tổng hợp VND).
+                  </dd>
+                )}
+              </div>
+
+              <div>
+                <dt className="text-sm text-muted">Đang hoạt động &amp; chờ chuyển khoản</dt>
+                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+                  {COUNT.format(summary.activePledgedCount + summary.awaitingPaymentCount)}
+                </dd>
+                <dd className="mt-1 text-sm text-muted tabular-nums">
+                  {COUNT.format(summary.activePledgedCount)} đang cam kết · {COUNT.format(summary.awaitingPaymentCount)}{" "}
+                  chờ thanh toán
+                </dd>
+                {summary.awaitingPaymentCount > 0 && (
+                  <dd className="mt-1 text-sm">
+                    <Link href={backerPledgesHref({ status: "awaiting_payment" })} className="link font-medium">
+                      Xem {COUNT.format(summary.payableNowCount)} mã VietQR sẵn sàng
+                    </Link>
+                  </dd>
+                )}
+              </div>
+
+              <div>
+                <dt className="text-sm text-muted">Khảo sát nhận quà</dt>
+                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+                  {COUNT.format(summary.pendingSurveysCount)}
+                </dd>
+                <dd className="mt-1 text-sm text-muted tabular-nums">
+                  Đang chờ trả lời · {COUNT.format(summary.submittedSurveysCount)} đã hoàn tất
+                </dd>
+                {summary.pendingSurveysCount > 0 && (
+                  <dd className="mt-1 text-sm">
+                    <Link href={backerPledgesHref({ survey: "pending" })} className="link font-medium">
+                      Lọc cam kết cần khảo sát
+                    </Link>
+                  </dd>
+                )}
+              </div>
+
+              <div>
+                <dt className="text-sm text-muted">Tiến độ giao quà</dt>
+                <dd className="mt-1 text-h2 font-bold text-fg tabular-nums">
+                  {COUNT.format(summary.deliveredCount)} đã giao
+                </dd>
+                <dd className="mt-1 text-sm text-muted tabular-nums">
+                  {COUNT.format(summary.shippedCount)} đã gửi đi ·{" "}
+                  {COUNT.format(summary.inProgressFulfillmentCount + summary.pendingFulfillmentCount)} đang xử lý
+                  {summary.issueCount > 0 ? ` · ${COUNT.format(summary.issueCount)} có vấn đề` : ""}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <BackerPledgesList summary={summary} filters={filters} pageSlice={pageSlice} />
+        </>
+      )}
+    </MePage>
+  )
+}

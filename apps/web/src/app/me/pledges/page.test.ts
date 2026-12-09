@@ -1,0 +1,448 @@
+// @vitest-environment happy-dom
+import { Writable } from "node:stream"
+
+import { Window } from "happy-dom"
+import { createElement, type ReactNode } from "react"
+import { renderToPipeableStream } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { BACKER_PLEDGES_MAX_ROWS, BACKER_PLEDGES_PAGE_SIZE } from "@/lib/backer-pledges-hub"
+import { formatVnd } from "@/lib/format"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const USER = "11111111-1111-4111-8111-111111111111"
+const CAMP_SUCCEEDED = "22222222-2222-4222-8222-222222222221"
+const CAMP_STOPPED = "22222222-2222-4222-8222-222222222222"
+const CAMP_SUSPENDED = "22222222-2222-4222-8222-222222222223"
+const TIER_EARLY = "33333333-3333-4333-8333-333333333331"
+const NOW = new Date("2026-12-09T03:00:00.000Z")
+
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((url: string): never => {
+    throw new Error(`NEXT_REDIRECT:${url}`)
+  })
+)
+
+const requireSessionMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    user: { id: USER, email: "backer@example.vn", name: "Lan" },
+    accessToken: "backer-jwt",
+  }))
+)
+
+vi.mock("next/navigation", () => ({ redirect: redirectMock }))
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
+vi.mock("@/lib/auth/session", () => ({ requireSession: requireSessionMock }))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must NEVER be called in /me/pledges")
+  },
+}))
+vi.mock("../_components/MePage", () => ({
+  MePage: ({ section, children }: { section: string; children: ReactNode }) =>
+    createElement("main", { "data-section": section }, children),
+}))
+
+const { default: MyBackerPledgesPage, dynamic, metadata } = await import("./page")
+
+function renderAsync(node: ReactNode): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let html = ""
+    let failed = false
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        html += chunk.toString()
+        callback()
+      },
+    })
+    const { pipe, abort } = renderToPipeableStream(node, {
+      onAllReady() {
+        if (!failed) pipe(sink)
+      },
+      onError(error) {
+        failed = true
+        abort()
+        reject(error)
+      },
+    })
+    sink.on("finish", () => {
+      if (!failed) resolve(html)
+    })
+    sink.on("error", reject)
+  })
+}
+
+async function render(params?: Record<string, string | string[] | undefined>) {
+  const html = await renderAsync(
+    await (params ? MyBackerPledgesPage({ searchParams: Promise.resolve(params) }) : MyBackerPledgesPage())
+  )
+  const win = new Window()
+  win.document.body.innerHTML = html
+  return { html, doc: win.document }
+}
+
+function makeDbPledge(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "44444444-4444-4444-8444-444444444441",
+    kind: "pledge",
+    campaign_id: CAMP_SUCCEEDED,
+    reference_code: "GVPLG0001",
+    intended_amount: 500_000,
+    received_amount: 500_000,
+    status: "paid",
+    is_anonymous: false,
+    payment_due_at: "2026-12-01T17:00:00.000Z",
+    refund_due_at: null,
+    fulfillment_status: "in_progress",
+    fulfillment_note: "Đang đóng gói đợt 1",
+    fulfillment_updated_at: "2026-12-07T03:00:00.000Z",
+    reward_tier_id: TIER_EARLY,
+    created_at: "2026-11-20T03:00:00.000Z",
+    campaign: {
+      slug: "boardgame-viet",
+      title: "Boardgame Việt",
+      status: "succeeded",
+      type: "back",
+      asset: "VND",
+      ends_at: "2026-11-30T17:00:00.000Z",
+      payments_stopped_at: null,
+    },
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(NOW)
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.dbServiceCalls = 0
+  state.handler = () => ({ data: [] })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe("MyBackerPledgesPage (/me/pledges, DOS/Give#453)", () => {
+  it("exports force-dynamic and noindex/nofollow metadata", () => {
+    expect(dynamic).toBe("force-dynamic")
+    expect(metadata).toEqual({
+      title: "Cam kết & phần quà của tôi",
+      robots: { index: false, follow: false },
+    })
+  })
+
+  it.each(["PGRST301", "PGRST303"])(
+    "redirects expired/rejected JWT (%s) cleanly to login preserving safe return_path",
+    async (code) => {
+      state.handler = () => ({ error: { code, message: "JWT rejected" } })
+      await expect(
+        MyBackerPledgesPage({ searchParams: Promise.resolve({ status: "paid", survey: "pending" }) })
+      ).rejects.toThrow(
+        `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/pledges?status=paid&survey=pending")}`
+      )
+      expect(redirectMock).toHaveBeenCalledWith(
+        `/auth/login?return_path=${encodeURIComponent("/me/pledges?status=paid&survey=pending")}`
+      )
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  )
+
+  it("sanitizes untrusted query params before passing return_path to requireSession", async () => {
+    await render({ status: "https://evil.test/x", fulfillment: "evil", survey: "bad", page: "abc" })
+    expect(requireSessionMock).toHaveBeenCalledWith("/me/pledges")
+  })
+
+  it("fails closed by rethrowing non-auth DB errors to error.tsx (never renders fake 0 ₫)", async () => {
+    state.handler = () => ({ error: { code: "57014", message: "statement timeout" } })
+    await expect(MyBackerPledgesPage()).rejects.toMatchObject({ code: "57014" })
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("renders empty portfolio state cleanly when backer has no pledges", async () => {
+    const { doc } = await render()
+    expect(doc.body.textContent).toContain("Bạn chưa có cam kết dự án sáng tạo nào.")
+    expect(doc.querySelector('a[href="/campaigns?type=back"]')).not.toBeNull()
+    expect(doc.querySelector('nav[aria-label="Phân trang cam kết"]')).toBeNull()
+  })
+
+  it("renders KPI summary strip, survey banner, VietQR CTA (suppressed on stop), fulfillment badges, and gated public links using dbAs ONLY", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeDbPledge({
+              id: "p-paid-survey",
+              reference_code: "GVPAID001",
+              status: "paid",
+              intended_amount: 500_000,
+              received_amount: 500_000,
+              fulfillment_status: "in_progress",
+              fulfillment_note: "Đang đóng gói đợt 1",
+            }),
+            makeDbPledge({
+              id: "p-due-ok",
+              campaign_id: "22222222-2222-4222-8222-222222222229",
+              reference_code: "GVDUE0002",
+              status: "payment_due",
+              intended_amount: 300_000,
+              received_amount: 0,
+              payment_due_at: "2026-12-20T17:00:00.000Z",
+              fulfillment_status: null,
+              reward_tier_id: null,
+              campaign: {
+                slug: "phim-ngan",
+                title: "Phim ngắn độc lập",
+                status: "succeeded",
+                type: "back",
+                asset: "VND",
+                ends_at: "2026-11-30T17:00:00.000Z",
+                payments_stopped_at: null,
+              },
+            }),
+            makeDbPledge({
+              id: "p-due-stopped",
+              campaign_id: CAMP_STOPPED,
+              reference_code: "GVSTOP003",
+              status: "payment_due",
+              intended_amount: 700_000,
+              received_amount: 0,
+              payment_due_at: "2026-12-20T17:00:00.000Z",
+              fulfillment_status: null,
+              reward_tier_id: null,
+              campaign: {
+                slug: "du-an-tam-dung-thu",
+                title: "Dự án tạm dừng thu",
+                status: "succeeded",
+                type: "back",
+                asset: "VND",
+                ends_at: "2026-11-30T17:00:00.000Z",
+                payments_stopped_at: "2026-12-05T00:00:00.000Z",
+              },
+            }),
+            makeDbPledge({
+              id: "p-susp",
+              campaign_id: CAMP_SUSPENDED,
+              reference_code: "GVSUSP004",
+              status: "pledged",
+              intended_amount: 200_000,
+              received_amount: 200_000, // non-paid MUST NOT count toward confirmed VND
+              fulfillment_status: null,
+              reward_tier_id: null,
+              campaign: {
+                slug: "bi-tam-dung",
+                title: "Dự án bị tạm dừng",
+                status: "suspended",
+                type: "back",
+                asset: "VND",
+                ends_at: "2026-12-30T17:00:00.000Z",
+                payments_stopped_at: null,
+              },
+            }),
+          ],
+        }
+      }
+      if (call.target === "reward_tiers") {
+        return {
+          data: [
+            {
+              id: TIER_EARLY,
+              title: "Bộ Boardgame Bản Sớm",
+              estimated_delivery: "2027-03-01",
+              requires_shipping: true,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_surveys") {
+        return {
+          data: [
+            {
+              id: "s-1",
+              campaign_id: CAMP_SUCCEEDED,
+              title: "Chọn ngôn ngữ hộp game",
+              intro: null,
+              questions: [{ id: "lang", label: "Ngôn ngữ", type: "text", required: true }],
+              published_at: "2026-12-02T00:00:00.000Z",
+              closed_at: null,
+              created_at: "2026-12-02T00:00:00.000Z",
+              updated_at: "2026-12-02T00:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "pledge_survey_responses") return { data: [] }
+      return { data: [] }
+    }
+
+    const { doc, html } = await render()
+
+    expect(state.tokens).toEqual(["backer-jwt"])
+    expect(state.dbServiceCalls).toBe(0)
+
+    const contribCall = state.calls.find((c) => c.target === "contributions")!
+    expect(contribCall.ops).toContainEqual(["eq", "contributor_user_id", USER])
+    expect(contribCall.ops).toContainEqual(["eq", "kind", "pledge"])
+    const select = String(op(contribCall, "select")?.[0] ?? "")
+    expect(select).not.toContain("*")
+    for (const pii of [
+      "shipping_address",
+      "guest_email",
+      "guest_name",
+      "status_token_hash",
+      "organizer_id",
+      "review_note",
+    ]) {
+      expect(select).not.toContain(pii)
+    }
+
+    // Honest VND KPI: strictly 500.000 ₫ from paid row, never including non-paid rows
+    expect(html).toContain(formatVnd(500_000))
+    // Pending survey banner with direct #khao-sat link
+    expect(doc.body.textContent).toContain("Bạn có 1 khảo sát nhận quà đang chờ trả lời.")
+    expect(doc.querySelector('a[href="/me/pledges/GVPAID001#khao-sat"]')).not.toBeNull()
+    // Reward tier & fulfillment note rendered
+    expect(doc.body.textContent).toContain("Bộ Boardgame Bản Sớm")
+    expect(doc.body.textContent).toContain("Đang đóng gói đợt 1")
+    // VietQR CTA rendered for payable GVDUE0002, suppressed for stopped GVSTOP003
+    const vietQrLinks = [...doc.querySelectorAll("a")].filter((a) => a.textContent?.includes("Thanh toán VietQR"))
+    expect(vietQrLinks.map((a) => a.getAttribute("href"))).toEqual(["/me/pledges/GVDUE0002"])
+    expect(doc.body.textContent).toContain("Đừng chuyển tiền khi yêu cầu thanh toán đang tạm dừng")
+    // Public link gating: public campaign linked, suspended campaign NOT linked
+    expect(doc.querySelector('a[href="/campaigns/boardgame-viet"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/campaigns/bi-tam-dung"]')).toBeNull()
+  })
+
+  it("discloses non-VND paid pledges explicitly without mixing them into VND total", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: [
+            makeDbPledge({
+              id: "p-vnd",
+              reference_code: "GVVND0001",
+              status: "paid",
+              intended_amount: 500_000,
+              received_amount: 500_000,
+              reward_tier_id: null,
+            }),
+            makeDbPledge({
+              id: "p-usdt",
+              campaign_id: "22222222-2222-4222-8222-222222222299",
+              reference_code: "GVUSD0002",
+              status: "paid",
+              intended_amount: 100,
+              received_amount: 100,
+              reward_tier_id: null,
+              campaign: {
+                slug: "du-an-usdt",
+                title: "Dự án USDT",
+                status: "succeeded",
+                type: "back",
+                asset: "USDT",
+                ends_at: null,
+                payments_stopped_at: null,
+              },
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc, html } = await render()
+    expect(html).toContain(formatVnd(500_000))
+    expect(doc.body.textContent).toContain("Chưa cộng 1 cam kết bằng USDT")
+  })
+
+  it("renders clean Tất cả reset to /me/pledges and hides pagination on empty/out-of-range pages", async () => {
+    const totalItems = BACKER_PLEDGES_PAGE_SIZE + 5
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: Array.from({ length: totalItems }, (_, i) =>
+            makeDbPledge({
+              id: `44444444-4444-4444-8444-${String(totalItems - i).padStart(12, "0")}`,
+              campaign_id: `22222222-2222-4222-8222-${String(i).padStart(12, "0")}`,
+              reference_code: `GVPG${String(i).padStart(5, "0")}`,
+              reward_tier_id: null,
+              fulfillment_status: "delivered",
+              created_at: new Date(Date.UTC(2026, 11, 9, 0, 0, 0) - i * 1000).toISOString(),
+            })
+          ),
+        }
+      }
+      return { data: [] }
+    }
+
+    // Page 1 shows pagination <nav>
+    const page1 = await render({ status: "paid" })
+    expect(page1.doc.querySelector('a[href="/me/pledges"]')?.textContent).toContain("Tất cả")
+    const nav1 = page1.doc.querySelector('nav[aria-label="Phân trang cam kết"]')
+    expect(nav1).not.toBeNull()
+    expect(nav1?.textContent).toContain("Trang 1 / 2")
+
+    // Out-of-range page=9 shows friendly recovery EmptyState and NO pagination <nav>
+    const outOfRange = await render({ status: "paid", page: "9" })
+    expect(outOfRange.doc.body.textContent).toContain("Trang 9 không có cam kết nào.")
+    expect(outOfRange.doc.querySelector('a[href="/me/pledges?status=paid&page=2"]')).not.toBeNull()
+    expect(outOfRange.doc.querySelector('nav[aria-label="Phân trang cam kết"]')).toBeNull()
+
+    // Empty filtered result on page=9 shows empty filter state (NOT out-of-range) and NO pagination <nav>
+    const emptyFilter = await render({ status: "refund", page: "9" })
+    expect(emptyFilter.doc.body.textContent).toContain("Không có cam kết nào khớp bộ lọc hiện tại.")
+    expect(emptyFilter.doc.querySelector('nav[aria-label="Phân trang cam kết"]')).toBeNull()
+  })
+
+  it("shows truncation banner only when scanned pledges exceed the 5,000-row cap", async () => {
+    const setupRows = (count: number) => {
+      const all = Array.from({ length: count }, (_, idx) =>
+        makeDbPledge({
+          id: `44444444-4444-4444-8444-${String(count - idx).padStart(12, "0")}`,
+          campaign_id: `22222222-2222-4222-8222-${String(idx).padStart(12, "0")}`,
+          reference_code: `GV${String(idx).padStart(7, "0")}`,
+          reward_tier_id: null,
+          status: "pledged",
+          fulfillment_status: null,
+          created_at: new Date(Date.UTC(2026, 11, 9, 0, 0, 0) - idx * 1000).toISOString(),
+        })
+      )
+      let offset = 0
+      state.handler = (call) => {
+        if (call.target === "contributions") {
+          const limit = Number(op(call, "limit")?.[0] ?? 501)
+          const slice = all.slice(offset, offset + limit)
+          offset += Math.min(limit - 1, slice.length)
+          return { data: slice }
+        }
+        return { data: [] }
+      }
+    }
+
+    setupRows(BACKER_PLEDGES_MAX_ROWS)
+    const exact = await render()
+    expect(exact.doc.body.textContent).not.toContain("Dữ liệu hiển thị đang được giới hạn")
+
+    setupRows(BACKER_PLEDGES_MAX_ROWS + 1)
+    const truncated = await render()
+    expect(truncated.doc.body.textContent).toContain("Dữ liệu hiển thị đang được giới hạn")
+  })
+})
