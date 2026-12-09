@@ -56,6 +56,42 @@ describe("sitemap.ts", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn/ignored")
 
     state.handler = (call) => {
+      if (call.target === "categories") {
+        return {
+          data: [
+            {
+              id: "cat-1",
+              slug: "giao-duc",
+              name: "Giáo dục",
+              description: "Hỗ trợ trường học",
+              icon: null,
+              color: null,
+              applies_to: "give",
+              sort_order: 1,
+            },
+            {
+              id: "cat-dup",
+              slug: "giao-duc",
+              name: "Giáo dục trùng",
+              description: null,
+              icon: null,
+              color: null,
+              applies_to: "give",
+              sort_order: 2,
+            },
+            {
+              id: "cat-bad",
+              slug: "bad--category",
+              name: "Slug lỗi",
+              description: null,
+              icon: null,
+              color: null,
+              applies_to: "both",
+              sort_order: 3,
+            },
+          ],
+        }
+      }
       if (call.target === "campaigns") {
         return {
           data: [
@@ -189,8 +225,10 @@ describe("sitemap.ts", () => {
     expect(entries).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/categories/giao-duc", changeFrequency: "daily", priority: 0.7 },
       {
         url: "https://give.vn/campaigns/xay-truong-ban-may",
         lastModified: new Date("2026-11-22T10:00:00Z"),
@@ -286,6 +324,7 @@ describe("sitemap.ts", () => {
     expect(onDbError).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
     ])
@@ -296,6 +335,7 @@ describe("sitemap.ts", () => {
     expect(onThrow).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
       { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
     ])
@@ -332,6 +372,7 @@ describe("sitemap.ts", () => {
     expect(entries.map((e) => e.url)).toEqual([
       "https://give.vn/",
       "https://give.vn/campaigns",
+      "https://give.vn/categories",
       "https://give.vn/organizers",
       "https://give.vn/transparency",
       "https://give.vn/campaigns/chien-dich-1",
@@ -370,7 +411,77 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 4 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(4 + 1250 + 1250)
+    // 5 static + 1250 campaign URLs + 1250 statement URLs
+    expect(entries).toHaveLength(5 + 1250 + 1250)
+  })
+
+  it("emits active /categories/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    state.handler = (call) => {
+      if (call.target === "categories") {
+        return {
+          data: [
+            {
+              id: "cat-1",
+              slug: "y-te",
+              name: "Y tế",
+              description: null,
+              icon: null,
+              color: null,
+              applies_to: "give",
+              sort_order: 1,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaigns") return { data: [] }
+      return undefined
+    }
+
+    const withEmptyCampaigns = await sitemap()
+    expect(withEmptyCampaigns.map((e) => e.url)).toEqual([
+      "https://give.vn/",
+      "https://give.vn/campaigns",
+      "https://give.vn/categories",
+      "https://give.vn/organizers",
+      "https://give.vn/transparency",
+      "https://give.vn/categories/y-te",
+    ])
+
+    // Categories query failure must not drop campaign entries.
+    state.handler = (call) => {
+      if (call.target === "categories") return { error: { code: "57014", message: "categories timeout" } }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: "c-live",
+              slug: "chien-dich-1",
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2026-01-01T00:00:00Z",
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-11-22T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+      return undefined
+    }
+
+    const withCategoryError = await sitemap()
+    expect(withCategoryError.map((e) => e.url)).toEqual([
+      "https://give.vn/",
+      "https://give.vn/campaigns",
+      "https://give.vn/categories",
+      "https://give.vn/organizers",
+      "https://give.vn/transparency",
+      "https://give.vn/campaigns/chien-dich-1",
+      "https://give.vn/campaigns/chien-dich-1/statement",
+    ])
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 })
