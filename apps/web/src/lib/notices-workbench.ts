@@ -73,8 +73,11 @@ export const NOTICE_MAX_QUERY_LENGTH = 100
 /** Bounded DB scan cap for keyword search on `/me/notices`. */
 export const NOTICE_SEARCH_SCAN_CAP = 500
 
-/** Bounded DB scan cap for `/me/notices/export`. */
+/** Bounded DB scan cap for `/me/notices/export` (unfiltered output cap). */
 export const NOTICE_EXPORT_MAX_ROWS = 1000
+
+/** Hard upper bound on DB rows scanned when keyword filtering `/me/notices/export`. */
+export const NOTICE_EXPORT_KEYWORD_SCAN_CAP = 2000
 
 /** Bounded DB scan cap for unread urgent action highlights. */
 export const NOTICE_URGENT_SCAN_CAP = 100
@@ -157,6 +160,7 @@ export interface NoticeWorkbenchPageData {
 export interface NoticeExportData {
   items: RenderedNoticeItem[]
   isTruncated: boolean
+  isScanCapped: boolean
 }
 
 export interface NoticeCursor {
@@ -691,16 +695,11 @@ export async function loadNoticeWorkbenchPage(
   const hasKeyword = filters.q.length > 0
   const isClassicUnfilteredScope = filters.window === "all" && !hasKeyword
 
-  // 1. Fetch primary notice rows + topic unread breakdown + urgent candidates in parallel.
-  //    When status === "unread" and no window/keyword filter is active, pageResult.total
-  //    already holds the exact unread count for filters.topic.
-  const knownTopicForFastPath: NoticeTopicFilter | null =
-    filters.status === "unread" && isClassicUnfilteredScope ? filters.topic : null
-
+  // 1. Fetch primary notice rows + parallel per-topic unread counts + urgent candidates.
   if (!hasKeyword) {
     const [pageResult, topicCountsBase, urgentCandidatesResult] = await Promise.all([
       listWindowedNotices(db, userId, filters, { pageSize, now }),
-      loadTopicUnreadCounts(db, userId, knownTopicForFastPath ? { [knownTopicForFastPath]: 0 } : {}),
+      loadTopicUnreadCounts(db, userId),
       listUrgentUnreadCandidates(db, userId),
     ])
 
@@ -708,11 +707,11 @@ export async function loadNoticeWorkbenchPage(
     const visibleUnread = notices.filter((n) => !n.read_at).length
 
     const topicUnread: NoticeTopicUnreadCounts = { ...topicCountsBase }
-    if (knownTopicForFastPath) {
-      if (knownTopicForFastPath === "all") {
-        topicUnread.all = Math.max(total, topicUnread.all, visibleUnread)
+    if (filters.status === "unread" && isClassicUnfilteredScope) {
+      if (filters.topic === "all") {
+        topicUnread.all = Math.max(topicUnread.all, total, visibleUnread)
       } else {
-        topicUnread[knownTopicForFastPath] = Math.max(total, visibleUnread)
+        topicUnread[filters.topic] = Math.max(topicUnread[filters.topic], total, visibleUnread)
         topicUnread.all = Math.max(
           topicUnread.all,
           topicUnread.donations + topicUnread.campaigns + topicUnread.following + topicUnread.other
@@ -722,7 +721,7 @@ export async function loadNoticeWorkbenchPage(
 
     const scopeUnread =
       filters.status === "unread" && isClassicUnfilteredScope
-        ? Math.max(total, visibleUnread)
+        ? Math.max(topicUnread[filters.topic], total, visibleUnread)
         : Math.max(topicUnread[filters.topic], visibleUnread)
     const totalUnread = Math.max(topicUnread.all, scopeUnread, visibleUnread)
 
@@ -756,7 +755,7 @@ export async function loadNoticeWorkbenchPage(
         scopeUnread,
         topicUnread: { ...topicUnread, all: totalUnread },
         urgentUnreadCount: urgentRendered.length,
-        urgentCountOverflow: urgentCandidatesResult.overflow && urgentRendered.length > 0,
+        urgentCountOverflow: urgentCandidatesResult.overflow,
         urgentHighlights: urgentRendered.slice(0, 3),
       },
       markReadBefore,
@@ -812,7 +811,7 @@ export async function loadNoticeWorkbenchPage(
       scopeUnread: effectiveScopeUnread,
       topicUnread: { ...topicUnread, all: effectiveTotalUnread },
       urgentUnreadCount: urgentRendered.length,
-      urgentCountOverflow: urgentCandidatesResult.overflow && urgentRendered.length > 0,
+      urgentCountOverflow: urgentCandidatesResult.overflow,
       urgentHighlights: urgentRendered.slice(0, 3),
     },
     markReadBefore,
@@ -821,28 +820,114 @@ export async function loadNoticeWorkbenchPage(
 
 /**
  * Loads notices for `GET /me/notices/export` under `dbAs(session.accessToken)`:
- * - Bounded keyset scan capped at `NOTICE_EXPORT_MAX_ROWS` (1,000) with `+1` lookahead.
- * - Enforces `stoppedNoticeCampaigns` FAIL-CLOSED before rendering titles, bodies, or links.
- * - Applies keyword search over rendered Vietnamese title/body when `filters.q` is set.
+ * - Without `q`: bounded keyset scan capped at `NOTICE_EXPORT_MAX_ROWS` (1,000) with
+ *   exact `+1` lookahead, followed by fail-closed `stoppedNoticeCampaigns`.
+ * - With `q`: streams bounded keyset batches up to `NOTICE_EXPORT_KEYWORD_SCAN_CAP`
+ *   (2,000) DB rows, checking `stoppedNoticeCampaigns` fail-closed per batch before
+ *   matching rendered Vietnamese title/body, collecting up to `maxRows` matched rows
+ *   and explicitly flagging `isScanCapped` if unscanned DB rows remain.
  */
 export async function loadNoticesForExport(
   db: Db,
   userId: string,
   filters: Pick<NoticeWorkbenchFilters, "status" | "topic" | "window" | "q">,
-  options: { maxRows?: number; batchSize?: number; now?: Date } = {}
+  options: { maxRows?: number; maxScanRows?: number; batchSize?: number; now?: Date } = {}
 ): Promise<NoticeExportData> {
-  const { rows, isTruncated } = await scanFilteredNoticesBounded(db, userId, filters, {
-    maxRows: options.maxRows ?? NOTICE_EXPORT_MAX_ROWS,
-    batchSize: options.batchSize ?? NOTICE_SCAN_BATCH_SIZE,
-    now: options.now,
-  })
+  const maxRows = Math.max(1, Math.min(NOTICE_EXPORT_MAX_ROWS, Math.trunc(options.maxRows ?? NOTICE_EXPORT_MAX_ROWS)))
+  const batchSize = Math.max(
+    1,
+    Math.min(NOTICE_SCAN_BATCH_SIZE, Math.trunc(options.batchSize ?? NOTICE_SCAN_BATCH_SIZE))
+  )
 
-  // Fail-closed invariant: any DB error here propagates rather than exporting stale payment CTAs.
-  const stoppedCampaigns = await stoppedNoticeCampaigns(db, rows)
-  const rendered = rows.map((notice) => renderNoticeItem(notice, stoppedCampaigns))
-  const items = filters.q ? rendered.filter((item) => matchesRenderedNoticeQuery(item.view, filters.q)) : rendered
+  if (!filters.q) {
+    const { rows, isTruncated } = await scanFilteredNoticesBounded(db, userId, filters, {
+      maxRows,
+      batchSize,
+      now: options.now,
+    })
 
-  return { items, isTruncated }
+    // Fail-closed invariant: any DB error here propagates rather than exporting stale payment CTAs.
+    const stoppedCampaigns = await stoppedNoticeCampaigns(db, rows)
+    const items = rows.map((notice) => renderNoticeItem(notice, stoppedCampaigns))
+    return { items, isTruncated, isScanCapped: isTruncated }
+  }
+
+  const maxScanRows = Math.max(
+    maxRows,
+    Math.min(NOTICE_EXPORT_KEYWORD_SCAN_CAP, Math.trunc(options.maxScanRows ?? NOTICE_EXPORT_KEYWORD_SCAN_CAP))
+  )
+  const cutoffIso = noticeWindowCutoffIso(filters.window, options.now)
+
+  const matched: RenderedNoticeItem[] = []
+  const seenIds = new Set<string>()
+  let cursor: NoticeCursor | null = null
+  let scanned = 0
+  let hasMoreInDb = true
+  let matchedOverflow = false
+  const maxBatches = Math.ceil(maxScanRows / batchSize) + 5
+  let batches = 0
+
+  while (hasMoreInDb && scanned < maxScanRows && !matchedOverflow && batches < maxBatches) {
+    const remainingScan = maxScanRows - scanned
+    const batchLimit = Math.min(batchSize, remainingScan)
+    let query = buildWindowedNoticeQuery(db, userId, filters, cutoffIso, NOTICE_COLUMNS)
+    if (cursor) {
+      query = query.or(noticeCursorFilter(cursor))
+    }
+    const { data, error } = await query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(batchLimit + 1)
+
+    if (error?.code === "PGRST103") {
+      hasMoreInDb = false
+      break
+    }
+    if (error) throw error
+
+    batches += 1
+    const fetched = (data ?? []) as unknown as Notice[]
+    hasMoreInDb = fetched.length > batchLimit
+    const slice = hasMoreInDb ? fetched.slice(0, batchLimit) : fetched
+
+    const freshBatch: Notice[] = []
+    for (const notice of slice) {
+      if (seenIds.has(notice.id)) continue
+      seenIds.add(notice.id)
+      freshBatch.push(notice)
+    }
+
+    if (freshBatch.length === 0) {
+      hasMoreInDb = false
+      break
+    }
+
+    scanned += freshBatch.length
+    // Fail-closed per batch before rendering or keyword matching
+    const stoppedCampaigns = await stoppedNoticeCampaigns(db, freshBatch)
+    for (const notice of freshBatch) {
+      const item = renderNoticeItem(notice, stoppedCampaigns)
+      if (!matchesRenderedNoticeQuery(item.view, filters.q)) continue
+      if (matched.length < maxRows) {
+        matched.push(item)
+      } else {
+        matchedOverflow = true
+        break
+      }
+    }
+
+    const last = slice.at(-1)
+    if (!hasMoreInDb || !last) break
+    const nextCursor: NoticeCursor = { created_at: last.created_at, id: last.id }
+    if (cursor && cursor.created_at === nextCursor.created_at && cursor.id === nextCursor.id) {
+      break
+    }
+    cursor = nextCursor
+  }
+
+  const isScanCapped = hasMoreInDb && scanned >= maxScanRows
+  const isTruncated = matchedOverflow || isScanCapped
+  return { items: matched, isTruncated, isScanCapped }
 }
 
 // ---------------------------------------------------------------------------

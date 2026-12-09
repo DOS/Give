@@ -368,6 +368,106 @@ describe("notices-workbench: bounded scan, windowed pagination & watermark invar
       loadNoticesForExport(asDb(db), USER, { status: "all", topic: "all", window: "all", q: "" })
     ).rejects.toMatchObject({ code: "57014" })
   })
+
+  it("preserves urgentCountOverflow even when all scanned urgent candidates belong to a stopped campaign", async () => {
+    const stoppedUrgent = Array.from({ length: 101 }, (_, i) =>
+      makeNotice({
+        id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+        kind: "payment_due",
+        campaign_id: STOPPED_CAMPAIGN,
+        created_at: new Date(Date.UTC(2026, 11, 9, 0, 0, 0) - i * 1000).toISOString(),
+        read_at: null,
+      })
+    )
+
+    const db = fakeDb((call) => {
+      if (call.target === "notices") {
+        const sel = op(call, "select")
+        if (sel && typeof sel[1] === "object" && sel[1] !== null && (sel[1] as { head?: boolean }).head) {
+          return { count: 150 }
+        }
+        const inOp = op(call, "in")
+        if (inOp && Array.isArray(inOp[1]) && inOp[1].length === URGENT_NOTICE_KINDS.length) {
+          return { data: stoppedUrgent }
+        }
+        return { count: 150, data: stoppedUrgent.slice(0, 20) }
+      }
+      if (call.target === "campaigns") {
+        return { data: [{ id: STOPPED_CAMPAIGN, payments_stopped_at: "2026-12-08T00:00:00Z" }] }
+      }
+      return undefined
+    })
+
+    const res = await loadNoticeWorkbenchPage(asDb(db), USER, {
+      status: "unread",
+      topic: "donations",
+      window: "all",
+      q: "",
+      page: 1,
+    })
+
+    expect(res.digest.topicUnread.donations).toBe(150)
+    expect(res.digest.urgentUnreadCount).toBe(0)
+    expect(res.digest.urgentCountOverflow).toBe(true)
+  })
+
+  it("streams keyword export batches past output cap and flags isScanCapped when hitting scan bound", async () => {
+    // 5 non-matching rows followed by 2 matching rows, with maxRows=2, maxScanRows=7, batchSize=3
+    const allRows = [
+      ...Array.from({ length: 5 }, (_, i) =>
+        makeNotice({
+          id: `00000000-0000-4000-8000-00000000000${i + 1}`,
+          kind: "account_verified",
+          campaign_id: null,
+          payload: {},
+          created_at: `2026-12-09T0${5 - i}:00:00Z`,
+        })
+      ),
+      makeNotice({
+        id: "00000000-0000-4000-8000-000000000006",
+        kind: "survey_ready",
+        campaign_id: ACTIVE_CAMPAIGN,
+        payload: { campaign_title: "Bàn phím cơ", reference_code: "GVOLD001", survey_title: "Chọn switch" },
+        created_at: "2026-12-08T02:00:00Z",
+      }),
+      makeNotice({
+        id: "00000000-0000-4000-8000-000000000007",
+        kind: "survey_ready",
+        campaign_id: ACTIVE_CAMPAIGN,
+        payload: { campaign_title: "Bàn phím cơ", reference_code: "GVOLD002", survey_title: "Chọn màu" },
+        created_at: "2026-12-08T01:00:00Z",
+      }),
+      makeNotice({
+        id: "00000000-0000-4000-8000-000000000008",
+        kind: "account_verified",
+        campaign_id: null,
+        payload: {},
+        created_at: "2026-12-07T01:00:00Z",
+      }),
+    ]
+
+    let offset = 0
+    const db = fakeDb((call) => {
+      if (call.target === "notices") {
+        const limit = (op(call, "limit")?.[0] as number | undefined) ?? 4
+        const slice = allRows.slice(offset, offset + limit)
+        offset += Math.min(limit - 1, slice.length)
+        return { data: slice }
+      }
+      return undefined
+    })
+
+    const res = await loadNoticesForExport(
+      asDb(db),
+      USER,
+      { status: "all", topic: "all", window: "all", q: "bàn phím" },
+      { maxRows: 2, maxScanRows: 7, batchSize: 3 }
+    )
+
+    expect(res.items).toHaveLength(2)
+    expect(res.isScanCapped).toBe(true)
+    expect(res.isTruncated).toBe(true)
+  })
 })
 
 describe("notices-workbench: safe CSV serializer", () => {

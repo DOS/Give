@@ -81,19 +81,19 @@ describe("GET /me/notices/export (DOS/Give#469)", () => {
   })
 
   it("fails closed with 503 and all 6 private headers when notices query errors", async () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {})
     state.handler = () => ({ error: { code: "57014", message: "internal sql details" } })
 
     const res = await GET(makeRequest())
     expect(res.status).toBe(503)
     expectAllSixPrivateHeaders(res)
     expect(await res.text()).toBe("")
-    expect(spy).toHaveBeenCalledWith("notices export failed", "57014")
+    expect(spy).toHaveBeenCalledWith("notices export failed", { code: "57014" })
     spy.mockRestore()
   })
 
   it("fails closed with 503 when stoppedNoticeCampaigns DB query errors instead of exporting stale payment CTAs", async () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {})
     state.handler = (call) => {
       if (call.target === "notices") {
         return {
@@ -123,7 +123,7 @@ describe("GET /me/notices/export (DOS/Give#469)", () => {
     expect(res.status).toBe(503)
     expectAllSixPrivateHeaders(res)
     expect(await res.text()).toBe("")
-    expect(spy).toHaveBeenCalledWith("notices export failed", "08006")
+    expect(spy).toHaveBeenCalledWith("notices export failed", { code: "08006" })
     spy.mockRestore()
   })
 
@@ -297,6 +297,7 @@ describe("GET /me/notices/export (DOS/Give#469)", () => {
     expect(res.status).toBe(200)
     expectAllSixPrivateHeaders(res)
     expect(res.headers.get("x-export-truncated")).toBe("true")
+    expect(res.headers.get("x-export-scan-capped")).toBe("true")
 
     const body = await res.text()
     const lines = body.split("\r\n")

@@ -6,7 +6,6 @@ import { TagLink } from "@/components/ui/Tag"
 import { NOTICE_TOPIC_LABELS } from "@/lib/notice-filters"
 import {
   NOTICE_TOPIC_BUCKETS,
-  NOTICE_URGENT_SCAN_CAP,
   noticesWorkbenchHref,
   type NoticeDigestSummary,
   type NoticeWorkbenchFilters,
@@ -32,7 +31,7 @@ export function NoticeDigestStrip({
   filters: Pick<NoticeWorkbenchFilters, "status" | "topic" | "window" | "q">
 }) {
   const urgentDisplay = digest.urgentCountOverflow
-    ? `${COUNT.format(NOTICE_URGENT_SCAN_CAP)}+`
+    ? `${COUNT.format(digest.urgentUnreadCount)}+`
     : COUNT.format(digest.urgentUnreadCount)
 
   return (
@@ -75,7 +74,9 @@ export function NoticeDigestStrip({
           <dd className="mt-1 text-sm text-muted">
             {digest.urgentUnreadCount > 0
               ? "Bao gồm hạn thanh toán đang mở, khảo sát nhận quà, giải trình hoặc phản hồi."
-              : "Không có việc khẩn cấp chưa đọc."}
+              : digest.urgentCountOverflow
+                ? "Còn thông báo ưu tiên cũ hơn ngoài phạm vi 100 mục mới nhất."
+                : "Không có việc khẩn cấp chưa đọc."}
           </dd>
         </div>
 

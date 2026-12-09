@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const db = dbAs(session.accessToken)
-    const { items, isTruncated } = await loadNoticesForExport(db, session.user.id, filters)
+    const { items, isTruncated, isScanCapped } = await loadNoticesForExport(db, session.user.id, filters)
     const csv = buildNoticesCsv(items)
     const filename = noticesExportFilename(filters)
 
@@ -71,13 +71,14 @@ export async function GET(request: NextRequest) {
         "Content-Disposition": `attachment; filename="${filename}"`,
         "X-Export-Filtered": hasActiveNoticeWorkbenchFilters(filters) ? "true" : "false",
         "X-Export-Truncated": isTruncated ? "true" : "false",
+        ...(isScanCapped ? { "X-Export-Scan-Capped": "true" } : {}),
       },
     })
   } catch (error) {
     if (isSessionRejected(error)) return emptyStatus(401)
     const rawCode = (error as { code?: unknown } | null)?.code
     const code = typeof rawCode === "string" && rawCode.length > 0 ? rawCode : "unknown"
-    console.error("notices export failed", code)
+    console.warn("notices export failed", { code })
     return emptyStatus(503)
   }
 }
