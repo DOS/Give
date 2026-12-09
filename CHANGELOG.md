@@ -12,6 +12,113 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v11 (2026-12-09)
+
+Changes on `dev` since Give v10 (`edb258bb`, 100% App-only release — zero new
+database migrations):
+
+- Backer Reward Fulfillment Command Center & Backing Portfolio Hub
+  (`/me/pledges` and `GET /me/pledges/export`): adds
+  `apps/web/src/lib/backer-pledges-hub.ts` (`parseBackerPledgesFilters`,
+  `hasActiveBackerPledgesFilters`, `backerPledgesHref`,
+  `backerPledgesExportHref`, `backerPledgesExportFilename`,
+  `publicPledgeCampaignHref`, `publicPledgeStatementLink`,
+  `isConfirmedPaidPledge`, `backerPledgeCursorFilter`,
+  `listBackerPledgesKeyset`, `scanBackerPledgesBounded`, `listRewardTiersByIds`,
+  `buildBackerPledgeItems`, `summarizeBackerPledges`, `filterBackerPledges`,
+  `paginateBackerPledges`, `loadBackerPledgesHub`, `buildBackerPledgesCsv`,
+  strictly caller-authenticated `dbAs(session.accessToken)` with explicit
+  `BACKER_PLEDGE_COLUMNS` / `REWARD_TIER_SUMMARY_COLUMNS` and zero
+  `dbService()`, tracking creative-project pledges, reward tiers, shipping and
+  fulfillment progress, pending address surveys, VietQR payment deadlines with
+  `payments_stopped_at` suppression, and bounded keyset scan up to
+  `BACKER_PLEDGES_MAX_ROWS = 5,000` with explicit truncation disclosure),
+  `apps/web/src/app/me/pledges/page.tsx` + `BackerPledgesList.tsx` +
+  `BackerSurveyBanner.tsx` + `error.tsx` (private dashboard with
+  `robots: { index: false, follow: false }`), and `GET /me/pledges/export`
+  (UTF-8 BOM + RFC-4180 DDE-safe CSV via `buildCsv`,
+  `X-Export-Filtered: true|false`, `X-Give-Truncated: true|false`, fail-closed
+  `401`/`503`, and strict private `no-store` / `Vary: Cookie` / `no-referrer` /
+  `nosniff` / `noindex, nofollow` headers), with Vitest suites (#453 / #459).
+- Organizer Multi-Bank Receiving Accounts & Lifecycle Verification Workbench
+  (`/me/accounts` and `GET /me/accounts/export`): adds
+  `apps/web/src/lib/accounts-workbench.ts` (`parseAccountsWorkbenchFilters`,
+  `hasActiveAccountsFilters`, `accountsWorkbenchHref`, `accountsExportHref`,
+  `accountsExportFilename`, `evaluateLegalNameParity`,
+  `evaluateReleaseReadiness`, `enrichSwapRequests`,
+  `buildAccountWorkbenchItems`, `filterAccountWorkbenchItems`,
+  `summarizeAccountsWorkbench`, `buildDecree93ReadinessChecklist`,
+  `fetchAccountsWorkbenchData`, `fetchAccountsExportData`,
+  `buildAccountsAuditCsv`, strictly caller-authenticated
+  `dbAs(session.accessToken)` with zero `dbService()`, advisory Decree 93
+  legal-name parity checklist with `DECREE_93_ADVISORY_NOTE`, active and
+  historical `account_bindings` lifecycle & release-readiness tracker, and live
+  `account_swap_requests` history), upgrades
+  `apps/web/src/app/me/accounts/page.tsx` + `AccountLifecycleWorkbench.tsx` +
+  `AccountReadinessChecklist.tsx` + `error.tsx`, and adds
+  `GET /me/accounts/export` (masked private UTF-8 BOM + RFC-4180 DDE-safe audit
+  CSV via `buildCsv`, `X-Export-Filtered: true|false`,
+  `X-Give-Truncated: true|false`, fail-closed `401`/`503`, and strict private
+  `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` / `noindex, nofollow`
+  headers), with Vitest suites (#454 / #460).
+- Admin Central Financial Reconciliation & Unmatched Clearing Workbench 2.0
+  (`/admin/unmatched` and `GET /admin/unmatched/export`): adds
+  `apps/web/src/lib/admin-unmatched-workbench.ts` (`isFinanceStaffStrict`,
+  `isAdminStaffStrict`, `fetchCampaignRefsStrict`,
+  `fetchCampaignOrganizersStrict`, `fetchRefusalReasonsStrict`,
+  `fetchAdminUnmatchedWorkbench`, `fetchAdminRecentClearingActivity`,
+  `buildAdminUnmatchedItems`, `computeAdminUnmatchedSummary`,
+  `matchesStatusFilter`, `filterAndSortAdminUnmatchedItems`,
+  `paginateAdminUnmatchedItems`, `reconciliationStatusLabel`,
+  `buildAdminUnmatchedCsv`, strictly caller-authenticated
+  `dbAs(session.accessToken)` enforcing `FINANCE_ROLES` (`finance`, `admin`)
+  `404` gate with zero `dbService()`, honest VND-only totals with non-VND
+  disclosure, multi-criteria status/amount/campaign/sort filtering, bounded
+  `ADMIN_UNMATCHED_SCAN_LIMIT = 5,000` row scan with truncation disclosure, and
+  sanitized zero-PII descriptions), upgrades
+  `apps/web/src/app/admin/unmatched/page.tsx` + `AdminUnmatchedWorkbench.tsx` +
+  `UnmatchedMetricsSummary.tsx` + `error.tsx`, and adds
+  `GET /admin/unmatched/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV via
+  `buildCsv`, `X-Export-Filtered: true|false`, `X-Give-Truncated: true|false`,
+  fail-closed `401`/`404`/`503`, and strict private `no-store` / `Vary: Cookie`
+  / `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#455 / #462).
+- Admin Disbursement Evidence & Personal Data Protection Moderation Command
+  Center (`/admin/evidence` and `GET /admin/evidence/export`): adds
+  `apps/web/src/lib/admin-evidence-workbench.ts` (`parseAdminEvidenceFilters`,
+  `hasActiveAdminEvidenceFilters`, `countActiveAdminEvidenceFilters`,
+  `adminEvidenceHref`, `adminEvidenceExportHref`,
+  `adminEvidenceExportFilename`, `safeEvidencePreviewUrl`,
+  `computeAdminEvidenceWorkbench`, `filterAdminEvidenceItems`,
+  `paginateAdminEvidenceItems`, `isEvidenceModeratorStrict`,
+  `fetchAdminEvidenceWorkbench`, `buildAdminEvidenceCsv`, strictly
+  caller-authenticated `dbAs(session.accessToken)` enforcing `MODERATION_ROLES`
+  (`moderator`, `admin`) `404` gate with zero `dbService()`, RLS-aligned
+  `/media/evidence` vs `/media/public/evidence` preview routing, Decree 13/2023
+  PII redaction checklist `DECREE_13_PII_CHECKLIST`, partial-index
+  `hidden = true` scan, and bounded `ADMIN_EVIDENCE_SCAN_LIMIT = 5,000` cap with
+  truncation disclosure), upgrades `apps/web/src/app/admin/evidence/page.tsx` +
+  `AdminEvidenceWorkbench.tsx` + `EvidenceTriageCard.tsx` + `error.tsx`, and
+  adds `GET /admin/evidence/export` (zero-PII UTF-8 BOM + RFC-4180 DDE-safe
+  compliance CSV via `buildCsv`, `X-Export-Filtered: true|false`,
+  `X-Give-Truncated: true|false`, fail-closed `401`/`404`/`503`, and strict
+  private `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` /
+  `noindex, nofollow` headers), with Vitest suites (#456 / #458).
+- Public Campaign Journey, Milestone Roadmap & Updates Hub
+  (`/campaigns/[slug]/updates`): adds `apps/web/src/lib/campaign-updates-hub.ts`
+  (`isValidCampaignSlug`, `isVndAsset`, `campaignUpdatesHref`,
+  `campaignUpdateHubPermalinkPath`, `parseUpdatesHubFilters`,
+  `normalizePublishedUpdates`, `filterUpdatesByVisibility`, `paginateUpdates`,
+  `buildCampaignUpdatesHubModel`, `updatesHubMetaDescription`,
+  `buildUpdatesHubMetadata`, `buildUpdatesHubBreadcrumbJsonLd`,
+  `buildUpdatesHubCollectionJsonLd`, viewer-scoped supporter-only teaser privacy
+  with zero supporter body leakage and expired-JWT anonymous fallback,
+  pre-launch masking, honest VND milestone progress, and
+  `BreadcrumbList`/`CollectionPage` JSON-LD via `safeJsonLd`) and
+  `apps/web/src/app/campaigns/[slug]/updates/page.tsx` +
+  `CampaignUpdatesTimeline.tsx` + `MilestoneExecutionTracker.tsx` + `error.tsx`
+  - `not-found.tsx`, with Vitest suites (#457 / #461).
+
 ### Give v10 (2026-12-09)
 
 Changes on `dev` since Give v9 (`b6967310`, 100% App-only release — zero new
@@ -2112,9 +2219,21 @@ Promoted with JOY's approval:
   Supporters & Pledges Roster + Zero-PII Reconciliation CSV on
   `/me/campaigns/[id]/supporters` & `/export` (`#433` / #437), and Give v9
   release docs (#439).
+- **Give v10 (`#441`–`#445`, 100% App-only release):** Give `main` merged `dev`
+  through #452 (merge commit `edb258bb`, zero new database migrations, verified
+  live on `https://give.vn`), deploying the Verified Organizer Transparency
+  Portfolio Dossier & Public Ledger CSV on `/u/[handle]/report` &
+  `/u/[handle]/ledger.csv` (`#441` / #450), Public Cause & Category SEO Hubs on
+  `/categories` & `/categories/[slug]` (`#442` / #449), Peer-to-Peer Ambassador
+  Hub, Growth Kit & Printable A4 Impact Certificate on `/me/ambassadors`,
+  `/me/ambassadors/certificate`, and `/me/ambassadors/export` (`#443` / #446),
+  Donor Monthly Recurring Giving Hub, 30-Day Reminder Schedule & Plan Ledger CSV
+  on `/me/plans` & `/me/plans/export` (`#444` / #447), Admin Finance Decree 93
+  Compliance & Financial Risk Radar on `/admin/compliance` &
+  `/admin/compliance/export` (`#445` / #448), and Give v10 release docs (#451).
 
 ### Pending Production (on `dev` / Beta, 2026-12-09)
 
-- **Give v10 (`#441`–`#445`, 100% App-only release):** PRs #446–#450 are on
+- **Give v11 (`#453`–`#457`, 100% App-only release):** PRs #458–#462 are on
   `dev` (`https://beta.give.vn`) and await Production promotion (zero new
   database migrations).
