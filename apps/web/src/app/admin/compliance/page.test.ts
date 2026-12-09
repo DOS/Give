@@ -1,0 +1,303 @@
+// @vitest-environment happy-dom
+import { Window } from "happy-dom"
+import { renderToStaticMarkup } from "react-dom/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  ADMIN_COMPLIANCE_MANAGED_COLUMNS,
+  ADMIN_COMPLIANCE_PUBLIC_COLUMNS,
+  type ManagedCampaignComplianceRow,
+  type PublicCampaignComplianceRow,
+} from "@/lib/admin-compliance"
+import { FINANCE_ROLES } from "@/lib/receiving-accounts"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+const FINANCE_ID = "11111111-1111-4111-8111-111111111111"
+const CAMPAIGN_ID_1 = "22222222-2222-4222-8222-222222222222"
+const CAMPAIGN_ID_2 = "33333333-3333-4333-8333-333333333333"
+
+const NOT_FOUND = Symbol("notFound")
+const REDIRECT = Symbol("redirect")
+
+const state = vi.hoisted(() => ({
+  session: null as { user: { id: string; email: string; name: string }; accessToken: string } | null,
+  redirectTo: null as string | null,
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw NOT_FOUND
+  },
+  redirect: (url: string) => {
+    state.redirectTo = url
+    throw REDIRECT
+  },
+}))
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: vi.fn(async (nextPath: string) => {
+    if (!state.session) {
+      state.redirectTo = `/auth/login?return_path=${encodeURIComponent(nextPath)}`
+      throw REDIRECT
+    }
+    return state.session
+  }),
+}))
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must never be called in /admin/compliance")
+  },
+}))
+
+const { default: AdminCompliancePage, metadata } = await import("./page")
+const parser = new new Window().DOMParser()
+
+function makePublicRow(overrides: Partial<PublicCampaignComplianceRow> & { id: string }): PublicCampaignComplianceRow {
+  return {
+    type: "give",
+    status: "live",
+    asset: "VND",
+    goal_amount: 50_000_000,
+    pledged_amount: 0,
+    paid_amount: 30_000_000,
+    other_in_amount: 0,
+    disbursed_amount: 10_000_000,
+    unexplained_out_amount: 4_000_000,
+    unexplained_out_count: 2,
+    refunded_amount: 0,
+    refund_owed_amount: 0,
+    supporters_count: 15,
+    backers_count: 0,
+    ...overrides,
+  }
+}
+
+function makeManagedRow(
+  overrides: Partial<ManagedCampaignComplianceRow> & { id: string }
+): ManagedCampaignComplianceRow {
+  return {
+    slug: `chien-dich-${overrides.id.slice(0, 8)}`,
+    title: "Hỗ trợ đồng bào miền Trung",
+    type: "give",
+    status: "live",
+    ends_at: "2026-12-31T16:59:59.000Z",
+    outcome_at: null,
+    payments_stopped_at: null,
+    created_at: "2026-10-01T00:00:00.000Z",
+    ...overrides,
+  }
+}
+
+async function renderPage(searchParams?: Record<string, string | string[] | undefined>) {
+  const el = await AdminCompliancePage(searchParams ? { searchParams: Promise.resolve(searchParams) } : {})
+  const html = renderToStaticMarkup(el)
+  return { html, doc: parser.parseFromString(html, "text/html") }
+}
+
+beforeEach(() => {
+  state.session = {
+    user: { id: FINANCE_ID, email: "finance@dos.me", name: "Tài chính" },
+    accessToken: "finance-jwt",
+  }
+  state.redirectTo = null
+  state.calls.length = 0
+  state.tokens.length = 0
+  state.dbServiceCalls = 0
+  state.handler = (call) => {
+    if (call.target === "rpc:is_admin") return { data: true }
+    if (call.target === "public_campaigns") {
+      return {
+        data: [
+          makePublicRow({ id: CAMPAIGN_ID_1 }),
+          makePublicRow({
+            id: CAMPAIGN_ID_2,
+            type: "back",
+            status: "succeeded",
+            asset: "USDT",
+            refund_owed_amount: 250,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+          }),
+        ],
+      }
+    }
+    if (call.target === "rpc:managed_campaigns") {
+      return {
+        data: [
+          makeManagedRow({ id: CAMPAIGN_ID_1, slug: "ho-tro-mien-trung", title: "Hỗ trợ miền Trung" }),
+          makeManagedRow({
+            id: CAMPAIGN_ID_2,
+            slug: "du-an-usdt",
+            title: "Dự án quốc tế",
+            type: "back",
+            status: "succeeded",
+            payments_stopped_at: "2026-12-01T00:00:00.000Z",
+          }),
+        ],
+      }
+    }
+    if (call.target === "rpc:public_campaign_statement_freshness") {
+      return { data: [{ campaign_id: CAMPAIGN_ID_1, last_statement_at: "2026-10-01T00:00:00.000Z" }] }
+    }
+    if (call.target === "campaign_impact_reports") return { data: [] }
+    if (call.target === "rpc:public_campaign_organizers") {
+      return {
+        data: [
+          {
+            campaign_id: CAMPAIGN_ID_1,
+            display_name: "Quỹ Minh Bạch",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "quy-minh-bach",
+          },
+          {
+            campaign_id: CAMPAIGN_ID_2,
+            display_name: "Nhóm Dự Án",
+            kind: "individual",
+            verification_status: "verified",
+            handle: "admin", // reserved -> must not render /u/admin
+          },
+        ],
+      }
+    }
+    return undefined
+  }
+})
+
+describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
+  it("sets noindex/nofollow metadata and redirects guests to login preserving active filters", async () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+    state.session = null
+
+    await expect(renderPage({ risk: "unexplained_out", type: "give" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(
+      `/auth/login?return_path=${encodeURIComponent("/admin/compliance?risk=unexplained_out&type=give")}`
+    )
+    expect(state.calls).toHaveLength(0)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("returns 404 for non-finance/non-admin callers (moderators/users) BEFORE querying any campaign data", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: false }
+      return undefined
+    }
+
+    await expect(renderPage()).rejects.toBe(NOT_FOUND)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(op(state.calls[0], "args")).toEqual([{ p_roles: FINANCE_ROLES }])
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("redirects cleanly to login when JWT is rejected (PGRST301/PGRST303) during RBAC or data fetch", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return undefined
+    }
+    await expect(renderPage({ risk: "refund_owed" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/compliance?risk=refund_owed")}`)
+
+    state.redirectTo = null
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "rpc:public_campaign_statement_freshness") {
+        return { error: { code: "PGRST303", message: "JWT expired" } }
+      }
+      if (call.target === "public_campaigns") return { data: [makePublicRow({ id: CAMPAIGN_ID_1 })] }
+      if (call.target === "rpc:managed_campaigns") return { data: [makeManagedRow({ id: CAMPAIGN_ID_1 })] }
+      return { data: [] }
+    }
+    await expect(renderPage()).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/compliance")}`)
+  })
+
+  it("fails closed (rethrows) on unexpected DB/RPC errors instead of fabricating 0 risk counts", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "public_campaigns") return { data: [makePublicRow({ id: CAMPAIGN_ID_1 })] }
+      if (call.target === "rpc:managed_campaigns") return { data: [makeManagedRow({ id: CAMPAIGN_ID_1 })] }
+      if (call.target === "rpc:public_campaign_statement_freshness") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      return { data: [] }
+    }
+
+    await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
+  })
+
+  it("renders KPIs, non-VND notice, 1-click drill-downs, validated organizer links, and filter-clearing Tất cả pill", async () => {
+    const { html, doc } = await renderPage({ risk: "at_risk", type: "all", status: "all" })
+
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.tokens).toEqual(["finance-jwt"])
+
+    const publicCall = state.calls.find((c) => c.target === "public_campaigns")!
+    expect(op(publicCall, "select")?.[0]).toBe(ADMIN_COMPLIANCE_PUBLIC_COLUMNS)
+
+    const managedCall = state.calls.find((c) => c.target === "rpc:managed_campaigns")!
+    expect(op(managedCall, "select")?.[0]).toBe(ADMIN_COMPLIANCE_MANAGED_COLUMNS)
+
+    // Non-VND callout disclosed
+    expect(html).toContain("1 chiến dịch không dùng đơn vị VND")
+
+    // Export link carries active filters
+    const exportLink = doc.querySelector('a[href^="/admin/compliance/export"]')!
+    expect(exportLink.getAttribute("href")).toBe("/admin/compliance/export?risk=at_risk")
+
+    // "Tất cả" pill clears ALL filters back to /admin/compliance
+    const riskGroup = doc.querySelector('[aria-label="Lọc nhanh theo loại rủi ro"]')!
+    const allPill = riskGroup.querySelector("a")!
+    expect(allPill.textContent).toContain("Tất cả (2)")
+    expect(allPill.getAttribute("href")).toBe("/admin/compliance")
+    expect(allPill.getAttribute("aria-current")).toBeNull()
+
+    // 1-click drill-downs present
+    expect(doc.querySelector(`a[href="/admin/refunds/${CAMPAIGN_ID_1}"]`)).not.toBeNull()
+    expect(doc.querySelector('a[href="/campaigns/ho-tro-mien-trung/statement?filter=unexplained"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/campaigns/ho-tro-mien-trung/report"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/admin/payment-requests"]')).not.toBeNull()
+
+    // Validated organizer handle linked, reserved handle NOT linked
+    expect(doc.querySelector('a[href="/u/quy-minh-bach"]')?.textContent).toBe("Quỹ Minh Bạch")
+    expect(doc.querySelector('a[href="/u/admin"]')).toBeNull()
+    expect(html).toContain("Nhóm Dự Án")
+  })
+
+  it("hides pagination nav on out-of-range page, displays exact totalPages, and renders valid multi-page nav", async () => {
+    const rows = Array.from({ length: 55 }, (_, i) =>
+      makePublicRow({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}` })
+    )
+    const managed = rows.map((r, i) =>
+      makeManagedRow({ id: r.id, slug: `slug-${i + 1}`, title: `Chiến dịch ${i + 1}` })
+    )
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "public_campaigns") return { data: rows }
+      if (call.target === "rpc:managed_campaigns") return { data: managed }
+      return { data: [] }
+    }
+
+    // Page 1 shows pagination nav with exact totalPages = 2
+    const page1 = await renderPage({ page: "1" })
+    const nav1 = page1.doc.querySelector('nav[aria-label="Phân trang giám sát tuân thủ"]')
+    expect(nav1).not.toBeNull()
+    expect(nav1!.textContent).toContain("Trang 1 / 2")
+    expect(nav1!.querySelector('a[href="/admin/compliance?page=2"]')).not.toBeNull()
+
+    // Out-of-range page 99 hides <nav> and shows exact totalPages = 2 + back-to-last-page link
+    const page99 = await renderPage({ risk: "unexplained_out", page: "99" })
+    expect(page99.doc.querySelector('nav[aria-label="Phân trang giám sát tuân thủ"]')).toBeNull()
+    expect(page99.html).toContain("Trang 99 không có chiến dịch nào.")
+    expect(page99.html).toContain("Danh sách hiện có 2 trang (55 chiến dịch).")
+    expect(page99.doc.querySelector('a[href="/admin/compliance?risk=unexplained_out&page=2"]')).not.toBeNull()
+  })
+})
