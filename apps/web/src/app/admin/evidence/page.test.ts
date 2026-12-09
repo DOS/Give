@@ -284,6 +284,45 @@ describe("AdminEvidencePage (/admin/evidence, DOS/Give#456)", () => {
     expect(doc.querySelector(`input#reason-${EV_1}[name="reason"]`)).not.toBeNull()
     expect(doc.querySelector('button[name="decision"][value="hide"]')).not.toBeNull()
     expect(doc.querySelector('button[name="decision"][value="show"]')).not.toBeNull()
+
+    // Hidden card keeps the unhide reason input blank (does not re-log old hide reason) while showing it in Callout
+    const hiddenView = await renderPage({ status: "hidden" })
+    expect(hiddenView.html).toContain("Lộ hồ sơ bệnh án")
+    const hiddenReasonInput = hiddenView.doc.querySelector(`input#reason-${EV_2}[name="reason"]`)!
+    expect(hiddenReasonInput).not.toBeNull()
+    expect(hiddenReasonInput.getAttribute("value")).toBeNull()
+    expect(
+      hiddenView.doc.querySelector(`img[src="/media/evidence/${CAMPAIGN_2}/${TX_2}/${OBJ_2}.webp"]`)
+    ).not.toBeNull()
+
+    // Unreported, unmoderated active public evidence uses /media/public/evidence/... so moderator-only staff do not 404
+    const ACTIVE_EV = "88888888-8888-4888-8888-888888888888"
+    const ACTIVE_OBJ = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "public_disbursement_evidence") {
+        return {
+          data: [
+            {
+              id: ACTIVE_EV,
+              campaign_id: CAMPAIGN_1,
+              bank_transaction_id: TX_1,
+              storage_path: storagePath(CAMPAIGN_1, TX_1, ACTIVE_OBJ),
+              kind: "receipt",
+              created_at: "2026-12-04T10:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "evidence_reports" || call.target === "evidence_moderation") {
+        return { data: [] }
+      }
+      return baseHandler(call)
+    }
+    const activeView = await renderPage({ status: "active" })
+    const expectedPublicPreview = `/media/public/evidence/${CAMPAIGN_1}/${TX_1}/${ACTIVE_OBJ}.webp`
+    expect(activeView.doc.querySelector(`a[href="${expectedPublicPreview}"]`)).not.toBeNull()
+    expect(activeView.doc.querySelector(`img[src="${expectedPublicPreview}"]`)).not.toBeNull()
   })
 
   it("blocks unvalidated storage paths from rendering raw URLs and discloses truncation at 5,000 cap", async () => {

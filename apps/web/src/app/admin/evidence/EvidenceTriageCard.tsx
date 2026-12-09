@@ -27,7 +27,9 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  * Single evidence triage card for `/admin/evidence` (DOS/Give#456).
  *
  * - Strictly renders evidence previews through the validated `/media/evidence`
- *   route (never raw public storage URLs or unvalidated paths).
+ *   (for reported/hidden/moderated items) or `/media/public/evidence` (for
+ *   unreported, unmoderated active public items) route — never raw public
+ *   storage URLs or unvalidated paths.
  * - Preserves 100% of the existing `moderateEvidence` hide/unhide server action
  *   and `give.audit_log` trail.
  * - Displays zero reporter identity (only anonymous report reasons and times).
@@ -134,13 +136,7 @@ export function EvidenceTriageCard({ item }: { item: AdminEvidenceItem }) {
             label="Lý do kiểm duyệt (bắt buộc khi ẩn)"
             hint="Ví dụ: Lộ số CCCD, số điện thoại, địa chỉ nhà riêng hoặc hồ sơ bệnh án theo NĐ 13/2023."
           >
-            <input
-              id={`reason-${item.evidenceId}`}
-              name="reason"
-              maxLength={500}
-              defaultValue={item.isHidden ? (item.moderationReason ?? "") : ""}
-              className="field"
-            />
+            <input id={`reason-${item.evidenceId}`} name="reason" maxLength={500} className="field" />
           </Field>
           <div className="flex flex-wrap gap-2">
             {!item.isHidden && (

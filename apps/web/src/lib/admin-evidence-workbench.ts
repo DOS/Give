@@ -8,6 +8,7 @@ import {
   evidenceUrl,
   isEvidenceKind,
   parseEvidencePath,
+  publicEvidenceUrl,
   type EvidenceKind,
 } from "./statement"
 
@@ -31,7 +32,11 @@ import {
  *   `public_statement`, and `campaigns` (never `reporter_id`, `resolved_by`,
  *   `moderated_by`, `organizer_id`, `review_note`, or raw bank counterparty names).
  * - Safe evidence previews strictly validated via `parseEvidencePath` and served
- *   through `/media/evidence` (never raw storage URLs or unvalidated paths).
+ *   through `/media/evidence` (for reported, hidden, or previously moderated items
+ *   readable by moderators under `disbursement_evidence_moderation_read`) or
+ *   `/media/public/evidence` (for unreported, unmoderated active public items
+ *   absent from `evidence_under_moderation`), never raw storage URLs or
+ *   unvalidated paths.
  * - CSV exports emit strictly compliance metadata (ZERO reporter PII, ZERO
  *   raw reporter free-text comments) using `buildCsv(..., { bom: true })` for
  *   UTF-8 BOM + RFC-4180 + DDE neutralization.
@@ -191,7 +196,11 @@ export interface AdminEvidenceItem {
   evidenceId: string
   bankTransactionId: string | null
   storagePath: string
-  /** Safe validated `/media/evidence/...` URL, or null when `storagePath` fails validation. */
+  /**
+   * Safe validated `/media/evidence/...` (under moderation) or
+   * `/media/public/evidence/...` (unreported, unmoderated public) URL,
+   * or null when `storagePath` fails validation.
+   */
   previewUrl: string | null
   kind: EvidenceKind
   status: EvidenceModerationStatus
@@ -344,14 +353,23 @@ export function adminEvidenceExportFilename(
 
 /**
  * Validates `storagePath` against `parseEvidencePath` (`disbursements/<uuid>/<uuid>/<uuid>.webp`)
- * and returns the safe internal `/media/evidence/...` preview URL, or `null` for
- * any unvalidated path, traversal attempt, or external URL.
+ * and returns the safe internal preview URL:
+ * - `/media/evidence/...` when the item is under moderation (reported, hidden, or
+ *   previously moderated, matching `disbursement_evidence_moderation_read` RLS).
+ * - `/media/public/evidence/...` when `publicRoute` is true (unreported,
+ *   unmoderated active public evidence from `give.public_disbursement_evidence`,
+ *   which `moderator`-only staff cannot read via `/media/evidence`).
+ * Returns `null` for any unvalidated path, traversal attempt, or external URL.
  */
-export function safeEvidencePreviewUrl(storagePath: string | null | undefined): string | null {
+export function safeEvidencePreviewUrl(
+  storagePath: string | null | undefined,
+  options: { publicRoute?: boolean } = {}
+): string | null {
   if (typeof storagePath !== "string" || !storagePath.startsWith("disbursements/")) return null
   const segments = storagePath.slice("disbursements/".length).split("/")
   const validated = parseEvidencePath(segments)
-  return validated ? evidenceUrl(validated) : null
+  if (!validated) return null
+  return options.publicRoute ? publicEvidenceUrl(validated) : evidenceUrl(validated)
 }
 
 function safeTimestamp(iso: string | null | undefined): string | null {
@@ -464,6 +482,7 @@ export function computeAdminEvidenceWorkbench(input: ComputeAdminEvidenceInput):
 
     const reports = reportsByEvidence.get(row.id) ?? []
     const state = stateByEvidence.get(row.id) ?? null
+    const underModeration = reports.length > 0 || state !== null
     const isHidden = state?.hidden === true
     const status: EvidenceModerationStatus = reports.length > 0 ? "reported" : isHidden ? "hidden" : "active"
 
@@ -487,7 +506,7 @@ export function computeAdminEvidenceWorkbench(input: ComputeAdminEvidenceInput):
       evidenceId: row.id,
       bankTransactionId: txId,
       storagePath: row.storage_path,
-      previewUrl: safeEvidencePreviewUrl(row.storage_path),
+      previewUrl: safeEvidencePreviewUrl(row.storage_path, { publicRoute: !underModeration }),
       kind: row.kind,
       status,
       uploadedAt: row.created_at,
@@ -875,7 +894,7 @@ export async function fetchAdminEvidenceWorkbench(
     }
   }
   for (const mod of moderationScan.rows) {
-    if (mod.evidence_id && !publicById.has(mod.evidence_id) && !seenMissing.has(mod.evidence_id)) {
+    if (mod.hidden && mod.evidence_id && !publicById.has(mod.evidence_id) && !seenMissing.has(mod.evidence_id)) {
       seenMissing.add(mod.evidence_id)
       missingEvidenceIds.push(mod.evidence_id)
     }

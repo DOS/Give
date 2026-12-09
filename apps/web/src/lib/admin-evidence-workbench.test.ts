@@ -111,11 +111,17 @@ describe("parseAdminEvidenceFilters & URL helpers", () => {
 })
 
 describe("safeEvidencePreviewUrl", () => {
-  it("returns /media/evidence/... only for validated disbursement webp keys and rejects unsafe URLs/paths", () => {
+  it("returns /media/evidence/... or /media/public/evidence/... only for validated disbursement webp keys and rejects unsafe URLs/paths", () => {
     const valid = validStoragePath(CAMPAIGN_1, TX_1, OBJ_1)
     expect(safeEvidencePreviewUrl(valid)).toBe(`/media/evidence/${CAMPAIGN_1}/${TX_1}/${OBJ_1}.webp`)
+    expect(safeEvidencePreviewUrl(valid, { publicRoute: true })).toBe(
+      `/media/public/evidence/${CAMPAIGN_1}/${TX_1}/${OBJ_1}.webp`
+    )
 
     expect(safeEvidencePreviewUrl("https://evil.supabase.co/storage/v1/object/public/x.webp")).toBeNull()
+    expect(
+      safeEvidencePreviewUrl("https://evil.supabase.co/storage/v1/object/public/x.webp", { publicRoute: true })
+    ).toBeNull()
     expect(safeEvidencePreviewUrl(`disbursements/../${CAMPAIGN_1}/${TX_1}/${OBJ_1}.webp`)).toBeNull()
     expect(safeEvidencePreviewUrl(`disbursements/${CAMPAIGN_1}/${TX_1}/${OBJ_1}.png`)).toBeNull()
     expect(safeEvidencePreviewUrl("disbursements/not-uuid/x/y.webp")).toBeNull()
@@ -241,6 +247,29 @@ describe("computeAdminEvidenceWorkbench, filtering & pagination", () => {
       receiptCount: 1,
       photoCount: 1,
     })
+
+    // Preview routes match RLS: reported/hidden -> /media/evidence, unmoderated active -> /media/public/evidence
+    expect(data.items[0].previewUrl).toBe(`/media/evidence/${CAMPAIGN_1}/${TX_1}/${OBJ_1}.webp`)
+    expect(data.items[1].previewUrl).toBe(`/media/evidence/${CAMPAIGN_1}/${TX_2}/${OBJ_2}.webp`)
+    expect(data.items[2].previewUrl).toBe(`/media/public/evidence/${CAMPAIGN_2}/${TX_3}/${OBJ_3}.webp`)
+
+    // Previously moderated (hidden: false) active evidence uses /media/evidence (evidence_under_moderation is true)
+    const previouslyModerated = computeAdminEvidenceWorkbench({
+      evidenceRows: [sampleEvidence[0]],
+      openReports: [],
+      moderationRows: [
+        {
+          evidence_id: EV_3,
+          hidden: false,
+          reason: null,
+          moderated_at: "2026-12-05T12:00:00.000Z",
+        },
+      ],
+      transactionsById: txMap,
+      campaignsById: campaignMap,
+    })
+    expect(previouslyModerated.items[0].status).toBe("active")
+    expect(previouslyModerated.items[0].previewUrl).toBe(`/media/evidence/${CAMPAIGN_2}/${TX_3}/${OBJ_3}.webp`)
 
     // Oldest open report comes first
     expect(data.items[0].reports.map((r) => r.id)).toEqual(["rep-1", "rep-2"])
@@ -398,6 +427,81 @@ describe("isEvidenceModeratorStrict & fetchAdminEvidenceWorkbench", () => {
       expect(sel).not.toContain("organizer_id")
       expect(sel).not.toContain("counterparty_name")
     }
+  })
+
+  it("does NOT resurrect hidden:false moderation rows absent from public_disbursement_evidence as active", async () => {
+    const NON_PUBLIC_EV = "99999999-9999-4999-8999-999999999999"
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "public_disbursement_evidence") {
+        return {
+          data: [
+            {
+              id: EV_1,
+              campaign_id: CAMPAIGN_1,
+              bank_transaction_id: TX_1,
+              storage_path: validStoragePath(CAMPAIGN_1, TX_1, OBJ_1),
+              kind: "invoice",
+              created_at: "2026-12-01T10:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "evidence_moderation") {
+        return {
+          data: [
+            {
+              // Unhidden non-public/refund evidence absent from public_disbursement_evidence
+              evidence_id: NON_PUBLIC_EV,
+              hidden: false,
+              reason: null,
+              moderated_at: "2026-12-04T09:00:00.000Z",
+            },
+            {
+              // Unhidden public evidence PRESENT in public_disbursement_evidence
+              evidence_id: EV_1,
+              hidden: false,
+              reason: null,
+              moderated_at: "2026-12-03T09:00:00.000Z",
+            },
+            {
+              // Hidden evidence absent from public_disbursement_evidence (MUST be fetched)
+              evidence_id: EV_2,
+              hidden: true,
+              reason: "Lộ CCCD",
+              moderated_at: "2026-12-02T09:00:00.000Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "disbursement_evidence") {
+        const ids = (op(call, "in")?.[1] as string[]) ?? []
+        return {
+          data: ids.map((id) => ({
+            id,
+            bank_transaction_id: TX_2,
+            storage_path: validStoragePath(CAMPAIGN_1, TX_2, OBJ_2),
+            kind: "receipt",
+            created_at: "2026-12-01T08:00:00.000Z",
+          })),
+        }
+      }
+      return { data: [] }
+    }, calls)
+
+    const result = await fetchAdminEvidenceWorkbench(db as unknown as Db)
+    expect(result.items.map((i) => [i.evidenceId, i.status])).toEqual([
+      [EV_2, "hidden"],
+      [EV_1, "active"],
+    ])
+    // NON_PUBLIC_EV must NOT be queried from disbursement_evidence or resurrected as active
+    const deCalls = calls.filter((c) => c.target === "disbursement_evidence")
+    expect(deCalls).toHaveLength(1)
+    expect(op(deCalls[0], "in")?.[1]).toEqual([EV_2])
+    // EV_1 was previously moderated (state !== null) -> uses /media/evidence/...
+    expect(result.items.find((i) => i.evidenceId === EV_1)?.previewUrl).toBe(
+      `/media/evidence/${CAMPAIGN_1}/${TX_1}/${OBJ_1}.webp`
+    )
   })
 
   it("handles exact maxRows (false) vs maxRows + 1 (true) lookahead and union cap truncation", async () => {
