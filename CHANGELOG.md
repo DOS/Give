@@ -12,6 +12,129 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v10 (2026-12-09)
+
+Changes on `dev` since Give v9 (`b6967310`, 100% App-only release — zero new
+database migrations):
+
+- Verified Organizer Transparency Portfolio Dossier & Public Ledger CSV
+  (`/u/[handle]/report` and `GET /u/[handle]/ledger.csv`): adds
+  `apps/web/src/lib/organizer-dossier.ts` (`validateRawOrganizerHandle`,
+  `isCanonicalLedgerOrganizerHandle`, `organizerReportHref`,
+  `organizerLedgerCsvHref`, `organizerLedgerCsvFilename`,
+  `buildOrganizerDossier`, `fetchCampaignStatementFreshnessStrict`,
+  `fetchOrganizerDossierForProfileStrict`, `fetchOrganizerDossierStrict`,
+  `buildOrganizerLedgerCsv`, strictly anonymous `dbAs()` with zero
+  `dbService()`, zero cookies, zero PII, excluding non-public/pre-launch
+  `approved`/`suspended`/`cancelled` campaigns, fail-closed RPC queries, honest
+  VND-only portfolio scorecard math matching `computeOrganizerScorecard` with
+  non-VND rows carrying `null` in `*_vnd` fields, bounded up to
+  `ORGANIZER_DOSSIER_CAMPAIGN_LIMIT = 1,000` with explicit `isTruncated`
+  disclosure, and `ORGANIZER_DOSSIER_DECREE_REFERENCE` /
+  `ORGANIZER_DOSSIER_DISCLAIMER`), `apps/web/src/app/u/[handle]/report/page.tsx`
+  - `PrintOrganizerReportButton.tsx` + `error.tsx` + `not-found.tsx` (printable
+    A4 portfolio dossier with `robots: { index: false, follow: false }`),
+    `GET /u/[handle]/ledger.csv` (canonical lowercase handle check returning `404`
+  - `no-store` for mixed-case/invalid handles, fail-closed `503` + `no-store` on
+    DB/RPC errors, UTF-8 BOM + RFC-4180 DDE-safe CSV via `buildCsv`,
+    `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`,
+    `X-Give-Truncated: true|false`, `X-Content-Type-Options: nosniff`,
+    `X-Robots-Tag: noindex, nofollow`, and exact `apps/web/src/proxy.ts` CDN cache
+    exemption so public responses never carry rotated `Set-Cookie` headers), and
+    direct `"Hồ sơ minh bạch A4"` / `"Tải CSV sổ cái"` links on `/u/[handle]`,
+    with Vitest suites (#441 / #450).
+- Public Cause & Category SEO Hubs (`/categories` and `/categories/[slug]`):
+  adds `apps/web/src/lib/category-hubs.ts` (`isValidCategorySlug`,
+  `parseCategoriesIndexType`, `categoriesIndexHref`, `parseCategoryHubFilters`,
+  `constrainCategoryHubFilters`, `categoryHubHref`, `findActiveCategoryBySlug`,
+  `buildCategoryBenchmarksMap`, `resolveCategoryBenchmark`,
+  `buildCategoryHubSummaries`, `computeCategoryHubsOverview`,
+  `buildCategoriesIndexJsonLd`, `buildCategoriesIndexBreadcrumbJsonLd`,
+  `buildCategoryHubJsonLd`, `buildCategoryHubBreadcrumbJsonLd`, strictly
+  anonymous `dbAs()` with live Decree 93/2021 VND transparency benchmarks
+  failing closed when unavailable, pre-launch masking, allowlisted filters,
+  `CATEGORY_HUB_REVALIDATE_SECONDS = 300`, and `CollectionPage`/`ItemList`/
+  `BreadcrumbList` JSON-LD via `safeJsonLd`),
+  `apps/web/src/app/categories/page.tsx` + `error.tsx` and
+  `apps/web/src/app/categories/[slug]/page.tsx` + `error.tsx` + `not-found.tsx`,
+  registers `/categories` and active validated `/categories/[slug]` hubs in
+  `apps/web/src/app/sitemap.ts`, and adds `"Danh mục gây quỹ"` to
+  `apps/web/src/components/layout/SiteFooter.tsx`, with Vitest suites (#442 /
+  #449).
+- Peer-to-Peer Ambassador Hub, Growth Kit & Printable A4 Impact Certificate
+  (`/me/ambassadors`, `/me/ambassadors/certificate`, and
+  `GET /me/ambassadors/export`): adds `apps/web/src/lib/ambassador-hub.ts`
+  (`parseAmbassadorHubFilters`, `filterAndSortAmbassadorLinks`,
+  `summarizeAmbassadorHub`, `isAmbassadorCertificateEligible`,
+  `buildAmbassadorShareTemplates`, `buildAmbassadorKitItem`,
+  `buildAmbassadorCertificateModel`, `buildAmbassadorLinksCsv`,
+  `ambassadorHubExportFilename`, strictly caller-authenticated
+  `dbAs(session.accessToken)` via `give.list_my_ambassador_links()` with zero
+  `dbService()` and zero donor PII), `apps/web/src/app/me/ambassadors/page.tsx`
+  - `AmbassadorKitCard.tsx` + `actions.ts` + `error.tsx` (inline display name &
+    opt-in leaderboard toggle, copyable share links & Vietnamese share templates,
+    A4/A5 QR poster links, XSS-safe embed `<iframe>` generator, and
+    `robots: { index: false, follow: false }`),
+    `apps/web/src/app/me/ambassadors/certificate/page.tsx` +
+    `PrintCertificateButton.tsx` (printable A4 Impact Certificate unlocked
+    strictly when matched VND > 0 and count > 0, with
+    `AMBASSADOR_CERTIFICATE_DISCLAIMER` referencing Decree 93/2021),
+    `GET /me/ambassadors/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV via
+    `buildCsv`, fail-closed `401`/`503`, and strict private `no-store`,
+    `Pragma: no-cache`, `Vary: Cookie`, `Referrer-Policy: no-referrer`,
+    `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex, nofollow` headers),
+    and `"Mở Trung tâm Đại sứ & Chứng nhận →"` link from
+    `MyAmbassadorLinksSection.tsx` on `/me`, with Vitest suites (#443 / #446).
+- Donor Monthly Recurring Giving Hub, 30-Day Reminder Schedule & Plan Ledger CSV
+  (`/me/plans` and `GET /me/plans/export`): adds
+  `apps/web/src/lib/monthly-plans-hub.ts` (`parseMonthlyPlansStatusFilter`,
+  `monthlyPlansHref`, `monthlyPlansExportHref`, `monthlyPlansExportFilename`,
+  `filterAndOrderPlans`, `clampDayToMonth`, `effectiveNextPlanPeriod`,
+  `findPlanDonationForPeriod`, `summarizeMonthlyPlansHub`, `groupPlanMetrics`,
+  `buildUpcomingReminderSchedule`, `listMonthlyPlans`,
+  `listPlanContributionsKeyset`, `scanPlanContributionsBounded`,
+  `buildMonthlyPlansLedgerCsv`, strictly caller-authenticated
+  `dbAs(session.accessToken)` with explicit `MONTHLY_PLANS_COLUMNS` /
+  `PLAN_CONTRIBUTIONS_COLUMNS` and zero `dbService()`, Vietnam-time
+  (`UTC+07:00`) 30-day voluntary reminder calendar with zero debt/auto-debit
+  language compliant with Decree 93/2021 Art. 4.3, direct VietQR `/donations/[code]`
+  links for payable current-month donations, and bounded keyset scan up to
+  `PLAN_CONTRIBUTIONS_MAX_ROWS = 5,000` with explicit truncation disclosure),
+  `apps/web/src/app/me/plans/page.tsx` + `error.tsx`
+  (`robots: { index: false, follow: false }`), `GET /me/plans/export` (UTF-8 BOM
+  - RFC-4180 DDE-safe CSV via `buildCsv`, `X-Give-Truncated: true|false`,
+    fail-closed `401`/`503`, and strict private `no-store` / `Vary: Cookie` /
+    `no-referrer` / `nosniff` / `noindex, nofollow` headers), and direct
+    `"Quản lý lịch sử & lịch nhắc hằng tháng →"` link in `PlanList.tsx` on
+    `/me/contributions`, with Vitest suites (#444 / #447).
+- Admin Finance Decree 93 Compliance & Financial Risk Radar (`/admin/compliance`
+  and `GET /admin/compliance/export`): adds
+  `apps/web/src/lib/admin-compliance.ts` (`parseAdminComplianceFilters`,
+  `adminComplianceHref`, `adminComplianceExportHref`,
+  `adminComplianceExportFilename`, `computeAdminComplianceRadar`,
+  `filterComplianceItems`, `sortComplianceItems`,
+  `applyAdminComplianceFilters`, `paginateComplianceItems`,
+  `isFinanceStaffStrict`, `isModerationStaffStrict`,
+  `fetchAdminComplianceRadar`, `buildAdminComplianceCsv`, strictly
+  caller-authenticated `dbAs(session.accessToken)` with zero `dbService()`,
+  enforcing `FINANCE_ROLES` (`finance`, `admin`) via `isFinanceStaffStrict`
+  before any campaign/ledger query returning `404` to non-finance/non-admin
+  callers including moderators, strict fail-closed chunked RPCs with
+  `IDS_PER_REQUEST = 100` / concurrency `5` never swallowing RPC errors or
+  fabricating `0` risk counts, explicit zero-PII column lists omitting
+  `organizer_id`/`review_note`/`payments_stopped_note`/legal/contact/bank
+  details, honest VND-only monetary totals with `excludedNonVndCampaignCount`
+  disclosure, bounded scan up to `ADMIN_COMPLIANCE_SCAN_LIMIT = 5,000` with
+  exact 1-row lookahead `isTruncated` detection, and RBAC-gated drill-down
+  links), `apps/web/src/app/admin/compliance/page.tsx`
+  (`robots: { index: false, follow: false }`, wired into `admin/layout.tsx`
+  finance navigation as `"Giám sát NĐ 93"`), and
+  `GET /admin/compliance/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV via
+  `buildCsv`, `X-Export-Filtered: true|false`, `X-Give-Truncated: true|false`,
+  fail-closed `401`/`404`/`503`, and strict private `no-store` / `Vary: Cookie`
+  / `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#445 / #448).
+
 ### Give v9 (2026-12-09)
 
 Changes on `dev` since Give v8 (`9301debe`, 100% App-only release — zero new
@@ -1972,8 +2095,26 @@ Promoted with JOY's approval:
   (`#420` / #425), Admin Unified Audit Log Explorer & compliance CSV export on
   `/admin/audit` & `/export` (`#421` / #426), and Give v8 release docs (#427).
 
+### On Production (2026-12-09)
+
+Promoted with JOY's approval:
+
+- **Give v9 (`#429`–`#433`, 100% App-only release):** Give `main` merged `dev`
+  through #440 (merge commit `b6967310`, zero new database migrations),
+  deploying the Public Open Transparency Data Portal & Downloadable Platform
+  Ledger on `/transparency`, `/transparency/export`, and
+  `/transparency/ledger.json` (`#429` / #435), Printable A4/A5 Offline
+  Fundraising Poster & Ambassador Standee on `/campaigns/[slug]/poster` (`#430`
+  / #434), Organizer Bank Statement Import Hub 2.0, Batch Row Inspector &
+  Zero-PII Audit CSV on `/me/statements`, `/me/statements/[batchId]`, and
+  `/export` (`#431` / #438), Printable A4 Annual Personal Giving & Impact
+  Dossier on `/me/contributions/report` (`#432` / #436), Organizer Campaign
+  Supporters & Pledges Roster + Zero-PII Reconciliation CSV on
+  `/me/campaigns/[id]/supporters` & `/export` (`#433` / #437), and Give v9
+  release docs (#439).
+
 ### Pending Production (on `dev` / Beta, 2026-12-09)
 
-- **Give v9 (`#429`–`#433`, 100% App-only release):** PRs #434–#438 are on `dev`
-  (`https://beta.give.vn`) and await Production promotion (zero new database
-  migrations).
+- **Give v10 (`#441`–`#445`, 100% App-only release):** PRs #446–#450 are on
+  `dev` (`https://beta.give.vn`) and await Production promotion (zero new
+  database migrations).
