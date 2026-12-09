@@ -19,8 +19,10 @@ import {
   filterAndSortAdminPaymentRequests,
   formatCollectionPercent,
   hasActiveAdminPaymentRequestsFilters,
+  isPaymentRequestsStaffStrict,
   neutralizePaymentRequestCsvCell,
   parseAdminPaymentRequestsFilters,
+  PAYMENT_REQUESTS_ROLES,
   ratioToPercent,
   STOP_PUBLIC_NOTE_MAX,
   STOP_REASON_MAX,
@@ -50,6 +52,23 @@ describe("admin-payment-requests-workbench metrics & KPIs (DOS/Give#468)", () =>
   it("re-exports payment-requests length limits", () => {
     expect(STOP_REASON_MAX).toBe(1000)
     expect(STOP_PUBLIC_NOTE_MAX).toBe(500)
+  })
+
+  it("checks moderator/admin RBAC strictly and rethrows JWT/DB errors instead of returning false", async () => {
+    const calls: Call[] = []
+    const okDb = fakeDb(() => ({ data: true }), calls) as unknown as Db
+    await expect(isPaymentRequestsStaffStrict(okDb)).resolves.toBe(true)
+    expect(calls[0].target).toBe("rpc:is_admin")
+    expect(op(calls[0], "args")).toEqual([{ p_roles: [...PAYMENT_REQUESTS_ROLES] }])
+
+    const deniedDb = fakeDb(() => ({ data: false })) as unknown as Db
+    await expect(isPaymentRequestsStaffStrict(deniedDb)).resolves.toBe(false)
+
+    const jwtErrDb = fakeDb(() => ({ error: { code: "PGRST301", message: "JWT expired" } })) as unknown as Db
+    await expect(isPaymentRequestsStaffStrict(jwtErrDb)).rejects.toMatchObject({ code: "PGRST301" })
+
+    const timeoutDb = fakeDb(() => ({ error: { code: "57014", message: "statement timeout" } })) as unknown as Db
+    await expect(isPaymentRequestsStaffStrict(timeoutDb)).rejects.toMatchObject({ code: "57014" })
   })
 
   it("clamps collection ratio and percent safely for zero pledged, overpayment, and non-finite inputs", () => {

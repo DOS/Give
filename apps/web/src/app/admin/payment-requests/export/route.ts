@@ -6,10 +6,10 @@ import {
   fetchAdminPaymentRequestsWorkbench,
   filterAndSortAdminPaymentRequests,
   hasActiveAdminPaymentRequestsFilters,
+  isPaymentRequestsStaffStrict,
   parseAdminPaymentRequestsFilters,
 } from "@/lib/admin-payment-requests-workbench"
 import { getSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -36,10 +36,11 @@ function emptyStatus(status: number) {
  * - Signed-out callers receive `401` with all 6 strict private/noindex headers
  *   without touching the database.
  * - Strictly caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
- * - Non-staff callers (`!(await isStaff(db))`) receive `403` with all 6 strict
- *   private/noindex headers BEFORE any campaign query.
- * - Expired/invalid JWTs (`isSessionRejected` / `PGRST301`/`PGRST303`) return `401`;
- *   unexpected DB failures fail closed with `503` logging only sanitized `{ code }`.
+ * - Non-staff callers (`!(await isPaymentRequestsStaffStrict(db))`) receive `403` with
+ *   all 6 strict private/noindex headers BEFORE any campaign query.
+ * - Expired/invalid JWTs (`isSessionRejected` / `PGRST301`/`PGRST303`) on RBAC or data
+ *   queries return `401`; unexpected DB failures fail closed with `503` logging only
+ *   sanitized `{ code }`.
  * - Serializes via UTF-8 BOM + RFC-4180 + formula-safe CSV with zero internal
  *   audit reasons or user PII.
  */
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const db = dbAs(session.accessToken)
-    if (!(await isStaff(db))) return emptyStatus(403)
+    if (!(await isPaymentRequestsStaffStrict(db))) return emptyStatus(403)
 
     const workbench = await fetchAdminPaymentRequestsWorkbench(db)
     const filtered = filterAndSortAdminPaymentRequests(workbench.items, filters)

@@ -133,7 +133,40 @@ describe("AdminPaymentRequestsPage (/admin/payment-requests, DOS/Give#468)", () 
     expect(state.dbServiceCalls).toBe(0)
   })
 
-  it("redirects to login on expired JWT (PGRST301/PGRST303) and rethrows unexpected DB errors", async () => {
+  it("redirects to login on expired JWT (PGRST301/PGRST303) and rethrows unexpected DB errors on RBAC or data queries", async () => {
+    // Expired JWT during initial RBAC check (PGRST301) -> redirects to login before touching campaigns
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return undefined
+    }
+    await expect(renderPage({ state: "stopped" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(
+      `/auth/login?return_path=${encodeURIComponent("/admin/payment-requests?state=stopped")}`
+    )
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+
+    // Expired JWT during initial RBAC check (PGRST303) -> redirects to login
+    state.calls.length = 0
+    state.redirectTo = null
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST303", message: "JWT expired" } }
+      return undefined
+    }
+    await expect(renderPage()).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/payment-requests")}`)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+
+    // Unexpected DB error during initial RBAC check (57014) -> fails closed to error.tsx (never 404)
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "57014", message: "statement timeout" } }
+      return undefined
+    }
+    await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+
+    // Expired JWT during data load (PGRST303) -> redirects to login
+    state.redirectTo = null
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }
       if (call.target === "public_campaigns") return { error: { code: "PGRST303", message: "JWT expired" } }
@@ -144,6 +177,7 @@ describe("AdminPaymentRequestsPage (/admin/payment-requests, DOS/Give#468)", () 
       `/auth/login?return_path=${encodeURIComponent("/admin/payment-requests?state=refund_owed")}`
     )
 
+    // Unexpected DB error during data load (57014) -> fails closed to error.tsx
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }
       if (call.target === "public_campaigns") return { error: { code: "57014", message: "timeout" } }

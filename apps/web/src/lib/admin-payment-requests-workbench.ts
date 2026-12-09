@@ -24,6 +24,21 @@ import {
 
 export { STOP_PUBLIC_NOTE_MAX, STOP_REASON_MAX }
 
+/** Roles allowed to govern payment requests (matches `actions.ts` and `give.set_payment_requests_stopped`). */
+export const PAYMENT_REQUESTS_ROLES = ["moderator", "admin"] as const
+
+/**
+ * Strict RBAC check for `/admin/payment-requests` and `/admin/payment-requests/export`.
+ * Unlike `isStaff(db)` (which swallows errors into `false`), this throws PostgREST/JWT/DB
+ * errors so expired JWTs (`PGRST301`/`PGRST303`) cleanly redirect to login / return `401`
+ * and DB outages fail closed (`error.tsx` / `503`) instead of masquerading as `404`/`403`.
+ */
+export async function isPaymentRequestsStaffStrict(db: Db): Promise<boolean> {
+  const { data, error } = await db.rpc("is_admin", { p_roles: [...PAYMENT_REQUESTS_ROLES] })
+  if (error) throw error
+  return data === true
+}
+
 /** Default limit matching `listSucceededBackCampaigns(db)` (200 succeeded back campaigns). */
 export const ADMIN_PAYMENT_REQUESTS_LIMIT = 200
 

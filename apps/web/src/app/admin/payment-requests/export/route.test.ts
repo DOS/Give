@@ -149,26 +149,62 @@ describe("GET /admin/payment-requests/export (DOS/Give#468)", () => {
     expect(filteredText).not.toContain("du-an-dang-thu")
   })
 
-  it("returns 401 on expired JWT and 503 with sanitized { code } log on unexpected DB error", async () => {
+  it("returns 401 on expired JWT (PGRST301/PGRST303) and 503 with sanitized { code } log on unexpected DB error during RBAC or data load", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
+    // Expired JWT on initial RBAC check (PGRST301) -> 401 before touching public_campaigns
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return undefined
+    }
+    const rejectedRbac301 = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
+    expect(rejectedRbac301.status).toBe(401)
+    expectPrivateHeaders(rejectedRbac301)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+
+    // Expired JWT on initial RBAC check (PGRST303) -> 401
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST303", message: "JWT expired" } }
+      return undefined
+    }
+    const rejectedRbac303 = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
+    expect(rejectedRbac303.status).toBe(401)
+    expectPrivateHeaders(rejectedRbac303)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+
+    // Unexpected DB error on initial RBAC check (57014) -> 503 (never 403) + sanitized { code } log
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "57014", message: "sensitive postgres detail" } }
+      return undefined
+    }
+    const failedRbac = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
+    expect(failedRbac.status).toBe(503)
+    expectPrivateHeaders(failedRbac)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(errSpy).toHaveBeenCalledWith("admin payment-requests export failed", { code: "57014" })
+
+    // Expired JWT on campaign query -> 401
+    errSpy.mockClear()
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }
       if (call.target === "public_campaigns") return { error: { code: "PGRST301", message: "JWT expired" } }
       return { data: [] }
     }
-    const rejected = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
-    expect(rejected.status).toBe(401)
-    expectPrivateHeaders(rejected)
+    const rejectedData = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
+    expect(rejectedData.status).toBe(401)
+    expectPrivateHeaders(rejectedData)
 
+    // Unexpected DB error on campaign query -> 503 + sanitized { code } log
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: true }
       if (call.target === "public_campaigns") return { error: { code: "57014", message: "sensitive postgres detail" } }
       return { data: [] }
     }
-    const failed = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
-    expect(failed.status).toBe(503)
-    expectPrivateHeaders(failed)
+    const failedData = await GET(new NextRequest("https://give.vn/admin/payment-requests/export"))
+    expect(failedData.status).toBe(503)
+    expectPrivateHeaders(failedData)
     expect(errSpy).toHaveBeenCalledWith("admin payment-requests export failed", { code: "57014" })
 
     errSpy.mockRestore()

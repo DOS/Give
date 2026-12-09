@@ -10,11 +10,11 @@ import {
   fetchAdminPaymentRequestsWorkbench,
   filterAndSortAdminPaymentRequests,
   hasActiveAdminPaymentRequestsFilters,
+  isPaymentRequestsStaffStrict,
   parseAdminPaymentRequestsFilters,
   type AdminPaymentRequestsWorkbenchData,
 } from "@/lib/admin-payment-requests-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { isStaff } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -45,7 +45,17 @@ export default async function AdminPaymentRequestsPage({
   const returnPath = adminPaymentRequestsHref(filters)
   const session = await requireSession(returnPath)
   const db = dbAs(session.accessToken)
-  if (!(await isStaff(db))) notFound()
+
+  let allowed = false
+  try {
+    allowed = await isPaymentRequestsStaffStrict(db)
+  } catch (error) {
+    if (isSessionRejected(error)) {
+      redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    }
+    throw error
+  }
+  if (!allowed) notFound()
 
   let workbench: AdminPaymentRequestsWorkbenchData
   try {
