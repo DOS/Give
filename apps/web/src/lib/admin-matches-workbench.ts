@@ -31,10 +31,12 @@ export const MATCHES_EXPORT_PRIVATE_HEADERS = {
 
 export const ADMIN_MATCHES_MAX_QUERY_LENGTH = 120
 export const MIN_SPONSOR_MATCH_CAP_VND = 100_000
+export const MAX_SPONSOR_MATCH_CAP_VND = 9_999_999_999_999
 export const SPONSOR_NAME_MIN = 2
 export const SPONSOR_NAME_MAX = 120
 export const SPONSOR_TAGLINE_MAX = 160
-export const SPONSOR_URL_MAX = 500
+export const SPONSOR_WEBSITE_URL_MAX = 300
+export const SPONSOR_LOGO_URL_MAX = 500
 export const SPONSOR_NOTE_MAX = 1_000
 
 export type RawSearchParams = Record<string, string | string[] | undefined>
@@ -270,26 +272,95 @@ export function validateSponsorTagline(
   return { ok: true, value }
 }
 
-/** Validates an optional HTTPS URL (website or logo). */
+const FORBIDDEN_URL_CHARS = /[\s<>"]/
+const FORBIDDEN_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa", ".localdomain"] as const
+const IPV4_DOTTED_QUAD = /^(?:\d{1,3}\.){3}\d{1,3}$/
+const NUMERIC_OR_HEX_LABEL = /^(?:0x[0-9a-f]+|\d+)$/i
+const VALID_PUBLIC_TLD = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/
+const SVG_PATH_PATTERN = /\.svgz?(?:$|[/?#])|(?:^|\/)svg(?:\/|$)/i
+
+function isForbiddenHost(rawHostname: string): boolean {
+  const host = rawHostname.toLowerCase().replace(/\.+$/, "")
+  if (!host || !host.includes(".")) return true
+  if (host === "localhost" || FORBIDDEN_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) return true
+  if (host.startsWith("[") || host.includes(":")) return true
+  if (IPV4_DOTTED_QUAD.test(host)) return true
+  const labels = host.split(".")
+  if (labels.some((label) => label.length === 0)) return true
+  if (labels.every((label) => NUMERIC_OR_HEX_LABEL.test(label))) return true
+  const tld = labels[labels.length - 1] ?? ""
+  if (!VALID_PUBLIC_TLD.test(tld)) return true
+  return false
+}
+
+function hasSvgPath(pathname: string): boolean {
+  if (SVG_PATH_PATTERN.test(pathname)) return true
+  try {
+    const decoded = decodeURIComponent(pathname)
+    if (decoded !== pathname && SVG_PATH_PATTERN.test(decoded)) return true
+  } catch {
+    return true
+  }
+  return false
+}
+
+/**
+ * Validates an optional HTTPS URL (website or logo) with SSRF/XSS/credential
+ * hardening matching the database constraints:
+ * - Enforces `maxLength` (300 for website, 500 for logo).
+ * - Rejects control chars, whitespace, `<`, `>`, `"`, non-`https://`, userinfo
+ *   (`user:pass@`), explicit ports (including `:443`), single-label/local/internal
+ *   hosts, IPv4/numeric/hex/octal/IPv6 literals, and SVG paths when `blockSvg` is set.
+ */
 export function validateOptionalHttpsUrl(
   raw: string,
-  fieldLabel: string
+  fieldLabel: string,
+  options: { maxLength?: number; blockSvg?: boolean } = {}
 ): { ok: true; value: string | null } | { ok: false; message: string } {
+  const maxLength = options.maxLength ?? SPONSOR_WEBSITE_URL_MAX
   const value = raw.trim()
   if (value === "") return { ok: true, value: null }
-  if (value.length > SPONSOR_URL_MAX || hasControlChars(value) || !/^https:\/\//i.test(value)) {
+  if (
+    value.length > maxLength ||
+    hasControlChars(value) ||
+    FORBIDDEN_URL_CHARS.test(value) ||
+    !/^https:\/\//i.test(value)
+  ) {
     return {
       ok: false,
-      message: `${fieldLabel} phải bắt đầu bằng https:// (tối đa ${SPONSOR_URL_MAX} ký tự) và không chứa ký tự điều khiển.`,
+      message: `${fieldLabel} phải bắt đầu bằng https:// (tối đa ${maxLength} ký tự) và không chứa khoảng trắng hay ký tự đặc biệt.`,
     }
   }
-  try {
-    const parsed = new URL(value)
-    if (parsed.protocol !== "https:" || !parsed.hostname) {
-      return { ok: false, message: `${fieldLabel} không hợp lệ (chỉ chấp nhận https://).` }
+  const authorityMatch = /^https:\/\/([^/?#]+)/i.exec(value)
+  if (!authorityMatch || authorityMatch[1].includes("@") || authorityMatch[1].includes(":")) {
+    return {
+      ok: false,
+      message: `${fieldLabel} không được chứa thông tin đăng nhập, cổng kết nối hoặc địa chỉ IP.`,
     }
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(value)
   } catch {
     return { ok: false, message: `${fieldLabel} không hợp lệ (chỉ chấp nhận https://).` }
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.port !== "" ||
+    isForbiddenHost(parsed.hostname)
+  ) {
+    return {
+      ok: false,
+      message: `${fieldLabel} phải dùng tên miền công khai hợp lệ qua https:// (không chấp nhận localhost, tên miền nội bộ hay địa chỉ IP).`,
+    }
+  }
+  if (options.blockSvg && hasSvgPath(parsed.pathname)) {
+    return {
+      ok: false,
+      message: `${fieldLabel} không hỗ trợ định dạng SVG. Hãy dùng ảnh PNG, JPEG hoặc WebP qua https://.`,
+    }
   }
   return { ok: true, value }
 }

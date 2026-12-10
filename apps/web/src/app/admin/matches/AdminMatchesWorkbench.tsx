@@ -16,10 +16,11 @@ import {
   countActiveAdminMatchesFilters,
   hasActiveAdminMatchesFilters,
   MIN_SPONSOR_MATCH_CAP_VND,
+  SPONSOR_LOGO_URL_MAX,
   SPONSOR_NAME_MAX,
   SPONSOR_NAME_MIN,
   SPONSOR_TAGLINE_MAX,
-  SPONSOR_URL_MAX,
+  SPONSOR_WEBSITE_URL_MAX,
   type AdminMatchesFilters,
   type AdminMatchesStatusFilter,
   type AdminMatchesSummary,
@@ -182,7 +183,7 @@ export function AdminMatchesWorkbench({
                   name="sponsor_website_url"
                   type="url"
                   className="field"
-                  maxLength={SPONSOR_URL_MAX}
+                  maxLength={SPONSOR_WEBSITE_URL_MAX}
                   placeholder="https://example.vn"
                 />
               </Field>
@@ -193,7 +194,7 @@ export function AdminMatchesWorkbench({
                   name="sponsor_logo_url"
                   type="url"
                   className="field"
-                  maxLength={SPONSOR_URL_MAX}
+                  maxLength={SPONSOR_LOGO_URL_MAX}
                   placeholder="https://example.vn/logo.png"
                 />
               </Field>

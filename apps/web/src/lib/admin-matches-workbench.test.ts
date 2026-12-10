@@ -13,9 +13,12 @@ import {
   filterAndSortAdminMatches,
   hasActiveAdminMatchesFilters,
   isMatchesFinanceStaffStrict,
+  MAX_SPONSOR_MATCH_CAP_VND,
   neutralizeMatchesCsvCell,
   parseAdminMatchesFilters,
   parseVietnamMatchTimestamp,
+  SPONSOR_LOGO_URL_MAX,
+  SPONSOR_WEBSITE_URL_MAX,
   validateOptionalHttpsUrl,
   validateSponsorName,
   validateSponsorTagline,
@@ -153,7 +156,11 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       expect(parseVietnamMatchTimestamp("not-a-date", "start").ok).toBe(false)
     })
 
-    it("validates sponsor name, tagline, and HTTPS-only URLs", () => {
+    it("validates sponsor name, tagline, cap upper bound, and hardened HTTPS-only URLs", () => {
+      expect(MAX_SPONSOR_MATCH_CAP_VND).toBe(9_999_999_999_999)
+      expect(SPONSOR_WEBSITE_URL_MAX).toBe(300)
+      expect(SPONSOR_LOGO_URL_MAX).toBe(500)
+
       expect(validateSponsorName("A").ok).toBe(false)
       expect(validateSponsorName("Công ty\u0007 X").ok).toBe(false)
       expect(validateSponsorName("  Quỹ Hy Vọng  ")).toEqual({ ok: true, value: "Quỹ Hy Vọng" })
@@ -164,7 +171,49 @@ describe("admin-matches-workbench (DOS/Give#491)", () => {
       expect(validateOptionalHttpsUrl("", "Website")).toEqual({ ok: true, value: null })
       expect(validateOptionalHttpsUrl("http://example.com", "Website").ok).toBe(false)
       expect(validateOptionalHttpsUrl("javascript:alert(1)", "Website").ok).toBe(false)
-      expect(validateOptionalHttpsUrl("https://example.vn/logo.png", "Logo")).toEqual({
+      // Userinfo / credentials
+      expect(validateOptionalHttpsUrl("https://user:pass@example.vn", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://admin@example.vn", "Website").ok).toBe(false)
+      // Explicit ports (including :443)
+      expect(validateOptionalHttpsUrl("https://example.vn:8443/path", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://example.vn:443/path", "Website").ok).toBe(false)
+      // Single-label, localhost, and internal/local domains
+      expect(validateOptionalHttpsUrl("https://localhost/path", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://app.localhost/path", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://printer.local", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://metadata.google.internal/computeMetadata", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://router.home.arpa", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://host.localdomain", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://intranet", "Website").ok).toBe(false)
+      // IPv4, numeric/hex/octal IP, and IPv6 literals
+      expect(validateOptionalHttpsUrl("https://127.0.0.1/admin", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://169.254.169.254/latest/meta-data/", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://0x7f000001/", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://0177.0.0.1/", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://[::1]/", "Website").ok).toBe(false)
+      // Whitespace, angle brackets, quotes, control chars
+      expect(validateOptionalHttpsUrl("https://example.vn/a b", "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl('https://example.vn/"><script>', "Website").ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://example.vn/\u0007", "Website").ok).toBe(false)
+      // Website max length 300 vs logo max length 500
+      const over300 = `https://example.vn/${"a".repeat(282)}`
+      expect(over300.length).toBe(301)
+      expect(validateOptionalHttpsUrl(over300, "Website", { maxLength: SPONSOR_WEBSITE_URL_MAX }).ok).toBe(false)
+      expect(validateOptionalHttpsUrl(over300, "Logo", { maxLength: SPONSOR_LOGO_URL_MAX, blockSvg: true }).ok).toBe(
+        true
+      )
+      // SVG logo blocking (.svg, .svgz, /svg/, encoded %2esvg)
+      expect(validateOptionalHttpsUrl("https://example.vn/logo.svg", "Logo", { blockSvg: true }).ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://example.vn/logo.svgz?v=1", "Logo", { blockSvg: true }).ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://example.vn/assets/svg/brand", "Logo", { blockSvg: true }).ok).toBe(false)
+      expect(validateOptionalHttpsUrl("https://example.vn/logo%2esvg", "Logo", { blockSvg: true }).ok).toBe(false)
+      // Valid public HTTPS URLs
+      expect(
+        validateOptionalHttpsUrl("https://example.vn/logo.png", "Logo", {
+          maxLength: SPONSOR_LOGO_URL_MAX,
+          blockSvg: true,
+        })
+      ).toEqual({
         ok: true,
         value: "https://example.vn/logo.png",
       })

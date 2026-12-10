@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache"
 
 import {
   isMatchesFinanceStaffStrict,
+  MAX_SPONSOR_MATCH_CAP_VND,
   MIN_SPONSOR_MATCH_CAP_VND,
   parseVietnamMatchTimestamp,
+  SPONSOR_LOGO_URL_MAX,
   SPONSOR_MATCH_STATUS_LABELS,
   SPONSOR_NOTE_MAX,
+  SPONSOR_WEBSITE_URL_MAX,
   validateOptionalHttpsUrl,
   validateSponsorName,
   validateSponsorTagline,
@@ -83,6 +86,9 @@ async function requireFinanceActor(): Promise<{ ok: true; actorId: string } | { 
 
 /** Creates or updates a 1:1 corporate sponsor matching commitment. */
 export async function upsertSponsorMatch(_state: ActionResult, form: FormData): Promise<ActionResult> {
+  const auth = await requireFinanceActor()
+  if (!auth.ok) return auth.result
+
   const rawMatchId = String(form.get("match_id") ?? "").trim()
   const isEdit = rawMatchId !== ""
   if (isEdit && !isUuid(rawMatchId)) {
@@ -100,14 +106,19 @@ export async function upsertSponsorMatch(_state: ActionResult, form: FormData): 
   const taglineCheck = validateSponsorTagline(String(form.get("sponsor_tagline") ?? ""))
   if (!taglineCheck.ok) return fail(taglineCheck.message)
 
-  const websiteCheck = validateOptionalHttpsUrl(String(form.get("sponsor_website_url") ?? ""), "Website nhà tài trợ")
+  const websiteCheck = validateOptionalHttpsUrl(String(form.get("sponsor_website_url") ?? ""), "Website nhà tài trợ", {
+    maxLength: SPONSOR_WEBSITE_URL_MAX,
+  })
   if (!websiteCheck.ok) return fail(websiteCheck.message)
 
-  const logoCheck = validateOptionalHttpsUrl(String(form.get("sponsor_logo_url") ?? ""), "Logo nhà tài trợ")
+  const logoCheck = validateOptionalHttpsUrl(String(form.get("sponsor_logo_url") ?? ""), "Logo nhà tài trợ", {
+    maxLength: SPONSOR_LOGO_URL_MAX,
+    blockSvg: true,
+  })
   if (!logoCheck.ok) return fail(logoCheck.message)
 
   const capVnd = parseVnd(String(form.get("match_cap_vnd") ?? ""))
-  if (capVnd === null || capVnd < MIN_SPONSOR_MATCH_CAP_VND) {
+  if (capVnd === null || capVnd < MIN_SPONSOR_MATCH_CAP_VND || capVnd > MAX_SPONSOR_MATCH_CAP_VND) {
     return fail(dbErrorMessage({ message: "GIVE_SPONSOR_MATCH_CAP_INVALID" }))
   }
 
@@ -135,9 +146,6 @@ export async function upsertSponsorMatch(_state: ActionResult, form: FormData): 
   if (!allowedStatuses.includes(rawStatus)) {
     return fail(dbErrorMessage({ message: "GIVE_SPONSOR_MATCH_INVALID_STATUS" }))
   }
-
-  const auth = await requireFinanceActor()
-  if (!auth.ok) return auth.result
 
   const { error } = await dbService().rpc("admin_upsert_sponsor_match", {
     p_match_id: isEdit ? rawMatchId : null,
@@ -171,6 +179,9 @@ export async function updateSponsorMatchStatus(
   _state: ActionResult,
   form: FormData
 ): Promise<ActionResult> {
+  const auth = await requireFinanceActor()
+  if (!auth.ok) return auth.result
+
   if (!isUuid(matchId)) {
     return fail(dbErrorMessage({ message: "GIVE_SPONSOR_MATCH_NOT_FOUND" }))
   }
@@ -188,9 +199,6 @@ export async function updateSponsorMatchStatus(
   if (reason.length > SPONSOR_NOTE_MAX) {
     return fail(`Lý do hoặc ghi chú tối đa ${SPONSOR_NOTE_MAX} ký tự.`)
   }
-
-  const auth = await requireFinanceActor()
-  if (!auth.ok) return auth.result
 
   const { error } = await dbService().rpc("admin_set_sponsor_match_status", {
     p_match_id: matchId,
@@ -220,6 +228,9 @@ export async function reconcileSponsorMatch(
   _state: ActionResult,
   form: FormData
 ): Promise<ActionResult> {
+  const auth = await requireFinanceActor()
+  if (!auth.ok) return auth.result
+
   if (!isUuid(matchId)) {
     return fail(dbErrorMessage({ message: "GIVE_SPONSOR_MATCH_NOT_FOUND" }))
   }
@@ -233,9 +244,6 @@ export async function reconcileSponsorMatch(
   if (note.length > SPONSOR_NOTE_MAX) {
     return fail(`Ghi chú đối soát tối đa ${SPONSOR_NOTE_MAX} ký tự.`)
   }
-
-  const auth = await requireFinanceActor()
-  if (!auth.ok) return auth.result
 
   const { data, error } = await dbService().rpc("reconcile_sponsor_match_transfer", {
     p_match_id: matchId,

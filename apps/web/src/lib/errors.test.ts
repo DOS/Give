@@ -561,10 +561,32 @@ describe("Corporate sponsor matching & reconciliation error codes (DOS/Give#491)
     expect(fromDetails).toBe(fromMessage)
   })
 
-  it("words context-specific finance & four-eyes refusals in SPONSOR_MATCH_MESSAGES", () => {
+  it("words context-specific finance, four-eyes, and all 8 reconcile_sponsor_match_transfer refusals in SPONSOR_MATCH_MESSAGES", () => {
     expect(dbErrorMessage({ message: "GIVE_SELF_REVIEW" }, SPONSOR_MATCH_MESSAGES)).toContain(
       "người tổ chức chiến dịch này"
     )
     expect(dbErrorMessage({ message: "GIVE_NOT_ADMIN" }, SPONSOR_MATCH_MESSAGES)).toContain("nhân viên tài chính")
+
+    const RECONCILE_CODES = [
+      "GIVE_TRANSACTION_ALREADY_MATCHED",
+      "GIVE_TRANSACTION_ALREADY_EXPLAINED",
+      "GIVE_TRANSACTION_ASSET_INVALID",
+      "GIVE_TRANSACTION_CAMPAIGN_MISMATCH",
+      "GIVE_TRANSACTION_RETURNED_TRANSFER",
+      "GIVE_NOTE_TOO_LONG",
+      "GIVE_LEDGER_BALANCE_MISMATCH",
+      "GIVE_LEDGER_POST_MISSING",
+    ] as const
+
+    for (const code of RECONCILE_CODES) {
+      const msg = dbErrorMessage({ code: "23514", message: `${code}: internal` }, SPONSOR_MATCH_MESSAGES)
+      expect(msg, code).toBe(SPONSOR_MATCH_MESSAGES[code])
+      expect(msg, code).not.toBe(generic)
+      expect(msg, code).not.toMatch(/GIVE_|internal/)
+    }
+
+    // Inbound unmatched_in wording (must NOT echo outbound disbursement "Giao dịch chi").
+    expect(SPONSOR_MATCH_MESSAGES.GIVE_LEDGER_POST_MISSING).toContain("tiền vào")
+    expect(SPONSOR_MATCH_MESSAGES.GIVE_LEDGER_POST_MISSING).not.toContain("Giao dịch chi")
   })
 })

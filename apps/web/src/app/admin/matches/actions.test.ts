@@ -53,17 +53,19 @@ beforeEach(() => {
 
 describe("admin/matches server actions (DOS/Give#491)", () => {
   describe("RBAC & session enforcement before dbService", () => {
-    it("blocks signed-out, non-finance, and expired-JWT callers before calling dbService", async () => {
-      const validForm = formOf({
-        campaign_id: CAMP_ID,
-        sponsor_name: "Công ty Ánh Dương",
-        match_cap_vnd: "50.000.000",
-        starts_at: "2026-12-10",
-        status: "active",
-      })
+    it("blocks signed-out, non-finance, and expired-JWT callers BEFORE input validation or dbService even on malformed payloads", async () => {
+      const malformedForm = new FormData()
 
       state.session = null
-      expect(await upsertSponsorMatch(null, validForm)).toEqual({
+      expect(await upsertSponsorMatch(null, malformedForm)).toEqual({
+        ok: false,
+        message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại.",
+      })
+      expect(await updateSponsorMatchStatus("not-a-uuid", null, malformedForm)).toEqual({
+        ok: false,
+        message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại.",
+      })
+      expect(await reconcileSponsorMatch("not-a-uuid", null, malformedForm)).toEqual({
         ok: false,
         message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại.",
       })
@@ -72,15 +74,19 @@ describe("admin/matches server actions (DOS/Give#491)", () => {
 
       state.session = { user: { id: FINANCE_ID, email: "mod@dos.me", name: "Mod" }, accessToken: "mod-jwt" }
       state.asHandler = (call) => (call.target === "rpc:is_admin" ? { data: false } : undefined)
-      const nonFinance = await upsertSponsorMatch(null, validForm)
-      expect(nonFinance?.ok).toBe(false)
-      expect(nonFinance?.message).toContain("nhân viên tài chính")
+      const nonFinanceUpsert = await upsertSponsorMatch(null, malformedForm)
+      const nonFinanceStatus = await updateSponsorMatchStatus("not-a-uuid", null, malformedForm)
+      const nonFinanceReconcile = await reconcileSponsorMatch("not-a-uuid", null, malformedForm)
+      expect(nonFinanceUpsert?.ok).toBe(false)
+      expect(nonFinanceUpsert?.message).toContain("nhân viên tài chính")
+      expect(nonFinanceStatus?.message).toContain("nhân viên tài chính")
+      expect(nonFinanceReconcile?.message).toContain("nhân viên tài chính")
       expect(op(state.asCalls[0], "args")).toEqual([{ p_roles: [...FINANCE_ROLES] }])
       expect(state.serviceCalls).toHaveLength(0)
 
       state.asHandler = (call) =>
         call.target === "rpc:is_admin" ? { error: { code: "PGRST303", message: "JWT expired" } } : undefined
-      const expired = await updateSponsorMatchStatus(MATCH_ID, null, formOf({ status: "paused" }))
+      const expired = await updateSponsorMatchStatus("not-a-uuid", null, malformedForm)
       expect(expired).toEqual({ ok: false, message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại." })
       expect(state.serviceCalls).toHaveLength(0)
     })
@@ -144,6 +150,46 @@ describe("admin/matches server actions (DOS/Give#491)", () => {
       )
       expect(badCap?.ok).toBe(false)
       expect(badCap?.message).toContain("100.000")
+
+      const overCap = await upsertSponsorMatch(
+        null,
+        formOf({
+          campaign_id: CAMP_ID,
+          sponsor_name: "Công ty A",
+          match_cap_vnd: "10000000000000",
+          starts_at: "2026-12-10",
+          status: "active",
+        })
+      )
+      expect(overCap?.ok).toBe(false)
+      expect(overCap?.message).toContain("9.999.999.999.999")
+
+      const svgLogo = await upsertSponsorMatch(
+        null,
+        formOf({
+          campaign_id: CAMP_ID,
+          sponsor_name: "Công ty A",
+          sponsor_logo_url: "https://example.vn/brand.svg",
+          match_cap_vnd: "500000",
+          starts_at: "2026-12-10",
+          status: "active",
+        })
+      )
+      expect(svgLogo?.ok).toBe(false)
+      expect(svgLogo?.message).toContain("SVG")
+
+      const ssrfWebsite = await upsertSponsorMatch(
+        null,
+        formOf({
+          campaign_id: CAMP_ID,
+          sponsor_name: "Công ty A",
+          sponsor_website_url: "https://169.254.169.254/latest",
+          match_cap_vnd: "500000",
+          starts_at: "2026-12-10",
+          status: "active",
+        })
+      )
+      expect(ssrfWebsite?.ok).toBe(false)
 
       const badWindow = await upsertSponsorMatch(
         null,

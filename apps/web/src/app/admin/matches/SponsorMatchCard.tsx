@@ -7,12 +7,14 @@ import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
 import {
   MIN_SPONSOR_MATCH_CAP_VND,
+  SPONSOR_LOGO_URL_MAX,
   SPONSOR_MATCH_STATUS_LABELS,
   SPONSOR_NAME_MAX,
   SPONSOR_NAME_MIN,
   SPONSOR_NOTE_MAX,
   SPONSOR_TAGLINE_MAX,
-  SPONSOR_URL_MAX,
+  SPONSOR_WEBSITE_URL_MAX,
+  validateOptionalHttpsUrl,
   type AdminSponsorMatchWorkbenchItem,
   type SponsorMatchStatus,
 } from "@/lib/admin-matches-workbench"
@@ -104,6 +106,12 @@ function transitionsFor(status: SponsorMatchStatus): readonly TransitionSpec[] {
 export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchItem }) {
   const { match, own, isOpen, isReconcilable, accrualPercent, candidateTransactions } = item
   const transitions = transitionsFor(match.status)
+  const websiteValidation = match.sponsor_website_url
+    ? validateOptionalHttpsUrl(match.sponsor_website_url, "Website nhà tài trợ", {
+        maxLength: SPONSOR_WEBSITE_URL_MAX,
+      })
+    : null
+  const safeWebsiteUrl = websiteValidation?.ok ? websiteValidation.value : null
 
   return (
     <ItemCard>
@@ -150,11 +158,11 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
             {formatDateTime(match.starts_at)} →{" "}
             {match.ends_at ? formatDateTime(match.ends_at) : "Không giới hạn ngày kết thúc"}
           </span>
-          {match.sponsor_website_url && (
+          {safeWebsiteUrl && (
             <span className="mt-1 block text-sm">
               Website:{" "}
-              <a href={match.sponsor_website_url} target="_blank" rel="noopener noreferrer" className="link break-all">
-                {match.sponsor_website_url}
+              <a href={safeWebsiteUrl} target="_blank" rel="noopener noreferrer" className="link break-all">
+                {safeWebsiteUrl}
               </a>
             </span>
           )}
@@ -296,7 +304,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
                       name="sponsor_website_url"
                       type="url"
                       className="field"
-                      maxLength={SPONSOR_URL_MAX}
+                      maxLength={SPONSOR_WEBSITE_URL_MAX}
                       defaultValue={match.sponsor_website_url ?? ""}
                       placeholder="https://example.vn"
                     />
@@ -307,7 +315,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
                       name="sponsor_logo_url"
                       type="url"
                       className="field"
-                      maxLength={SPONSOR_URL_MAX}
+                      maxLength={SPONSOR_LOGO_URL_MAX}
                       defaultValue={match.sponsor_logo_url ?? ""}
                       placeholder="https://example.vn/logo.png"
                     />

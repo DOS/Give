@@ -287,7 +287,8 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_SPONSOR_MATCH_LINKED:
     "Giao dịch ngân hàng này đã được gắn đối soát cho một đợt tài trợ đối ứng nên không thể xử lý theo cách khác.",
   GIVE_SPONSOR_MATCH_INVALID_STATUS: "Trạng thái đợt tài trợ đối ứng không hợp lệ.",
-  GIVE_SPONSOR_MATCH_CAP_INVALID: "Hạn mức tài trợ đối ứng phải là số tiền nguyên tối thiểu 100.000 ₫.",
+  GIVE_SPONSOR_MATCH_CAP_INVALID:
+    "Hạn mức tài trợ đối ứng phải là số tiền nguyên từ 100.000 ₫ đến 9.999.999.999.999 ₫.",
   GIVE_SPONSOR_MATCH_WINDOW_INVALID: "Thời gian kết thúc đợt tài trợ đối ứng phải sau thời gian bắt đầu.",
   GIVE_SPONSOR_MATCH_NOT_FOUND: "Không tìm thấy đợt tài trợ đối ứng này. Hãy tải lại trang.",
   GIVE_SPONSOR_MATCH_NOT_RECONCILABLE:
@@ -824,5 +825,19 @@ export const SPONSOR_MATCH_MESSAGES: Record<string, string> = {
   GIVE_TRANSACTION_NOT_FOUND: "Không tìm thấy giao dịch ngân hàng này. Hãy tải lại trang.",
   GIVE_TRANSACTION_NOT_INBOUND: "Chỉ có thể đối soát bằng giao dịch tiền vào (VND) của chiến dịch.",
   GIVE_TRANSACTION_UNATTRIBUTED: "Giao dịch ngân hàng này chưa gắn với chiến dịch nên không thể đối soát.",
+  GIVE_TRANSACTION_ALREADY_MATCHED:
+    "Giao dịch ngân hàng này đã được khớp với một lượt ủng hộ cộng đồng nên không thể đối soát làm tiền tài trợ đối ứng.",
+  GIVE_TRANSACTION_ALREADY_EXPLAINED:
+    "Giao dịch ngân hàng này đã được giải trình là khoản không phải ủng hộ nên không thể đối soát làm tiền tài trợ đối ứng.",
+  GIVE_TRANSACTION_ASSET_INVALID: "Chỉ có thể đối soát tài trợ đối ứng bằng giao dịch tiền đồng Việt Nam (VND).",
+  GIVE_TRANSACTION_CAMPAIGN_MISMATCH:
+    "Giao dịch ngân hàng đã chọn thuộc chiến dịch khác, không trùng với chiến dịch của đợt tài trợ đối ứng.",
+  GIVE_TRANSACTION_RETURNED_TRANSFER:
+    "Giao dịch ngân hàng này đã được ghi nhận là tiền hoàn trả từ khoản chuyển đi nên không thể đối soát tài trợ đối ứng.",
+  GIVE_NOTE_TOO_LONG: "Ghi chú đối soát tối đa 1.000 ký tự.",
+  GIVE_LEDGER_BALANCE_MISMATCH:
+    "Số dư sổ kế toán của giao dịch không khớp nên chưa thể chốt đối soát. Hãy tải lại trang hoặc báo đội ngũ kỹ thuật kiểm tra.",
+  GIVE_LEDGER_POST_MISSING:
+    "Giao dịch tiền vào này không còn ở trạng thái chưa khớp trên sổ (có thể vừa được khớp, giải trình hoặc xử lý ở nơi khác). Hãy tải lại trang.",
   GIVE_REASON_TOO_LONG: "Ghi chú hoặc lý do tối đa 1.000 ký tự.",
 }

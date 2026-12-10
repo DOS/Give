@@ -177,6 +177,7 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
       campaign_title: "Chiến dịch của nhân sự tài chính",
       campaign_organizer_id: FINANCE_ID,
       sponsor_name: "Công ty Tự Sở Hữu",
+      sponsor_website_url: "https://127.0.0.1/unsafe",
       status: "active",
       match_cap_vnd: 20_000_000,
       matched_commitment_vnd: 5_000_000,
@@ -263,11 +264,12 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     expect(cards[0]?.textContent).toContain("[Vượt hạn mức cam kết]")
     expect(cards[0]?.querySelector('select[name="bank_transaction_id"] option[value="' + TX_2 + '"]')).not.toBeNull()
 
-    // 2) Self-owned campaign card shows four-eyes callout and ZERO forms
+    // 2) Self-owned campaign card shows four-eyes callout, ZERO forms, and omits unsafe external website link
     expect(cards[1]?.textContent).toContain(
       "Bạn là người tổ chức chiến dịch này — cần nhân sự tài chính khác thao tác/đối soát."
     )
     expect(cards[1]?.querySelectorAll("form")).toHaveLength(0)
+    expect(cards[1]?.querySelector('a[href="https://127.0.0.1/unsafe"]')).toBeNull()
 
     // 3) Fulfilled card renders read-only audit panel & public statement link, ZERO forms
     expect(cards[2]?.textContent).toContain("Hồ sơ đối soát sao kê ngân hàng (chỉ đọc)")
