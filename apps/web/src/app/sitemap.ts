@@ -99,6 +99,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.8,
     },
+    {
+      url: `${origin}/for-sponsors`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
+    {
+      url: `${origin}/for-organizers`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
   ]
 
   try {

@@ -1,0 +1,247 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("@/app/actions/partner-inquiry", () => ({
+  submitPilotInquiry: vi.fn(),
+}))
+
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
+import { PARTNER_INQUIRY_SUCCESS_MESSAGE, type PartnerInquiryResult } from "@/lib/partner-inquiry"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+import { PilotInquiryForm, type PartnerInquiryAction } from "./PilotInquiryForm"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+let container: HTMLDivElement
+let root: Root
+let restorePolyfills: () => void
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  restorePolyfills = installRadixDomPolyfills()
+  clearToasts()
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  clearToasts()
+  restorePolyfills()
+})
+
+function setInputValue(element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
+  const proto =
+    element instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : element instanceof HTMLSelectElement
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set
+  setter?.call(element, value)
+  element.dispatchEvent(new Event("input", { bubbles: true }))
+  element.dispatchEvent(new Event("change", { bubbles: true }))
+}
+
+describe("PilotInquiryForm", () => {
+  it("renders accessible sponsor form with autofill hints, honeypot, and Give semantic layout", () => {
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "sponsor-pilot" }))
+    })
+
+    const card = container.querySelector<HTMLElement>("#sponsor-pilot")!
+    expect(card).not.toBeNull()
+    expect(card.className).toContain("max-w-[640px]")
+    expect(card.className).toContain("min-w-0")
+
+    const form = card.querySelector<HTMLFormElement>("form")!
+    expect(form.getAttribute("aria-labelledby")).toBe("sponsor-pilot-heading")
+    expect(card.querySelector("#sponsor-pilot-heading")?.textContent).toContain("Tài trợ đối ứng CSR")
+
+    const trackInput = form.querySelector<HTMLInputElement>('input[name="track"]')!
+    expect(trackInput.type).toBe("hidden")
+    expect(trackInput.value).toBe("sponsor")
+
+    const contactInput = form.querySelector<HTMLInputElement>('input[name="contactName"]')!
+    expect(contactInput.getAttribute("autocomplete")).toBe("name")
+    expect(contactInput.getAttribute("aria-invalid")).toBe("false")
+
+    const orgInput = form.querySelector<HTMLInputElement>('input[name="organization"]')!
+    expect(orgInput.getAttribute("autocomplete")).toBe("organization")
+
+    const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+    expect(emailInput.type).toBe("email")
+    expect(emailInput.getAttribute("autocomplete")).toBe("email")
+    expect(emailInput.getAttribute("spellcheck")).toBe("false")
+
+    const phoneInput = form.querySelector<HTMLInputElement>('input[name="phone"]')!
+    expect(phoneInput.type).toBe("tel")
+    expect(phoneInput.getAttribute("autocomplete")).toBe("tel")
+
+    const scaleSelect = form.querySelector<HTMLSelectElement>('select[name="scale"]')!
+    const optionValues = Array.from(scaleSelect.options).map((o) => o.value)
+    expect(optionValues).toEqual(["", "under_50m", "50m_200m", "200m_500m", "over_500m"])
+
+    const honeypot = form.querySelector<HTMLInputElement>('input[name="website"]')!
+    expect(honeypot.tabIndex).toBe(-1)
+    expect(honeypot.getAttribute("autocomplete")).toBe("off")
+    expect(honeypot.closest('[aria-hidden="true"]')?.className).toContain("sr-only")
+  })
+
+  it("renders organizer-tailored copy and goal tiers", () => {
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "organizer", id: "organizer-pilot" }))
+    })
+
+    expect(container.querySelector("#organizer-pilot-heading")?.textContent).toContain("Nhà tổ chức")
+    const scaleSelect = container.querySelector<HTMLSelectElement>('select[name="scale"]')!
+    expect(Array.from(scaleSelect.options).map((o) => o.value)).toEqual([
+      "",
+      "under_100m",
+      "100m_500m",
+      "over_500m",
+      "recurring_program",
+    ])
+  })
+
+  it("validates fields only after interaction on blur and clears errors immediately on fix", () => {
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "blur-test" }))
+    })
+
+    const emailInput = container.querySelector<HTMLInputElement>('input[name="email"]')!
+
+    // Blurring an untouched field does not prematurely show an error.
+    act(() => {
+      emailInput.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(emailInput.getAttribute("aria-invalid")).toBe("false")
+    expect(container.querySelector('[data-slot="field-error"]')).toBeNull()
+
+    // Typing an invalid value does not yell until blur.
+    act(() => {
+      setInputValue(emailInput, "bad@")
+    })
+    expect(container.querySelector('[data-slot="field-error"]')).toBeNull()
+
+    // Leaving the edited invalid field shows the error.
+    act(() => {
+      emailInput.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(emailInput.getAttribute("aria-invalid")).toBe("true")
+    expect(container.querySelector('[data-slot="field-error"]')?.textContent).toContain("email")
+
+    // Fixing the value clears the error immediately on input/change.
+    act(() => {
+      setInputValue(emailInput, "anh@congty.vn")
+    })
+    expect(emailInput.getAttribute("aria-invalid")).toBe("false")
+    expect(container.querySelector('[data-slot="field-error"]')).toBeNull()
+  })
+
+  it("submits FormData including selected scale, emits one success toast + status callout, and avoids duplicate toasts on re-render", async () => {
+    const mockAction = vi.fn<PartnerInquiryAction>(async () => ({
+      ok: true,
+      message: PARTNER_INQUIRY_SUCCESS_MESSAGE,
+      submittedAt: 1_700_000_001_000,
+    }))
+
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "submit-ok", action: mockAction }))
+    })
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    act(() => {
+      setInputValue(form.querySelector('input[name="contactName"]')!, "Nguyễn Minh Anh")
+      setInputValue(form.querySelector('input[name="organization"]')!, "Công ty ABC")
+      setInputValue(form.querySelector('input[name="email"]')!, "anh@abc.vn")
+      setInputValue(form.querySelector('input[name="phone"]')!, "0912 345 678")
+      setInputValue(form.querySelector('select[name="scale"]')!, "200m_500m")
+      setInputValue(
+        form.querySelector('textarea[name="notes"]')!,
+        "Tài trợ đối ứng 1:1 cho chương trình học bổng vùng cao."
+      )
+    })
+
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn }))
+    })
+
+    expect(mockAction).toHaveBeenCalledTimes(1)
+    const submittedFormData = mockAction.mock.calls[0]?.[1]
+    expect(submittedFormData?.get("track")).toBe("sponsor")
+    expect(submittedFormData?.get("scale")).toBe("200m_500m")
+    expect(submittedFormData?.get("email")).toBe("anh@abc.vn")
+
+    const status = container.querySelector<HTMLElement>('[role="status"]')!
+    expect(status).not.toBeNull()
+    expect(status.textContent).toContain(PARTNER_INQUIRY_SUCCESS_MESSAGE)
+
+    // Controlled fields reset cleanly after success.
+    expect(form.querySelector<HTMLInputElement>('input[name="contactName"]')!.value).toBe("")
+    expect(form.querySelector<HTMLSelectElement>('select[name="scale"]')!.value).toBe("")
+
+    // Exactly one success toast fired.
+    expect(getToastsSnapshot()).toHaveLength(1)
+    expect(getToastsSnapshot()[0].tone).toBe("success")
+
+    // Re-rendering the component with the same state does NOT emit a duplicate toast.
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "submit-ok", action: mockAction }))
+    })
+    expect(getToastsSnapshot()).toHaveLength(1)
+  })
+
+  it("renders inline alert callout, field errors, preserves typed values, and focuses first invalid field on server error", async () => {
+    const errorResult: PartnerInquiryResult = {
+      ok: false,
+      message: "Vui lòng kiểm tra lại các thông tin được đánh dấu bên dưới.",
+      fieldErrors: {
+        email: "Vui lòng nhập địa chỉ email hợp lệ (ví dụ: ten@congty.vn).",
+      },
+      submittedAt: 1_700_000_002_000,
+    }
+    const mockAction = vi.fn<PartnerInquiryAction>(async () => errorResult)
+
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "organizer", id: "submit-err", action: mockAction }))
+    })
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+    act(() => {
+      setInputValue(form.querySelector('input[name="contactName"]')!, "Trần Quốc Bảo")
+      setInputValue(form.querySelector('input[name="organization"]')!, "Quỹ Nhịp Cầu")
+      setInputValue(emailInput, "bao@example.vn")
+      setInputValue(form.querySelector('select[name="scale"]')!, "100m_500m")
+      setInputValue(
+        form.querySelector('textarea[name="notes"]')!,
+        "Gây quỹ hỗ trợ điểm trường vùng cao trong mùa mưa bão."
+      )
+    })
+
+    const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: submitBtn }))
+    })
+
+    const alertCallout = container.querySelector<HTMLElement>('[data-slot="callout"][role="alert"]')!
+    expect(alertCallout).not.toBeNull()
+    expect(alertCallout.textContent).toContain("Vui lòng kiểm tra lại")
+
+    // Field error linked and focused, and typed values preserved.
+    expect(emailInput.getAttribute("aria-invalid")).toBe("true")
+    expect(document.activeElement).toBe(emailInput)
+    expect(form.querySelector<HTMLInputElement>('input[name="contactName"]')!.value).toBe("Trần Quốc Bảo")
+    expect(getToastsSnapshot()).toHaveLength(1)
+    expect(getToastsSnapshot()[0].tone).toBe("danger")
+  })
+})

@@ -25,43 +25,22 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#441`–`#445`, `PR #452`, `edb258b`, 100% App-only) + Give v11
   (`#453`–`#457`, `PR #464`, `1ed81816`, 100% App-only) + Give v12
   (`#465`–`#469`, `PR #476`, `03a44a11`, 100% App-only) + Give v13
-  (`#477`–`#481`, `PR #488`, `30869166`, 100% App-only) + **Give v14
-  (`#489`–`#491`, `PR #495`, `716c022f`, `DOS/DOS.Me#2415`)**.
+  (`#477`–`#481`, `PR #488`, `30869166`, 100% App-only) + Give v14
+  (`#489`–`#491`, `PR #495`, `716c022f`, `DOS/DOS.Me#2415`) + **Give v15
+  (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v15 (`#496`–`#498`, `#503`–`#505`,
-  PRs `#499`–`#501`, `#506`–`#508`, Modern Web Platform & `shadcn/ui` Core
-  Foundation — Wave 1 & Wave 2)** — mandatory Modern Web Guidance rule
-  (`/modern-web-guidance`) in `AGENTS.md` and Browser Support Policy in
-  `DESIGN.md`, `shadcn/ui` foundation (`radix-ui@1.8.4`, `cva`, `tailwind-merge`
-  with custom `extendTailwindMerge` for Give typography and shadow tokens in
-  `utils.ts`, `components.json`, `cn()`, `happy-dom` test helper), modernization
-  of 24/25 verified legacy mutable JS array findings to ES2023
-  `.toSorted()`/`.toReversed()` (`PR #499`), `shadcn/ui` `Dialog` primitive and
-  accessible overlays in `ModalDialog.tsx` and `CampaignGallery.tsx` lightbox with
-  responsive gestures, keyboard controls, and 150ms opacity-only
-  `@starting-style` transitions (`PR #500`), and `shadcn/ui` core primitives
-  (`Button` with `cva` + Radix `Slot` `asChild`, `Badge`, `Callout`, composable
-  `Card`, `Skeleton`), new Radix primitives (`Tooltip`, `ClientTabs`), and
-  Modern Web Guidance overlay polish on `Dropdown`, `Disclosure`, `CopyButton`,
-  `ShareButtons` preserving no-JS `<details>` fallbacks and `DESIGN.md` invariants
-  (`PR #501`) [Wave 1]; Wave 2 adds `shadcn/ui` form & feedback primitives
-  (`Input`, `Textarea`, Radix `Label`, `Select`, `Checkbox`, `Separator`, upgraded
-  `Field` with post-interaction `:user-invalid` + accessible `role="alert"` error
-  linking) and global Radix `Toast` / `Toaster` mounted in `layout.tsx` (mobile
-  safe-area clearance above `MobileActionBar`), wired into `CopyButton`,
-  `ShareButtons`, and `ActionForm` (`PR #508`), `shadcn/ui` data display
-  primitives (`Table` with accessible scrollable region & sticky headers adopted in
-  Admin `DataTable`, `StatementPreview`, and `DisbursementBreakdownCard`; Radix
-  `Progress` in `ProgressBar`; Radix `Accordion` in `CampaignFaqAccordion` with
-  `forceMount` + `print:block` preserving SEO and Decree 93 printing) (`PR #507`),
-  and Home Hero & Campaign/Statement UX + Core Web Vitals polish (above-the-fold
-  `priority` / `fetchPriority="high"` on first 3 Home cards, secondary CTA &
-  verified-statement clarity on `FeaturedReceipt`, print-safe
-  `content-visibility: auto` on off-screen statement/report rows `index >= 6`, and
-  1-tap VND preset chips + flat layout on `SponsorMatchCard`) (`PR #506`)
-  [Wave 2]. Give v15 is staged on Beta and awaits Production promotion (100%
-  App-only release).
+  PR also gets a Vercel preview). Includes **Give v16 (`#511`–`#513`, PRs
+  `#514`–`#516`, Growth & First-Traction Partner Kit — 100% App-only, zero
+  database changes)** — zero-DB partner pilot inquiry engine (Zod validation,
+  header-injection stripping, bounded HMAC-SHA256 IP rate limiting, honeypot
+  anti-spam, HTML-escaped email dispatch to `GIVE_CONTACT_EMAIL`) &
+  `PilotInquiryForm` (`PR #515`), interactive `SponsorMatchCalculator` (CSR 1:1
+  simulator), `OrganizerFeeComparison` (0% platform fee comparator), and
+  `PartnerFaqAccordion` (`PR #514`), plus `/for-sponsors` & `/for-organizers`
+  Vietnamese landing pages (`safeJsonLd` `FAQPage` JSON-LD, canonical/OpenGraph
+  metadata), Home/Footer partner links, and `sitemap.ts` SEO registration
+  (`PR #516`). Give v16 is staged on Beta and awaits Production promotion.
 
 Shipped capabilities:
 
@@ -317,8 +296,8 @@ Shipped capabilities:
   Bank Statement Reconciliation Workbench on `/admin/matches` and
   `GET /admin/matches/export` enforcing strict `FINANCE_ROLES` RBAC, four-eyes
   guard, and 6 private/noindex CSV headers (`#491` / `PR #493`).
-- **Give v15 (`#496`–`#498`, `#503`–`#505`, on Beta / `dev`, Modern Web Platform
-  & `shadcn/ui` Core Foundation, 100% App-only):** Wave 1 establishes mandatory
+- **Give v15 (`#496`–`#498`, `#503`–`#505`, on Production via `PR #510`, Modern
+  Web Platform & `shadcn/ui` Core Foundation, 100% App-only):** Wave 1 establishes mandatory
   Modern Web Guidance workflow (`/modern-web-guidance`) in `AGENTS.md` and
   Browser Support Policy in `DESIGN.md` (Chromium 120+, Safari 17.4+, Firefox
   128+, iOS Safari 17.4+), `shadcn/ui` core foundation (`radix-ui@1.8.4`, `cva`,
@@ -350,6 +329,18 @@ Shipped capabilities:
   `content-visibility: auto` on off-screen statement/report rows `index >= 6`,
   and 1-tap VND preset chips + flat layout on `SponsorMatchCard`) (`#505` /
   `PR #506`). Shaped by Modern Web Guidance.
+- **Give v16 (`#511`–`#513`, on Beta / `dev`, Growth & First-Traction Partner
+  Kit, 100% App-only, zero DB changes):** Zero-DB Partner Pilot Inquiry Engine
+  (Zod validation, header-injection stripping, bounded HMAC-SHA256 sliding-window
+  IP rate limiting, silent honeypot, HTML-escaped email dispatch to
+  `GIVE_CONTACT_EMAIL`) & accessible `PilotInquiryForm` (`#511` / `PR #515`),
+  interactive `SponsorMatchCalculator` (CSR 1:1 impact simulator with
+  zero-custody disclosure), `OrganizerFeeComparison` (0% platform fee & direct
+  VietQR comparator), and `PartnerFaqAccordion` (`#512` / `PR #514`), plus
+  `/for-sponsors` and `/for-organizers` Vietnamese landing pages (`safeJsonLd`
+  `FAQPage` JSON-LD, canonical/OpenGraph metadata), 4-column `SiteFooter` and
+  Home organizer band links, and `sitemap.ts` SEO registration (`#513` /
+  `PR #516`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
