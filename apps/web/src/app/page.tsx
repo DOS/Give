@@ -148,6 +148,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             href="/campaigns"
             campaigns={interesting}
             totals={totals}
+            priorityCount={INTERESTING}
           />
         )
       )}
@@ -159,6 +160,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           href={discoveryHref({ sort: "almost_funded" })}
           campaigns={almostFunded}
           totals={totals}
+          priorityCount={interesting.length === 0 ? INTERESTING : 0}
         />
       )}
 
@@ -258,6 +260,7 @@ function CampaignStrip({
   campaigns,
   totals,
   statementFreshness,
+  priorityCount = 0,
 }: {
   id: string
   title: string
@@ -265,6 +268,8 @@ function CampaignStrip({
   campaigns: readonly ListedCampaign[]
   totals: ReadonlyMap<string, MoneyTotals>
   statementFreshness?: ReadonlyMap<string, string>
+  /** Number of leading cards above the fold whose cover images get LCP priority. */
+  priorityCount?: number
 }) {
   return (
     <section aria-labelledby={id} className="container-page pt-16 lg:pt-24">
@@ -295,6 +300,7 @@ function CampaignStrip({
                 campaign={campaign}
                 raised={raisedAmount(t, campaign.type)}
                 people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
+                priority={index < priorityCount}
                 lastStatementAt={statementFreshness?.get(campaign.id) ?? null}
               />
             </div>

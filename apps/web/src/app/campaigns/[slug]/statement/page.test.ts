@@ -565,4 +565,71 @@ describe("StatementPage disbursement breakdown card (DOS/Give#393)", () => {
     expect(doc.querySelector("#money-totals-heading")?.textContent).toBe("Minh bạch tài chính")
     expect(doc.querySelector("[data-disbursement-breakdown]")).toBeNull()
   })
+
+  it("applies print-safe content-visibility:auto only to off-screen statement rows (index >= 6) (DOS/Give#505)", async () => {
+    const tenRows = Array.from({ length: 10 }, (_, idx) => ({
+      id: `tx-${idx + 1}`,
+      campaign_id: CAMPAIGN_ID,
+      direction: "in",
+      asset: "VND",
+      amount: 100_000 * (idx + 1),
+      booked_at: `2026-11-${String(20 - idx).padStart(2, "0")}T09:00:00.000Z`,
+      booked_date_only: false,
+      donor_display_name: `Người ủng hộ ${idx + 1}`,
+      anonymous: false,
+      counterparty_account_masked: null,
+      explained: true,
+      purpose: null,
+      category: null,
+      explained_at: null,
+      is_refund: false,
+      in_explained_at: null,
+      not_donation: false,
+      own_transfer_label: null,
+      own_transfer_at: null,
+      returned_by: null,
+      return_of: null,
+      returned_at: null,
+      return_bank_fee: null,
+      after_close: false,
+      milestone_id: null,
+    }))
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "public_statement") {
+        const isBreakdown =
+          call.ops.some(([name, ...args]) => name === "eq" && args[0] === "direction" && args[1] === "out") &&
+          !call.ops.some(([name, , opts]) => name === "select" && typeof opts === "object" && opts !== null)
+        if (isBreakdown) return { data: [] }
+        return { data: tenRows, count: tenRows.length }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+    const items = Array.from(doc.querySelectorAll("ol.card > li"))
+    expect(items).toHaveLength(10)
+
+    for (let i = 0; i < 6; i++) {
+      const cls = items[i].getAttribute("class") ?? ""
+      expect(cls).not.toContain("[content-visibility:auto]")
+    }
+    for (let i = 6; i < 10; i++) {
+      const cls = items[i].getAttribute("class") ?? ""
+      expect(cls).toContain("[content-visibility:auto]")
+      expect(cls).toContain("[contain-intrinsic-size:auto_96px]")
+      expect(cls).toContain("print:[content-visibility:visible]")
+    }
+  })
 })

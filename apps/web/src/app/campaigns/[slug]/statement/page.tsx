@@ -458,10 +458,11 @@ export default async function StatementPage({
               )
             ) : (
               <ol className="mt-6 divide-y divide-border card">
-                {rows.map((row) => (
+                {rows.map((row, index) => (
                   <StatementItem
                     key={row.id}
                     row={row}
+                    deferOffscreen={index >= 6}
                     evidence={evidence.get(row.id) ?? []}
                     pair={pairs.get(row.id) ?? null}
                     milestoneTitle={row.milestone_id ? (milestoneById.get(row.milestone_id) ?? null) : null}
@@ -508,6 +509,7 @@ export default async function StatementPage({
 
 function StatementItem({
   row,
+  deferOffscreen = false,
   evidence,
   pair,
   milestoneTitle,
@@ -515,6 +517,8 @@ function StatementItem({
   loginHref,
 }: {
   row: StatementRow
+  /** Skip off-screen layout/paint for long ledger pages while keeping print intact. */
+  deferOffscreen?: boolean
   evidence: PublicEvidence[]
   /** The other row of a returned transfer, when this row is one. */
   pair: StatementPair | null
@@ -529,7 +533,13 @@ function StatementItem({
   const ownTransfer = Boolean(row.own_transfer_label)
 
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 p-4">
+    <li
+      className={
+        deferOffscreen
+          ? "flex flex-wrap items-start justify-between gap-3 p-4 [contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
+          : "flex flex-wrap items-start justify-between gap-3 p-4"
+      }
+    >
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm text-muted">
           {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}

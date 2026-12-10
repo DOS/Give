@@ -89,7 +89,9 @@ export function CampaignCard({
             alt=""
             fill
             priority={priority}
-            sizes="(min-width: 1024px) 384px, (min-width: 640px) 50vw, 100vw"
+            fetchPriority={priority ? "high" : undefined}
+            loading={priority ? undefined : "lazy"}
+            sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
             className="object-cover"
           />
         ) : (
@@ -119,7 +121,7 @@ export function CampaignCard({
               <Link
                 href={organizerProfileHref(organizer.handle)}
                 data-organizer-link
-                className="relative z-10 truncate rounded text-muted underline-offset-4 hover:text-fg hover:underline"
+                className="relative z-10 truncate rounded text-muted underline-offset-4 transition-colors duration-150 hover:text-fg hover:underline"
               >
                 {organizer.display_name}
               </Link>

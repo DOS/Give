@@ -92,10 +92,19 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(html).toContain("65% mục tiêu")
     expect(html).toMatch(/18 người ủng hộ · Còn \d+ ngày/)
 
-    const statementLink = Array.from(doc.querySelectorAll("a")).find(
-      (a) => a.textContent.trim() === "Xem sao kê của chiến dịch"
+    const campaignCta = Array.from(doc.querySelectorAll("a")).find(
+      (a) => a.textContent.trim() === "Xem chiến dịch & sao kê"
     )
+    expect(campaignCta?.getAttribute("href")).toBe("/campaigns/bua-com-vung-cao")
+    // DESIGN.md 6: Home Hero already owns the single primary CTA on the left, so the receipt CTA must be secondary.
+    expect(campaignCta?.getAttribute("class")).toContain("btn-secondary")
+    expect(campaignCta?.getAttribute("class")).not.toContain("btn-primary")
+    expect(html).not.toContain("btn-primary")
+
+    const statementLink = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem sao kê")
     expect(statementLink?.getAttribute("href")).toBe("/campaigns/bua-com-vung-cao/statement")
+    expect(statementLink?.getAttribute("aria-label")).toBe("Xem sao kê của Bữa cơm vùng cao cho em")
+    expect(doc.querySelector("svg")).toBeTruthy()
   })
 
   it("explains non-donation inbound money (other_in_amount) on give campaigns and excludes it from goal progress", () => {

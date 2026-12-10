@@ -672,8 +672,15 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                 thị đầy đủ để bảo vệ an toàn giao dịch.
               </p>
               <ol className="mt-4 space-y-3 border-t border-border pt-4" data-dossier-account-changes>
-                {dossier.accountChanges.map((change) => (
-                  <li key={change.id} className="min-w-0 rounded-md bg-surface p-3 text-sm [print-color-adjust:exact]">
+                {dossier.accountChanges.map((change, index) => (
+                  <li
+                    key={change.id}
+                    className={clsx(
+                      "min-w-0 rounded-md bg-surface p-3 text-sm [print-color-adjust:exact]",
+                      index >= 6 &&
+                        "[contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
+                    )}
+                  >
                     <p className="font-semibold text-fg tabular-nums">{change.changedAtText}</p>
                     <p className="mt-1 break-words text-fg">{change.description}</p>
                     {change.publicNote && <p className="mt-1 break-words text-muted">Ghi chú: {change.publicNote}</p>}
@@ -689,7 +696,10 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         </section>
 
         {/* Section 4: Category & Milestone Disbursement Allocation */}
-        <section aria-labelledby="dossier-allocation-heading" className="card p-4 sm:p-6">
+        <section
+          aria-labelledby="dossier-allocation-heading"
+          className="card p-4 [contain-intrinsic-size:auto_320px] [content-visibility:auto] sm:p-6 print:[content-visibility:visible]"
+        >
           <h2 id="dossier-allocation-heading" className="text-h2">
             4. Phân bổ giải ngân theo danh mục &amp; mốc mục tiêu
           </h2>
@@ -920,7 +930,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <section
           aria-labelledby="dossier-impact-heading"
           data-dossier-impact-section
-          className="rounded-md border border-border bg-raised p-4 sm:p-6"
+          className="rounded-md border border-border bg-raised p-4 [contain-intrinsic-size:auto_320px] [content-visibility:auto] sm:p-6 print:[content-visibility:visible]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="dossier-impact-heading" className="text-h2">
@@ -943,7 +953,11 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                   {dossier.impactReport.highlights.map((item, idx) => (
                     <div
                       key={`${item.label}-${idx}`}
-                      className="min-w-0 rounded-md bg-surface p-3 [print-color-adjust:exact]"
+                      className={clsx(
+                        "min-w-0 rounded-md bg-surface p-3 [print-color-adjust:exact]",
+                        idx >= 6 &&
+                          "[contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
+                      )}
                     >
                       <dt className="text-sm font-medium break-words text-muted">{item.label}</dt>
                       <dd className="mt-1 text-lg font-bold break-words text-fg tabular-nums">{item.value}</dd>
