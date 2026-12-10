@@ -78,6 +78,9 @@ function allCountsHandler(overrides: Partial<Record<string, unknown>> = {}): Han
       return { count: (overrides.unmatched_open as number) ?? 9 }
     }
     if (call.target === "parked_inbound_events") return { count: (overrides.parked_inbound_events as number) ?? 1 }
+    if (call.target === "campaign_sponsor_matches") {
+      return { count: (overrides.pending_sponsor_matches as number) ?? 2 }
+    }
     if (call.target === "outbox") {
       const status = op(call, "eq")?.[1]
       if (status === "dead") return { count: (overrides.outbox_dead as number) ?? 2 }
@@ -176,6 +179,7 @@ describe("admin-queues (DOS/Give#380)", () => {
         unmatchedTransactions: 11, // 9 open + 2 returned
         pendingRefunds: 3,
         parkedInboundEvents: 1,
+        pendingSponsorMatches: 2,
       })
 
       const targets = new Set(calls.map((c) => c.target))
@@ -186,6 +190,7 @@ describe("admin-queues (DOS/Give#380)", () => {
           "statement_import_rows",
           "bank_transactions",
           "parked_inbound_events",
+          "campaign_sponsor_matches",
         ])
       )
       expect(getOutboxDb).not.toHaveBeenCalled()
@@ -293,6 +298,7 @@ describe("admin-queues (DOS/Give#380)", () => {
         unmatchedTransactions: 11,
         pendingRefunds: 3,
         parkedInboundEvents: 1,
+        pendingSponsorMatches: 2,
         heldOrDeadEmails: null,
       })
       expect(errorSpy).toHaveBeenCalledWith(
@@ -401,6 +407,7 @@ describe("admin-queues (DOS/Give#380)", () => {
         unmatchedTransactions: 0,
         pendingRefunds: 0,
         parkedInboundEvents: 0,
+        pendingSponsorMatches: 0,
         heldOrDeadEmails: 4,
       }
 

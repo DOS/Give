@@ -275,6 +275,28 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_SURVEY_REQUIRED_ANSWER_MISSING: "Vui lòng trả lời đầy đủ tất cả các câu hỏi bắt buộc.",
   GIVE_SURVEY_ANSWER_TOO_LONG: "Câu trả lời vượt quá độ dài tối đa cho phép.",
   GIVE_SURVEY_INVALID_CHOICE: "Phương án bạn chọn không còn nằm trong danh sách lựa chọn của câu hỏi.",
+  // Corporate sponsor matching & bank transfer reconciliation (DOS/Give#491).
+  GIVE_SPONSOR_MATCH_NO_DELETE:
+    "Không thể xóa đợt tài trợ đối ứng đã lưu. Hãy chuyển trạng thái sang Đã hủy nếu đợt tài trợ không còn hiệu lực.",
+  GIVE_SPONSOR_MATCH_CAMPAIGN_IMMUTABLE: "Không thể chuyển đợt tài trợ đối ứng sang chiến dịch khác.",
+  GIVE_SPONSOR_MATCH_IMMUTABLE: "Đợt tài trợ đối ứng đã hoàn tất đối soát hoặc đã hủy nên không thể chỉnh sửa.",
+  GIVE_SPONSOR_MATCH_GIVE_ONLY: "Tài trợ đối ứng 1:1 chỉ áp dụng cho chiến dịch từ thiện.",
+  GIVE_SPONSOR_MATCH_SETTLEMENT_INVALID: "Thông tin đối soát giao dịch ngân hàng của đợt tài trợ đối ứng không hợp lệ.",
+  GIVE_SPONSOR_MATCH_USE_RECONCILE:
+    "Không thể đánh dấu đã đối soát thủ công. Hãy chọn giao dịch ngân hàng thực tế ở mục Đối soát chuyển khoản.",
+  GIVE_SPONSOR_MATCH_LINKED:
+    "Giao dịch ngân hàng này đã được gắn đối soát cho một đợt tài trợ đối ứng nên không thể xử lý theo cách khác.",
+  GIVE_SPONSOR_MATCH_INVALID_STATUS: "Trạng thái đợt tài trợ đối ứng không hợp lệ.",
+  GIVE_SPONSOR_MATCH_CAP_INVALID: "Hạn mức tài trợ đối ứng phải là số tiền nguyên tối thiểu 100.000 ₫.",
+  GIVE_SPONSOR_MATCH_WINDOW_INVALID: "Thời gian kết thúc đợt tài trợ đối ứng phải sau thời gian bắt đầu.",
+  GIVE_SPONSOR_MATCH_NOT_FOUND: "Không tìm thấy đợt tài trợ đối ứng này. Hãy tải lại trang.",
+  GIVE_SPONSOR_MATCH_NOT_RECONCILABLE:
+    "Đợt tài trợ đối ứng hiện không ở trạng thái có thể đối soát (chỉ đối soát khi đang hoạt động, tạm dừng hoặc chờ chuyển khoản).",
+  GIVE_SPONSOR_NAME_INVALID: "Tên nhà tài trợ phải từ 2 đến 120 ký tự và không chứa ký tự điều khiển.",
+  GIVE_SPONSOR_TAGLINE_TOO_LONG: "Khẩu hiệu nhà tài trợ tối đa 160 ký tự.",
+  GIVE_SPONSOR_URL_INVALID: "Đường dẫn nhà tài trợ phải bắt đầu bằng https:// và không chứa ký tự điều khiển.",
+  GIVE_TRANSACTION_ALREADY_RECONCILED:
+    "Giao dịch ngân hàng này đã được đối soát (khớp ủng hộ, giải trình, chuyển nội bộ, hoàn trả hoặc gắn đợt tài trợ khác). Hãy tải lại trang.",
 }
 
 const PG_MESSAGES: Record<string, string> = {
@@ -290,6 +312,7 @@ const PG_MESSAGES: Record<string, string> = {
 export interface DbErrorLike {
   code?: string | null
   message?: string | null
+  details?: string | null
 }
 
 /** The GIVE_* code at the start of a database error message, if any. */
@@ -297,6 +320,10 @@ export function giveErrorCode(error: DbErrorLike | null | undefined): string | n
   const match = /^(GIVE_[A-Z_]+)\b/.exec(error?.message ?? "")
   return match ? match[1] : null
 }
+
+const OPEN_SPONSOR_MATCH_UNIQUE_IDX = "campaign_sponsor_matches_one_open_per_campaign_idx"
+const OPEN_SPONSOR_MATCH_UNIQUE_MESSAGE =
+  "Chiến dịch này đã có một đợt tài trợ đối ứng đang mở. Hãy hoàn tất đối soát hoặc hủy đợt hiện tại trước khi tạo đợt mới."
 
 /**
  * `overrides` words a shared code for the caller's context, e.g.
@@ -306,6 +333,13 @@ export function dbErrorMessage(error: DbErrorLike | null | undefined, overrides:
   const code = giveErrorCode(error)
   if (code && Object.hasOwn(overrides, code)) return overrides[code]
   if (code && GIVE_MESSAGES[code]) return GIVE_MESSAGES[code]
+  if (
+    error?.code === "23505" &&
+    ((typeof error.message === "string" && error.message.includes(OPEN_SPONSOR_MATCH_UNIQUE_IDX)) ||
+      (typeof error.details === "string" && error.details.includes(OPEN_SPONSOR_MATCH_UNIQUE_IDX)))
+  ) {
+    return OPEN_SPONSOR_MATCH_UNIQUE_MESSAGE
+  }
   if (error?.code && PG_MESSAGES[error.code]) return PG_MESSAGES[error.code]
   return "Có lỗi xảy ra. Hãy thử lại sau."
 }
@@ -773,4 +807,22 @@ export function surveyDbErrorMessage(
     GIVE_RATE_LIMITED: "Bạn thao tác quá nhanh. Hãy thử lại sau ít phút.",
     ...overrides,
   })
+}
+
+/**
+ * Context-specific refusals for corporate sponsor matching & bank transfer
+ * reconciliation RPCs (`admin_upsert_sponsor_match`,
+ * `admin_set_sponsor_match_status`, `reconcile_sponsor_match_transfer`;
+ * DOS/Give#491).
+ */
+export const SPONSOR_MATCH_MESSAGES: Record<string, string> = {
+  GIVE_NOT_ADMIN: "Chỉ nhân viên tài chính hoặc quản trị viên được quản lý và đối soát tài trợ đối ứng.",
+  GIVE_NOT_ALLOWED: "Chỉ nhân viên tài chính hoặc quản trị viên được quản lý và đối soát tài trợ đối ứng.",
+  GIVE_SELF_REVIEW:
+    "Bạn là người tổ chức chiến dịch này nên không thể tự cấu hình hoặc đối soát đợt tài trợ đối ứng; một nhân sự tài chính khác cần xử lý.",
+  GIVE_CAMPAIGN_NOT_FOUND: "Không tìm thấy chiến dịch này. Hãy tải lại trang.",
+  GIVE_TRANSACTION_NOT_FOUND: "Không tìm thấy giao dịch ngân hàng này. Hãy tải lại trang.",
+  GIVE_TRANSACTION_NOT_INBOUND: "Chỉ có thể đối soát bằng giao dịch tiền vào (VND) của chiến dịch.",
+  GIVE_TRANSACTION_UNATTRIBUTED: "Giao dịch ngân hàng này chưa gắn với chiến dịch nên không thể đối soát.",
+  GIVE_REASON_TOO_LONG: "Ghi chú hoặc lý do tối đa 1.000 ký tự.",
 }

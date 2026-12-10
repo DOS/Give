@@ -19,6 +19,7 @@ import {
   REPORT_CAMPAIGN_MESSAGES,
   RETURN_TO_UNMATCHED_MESSAGES,
   REVIEW_MESSAGES,
+  SPONSOR_MATCH_MESSAGES,
   SUBMIT_MESSAGES,
   STATEMENT_ROW_MESSAGES,
   surveyDbErrorMessage,
@@ -511,5 +512,59 @@ describe("Post-funding backer survey error codes (DOS/Give#339)", () => {
     expect(surveyDbErrorMessage({ code: "PT429", message: "GIVE_RATE_LIMITED: 120" })).toBe(
       "Bạn thao tác quá nhanh. Hãy thử lại sau khoảng 2 phút."
     )
+  })
+})
+
+describe("Corporate sponsor matching & reconciliation error codes (DOS/Give#491)", () => {
+  const generic = dbErrorMessage(null)
+
+  const ALL_SPONSOR_MATCH_CODES = [
+    "GIVE_SPONSOR_MATCH_NO_DELETE",
+    "GIVE_SPONSOR_MATCH_CAMPAIGN_IMMUTABLE",
+    "GIVE_SPONSOR_MATCH_IMMUTABLE",
+    "GIVE_SPONSOR_MATCH_GIVE_ONLY",
+    "GIVE_SPONSOR_MATCH_SETTLEMENT_INVALID",
+    "GIVE_SPONSOR_MATCH_USE_RECONCILE",
+    "GIVE_SPONSOR_MATCH_LINKED",
+    "GIVE_SPONSOR_MATCH_INVALID_STATUS",
+    "GIVE_SPONSOR_MATCH_CAP_INVALID",
+    "GIVE_SPONSOR_MATCH_WINDOW_INVALID",
+    "GIVE_SPONSOR_MATCH_NOT_FOUND",
+    "GIVE_SPONSOR_MATCH_NOT_RECONCILABLE",
+    "GIVE_SPONSOR_NAME_INVALID",
+    "GIVE_SPONSOR_TAGLINE_TOO_LONG",
+    "GIVE_SPONSOR_URL_INVALID",
+    "GIVE_TRANSACTION_ALREADY_RECONCILED",
+  ] as const
+
+  it("maps every GIVE_SPONSOR_MATCH_* / GIVE_TRANSACTION_ALREADY_RECONCILED code cleanly to Vietnamese", () => {
+    for (const code of ALL_SPONSOR_MATCH_CODES) {
+      const msg = dbErrorMessage({ code: "23514", message: `${code}: internal_detail` })
+      expect(msg, code).not.toBe(generic)
+      expect(msg, code).not.toMatch(/GIVE_|internal_detail/)
+    }
+  })
+
+  it("maps campaign_sponsor_matches_one_open_per_campaign_idx 23505 violation to a friendly Vietnamese message", () => {
+    const fromMessage = dbErrorMessage({
+      code: "23505",
+      message: 'duplicate key value violates unique constraint "campaign_sponsor_matches_one_open_per_campaign_idx"',
+    })
+    expect(fromMessage).toContain("đợt tài trợ đối ứng đang mở")
+    expect(fromMessage).not.toContain("campaign_sponsor_matches")
+
+    const fromDetails = dbErrorMessage({
+      code: "23505",
+      message: "duplicate key value violates unique constraint",
+      details: "Key violates campaign_sponsor_matches_one_open_per_campaign_idx",
+    })
+    expect(fromDetails).toBe(fromMessage)
+  })
+
+  it("words context-specific finance & four-eyes refusals in SPONSOR_MATCH_MESSAGES", () => {
+    expect(dbErrorMessage({ message: "GIVE_SELF_REVIEW" }, SPONSOR_MATCH_MESSAGES)).toContain(
+      "người tổ chức chiến dịch này"
+    )
+    expect(dbErrorMessage({ message: "GIVE_NOT_ADMIN" }, SPONSOR_MATCH_MESSAGES)).toContain("nhân viên tài chính")
   })
 })
