@@ -1,10 +1,15 @@
-import { ChevronDownIcon } from "@/components/ui/icons"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { sortFaqs, type CampaignFaq } from "@/lib/campaign-faqs"
 
 /**
- * Accessible public FAQ accordion for /campaigns/[slug] (DOS/Give#316).
- * Uses native <details>/<summary> for zero-JS keyboard accessibility and
- * plain text rendering (no raw HTML/Markdown injection).
+ * Accessible public FAQ accordion for /campaigns/[slug] (DOS/Give#316, #504).
+ *
+ * Built on Give's Radix `Accordion` primitive (`type="multiple"` so visitors
+ * can expand and compare multiple answers at once), with `forceMount` on
+ * `AccordionContent` so FAQ answer text remains present in SSR HTML for SEO
+ * crawlability and print output while closed panels stay hidden (`display: none`)
+ * from layout, keyboard tab order, and screen readers. Plain text rendering
+ * prevents any raw HTML/Markdown injection.
  */
 export function CampaignFaqAccordion({ faqs }: { faqs: readonly CampaignFaq[] }) {
   const ordered = sortFaqs(faqs)
@@ -15,23 +20,18 @@ export function CampaignFaqAccordion({ faqs }: { faqs: readonly CampaignFaq[] })
       <h2 id="faq-heading" className="text-h2">
         Câu hỏi thường gặp
       </h2>
-      <div className="mt-6 divide-y divide-border card">
+      <Accordion type="multiple" className="mt-6 card">
         {ordered.map((faq) => (
-          <details key={faq.id} className="group px-4 py-1 sm:px-6">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-3 text-base font-semibold text-fg transition-colors duration-150 hover:text-primary [&::-webkit-details-marker]:hidden">
+          <AccordionItem key={faq.id} value={faq.id} className="px-4 py-1 sm:px-6">
+            <AccordionTrigger>
               <span className="min-w-0 break-words">{faq.question}</span>
-              <ChevronDownIcon
-                width={20}
-                height={20}
-                className="shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
-              />
-            </summary>
-            <div className="pt-1 pb-4">
+            </AccordionTrigger>
+            <AccordionContent forceMount>
               <p className="max-w-[68ch] text-base break-words whitespace-pre-line text-fg">{faq.answer}</p>
-            </div>
-          </details>
+            </AccordionContent>
+          </AccordionItem>
         ))}
-      </div>
+      </Accordion>
     </section>
   )
 }

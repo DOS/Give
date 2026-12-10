@@ -86,25 +86,35 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
     expect(svg?.getAttribute("aria-label")).toContain("80% đã giải trình")
     expect(svg?.getAttribute("aria-label")).toContain("20% chưa giải trình")
 
-    // Category click-to-filter links (>= 44px via min-h-11)
+    // Semantic responsive tables with column headers and row headers
+    const tables = [...doc.querySelectorAll('table[data-slot="table"]')]
+    expect(tables).toHaveLength(2)
+    expect(doc.querySelectorAll('th[scope="col"]').length).toBeGreaterThanOrEqual(6)
+    expect(doc.querySelectorAll('th[scope="row"]').length).toBeGreaterThanOrEqual(5)
+    expect(doc.querySelectorAll('[data-slot="table-container"][role="region"][tabindex="0"]')).toHaveLength(2)
+
+    // Category click-to-filter links (>= 44px via min-h-11) inside semantic rows
+    const goodsRow = doc.querySelector('[data-breakdown-category="goods"]')
+    expect(goodsRow?.getAttribute("data-state")).toBe("selected")
+    expect(goodsRow?.textContent?.replace(/\u00a0/g, " ")).toContain("700.000 ₫")
+    expect(goodsRow?.textContent).toContain("70%")
     const goodsLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=goods"]`)
     expect(goodsLink).not.toBeNull()
     expect(goodsLink?.className).toContain("min-h-11")
     expect(goodsLink?.getAttribute("aria-current")).toBe("true")
     expect(goodsLink?.textContent?.replace(/\u00a0/g, " ")).toContain("Mua hàng, vật phẩm")
-    expect(goodsLink?.textContent?.replace(/\u00a0/g, " ")).toContain("700.000 ₫")
-    expect(goodsLink?.textContent).toContain("70%")
 
     const beneficiaryLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=beneficiary"]`)
     expect(beneficiaryLink).not.toBeNull()
     expect(beneficiaryLink?.getAttribute("aria-current")).toBeNull()
 
+    const unexplainedRow = doc.querySelector('[data-breakdown-category="unexplained"]')
+    expect(unexplainedRow?.textContent?.replace(/\u00a0/g, " ")).toContain("200.000 ₫")
+    expect(unexplainedRow?.textContent).toContain("20%")
     const unexplainedLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=unexplained"]`)
     expect(unexplainedLink).not.toBeNull()
     expect(unexplainedLink?.className).toContain("min-h-11")
     expect(unexplainedLink?.textContent?.replace(/\u00a0/g, " ")).toContain("Chưa giải trình")
-    expect(unexplainedLink?.textContent?.replace(/\u00a0/g, " ")).toContain("200.000 ₫")
-    expect(unexplainedLink?.textContent).toContain("20%")
 
     // Milestone click-to-filter links (including 0-disbursement M2) + unassigned non-link row
     const m1Link = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${M1}"]`)
@@ -182,12 +192,13 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
     )
     const doc = parseDoc(html)
 
-    const goodsLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=goods"]`)
-    expect(goodsLink?.textContent).toContain("99%")
-    expect(goodsLink?.textContent).not.toContain("100%")
+    const goodsRow = doc.querySelector('[data-breakdown-category="goods"]')
+    expect(goodsRow?.textContent).toContain("99%")
+    expect(goodsRow?.textContent).not.toContain("100%")
 
+    const unexplainedRow = doc.querySelector('[data-breakdown-category="unexplained"]')
+    expect(unexplainedRow?.textContent).toContain("<1%")
     const unexplainedLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=unexplained"]`)
-    expect(unexplainedLink?.textContent).toContain("<1%")
     expect(unexplainedLink?.getAttribute("aria-current")).toBe("true")
   })
 

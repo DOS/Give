@@ -2,6 +2,7 @@ import clsx from "clsx"
 import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/Badge"
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 
 /**
  * Building blocks the admin pages share, on the DESIGN.md kit: a page frame
@@ -120,23 +121,30 @@ export function Fact({ label, wide, children }: { label: ReactNode; wide?: boole
 
 /**
  * A table in a card that scrolls sideways when it does not fit (phones).
- * The scroll box is focusable and named so keyboard users can scroll it.
+ * Delegates to the unified `components/ui/Table` primitive; the scroll box is
+ * focusable and named so keyboard users can scroll it.
  */
-export function DataTable({ label, head, children }: { label: string; head: readonly string[]; children: ReactNode }) {
+export function DataTable({
+  label,
+  head,
+  stickyHeader = false,
+  children,
+}: {
+  label: string
+  head: readonly string[]
+  stickyHeader?: boolean
+  children: ReactNode
+}) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto card">
-      <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="border-b border-border bg-surface text-muted">
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col" className="px-4 py-3 font-medium">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border align-top text-fg">{children}</tbody>
-      </table>
-    </div>
+    <Table regionLabel={label} stickyHeader={stickyHeader} wrapperClassName="card" className="min-w-[40rem]">
+      <TableHeader>
+        <TableRow className="hover:bg-surface">
+          {head.map((h) => (
+            <TableHead key={h}>{h}</TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>{children}</TableBody>
+    </Table>
   )
 }

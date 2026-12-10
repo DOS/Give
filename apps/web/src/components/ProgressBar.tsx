@@ -1,4 +1,4 @@
-import clsx from "clsx"
+import { Progress, type ProgressSize, type ProgressTone } from "@/components/ui/Progress"
 
 /**
  * Funding progress: a primary bar on a border-colored track, 4px radius. `label`
@@ -9,25 +9,15 @@ export function ProgressBar({
   className,
   label = "Tiến độ gây quỹ",
   size = "md",
+  tone = "primary",
 }: {
   percent: number
   className?: string
   label?: string
   /** sm is 6px (cards), md is 8px (funding box, receipt). */
-  size?: "sm" | "md"
+  size?: Extract<ProgressSize, "sm" | "md">
+  tone?: ProgressTone
 }) {
   const value = Math.max(0, Math.min(100, percent))
-  return (
-    <div
-      className={clsx("w-full overflow-hidden rounded bg-border", size === "sm" ? "h-1.5" : "h-2", className)}
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={value}
-      aria-valuetext={`${value}%`}
-    >
-      <div className="h-full rounded bg-primary" style={{ width: `${value}%` }} />
-    </div>
-  )
+  return <Progress value={value} max={100} size={size} tone={tone} aria-label={label} className={className} />
 }
