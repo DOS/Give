@@ -23,22 +23,23 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   Give v8 (`#417`–`#421`, `PR #428`, `9301deb`, 100% App-only) + Give v9
   (`#429`–`#433`, `PR #440`, `b696731`, 100% App-only) + Give v10
   (`#441`–`#445`, `PR #452`, `edb258b`, 100% App-only) + Give v11
-  (`#453`–`#457`, `PR #464`, `1ed81816`, 100% App-only) + **Give v12
-  (`#465`–`#469`, `PR #476`, `03a44a11`, 100% App-only)**.
+  (`#453`–`#457`, `PR #464`, `1ed81816`, 100% App-only) + Give v12
+  (`#465`–`#469`, `PR #476`, `03a44a11`, 100% App-only) + **Give v13
+  (`#477`–`#481`, `PR #488`, `30869166`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v13 (`#477`–`#481`, PRs
-  `#482`–`#486`, 100% App-only release — zero new database migrations)** —
-  Organizer Campaign Portfolio Command Center 2.0 (`/me/campaigns`,
-  `/me/campaigns/export`), Supporter Followed Organizers & Campaign Watchlist
-  Command Center 2.0 (`/me/following`, `/me/following/export`), Admin
-  Account-Swap & Own-Transfer Governance Workbench 2.0 (`/admin/account-swaps`,
-  `/admin/account-swaps/export`, `/admin/own-transfers`,
-  `/admin/own-transfers/export`), Admin Trust & Safety Campaign Reports
-  Moderation Workbench 2.0 (`/admin/reports`, `/admin/reports/export`), and
-  Admin Staff RBAC Directory & Role-Audit Governance Workbench 2.0
-  (`/admin/roles`, `/admin/roles/export`). Give v13 is ready for Production
-  promotion.
+  PR also gets a Vercel preview). Includes **Give v14 (`#489`–`#491`,
+  `DOS/DOS.Me#2394`, PRs `#492`–`#493`, Corporate Sponsor Matching 1:1 MVP)** —
+  `give.campaign_sponsor_matches` schema and zero-custody / zero-double-counting
+  bank-statement reconciliation RPCs (`DOS/DOS.Me#2394`, 75 pgTAP tests), Public
+  Corporate Sponsor Matching 1:1 Card, interactive impact calculator
+  (`/campaigns/[slug]`), Decree 93 Section 2.1 disclosure
+  (`/campaigns/[slug]/report`), and `'sponsor_match'` statement label
+  (`PR #492`), and Admin Corporate Sponsor Matching & Bank Statement
+  Reconciliation Workbench (`/admin/matches`, `/admin/matches/export` with
+  strict `FINANCE_ROLES` RBAC, four-eyes guard, and 6 private/noindex CSV
+  headers, `PR #493`). Give v14 is staged on Beta and awaits Production
+  promotion (with DOS.Me DB promotion).
 
 Shipped capabilities:
 
@@ -253,18 +254,18 @@ Shipped capabilities:
   suppression, urgent-action digest strip, per-topic unread counters,
   7d/30d/90d windows, Vietnamese diacritic-folded search, and bounded 1,000-row
   rendered-only CSV export (`#469` / `PR #473`).
-- **Give v13 (`#477`–`#481`, on Beta / `dev`, 100% App-only, ready for
-  Production):** Organizer Campaign Portfolio Command Center 2.0 on
-  `/me/campaigns` and `GET /me/campaigns/export` with strict `dbAs(token)` (zero
-  `dbService()`), `#264` owner-only isolation preserving co-organizer boundaries,
-  portfolio KPI strip, status/type/role/search/sort filters with Vietnamese
-  diacritic folding, and private DDE-safe portfolio CSV export (`#477` /
-  `PR #486`), Supporter Followed Organizers & Campaign Watchlist Command Center
-  2.0 on `/me/following` and `GET /me/following/export` with RLS-scoped
-  `dbAs(token)`, watchlist KPI summary, status/type/supported/search/sort
-  filters, pre-launch total masking, and safe public-field watchlist CSV export
-  (`#478` / `PR #485`), Admin Account-Swap & Own-Transfer Governance Workbench
-  2.0 on `/admin/account-swaps`, `GET /admin/account-swaps/export`,
+- **Give v13 (`#477`–`#481`, on Production via `PR #488`, 100% App-only):**
+  Organizer Campaign Portfolio Command Center 2.0 on `/me/campaigns` and
+  `GET /me/campaigns/export` with strict `dbAs(token)` (zero `dbService()`),
+  `#264` owner-only isolation preserving co-organizer boundaries, portfolio KPI
+  strip, status/type/role/search/sort filters with Vietnamese diacritic folding,
+  and private DDE-safe portfolio CSV export (`#477` / `PR #486`), Supporter
+  Followed Organizers & Campaign Watchlist Command Center 2.0 on `/me/following`
+  and `GET /me/following/export` with RLS-scoped `dbAs(token)`, watchlist KPI
+  summary, status/type/supported/search/sort filters, pre-launch total masking,
+  and safe public-field watchlist CSV export (`#478` / `PR #485`), Admin
+  Account-Swap & Own-Transfer Governance Workbench 2.0 on
+  `/admin/account-swaps`, `GET /admin/account-swaps/export`,
   `/admin/own-transfers`, and `GET /admin/own-transfers/export` with strict
   `FINANCE_ROLES` `dbAs(token)` gate (zero `dbService()`), ready/blocked swap
   triage, self-owned conflict cues, own-transfer exposure/leg reconciliation,
@@ -279,6 +280,21 @@ Shipped capabilities:
   (zero `dbService()`), role capability matrix, role/action/search/sort
   Vietnamese-folded filters, and private staff & role-audit CSV export (`#481` /
   `PR #482`).
+- **Give v14 (`#489`–`#491`, on Beta / `dev`, Corporate Sponsor Matching 1:1
+  MVP):** Corporate Sponsor Matching 1:1 database schema
+  (`give.campaign_sponsor_matches`), zero-custody & zero-double-counting
+  bank-statement reconciliation RPCs (`give.reconcile_sponsor_match_transfer`,
+  `give.list_public_campaign_sponsor_matches`, `give.list_admin_sponsor_matches`,
+  `give.admin_upsert_sponsor_match`, `give.admin_set_sponsor_match_status`),
+  `inbound_explanations.kind = 'sponsor_match'`, and 75 pgTAP tests in
+  `give_sponsor_matching.test.sql` (`#489` / `DOS/DOS.Me#2394`), Public
+  Corporate Sponsor Matching 1:1 Card, interactive impact calculator on
+  `/campaigns/[slug]`, Decree 93 Section 2.1 disclosure on
+  `/campaigns/[slug]/report`, and `'sponsor_match'` statement label in
+  `statement.ts` (`#490` / `PR #492`), and Admin Corporate Sponsor Matching &
+  Bank Statement Reconciliation Workbench on `/admin/matches` and
+  `GET /admin/matches/export` enforcing strict `FINANCE_ROLES` RBAC, four-eyes
+  guard, and 6 private/noindex CSV headers (`#491` / `PR #493`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
