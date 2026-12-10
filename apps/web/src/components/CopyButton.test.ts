@@ -3,6 +3,8 @@ import { act, createElement, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
+
 import { CopyButton } from "./CopyButton"
 
 declare global {
@@ -30,6 +32,7 @@ function renderCopyButton(props: ComponentProps<typeof CopyButton>) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  clearToasts()
   originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
   setClipboardWriteText(vi.fn().mockResolvedValue(undefined))
   container = document.createElement("div")
@@ -47,6 +50,7 @@ afterEach(() => {
   }
   vi.useRealTimers()
   vi.restoreAllMocks()
+  clearToasts()
 })
 
 describe("CopyButton (DOS/Give#270)", () => {
@@ -159,5 +163,50 @@ describe("CopyButton (DOS/Give#270)", () => {
       root.unmount()
     })
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("publishes success and danger toast confirmations and prevents overlapping async timer leaks (DOS/Give#503)", async () => {
+    vi.useFakeTimers()
+    const resolvers: Array<() => void> = []
+    const writeTextMock = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve)
+        })
+    )
+    setClipboardWriteText(writeTextMock)
+
+    const button = renderCopyButton({ value: "GVA7K3M9P", name: "mã ủng hộ" })
+
+    // Trigger two rapid overlapping clipboard writes.
+    act(() => {
+      button.click()
+      button.click()
+    })
+
+    await act(async () => {
+      resolvers[0]()
+    })
+    expect(vi.getTimerCount()).toBe(1)
+
+    await act(async () => {
+      resolvers[1]()
+    })
+    // Second completion clears the first timer before scheduling its own.
+    expect(vi.getTimerCount()).toBe(1)
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Đã sao chép mã ủng hộ",
+      tone: "success",
+    })
+
+    clearToasts()
+    writeTextMock.mockRejectedValueOnce(new Error("Denied"))
+    await act(async () => {
+      button.click()
+    })
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Không sao chép được mã ủng hộ",
+      tone: "danger",
+    })
   })
 })

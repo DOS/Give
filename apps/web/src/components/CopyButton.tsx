@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
+import { toast } from "@/components/ui/Toast"
 import { cn } from "@/lib/utils"
 
 /**
@@ -57,9 +58,14 @@ export function CopyButton({
           await navigator.clipboard.writeText(value)
           if (!mountedRef.current) return
           setCopied(true)
+          toast({ title: name ? `Đã sao chép ${name}` : "Đã sao chép", tone: "success" })
         } catch {
           if (!mountedRef.current) return
           setCopied(false)
+          toast({ title: name ? `Không sao chép được ${name}` : "Không sao chép được", tone: "danger" })
+        }
+        if (timerRef.current !== null) {
+          clearTimeout(timerRef.current)
         }
         timerRef.current = setTimeout(() => {
           timerRef.current = null

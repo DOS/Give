@@ -3,6 +3,7 @@
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ReactNode } from "react"
 
 import { ContactText } from "@/components/ContactText"
+import { toast } from "@/components/ui/Toast"
 import type { ActionResult } from "@/lib/errors"
 
 type FormAction = (state: ActionResult, formData: FormData) => Promise<ActionResult>
@@ -38,10 +39,20 @@ export function ActionForm({
 }) {
   const [state, formAction, pending] = useActionState(action, null)
   const formRef = useRef<HTMLFormElement>(null)
+  const lastToastedRef = useRef<ActionResult>(null)
 
   useEffect(() => {
     if (resetOnSuccess && state?.ok) formRef.current?.reset()
   }, [state, resetOnSuccess])
+
+  useEffect(() => {
+    if (!state?.message || lastToastedRef.current === state) return
+    lastToastedRef.current = state
+    toast({
+      title: state.message,
+      tone: state.ok ? "success" : "danger",
+    })
+  }, [state])
 
   return (
     <form

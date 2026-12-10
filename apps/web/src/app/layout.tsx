@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 import { RingBoxScroll } from "@/components/layout/RingBoxScroll"
 import { SiteFooter } from "@/components/layout/SiteFooter"
 import { SiteHeader } from "@/components/layout/SiteHeader"
+import { Toaster } from "@/components/ui/Toaster"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession, type Session } from "@/lib/auth/session"
 import { EMBED_HEADER } from "@/lib/embed"
@@ -68,6 +69,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </main>
         <SiteFooter />
         <RingBoxScroll />
+        <Toaster />
       </body>
     </html>
   )
