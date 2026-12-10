@@ -12,6 +12,45 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v15 (2026-12-10)
+
+Changes on `dev` since Give v14 (`716c022f`, Modern Web Platform & `shadcn/ui`
+Core Foundation — 100% App-only release, zero new database migrations, shaped by
+Modern Web Guidance):
+
+- Mandatory Modern Web Guidance rule, Browser Support Policy, `shadcn/ui`
+  foundation & legacy JS modernization: establishes the mandatory
+  `/modern-web-guidance` workflow in `AGENTS.md` and baseline browser support
+  matrix in `DESIGN.md` (Chromium 120+, Safari 17.4+, Firefox 128+, iOS Safari
+  17.4+), initializes the `shadcn/ui` core foundation (`radix-ui@1.8.4`, `cva`,
+  `tailwind-merge` with custom `extendTailwindMerge` configuring Give typography
+  and shadow class groups in `apps/web/src/lib/utils.ts`, `components.json`,
+  `cn()`), adds `apps/web/src/test-utils/radix-dom.ts` test helper for DOM
+  environment compatibility in Vitest (`happy-dom`), and modernizes 24/25
+  verified legacy mutable sort/reverse findings across app routes and workbench
+  libraries to immutable ES2023 `.toSorted()` and `.toReversed()` (#496 / #499).
+- `shadcn/ui` `Dialog` primitive and accessible modal overlays: adds
+  `apps/web/src/components/ui/Dialog.tsx` wrapping `@radix-ui/react-dialog` with
+  Give semantic tokens and 150ms opacity-only `@starting-style` transitions,
+  replaces hand-rolled portals and custom focus-trapping in `ModalDialog.tsx`
+  with backward-compatible `Dialog` integration, and upgrades
+  `apps/web/src/components/campaign/CampaignGallery.tsx` lightbox with responsive
+  touch/swipe navigation, native keyboard controls, and full ARIA semantics,
+  with Vitest suites (#497 / #500).
+- `shadcn/ui` core primitives and Modern Web Guidance overlay polish: adds
+  `apps/web/src/components/ui/Button.tsx` (built on `cva` + Radix `Slot`
+  `asChild` for unified polymorphic links and buttons with Give variants and
+  elevations), `Badge.tsx` (cva variants with semantic status tokens),
+  `Callout.tsx` (cva variants and semantic borders), composable `Card.tsx`
+  (`CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`,
+  `CardAction`), `Skeleton.tsx` (`aria-hidden` decorative skeleton loading with
+  pulse animation), new Radix-based primitives `Tooltip.tsx`
+  (`@radix-ui/react-tooltip` with touch dismissal) and `ClientTabs.tsx`
+  (`@radix-ui/react-tabs` with keyboard arrow navigation), and polishes
+  overlays in `Dropdown.tsx`, `Disclosure.tsx`, `CopyButton.tsx`, and
+  `ShareButtons.tsx` while preserving no-JS `<details>` fallbacks and
+  `DESIGN.md` invariants, with Vitest suites (#498 / #501).
+
 ### Give v14 (2026-12-10)
 
 Changes on `dev` since Give v13 (`30869166`, Corporate Sponsor Matching 1:1 MVP
@@ -2550,6 +2589,18 @@ Promoted with JOY's approval:
 
 Promoted with JOY's approval:
 
+- **Give v14 (`#489`–`#491`, Corporate Sponsor Matching 1:1 MVP):** Database
+  via DOS/DOS.Me#2415 (migration
+  `20270103100000_give_corporate_sponsor_matching.sql`) applied
+  `give.campaign_sponsor_matches`, `'sponsor_match'` inbound explanation kind,
+  and reconciliation RPCs with 75 pgTAP tests. Then Give `main` merged `dev`
+  via DOS/Give#495 (merge commit `716c022f`, verified live on `https://give.vn`),
+  deploying Public Corporate Sponsor Matching 1:1 Card, interactive impact
+  calculator, Decree 93 Section 2.1 disclosure, and `'sponsor_match'` statement
+  label (`#490` / #492), and Admin Corporate Sponsor Matching & Bank Statement
+  Reconciliation Workbench with strict `FINANCE_ROLES` RBAC, four-eyes guard,
+  and 6 private/noindex CSV headers (`#491` / #493).
+
 - **Give v13 (`#477`–`#481`, 100% App-only release):** Give `main` merged `dev`
   through #488 (merge commit `30869166`, zero new database migrations, verified
   live on `https://give.vn`), deploying Organizer Campaign Portfolio Command
@@ -2566,8 +2617,11 @@ Promoted with JOY's approval:
 
 ### Pending Production (on `dev` / Beta, 2026-12-10)
 
-- **Give v14 (`#489`–`#491`, Corporate Sponsor Matching 1:1 MVP):** DB schema &
-  reconciliation RPCs (`DOS/DOS.Me#2394`, 75 pgTAP tests in
-  `give_sponsor_matching.test.sql`) and app PRs #492–#493 are staged on `dev`
-  (`https://beta.give.vn`) and await Production promotion (requires DOS.Me DB
-  promotion alongside Give `main`).
+- **Give v15 (`#496`–`#498`, Modern Web Platform & `shadcn/ui` Core
+  Foundation):** Mandatory Modern Web Guidance rule, Browser Support Policy,
+  `shadcn/ui` foundation & legacy JS modernization (`#496` / `PR #499`),
+  `shadcn/ui` `Dialog` primitive and accessible modal overlays (`#497` /
+  `PR #500`), and `shadcn/ui` core primitives (`Button`, `Badge`, `Callout`,
+  `Card`, `Skeleton`, `Tooltip`, `ClientTabs`) and Modern Web Guidance overlay
+  polish (`#498` / `PR #501`) are staged on `dev` (`https://beta.give.vn`) and
+  await Production promotion (100% App-only release).
