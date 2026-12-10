@@ -2859,3 +2859,138 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
     }
   })
 })
+
+describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => {
+  const ACTIVE_MATCH_ROW = {
+    id: "77777777-7777-4777-8777-777777777771",
+    campaign_id: CAMPAIGN,
+    sponsor_name: "Công ty Cổ phần Ánh Dương",
+    sponsor_tagline: "Cùng cộng đồng xây trường vùng cao",
+    sponsor_website_url: "https://anhduong.vn/csr",
+    sponsor_logo_url: "https://cdn.anhduong.vn/logo.png",
+    ratio_num: 1,
+    ratio_den: 1,
+    match_cap_vnd: 50_000_000,
+    starts_at: "2026-11-01T00:00:00.000Z",
+    ends_at: "2026-12-31T23:59:59.000Z",
+    status: "active",
+    eligible_community_vnd: 20_000_000,
+    matched_commitment_vnd: 20_000_000,
+    remaining_cap_vnd: 30_000_000,
+    verified_amount_vnd: null,
+    eligible_at_fulfillment_vnd: null,
+    fulfilled_at: null,
+    settlement_booked_at: null,
+  }
+
+  it("renders SponsorMatchCard below TransparencySummaryBox, adds aside pill, and keeps raised totals untouched", async () => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            id: CAMPAIGN,
+            type: "give",
+            asset: "VND",
+            goal_amount: 100_000_000,
+            pledged_amount: 0,
+            paid_amount: 25_000_000,
+            disbursable_amount: 25_000_000,
+            disbursed_amount: 0,
+            refunded_amount: 0,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            supporters_count: 15,
+            other_in_amount: 0,
+            refund_owed_amount: 0,
+            backers_count: 0,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      if (call.target === "rpc:campaign_transparency_summary") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN,
+              last_statement_at: "2026-11-20T09:00:00.000Z",
+              matched_incoming_total: 25_000_000,
+              disbursable_total: 25_000_000,
+              disbursed_total: 0,
+              refunded_total: 0,
+              evidence_count: 0,
+              unexplained_inbound_count: 0,
+              unexplained_out_count: 0,
+              has_impact_report: false,
+              impact_report_published_at: null,
+              milestone_rollups: [],
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [ACTIVE_MATCH_ROW] }
+      }
+      return baseAnon(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Called via anonymous dbAs() only, never service role
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(true)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
+
+    // Card sits right below TransparencySummaryBox and above TabNav
+    const transparencyIdx = html.indexOf("data-transparency-summary")
+    const sponsorIdx = html.indexOf('id="tai-tro-doi-ung"')
+    const tabNavIdx = html.indexOf('aria-label="Nội dung chiến dịch"')
+    expect(transparencyIdx).toBeGreaterThan(-1)
+    expect(sponsorIdx).toBeGreaterThan(transparencyIdx)
+    expect(tabNavIdx).toBeGreaterThan(sponsorIdx)
+
+    // Sticky aside pill links to #tai-tro-doi-ung and shows remaining cap
+    const pill = doc.querySelector("[data-sponsor-match-pill]")
+    expect(pill?.getAttribute("href")).toBe("#tai-tro-doi-ung")
+    expect(pill?.textContent).toContain("Đang có tài trợ đối ứng 1:1")
+    expect(pill?.textContent).toContain("30.000.000")
+
+    // Primary community raised total (25M, 25%) is NOT inflated by sponsor match (20M/50M)
+    const fundingBox = doc.querySelector('section[aria-label="Ủng hộ chiến dịch"]')!
+    expect(fundingBox.textContent).toContain("25.000.000")
+    expect(fundingBox.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("25")
+  })
+
+  it("skips sponsor matching on back campaigns and unpublished previews, and degrades cleanly on RPC error", async () => {
+    const baseAnon = state.anonHandler
+
+    // Back campaign -> never queries sponsor matches
+    state.anonCalls.length = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: { ...campaignFixture("live"), type: "back" } }
+      return baseAnon(call)
+    }
+    const backHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(backHtml).not.toContain('id="tai-tro-doi-ung"')
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
+
+    // RPC error on live give campaign -> degrades cleanly
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      state.anonHandler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { error: { code: "57014", message: "timeout" } }
+        }
+        return baseAnon(call)
+      }
+      const fallbackHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(fallbackHtml).toContain("Xây trường Bản Mây")
+      expect(fallbackHtml).not.toContain('id="tai-tro-doi-ung"')
+      expect(fallbackHtml).not.toContain("data-sponsor-match-pill")
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+})

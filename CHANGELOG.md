@@ -12,6 +12,53 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v14 (2026-12-10)
+
+Changes on `dev` since Give v13 (`30869166`, Corporate Sponsor Matching 1:1 MVP
+— includes `DOS/DOS.Me#2394` database schema and reconciliation RPCs on Beta):
+
+- Corporate Sponsor Matching 1:1 database schema & zero-custody /
+  zero-double-counting bank-statement reconciliation RPCs: adds
+  `give.campaign_sponsor_matches`, extends `inbound_explanations.kind` with
+  `'sponsor_match'`, and adds `give.reconcile_sponsor_match_transfer`,
+  `give.list_public_campaign_sponsor_matches`, `give.list_admin_sponsor_matches`,
+  `give.admin_upsert_sponsor_match`, and `give.admin_set_sponsor_match_status`,
+  with 75 pgTAP tests (`give_sponsor_matching.test.sql`) (#489 /
+  DOS/DOS.Me#2394, on Beta).
+- Public Corporate Sponsor Matching 1:1 Card, interactive impact calculator,
+  Decree 93 Section 2.1 disclosure, and statement labeling: adds
+  `apps/web/src/lib/sponsor-matching.ts` (`listPublicCampaignSponsorMatches`,
+  `parsePublicSponsorMatchRow`, `partitionSponsorMatches`,
+  `computeSponsorMatchPreview`, `formatSponsorMatchRatio`,
+  `sponsorMatchStatusMeta`, `sanitizeSponsorExternalUrl`,
+  `sanitizeSponsorLogoUrl`, `sponsorMonogram`) and
+  `apps/web/src/components/campaign/SponsorMatchCard.tsx` for `/campaigns/[slug]`,
+  adds Decree 93 Section 2.1 sponsor-matching disclosure to
+  `apps/web/src/lib/campaign-dossier.ts` and
+  `apps/web/src/app/campaigns/[slug]/report/page.tsx`, and adds the
+  `'sponsor_match'` statement label in `apps/web/src/lib/statement.ts`, with
+  Vitest suites (#490 / #492).
+- Admin Corporate Sponsor Matching & Bank Statement Reconciliation Workbench
+  (`/admin/matches` and `GET /admin/matches/export`): adds
+  `apps/web/src/lib/admin-matches-workbench.ts` (`isMatchesFinanceStaffStrict`,
+  `parseAdminMatchesFilters`, `adminMatchesHref`, `adminMatchesExportHref`,
+  `adminMatchesExportFilename`, `listAdminSponsorMatches`,
+  `listEligibleGiveCampaigns`, `listReconcilableBankTransactions`,
+  `buildAdminSponsorMatchWorkbenchItem`, `computeAdminMatchesSummary`,
+  `buildAdminMatchesWorkbench`, `fetchAdminMatchesWorkbench`,
+  `fetchAdminMatchesForExport`, `filterAndSortAdminMatches`,
+  `neutralizeMatchesCsvCell`, `buildAdminMatchesCsv`,
+  `MATCHES_EXPORT_PRIVATE_HEADERS`, strict `FINANCE_ROLES` RBAC under
+  `dbAs(session.accessToken)` with zero `dbService()`, four-eyes guard, and
+  admin nav/queue/error wiring), adds `apps/web/src/app/admin/matches/page.tsx`,
+  `AdminMatchesWorkbench.tsx`, `SponsorMatchCard.tsx`, `ReconcileMatchForm.tsx`,
+  `actions.ts`, and `error.tsx`, and adds `GET /admin/matches/export` (UTF-8 BOM
+  and RFC-4180 DDE-safe CSV with the 6 private/noindex headers:
+  `Cache-Control: private, no-store, max-age=0`, `Pragma: no-cache`,
+  `Vary: Cookie`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`), with
+  Vitest suites (#491 / #493).
+
 ### Give v13 (2026-12-10)
 
 Changes on `dev` since Give v12 (`03a44a11`, 100% App-only release — zero new
@@ -2499,8 +2546,28 @@ Promoted with JOY's approval:
   Command Center & Action Digest 2.0 on `/me/notices` & `/me/notices/export`
   (`#469` / #473), and Give v12 release docs (#475).
 
+### On Production (2026-12-10)
+
+Promoted with JOY's approval:
+
+- **Give v13 (`#477`–`#481`, 100% App-only release):** Give `main` merged `dev`
+  through #488 (merge commit `30869166`, zero new database migrations, verified
+  live on `https://give.vn`), deploying Organizer Campaign Portfolio Command
+  Center 2.0 on `/me/campaigns` & `/me/campaigns/export` (`#477` / #486),
+  Supporter Followed Organizers & Campaign Watchlist Command Center 2.0 on
+  `/me/following` & `/me/following/export` (`#478` / #485), Admin Account-Swap &
+  Own-Transfer Governance Workbench 2.0 on `/admin/account-swaps`,
+  `/admin/account-swaps/export`, `/admin/own-transfers`, &
+  `/admin/own-transfers/export` (`#479` / #484), Admin Trust & Safety Campaign
+  Reports Moderation Workbench 2.0 on `/admin/reports` & `/admin/reports/export`
+  (`#480` / #483), Admin Staff RBAC Directory & Role-Audit Governance Workbench
+  2.0 on `/admin/roles` & `/admin/roles/export` (`#481` / #482), and Give v13
+  release docs (#487).
+
 ### Pending Production (on `dev` / Beta, 2026-12-10)
 
-- **Give v13 (`#477`–`#481`, 100% App-only release):** PRs #482–#486 are on
-  `dev` (`https://beta.give.vn`) and await Production promotion (zero new
-  database migrations).
+- **Give v14 (`#489`–`#491`, Corporate Sponsor Matching 1:1 MVP):** DB schema &
+  reconciliation RPCs (`DOS/DOS.Me#2394`, 75 pgTAP tests in
+  `give_sponsor_matching.test.sql`) and app PRs #492–#493 are staged on `dev`
+  (`https://beta.give.vn`) and await Production promotion (requires DOS.Me DB
+  promotion alongside Give `main`).

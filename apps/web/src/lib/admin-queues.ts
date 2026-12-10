@@ -55,6 +55,7 @@ export interface AdminQueueCounts {
   unmatchedTransactions: number | null
   pendingRefunds: number | null
   parkedInboundEvents: number | null
+  pendingSponsorMatches: number | null
   // Admin (`admin`)
   heldOrDeadEmails: number | null
 }
@@ -100,6 +101,7 @@ export const EMPTY_ADMIN_QUEUE_COUNTS: AdminQueueCounts = {
   unmatchedTransactions: null,
   pendingRefunds: null,
   parkedInboundEvents: null,
+  pendingSponsorMatches: null,
   heldOrDeadEmails: null,
 }
 
@@ -274,6 +276,15 @@ async function countParkedInboundEvents(db: Db): Promise<number> {
   return exactCount(result)
 }
 
+/** Corporate sponsor matches awaiting bank transfer reconciliation, matching `/admin/matches`. */
+async function countPendingSponsorMatches(db: Db): Promise<number> {
+  const result = await db
+    .from("campaign_sponsor_matches")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "closed_pending_transfer")
+  return exactCount(result)
+}
+
 /**
  * Held (SES-throttled) and dead email outbox rows, matching `/admin/emails`.
  * Disjoint predicates: `status = 'dead'` vs `status = 'pending' AND last_error LIKE 'THROTTLE:%'`.
@@ -337,6 +348,7 @@ export async function getAdminQueueCounts(
     schedule("unmatchedTransactions", () => countUnmatchedTransactions(db))
     schedule("pendingRefunds", () => countPendingRefunds(db))
     schedule("parkedInboundEvents", () => countParkedInboundEvents(db))
+    schedule("pendingSponsorMatches", () => countPendingSponsorMatches(db))
   }
 
   if (roles.admin && options.getOutboxDb) {
@@ -419,6 +431,12 @@ const QUEUE_SPECS: readonly QueueSpec[] = [
   { key: "unmatchedTransactions", label: "Giao dịch chưa khớp", href: "/admin/unmatched", group: "finance" },
   { key: "pendingRefunds", label: "Khoản tiền ra chờ giải trình", href: "/admin/refunds", group: "finance" },
   { key: "parkedInboundEvents", label: "Sự kiện tiền vào bị dừng", href: "/admin/inbound", group: "finance" },
+  {
+    key: "pendingSponsorMatches",
+    label: "Tài trợ đối ứng chờ chuyển khoản",
+    href: "/admin/matches",
+    group: "finance",
+  },
   // Admin
   { key: "heldOrDeadEmails", label: "Email đang giữ / lỗi", href: "/admin/emails", group: "admin" },
 ]

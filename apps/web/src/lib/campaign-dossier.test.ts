@@ -554,4 +554,77 @@ describe("campaign-dossier VND math, caveats, and invariants", () => {
     expect(campaignReportHref("xay-truong-ban-may")).toBe("/campaigns/xay-truong-ban-may/report")
     expect(campaignReportHref("a/b?c=1")).toBe("/campaigns/a%2Fb%3Fc%3D1/report")
   })
+
+  it("maps corporate sponsor matching rounds cleanly while keeping all DossierLedger VND totals 100% untouched (DOS/Give#490)", () => {
+    const baseline = buildCampaignDossier(baseInput())!
+    const withMatches = buildCampaignDossier(
+      baseInput({
+        sponsorMatches: [
+          {
+            id: "sm-fulfilled",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Tập đoàn Mùa Xuân",
+            sponsor_tagline: "Đợt 1",
+            sponsor_website_url: "https://muaxuan.vn",
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 20_000_000,
+            starts_at: "2026-10-05T00:00:00.000Z",
+            ends_at: "2026-10-20T00:00:00.000Z",
+            status: "fulfilled",
+            eligible_community_vnd: 20_000_000,
+            matched_commitment_vnd: 20_000_000,
+            remaining_cap_vnd: 0,
+            verified_amount_vnd: 18_000_000,
+            eligible_at_fulfillment_vnd: 18_000_000,
+            fulfilled_at: "2026-10-22T09:00:00.000Z",
+            settlement_booked_at: "2026-10-21T08:00:00.000Z",
+          },
+          {
+            id: "sm-open",
+            campaign_id: CAMPAIGN_ID,
+            sponsor_name: "Công ty Ánh Dương",
+            sponsor_tagline: null,
+            sponsor_website_url: null,
+            sponsor_logo_url: null,
+            ratio_num: 1,
+            ratio_den: 1,
+            match_cap_vnd: 30_000_000,
+            starts_at: "2026-11-01T00:00:00.000Z",
+            ends_at: null,
+            status: "closed_pending_transfer",
+            eligible_community_vnd: 15_000_000,
+            matched_commitment_vnd: 15_000_000,
+            remaining_cap_vnd: 15_000_000,
+            verified_amount_vnd: null,
+            eligible_at_fulfillment_vnd: null,
+            fulfilled_at: null,
+            settlement_booked_at: null,
+          },
+        ],
+      })
+    )!
+
+    // Every single VND ledger figure must remain strictly identical.
+    expect(withMatches.ledger).toEqual(baseline.ledger)
+    expect(baseline.sponsorMatches).toEqual([])
+    expect(withMatches.sponsorMatches).toHaveLength(2)
+    expect(withMatches.sponsorMatches[0]).toMatchObject({
+      id: "sm-fulfilled",
+      sponsorName: "Tập đoàn Mùa Xuân",
+      isFulfilled: true,
+      matchCapVnd: 20_000_000,
+      verifiedAmountVnd: 18_000_000,
+      transferDateText: "21/10/2026",
+    })
+    expect(withMatches.sponsorMatches[1]).toMatchObject({
+      id: "sm-open",
+      sponsorName: "Công ty Ánh Dương",
+      isFulfilled: false,
+      matchCapVnd: 30_000_000,
+      matchedCommitmentVnd: 15_000_000,
+      transferDateText: null,
+    })
+  })
 })
