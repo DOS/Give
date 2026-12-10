@@ -401,7 +401,7 @@ function AccountFreshnessStrip({
   filters: StatementHubFilters
   resetHref: string
 }) {
-  const prioritized: AccountFreshnessItem[] = [...summary.items].sort((a, b) => {
+  const prioritized: AccountFreshnessItem[] = summary.items.toSorted((a, b) => {
     if (a.isOwn !== b.isOwn) return a.isOwn ? -1 : 1
     const waitingA = a.waitingRowCount ?? -1
     const waitingB = b.waitingRowCount ?? -1

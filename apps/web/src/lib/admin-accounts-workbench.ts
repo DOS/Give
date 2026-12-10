@@ -464,7 +464,7 @@ export function filterAndSortAdminAccounts(
       matchesSearchQuery(item, filters.q)
   )
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     if (filters.sort === "status") {
       const rankDiff = statusSortRank(a) - statusSortRank(b)
       if (rankDiff !== 0) return rankDiff

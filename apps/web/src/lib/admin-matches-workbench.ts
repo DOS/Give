@@ -890,7 +890,7 @@ export function filterAndSortAdminMatches(
     (item) => matchesStatusFilter(item, filters.status) && matchesSearchQuery(item, filters.q)
   )
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     if (filters.sort === "priority") {
       const rankDiff = PRIORITY_STATUS_RANK[a.match.status] - PRIORITY_STATUS_RANK[b.match.status]
       if (rankDiff !== 0) return rankDiff

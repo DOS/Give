@@ -380,7 +380,7 @@ export function groupPlanMetrics(
   const metrics = new Map<string, PerPlanMetrics>()
 
   for (const plan of plans) {
-    const history = [...(byPlanId.get(plan.id) ?? [])].sort(compareHistoryNewestFirst)
+    const history = (byPlanId.get(plan.id) ?? []).toSorted(compareHistoryNewestFirst)
     let confirmedVnd = 0
     let confirmedCount = 0
     for (const item of history) {

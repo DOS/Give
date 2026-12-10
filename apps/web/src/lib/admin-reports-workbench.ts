@@ -577,7 +577,7 @@ export function filterAndSortUnresolvedReports(
     return matchesSearchFields(buildSearchableFields(item.campaign_id, item.campaign, item.reports), filters.q)
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (filters.sort) {
       case "reports_desc": {
         const countDiff = b.reports.length - a.reports.length

@@ -395,7 +395,7 @@ export function filterAndSortAdminRefunds(
     return true
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (filters.sort) {
       case "amount_desc":
         return (

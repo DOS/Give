@@ -499,7 +499,7 @@ export function filterAndSortAdminAccountSwaps(
     (item) => matchesSwapStatusFilter(item, filters.status) && matchesSwapSearchQuery(item, filters.q)
   )
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     if (filters.sort === "status") {
       const rankDiff = swapStatusSortRank(a) - swapStatusSortRank(b)
       if (rankDiff !== 0) return rankDiff
