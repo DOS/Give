@@ -19,6 +19,7 @@ import { ClosingImpactReport } from "@/components/campaign/ClosingImpactReport"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
 import { RecentSupporters } from "@/components/campaign/RecentSupporters"
 import { RelatedCampaignsSection } from "@/components/campaign/RelatedCampaignsSection"
+import { SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
 import { StatementPreview } from "@/components/campaign/StatementPreview"
 import { StickyAside } from "@/components/campaign/StickyAside"
 import { TransparencySummaryBox } from "@/components/campaign/TransparencySummaryBox"
@@ -33,7 +34,7 @@ import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink, buttonClass } from "@/components/ui/Button"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { Money } from "@/components/ui/Money"
 import { TabNav, type TabItem } from "@/components/ui/Tabs"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
@@ -99,6 +100,7 @@ import {
 } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
+import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import { privateCoverUrl, publicCoverUrl } from "@/lib/cover-urls"
 import { getMoneyTotals, listStatement, raisedAmount, statementHref } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
@@ -429,6 +431,7 @@ export default async function CampaignPage({
     ambassadorLeaderboard,
     myAmbassador,
     relatedCampaigns,
+    sponsorMatches,
   ] = await Promise.all([
     listMilestones(db, campaign.id),
     preview
@@ -602,6 +605,10 @@ export default async function CampaignPage({
             console.error("campaign page: related campaigns lookup failed", error)
             return [] as RelatedCampaignItem[]
           }),
+    // Public corporate sponsor matching rounds (DOS/Give#490): public live/ended `give` campaigns only via anonymous db.
+    isGive && isPublicLiveOrEnded
+      ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
+      : Promise.resolve([] as PublicCampaignSponsorMatch[]),
   ])
   const showHiddenComments = isModerator && requestedShowHidden
   const isCampaignOwnerOrEditor = ownCampaign || campaignRole === "owner" || campaignRole === "editor"
@@ -723,6 +730,8 @@ export default async function CampaignPage({
     relatedCampaignsEligible &&
     (!isPublicLiveOrEnded || (totals !== null && !totals.payments_stopped_at)) &&
     relatedCampaigns.length > 0
+  const activeSponsorMatch =
+    sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
 
   return (
     <>
@@ -984,6 +993,18 @@ export default async function CampaignPage({
                           .join(" · ")}
                       </p>
                     )}
+                    {activeSponsorMatch && (
+                      <a
+                        href="#tai-tro-doi-ung"
+                        data-sponsor-match-pill
+                        className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded bg-primary-soft px-2.5 py-1.5 text-xs font-semibold text-primary hover:underline"
+                      >
+                        <SparkIcon width={14} height={14} className="shrink-0" />
+                        <span className="truncate tabular-nums">
+                          Đang có tài trợ đối ứng 1:1 · còn {formatVnd(activeSponsorMatch.remaining_cap_vnd)}
+                        </span>
+                      </a>
+                    )}
 
                     <div className="mt-6 space-y-3">
                       {canDonate ? (
@@ -1116,6 +1137,9 @@ export default async function CampaignPage({
                   summary={transparencySummary}
                   showImpactReportLink={Boolean(publishedImpactReport)}
                 />
+              )}
+              {sponsorMatches.length > 0 && (
+                <SponsorMatchCard matches={sponsorMatches} campaignSlug={campaign.slug} canDonate={canDonate} />
               )}
               <TabNav label="Nội dung chiến dịch" items={tabs} />
 

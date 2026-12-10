@@ -14,6 +14,11 @@ import {
 } from "./campaigns"
 import { formatDate, formatDateTime, progressPercent } from "./format"
 import {
+  sponsorMatchStatusMeta,
+  type PublicCampaignSponsorMatch,
+  type PublicSponsorMatchStatus,
+} from "./sponsor-matching"
+import {
   explainedOutAmount,
   raisedAmount,
   remainingAmount,
@@ -173,6 +178,25 @@ export interface DossierImpactReport {
   updatedAtText: string | null
 }
 
+export interface DossierSponsorMatch {
+  id: string
+  sponsorName: string
+  sponsorTagline: string | null
+  status: PublicSponsorMatchStatus
+  statusLabel: string
+  isFulfilled: boolean
+  ratioNum: number
+  ratioDen: number
+  matchCapVnd: number
+  eligibleCommunityVnd: number
+  matchedCommitmentVnd: number
+  remainingCapVnd: number
+  verifiedAmountVnd: number | null
+  startsAtText: string
+  endsAtText: string | null
+  transferDateText: string | null
+}
+
 export interface DossierCaveats {
   isInterim: boolean
   hasUnexplainedOut: boolean
@@ -220,6 +244,7 @@ export interface CampaignDossierModel {
   generatedAtText: string
   organizer: DossierOrganizer | null
   ledger: DossierLedger
+  sponsorMatches: DossierSponsorMatch[]
   accountChanges: DossierAccountChange[]
   categories: CategoryBreakdownItem[]
   breakdownScannedRows: number | null
@@ -246,6 +271,7 @@ export interface BuildCampaignDossierInput {
   milestones: readonly Milestone[]
   accountChanges: readonly PublicAccountChange[]
   breakdown: DisbursementBreakdown | null
+  sponsorMatches?: readonly PublicCampaignSponsorMatch[]
   origin?: string
   now?: Date
 }
@@ -512,6 +538,36 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
     paymentsStoppedNote: totals.payments_stopped_note,
   }
 
+  const mappedSponsorMatches: DossierSponsorMatch[] = (input.sponsorMatches ?? []).map((match) => {
+    const isFulfilled = match.status === "fulfilled"
+    const matchCapVnd = safeNonNegativeInt(match.match_cap_vnd)
+    const matchedCommitmentVnd = Math.min(matchCapVnd, safeNonNegativeInt(match.matched_commitment_vnd))
+    const remainingCapVnd = Math.min(matchCapVnd, safeNonNegativeInt(match.remaining_cap_vnd))
+    const verifiedAmountVnd =
+      match.verified_amount_vnd !== null && match.verified_amount_vnd !== undefined
+        ? safeNonNegativeInt(match.verified_amount_vnd)
+        : null
+    const transferIso = match.settlement_booked_at ?? match.fulfilled_at
+    return {
+      id: match.id,
+      sponsorName: safeTrim(match.sponsor_name) || "Doanh nghiệp tài trợ",
+      sponsorTagline: safeTrim(match.sponsor_tagline) || null,
+      status: match.status,
+      statusLabel: sponsorMatchStatusMeta(match.status).label,
+      isFulfilled,
+      ratioNum: match.ratio_num > 0 ? Math.trunc(match.ratio_num) : 1,
+      ratioDen: match.ratio_den > 0 ? Math.trunc(match.ratio_den) : 1,
+      matchCapVnd,
+      eligibleCommunityVnd: safeNonNegativeInt(match.eligible_community_vnd),
+      matchedCommitmentVnd,
+      remainingCapVnd,
+      verifiedAmountVnd,
+      startsAtText: formatDate(match.starts_at),
+      endsAtText: match.ends_at ? formatDate(match.ends_at) : null,
+      transferDateText: isFulfilled && transferIso ? formatDate(transferIso) : null,
+    }
+  })
+
   const mappedAccountChanges: DossierAccountChange[] = accountChanges.map((change) => ({
     id: change.id,
     changedAt: change.changed_at,
@@ -612,6 +668,7 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
     generatedAtText: formatDateTime(nowIso),
     organizer: buildOrganizer(organizer),
     ledger,
+    sponsorMatches: mappedSponsorMatches,
     accountChanges: mappedAccountChanges,
     categories: breakdown?.categories ?? [],
     breakdownScannedRows: breakdown ? breakdown.scannedRowCount : null,
