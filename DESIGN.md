@@ -138,7 +138,7 @@ Contrast: body text >= 4.5:1, large text and icons >= 3:1, in both themes.
 
 ## 6. Components
 
-Each component lives in `apps/web/src/components/ui` and is built on shadcn/ui (Radix) primitives, restyled with the tokens above. Pages never restyle a component inline. If a page needs a variant, it is added to the component and listed here.
+Each component lives in `apps/web/src/components/ui` and is built on `shadcn/ui` (configured in `apps/web/components.json` with Radix UI primitives, `cva`, and `cn()` from `@/lib/utils`), restyled exclusively with the semantic tokens above (`--color-*: initial` in `globals.css`), and follows the mandatory `modern-web-guidance` engineering standard in [AGENTS.md](AGENTS.md). Pages never restyle a component inline. If a page needs a variant, it is added to the component and listed here.
 
 ### Focus ring
 

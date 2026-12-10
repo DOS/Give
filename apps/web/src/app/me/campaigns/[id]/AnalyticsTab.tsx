@@ -448,7 +448,7 @@ export function AnalyticsTab({
   const showGoalPacing = !error && goalPacing != null && (goalPacing.kind === "active" || goalPacing.kind === "reached")
   const showAmbassadors = isPublicStatus(campaignStatus) && (ambassadorImpact != null || ambassadorError)
 
-  const activeDaysDesc = analytics ? [...analytics.daily].reverse().filter(isActiveDay) : []
+  const activeDaysDesc = analytics ? analytics.daily.toReversed().filter(isActiveDay) : []
   const recentActiveDays = activeDaysDesc.slice(0, VISIBLE_DAILY_ROWS)
   const olderActiveDays = activeDaysDesc.slice(VISIBLE_DAILY_ROWS)
 

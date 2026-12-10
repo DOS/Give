@@ -509,7 +509,7 @@ export function filterAndSortAdminEmailItems(
     return true
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (filters.sort) {
       case "oldest": {
         const diff = parseTimestampMs(a.primaryTimestamp) - parseTimestampMs(b.primaryTimestamp)
@@ -899,7 +899,7 @@ export function filterAndSortAdminInboundItems(
     return true
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (filters.sort) {
       case "newest": {
         const diff = parseTimestampMs(b.parkedAt) - parseTimestampMs(a.parkedAt)

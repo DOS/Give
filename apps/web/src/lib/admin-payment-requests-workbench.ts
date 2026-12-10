@@ -394,7 +394,7 @@ export function filterAndSortAdminPaymentRequests(
     return matchesSearchQuery(item, filters.q)
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     switch (filters.sort) {
       case "refund_desc": {
         const diff = b.refund_owed_amount - a.refund_owed_amount

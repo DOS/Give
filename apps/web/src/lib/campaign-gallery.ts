@@ -48,7 +48,7 @@ export function sanitizeGalleryCaption(raw: string): { value: string | null; err
 export function sortGalleryPhotos<T extends Pick<CampaignGalleryPhoto, "id" | "sort_order" | "created_at">>(
   photos: readonly T[]
 ): T[] {
-  return [...photos].sort((a, b) => {
+  return photos.toSorted((a, b) => {
     if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order
     if (a.created_at !== b.created_at) return a.created_at < b.created_at ? -1 : 1
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0

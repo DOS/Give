@@ -482,8 +482,8 @@ export function enrichSwapRequests(
     }
   }
 
-  return [...swaps]
-    .sort((a, b) => {
+  return swaps
+    .toSorted((a, b) => {
       const diff = toTimestamp(b.created_at) - toTimestamp(a.created_at)
       return diff !== 0 ? diff : b.id.localeCompare(a.id)
     })

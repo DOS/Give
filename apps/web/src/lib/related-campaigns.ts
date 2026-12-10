@@ -165,7 +165,7 @@ export function selectRelatedLiveCampaigns(
   )
   if (eligible.length === 0) return []
 
-  const ranked = [...eligible].sort((a, b) => {
+  const ranked = eligible.toSorted((a, b) => {
     const tierDiff = relevanceTier(a, current) - relevanceTier(b, current)
     if (tierDiff !== 0) return tierDiff
 

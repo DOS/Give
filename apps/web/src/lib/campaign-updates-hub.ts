@@ -524,7 +524,7 @@ function buildMilestoneItems(
   money: HubMoneySummary,
   transparency: CampaignTransparencySummary | null
 ): { items: MilestoneExecutionItem[]; summary: MilestoneRoadmapSummary } {
-  const sorted = [...milestones].sort((a, b) => {
+  const sorted = milestones.toSorted((a, b) => {
     const orderDiff = safeSortOrder(a.sort_order) - safeSortOrder(b.sort_order)
     if (orderDiff !== 0) return orderDiff
     const targetDiff = safeNonNegativeInt(a.target_amount) - safeNonNegativeInt(b.target_amount)
