@@ -422,7 +422,7 @@ export function sortOrganizers(
   organizers: readonly OrganizerDirectoryEntry[],
   sort: OrganizerDirectorySort
 ): OrganizerDirectoryEntry[] {
-  return [...organizers].sort((a, b) => {
+  return organizers.toSorted((a, b) => {
     switch (sort) {
       case "raised":
         return (

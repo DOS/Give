@@ -3,8 +3,15 @@
 import clsx from "clsx"
 import Image from "next/image"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 
+import {
+  DIALOG_CLOSE_BUTTON_CLASS,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/Dialog"
 import { CloseIcon } from "@/components/ui/icons"
 
 export interface GalleryPhotoItem {
@@ -18,9 +25,6 @@ const FIRST_PARTY_PUBLIC_SRC =
 
 const FIRST_PARTY_PRIVATE_SRC =
   /^\/media\/private\/campaigns\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp)$/
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
  * Validates that a gallery image URL is strictly a first-party Give media path
@@ -62,9 +66,6 @@ export function CampaignGallery({
 
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const wasOpenRef = useRef(false)
   const titleId = useId()
 
   const photoCount = validPhotos.length
@@ -86,70 +87,30 @@ export function CampaignGallery({
   }, [photoCount])
 
   useEffect(() => {
-    if (!isOpen) {
-      if (wasOpenRef.current) {
-        wasOpenRef.current = false
-        triggerRef.current?.focus()
-      }
-      return
-    }
-    wasOpenRef.current = true
-    closeRef.current?.focus()
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    if (!isOpen || photoCount <= 1) return
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.key === "ArrowLeft") {
         event.preventDefault()
-        close()
-        return
-      }
-      if (photoCount > 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        if (event.key === "ArrowLeft") {
-          event.preventDefault()
-          showPrev()
-          return
-        }
-        if (event.key === "ArrowRight") {
-          event.preventDefault()
-          showNext()
-          return
-        }
-        if (event.key === "Home") {
-          event.preventDefault()
-          setActiveIndex(0)
-          return
-        }
-        if (event.key === "End") {
-          event.preventDefault()
-          setActiveIndex(photoCount - 1)
-          return
-        }
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return
-      const focusables = [...dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
-      if (focusables.length === 0) return
-      const first = focusables[0]!
-      const last = focusables[focusables.length - 1]!
-      const active = document.activeElement
-      if (event.shiftKey) {
-        if (active === first || !dialogRef.current.contains(active)) {
-          event.preventDefault()
-          last.focus()
-        }
-      } else if (active === last || !dialogRef.current.contains(active)) {
+        showPrev()
+      } else if (event.key === "ArrowRight") {
         event.preventDefault()
-        first.focus()
+        showNext()
+      } else if (event.key === "Home") {
+        event.preventDefault()
+        setActiveIndex(0)
+      } else if (event.key === "End") {
+        event.preventDefault()
+        setActiveIndex(photoCount - 1)
       }
     }
 
     document.addEventListener("keydown", onKeyDown)
     return () => {
       document.removeEventListener("keydown", onKeyDown)
-      document.body.style.overflow = previousOverflow
     }
-  }, [isOpen, photoCount, close, showPrev, showNext])
+  }, [isOpen, photoCount, showPrev, showNext])
 
   if (photoCount === 0) return null
 
@@ -215,90 +176,84 @@ export function CampaignGallery({
         })}
       </ol>
 
-      {isOpen &&
-        activePhoto &&
-        safeActiveIndex !== null &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 text-left"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) close()
+      <Dialog
+        open={isOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) close()
+        }}
+      >
+        {activePhoto && safeActiveIndex !== null && (
+          <DialogContent
+            showCloseButton={false}
+            aria-labelledby={titleId}
+            aria-describedby={undefined}
+            className="flex max-h-[92vh] max-w-4xl flex-col gap-4"
+            onCloseAutoFocus={(event) => {
+              if (triggerRef.current) {
+                event.preventDefault()
+                triggerRef.current.focus()
+              }
             }}
           >
-            <div
-              ref={dialogRef}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={titleId}
-              className="flex max-h-[92vh] w-full max-w-4xl flex-col gap-4 overflow-y-auto rounded-md border border-border bg-raised p-4 shadow-float sm:p-6"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <h2 id={titleId} className="text-h3 tabular-nums">
-                  Ảnh {safeActiveIndex + 1} / {photoCount}
-                </h2>
+            <DialogHeader className="flex-row items-center justify-between gap-4">
+              <DialogTitle id={titleId} className="text-h3 tabular-nums">
+                Ảnh {safeActiveIndex + 1} / {photoCount}
+              </DialogTitle>
+              <DialogClose aria-label="Đóng" className={DIALOG_CLOSE_BUTTON_CLASS}>
+                <CloseIcon width={24} height={24} />
+              </DialogClose>
+            </DialogHeader>
+
+            <figure className="min-w-0 space-y-3">
+              <div className="relative aspect-video max-h-[65vh] w-full overflow-hidden rounded border border-border bg-surface">
+                <Image
+                  key={activePhoto.id}
+                  src={activePhoto.src}
+                  unoptimized={preview}
+                  alt={activeAlt}
+                  fill
+                  sizes="(min-width: 1024px) 848px, 100vw"
+                  className="object-contain"
+                />
+              </div>
+              {activePhoto.alt && (
+                <figcaption className="max-w-[68ch] text-base break-words text-fg">{activePhoto.alt}</figcaption>
+              )}
+            </figure>
+
+            {photoCount > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                 <button
-                  ref={closeRef}
                   type="button"
-                  aria-label="Đóng"
-                  onClick={close}
-                  className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4"
+                  onClick={showPrev}
+                  aria-label="Ảnh trước"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border border-border bg-bg px-4 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <CloseIcon width={24} height={24} />
+                  <span aria-hidden>←</span>
+                  <span>Ảnh trước</span>
+                </button>
+                <p className="hidden text-sm text-muted sm:block">
+                  Dùng phím mũi tên trái/phải để chuyển ảnh, Esc để đóng.
+                </p>
+                <button
+                  type="button"
+                  onClick={showNext}
+                  aria-label="Ảnh tiếp theo"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border border-border bg-bg px-4 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span>Ảnh tiếp theo</span>
+                  <span aria-hidden>→</span>
                 </button>
               </div>
+            )}
 
-              <figure className="min-w-0 space-y-3">
-                <div className="relative aspect-video max-h-[65vh] w-full overflow-hidden rounded border border-border bg-surface">
-                  <Image
-                    key={activePhoto.id}
-                    src={activePhoto.src}
-                    unoptimized={preview}
-                    alt={activeAlt}
-                    fill
-                    sizes="(min-width: 1024px) 848px, 100vw"
-                    className="object-contain"
-                  />
-                </div>
-                {activePhoto.alt && (
-                  <figcaption className="max-w-[68ch] text-base break-words text-fg">{activePhoto.alt}</figcaption>
-                )}
-              </figure>
-
-              {photoCount > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                  <button
-                    type="button"
-                    onClick={showPrev}
-                    aria-label="Ảnh trước"
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border border-border bg-bg px-4 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <span aria-hidden>←</span>
-                    <span>Ảnh trước</span>
-                  </button>
-                  <p className="hidden text-sm text-muted sm:block">
-                    Dùng phím mũi tên trái/phải để chuyển ảnh, Esc để đóng.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={showNext}
-                    aria-label="Ảnh tiếp theo"
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded border border-border bg-bg px-4 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <span>Ảnh tiếp theo</span>
-                    <span aria-hidden>→</span>
-                  </button>
-                </div>
-              )}
-
-              <p className="sr-only" aria-live="polite">
-                Đang xem ảnh {safeActiveIndex + 1} trên {photoCount}
-                {activePhoto.alt ? `: ${activePhoto.alt}` : ""}
-              </p>
-            </div>
-          </div>,
-          document.body
+            <p className="sr-only" aria-live="polite">
+              Đang xem ảnh {safeActiveIndex + 1} trên {photoCount}
+              {activePhoto.alt ? `: ${activePhoto.alt}` : ""}
+            </p>
+          </DialogContent>
         )}
+      </Dialog>
     </section>
   )
 }

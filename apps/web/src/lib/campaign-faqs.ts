@@ -34,7 +34,7 @@ export function canDuplicateCampaign(role: CampaignMemberRole, status: CampaignS
 }
 
 export function sortFaqs(faqs: readonly CampaignFaq[]): CampaignFaq[] {
-  return [...faqs].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+  return faqs.toSorted((a, b) => a.position - b.position || a.id.localeCompare(b.id))
 }
 
 /** Moves one FAQ id a single step up or down; returns null when already at the edge or missing. */

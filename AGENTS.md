@@ -26,6 +26,25 @@ before; this rule exists so that never happens again.
 - **If you think you need a local database, ask the Product Owner (PO)
   instead.** Do not work around this rule.
 
+## Modern Web Guidance & UI Standards
+
+- **Mandatory lookup:** Before implementing or updating any web UI, CSS layout
+  or animation, or client-side JS logic (dialogs, popovers, tables, forms,
+  accessibility, dates/timezones, CWV/performance, HTML sanitization), run
+  `pnpx modern-web-guidance@latest search "<query>"` and
+  `pnpx modern-web-guidance@latest retrieve "<id>"` first, and follow the
+  retrieved guidance.
+- **Browser Support Policy:** **Baseline Widely Available** features are safe to
+  use without fallbacks. **Newly Available** features are allowed when
+  feature-detected with lightweight, dependency-free graceful degradation (no
+  heavy polyfill bundles).
+- **UI Primitives:** Build reusable UI primitives in
+  `apps/web/src/components/ui/` using `shadcn/ui` (Radix primitives + `cva` +
+  `cn()` from `@/lib/utils`, configured in `apps/web/components.json`), styled
+  exclusively with Give's semantic tokens (`--color-*: initial` in
+  `apps/web/src/app/globals.css`; never raw Tailwind palette classes). Follow
+  [DESIGN.md](DESIGN.md) for all visual rules.
+
 ## Other rules
 
 - This repository never changes the database schema; DDL goes through a

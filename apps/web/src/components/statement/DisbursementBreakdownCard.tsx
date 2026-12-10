@@ -1,9 +1,11 @@
-import clsx from "clsx"
 import Link from "next/link"
 
+import { Progress, type ProgressTone } from "@/components/ui/Progress"
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { formatVnd } from "@/lib/format"
 import { statementHref, type DisbursementCategory, type StatementFilter } from "@/lib/statement"
 import { computeSharePercent, type BreakdownTone, type DisbursementBreakdown } from "@/lib/statement-breakdown"
+import { cn } from "@/lib/utils"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
@@ -27,20 +29,21 @@ function barWidthPercent(amountVnd: number, sharePercent: number): number {
   return Math.min(100, Math.max(1, sharePercent))
 }
 
-function barToneClass(tone: BreakdownTone): string {
-  if (tone === "warning") return "bg-warning"
-  if (tone === "neutral") return "bg-muted"
-  return "bg-primary"
+function barTone(tone: BreakdownTone): ProgressTone {
+  if (tone === "warning") return "warning"
+  if (tone === "neutral") return "neutral"
+  return "primary"
 }
 
 /**
  * Editorial disbursement breakdown & milestone allocation card for
- * `/campaigns/[slug]/statement` (DOS/Give#393).
+ * `/campaigns/[slug]/statement` (DOS/Give#393, #504).
  *
  * Follows DESIGN.md strictly:
  * - Single flat `card` (no nested cards/bordered chips), semantic tokens only
  *   (never palette classes, never `accent` which is reserved for "Dự án sáng tạo").
- * - Tabular numbers on every money amount, transaction count, and percentage.
+ * - Semantic responsive `Table` primitive with right-aligned `tabular-nums`
+ *   amount and share columns for bank-statement clarity on screen and print.
  * - `>= 44px` (`min-h-11`) click-to-filter link rows into `?filter=out&category=...`,
  *   `?filter=out&milestone=...`, and `?filter=unexplained` with inset keyboard focus rings.
  * - Honest truncation banner when bounded pagination reaches `maxRows`, clean
@@ -73,7 +76,7 @@ export function DisbursementBreakdownCard({
     <section
       aria-labelledby="disbursement-breakdown-heading"
       data-disbursement-breakdown
-      className={clsx("min-w-0 space-y-4 card p-4 sm:p-6", className)}
+      className={cn("min-w-0 space-y-4 card p-4 sm:p-6", className)}
     >
       <div className="flex items-start gap-3">
         <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
@@ -151,83 +154,91 @@ export function DisbursementBreakdownCard({
               <p id="breakdown-categories-heading" className="text-sm font-semibold text-fg">
                 Theo danh mục chi
               </p>
-              <ul aria-labelledby="breakdown-categories-heading" className="mt-2 space-y-1">
-                {breakdown.categories.map((item) => {
-                  const href =
-                    item.category !== null
-                      ? statementHref(slug, "out", 1, { category: item.category })
-                      : item.key === "unexplained"
-                        ? statementHref(slug, "unexplained")
-                        : null
-                  const isActive =
-                    item.category !== null
-                      ? isDisbursementFilter && activeCategory === item.category
-                      : item.key === "unexplained"
-                        ? activeFilter === "unexplained"
-                        : false
-                  const pctText = formatSharePercent(item.amountVnd, item.sharePercent)
-                  const widthPct = barWidthPercent(item.amountVnd, item.sharePercent)
+              <Table
+                regionLabelledBy="breakdown-categories-heading"
+                wrapperClassName="mt-2"
+                className="border-collapse"
+              >
+                <TableCaption className="sr-only">Phân bổ giải ngân theo danh mục chi</TableCaption>
+                <TableHeader className="bg-raised">
+                  <TableRow className="hover:bg-raised">
+                    <TableHead className="px-2 py-2">Danh mục</TableHead>
+                    <TableHead numeric className="px-2 py-2 whitespace-nowrap">
+                      Số tiền
+                    </TableHead>
+                    <TableHead numeric className="px-2 py-2 whitespace-nowrap">
+                      Tỷ trọng
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {breakdown.categories.map((item) => {
+                    const href =
+                      item.category !== null
+                        ? statementHref(slug, "out", 1, { category: item.category })
+                        : item.key === "unexplained"
+                          ? statementHref(slug, "unexplained")
+                          : null
+                    const isActive =
+                      item.category !== null
+                        ? isDisbursementFilter && activeCategory === item.category
+                        : item.key === "unexplained"
+                          ? activeFilter === "unexplained"
+                          : false
+                    const pctText = formatSharePercent(item.amountVnd, item.sharePercent)
+                    const widthPct = barWidthPercent(item.amountVnd, item.sharePercent)
 
-                  const rowContent = (
-                    <>
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+                    const labelBlock = (
+                      <>
                         <span
-                          className={clsx(
-                            "min-w-0 flex-1 font-medium break-words",
+                          className={cn(
+                            "block font-medium break-words",
                             item.tone === "warning" ? "text-warning" : "text-fg"
                           )}
                         >
                           {item.label}
                         </span>
-                        <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
-                          <span className="font-semibold text-fg">{formatVnd(item.amountVnd)}</span>
-                          <span className="text-muted">
-                            {pctText} · {COUNT.format(item.transactionCount)} khoản
-                          </span>
-                        </span>
-                      </div>
-                      <div
-                        aria-hidden="true"
-                        className="mt-2 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
-                      >
-                        <div
-                          className={clsx("h-full rounded [print-color-adjust:exact]", barToneClass(item.tone))}
-                          style={{ width: `${widthPct}%` }}
-                        />
-                      </div>
-                    </>
-                  )
-
-                  if (!href) {
-                    return (
-                      <li key={item.key} data-breakdown-category={item.key} className="min-w-0">
-                        <div className="-mx-2 flex min-h-11 flex-col justify-center rounded px-2 py-2">
-                          {rowContent}
-                        </div>
-                      </li>
+                        <Progress value={widthPct} tone={barTone(item.tone)} aria-hidden="true" className="mt-2" />
+                      </>
                     )
-                  }
 
-                  return (
-                    <li key={item.key} data-breakdown-category={item.key} className="min-w-0">
-                      <Link
-                        href={href}
-                        aria-current={isActive ? "true" : undefined}
-                        className={clsx(
-                          "-mx-2 flex min-h-11 flex-col justify-center rounded px-2 py-2 transition-colors duration-150 focus-visible:-outline-offset-2",
+                    return (
+                      <TableRow
+                        key={item.key}
+                        data-breakdown-category={item.key}
+                        data-state={isActive ? "selected" : undefined}
+                        className={cn(
                           isActive
                             ? item.tone === "warning"
-                              ? "bg-warning-soft"
-                              : "bg-primary-soft"
+                              ? "bg-warning-soft hover:bg-warning-soft"
+                              : "bg-primary-soft hover:bg-primary-soft"
                             : "hover:bg-surface"
                         )}
                       >
-                        {rowContent}
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
+                        <TableHead scope="row" className="min-w-[11rem] px-2 py-1.5 align-middle font-normal text-fg">
+                          {href ? (
+                            <Link
+                              href={href}
+                              aria-current={isActive ? "true" : undefined}
+                              className="flex min-h-11 flex-col justify-center rounded py-1 transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none"
+                            >
+                              {labelBlock}
+                            </Link>
+                          ) : (
+                            <div className="flex min-h-11 flex-col justify-center py-1">{labelBlock}</div>
+                          )}
+                        </TableHead>
+                        <TableCell numeric className="px-2 py-3 align-middle font-semibold whitespace-nowrap text-fg">
+                          {formatVnd(item.amountVnd)}
+                        </TableCell>
+                        <TableCell numeric className="px-2 py-3 align-middle whitespace-nowrap text-muted">
+                          {pctText} · {COUNT.format(item.transactionCount)} khoản
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
             </div>
           )}
 
@@ -236,94 +247,104 @@ export function DisbursementBreakdownCard({
               <p id="breakdown-milestones-heading" className="text-sm font-semibold text-fg">
                 Theo mốc mục tiêu
               </p>
-              <ul aria-labelledby="breakdown-milestones-heading" className="mt-2 space-y-1">
-                {breakdown.milestones.map((item) => {
-                  const href = statementHref(slug, "out", 1, { milestone: item.milestoneId })
-                  const isActive = isDisbursementFilter && normalizedActiveMilestone === item.milestoneId.toLowerCase()
-                  const pctText = formatSharePercent(item.amountVnd, item.sharePercent)
-                  const widthPct = barWidthPercent(item.amountVnd, item.sharePercent)
+              <Table
+                regionLabelledBy="breakdown-milestones-heading"
+                wrapperClassName="mt-2"
+                className="border-collapse"
+              >
+                <TableCaption className="sr-only">Phân bổ giải ngân theo mốc mục tiêu</TableCaption>
+                <TableHeader className="bg-raised">
+                  <TableRow className="hover:bg-raised">
+                    <TableHead className="px-2 py-2">Mốc mục tiêu</TableHead>
+                    <TableHead numeric className="px-2 py-2 whitespace-nowrap">
+                      Đã giải ngân
+                    </TableHead>
+                    <TableHead numeric className="px-2 py-2 whitespace-nowrap">
+                      Tỷ trọng
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {breakdown.milestones.map((item) => {
+                    const href = statementHref(slug, "out", 1, { milestone: item.milestoneId })
+                    const isActive =
+                      isDisbursementFilter && normalizedActiveMilestone === item.milestoneId.toLowerCase()
+                    const pctText = formatSharePercent(item.amountVnd, item.sharePercent)
+                    const widthPct = barWidthPercent(item.amountVnd, item.sharePercent)
 
-                  return (
-                    <li key={item.milestoneId} data-breakdown-milestone={item.milestoneId} className="min-w-0">
-                      <Link
-                        href={href}
-                        aria-current={isActive ? "true" : undefined}
-                        className={clsx(
-                          "-mx-2 flex min-h-11 flex-col justify-center rounded px-2 py-2 transition-colors duration-150 focus-visible:-outline-offset-2",
-                          isActive ? "bg-primary-soft" : "hover:bg-surface"
-                        )}
+                    return (
+                      <TableRow
+                        key={item.milestoneId}
+                        data-breakdown-milestone={item.milestoneId}
+                        data-state={isActive ? "selected" : undefined}
+                        className={cn(isActive ? "bg-primary-soft hover:bg-primary-soft" : "hover:bg-surface")}
                       >
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-                          <span className="min-w-0 flex-1 font-medium break-words text-fg">{item.title}</span>
-                          <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
-                            <span className="font-semibold text-fg">{formatVnd(item.amountVnd)}</span>
-                            <span className="text-muted">{pctText}</span>
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm text-muted tabular-nums">
-                          {item.transactionCount > 0
-                            ? `${COUNT.format(item.transactionCount)} khoản chi`
-                            : "Chưa có khoản chi gắn mốc này"}
-                          {item.targetAmountVnd > 0 && (
-                            <>
-                              {" · "}Mục tiêu {formatVnd(item.targetAmountVnd)}
-                              {item.targetPercent !== null && item.amountVnd > 0
-                                ? ` (${formatSharePercent(item.amountVnd, item.targetPercent)})`
-                                : ""}
-                            </>
-                          )}
-                        </p>
-                        <div
-                          aria-hidden="true"
-                          className="mt-2 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
-                        >
-                          <div
-                            className="h-full rounded bg-primary [print-color-adjust:exact]"
-                            style={{ width: `${widthPct}%` }}
-                          />
-                        </div>
-                      </Link>
-                    </li>
-                  )
-                })}
+                        <TableHead scope="row" className="min-w-[12rem] px-2 py-1.5 align-middle font-normal text-fg">
+                          <Link
+                            href={href}
+                            aria-current={isActive ? "true" : undefined}
+                            className="flex min-h-11 flex-col justify-center rounded py-1 transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none"
+                          >
+                            <span className="block font-medium break-words text-fg">{item.title}</span>
+                            <span className="mt-1 block text-sm text-muted tabular-nums">
+                              {item.transactionCount > 0
+                                ? `${COUNT.format(item.transactionCount)} khoản chi`
+                                : "Chưa có khoản chi gắn mốc này"}
+                              {item.targetAmountVnd > 0 && (
+                                <>
+                                  {" · "}Mục tiêu {formatVnd(item.targetAmountVnd)}
+                                  {item.targetPercent !== null && item.amountVnd > 0
+                                    ? ` (${formatSharePercent(item.amountVnd, item.targetPercent)})`
+                                    : ""}
+                                </>
+                              )}
+                            </span>
+                            <Progress value={widthPct} tone="primary" aria-hidden="true" className="mt-2" />
+                          </Link>
+                        </TableHead>
+                        <TableCell numeric className="px-2 py-3 align-middle font-semibold whitespace-nowrap text-fg">
+                          {formatVnd(item.amountVnd)}
+                        </TableCell>
+                        <TableCell numeric className="px-2 py-3 align-middle whitespace-nowrap text-muted">
+                          {pctText}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
 
-                {breakdown.unassignedMilestoneVnd > 0 && (
-                  <li data-breakdown-milestone="unassigned" className="min-w-0">
-                    <div className="-mx-2 flex min-h-11 flex-col justify-center rounded px-2 py-2">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-                        <span className="min-w-0 flex-1 font-medium break-words text-fg">Chưa gắn mốc mục tiêu</span>
-                        <span className="inline-flex max-w-full flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
-                          <span className="font-semibold text-fg">{formatVnd(breakdown.unassignedMilestoneVnd)}</span>
-                          <span className="text-muted">
-                            {formatSharePercent(
+                  {breakdown.unassignedMilestoneVnd > 0 && (
+                    <TableRow data-breakdown-milestone="unassigned" className="hover:bg-surface">
+                      <TableHead scope="row" className="min-w-[12rem] px-2 py-1.5 align-middle font-normal text-fg">
+                        <div className="flex min-h-11 flex-col justify-center py-1">
+                          <span className="block font-medium break-words text-fg">Chưa gắn mốc mục tiêu</span>
+                          <span className="mt-1 block text-sm text-muted tabular-nums">
+                            {COUNT.format(breakdown.unassignedMilestoneCount)} khoản chi
+                            {breakdown.unexplainedVnd > 0 ? " · gồm cả khoản chi chưa giải trình" : ""}
+                          </span>
+                          <Progress
+                            value={barWidthPercent(
                               breakdown.unassignedMilestoneVnd,
                               breakdown.unassignedMilestoneSharePercent
                             )}
-                          </span>
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm text-muted tabular-nums">
-                        {COUNT.format(breakdown.unassignedMilestoneCount)} khoản chi
-                        {breakdown.unexplainedVnd > 0 ? " · gồm cả khoản chi chưa giải trình" : ""}
-                      </p>
-                      <div
-                        aria-hidden="true"
-                        className="mt-2 h-2 w-full overflow-hidden rounded bg-border [print-color-adjust:exact]"
-                      >
-                        <div
-                          className="h-full rounded bg-muted [print-color-adjust:exact]"
-                          style={{
-                            width: `${barWidthPercent(
-                              breakdown.unassignedMilestoneVnd,
-                              breakdown.unassignedMilestoneSharePercent
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </li>
-                )}
-              </ul>
+                            tone="neutral"
+                            aria-hidden="true"
+                            className="mt-2"
+                          />
+                        </div>
+                      </TableHead>
+                      <TableCell numeric className="px-2 py-3 align-middle font-semibold whitespace-nowrap text-fg">
+                        {formatVnd(breakdown.unassignedMilestoneVnd)}
+                      </TableCell>
+                      <TableCell numeric className="px-2 py-3 align-middle whitespace-nowrap text-muted">
+                        {formatSharePercent(
+                          breakdown.unassignedMilestoneVnd,
+                          breakdown.unassignedMilestoneSharePercent
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
           )}
         </>

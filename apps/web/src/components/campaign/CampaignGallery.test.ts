@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
 vi.mock("next/image", () => ({
   default: ({
     fill: _fill,
@@ -40,9 +42,17 @@ const PRIVATE_PHOTOS = [{ id: ID_1, src: `/media/private/campaigns/${CAMPAIGN}/$
 
 let container: HTMLDivElement
 let root: Root
+let restorePolyfills: () => void
+
+async function flushFocus() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  restorePolyfills = installRadixDomPolyfills()
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -51,6 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  restorePolyfills()
   document.body.style.overflow = ""
 })
 
@@ -111,7 +122,7 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     expect(previewHtml).not.toContain("/media/public/")
   })
 
-  it("opens lightbox on click, supports ArrowLeft/ArrowRight/Home/End, traps Tab, and restores focus on Escape", () => {
+  it("opens lightbox on click, supports ArrowLeft/ArrowRight/Home/End, traps Tab, and restores focus on Escape", async () => {
     act(() => {
       root.render(
         createElement(CampaignGallery, { photos: PUBLIC_PHOTOS, campaignTitle: "Xây trường Bản Mây", preview: false })
@@ -127,9 +138,13 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     })
 
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')
+    const overlay = document.body.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')
     expect(dialog).not.toBeNull()
+    expect(overlay).not.toBeNull()
     expect(dialog?.getAttribute("aria-modal")).toBe("true")
-    expect(document.body.style.overflow).toBe("hidden")
+    expect(dialog?.className).toContain("overscroll-contain")
+    expect(overlay?.className).toContain("overscroll-contain")
+    expect(document.body.hasAttribute("data-scroll-locked")).toBe(true)
 
     const closeBtn = dialog!.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!
     expect(document.activeElement).toBe(closeBtn)
@@ -187,13 +202,13 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     const nextBtn = dialog!.querySelector<HTMLButtonElement>('button[aria-label="Ảnh tiếp theo"]')!
     act(() => {
       closeBtn.focus()
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }))
+      closeBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }))
     })
     expect(document.activeElement).toBe(nextBtn)
 
     // Tab from last wraps to first
     act(() => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }))
+      nextBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }))
     })
     expect(document.activeElement).toBe(closeBtn)
 
@@ -201,12 +216,13 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     })
+    await flushFocus()
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-    expect(document.body.style.overflow).toBe("")
+    expect(document.body.hasAttribute("data-scroll-locked")).toBe(false)
     expect(document.activeElement).toBe(thumbButtons[0])
   })
 
-  it("closes lightbox on backdrop click and button navigation works", () => {
+  it("closes lightbox on backdrop overlay click and button navigation works", async () => {
     act(() => {
       root.render(
         createElement(CampaignGallery, { photos: PUBLIC_PHOTOS, campaignTitle: "Xây trường Bản Mây", preview: false })
@@ -227,12 +243,42 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     })
     expect(dialog.textContent).toContain("Ảnh 1 / 3")
 
-    // Click backdrop overlay
-    const backdrop = dialog.parentElement!
+    // Click backdrop overlay (after Radix DismissableLayer registers its outside pointer listener)
+    const overlay = document.body.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!
+    await flushFocus()
     act(() => {
-      backdrop.click()
+      overlay.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+      overlay.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }))
+      overlay.click()
     })
+    await flushFocus()
+    await flushFocus()
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(thumbButtons[1])
+  })
+
+  it("closes lightbox via close button and restores focus to the triggering thumbnail", async () => {
+    act(() => {
+      root.render(
+        createElement(CampaignGallery, { photos: PUBLIC_PHOTOS, campaignTitle: "Xây trường Bản Mây", preview: false })
+      )
+    })
+
+    const thumbButtons = [...container.querySelectorAll<HTMLButtonElement>("ol button")]
+    act(() => {
+      thumbButtons[2]!.click()
+    })
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog.textContent).toContain("Ảnh 3 / 3")
+
+    const closeBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!
+    act(() => {
+      closeBtn.click()
+    })
+    await flushFocus()
+
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(thumbButtons[2])
   })
 })

@@ -1,9 +1,9 @@
 "use client"
 
-import clsx from "clsx"
 import { useEffect, useRef, type ReactNode } from "react"
 
 import { CloseIcon } from "@/components/ui/icons"
+import { cn } from "@/lib/utils"
 
 /**
  * A menu button built on <details>, so it opens without JavaScript. With
@@ -85,10 +85,10 @@ export function Dropdown({
   }, [])
 
   return (
-    <details ref={root} className={clsx("group/dropdown shrink-0 md:relative", className)}>
+    <details ref={root} className={cn("group/dropdown shrink-0 md:relative", className)}>
       <summary
-        className={clsx(
-          "inline-flex h-11 cursor-pointer list-none items-center gap-2 rounded border border-border bg-bg px-3 text-sm font-medium text-fg transition-colors duration-150 group-open/dropdown:border-primary hover:bg-surface [&::-webkit-details-marker]:hidden",
+        className={cn(
+          "inline-flex h-11 cursor-pointer list-none items-center gap-2 rounded border border-border bg-bg px-3 text-sm font-medium text-fg transition-colors duration-150 group-open/dropdown:border-primary hover:bg-surface motion-reduce:transition-none [&::-webkit-details-marker]:hidden",
           summaryClassName
         )}
       >
@@ -97,7 +97,7 @@ export function Dropdown({
       <div
         ref={scrim}
         aria-hidden
-        className="fixed inset-0 z-50 bg-scrim md:hidden noscript:hidden"
+        className="fixed inset-0 z-50 bg-scrim opacity-100 transition-opacity duration-150 motion-reduce:transition-none md:hidden starting:opacity-0 noscript:hidden"
         // Focus was in the sheet, which this hides: give it back to the button.
         onClick={() => {
           if (root.current) root.current.open = false
@@ -108,8 +108,8 @@ export function Dropdown({
         ref={panel}
         // Its own scroller (a sheet), clear of the header: no focus scroll room (globals.css).
         data-menu-panel
-        className={clsx(
-          "fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-md border-t border-border bg-raised p-2 shadow-float md:absolute md:inset-x-auto md:top-13 md:bottom-auto md:left-0 md:w-72 md:rounded-md md:border",
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto overscroll-contain rounded-t-md border-t border-border bg-raised p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] opacity-100 shadow-float transition-opacity duration-150 motion-reduce:transition-none md:absolute md:inset-x-auto md:top-13 md:bottom-auto md:left-0 md:w-72 md:max-w-[calc(100vw-2rem)] md:rounded-md md:border md:pb-2 starting:opacity-0",
           panelClassName
         )}
         // A link chosen from the keyboard (no pointer: detail 0) would leave focus
@@ -126,7 +126,7 @@ export function Dropdown({
           <button
             type="button"
             aria-label="Đóng"
-            className="inline-flex size-11 items-center justify-center rounded text-fg hover:bg-surface focus-visible:-outline-offset-4 noscript:hidden"
+            className="inline-flex size-11 items-center justify-center rounded text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4 motion-reduce:transition-none noscript:hidden"
             onClick={() => {
               if (root.current) root.current.open = false
               root.current?.querySelector("summary")?.focus()

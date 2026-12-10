@@ -1927,7 +1927,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
     const publicDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(publicDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
     expect(publicDoc.querySelector("section#hoi-dap h2")?.textContent).toBe("Câu hỏi thường gặp")
-    expect(publicDoc.querySelector("section#hoi-dap summary")?.textContent).toContain(
+    expect(publicDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
       "Tiền ủng hộ có công khai sao kê không?"
     )
 
@@ -1955,7 +1955,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
 
     const prelaunchDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(prelaunchDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
-    expect(prelaunchDoc.querySelector("section#hoi-dap summary")?.textContent).toContain(
+    expect(prelaunchDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
       "Tiền ủng hộ có công khai sao kê không?"
     )
     expect(prelaunchDoc.querySelector(`a[href="/campaigns/${SLUG}/statement"]`)).toBeNull()
@@ -1980,7 +1980,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
 
     const previewDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(previewDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
-    expect(previewDoc.querySelector("section#hoi-dap summary")?.textContent).toContain(
+    expect(previewDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
       "Tiền ủng hộ có công khai sao kê không?"
     )
   })

@@ -333,7 +333,7 @@ export function buildAnnualGivingReport(input: AnnualGivingReportInput): AnnualG
   })
 
   // Chronological order (oldest -> newest) for the appendix and deterministic grouping.
-  const chronological = [...verifiedInYear].sort(compareCreatedAsc)
+  const chronological = verifiedInYear.toSorted(compareCreatedAsc)
 
   let charityTotalVnd = 0
   let charityCount = 0

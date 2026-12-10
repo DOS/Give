@@ -80,7 +80,7 @@ export function canRetireTier(status: CampaignStatus, tier: Pick<RewardTier, "st
 
 /** Tiers first to last, as the creator ordered them (ties by id, like the database's index). */
 export function sortTiers<T extends Pick<RewardTier, "id" | "sort_order">>(tiers: readonly T[]): T[] {
-  return [...tiers].sort((a, b) => a.sort_order - b.sort_order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return tiers.toSorted((a, b) => a.sort_order - b.sort_order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
 /**

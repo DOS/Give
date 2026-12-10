@@ -698,7 +698,7 @@ export function sortComplianceItems(
   items: readonly AdminComplianceItem[],
   sort: ComplianceSort
 ): AdminComplianceItem[] {
-  return [...items].sort((a, b) => {
+  return items.toSorted((a, b) => {
     if (sort === "unexplained") {
       const aAmt = a.unexplainedOutVnd ?? -1
       const bAmt = b.unexplainedOutVnd ?? -1

@@ -416,7 +416,7 @@ export function filterAndSortStaff(staff: readonly StaffMember[], filters: Admin
     )
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     if (filters.sort === "name") {
       const nameDiff = staffDisplayLabel(a).localeCompare(staffDisplayLabel(b), "vi", { sensitivity: "base" })
       if (nameDiff !== 0) return nameDiff
@@ -485,7 +485,7 @@ export function filterAndSortRoleChanges(
     )
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     if (filters.sort === "oldest") {
       const timeDiff = timestampMs(a.created_at) - timestampMs(b.created_at)
       if (timeDiff !== 0) return timeDiff

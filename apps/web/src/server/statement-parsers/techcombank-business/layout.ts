@@ -395,7 +395,7 @@ function chainBreak(entries: readonly Entry[], opening: bigint): number {
  * the file is refused rather than one picked.
  */
 function oldestFirst(entries: Entry[], opening: bigint): Entry[] {
-  const reversed = [...entries].reverse()
+  const reversed = entries.toReversed()
   const ascending = (list: readonly Entry[]) => list.every((e, i) => i === 0 || e.date.day >= list[i - 1].date.day)
   const holds = [entries, reversed].filter((list) => ascending(list) && chainBreak(list, opening) < 0)
   if (holds.length === 2 && holds[0].some((entry, i) => entry !== holds[1][i])) {

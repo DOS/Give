@@ -112,25 +112,39 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     expect(el.querySelector("[data-calc-total]")?.textContent).toContain("400.000")
     expect(el.querySelector("[data-calc-cap-note]")).toBeNull()
 
-    // Click 500.000 ₫ preset -> capped strictly at remaining 350.000 ₫
-    const presetButtons = [...el.querySelectorAll('[role="group"] button')]
+    // Click 500.000 ₫ preset -> capped strictly at remaining 350.000 ₫ and toggles aria-pressed cleanly
+    const presetButtons = [...el.querySelectorAll('[role="group"] button')] as HTMLButtonElement[]
     expect(presetButtons).toHaveLength(4)
+    const twoHundredBtn = presetButtons.find((b) => b.textContent?.includes("200.000")) as HTMLButtonElement
     const fiveHundredBtn = presetButtons.find((b) => b.textContent?.includes("500.000")) as HTMLButtonElement
+    expect(twoHundredBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(twoHundredBtn.className).toContain("bg-primary-soft")
+    expect(twoHundredBtn.className).toContain("min-h-11")
+    expect(fiveHundredBtn.getAttribute("aria-pressed")).toBe("false")
+    expect(fiveHundredBtn.className).toContain("bg-surface")
+    expect(fiveHundredBtn.className).toContain("duration-150")
+
     act(() => {
       fiveHundredBtn.click()
     })
+    expect(twoHundredBtn.getAttribute("aria-pressed")).toBe("false")
+    expect(fiveHundredBtn.getAttribute("aria-pressed")).toBe("true")
+    expect(fiveHundredBtn.className).toContain("bg-primary-soft")
     expect(el.querySelector("[data-calc-donation]")?.textContent).toContain("500.000")
     expect(el.querySelector("[data-calc-sponsor]")?.textContent).toContain("350.000")
     expect(el.querySelector("[data-calc-total]")?.textContent).toContain("850.000")
     expect(el.querySelector("[data-calc-cap-note]")?.textContent).toContain("350.000")
 
-    // Custom numeric input updates live preview and clearing resets to 0 ₫
+    // Custom numeric input updates live preview, clears aria-pressed, and links aria-describedby to remaining cap
     const input = el.querySelector("#sponsor-match-calc-input") as HTMLInputElement
+    expect(input.getAttribute("aria-describedby")).toBe("sponsor-match-calc-cap")
+    expect(el.querySelector("#sponsor-match-calc-cap")?.textContent).toContain("350.000")
     const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set
     act(() => {
       nativeSetter?.call(input, "250000")
       input.dispatchEvent(new Event("input", { bubbles: true }))
     })
+    expect(presetButtons.every((b) => b.getAttribute("aria-pressed") === "false")).toBe(true)
     expect(el.querySelector("[data-calc-donation]")?.textContent).toContain("250.000")
     expect(el.querySelector("[data-calc-sponsor]")?.textContent).toContain("250.000")
     expect(el.querySelector("[data-calc-total]")?.textContent).toContain("500.000")
@@ -144,8 +158,11 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     expect(el.querySelector("[data-calc-sponsor]")?.textContent).toContain("0")
     expect(el.querySelector("[data-calc-total]")?.textContent).toContain("0")
 
-    // CTA points to #ung-ho
-    expect(el.querySelector('a[href="#ung-ho"]')).not.toBeNull()
+    // CTA points to #ung-ho and uses secondary variant so the sidebar funding box keeps the sole primary CTA
+    const donateCta = el.querySelector('a[href="#ung-ho"]')
+    expect(donateCta).not.toBeNull()
+    expect(donateCta?.getAttribute("class")).toContain("btn-secondary")
+    expect(donateCta?.getAttribute("class")).not.toContain("btn-primary")
   })
 
   it("omits unsafe website/logo URLs and hides calculator when paused or closed_pending_transfer while keeping zero-custody disclosure", () => {

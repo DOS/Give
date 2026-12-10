@@ -584,4 +584,81 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     // Main VND ledger totals stay 100% untouched (paidVnd remains 120M)
     expect(html).toContain("120.000.000")
   })
+
+  it("applies print-safe content-visibility:auto to off-screen dossier sections and long lists (index >= 6) (DOS/Give#505)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_account_changes") {
+        return {
+          data: Array.from({ length: 8 }, (_, idx) => ({
+            id: `swap-${idx + 1}`,
+            campaign_id: CAMPAIGN_ID,
+            changed_at: `2026-10-${String(idx + 10).padStart(2, "0")}T08:00:00.000Z`,
+            old_bank_bin: "970436",
+            old_account_number_masked: `****${1000 + idx}`,
+            new_bank_bin: "970415",
+            new_account_number_masked: `****${2000 + idx}`,
+            public_note: `Đổi tài khoản lần ${idx + 1}`,
+          })),
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return {
+          data: {
+            campaign_id: CAMPAIGN_ID,
+            summary: "Tổng kết hoàn thành dự án.",
+            highlights: Array.from({ length: 8 }, (_, idx) => ({
+              label: `Chỉ số ${idx + 1}`,
+              value: `${(idx + 1) * 10} học sinh`,
+            })),
+            published_at: "2026-12-03T10:00:00.000Z",
+            updated_at: "2026-12-03T10:00:00.000Z",
+          },
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Section 3 long account-change list: first 6 paint immediately, index >= 6 defer off-screen safely for print.
+    const accountItems = Array.from(doc.querySelectorAll("[data-dossier-account-changes] > li"))
+    expect(accountItems).toHaveLength(8)
+    for (let i = 0; i < 6; i++) {
+      expect(accountItems[i].getAttribute("class") ?? "").not.toContain("[content-visibility:auto]")
+    }
+    for (let i = 6; i < 8; i++) {
+      const cls = accountItems[i].getAttribute("class") ?? ""
+      expect(cls).toContain("[content-visibility:auto]")
+      expect(cls).toContain("[contain-intrinsic-size:auto_96px]")
+      expect(cls).toContain("print:[content-visibility:visible]")
+    }
+
+    // Section 4 & Section 5 off-screen heavy sections use print-safe content-visibility:auto.
+    const allocationCls =
+      doc.querySelector('section[aria-labelledby="dossier-allocation-heading"]')?.getAttribute("class") ?? ""
+    expect(allocationCls).toContain("[content-visibility:auto]")
+    expect(allocationCls).toContain("[contain-intrinsic-size:auto_320px]")
+    expect(allocationCls).toContain("print:[content-visibility:visible]")
+
+    const impactCls = doc.querySelector("[data-dossier-impact-section]")?.getAttribute("class") ?? ""
+    expect(impactCls).toContain("[content-visibility:auto]")
+    expect(impactCls).toContain("[contain-intrinsic-size:auto_320px]")
+    expect(impactCls).toContain("print:[content-visibility:visible]")
+    expect(impactCls).not.toContain("card")
+
+    // Section 5 highlights grid: index >= 6 defer off-screen safely for print.
+    const highlightItems = Array.from(doc.querySelectorAll("[data-dossier-impact-highlights] > div"))
+    expect(highlightItems).toHaveLength(8)
+    for (let i = 0; i < 6; i++) {
+      expect(highlightItems[i].getAttribute("class") ?? "").not.toContain("[content-visibility:auto]")
+    }
+    for (let i = 6; i < 8; i++) {
+      const cls = highlightItems[i].getAttribute("class") ?? ""
+      expect(cls).toContain("[content-visibility:auto]")
+      expect(cls).toContain("[contain-intrinsic-size:auto_96px]")
+      expect(cls).toContain("print:[content-visibility:visible]")
+    }
+  })
 })

@@ -5,6 +5,7 @@ import { OwnTransferNote } from "@/components/OwnTransferNote"
 import { PledgeTotals } from "@/components/PledgeTotals"
 import { Badge } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { formatDate, formatVnd } from "@/lib/format"
 import {
   counterpartyLabel,
@@ -125,37 +126,37 @@ export function StatementPreview({
           <p className="mt-4 text-sm text-muted">Chưa có giao dịch nào trong sao kê.</p>
         ) : (
           <>
-            <table className="mt-4 hidden w-full border-collapse text-left text-sm sm:table">
-              <caption className="sr-only">Giao dịch mới nhất</caption>
-              <thead>
-                <tr className="text-muted">
-                  <th scope="col" className="w-28 border-b border-border py-2 font-medium">
-                    Ngày
-                  </th>
-                  <th scope="col" className="border-b border-border py-2 font-medium">
-                    Nội dung
-                  </th>
-                  <th scope="col" className="border-b border-border py-2 text-right font-medium">
+            <Table
+              regionLabelledBy="statement-preview-caption"
+              wrapperClassName="mt-4 hidden sm:block"
+              className="border-collapse"
+            >
+              <TableCaption id="statement-preview-caption" className="sr-only">
+                Giao dịch mới nhất
+              </TableCaption>
+              <TableHeader className="bg-bg">
+                <TableRow className="hover:bg-bg">
+                  <TableHead className="w-28 px-0 py-2">Ngày</TableHead>
+                  <TableHead className="px-0 py-2">Nội dung</TableHead>
+                  <TableHead numeric className="px-0 py-2">
                     Số tiền
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {shown.map((row) => (
-                  <tr key={row.id}>
-                    <td className="border-b border-border py-3 align-top text-muted tabular-nums">
-                      {formatDate(row.booked_at)}
-                    </td>
-                    <td className="border-b border-border py-3 pr-4 align-top">
+                  <TableRow key={row.id} className="last:border-b">
+                    <TableCell className="px-0 py-3 text-muted tabular-nums">{formatDate(row.booked_at)}</TableCell>
+                    <TableCell className="px-0 py-3 pr-4">
                       <span className="break-words">{rowText(row)}</span> <RowNote row={row} />
-                    </td>
-                    <td className="border-b border-border py-3 text-right align-top">
+                    </TableCell>
+                    <TableCell numeric className="px-0 py-3">
                       <Amount row={row} />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             <ul className="mt-2 sm:hidden" aria-label="Giao dịch mới nhất">
               {shown.map((row) => (
                 <li key={row.id} className="flex gap-3 border-b border-border py-3 text-sm">

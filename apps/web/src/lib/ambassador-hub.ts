@@ -202,7 +202,7 @@ export function filterAndSortAmbassadorLinks(
     return true
   })
 
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     const aVnd = safeNonNegativeInt(a.matched_total_vnd)
     const bVnd = safeNonNegativeInt(b.matched_total_vnd)
     const aCount = safeNonNegativeInt(a.matched_count)
