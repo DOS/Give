@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
+
 import { ShareButtons } from "./ShareButtons"
 
 declare global {
@@ -39,6 +41,7 @@ function renderShareButtons(props: ComponentProps<typeof ShareButtons>) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  clearToasts()
   originalShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "share")
   originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
   setNavigatorShare(undefined)
@@ -63,6 +66,7 @@ afterEach(() => {
   }
   vi.useRealTimers()
   vi.restoreAllMocks()
+  clearToasts()
 })
 
 describe("ShareButtons (DOS/Give#270)", () => {
@@ -347,5 +351,45 @@ describe("ShareButtons (DOS/Give#270)", () => {
         Reflect.deleteProperty(navigator, "sendBeacon")
       }
     }
+  })
+
+  it("publishes success and danger toasts on clipboard fallback without toasting on AbortError (DOS/Give#503)", async () => {
+    const shareMock = vi.fn().mockRejectedValueOnce(new DOMException("Cancelled", "AbortError"))
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setNavigatorShare(shareMock)
+    setClipboardWriteText(writeTextMock)
+
+    renderShareButtons({
+      path: "/campaigns/xay-cau",
+      title: "Xây cầu nông thôn",
+      origin: "https://give.vn",
+    })
+
+    const button = container.querySelector<HTMLButtonElement>("button")!
+    await act(async () => {
+      button.click()
+    })
+    expect(getToastsSnapshot()).toHaveLength(0)
+
+    setNavigatorShare(undefined)
+    await act(async () => {
+      button.click()
+    })
+    expect(getToastsSnapshot()).toHaveLength(1)
+    expect(getToastsSnapshot()[0]).toMatchObject({
+      title: "Đã sao chép đường dẫn",
+      tone: "success",
+    })
+
+    clearToasts()
+    writeTextMock.mockRejectedValueOnce(new Error("Clipboard blocked"))
+    await act(async () => {
+      button.click()
+    })
+    expect(getToastsSnapshot()).toHaveLength(1)
+    expect(getToastsSnapshot()[0]).toMatchObject({
+      title: "Không sao chép được đường dẫn",
+      tone: "danger",
+    })
   })
 })

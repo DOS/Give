@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { ShareIcon } from "@/components/ui/icons"
+import { toast } from "@/components/ui/Toast"
 import { trackShareClick } from "@/lib/analytics-client"
 import { cn } from "@/lib/utils"
 
@@ -73,9 +74,15 @@ export function ShareButtons({
       await navigator.clipboard.writeText(url)
       if (!mountedRef.current) return
       setStatus("Đã chép đường dẫn")
+      toast({ title: "Đã sao chép đường dẫn", tone: "success" })
     } catch {
       if (!mountedRef.current) return
       setStatus("Không chép được, hãy chép đường dẫn trên thanh địa chỉ")
+      toast({
+        title: "Không sao chép được đường dẫn",
+        description: "Hãy chép đường dẫn trên thanh địa chỉ.",
+        tone: "danger",
+      })
     }
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current)
