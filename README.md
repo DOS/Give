@@ -22,22 +22,23 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   App-only) + Give v7 (`#405`–`#409`, `PR #416`, `de95508`, 100% App-only) +
   Give v8 (`#417`–`#421`, `PR #428`, `9301deb`, 100% App-only) + Give v9
   (`#429`–`#433`, `PR #440`, `b696731`, 100% App-only) + Give v10
-  (`#441`–`#445`, `PR #452`, `edb258b`, 100% App-only) + **Give v11
-  (`#453`–`#457`, `PR #464`, `1ed81816`, 100% App-only)**.
+  (`#441`–`#445`, `PR #452`, `edb258b`, 100% App-only) + Give v11
+  (`#453`–`#457`, `PR #464`, `1ed81816`, 100% App-only) + **Give v12
+  (`#465`–`#469`, `PR #476`, `03a44a11`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v12 (`#465`–`#469`, PRs
-  `#470`–`#474`, 100% App-only release — zero new database migrations)** —
-  Admin Refund Lifecycle & Unexplained Outgoing Command Center 2.0
-  (`/admin/refunds`, `/admin/refunds/export`), Admin Receiving-Account
-  Verification & Governance Workbench 2.0 (`/admin/accounts`,
-  `/admin/accounts/export`), Admin Inbound Bank Feeds & Transactional Email
-  Deliverability Health Monitor 2.0 (`/admin/emails`, `/admin/emails/export`,
-  `/admin/inbound`, `/admin/inbound/export`), Admin Payment Requests &
-  Fraud-Stop Governance Workbench 2.0 (`/admin/payment-requests`,
-  `/admin/payment-requests/export`), and Supporter Notification Command Center &
-  Action Digest 2.0 (`/me/notices`, `/me/notices/export`). Give v12 is ready for
-  Production promotion.
+  PR also gets a Vercel preview). Includes **Give v13 (`#477`–`#481`, PRs
+  `#482`–`#486`, 100% App-only release — zero new database migrations)** —
+  Organizer Campaign Portfolio Command Center 2.0 (`/me/campaigns`,
+  `/me/campaigns/export`), Supporter Followed Organizers & Campaign Watchlist
+  Command Center 2.0 (`/me/following`, `/me/following/export`), Admin
+  Account-Swap & Own-Transfer Governance Workbench 2.0 (`/admin/account-swaps`,
+  `/admin/account-swaps/export`, `/admin/own-transfers`,
+  `/admin/own-transfers/export`), Admin Trust & Safety Campaign Reports
+  Moderation Workbench 2.0 (`/admin/reports`, `/admin/reports/export`), and
+  Admin Staff RBAC Directory & Role-Audit Governance Workbench 2.0
+  (`/admin/roles`, `/admin/roles/export`). Give v13 is ready for Production
+  promotion.
 
 Shipped capabilities:
 
@@ -227,31 +228,57 @@ Shipped capabilities:
   (zero supporter body leakage, expired-JWT anonymous fallback), pre-launch
   masking, honest VND milestone progress, and `BreadcrumbList`/`CollectionPage`
   `safeJsonLd` (`#457` / `PR #461`).
-- **Give v12 (`#465`–`#469`, on Beta / `dev`, 100% App-only, ready for
-  Production):** Admin Refund Lifecycle & Unexplained Outgoing Command Center
-  2.0 on `/admin/refunds` and `GET /admin/refunds/export` with strict
-  `FINANCE_ROLES` gate under `dbAs(token)` (zero `dbService()`), SLA aging
-  buckets (`overdue_7d` / `warning_3d` / `fresh`), status/aging/search/sort
-  filters, and private DDE-safe CSV export (`#465` / `PR #470`), Admin
-  Receiving-Account Verification & Governance Workbench 2.0 on `/admin/accounts`
-  and `GET /admin/accounts/export` with strict `FINANCE_ROLES` gate under
-  `dbAs(token)` (zero `dbService()`), status/kind/search/sort filters, binding
-  health cues, and governance CSV export omitting `verification_code` (`#466` /
-  `PR #472`), Admin Inbound Bank Feeds & Transactional Email Deliverability
-  Health Monitor 2.0 on `/admin/emails`, `GET /admin/emails/export`,
-  `/admin/inbound`, and `GET /admin/inbound/export` enforcing `admin`-only
-  strict email masking (`maskEmail` / `maskEmailsInText`) and `FINANCE_ROLES`
-  `dbAs(token)` inbound error-category/age triage with zero raw payloads (`#467`
-  / `PR #474`), Admin Payment Requests & Fraud-Stop Governance Workbench 2.0 on
-  `/admin/payment-requests` and `GET /admin/payment-requests/export` with strict
-  `MODERATION_ROLES` fail-closed `dbAs(token)` gate, collection-ratio and
-  stopped-duration telemetry, `active`/`stopped`/`refund_owed` filters, and
-  zero-PII governance CSV export (`#468` / `PR #471`), and Supporter
-  Notification Command Center & Action Digest 2.0 on `/me/notices` and
-  `GET /me/notices/export` with RLS-scoped `dbAs(token)`, fail-closed
-  `stoppedNoticeCampaigns` CTA suppression, urgent-action digest strip,
-  per-topic unread counters, 7d/30d/90d windows, Vietnamese diacritic-folded
-  search, and bounded 1,000-row rendered-only CSV export (`#469` / `PR #473`).
+- **Give v12 (`#465`–`#469`, on Production via `PR #476`, 100% App-only):**
+  Admin Refund Lifecycle & Unexplained Outgoing Command Center 2.0 on
+  `/admin/refunds` and `GET /admin/refunds/export` with strict `FINANCE_ROLES`
+  gate under `dbAs(token)` (zero `dbService()`), SLA aging buckets (`overdue_7d`
+  / `warning_3d` / `fresh`), status/aging/search/sort filters, and private
+  DDE-safe CSV export (`#465` / `PR #470`), Admin Receiving-Account Verification
+  & Governance Workbench 2.0 on `/admin/accounts` and `GET /admin/accounts/export`
+  with strict `FINANCE_ROLES` gate under `dbAs(token)` (zero `dbService()`),
+  status/kind/search/sort filters, binding health cues, and governance CSV export
+  omitting `verification_code` (`#466` / `PR #472`), Admin Inbound Bank Feeds &
+  Transactional Email Deliverability Health Monitor 2.0 on `/admin/emails`,
+  `GET /admin/emails/export`, `/admin/inbound`, and `GET /admin/inbound/export`
+  enforcing `admin`-only strict email masking (`maskEmail` / `maskEmailsInText`)
+  and `FINANCE_ROLES` `dbAs(token)` inbound error-category/age triage with zero
+  raw payloads (`#467` / `PR #474`), Admin Payment Requests & Fraud-Stop
+  Governance Workbench 2.0 on `/admin/payment-requests` and
+  `GET /admin/payment-requests/export` with strict `MODERATION_ROLES`
+  fail-closed `dbAs(token)` gate, collection-ratio and stopped-duration
+  telemetry, `active`/`stopped`/`refund_owed` filters, and zero-PII governance
+  CSV export (`#468` / `PR #471`), and Supporter Notification Command Center &
+  Action Digest 2.0 on `/me/notices` and `GET /me/notices/export` with
+  RLS-scoped `dbAs(token)`, fail-closed `stoppedNoticeCampaigns` CTA
+  suppression, urgent-action digest strip, per-topic unread counters,
+  7d/30d/90d windows, Vietnamese diacritic-folded search, and bounded 1,000-row
+  rendered-only CSV export (`#469` / `PR #473`).
+- **Give v13 (`#477`–`#481`, on Beta / `dev`, 100% App-only, ready for
+  Production):** Organizer Campaign Portfolio Command Center 2.0 on
+  `/me/campaigns` and `GET /me/campaigns/export` with strict `dbAs(token)` (zero
+  `dbService()`), `#264` owner-only isolation preserving co-organizer boundaries,
+  portfolio KPI strip, status/type/role/search/sort filters with Vietnamese
+  diacritic folding, and private DDE-safe portfolio CSV export (`#477` /
+  `PR #486`), Supporter Followed Organizers & Campaign Watchlist Command Center
+  2.0 on `/me/following` and `GET /me/following/export` with RLS-scoped
+  `dbAs(token)`, watchlist KPI summary, status/type/supported/search/sort
+  filters, pre-launch total masking, and safe public-field watchlist CSV export
+  (`#478` / `PR #485`), Admin Account-Swap & Own-Transfer Governance Workbench
+  2.0 on `/admin/account-swaps`, `GET /admin/account-swaps/export`,
+  `/admin/own-transfers`, and `GET /admin/own-transfers/export` with strict
+  `FINANCE_ROLES` `dbAs(token)` gate (zero `dbService()`), ready/blocked swap
+  triage, self-owned conflict cues, own-transfer exposure/leg reconciliation,
+  and private DDE-safe CSV exports (`#479` / `PR #484`), Admin Trust & Safety
+  Campaign Reports Moderation Workbench 2.0 on `/admin/reports` and
+  `GET /admin/reports/export` with strict `MODERATION_ROLES` `dbAs(token)` gate
+  (zero `dbService()`), strict reporter anonymity (zero reporter IDs or emails),
+  48h/24h SLA buckets, triage/reason/search/sort filters, and bounded 200-item
+  governance CSV export (`#480` / `PR #483`), and Admin Staff RBAC Directory &
+  Role-Audit Governance Workbench 2.0 on `/admin/roles` and
+  `GET /admin/roles/export` with strict `["admin"]`-only `dbAs(token)` gate
+  (zero `dbService()`), role capability matrix, role/action/search/sort
+  Vietnamese-folded filters, and private staff & role-audit CSV export (`#481` /
+  `PR #482`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
