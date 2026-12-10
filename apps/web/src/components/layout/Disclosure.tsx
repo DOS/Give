@@ -1,8 +1,9 @@
 "use client"
 
-import clsx from "clsx"
 import { usePathname } from "next/navigation"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
 
 /**
  * A button that shows and hides a panel (the mobile menu, the account menu).
@@ -68,7 +69,7 @@ export function Disclosure({
   return (
     <div
       ref={root}
-      className={clsx("relative", className)}
+      className={cn("relative", className)}
       // Tabbing out of the menu closes it, so focus never sits under an open panel.
       onBlur={(event) => {
         if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
@@ -81,14 +82,17 @@ export function Disclosure({
         aria-controls={id}
         aria-label={open ? (openLabel ?? label) : label}
         onClick={() => setOpen((value) => !value)}
-        className={buttonClassName}
+        className={cn("transition-colors duration-150 motion-reduce:transition-none", buttonClassName)}
       >
         {open ? (openButton ?? button) : button}
       </button>
       <div
         id={id}
         hidden={!open}
-        className={panelClassName}
+        className={cn(
+          "overscroll-contain opacity-100 transition-opacity duration-150 motion-reduce:transition-none starting:opacity-0",
+          panelClassName
+        )}
         // A link or a search inside closes the panel even when only the query
         // string changes (the pathname check above would miss that); a link
         // chosen from the keyboard (detail 0) gives focus back to the button.

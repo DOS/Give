@@ -1,17 +1,34 @@
-import clsx from "clsx"
+import type { ComponentProps } from "react"
+
+import { cn } from "@/lib/utils"
 
 /** A placeholder block while a section streams in; size it with classes. */
-export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={clsx("animate-pulse rounded bg-surface", className)} />
+export function Skeleton({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="skeleton"
+      aria-hidden="true"
+      className={cn("animate-pulse rounded bg-surface motion-reduce:animate-none", className)}
+      {...props}
+    />
+  )
 }
 
 /**
  * Placeholder rows for a list that is still loading, inside a card. `label`
  * is what a screen reader hears instead of the grey blocks.
  */
-export function SkeletonList({ rows = 3, label = "Đang tải…" }: { rows?: number; label?: string }) {
+export function SkeletonList({
+  rows = 3,
+  label = "Đang tải…",
+  className,
+}: {
+  rows?: number
+  label?: string
+  className?: string
+}) {
   return (
-    <div role="status" className="divide-y divide-border card">
+    <div data-slot="skeleton-list" role="status" className={cn("divide-y divide-border card", className)}>
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-4 p-4 sm:p-6">

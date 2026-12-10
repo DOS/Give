@@ -124,4 +124,40 @@ describe("CopyButton (DOS/Give#270)", () => {
     })
     expect(live.textContent).toBe("Sao chép mã tham chiếu")
   })
+
+  it("resets the 2000ms feedback timer on rapid clicks, applies semantic confirmation tokens, and cleans up on unmount", async () => {
+    vi.useFakeTimers()
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeTextMock)
+
+    const button = renderCopyButton({ value: "GVA7K3M9P", name: "mã ủng hộ" })
+    const live = button.querySelector('[aria-live="polite"]')!
+    expect(live.getAttribute("aria-atomic")).toBe("true")
+
+    await act(async () => {
+      button.click()
+    })
+    expect(live.textContent).toBe("Đã chép mã ủng hộ")
+    expect(button.className).toContain("border-primary")
+    expect(button.className).toContain("text-primary")
+
+    // Click again at 1200ms: the reset window extends to t = 3200ms.
+    act(() => {
+      vi.advanceTimersByTime(1200)
+    })
+    await act(async () => {
+      button.click()
+    })
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(live.textContent).toBe("Đã chép mã ủng hộ")
+
+    // Unmounting clears the pending timer without leaking.
+    expect(vi.getTimerCount()).toBe(1)
+    act(() => {
+      root.unmount()
+    })
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

@@ -1,29 +1,70 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
+import { cn } from "@/lib/utils"
 
 /**
  * Copies a value to the clipboard and says so for a moment. `name` says
  * what is copied ("số tài khoản") to screen readers, so several copy
  * buttons on one page are told apart.
  */
-export function CopyButton({ value, label = "Sao chép", name }: { value: string; label?: string; name?: string }) {
+export function CopyButton({
+  value,
+  label = "Sao chép",
+  name,
+  className,
+}: {
+  value: string
+  label?: string
+  name?: string
+  className?: string
+}) {
   const [copied, setCopied] = useState<boolean | null>(null)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+    }
+  }, [])
 
   return (
     <button
       type="button"
-      className={buttonClass({ variant: "secondary", className: "shrink-0" })}
+      className={buttonClass({
+        variant: "secondary",
+        className: cn(
+          "shrink-0",
+          copied === true && "border-primary text-primary",
+          copied === false && "border-danger text-danger",
+          className
+        ),
+      })}
       onClick={async () => {
+        if (timerRef.current !== null) {
+          clearTimeout(timerRef.current)
+          timerRef.current = null
+        }
         try {
           await navigator.clipboard.writeText(value)
+          if (!mountedRef.current) return
           setCopied(true)
         } catch {
+          if (!mountedRef.current) return
           setCopied(false)
         }
-        setTimeout(() => setCopied(null), 2000)
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null
+          setCopied(null)
+        }, 2000)
       }}
     >
       <svg
@@ -47,7 +88,7 @@ export function CopyButton({ value, label = "Sao chép", name }: { value: string
           </>
         )}
       </svg>
-      <span aria-live="polite">
+      <span aria-live="polite" aria-atomic="true">
         {copied === null ? label : copied ? "Đã chép" : "Không chép được"}
         {name && <span className="sr-only"> {name}</span>}
       </span>
