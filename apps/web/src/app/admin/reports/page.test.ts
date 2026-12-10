@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
 /**
- * Covers the `/admin/reports` moderator queue RSC (`AdminReportsPage`) and
- * `AdminLayout` navigation wiring (DOS/Give#98): session & role guards,
- * empty states, open-first queue ordering, pagination & stale-page redirect,
- * unresolved live/awaiting/succeeded-back/ended cards, button hierarchy
- * (`DESIGN.md` 6: at most one primary button per card), self-review guard,
- * resolved list, and `AdminNav` link visibility by role.
+ * Covers the `/admin/reports` Trust & Safety Campaign Reports Moderation
+ * Workbench 2.0 RSC (`AdminReportsPage`, DOS/Give#98 + DOS/Give#480) and
+ * `AdminLayout` navigation wiring: session & strict RBAC guards (`notFound()`,
+ * `PGRST301`/`PGRST303` login redirect, `57014` fail-closed rethrow, zero
+ * `dbService()` calls), KPI summary cards, SLA aging badges, URL filters
+ * (`triage`, `reason`, `q`, `sort`) composed with `page`, CSV export link with
+ * active filters, clear-filters empty state, open-first queue ordering,
+ * pagination & stale-page redirect, unresolved live/awaiting/succeeded-back/
+ * ended cards, button hierarchy (`DESIGN.md` 6: at most one primary button per
+ * card), self-review guard, `StatusHistory`, reporter anonymity, resolved list,
+ * and `AdminNav` link visibility by role.
  */
 import { createElement } from "react"
 import { Window } from "happy-dom"
@@ -31,6 +36,7 @@ const RESOLVED_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
+  dbServiceCalls: 0,
   session: null as { user: { id: string; email: string | null; name: string | null }; accessToken: string } | null,
 }))
 
@@ -67,6 +73,10 @@ vi.mock("@/lib/auth/session", () => ({
 }))
 vi.mock("@/lib/supabase", () => ({
   dbAs: dbAsMock,
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must never be called in /admin/reports page loader")
+  },
 }))
 vi.mock("./actions", () => ({ moderateCampaignReports: vi.fn(async () => null) }))
 
@@ -124,15 +134,16 @@ beforeEach(() => {
   requireSessionMock.mockClear()
   dbAsMock.mockClear()
   state.calls.length = 0
+  state.dbServiceCalls = 0
   state.session = {
     user: { id: STAFF_USER, email: "mod@dos.me", name: "Kiểm duyệt viên" },
     accessToken: "mod-access-token",
   }
 })
 
-describe("AdminReportsPage (DOS/Give#98)", () => {
-  it("sets noindex metadata, requires /admin/reports session, and 404s non-moderator staff", async () => {
-    expect(metadata).toEqual({ title: "Báo cáo chiến dịch", robots: { index: false } })
+describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
+  it("sets noindex/nofollow metadata, requires /admin/reports session, and 404s non-moderator staff BEFORE any report query", async () => {
+    expect(metadata).toEqual({ title: "Báo cáo chiến dịch", robots: { index: false, follow: false } })
 
     state.handler = (call) => {
       if (call.target === "rpc:is_admin") return { data: false }
@@ -141,7 +152,60 @@ describe("AdminReportsPage (DOS/Give#98)", () => {
     await expect(AdminReportsPage()).rejects.toThrow("NEXT_NOT_FOUND")
     expect(requireSessionMock).toHaveBeenCalledWith("/admin/reports")
     expect(dbAsMock).toHaveBeenCalledWith("mod-access-token")
-    expect(op(state.calls[0], "args")?.[0]).toEqual({ p_roles: MODERATION_ROLES })
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(op(state.calls[0], "args")?.[0]).toEqual({ p_roles: [...MODERATION_ROLES] })
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("redirects to /auth/login on PGRST301/PGRST303 and rethrows DB errors (57014) on RBAC or data load", async () => {
+    // PGRST301 on RBAC check -> login redirect with full return_path
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return undefined
+    }
+    await expect(
+      AdminReportsPage({ searchParams: Promise.resolve({ triage: "open", q: "vùng cao" }) })
+    ).rejects.toThrow(
+      `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/admin/reports?triage=open&q=v%C3%B9ng+cao")}`
+    )
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+
+    // PGRST303 on RBAC check -> login redirect
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "PGRST303", message: "JWT expired" } }
+      return undefined
+    }
+    await expect(AdminReportsPage()).rejects.toThrow(
+      `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/admin/reports")}`
+    )
+
+    // 57014 on RBAC check -> fail closed (rethrow to error.tsx, never 404)
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { error: { code: "57014", message: "statement timeout" } }
+      return undefined
+    }
+    await expect(AdminReportsPage()).rejects.toMatchObject({ code: "57014" })
+
+    // PGRST303 on queue data load -> login redirect
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") return { error: { code: "PGRST303", message: "JWT expired" } }
+      return { data: [] }
+    }
+    await expect(AdminReportsPage({ searchParams: Promise.resolve({ sort: "reports_desc" }) })).rejects.toThrow(
+      `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/admin/reports?sort=reports_desc")}`
+    )
+
+    // 57014 on queue data load -> fail closed (rethrow to error.tsx)
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") return { error: { code: "57014", message: "timeout" } }
+      return { data: [] }
+    }
+    await expect(AdminReportsPage()).rejects.toMatchObject({ code: "57014" })
+    expect(state.dbServiceCalls).toBe(0)
   })
 
   it("renders empty states for both #unresolved and #resolved when the queue is clear", async () => {
@@ -153,6 +217,9 @@ describe("AdminReportsPage (DOS/Give#98)", () => {
 
     const doc = parseDoc(renderToStaticMarkup(await AdminReportsPage()))
     expect(doc.querySelector("h1")?.textContent).toBe("Báo cáo chiến dịch")
+    expect(doc.querySelector('a[href="/admin/reports/export"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/admin/reports/comments"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/admin/reports/wishes"]')).not.toBeNull()
     expect(doc.querySelector('section[aria-labelledby="unresolved"]')?.textContent).toContain(
       "Không có báo cáo chiến dịch nào chờ xử lý."
     )
@@ -161,7 +228,7 @@ describe("AdminReportsPage (DOS/Give#98)", () => {
     )
   })
 
-  it("renders open-first ordering, live/closed/own/succeeded-back cards, proper action hierarchy and resolved summaries", async () => {
+  it("renders KPI summary, SLA badges, open-first ordering, live/closed/own/succeeded-back cards, proper action hierarchy, reporter anonymity, and resolved summaries", async () => {
     const unresolvedRows: CampaignReport[] = [
       // BACK_ID has the earliest created_at (01:00) but is awaiting_organizer only -> sorted after open campaigns!
       reportRow("r-back", BACK_ID, {
@@ -180,12 +247,16 @@ describe("AdminReportsPage (DOS/Give#98)", () => {
         handled_at: "2026-11-16T03:00:00.000Z",
         created_at: "2026-11-16T01:30:00.000Z",
       }),
-      reportRow("r-live-2", LIVE_ID, {
-        reason_code: "other",
-        details: "Báo cáo mới bổ sung.",
-        status: "open",
-        created_at: "2026-11-16T02:00:00.000Z",
-      }),
+      {
+        ...reportRow("r-live-2", LIVE_ID, {
+          reason_code: "other",
+          details: "Báo cáo mới bổ sung.",
+          status: "open",
+          created_at: "2026-11-16T02:00:00.000Z",
+        }),
+        reporter_id: "99999999-9999-4999-8999-999999999999",
+        reporter_email: "secret-reporter@example.com",
+      } as CampaignReport,
       reportRow("r-closed", CLOSED_ID, {
         reason_code: "false_or_misleading",
         created_at: "2026-11-16T03:00:00.000Z",
@@ -235,13 +306,31 @@ describe("AdminReportsPage (DOS/Give#98)", () => {
       return undefined
     }
 
-    const doc = parseDoc(renderToStaticMarkup(await AdminReportsPage()))
+    const html = renderToStaticMarkup(await AdminReportsPage())
+    const doc = parseDoc(html)
+
+    // Reporter anonymity in UI
+    expect(html).not.toContain("99999999-9999-4999-8999-999999999999")
+    expect(html).not.toContain("secret-reporter@example.com")
+
+    // KPI summary cards
+    const kpiSection = doc.querySelector('section[aria-label="Tổng quan báo cáo chiến dịch"]')!
+    expect(kpiSection).not.toBeNull()
+    expect(kpiSection.textContent).toContain("3 có báo cáo mới · 1 chỉ chờ phản hồi")
+    expect(kpiSection.textContent).toContain("3 chiến dịch có thể tạm dừng / dừng thanh toán")
+    expect(kpiSection.textContent).toContain("1 báo cáo đã chốt")
+
+    // Export link
+    const exportLink = doc.querySelector('a[href^="/admin/reports/export"]')!
+    expect(exportLink.getAttribute("href")).toBe("/admin/reports/export")
+
     const cards = [...doc.querySelectorAll('section[aria-labelledby="unresolved"] > ul > li')]
     expect(cards).toHaveLength(4)
 
     // 1. Live campaign with both open and awaiting reports: ask_organizer + dismiss + suspend; at most 1 primary button.
     const liveCard = cards[0]
     expect(liveCard.textContent).toContain("Trường học Vùng Cao")
+    expect(liveCard.textContent).toContain("Quá hạn SLA")
     expect(liveCard.querySelector('a[href="/campaigns/chien-dich-aaaa"]')?.textContent).toBe(
       "Xem chiến dịch: Trường học Vùng Cao (mở thẻ mới)"
     )
@@ -307,6 +396,69 @@ describe("AdminReportsPage (DOS/Give#98)", () => {
     expect(resolvedSection.textContent).toContain("Bác bỏ báo cáo")
     expect(resolvedSection.textContent).toContain("Chứng từ đầy đủ, không vi phạm.")
     expect(resolvedSection.querySelectorAll("form")).toHaveLength(0)
+  })
+
+  it("filters by triage/reason/q/sort, preserves active filters on CSV export link, and renders clear-filters empty state", async () => {
+    const unresolvedRows: CampaignReport[] = [
+      reportRow("r-live", LIVE_ID, {
+        reason_code: "fraud_or_impersonation",
+        details: "Mạo danh tổ chức tại Đắk Lắk.",
+        status: "open",
+        created_at: "2026-11-16T02:00:00.000Z",
+      }),
+      reportRow("r-back", BACK_ID, {
+        reason_code: "misuse_of_funds",
+        details: "Chưa có hóa đơn.",
+        status: "awaiting_organizer",
+        action_taken: "asked_organizer",
+        created_at: "2026-11-16T03:00:00.000Z",
+      }),
+    ]
+    const campaigns: ReportedCampaign[] = [
+      campaignRow(LIVE_ID, { title: "Trường học Đắk Lắk", status: "live" }),
+      campaignRow(BACK_ID, { title: "Đèn bàn thủ công", type: "back", status: "succeeded" }),
+    ]
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "campaign_reports") {
+        const eqStatus = call.ops.find(([n, col]) => n === "eq" && col === "status")?.[2] as string | undefined
+        if (eqStatus) return { data: unresolvedRows.filter((r) => r.status === eqStatus) }
+        const statusFilter = call.ops.find(([n, col]) => n === "in" && col === "status")?.[2] as string[] | undefined
+        if (!statusFilter?.includes("open")) return { data: [] }
+        return { data: unresolvedRows }
+      }
+      if (call.target === "rpc:managed_campaigns") return { data: campaigns }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const filteredHtml = renderToStaticMarkup(
+      await AdminReportsPage({
+        searchParams: Promise.resolve({
+          triage: "open",
+          reason: "fraud_or_impersonation",
+          q: "dak lak",
+          sort: "reports_desc",
+        }),
+      })
+    )
+    const filteredDoc = parseDoc(filteredHtml)
+    expect(filteredHtml).toContain("Trường học Đắk Lắk")
+    expect(filteredHtml).not.toContain("Đèn bàn thủ công")
+
+    const exportLink = filteredDoc.querySelector('a[href^="/admin/reports/export"]')!
+    expect(exportLink.getAttribute("href")).toBe(
+      "/admin/reports/export?triage=open&reason=fraud_or_impersonation&q=dak+lak&sort=reports_desc"
+    )
+    expect(exportLink.textContent).toContain("Tải CSV theo bộ lọc")
+
+    const emptyMatchHtml = renderToStaticMarkup(
+      await AdminReportsPage({ searchParams: Promise.resolve({ q: "khong-ton-tai" }) })
+    )
+    const emptyMatchDoc = parseDoc(emptyMatchHtml)
+    expect(emptyMatchHtml).toContain("Không có báo cáo chiến dịch nào khớp bộ lọc hiện tại.")
+    expect(emptyMatchDoc.querySelector('section[aria-labelledby="unresolved"] a[href="/admin/reports"]')).not.toBeNull()
   })
 
   it("renders pagination controls across pages and redirects stale out-of-range ?page= links", async () => {
