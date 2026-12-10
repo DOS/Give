@@ -1,35 +1,69 @@
+// @vitest-environment happy-dom
+import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { SwapForReview } from "@/lib/account-swaps"
+import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const REVIEWER = "66666666-6666-4666-8666-666666666666"
 const OWNER = "11111111-1111-4111-8111-111111111111"
 const DUE_CAMPAIGN = "22222222-2222-4222-8222-222222222222"
 const PAID_CAMPAIGN = "33333333-3333-4333-8333-333333333333"
+const OWN_CAMPAIGN = "44444444-4444-4444-8444-444444444444"
+
+const NOT_FOUND = Symbol("notFound")
+const REDIRECT = Symbol("redirect")
 
 const state = vi.hoisted(() => ({
+  session: null as { user: { id: string; email: string | null; name: string | null }; accessToken: string } | null,
+  redirectTo: null as string | null,
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
+  tokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
 }))
 
 vi.mock("next/navigation", () => ({
-  notFound: vi.fn(() => {
-    throw new Error("NEXT_NOT_FOUND")
-  }),
+  notFound: () => {
+    throw NOT_FOUND
+  },
+  redirect: (url: string) => {
+    state.redirectTo = url
+    throw REDIRECT
+  },
   usePathname: () => "/admin/account-swaps",
 }))
 vi.mock("@/lib/auth/session", () => ({
-  requireSession: vi.fn(async () => ({ user: { id: REVIEWER, email: null, name: null }, accessToken: "token" })),
+  requireSession: vi.fn(async (nextPath: string) => {
+    if (!state.session) {
+      state.redirectTo = `/auth/login?return_path=${encodeURIComponent(nextPath)}`
+      throw REDIRECT
+    }
+    return state.session
+  }),
 }))
 vi.mock("@/lib/supabase", () => ({
-  dbAs: () => fakeDb((call) => state.handler(call), state.calls),
+  dbAs: (token?: string) => {
+    state.tokens.push(token)
+    return fakeDb((call) => state.handler(call), state.calls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must never be called in /admin/account-swaps page loader")
+  },
 }))
 
-const { default: AdminAccountSwapsPage } = await import("./page")
+const { default: AdminAccountSwapsPage, metadata } = await import("./page")
+const parser = new new Window().DOMParser()
 
-function pendingSwapRow(id: string, campaignId: string, title: string): SwapForReview {
+function pendingSwapRow(
+  id: string,
+  campaignId: string,
+  title: string,
+  overrides: Partial<SwapForReview> = {}
+): SwapForReview {
   return {
     id,
     campaign_id: campaignId,
@@ -76,21 +110,144 @@ function pendingSwapRow(id: string, campaignId: string, title: string): SwapForR
         review_note: "Khóa do ngân hàng đóng",
       },
     },
+    ...overrides,
   }
 }
 
+async function renderPage(searchParams?: Record<string, string | string[] | undefined>) {
+  const el = await AdminAccountSwapsPage(searchParams ? { searchParams: Promise.resolve(searchParams) } : {})
+  const html = renderToStaticMarkup(el)
+  return { html, doc: parser.parseFromString(html, "text/html") }
+}
+
 beforeEach(() => {
+  state.session = {
+    user: { id: REVIEWER, email: "finance@dos.me", name: "Tài chính" },
+    accessToken: "finance-jwt",
+  }
+  state.redirectTo = null
   state.calls.length = 0
+  state.tokens.length = 0
+  state.dbServiceCalls = 0
   state.handler = () => undefined
 })
 
-describe("AdminAccountSwapsPage (DOS/Give#92)", () => {
-  it("returns 404 when the caller does not hold a finance or admin role", async () => {
-    state.handler = (call) => (call.target === "rpc:is_admin" ? { data: false } : undefined)
-    await expect(AdminAccountSwapsPage()).rejects.toThrow("NEXT_NOT_FOUND")
+describe("AdminAccountSwapsPage (/admin/account-swaps, DOS/Give#92 & #479)", () => {
+  it("sets noindex/nofollow metadata and redirects guests preserving active filters without touching DB", async () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+    state.session = null
+
+    await expect(renderPage({ status: "ready", q: "Vietcombank" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(
+      `/auth/login?return_path=${encodeURIComponent("/admin/account-swaps?status=ready&q=Vietcombank")}`
+    )
+    expect(state.calls).toHaveLength(0)
+    expect(state.dbServiceCalls).toBe(0)
   })
 
-  it("enables approval for a succeeded back campaign with payments due and blocks one with none", async () => {
+  it("returns 404 for non-finance/non-admin callers BEFORE querying account_swap_requests", async () => {
+    state.handler = (call) => (call.target === "rpc:is_admin" ? { data: false } : undefined)
+    await expect(renderPage()).rejects.toBe(NOT_FOUND)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(op(state.calls[0], "args")).toEqual([{ p_roles: [...FINANCE_ROLES] }])
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("redirects cleanly to login when JWT is rejected (PGRST301/PGRST303) and rethrows other DB errors", async () => {
+    state.handler = (call) =>
+      call.target === "rpc:is_admin" ? { error: { code: "PGRST301", message: "JWT expired" } } : undefined
+    await expect(renderPage({ status: "blocked" })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(
+      `/auth/login?return_path=${encodeURIComponent("/admin/account-swaps?status=blocked")}`
+    )
+
+    state.redirectTo = null
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "account_swap_requests") return { error: { code: "PGRST303", message: "JWT expired" } }
+      return { data: [] }
+    }
+    await expect(renderPage()).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/account-swaps")}`)
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "account_swap_requests") return { error: { code: "57014", message: "timeout" } }
+      return { data: [] }
+    }
+    await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
+  })
+
+  it("enables approval for a succeeded back campaign with payments due, blocks settled one, preserves four-eyes, and renders KPI/cross-links/export", async () => {
+    const dueSwap = pendingSwapRow("swap-due", DUE_CAMPAIGN, "Đèn ngủ gỗ còn chờ thanh toán")
+    const paidSwap = pendingSwapRow("swap-paid", PAID_CAMPAIGN, "Đèn ngủ gỗ đã thanh toán đủ")
+    const ownSwap = pendingSwapRow("swap-own", OWN_CAMPAIGN, "Chiến dịch của nhân viên", {
+      new_account: {
+        id: "a-new-own",
+        owner_user_id: REVIEWER,
+        channel: "statement_import",
+        bank_bin: "970407",
+        account_number: "190399990001",
+        account_name: "NHAN VIEN TAI CHINH",
+        verification_status: "verified",
+        review_note: null,
+        organizer: { legal_name: "Nhân viên Tài chính", display_name: "TC", verification_status: "verified" },
+      },
+      old_binding: {
+        id: "b-swap-own",
+        bound_at: "2026-11-01T00:00:00Z",
+        released_at: null,
+        account: {
+          id: "a-old-own",
+          owner_user_id: REVIEWER,
+          channel: "statement_import",
+          bank_bin: "970436",
+          account_number: "190300001111",
+          account_name: "NHAN VIEN TAI CHINH",
+          verification_status: "verified",
+          review_note: null,
+        },
+      },
+    })
+
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "account_swap_requests") {
+        return op(call, "eq")?.[1] === "pending" ? { data: [dueSwap, paidSwap, ownSwap] } : { data: [] }
+      }
+      if (call.target === "bank_transactions") return { count: 2 }
+      if (call.target === "contributions") {
+        return op(call, "eq")?.[1] === DUE_CAMPAIGN ? { data: [{ id: "pledge-1" }] } : { data: [] }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.tokens).toEqual(["finance-jwt"])
+
+    // Preserved DOS/Give#92 copy & approval gating
+    expect(html).toContain("dự án có quà tặng đã đạt mục tiêu nhưng còn cam kết chờ thanh toán")
+    expect(html).toContain("Đèn ngủ gỗ còn chờ thanh toán")
+    expect(html).toContain("Đèn ngủ gỗ đã thanh toán đủ")
+    expect(html).toContain("Duyệt đổi tài khoản")
+    expect(html).toContain("không còn cam kết nào đang chờ thanh toán")
+    // Only the due swap gets an approve button; settled gets block callout, own gets four-eyes callout.
+    expect(html.match(/>Duyệt đổi tài khoản</g)).toHaveLength(1)
+    expect(html).toContain("Đây là chiến dịch của bạn; một nhân viên khác cần xử lý.")
+    expect(doc.querySelector('textarea[id="approve-note-swap-own"]')).toBeNull()
+    expect(doc.querySelector('textarea[id="reject-note-swap-own"]')).toBeNull()
+
+    // Workbench KPI strip, cross-links, filter form, export button
+    expect(doc.querySelector('section[aria-label="Tổng quan đổi tài khoản nhận"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/admin/accounts"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/admin/own-transfers"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/admin/account-swaps/export"]')).not.toBeNull()
+    expect(doc.querySelector('form[action="/admin/account-swaps"] input[name="q"]')).not.toBeNull()
+    expect(doc.querySelector('form[action="/admin/account-swaps"] select[name="sort"]')).not.toBeNull()
+  })
+
+  it("propagates active filters to the CSV export link and renders empty filter state with reset link", async () => {
     const dueSwap = pendingSwapRow("swap-due", DUE_CAMPAIGN, "Đèn ngủ gỗ còn chờ thanh toán")
     const paidSwap = pendingSwapRow("swap-paid", PAID_CAMPAIGN, "Đèn ngủ gỗ đã thanh toán đủ")
 
@@ -106,13 +263,17 @@ describe("AdminAccountSwapsPage (DOS/Give#92)", () => {
       return undefined
     }
 
-    const html = renderToStaticMarkup(await AdminAccountSwapsPage())
-    expect(html).toContain("dự án có quà tặng đã đạt mục tiêu nhưng còn cam kết chờ thanh toán")
-    expect(html).toContain("Đèn ngủ gỗ còn chờ thanh toán")
-    expect(html).toContain("Đèn ngủ gỗ đã thanh toán đủ")
-    expect(html).toContain("Duyệt đổi tài khoản")
-    expect(html).toContain("không còn cam kết nào đang chờ thanh toán")
-    // Only the due swap gets an approve button; the settled one gets the block callout instead.
-    expect(html.match(/>Duyệt đổi tài khoản</g)).toHaveLength(1)
+    const filtered = await renderPage({ status: "ready", q: "chờ thanh toán", sort: "newest" })
+    expect(
+      filtered.doc.querySelector(
+        'a[href="/admin/account-swaps/export?status=ready&q=ch%E1%BB%9D+thanh+to%C3%A1n&sort=newest"]'
+      )
+    ).not.toBeNull()
+    expect(filtered.html).toContain("Đèn ngủ gỗ còn chờ thanh toán")
+    expect(filtered.html).not.toContain("Đèn ngủ gỗ đã thanh toán đủ")
+
+    const empty = await renderPage({ q: "khong-ton-tai-123" })
+    expect(empty.html).toContain("Không có yêu cầu đổi tài khoản nào khớp bộ lọc hiện tại.")
+    expect(empty.doc.querySelector('a[href="/admin/account-swaps"]')).not.toBeNull()
   })
 })
