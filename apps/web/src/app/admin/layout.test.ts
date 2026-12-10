@@ -91,6 +91,7 @@ function setupRoles({
       return { count: counts.unmatchedTransactions ?? 0 }
     }
     if (call.target === "parked_inbound_events") return { count: counts.parkedInboundEvents ?? 0 }
+    if (call.target === "campaign_sponsor_matches") return { count: counts.pendingSponsorMatches ?? 0 }
     return undefined
   }
   state.outboxHandler = (call) => {
@@ -196,6 +197,7 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     expect(desktopNav!.querySelector('a[href="/admin/payment-requests"] [aria-hidden="true"]')).toBeNull()
     // Finance and admin links are absent.
     expect(desktopNav!.querySelector('a[href="/admin/accounts"]')).toBeNull()
+    expect(desktopNav!.querySelector('a[href="/admin/matches"]')).toBeNull()
     expect(desktopNav!.querySelector('a[href="/admin/compliance"]')).toBeNull()
     expect(desktopNav!.querySelector('a[href="/admin/emails"]')).toBeNull()
     expect(desktopNav!.querySelector('a[href="/admin/audit"]')).toBeNull()
@@ -214,6 +216,7 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
         unmatchedTransactions: 3,
         pendingRefunds: 1,
         parkedInboundEvents: 2,
+        pendingSponsorMatches: 3,
         outboxDead: 2,
         outboxHeld: 5, // total = 7
       },
@@ -232,6 +235,7 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     expect(desktopNav.querySelector('a[href="/admin/unmatched"] [aria-hidden="true"]')?.textContent).toBe("3")
     expect(desktopNav.querySelector('a[href="/admin/refunds"] [aria-hidden="true"]')?.textContent).toBe("1")
     expect(desktopNav.querySelector('a[href="/admin/inbound"] [aria-hidden="true"]')?.textContent).toBe("2")
+    expect(desktopNav.querySelector('a[href="/admin/matches"] [aria-hidden="true"]')?.textContent).toBe("3")
     const complianceLink = desktopNav.querySelector('a[href="/admin/compliance"]')
     expect(complianceLink?.textContent).toBe("Giám sát NĐ 93")
     expect(complianceLink?.querySelector('[aria-hidden="true"]')).toBeNull()
@@ -248,6 +252,7 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     const { doc: financeDoc } = await renderLayout()
     const financeDesktopNav = financeDoc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
     expect(financeDesktopNav.querySelector('a[href="/admin/accounts"]')).not.toBeNull()
+    expect(financeDesktopNav.querySelector('a[href="/admin/matches"]')?.textContent).toContain("Tài trợ đối ứng")
     const financeComplianceLink = financeDesktopNav.querySelector('a[href="/admin/compliance"]')
     expect(financeComplianceLink?.textContent).toBe("Giám sát NĐ 93")
     expect(financeComplianceLink?.getAttribute("aria-current")).toBe("page")
