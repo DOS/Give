@@ -88,7 +88,13 @@ export function OrganizerFeeComparison({
           </div>
         </div>
 
-        <div aria-live="polite" aria-atomic="true" className="grid gap-4 rounded-md bg-primary-soft p-4 sm:grid-cols-2">
+        <div className="sr-only" aria-live="polite" aria-atomic="true" data-fee-live-summary>
+          Với mục tiêu {formatVnd(comparison.goalVnd)}, Give.vn giữ lại thêm {formatVnd(comparison.minSavedVnd)} đến{" "}
+          {formatVnd(comparison.maxSavedVnd)} cho người thụ hưởng và chuyển đủ {formatVnd(comparison.goalVnd)} về tài
+          khoản tổ chức.
+        </div>
+
+        <div className="grid gap-4 rounded-md bg-primary-soft p-4 sm:grid-cols-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-primary">Giữ lại thêm cho người thụ hưởng</p>
             <p data-fee-saved-range className="mt-1 text-figure text-primary tabular-nums">

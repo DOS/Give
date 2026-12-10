@@ -55,10 +55,22 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
     expect(container.querySelector("[data-sim-total]")?.textContent).toContain("200.000.000")
     expect(container.querySelector("[data-sim-donors]")?.textContent).toContain("500")
 
-    // Progress bar reflects 50% / 50% split with accessible value
+    // Progress bar reflects dynamic 50% / 50% split with accessible value and label
     const progressbar = container.querySelector<HTMLElement>('[role="progressbar"]')
     expect(progressbar).not.toBeNull()
     expect(progressbar?.getAttribute("aria-valuenow")).toBe("50")
+    expect(progressbar?.getAttribute("aria-label")).toBe(
+      "Cơ cấu nguồn lực 50% cộng đồng quyên góp và 50% doanh nghiệp đối ứng 1:1"
+    )
+
+    // Live announcements are scoped strictly to a concise sr-only summary line
+    const liveRegions = [...container.querySelectorAll<HTMLElement>('[aria-live="polite"]')]
+    expect(liveRegions).toHaveLength(1)
+    const liveSummary = liveRegions[0]
+    expect(liveSummary.hasAttribute("data-sim-live-summary")).toBe(true)
+    expect(liveSummary.className).toContain("sr-only")
+    expect(liveSummary.textContent).toContain("200.000.000")
+    expect(liveSummary.textContent).toContain("500")
 
     // Groups use aria-labelledby pointing to visible labels
     const groups = [...container.querySelectorAll<HTMLElement>('[role="group"]')]
@@ -108,6 +120,8 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
     expect(gift500k.getAttribute("aria-pressed")).toBe("true")
     expect(container.querySelector("[data-sim-total]")?.textContent).toContain("1.000.000.000")
     expect(container.querySelector("[data-sim-donors]")?.textContent).toContain("1.000")
+    expect(liveSummary.textContent).toContain("1.000.000.000")
+    expect(liveSummary.textContent).toContain("1.000")
 
     // Zero-custody note is visible
     expect(container.querySelector("[data-sim-zero-custody-disclaimer]")?.textContent).toContain(

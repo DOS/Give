@@ -68,10 +68,18 @@ describe("OrganizerFeeComparison (DOS/Give#512)", () => {
     expect(colHeaders).toHaveLength(4)
     expect(rowHeaders).toHaveLength(3)
 
-    // Default 200M savings highlight
+    // Default 200M savings highlight + concise sr-only live region
     expect(container.querySelector("[data-fee-saved-range]")?.textContent).toContain("10.000.000")
     expect(container.querySelector("[data-fee-saved-range]")?.textContent).toContain("16.000.000")
     expect(container.querySelector("[data-fee-give-net]")?.textContent).toContain("200.000.000")
+
+    const liveRegions = [...container.querySelectorAll<HTMLElement>('[aria-live="polite"]')]
+    expect(liveRegions).toHaveLength(1)
+    const liveSummary = liveRegions[0]
+    expect(liveSummary.hasAttribute("data-fee-live-summary")).toBe(true)
+    expect(liveSummary.className).toContain("sr-only")
+    expect(liveSummary.textContent).toContain("10.000.000")
+    expect(liveSummary.textContent).toContain("16.000.000")
 
     // Preset buttons meet 44px touch target and toggle aria-pressed
     const goalButtons = [...container.querySelectorAll<HTMLButtonElement>("button[data-goal-preset]")]
@@ -97,6 +105,8 @@ describe("OrganizerFeeComparison (DOS/Give#512)", () => {
     expect(goal1B.className).toContain("bg-primary-soft")
     expect(container.querySelector("[data-fee-saved-range]")?.textContent).toContain("50.000.000")
     expect(container.querySelector("[data-fee-saved-range]")?.textContent).toContain("80.000.000")
+    expect(liveSummary.textContent).toContain("50.000.000")
+    expect(liveSummary.textContent).toContain("80.000.000")
     expect(container.querySelector('[data-fee-amount="give"]')?.textContent).toContain("0")
     expect(container.querySelector('[data-net-amount="give"]')?.textContent).toContain("1.000.000.000")
     expect(container.querySelector('[data-fee-amount="custodial_5"]')?.textContent).toContain("50.000.000")

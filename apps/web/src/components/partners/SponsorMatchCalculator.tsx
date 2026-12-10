@@ -129,7 +129,13 @@ export function SponsorMatchCalculator({
 
         <Separator />
 
-        <div aria-live="polite" aria-atomic="true" className="space-y-6">
+        <div className="space-y-6">
+          <div className="sr-only" aria-live="polite" aria-atomic="true" data-sim-live-summary>
+            Ngân sách doanh nghiệp cam kết {formatVnd(simulation.sponsorMatchVnd)}, cộng đồng quyên góp{" "}
+            {formatVnd(simulation.communityRaisedVnd)} với khoảng {formatViCount(simulation.estimatedDonors)} lượt ủng
+            hộ, tổng tác động dự kiến {formatVnd(simulation.totalImpactVnd)}.
+          </div>
+
           <dl className="grid gap-4 md:grid-cols-3">
             <div className="min-w-0 rounded-md bg-surface p-4">
               <dt className="text-sm font-medium text-muted">Ngân sách doanh nghiệp cam kết (1:1)</dt>
@@ -182,7 +188,7 @@ export function SponsorMatchCalculator({
               size="lg"
               track="border"
               tone="primary"
-              aria-label="Cơ cấu nguồn lực 50% cộng đồng quyên góp và 50% doanh nghiệp đối ứng 1:1"
+              aria-label={`Cơ cấu nguồn lực ${simulation.communitySharePercent}% cộng đồng quyên góp và ${simulation.sponsorSharePercent}% doanh nghiệp đối ứng 1:1`}
               getValueLabel={() =>
                 `${simulation.communitySharePercent}% cộng đồng và ${simulation.sponsorSharePercent}% doanh nghiệp đối ứng`
               }
