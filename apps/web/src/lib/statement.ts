@@ -248,8 +248,9 @@ export function explainedNotDonation(row: Pick<StatementRow, "direction" | "matc
   return row.direction === "in" && !row.matched && !!row.in_explanation
 }
 
-/** Label of a stored kind; a kind this app does not know yet still reads as "not a donation". */
+/** Label of a stored kind; includes system-recorded `sponsor_match`, falling back to "not a donation" for unknown kinds. */
 export function inboundExplanationLabel(kind: string): string {
+  if (kind === "sponsor_match") return "Tài trợ đối ứng từ doanh nghiệp"
   return isInboundExplanationKind(kind) ? INBOUND_EXPLANATION_KINDS[kind] : INBOUND_EXPLANATION_KINDS.other
 }
 

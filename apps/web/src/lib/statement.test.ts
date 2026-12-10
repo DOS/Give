@@ -17,6 +17,9 @@ import {
   formatStatementDateParam,
   getMoneyTotals,
   getOutgoing,
+  INBOUND_EXPLANATION_KINDS,
+  inboundExplanationLabel,
+  isInboundExplanationKind,
   listMoneyTotals,
   listExplainedOutgoing,
   listPublicEvidence,
@@ -1419,5 +1422,46 @@ describe("public statement filters & search (DOS/Give#358)", () => {
     expect(statementExportHref("quy-a", "out", filters)).toBe(
       `/campaigns/quy-a/statement/export?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba`
     )
+  })
+})
+
+describe("inbound explanation kinds & sponsor_match label (DOS/Give#490)", () => {
+  it("keeps INBOUND_EXPLANATION_KINDS strictly to the 4 manual kinds while labeling sponsor_match cleanly", () => {
+    expect(Object.keys(INBOUND_EXPLANATION_KINDS)).toEqual(["organizer_top_up", "bank_adjustment", "interest", "other"])
+    expect(isInboundExplanationKind("sponsor_match")).toBe(false)
+    expect(inboundExplanationLabel("sponsor_match")).toBe("Tài trợ đối ứng từ doanh nghiệp")
+    expect(inboundExplanationLabel("interest")).toBe(INBOUND_EXPLANATION_KINDS.interest)
+    expect(inboundExplanationLabel("unknown_future_kind")).toBe(INBOUND_EXPLANATION_KINDS.other)
+
+    const sponsorRow: StatementRow = {
+      id: TX,
+      direction: "in",
+      asset: "VND",
+      amount: 20_000_000,
+      booked_at: "2026-12-01T08:00:00.000Z",
+      booked_date_only: false,
+      after_close: false,
+      matched: false,
+      counterparty_account_masked: null,
+      explained: null,
+      purpose: null,
+      category: null,
+      recipient: null,
+      is_refund: null,
+      explained_at: null,
+      donor_name: null,
+      donor_anonymous: null,
+      in_explanation: "sponsor_match",
+      in_explained_at: "2026-12-01T09:00:00.000Z",
+      own_transfer_id: null,
+      own_transfer_at: null,
+      own_transfer_label: null,
+      return_of: null,
+      returned_by: null,
+      returned_at: null,
+      return_bank_fee: null,
+    }
+    expect(counterpartyLabel(sponsorRow)).toBe("Tài trợ đối ứng từ doanh nghiệp")
+    expect(statementCsvRow(sponsorRow)[5]).toBe("Tài trợ đối ứng từ doanh nghiệp")
   })
 })

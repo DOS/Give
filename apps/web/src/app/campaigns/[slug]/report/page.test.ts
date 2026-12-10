@@ -498,4 +498,90 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(truncated?.textContent).toContain("theo danh mục và theo mốc mục tiêu")
     expect(doc.querySelector("[data-dossier-impact-section]")?.getAttribute("class")).not.toContain("card")
   })
+
+  it("renders Section 2.1 Decree 93 sponsor matching disclosure separating bank-verified vs pending rounds via anonymous dbAs() only (DOS/Give#490)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "sm-1",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Tập đoàn Mùa Xuân",
+              sponsor_tagline: "Đợt 1",
+              sponsor_website_url: "https://muaxuan.vn",
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 25_000_000,
+              starts_at: "2026-10-01T00:00:00.000Z",
+              ends_at: "2026-10-31T00:00:00.000Z",
+              status: "fulfilled",
+              eligible_community_vnd: 25_000_000,
+              matched_commitment_vnd: 25_000_000,
+              remaining_cap_vnd: 0,
+              verified_amount_vnd: 22_000_000,
+              eligible_at_fulfillment_vnd: 22_000_000,
+              fulfilled_at: "2026-11-02T10:00:00.000Z",
+              settlement_booked_at: "2026-11-01T08:30:00.000Z",
+            },
+            {
+              id: "sm-2",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Cổ phần Ánh Dương",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 40_000_000,
+              starts_at: "2026-11-05T00:00:00.000Z",
+              ends_at: null,
+              status: "closed_pending_transfer",
+              eligible_community_vnd: 18_000_000,
+              matched_commitment_vnd: 18_000_000,
+              remaining_cap_vnd: 22_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Strictly anonymous dbAs() ONLY
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.dbAsTokens.every((t) => t === undefined)).toBe(true)
+
+    const sponsorSection = doc.querySelector("[data-dossier-sponsor-matches]")
+    expect(sponsorSection).not.toBeNull()
+    expect(sponsorSection?.textContent).toContain("2.1. Công bố tài trợ đối ứng doanh nghiệp (1:1)")
+
+    const fulfilledBlock = doc.querySelector("[data-dossier-sponsor-fulfilled]")
+    expect(fulfilledBlock?.textContent).toContain("Tập đoàn Mùa Xuân")
+    expect(fulfilledBlock?.textContent).toContain("25.000.000")
+    expect(fulfilledBlock?.textContent).toContain("22.000.000")
+    expect(fulfilledBlock?.textContent).toContain("01/11/2026")
+    expect(doc.querySelector("[data-dossier-sponsor-fulfilled-note]")?.textContent).toContain(
+      "Khoản này đã nằm trong mục 'Khoản tiền vào không phải ủng hộ' và 'Tổng tiền vào tài khoản nhận' ở bảng trên — không cộng trùng."
+    )
+
+    const openBlock = doc.querySelector("[data-dossier-sponsor-open]")
+    expect(openBlock?.textContent).toContain("Công ty Cổ phần Ánh Dương")
+    expect(openBlock?.textContent).toContain("40.000.000")
+    expect(openBlock?.textContent).toContain("18.000.000")
+    expect(doc.querySelector("[data-dossier-sponsor-open-note]")?.textContent).toContain(
+      "Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận."
+    )
+
+    // Main VND ledger totals stay 100% untouched (paidVnd remains 120M)
+    expect(html).toContain("120.000.000")
+  })
 })

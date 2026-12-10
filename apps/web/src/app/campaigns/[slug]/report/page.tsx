@@ -22,6 +22,7 @@ import { getCampaignBySlug, getPublicOrganizer, listMilestones, type Milestone }
 import { csvFilenameSlug } from "@/lib/csv"
 import { formatVnd } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
+import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import { getMoneyTotals, statementHref } from "@/lib/statement"
 import { computeStatementBreakdown, fetchStatementBreakdownRows, type BreakdownTone } from "@/lib/statement-breakdown"
 import { dbAs } from "@/lib/supabase"
@@ -100,15 +101,19 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
   if (!loaded) notFound()
   const { campaign, db } = loaded
 
-  const [totals, organizer, transparency, impactReport, milestones, accountChanges, breakdownRows] = await Promise.all([
-    getMoneyTotals(db, campaign.id),
-    getPublicOrganizer(db, campaign.id).catch(() => null),
-    getCampaignTransparencySummary(db, campaign.id).catch(() => null),
-    getCampaignImpactReport(db, campaign.id).catch(() => null),
-    listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
-    listPublicAccountChanges(db, campaign.id).catch(() => []),
-    fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
-  ])
+  const [totals, organizer, transparency, impactReport, milestones, accountChanges, breakdownRows, sponsorMatches] =
+    await Promise.all([
+      getMoneyTotals(db, campaign.id),
+      getPublicOrganizer(db, campaign.id).catch(() => null),
+      getCampaignTransparencySummary(db, campaign.id).catch(() => null),
+      getCampaignImpactReport(db, campaign.id).catch(() => null),
+      listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
+      listPublicAccountChanges(db, campaign.id).catch(() => []),
+      fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
+      campaign.type === "give"
+        ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
+        : Promise.resolve([] as PublicCampaignSponsorMatch[]),
+    ])
 
   if (!totals) notFound()
 
@@ -128,6 +133,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
     milestones,
     accountChanges,
     breakdown,
+    sponsorMatches,
     origin: siteOrigin(),
   })
 
@@ -138,6 +144,8 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
   const hasCategories = dossier.categories.length > 0
   const hasMilestones = dossier.milestones.length > 0
   const showUnexplainedWarning = caveats.hasUnexplainedOut || caveats.hasUnexplainedInbound
+  const fulfilledSponsorMatches = dossier.sponsorMatches.filter((m) => m.isFulfilled)
+  const openSponsorMatches = dossier.sponsorMatches.filter((m) => !m.isFulfilled)
 
   return (
     <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0" data-campaign-dossier>
@@ -478,6 +486,110 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               </tbody>
             </table>
           </div>
+
+          {/* 2.1. Corporate Sponsor Matching Disclosure (DOS/Give#490) */}
+          {dossier.sponsorMatches.length > 0 && (
+            <div data-dossier-sponsor-matches className="mt-6 space-y-5 border-t border-border pt-6">
+              <div>
+                <h3 className="text-h3">2.1. Công bố tài trợ đối ứng doanh nghiệp (1:1)</h3>
+                <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                  Tách bạch giữa các khoản tài trợ đối ứng đã chuyển khoản thực tế qua sao kê ngân hàng và các khoản cam
+                  kết đang mở hoặc chờ doanh nghiệp chuyển khoản.
+                </p>
+              </div>
+
+              {fulfilledSponsorMatches.length > 0 && (
+                <div data-dossier-sponsor-fulfilled className="space-y-3">
+                  <h4 className="text-sm font-semibold text-fg">Đã đối soát sao kê ngân hàng</h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-muted">
+                          <th scope="col" className="py-2 pr-4 font-semibold">
+                            Doanh nghiệp tài trợ
+                          </th>
+                          <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                            Hạn mức cam kết
+                          </th>
+                          <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                            Thực chuyển qua sao kê
+                          </th>
+                          <th scope="col" className="py-2 text-right font-semibold">
+                            Ngày ghi sổ
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border tabular-nums">
+                        {fulfilledSponsorMatches.map((match) => (
+                          <tr key={match.id}>
+                            <td className="py-3 pr-4 font-medium text-fg">{match.sponsorName}</td>
+                            <td className="py-3 pr-4 text-right text-muted">{formatVnd(match.matchCapVnd)}</td>
+                            <td className="py-3 pr-4 text-right font-semibold text-primary">
+                              {formatVnd(match.verifiedAmountVnd ?? 0)}
+                            </td>
+                            <td className="py-3 text-right text-muted">{match.transferDateText ?? "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p
+                    role="note"
+                    data-dossier-sponsor-fulfilled-note
+                    className="rounded-md bg-primary-soft/60 p-3 text-sm text-fg [print-color-adjust:exact]"
+                  >
+                    Khoản này đã nằm trong mục &apos;Khoản tiền vào không phải ủng hộ&apos; và &apos;Tổng tiền vào tài
+                    khoản nhận&apos; ở bảng trên — không cộng trùng.
+                  </p>
+                </div>
+              )}
+
+              {openSponsorMatches.length > 0 && (
+                <div data-dossier-sponsor-open className="space-y-3">
+                  <h4 className="text-sm font-semibold text-fg">Đang mở / chờ chuyển khoản</h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-muted">
+                          <th scope="col" className="py-2 pr-4 font-semibold">
+                            Doanh nghiệp tài trợ
+                          </th>
+                          <th scope="col" className="py-2 pr-4 font-semibold">
+                            Trạng thái
+                          </th>
+                          <th scope="col" className="py-2 pr-4 text-right font-semibold">
+                            Hạn mức cam kết
+                          </th>
+                          <th scope="col" className="py-2 text-right font-semibold">
+                            Cam kết đối ứng 1:1 tạm tính
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border tabular-nums">
+                        {openSponsorMatches.map((match) => (
+                          <tr key={match.id}>
+                            <td className="py-3 pr-4 font-medium text-fg">{match.sponsorName}</td>
+                            <td className="py-3 pr-4 text-muted">{match.statusLabel}</td>
+                            <td className="py-3 pr-4 text-right text-muted">{formatVnd(match.matchCapVnd)}</td>
+                            <td className="py-3 text-right font-semibold text-fg">
+                              {formatVnd(match.matchedCommitmentVnd)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p
+                    role="note"
+                    data-dossier-sponsor-open-note
+                    className="rounded-md bg-surface p-3 text-sm text-muted [print-color-adjust:exact]"
+                  >
+                    Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Unexplained transactions caveat */}
           {showUnexplainedWarning && (
