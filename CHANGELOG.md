@@ -12,6 +12,129 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v13 (2026-12-10)
+
+Changes on `dev` since Give v12 (`03a44a11`, 100% App-only release — zero new
+database migrations):
+
+- Organizer Campaign Portfolio Command Center 2.0 (`/me/campaigns` and
+  `GET /me/campaigns/export`): adds `apps/web/src/lib/my-campaigns-workbench.ts`
+  (`parseMyCampaignsFilters`, `hasActiveMyCampaignsFilters`,
+  `hasNonDefaultMyCampaignsParams`, `myCampaignsHref`, `myCampaignsExportHref`,
+  `myCampaignsExportFilename`, `isPendingWorkflowStatus`,
+  `isEndedPortfolioStatus`, `foldVietnameseSearchText`,
+  `matchesCampaignSearchQuery`, `matchesCampaignStatusFilter`,
+  `filterAndSortMyCampaigns`, `buildMyCampaignsPortfolio`,
+  `loadMyCampaignsWorkbench`, `neutralizeCampaignCsvCell`, `myCampaignCsvRow`,
+  `buildMyCampaignsCsv`, strictly caller-authenticated `dbAs(session.accessToken)`
+  with zero `dbService()`, preserving `#264` owner-only isolation via
+  `loadOrganizerDashboard` so co-organizer editors never trigger owner-only
+  queries or receive owner-only pending action counts, portfolio KPI strip,
+  status/type/role/search/sort filters with Vietnamese diacritic folding),
+  upgrades `apps/web/src/app/me/campaigns/page.tsx` + `PortfolioKpiStrip.tsx` +
+  `CampaignFilterBar.tsx` + `CampaignPortfolioList.tsx` + `error.tsx`, and adds
+  `GET /me/campaigns/export` (UTF-8 BOM + RFC-4180 DDE-safe portfolio CSV,
+  `X-Export-Filtered: true|false`, fail-closed `401`/`503`, and strict private
+  `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` / `noindex, nofollow`
+  headers), with Vitest suites (#477 / #486).
+- Supporter Followed Organizers & Campaign Watchlist Command Center 2.0
+  (`/me/following` and `GET /me/following/export`): adds
+  `apps/web/src/lib/following-workbench.ts` (`parseFollowingWorkbenchFilters`,
+  `hasActiveFollowingFilters`, `hasActiveCampaignOnlyFilters`,
+  `hasActiveFollowingControls`, `followingWorkbenchHref`, `followingExportHref`,
+  `followingExportFilename`, `foldVietnameseSearchText`,
+  `matchesFollowingWorkbenchStatus`, `matchesFollowedCampaignQuery`,
+  `matchesFollowedOrganizerQuery`, `countFollowingWorkbenchByStatus`,
+  `computeFollowingSummary`, `filterAndSortFollowedCampaigns`,
+  `filterFollowedOrganizers`, `loadFollowingWorkbenchData`,
+  `loadFollowingExportData`, `neutralizeFollowingCsvCell`,
+  `buildFollowingWatchlistCsv`, strictly caller-authenticated
+  `dbAs(session.accessToken)` with zero `dbService()`, status/type/supported/
+  search/sort filters with Vietnamese diacritic folding, watchlist KPI summary
+  strip, and pre-launch/non-public total masking), upgrades
+  `apps/web/src/app/me/following/page.tsx` + `FollowingSummaryStrip.tsx` +
+  `FollowingFilterBar.tsx` + `error.tsx`, and adds `GET /me/following/export`
+  (UTF-8 BOM + RFC-4180 DDE-safe watchlist CSV emitting only safe public-facing
+  fields with zero internal IDs or non-public totals,
+  `X-Export-Filtered: true|false`, fail-closed `401`/`503`, and strict private
+  `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` / `noindex, nofollow`
+  headers), with Vitest suites (#478 / #485).
+- Admin Account-Swap & Own-Transfer Governance Workbench 2.0
+  (`/admin/account-swaps`, `GET /admin/account-swaps/export`,
+  `/admin/own-transfers`, and `GET /admin/own-transfers/export`): adds
+  `apps/web/src/lib/admin-swaps-workbench.ts` (`neutralizeSwapsCsvCell`,
+  `isSwapsFinanceStaffStrict`, `parseAdminAccountSwapsFilters`,
+  `hasActiveAdminAccountSwapsFilters`, `countActiveAdminAccountSwapsFilters`,
+  `adminAccountSwapsHref`, `adminAccountSwapsExportHref`,
+  `adminAccountSwapsExportFilename`, `buildAdminAccountSwapWorkbenchItem`,
+  `computeAdminAccountSwapsSummary`, `buildAdminAccountSwapsWorkbench`,
+  `fetchAdminAccountSwapsWorkbench`, `filterAndSortAdminAccountSwaps`,
+  `buildAdminAccountSwapsCsv`, `parseAdminOwnTransfersFilters`,
+  `hasActiveAdminOwnTransfersFilters`, `countActiveAdminOwnTransfersFilters`,
+  `adminOwnTransfersHref`, `adminOwnTransfersExportHref`,
+  `adminOwnTransfersExportFilename`, `buildAdminOwnTransferSwapItem`,
+  `computeAdminOwnTransfersSummary`, `buildAdminOwnTransfersWorkbench`,
+  `fetchAdminOwnTransfersWorkbench`, `filterAndSortAdminOwnTransfers`,
+  `filterMarkedOwnTransfers`, `buildAdminOwnTransfersCsv`, strictly
+  caller-authenticated `dbAs(session.accessToken)` enforcing `FINANCE_ROLES`
+  (`finance`, `admin`) via `isSwapsFinanceStaffStrict(db)` with zero
+  `dbService()`, ready/blocked/pending/decided swap governance triage with
+  self-owned conflict & wait-age cues, and own-transfer reconciliation exposure
+  & matchable/waiting/sent-elsewhere leg tracking), upgrades
+  `apps/web/src/app/admin/account-swaps/page.tsx` +
+  `AdminAccountSwapsWorkbench.tsx` + `SwapGovernanceCard.tsx` + `error.tsx` and
+  `apps/web/src/app/admin/own-transfers/page.tsx` +
+  `AdminOwnTransfersWorkbench.tsx` + `OwnTransferSwapCard.tsx` + `error.tsx`,
+  and adds `GET /admin/account-swaps/export` and
+  `GET /admin/own-transfers/export` (UTF-8 BOM + RFC-4180 DDE-safe CSV,
+  `X-Export-Filtered: true|false`, fail-closed `401`/`403`/`503`, and strict
+  private `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` /
+  `noindex, nofollow` headers), with Vitest suites (#479 / #484).
+- Admin Trust & Safety Campaign Reports Moderation Workbench 2.0
+  (`/admin/reports` and `GET /admin/reports/export`): adds
+  `apps/web/src/lib/admin-reports-workbench.ts` (`isReportsModerationStaffStrict`,
+  `computeWaitHours`, `classifyReportSlaBucket`, `formatReportAge`,
+  `enrichUnresolvedReportItem`, `enrichResolvedReportItem`,
+  `computeAdminReportsSummary`, `buildAdminReportsWorkbench`,
+  `fetchAdminReportsWorkbench`, `parseAdminReportsFilters`,
+  `hasActiveAdminReportsFilters`, `countActiveAdminReportsFilters`,
+  `adminReportsHref`, `adminReportsExportHref`, `adminReportsExportFilename`,
+  `filterAndSortUnresolvedReports`, `filterResolvedReports`,
+  `paginateAdminReports`, `neutralizeReportCsvCell`, `buildAdminReportsCsv`,
+  strictly caller-authenticated `dbAs(session.accessToken)` enforcing
+  `MODERATION_ROLES` (`moderator`, `admin`) with zero `dbService()`, strict
+  reporter anonymity emitting zero reporter user IDs/emails/identities, SLA
+  aging buckets `urgent` (`>= 48h`) / `warning` (`>= 24h`) / `fresh`,
+  triage/reason/search/sort filters, and bounded `ADMIN_REPORTS_SCAN_LIMIT = 200`
+  truncation disclosure), upgrades `apps/web/src/app/admin/reports/page.tsx` +
+  `AdminReportsWorkbench.tsx` + `CampaignReportCards.tsx` +
+  `ReportsMetricsSummary.tsx` + `error.tsx`, and adds `GET /admin/reports/export`
+  (UTF-8 BOM + RFC-4180 DDE-safe governance CSV preserving reporter anonymity,
+  `X-Export-Filtered: true|false`, `X-Give-Truncated: true|false`, fail-closed
+  `401`/`403`/`503`, and strict private `no-store` / `Vary: Cookie` /
+  `no-referrer` / `nosniff` / `noindex, nofollow` headers), with Vitest suites
+  (#480 / #483).
+- Admin Staff RBAC Directory & Role-Audit Governance Workbench 2.0
+  (`/admin/roles` and `GET /admin/roles/export`): adds
+  `apps/web/src/lib/admin-roles-workbench.ts` (`parseAdminRolesFilters`,
+  `hasActiveAdminRolesFilters`, `countActiveAdminRolesFilters`, `adminRolesHref`,
+  `adminRolesExportHref`, `adminRolesExportFilename`, `isRolesAdminStrict`,
+  `computeAdminRolesSummary`, `buildAdminRolesWorkbench`,
+  `fetchAdminRolesWorkbench`, `foldVietnameseText`, `staffDisplayLabel`,
+  `filterAndSortStaff`, `matchesRoleChangeActionFilter`,
+  `filterAndSortRoleChanges`, `neutralizeRolesCsvCell`, `buildAdminRolesCsv`,
+  `ADMIN_ROLE_CAPABILITY_MATRIX`, strictly caller-authenticated
+  `dbAs(session.accessToken)` enforcing `["admin"]`-only via
+  `isRolesAdminStrict(db)` before any staff or audit query with zero
+  `dbService()`, role capability matrix, role/action/search/sort governance
+  filters with Vietnamese diacritic folding), upgrades
+  `apps/web/src/app/admin/roles/page.tsx` + `AdminRolesWorkbench.tsx` +
+  `StaffDirectoryList.tsx` + `error.tsx`, and adds `GET /admin/roles/export`
+  (UTF-8 BOM + RFC-4180 DDE-safe staff directory & role-audit CSV,
+  `X-Export-Filtered: true|false`, fail-closed `401`/`403`/`503`, and strict
+  private `no-store` / `Vary: Cookie` / `no-referrer` / `nosniff` /
+  `noindex, nofollow` headers), with Vitest suites (#481 / #482).
+
 ### Give v12 (2026-12-09)
 
 Changes on `dev` since Give v11 (`1ed81816`, 100% App-only release — zero new
@@ -2362,9 +2485,22 @@ Promoted with JOY's approval:
   `/admin/evidence` & `/admin/evidence/export` (`#456` / #458), Public Campaign
   Journey, Milestone Roadmap & Updates Hub on `/campaigns/[slug]/updates`
   (`#457` / #461), and Give v11 release docs (#463).
+- **Give v12 (`#465`–`#469`, 100% App-only release):** Give `main` merged `dev`
+  through #476 (merge commit `03a44a11`, zero new database migrations, verified
+  live on `https://give.vn`), deploying Admin Refund Lifecycle & Unexplained
+  Outgoing Command Center 2.0 on `/admin/refunds` & `/admin/refunds/export`
+  (`#465` / #470), Admin Receiving-Account Verification & Governance Workbench
+  2.0 on `/admin/accounts` & `/admin/accounts/export` (`#466` / #472), Admin
+  Inbound Bank Feeds & Transactional Email Deliverability Health Monitor 2.0 on
+  `/admin/emails`, `/admin/emails/export`, `/admin/inbound`, &
+  `/admin/inbound/export` (`#467` / #474), Admin Payment Requests & Fraud-Stop
+  Governance Workbench 2.0 on `/admin/payment-requests` &
+  `/admin/payment-requests/export` (`#468` / #471), Supporter Notification
+  Command Center & Action Digest 2.0 on `/me/notices` & `/me/notices/export`
+  (`#469` / #473), and Give v12 release docs (#475).
 
-### Pending Production (on `dev` / Beta, 2026-12-09)
+### Pending Production (on `dev` / Beta, 2026-12-10)
 
-- **Give v12 (`#465`–`#469`, 100% App-only release):** PRs #470–#474 are on
+- **Give v13 (`#477`–`#481`, 100% App-only release):** PRs #482–#486 are on
   `dev` (`https://beta.give.vn`) and await Production promotion (zero new
   database migrations).

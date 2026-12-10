@@ -726,9 +726,226 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
       expect(html).not.toContain("Việc cần làm:")
       expect(html).not.toContain("Viết báo cáo tổng kết")
       expect(html).not.toContain("chiến dịch cần xử lý")
+      expect(html).toContain("Tạm thời chưa tải được tổng tiền")
       expect(warnSpy).toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it("renders v13 portfolio KPI summary cards, filter/search/sort controls, public /report links, and filter-preserving CSV export (DOS/Give#477)", async () => {
+    const OTHER_OWNER = "99999999-9999-4999-8999-999999999999"
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "editor" },
+            { campaign_id: CAMPAIGN_C, role: "owner" },
+            { campaign_id: CAMPAIGN_D, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 20_000_000,
+              created_at: "2026-11-16T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "thu-vien-xanh",
+              title: "Thư viện xanh",
+              type: "give",
+              status: "closed",
+              organizer_id: OTHER_OWNER,
+              goal_amount: 10_000_000,
+              created_at: "2026-11-15T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_C,
+              slug: "nhap-sach-anh",
+              title: "Bản nháp sách ảnh",
+              type: "back",
+              status: "draft",
+              goal_amount: 15_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_D,
+              slug: "cho-duyet-du-an",
+              title: "Dự án chờ duyệt",
+              type: "back",
+              status: "in_review",
+              goal_amount: 30_000_000,
+              created_at: "2026-11-13T03:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 14_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 1,
+              refund_owed_amount: 0,
+            },
+            {
+              id: CAMPAIGN_B,
+              type: "give",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 0,
+              paid_amount: 9_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return { data: [] }
+      }
+      if (call.target === "bank_transactions") {
+        return { data: [], count: 0 }
+      }
+      return undefined
+    }
+
+    const html = await renderAsync(await MyCampaignsPage())
+    const cleanHtml = html.replace(/<!--\s*-->/g, "")
+
+    // KPI summary strip
+    expect(cleanHtml).toContain("Tổng quan danh mục chiến dịch")
+    expect(cleanHtml).toContain("3 chủ chiến dịch · 1 đồng tổ chức")
+    expect(cleanHtml).toContain("2 nháp / chờ duyệt · 1 đã kết thúc")
+    expect(cleanHtml).toContain("23.000.000 ₫")
+    expect(cleanHtml).toContain('href="/me/campaigns/export"')
+    expect(cleanHtml).toContain("Tải CSV danh mục")
+
+    // Filter/search/sort controls
+    expect(cleanHtml).toContain('role="search"')
+    expect(cleanHtml).toContain('action="/me/campaigns"')
+    expect(cleanHtml).toContain('href="/me/campaigns?status=needs_action"')
+    expect(cleanHtml).toContain('href="/me/campaigns?sort=raised_desc"')
+
+    // Public /campaigns/[slug]/report links strictly for public-status campaigns
+    const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(items).toHaveLength(4)
+    expect(items[0]).toContain('href="/campaigns/bep-am-vung-cao/report"')
+    expect(items[0]).toContain('Hồ sơ minh bạch<span class="sr-only">: Bếp ấm vùng cao</span>')
+    expect(items[1]).toContain('href="/campaigns/thu-vien-xanh/report"')
+    expect(items[2]).not.toContain("/report")
+    expect(items[3]).not.toContain("/report")
+  })
+
+  it("filters, searches diacritic-insensitively, sorts, preserves returnPath and export query params, and shows clear-filters EmptyState (DOS/Give#477)", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return {
+          data: [
+            { campaign_id: CAMPAIGN_A, role: "owner" },
+            { campaign_id: CAMPAIGN_B, role: "owner" },
+          ],
+        }
+      }
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: [
+            makeCampaign({
+              id: CAMPAIGN_A,
+              slug: "bep-am-vung-cao",
+              title: "Bếp ấm vùng cao",
+              type: "give",
+              status: "live",
+              goal_amount: 20_000_000,
+              created_at: "2026-11-16T03:00:00Z",
+            }),
+            makeCampaign({
+              id: CAMPAIGN_B,
+              slug: "den-long-trung-thu",
+              title: "Đèn lồng trung thu",
+              type: "give",
+              status: "live",
+              goal_amount: 10_000_000,
+              created_at: "2026-11-14T03:00:00Z",
+            }),
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: [
+            {
+              id: CAMPAIGN_A,
+              type: "give",
+              asset: "VND",
+              goal_amount: 20_000_000,
+              pledged_amount: 0,
+              paid_amount: 10_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+            {
+              id: CAMPAIGN_B,
+              type: "give",
+              asset: "VND",
+              goal_amount: 10_000_000,
+              pledged_amount: 0,
+              paid_amount: 9_000_000,
+              other_in_amount: 0,
+              unexplained_out_count: 0,
+              refund_owed_amount: 0,
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") return { data: [], count: 0 }
+      return undefined
+    }
+
+    // Active filter + sort: progress_desc puts Đèn lồng (90%) before Bếp ấm (50%)
+    const sortedHtml = await renderAsync(
+      await MyCampaignsPage({
+        searchParams: Promise.resolve({ status: "live", sort: "progress_desc", ignored: "nope" }),
+      })
+    )
+    expect(requireSessionMock).toHaveBeenLastCalledWith("/me/campaigns?status=live&sort=progress_desc")
+    expect(sortedHtml).toContain('href="/me/campaigns/export?status=live&amp;sort=progress_desc"')
+    expect(sortedHtml).toContain("Tải CSV đang lọc")
+    const sortedItems = [...sortedHtml.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(sortedItems).toHaveLength(2)
+    expect(sortedItems[0]).toContain("Đèn lồng trung thu")
+    expect(sortedItems[1]).toContain("Bếp ấm vùng cao")
+
+    // Diacritic-insensitive search matching "den long"
+    const searchHtml = await renderAsync(await MyCampaignsPage({ searchParams: Promise.resolve({ q: "den long" }) }))
+    const searchItems = [...searchHtml.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
+    expect(searchItems).toHaveLength(1)
+    expect(searchItems[0]).toContain("Đèn lồng trung thu")
+
+    // Unmatched search renders clear-filters empty state with zero <ul>
+    const emptyHtml = await renderAsync(
+      await MyCampaignsPage({ searchParams: Promise.resolve({ q: "khong-ton-tai" }) })
+    )
+    expect(emptyHtml).toContain("Không tìm thấy chiến dịch khớp “khong-ton-tai”.")
+    expect(emptyHtml).toContain('href="/me/campaigns"')
+    expect(emptyHtml).toContain(">Xóa bộ lọc<")
+    expect(emptyHtml).not.toContain("<ul")
   })
 })
