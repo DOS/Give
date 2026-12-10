@@ -251,7 +251,15 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(trustStrip).toBeTruthy()
       const transparencyLink = trustStrip!.querySelector('a[href="/transparency"]')
       expect(transparencyLink?.textContent?.trim()).toBe("Tìm hiểu cách Give đối soát →")
-      expect(doc.querySelector("#to-chuc-heading")?.textContent.trim()).toBe("Bạn có một việc cần gây quỹ?")
+      const organizerBand = doc.querySelector('section[aria-labelledby="to-chuc-heading"]')!
+      expect(organizerBand.querySelector("#to-chuc-heading")?.textContent.trim()).toBe("Bạn có một việc cần gây quỹ?")
+      expect(organizerBand.querySelectorAll(".btn-primary")).toHaveLength(1)
+      expect(organizerBand.querySelector('a[href="/for-organizers"]')?.textContent?.trim()).toBe(
+        "Dành cho tổ chức gây quỹ →"
+      )
+      expect(organizerBand.querySelector('a[href="/for-sponsors"]')?.textContent?.trim()).toBe(
+        "Tài trợ đối ứng CSR 1:1 →"
+      )
     })
   })
 

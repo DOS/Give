@@ -30,4 +30,21 @@ describe("SiteFooter", () => {
       /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/transparency">Cam kết minh bạch &amp; sổ cái<\/a><\/li>/
     )
   })
+
+  it("links /for-organizers and /for-sponsors cleanly inside the existing 4-column footer (DOS/Give#513)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const gayQuyNav = html.match(/<nav aria-label="Gây quỹ"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(gayQuyNav).not.toBeNull()
+    expect(gayQuyNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/for-organizers">Dành cho tổ chức gây quỹ<\/a><\/li>/
+    )
+
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/for-sponsors">Tài trợ đối ứng CSR<\/a><\/li>/
+    )
+  })
 })

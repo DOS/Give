@@ -1,0 +1,234 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import type { ReactNode } from "react"
+
+import { OrganizerFeeComparison } from "@/components/partners/OrganizerFeeComparison"
+import { ORGANIZER_FAQS, PartnerFaqAccordion } from "@/components/partners/PartnerFaqAccordion"
+import { PilotInquiryForm } from "@/components/partners/PilotInquiryForm"
+import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
+import { CodeIcon, HeartIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+
+const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
+const PAGE_DESCRIPTION =
+  "Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát sao kê tự động và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
+
+export const metadata: Metadata = {
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: { canonical: "/for-organizers" },
+  openGraph: {
+    type: "website",
+    siteName: "Give",
+    locale: "vi_VN",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    url: "/for-organizers",
+  },
+}
+
+const CORE_PILLARS = [
+  {
+    id: "zero-fee",
+    icon: <HeartIcon width={24} height={24} />,
+    title: "0% phí nền tảng — trọn vẹn cho người thụ hưởng",
+    description:
+      "100% tấm lòng của nhà hảo tâm thuộc về chiến dịch. Give.vn không thu phần trăm và không khấu trừ bất kỳ khoản phí nào trên tiền quyên góp thiện nguyện.",
+  },
+  {
+    id: "direct-bank",
+    icon: <QrCodeIcon width={24} height={24} />,
+    title: "Tiền về thẳng tài khoản qua VietQR",
+    description:
+      "Give.vn không giữ hộ tiền. Người ủng hộ quét mã VietQR kèm mã đối chiếu riêng để chuyển trực tiếp vào tài khoản ngân hàng đã xác minh của ban tổ chức.",
+  },
+  {
+    id: "decree-93",
+    icon: <LedgerIcon width={24} height={24} />,
+    title: "Hồ sơ Nghị định 93 & sao kê đối soát tự động",
+    description:
+      "Tải lên sao kê ngân hàng CSV hoặc Excel để hệ thống tự khớp từng khoản thu, công khai chứng từ giải ngân và xuất trọn bộ Hồ sơ Nghị định 93/2021 xây dựng uy tín lâu dài.",
+  },
+] as const
+
+/**
+ * Verified Charities, Volunteer Clubs, NGOs & KOLs landing page (`/for-organizers`,
+ * DOS/Give#513).
+ *
+ * Strictly adheres to DESIGN.md:
+ * - Single `container-page` alignment, vertical rhythm 64px phone / 96px desktop.
+ * - One primary CTA per screen region (`/start` in Hero; submit button in `#dang-ky`).
+ * - Zero nested bordered cards: borderless `bg-surface` panels for core pillars,
+ *   open 2-column editorial grid for the organizer toolkit, single-Card fee
+ *   comparator & inquiry form.
+ * - Semantic tokens only, 44px touch targets (`min-h-11`), unique DOM IDs.
+ */
+export default function ForOrganizersPage() {
+  const faqJsonLd = buildFaqPageJsonLd(ORGANIZER_FAQS)
+
+  return (
+    <>
+      {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+
+      <section className="border-b border-border">
+        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+          <div className="min-w-0">
+            <Badge tone="brand" icon={<HeartIcon width={14} height={14} />}>
+              Dành cho Tổ chức &amp; Nhà vận động
+            </Badge>
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+              Gây quỹ 0% phí nền tảng — tiền về thẳng tài khoản, sao kê công khai từng giao dịch
+            </h1>
+            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
+              Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn
+              vẹn 100% số tiền ủng hộ qua VietQR, đối soát sao kê tự động và công khai minh bạch chuẩn Nghị định
+              93/2021.
+            </p>
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+              <ButtonLink href="/start" size="lg" className="max-sm:w-full">
+                Tạo chiến dịch miễn phí
+              </ButtonLink>
+              <Link href="#dang-ky" className="inline-flex min-h-11 items-center justify-center link">
+                Đăng ký gói đồng hành xác minh
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="cam-ket" aria-labelledby="cam-ket-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
+        <h2 id="cam-ket-heading" className="text-h2">
+          Ba cam kết cốt lõi cho ban tổ chức trên Give.vn
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền và giảm tải công việc tổng hợp sao kê thủ công.
+        </p>
+
+        <ul className="mt-6 grid gap-6 md:grid-cols-3">
+          {CORE_PILLARS.map((pillar) => (
+            <li key={pillar.id} className="min-w-0 rounded-md bg-surface p-6">
+              <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+                {pillar.icon}
+              </span>
+              <h3 className="mt-4 text-h3">{pillar.title}</h3>
+              <p className="mt-2 max-w-[68ch] text-muted">{pillar.description}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="container-page pt-16 lg:pt-24">
+        <OrganizerFeeComparison />
+      </section>
+
+      <section
+        id="bo-cong-cu"
+        aria-labelledby="bo-cong-cu-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="bo-cong-cu-heading" className="text-h2">
+          Bộ công cụ minh bạch có sẵn cho mọi chiến dịch
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Mọi công cụ cần thiết để nhà hảo tâm và doanh nghiệp tài trợ dễ dàng kiểm chứng uy tín của ban tổ chức đều
+          được tích hợp sẵn trên Give.vn.
+        </p>
+
+        <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
+          <ToolkitItem
+            icon={<UsersIcon width={24} height={24} />}
+            title="Danh bạ Người tổ chức đã xác minh"
+            href="/organizers"
+            linkLabel="Xem danh bạ người tổ chức →"
+          >
+            Hồ sơ công khai tổng hợp lịch sử chiến dịch, tổng số tiền thực nhận qua sao kê và tỷ lệ giải trình, giúp
+            cộng đồng và doanh nghiệp CSR tìm thấy tổ chức của bạn dễ dàng hơn.
+          </ToolkitItem>
+
+          <ToolkitItem
+            icon={<ShieldIcon width={24} height={24} />}
+            title="Thẻ điểm minh bạch & Sổ cái công khai"
+            href="/transparency"
+            linkLabel="Xem sổ cái minh bạch trực tiếp →"
+          >
+            Tự động tính tỷ lệ giải trình từng khoản chi, hiển thị dấu thời gian cập nhật sao kê mới nhất và cho phép
+            người ủng hộ tải CSV hoặc in PDF để tự kiểm chứng độc lập.
+          </ToolkitItem>
+
+          <ToolkitItem
+            icon={<PrinterIcon width={24} height={24} />}
+            title="Thống kê tổ chức & Hồ sơ Nghị định 93"
+            href="/me/campaigns"
+            linkLabel="Mở bảng điều khiển chiến dịch →"
+          >
+            Theo dõi tiến độ gây quỹ, phân tích lượt đóng góp theo thời gian và xuất trọn bộ Hồ sơ công khai thu chi
+            chuẩn Nghị định 93/2021/NĐ-CP sẵn sàng lưu trữ hoặc trình kiểm tra.
+          </ToolkitItem>
+
+          <ToolkitItem
+            icon={<CodeIcon width={24} height={24} />}
+            title="Thẻ minh bạch nhúng vào website riêng"
+            href="/for-sponsors"
+            linkLabel="Tìm hiểu kết nối tài trợ đối ứng 1:1 →"
+          >
+            Nhúng trực tiếp thẻ uy tín công khai lên trang web hoặc blog của tổ chức — tổng tiền đã xác thực và tỷ lệ
+            giải trình tự động đồng bộ từ sao kê theo thời gian thực.
+          </ToolkitItem>
+        </ul>
+      </section>
+
+      <PartnerFaqAccordion
+        id="hoi-dap-to-chuc"
+        heading="Câu hỏi thường gặp cho Tổ chức & Nhà vận động"
+        description="Giải đáp về chính sách 0% phí nền tảng, tài khoản nhận trực tiếp qua VietQR, quy trình xác minh và cơ hội kết nối tài trợ đối ứng 1:1."
+        items={ORGANIZER_FAQS}
+        className="container-page pt-16 lg:pt-24"
+      />
+
+      <section
+        id="dang-ky"
+        aria-labelledby="dang-ky-heading"
+        className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24"
+      >
+        <div className="container-page py-16 lg:py-24">
+          <h2 id="dang-ky-heading" className="text-h2">
+            Đăng ký gói đồng hành xác minh cùng Give.vn
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            Cần hỗ trợ xác minh pháp nhân, thiết lập mẫu nhập sao kê ngân hàng hoặc giới thiệu chiến dịch tới doanh
+            nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ Give.vn đồng hành từ ngày đầu.
+          </p>
+          <div className="mt-6">
+            <PilotInquiryForm track="organizer" id="organizer-pilot-form" />
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
+
+function ToolkitItem({
+  icon,
+  title,
+  href,
+  linkLabel,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  href: string
+  linkLabel: string
+  children: ReactNode
+}) {
+  return (
+    <li className="min-w-0">
+      <span className="text-primary">{icon}</span>
+      <h3 className="mt-3 text-h3">{title}</h3>
+      <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
+      <Link href={href} className="mt-2 inline-flex min-h-11 items-center link">
+        {linkLabel}
+      </Link>
+    </li>
+  )
+}

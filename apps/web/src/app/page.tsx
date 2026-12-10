@@ -238,7 +238,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <h2 id="to-chuc-heading" className="text-h2">
               Bạn có một việc cần gây quỹ?
             </h2>
-            <p className="mt-2 text-muted">Tạo chiến dịch trong vài phút. Tiền về thẳng tài khoản của bạn.</p>
+            <p className="mt-2 max-w-[68ch] text-muted">
+              Tạo chiến dịch trong vài phút với 0% phí nền tảng. Tiền về thẳng tài khoản của bạn.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1">
+              <Link href="/for-organizers" className="inline-flex min-h-11 items-center link">
+                Dành cho tổ chức gây quỹ →
+              </Link>
+              <Link href="/for-sponsors" className="inline-flex min-h-11 items-center link">
+                Tài trợ đối ứng CSR 1:1 →
+              </Link>
+            </div>
           </div>
           <ButtonLink href="/start" size="lg" className="shrink-0 max-md:w-full">
             Tạo chiến dịch
