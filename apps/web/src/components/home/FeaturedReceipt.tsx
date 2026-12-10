@@ -2,6 +2,8 @@ import Link from "next/link"
 
 import { TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
+import { ButtonLink } from "@/components/ui/Button"
+import { ShieldIcon } from "@/components/ui/icons"
 import { MoneyRow } from "@/components/ui/Money"
 import type { CardCampaign } from "@/lib/campaigns"
 import { daysLeft, formatVnd, progressPercent } from "@/lib/format"
@@ -45,7 +47,10 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
       </div>
 
       <div className="space-y-3 p-4 text-sm sm:p-6">
-        <p className="text-muted">{isGive ? "Theo sao kê tài khoản nhận" : "Theo các cam kết đã ghi nhận"}</p>
+        <p className="flex items-center gap-2 text-muted">
+          <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+          <span>{isGive ? "Theo sao kê tài khoản nhận" : "Theo các cam kết đã ghi nhận"}</span>
+        </p>
         <dl>
           {isGive ? (
             <>
@@ -68,14 +73,23 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
         )}
         {options.progress_bar !== false && <ProgressBar percent={percent} />}
         {(options.progress_bar !== false || meta.length > 0) && (
-          <p className="flex flex-wrap justify-between gap-x-4 text-muted">
+          <p className="flex flex-wrap justify-between gap-x-4 text-muted tabular-nums">
             {options.progress_bar !== false && <span>{percent}% mục tiêu</span>}
             {meta.length > 0 && <span>{meta.join(" · ")}</span>}
           </p>
         )}
-        <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
-          Xem sao kê của chiến dịch
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-3">
+          <ButtonLink href={`/campaigns/${campaign.slug}`} variant="secondary" size="sm">
+            Xem chiến dịch &amp; sao kê
+          </ButtonLink>
+          <Link
+            href={statementHref(campaign.slug, "all")}
+            aria-label={`Xem sao kê của ${campaign.title}`}
+            className="inline-flex min-h-11 items-center link"
+          >
+            Xem sao kê
+          </Link>
+        </div>
       </div>
     </article>
   )

@@ -47,14 +47,14 @@ function SponsorAvatar({ name, logoUrl, size = "md" }: { name: string; logoUrl: 
   const safeLogo = sanitizeSponsorLogoUrl(logoUrl)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const showImage = Boolean(safeLogo && failedUrl !== safeLogo)
-  const dimensionClass = size === "sm" ? "size-9 text-xs" : "size-12 text-base"
+  const dimensionClass = size === "sm" ? "size-9 text-sm" : "size-12 text-base"
   const px = size === "sm" ? 36 : 48
 
   if (showImage && safeLogo) {
     return (
       <span
         className={clsx(
-          "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-bg p-1",
+          "inline-flex shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-bg p-1",
           dimensionClass
         )}
       >
@@ -79,7 +79,7 @@ function SponsorAvatar({ name, logoUrl, size = "md" }: { name: string; logoUrl: 
       data-sponsor-monogram
       aria-hidden="true"
       className={clsx(
-        "inline-flex shrink-0 items-center justify-center rounded-md bg-primary-soft font-bold text-primary",
+        "inline-flex shrink-0 items-center justify-center rounded bg-primary-soft font-bold text-primary",
         dimensionClass
       )}
     >
@@ -96,10 +96,10 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
   const preview = computeSponsorMatchPreview(donationVnd, match.remaining_cap_vnd, match.ratio_num, match.ratio_den)
 
   return (
-    <div data-sponsor-match-calculator className="mt-5 rounded-md border border-border bg-bg p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div data-sponsor-match-calculator className="mt-4 border-t border-border pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-semibold text-fg">Tính nhanh tác động đối ứng {ratioLabel}</p>
-        <p className="text-xs text-muted tabular-nums">
+        <p id="sponsor-match-calc-cap" className="text-sm text-muted tabular-nums">
           Hạn mức còn lại: <span className="font-semibold text-fg">{formatVnd(match.remaining_cap_vnd)}</span>
         </p>
       </div>
@@ -114,10 +114,10 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
               aria-pressed={active}
               onClick={() => setInputText(formatInputDigits(preset))}
               className={clsx(
-                "min-h-10 cursor-pointer rounded-md border px-3 py-1.5 text-sm font-semibold tabular-nums transition-colors",
+                "min-h-11 cursor-pointer rounded border px-3 py-2 text-sm font-medium tabular-nums transition-colors duration-150",
                 active
                   ? "border-primary bg-primary-soft text-primary"
-                  : "border-border bg-surface text-fg hover:border-primary/50"
+                  : "border-border bg-surface text-fg hover:border-muted"
               )}
             >
               {formatVnd(preset)}
@@ -127,15 +127,16 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
       </div>
 
       <div className="mt-3">
-        <label htmlFor="sponsor-match-calc-input" className="block text-sm font-medium text-fg">
+        <label htmlFor="sponsor-match-calc-input" className="label">
           Hoặc nhập số tiền dự kiến quyên góp (VND)
         </label>
-        <div className="relative mt-1.5 max-w-xs">
+        <div className="relative max-w-xs">
           <input
             id="sponsor-match-calc-input"
             type="text"
             inputMode="numeric"
             autoComplete="off"
+            aria-describedby="sponsor-match-calc-cap"
             value={inputText}
             onChange={(event) => {
               const raw = event.target.value
@@ -158,23 +159,23 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
         </div>
       </div>
 
-      <dl aria-live="polite" className="mt-4 grid gap-3 rounded-md bg-surface/80 p-3 sm:grid-cols-3">
+      <dl aria-live="polite" className="mt-4 grid gap-3 rounded-md bg-surface p-4 sm:grid-cols-3">
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-muted">Bạn quyên góp</dt>
+          <dt className="text-sm font-medium text-muted">Bạn quyên góp</dt>
           <dd data-calc-donation className="mt-1 text-base font-bold text-fg tabular-nums">
             {formatVnd(preview.donationVnd)}
           </dd>
         </div>
 
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-muted">Doanh nghiệp cam kết đối ứng {ratioLabel}</dt>
+          <dt className="text-sm font-medium text-muted">Doanh nghiệp cam kết đối ứng {ratioLabel}</dt>
           <dd data-calc-sponsor className="mt-1 text-base font-bold text-primary tabular-nums">
             +{formatVnd(preview.sponsorMatchVnd)}
           </dd>
         </div>
 
         <div className="min-w-0">
-          <dt className="text-xs font-medium text-muted">Tổng tác động dự kiến</dt>
+          <dt className="text-sm font-medium text-muted">Tổng tác động dự kiến</dt>
           <dd data-calc-total className="mt-1 text-base font-bold text-fg tabular-nums">
             {formatVnd(preview.totalImpactVnd)}
           </dd>
@@ -182,7 +183,7 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
       </dl>
 
       {preview.cappedByRemaining && (
-        <p data-calc-cap-note className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-xs text-fg">
+        <p data-calc-cap-note className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-fg">
           <span className="font-semibold text-warning">Chạm hạn mức còn lại:</span> Doanh nghiệp còn{" "}
           <span className="font-semibold tabular-nums">{formatVnd(match.remaining_cap_vnd)}</span> hạn mức đối ứng, nên
           khoản đối ứng dự kiến được giới hạn ở mức{" "}
@@ -192,7 +193,7 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
 
       {canDonate && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <ButtonLink href="#ung-ho" size="md">
+          <ButtonLink href="#ung-ho" variant="secondary" size="md">
             Ủng hộ ngay để kích hoạt đối ứng →
           </ButtonLink>
         </div>
@@ -241,13 +242,13 @@ function PrimarySponsorMatchBody({
               )}
             </div>
 
-            <h2 id="sponsor-match-heading" className="mt-1.5 text-base font-bold break-words text-fg sm:text-lg">
+            <h2 id="sponsor-match-heading" className="mt-2 text-h3 break-words text-fg">
               {match.sponsor_name}
             </h2>
             {match.sponsor_tagline && (
-              <p className="mt-0.5 max-w-[62ch] text-sm break-words text-muted">{match.sponsor_tagline}</p>
+              <p className="mt-1 max-w-[62ch] text-sm break-words text-muted">{match.sponsor_tagline}</p>
             )}
-            <p className="mt-1 text-xs text-muted tabular-nums">
+            <p className="mt-1 text-sm text-muted tabular-nums">
               Tỷ lệ đối ứng {ratioLabel}
               {" · "}
               Bắt đầu {formatDate(match.starts_at)}
@@ -261,7 +262,7 @@ function PrimarySponsorMatchBody({
             href={safeWebsite}
             target="_blank"
             rel="noopener noreferrer nofollow"
-            className="inline-flex min-h-9 shrink-0 items-center text-sm font-semibold text-primary hover:underline"
+            className="inline-flex min-h-11 shrink-0 items-center text-sm link"
           >
             Trang web doanh nghiệp ↗
           </a>
@@ -271,22 +272,22 @@ function PrimarySponsorMatchBody({
       {isFulfilled ? (
         <div data-sponsor-match-fulfilled className="mt-4 space-y-4 border-t border-border pt-4">
           <dl className="grid gap-3 sm:grid-cols-3">
-            <div className="min-w-0 rounded-md bg-bg p-3">
-              <dt className="text-xs font-medium text-muted">Số tiền thực chuyển qua sao kê</dt>
+            <div className="min-w-0 rounded-md bg-surface p-3">
+              <dt className="text-sm font-medium text-muted">Số tiền thực chuyển qua sao kê</dt>
               <dd data-sponsor-verified-amount className="mt-1 text-lg font-bold text-primary tabular-nums">
                 {formatVnd(verifiedAmount)}
               </dd>
             </div>
 
-            <div className="min-w-0 rounded-md bg-bg p-3">
-              <dt className="text-xs font-medium text-muted">Hạn mức cam kết</dt>
+            <div className="min-w-0 rounded-md bg-surface p-3">
+              <dt className="text-sm font-medium text-muted">Hạn mức cam kết</dt>
               <dd data-sponsor-cap-amount className="mt-1 text-lg font-bold text-fg tabular-nums">
                 {formatVnd(match.match_cap_vnd)}
               </dd>
             </div>
 
-            <div className="min-w-0 rounded-md bg-bg p-3">
-              <dt className="text-xs font-medium text-muted">Ngày ghi sổ sao kê</dt>
+            <div className="min-w-0 rounded-md bg-surface p-3">
+              <dt className="text-sm font-medium text-muted">Ngày ghi sổ sao kê</dt>
               <dd data-sponsor-transfer-date className="mt-1 text-base font-semibold text-fg tabular-nums">
                 {transferDateIso ? formatDate(transferDateIso) : "—"}
               </dd>
@@ -302,14 +303,11 @@ function PrimarySponsorMatchBody({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-primary-soft/60 p-3 text-sm text-fg">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-primary-soft p-3 text-sm text-fg">
             <p data-sponsor-non-double-count className="max-w-[62ch]">
               {SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE}
             </p>
-            <Link
-              href={statementUrl}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 font-semibold text-primary hover:underline"
-            >
+            <Link href={statementUrl} className="inline-flex min-h-11 shrink-0 items-center gap-2 link">
               <LedgerIcon width={16} height={16} />
               <span>Đối chiếu trên sao kê →</span>
             </Link>
@@ -332,18 +330,18 @@ function PrimarySponsorMatchBody({
 
           <dl className="mt-4 grid gap-3 sm:grid-cols-3">
             <div className="min-w-0">
-              <dt className="text-xs font-medium text-muted">Hạn mức cam kết</dt>
-              <dd className="mt-0.5 text-base font-bold text-fg tabular-nums">{formatVnd(match.match_cap_vnd)}</dd>
+              <dt className="text-sm font-medium text-muted">Hạn mức cam kết</dt>
+              <dd className="mt-1 text-base font-bold text-fg tabular-nums">{formatVnd(match.match_cap_vnd)}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-xs font-medium text-muted">Cộng đồng đủ điều kiện</dt>
-              <dd className="mt-0.5 text-base font-bold text-fg tabular-nums">
+              <dt className="text-sm font-medium text-muted">Cộng đồng đủ điều kiện</dt>
+              <dd className="mt-1 text-base font-bold text-fg tabular-nums">
                 {formatVnd(match.eligible_community_vnd)}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-xs font-medium text-muted">Hạn mức đối ứng còn lại</dt>
-              <dd className="mt-0.5 text-base font-bold text-primary tabular-nums">
+              <dt className="text-sm font-medium text-muted">Hạn mức đối ứng còn lại</dt>
+              <dd className="mt-1 text-base font-bold text-primary tabular-nums">
                 {formatVnd(match.remaining_cap_vnd)}
               </dd>
             </div>
@@ -354,7 +352,7 @@ function PrimarySponsorMatchBody({
           )}
 
           {match.status === "active" && match.remaining_cap_vnd === 0 && (
-            <p className="mt-4 rounded-md bg-bg px-3 py-2.5 text-sm text-muted">
+            <p className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
               Hạn mức cam kết đối ứng cho đợt này đã đạt 100%. Doanh nghiệp sẽ chuyển khoản trực tiếp vào tài khoản nhận
               của chiến dịch để đối soát sao kê công khai.
             </p>
@@ -363,9 +361,9 @@ function PrimarySponsorMatchBody({
           <div
             role="note"
             data-sponsor-zero-custody-disclosure
-            className="mt-4 flex items-start gap-2.5 rounded-md bg-bg p-3 text-xs text-muted sm:text-sm"
+            className="mt-4 flex items-start gap-3 rounded-md bg-surface p-3 text-sm text-muted"
           >
-            <ShieldIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
+            <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
             <p>{SPONSOR_ZERO_CUSTODY_DISCLOSURE}</p>
           </div>
         </div>
@@ -401,14 +399,14 @@ export function SponsorMatchCard({
       id="tai-tro-doi-ung"
       aria-labelledby="sponsor-match-heading"
       data-sponsor-match-card
-      className="scroll-mt-24 card border-primary/25 bg-surface/60 p-4 sm:p-6"
+      className="scroll-mt-24 card p-4 sm:p-6"
     >
       <PrimarySponsorMatchBody match={primary} campaignSlug={campaignSlug} canDonate={canDonate} />
 
       {others.length > 0 && (
-        <div data-sponsor-match-others className="mt-5 border-t border-border pt-4">
+        <div data-sponsor-match-others className="mt-4 border-t border-border pt-4">
           <h3 className="text-sm font-semibold text-fg">Các đợt tài trợ đối ứng khác ({others.length})</h3>
-          <ul className="mt-3 space-y-2.5">
+          <ul className="mt-3 space-y-3">
             {others.map((round) => {
               const meta = sponsorMatchStatusMeta(round.status)
               const safeWebsite = sanitizeSponsorExternalUrl(round.sponsor_website_url)
@@ -418,9 +416,9 @@ export function SponsorMatchCard({
               return (
                 <li
                   key={round.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-bg p-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface p-3 text-sm"
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-3">
                     <SponsorAvatar name={round.sponsor_name} logoUrl={round.sponsor_logo_url} size="sm" />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -429,7 +427,7 @@ export function SponsorMatchCard({
                             href={safeWebsite}
                             target="_blank"
                             rel="noopener noreferrer nofollow"
-                            className="font-semibold text-fg hover:text-primary hover:underline"
+                            className="font-semibold text-fg transition-colors duration-150 hover:text-primary hover:underline"
                           >
                             {round.sponsor_name}
                           </a>
@@ -438,7 +436,7 @@ export function SponsorMatchCard({
                         )}
                         <Badge tone={meta.tone}>{meta.shortLabel}</Badge>
                       </div>
-                      <p className="mt-0.5 text-xs text-muted tabular-nums">
+                      <p className="mt-1 text-sm text-muted tabular-nums">
                         {isRoundFulfilled ? (
                           <>
                             Thực chuyển sao kê: <span className="font-semibold text-fg">{formatVnd(verified)}</span>
@@ -457,10 +455,7 @@ export function SponsorMatchCard({
                   </div>
 
                   {isRoundFulfilled && (
-                    <Link
-                      href={statementUrl}
-                      className="inline-flex min-h-8 shrink-0 items-center text-xs font-semibold text-primary hover:underline"
-                    >
+                    <Link href={statementUrl} className="inline-flex min-h-11 shrink-0 items-center text-sm link">
                       Xem sao kê →
                     </Link>
                   )}
@@ -469,10 +464,10 @@ export function SponsorMatchCard({
             })}
           </ul>
           {others.some((round) => round.status === "fulfilled") && primary.status !== "fulfilled" && (
-            <p className="mt-2.5 text-xs text-muted">{SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE}</p>
+            <p className="mt-3 text-sm text-muted">{SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE}</p>
           )}
           {others.some((round) => round.status !== "fulfilled") && primary.status === "fulfilled" && (
-            <p className="mt-2.5 text-xs text-muted">{SPONSOR_ZERO_CUSTODY_DISCLOSURE}</p>
+            <p className="mt-3 text-sm text-muted">{SPONSOR_ZERO_CUSTODY_DISCLOSURE}</p>
           )}
         </div>
       )}

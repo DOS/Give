@@ -130,7 +130,7 @@ describe("CampaignCard", () => {
     expect(html).toMatch(/14 người đồng hành · Còn \d+ ngày/)
   })
 
-  it("renders public cover image with priority when cover.storage_path is set and CoverPlaceholder otherwise", () => {
+  it("renders public cover image with priority/fetchPriority=high above the fold, lazy below the fold, and CoverPlaceholder otherwise", () => {
     const path = "campaigns/1060c000-0000-4000-8000-000000000001/cover.webp"
     const withCover = renderToStaticMarkup(
       createElement(CampaignCard, {
@@ -141,6 +141,28 @@ describe("CampaignCard", () => {
     expect(withCover).toContain(`src="${publicCoverUrl(path)}"`)
     expect(withCover).toContain('alt=""')
     expect(withCover).toContain('data-priority="true"')
+    expect(withCover).toMatch(/fetchpriority="high"/i)
+    expect(withCover).not.toContain('loading="lazy"')
+    expect(withCover).toContain(
+      'sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"'
+    )
+
+    const belowFold = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        campaign: campaign(null, { cover: { storage_path: path, alt: "Ảnh bìa" } }),
+      })
+    )
+    expect(belowFold).toContain('loading="lazy"')
+    expect(belowFold).not.toMatch(/fetchpriority/i)
+    expect(belowFold).not.toContain('data-priority="true"')
+
+    // DESIGN.md Sections 6 & 10: inside focus ring on whole-card link, 150ms border transition only (no scale/lift).
+    expect(belowFold).toContain("data-ring-box")
+    expect(belowFold).toContain("transition-colors duration-150 hover:border-muted")
+    expect(belowFold).toContain(
+      "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+    )
+    expect(belowFold).not.toMatch(/\b(scale-|hover:-translate-y|hover:shadow)/)
 
     const withNullPath = renderToStaticMarkup(
       createElement(CampaignCard, {

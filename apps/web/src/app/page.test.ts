@@ -44,9 +44,16 @@ interface FixtureRow {
   supporters?: number
   backers?: number
   lastStatementAt?: string
+  coverPath?: string | null
 }
 
-function campaignRow(n: number, type: CampaignType = "give", goal_amount = 100_000_000, status = "live") {
+function campaignRow(
+  n: number,
+  type: CampaignType = "give",
+  goal_amount = 100_000_000,
+  status = "live",
+  coverPath: string | null = null
+) {
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     slug: `chien-dich-${n}`,
@@ -58,7 +65,7 @@ function campaignRow(n: number, type: CampaignType = "give", goal_amount = 100_0
     status,
     prelaunch_public: false,
     display_options: { progress_bar: true, backers_count: true, time_remaining: true },
-    cover: null,
+    cover: coverPath ? { storage_path: coverPath, alt: `Ảnh bìa chiến dịch ${n}` } : null,
   }
 }
 
@@ -103,7 +110,7 @@ function setupHome(
   }
   const rowsById = new Map(
     [...allFixtures.values()].map((f) => {
-      const row = campaignRow(f.n, f.type ?? "give", f.goal ?? 100_000_000, f.status ?? "live")
+      const row = campaignRow(f.n, f.type ?? "give", f.goal ?? 100_000_000, f.status ?? "live", f.coverPath ?? null)
       return [row.id, { row, fixture: f }] as const
     })
   )
@@ -216,7 +223,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       }))
       expect(heroLinks).toEqual([{ label: "Tạo chiến dịch của bạn", href: "/start" }])
       expect(html).not.toContain("Khám phá chiến dịch")
-      expect(html).not.toContain("Xem sao kê của chiến dịch")
+      expect(html).not.toContain("Xem chiến dịch & sao kê")
 
       // Empty state replaces "Đang được quan tâm".
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
@@ -271,8 +278,11 @@ describe("HomePage (/, DOS/Give#233)", () => {
         { label: "Khám phá chiến dịch", href: "/campaigns" },
         { label: "Tạo chiến dịch của bạn", href: "/start" },
         { label: "Chiến dịch số 2", href: "/campaigns/chien-dich-2" },
-        { label: "Xem sao kê của chiến dịch", href: "/campaigns/chien-dich-2/statement" },
+        { label: "Xem chiến dịch & sao kê", href: "/campaigns/chien-dich-2" },
+        { label: "Xem sao kê", href: "/campaigns/chien-dich-2/statement" },
       ])
+      // Strictly one primary button in the Home Hero region (DESIGN.md 6).
+      expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
 
       // "Đang được quan tâm" shows "Xem tất cả" -> /campaigns and caps cards at 3: #3 (90%), #1 (30%), #4 (newest).
@@ -408,6 +418,53 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(auditedCards[0].textContent).toContain("Sao kê mới nhất: 22/11/2026")
       expect(auditedCards[1].textContent).toContain("Sao kê mới nhất: 20/11/2026")
       expect(auditedSection!.textContent).not.toContain("Sắp ra mắt")
+    })
+
+    it("prioritizes above-the-fold cover images in 'Đang được quan tâm' with fetchpriority=high while keeping below-the-fold strips lazy (DOS/Give#505)", async () => {
+      setupHome(
+        [
+          { n: 1, type: "give", goal: 100_000_000, raised: 80_000_000, coverPath: "campaigns/c1/cover.webp" },
+          { n: 2, type: "give", goal: 100_000_000, raised: 60_000_000, coverPath: "campaigns/c2/cover.webp" },
+          { n: 3, type: "back", goal: 100_000_000, raised: 50_000_000, coverPath: "campaigns/c3/cover.webp" },
+          { n: 4, type: "give", goal: 100_000_000, raised: 20_000_000, coverPath: "campaigns/c4/cover.webp" },
+        ],
+        {
+          almostFunded: [
+            { n: 10, type: "give", goal: 100_000_000, raised: 90_000_000, coverPath: "campaigns/c10/cover.webp" },
+          ],
+          recentlyAudited: [
+            {
+              n: 20,
+              type: "give",
+              status: "closed",
+              goal: 50_000_000,
+              raised: 50_000_000,
+              lastStatementAt: "2026-11-22T09:00:00Z",
+              coverPath: "campaigns/c20/cover.webp",
+            },
+          ],
+        }
+      )
+
+      const { doc } = await renderHome()
+
+      const interestingImgs = Array.from(doc.querySelectorAll('section[aria-labelledby="quan-tam-heading"] img'))
+      expect(interestingImgs).toHaveLength(3)
+      for (const img of interestingImgs) {
+        expect(img.getAttribute("fetchpriority")).toBe("high")
+        expect(img.getAttribute("loading")).not.toBe("lazy")
+      }
+
+      const belowFoldImgs = Array.from(
+        doc.querySelectorAll(
+          'section[aria-labelledby="sap-dat-muc-tieu-heading"] img, section[aria-labelledby="minh-bach-sao-ke-heading"] img'
+        )
+      )
+      expect(belowFoldImgs).toHaveLength(2)
+      for (const img of belowFoldImgs) {
+        expect(img.getAttribute("loading")).toBe("lazy")
+        expect(img.getAttribute("fetchpriority")).toBeNull()
+      }
     })
   })
 
