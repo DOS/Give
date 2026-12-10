@@ -1,15 +1,34 @@
-import clsx from "clsx"
-import type { ReactNode, SVGProps } from "react"
+import { cva, type VariantProps } from "class-variance-authority"
+import type { ComponentProps, ReactNode, SVGProps } from "react"
+
+import { cn } from "@/lib/utils"
 
 export type CalloutTone = "neutral" | "info" | "success" | "warning" | "danger"
 
 /** Soft semantic fills, body text in the text color, the icon in the tone (DESIGN.md 4). */
-const TONES: Record<CalloutTone, { box: string; icon: string }> = {
-  neutral: { box: "bg-surface", icon: "text-muted" },
-  info: { box: "bg-surface", icon: "text-primary" },
-  success: { box: "bg-primary-soft", icon: "text-primary" },
-  warning: { box: "bg-warning-soft", icon: "text-warning" },
-  danger: { box: "bg-danger-soft", icon: "text-danger" },
+export const calloutVariants = cva("flex gap-3 rounded-md p-4 text-fg", {
+  variants: {
+    tone: {
+      neutral: "bg-surface",
+      info: "bg-surface",
+      success: "bg-primary-soft",
+      warning: "bg-warning-soft",
+      danger: "bg-danger-soft",
+    },
+  },
+  defaultVariants: {
+    tone: "neutral",
+  },
+})
+
+export type CalloutVariantProps = VariantProps<typeof calloutVariants>
+
+const ICON_TONES: Record<CalloutTone, string> = {
+  neutral: "text-muted",
+  info: "text-primary",
+  success: "text-primary",
+  warning: "text-warning",
+  danger: "text-danger",
 }
 
 function Glyph({ children, ...props }: SVGProps<SVGSVGElement>) {
@@ -77,6 +96,7 @@ export function Callout({
   role,
   className,
   children,
+  ...props
 }: {
   tone?: CalloutTone
   title?: ReactNode
@@ -85,10 +105,10 @@ export function Callout({
   role?: "status" | "alert"
   className?: string
   children?: ReactNode
-}) {
+} & Omit<ComponentProps<"div">, "title" | "role">) {
   return (
-    <div role={role} className={clsx("flex gap-3 rounded-md p-4 text-fg", TONES[tone].box, className)}>
-      {icon && <span className={clsx("mt-0.5 shrink-0", TONES[tone].icon)}>{ICONS[tone]}</span>}
+    <div data-slot="callout" role={role} className={cn(calloutVariants({ tone }), className)} {...props}>
+      {icon && <span className={cn("mt-0.5 shrink-0", ICON_TONES[tone])}>{ICONS[tone]}</span>}
       <div className="min-w-0 flex-1 space-y-2">
         {title && <p className="font-semibold">{title}</p>}
         {children}

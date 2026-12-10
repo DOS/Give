@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { buttonClass } from "@/components/ui/Button"
 import { ShareIcon } from "@/components/ui/icons"
 import { trackShareClick } from "@/lib/analytics-client"
+import { cn } from "@/lib/utils"
 
 const noSubscribe = () => () => {}
 
@@ -96,13 +97,15 @@ export function ShareButtons({
         >
           <ShareIcon />
         </button>
-        <p className="sr-only" aria-live="polite">
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
           {status}
         </p>
         {status && (
           <p
             aria-hidden
-            className="absolute bottom-full left-0 mb-2 rounded bg-fg px-2 text-sm whitespace-nowrap text-bg"
+            className={cn(
+              "pointer-events-none absolute bottom-full left-0 mb-2 rounded border border-border bg-raised px-2.5 py-1 text-sm whitespace-nowrap text-fg opacity-100 shadow-float transition-opacity duration-150 motion-reduce:transition-none starting:opacity-0"
+            )}
           >
             {status}
           </p>
@@ -131,7 +134,7 @@ export function ShareButtons({
           <span className="sr-only"> (mở thẻ mới)</span>
         </a>
       </div>
-      <p className="text-center text-sm text-muted" aria-live="polite">
+      <p className="text-center text-sm text-muted" aria-live="polite" aria-atomic="true">
         {status}
       </p>
     </div>
