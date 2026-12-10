@@ -77,7 +77,7 @@ vi.mock("./actions", () => ({
   unfollowFollowedOrganizer: vi.fn(async () => ({ ok: true, message: "ok" })),
 }))
 
-const { default: MyFollowingPage, metadata } = await import("./page")
+const { default: MyFollowingPage, dynamic, metadata } = await import("./page")
 
 function renderAsync(node: ReactNode): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -121,9 +121,10 @@ beforeEach(() => {
   state.serviceUsed = false
 })
 
-describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
-  it("has non-indexed metadata", () => {
-    expect(metadata).toEqual({ title: "Đang theo dõi", robots: { index: false } })
+describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
+  it("is force-dynamic with non-indexed metadata", () => {
+    expect(dynamic).toBe("force-dynamic")
+    expect(metadata).toEqual({ title: "Đang theo dõi", robots: { index: false, follow: false } })
   })
 
   it.each(["PGRST301", "PGRST303"])(
@@ -137,19 +138,23 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     }
   )
 
-  it("keeps requireSession and login redirect safe from open redirects on ?status=", async () => {
+  it("keeps requireSession and login redirect safe from open redirects on filter params", async () => {
     state.handler = () => ({ data: [] })
 
-    await render({ status: "live" })
-    expect(requireSessionMock).toHaveBeenLastCalledWith("/me/following?status=live")
+    await render({ status: "closing_soon", type: "give", supported: "yes", sort: "progress_desc" })
+    expect(requireSessionMock).toHaveBeenLastCalledWith(
+      "/me/following?status=closing_soon&type=give&supported=yes&sort=progress_desc"
+    )
 
-    await render({ status: "https://evil.test/phish" })
+    await render({ status: "https://evil.test/phish", type: "bad", supported: "nope", sort: "bad" })
     expect(requireSessionMock).toHaveBeenLastCalledWith("/me/following")
 
     state.handler = () => ({ error: { code: "PGRST301", message: "JWT expired" } })
     await expect(
-      renderAsync(await MyFollowingPage({ searchParams: Promise.resolve({ status: "ended" }) }))
-    ).rejects.toThrow(`NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/following?status=ended")}`)
+      renderAsync(await MyFollowingPage({ searchParams: Promise.resolve({ status: "ended", type: "back" }) }))
+    ).rejects.toThrow(
+      `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/following?status=ended&type=back")}`
+    )
   })
 
   it("renders empty state linking to /campaigns without querying updates or impact reports when following nothing", async () => {
@@ -163,11 +168,12 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(doc.querySelector("h1")?.textContent).toBe("Đang theo dõi")
     expect(html).toContain("Bạn chưa theo dõi chiến dịch hay người tổ chức nào.")
     expect(doc.querySelector('a[href="/campaigns"]')?.textContent).toBe("Khám phá chiến dịch")
+    expect(doc.querySelector('a[href^="/me/following/export"]')).toBeNull()
     expect(state.calls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(false)
     expect(state.calls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
   })
 
-  it("renders updates stream, status tabs, closing-soon & impact report badges, and enforces all security/privacy invariants", async () => {
+  it("renders KPI summary strip, updates stream, filter bar, quick links, CSV export, and enforces all security/privacy invariants", async () => {
     const liveCover = `campaigns/${CAMPAIGN_LIVE}/cover.webp`
     const prelaunchCover = `campaigns/${CAMPAIGN_PRELAUNCH}/cover.webp`
     const suspendedCover = `campaigns/${CAMPAIGN_SUSPENDED}/cover.webp`
@@ -194,7 +200,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
               organizer_handle: "quy-ban-may",
               organizer_verification_status: "verified",
               received_amount: 45_000_000,
-              followed_at: "2026-11-20T00:00:00Z",
+              followed_at: "2026-11-22T00:00:00Z",
               has_supported: true,
             },
             {
@@ -214,7 +220,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
               organizer_handle: "quy-ban-may",
               organizer_verification_status: "verified",
               received_amount: 40_000_000,
-              followed_at: "2026-11-22T00:00:00Z",
+              followed_at: "2026-11-21T00:00:00Z",
               has_supported: false,
             },
             {
@@ -234,7 +240,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
               organizer_handle: "quy-ban-may",
               organizer_verification_status: "verified",
               received_amount: 65_000_000,
-              followed_at: "2026-10-05T00:00:00Z",
+              followed_at: "2026-11-20T00:00:00Z",
               has_supported: true,
             },
             {
@@ -254,7 +260,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
               organizer_handle: "admin", // reserved handle -> must NOT link to /u/admin
               organizer_verification_status: "pending",
               received_amount: 9_999_999,
-              followed_at: "2026-11-21T00:00:00Z",
+              followed_at: "2026-11-19T00:00:00Z",
               has_supported: false,
             },
             {
@@ -274,7 +280,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
               organizer_handle: null,
               organizer_verification_status: "unverified",
               received_amount: 12_345_678,
-              followed_at: "2026-11-19T00:00:00Z",
+              followed_at: "2026-11-18T00:00:00Z",
               has_supported: false,
             },
           ],
@@ -381,14 +387,25 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(html).not.toContain("/media/private/")
     expect(doc.querySelector('a[href="/u/admin"]')).toBeNull()
 
-    const sections = [...doc.querySelectorAll("section")]
-    expect(sections).toHaveLength(3)
+    // CSV export button present in PageHeader
+    const exportLink = doc.querySelector('a[href="/me/following/export"]')
+    expect(exportLink).not.toBeNull()
+    expect(exportLink?.textContent).toContain("Tải CSV đang theo dõi")
 
-    // Section 0: Live Updates Stream ("Cập nhật mới nhất")
-    expect(sections[0].querySelector("h2")?.textContent).toContain("Cập nhật mới nhất")
-    const updateItems = [...sections[0].querySelectorAll("ol > li")]
+    // KPI Summary Strip
+    const summarySection = doc.querySelector('section[aria-labelledby="following-summary-heading"]')!
+    expect(summarySection).not.toBeNull()
+    expect(summarySection.textContent).toContain("5 chiến dịch · 1 người tổ chức")
+    expect(summarySection.textContent).toContain("Đang gây quỹ")
+    expect(summarySection.textContent).toContain("Sắp hết hạn (7 ngày)")
+    expect(summarySection.textContent).toContain("Đã ủng hộ")
+    expect(summarySection.textContent).toContain("Có báo cáo tổng kết")
+
+    // Live Updates Stream ("Cập nhật mới nhất")
+    const updatesSection = doc.querySelector('section[aria-labelledby="following-updates-heading"]')!
+    expect(updatesSection.querySelector("h2")?.textContent).toContain("Cập nhật mới nhất")
+    const updateItems = [...updatesSection.querySelectorAll("ol > li")]
     expect(updateItems).toHaveLength(2)
-    // Newest first: UPDATE_LOCKED (Dec 8) then UPDATE_PUBLIC (Dec 7)
     expect(updateItems[0].textContent).toContain("Báo cáo riêng cho người ủng hộ")
     expect(updateItems[0].textContent).toContain("Chỉ dành cho người ủng hộ")
     expect(updateItems[0].querySelector(`a[href="/campaigns/ao-am-mua-dong#cap-nhat-${UPDATE_LOCKED}"]`)).not.toBeNull()
@@ -398,26 +415,25 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
       updateItems[1].querySelector(`a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
     ).not.toBeNull()
 
-    // Section 1: Followed campaigns + Status filter tabs
-    const filterNav = sections[1].querySelector('nav[aria-label="Lọc chiến dịch theo trạng thái"]')
+    // Status filter tabs (now including closing_soon)
+    const filterNav = doc.querySelector('nav[aria-label="Lọc chiến dịch theo trạng thái"]')
     expect(filterNav).not.toBeNull()
     const tabLinks = [...filterNav!.querySelectorAll("a")]
     expect(tabLinks.map((a) => a.getAttribute("href"))).toEqual([
       "/me/following",
       "/me/following?status=live",
+      "/me/following?status=closing_soon",
       "/me/following?status=prelaunch",
       "/me/following?status=ended",
     ])
     expect(tabLinks[0].getAttribute("aria-current")).toBe("page")
-    expect(tabLinks[0].textContent).toContain("Tất cả")
-    expect(tabLinks[1].textContent).toContain("Đang gây quỹ")
-    expect(tabLinks[2].textContent).toContain("Sắp ra mắt")
-    expect(tabLinks[3].textContent).toContain("Đã kết thúc")
 
-    const campaignItems = [...sections[1].querySelectorAll("ul.card > li")]
+    // Followed campaigns list
+    const campaignsSection = doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')!
+    const campaignItems = [...campaignsSection.querySelectorAll("ul.card > li")]
     expect(campaignItems).toHaveLength(5)
 
-    // 1) Live supported campaign (>7d away): no Sắp hết hạn, no Có báo cáo tổng kết
+    // 1) Live supported campaign (>7d away): quick links to /updates and /report
     const liveHtml = campaignItems[0].innerHTML
     const liveText = campaignItems[0].textContent ?? ""
     expect(liveHtml).toContain(`src="${publicCoverUrl(liveCover)}"`)
@@ -427,6 +443,8 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(liveHtml).not.toContain("Sắp hết hạn")
     expect(liveHtml).not.toContain("Có báo cáo tổng kết")
     expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao"]')?.textContent).toBe("Bếp ấm vùng cao")
+    expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao/updates"]')).not.toBeNull()
+    expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao/report"]')).not.toBeNull()
     const orgLink = campaignItems[0].querySelector('a[href="/u/quy-ban-may"]')
     expect(orgLink?.textContent).toBe("Quỹ Bản Mây")
     expect(orgLink?.className).toContain("hit-area")
@@ -440,15 +458,20 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(campaignItems[0].querySelector('input[name="campaign_slug"]')?.getAttribute("value")).toBe("bep-am-vung-cao")
     expect(campaignItems[0].querySelector('button[type="submit"]')?.className).toBe("btn-secondary")
 
-    // 2) Live campaign closing within 7 days: shows "Sắp hết hạn" badge
+    // 2) Live campaign closing within 7 days: shows "Sắp hết hạn" badge + quick links
     expect(campaignItems[1].textContent).toContain("Sắp hết hạn")
     expect(campaignItems[1].textContent).not.toContain("Có báo cáo tổng kết")
+    expect(campaignItems[1].querySelector('a[href="/campaigns/ao-am-mua-dong/updates"]')).not.toBeNull()
+    expect(campaignItems[1].querySelector('a[href="/campaigns/ao-am-mua-dong/report"]')).not.toBeNull()
 
-    // 3) Closed campaign with published impact report: shows "Có báo cáo tổng kết" badge, not "Sắp hết hạn"
+    // 3) Closed campaign with published impact report: shows badge + "Báo cáo tổng kết" link
     expect(campaignItems[2].textContent).toContain("Có báo cáo tổng kết")
     expect(campaignItems[2].textContent).not.toContain("Sắp hết hạn")
+    expect(campaignItems[2].querySelector('a[href="/campaigns/thu-vien-vung-cao/report"]')?.textContent).toContain(
+      "Báo cáo tổng kết"
+    )
 
-    // 4) Pre-launch teaser: public cover, "Sắp ra mắt", starts_at launch date, ZERO ProgressBar and ZERO raised totals.
+    // 4) Pre-launch teaser: NO /updates or /report links, NO ProgressBar, NO raised totals
     const prelaunchHtml = campaignItems[3].innerHTML
     const prelaunchText = campaignItems[3].textContent ?? ""
     expect(prelaunchHtml).toContain(`src="${publicCoverUrl(prelaunchCover)}"`)
@@ -459,12 +482,14 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(prelaunchHtml).not.toContain("Có báo cáo tổng kết")
     expect(prelaunchText).toContain("Mở ngày 15/12/2099")
     expect(campaignItems[3].querySelector('[role="progressbar"]')).toBeNull()
+    expect(campaignItems[3].querySelector('a[href="/campaigns/den-hoc-thong-minh/updates"]')).toBeNull()
+    expect(campaignItems[3].querySelector('a[href="/campaigns/den-hoc-thong-minh/report"]')).toBeNull()
     expect(prelaunchText).not.toContain("đã nhận")
     expect(prelaunchText).not.toContain("đã cam kết")
     expect(prelaunchText).not.toContain(formatVnd(9_999_999))
     expect(campaignItems[3].querySelector('a[href="/u/admin"]')).toBeNull()
 
-    // 5) Suspended non-public campaign: hides cover URL, raised totals, progress bar, and urgency/impact badges.
+    // 5) Suspended non-public campaign: hides cover URL, raised totals, progress bar, quick links, urgency/impact badges
     const suspendedHtml = campaignItems[4].innerHTML
     const suspendedText = campaignItems[4].textContent ?? ""
     expect(suspendedHtml).not.toContain(`src="${publicCoverUrl(suspendedCover)}"`)
@@ -472,10 +497,13 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(suspendedHtml).not.toContain("Sắp hết hạn")
     expect(suspendedHtml).not.toContain("Có báo cáo tổng kết")
     expect(campaignItems[4].querySelector('[role="progressbar"]')).toBeNull()
+    expect(campaignItems[4].querySelector('a[href="/campaigns/tam-dung-test/updates"]')).toBeNull()
+    expect(campaignItems[4].querySelector('a[href="/campaigns/tam-dung-test/report"]')).toBeNull()
     expect(suspendedText).not.toContain(formatVnd(12_345_678))
 
-    // Section 2: Followed organizers section: handle-only link, verification badge, kind, follow date, handle-only unfollow input.
-    const orgItems = [...sections[2].querySelectorAll("li")]
+    // Followed organizers section: handle-only link, verification badge, kind, follow date, handle-only unfollow input
+    const orgSection = doc.querySelector('section[aria-labelledby="followed-organizers-heading"]')!
+    const orgItems = [...orgSection.querySelectorAll("li")]
     expect(orgItems).toHaveLength(1)
     expect(orgItems[0].querySelector('a[href="/u/quy-ban-may"]')?.textContent).toBe("Quỹ Bản Mây")
     expect(orgItems[0].innerHTML).toContain("Đã xác minh")
@@ -486,7 +514,8 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
     expect(orgItems[0].querySelector('button[type="submit"]')?.className).toBe("btn-secondary")
   })
 
-  it("filters followed campaigns by ?status= and shows reset empty state when filtered bucket is empty", async () => {
+  it("filters by status, type, supported, diacritic-insensitive q, sorts campaigns, and carries filters to CSV export", async () => {
+    const soonEndsAt = new Date(Date.now() + 2 * 86_400_000).toISOString()
     state.handler = (call) => {
       if (call.target === "rpc:list_my_followed_campaigns") {
         return {
@@ -512,6 +541,26 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
               has_supported: true,
             },
             {
+              campaign_id: CAMPAIGN_CLOSING_SOON,
+              slug: "ao-am-mua-dong",
+              type: "give",
+              title: "Áo ấm mùa đông",
+              summary: null,
+              status: "live",
+              goal_amount: 50_000_000,
+              starts_at: "2026-11-01T00:00:00Z",
+              ends_at: soonEndsAt,
+              prelaunch_public: false,
+              cover_storage_path: null,
+              cover_alt: null,
+              organizer_display_name: "Nhóm Ánh Dương",
+              organizer_handle: "anh-duong",
+              organizer_verification_status: "verified",
+              received_amount: 40_000_000, // 80%
+              followed_at: "2026-11-19T00:00:00Z",
+              has_supported: false,
+            },
+            {
               campaign_id: CAMPAIGN_PRELAUNCH,
               slug: "den-hoc-thong-minh",
               type: "back",
@@ -534,25 +583,68 @@ describe("MyFollowingPage (/me/following, DOS/Give#337 & #408)", () => {
           ],
         }
       }
+      if (call.target === "rpc:list_my_followed_organizers") {
+        return {
+          data: [
+            {
+              handle: "quy-ban-may",
+              display_name: "Quỹ Bản Mây",
+              avatar_url: null,
+              kind: "organization",
+              verification_status: "verified",
+              followed_at: "2026-11-18T00:00:00Z",
+            },
+            {
+              handle: "anh-duong",
+              display_name: "Nhóm Ánh Dương",
+              avatar_url: null,
+              kind: "individual",
+              verification_status: "verified",
+              followed_at: "2026-11-17T00:00:00Z",
+            },
+          ],
+        }
+      }
       return { data: [] }
     }
 
-    // Filter ?status=prelaunch shows only prelaunch campaign
-    const pre = await render({ status: "prelaunch" })
-    const preCampaignSection = pre.doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')!
-    const preItems = [...preCampaignSection.querySelectorAll("ul.card > li")]
-    expect(preItems).toHaveLength(1)
-    expect(preItems[0].textContent).toContain("Đèn học thông minh")
+    // 1) Filter ?status=closing_soon&type=give&sort=progress_desc carries params to export link
+    const closing = await render({ status: "closing_soon", type: "give", sort: "progress_desc" })
+    const closingSection = closing.doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')!
+    const closingItems = [...closingSection.querySelectorAll("ul.card > li")]
+    expect(closingItems).toHaveLength(1)
+    expect(closingItems[0].textContent).toContain("Áo ấm mùa đông")
     expect(
-      preCampaignSection.querySelector('a[href="/me/following?status=prelaunch"]')?.getAttribute("aria-current")
-    ).toBe("page")
+      closing.doc.querySelector('a[href="/me/following/export?status=closing_soon&type=give&sort=progress_desc"]')
+        ?.textContent
+    ).toContain("Tải CSV đang lọc")
 
-    // Filter ?status=ended has 0 matches -> shows empty filter state with reset link to /me/following
+    // 2) Diacritic-insensitive search across BOTH campaigns & organizers (?q=ban may)
+    const searchRes = await render({ q: "ban may" })
+    const searchCampaigns = [
+      ...searchRes.doc.querySelectorAll('section[aria-labelledby="followed-campaigns-heading"] ul.card > li'),
+    ]
+    expect(searchCampaigns).toHaveLength(1)
+    expect(searchCampaigns[0].textContent).toContain("Bếp ấm vùng cao")
+
+    const searchOrgs = [
+      ...searchRes.doc.querySelectorAll('section[aria-labelledby="followed-organizers-heading"] ul.card > li'),
+    ]
+    expect(searchOrgs).toHaveLength(1)
+    expect(searchOrgs[0].textContent).toContain("Quỹ Bản Mây")
+
+    // 3) Sort by progress_desc puts 80% Áo ấm mùa đông ahead of 45% Bếp ấm vùng cao
+    const sorted = await render({ sort: "progress_desc" })
+    const sortedTitles = [
+      ...sorted.doc.querySelectorAll('section[aria-labelledby="followed-campaigns-heading"] ul.card > li h3'),
+    ].map((el) => el.textContent)
+    expect(sortedTitles).toEqual(["Áo ấm mùa đông", "Bếp ấm vùng cao", "Đèn học thông minh"])
+
+    // 4) Empty filter match shows clear-filters empty state linking back to /me/following
     const ended = await render({ status: "ended" })
     const endedSection = ended.doc.querySelector('section[aria-labelledby="followed-campaigns-heading"]')!
     expect(endedSection.querySelector("ul.card")).toBeNull()
     expect(endedSection.textContent).toContain("Không có chiến dịch nào ở mục “Đã kết thúc”.")
-    expect(endedSection.querySelector('a[href="/me/following"]')?.textContent).toContain("Tất cả")
     const resetLinks = [...endedSection.querySelectorAll('a[href="/me/following"]')]
     expect(resetLinks.some((a) => a.textContent === "Xem tất cả chiến dịch")).toBe(true)
   })
