@@ -16,6 +16,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
       { href: discoveryHref({ type: "give" }), label: "Từ thiện" },
       { href: discoveryHref({ type: "back" }), label: "Dự án sáng tạo" },
       { href: "/start", label: "Tạo chiến dịch" },
+      { href: "/for-organizers", label: "Dành cho tổ chức gây quỹ" },
     ],
   },
   {
@@ -23,6 +24,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
     links: [
       { href: "/transparency", label: "Cam kết minh bạch & sổ cái" },
       { href: "/organizers", label: "Người tổ chức minh bạch" },
+      { href: "/for-sponsors", label: "Tài trợ đối ứng CSR" },
       { href: "/#minh-bach", label: "Tiền đi thẳng vào tài khoản" },
       { href: "/#hai-hinh-thuc", label: "Hai cách gây quỹ" },
     ],

@@ -228,6 +228,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/for-sponsors", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/for-organizers", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/categories/giao-duc", changeFrequency: "daily", priority: 0.7 },
       {
         url: "https://give.vn/campaigns/xay-truong-ban-may",
@@ -327,6 +329,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/for-sponsors", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/for-organizers", changeFrequency: "weekly", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -338,6 +342,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
       { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/for-sponsors", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/for-organizers", changeFrequency: "weekly", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
@@ -375,6 +381,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/categories",
       "https://give.vn/organizers",
       "https://give.vn/transparency",
+      "https://give.vn/for-sponsors",
+      "https://give.vn/for-organizers",
       "https://give.vn/campaigns/chien-dich-1",
       "https://give.vn/campaigns/chien-dich-1/statement",
     ])
@@ -411,8 +419,8 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 5 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(5 + 1250 + 1250)
+    // 7 static + 1250 campaign URLs + 1250 statement URLs
+    expect(entries).toHaveLength(7 + 1250 + 1250)
   })
 
   it("emits active /categories/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
@@ -447,6 +455,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/categories",
       "https://give.vn/organizers",
       "https://give.vn/transparency",
+      "https://give.vn/for-sponsors",
+      "https://give.vn/for-organizers",
       "https://give.vn/categories/y-te",
     ])
 
@@ -479,6 +489,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/categories",
       "https://give.vn/organizers",
       "https://give.vn/transparency",
+      "https://give.vn/for-sponsors",
+      "https://give.vn/for-organizers",
       "https://give.vn/campaigns/chien-dich-1",
       "https://give.vn/campaigns/chien-dich-1/statement",
     ])
