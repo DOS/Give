@@ -1,0 +1,206 @@
+"use client"
+
+import { useId, useState } from "react"
+
+import { Badge } from "@/components/ui/Badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
+import { ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
+import { Progress } from "@/components/ui/Progress"
+import { Separator } from "@/components/ui/Separator"
+import { formatVnd } from "@/lib/format"
+import {
+  computeCorporateMatchSimulation,
+  DEFAULT_AVG_DONOR_GIFT_VND,
+  DEFAULT_SPONSOR_CAP_VND,
+  DONOR_AVG_GIFT_PRESETS,
+  formatViCount,
+  SPONSOR_CAP_PRESETS,
+  SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER,
+  type DonorAvgGiftPreset,
+  type SponsorCapPreset,
+} from "@/lib/partner-calculators"
+import { cn } from "@/lib/utils"
+
+export interface SponsorMatchCalculatorProps {
+  id?: string
+  className?: string
+  defaultCapVnd?: SponsorCapPreset
+  defaultAvgGiftVnd?: DonorAvgGiftPreset
+}
+
+/**
+ * Interactive Corporate CSR 1:1 Matching Impact Simulator for `/for-sponsors`
+ * (DOS/Give#512).
+ *
+ * Strict DESIGN.md compliance:
+ * - Single Card outer container with flat Separator hairlines and borderless
+ *   `bg-surface` / `bg-primary-soft` blocks (zero nested bordered cards).
+ * - Semantic tokens only, 4px/6px radii, 150ms color transitions, `tabular-nums`
+ *   on every VND figure and donor count, and 44px (`min-h-11`) touch targets.
+ */
+export function SponsorMatchCalculator({
+  id = "mo-phong-doi-ung",
+  className,
+  defaultCapVnd = DEFAULT_SPONSOR_CAP_VND,
+  defaultAvgGiftVnd = DEFAULT_AVG_DONOR_GIFT_VND,
+}: SponsorMatchCalculatorProps = {}) {
+  const [selectedCap, setSelectedCap] = useState<number>(defaultCapVnd)
+  const [selectedAvgGift, setSelectedAvgGift] = useState<number>(defaultAvgGiftVnd)
+
+  const uid = useId()
+  const capGroupLabelId = `${uid}-cap-label`
+  const giftGroupLabelId = `${uid}-gift-label`
+
+  const simulation = computeCorporateMatchSimulation(selectedCap, selectedAvgGift)
+
+  return (
+    <Card id={id} data-sponsor-csr-simulator className={cn("scroll-mt-24", className)}>
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+            Mô phỏng tài trợ đối ứng 1:1
+          </Badge>
+        </div>
+        <CardTitle as="h2">Ước tính tác động xã hội từ ngân sách CSR</CardTitle>
+        <CardDescription className="max-w-[68ch]">
+          Chọn hạn mức doanh nghiệp dự kiến cam kết và mức ủng hộ bình quân của mỗi cá nhân để xem tổng nguồn lực 2×
+          được kích hoạt trực tiếp cho chiến dịch.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent className="space-y-6">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="min-w-0">
+            <p id={capGroupLabelId} className="text-sm font-medium text-fg">
+              Hạn mức ngân sách doanh nghiệp cam kết (1:1)
+            </p>
+            <div role="group" aria-labelledby={capGroupLabelId} className="mt-2 flex flex-wrap gap-2">
+              {SPONSOR_CAP_PRESETS.map((preset) => {
+                const active = selectedCap === preset
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    data-cap-preset={preset}
+                    onClick={() => setSelectedCap(preset)}
+                    className={cn(
+                      "min-h-11 cursor-pointer rounded border px-3 py-2 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                      active
+                        ? "border-primary bg-primary-soft text-primary"
+                        : "border-border bg-surface text-fg hover:border-muted"
+                    )}
+                  >
+                    {formatVnd(preset)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <p id={giftGroupLabelId} className="text-sm font-medium text-fg">
+              Mức ủng hộ trung bình mỗi lượt từ cộng đồng
+            </p>
+            <div role="group" aria-labelledby={giftGroupLabelId} className="mt-2 flex flex-wrap gap-2">
+              {DONOR_AVG_GIFT_PRESETS.map((preset) => {
+                const active = selectedAvgGift === preset
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    data-gift-preset={preset}
+                    onClick={() => setSelectedAvgGift(preset)}
+                    className={cn(
+                      "min-h-11 cursor-pointer rounded border px-3 py-2 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                      active
+                        ? "border-primary bg-primary-soft text-primary"
+                        : "border-border bg-surface text-fg hover:border-muted"
+                    )}
+                  >
+                    {formatVnd(preset)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div aria-live="polite" aria-atomic="true" className="space-y-6">
+          <dl className="grid gap-4 md:grid-cols-3">
+            <div className="min-w-0 rounded-md bg-surface p-4">
+              <dt className="text-sm font-medium text-muted">Ngân sách doanh nghiệp cam kết (1:1)</dt>
+              <dd data-sim-corporate className="mt-2 text-h3 font-bold text-fg tabular-nums">
+                {formatVnd(simulation.sponsorMatchVnd)}
+              </dd>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                Mỗi {formatVnd(simulation.singleDonorPreview.donationVnd)} cộng đồng ủng hộ kích hoạt +
+                {formatVnd(simulation.singleDonorPreview.sponsorMatchVnd)} đối ứng.
+              </p>
+            </div>
+
+            <div className="min-w-0 rounded-md bg-surface p-4">
+              <dt className="text-sm font-medium text-muted">Cộng đồng quyên góp trực tiếp</dt>
+              <dd data-sim-community className="mt-2 text-h3 font-bold text-fg tabular-nums">
+                {formatVnd(simulation.communityRaisedVnd)}
+              </dd>
+              <p data-sim-donors className="mt-1 flex items-center gap-2 text-sm text-muted tabular-nums">
+                <UsersIcon width={16} height={16} className="shrink-0 text-primary" />
+                <span>
+                  ~<strong className="font-semibold text-fg">{formatViCount(simulation.estimatedDonors)}</strong> lượt
+                  ủng hộ ở mức TB {formatVnd(simulation.avgDonorGiftVnd)}
+                </span>
+              </p>
+            </div>
+
+            <div className="min-w-0 rounded-md bg-primary-soft p-4">
+              <dt className="text-sm font-medium text-primary">Tổng tác động xã hội dự kiến (2×)</dt>
+              <dd data-sim-total className="mt-2 text-figure text-primary tabular-nums">
+                {formatVnd(simulation.totalImpactVnd)}
+              </dd>
+              <p className="mt-1 text-sm text-fg">
+                Nhân đôi nguồn lực thực tế đến thẳng tài khoản ngân hàng của chiến dịch.
+              </p>
+            </div>
+          </dl>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+              <span className="font-medium text-fg tabular-nums">
+                {simulation.communitySharePercent}% Cộng đồng ({formatVnd(simulation.communityRaisedVnd)})
+              </span>
+              <span className="font-medium text-primary tabular-nums">
+                {simulation.sponsorSharePercent}% Doanh nghiệp đối ứng 1:1 ({formatVnd(simulation.sponsorMatchVnd)})
+              </span>
+            </div>
+            <Progress
+              value={simulation.communitySharePercent}
+              max={100}
+              size="lg"
+              track="border"
+              tone="primary"
+              aria-label="Cơ cấu nguồn lực 50% cộng đồng quyên góp và 50% doanh nghiệp đối ứng 1:1"
+              getValueLabel={() =>
+                `${simulation.communitySharePercent}% cộng đồng và ${simulation.sponsorSharePercent}% doanh nghiệp đối ứng`
+              }
+            />
+          </div>
+        </div>
+
+        <Separator />
+
+        <div
+          role="note"
+          data-sim-zero-custody-disclaimer
+          className="flex items-start gap-3 rounded-md bg-surface p-4 text-sm text-muted"
+        >
+          <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
+          <p className="max-w-[68ch] text-fg">{SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER}</p>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}

@@ -1,0 +1,127 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import {
+  ORGANIZER_FAQS,
+  PartnerFaqAccordion,
+  SPONSOR_FAQS,
+  type PartnerFaqItem,
+} from "@/components/partners/PartnerFaqAccordion"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+describe("PartnerFaqAccordion (DOS/Give#512)", () => {
+  let container: HTMLDivElement
+  let root: Root
+  let restorePolyfills: () => void
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    restorePolyfills = installRadixDomPolyfills()
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    restorePolyfills()
+  })
+
+  it("exports 5 curated executive SPONSOR_FAQS and 5 practical ORGANIZER_FAQS with unique IDs", () => {
+    expect(SPONSOR_FAQS).toHaveLength(5)
+    expect(ORGANIZER_FAQS).toHaveLength(5)
+
+    const allIds = [...SPONSOR_FAQS, ...ORGANIZER_FAQS].map((item) => item.id)
+    expect(new Set(allIds).size).toBe(10)
+
+    const sponsorText = SPONSOR_FAQS.map((i) => `${i.question} ${i.answer}`).join(" ")
+    expect(sponsorText).toContain("không thu hộ")
+    expect(sponsorText).toContain("1:1")
+    expect(sponsorText).toContain("Nghị định 93")
+    expect(sponsorText).toContain("sao kê")
+
+    const organizerText = ORGANIZER_FAQS.map((i) => `${i.question} ${i.answer}`).join(" ")
+    expect(organizerText).toContain("0% phí nền tảng")
+    expect(organizerText).toContain("VietQR")
+    expect(organizerText).toContain("xác minh")
+    expect(organizerText).toContain("Nghị định 93")
+    expect(organizerText).toContain("1:1")
+  })
+
+  it("renders nothing when items is empty", () => {
+    expect(renderToStaticMarkup(createElement(PartnerFaqAccordion, { heading: "Câu hỏi thường gặp", items: [] }))).toBe(
+      ""
+    )
+  })
+
+  it("renders SSR-crawlable forceMount answers with print:block and escapes raw HTML safely", () => {
+    const unsafeItems: PartnerFaqItem[] = [
+      {
+        id: "xss-1",
+        question: "Câu hỏi <script>alert(1)</script>?",
+        answer: '<img src=x onerror="alert(1)">Nội dung an toàn',
+      },
+    ]
+
+    const html = renderToStaticMarkup(
+      createElement(PartnerFaqAccordion, {
+        id: "hoi-dap-doanh-nghiep",
+        heading: "Câu hỏi thường gặp cho doanh nghiệp",
+        description: "Giải đáp về cơ chế đối ứng 1:1 và chứng từ CSR.",
+        items: unsafeItems,
+      })
+    )
+
+    expect(html).toContain('id="hoi-dap-doanh-nghiep"')
+    expect(html).toContain('aria-labelledby="hoi-dap-doanh-nghiep-heading"')
+    expect(html).toContain('data-slot="accordion"')
+    expect(html).toContain('data-slot="accordion-trigger"')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain("print:block")
+    expect(html).toContain("Nội dung an toàn")
+    expect(html).not.toContain("<script>")
+    expect(html).not.toContain("<img ")
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;")
+  })
+
+  it("allows expanding multiple FAQ items simultaneously and supports keyboard navigation", () => {
+    act(() => {
+      root.render(
+        createElement(PartnerFaqAccordion, {
+          id: "hoi-dap-to-chuc",
+          heading: "Câu hỏi thường gặp cho ban tổ chức",
+          items: ORGANIZER_FAQS,
+        })
+      )
+    })
+
+    const triggers = [...container.querySelectorAll<HTMLButtonElement>('[data-slot="accordion-trigger"]')]
+    expect(triggers).toHaveLength(5)
+    expect(triggers.every((t) => t.getAttribute("aria-expanded") === "false")).toBe(true)
+
+    // Multiple items can remain open simultaneously (type="multiple")
+    act(() => {
+      triggers[0].click()
+      triggers[2].click()
+    })
+    expect(triggers[0].getAttribute("aria-expanded")).toBe("true")
+    expect(triggers[1].getAttribute("aria-expanded")).toBe("false")
+    expect(triggers[2].getAttribute("aria-expanded")).toBe("true")
+
+    // Keyboard ArrowDown moves focus from trigger 0 to trigger 1
+    act(() => {
+      triggers[0].focus()
+      triggers[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+    })
+    expect(document.activeElement).toBe(triggers[1])
+  })
+})

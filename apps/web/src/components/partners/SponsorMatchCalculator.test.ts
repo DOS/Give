@@ -1,0 +1,117 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import { SponsorMatchCalculator } from "@/components/partners/SponsorMatchCalculator"
+import { SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER } from "@/lib/partner-calculators"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+describe("SponsorMatchCalculator (DOS/Give#512)", () => {
+  let container: HTMLDivElement
+  let root: Root
+  let restorePolyfills: () => void
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    restorePolyfills = installRadixDomPolyfills()
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    restorePolyfills()
+  })
+
+  it("renders default 100M 1:1 simulation in SSR with Give primitives, zero nested cards, and zero-custody disclaimer", () => {
+    const html = renderToStaticMarkup(createElement(SponsorMatchCalculator))
+    expect(html).toContain('data-slot="card"')
+    expect(html).toContain('data-slot="progress"')
+    expect(html).toContain('data-slot="separator"')
+    expect(html).toContain("100.000.000")
+    expect(html).toContain("200.000.000")
+    expect(html).toContain("500")
+    expect(html).toContain(SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER)
+    // Strictly one outer Card container — zero nested bordered cards (DESIGN.md Section 1)
+    expect(html.match(/data-slot="card"/g)).toHaveLength(1)
+  })
+
+  it("updates 2x impact, donor count, aria-pressed states, and accessible labels interactively", () => {
+    act(() => {
+      root.render(createElement(SponsorMatchCalculator))
+    })
+
+    // Default state: 100M cap, 200k average donor gift
+    expect(container.querySelector("[data-sim-corporate]")?.textContent).toContain("100.000.000")
+    expect(container.querySelector("[data-sim-community]")?.textContent).toContain("100.000.000")
+    expect(container.querySelector("[data-sim-total]")?.textContent).toContain("200.000.000")
+    expect(container.querySelector("[data-sim-donors]")?.textContent).toContain("500")
+
+    // Progress bar reflects 50% / 50% split with accessible value
+    const progressbar = container.querySelector<HTMLElement>('[role="progressbar"]')
+    expect(progressbar).not.toBeNull()
+    expect(progressbar?.getAttribute("aria-valuenow")).toBe("50")
+
+    // Groups use aria-labelledby pointing to visible labels
+    const groups = [...container.querySelectorAll<HTMLElement>('[role="group"]')]
+    expect(groups).toHaveLength(2)
+    for (const group of groups) {
+      const labelId = group.getAttribute("aria-labelledby")
+      expect(labelId).toBeTruthy()
+      expect(container.querySelector(`#${CSS.escape(labelId!)}`)).not.toBeNull()
+    }
+
+    // All preset buttons meet 44px touch target and use semantic tokens
+    const capButtons = [...container.querySelectorAll<HTMLButtonElement>("button[data-cap-preset]")]
+    const giftButtons = [...container.querySelectorAll<HTMLButtonElement>("button[data-gift-preset]")]
+    expect(capButtons).toHaveLength(4)
+    expect(giftButtons).toHaveLength(3)
+
+    for (const button of [...capButtons, ...giftButtons]) {
+      expect(button.className).toContain("min-h-11")
+      expect(button.className).toContain("tabular-nums")
+      expect(button.className).toContain("duration-150")
+    }
+
+    const cap100 = container.querySelector<HTMLButtonElement>('button[data-cap-preset="100000000"]')!
+    const cap500 = container.querySelector<HTMLButtonElement>('button[data-cap-preset="500000000"]')!
+    expect(cap100.getAttribute("aria-pressed")).toBe("true")
+    expect(cap100.className).toContain("bg-primary-soft")
+    expect(cap100.className).toContain("border-primary")
+    expect(cap500.getAttribute("aria-pressed")).toBe("false")
+
+    // Switch CSR cap to 500.000.000 ₫ -> 1.000.000.000 ₫ total impact, ~2.500 donors at 200k avg
+    act(() => {
+      cap500.click()
+    })
+    expect(cap100.getAttribute("aria-pressed")).toBe("false")
+    expect(cap500.getAttribute("aria-pressed")).toBe("true")
+    expect(cap500.className).toContain("bg-primary-soft")
+    expect(container.querySelector("[data-sim-corporate]")?.textContent).toContain("500.000.000")
+    expect(container.querySelector("[data-sim-community]")?.textContent).toContain("500.000.000")
+    expect(container.querySelector("[data-sim-total]")?.textContent).toContain("1.000.000.000")
+    expect(container.querySelector("[data-sim-donors]")?.textContent).toContain("2.500")
+
+    // Switch avg donor gift to 500.000 ₫ -> ~1.000 donors while preserving 1B total impact
+    const gift500k = container.querySelector<HTMLButtonElement>('button[data-gift-preset="500000"]')!
+    act(() => {
+      gift500k.click()
+    })
+    expect(gift500k.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector("[data-sim-total]")?.textContent).toContain("1.000.000.000")
+    expect(container.querySelector("[data-sim-donors]")?.textContent).toContain("1.000")
+
+    // Zero-custody note is visible
+    expect(container.querySelector("[data-sim-zero-custody-disclaimer]")?.textContent).toContain(
+      SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER
+    )
+  })
+})
