@@ -18,7 +18,10 @@ describe("ProgressBar (DOS/Give#270)", () => {
     expect(html).toContain('aria-valuetext="64%"')
     expect(html).toContain("h-2")
     expect(html).not.toContain("h-1.5")
-    expect(html).toContain('<div class="h-full rounded bg-primary" style="width:64%"></div>')
+    expect(html).toContain('data-slot="progress-indicator"')
+    expect(html).toContain("h-full rounded")
+    expect(html).toContain("bg-primary")
+    expect(html).toContain('style="width:64%"')
   })
 
   it("clamps negative percentages to 0% and percentages above 100 to 100%", () => {
