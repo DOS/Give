@@ -18,6 +18,27 @@ Changes on `dev` since Give v14 (`716c022f`, Modern Web Platform & `shadcn/ui`
 Core Foundation — 100% App-only release, zero new database migrations, shaped by
 Modern Web Guidance):
 
+- `shadcn/ui` form & feedback primitives and global Radix `Toast` system: adds
+  `Input.tsx`, `Textarea.tsx`, Radix `Label.tsx`, `Select.tsx`, `Checkbox.tsx`,
+  `Separator.tsx`, upgrades `Field.tsx` with post-interaction `:user-invalid`
+  styling and accessible `role="alert"` error linking, and adds global Radix
+  `Toast` / `Toaster` mounted in `apps/web/src/app/layout.tsx` (mobile safe-area
+  clearance above `MobileActionBar`), wired into `CopyButton`, `ShareButtons`,
+  and `ActionForm`, with Vitest suites (#503 / #508).
+- `shadcn/ui` data display primitives (`Table`, `Progress`, `Accordion`) and
+  statement / FAQ modernization: adds composable `Table.tsx` (accessible
+  scrollable region and sticky headers adopted in Admin `DataTable`,
+  `StatementPreview`, and `DisbursementBreakdownCard`), Radix `Progress.tsx` with
+  fractional valuetext and print-exact fills adopted in `ProgressBar`, and Radix
+  `Accordion.tsx` adopted in `CampaignFaqAccordion` with `forceMount` +
+  `print:block` preserving SEO and Decree 93 printing, with Vitest suites
+  (#504 / #507).
+- Home Hero & Campaign/Statement UX + Core Web Vitals polish: adds
+  above-the-fold `priority` / `fetchPriority="high"` on first 3 Home cards,
+  secondary CTA & verified-statement clarity on `FeaturedReceipt`, print-safe
+  `content-visibility: auto` on off-screen statement and report rows
+  (`index >= 6`), and 1-tap VND preset chips + flat layout on
+  `SponsorMatchCard`, with Vitest suites (#505 / #506).
 - Mandatory Modern Web Guidance rule, Browser Support Policy, `shadcn/ui`
   foundation & legacy JS modernization: establishes the mandatory
   `/modern-web-guidance` workflow in `AGENTS.md` and baseline browser support
@@ -2617,11 +2638,25 @@ Promoted with JOY's approval:
 
 ### Pending Production (on `dev` / Beta, 2026-12-10)
 
-- **Give v15 (`#496`–`#498`, Modern Web Platform & `shadcn/ui` Core
-  Foundation):** Mandatory Modern Web Guidance rule, Browser Support Policy,
-  `shadcn/ui` foundation & legacy JS modernization (`#496` / `PR #499`),
-  `shadcn/ui` `Dialog` primitive and accessible modal overlays (`#497` /
-  `PR #500`), and `shadcn/ui` core primitives (`Button`, `Badge`, `Callout`,
-  `Card`, `Skeleton`, `Tooltip`, `ClientTabs`) and Modern Web Guidance overlay
-  polish (`#498` / `PR #501`) are staged on `dev` (`https://beta.give.vn`) and
-  await Production promotion (100% App-only release).
+- **Give v15 (`#496`–`#498`, `#503`–`#505`, Modern Web Platform & `shadcn/ui`
+  Core Foundation — Wave 1 & Wave 2):** Mandatory Modern Web Guidance rule,
+  Browser Support Policy, `shadcn/ui` foundation & legacy JS modernization
+  (`#496` / `PR #499`), `shadcn/ui` `Dialog` primitive and accessible modal
+  overlays (`#497` / `PR #500`), and `shadcn/ui` core primitives (`Button`,
+  `Badge`, `Callout`, `Card`, `Skeleton`, `Tooltip`, `ClientTabs`) and Modern
+  Web Guidance overlay polish (`#498` / `PR #501`) [Wave 1]; `shadcn/ui` form &
+  feedback primitives (`Input`, `Textarea`, Radix `Label`, `Select`, `Checkbox`,
+  `Separator`, upgraded `Field` with post-interaction `:user-invalid` +
+  accessible `role="alert"` error linking) and global Radix `Toast` / `Toaster`
+  mounted in `layout.tsx` (`#503` / `PR #508`), `shadcn/ui` data display
+  primitives (`Table` with accessible scrollable region & sticky headers adopted
+  in Admin `DataTable`, `StatementPreview`, and `DisbursementBreakdownCard`; Radix
+  `Progress` in `ProgressBar`; Radix `Accordion` in `CampaignFaqAccordion` with
+  `forceMount` + `print:block` preserving SEO and Decree 93 printing) (`#504` /
+  `PR #507`), and Home Hero & Campaign/Statement UX + Core Web Vitals polish
+  (above-the-fold `priority` / `fetchPriority="high"` on first 3 Home cards,
+  secondary CTA & verified-statement clarity on `FeaturedReceipt`, print-safe
+  `content-visibility: auto` on off-screen statement/report rows `index >= 6`,
+  and 1-tap VND preset chips + flat layout on `SponsorMatchCard`) (`#505` /
+  `PR #506`) [Wave 2] are staged on `dev` (`https://beta.give.vn`) and await
+  Production promotion (100% App-only release).
