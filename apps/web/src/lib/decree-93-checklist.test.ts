@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  buildClosingReportTemplate,
+  buildOpeningNoticeTemplate,
+  DECREE_93_CRITERIA,
+  DECREE_93_FAQS,
+  DECREE_93_LEGAL_DISCLAIMER,
+  DECREE_93_LEGAL_DISCLAIMER_TITLE,
+  DECREE_93_PHASES,
+  DECREE_93_STORAGE_KEY,
+  evaluateDecree93Checklist,
+  parseStoredChecklistState,
+  serializeChecklistState,
+} from "./decree-93-checklist"
+
+describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
+  it("defines exactly 10 statutory Decree 93/2021 criteria distributed 3 / 3 / 4 across 3 phases", () => {
+    expect(DECREE_93_PHASES).toHaveLength(3)
+    expect(DECREE_93_PHASES.map((p) => p.id)).toEqual(["before", "during", "after"])
+
+    expect(DECREE_93_CRITERIA).toHaveLength(10)
+    expect(DECREE_93_CRITERIA.filter((c) => c.phase === "before")).toHaveLength(3)
+    expect(DECREE_93_CRITERIA.filter((c) => c.phase === "during")).toHaveLength(3)
+    expect(DECREE_93_CRITERIA.filter((c) => c.phase === "after")).toHaveLength(4)
+
+    const ids = DECREE_93_CRITERIA.map((c) => c.id)
+    expect(new Set(ids).size).toBe(10)
+    expect(DECREE_93_CRITERIA.map((c) => c.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+
+    const allArticles = DECREE_93_CRITERIA.map((c) => c.articleRef).join(" | ")
+    expect(allArticles).toContain("Điều 17")
+    expect(allArticles).toContain("Điều 18")
+    expect(allArticles).toContain("Điều 19")
+    expect(allArticles).toContain("Điều 20")
+
+    for (const criterion of DECREE_93_CRITERIA) {
+      expect(criterion.title.length).toBeGreaterThan(10)
+      expect(criterion.explanation.length).toBeGreaterThan(20)
+      expect(criterion.giveAutomation.length).toBeGreaterThan(20)
+      expect(criterion.actionHint.length).toBeGreaterThan(20)
+    }
+  })
+
+  it("evaluates compliance score, percentage, per-phase sub-scores, tier thresholds, and action plan", () => {
+    // 0/10 -> high_risk
+    const zero = evaluateDecree93Checklist([])
+    expect(zero.score).toBe(0)
+    expect(zero.total).toBe(10)
+    expect(zero.percentage).toBe(0)
+    expect(zero.tier).toBe("high_risk")
+    expect(zero.tierLabel).toBe("Nguy cơ thiếu hồ sơ cao")
+    expect(zero.badgeTone).toBe("danger")
+    expect(zero.missingCriteria).toHaveLength(10)
+    expect(zero.missingCriteria[0].id).toBe("dedicated-bank-account")
+    expect(zero.phaseScores.map((s) => `${s.phase.id}:${s.completed}/${s.total}`)).toEqual([
+      "before:0/3",
+      "during:0/3",
+      "after:0/4",
+    ])
+
+    // 6/10 -> still high_risk (<7)
+    const sixIds = DECREE_93_CRITERIA.slice(0, 6).map((c) => c.id)
+    const six = evaluateDecree93Checklist(sixIds)
+    expect(six.score).toBe(6)
+    expect(six.percentage).toBe(60)
+    expect(six.tier).toBe("high_risk")
+    expect(six.phaseScores.map((s) => `${s.phase.id}:${s.completed}/${s.total}:${s.percentage}%`)).toEqual([
+      "before:3/3:100%",
+      "during:3/3:100%",
+      "after:0/4:0%",
+    ])
+
+    // 7/10 -> partial (7-9)
+    const seven = evaluateDecree93Checklist(DECREE_93_CRITERIA.slice(0, 7).map((c) => c.id))
+    expect(seven.score).toBe(7)
+    expect(seven.percentage).toBe(70)
+    expect(seven.tier).toBe("partial")
+    expect(seven.tierLabel).toBe("Cần bổ sung trước khi vận động/giải ngân")
+    expect(seven.badgeTone).toBe("warning")
+    expect(seven.missingCriteria).toHaveLength(3)
+
+    // 9/10 -> partial
+    const nine = evaluateDecree93Checklist(DECREE_93_CRITERIA.slice(0, 9).map((c) => c.id))
+    expect(nine.score).toBe(9)
+    expect(nine.percentage).toBe(90)
+    expect(nine.tier).toBe("partial")
+    expect(nine.missingCriteria.map((c) => c.id)).toEqual(["document-archiving"])
+
+    // 10/10 -> ready
+    const ten = evaluateDecree93Checklist(DECREE_93_CRITERIA.map((c) => c.id))
+    expect(ten.score).toBe(10)
+    expect(ten.percentage).toBe(100)
+    expect(ten.tier).toBe("ready")
+    expect(ten.tierLabel).toBe("Tuân thủ xuất sắc")
+    expect(ten.badgeTone).toBe("brand")
+    expect(ten.calloutTone).toBe("success")
+    expect(ten.progressTone).toBe("primary")
+    expect(ten.missingCriteria).toEqual([])
+  })
+
+  it("deduplicates checked IDs, ignores unknown IDs, and keeps prioritized action plan in lifecycle order", () => {
+    const result = evaluateDecree93Checklist([
+      "document-archiving",
+      "document-archiving",
+      "unknown-criterion",
+      "__proto__",
+      "stop-within-90-days",
+    ])
+    expect(result.score).toBe(2)
+    expect(result.completedIds).toEqual(["stop-within-90-days", "document-archiving"])
+    // Phase 1 items always precede Phase 2 and Phase 3 items in immediate action plan
+    expect(result.missingCriteria[0].phase).toBe("before")
+    expect(result.missingCriteria.map((c) => c.order)).toEqual([1, 2, 3, 4, 5, 7, 8, 9])
+  })
+
+  it("safely parses and serializes browser-local storage state without throwing", () => {
+    expect(DECREE_93_STORAGE_KEY).toBe("give_nd93_checklist_v1")
+    expect(parseStoredChecklistState(null)).toEqual([])
+    expect(parseStoredChecklistState("")).toEqual([])
+    expect(parseStoredChecklistState("{invalid-json")).toEqual([])
+    expect(parseStoredChecklistState('{"not":"array"}')).toEqual([])
+    expect(
+      parseStoredChecklistState(JSON.stringify(["dedicated-bank-account", 42, "fake-id", "dedicated-bank-account"]))
+    ).toEqual(["dedicated-bank-account"])
+
+    const serialized = serializeChecklistState(["document-archiving", "dedicated-bank-account", "fake-id"])
+    expect(parseStoredChecklistState(serialized)).toEqual(["dedicated-bank-account", "document-archiving"])
+  })
+
+  it("builds dynamic plain-text Article 17 opening and Article 19 closing templates with zero HTML injection", () => {
+    const defaultOpening = buildOpeningNoticeTemplate()
+    expect(defaultOpening).toContain("THÔNG BÁO CÔNG KHAI")
+    expect(defaultOpening).toContain("Điều 17 Nghị định 93/2021/NĐ-CP")
+    expect(defaultOpening).toContain("90 ngày")
+    expect(defaultOpening).toContain("UBND")
+    expect(defaultOpening).toContain("[Họ tên cá nhân / Tên tổ chức vận động]")
+
+    const defaultClosing = buildClosingReportTemplate()
+    expect(defaultClosing).toContain("BÁO CÁO CÔNG KHAI KẾT QUẢ")
+    expect(defaultClosing).toContain("Điều 19 Nghị định 93/2021/NĐ-CP")
+    expect(defaultClosing).toContain("sao kê ngân hàng")
+    expect(defaultClosing).toContain("ĐIỀU 20")
+
+    const customOpening = buildOpeningNoticeTemplate({
+      organizerName: "Nhóm Tình Nguyện <script>alert(1)</script> Ánh Dương",
+      campaignTitle: "Áo ấm vùng cao\n2026",
+      targetLocality: "Xã Mường Tè, Lai Châu",
+      startDate: "01/12/2026",
+      endDate: "28/02/2027",
+      bankAccountInfo: "0123456789 - MB Bank - NGUYEN VAN A",
+    })
+    expect(customOpening).toContain("Nhóm Tình Nguyện scriptalert(1)/script Ánh Dương")
+    expect(customOpening).toContain("Áo ấm vùng cao 2026")
+    expect(customOpening).toContain("Xã Mường Tè, Lai Châu")
+    expect(customOpening).toContain("01/12/2026")
+    expect(customOpening).toContain("28/02/2027")
+    expect(customOpening).toContain("0123456789 - MB Bank - NGUYEN VAN A")
+    expect(customOpening).not.toContain("<script>")
+    expect(customOpening).not.toContain("</script>")
+
+    const customClosing = buildClosingReportTemplate({
+      organizerName: "Quỹ Cộng Đồng <b>Thiện Tâm</b>",
+      campaignTitle: "Bữa cơm đến trường",
+      targetLocality: "Huyện Bắc Hà, Lào Cai",
+    })
+    expect(customClosing).toContain("Quỹ Cộng Đồng bThiện Tâm/b")
+    expect(customClosing).toContain("Bữa cơm đến trường")
+    expect(customClosing).toContain("Huyện Bắc Hà, Lào Cai")
+    expect(customClosing).not.toContain("<b>")
+  })
+
+  it("enforces explicit legal disclaimer and structured Decree 93 FAQ invariants", () => {
+    expect(DECREE_93_LEGAL_DISCLAIMER_TITLE).toContain("Lưu ý pháp lý")
+    expect(DECREE_93_LEGAL_DISCLAIMER).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(DECREE_93_LEGAL_DISCLAIMER).toContain("KHÔNG phải tư vấn pháp lý chính thức")
+    expect(DECREE_93_LEGAL_DISCLAIMER).toContain("KHÔNG phải xác nhận hay chứng nhận của cơ quan nhà nước")
+
+    expect(DECREE_93_FAQS.length).toBeGreaterThanOrEqual(5)
+    const faqIds = DECREE_93_FAQS.map((f) => f.id)
+    expect(new Set(faqIds).size).toBe(faqIds.length)
+  })
+})
