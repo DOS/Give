@@ -4,7 +4,12 @@ import { StatementImportError } from "@/server/channels/statement-import/errors"
 import { csvStatementParser } from "@/test/csv-statement-parser"
 
 import { statementParsers } from "."
+import { syntheticCsv as acbCsv } from "./acb/fixtures/synthetic"
+import { syntheticCsv as bidvCsv } from "./bidv/fixtures/synthetic"
+import { syntheticCsv as mbCsv } from "./mb-bank/fixtures/synthetic"
 import { assertSupportedFormat, ParserRegistry } from "./registry"
+import { syntheticCsv as tcbCsv } from "./techcombank-business/fixtures/synthetic"
+import { syntheticCsv as vcbCsv } from "./vietcombank/fixtures/synthetic"
 
 describe("ParserRegistry", () => {
   it("accepts formats with a stable row id, a running balance or both", () => {
@@ -42,9 +47,38 @@ describe("ParserRegistry", () => {
     expect(() => new ParserRegistry([csvStatementParser({ bankBins })])).toThrow("six-digit bank BINs")
   })
 
-  it("ships the Techcombank Business parser only (DOS/Give#17)", () => {
+  it("ships all five production Vietnamese bank statement parsers (DOS/Give#17, DOS/Give#527)", () => {
     expect(statementParsers.get("test-csv")).toBeUndefined()
     expect(statementParsers.forBank("970407").map((p) => p.name)).toEqual(["tcb-business"])
-    expect(statementParsers.forBank("970436")).toEqual([])
+    expect(statementParsers.forBank("970422").map((p) => p.name)).toEqual(["mb-bank"])
+    expect(statementParsers.forBank("970436").map((p) => p.name)).toEqual(["vietcombank"])
+    expect(statementParsers.forBank("970418").map((p) => p.name)).toEqual(["bidv"])
+    expect(statementParsers.forBank("970416").map((p) => p.name)).toEqual(["acb"])
+    expect(statementParsers.forBank("970499")).toEqual([])
+
+    const names = ["tcb-business", "mb-bank", "vietcombank", "bidv", "acb"]
+    expect(new Set(names).size).toBe(names.length)
+    for (const name of names) {
+      const parser = statementParsers.get(name)
+      expect(parser).toBeDefined()
+      expect(parser!.hasStableRowId || parser!.hasRunningBalance).toBe(true)
+    }
+  })
+
+  it("refuses cross-bank statement uploads across all new parsers", async () => {
+    const samples: Record<string, Uint8Array> = {
+      "tcb-business": tcbCsv(),
+      "mb-bank": mbCsv(),
+      vietcombank: vcbCsv(),
+      bidv: bidvCsv(),
+      acb: acbCsv(),
+    }
+    for (const parserName of ["mb-bank", "vietcombank", "bidv", "acb"]) {
+      const parser = statementParsers.get(parserName)!
+      for (const [sampleBank, file] of Object.entries(samples)) {
+        if (sampleBank === parserName) continue
+        await expect(parser.parse(file)).rejects.toThrow("STATEMENT_PARSE_FAILED")
+      }
+    }
   })
 })
