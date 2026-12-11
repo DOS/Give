@@ -82,4 +82,17 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     state.settings = null
     expect(await text()).not.toContain("đội tài chính của Give đã đối chiếu")
   })
+
+  it("offers a subtle local statement checker helper link before uploading (DOS/Give#529)", async () => {
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const uploadPanel = doc.querySelector("section#upload")
+    expect(uploadPanel).not.toBeNull()
+
+    const checkerLink = uploadPanel?.querySelector('a[href="/demo/statement-checker"]')
+    expect(checkerLink).not.toBeNull()
+    expect(checkerLink?.textContent).toContain("Kiểm thử file sao kê cục bộ")
+    expect(checkerLink?.className).toContain("min-h-11")
+    expect(checkerLink?.className).not.toContain("btn-primary")
+  })
 })

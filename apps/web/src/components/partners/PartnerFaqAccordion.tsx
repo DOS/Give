@@ -74,7 +74,7 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
     id: "organizer-decree-93",
     question: "Tính năng nhập sao kê và xuất Hồ sơ Nghị định 93 hoạt động ra sao?",
     answer:
-      "Ban tổ chức tải lên tệp sao kê ngân hàng (CSV hoặc Excel) theo định kỳ. Hệ thống tự động đối soát từng khoản thu theo mã ủng hộ, cập nhật sổ cái công khai cho cộng đồng tra cứu và tổng hợp sẵn Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP để lưu trữ hoặc in ấn.",
+      "Ban tổ chức tải lên tệp sao kê ngân hàng (CSV hoặc Excel) theo định kỳ — hiện hỗ trợ sẵn 5 ngân hàng phổ biến gồm MB Bank, Vietcombank, BIDV, ACB và Techcombank. Hệ thống tự động đối soát từng khoản thu theo mã ủng hộ, cập nhật sổ cái công khai cho cộng đồng tra cứu và tổng hợp sẵn Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP để lưu trữ hoặc in ấn.",
   },
   {
     id: "organizer-corporate-match",
