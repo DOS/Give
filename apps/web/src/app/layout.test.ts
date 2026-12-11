@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+
+import { Window } from "happy-dom"
 import { createElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -79,5 +82,70 @@ describe("RootLayout chrome & session isolation (DOS/Give#335)", () => {
     expect(html).not.toContain("SiteFooter")
     expect(html).not.toContain("ring-box-scroll")
     expect(html).toContain("Embed")
+  })
+})
+
+describe("RootLayout horizontal overflow & container-page contract (DOS/Give#535)", () => {
+  beforeEach(() => {
+    state.headers = new Headers()
+    state.session = null
+    getSessionMock.mockClear()
+    countUnreadNoticesMock.mockClear()
+  })
+
+  it("applies overflow-x-clip on body and w-full min-w-0 on main for normal routes without overflow-x-hidden", async () => {
+    const html = renderToStaticMarkup(await RootLayout({ children: createElement("div", null, "Page") as ReactNode }))
+    const doc = new Window().document
+    doc.documentElement.innerHTML = html
+
+    const body = doc.querySelector("body")
+    const main = doc.querySelector("main#main")
+    expect(body).not.toBeNull()
+    expect(main).not.toBeNull()
+
+    const bodyClasses = body!.className.split(/\s+/)
+    expect(bodyClasses).toContain("overflow-x-clip")
+    expect(bodyClasses).not.toContain("overflow-x-hidden")
+    expect(bodyClasses).not.toContain("overflow-hidden")
+
+    const mainClasses = main!.className.split(/\s+/)
+    expect(mainClasses).toEqual(expect.arrayContaining(["w-full", "min-w-0", "flex-1"]))
+  })
+
+  it("applies overflow-x-clip on body and w-full min-w-0 on main for embed routes", async () => {
+    state.headers = new Headers({ [EMBED_HEADER]: "1" })
+    const html = renderToStaticMarkup(await RootLayout({ children: createElement("div", null, "Embed") as ReactNode }))
+    const doc = new Window().document
+    doc.documentElement.innerHTML = html
+
+    const bodyClasses = doc.querySelector("body")!.className.split(/\s+/)
+    expect(bodyClasses).toContain("overflow-x-clip")
+    expect(bodyClasses).not.toContain("overflow-x-hidden")
+
+    const mainClasses = doc.querySelector("main#main")!.className.split(/\s+/)
+    expect(mainClasses).toEqual(expect.arrayContaining(["w-full", "min-w-0", "flex-1"]))
+  })
+
+  it("declares box-sizing: border-box and min-width: 0 on @utility container-page and overflow-x: clip on html/body", () => {
+    const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8")
+
+    const containerMatch = css.match(/@utility\s+container-page\s*\{([\s\S]*?)\}/)
+    expect(containerMatch).not.toBeNull()
+    const containerBody = containerMatch![1]
+    expect(containerBody).toContain("box-sizing: border-box;")
+    expect(containerBody).toContain("margin-inline: auto;")
+    expect(containerBody).toContain("width: 100%;")
+    expect(containerBody).toContain("min-width: 0;")
+    expect(containerBody).toContain("padding-inline: var(--gutter);")
+
+    const htmlMatch = css.match(/@layer\s+base\s*\{[\s\S]*?html\s*\{([\s\S]*?)\}/)
+    expect(htmlMatch).not.toBeNull()
+    expect(htmlMatch![1]).toContain("overflow-x: clip;")
+    expect(htmlMatch![1]).not.toContain("overflow-x: hidden")
+
+    const bodyMatch = css.match(/@layer\s+base\s*\{[\s\S]*?\bbody\s*\{([\s\S]*?)\}/)
+    expect(bodyMatch).not.toBeNull()
+    expect(bodyMatch![1]).toContain("overflow-x: clip;")
+    expect(bodyMatch![1]).not.toContain("overflow-x: hidden")
   })
 })

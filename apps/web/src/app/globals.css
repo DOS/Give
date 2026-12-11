@@ -192,10 +192,12 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-bg text-base text-fg antialiased;
+    overflow-x: clip;
   }
 
   h1,
@@ -266,8 +268,10 @@
  * the gutter (16, 24 or 32px) outside it, so every page starts at one edge.
  */
 @utility container-page {
+  box-sizing: border-box;
   margin-inline: auto;
   width: 100%;
+  min-width: 0;
   max-width: calc(var(--container-max) + 2 * var(--gutter));
   padding-inline: var(--gutter);
 }
