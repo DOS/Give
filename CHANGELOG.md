@@ -12,6 +12,43 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v18 (2026-12-11)
+
+Changes on `dev` since Give v17 (`31204d0c`, Vietnamese Bank Statement Parsers &
+Privacy-First In-Browser Statement Checker — 100% App-only release, zero
+database schema changes, shaped by Modern Web Guidance):
+
+- Production Vietnamese Bank Statement Parsers (`mb-bank`, `vietcombank`,
+  `bidv`, `acb`): adds shared table/balance/PII parser core (`sheet/table.ts`)
+  and 4 new production bank statement parsers registered in
+  `apps/web/src/server/statement-parsers/index.ts` alongside Techcombank
+  (`970407`) — MB Bank (`970422`), Vietcombank (`970436`), BIDV (`970418`), and
+  ACB (`970416`) — immediately enabling all 5 banks in `/me/statements` with
+  exact `bigint` VND math, running-balance continuity verification (oldest-first
+  & newest-first with ambiguous order refusal), `normalizeStatement` contract
+  honesty, cross-bank banner rejection, explicit VND enforcement, and
+  `counterpartyAccount` masking (`****XXXX`) in both `tx` and `raw.cells`, with
+  393 parser Vitest tests (`#527` / `#530`).
+- Privacy-First In-Browser Statement Reconciliation Checker
+  (`/demo/statement-checker`): adds pure zero-upload client-side reconciliation
+  engine (`apps/web/src/lib/statement-checker/`) supporting RFC 4180 CSV/TSV
+  plus lazy-loaded `read-excel-file/browser` `.xlsx` parsing, 5-bank auto-detect
+  (MB, VCB, BIDV, ACB, Techcombank + Generic VN fallback), VN phone/CCCD/account
+  PII masking preserving Crockford Base32 mod-31 `GV[2-9A-Z]{7}` &
+  `GV-DEMO-...` codes, exact `BigInt` VND summaries, running-balance continuity
+  checks, 5 MB / 5,000-row caps with 100-row table pagination, and 5 one-tap
+  synthetic bank samples on `/demo/statement-checker` (`StatementCheckerClient`,
+  zero server/DB imports, 105 `client-boundary` checks + 30 new Vitest tests,
+  `#528` / `#531`).
+- Statement Checker OpenGraph Card, Proxy CDN Exemption, Cross-links & Sitemap:
+  adds `buildStatementCheckerOgCardModel()` in `lib/og-cards.ts`, 1200x630
+  `/demo/statement-checker/opengraph-image.tsx` (bundled local TTFs, zero
+  outbound fetches, `PUBLIC_COVER_CACHE` + `nosniff`), extends both
+  `EXACT_PUBLIC_OG_IMAGE_RE` and `config.matcher` in `src/proxy.ts`, updates
+  `/demo`, `/for-organizers` (5 supported banks + FAQ), and `/me/statements`
+  with quiet `min-h-11` cross-links, and registers `/demo/statement-checker` in
+  `sitemap.ts`, with Vitest suites (`#529` / `#532`).
+
 ### Give v17 (2026-12-11)
 
 Changes on `dev` since Give v16 (`d69ec082`, Interactive Showcase Demo & Dynamic
@@ -2716,14 +2753,30 @@ Promoted with JOY's approval:
   2.0 on `/admin/roles` & `/admin/roles/export` (`#481` / #482), and Give v13
   release docs (#487).
 
+### On Production (2026-12-11)
+
+Promoted with JOY's approval:
+
+- **Give v17 (`#519`–`#521`, 100% App-only release):** Give `main` merged `dev`
+  through #526 (merge commit `31204d0c`, zero new database migrations, verified
+  live on `https://give.vn`), deploying Dynamic 1200x630 OpenGraph PNG cards for
+  `/for-sponsors`, `/for-organizers`, and `/demo` + exact `proxy.ts` CDN
+  exemption (`#519` / #523), Interactive 60-Second Showcase Demo at `/demo`
+  with CSR 1:1 simulator, instant statement filter, milestone proofs, Decree 93
+  dossier & strict non-payment safety (`#520` / #522), `/demo` cross-linking
+  across `/for-sponsors`, `/for-organizers`, `SiteFooter`, and `sitemap.ts`
+  (`#521` / #524), and release docs sync (#525).
+
 ### Pending Production (on `dev` / Beta, 2026-12-11)
 
-- **Give v17 (`#519`–`#521`, Interactive Showcase Demo & Dynamic Social OG Cards
-  — 100% App-only, zero DB changes):** Dynamic 1200x630 OpenGraph PNG cards for
-  `/for-sponsors`, `/for-organizers`, and `/demo` + exact `proxy.ts` CDN
-  exemption (`#519` / `PR #523`), Interactive 60-Second Showcase Demo at `/demo`
-  with CSR 1:1 simulator, instant statement filter, milestone proofs, Decree 93
-  dossier & strict non-payment safety (`#520` / `PR #522`), and `/demo`
-  cross-linking across `/for-sponsors`, `/for-organizers`, `SiteFooter`, and
-  `sitemap.ts` (`#521` / `PR #524`) are staged on `dev`
-  (`https://beta.give.vn`) and await Production promotion.
+- **Give v18 (`#527`–`#529`, Vietnamese Bank Statement Parsers & In-Browser
+  Statement Checker — 100% App-only, zero DB changes):** Production server
+  statement parsers for MB Bank (`970422`), Vietcombank (`970436`), BIDV
+  (`970418`), and ACB (`970416`) alongside Techcombank (`#527` / `PR #530`),
+  100% browser-local privacy-first Statement Reconciliation Checker at
+  `/demo/statement-checker` with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`,
+  and VN PII masking (`#528` / `PR #531`), and `/demo/statement-checker`
+  1200x630 OG card, exact `proxy.ts` CDN exemption, cross-links across `/demo`,
+  `/for-organizers`, and `/me/statements`, and `sitemap.ts` registration
+  (`#529` / `PR #532`) are staged on `dev` (`https://beta.give.vn`) and await
+  Production promotion.
