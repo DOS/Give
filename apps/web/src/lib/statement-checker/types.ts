@@ -1,0 +1,138 @@
+/**
+ * Pure browser-side types and constants for `/demo/statement-checker` (DOS/Give#528).
+ *
+ * Strict client-boundary invariant:
+ * - Zero imports from `@/server/*` or `@/lib/supabase`.
+ * - Every file operation happens 100% locally in browser memory.
+ */
+
+export const MAX_STATEMENT_FILE_BYTES = 5 * 1024 * 1024 // 5 MB
+export const MAX_PARSED_ROWS = 5_000
+export const MAX_DISPLAY_ROWS = 100
+
+export type SampleBankId = "mb" | "vcb" | "bidv" | "acb" | "tcb"
+export type BankId = SampleBankId | "generic"
+
+export type StatementSourceKind = "sample" | "local_file"
+
+export type CsvDelimiter = "," | ";" | "\t"
+export type CsvEncoding = "utf-8" | "utf-8-bom" | "utf-16le-bom"
+
+export interface CsvParseResult {
+  rows: string[][]
+  delimiter: CsvDelimiter
+  encoding: CsvEncoding
+  truncated: boolean
+  totalRawRows: number
+}
+
+export interface ColumnMapping {
+  date: number | null
+  debit: number | null
+  credit: number | null
+  amount: number | null
+  balance: number | null
+  ref: number | null
+  description: number | null
+  counterpartyName: number | null
+  counterpartyAccount: number | null
+}
+
+export interface DetectedBankLayout {
+  bankId: BankId
+  bankName: string
+  confidence: "high" | "medium" | "fallback"
+  headerRowIndex: number
+  columns: ColumnMapping
+  headers: string[]
+}
+
+export type MatchStatus = "matched_gv" | "unmatched_in" | "outbound"
+export type StatementFilter = "all" | MatchStatus
+export type GvCodeKind = "checksum" | "demo"
+
+export type BalanceStatus = "continuous" | "discrepancy" | "no_balance_column" | "insufficient_rows"
+export type BalanceOrder = "oldest_first" | "newest_first" | "unknown"
+
+export interface BalanceDiscrepancy {
+  /** 1-based data row index where the running balance diverged. */
+  rowNumber: number
+  expectedVnd: number
+  actualVnd: number
+  deltaVnd: number
+}
+
+export interface ParsedStatementRow {
+  id: string
+  /** 1-based index among parsed transaction rows. */
+  rowNumber: number
+  dateText: string
+  direction: "in" | "out"
+  /** Always positive integer VND amount. */
+  amountVnd: number
+  /** Integer VND running balance when present on the statement, otherwise null. */
+  balanceVnd: number | null
+  refNo: string | null
+  rawDescription: string
+  maskedDescription: string
+  counterpartyName: string | null
+  counterpartyAccountRaw: string | null
+  counterpartyAccountMasked: string | null
+  gvCodes: string[]
+  primaryGvCode: string | null
+  gvCodeKind: GvCodeKind | null
+  matchStatus: MatchStatus
+  piiRedactionCount: number
+  warnings: string[]
+}
+
+export interface StatementSummary {
+  totalRows: number
+  matchedGvCount: number
+  unmatchedInboundCount: number
+  outboundCount: number
+  totalInboundVnd: number
+  matchedGvVnd: number
+  unmatchedInboundVnd: number
+  totalOutboundVnd: number
+  balanceStatus: BalanceStatus
+  balanceOrder: BalanceOrder
+  balanceCheckedTransitions: number
+  balanceDiscrepancies: BalanceDiscrepancy[]
+  piiRedactedRowsCount: number
+  piiRedactedItemsCount: number
+  skippedInvalidRows: number
+  truncated: boolean
+}
+
+export interface StatementCheckResult {
+  sourceKind: StatementSourceKind
+  sourceLabel: string
+  fileName: string | null
+  layout: DetectedBankLayout
+  rows: ParsedStatementRow[]
+  summary: StatementSummary
+}
+
+export interface SampleBankPreset {
+  id: SampleBankId
+  bankName: string
+  shortLabel: string
+  accountLabel: string
+  periodLabel: string
+  description: string
+  csv: string
+}
+
+export class StatementCheckerError extends Error {
+  readonly code: "FILE_TOO_LARGE" | "UNSUPPORTED_FORMAT" | "EMPTY_FILE" | "NO_HEADER_FOUND" | "PARSE_FAILED"
+
+  constructor(
+    code: "FILE_TOO_LARGE" | "UNSUPPORTED_FORMAT" | "EMPTY_FILE" | "NO_HEADER_FOUND" | "PARSE_FAILED",
+    message: string
+  ) {
+    super(message)
+    this.name = "StatementCheckerError"
+    this.code = code
+  }
+}
