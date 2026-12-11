@@ -40,11 +40,20 @@ describe("ForOrganizersPage (/for-organizers, DOS/Give#513)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("0% phí nền tảng")
 
-    // Hero region has strictly 1 primary CTA (/start) and 1 quiet link (#dang-ky).
+    // Hero region has strictly 1 primary CTA (/start) and quiet links (/demo, #dang-ky) with 44px touch targets.
     const hero = doc.querySelector("section")!
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/start"]')?.textContent?.trim()).toBe("Tạo chiến dịch miễn phí")
+    const heroDemoLink = hero.querySelector('a[href="/demo"]')
+    expect(heroDemoLink?.textContent?.trim()).toBe("Trải nghiệm chiến dịch mẫu 60 giây")
+    expect(heroDemoLink?.className).toContain("min-h-11")
+    expect(heroDemoLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="#dang-ky"]')?.textContent?.trim()).toBe("Đăng ký gói đồng hành xác minh")
+
+    // Strictly at most 1 primary CTA per page section across the entire page (DESIGN.md 6).
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
 
     // 3 core pillars in a semantic unordered list.
     const pillarsSection = doc.querySelector("#cam-ket")!

@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises"
+import { ImageResponse } from "next/og"
+import { createElement } from "react"
 
 import { isPublicCampaignVisible, isPublicStatus, type CampaignStatus } from "./campaigns"
 import { PUBLIC_COVER_CACHE } from "./cover-route"
@@ -702,4 +704,345 @@ export function hasCompletePublicTotals(
     if (!totals.has(campaign.id)) return false
   }
   return true
+}
+
+// ---------------------------------------------------------------------------
+// 4. Static Brand / Landing Open Graph cards (`/for-sponsors`, `/for-organizers`, `/demo`)
+// ---------------------------------------------------------------------------
+
+export interface BrandOgCardModel {
+  eyebrow: string
+  headline: string
+  subtitle: string
+  stats: readonly [string, string, string]
+  footer: string
+  footerNote: string
+}
+
+const BRAND_OG_LIMITS = {
+  eyebrow: 60,
+  headline: 80,
+  subtitle: 140,
+  stat: 32,
+  footer: 48,
+  footerNote: 80,
+} as const
+
+function buildBrandOgCardModel(input: BrandOgCardModel): BrandOgCardModel {
+  return {
+    eyebrow: sanitizeOgText(input.eyebrow, BRAND_OG_LIMITS.eyebrow),
+    headline: sanitizeOgText(input.headline, BRAND_OG_LIMITS.headline),
+    subtitle: sanitizeOgText(input.subtitle, BRAND_OG_LIMITS.subtitle),
+    stats: [
+      sanitizeOgText(input.stats[0], BRAND_OG_LIMITS.stat),
+      sanitizeOgText(input.stats[1], BRAND_OG_LIMITS.stat),
+      sanitizeOgText(input.stats[2], BRAND_OG_LIMITS.stat),
+    ],
+    footer: sanitizeOgText(input.footer, BRAND_OG_LIMITS.footer),
+    footerNote: sanitizeOgText(input.footerNote, BRAND_OG_LIMITS.footerNote),
+  }
+}
+
+export function buildSponsorLandingOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Dành cho Doanh nghiệp · CSR 1:1",
+    headline: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch",
+    subtitle: "Không giữ hộ tiền · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93",
+    stats: ["0% giữ hộ tiền", "Đối ứng 1:1", "Nghị định 93"],
+    footer: "give.vn/for-sponsors",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildOrganizerLandingOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Dành cho Tổ chức & Nhà vận động",
+    headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
+    subtitle: "Ủng hộ trực tiếp qua VietQR · Sao kê tự động công khai · Hồ sơ Nghị định 93",
+    stats: ["0% phí nền tảng", "Tiền thẳng VietQR", "Sao kê công khai"],
+    footer: "give.vn/for-organizers",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildDemoOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Trải nghiệm 60 giây · Dữ liệu minh họa",
+    headline: "Xem cách Give.vn công khai sao kê & tài trợ 1:1",
+    subtitle: "Mô phỏng tài trợ đối ứng · Lọc sao kê đối soát tức thì · Hồ sơ Nghị định 93 mẫu",
+    stats: ["Demo tương tác", "Không chuyển tiền", "Chuẩn Nghị định 93"],
+    footer: "give.vn/demo",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+/**
+ * Renders a crisp 1200x630 editorial Open Graph PNG card for Give landing and
+ * demo routes (DOS/Give#519).
+ *
+ * Security invariants:
+ * - Zero SSRF: loads ONLY bundled local Be Vietnam Pro TTFs via `loadOgFonts()`.
+ * - Sanitizes all text through `sanitizeOgText()` so Satori never triggers
+ *   outbound Twemoji or external font fetches.
+ * - Uses exclusively `OG_COLORS` tokens aligned with DESIGN.md.
+ */
+export async function renderBrandOgCard(model: BrandOgCardModel): Promise<ImageResponse> {
+  const safe = buildBrandOgCardModel(model)
+  const fonts = await loadOgFonts()
+
+  const shieldIcon = createElement(
+    "svg",
+    {
+      width: "18",
+      height: "18",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: OG_COLORS.primary,
+      strokeWidth: "2.5",
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      style: { marginRight: "8px" },
+    },
+    createElement("path", { d: "M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6Z" }),
+    createElement("path", { d: "m9 12 2 2 4-4" })
+  )
+
+  const checkIcon = () =>
+    createElement(
+      "svg",
+      {
+        width: "18",
+        height: "18",
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: OG_COLORS.primary,
+        strokeWidth: "2.5",
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        style: { marginRight: "10px" },
+      },
+      createElement("path", { d: "M20 6 9 17l-5-5" })
+    )
+
+  const cardTree = createElement(
+    "div",
+    {
+      style: {
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        backgroundColor: OG_COLORS.bg,
+        color: OG_COLORS.text,
+        fontFamily: `"${OG_FONT_FAMILY}"`,
+      },
+    },
+    // Top brand accent strip
+    createElement("div", {
+      style: {
+        width: "100%",
+        height: "10px",
+        backgroundColor: OG_COLORS.primary,
+        display: "flex",
+      },
+    }),
+    // Main card body
+    createElement(
+      "div",
+      {
+        style: {
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          padding: "44px 64px 40px",
+        },
+      },
+      // Top row: Eyebrow badge + Give wordmark
+      createElement(
+        "div",
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          },
+        },
+        createElement(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              backgroundColor: OG_COLORS.primarySoft,
+              color: OG_COLORS.primary,
+              fontSize: "18px",
+              fontWeight: 700,
+              padding: "8px 16px",
+              borderRadius: "4px",
+            },
+          },
+          shieldIcon,
+          safe.eyebrow
+        ),
+        createElement(
+          "div",
+          { style: { display: "flex", alignItems: "center" } },
+          createElement(
+            "div",
+            {
+              style: {
+                width: "36px",
+                height: "36px",
+                borderRadius: "4px",
+                backgroundColor: OG_COLORS.primary,
+                color: OG_COLORS.primaryFg,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "22px",
+                fontWeight: 700,
+                marginRight: "10px",
+              },
+            },
+            "G"
+          ),
+          createElement(
+            "div",
+            {
+              style: {
+                display: "flex",
+                fontSize: "28px",
+                fontWeight: 700,
+                color: OG_COLORS.text,
+              },
+            },
+            "Give"
+          )
+        )
+      ),
+      // Hero headline + subtitle
+      createElement(
+        "div",
+        {
+          style: {
+            display: "flex",
+            flexDirection: "column",
+            marginTop: "16px",
+            marginBottom: "16px",
+          },
+        },
+        createElement(
+          "div",
+          {
+            style: {
+              display: "flex",
+              maxWidth: "880px",
+              fontSize: "48px",
+              fontWeight: 700,
+              lineHeight: 1.2,
+              color: OG_COLORS.text,
+            },
+          },
+          safe.headline
+        ),
+        createElement(
+          "div",
+          {
+            style: {
+              display: "flex",
+              marginTop: "18px",
+              fontSize: "22px",
+              lineHeight: 1.45,
+              color: OG_COLORS.muted,
+            },
+          },
+          safe.subtitle
+        )
+      ),
+      // 3 crisp stat chips + bottom domain strip
+      createElement(
+        "div",
+        {
+          style: {
+            display: "flex",
+            flexDirection: "column",
+          },
+        },
+        createElement(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              marginBottom: "28px",
+            },
+          },
+          ...safe.stats.map((stat, index) =>
+            createElement(
+              "div",
+              {
+                key: `${index}-${stat}`,
+                style: {
+                  display: "flex",
+                  alignItems: "center",
+                  backgroundColor: OG_COLORS.surface,
+                  border: `1px solid ${OG_COLORS.border}`,
+                  borderRadius: "4px",
+                  padding: "12px 20px",
+                  marginRight: index < safe.stats.length - 1 ? "16px" : "0px",
+                  fontSize: "19px",
+                  fontWeight: 700,
+                  color: OG_COLORS.text,
+                },
+              },
+              checkIcon(),
+              stat
+            )
+          )
+        ),
+        createElement(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingTop: "18px",
+              borderTop: `1px solid ${OG_COLORS.border}`,
+            },
+          },
+          createElement(
+            "span",
+            {
+              style: {
+                display: "flex",
+                fontSize: "18px",
+                color: OG_COLORS.muted,
+              },
+            },
+            safe.footerNote
+          ),
+          createElement(
+            "span",
+            {
+              style: {
+                display: "flex",
+                fontSize: "20px",
+                fontWeight: 700,
+                color: OG_COLORS.primary,
+              },
+            },
+            safe.footer
+          )
+        )
+      )
+    )
+  )
+
+  return new ImageResponse(cardTree, {
+    ...OG_IMAGE_SIZE,
+    headers: ogImageHeaders(true),
+    fonts: ogFontsOption(fonts),
+  })
 }

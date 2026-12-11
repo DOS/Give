@@ -40,11 +40,20 @@ describe("ForSponsorsPage (/for-sponsors, DOS/Give#513)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("đối ứng 1:1")
 
-    // Hero region has strictly 1 primary CTA (#dang-ky) and 1 quiet link (/transparency).
+    // Hero region has strictly 1 primary CTA (#dang-ky) and quiet links (/demo, /transparency) with 44px touch targets.
     const hero = doc.querySelector("section")!
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#dang-ky"]')?.textContent?.trim()).toBe("Đăng ký thí điểm 1:1")
+    const heroDemoLink = hero.querySelector('a[href="/demo"]')
+    expect(heroDemoLink?.textContent?.trim()).toBe("Xem chiến dịch mẫu 60 giây")
+    expect(heroDemoLink?.className).toContain("min-h-11")
+    expect(heroDemoLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="/transparency"]')?.textContent?.trim()).toBe("Xem sổ minh bạch trực tiếp")
+
+    // Strictly at most 1 primary CTA per page section across the entire page (DESIGN.md 6).
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
 
     // 3-step zero-custody flow in an ordered list.
     const flowSection = doc.querySelector("#quy-trinh")!
