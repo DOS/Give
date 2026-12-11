@@ -85,10 +85,13 @@ export default function ForOrganizersPage() {
               vẹn 100% số tiền ủng hộ qua VietQR, đối soát sao kê tự động và công khai minh bạch chuẩn Nghị định
               93/2021.
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
               <ButtonLink href="/start" size="lg" className="max-sm:w-full">
                 Tạo chiến dịch miễn phí
               </ButtonLink>
+              <Link href="/demo" className="inline-flex min-h-11 items-center justify-center link">
+                Trải nghiệm chiến dịch mẫu 60 giây
+              </Link>
               <Link href="#dang-ky" className="inline-flex min-h-11 items-center justify-center link">
                 Đăng ký gói đồng hành xác minh
               </Link>

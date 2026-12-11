@@ -25,6 +25,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
       { href: "/transparency", label: "Cam kết minh bạch & sổ cái" },
       { href: "/organizers", label: "Người tổ chức minh bạch" },
       { href: "/for-sponsors", label: "Tài trợ đối ứng CSR" },
+      { href: "/demo", label: "Trải nghiệm thử (Demo 60s)" },
       { href: "/#minh-bach", label: "Tiền đi thẳng vào tài khoản" },
       { href: "/#hai-hinh-thuc", label: "Hai cách gây quỹ" },
     ],
