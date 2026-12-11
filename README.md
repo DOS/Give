@@ -26,21 +26,21 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#453`–`#457`, `PR #464`, `1ed81816`, 100% App-only) + Give v12
   (`#465`–`#469`, `PR #476`, `03a44a11`, 100% App-only) + Give v13
   (`#477`–`#481`, `PR #488`, `30869166`, 100% App-only) + Give v14
-  (`#489`–`#491`, `PR #495`, `716c022f`, `DOS/DOS.Me#2415`) + **Give v15
-  (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only)**.
+  (`#489`–`#491`, `PR #495`, `716c022f`, `DOS/DOS.Me#2415`) + Give v15
+  (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only) + **Give
+  v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v16 (`#511`–`#513`, PRs
-  `#514`–`#516`, Growth & First-Traction Partner Kit — 100% App-only, zero
-  database changes)** — zero-DB partner pilot inquiry engine (Zod validation,
-  header-injection stripping, bounded HMAC-SHA256 IP rate limiting, honeypot
-  anti-spam, HTML-escaped email dispatch to `GIVE_CONTACT_EMAIL`) &
-  `PilotInquiryForm` (`PR #515`), interactive `SponsorMatchCalculator` (CSR 1:1
-  simulator), `OrganizerFeeComparison` (0% platform fee comparator), and
-  `PartnerFaqAccordion` (`PR #514`), plus `/for-sponsors` & `/for-organizers`
-  Vietnamese landing pages (`safeJsonLd` `FAQPage` JSON-LD, canonical/OpenGraph
-  metadata), Home/Footer partner links, and `sitemap.ts` SEO registration
-  (`PR #516`). Give v16 is staged on Beta and awaits Production promotion.
+  PR also gets a Vercel preview). Includes **Give v17 (`#519`–`#521`, PRs
+  `#522`–`#524`, Interactive Showcase Demo & Dynamic Social OG Cards — 100%
+  App-only, zero database changes)** — SSRF-safe 1200x630 Vietnamese OpenGraph
+  cards for `/for-sponsors`, `/for-organizers`, and `/demo` with exact `proxy.ts`
+  CDN exemption (`PR #523`), interactive 60-second showcase demo at `/demo`
+  (reconciled zero-DB fixture dataset, CSR 1:1 simulator, non-scannable stamped
+  QR illustration, diacritic-insensitive bank-statement filter, milestone proofs,
+  and Decree 93/2021 dossier preview, `PR #522`), and `/demo` cross-linking across
+  `/for-sponsors`, `/for-organizers`, `SiteFooter`, and `sitemap.ts` (`PR #524`).
+  Give v17 is staged on Beta and awaits Production promotion.
 
 Shipped capabilities:
 
@@ -329,8 +329,8 @@ Shipped capabilities:
   `content-visibility: auto` on off-screen statement/report rows `index >= 6`,
   and 1-tap VND preset chips + flat layout on `SponsorMatchCard`) (`#505` /
   `PR #506`). Shaped by Modern Web Guidance.
-- **Give v16 (`#511`–`#513`, on Beta / `dev`, Growth & First-Traction Partner
-  Kit, 100% App-only, zero DB changes):** Zero-DB Partner Pilot Inquiry Engine
+- **Give v16 (`#511`–`#513`, on Production via `PR #518`, Growth & First-Traction
+  Partner Kit, 100% App-only, zero DB changes):** Zero-DB Partner Pilot Inquiry Engine
   (Zod validation, header-injection stripping, bounded HMAC-SHA256 sliding-window
   IP rate limiting, silent honeypot, HTML-escaped email dispatch to
   `GIVE_CONTACT_EMAIL`) & accessible `PilotInquiryForm` (`#511` / `PR #515`),
@@ -341,6 +341,17 @@ Shipped capabilities:
   `FAQPage` JSON-LD, canonical/OpenGraph metadata), 4-column `SiteFooter` and
   Home organizer band links, and `sitemap.ts` SEO registration (`#513` /
   `PR #516`).
+- **Give v17 (`#519`–`#521`, on Beta / `dev`, Interactive Showcase Demo & Dynamic
+  Social OG Cards, 100% App-only, zero DB changes):** Dynamic 1200x630 Vietnamese
+  OpenGraph cards for `/for-sponsors`, `/for-organizers`, and `/demo` using
+  bundled Be Vietnam Pro TTFs (zero outbound fetches) + exact `proxy.ts` CDN
+  exemption (`#519` / `PR #523`), Interactive 60-Second Showcase Demo at `/demo`
+  with zero-DB reconciled VND fixture data, CSR 1:1 simulator, non-scannable
+  stamped QR illustration, instant diacritic-insensitive bank-statement filter,
+  milestone proofs, Decree 93/2021 dossier preview, and top/bottom non-payment
+  disclaimers (`#520` / `PR #522`), plus `/demo` cross-links across
+  `/for-sponsors`, `/for-organizers`, 4-column `SiteFooter`, and `sitemap.ts`
+  (`#521` / `PR #524`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

@@ -12,6 +12,37 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v17 (2026-12-11)
+
+Changes on `dev` since Give v16 (`d69ec082`, Interactive Showcase Demo & Dynamic
+Social OpenGraph Cards — 100% App-only release, zero database schema changes,
+shaped by Modern Web Guidance):
+
+- Dynamic Social OpenGraph Cards (`/for-sponsors`, `/for-organizers`, `/demo`) &
+  Proxy CDN Exemption: adds `BrandOgCardModel`, `buildSponsorLandingOgCardModel`,
+  `buildOrganizerLandingOgCardModel`, `buildDemoOgCardModel`, and
+  `renderBrandOgCard` in `apps/web/src/lib/og-cards.ts` (bundled local Be Vietnam
+  Pro TTFs, `sanitizeOgText()`, zero outbound HTTP requests, `OG_COLORS` tokens,
+  `PUBLIC_COVER_CACHE` + `nosniff`), adds `opengraph-image.tsx` routes for
+  `/for-sponsors`, `/for-organizers`, and `/demo`, and extends
+  `EXACT_PUBLIC_OG_IMAGE_RE` + `config.matcher` in `apps/web/src/proxy.ts` to
+  exempt those 3 public OG endpoints from session cookie refresh while preserving
+  HTML/admin protection, with Vitest suites (#519 / #523).
+- Interactive 60-Second Showcase Demo (`/demo`): adds pure zero-DB illustrative
+  dataset (`apps/web/src/lib/demo-campaign.ts` — *Nước sạch Vùng cao Bản Mây*,
+  reconciled integer VND accounting, fake bank `Ngân hàng Minh họa (Demo Bank)` /
+  `DEMO-93-GIVE-2026`, zero real bank BINs or EMVCo VietQR payloads), 4-tab
+  interactive `DemoShowcase.tsx` (CSR 1:1 simulator + stamped non-scannable SVG
+  QR mock, instant Vietnamese diacritic-insensitive bank-statement filter &
+  search, milestone disbursement proofs, and Decree 93/2021 dossier preview),
+  and `/demo` page with unmistakable top & bottom non-payment disclaimers, with
+  Vitest suites (#520 / #522).
+- Partner Funnel Cross-linking & SEO Sitemap: adds quiet `/demo` links (`min-h-11`,
+  preserving strictly 1 `.btn-primary` per screen region) on `/for-sponsors` and
+  `/for-organizers`, adds `/demo` under `Minh bạch` in `SiteFooter` (preserving
+  the 4-column layout; `SiteHeader` untouched), and registers `/demo` in
+  `sitemap.ts`, with Vitest suites (#521 / #524).
+
 ### Give v16 (2026-12-10)
 
 Changes on `dev` since Give v15 (`6de44d9e`, Growth & First-Traction Partner Kit
@@ -2643,6 +2674,15 @@ Promoted with JOY's approval:
 
 Promoted with JOY's approval:
 
+- **Give v16 (`#511`–`#513`, 100% App-only release):** Give `main` merged `dev`
+  through #518 (merge commit `d69ec082`, zero new database migrations, verified
+  live on `https://give.vn`), deploying Zero-DB Partner Pilot Inquiry Engine &
+  `PilotInquiryForm` (`#511` / #515), interactive `SponsorMatchCalculator`,
+  `OrganizerFeeComparison`, and `PartnerFaqAccordion` (`#512` / #514),
+  `/for-sponsors` & `/for-organizers` Vietnamese landing pages, Home/Footer
+  partner links & `sitemap.ts` registration (`#513` / #516), and docs sync
+  (#517).
+
 - **Give v15 (`#496`–`#498`, `#503`–`#505`, 100% App-only release):** Give
   `main` merged `dev` through #510 (merge commit `6de44d9e`, zero new database
   migrations, verified live on `https://give.vn`), deploying Modern Web Platform
@@ -2676,12 +2716,14 @@ Promoted with JOY's approval:
   2.0 on `/admin/roles` & `/admin/roles/export` (`#481` / #482), and Give v13
   release docs (#487).
 
-### Pending Production (on `dev` / Beta, 2026-12-10)
+### Pending Production (on `dev` / Beta, 2026-12-11)
 
-- **Give v16 (`#511`–`#513`, Growth & First-Traction Partner Kit — 100% App-only,
-  zero DB changes):** Zero-DB Partner Pilot Inquiry Engine & `PilotInquiryForm`
-  (`#511` / `PR #515`), Interactive Partner Calculators (`SponsorMatchCalculator`,
-  `OrganizerFeeComparison`) & `PartnerFaqAccordion` (`#512` / `PR #514`), and
-  `/for-sponsors` & `/for-organizers` Vietnamese partner landing pages,
-  Home/Footer links & `sitemap.ts` SEO registration (`#513` / `PR #516`) are
-  staged on `dev` (`https://beta.give.vn`) and await Production promotion.
+- **Give v17 (`#519`–`#521`, Interactive Showcase Demo & Dynamic Social OG Cards
+  — 100% App-only, zero DB changes):** Dynamic 1200x630 OpenGraph PNG cards for
+  `/for-sponsors`, `/for-organizers`, and `/demo` + exact `proxy.ts` CDN
+  exemption (`#519` / `PR #523`), Interactive 60-Second Showcase Demo at `/demo`
+  with CSR 1:1 simulator, instant statement filter, milestone proofs, Decree 93
+  dossier & strict non-payment safety (`#520` / `PR #522`), and `/demo`
+  cross-linking across `/for-sponsors`, `/for-organizers`, `SiteFooter`, and
+  `sitemap.ts` (`#521` / `PR #524`) are staged on `dev`
+  (`https://beta.give.vn`) and await Production promotion.
