@@ -1,0 +1,366 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import type { ReactNode } from "react"
+
+import { PartnerFaqAccordion, type PartnerFaqItem } from "@/components/partners/PartnerFaqAccordion"
+import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
+import {
+  BankIcon,
+  CheckBadgeIcon,
+  EyeIcon,
+  HeartIcon,
+  LedgerIcon,
+  QrCodeIcon,
+  ShieldIcon,
+  SparkIcon,
+  UsersIcon,
+} from "@/components/ui/icons"
+import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
+import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+
+const PAGE_TITLE = "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền"
+const PAGE_DESCRIPTION =
+  "Tìm hiểu kiến trúc không giữ tiền (zero-custody) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo all-or-nothing), hỗ trợ sao kê 5 ngân hàng Việt Nam và Hồ sơ Nghị định 93/2021."
+
+export const metadata: Metadata = {
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: { canonical: "/gioi-thieu" },
+  openGraph: {
+    type: "website",
+    siteName: "Give",
+    locale: "vi_VN",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    url: "/gioi-thieu",
+  },
+}
+
+const ARCHITECTURE_PILLARS = [
+  {
+    id: "zero-custody",
+    icon: <QrCodeIcon width={24} height={24} />,
+    title: "Give không giữ tiền — đi thẳng qua VietQR",
+    description:
+      "Mọi khoản đóng góp được chuyển trực tiếp từ ứng dụng ngân hàng của người ủng hộ tới tài khoản ngân hàng riêng đã xác minh của chiến dịch qua VietQR. Give không thu hộ, không giữ hộ và không đứng làm tài khoản trung gian.",
+  },
+  {
+    id: "zero-fee",
+    icon: <HeartIcon width={24} height={24} />,
+    title: "0% phí nền tảng cho cộng đồng",
+    description:
+      "100% số tiền nhà hảo tâm ủng hộ thuộc về chiến dịch và người thụ hưởng. Give không trích phần trăm và không khấu trừ bất kỳ khoản phí nào trên tiền quyên góp thiện nguyện.",
+  },
+  {
+    id: "auto-reconcile",
+    icon: <LedgerIcon width={24} height={24} />,
+    title: "Đối soát sao kê 5 ngân hàng & Nghị định 93/2021",
+    description:
+      "Hỗ trợ đọc sao kê CSV/Excel tự động từ 5 ngân hàng phổ biến tại Việt Nam (MB Bank, Vietcombank, BIDV, ACB, Techcombank), công khai chứng từ giải ngân và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
+  },
+] as const
+
+const SUPPORTED_BANKS = ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"] as const
+
+export const ABOUT_FAQS: readonly PartnerFaqItem[] = [
+  {
+    id: "about-zero-custody",
+    question: "“Give không giữ tiền” hoạt động như thế nào trong thực tế?",
+    answer:
+      "Mỗi chiến dịch trên Give.vn sử dụng một tài khoản ngân hàng riêng đứng tên ban tổ chức và đã qua bước xác minh quyền sở hữu. Khi bạn ủng hộ, hệ thống tạo mã VietQR kèm mã đối chiếu riêng để bạn chuyển khoản trực tiếp vào tài khoản của chiến dịch. Give chỉ tiếp nhận sao kê ngân hàng để tự động khớp giao dịch và công khai cho cộng đồng cùng kiểm chứng.",
+  },
+  {
+    id: "about-zero-fee-sustainability",
+    question: "Give thu 0% phí nền tảng thì duy trì vận hành bằng nguồn lực nào?",
+    answer:
+      "Give.vn thu 0% phí nền tảng trên tiền quyên góp thiện nguyện để 100% tấm lòng của cộng đồng đi trọn tới người thụ hưởng. Hệ thống được DOS Labs Vietnam phát triển và duy trì thông qua gói phần mềm hỗ trợ vận hành tài trợ đối ứng CSR cho doanh nghiệp đối tác cùng các đóng góp tự nguyện cho hạ tầng công nghệ.",
+  },
+  {
+    id: "about-two-modes",
+    question: "Khác biệt giữa hình thức Give (Từ thiện) và Back (Dự án sáng tạo) là gì?",
+    answer:
+      "Hình thức Give dành cho hoạt động thiện nguyện và cộng đồng với cơ chế linh hoạt: tiền ủng hộ được chuyển trực tiếp vào tài khoản chiến dịch ngay khi bạn quét VietQR và được công khai sao kê liên tục. Hình thức Back dành cho dự án sáng tạo theo cơ chế all-or-nothing (đạt 100% mục tiêu mới thanh toán): bạn chỉ cam kết trước và chỉ chuyển tiền khi dự án gọi đủ 100% mục tiêu trước thời hạn; nếu không đạt, cam kết tự hủy và bạn không mất khoản tiền nào.",
+  },
+  {
+    id: "about-banks-decree-93",
+    question: "Give hỗ trợ những ngân hàng nào và có đáp ứng Nghị định 93/2021 không?",
+    answer:
+      "Trình đọc sao kê tự động của Give hiện hỗ trợ sẵn 5 ngân hàng phổ biến tại Việt Nam gồm MB Bank, Vietcombank, BIDV, ACB và Techcombank (CSV/Excel). Nền tảng thiết kế theo nguyên tắc mỗi chiến dịch một tài khoản riêng, tự động ẩn thông tin cá nhân nhạy cảm và cung cấp bộ công cụ lập Hồ sơ công khai thu chi tham chiếu Nghị định 93/2021/NĐ-CP.",
+  },
+  {
+    id: "about-dos-labs",
+    question: "Ai là đơn vị xây dựng và vận hành Give.vn?",
+    answer:
+      "Give.vn là sản phẩm thuộc hệ sinh thái DOS, được thiết kế và vận hành bởi đội ngũ DOS Labs Vietnam với mục tiêu xây dựng hạ tầng phần mềm minh bạch, tối giản và đáng tin cậy cho các hoạt động gây quỹ cộng đồng tại Việt Nam.",
+  },
+] as const
+
+/**
+ * Canonical Vietnamese About page (`/gioi-thieu`, DOS/Give#544).
+ *
+ * Strictly adheres to DESIGN.md:
+ * - Single `container-page`, vertical rhythm 64px phone / 96px desktop.
+ * - Semantic tokens only, zero raw palette classes, zero nested bordered cards.
+ * - Max 1 primary CTA per visual region, `min-h-11` interactive targets, sequential headings.
+ * - `FAQPage` JSON-LD serialized via `safeJsonLd`.
+ */
+export default function AboutPage() {
+  const faqJsonLd = buildFaqPageJsonLd(ABOUT_FAQS)
+
+  return (
+    <>
+      {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+
+      <section className="border-b border-border">
+        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+          <div className="min-w-0">
+            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
+              Giới thiệu Give · DOS Labs Vietnam
+            </Badge>
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+              Nền tảng gây quỹ minh bạch không giữ tiền tại Việt Nam
+            </h1>
+            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
+              Give.vn được xây dựng với một nguyên tắc nhất quán: Give không giữ tiền — tiền đi thẳng tới tài khoản
+              chiến dịch qua VietQR, với 0% phí nền tảng và sổ cái sao kê đối soát tự động để bất kỳ ai cũng có thể tự
+              kiểm chứng từng khoản thu, chi.
+            </p>
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+              <ButtonLink href="/chien-dich" size="lg" className="max-sm:w-full">
+                Khám phá chiến dịch
+              </ButtonLink>
+              <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
+                Trải nghiệm chiến dịch mẫu 60 giây
+              </Link>
+              <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
+                Xem sổ cái minh bạch
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="kien-truc"
+        aria-labelledby="kien-truc-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="kien-truc-heading" className="text-h2">
+          Kiến trúc không giữ tiền và 0% phí nền tảng
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Thay vì thu hộ qua ví trung gian, Give tách bạch hoàn toàn dòng tiền ngân hàng khỏi hạ tầng công nghệ hiển thị
+          và đối soát sao kê công khai.
+        </p>
+
+        <ul className="mt-6 grid gap-6 md:grid-cols-3">
+          {ARCHITECTURE_PILLARS.map((pillar) => (
+            <li key={pillar.id} className="min-w-0 rounded-md bg-surface p-6">
+              <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+                {pillar.icon}
+              </span>
+              <h3 className="mt-4 text-h3">{pillar.title}</h3>
+              <p className="mt-2 max-w-[68ch] text-muted">{pillar.description}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section
+        id="hai-hinh-thuc"
+        aria-labelledby="hai-hinh-thuc-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="hai-hinh-thuc-heading" className="text-h2">
+          Hai hình thức gây quỹ rõ ràng trên cùng một nền tảng
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Mỗi chiến dịch công bố rõ cơ chế tiếp nhận ngay từ đầu để người ủng hộ và người đồng hành biết chính xác dòng
+          tiền vận hành ra sao.
+        </p>
+
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <div className="min-w-0 rounded-md bg-surface p-6 lg:p-8">
+            <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+              <HeartIcon width={24} height={24} />
+            </span>
+            <h3 className="mt-4 text-h3">Give — Từ thiện linh hoạt</h3>
+            <p className="mt-2 max-w-[68ch] text-muted">
+              Dành cho cứu trợ khẩn cấp, học bổng, y tế và hoạt động xã hội. Tiền ủng hộ chuyển thẳng qua VietQR vào tài
+              khoản riêng của chiến dịch, được đối soát sao kê tự động và giải trình chứng từ chi công khai theo chuẩn
+              Nghị định 93/2021.
+            </p>
+            <div className="mt-4">
+              <Link href="/don-vi-to-chuc" className="inline-flex min-h-11 items-center link">
+                Dành cho Tổ chức &amp; Nhà vận động →
+              </Link>
+            </div>
+          </div>
+
+          <div className="min-w-0 rounded-md bg-surface p-6 lg:p-8">
+            <span className="inline-flex size-11 items-center justify-center rounded bg-accent-soft text-accent">
+              <SparkIcon width={24} height={24} />
+            </span>
+            <h3 className="mt-4 text-h3">Back — Dự án sáng tạo (All-or-nothing)</h3>
+            <p className="mt-2 max-w-[68ch] text-muted">
+              Dành cho xuất bản sách, phim độc lập, thiết kế văn hóa và sản phẩm cộng đồng. Người đồng hành cam kết
+              trước và chỉ chuyển khoản qua VietQR khi dự án đạt đủ 100% mục tiêu trước hạn; nếu không đạt mục tiêu, cam
+              kết tự hủy và không phát sinh thanh toán.
+            </p>
+            <div className="mt-4">
+              <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center link">
+                Khởi tạo chiến dịch hoặc dự án mới →
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="cong-cu-minh-bach"
+        aria-labelledby="cong-cu-minh-bach-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="cong-cu-minh-bach-heading" className="text-h2">
+          Bộ công cụ minh bạch &amp; 5 ngân hàng hỗ trợ tự động
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Trình phân tích sao kê của Give hỗ trợ trực tiếp định dạng CSV/Excel của{" "}
+          <strong className="font-semibold text-fg">{SUPPORTED_BANKS.join(", ")}</strong>, đồng thời cung cấp bộ công cụ
+          miễn phí giúp cộng đồng và ban tổ chức tự kiểm tra bất cứ lúc nào.
+        </p>
+
+        <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
+          <ExploreItem
+            icon={<EyeIcon width={24} height={24} />}
+            title="Sổ cái minh bạch trực tiếp"
+            href="/minh-bach"
+            linkLabel="Xem sổ cái minh bạch →"
+          >
+            Theo dõi tổng quan số liệu thực nhận toàn nền tảng, quy tắc xác minh tài khoản và cách mỗi giao dịch được
+            đối soát công khai.
+          </ExploreItem>
+
+          <ExploreItem
+            icon={<BankIcon width={24} height={24} />}
+            title="Công cụ thử đọc & đối soát sao kê"
+            href="/kiem-tra-sao-ke"
+            linkLabel="Thử kiểm tra sao kê (0 tải lên máy chủ) →"
+          >
+            Chạy 100% trên trình duyệt với 5 mẫu sao kê ngân hàng Việt Nam hoặc tệp cục bộ của bạn — tự động ẩn SĐT,
+            CCCD và kiểm tra chuỗi số dư.
+          </ExploreItem>
+
+          <ExploreItem
+            icon={<CheckBadgeIcon width={24} height={24} />}
+            title="Bộ công cụ Nghị định 93/2021/NĐ-CP"
+            href="/nghi-dinh-93"
+            linkLabel="Mở hướng dẫn & công cụ Nghị định 93 →"
+          >
+            Hướng dẫn thực hành tách bạch tài khoản nhận tiền, quản lý chứng từ giải ngân và chuẩn bị hồ sơ công khai
+            thu chi chuẩn Nghị định 93/2021.
+          </ExploreItem>
+
+          <ExploreItem
+            icon={<UsersIcon width={24} height={24} />}
+            title="Kết nối tài trợ đối ứng CSR 1:1"
+            href="/doanh-nghiep"
+            linkLabel="Tìm hiểu chương trình doanh nghiệp CSR →"
+          >
+            Giúp doanh nghiệp nhân đôi tác động thiện nguyện cùng cộng đồng mà không qua trung gian giữ tiền, đầy đủ dữ
+            liệu CSV/PDF cho kiểm toán ESG.
+          </ExploreItem>
+        </ul>
+      </section>
+
+      <section id="dos-labs" aria-labelledby="dos-labs-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
+        <div className="rounded-md bg-surface p-6 lg:p-8">
+          <h2 id="dos-labs-heading" className="text-h2">
+            Về DOS Labs Vietnam
+          </h2>
+          <p className="mt-4 max-w-[68ch] text-fg">
+            Give.vn được nghiên cứu, thiết kế và vận hành bởi đội ngũ{" "}
+            <strong className="font-semibold">DOS Labs Vietnam</strong> — nhóm kỹ sư xây dựng hạ tầng số tối giản, lấy
+            quyền riêng tư và tính kiểm chứng được làm mặc định, cùng hệ thống xác thực thống nhất DOS.Me.
+          </p>
+          <p className="mt-4 max-w-[68ch] text-muted">
+            Chúng tôi tin rằng niềm tin trong hoạt động thiện nguyện và sáng tạo cộng đồng không nên dựa vào lời hứa
+            suông, mà phải dựa trên cấu trúc kỹ thuật rõ ràng: tiền không qua trung gian, dữ liệu cá nhân được ẩn danh
+            tự động và mọi con số đều có thể đối chiếu độc lập.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link href="/dieu-khoan" className="inline-flex min-h-11 items-center link">
+              Đọc Điều khoản sử dụng →
+            </Link>
+            <Link href="/bao-mat" className="inline-flex min-h-11 items-center link">
+              Đọc Chính sách bảo mật →
+            </Link>
+            <Link href="/lien-he" className="inline-flex min-h-11 items-center link">
+              Liên hệ đội ngũ Give →
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <PartnerFaqAccordion
+        id="hoi-dap-gioi-thieu"
+        heading="Câu hỏi thường gặp về Give.vn"
+        description="Giải đáp nhanh về kiến trúc không giữ tiền, chính sách 0% phí nền tảng, hai hình thức Give/Back và đội ngũ vận hành."
+        items={ABOUT_FAQS}
+        className="container-page pt-16 lg:pt-24"
+      />
+
+      <section aria-labelledby="gioi-thieu-cta-heading" className="mt-16 border-t border-border bg-surface lg:mt-24">
+        <div className="container-page py-16 lg:py-24">
+          <h2 id="gioi-thieu-cta-heading" className="text-h2">
+            Sẵn sàng bắt đầu một chiến dịch minh bạch?
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            Khởi tạo trang gây quỹ 0% phí nền tảng ngay hôm nay hoặc gửi trao đổi trực tiếp tới{" "}
+            <a href={GIVE_CONTACT_HREF} className="link">
+              {GIVE_CONTACT_EMAIL}
+            </a>
+            .
+          </p>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+            <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
+              Tạo chiến dịch miễn phí
+            </ButtonLink>
+            <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
+              Trải nghiệm chiến dịch mẫu 60 giây
+            </Link>
+            <Link href="/lien-he" className="inline-flex min-h-11 items-center justify-center link">
+              Liên hệ đội ngũ Give
+            </Link>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
+
+function ExploreItem({
+  icon,
+  title,
+  href,
+  linkLabel,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  href: string
+  linkLabel: string
+  children: ReactNode
+}) {
+  return (
+    <li className="min-w-0">
+      <span className="text-primary">{icon}</span>
+      <h3 className="mt-3 text-h3">{title}</h3>
+      <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
+      <Link href={href} className="mt-2 inline-flex min-h-11 items-center link">
+        {linkLabel}
+      </Link>
+    </li>
+  )
+}
