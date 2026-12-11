@@ -201,8 +201,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
     })
   })
 
-  describe("empty-site state (0 live campaigns)", () => {
-    it("points the hero CTA to /start, renders the empty state instead of 'Đang được quan tâm', and keeps 'Hai cách gây quỹ' links pointing to /campaigns", async () => {
+  describe("empty-site state (0 live campaigns, DOS/Give#536)", () => {
+    it("renders /start primary CTA + /demo quiet link, SampleFeaturedReceipt in Hero, 6-project SampleShowcaseStrip below, and keeps 'Hai cách gây quỹ' links pointing to /campaigns", async () => {
       const { html, doc } = await renderHome()
 
       const discoverCall = state.calls.find((c) => c.target === "rpc:discover_campaigns")
@@ -215,23 +215,52 @@ describe("HomePage (/, DOS/Give#233)", () => {
         p_limit: 10,
       })
 
-      // First section is the hero: one primary CTA to /start, no discovery CTA and no FeaturedReceipt.
+      // First section is the hero: strictly 1 primary CTA (/start), quiet link (/demo), and SampleFeaturedReceipt.
       const hero = doc.querySelector("section")!
-      const heroLinks = Array.from(hero.querySelectorAll("a")).map((a) => ({
-        label: a.textContent.trim(),
-        href: a.getAttribute("href"),
-      }))
-      expect(heroLinks).toEqual([{ label: "Tạo chiến dịch của bạn", href: "/start" }])
+      expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+      expect(hero.querySelector('.btn-primary[href="/start"]')?.textContent.trim()).toBe("Tạo chiến dịch của bạn")
+      const demoHeroLink = hero.querySelector('a[href="/demo"]')
+      expect(demoHeroLink?.textContent.trim()).toBe("Xem trải nghiệm mẫu")
+      expect(demoHeroLink?.className).toContain("min-h-11")
+      expect(demoHeroLink?.className).not.toContain("btn-primary")
       expect(html).not.toContain("Khám phá chiến dịch")
-      expect(html).not.toContain("Xem chiến dịch & sao kê")
 
-      // Empty state replaces "Đang được quan tâm".
+      // Hero right column renders SampleFeaturedReceipt for nuoc-sach-ban-may (never an empty void).
+      const sampleReceipt = hero.querySelector("[data-sample-featured-receipt]")
+      expect(sampleReceipt).toBeTruthy()
+      expect(sampleReceipt!.textContent).toContain("Dữ liệu mẫu minh họa")
+      expect(sampleReceipt!.textContent).toContain("Không nhận chuyển khoản thật")
+      expect(sampleReceipt!.textContent).toContain("Nước sạch Vùng cao Bản Mây")
+      expect(sampleReceipt!.querySelector('a[href="/demo?du-an=nuoc-sach-ban-may"]')).toBeTruthy()
+
+      // SampleShowcaseStrip replaces cold EmptyState and displays all 6 sample projects with filter tabs.
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
-      expect(html).not.toContain("Đang được quan tâm")
-      expect(html).not.toContain("Xem tất cả")
-      const headings = Array.from(doc.querySelectorAll("h2")).map((h) => h.textContent.trim())
-      expect(headings).toContain("Chưa có chiến dịch nào đang gây quỹ")
-      expect(html).toContain("Chiến dịch hiện ở đây ngay khi được duyệt.")
+      expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
+      const sampleStrip = doc.querySelector("[data-sample-showcase-strip]")
+      expect(sampleStrip).toBeTruthy()
+      expect(sampleStrip!.querySelector("#du-an-mau-heading")?.textContent.trim()).toBe("Dự án mẫu minh họa trên Give")
+      expect(sampleStrip!.querySelector("[data-sample-showcase-notice]")?.textContent).toContain(
+        "Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật"
+      )
+      const filterTabs = Array.from(sampleStrip!.querySelectorAll('[role="tab"]')).map((t) => t.textContent.trim())
+      expect(filterTabs).toEqual(["Tất cả (6)", "Từ thiện (4)", "Dự án sáng tạo (2)"])
+      const sampleCards = Array.from(sampleStrip!.querySelectorAll("[data-sample-card]"))
+      expect(sampleCards).toHaveLength(6)
+      expect(sampleCards.map((c) => c.querySelector("h3 a")?.getAttribute("href"))).toEqual([
+        "/demo?du-an=nuoc-sach-ban-may",
+        "/demo?du-an=bua-com-vung-cao",
+        "/demo?du-an=nhip-cau-dan-sinh",
+        "/demo?du-an=anh-sang-hoc-duong",
+        "/demo?du-an=ky-su-dai-viet",
+        "/demo?du-an=lang-gom-cham",
+      ])
+
+      // Strict semantic tokens & financial safety on 0-DB homepage
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+      )
+      expect(html).not.toMatch(/000201/)
+      expect(html).not.toMatch(/\b9704\d{2}\b/)
 
       // Per docs/product-owner-config.md (2026-11-16 decision), "Hai cách gây quỹ" keeps its /campaigns links.
       const ways = doc.querySelector("#hai-hinh-thuc")

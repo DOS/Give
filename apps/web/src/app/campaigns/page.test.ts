@@ -447,29 +447,48 @@ describe("CampaignsPage (/campaigns, DOS/Give#209)", () => {
       expect(exact.html).not.toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
     })
 
-    it("renders unfiltered EmptyState with /start CTA instead of self-linking 'Xoá bộ lọc' when zero live campaigns exist (DOS/Give#240)", async () => {
+    it("renders the 6-project sample showcase fallback (filtered by type or matching query) with clear non-payment notice when zero live campaigns exist (DOS/Give#536)", async () => {
       setupDiscovery({ shown: 0, total: 0 })
 
       for (const params of [{}, { sort: "newest" }, { category: "khong-ton-tai" }]) {
         const { html, doc } = await renderDiscovery(params)
-        expect(doc.querySelector("h3")?.textContent.trim()).toBe("Chưa có chiến dịch nào đang gây quỹ")
-        expect(html).toContain("Chiến dịch hiện ở đây ngay khi được duyệt.")
-        const startCta = doc.querySelector('a[href="/start"]')
-        expect(startCta?.textContent.trim()).toBe("Tạo chiến dịch của bạn")
-        expect(startCta?.className).toContain("btn-primary")
+        expect(doc.querySelector("[data-discovery-sample-showcase]")).toBeTruthy()
+        expect(doc.querySelector("[data-discovery-sample-notice]")?.textContent).toContain(
+          "Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật"
+        )
+        const sampleCards = Array.from(doc.querySelectorAll("[data-sample-card]"))
+        expect(sampleCards).toHaveLength(6)
+        expect(sampleCards.every((c) => c.querySelector('a[href^="/demo?du-an="]') !== null)).toBe(true)
+        expect(html).toContain("6 dự án mẫu minh họa")
         expect(html).not.toContain("Không có chiến dịch nào khớp bộ lọc")
-        expect(html).not.toContain("Xoá bộ lọc")
         expect(html).not.toContain("Đang xem")
         expect(html).not.toContain("Xem thêm")
       }
+
+      // Type filter narrows the 0-DB sample showcase to 4 give or 2 back projects
+      const giveOnly = await renderDiscovery({ type: "give" })
+      expect(giveOnly.doc.querySelectorAll("[data-sample-card]")).toHaveLength(4)
+      expect(giveOnly.html).toContain("4 dự án mẫu minh họa")
+
+      const backOnly = await renderDiscovery({ type: "back" })
+      expect(backOnly.doc.querySelectorAll("[data-sample-card]")).toHaveLength(2)
+      expect(backOnly.html).toContain("2 dự án mẫu minh họa")
+
+      // Search query matching sample titles/summaries shows matching samples with clear notice + reset link
+      const matchingQuery = await renderDiscovery({ q: "boardgame" })
+      const matchedCards = Array.from(matchingQuery.doc.querySelectorAll("[data-sample-card]"))
+      expect(matchedCards.map((c) => c.getAttribute("data-sample-card"))).toEqual(["ky-su-dai-viet"])
+      expect(matchingQuery.html).toContain("Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật")
+      expect(
+        matchingQuery.doc.querySelector('[data-discovery-sample-notice] a[href="/campaigns"]')?.textContent.trim()
+      ).toBe("Xoá bộ lọc")
     })
 
-    it("renders filtered EmptyState ('Không có chiến dịch nào khớp bộ lọc') and hides pagination when shown === 0 under active filters", async () => {
+    it("renders filtered EmptyState ('Không có chiến dịch nào khớp bộ lọc') with quiet /demo link when shown === 0 under non-matching filters", async () => {
       setupDiscovery({ shown: 0, total: 0 })
 
       for (const params of [
         { q: "không có" },
-        { type: "give" },
         { category: "y-te" },
         { status: "ended" },
         { sort: "ending_soon" },
@@ -483,6 +502,9 @@ describe("CampaignsPage (/campaigns, DOS/Give#209)", () => {
         const resetLink = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xoá bộ lọc")
         expect(resetLink?.getAttribute("href")).toBe("/campaigns")
         expect(resetLink?.className).toContain("btn-secondary")
+        const demoLink = doc.querySelector('a[href="/demo"]')
+        expect(demoLink?.textContent.trim()).toBe("Xem 6 dự án mẫu minh họa →")
+        expect(demoLink?.className).toContain("min-h-11")
         expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
         expect(html).not.toContain("Đang xem")
         expect(html).not.toContain("Xem thêm")

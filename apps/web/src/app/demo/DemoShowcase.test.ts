@@ -3,7 +3,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { DEMO_BANK_ACCOUNT, DEMO_CAMPAIGN } from "@/lib/demo-campaign"
+import { DEMO_BANK_ACCOUNT, DEMO_CAMPAIGN, getDemoCampaignBySlug, type DemoCampaignDataset } from "@/lib/demo-campaign"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { DemoShowcase } from "./DemoShowcase"
@@ -30,9 +30,9 @@ afterEach(() => {
   restorePolyfills()
 })
 
-function renderShowcase() {
+function renderShowcase(dataset?: DemoCampaignDataset) {
   act(() => {
-    root.render(createElement(DemoShowcase))
+    root.render(createElement(DemoShowcase, dataset ? { dataset } : undefined))
   })
 }
 
@@ -170,6 +170,40 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520)", () => {
     expect(dossierText).toContain("300.000.000 ₫")
     expect(dossierText).toContain("210.000.000 ₫")
     expect(dossierText).toContain("90.000.000 ₫")
+    expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
+  })
+
+  it("renders interactive reward tiers and dynamic transparency tabs for a back creative project (DOS/Give#536)", () => {
+    const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
+    renderShowcase(backDataset)
+
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs).toHaveLength(4)
+    expect(normalizeText(tabs[0].textContent)).toContain("Gói quà tri ân")
+
+    // 3 reward tiers displayed; clicking tier 2 updates selected summary & QR amount preview
+    const tierButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-demo-reward-tier]")]
+    expect(tierButtons).toHaveLength(3)
+    expect(tierButtons[0].getAttribute("aria-pressed")).toBe("true")
+
+    act(() => {
+      tierButtons[1].click()
+    })
+    expect(tierButtons[1].getAttribute("aria-pressed")).toBe("true")
+    expect(normalizeText(container.querySelector("[data-demo-selected-tier-summary]")?.textContent)).toContain(
+      "950.000 ₫"
+    )
+
+    // Tab 2 shows all 8 statement rows for ky-su-dai-viet
+    activateTab(1)
+    expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
+
+    // Tab 4 shows creative project transparency report with reconciled 138M / 80M / 58M
+    activateTab(3)
+    const dossierText = normalizeText(container.querySelector("[data-demo-tab-dossier]")?.textContent)
+    expect(dossierText).toContain("138.000.000 ₫")
+    expect(dossierText).toContain("80.000.000 ₫")
+    expect(dossierText).toContain("58.000.000 ₫")
     expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
   })
 })
