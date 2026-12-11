@@ -1,0 +1,553 @@
+"use client"
+
+import { useMemo, useState, useSyncExternalStore } from "react"
+
+import { CopyButton } from "@/components/CopyButton"
+import { Badge } from "@/components/ui/Badge"
+import { Button } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { Checkbox } from "@/components/ui/Checkbox"
+import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
+import { CheckIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { Input } from "@/components/ui/Input"
+import { Label } from "@/components/ui/Label"
+import { Progress } from "@/components/ui/Progress"
+import {
+  buildClosingReportTemplate,
+  buildOpeningNoticeTemplate,
+  DECREE_93_CRITERIA,
+  DECREE_93_LEGAL_DISCLAIMER,
+  DECREE_93_LEGAL_DISCLAIMER_TITLE,
+  DECREE_93_PHASES,
+  DECREE_93_STORAGE_KEY,
+  evaluateDecree93Checklist,
+  type NoticeTemplateInput,
+  parseStoredChecklistState,
+  serializeChecklistState,
+} from "@/lib/decree-93-checklist"
+import { cn } from "@/lib/utils"
+
+const storageListeners = new Set<() => void>()
+
+function emitStorageChange(): void {
+  for (const listener of storageListeners) {
+    listener()
+  }
+}
+
+function subscribeChecklistStorage(onStoreChange: () => void): () => void {
+  storageListeners.add(onStoreChange)
+  if (typeof window === "undefined") {
+    return () => {
+      storageListeners.delete(onStoreChange)
+    }
+  }
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === DECREE_93_STORAGE_KEY) {
+      onStoreChange()
+    }
+  }
+  window.addEventListener("storage", handleStorage)
+  return () => {
+    storageListeners.delete(onStoreChange)
+    window.removeEventListener("storage", handleStorage)
+  }
+}
+
+function readRawLocalChecklist(): string {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return ""
+    return window.localStorage.getItem(DECREE_93_STORAGE_KEY) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+function getServerChecklistSnapshot(): string {
+  return ""
+}
+
+function writeLocalChecklist(ids: readonly string[]): boolean {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return false
+    window.localStorage.setItem(DECREE_93_STORAGE_KEY, serializeChecklistState(ids))
+    emitStorageChange()
+    return true
+  } catch {
+    // Ignore storage quota or private-browsing access errors gracefully.
+    return false
+  }
+}
+
+function removeLocalChecklist(): boolean {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return false
+    window.localStorage.removeItem(DECREE_93_STORAGE_KEY)
+    emitStorageChange()
+    return true
+  } catch {
+    // Ignore storage access errors gracefully.
+    return false
+  }
+}
+
+/**
+ * 100% browser-local interactive Decree 93/2021/NĐ-CP compliance self-assessment
+ * and Vietnamese public notice template customizer (`/nghi-dinh-93`, DOS/Give#543).
+ *
+ * Strict invariants:
+ * - Zero `fetch()`, zero server actions, zero uploads; optional safe localStorage
+ *   persistence under `give_nd93_checklist_v1`.
+ * - Semantic Give design tokens only, zero nested bordered cards, `min-w-0` on every
+ *   grid child, `min-h-11` interactive targets, single polite `aria-live` announcer.
+ */
+export function Decree93ChecklistClient() {
+  const rawStoredState = useSyncExternalStore(
+    subscribeChecklistStorage,
+    readRawLocalChecklist,
+    getServerChecklistSnapshot
+  )
+  // In-memory fallback only when localStorage writes throw (e.g. private browsing).
+  const [fallbackIds, setFallbackIds] = useState<string[] | null>(null)
+  const [liveMessage, setLiveMessage] = useState<string>("")
+  const [templateInput, setTemplateInput] = useState<NoticeTemplateInput>({
+    organizerName: "",
+    campaignTitle: "",
+    targetLocality: "",
+    startDate: "",
+    endDate: "",
+    bankAccountInfo: "",
+  })
+
+  const checkedIds = useMemo(
+    () => (fallbackIds !== null ? fallbackIds : parseStoredChecklistState(rawStoredState)),
+    [fallbackIds, rawStoredState]
+  )
+  const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds])
+  const evaluation = useMemo(() => evaluateDecree93Checklist(checkedIds), [checkedIds])
+
+  const openingNoticeText = useMemo(() => buildOpeningNoticeTemplate(templateInput), [templateInput])
+  const closingReportText = useMemo(() => buildClosingReportTemplate(templateInput), [templateInput])
+
+  function applyCheckedIds(nextIds: string[], announcementPrefix?: string) {
+    const persisted = nextIds.length === 0 ? removeLocalChecklist() : writeLocalChecklist(nextIds)
+    setFallbackIds(persisted ? null : nextIds)
+    const nextEval = evaluateDecree93Checklist(nextIds)
+    const statusText = `Điểm tự rà soát: ${nextEval.score}/${nextEval.total} tiêu chí (${nextEval.percentage}%), mức ${nextEval.tierLabel}.`
+    setLiveMessage(announcementPrefix ? `${announcementPrefix} ${statusText}` : statusText)
+  }
+
+  function handleToggleCriterion(criterionId: string, criterionTitle: string, nextChecked: boolean) {
+    const nextIds = nextChecked
+      ? checkedSet.has(criterionId)
+        ? checkedIds
+        : [...checkedIds, criterionId]
+      : checkedIds.filter((id) => id !== criterionId)
+    applyCheckedIds(nextIds, nextChecked ? `Đã chọn "${criterionTitle}".` : `Đã bỏ chọn "${criterionTitle}".`)
+  }
+
+  function handleCheckAll() {
+    applyCheckedIds(
+      DECREE_93_CRITERIA.map((item) => item.id),
+      "Đã đánh dấu đủ toàn bộ 10 tiêu chí."
+    )
+  }
+
+  function handleResetChecklist() {
+    applyCheckedIds([], "Đã đặt lại bảng tự rà soát về 0 tiêu chí.")
+  }
+
+  function handleFieldChange(field: keyof NoticeTemplateInput, value: string) {
+    setTemplateInput((prev) => ({ ...prev, [field]: value }))
+  }
+
+  function handlePrint() {
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print()
+    }
+  }
+
+  return (
+    <div data-decree93-tool className="space-y-12">
+      {/* Centralized polite live region for screen-reader score announcements */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-checklist-live>
+        {liveMessage}
+      </p>
+
+      {/* Live score summary card */}
+      <div className="card p-4 sm:p-6" data-score-summary>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-h3 text-fg">Kết quả tự rà soát hiện tại</h3>
+              <Badge tone={evaluation.badgeTone} data-compliance-tier={evaluation.tier}>
+                {evaluation.tierLabel}
+              </Badge>
+            </div>
+            <p className="max-w-[68ch] text-sm text-muted">{evaluation.tierDescription}</p>
+          </div>
+
+          <div className="flex shrink-0 items-baseline gap-2 sm:text-right">
+            <span className="text-figure figure" data-score-value>
+              {evaluation.score}/{evaluation.total}
+            </span>
+            <span className="text-sm font-semibold text-muted tabular-nums" data-score-percentage>
+              ({evaluation.percentage}%)
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <Progress
+            value={evaluation.percentage}
+            max={100}
+            size="lg"
+            tone={evaluation.progressTone}
+            aria-label="Tiến độ tự rà soát Nghị định 93/2021"
+          />
+        </div>
+
+        {/* Per-phase sub-scores on borderless surface tiles (zero nested bordered cards) */}
+        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+          {evaluation.phaseScores.map(({ phase, completed, total, percentage }) => (
+            <div key={phase.id} data-phase-score={phase.id} className="min-w-0 rounded-md bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-fg">{phase.shortTitle}</p>
+                <span className="text-sm font-semibold text-fg tabular-nums">
+                  {completed}/{total}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                {phase.articleSummary} · {percentage}%
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-3 print:hidden">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleCheckAll}
+            disabled={evaluation.score === evaluation.total}
+            data-check-all
+            className="min-h-11"
+          >
+            <CheckIcon width={16} height={16} />
+            Đánh dấu tất cả
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleResetChecklist}
+            disabled={evaluation.score === 0}
+            data-reset-checklist
+            className="min-h-11"
+          >
+            Đặt lại danh sách
+          </Button>
+          <Button variant="secondary" size="sm" onClick={handlePrint} data-print-checklist className="min-h-11">
+            <PrinterIcon width={16} height={16} />
+            In bảng rà soát &amp; biểu mẫu
+          </Button>
+        </div>
+      </div>
+
+      {/* 3 Phase Checklists */}
+      <div className="space-y-8">
+        {DECREE_93_PHASES.map((phase) => {
+          const items = DECREE_93_CRITERIA.filter((item) => item.phase === phase.id)
+          const phaseSummary = evaluation.phaseScores.find((entry) => entry.phase.id === phase.id)
+          const headingId = `nd93-phase-${phase.id}-heading`
+
+          return (
+            <div key={phase.id} role="group" aria-labelledby={headingId} className="min-w-0 space-y-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+                <div className="min-w-0">
+                  <h3 id={headingId} className="text-h3 text-fg">
+                    {phase.title}
+                  </h3>
+                  <p className="mt-1 max-w-[68ch] text-sm text-muted">{phase.subtitle}</p>
+                </div>
+                <span className="shrink-0 text-sm font-semibold text-muted tabular-nums">
+                  Đạt {phaseSummary?.completed ?? 0}/{phaseSummary?.total ?? items.length} · {phase.articleSummary}
+                </span>
+              </div>
+
+              <div className="divide-y divide-border card">
+                {items.map((criterion) => {
+                  const isChecked = checkedSet.has(criterion.id)
+                  const checkboxId = `nd93-check-${criterion.id}`
+                  const descId = `nd93-desc-${criterion.id}`
+
+                  return (
+                    <div
+                      key={criterion.id}
+                      data-criterion-row={criterion.id}
+                      data-checked={isChecked ? "true" : "false"}
+                      className={cn(
+                        "flex min-w-0 items-start gap-4 p-4 transition-colors duration-150 sm:px-6 sm:py-5",
+                        isChecked && "bg-primary-soft"
+                      )}
+                    >
+                      <div className="pt-2.5">
+                        <Checkbox
+                          id={checkboxId}
+                          checked={isChecked}
+                          aria-describedby={descId}
+                          onCheckedChange={(state) =>
+                            handleToggleCriterion(criterion.id, criterion.title, state === true)
+                          }
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <label
+                            htmlFor={checkboxId}
+                            className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-fg"
+                          >
+                            <span>
+                              {criterion.order}. {criterion.title}
+                            </span>
+                          </label>
+                          <Badge tone={isChecked ? "brand" : "neutral"}>{criterion.articleRef}</Badge>
+                        </div>
+
+                        <p id={descId} className="max-w-[68ch] text-sm text-muted">
+                          {criterion.explanation}
+                        </p>
+
+                        <p className="max-w-[68ch] text-sm text-fg">
+                          <span className="font-semibold text-primary">Give.vn tự động hóa: </span>
+                          {criterion.giveAutomation}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Dynamic Prioritized Action Plan */}
+      <div className="min-w-0 space-y-4" data-action-plan>
+        <h3 className="text-h3 text-fg">Kế hoạch hành động ưu tiên ngay</h3>
+
+        {evaluation.missingCriteria.length === 0 ? (
+          <Callout tone="success" title="Hoàn tất 10/10 tiêu chí tự rà soát Nghị định 93/2021">
+            <p className="max-w-[68ch] text-sm text-fg">
+              Hồ sơ dự kiến của bạn đã bao phủ đủ cả 3 giai đoạn vận động, tiếp nhận và giải ngân công khai. Hãy sử dụng
+              2 biểu mẫu bên dưới để ban hành thông báo Điều 17 và báo cáo tổng kết Điều 19 đúng chuẩn.
+            </p>
+          </Callout>
+        ) : (
+          <div className="card p-4 sm:p-6">
+            <p className="max-w-[68ch] text-sm text-muted">
+              Còn <strong className="font-semibold text-fg tabular-nums">{evaluation.missingCriteria.length}</strong>{" "}
+              đầu mục chưa đánh dấu, được sắp xếp ưu tiên từ khâu chuẩn bị trước vận động đến giải ngân &amp; lưu trữ:
+            </p>
+            <ol className="mt-4 space-y-3" data-action-plan-list>
+              {evaluation.missingCriteria.map((criterion, index) => (
+                <li key={criterion.id} data-action-item={criterion.id} className="min-w-0 rounded-md bg-surface p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-fg tabular-nums">Ưu tiên {index + 1}:</span>
+                    <span className="text-sm font-semibold text-fg">{criterion.title}</span>
+                    <Badge tone="warning">{criterion.articleRef}</Badge>
+                  </div>
+                  <p className="mt-1.5 max-w-[68ch] text-sm text-muted">{criterion.actionHint}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+
+      {/* Interactive Notice Templates Customizer (Article 17 & Article 19) */}
+      <div id="bieu-mau-cong-khai" className="min-w-0 scroll-mt-24 space-y-6" data-templates-section>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-primary">
+            <LedgerIcon width={20} height={20} />
+            <h3 className="text-h3 text-fg">Biểu mẫu công khai Nghị định 93/2021 (Điều 17 &amp; Điều 19)</h3>
+          </div>
+          <p className="mt-2 max-w-[68ch] text-sm text-muted">
+            Điền nhanh thông tin đợt vận động của bạn (hoàn toàn trên trình duyệt, không gửi đi đâu) để tạo sẵn bản
+            thông báo văn bản thuần, sao chép một chạm hoặc in thành PDF gửi UBND cấp xã và công bố cộng đồng.
+          </p>
+        </div>
+
+        {/* Customizer inputs (hidden in print so paper printout stays clean) */}
+        <div className="card p-4 sm:p-6 print:hidden">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <Label htmlFor="nd93-organizer-name">Cá nhân / Tổ chức vận động</Label>
+              <Input
+                id="nd93-organizer-name"
+                type="text"
+                value={templateInput.organizerName ?? ""}
+                onChange={(event) => handleFieldChange("organizerName", event.target.value)}
+                placeholder="VD: Nguyễn Văn An / CLB Tình nguyện Ánh Dương"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="nd93-campaign-title">Tên đợt vận động / chiến dịch</Label>
+              <Input
+                id="nd93-campaign-title"
+                type="text"
+                value={templateInput.campaignTitle ?? ""}
+                onChange={(event) => handleFieldChange("campaignTitle", event.target.value)}
+                placeholder="VD: Áo ấm vùng cao mùa đông 2026"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="nd93-target-locality">Địa bàn thụ hưởng (Xã/Phường, Tỉnh/TP)</Label>
+              <Input
+                id="nd93-target-locality"
+                type="text"
+                value={templateInput.targetLocality ?? ""}
+                onChange={(event) => handleFieldChange("targetLocality", event.target.value)}
+                placeholder="VD: Xã Mường Tè, Tỉnh Lai Châu"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="nd93-bank-account">Tài khoản ngân hàng riêng</Label>
+              <Input
+                id="nd93-bank-account"
+                type="text"
+                value={templateInput.bankAccountInfo ?? ""}
+                onChange={(event) => handleFieldChange("bankAccountInfo", event.target.value)}
+                placeholder="VD: 0123456789 — MB Bank — NGUYEN VAN AN"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="nd93-start-date">Ngày bắt đầu tiếp nhận</Label>
+              <Input
+                id="nd93-start-date"
+                type="text"
+                value={templateInput.startDate ?? ""}
+                onChange={(event) => handleFieldChange("startDate", event.target.value)}
+                placeholder="VD: 15/12/2026"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="nd93-end-date">Ngày kết thúc tiếp nhận (tối đa 90 ngày)</Label>
+              <Input
+                id="nd93-end-date"
+                type="text"
+                value={templateInput.endDate ?? ""}
+                onChange={(event) => handleFieldChange("endDate", event.target.value)}
+                placeholder="VD: 15/02/2027"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Two selectable templates using Give ClientTabs */}
+        <ClientTabs defaultValue="opening">
+          <ClientTabsList aria-label="Chọn biểu mẫu Nghị định 93/2021" className="print:hidden">
+            <ClientTabsTrigger value="opening" data-template-tab="opening">
+              Mẫu 1: Thông báo mở vận động (Điều 17)
+            </ClientTabsTrigger>
+            <ClientTabsTrigger value="closing" data-template-tab="closing">
+              Mẫu 2: Báo cáo kết quả công khai (Điều 19)
+            </ClientTabsTrigger>
+          </ClientTabsList>
+
+          <ClientTabsContent
+            value="opening"
+            forceMount
+            className="data-[state=inactive]:hidden print:block"
+            data-template-panel="opening"
+          >
+            <div className="card p-4 sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-base font-semibold text-fg">
+                    Mẫu 1: Thông báo công khai mở đợt vận động (Điều 17 NĐ 93/2021)
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    Dùng để công khai trước khi kêu gọi và gửi văn bản thông báo tới UBND cấp xã.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  <CopyButton
+                    value={openingNoticeText}
+                    label="Sao chép mẫu 1"
+                    name="Mẫu 1 Thông báo mở vận động Điều 17"
+                  />
+                  <Button variant="secondary" onClick={handlePrint}>
+                    <PrinterIcon width={20} height={20} />
+                    In / Lưu PDF
+                  </Button>
+                </div>
+              </div>
+
+              <pre
+                data-template-preview="opening"
+                className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
+              >
+                {openingNoticeText}
+              </pre>
+            </div>
+          </ClientTabsContent>
+
+          <ClientTabsContent
+            value="closing"
+            forceMount
+            className="data-[state=inactive]:hidden print:block"
+            data-template-panel="closing"
+          >
+            <div className="card p-4 sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-base font-semibold text-fg">
+                    Mẫu 2: Báo cáo công khai kết quả tiếp nhận &amp; phân phối (Điều 19 NĐ 93/2021)
+                  </p>
+                  <p className="mt-1 text-sm text-muted">
+                    Dùng để tổng hợp kết quả thu–chi, đính kèm sao kê ngân hàng và chứng từ sau khi hoàn tất phân phối.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  <CopyButton
+                    value={closingReportText}
+                    label="Sao chép mẫu 2"
+                    name="Mẫu 2 Báo cáo công khai kết quả Điều 19"
+                  />
+                  <Button variant="secondary" onClick={handlePrint}>
+                    <PrinterIcon width={20} height={20} />
+                    In / Lưu PDF
+                  </Button>
+                </div>
+              </div>
+
+              <pre
+                data-template-preview="closing"
+                className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
+              >
+                {closingReportText}
+              </pre>
+            </div>
+          </ClientTabsContent>
+        </ClientTabs>
+      </div>
+
+      {/* Explicit calm legal disclaimer callout */}
+      <Callout tone="neutral" title={DECREE_93_LEGAL_DISCLAIMER_TITLE} data-legal-disclaimer>
+        <p className="max-w-[68ch] text-sm text-fg">{DECREE_93_LEGAL_DISCLAIMER}</p>
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+          <span>
+            100% xử lý cục bộ trên trình duyệt — dữ liệu bạn nhập và đánh dấu không bao giờ được gửi lên máy chủ.
+          </span>
+        </p>
+      </Callout>
+    </div>
+  )
+}

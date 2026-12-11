@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
+
+import Decree93ChecklistPage, { metadata } from "./page"
+
+function renderDecree93Page() {
+  const html = renderToStaticMarkup(createElement(Decree93ChecklistPage)).replace(/\u00a0/g, " ")
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
+  it("exports canonical Vietnamese metadata for /nghi-dinh-93", () => {
+    expect(metadata.title).toContain("Nghị định 93/2021")
+    expect(metadata.description).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(metadata.alternates?.canonical).toBe("/nghi-dinh-93")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/nghi-dinh-93",
+    })
+  })
+
+  it("renders editorial hero, interactive checklist workspace, FAQ accordion + JSON-LD, and canonical Vietnamese links", () => {
+    const { html, doc } = renderDecree93Page()
+
+    // Single H1
+    const h1s = doc.querySelectorAll("h1")
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toContain("Nghị định 93/2021")
+
+    // Hero region: strictly 1 .btn-primary -> /tao-chien-dich + quiet link -> /kiem-tra-sao-ke
+    const sections = [...doc.querySelectorAll("section")]
+    const hero = sections[0]
+    expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+
+    // Interactive workspace mounted with all 10 criteria, templates, and legal disclaimer
+    expect(doc.querySelector("[data-decree93-tool]")).not.toBeNull()
+    expect(doc.querySelectorAll("[data-criterion-row]")).toHaveLength(10)
+    expect(doc.querySelector('[data-template-preview="opening"]')?.textContent).toContain("Điều 17")
+    expect(doc.querySelector('[data-template-preview="closing"]')?.textContent).toContain("Điều 19")
+    expect(doc.querySelector("[data-legal-disclaimer]")?.textContent).toContain("KHÔNG phải tư vấn pháp lý chính thức")
+
+    // FAQ accordion keeps all answers in SSR HTML (forceMount + print:block) & emits valid FAQPage JSON-LD
+    for (const faq of DECREE_93_FAQS) {
+      expect(html).toContain(faq.question)
+      expect(html).toContain(faq.answer)
+    }
+    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
+    expect(jsonLdScript).not.toBeNull()
+    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
+      "@type"?: string
+      mainEntity?: { name: string }[]
+    }
+    expect(jsonLd["@type"]).toBe("FAQPage")
+    expect(jsonLd.mainEntity).toHaveLength(DECREE_93_FAQS.length)
+
+    // Bottom conversion strip has strictly 1 .btn-primary (/tao-chien-dich) + canonical links
+    const bottomSection = sections[sections.length - 1]
+    expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/don-vi-to-chuc"]')).not.toBeNull()
+
+    // Only canonical Vietnamese routes (no legacy English slugs)
+    const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
+    for (const href of hrefs) {
+      expect(href).not.toMatch(/^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker)\b/)
+    }
+
+    // Strict semantic tokens only: zero raw Tailwind palette classes
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+    )
+
+    // Zero nested bordered cards
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+  })
+
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
+    const { doc } = renderDecree93Page()
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+})

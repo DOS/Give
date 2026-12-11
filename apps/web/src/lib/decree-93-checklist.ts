@@ -1,0 +1,515 @@
+/**
+ * Pure browser-local Decree 93/2021/NĐ-CP compliance self-assessment engine
+ * and Vietnamese public notice template builders (`/nghi-dinh-93`, DOS/Give#543).
+ *
+ * Strict invariants:
+ * - Zero server, database, or network imports (100% browser-local & SSR-safe).
+ * - All 10 statutory criteria map to Nghị định 93/2021/NĐ-CP across 3 lifecycle phases.
+ * - All template outputs are pure plain text (zero HTML injection).
+ * - Carries an explicit calm legal disclaimer: educational reference only,
+ *   never formal legal advice or government certification.
+ */
+
+export type Decree93PhaseId = "before" | "during" | "after"
+
+export type Decree93ComplianceTier = "ready" | "partial" | "high_risk"
+
+export interface Decree93Phase {
+  readonly id: Decree93PhaseId
+  readonly order: 1 | 2 | 3
+  readonly title: string
+  readonly shortTitle: string
+  readonly subtitle: string
+  readonly articleSummary: string
+}
+
+export interface Decree93Criterion {
+  readonly id: string
+  readonly phase: Decree93PhaseId
+  readonly order: number
+  readonly articleRef: string
+  readonly title: string
+  readonly explanation: string
+  readonly giveAutomation: string
+  readonly actionHint: string
+}
+
+export interface Decree93PhaseScore {
+  readonly phase: Decree93Phase
+  readonly completed: number
+  readonly total: number
+  readonly percentage: number
+}
+
+export interface Decree93Evaluation {
+  readonly score: number
+  readonly total: number
+  readonly percentage: number
+  readonly tier: Decree93ComplianceTier
+  readonly tierLabel: string
+  readonly tierDescription: string
+  readonly badgeTone: "brand" | "warning" | "danger"
+  readonly calloutTone: "success" | "warning" | "danger"
+  readonly progressTone: "primary" | "warning" | "danger"
+  readonly phaseScores: readonly Decree93PhaseScore[]
+  readonly completedIds: readonly string[]
+  readonly missingCriteria: readonly Decree93Criterion[]
+}
+
+export interface NoticeTemplateInput {
+  organizerName?: string
+  campaignTitle?: string
+  targetLocality?: string
+  startDate?: string
+  endDate?: string
+  disbursementDeadline?: string
+  bankAccountInfo?: string
+}
+
+export interface Decree93FaqItem {
+  readonly id: string
+  readonly question: string
+  readonly answer: string
+}
+
+export const DECREE_93_STORAGE_KEY = "give_nd93_checklist_v1"
+
+export const DECREE_93_LEGAL_DISCLAIMER_TITLE = "Lưu ý pháp lý — Công cụ tham khảo tự rà soát"
+
+export const DECREE_93_LEGAL_DISCLAIMER =
+  "Bảng tự rà soát và hai biểu mẫu công khai trên trang này chỉ mang tính chất tài liệu tham khảo thực hành dựa trên Nghị định 93/2021/NĐ-CP của Chính phủ, KHÔNG phải tư vấn pháp lý chính thức và KHÔNG phải xác nhận hay chứng nhận của cơ quan nhà nước. Cá nhân và tổ chức vận động chịu hoàn toàn trách nhiệm trước pháp luật Việt Nam về tính trung thực của hồ sơ, chứng từ và việc tuân thủ đầy đủ quy định hiện hành (bao gồm hướng dẫn cụ thể của chính quyền địa phương khi triển khai)."
+
+export const DECREE_93_PHASES: readonly Decree93Phase[] = [
+  {
+    id: "before",
+    order: 1,
+    title: "Giai đoạn 1: Trước vận động",
+    shortTitle: "Trước vận động",
+    subtitle: "Chuẩn bị tài khoản ngân hàng riêng, thông báo công khai và gửi văn bản tới chính quyền cơ sở.",
+    articleSummary: "Điều 17 NĐ 93/2021",
+  },
+  {
+    id: "during",
+    order: 2,
+    title: "Giai đoạn 2: Trong vận động",
+    shortTitle: "Trong vận động",
+    subtitle: "Tiếp nhận tập trung có mã đối soát, ghi chép sổ theo dõi và đóng nhận đúng hạn tối đa 90 ngày.",
+    articleSummary: "Điều 17 & Điều 19 NĐ 93/2021",
+  },
+  {
+    id: "after",
+    order: 3,
+    title: "Giai đoạn 3: Giải ngân & Công khai sao kê",
+    shortTitle: "Giải ngân & Công khai",
+    subtitle: "Phối hợp địa phương thụ hưởng, công khai đủ sao kê đầu vào–đầu ra, chứng từ và lưu trữ đối chiếu.",
+    articleSummary: "Điều 18, 19 & 20 NĐ 93/2021",
+  },
+] as const
+
+export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
+  // Phase 1: Trước vận động (3 items)
+  {
+    id: "dedicated-bank-account",
+    phase: "before",
+    order: 1,
+    articleRef: "Khoản 2 Điều 17 NĐ 93/2021",
+    title: "Mở tài khoản ngân hàng riêng cho từng đợt vận động",
+    explanation:
+      "Mở một tài khoản riêng tại ngân hàng thương mại cho từng cuộc vận động, tuyệt đối không dùng chung với tài khoản chi tiêu cá nhân hay các chiến dịch khác để tránh lẫn dòng tiền.",
+    giveAutomation:
+      "Give.vn khóa 1 tài khoản ngân hàng riêng cho mỗi chiến dịch, xác minh quyền sở hữu trước khi công khai và giữ tách biệt đến khi hoàn tất giải trình.",
+    actionHint:
+      "Mở ngay 1 tài khoản ngân hàng riêng biệt dành duy nhất cho đợt vận động này và không phát sinh giao dịch cá nhân trên tài khoản đó.",
+  },
+  {
+    id: "public-opening-notice",
+    phase: "before",
+    order: 2,
+    articleRef: "Khoản 1 Điều 17 NĐ 93/2021",
+    title: "Công khai mục đích, phạm vi, thời gian và phương thức tiếp nhận trước khi kêu gọi",
+    explanation:
+      "Thông báo công khai trên phương tiện truyền thông trước khi vận động về mục đích, phạm vi, phương thức, hình thức quyên góp, tài khoản tiếp nhận, địa điểm tiếp nhận và thời gian cam kết phân phối.",
+    giveAutomation:
+      "Trang chiến dịch trên Give.vn hiển thị chuẩn hóa mục tiêu, thời hạn, tài khoản đã xác minh và kèm sẵn Mẫu 1 Thông báo mở vận động theo Điều 17.",
+    actionHint:
+      "Soạn và đăng công khai Thông báo mở đợt vận động (dùng Mẫu 1 bên dưới) trên các kênh truyền thông trước khi nhận khoản ủng hộ đầu tiên.",
+  },
+  {
+    id: "commune-committee-notice",
+    phase: "before",
+    order: 3,
+    articleRef: "Khoản 1 Điều 17 NĐ 93/2021",
+    title: "Thông báo bằng văn bản đến UBND cấp xã nơi cư trú hoặc đặt trụ sở",
+    explanation:
+      "Gửi văn bản thông báo (nêu rõ mục đích, phạm vi, tài khoản tiếp nhận, thời gian vận động và cam kết phân phối) đến UBND cấp xã nơi cá nhân cư trú hoặc theo thẩm quyền của tổ chức để theo dõi, phối hợp.",
+    giveAutomation:
+      "Give.vn tạo sẵn bản in sạch Mẫu 1 Thông báo Điều 17 để bạn điền thông tin, in ra gửi UBND cấp xã và lưu biên nhận cùng hồ sơ chiến dịch.",
+    actionHint:
+      "In và gửi văn bản thông báo mở đợt vận động tới UBND cấp xã nơi cư trú/đặt trụ sở, sau đó lưu giữ bản sao hoặc giấy xác nhận đã tiếp nhận.",
+  },
+
+  // Phase 2: Trong vận động (3 items)
+  {
+    id: "exclusive-account-reconciliation",
+    phase: "during",
+    order: 4,
+    articleRef: "Khoản 2 Điều 17 & Điều 19 NĐ 93/2021",
+    title: "Tiếp nhận độc quyền qua tài khoản đã công bố kèm mã đối soát",
+    explanation:
+      "Chỉ tiếp nhận tiền quyên góp qua duy nhất số tài khoản đã thông báo công khai; gắn nội dung/mã đối soát rõ ràng để dễ dàng xác nhận từng lượt ủng hộ và đối chiếu với sao kê.",
+    giveAutomation:
+      "Mỗi lượt ủng hộ trên Give.vn tự tạo mã VietQR gắn mã đối soát GV duy nhất để tiền về thẳng tài khoản chiến dịch và tự khớp sao kê 5 ngân hàng.",
+    actionHint:
+      "Chỉ đăng duy nhất 1 số tài khoản đã công bố và hướng dẫn người ủng hộ chuyển khoản kèm mã đối soát riêng để tránh thất lạc hoặc nhầm giao dịch.",
+  },
+  {
+    id: "receipt-ledger-recording",
+    phase: "during",
+    order: 5,
+    articleRef: "Khoản 3 Điều 17 & Điều 19 NĐ 93/2021",
+    title: "Ghi chép đầy đủ sổ theo dõi tiền và hiện vật tiếp nhận",
+    explanation:
+      "Mở sổ ghi chép đầy đủ, kịp thời toàn bộ kết quả tiếp nhận tiền và hiện vật (ngày giờ, giá trị, danh sách người đóng góp hoặc ghi nhận ẩn danh theo yêu cầu).",
+    giveAutomation:
+      "Give.vn tự động cập nhật sổ cái thu–chi công khai từ tệp sao kê CSV/Excel và tự ẩn thông tin nhạy cảm (SĐT, CCCD) để bảo vệ dữ liệu cá nhân người ủng hộ.",
+    actionHint:
+      "Cập nhật sổ theo dõi thu chi định kỳ từ sao kê ngân hàng và lập phiếu/danh sách theo dõi hiện vật ngay tại thời điểm tiếp nhận.",
+  },
+  {
+    id: "stop-within-90-days",
+    phase: "during",
+    order: 6,
+    articleRef: "Khoản 2 Điều 17 NĐ 93/2021",
+    title: "Dừng tiếp nhận đúng thời hạn (tối đa 90 ngày) & khóa nhận thêm sau khi đóng",
+    explanation:
+      "Thời gian tiếp nhận đóng góp không quá 90 ngày kể từ ngày phát động (trừ trường hợp kéo dài theo quy định/cam kết cụ thể); phải công bố kết thúc và khóa tài khoản nhận thêm khi hết hạn.",
+    giveAutomation:
+      "Give.vn tự động dừng nhận ủng hộ mới khi đến mốc đóng chiến dịch, tắt mã VietQR và hiển thị công khai thời điểm kết thúc tiếp nhận.",
+    actionHint:
+      "Ấn định hạn chót nhận quyên góp không vượt quá 90 ngày kể từ ngày phát động, thông báo đóng đợt và khóa tiếp nhận thêm trên tài khoản ngay khi hết hạn.",
+  },
+
+  // Phase 3: Giải ngân & Công khai sao kê (4 items)
+  {
+    id: "local-authority-coordination",
+    phase: "after",
+    order: 7,
+    articleRef: "Điều 18 NĐ 93/2021",
+    title: "Phối hợp UBND / UBMTTQ địa phương nơi thụ hưởng xác định danh sách nhận hỗ trợ",
+    explanation:
+      "Thông báo và phối hợp với UBND hoặc UBMTTQ địa phương nơi tiếp nhận hỗ trợ để thống nhất phạm vi, đối tượng, mức hỗ trợ và thời gian trao tặng, bảo đảm đúng đối tượng và không trùng lặp.",
+    giveAutomation:
+      "Give.vn cho phép đính kèm văn bản phối hợp địa phương, danh sách nhận hỗ trợ (đã che thông tin riêng tư) và biên bản bàn giao ngay trên từng đợt giải ngân.",
+    actionHint:
+      "Liên hệ UBND hoặc UBMTTQ địa phương nơi thụ hưởng trước khi chi tiền/mua hàng để chốt danh sách nhận hỗ trợ và lịch trao tặng có xác nhận.",
+  },
+  {
+    id: "full-bank-statement-disclosure",
+    phase: "after",
+    order: 8,
+    articleRef: "Điều 19 NĐ 93/2021",
+    title: "Công khai toàn bộ sao kê ngân hàng đầu vào & đầu ra",
+    explanation:
+      "Công bố nguyên vẹn toàn bộ sao kê tài khoản vận động từ lúc mở đến lúc đóng (gồm tất cả giao dịch ghi có, ghi nợ, số dư đầu kỳ và số dư cuối kỳ) để cộng đồng kiểm chứng độc lập.",
+    giveAutomation:
+      "Sổ cái công khai Give.vn hiển thị cả chiều thu lẫn chiều chi từ sao kê ngân hàng, kiểm tra chuỗi số dư liên tục và cho phép tải CSV hoặc in PDF.",
+    actionHint:
+      "Xuất đầy đủ sao kê ngân hàng toàn đợt (cả đầu vào, đầu ra và số dư liên tục) và đăng công khai nguyên vẹn, chỉ che các thông tin cá nhân nhạy cảm cần thiết.",
+  },
+  {
+    id: "disbursement-vouchers-disclosure",
+    phase: "after",
+    order: 9,
+    articleRef: "Điều 19 NĐ 93/2021",
+    title: "Công khai chứng từ giải ngân, biên bản giao nhận trong thời hạn quy định",
+    explanation:
+      "Công khai chi tiết kết quả phân phối, hóa đơn mua sắm, chứng từ chuyển khoản chi và biên bản giao nhận có xác nhận ngay sau khi kết thúc phân phối (chậm nhất theo mốc thời gian công khai của Điều 19).",
+    giveAutomation:
+      "Give.vn gắn trực tiếp ảnh hóa đơn và biên bản bàn giao vào từng khoản chi đầu ra trên sao kê và tự động hiển thị tỷ lệ giải trình trên Thẻ điểm minh bạch.",
+    actionHint:
+      "Tập hợp đầy đủ hóa đơn, ủy nhiệm chi, biên bản bàn giao có chữ ký xác nhận và công bố Báo cáo kết quả (Mẫu 2 bên dưới) đúng hạn sau khi hoàn tất phân phối.",
+  },
+  {
+    id: "document-archiving",
+    phase: "after",
+    order: 10,
+    articleRef: "Điều 19 & Điều 20 NĐ 93/2021",
+    title: "Lưu trữ đầy đủ hồ sơ, hóa đơn, chứng từ phục vụ kiểm tra và đối chiếu",
+    explanation:
+      "Lưu trữ đầy đủ, khoa học toàn bộ thông báo vận động, sao kê ngân hàng, hóa đơn mua hàng, biên bản giao nhận và báo cáo tổng kết để cung cấp khi cơ quan có thẩm quyền hoặc người đóng góp yêu cầu đối chiếu.",
+    giveAutomation:
+      "Give.vn hỗ trợ xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 (bản in PDF & dữ liệu CSV) để ban tổ chức lưu trữ song song cùng chứng từ gốc.",
+    actionHint:
+      "Đóng tập bản gốc chứng từ giấy và sao lưu bản scan/sao kê số ở ít nhất 2 nơi an toàn để sẵn sàng cung cấp khi có yêu cầu kiểm tra, đối chiếu.",
+  },
+] as const
+
+const VALID_CRITERION_IDS = new Set<string>(DECREE_93_CRITERIA.map((item) => item.id))
+
+export const DECREE_93_FAQS: readonly Decree93FaqItem[] = [
+  {
+    id: "nd93-individual-eligibility",
+    question: "Cá nhân có được tự đứng ra kêu gọi, vận động quyên góp theo Nghị định 93/2021 không?",
+    answer:
+      "Có. Nghị định 93/2021/NĐ-CP công nhận cá nhân có đủ năng lực hành vi dân sự được tham gia vận động, tiếp nhận và phân phối nguồn đóng góp tự nguyện hỗ trợ khắc phục khó khăn do thiên tai, dịch bệnh, sự cố hoặc hỗ trợ bệnh nhân mắc bệnh hiểm nghèo. Khi thực hiện, cá nhân cần thông báo công khai mục đích, thời gian, mở tài khoản riêng, thông báo tới UBND cấp xã nơi cư trú và công khai đầy đủ sao kê, chứng từ theo Điều 17, 18 và 19.",
+  },
+  {
+    id: "nd93-separate-account",
+    question: "Tại sao bắt buộc phải mở tài khoản ngân hàng riêng cho từng đợt vận động?",
+    answer:
+      "Khoản 2 Điều 17 Nghị định 93/2021 quy định cá nhân vận động phải mở tài khoản riêng tại ngân hàng thương mại theo từng cuộc vận động để tiếp nhận và quản lý toàn bộ tiền đóng góp tự nguyện. Tài khoản riêng giúp tách bạch hoàn toàn tiền thiện nguyện khỏi chi tiêu cá nhân, bảo đảm chuỗi số dư sao kê minh bạch và giảm thiểu tranh chấp khi giải trình.",
+  },
+  {
+    id: "nd93-90-day-limit",
+    question: "Thời gian tiếp nhận quyên góp tối đa theo Nghị định 93/2021 là bao lâu?",
+    answer:
+      "Theo quy định về thời gian tiếp nhận đóng góp tại Điều 17 Nghị định 93/2021/NĐ-CP, thời gian tiếp nhận đóng góp không quá 90 ngày kể từ ngày bắt đầu phát động cuộc vận động (trừ trường hợp thực hiện kéo dài theo cam kết/quy định cụ thể). Hết thời hạn đã thông báo, ban vận động cần đóng tài khoản tiếp nhận thêm và chuyển sang phân phối, công khai kết quả.",
+  },
+  {
+    id: "nd93-public-disclosure",
+    question: "Những tài liệu nào cần công khai sau khi kết thúc phân phối nguồn đóng góp?",
+    answer:
+      "Theo Điều 19 Nghị định 93/2021/NĐ-CP, cá nhân/tổ chức vận động cần công khai văn bản thông báo vận động, kết quả tiếp nhận (tổng số tiền và hiện vật kèm toàn bộ sao kê ngân hàng đầu vào – đầu ra), kết quả phân phối (danh sách, số lượng, giá trị hỗ trợ theo địa bàn) cùng hóa đơn, chứng từ giải ngân và biên bản bàn giao có xác nhận. Đồng thời cần lưu trữ đầy đủ hồ sơ gốc để phục vụ kiểm tra, đối chiếu khi có yêu cầu.",
+  },
+  {
+    id: "nd93-give-automation",
+    question: "Give.vn tự động hóa những bước nào để giảm gánh nặng thủ tục Nghị định 93/2021?",
+    answer:
+      "Give.vn không giữ hộ tiền mà hỗ trợ hạ tầng minh bạch 0% phí nền tảng: khóa 1 tài khoản ngân hàng riêng đã xác minh cho từng chiến dịch, tạo mã VietQR kèm mã đối soát GV tự động cho mỗi lượt ủng hộ, đọc và đối soát sao kê CSV/Excel từ 5 ngân hàng lớn (MB Bank, Vietcombank, BIDV, ACB, Techcombank) kèm tự động ẩn SĐT/CCCD, gắn chứng từ giải ngân lên từng khoản chi và xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 để lưu trữ hoặc in ấn.",
+  },
+] as const
+
+/**
+ * Pure scoring engine for the 10-point Decree 93/2021 self-assessment.
+ * Deduplicates input IDs and ignores unknown IDs deterministically.
+ */
+export function evaluateDecree93Checklist(checkedIds: Iterable<string>): Decree93Evaluation {
+  const checkedSet = new Set<string>()
+  for (const id of checkedIds) {
+    if (VALID_CRITERION_IDS.has(id)) {
+      checkedSet.add(id)
+    }
+  }
+
+  const total = DECREE_93_CRITERIA.length
+  const completedIds: string[] = []
+  const missingCriteria: Decree93Criterion[] = []
+
+  for (const criterion of DECREE_93_CRITERIA) {
+    if (checkedSet.has(criterion.id)) {
+      completedIds.push(criterion.id)
+    } else {
+      missingCriteria.push(criterion)
+    }
+  }
+
+  const score = completedIds.length
+  const percentage = total === 0 ? 0 : Math.round((score / total) * 100)
+
+  const phaseScores: Decree93PhaseScore[] = DECREE_93_PHASES.map((phase) => {
+    const phaseItems = DECREE_93_CRITERIA.filter((item) => item.phase === phase.id)
+    const phaseCompleted = phaseItems.filter((item) => checkedSet.has(item.id)).length
+    const phaseTotal = phaseItems.length
+    return {
+      phase,
+      completed: phaseCompleted,
+      total: phaseTotal,
+      percentage: phaseTotal === 0 ? 0 : Math.round((phaseCompleted / phaseTotal) * 100),
+    }
+  })
+
+  if (score === total) {
+    return {
+      score,
+      total,
+      percentage,
+      tier: "ready",
+      tierLabel: "Tuân thủ xuất sắc",
+      tierDescription:
+        "Bạn đã rà soát đủ 10/10 tiêu chí trọng yếu theo Nghị định 93/2021/NĐ-CP. Hãy tiếp tục lưu trữ đầy đủ bản gốc sao kê, hóa đơn và biên bản bàn giao để sẵn sàng đối chiếu.",
+      badgeTone: "brand",
+      calloutTone: "success",
+      progressTone: "primary",
+      phaseScores,
+      completedIds,
+      missingCriteria,
+    }
+  }
+
+  if (score >= 7) {
+    return {
+      score,
+      total,
+      percentage,
+      tier: "partial",
+      tierLabel: "Cần bổ sung trước khi vận động/giải ngân",
+      tierDescription: `Bạn đã đáp ứng ${score}/${total} tiêu chí. Cần hoàn tất nốt ${missingCriteria.length} đầu mục còn thiếu bên dưới trước khi kêu gọi rộng rãi hoặc chốt giải ngân để tránh thiếu sót hồ sơ.`,
+      badgeTone: "warning",
+      calloutTone: "warning",
+      progressTone: "warning",
+      phaseScores,
+      completedIds,
+      missingCriteria,
+    }
+  }
+
+  return {
+    score,
+    total,
+    percentage,
+    tier: "high_risk",
+    tierLabel: "Nguy cơ thiếu hồ sơ cao",
+    tierDescription: `Mới đạt ${score}/${total} tiêu chí trọng yếu. Đợt vận động có nguy cơ thiếu chứng từ minh bạch hoặc vướng thủ tục theo Nghị định 93/2021 — hãy ưu tiên xử lý ngay các bước ở Giai đoạn 1 trước khi nhận quyên góp.`,
+    badgeTone: "danger",
+    calloutTone: "danger",
+    progressTone: "danger",
+    phaseScores,
+    completedIds,
+    missingCriteria,
+  }
+}
+
+/**
+ * Safely parses stored checklist IDs from localStorage JSON.
+ * Never throws and filters out any unrecognized or non-string entries.
+ */
+export function parseStoredChecklistState(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const seen = new Set<string>()
+    const valid: string[] = []
+    for (const entry of parsed) {
+      if (typeof entry === "string" && VALID_CRITERION_IDS.has(entry) && !seen.has(entry)) {
+        seen.add(entry)
+        valid.push(entry)
+      }
+    }
+    return valid
+  } catch {
+    return []
+  }
+}
+
+/** Serializes normalized checklist criterion IDs for browser-local storage. */
+export function serializeChecklistState(checkedIds: Iterable<string>): string {
+  const evaluation = evaluateDecree93Checklist(checkedIds)
+  return JSON.stringify(evaluation.completedIds)
+}
+
+function cleanPlainField(value: string | undefined, fallback: string): string {
+  if (!value) return fallback
+  // Strip control characters and collapse whitespace so plain-text template
+  // structure stays clean and free of injected markup or broken line breaks.
+  const normalized = value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+  return normalized.length > 0 ? normalized : fallback
+}
+
+/**
+ * Mẫu 1: Thông báo công khai mở đợt vận động đóng góp tự nguyện
+ * (tham khảo theo Điều 17 Nghị định 93/2021/NĐ-CP).
+ * Pure plain-text builder with zero HTML output.
+ */
+export function buildOpeningNoticeTemplate(input: NoticeTemplateInput = {}): string {
+  const organizer = cleanPlainField(input.organizerName, "[Họ tên cá nhân / Tên tổ chức vận động]")
+  const campaign = cleanPlainField(input.campaignTitle, "[Tên đợt vận động / chiến dịch quyên góp]")
+  const locality = cleanPlainField(input.targetLocality, "[Xã/Phường, Quận/Huyện, Tỉnh/Thành phố thụ hưởng]")
+  const startDate = cleanPlainField(input.startDate, "[Ngày/Tháng/Năm bắt đầu]")
+  const endDate = cleanPlainField(input.endDate, "[Ngày/Tháng/Năm kết thúc — tối đa 90 ngày]")
+  const disbursementDeadline = cleanPlainField(
+    input.disbursementDeadline,
+    "[Dự kiến hoàn tất trong vòng ... ngày sau khi đóng tiếp nhận]"
+  )
+  const bankAccount = cleanPlainField(input.bankAccountInfo, "[Số tài khoản riêng — Ngân hàng — Tên chủ tài khoản]")
+
+  return [
+    "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+    "Độc lập - Tự do - Hạnh phúc",
+    "----------------------------------------",
+    "",
+    "THÔNG BÁO CÔNG KHAI",
+    "Về việc mở đợt vận động, tiếp nhận nguồn đóng góp tự nguyện",
+    "(Tham khảo thực hành theo Điều 17 Nghị định 93/2021/NĐ-CP)",
+    "",
+    "Kính gửi:",
+    "- Ủy ban nhân dân xã/phường [Nơi cư trú / đặt trụ sở của đơn vị vận động];",
+    "- Cộng đồng, quý nhà hảo tâm và các đơn vị đồng hành.",
+    "",
+    `1. Cá nhân / Tổ chức đứng ra vận động: ${organizer}`,
+    `2. Tên đợt vận động: ${campaign}`,
+    `3. Mục đích, phạm vi và địa bàn thụ hưởng: Hỗ trợ cộng đồng/đối tượng khó khăn tại ${locality}.`,
+    "4. Hình thức và phương thức tiếp nhận:",
+    `   - Tài khoản ngân hàng riêng cho đợt vận động: ${bankAccount}`,
+    "   - Nội dung chuyển khoản khuyến nghị: [Tên đợt vận động / Mã đối soát GV]",
+    "   - Tiếp nhận hiện vật (nếu có): [Ghi rõ địa điểm, người phụ trách và sổ theo dõi hiện vật]",
+    `5. Thời gian tiếp nhận đóng góp: Từ ${startDate} đến ${endDate} (bảo đảm không vượt quá 90 ngày theo Khoản 2 Điều 17 NĐ 93/2021/NĐ-CP; khóa nhận thêm ngay khi hết hạn).`,
+    `6. Thời gian cam kết phân phối, giải ngân: ${disbursementDeadline}.`,
+    "7. Cam kết phối hợp & công khai minh bạch:",
+    "   - Phối hợp UBND / UBMTTQ địa phương nơi thụ hưởng để xác định đúng đối tượng nhận hỗ trợ (Điều 18).",
+    "   - Công khai toàn bộ sao kê ngân hàng đầu vào – đầu ra, danh sách phân phối, hóa đơn và biên bản bàn giao (Điều 19).",
+    "   - Lưu trữ đầy đủ hồ sơ, chứng từ gốc phục vụ kiểm tra, đối chiếu khi có yêu cầu (Điều 19 & Điều 20).",
+    "",
+    "Liên hệ đầu mối tiếp nhận & giải đáp: [Số điện thoại / Email / Đường dẫn trang sao kê công khai]",
+    "",
+    "Ngày ...... tháng ...... năm ......",
+    "NGƯỜI ĐẠI DIỆN VẬN ĐỘNG",
+    `(Ký, ghi rõ họ tên: ${organizer})`,
+  ].join("\n")
+}
+
+/**
+ * Mẫu 2: Báo cáo công khai kết quả tiếp nhận và phân phối nguồn đóng góp tự nguyện
+ * (tham khảo theo Điều 19 Nghị định 93/2021/NĐ-CP).
+ * Pure plain-text builder with zero HTML output.
+ */
+export function buildClosingReportTemplate(input: NoticeTemplateInput = {}): string {
+  const organizer = cleanPlainField(input.organizerName, "[Họ tên cá nhân / Tên tổ chức vận động]")
+  const campaign = cleanPlainField(input.campaignTitle, "[Tên đợt vận động / chiến dịch quyên góp]")
+  const locality = cleanPlainField(input.targetLocality, "[Xã/Phường, Quận/Huyện, Tỉnh/Thành phố thụ hưởng]")
+  const startDate = cleanPlainField(input.startDate, "[Ngày/Tháng/Năm bắt đầu]")
+  const endDate = cleanPlainField(input.endDate, "[Ngày/Tháng/Năm đóng tiếp nhận]")
+  const bankAccount = cleanPlainField(input.bankAccountInfo, "[Số tài khoản riêng — Ngân hàng — Tên chủ tài khoản]")
+
+  return [
+    "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+    "Độc lập - Tự do - Hạnh phúc",
+    "----------------------------------------",
+    "",
+    "BÁO CÁO CÔNG KHAI KẾT QUẢ",
+    "Tiếp nhận và phân phối nguồn đóng góp tự nguyện",
+    "(Tham khảo thực hành theo Điều 19 Nghị định 93/2021/NĐ-CP)",
+    "",
+    `1. Cá nhân / Tổ chức vận động: ${organizer}`,
+    `2. Tên đợt vận động: ${campaign}`,
+    `3. Địa bàn thụ hưởng: ${locality}`,
+    `4. Thời gian tiếp nhận đóng góp: Từ ${startDate} đến ${endDate}`,
+    `5. Tài khoản ngân hàng riêng đã sử dụng: ${bankAccount}`,
+    "",
+    "I. KẾT QUẢ TIẾP NHẬN NGUỒN ĐÓNG GÓP",
+    "- Tổng số lượt ủng hộ tiếp nhận qua tài khoản: [Số lượt] lượt.",
+    "- Tổng số tiền thực nhận theo sao kê ngân hàng: [Tổng số tiền] đồng (số dư đầu kỳ: 0 đồng).",
+    "- Tổng hiện vật tiếp nhận (nếu có): [Liệt kê chủng loại, số lượng và ước tính giá trị].",
+    "- Đường dẫn / Bản sao kê ngân hàng đầu vào – đầu ra đính kèm: [Đường dẫn sổ cái công khai / Số trang sao kê].",
+    "",
+    "II. KẾT QUẢ PHÂN PHỐI VÀ GIẢI NGÂN",
+    `- Đơn vị địa phương phối hợp (Điều 18): UBND / UBMTTQ ${locality}.`,
+    "- Tổng số tiền đã giải ngân: [Tổng số tiền đã chi] đồng (đính kèm danh sách hóa đơn, ủy nhiệm chi, biên bản bàn giao).",
+    "- Đối tượng thụ hưởng & số lượng hộ/cá nhân nhận hỗ trợ: [Số lượng] hộ/cá nhân.",
+    "- Số dư tài khoản cuối kỳ (nếu còn): [Số dư cuối kỳ] đồng và phương án xử lý công khai theo quy định.",
+    "",
+    "III. HỒ SƠ CÔNG KHAI & CAM KẾT LƯU TRỮ (ĐIỀU 19 & ĐIỀU 20)",
+    "1. Văn bản thông báo mở đợt vận động đã gửi UBND cấp xã.",
+    "2. Toàn bộ sao kê ngân hàng tài khoản riêng (đầu vào, đầu ra, chuỗi số dư liên tục).",
+    "3. Hóa đơn, chứng từ chuyển khoản chi và biên bản bàn giao có xác nhận của địa phương/bên nhận.",
+    `4. Cam kết: ${organizer} chịu trách nhiệm trước pháp luật về tính trung thực của số liệu và lưu trữ đầy đủ chứng từ gốc để phục vụ kiểm tra, đối chiếu.`,
+    "",
+    "Ngày ...... tháng ...... năm ......",
+    "NGƯỜI LẬP BÁO CÁO / ĐẠI DIỆN VẬN ĐỘNG",
+    `(Ký, ghi rõ họ tên: ${organizer})`,
+  ].join("\n")
+}
