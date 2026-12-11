@@ -138,8 +138,8 @@ export async function explainTransaction(
   revalidatePath("/admin/unmatched")
   revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
   return done(
     `Đã giải trình giao dịch ${formatVnd(tx.amount)} là "${inboundExplanationLabel(kind)}". Giao dịch không còn chặn việc nhả tài khoản nhận.${paidAfterExplain(before, after)}`
   )
@@ -248,8 +248,8 @@ export async function linkReturnedTransfer(
   revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
   revalidatePath(`/me/campaigns/${campaign.id}/disbursements`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 
   if (result?.replayed) {
     return done(
@@ -397,8 +397,8 @@ export async function correctExplanation(
   revalidatePath("/admin/unmatched")
   revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 
   if (result?.replayed) {
     return done(
@@ -493,8 +493,8 @@ export async function returnToUnmatched(
   revalidatePath("/admin/unmatched")
   revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 
   if (result?.replayed) {
     return done("Giải trình này đã được đưa về chưa khớp từ trước, với cùng lý do. Không có gì thay đổi.")

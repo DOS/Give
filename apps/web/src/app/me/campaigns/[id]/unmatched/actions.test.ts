@@ -120,7 +120,7 @@ describe("matchTransaction", () => {
       "rpc:campaign_paid",
     ])
     expect(op(state.userCalls[2], "eq")).toEqual(["campaign_id", CAMPAIGN])
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/chau-be-abcde/statement")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chau-be-abcde/sao-ke")
   })
 
   it("finds the contribution by a typed reference code", async () => {

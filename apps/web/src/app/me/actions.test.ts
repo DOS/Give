@@ -139,10 +139,10 @@ describe("updateOrganizerPublicProfile (DOS/Give#251)", () => {
     })
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       ["/me"],
-      ["/start"],
+      ["/tao-chien-dich"],
       ["/"],
-      ["/campaigns"],
-      ["/campaigns/[slug]", "page"],
+      ["/chien-dich"],
+      ["/chien-dich/[slug]", "page"],
       ["/u/[handle]", "page"],
       ["/u/quy-ban-may"],
       ["/u/quy-moi-2026"],
@@ -292,7 +292,7 @@ describe("toggleMyAmbassadorLeaderboard (/me, DOS/Give#319, #331)", () => {
       showOnLeaderboard: false,
       message: "Đã ẩn liên kết này khỏi bảng xếp hạng.",
     })
-    expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/me"], ["/campaigns/xay-truong-ban-may"]])
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/me"], ["/chien-dich/xay-truong-ban-may"]])
 
     // Toggle back to true with an invalid slug: still revalidates /me only, never unsafe path.
     vi.mocked(revalidatePath).mockClear()

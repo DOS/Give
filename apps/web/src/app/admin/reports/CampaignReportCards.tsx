@@ -80,7 +80,7 @@ export function CampaignHeading({
         <h3 className="mt-2 text-h3 break-words">{campaign ? campaign.title : <MachineId>{fallbackId}</MachineId>}</h3>
       </div>
       {campaign && (
-        <ButtonLink href={`/campaigns/${campaign.slug}`} variant="secondary" target="_blank">
+        <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
           Xem chiến dịch<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
         </ButtonLink>
       )}

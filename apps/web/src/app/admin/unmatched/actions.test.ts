@@ -120,7 +120,7 @@ describe("explainTransaction", () => {
     ])
     expect(op(state.userCalls[0], "args")?.[0]).toEqual({ p_roles: ["finance", "admin"] })
     expect(revalidatePath).toHaveBeenCalledWith("/admin/unmatched")
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/chau-be-abcde/statement")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chau-be-abcde/sao-ke")
   })
 
   it("refuses anyone who is not finance or admin staff, the organizer included", async () => {
@@ -308,7 +308,7 @@ describe("correctExplanation (DOS/Give#71)", () => {
     )
     expect(op(state.userCalls[3], "eq")).toEqual(["campaign_id", CAMPAIGN])
     expect(revalidatePath).toHaveBeenCalledWith("/admin/unmatched")
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/chau-be-abcde/statement")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chau-be-abcde/sao-ke")
   })
 
   it("finds a contribution the list leaves out by its typed reference code", async () => {
@@ -568,8 +568,8 @@ describe("linkReturnedTransfer (DOS/Give#72)", () => {
       `/me/campaigns/${CAMPAIGN}/unmatched`,
       `/me/campaigns/${CAMPAIGN}/disbursements`,
       `/me/campaigns/${CAMPAIGN}`,
-      "/campaigns/chau-be-abcde",
-      "/campaigns/chau-be-abcde/statement",
+      "/chien-dich/chau-be-abcde",
+      "/chien-dich/chau-be-abcde/sao-ke",
     ]) {
       expect(revalidatePath).toHaveBeenCalledWith(path)
     }
@@ -805,7 +805,7 @@ describe("returnToUnmatched (DOS/Give#196)", () => {
     expect(state.serviceCalls.every((c) => c.target.startsWith("rpc:"))).toBe(true)
     expect(revalidatePath).toHaveBeenCalledWith("/admin/unmatched")
     expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}/unmatched`)
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/chau-be-abcde/statement")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chau-be-abcde/sao-ke")
   })
 
   it("does not promise a public statement row for a campaign that is not public", async () => {

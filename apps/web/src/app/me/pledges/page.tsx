@@ -117,7 +117,7 @@ export default async function MyBackerPledgesPage({
           level={2}
           icon={<SparkIcon width={40} height={40} />}
           title="Bạn chưa có cam kết dự án sáng tạo nào."
-          action={<ButtonLink href="/campaigns?type=back">Khám phá dự án sáng tạo</ButtonLink>}
+          action={<ButtonLink href="/chien-dich?type=back">Khám phá dự án sáng tạo</ButtonLink>}
         >
           Khi bạn chọn một phần quà trên dự án sáng tạo (mô hình đủ mục tiêu mới thực hiện), Give sẽ theo dõi tiến độ
           đạt mục tiêu, hạn chuyển khoản VietQR, khảo sát và trạng thái giao quà ngay tại đây.

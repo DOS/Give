@@ -104,7 +104,7 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
     expect(doc.querySelector("h2#chien-dich-lien-quan-heading")?.textContent).toBe("Chiến dịch liên quan đang gây quỹ")
     expect(section?.textContent).toContain("Ưu tiên các chiến dịch cùng danh mục Giáo dục đang mở trên Give.")
 
-    const cta = section?.querySelector('a[href="/campaigns"]')
+    const cta = section?.querySelector('a[href="/chien-dich"]')
     expect(cta?.textContent).toBe("Khám phá thêm chiến dịch →")
     expect(cta?.className).toContain("min-h-11")
     expect(cta?.className).toContain("sm:whitespace-nowrap")
@@ -116,9 +116,9 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
 
     const cards = section?.querySelectorAll("article") ?? []
     expect(cards).toHaveLength(3)
-    expect(cards[0]?.querySelector("h3 a")?.getAttribute("href")).toBe("/campaigns/slug-1")
-    expect(cards[1]?.querySelector("h3 a")?.getAttribute("href")).toBe("/campaigns/slug-2")
-    expect(cards[2]?.querySelector("h3 a")?.getAttribute("href")).toBe("/campaigns/slug-3")
+    expect(cards[0]?.querySelector("h3 a")?.getAttribute("href")).toBe("/chien-dich/slug-1")
+    expect(cards[1]?.querySelector("h3 a")?.getAttribute("href")).toBe("/chien-dich/slug-2")
+    expect(cards[2]?.querySelector("h3 a")?.getAttribute("href")).toBe("/chien-dich/slug-3")
   })
 
   it.each(["succeeded", "closed", "failed", "settling"] as const)(

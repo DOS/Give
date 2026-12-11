@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * Curated partner FAQ datasets and accessible disclosure section for
- * `/for-sponsors` and `/for-organizers` (DOS/Give#512).
+ * `/doanh-nghiep` and `/don-vi-to-chuc` (DOS/Give#512).
  *
  * Built on Give v15's Radix `Accordion` primitive (`type="multiple"` so readers
  * can compare answers side by side), with `forceMount` on `AccordionContent`

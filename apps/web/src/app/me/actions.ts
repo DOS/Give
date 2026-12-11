@@ -53,10 +53,10 @@ export async function updateOrganizerPublicProfile(_state: ActionResult, form: F
   if (error) return fail(publicProfileDbErrorMessage(error))
 
   revalidatePath("/me")
-  revalidatePath("/start")
+  revalidatePath("/tao-chien-dich")
   revalidatePath("/")
-  revalidatePath("/campaigns")
-  revalidatePath("/campaigns/[slug]", "page")
+  revalidatePath("/chien-dich")
+  revalidatePath("/chien-dich/[slug]", "page")
   revalidatePath("/u/[handle]", "page")
   if (isNavigableOrganizerHandle(existing.handle)) {
     revalidatePath(organizerProfileHref(existing.handle))
@@ -115,7 +115,7 @@ export async function toggleMyAmbassadorLeaderboard(
 
     revalidatePath("/me")
     if (SLUG_PATTERN.test(slug) && slug.length <= 80) {
-      revalidatePath(`/campaigns/${slug}`)
+      revalidatePath(`/chien-dich/${slug}`)
     }
 
     return {

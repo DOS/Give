@@ -228,7 +228,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
             level={2}
             title="Chưa có chiến dịch công khai nào."
             action={
-              <ButtonLink href="/campaigns" variant="secondary">
+              <ButtonLink href="/chien-dich" variant="secondary">
                 Khám phá chiến dịch
               </ButtonLink>
             }

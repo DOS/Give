@@ -77,11 +77,11 @@ export function sanitizeAmbassadorRef(raw: unknown): string | null {
 
 /** Shareable campaign path carrying an ambassador's opaque `?ref=` code. */
 export function ambassadorLinkPath(slug: string, refCode: string): string {
-  return `/campaigns/${encodeURIComponent(slug)}?ref=${encodeURIComponent(refCode)}`
+  return `/chien-dich/${encodeURIComponent(slug)}?ref=${encodeURIComponent(refCode)}`
 }
 
 /**
- * Builds `/campaigns/[slug]/pledge` preserving optional `?tier=` and/or `?ref=`
+ * Builds `/chien-dich/[slug]/dong-hanh` preserving optional `?tier=` and/or `?ref=`
  * query parameters. Invalid `refCode` values are silently dropped.
  */
 export function campaignPledgeHref(
@@ -93,7 +93,7 @@ export function campaignPledgeHref(
   const cleanRef = sanitizeAmbassadorRef(options.refCode)
   if (cleanRef) params.set("ref", cleanRef)
   const qs = params.toString()
-  return `/campaigns/${encodeURIComponent(slug)}/pledge${qs ? `?${qs}` : ""}`
+  return `/chien-dich/${encodeURIComponent(slug)}/dong-hanh${qs ? `?${qs}` : ""}`
 }
 
 /**

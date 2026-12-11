@@ -44,7 +44,7 @@ function EmbedNotFoundWithSearch({ campaignsUrl }: { campaignsUrl: string }) {
  * Compact chrome-free not-found card sized for `/embed/*` iframes (including
  * 180px compact embeds) and honoring `?theme=light|dark|auto` (DOS/Give#335).
  */
-export function EmbedNotFoundCard({ campaignsUrl = "/campaigns" }: { campaignsUrl?: string }) {
+export function EmbedNotFoundCard({ campaignsUrl = "/chien-dich" }: { campaignsUrl?: string }) {
   return (
     <Suspense fallback={<EmbedNotFoundCardBody campaignsUrl={campaignsUrl} theme="light" />}>
       <EmbedNotFoundWithSearch campaignsUrl={campaignsUrl} />

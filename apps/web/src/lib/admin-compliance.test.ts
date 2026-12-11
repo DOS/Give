@@ -290,7 +290,7 @@ describe("computeAdminComplianceRadar (Decree 93 risk logic & VND-only math)", (
     expect(byId.get("c1")?.verifiedInflowVnd).toBe(70_000_000)
     expect(byId.get("c1")?.disbursementsExplainedPercent).toBe(62) // floor(25/40 * 100)
     expect(byId.get("c1")?.organizerHandle).toBe("quy-anh-sang")
-    expect(byId.get("c1")?.unexplainedStatementPath).toBe("/campaigns/ho-tro-lu-lut/statement?filter=unexplained")
+    expect(byId.get("c1")?.unexplainedStatementPath).toBe("/chien-dich/ho-tro-lu-lut/sao-ke?filter=unexplained")
     expect(byId.get("c1")?.refundAdminPath).toBe("/admin/refunds/c1")
 
     // c3: missing_impact_report only

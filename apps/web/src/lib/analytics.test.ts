@@ -71,14 +71,14 @@ describe("isBotUserAgent", () => {
 
 describe("sanitizeReferrer", () => {
   it("normalizes same-origin and give.vn referrers to null (direct)", () => {
-    expect(sanitizeReferrer("https://give.vn/campaigns/xay-cau?utm_source=home")).toBeNull()
-    expect(sanitizeReferrer("https://www.give.vn/campaigns")).toBeNull()
-    expect(sanitizeReferrer("https://beta.give.vn/campaigns/xay-cau")).toBeNull()
+    expect(sanitizeReferrer("https://give.vn/chien-dich/xay-cau?utm_source=home")).toBeNull()
+    expect(sanitizeReferrer("https://www.give.vn/chien-dich")).toBeNull()
+    expect(sanitizeReferrer("https://beta.give.vn/chien-dich/xay-cau")).toBeNull()
     expect(sanitizeReferrer("give.vn")).toBeNull()
     expect(sanitizeReferrer("beta.give.vn:443")).toBeNull()
     expect(sanitizeReferrer("direct")).toBeNull()
-    expect(sanitizeReferrer("https://give-preview.vercel.app/campaigns", ["give-preview.vercel.app"])).toBeNull()
-    expect(sanitizeReferrer("http://localhost:3000/campaigns", ["localhost"])).toBeNull()
+    expect(sanitizeReferrer("https://give-preview.vercel.app/chien-dich", ["give-preview.vercel.app"])).toBeNull()
+    expect(sanitizeReferrer("http://localhost:3000/chien-dich", ["localhost"])).toBeNull()
   })
 
   it("strips paths, query strings, and fragments from external URLs so zero PII leaks", () => {

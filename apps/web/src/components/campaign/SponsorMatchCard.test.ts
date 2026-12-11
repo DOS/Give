@@ -208,7 +208,7 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     expect(html).toContain("42.000.000")
     expect(html).toContain("50.000.000")
     expect(html).toContain("04/12/2026")
-    expect(html).toContain(`/campaigns/${SLUG}/statement`)
+    expect(html).toContain(`/chien-dich/${SLUG}/sao-ke`)
     expect(html).toContain(SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE)
     expect(html).not.toContain("data-sponsor-match-calculator")
     expect(html).not.toContain("data-sponsor-zero-custody-disclosure")

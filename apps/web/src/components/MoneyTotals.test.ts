@@ -40,7 +40,7 @@ function figures(html: string): Record<string, string> {
 
 describe("MoneyTotals", () => {
   it("shows exactly the view's values for a give campaign, without pledged", () => {
-    const html = renderToStaticMarkup(createElement(MoneyTotals, { totals, statementHref: "/campaigns/a/statement" }))
+    const html = renderToStaticMarkup(createElement(MoneyTotals, { totals, statementHref: "/chien-dich/a/sao-ke" }))
     expect(figures(html)).toEqual({
       paid: formatVnd(1_500_000),
       refunded: formatVnd(100_000),
@@ -52,7 +52,7 @@ describe("MoneyTotals", () => {
     const order = ["paid", "refunded", "remaining", "disbursed"].map((k) => html.indexOf(`data-figure="${k}"`))
     expect(order).toEqual([...order].sort((x, y) => x - y))
     expect(html).toContain("1 khoản")
-    expect(html).toContain('href="/campaigns/a/statement"')
+    expect(html).toContain('href="/chien-dich/a/sao-ke"')
   })
 
   it("says how much of the money in is not donations, only when there is some (DOS/Give#49)", () => {

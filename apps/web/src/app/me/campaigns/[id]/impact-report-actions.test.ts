@@ -84,7 +84,7 @@ describe("saveImpactReport (DOS/Give#314)", () => {
     // Never touches service_role
     expect(state.serviceCalls).toHaveLength(0)
     expect(revalidatePathMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
-    expect(revalidatePathMock).toHaveBeenCalledWith("/campaigns/xay-truong")
+    expect(revalidatePathMock).toHaveBeenCalledWith("/chien-dich/xay-truong")
   })
 
   it("allows active co-organizer editor (#264 narrative scope) to save impact report", async () => {

@@ -224,42 +224,42 @@ describe("sitemap.ts", () => {
 
     expect(entries).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
-      { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
-      { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/for-sponsors", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/for-organizers", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/demo", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/demo/statement-checker", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/categories/giao-duc", changeFrequency: "daily", priority: 0.7 },
+      { url: "https://give.vn/chien-dich", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/danh-muc", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/to-chuc", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/minh-bach", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/doanh-nghiep", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/don-vi-to-chuc", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/trai-nghiem", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/danh-muc/giao-duc", changeFrequency: "daily", priority: 0.7 },
       {
-        url: "https://give.vn/campaigns/xay-truong-ban-may",
+        url: "https://give.vn/chien-dich/xay-truong-ban-may",
         lastModified: new Date("2026-11-22T10:00:00Z"),
         changeFrequency: "hourly",
         priority: 0.8,
       },
       {
-        url: "https://give.vn/campaigns/tu-sach-vung-cao",
+        url: "https://give.vn/chien-dich/tu-sach-vung-cao",
         lastModified: new Date("2026-11-15T08:00:00Z"),
         changeFrequency: "daily",
         priority: 0.6,
       },
       {
-        url: "https://give.vn/campaigns/sap-mo-ban-may",
+        url: "https://give.vn/chien-dich/sap-mo-ban-may",
         lastModified: new Date("2026-11-20T09:00:00Z"),
         changeFrequency: "daily",
         priority: 0.6,
       },
       // Statements only for public live/ended campaigns (never prelaunch).
       {
-        url: "https://give.vn/campaigns/xay-truong-ban-may/statement",
+        url: "https://give.vn/chien-dich/xay-truong-ban-may/sao-ke",
         lastModified: new Date("2026-11-22T10:00:00Z"),
         changeFrequency: "hourly",
         priority: 0.5,
       },
       {
-        url: "https://give.vn/campaigns/tu-sach-vung-cao/statement",
+        url: "https://give.vn/chien-dich/tu-sach-vung-cao/sao-ke",
         lastModified: new Date("2026-11-15T08:00:00Z"),
         changeFrequency: "weekly",
         priority: 0.5,
@@ -327,14 +327,14 @@ describe("sitemap.ts", () => {
     const onDbError = await sitemap()
     expect(onDbError).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
-      { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
-      { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/for-sponsors", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/for-organizers", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/demo", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/demo/statement-checker", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/chien-dich", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/danh-muc", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/to-chuc", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/minh-bach", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/doanh-nghiep", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/don-vi-to-chuc", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/trai-nghiem", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -342,14 +342,14 @@ describe("sitemap.ts", () => {
     const onThrow = await sitemap()
     expect(onThrow).toStrictEqual([
       { url: "https://give.vn/", changeFrequency: "hourly", priority: 1 },
-      { url: "https://give.vn/campaigns", changeFrequency: "hourly", priority: 0.9 },
-      { url: "https://give.vn/categories", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/organizers", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/transparency", changeFrequency: "daily", priority: 0.8 },
-      { url: "https://give.vn/for-sponsors", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/for-organizers", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/demo", changeFrequency: "weekly", priority: 0.8 },
-      { url: "https://give.vn/demo/statement-checker", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/chien-dich", changeFrequency: "hourly", priority: 0.9 },
+      { url: "https://give.vn/danh-muc", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/to-chuc", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/minh-bach", changeFrequency: "daily", priority: 0.8 },
+      { url: "https://give.vn/doanh-nghiep", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/don-vi-to-chuc", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/trai-nghiem", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
@@ -383,16 +383,16 @@ describe("sitemap.ts", () => {
     const entries = await sitemap()
     expect(entries.map((e) => e.url)).toEqual([
       "https://give.vn/",
-      "https://give.vn/campaigns",
-      "https://give.vn/categories",
-      "https://give.vn/organizers",
-      "https://give.vn/transparency",
-      "https://give.vn/for-sponsors",
-      "https://give.vn/for-organizers",
-      "https://give.vn/demo",
-      "https://give.vn/demo/statement-checker",
-      "https://give.vn/campaigns/chien-dich-1",
-      "https://give.vn/campaigns/chien-dich-1/statement",
+      "https://give.vn/chien-dich",
+      "https://give.vn/danh-muc",
+      "https://give.vn/to-chuc",
+      "https://give.vn/minh-bach",
+      "https://give.vn/doanh-nghiep",
+      "https://give.vn/don-vi-to-chuc",
+      "https://give.vn/trai-nghiem",
+      "https://give.vn/kiem-tra-sao-ke",
+      "https://give.vn/chien-dich/chien-dich-1",
+      "https://give.vn/chien-dich/chien-dich-1/sao-ke",
     ])
     expect(errorSpy).toHaveBeenCalledTimes(1)
   })
@@ -431,7 +431,7 @@ describe("sitemap.ts", () => {
     expect(entries).toHaveLength(9 + 1250 + 1250)
   })
 
-  it("emits active /categories/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
+  it("emits active /danh-muc/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
@@ -459,15 +459,15 @@ describe("sitemap.ts", () => {
     const withEmptyCampaigns = await sitemap()
     expect(withEmptyCampaigns.map((e) => e.url)).toEqual([
       "https://give.vn/",
-      "https://give.vn/campaigns",
-      "https://give.vn/categories",
-      "https://give.vn/organizers",
-      "https://give.vn/transparency",
-      "https://give.vn/for-sponsors",
-      "https://give.vn/for-organizers",
-      "https://give.vn/demo",
-      "https://give.vn/demo/statement-checker",
-      "https://give.vn/categories/y-te",
+      "https://give.vn/chien-dich",
+      "https://give.vn/danh-muc",
+      "https://give.vn/to-chuc",
+      "https://give.vn/minh-bach",
+      "https://give.vn/doanh-nghiep",
+      "https://give.vn/don-vi-to-chuc",
+      "https://give.vn/trai-nghiem",
+      "https://give.vn/kiem-tra-sao-ke",
+      "https://give.vn/danh-muc/y-te",
     ])
 
     // Categories query failure must not drop campaign entries.
@@ -495,16 +495,16 @@ describe("sitemap.ts", () => {
     const withCategoryError = await sitemap()
     expect(withCategoryError.map((e) => e.url)).toEqual([
       "https://give.vn/",
-      "https://give.vn/campaigns",
-      "https://give.vn/categories",
-      "https://give.vn/organizers",
-      "https://give.vn/transparency",
-      "https://give.vn/for-sponsors",
-      "https://give.vn/for-organizers",
-      "https://give.vn/demo",
-      "https://give.vn/demo/statement-checker",
-      "https://give.vn/campaigns/chien-dich-1",
-      "https://give.vn/campaigns/chien-dich-1/statement",
+      "https://give.vn/chien-dich",
+      "https://give.vn/danh-muc",
+      "https://give.vn/to-chuc",
+      "https://give.vn/minh-bach",
+      "https://give.vn/doanh-nghiep",
+      "https://give.vn/don-vi-to-chuc",
+      "https://give.vn/trai-nghiem",
+      "https://give.vn/kiem-tra-sao-ke",
+      "https://give.vn/chien-dich/chien-dich-1",
+      "https://give.vn/chien-dich/chien-dich-1/sao-ke",
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
   })

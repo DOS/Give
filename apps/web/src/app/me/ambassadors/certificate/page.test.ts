@@ -178,8 +178,8 @@ describe("AmbassadorCertificatePage (/me/ambassadors/certificate, DOS/Give#443)"
     expect(tableSection.textContent).not.toContain("Chưa có lượt đối soát")
 
     // Statement verification links strictly gated on public status
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/statement"]')).not.toBeNull()
-    expect(doc.querySelector('a[href*="/campaigns/chien-dich-tam-dung/statement"]')).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/sao-ke"]')).not.toBeNull()
+    expect(doc.querySelector('a[href*="/chien-dich/chien-dich-tam-dung/sao-ke"]')).toBeNull()
     expect(tableSection.textContent).toContain("Không công khai")
   })
 })

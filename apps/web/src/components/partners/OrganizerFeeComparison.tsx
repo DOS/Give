@@ -25,7 +25,7 @@ export interface OrganizerFeeComparisonProps {
 
 /**
  * Interactive 0% Platform Fee & Direct-to-Bank Transparency Comparator for
- * `/for-organizers` (DOS/Give#512).
+ * `/don-vi-to-chuc` (DOS/Give#512).
  *
  * Uses Give v15's unified responsive `Table` primitive (`regionLabelledBy` +
  * `TableCaption`, semantic `scope="col"` / `scope="row"`, `tabular-nums` on

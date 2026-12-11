@@ -59,7 +59,7 @@ export function RelatedCampaignsSection({
             <p className="mt-2 max-w-[68ch] text-sm text-muted">{subtitle}</p>
           </div>
           <Link
-            href="/campaigns"
+            href="/chien-dich"
             className="inline-flex min-h-11 shrink-0 items-center self-start link sm:self-end sm:whitespace-nowrap"
           >
             Khám phá thêm chiến dịch →

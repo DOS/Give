@@ -514,7 +514,7 @@ export function computeAdminEvidenceWorkbench(input: ComputeAdminEvidenceInput):
       campaignSlug,
       campaignTitle: campaign?.title ?? null,
       campaignStatus: campaign?.status ?? null,
-      statementPath: campaignSlug ? `/campaigns/${encodeURIComponent(campaignSlug)}/statement` : null,
+      statementPath: campaignSlug ? `/chien-dich/${encodeURIComponent(campaignSlug)}/sao-ke` : null,
       transactionBookedAt: safeTimestamp(tx?.booked_at),
       transactionBookedDateOnly: Boolean(tx?.booked_date_only),
       transactionAsset: txAsset,

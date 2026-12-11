@@ -187,16 +187,14 @@ describe("buildMyContributionsCsv & statement link guards", () => {
     expect(lines[0]).toBe(MY_CONTRIBUTIONS_CSV_HEADERS.join(","))
     // Row 1: donation (give), formula neutralized, public statement link included
     expect(lines[1]).toContain(`"'=HYPERLINK(""https://evil.example"",""Click"")"`)
-    expect(lines[1]).toContain(",give,GV202601,300000,300000,Đã nhận,https://give.vn/campaigns/bua-trua/statement")
+    expect(lines[1]).toContain(",give,GV202601,300000,300000,Đã nhận,https://give.vn/chien-dich/bua-trua/sao-ke")
     // Row 2: cancelled pledge (back), formula neutralized, paid amount forced to 0, suspended statement link omitted
     expect(lines[2]).toContain("'+cmd|' /C calc'!A0")
     expect(lines[2]).toContain(",back,GVBK0002,500000,0,Đã hủy,")
-    expect(lines[2]).not.toContain("/campaigns/den-go/statement")
+    expect(lines[2]).not.toContain("/chien-dich/den-go/sao-ke")
     // Row 3: paid pledge (back), zero-width prefix + @SUM neutralized, succeeded statement link included
     expect(lines[3]).toContain("'\u200B@SUM(A1:A5)")
-    expect(lines[3]).toContain(
-      ",back,GVBK0003,450000,450000,Đã thanh toán,https://give.vn/campaigns/sach-anh/statement"
-    )
+    expect(lines[3]).toContain(",back,GVBK0003,450000,450000,Đã thanh toán,https://give.vn/chien-dich/sach-anh/sao-ke")
   })
 
   it("applies optional net-of-refund balances for paid pledges in buildMyContributionsCsv", () => {
@@ -226,9 +224,9 @@ describe("buildMyContributionsCsv & statement link guards", () => {
   })
 
   it("rejects non-public statuses, null campaigns, and malformed slugs in publicCampaignStatementLink", () => {
-    expect(publicCampaignStatementLink({ slug: "valid-slug", status: "live" })).toBe("/campaigns/valid-slug/statement")
+    expect(publicCampaignStatementLink({ slug: "valid-slug", status: "live" })).toBe("/chien-dich/valid-slug/sao-ke")
     expect(publicCampaignStatementLink({ slug: "valid-slug", status: "closed" }, "https://give.vn")).toBe(
-      "https://give.vn/campaigns/valid-slug/statement"
+      "https://give.vn/chien-dich/valid-slug/sao-ke"
     )
     expect(publicCampaignStatementLink({ slug: "valid-slug", status: "suspended" })).toBe("")
     expect(publicCampaignStatementLink({ slug: "valid-slug", status: "draft" })).toBe("")

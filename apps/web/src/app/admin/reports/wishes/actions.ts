@@ -59,6 +59,6 @@ export async function moderateReportedWish(
   const resolvedReports = Number(row?.resolved_reports) || 0
 
   revalidatePath("/admin/reports/wishes")
-  revalidatePath("/campaigns/[slug]", "page")
+  revalidatePath("/chien-dich/[slug]", "page")
   return done(doneMessage(parsed.data.action, resolvedReports))
 }

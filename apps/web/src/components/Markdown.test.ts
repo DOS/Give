@@ -39,11 +39,11 @@ describe("Markdown (DOS/Give#270)", () => {
 
   it("renders links with rel='nofollow ugc noopener noreferrer' and target='_blank'", () => {
     const html = render(
-      "Xem [báo cáo minh bạch](https://give.vn/campaigns/xay-cau/statement) hoặc [email](mailto:hi@give.vn)."
+      "Xem [báo cáo minh bạch](https://give.vn/chien-dich/xay-cau/sao-ke) hoặc [email](mailto:hi@give.vn)."
     )
 
     expect(html).toContain(
-      '<a href="https://give.vn/campaigns/xay-cau/statement" rel="nofollow ugc noopener noreferrer" target="_blank">báo cáo minh bạch</a>'
+      '<a href="https://give.vn/chien-dich/xay-cau/sao-ke" rel="nofollow ugc noopener noreferrer" target="_blank">báo cáo minh bạch</a>'
     )
     expect(html).toContain(
       '<a href="mailto:hi@give.vn" rel="nofollow ugc noopener noreferrer" target="_blank">email</a>'

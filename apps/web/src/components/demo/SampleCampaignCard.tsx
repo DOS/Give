@@ -10,11 +10,11 @@ import { formatVnd, progressPercent } from "@/lib/format"
 
 /**
  * Sample campaign card matching `CampaignCard.tsx` (DESIGN.md 6) for the 0-DB
- * fallback showcases on `/` and `/campaigns` (DOS/Give#536).
+ * fallback showcases on `/` and `/chien-dich` (DOS/Give#536).
  *
  * - Single-destination stretched-link `<article>` (modern-web-guidance `card`).
  * - Crisp local semantic-token SVG cover via `SampleProjectCover`.
- * - Clearly badged `"Mẫu minh họa"` and routes to `/demo?du-an=<slug>` so
+ * - Clearly badged `"Mẫu minh họa"` and routes to `/trai-nghiem?du-an=<slug>` so
  *   visitors can explore interactively with zero real-money transfer risk.
  */
 export function SampleCampaignCard({

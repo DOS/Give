@@ -47,7 +47,7 @@ describe("PrelaunchSection (/me/campaigns/[id], DOS/Give#315)", () => {
 
     expect(doc.body.textContent).toContain("Đang bật")
     expect(doc.body.textContent).toContain("15 người đang chờ")
-    expect(doc.querySelector('a[href="/campaigns/sap-ra-mat"]')?.textContent).toContain(
+    expect(doc.querySelector('a[href="/chien-dich/sap-ra-mat"]')?.textContent).toContain(
       "Xem trang Sắp ra mắt công khai"
     )
     expect(doc.querySelector('input[name="enabled"]')?.getAttribute("value")).toBe("false")

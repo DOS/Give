@@ -82,7 +82,7 @@ export async function saveImpactReport(
   if (error) return fail(dbErrorMessage(error))
 
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
   revalidatePath("/u/[handle]", "page")
 
   return done(

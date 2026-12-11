@@ -44,7 +44,7 @@ function posterFixture(overrides: Partial<CampaignPosterData> = {}): CampaignPos
   return {
     campaignId: "33333333-3333-4333-8333-333333333333",
     slug: "xay-truong-ban-may",
-    path: "/campaigns/xay-truong-ban-may",
+    path: "/chien-dich/xay-truong-ban-may",
     origin: "https://give.vn",
     type: "give",
     typeBadge: "Từ thiện",

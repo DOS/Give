@@ -55,8 +55,8 @@ describe("response headers", () => {
 
     for (const path of [
       "/",
-      "/campaigns/abc",
-      "/campaigns/embed",
+      "/chien-dich/abc",
+      "/chien-dich/embed",
       "/me",
       "/admin",
       "/donations/GV123",
@@ -119,5 +119,116 @@ describe("response headers", () => {
     const resolved = await resolveHeadersForPath("/invites/tok123")
     expect(resolved.get("x-frame-options")).toBe("DENY")
     expect(resolved.get("x-robots-tag")).toBe("noindex, nofollow")
+  })
+})
+
+/** Simulates Next.js redirect resolution: returns the first matching rule with interpolated destination. */
+async function resolveRedirectForPath(
+  pathname: string
+): Promise<{ destination: string; statusCode?: number; permanent?: boolean } | null> {
+  const rules = (await nextConfig.redirects?.()) ?? []
+  for (const rule of rules) {
+    const matcher = getPathMatch(rule.source)
+    const params = matcher(pathname)
+    if (!params) continue
+    let destination = rule.destination
+    for (const [key, value] of Object.entries(params)) {
+      if (typeof value === "string") {
+        destination = destination.replaceAll(`:${key}`, value)
+      }
+    }
+    return {
+      destination,
+      statusCode: "statusCode" in rule ? rule.statusCode : undefined,
+      permanent: "permanent" in rule ? rule.permanent : undefined,
+    }
+  }
+  return null
+}
+
+describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Give#537)", () => {
+  it("uses explicit statusCode: 301 on every redirect entry", async () => {
+    const rules = (await nextConfig.redirects?.()) ?? []
+    expect(rules.length).toBe(25)
+    for (const rule of rules) {
+      expect("statusCode" in rule ? rule.statusCode : undefined, rule.source).toBe(301)
+      expect("permanent" in rule ? rule.permanent : undefined, rule.source).toBeUndefined()
+    }
+  })
+
+  it.each([
+    ["/campaigns", "/chien-dich"],
+    ["/campaigns/xay-truong-ban-may", "/chien-dich/xay-truong-ban-may"],
+    ["/campaigns/xay-truong-ban-may/statement", "/chien-dich/xay-truong-ban-may/sao-ke"],
+    ["/campaigns/xay-truong-ban-may/statement/export", "/chien-dich/xay-truong-ban-may/sao-ke/export"],
+    ["/campaigns/xay-truong-ban-may/report", "/chien-dich/xay-truong-ban-may/bao-cao"],
+    ["/campaigns/xay-truong-ban-may/updates", "/chien-dich/xay-truong-ban-may/cap-nhat"],
+    ["/campaigns/xay-truong-ban-may/poster", "/chien-dich/xay-truong-ban-may/ap-phich"],
+    ["/campaigns/xay-truong-ban-may/pledge", "/chien-dich/xay-truong-ban-may/dong-hanh"],
+    ["/campaigns/xay-truong-ban-may/opengraph-image", "/chien-dich/xay-truong-ban-may/opengraph-image"],
+    ["/categories", "/danh-muc"],
+    ["/categories/giao-duc", "/danh-muc/giao-duc"],
+    ["/organizers", "/to-chuc"],
+    ["/transparency", "/minh-bach"],
+    ["/transparency/export", "/minh-bach/export"],
+    ["/transparency/ledger.json", "/minh-bach/ledger.json"],
+    ["/transparency/opengraph-image", "/minh-bach/opengraph-image"],
+    ["/start", "/tao-chien-dich"],
+    ["/for-sponsors", "/doanh-nghiep"],
+    ["/for-sponsors/opengraph-image", "/doanh-nghiep/opengraph-image"],
+    ["/for-organizers", "/don-vi-to-chuc"],
+    ["/for-organizers/opengraph-image", "/don-vi-to-chuc/opengraph-image"],
+    ["/demo", "/trai-nghiem"],
+    ["/demo/opengraph-image", "/trai-nghiem/opengraph-image"],
+    ["/demo/statement-checker", "/kiem-tra-sao-ke"],
+    ["/demo/statement-checker/opengraph-image", "/kiem-tra-sao-ke/opengraph-image"],
+  ])("redirects %s → %s with HTTP 301 without shadowing", async (source, expectedDestination) => {
+    const match = await resolveRedirectForPath(source)
+    expect(match, source).toEqual({
+      destination: expectedDestination,
+      statusCode: 301,
+      permanent: undefined,
+    })
+  })
+
+  it("never redirects canonical Vietnamese routes or preserved routes (/u/*, /me/*, /admin/*, /embed/*, /api/*)", async () => {
+    for (const preserved of [
+      "/",
+      "/chien-dich",
+      "/chien-dich/xay-truong-ban-may",
+      "/chien-dich/xay-truong-ban-may/sao-ke",
+      "/chien-dich/xay-truong-ban-may/sao-ke/export",
+      "/chien-dich/xay-truong-ban-may/bao-cao",
+      "/chien-dich/xay-truong-ban-may/cap-nhat",
+      "/chien-dich/xay-truong-ban-may/ap-phich",
+      "/chien-dich/xay-truong-ban-may/dong-hanh",
+      "/danh-muc",
+      "/danh-muc/giao-duc",
+      "/to-chuc",
+      "/minh-bach",
+      "/minh-bach/export",
+      "/minh-bach/ledger.json",
+      "/tao-chien-dich",
+      "/doanh-nghiep",
+      "/don-vi-to-chuc",
+      "/trai-nghiem",
+      "/kiem-tra-sao-ke",
+      "/u/quy-ban-may",
+      "/u/quy-ban-may/report",
+      "/u/quy-ban-may/ledger.csv",
+      "/u/quy-ban-may/opengraph-image",
+      "/embed/xay-truong-ban-may",
+      "/me/campaigns",
+      "/me/campaigns/123",
+      "/admin",
+      "/api/analytics/event",
+      "/auth/login",
+      "/donations/GV123",
+      "/invites/tok123",
+      "/plans/stop",
+      "/email/unsubscribe",
+    ]) {
+      expect(await resolveRedirectForPath(preserved), preserved).toBeNull()
+    }
   })
 })

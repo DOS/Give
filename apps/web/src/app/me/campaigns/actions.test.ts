@@ -277,7 +277,7 @@ describe("submitForReview", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
       ["/admin"],
     ])
   })
@@ -603,7 +603,7 @@ describe("uploadCover", () => {
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
-        ["/campaigns/quy-hoc-bong-abcde"],
+        ["/chien-dich/quy-hoc-bong-abcde"],
       ])
       expect(spy).toHaveBeenCalled()
     } finally {
@@ -710,7 +710,7 @@ describe("addMilestone", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
     ])
   })
 
@@ -827,7 +827,7 @@ describe("updateMilestone", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
     ])
   })
 
@@ -897,7 +897,7 @@ describe("saveYoutubeVideo and removeYoutubeVideo", () => {
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
-        ["/campaigns/quy-hoc-bong-abcde"],
+        ["/chien-dich/quy-hoc-bong-abcde"],
       ])
     }
   )
@@ -1010,7 +1010,7 @@ describe("saveYoutubeVideo and removeYoutubeVideo", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
     ])
   })
 })
@@ -1039,7 +1039,7 @@ describe("cancelCampaign", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
       ["/admin"],
     ])
   })
@@ -1142,7 +1142,7 @@ describe("postUpdate", () => {
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
-        ["/campaigns/quy-hoc-bong-abcde"],
+        ["/chien-dich/quy-hoc-bong-abcde"],
       ])
     } finally {
       vi.useRealTimers()
@@ -1173,7 +1173,7 @@ describe("postUpdate", () => {
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
-        ["/campaigns/quy-hoc-bong-abcde"],
+        ["/chien-dich/quy-hoc-bong-abcde"],
       ])
     }
   )
@@ -1330,7 +1330,7 @@ describe("updateDraftUpdate", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
     ])
   })
 
@@ -1481,7 +1481,7 @@ describe("publishDraftUpdate & deleteDraftUpdate", () => {
       expect(vi.mocked(revalidatePath).mock.calls).toEqual([
         [`/me/campaigns/${CAMPAIGN}`],
         ["/me/campaigns"],
-        ["/campaigns/quy-hoc-bong-abcde"],
+        ["/chien-dich/quy-hoc-bong-abcde"],
       ])
 
       // Publishing a backers-only draft returns the backers-specific confirmation copy.
@@ -1536,7 +1536,7 @@ describe("publishDraftUpdate & deleteDraftUpdate", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
-      ["/campaigns/quy-hoc-bong-abcde"],
+      ["/chien-dich/quy-hoc-bong-abcde"],
     ])
 
     vi.mocked(revalidatePath).mockClear()
@@ -1585,7 +1585,7 @@ describe("setCampaignMonthly (DOS/Give#276)", () => {
       expect(vi.mocked(revalidatePath).mock.calls.map(([path]) => path)).toEqual([
         `/me/campaigns/${CAMPAIGN}`,
         "/me/campaigns",
-        "/campaigns/quy-hoc-bong-abcde",
+        "/chien-dich/quy-hoc-bong-abcde",
       ])
     }
   )
@@ -1779,9 +1779,9 @@ describe("setCampaignPrelaunchPublic (DOS/Give#315)", () => {
     expect(okRes?.ok).toBe(true)
     expect(state.serviceCalls).toHaveLength(0)
     expect(state.userCalls.some((c) => c.target === "rpc:set_campaign_prelaunch_public")).toBe(true)
-    expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/campaigns")
+    expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/chien-dich")
     expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/u/[handle]", "page")
-    expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/campaigns/sap-ra-mat")
+    expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith("/chien-dich/sap-ra-mat")
 
     vi.mocked(revalidatePath).mockClear()
     state.userHandler = (call) => {
@@ -1790,7 +1790,7 @@ describe("setCampaignPrelaunchPublic (DOS/Give#315)", () => {
       return undefined
     }
     expect((await setCampaignPrelaunchPublic(CAMPAIGN, null, prelaunchForm("false")))?.ok).toBe(true)
-    expect(vi.mocked(revalidatePath)).not.toHaveBeenCalledWith("/campaigns/")
+    expect(vi.mocked(revalidatePath)).not.toHaveBeenCalledWith("/chien-dich/")
 
     state.userHandler = (call) => {
       if (call.target === "rpc:set_campaign_prelaunch_public") {

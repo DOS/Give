@@ -48,14 +48,14 @@ const SAMPLE_LINKS = [
 ]
 
 describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
-  it("renders a calm empty state pointing to /campaigns when the user has no ambassador links", () => {
+  it("renders a calm empty state pointing to /chien-dich when the user has no ambassador links", () => {
     const html = renderToStaticMarkup(createElement(MyAmbassadorLinksSection, { links: [], origin: "https://give.vn" }))
     const doc = new Window().document
     doc.body.innerHTML = html
 
     expect(doc.querySelector("h2")?.textContent).toBe("Liên kết đồng hành của tôi")
     expect(html).toContain("Bạn chưa tạo liên kết đồng hành cho chiến dịch nào.")
-    expect(doc.querySelector('a[href="/campaigns"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich"]')).not.toBeNull()
   })
 
   it("renders ambassador links with ?ref= URL, copy button, visibility badge, net matched stats, and leaderboard toggle buttons (including ended campaigns)", () => {
@@ -73,14 +73,14 @@ describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
     expect(html).toContain("Liên kết đồng hành của tôi")
     expect(html).toContain("5 lượt đã đối soát")
     expect(html).toContain("1.500.000")
-    expect(html).toContain("https://give.vn/campaigns/xay-truong-ban-may?ref=ab23cd45ef")
-    expect(html).toContain("https://give.vn/campaigns/du-an-den?ref=xy98zw76ab")
+    expect(html).toContain("https://give.vn/chien-dich/xay-truong-ban-may?ref=ab23cd45ef")
+    expect(html).toContain("https://give.vn/chien-dich/du-an-den?ref=xy98zw76ab")
     expect(html).toContain("Hiện trên bảng lan tỏa")
     expect(html).toContain("Ẩn khỏi bảng lan tỏa")
     expect(html).toContain("Ẩn khỏi bảng xếp hạng")
     expect(html).toContain("Hiện trên bảng xếp hạng")
     expect(doc.querySelectorAll("button")).toHaveLength(4)
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may"]')).not.toBeNull()
   })
 
   it("submits leaderboard visibility toggle and updates badge, button label, and status/error feedback", async () => {

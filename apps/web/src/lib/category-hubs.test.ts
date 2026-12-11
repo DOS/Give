@@ -133,7 +133,7 @@ describe("category-hubs helpers (DOS/Give#442)", () => {
     expect(isValidCategorySlug(null)).toBe(false)
   })
 
-  it("parses and builds /categories index type links with strict allowlists", () => {
+  it("parses and builds /danh-muc index type links with strict allowlists", () => {
     expect(parseCategoriesIndexType({})).toBeNull()
     expect(parseCategoriesIndexType({ type: "give" })).toBe("give")
     expect(parseCategoriesIndexType({ type: "back" })).toBe("back")
@@ -141,13 +141,13 @@ describe("category-hubs helpers (DOS/Give#442)", () => {
     expect(parseCategoriesIndexType({ type: "admin" })).toBeNull()
     expect(parseCategoriesIndexType({ type: "https://evil.example" })).toBeNull()
 
-    expect(categoriesIndexHref()).toBe("/categories")
-    expect(categoriesIndexHref(null)).toBe("/categories")
-    expect(categoriesIndexHref("give")).toBe("/categories?type=give")
-    expect(categoriesIndexHref("back")).toBe("/categories?type=back")
+    expect(categoriesIndexHref()).toBe("/danh-muc")
+    expect(categoriesIndexHref(null)).toBe("/danh-muc")
+    expect(categoriesIndexHref("give")).toBe("/danh-muc?type=give")
+    expect(categoriesIndexHref("back")).toBe("/danh-muc?type=back")
   })
 
-  it("parses /categories/[slug] filters with strict allowlists and bounded 1..20 pagination", () => {
+  it("parses /danh-muc/[slug] filters with strict allowlists and bounded 1..20 pagination", () => {
     expect(parseCategoryHubFilters({})).toStrictEqual(DEFAULT_CATEGORY_HUB_FILTERS)
     expect(
       parseCategoryHubFilters({
@@ -193,16 +193,16 @@ describe("category-hubs helpers (DOS/Give#442)", () => {
     })
 
     // Clean reset link drops all defaults & active filters
-    expect(categoryHubHref("giao-duc")).toBe("/categories/giao-duc")
+    expect(categoryHubHref("giao-duc")).toBe("/danh-muc/giao-duc")
     expect(categoryHubHref("giao-duc", { type: null, status: "live", sort: "featured", page: 1 })).toBe(
-      "/categories/giao-duc"
+      "/danh-muc/giao-duc"
     )
     expect(
       categoryHubHref("giao-duc", { type: "give", status: "all", sort: "recently_audited", page: 25 }, "chien-dich-25")
-    ).toBe("/categories/giao-duc?type=give&status=all&sort=recently_audited&page=20#chien-dich-25")
+    ).toBe("/danh-muc/giao-duc?type=give&status=all&sort=recently_audited&page=20#chien-dich-25")
 
     // Drops unsafe hashes
-    expect(categoryHubHref("giao-duc", {}, "javascript:alert(1)")).toBe("/categories/giao-duc")
+    expect(categoryHubHref("giao-duc", {}, "javascript:alert(1)")).toBe("/danh-muc/giao-duc")
   })
 
   it("matches active categories using __proto__-safe Map lookup", () => {
@@ -293,9 +293,9 @@ describe("category-hubs helpers (DOS/Give#442)", () => {
     })
     const indexJson = buildCategoriesIndexJsonLd({ origin: "https://give.vn/", categories: [cat] })
     expect(indexJson["@type"]).toBe("CollectionPage")
-    expect(indexJson.url).toBe("https://give.vn/categories")
+    expect(indexJson.url).toBe("https://give.vn/danh-muc")
     expect(indexJson.mainEntity["@type"]).toBe("ItemList")
-    expect(indexJson.mainEntity.itemListElement[0].url).toBe("https://give.vn/categories/giao-duc")
+    expect(indexJson.mainEntity.itemListElement[0].url).toBe("https://give.vn/danh-muc/giao-duc")
 
     const indexBreadcrumbs = buildCategoriesIndexBreadcrumbJsonLd("https://give.vn/")
     expect(indexBreadcrumbs["@type"]).toBe("BreadcrumbList")
@@ -306,15 +306,15 @@ describe("category-hubs helpers (DOS/Give#442)", () => {
     ]
     const hubJson = buildCategoryHubJsonLd({ origin: "https://give.vn", category: cat, campaigns })
     expect(hubJson["@type"]).toBe("CollectionPage")
-    expect(hubJson.url).toBe("https://give.vn/categories/giao-duc")
+    expect(hubJson.url).toBe("https://give.vn/danh-muc/giao-duc")
     expect(hubJson.mainEntity.numberOfItems).toBe(1)
-    expect(hubJson.mainEntity.itemListElement[0].url).toBe("https://give.vn/campaigns/xay-truong-ban-may")
+    expect(hubJson.mainEntity.itemListElement[0].url).toBe("https://give.vn/chien-dich/xay-truong-ban-may")
 
     const hubBreadcrumbs = buildCategoryHubBreadcrumbJsonLd({ origin: "https://give.vn", category: cat })
     expect(hubBreadcrumbs.itemListElement.map((el) => el.item)).toEqual([
       "https://give.vn/",
-      "https://give.vn/categories",
-      "https://give.vn/categories/giao-duc",
+      "https://give.vn/danh-muc",
+      "https://give.vn/danh-muc/giao-duc",
     ])
 
     // Escapes `</script>` cleanly through safeJsonLd

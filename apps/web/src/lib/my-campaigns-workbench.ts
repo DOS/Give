@@ -31,7 +31,7 @@ import { SLUG_PATTERN } from "./slug"
  *   financial/fulfillment queries and never see owner-only action counts.
  * - Keyword search (`q`) matches ONLY campaign `title` and `slug` (never
  *   `review_note`, `organizer_id`, or internal metadata).
- * - Public dossier links (`/campaigns/[slug]/report`) are strictly gated on
+ * - Public dossier links (`/chien-dich/[slug]/bao-cao`) are strictly gated on
  *   `isDossierEligibleStatus(status)` (`isPublicStatus`) and `SLUG_PATTERN`
  *   (<= 80 chars), never linking to 404 routes for drafts or pre-launch pages.
  * - CSV export emits UTF-8 BOM + RFC-4180 CRLF + formula-neutralized cells
@@ -120,7 +120,7 @@ export interface MyCampaignPortfolioItem {
   isPublicVisible: boolean
   /** Public campaign page href when visible and slug is valid, else `null`. */
   publicHref: string | null
-  /** Public Decree 93 dossier href (`/campaigns/[slug]/report`) when public-status and slug is valid, else `null`. */
+  /** Public Decree 93 dossier href (`/chien-dich/[slug]/bao-cao`) when public-status and slug is valid, else `null`. */
   publicReportHref: string | null
   /** True when caller may duplicate this campaign into a new draft (`canDuplicateCampaign`). */
   canDuplicate: boolean
@@ -439,7 +439,7 @@ export function buildMyCampaignsPortfolio(
     const hasWarningActions = health?.actions.some((action) => action.tone === "warning") ?? false
     const isPublicVisible = isPublicCampaignVisible(campaign, now)
     const validSlug = isValidPublicSlug(campaign.slug)
-    const publicHref = isPublicVisible && validSlug ? `/campaigns/${encodeURIComponent(campaign.slug)}` : null
+    const publicHref = isPublicVisible && validSlug ? `/chien-dich/${encodeURIComponent(campaign.slug)}` : null
     const publicReportHref =
       isDossierEligibleStatus(campaign.status) && validSlug ? campaignReportHref(campaign.slug) : null
 

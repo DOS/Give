@@ -127,9 +127,9 @@ describe("campaign-comments helpers & thread grouping (DOS/Give#250)", () => {
     expect(parseShowHiddenComments({ show_hidden: "true" })).toBe(true)
     expect(parseShowHiddenComments({ show_hidden: "0" })).toBe(false)
 
-    expect(campaignCommentsHref("xay-truong")).toBe("/campaigns/xay-truong#binh-luan")
+    expect(campaignCommentsHref("xay-truong")).toBe("/chien-dich/xay-truong#binh-luan")
     expect(campaignCommentsHref("xay-truong", { page: 2, showHidden: true })).toBe(
-      "/campaigns/xay-truong?comments_page=2&show_hidden=1#binh-luan"
+      "/chien-dich/xay-truong?comments_page=2&show_hidden=1#binh-luan"
     )
 
     expect(parseCommentReportFilters({})).toEqual({ status: "open", page: 1, campaignId: null })

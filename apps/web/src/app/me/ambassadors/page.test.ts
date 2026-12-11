@@ -145,18 +145,18 @@ describe("AmbassadorsHubPage (/me/ambassadors, DOS/Give#443)", () => {
     expect(doc.querySelector('a[href="/me/ambassadors/export"]')).not.toBeNull()
 
     // Live campaign gets A4/A5 poster links, statement link, and XSS-escaped embed code
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/poster?ref=ab23cd45ef"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/poster?ref=ab23cd45ef&size=a5"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/statement"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/ap-phich?ref=ab23cd45ef"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/ap-phich?ref=ab23cd45ef&size=a5"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/sao-ke"]')).not.toBeNull()
     expect(html).not.toContain("<script>x</script>")
 
     // Ended public campaign keeps statement link, NEVER gets poster links
-    expect(doc.querySelector('a[href="/campaigns/den-go-thu-cong/statement"]')).not.toBeNull()
-    expect(doc.querySelector('a[href*="/campaigns/den-go-thu-cong/poster"]')).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/den-go-thu-cong/sao-ke"]')).not.toBeNull()
+    expect(doc.querySelector('a[href*="/chien-dich/den-go-thu-cong/ap-phich"]')).toBeNull()
 
     // Suspended campaign NEVER gets campaign, statement, poster, or embed URLs
-    expect(doc.querySelector('a[href*="/campaigns/chien-dich-tam-dung"]')).toBeNull()
-    expect(html).not.toContain("https://give.vn/campaigns/chien-dich-tam-dung")
+    expect(doc.querySelector('a[href*="/chien-dich/chien-dich-tam-dung"]')).toBeNull()
+    expect(html).not.toContain("https://give.vn/chien-dich/chien-dich-tam-dung")
     expect(html).not.toContain("/embed/chien-dich-tam-dung")
 
     // Inline profile editing inputs exist
@@ -184,7 +184,7 @@ describe("AmbassadorsHubPage (/me/ambassadors, DOS/Give#443)", () => {
     expect(resetLinks.some((a) => a.textContent?.includes("Tất cả"))).toBe(true)
   })
 
-  it("renders a calm empty state pointing to /campaigns when caller has no ambassador links", async () => {
+  it("renders a calm empty state pointing to /chien-dich when caller has no ambassador links", async () => {
     state.handler = (call) => (call.target === "rpc:list_my_ambassador_links" ? { data: [] } : undefined)
     const html = renderToStaticMarkup(await AmbassadorsHubPage())
     const doc = new Window().document
@@ -192,6 +192,6 @@ describe("AmbassadorsHubPage (/me/ambassadors, DOS/Give#443)", () => {
 
     expect(html).toContain("Bạn chưa có liên kết đồng hành nào.")
     expect(html).toContain("Chưa mở khóa Chứng nhận A4")
-    expect(doc.querySelector('a[href="/campaigns"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich"]')).not.toBeNull()
   })
 })

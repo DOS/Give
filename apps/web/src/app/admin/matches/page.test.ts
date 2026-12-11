@@ -274,7 +274,7 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     // 3) Fulfilled card renders read-only audit panel & public statement link, ZERO forms
     expect(cards[2]?.textContent).toContain("Hồ sơ đối soát sao kê ngân hàng (chỉ đọc)")
     expect(cards[2]?.textContent).toContain("Đã đối soát sao kê Vietcombank")
-    expect(cards[2]?.querySelector('a[href="/campaigns/ao-am-ban-cao/statement"]')).not.toBeNull()
+    expect(cards[2]?.querySelector('a[href="/chien-dich/ao-am-ban-cao/sao-ke"]')).not.toBeNull()
     expect(cards[2]?.querySelectorAll("form")).toHaveLength(0)
 
     // KPI totals present

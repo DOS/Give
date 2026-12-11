@@ -373,7 +373,7 @@ function PrimarySponsorMatchBody({
 }
 
 /**
- * Public Corporate Sponsor Matching card for `/campaigns/[slug]` (DOS/Give#490).
+ * Public Corporate Sponsor Matching card for `/chien-dich/[slug]` (DOS/Give#490).
  *
  * Shows the active/primary corporate matching round (with interactive 1:1 impact
  * calculator when `active` and `remaining_cap_vnd > 0`, strict zero-custody

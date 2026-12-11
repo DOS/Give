@@ -83,8 +83,8 @@ export async function decideAccountSwap(
   // change; their paths need the campaign id or slug, which a revalidation of
   // the layout covers without another read.
   revalidatePath("/me/campaigns/[id]", "page")
-  revalidatePath("/campaigns/[slug]", "page")
-  revalidatePath("/campaigns/[slug]/statement", "page")
+  revalidatePath("/chien-dich/[slug]", "page")
+  revalidatePath("/chien-dich/[slug]/sao-ke", "page")
   revalidatePath("/me/pledges/[code]", "page")
   revalidatePath("/me/notices")
   return done(DONE_MESSAGES[decision])

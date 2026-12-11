@@ -29,7 +29,7 @@ export interface SponsorMatchCalculatorProps {
 }
 
 /**
- * Interactive Corporate CSR 1:1 Matching Impact Simulator for `/for-sponsors`
+ * Interactive Corporate CSR 1:1 Matching Impact Simulator for `/doanh-nghiep`
  * (DOS/Give#512).
  *
  * Strict DESIGN.md compliance:

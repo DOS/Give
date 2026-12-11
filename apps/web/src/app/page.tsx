@@ -110,22 +110,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               xem.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
-              {/* With 0 live campaigns, keep 1 primary CTA (/start) + quiet link to interactive /demo. */}
+              {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}
               {campaigns.length === 0 ? (
                 <>
-                  <ButtonLink href="/start" size="lg" className="max-sm:w-full">
+                  <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
                     Tạo chiến dịch của bạn
                   </ButtonLink>
-                  <Link href="/demo" className="inline-flex min-h-11 items-center justify-center link">
+                  <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
                     Xem trải nghiệm mẫu
                   </Link>
                 </>
               ) : (
                 <>
-                  <ButtonLink href="/campaigns" size="lg" className="max-sm:w-full">
+                  <ButtonLink href="/chien-dich" size="lg" className="max-sm:w-full">
                     Khám phá chiến dịch
                   </ButtonLink>
-                  <Link href="/start" className="inline-flex min-h-11 items-center justify-center link">
+                  <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center justify-center link">
                     Tạo chiến dịch của bạn
                   </Link>
                 </>
@@ -153,7 +153,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <CampaignStrip
             id="quan-tam-heading"
             title="Đang được quan tâm"
-            href="/campaigns"
+            href="/chien-dich"
             campaigns={interesting}
             totals={totals}
             priorityCount={INTERESTING}
@@ -234,7 +234,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </TrustPoint>
         </ul>
         <div className="mt-6">
-          <Link href="/transparency" className="inline-flex min-h-11 items-center link">
+          <Link href="/minh-bach" className="inline-flex min-h-11 items-center link">
             Tìm hiểu cách Give đối soát →
           </Link>
         </div>
@@ -250,15 +250,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               Tạo chiến dịch trong vài phút với 0% phí nền tảng. Tiền về thẳng tài khoản của bạn.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1">
-              <Link href="/for-organizers" className="inline-flex min-h-11 items-center link">
+              <Link href="/don-vi-to-chuc" className="inline-flex min-h-11 items-center link">
                 Dành cho tổ chức gây quỹ →
               </Link>
-              <Link href="/for-sponsors" className="inline-flex min-h-11 items-center link">
+              <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center link">
                 Tài trợ đối ứng CSR 1:1 →
               </Link>
             </div>
           </div>
-          <ButtonLink href="/start" size="lg" className="shrink-0 max-md:w-full">
+          <ButtonLink href="/tao-chien-dich" size="lg" className="shrink-0 max-md:w-full">
             Tạo chiến dịch
           </ButtonLink>
         </div>

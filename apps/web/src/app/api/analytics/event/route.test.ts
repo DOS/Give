@@ -83,9 +83,9 @@ describe("POST /api/analytics/event", () => {
 
   it("passes p_referrer: null for same-origin navigation (give.vn / beta.give.vn / current host)", async () => {
     for (const referrer of [
-      "https://give.vn/campaigns",
-      "https://beta.give.vn/campaigns/xay-cau",
-      "https://give-preview.vercel.app/campaigns",
+      "https://give.vn/chien-dich",
+      "https://beta.give.vn/chien-dich/xay-cau",
+      "https://give-preview.vercel.app/chien-dich",
     ]) {
       state.calls.length = 0
       const response = await POST(

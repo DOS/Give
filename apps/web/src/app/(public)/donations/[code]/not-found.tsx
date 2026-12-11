@@ -20,7 +20,7 @@ export default function DonationNotFound() {
           >
             Đăng nhập
           </a>
-          <ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>
+          <ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>
         </div>
       }
     >

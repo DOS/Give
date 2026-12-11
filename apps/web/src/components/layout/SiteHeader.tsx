@@ -27,7 +27,7 @@ const menuLink =
 /** The search box: a plain GET to discovery, so it works before hydration. */
 function SearchForm({ id, className }: { id: string; className?: string }) {
   return (
-    <form action="/campaigns" method="get" role="search" className={className}>
+    <form action="/chien-dich" method="get" role="search" className={className}>
       <label htmlFor={id} className="sr-only">
         Tìm chiến dịch
       </label>
@@ -89,11 +89,11 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
         <SearchForm id="site-search" className="hidden max-w-[480px] min-w-0 flex-1 md:block" />
 
         <div className="ml-auto hidden shrink-0 items-center gap-2 lg:flex">
-          <NavLink href="/campaigns" className="whitespace-nowrap">
+          <NavLink href="/chien-dich" className="whitespace-nowrap">
             Khám phá
           </NavLink>
           <Link
-            href="/start"
+            href="/tao-chien-dich"
             className={buttonClass({ variant: "secondary", size: "sm", className: "whitespace-nowrap" })}
           >
             Tạo chiến dịch
@@ -165,12 +165,12 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
             <div className="container-page space-y-6 py-6">
               <ul className="space-y-1">
                 <li>
-                  <Link href="/campaigns" className={menuLink}>
+                  <Link href="/chien-dich" className={menuLink}>
                     Khám phá chiến dịch
                   </Link>
                 </li>
                 <li>
-                  <Link href="/start" className={menuLink}>
+                  <Link href="/tao-chien-dich" className={menuLink}>
                     Tạo chiến dịch
                   </Link>
                 </li>

@@ -1,5 +1,5 @@
 /**
- * Pure browser-side types and constants for `/demo/statement-checker` (DOS/Give#528).
+ * Pure browser-side types and constants for `/kiem-tra-sao-ke` (DOS/Give#528).
  *
  * Strict client-boundary invariant:
  * - Zero imports from `@/server/*` or `@/lib/supabase`.

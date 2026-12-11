@@ -18,6 +18,137 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 300,
     remotePatterns: [{ protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" }],
   },
+  async redirects() {
+    return [
+      // Legacy English public routes → canonical Vietnamese ASCII slugs (DOS/Give#537).
+      // Ordered from most specific to broadest so nested sub-routes never get shadowed.
+      {
+        source: "/campaigns/:slug/statement/export",
+        destination: "/chien-dich/:slug/sao-ke/export",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug/statement",
+        destination: "/chien-dich/:slug/sao-ke",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug/report",
+        destination: "/chien-dich/:slug/bao-cao",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug/updates",
+        destination: "/chien-dich/:slug/cap-nhat",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug/poster",
+        destination: "/chien-dich/:slug/ap-phich",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug/pledge",
+        destination: "/chien-dich/:slug/dong-hanh",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug/opengraph-image",
+        destination: "/chien-dich/:slug/opengraph-image",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns/:slug",
+        destination: "/chien-dich/:slug",
+        statusCode: 301,
+      },
+      {
+        source: "/campaigns",
+        destination: "/chien-dich",
+        statusCode: 301,
+      },
+      {
+        source: "/categories/:slug",
+        destination: "/danh-muc/:slug",
+        statusCode: 301,
+      },
+      {
+        source: "/categories",
+        destination: "/danh-muc",
+        statusCode: 301,
+      },
+      {
+        source: "/organizers",
+        destination: "/to-chuc",
+        statusCode: 301,
+      },
+      {
+        source: "/transparency/export",
+        destination: "/minh-bach/export",
+        statusCode: 301,
+      },
+      {
+        source: "/transparency/ledger.json",
+        destination: "/minh-bach/ledger.json",
+        statusCode: 301,
+      },
+      {
+        source: "/transparency/opengraph-image",
+        destination: "/minh-bach/opengraph-image",
+        statusCode: 301,
+      },
+      {
+        source: "/transparency",
+        destination: "/minh-bach",
+        statusCode: 301,
+      },
+      {
+        source: "/start",
+        destination: "/tao-chien-dich",
+        statusCode: 301,
+      },
+      {
+        source: "/for-sponsors/opengraph-image",
+        destination: "/doanh-nghiep/opengraph-image",
+        statusCode: 301,
+      },
+      {
+        source: "/for-sponsors",
+        destination: "/doanh-nghiep",
+        statusCode: 301,
+      },
+      {
+        source: "/for-organizers/opengraph-image",
+        destination: "/don-vi-to-chuc/opengraph-image",
+        statusCode: 301,
+      },
+      {
+        source: "/for-organizers",
+        destination: "/don-vi-to-chuc",
+        statusCode: 301,
+      },
+      {
+        source: "/demo/statement-checker/opengraph-image",
+        destination: "/kiem-tra-sao-ke/opengraph-image",
+        statusCode: 301,
+      },
+      {
+        source: "/demo/statement-checker",
+        destination: "/kiem-tra-sao-ke",
+        statusCode: 301,
+      },
+      {
+        source: "/demo/opengraph-image",
+        destination: "/trai-nghiem/opengraph-image",
+        statusCode: 301,
+      },
+      {
+        source: "/demo",
+        destination: "/trai-nghiem",
+        statusCode: 301,
+      },
+    ]
+  },
   async headers() {
     return [
       {

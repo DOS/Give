@@ -76,8 +76,8 @@ describe("GET /api/cron/activate", () => {
     expect(await first.json()).toEqual({ activated: 2 })
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       ["/"],
-      ["/campaigns"],
-      ["/campaigns/[slug]", "page"],
+      ["/chien-dich"],
+      ["/chien-dich/[slug]", "page"],
       ["/me/campaigns"],
       ["/me/campaigns/[id]", "page"],
       ["/admin"],

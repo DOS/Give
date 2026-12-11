@@ -123,7 +123,7 @@ export function minAmountLabel(amount: number): string {
 export function pledgeHref(slug: string, tierId: string, refCode?: string | null): string {
   const cleanRef = sanitizeAmbassadorRef(refCode)
   const refSuffix = cleanRef ? `&ref=${encodeURIComponent(cleanRef)}` : ""
-  return `/campaigns/${encodeURIComponent(slug)}/pledge?tier=${encodeURIComponent(tierId)}${refSuffix}`
+  return `/chien-dich/${encodeURIComponent(slug)}/dong-hanh?tier=${encodeURIComponent(tierId)}${refSuffix}`
 }
 
 // ---------------------------------------------------------------------------

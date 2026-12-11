@@ -16,7 +16,18 @@ describe("robots.ts", () => {
       rules: {
         userAgent: "*",
         allow: ["/", "/media/public/"],
-        disallow: ["/admin", "/me", "/api", "/auth", "/donations", "/plans", "/email", "/invites", "/start"],
+        disallow: [
+          "/admin",
+          "/me",
+          "/api",
+          "/auth",
+          "/donations",
+          "/plans",
+          "/email",
+          "/invites",
+          "/tao-chien-dich",
+          "/start",
+        ],
       },
     })
     const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules

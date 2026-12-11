@@ -20,14 +20,14 @@ import {
 
 /**
  * Shared domain logic for printable A4/A5 offline fundraising posters &
- * ambassador standees at `/campaigns/[slug]/poster` (DOS/Give#430).
+ * ambassador standees at `/chien-dich/[slug]/ap-phich` (DOS/Give#430).
  *
  * Security, privacy & Decree 93 invariants:
  * - Client-safe: never imports server-only modules or Supabase clients.
  * - NEVER exposes raw bank account numbers or static VietQR: Primary QR routes
- *   to `/campaigns/[slug]` (with validated `?ref=` if present) so every offline
+ *   to `/chien-dich/[slug]` (with validated `?ref=` if present) so every offline
  *   donor gets a unique auto-reconciling `GV…` code; Secondary QR routes to
- *   `/campaigns/[slug]/statement` for instant on-site Decree 93 proof.
+ *   `/chien-dich/[slug]/sao-ke` for instant on-site Decree 93 proof.
  * - Strict public-live safety gate (`isPrintablePosterEligible`): fails closed
  *   unless campaign is public & `live`, `totals` loaded cleanly, neither
  *   `campaign.payments_stopped_at` nor `totals.payments_stopped_at` is set, and
@@ -86,7 +86,7 @@ export function parsePosterSize(raw: unknown): PrintablePosterSize {
   return normalized === "a5" ? "a5" : DEFAULT_POSTER_SIZE
 }
 
-/** Builds `/campaigns/[slug]/poster` with optional validated `?size=a5` and `?ref=` query params. */
+/** Builds `/chien-dich/[slug]/ap-phich` with optional validated `?size=a5` and `?ref=` query params. */
 export function campaignPosterHref(
   slug: string,
   options: { size?: PrintablePosterSize | null; refCode?: string | null } = {}
@@ -96,7 +96,7 @@ export function campaignPosterHref(
   if (cleanRef) params.set("ref", cleanRef)
   if (options.size === "a5") params.set("size", "a5")
   const qs = params.toString()
-  return `/campaigns/${encodeURIComponent(slug)}/poster${qs ? `?${qs}` : ""}`
+  return `/chien-dich/${encodeURIComponent(slug)}/ap-phich${qs ? `?${qs}` : ""}`
 }
 
 /** Resolves an http(s) origin for QR URLs, falling back cleanly to `https://give.vn`. */
@@ -211,7 +211,7 @@ export interface PrintablePosterCampaignInput {
 }
 
 /**
- * Strict public-live safety gate for `/campaigns/[slug]/poster`:
+ * Strict public-live safety gate for `/chien-dich/[slug]/ap-phich`:
  * Fails closed (`false` -> `404`) for any non-public campaign, any campaign
  * where `status !== "live"`, any campaign where `payments_stopped_at != null`
  * (on either campaign or totals), missing totals, or outside active dates.
@@ -319,8 +319,8 @@ export function buildPrintablePosterModel({
 
   const primaryPath = validatedAmbassador
     ? ambassadorLinkPath(campaign.slug, validatedAmbassador.refCode)
-    : `/campaigns/${encodeURIComponent(campaign.slug)}`
-  const statementPath = `/campaigns/${encodeURIComponent(campaign.slug)}/statement`
+    : `/chien-dich/${encodeURIComponent(campaign.slug)}`
+  const statementPath = `/chien-dich/${encodeURIComponent(campaign.slug)}/sao-ke`
 
   const cleanSummary = campaign.summary?.trim()
   const organizerVerificationStatus = organizer?.verification_status ?? null

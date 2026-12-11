@@ -53,7 +53,7 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
         slug: "xay-truong",
         campaignType: "give",
         signedIn: false,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
         supportHref: "#ung-ho",
       })
     )
@@ -68,7 +68,7 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
         campaignType: "give",
         origin: "https://give.vn",
         signedIn: true,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
         supportHref: "#ung-ho",
       })
     )
@@ -97,7 +97,7 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
         campaignType: "give",
         origin: "https://give.vn",
         signedIn: false,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
         supportHref: "#ung-ho",
       })
     )
@@ -105,7 +105,7 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
     const li = doc.getElementById(`cap-nhat-${BACKERS_ID}`)!
     expect(li.textContent).toContain("Chỉ dành cho người ủng hộ")
     expect(li.textContent).toContain("Nội dung dành riêng cho người ủng hộ")
-    expect(li.querySelector('a[href="/auth/login?return_path=%2Fcampaigns%2Fxay-truong"]')?.textContent).toBe(
+    expect(li.querySelector('a[href="/auth/login?return_path=%2Fchien-dich%2Fxay-truong"]')?.textContent).toBe(
       "Đăng nhập để xem"
     )
     expect(li.querySelector('a[href="#ung-ho"]')?.textContent).toBe("Ủng hộ chiến dịch")
@@ -119,12 +119,14 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
         slug: "du-an-sach",
         campaignType: "back",
         signedIn: true,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fdu-an-sach",
-        supportHref: "/campaigns/du-an-sach/pledge",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fdu-an-sach",
+        supportHref: "/chien-dich/du-an-sach/dong-hanh",
       })
     )
     const openDoc = new DOMParser().parseFromString(openBackHtml, "text/html")
-    expect(openDoc.querySelector('a[href="/campaigns/du-an-sach/pledge"]')?.textContent).toBe("Đồng hành để mở khóa")
+    expect(openDoc.querySelector('a[href="/chien-dich/du-an-sach/dong-hanh"]')?.textContent).toBe(
+      "Đồng hành để mở khóa"
+    )
     expect(openBackHtml).not.toContain("Đăng nhập để xem")
 
     const closedHtml = renderToStaticMarkup(
@@ -133,13 +135,13 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
         slug: "du-an-sach",
         campaignType: "back",
         signedIn: true,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fdu-an-sach",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fdu-an-sach",
         supportHref: null,
       })
     )
     const closedDoc = new DOMParser().parseFromString(closedHtml, "text/html")
     expect(closedDoc.body.textContent).toContain("người đã đồng hành cùng dự án, người tổ chức và nhóm vận hành")
-    expect(closedDoc.querySelector('a[href="/campaigns/du-an-sach/pledge"]')).toBeNull()
+    expect(closedDoc.querySelector('a[href="/chien-dich/du-an-sach/dong-hanh"]')).toBeNull()
     expect(closedDoc.querySelector(`#cap-nhat-${BACKERS_ID} .bg-surface`)?.className).not.toContain("border-border")
     expect(closedDoc.querySelector(`#cap-nhat-${BACKERS_ID} .bg-surface .flex.flex-wrap`)).toBeNull()
   })
@@ -202,7 +204,7 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
     act(() => {
       root.render(
         createElement(CampaignUpdatePermalinkButton, {
-          path: `/campaigns/xay-truong#cap-nhat-${BACKERS_ID}`,
+          path: `/chien-dich/xay-truong#cap-nhat-${BACKERS_ID}`,
           origin: "https://give.vn",
           title: "Báo cáo đợt 1",
         })
@@ -219,7 +221,7 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
       btn.click()
       await Promise.resolve()
     })
-    expect(writeText).toHaveBeenCalledWith(`https://give.vn/campaigns/xay-truong#cap-nhat-${BACKERS_ID}`)
+    expect(writeText).toHaveBeenCalledWith(`https://give.vn/chien-dich/xay-truong#cap-nhat-${BACKERS_ID}`)
     expect(btn.textContent).toBe("Đã chép liên kết cho cập nhật Báo cáo đợt 1")
     expect(liveRegion.textContent).toBe("Đã chép liên kết cho cập nhật Báo cáo đợt 1")
 
@@ -236,7 +238,7 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
     act(() => {
       root.render(
         createElement(CampaignUpdatePermalinkButton, {
-          path: `/campaigns/xay-truong#cap-nhat-${PUBLIC_ID}`,
+          path: `/chien-dich/xay-truong#cap-nhat-${PUBLIC_ID}`,
           origin: "https://give.vn",
           title: "Cập nhật 1",
         })

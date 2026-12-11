@@ -337,12 +337,12 @@ describe("diacritic-insensitive search, portfolio KPIs, filtering & sorting (DOS
     // Pre-launch approved has publicHref (teaser page) but NEVER publicReportHref (report route requires isPublicStatus)
     const prelaunchItem = portfolio.items.find((i) => i.campaign.id === CAMP_5)!
     expect(prelaunchItem.isPublicVisible).toBe(true)
-    expect(prelaunchItem.publicHref).toBe("/campaigns/sap-ra-mat")
+    expect(prelaunchItem.publicHref).toBe("/chien-dich/sap-ra-mat")
     expect(prelaunchItem.publicReportHref).toBeNull()
 
-    // Public-status campaigns expose /campaigns/[slug]/report
+    // Public-status campaigns expose /chien-dich/[slug]/bao-cao
     const liveItem = portfolio.items.find((i) => i.campaign.id === CAMP_1)!
-    expect(liveItem.publicReportHref).toBe("/campaigns/bep-am/report")
+    expect(liveItem.publicReportHref).toBe("/chien-dich/bep-am/bao-cao")
 
     // Draft exposes neither
     const draftItem = portfolio.items.find((i) => i.campaign.id === CAMP_3)!

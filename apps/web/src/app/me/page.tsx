@@ -53,7 +53,7 @@ export default async function MyProfilePage() {
         <EmptyState
           level={2}
           title="Bạn chưa có hồ sơ người tổ chức."
-          action={<ButtonLink href="/start">Tạo hồ sơ người tổ chức</ButtonLink>}
+          action={<ButtonLink href="/tao-chien-dich">Tạo hồ sơ người tổ chức</ButtonLink>}
         >
           Tạo hồ sơ người tổ chức trước khi bắt đầu gây quỹ và mở trang hồ sơ công khai trên Give.
         </EmptyState>
@@ -117,7 +117,7 @@ export default async function MyProfilePage() {
         </dl>
         <p className="mt-4 text-sm text-muted">
           Cần cập nhật tên hiển thị, tên pháp lý, tư cách hoặc số điện thoại?{" "}
-          <Link href="/start" className="link">
+          <Link href="/tao-chien-dich" className="link">
             Chỉnh sửa tại Tạo chiến dịch
           </Link>
           .

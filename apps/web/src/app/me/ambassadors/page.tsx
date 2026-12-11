@@ -338,7 +338,7 @@ export default async function AmbassadorsHubPage({
             level={3}
             icon={<UsersIcon width={40} height={40} />}
             title="Bạn chưa có liên kết đồng hành nào."
-            action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+            action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
           >
             Mở một chiến dịch đang gây quỹ trên Give và chọn “Tạo link kêu gọi giúp chiến dịch” để nhận bộ công cụ chia
             sẻ, poster in A4/A5 và theo dõi tác động đối soát thực tế tại đây.

@@ -140,8 +140,8 @@ export async function matchTransaction(
   revalidatePath(`/me/campaigns/${campaign.id}/unmatched`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
   revalidatePath("/admin/unmatched")
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
   return done(
     `Đã khớp giao dịch ${formatVnd(tx.amount)} với lượt ủng hộ ${contribution.reference_code}.${paidAfterMatch(before, after)}`
   )

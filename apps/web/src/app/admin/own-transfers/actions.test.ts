@@ -83,8 +83,8 @@ describe("markOwnTransfer", () => {
       },
     ])
     // The public pages read the updated public_campaigns and public_statement.
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/chien-dich-a")
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/chien-dich-a/statement")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chien-dich-a")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/chien-dich-a/sao-ke")
     expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}/disbursements`)
     expect(revalidatePath).toHaveBeenCalledWith("/admin/own-transfers")
   })

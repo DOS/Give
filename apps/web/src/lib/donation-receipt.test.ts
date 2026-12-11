@@ -78,20 +78,20 @@ describe("buildPublicStatementVerificationLink (DOS/Give#395)", () => {
   it("emits public statement path and absolute URL for public campaign statuses", () => {
     for (const status of ["live", "settling", "succeeded", "failed", "closed"]) {
       expect(buildPublicStatementVerificationLink({ slug: "nuoi-em", status }, "https://give.vn")).toEqual({
-        path: "/campaigns/nuoi-em/statement",
-        url: "https://give.vn/campaigns/nuoi-em/statement",
+        path: "/chien-dich/nuoi-em/sao-ke",
+        url: "https://give.vn/chien-dich/nuoi-em/sao-ke",
       })
     }
   })
 
   it("returns relative URL when origin is omitted or unsafe", () => {
     expect(buildPublicStatementVerificationLink({ slug: "nuoi-em", status: "live" })).toEqual({
-      path: "/campaigns/nuoi-em/statement",
-      url: "/campaigns/nuoi-em/statement",
+      path: "/chien-dich/nuoi-em/sao-ke",
+      url: "/chien-dich/nuoi-em/sao-ke",
     })
     expect(buildPublicStatementVerificationLink({ slug: "nuoi-em", status: "live" }, "javascript:alert(1)")).toEqual({
-      path: "/campaigns/nuoi-em/statement",
-      url: "/campaigns/nuoi-em/statement",
+      path: "/chien-dich/nuoi-em/sao-ke",
+      url: "/chien-dich/nuoi-em/sao-ke",
     })
   })
 
@@ -160,8 +160,8 @@ describe("buildDonationReceiptModel (DOS/Give#395)", () => {
     expect(model!.createdAtText).toMatch(/09:15.*10\/11\/2026/)
     expect(model!.issuedAtText).toMatch(/10:30.*10\/11\/2026/)
     expect(model!.statementLink).toEqual({
-      path: "/campaigns/nuoi-em/statement",
-      url: "https://give.vn/campaigns/nuoi-em/statement",
+      path: "/chien-dich/nuoi-em/sao-ke",
+      url: "https://give.vn/chien-dich/nuoi-em/sao-ke",
     })
     expect(model!.nonPublicStatementNote).toBeNull()
     expect(model!.disclaimer).toBe(NON_TAX_INVOICE_DISCLAIMER)

@@ -92,7 +92,7 @@ export default async function MyAccountsPage({
         <EmptyState
           level={2}
           title="Bạn chưa có hồ sơ người tổ chức."
-          action={<ButtonLink href="/start">Tạo hồ sơ</ButtonLink>}
+          action={<ButtonLink href="/tao-chien-dich">Tạo hồ sơ</ButtonLink>}
         >
           Bạn cần tạo hồ sơ người tổ chức (tên pháp lý trùng với tên chủ tài khoản ngân hàng) trước khi khai báo tài
           khoản nhận.

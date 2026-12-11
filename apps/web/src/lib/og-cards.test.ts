@@ -351,7 +351,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       headline: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch",
       subtitle: "Không giữ hộ tiền · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93",
       stats: ["0% giữ hộ tiền", "Đối ứng 1:1", "Nghị định 93"],
-      footer: "give.vn/for-sponsors",
+      footer: "give.vn/doanh-nghiep",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
   })
@@ -363,7 +363,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
       subtitle: "Ủng hộ trực tiếp qua VietQR · Sao kê tự động công khai · Hồ sơ Nghị định 93",
       stats: ["0% phí nền tảng", "Tiền thẳng VietQR", "Sao kê công khai"],
-      footer: "give.vn/for-organizers",
+      footer: "give.vn/don-vi-to-chuc",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
   })
@@ -375,7 +375,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       headline: "Xem cách Give.vn công khai sao kê & tài trợ 1:1",
       subtitle: "Mô phỏng tài trợ đối ứng · Lọc sao kê đối soát tức thì · Hồ sơ Nghị định 93 mẫu",
       stats: ["Demo tương tác", "Không chuyển tiền", "Chuẩn Nghị định 93"],
-      footer: "give.vn/demo",
+      footer: "give.vn/trai-nghiem",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
   })
@@ -387,7 +387,7 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
       subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
       stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
-      footer: "give.vn/demo/statement-checker",
+      footer: "give.vn/kiem-tra-sao-ke",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
     for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {

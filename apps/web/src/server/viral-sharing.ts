@@ -17,7 +17,7 @@ import { encodeVietQr } from "@/server/vietqr"
 import { hasValidCrc } from "@/server/vietqr/crc16"
 
 /**
- * Server-side assembly of downloadable QR poster props for /campaigns/[slug].
+ * Server-side assembly of downloadable QR poster props for /chien-dich/[slug].
  *
  * Security & #93 invariants:
  * - Returns null for non-public campaigns so drafts/private campaigns never build posters.
@@ -92,7 +92,7 @@ export function buildServerPosterData({
   return {
     campaignId: campaign.id,
     slug: campaign.slug,
-    path: `/campaigns/${campaign.slug}`,
+    path: `/chien-dich/${campaign.slug}`,
     origin,
     type: campaign.type,
     typeBadge: TYPE_LABELS[campaign.type],

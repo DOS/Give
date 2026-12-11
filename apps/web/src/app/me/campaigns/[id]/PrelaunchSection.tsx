@@ -87,7 +87,7 @@ export function PrelaunchSection({
 
         {liveTeaser && (
           <p className="text-sm">
-            <Link href={`/campaigns/${slug}`} className="link">
+            <Link href={`/chien-dich/${slug}`} className="link">
               Xem trang Sắp ra mắt công khai
             </Link>
           </p>

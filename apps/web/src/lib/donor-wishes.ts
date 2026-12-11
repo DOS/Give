@@ -129,14 +129,14 @@ export function wishDonorInitial(displayName: string | null | undefined, isAnony
   return Array.from(label)[0]?.toUpperCase() ?? "?"
 }
 
-/** Parses `?wishes_page=` on `/campaigns/[slug]` into a bounded 1-based page integer. */
+/** Parses `?wishes_page=` on `/chien-dich/[slug]` into a bounded 1-based page integer. */
 export function parseWishesPage(params: Record<string, string | string[] | undefined>): number {
   const raw = (Array.isArray(params.wishes_page) ? params.wishes_page[0] : params.wishes_page) ?? ""
   if (!/^[1-9][0-9]*$/.test(raw)) return 1
   return Math.min(Number(raw), MAX_WISHES_PAGE)
 }
 
-/** Parses `?show_hidden_wishes=1` (authorized owner/editor/staff toggle on `/campaigns/[slug]`). */
+/** Parses `?show_hidden_wishes=1` (authorized owner/editor/staff toggle on `/chien-dich/[slug]`). */
 export function parseShowHiddenWishes(params: Record<string, string | string[] | undefined>): boolean {
   const raw = Array.isArray(params.show_hidden_wishes) ? params.show_hidden_wishes[0] : params.show_hidden_wishes
   return raw === "1" || raw === "true"
@@ -150,7 +150,7 @@ export function campaignWishesHref(
   if (page > 1) search.set("wishes_page", String(page))
   if (showHidden) search.set("show_hidden_wishes", "1")
   const qs = search.toString()
-  return `/campaigns/${encodeURIComponent(slug)}${qs ? `?${qs}` : ""}#tuong-loi-chuc`
+  return `/chien-dich/${encodeURIComponent(slug)}${qs ? `?${qs}` : ""}#tuong-loi-chuc`
 }
 
 export function parseWishReportStatus(params: Record<string, string | string[] | undefined>): WishReportStatusFilter {

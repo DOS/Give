@@ -2,7 +2,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { sortFaqs, type CampaignFaq } from "@/lib/campaign-faqs"
 
 /**
- * Accessible public FAQ accordion for /campaigns/[slug] (DOS/Give#316, #504).
+ * Accessible public FAQ accordion for /chien-dich/[slug] (DOS/Give#316, #504).
  *
  * Built on Give's Radix `Accordion` primitive (`type="multiple"` so visitors
  * can expand and compare multiple answers at once), with `forceMount` on

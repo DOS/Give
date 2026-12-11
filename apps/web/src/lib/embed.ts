@@ -87,8 +87,8 @@ export function buildEmbedUrl(
 export function buildCampaignOutboundUrl(slug: string, options: { origin?: string; ref?: string | null } = {}): string {
   const cleanRef = sanitizeAmbassadorRef(options.ref)
   const path = cleanRef
-    ? `/campaigns/${encodeURIComponent(slug)}?ref=${encodeURIComponent(cleanRef)}`
-    : `/campaigns/${encodeURIComponent(slug)}`
+    ? `/chien-dich/${encodeURIComponent(slug)}?ref=${encodeURIComponent(cleanRef)}`
+    : `/chien-dich/${encodeURIComponent(slug)}`
   return `${safeHttpOrigin(options.origin)}${path}`
 }
 

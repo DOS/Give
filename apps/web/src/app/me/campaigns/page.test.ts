@@ -145,7 +145,7 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(html).toContain('data-section="campaigns"')
     expect(html).toMatch(/<h1[^>]*>Chiến dịch của tôi<\/h1>/)
     expect(html).toMatch(/<h2[^>]*>Bạn chưa có chiến dịch nào\.<\/h2>/)
-    expect([...html.matchAll(/href="\/start"/g)]).toHaveLength(1)
+    expect([...html.matchAll(/href="\/tao-chien-dich"/g)]).toHaveLength(1)
     expect(html).toContain(">Tạo chiến dịch<")
     expect(html).not.toContain("<ul")
   })
@@ -255,7 +255,7 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(items[0]).toContain("<img")
     expect(items[0]).toContain(`src="${privateCoverUrl(coverPath)}"`)
     expect(items[0]).toContain("25.000.000 ₫")
-    expect(items[0]).toContain('href="/campaigns/bep-am-vung-cao"')
+    expect(items[0]).toContain('href="/chien-dich/bep-am-vung-cao"')
     expect(items[0]).toContain('Xem trang<span class="sr-only">: Bếp ấm vùng cao</span>')
     expect(items[0]).toContain(`href="/me/campaigns/${CAMPAIGN_A}"`)
     expect(items[0]).toContain('Quản lý<span class="sr-only">: Bếp ấm vùng cao</span>')
@@ -349,7 +349,7 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
       const title = `Chiến dịch camp-${status}`
       expect(items[index]).toContain(`Quản lý<span class="sr-only">: ${title}</span>`)
       if (publicSet.has(status)) {
-        expect(items[index]).toContain(`href="/campaigns/camp-${status}"`)
+        expect(items[index]).toContain(`href="/chien-dich/camp-${status}"`)
         expect(items[index]).toContain(`Xem trang<span class="sr-only">: ${title}</span>`)
       } else {
         expect(items[index]).not.toContain(">Xem trang")
@@ -843,14 +843,14 @@ describe("MyCampaignsPage (DOS/Give#217, DOS/Give#260, DOS/Give#253)", () => {
     expect(cleanHtml).toContain('href="/me/campaigns?status=needs_action"')
     expect(cleanHtml).toContain('href="/me/campaigns?sort=raised_desc"')
 
-    // Public /campaigns/[slug]/report links strictly for public-status campaigns
+    // Public /chien-dich/[slug]/bao-cao links strictly for public-status campaigns
     const items = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0])
     expect(items).toHaveLength(4)
-    expect(items[0]).toContain('href="/campaigns/bep-am-vung-cao/report"')
+    expect(items[0]).toContain('href="/chien-dich/bep-am-vung-cao/bao-cao"')
     expect(items[0]).toContain('Hồ sơ minh bạch<span class="sr-only">: Bếp ấm vùng cao</span>')
-    expect(items[1]).toContain('href="/campaigns/thu-vien-xanh/report"')
-    expect(items[2]).not.toContain("/report")
-    expect(items[3]).not.toContain("/report")
+    expect(items[1]).toContain('href="/chien-dich/thu-vien-xanh/bao-cao"')
+    expect(items[2]).not.toContain("/bao-cao")
+    expect(items[3]).not.toContain("/bao-cao")
   })
 
   it("filters, searches diacritic-insensitively, sorts, preserves returnPath and export query params, and shows clear-filters EmptyState (DOS/Give#477)", async () => {

@@ -16,7 +16,7 @@ import { dbAs } from "./supabase"
 import { listPublishedImpactReportCampaignIds } from "./transparency"
 
 /**
- * Public Verified Organizers Directory data layer for `/organizers` (DOS/Give#405).
+ * Public Verified Organizers Directory data layer for `/to-chuc` (DOS/Give#405).
  *
  * Security, privacy, and money invariants:
  * - Strictly anonymous `dbAs()` ONLY (zero `dbService()`, zero `getSession()`, zero cookies).
@@ -39,16 +39,16 @@ import { listPublishedImpactReportCampaignIds } from "./transparency"
 /** PostgREST returns at most this many rows per request on Supabase. */
 export const ORGANIZER_DIRECTORY_PAGE_SIZE = 1000
 
-/** Hard upper bound on public campaign rows scanned for `/organizers`. */
+/** Hard upper bound on public campaign rows scanned for `/to-chuc`. */
 export const ORGANIZER_DIRECTORY_CAMPAIGN_LIMIT = 5000
 
 /** Cache lifetime (seconds) for healthy anonymous directory snapshots. */
 export const ORGANIZER_DIRECTORY_REVALIDATE_SECONDS = 300
 
-/** Cards per "Xem thêm" step on `/organizers` (matches `/campaigns`). */
+/** Cards per "Xem thêm" step on `/to-chuc` (matches `/chien-dich`). */
 export const ORGANIZER_DIRECTORY_DISPLAY_PAGE_SIZE = 24
 
-/** Deepest "Xem thêm" page on `/organizers` (caps one response at 480 cards). */
+/** Deepest "Xem thêm" page on `/to-chuc` (caps one response at 480 cards). */
 export const ORGANIZER_DIRECTORY_MAX_PAGE = 20
 
 /** PostgREST / RPC batch size for ID lookups. */
@@ -183,7 +183,7 @@ export function normalizeOrganizerSearch(input: string): string | null {
 }
 
 /**
- * Parses `/organizers` URL search parameters. Every invalid or unknown value
+ * Parses `/to-chuc` URL search parameters. Every invalid or unknown value
  * falls back cleanly to its default.
  */
 export function parseOrganizerDirectoryFilters(
@@ -200,7 +200,7 @@ export function parseOrganizerDirectoryFilters(
   }
 }
 
-/** Builds a `/organizers` URL for the given filters, dropping empty and default ones. */
+/** Builds a `/to-chuc` URL for the given filters, dropping empty and default ones. */
 export function organizerDirectoryHref(filters: Partial<OrganizerDirectoryFilters>, hash?: string): string {
   const params = new URLSearchParams()
   if (filters.kind) params.set("kind", filters.kind)
@@ -211,7 +211,7 @@ export function organizerDirectoryHref(filters: Partial<OrganizerDirectoryFilter
   if (filters.sort && filters.sort !== DEFAULT_ORGANIZER_DIRECTORY.sort) params.set("sort", filters.sort)
   if (filters.page && filters.page > 1) params.set("page", String(filters.page))
   const query = params.toString()
-  return (query ? `/organizers?${query}` : "/organizers") + (hash ? `#${hash}` : "")
+  return (query ? `/to-chuc?${query}` : "/to-chuc") + (hash ? `#${hash}` : "")
 }
 
 /** bigint sums may arrive as strings from PostgREST; rejects NaN, Infinity, and negatives. */
@@ -417,7 +417,7 @@ function compareVerifiedFirst(a: OrganizerDirectoryEntry, b: OrganizerDirectoryE
   return bVerified - aVerified
 }
 
-/** Deterministic comparator for `/organizers` sort options. */
+/** Deterministic comparator for `/to-chuc` sort options. */
 export function sortOrganizers(
   organizers: readonly OrganizerDirectoryEntry[],
   sort: OrganizerDirectorySort
@@ -626,7 +626,7 @@ const getCachedOrganizerDirectory = unstable_cache(
 )
 
 /**
- * Anonymous, cached (300s), fail-open loader for `/organizers`: returns `null`
+ * Anonymous, cached (300s), fail-open loader for `/to-chuc`: returns `null`
  * if env vars are missing or any underlying public read fails so errors are
  * never cached as an empty directory.
  */
@@ -654,7 +654,7 @@ export async function loadOrganizerDirectory(
 }
 
 /**
- * Schema.org `CollectionPage` + `ItemList` structured data for `/organizers`.
+ * Schema.org `CollectionPage` + `ItemList` structured data for `/to-chuc`.
  * Emits only public profile fields (`displayName`, `handle`, `kind`, public URL)
  * and caps the embedded list to the rendered items (at most 50).
  */
@@ -666,7 +666,7 @@ export function buildOrganizerDirectoryJsonLd({
   organizers: readonly OrganizerDirectoryEntry[]
 }) {
   const baseUrl = origin.replace(/\/+$/, "")
-  const pageUrl = `${baseUrl}/organizers`
+  const pageUrl = `${baseUrl}/to-chuc`
   const items = organizers.slice(0, 50)
   return {
     "@context": "https://schema.org",

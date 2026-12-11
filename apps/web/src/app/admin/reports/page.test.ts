@@ -331,7 +331,7 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     const liveCard = cards[0]
     expect(liveCard.textContent).toContain("Trường học Vùng Cao")
     expect(liveCard.textContent).toContain("Quá hạn SLA")
-    expect(liveCard.querySelector('a[href="/campaigns/chien-dich-aaaa"]')?.textContent).toBe(
+    expect(liveCard.querySelector('a[href="/chien-dich/chien-dich-aaaa"]')?.textContent).toBe(
       "Xem chiến dịch: Trường học Vùng Cao (mở thẻ mới)"
     )
     const liveNote = liveCard.querySelector(`textarea#note-${LIVE_ID}`)!
@@ -351,7 +351,7 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     // 2. Closed give campaign (open report): neither suspend nor stop_payment_requests; explains why.
     const closedCard = cards[1]
     expect(closedCard.textContent).toContain("Chiến dịch Đã Đóng")
-    expect(closedCard.querySelector('a[href="/campaigns/chien-dich-cccc"]')?.textContent).toBe(
+    expect(closedCard.querySelector('a[href="/chien-dich/chien-dich-cccc"]')?.textContent).toBe(
       "Xem chiến dịch: Chiến dịch Đã Đóng (mở thẻ mới)"
     )
     expect(closedCard.textContent).toContain("Chiến dịch đã kết thúc gây quỹ nên không còn tạm dừng được")
@@ -361,7 +361,7 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     // 3. Moderator's own campaign (open report): hides all forms and warns against self-review.
     const ownCard = cards[2]
     expect(ownCard.textContent).toContain("Chiến dịch Của Tôi")
-    expect(ownCard.querySelector('a[href="/campaigns/chien-dich-dddd"]')?.textContent).toBe(
+    expect(ownCard.querySelector('a[href="/chien-dich/chien-dich-dddd"]')?.textContent).toBe(
       "Xem chiến dịch: Chiến dịch Của Tôi (mở thẻ mới)"
     )
     expect(ownCard.textContent).toContain("Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần xử lý")
@@ -371,7 +371,7 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     // sorted after open campaigns, hides ask_organizer, shows stop_payment_requests with prefilled public_note.
     const backCard = cards[3]
     expect(backCard.textContent).toContain("Đèn bàn thủ công")
-    expect(backCard.querySelector('a[href="/campaigns/chien-dich-bbbb"]')?.textContent).toBe(
+    expect(backCard.querySelector('a[href="/chien-dich/chien-dich-bbbb"]')?.textContent).toBe(
       "Xem chiến dịch: Đèn bàn thủ công (mở thẻ mới)"
     )
     const backNote = backCard.querySelector(`textarea#note-${BACK_ID}`)!
@@ -390,7 +390,7 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     // Resolved section: read-only summary with decision badge, contextualized campaign link, and moderator note.
     const resolvedSection = doc.querySelector('section[aria-labelledby="resolved"]')!
     expect(resolvedSection.textContent).toContain("Chiến dịch Đã Xử Lý")
-    expect(resolvedSection.querySelector('a[href="/campaigns/chien-dich-eeee"]')?.textContent).toBe(
+    expect(resolvedSection.querySelector('a[href="/chien-dich/chien-dich-eeee"]')?.textContent).toBe(
       "Xem chiến dịch: Chiến dịch Đã Xử Lý (mở thẻ mới)"
     )
     expect(resolvedSection.textContent).toContain("Bác bỏ báo cáo")

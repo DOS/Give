@@ -89,7 +89,7 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     const uploadPanel = doc.querySelector("section#upload")
     expect(uploadPanel).not.toBeNull()
 
-    const checkerLink = uploadPanel?.querySelector('a[href="/demo/statement-checker"]')
+    const checkerLink = uploadPanel?.querySelector('a[href="/kiem-tra-sao-ke"]')
     expect(checkerLink).not.toBeNull()
     expect(checkerLink?.textContent).toContain("Kiểm thử file sao kê cục bộ")
     expect(checkerLink?.className).toContain("min-h-11")

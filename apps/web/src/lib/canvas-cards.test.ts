@@ -43,7 +43,7 @@ function mockCanvas() {
 const POSTER_DATA: CampaignPosterData = {
   campaignId: "33333333-3333-4333-8333-333333333333",
   slug: "xay-truong-ban-may",
-  path: "/campaigns/xay-truong-ban-may",
+  path: "/chien-dich/xay-truong-ban-may",
   origin: "https://give.vn",
   type: "give",
   typeBadge: "Từ thiện",
@@ -69,7 +69,7 @@ const THANK_YOU_MODEL: ThankYouCardModel = {
   referenceCode: "GVABCDEFG",
   dateText: "20/11/2026",
   footerText: "give.vn · Sao kê đối chiếu ngân hàng · Give không giữ tiền",
-  statementUrlText: "give.vn/campaigns/xay-truong-ban-may/statement",
+  statementUrlText: "give.vn/chien-dich/xay-truong-ban-may/sao-ke",
 }
 
 afterEach(() => {
@@ -101,7 +101,7 @@ describe("canvas-cards computed font resolution (DOS/Give#313, #331)", () => {
     expect(resolveCanvasSansFont()).toBe(computedFamily)
 
     const poster = mockCanvas()
-    renderPosterCanvas(poster.canvas, POSTER_DATA, "square", "https://give.vn/campaigns/xay-truong-ban-may")
+    renderPosterCanvas(poster.canvas, POSTER_DATA, "square", "https://give.vn/chien-dich/xay-truong-ban-may")
     expect(poster.fonts.length).toBeGreaterThan(0)
     expect(poster.fonts.every((f) => f.includes(computedFamily))).toBe(true)
 
@@ -117,7 +117,7 @@ describe("canvas-cards computed font resolution (DOS/Give#313, #331)", () => {
     }
     for (const format of ["story", "square"] as const) {
       const qrPoster = mockCanvas()
-      renderPosterCanvas(qrPoster.canvas, vietQrPosterData, format, "https://give.vn/campaigns/xay-truong-ban-may")
+      renderPosterCanvas(qrPoster.canvas, vietQrPosterData, format, "https://give.vn/chien-dich/xay-truong-ban-may")
       expect(qrPoster.fonts.length).toBeGreaterThan(0)
       expect(qrPoster.fonts.every((f) => f.includes(computedFamily))).toBe(true)
     }

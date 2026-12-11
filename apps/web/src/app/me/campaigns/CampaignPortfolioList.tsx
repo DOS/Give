@@ -28,7 +28,7 @@ const COUNT = new Intl.NumberFormat("vi-VN")
  * Preserves all existing row behaviors: private cover thumbnails, live progress
  * bars, review notes callout (`changes_requested` / `suspended`), `#264`-scoped
  * 1-click `health.actions`, `duplicateCampaignDraft` form, and public page /
- * Decree 93 report (`/campaigns/[slug]/report`) quick links.
+ * Decree 93 report (`/chien-dich/[slug]/bao-cao`) quick links.
  */
 export function CampaignPortfolioList({
   items,

@@ -72,8 +72,8 @@ export async function approveCampaign(
   revalidatePath(`/me/campaigns/${campaignId}`)
   revalidatePath("/me/campaigns")
   revalidatePath("/me/notices")
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath("/campaigns")
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath("/chien-dich")
   revalidatePath("/u/[handle]", "page")
   revalidatePath("/")
   return done(message)
@@ -128,9 +128,9 @@ export async function requestChanges(campaignId: string, _state: ActionResult, f
   revalidatePath("/me/campaigns")
   revalidatePath("/me/notices")
   if (current.slug) {
-    revalidatePath(`/campaigns/${current.slug}`)
+    revalidatePath(`/chien-dich/${current.slug}`)
   } else {
-    revalidatePath("/campaigns/[slug]", "page")
+    revalidatePath("/chien-dich/[slug]", "page")
   }
   return done("Đã gửi yêu cầu chỉnh sửa cho người tổ chức.")
 }
@@ -161,14 +161,14 @@ export async function setVerification(userId: string, _state: ActionResult, form
   if (error) return fail(dbErrorMessage(error))
   revalidatePath("/admin")
   revalidatePath("/admin/reports")
-  revalidatePath("/start")
+  revalidatePath("/tao-chien-dich")
   revalidatePath("/me")
   revalidatePath("/me/campaigns/[id]", "page")
   revalidatePath("/me/accounts")
   revalidatePath("/me/notices")
-  revalidatePath("/campaigns/[slug]", "page")
+  revalidatePath("/chien-dich/[slug]", "page")
   revalidatePath("/u/[handle]", "page")
-  revalidatePath("/campaigns")
+  revalidatePath("/chien-dich")
   revalidatePath("/")
   return done(status === "verified" ? "Đã xác minh người tổ chức." : "Đã từ chối xác minh.")
 }

@@ -65,7 +65,7 @@ const PAGE_DESCRIPTION =
  * - Sanitizes allowlisted query params before passing `returnPath` to `requireSession`
  *   and redirects rejected/expired JWTs (`isSessionRejected`) to `/auth/login?return_path=...`.
  * - Enforces `isNavigableOrganizerHandle` everywhere (KPI counts, search, links, unfollow).
- * - Quick links to `/campaigns/[slug]/updates` and `/campaigns/[slug]/report` render ONLY
+ * - Quick links to `/chien-dich/[slug]/cap-nhat` and `/chien-dich/[slug]/bao-cao` render ONLY
  *   for `isPublicStatus` campaigns (never pre-launch teasers, drafts, suspended, or cancelled).
  */
 export default async function MyFollowingPage({
@@ -121,7 +121,7 @@ async function FollowingCommandCenter({
         <EmptyState
           level={2}
           title="Bạn chưa theo dõi chiến dịch hay người tổ chức nào."
-          action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+          action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
         >
           Theo dõi chiến dịch sắp mở, chiến dịch đang gây quỹ hoặc người tổ chức yêu thích để cập nhật kịp thời tại đây.
         </EmptyState>
@@ -253,7 +253,7 @@ async function FollowingCommandCenter({
                           </div>
                           <h3 className="mt-2 text-h3 break-words">
                             <Link
-                              href={`/campaigns/${campaign.slug}`}
+                              href={`/chien-dich/${campaign.slug}`}
                               className="relative z-10 text-fg hover:text-primary hover:underline"
                             >
                               {campaign.title}
@@ -314,13 +314,13 @@ async function FollowingCommandCenter({
                           {publicLiveOrEnded && (
                             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                               <Link
-                                href={`/campaigns/${campaign.slug}/updates`}
+                                href={`/chien-dich/${campaign.slug}/cap-nhat`}
                                 className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
                               >
                                 Cập nhật<span className="sr-only">{`: ${campaign.title}`}</span>
                               </Link>
                               <Link
-                                href={`/campaigns/${campaign.slug}/report`}
+                                href={`/chien-dich/${campaign.slug}/bao-cao`}
                                 className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
                               >
                                 {hasImpactReport ? "Báo cáo tổng kết" : "Báo cáo minh bạch"}

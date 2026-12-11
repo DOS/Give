@@ -129,7 +129,7 @@ describe("/embed/[slug] metadata (DOS/Give#335)", () => {
     const publicMeta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
     expect(publicMeta.title).toBe("Xây trường Bản Mây")
     expect(publicMeta.robots).toEqual({ index: false, follow: false })
-    expect(publicMeta.alternates?.canonical).toBe(`/campaigns/${SLUG}`)
+    expect(publicMeta.alternates?.canonical).toBe(`/chien-dich/${SLUG}`)
 
     state.anonHandler = () => ({ data: campaignFixture({ status: "draft" }) })
     const draftMeta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
@@ -171,7 +171,7 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
 
     const links = [...doc.querySelectorAll("a")]
     expect(links).toHaveLength(1)
-    expect(links[0].getAttribute("href")).toBe(`https://give.vn/campaigns/${SLUG}`)
+    expect(links[0].getAttribute("href")).toBe(`https://give.vn/chien-dich/${SLUG}`)
     expect(links[0].getAttribute("target")).toBe("_blank")
     expect(links[0].getAttribute("rel")).toBe("noopener noreferrer")
     expect(links[0].textContent).toContain("Ủng hộ ngay")
@@ -214,7 +214,7 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(darkCompactDoc.querySelector("h1")?.className).toContain("truncate")
     expect(darkCompactDoc.body.textContent).not.toContain("Mục tiêu")
     expect(darkCompactDoc.querySelector("a")?.getAttribute("href")).toBe(
-      `https://give.vn/campaigns/${SLUG}?ref=ab23cd45ef`
+      `https://give.vn/chien-dich/${SLUG}?ref=ab23cd45ef`
     )
 
     const autoDoc = parseDoc(
@@ -241,7 +241,7 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     )
     expect(injectedDoc.querySelector("article")?.getAttribute("data-embed-theme")).toBe("light")
     expect(injectedDoc.querySelector("article")?.getAttribute("style")).toBeNull()
-    expect(injectedDoc.querySelector("a")?.getAttribute("href")).toBe(`https://give.vn/campaigns/${SLUG}`)
+    expect(injectedDoc.querySelector("a")?.getAttribute("href")).toBe(`https://give.vn/chien-dich/${SLUG}`)
   })
 
   it("NEVER queries getMoneyTotals or renders amounts on pre-launch approved teasers", async () => {

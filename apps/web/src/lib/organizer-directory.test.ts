@@ -347,13 +347,13 @@ describe("filter, search, sort & URL helpers (DOS/Give#405)", () => {
     expect(normalizeOrganizerSearch("Quỹ Bản Mây!!")).toBe("Quỹ Bản Mây")
     expect(normalizeOrganizerSearch("---")).toBeNull()
     expect(normalizeOrganizerSearch("@---")).toBeNull()
-    expect(organizerDirectoryHref(DEFAULT_ORGANIZER_DIRECTORY)).toBe("/organizers")
+    expect(organizerDirectoryHref(DEFAULT_ORGANIZER_DIRECTORY)).toBe("/to-chuc")
     expect(
       organizerDirectoryHref(
         { kind: "individual", activity: "live", q: "minh", sort: "live", page: 2 },
         "nguoi-to-chuc-25"
       )
-    ).toBe("/organizers?kind=individual&activity=live&q=minh&sort=live&page=2#nguoi-to-chuc-25")
+    ).toBe("/to-chuc?kind=individual&activity=live&q=minh&sort=live&page=2#nguoi-to-chuc-25")
   })
 
   it("supports diacritic-insensitive search on displayName and handle, kind/activity filters, and all 4 sort modes", () => {
@@ -689,7 +689,7 @@ describe("fetchOrganizerDirectory & loadOrganizerDirectory (DOS/Give#405)", () =
       "@type": "CollectionPage",
       name: "Người tổ chức minh bạch · Give",
       description: "Tìm kiếm, lọc và so sánh các tổ chức và cá nhân công khai sao kê minh bạch từng đồng trên Give.",
-      url: "https://give.vn/organizers",
+      url: "https://give.vn/to-chuc",
       mainEntity: {
         "@type": "ItemList",
         numberOfItems: 2,

@@ -377,7 +377,7 @@ function TrustBlocks({ blocks }: { blocks: TrustBlock[] | null }) {
             <ItemCard key={block.campaign_id}>
               <div className="space-y-2">
                 <p className="font-semibold text-fg">
-                  <Link href={`/campaigns/${block.slug}`} className="link">
+                  <Link href={`/chien-dich/${block.slug}`} className="link">
                     {block.title}
                   </Link>
                 </p>

@@ -344,13 +344,13 @@ describe("MyNoticesPage (DOS/Give#93)", () => {
     expect(items).toHaveLength(2)
 
     expect(items[0]).toContain("Yêu cầu thanh toán đang tạm dừng")
-    expect(items[0]).toContain('href="/campaigns/den-ngu-go"')
+    expect(items[0]).toContain('href="/chien-dich/den-ngu-go"')
     expect(items[0]).toContain(">Xem chiến dịch<")
     expect(items[0]).not.toContain(">Xem và ủng hộ<")
 
     expect(items[1]).toContain("Chiến dịch sắp kết thúc")
     expect(items[1]).toContain("Bàn phím cơ")
-    expect(items[1]).toContain('href="/campaigns/ban-phim-co"')
+    expect(items[1]).toContain('href="/chien-dich/ban-phim-co"')
     expect(items[1]).toContain(">Xem và ủng hộ<")
   })
 })

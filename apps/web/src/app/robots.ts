@@ -11,7 +11,18 @@ export default function robots(): MetadataRoute.Robots {
       // matching allows public covers/evidence while /me, /media/private/, and /media/evidence/ stay disallowed.
       // Leave /embed crawlable so search engines can read its noindex metadata instead of indexing linked URLs blindly.
       allow: ["/", "/media/public/"],
-      disallow: ["/admin", "/me", "/api", "/auth", "/donations", "/plans", "/email", "/invites", "/start"],
+      disallow: [
+        "/admin",
+        "/me",
+        "/api",
+        "/auth",
+        "/donations",
+        "/plans",
+        "/email",
+        "/invites",
+        "/tao-chien-dich",
+        "/start",
+      ],
     },
     ...(origin ? { sitemap: `${origin}/sitemap.xml` } : {}),
   }

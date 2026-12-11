@@ -328,7 +328,7 @@ export function publicPledgeCampaignHref(
   campaign: { slug: string; status: CampaignStatus } | null | undefined
 ): string | null {
   if (!campaign || !isPublicStatus(campaign.status) || !SLUG_PATTERN.test(campaign.slug)) return null
-  return `/campaigns/${campaign.slug}`
+  return `/chien-dich/${campaign.slug}`
 }
 
 /** Public campaign statement path (or absolute URL when valid origin is provided) gated strictly on `isPublicStatus` + `SLUG_PATTERN`. */
@@ -338,7 +338,7 @@ export function publicPledgeStatementLink(
 ): string | null {
   const base = publicPledgeCampaignHref(campaign)
   if (!base) return null
-  const path = `${base}/statement`
+  const path = `${base}/sao-ke`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return safeOrigin ? `${safeOrigin}${path}` : path
 }

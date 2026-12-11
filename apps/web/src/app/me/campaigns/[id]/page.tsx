@@ -188,7 +188,7 @@ export default async function EditCampaignPage({
         }
         title={campaign.title}
         actions={
-          <ButtonLink href={`/campaigns/${campaign.slug}`} variant="secondary">
+          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary">
             {isPublicCampaignVisible(campaign) ? "Xem trang công khai" : "Xem trước trang chiến dịch"}
           </ButtonLink>
         }

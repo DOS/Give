@@ -89,7 +89,7 @@ describe("Button (DESIGN.md 6, shadcn/ui cva + Radix Slot)", () => {
         createElement(
           Button,
           { asChild: true, variant: "ghost", size: "lg", className: "extra-cls" },
-          createElement("a", { href: "/campaigns", className: "child-cls" }, "Khám phá")
+          createElement("a", { href: "/chien-dich", className: "child-cls" }, "Khám phá")
         )
       )
     })
@@ -97,7 +97,7 @@ describe("Button (DESIGN.md 6, shadcn/ui cva + Radix Slot)", () => {
     expect(container.querySelector("button")).toBeNull()
     const link = container.querySelector<HTMLAnchorElement>("a")!
     expect(link).not.toBeNull()
-    expect(link.getAttribute("href")).toBe("/campaigns")
+    expect(link.getAttribute("href")).toBe("/chien-dich")
     expect(link.getAttribute("type")).toBeNull()
     expect(link.getAttribute("data-slot")).toBe("button")
     expect(link.className).toContain("btn-ghost")
@@ -113,7 +113,7 @@ describe("Button (DESIGN.md 6, shadcn/ui cva + Radix Slot)", () => {
         createElement(
           ButtonLink,
           {
-            href: "/start",
+            href: "/tao-chien-dich",
             variant: "secondary",
             size: "sm",
             full: true,
@@ -125,7 +125,7 @@ describe("Button (DESIGN.md 6, shadcn/ui cva + Radix Slot)", () => {
     })
 
     const link = container.querySelector<HTMLAnchorElement>("a")!
-    expect(link.getAttribute("href")).toBe("/start")
+    expect(link.getAttribute("href")).toBe("/tao-chien-dich")
     expect(link.getAttribute("data-slot")).toBe("button-link")
     expect(link.className).toContain("btn-secondary")
     expect(link.className).toContain("min-h-9")

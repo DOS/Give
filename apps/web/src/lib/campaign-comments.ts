@@ -228,14 +228,14 @@ export function commentModerationHistoryReason(entry: Pick<CommentModerationHist
   return null
 }
 
-/** Parses `?comments_page=` on `/campaigns/[slug]` into a bounded 1-based page integer. */
+/** Parses `?comments_page=` on `/chien-dich/[slug]` into a bounded 1-based page integer. */
 export function parseCommentsPage(params: Record<string, string | string[] | undefined>): number {
   const raw = (Array.isArray(params.comments_page) ? params.comments_page[0] : params.comments_page) ?? ""
   if (!/^[1-9][0-9]*$/.test(raw)) return 1
   return Math.min(Number(raw), MAX_COMMENTS_PAGE)
 }
 
-/** Parses `?show_hidden=1` (staff-only toggle on `/campaigns/[slug]`). */
+/** Parses `?show_hidden=1` (staff-only toggle on `/chien-dich/[slug]`). */
 export function parseShowHiddenComments(params: Record<string, string | string[] | undefined>): boolean {
   const raw = Array.isArray(params.show_hidden) ? params.show_hidden[0] : params.show_hidden
   return raw === "1" || raw === "true"
@@ -249,7 +249,7 @@ export function campaignCommentsHref(
   if (page > 1) search.set("comments_page", String(page))
   if (showHidden) search.set("show_hidden", "1")
   const query = search.toString()
-  return `/campaigns/${encodeURIComponent(slug)}${query ? `?${query}` : ""}#binh-luan`
+  return `/chien-dich/${encodeURIComponent(slug)}${query ? `?${query}` : ""}#binh-luan`
 }
 
 /** Parses `/admin/reports/comments` query parameters. */

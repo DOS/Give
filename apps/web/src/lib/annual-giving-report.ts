@@ -350,7 +350,7 @@ export function buildAnnualGivingReport(input: AnnualGivingReportInput): AnnualG
     const typeLabel = TYPE_LABELS[type]
     const campaignTitle = row.campaign?.title?.trim() || FALLBACK_CAMPAIGN_TITLE
     const publicCampaign = isValidPublicCampaign(row.campaign)
-    const campaignPath = publicCampaign ? `/campaigns/${row.campaign!.slug}` : null
+    const campaignPath = publicCampaign ? `/chien-dich/${row.campaign!.slug}` : null
     const statementPath = publicCampaign ? publicCampaignStatementLink(row.campaign) || null : null
     const statementUrl = publicCampaign ? publicCampaignStatementLink(row.campaign, input.origin) || null : null
 

@@ -144,7 +144,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
           về.
         </p>
         <p>
-          <Link href={`/campaigns/${campaign.slug}`} className="link">
+          <Link href={`/chien-dich/${campaign.slug}`} className="link">
             Ủng hộ khoản mới
           </Link>
         </p>
@@ -251,7 +251,7 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
         </p>
         <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">
           {isPublicCampaign ? (
-            <Link href={`/campaigns/${campaign.slug}`} className="underline-offset-4 hover:underline">
+            <Link href={`/chien-dich/${campaign.slug}`} className="underline-offset-4 hover:underline">
               {campaign.title}
             </Link>
           ) : (

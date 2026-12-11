@@ -39,9 +39,9 @@ function revalidateCampaign(campaignId: string, slug?: string | null) {
   revalidatePath(`/me/campaigns/${campaignId}`)
   revalidatePath("/me/campaigns")
   if (slug && SLUG_PATTERN.test(slug) && slug.length <= 80) {
-    revalidatePath(`/campaigns/${slug}`)
+    revalidatePath(`/chien-dich/${slug}`)
   } else {
-    revalidatePath("/campaigns/[slug]", "page")
+    revalidatePath("/chien-dich/[slug]", "page")
   }
 }
 

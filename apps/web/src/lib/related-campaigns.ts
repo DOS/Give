@@ -11,7 +11,7 @@ import {
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "./statement"
 import { dbAs } from "./supabase"
 
-/** Default maximum number of related live campaigns shown on `/campaigns/[slug]` (DOS/Give#394). */
+/** Default maximum number of related live campaigns shown on `/chien-dich/[slug]` (DOS/Give#394). */
 export const RELATED_CAMPAIGNS_LIMIT = 3
 
 /** Hard upper bound so `.in("id", ids)` stays well below PostgREST's URL batch limit. */
@@ -58,7 +58,7 @@ export function parsePreviewQueryParam(params: Record<string, string | string[] 
 }
 
 /**
- * Whether `/campaigns/[slug]` may load and render related live campaigns.
+ * Whether `/chien-dich/[slug]` may load and render related live campaigns.
  * Strictly suppressed on preview flows (`preview === true`), halted/stopped
  * campaigns (`suspended`, `cancelled`, or `payments_stopped_at` set), and any
  * non-public campaign status.
@@ -282,7 +282,7 @@ async function fetchOpenLiveRows(
 }
 
 /**
- * Loads up to `limit` related open `live` public campaigns for `/campaigns/[slug]`.
+ * Loads up to `limit` related open `live` public campaigns for `/chien-dich/[slug]`.
  *
  * Security & resilience invariants:
  * - Strictly creates an anonymous `dbAs()` client internally (NEVER accepts a

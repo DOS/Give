@@ -4,7 +4,7 @@ import { isPublicStatus, PUBLIC_STATUSES, type CampaignStatus, type CampaignType
 import { dbAs } from "./supabase"
 
 /**
- * Live platform-wide transparency aggregates for `/transparency` (DOS/Give#376).
+ * Live platform-wide transparency aggregates for `/minh-bach` (DOS/Give#376).
  *
  * Security invariants:
  * - Reads strictly from the public `give.public_campaigns` view via anonymous
@@ -24,10 +24,10 @@ import { dbAs } from "./supabase"
 /** PostgREST returns at most this many rows per request on Supabase. */
 export const PLATFORM_STATS_PAGE_SIZE = 1000
 
-/** Hard upper bound on rows scanned for `/transparency` aggregates. */
+/** Hard upper bound on rows scanned for `/minh-bach` aggregates. */
 export const PLATFORM_STATS_CAMPAIGN_LIMIT = 5000
 
-/** Cache lifetime (seconds) for the anonymous platform-wide aggregates on `/transparency`. */
+/** Cache lifetime (seconds) for the anonymous platform-wide aggregates on `/minh-bach`. */
 export const PLATFORM_STATS_REVALIDATE_SECONDS = 300
 
 export const PLATFORM_STATS_COLUMNS =
@@ -260,7 +260,7 @@ const getCachedPlatformStats = unstable_cache(async () => fetchPlatformStats(dbA
 })
 
 /**
- * Anonymous, cached (300s), fail-open loader for `/transparency`: returns
+ * Anonymous, cached (300s), fail-open loader for `/minh-bach`: returns
  * `null` if env vars are missing or the database query fails so the static
  * transparency charter always renders. Errors are never cached.
  */

@@ -11,8 +11,9 @@ export { EMBED_HEADER }
 const EXACT_EMBED_RE = /^\/embed(?:\/|$)/
 const ANY_CASE_EMBED_RE = /^\/embed(?:\/|$)/i
 const EXACT_PUBLIC_OG_IMAGE_RE =
-  /^\/(?:opengraph-image|(?:transparency|for-sponsors|for-organizers|demo(?:\/statement-checker)?)\/opengraph-image|(?:u|campaigns)\/[a-z0-9-]+\/opengraph-image)\/?$/
-const EXACT_PUBLIC_TRANSPARENCY_DATA_RE = /^\/transparency\/(?:export|ledger\.json)\/?$/
+  /^\/(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke)\/opengraph-image|(?:u|chien-dich)\/[a-z0-9-]+\/opengraph-image)\/?$/
+const EXACT_PUBLIC_TRANSPARENCY_DATA_RE = /^\/minh-bach\/(?:export|ledger\.json)\/?$/
+const EXACT_PUBLIC_STATEMENT_EXPORT_RE = /^\/chien-dich\/[a-z0-9-]+\/sao-ke\/export\/?$/
 const EXACT_PUBLIC_ORGANIZER_LEDGER_RE = /^\/u\/[a-z0-9-]+\/ledger\.csv\/?$/
 
 /**
@@ -56,6 +57,7 @@ export async function proxy(request: NextRequest) {
   if (
     EXACT_PUBLIC_OG_IMAGE_RE.test(pathname) ||
     EXACT_PUBLIC_TRANSPARENCY_DATA_RE.test(pathname) ||
+    EXACT_PUBLIC_STATEMENT_EXPORT_RE.test(pathname) ||
     EXACT_PUBLIC_ORGANIZER_LEDGER_RE.test(pathname)
   ) {
     return hadSpoofedEmbed
@@ -108,6 +110,6 @@ export const config = {
   // exports, crawlers, and anonymous analytics ignore the session, so they must never
   // trigger token refresh or carry rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|campaigns/[^/]+/statement/export(?:/|\\?|$)|transparency/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:transparency|for-sponsors|for-organizers|demo(?:/statement-checker)?)/opengraph-image|(?:u|campaigns)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke)/opengraph-image|(?:u|chien-dich)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }

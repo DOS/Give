@@ -76,13 +76,13 @@ describe("MyProfilePage (/me, DOS/Give#251)", () => {
     expect(redirectMock).toHaveBeenCalledWith("/auth/login?return_path=%2Fme")
   })
 
-  it("renders an empty state pointing to /start when the signed-in user has no organizer profile", async () => {
+  it("renders an empty state pointing to /tao-chien-dich when the signed-in user has no organizer profile", async () => {
     state.handler = () => ({ data: null })
     const html = renderToStaticMarkup(await MyProfilePage())
     expect(requireSessionMock).toHaveBeenCalledWith("/me")
     expect(html).toContain('data-section="profile"')
     expect(html).toContain("Bạn chưa có hồ sơ người tổ chức.")
-    expect(html).toContain('href="/start"')
+    expect(html).toContain('href="/tao-chien-dich"')
     expect(html).not.toContain('name="handle"')
   })
 
@@ -102,7 +102,7 @@ describe("MyProfilePage (/me, DOS/Give#251)", () => {
     expect(doc.querySelector('textarea[name="bio"]')?.textContent).toBe("Xây trường học cho trẻ em vùng cao.")
     expect(html).toContain("không làm mất trạng thái xác minh")
     expect(html).toContain("Quỹ Bản Mây")
-    expect(doc.querySelector('a[href="/start"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
   })
 
   it("omits the public profile link when the organizer has not set a handle yet", async () => {

@@ -78,7 +78,7 @@ describe("acceptCampaignInvite (DOS/Give#253)", () => {
     expect(op(state.calls[0], "args")).toEqual([{ p_token: TOKEN }])
     expect(revalidatePathMock).toHaveBeenCalledWith("/me/campaigns")
     expect(revalidatePathMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
-    expect(revalidatePathMock).toHaveBeenCalledWith("/campaigns/bep-am-vung-cao")
+    expect(revalidatePathMock).toHaveBeenCalledWith("/chien-dich/bep-am-vung-cao")
     expect(redirectMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
   })
 
