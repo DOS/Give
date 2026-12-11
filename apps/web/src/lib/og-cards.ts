@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -783,6 +783,28 @@ export function buildStatementCheckerOgCardModel(): BrandOgCardModel {
     subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
     stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
     footer: "give.vn/kiem-tra-sao-ke",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildDecree93OgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Nghị định 93/2021 · 100% trên trình duyệt",
+    headline: "Tự kiểm tra tuân thủ Nghị định 93 & Biểu mẫu công khai",
+    subtitle: "Rà soát 10 tiêu chí qua 3 giai đoạn · Mẫu 1 (Điều 17) & Mẫu 2 (Điều 19) · Sao chép & in PDF miễn phí",
+    stats: ["10 tiêu chí NĐ 93", "100% trên trình duyệt", "Miễn phí · In PDF"],
+    footer: "give.vn/nghi-dinh-93",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildAboutOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Giới thiệu Give · DOS Labs Vietnam",
+    headline: "Nền tảng gây quỹ minh bạch 0% phí, không giữ tiền",
+    subtitle: "Tiền đi thẳng tới tài khoản chiến dịch qua VietQR · Sao kê ngân hàng công khai · Chuẩn Nghị định 93",
+    stats: ["0% phí nền tảng", "0 giữ tiền hộ", "Sao kê công khai"],
+    footer: "give.vn/gioi-thieu",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }

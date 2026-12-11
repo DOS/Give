@@ -149,7 +149,7 @@ async function resolveRedirectForPath(
 describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Give#537)", () => {
   it("uses explicit statusCode: 301 on every redirect entry", async () => {
     const rules = (await nextConfig.redirects?.()) ?? []
-    expect(rules.length).toBe(25)
+    expect(rules.length).toBe(31)
     for (const rule of rules) {
       expect("statusCode" in rule ? rule.statusCode : undefined, rule.source).toBe(301)
       expect("permanent" in rule ? rule.permanent : undefined, rule.source).toBeUndefined()
@@ -182,6 +182,12 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
     ["/demo/opengraph-image", "/trai-nghiem/opengraph-image"],
     ["/demo/statement-checker", "/kiem-tra-sao-ke"],
     ["/demo/statement-checker/opengraph-image", "/kiem-tra-sao-ke/opengraph-image"],
+    ["/about", "/gioi-thieu"],
+    ["/terms", "/dieu-khoan"],
+    ["/privacy", "/bao-mat"],
+    ["/contact", "/lien-he"],
+    ["/decree-93", "/nghi-dinh-93"],
+    ["/nd-93", "/nghi-dinh-93"],
   ])("redirects %s → %s with HTTP 301 without shadowing", async (source, expectedDestination) => {
     const match = await resolveRedirectForPath(source)
     expect(match, source).toEqual({
@@ -213,6 +219,13 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
       "/don-vi-to-chuc",
       "/trai-nghiem",
       "/kiem-tra-sao-ke",
+      "/nghi-dinh-93",
+      "/nghi-dinh-93/opengraph-image",
+      "/gioi-thieu",
+      "/gioi-thieu/opengraph-image",
+      "/dieu-khoan",
+      "/bao-mat",
+      "/lien-he",
       "/u/quy-ban-may",
       "/u/quy-ban-may/report",
       "/u/quy-ban-may/ledger.csv",

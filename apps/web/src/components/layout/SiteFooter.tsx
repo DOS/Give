@@ -7,6 +7,13 @@ const LINK_ROW = "relative flex min-h-9 w-fit items-center"
 const LINK =
   "inline-flex min-h-7 items-center text-muted transition-colors duration-150 before:absolute before:inset-0 before:content-[''] hover:text-fg hover:underline"
 
+const LEGAL_LINKS: readonly { href: string; label: string }[] = [
+  { href: "/gioi-thieu", label: "Giới thiệu" },
+  { href: "/dieu-khoan", label: "Điều khoản" },
+  { href: "/bao-mat", label: "Bảo mật" },
+  { href: "/lien-he", label: "Liên hệ" },
+]
+
 const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = [
   {
     title: "Gây quỹ",
@@ -26,6 +33,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
       { href: "/to-chuc", label: "Người tổ chức minh bạch" },
       { href: "/doanh-nghiep", label: "Tài trợ đối ứng CSR" },
       { href: "/trai-nghiem", label: "Trải nghiệm thử (Demo 60s)" },
+      { href: "/nghi-dinh-93", label: "Kiểm tra Nghị định 93" },
       { href: "/#minh-bach", label: "Tiền đi thẳng vào tài khoản" },
       { href: "/#hai-hinh-thuc", label: "Hai cách gây quỹ" },
     ],
@@ -83,9 +91,18 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="container-page">
-        <p className="border-t border-border pt-6 pb-12 text-muted">
-          © {new Date().getFullYear()} Give · Một sản phẩm của DOS
-        </p>
+        <div className="flex flex-col gap-3 border-t border-border pt-6 pb-12 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <p className="text-muted">© {new Date().getFullYear()} Give · Một sản phẩm của DOS</p>
+          <ul role="list" className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            {LEGAL_LINKS.map((link) => (
+              <li key={link.href} className="relative flex min-h-11 w-fit items-center">
+                <Link href={link.href} className={LINK}>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </footer>
   )

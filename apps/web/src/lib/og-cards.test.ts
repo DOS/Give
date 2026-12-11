@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_COVER_CACHE } from "./cover-route"
 import {
+  buildAboutOgCardModel,
+  buildDecree93OgCardModel,
   buildDemoOgCardModel,
   buildHomeOgCardModel,
   buildOrganizerLandingOgCardModel,
@@ -393,6 +395,38 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {
       expect(model.subtitle).toContain(bank)
     }
+  })
+
+  it("builds the Vietnamese Decree 93/2021 compliance checklist card model (DOS/Give#545)", () => {
+    const model = buildDecree93OgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Nghị định 93/2021 · 100% trên trình duyệt",
+      headline: "Tự kiểm tra tuân thủ Nghị định 93 & Biểu mẫu công khai",
+      subtitle: "Rà soát 10 tiêu chí qua 3 giai đoạn · Mẫu 1 (Điều 17) & Mẫu 2 (Điều 19) · Sao chép & in PDF miễn phí",
+      stats: ["10 tiêu chí NĐ 93", "100% trên trình duyệt", "Miễn phí · In PDF"],
+      footer: "give.vn/nghi-dinh-93",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    expect(model.eyebrow).toContain("Nghị định 93/2021")
+    expect(model.subtitle).toContain("10 tiêu chí")
+    expect(model.subtitle).toContain("miễn phí")
+    expect(model.footer).toBe("give.vn/nghi-dinh-93")
+  })
+
+  it("builds the Vietnamese zero-custody About page card model (DOS/Give#545)", () => {
+    const model = buildAboutOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Giới thiệu Give · DOS Labs Vietnam",
+      headline: "Nền tảng gây quỹ minh bạch 0% phí, không giữ tiền",
+      subtitle: "Tiền đi thẳng tới tài khoản chiến dịch qua VietQR · Sao kê ngân hàng công khai · Chuẩn Nghị định 93",
+      stats: ["0% phí nền tảng", "0 giữ tiền hộ", "Sao kê công khai"],
+      footer: "give.vn/gioi-thieu",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    expect(model.stats).toContain("0% phí nền tảng")
+    expect(model.stats).toContain("0 giữ tiền hộ")
+    expect(model.subtitle).toContain("Sao kê ngân hàng công khai")
+    expect(model.footer).toBe("give.vn/gioi-thieu")
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {
