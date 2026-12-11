@@ -1,0 +1,126 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+
+import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { ShieldIcon } from "@/components/ui/icons"
+
+import { StatementCheckerClient } from "./StatementCheckerClient"
+
+const PAGE_TITLE = "Thử đọc & đối soát sao kê ngân hàng trong 5 giây"
+const PAGE_DESCRIPTION =
+  "Công cụ kiểm thử sao kê minh bạch 100% trên trình duyệt của Give.vn: chọn mẫu 1 chạm (MB Bank, Vietcombank, BIDV, ACB, Techcombank) hoặc đọc tệp CSV/Excel cục bộ để tự động ẩn SĐT/CCCD, khớp mã GV và kiểm tra số dư liên tục mà không tải lên máy chủ."
+
+export const metadata: Metadata = {
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: { canonical: "/demo/statement-checker" },
+  openGraph: {
+    type: "website",
+    siteName: "Give",
+    locale: "vi_VN",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    url: "/demo/statement-checker",
+  },
+}
+
+/**
+ * Privacy-First In-Browser Statement Reconciliation Checker (`/demo/statement-checker`, DOS/Give#528).
+ *
+ * Strict invariants:
+ * - 100% client-side processing; zero database queries and zero file uploads.
+ * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
+ *   strictly 1 primary CTA per screen region, sequential headings (`h1` -> `h2` -> `h3` -> `h4`).
+ */
+export default function StatementCheckerPage() {
+  return (
+    <>
+      {/* Hero section */}
+      <section className="border-b border-border">
+        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+          <div className="min-w-0">
+            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
+              Công cụ kiểm thử sao kê · 100% trên trình duyệt
+            </Badge>
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
+            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
+              Thử ngay cách Give.vn tự động nhận diện định dạng sao kê của MB Bank, Vietcombank, BIDV, ACB, Techcombank,
+              che thông tin cá nhân nhạy cảm (SĐT, CCCD, số tài khoản đối ứng), khớp mã ủng hộ GV và kiểm tra tính liên
+              tục của chuỗi số dư chỉ trong vài giây.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+              <ButtonLink href="#kiem-tra-sao-ke" size="lg" className="max-sm:w-full">
+                Thử ngay với sao kê mẫu
+              </ButtonLink>
+              <Link href="/demo" className="inline-flex min-h-11 items-center justify-center link">
+                Xem chiến dịch mẫu 60 giây
+              </Link>
+            </div>
+
+            <Callout
+              tone="success"
+              title="Cam kết quyền riêng tư tuyệt đối — 0 tải lên máy chủ"
+              data-privacy-guarantee
+              className="mt-8"
+            >
+              <p className="max-w-[68ch] text-sm text-fg">
+                100% xử lý ngay trên trình duyệt — tệp sao kê của bạn KHÔNG bao giờ được tải lên máy chủ hay lưu trữ ở
+                bất kỳ đâu. Toàn bộ việc phân tích, ẩn thông tin cá nhân và đối soát mã GV diễn ra cục bộ trong bộ nhớ
+                thiết bị của bạn.
+              </p>
+            </Callout>
+          </div>
+        </div>
+      </section>
+
+      {/* Main interactive checker workspace */}
+      <section
+        id="kiem-tra-sao-ke"
+        aria-labelledby="statement-checker-workspace-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="statement-checker-workspace-heading" className="text-h2">
+          Trình đọc &amp; đối soát sao kê trực tiếp trên trình duyệt
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Chọn một trong 5 bộ sao kê mẫu bên dưới hoặc mở tệp CSV/TSV/Excel (.xlsx) từ máy của bạn để kiểm thử ngay.
+        </p>
+
+        <div className="mt-6">
+          <StatementCheckerClient />
+        </div>
+      </section>
+
+      {/* Bottom calm conversion strip */}
+      <section
+        aria-labelledby="statement-checker-next-steps-heading"
+        className="mt-16 border-t border-border bg-surface lg:mt-24 print:hidden"
+      >
+        <div className="container-page py-16 lg:py-24">
+          <h2 id="statement-checker-next-steps-heading" className="text-h2">
+            Sẵn sàng tự động hóa sao kê minh bạch cho chiến dịch thật?
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            Tạo chiến dịch miễn phí trên Give.vn để gắn tài khoản ngân hàng riêng, tự động khớp mã ủng hộ GV và công
+            khai sổ cái chuẩn Nghị định 93/2021 cho cộng đồng và nhà tài trợ.
+          </p>
+
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
+            <ButtonLink href="/start" size="lg" className="max-sm:w-full">
+              Tạo chiến dịch thật miễn phí
+            </ButtonLink>
+            <Link href="/for-organizers" className="inline-flex min-h-11 items-center justify-center link">
+              Xem giải pháp cho Tổ chức
+            </Link>
+            <Link href="/for-sponsors" className="inline-flex min-h-11 items-center justify-center link">
+              Tài trợ đối ứng CSR 1:1
+            </Link>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}

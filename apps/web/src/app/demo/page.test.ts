@@ -35,11 +35,15 @@ describe("DemoPage (/demo, DOS/Give#520)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Nước sạch Vùng cao Bản Mây")
 
-    // Hero has strictly 1 primary CTA (#trai-nghiem) and 1 quiet link (/for-sponsors)
+    // Hero has strictly 1 primary CTA (#trai-nghiem) and quiet links (/demo/statement-checker, /for-sponsors)
     const sections = [...doc.querySelectorAll("section")]
     const hero = sections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#trai-nghiem"]')?.textContent?.trim()).toBe("Bắt đầu trải nghiệm")
+    const heroCheckerLink = hero.querySelector('a[href="/demo/statement-checker"]')
+    expect(heroCheckerLink?.textContent?.trim()).toBe("Thử đối soát file sao kê ngân hàng")
+    expect(heroCheckerLink?.className).toContain("min-h-11")
+    expect(heroCheckerLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="/for-sponsors"]')?.textContent?.trim()).toBe("Tài trợ đối ứng CSR")
 
     // Unmistakable top & bottom demo disclaimers
@@ -66,12 +70,16 @@ describe("DemoPage (/demo, DOS/Give#520)", () => {
     expect(html).toContain(DEMO_BANK_ACCOUNT.accountNumber)
     expect(html).toContain(DEMO_BANK_ACCOUNT.qrStampText)
 
-    // Bottom conversion strip: 1 primary CTA (/start) + quiet links (/for-sponsors, /for-organizers)
+    // Bottom conversion strip: 1 primary CTA (/start) + quiet links (/demo/statement-checker, /for-sponsors, /for-organizers)
     const bottomSection = sections[sections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/start"]')?.textContent?.trim()).toBe(
       "Tạo chiến dịch thật miễn phí"
     )
+    const bottomCheckerLink = bottomSection.querySelector('a[href="/demo/statement-checker"]')
+    expect(bottomCheckerLink?.textContent?.trim()).toBe("Thử đối soát file sao kê ngân hàng")
+    expect(bottomCheckerLink?.className).toContain("min-h-11")
+    expect(bottomCheckerLink?.className).not.toContain("btn-primary")
     expect(bottomSection.querySelector('a[href="/for-sponsors"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/for-organizers"]')).not.toBeNull()
 

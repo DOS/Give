@@ -27,20 +27,23 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#465`–`#469`, `PR #476`, `03a44a11`, 100% App-only) + Give v13
   (`#477`–`#481`, `PR #488`, `30869166`, 100% App-only) + Give v14
   (`#489`–`#491`, `PR #495`, `716c022f`, `DOS/DOS.Me#2415`) + Give v15
-  (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only) + **Give
-  v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only)**.
+  (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only) + Give
+  v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only) + **Give v17
+  (`#519`–`#521`, `PR #526`, `31204d0c`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v17 (`#519`–`#521`, PRs
-  `#522`–`#524`, Interactive Showcase Demo & Dynamic Social OG Cards — 100%
-  App-only, zero database changes)** — SSRF-safe 1200x630 Vietnamese OpenGraph
-  cards for `/for-sponsors`, `/for-organizers`, and `/demo` with exact `proxy.ts`
-  CDN exemption (`PR #523`), interactive 60-second showcase demo at `/demo`
-  (reconciled zero-DB fixture dataset, CSR 1:1 simulator, non-scannable stamped
-  QR illustration, diacritic-insensitive bank-statement filter, milestone proofs,
-  and Decree 93/2021 dossier preview, `PR #522`), and `/demo` cross-linking across
-  `/for-sponsors`, `/for-organizers`, `SiteFooter`, and `sitemap.ts` (`PR #524`).
-  Give v17 is staged on Beta and awaits Production promotion.
+  PR also gets a Vercel preview). Includes **Give v18 (`#527`–`#529`, PRs
+  `#530`–`#532`, Vietnamese Bank Statement Parsers & Privacy-First In-Browser
+  Statement Checker — 100% App-only, zero database changes)** — 4 new production
+  bank statement parsers for MB Bank (`970422`), Vietcombank (`970436`), BIDV
+  (`970418`), and ACB (`970416`) alongside Techcombank (`PR #530`), 100%
+  in-browser zero-upload Statement Reconciliation Checker at
+  `/demo/statement-checker` with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`,
+  VN phone/CCCD/account PII masking, `GV` checksum matching, and `BigInt`
+  running-balance checks (`PR #531`), plus `/demo/statement-checker` 1200x630 OG
+  card, exact `proxy.ts` CDN exemption, cross-links across `/demo`,
+  `/for-organizers`, and `/me/statements`, and `sitemap.ts` registration
+  (`PR #532`). Give v18 is staged on Beta and awaits Production promotion.
 
 Shipped capabilities:
 
@@ -341,17 +344,29 @@ Shipped capabilities:
   `FAQPage` JSON-LD, canonical/OpenGraph metadata), 4-column `SiteFooter` and
   Home organizer band links, and `sitemap.ts` SEO registration (`#513` /
   `PR #516`).
-- **Give v17 (`#519`–`#521`, on Beta / `dev`, Interactive Showcase Demo & Dynamic
-  Social OG Cards, 100% App-only, zero DB changes):** Dynamic 1200x630 Vietnamese
-  OpenGraph cards for `/for-sponsors`, `/for-organizers`, and `/demo` using
-  bundled Be Vietnam Pro TTFs (zero outbound fetches) + exact `proxy.ts` CDN
-  exemption (`#519` / `PR #523`), Interactive 60-Second Showcase Demo at `/demo`
-  with zero-DB reconciled VND fixture data, CSR 1:1 simulator, non-scannable
-  stamped QR illustration, instant diacritic-insensitive bank-statement filter,
-  milestone proofs, Decree 93/2021 dossier preview, and top/bottom non-payment
-  disclaimers (`#520` / `PR #522`), plus `/demo` cross-links across
-  `/for-sponsors`, `/for-organizers`, 4-column `SiteFooter`, and `sitemap.ts`
-  (`#521` / `PR #524`).
+- **Give v17 (`#519`–`#521`, on Production via `PR #526`, Interactive Showcase
+  Demo & Dynamic Social OG Cards, 100% App-only, zero DB changes):** Dynamic
+  1200x630 Vietnamese OpenGraph cards for `/for-sponsors`, `/for-organizers`,
+  and `/demo` using bundled Be Vietnam Pro TTFs (zero outbound fetches) + exact
+  `proxy.ts` CDN exemption (`#519` / `PR #523`), Interactive 60-Second Showcase
+  Demo at `/demo` with zero-DB reconciled VND fixture data, CSR 1:1 simulator,
+  non-scannable stamped QR illustration, instant diacritic-insensitive
+  bank-statement filter, milestone proofs, Decree 93/2021 dossier preview, and
+  top/bottom non-payment disclaimers (`#520` / `PR #522`), plus `/demo`
+  cross-links across `/for-sponsors`, `/for-organizers`, 4-column `SiteFooter`,
+  and `sitemap.ts` (`#521` / `PR #524`).
+- **Give v18 (`#527`–`#529`, on Beta / `dev`, Vietnamese Bank Statement Parsers
+  & Privacy-First In-Browser Statement Checker, 100% App-only, zero DB
+  changes):** Production server statement parsers for MB Bank (`970422`),
+  Vietcombank (`970436`), BIDV (`970418`), and ACB (`970416`) registered
+  alongside Techcombank (`970407`) with exact `bigint` VND math, running-balance
+  continuity, cross-bank rejection, and `****XXXX` PII scrubbing (`#527` /
+  `PR #530`), 100% browser-local zero-upload Statement Reconciliation Checker at
+  `/demo/statement-checker` with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`,
+  VN phone/CCCD/account PII masking, and `GV` checksum + running-balance checks
+  (`#528` / `PR #531`), plus `/demo/statement-checker` 1200x630 OG card, exact
+  `proxy.ts` CDN exemption, cross-links across `/demo`, `/for-organizers`, and
+  `/me/statements`, and `sitemap.ts` registration (`#529` / `PR #532`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

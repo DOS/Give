@@ -60,10 +60,13 @@ export default function DemoPage() {
               phỏng tài trợ đối ứng CSR 1:1, lọc sao kê đối soát tức thì, kiểm tra chứng từ giải ngân theo mốc và xem
               trước Hồ sơ Nghị định 93/2021.
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
               <ButtonLink href="#trai-nghiem" size="lg" className="max-sm:w-full">
                 Bắt đầu trải nghiệm
               </ButtonLink>
+              <Link href="/demo/statement-checker" className="inline-flex min-h-11 items-center justify-center link">
+                Thử đối soát file sao kê ngân hàng
+              </Link>
               <Link href="/for-sponsors" className="inline-flex min-h-11 items-center justify-center link">
                 Tài trợ đối ứng CSR
               </Link>
@@ -188,14 +191,17 @@ export default function DemoPage() {
             Sẵn sàng áp dụng chuẩn minh bạch này cho chiến dịch thật?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Khởi tạo chiến dịch miễn phí không trích phí từ thiện, hoặc đồng hành cùng Give.vn cho chương trình tài trợ
-            đối ứng CSR 1:1 và vận hành quỹ minh bạch của tổ chức.
+            Khởi tạo chiến dịch miễn phí không trích phí từ thiện, tự kiểm thử file sao kê ngân hàng Việt Nam 100% trên
+            trình duyệt không tải lên máy chủ, hoặc đồng hành cùng Give.vn cho chương trình tài trợ đối ứng CSR 1:1.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/start" size="lg" className="max-sm:w-full">
               Tạo chiến dịch thật miễn phí
             </ButtonLink>
+            <Link href="/demo/statement-checker" className="inline-flex min-h-11 items-center justify-center link">
+              Thử đối soát file sao kê ngân hàng
+            </Link>
             <Link href="/for-sponsors" className="inline-flex min-h-11 items-center justify-center link">
               Đăng ký tài trợ đối ứng CSR
             </Link>

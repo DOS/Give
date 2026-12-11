@@ -55,13 +55,20 @@ describe("ForOrganizersPage (/for-organizers, DOS/Give#513)", () => {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
-    // 3 core pillars in a semantic unordered list.
+    // 3 core pillars in a semantic unordered list, reflecting all 5 supported VN banks + quiet checker link.
     const pillarsSection = doc.querySelector("#cam-ket")!
     expect(pillarsSection).not.toBeNull()
     expect(pillarsSection.querySelectorAll("ul > li")).toHaveLength(3)
     expect(pillarsSection.textContent).toContain("0% phí nền tảng")
     expect(pillarsSection.textContent).toContain("VietQR")
     expect(pillarsSection.textContent).toContain("Nghị định 93")
+    for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {
+      expect(pillarsSection.textContent).toContain(bank)
+    }
+    const checkerLink = pillarsSection.querySelector('a[href="/demo/statement-checker"]')
+    expect(checkerLink).not.toBeNull()
+    expect(checkerLink?.className).toContain("min-h-11")
+    expect(checkerLink?.className).not.toContain("btn-primary")
 
     // Interactive 0% fee comparator mounted.
     expect(doc.querySelector("[data-organizer-fee-comparison]")).not.toBeNull()
