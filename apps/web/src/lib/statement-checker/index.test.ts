@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest"
+
+import { xlsxFile } from "@/test/xlsx-file"
+
+import {
+  analyzeLocalStatementFile,
+  analyzeSampleBank,
+  countStatementRowsByFilter,
+  filterStatementRows,
+  makeReferenceCode,
+  MAX_STATEMENT_FILE_BYTES,
+  STATEMENT_SAMPLE_PRESETS,
+  StatementCheckerError,
+} from "./index"
+
+describe("statement-checker integration & samples", () => {
+  it("parses all 5 1-tap bank samples with continuous running balances, matched GV codes, unmatched rows, and PII redaction", () => {
+    for (const preset of STATEMENT_SAMPLE_PRESETS) {
+      const result = analyzeSampleBank(preset.id)
+      expect(result.sourceKind).toBe("sample")
+      expect(result.layout.bankId).toBe(preset.id)
+      expect(result.summary.balanceStatus).toBe("continuous")
+      expect(result.summary.balanceDiscrepancies).toEqual([])
+      expect(result.summary.matchedGvCount).toBeGreaterThanOrEqual(2)
+      expect(result.summary.unmatchedInboundCount).toBeGreaterThanOrEqual(1)
+      expect(result.summary.outboundCount).toBeGreaterThanOrEqual(1)
+      expect(result.summary.piiRedactedItemsCount).toBeGreaterThanOrEqual(1)
+
+      // No raw unmasked synthetic phone number survives in masked descriptions
+      for (const row of result.rows) {
+        expect(row.maskedDescription).not.toContain("0900000123")
+        expect(row.maskedDescription).not.toContain("0900000456")
+        expect(row.maskedDescription).not.toContain("001200005678")
+      }
+
+      // Filter counts sum cleanly to totalRows
+      const counts = countStatementRowsByFilter(result.rows)
+      expect(counts.all).toBe(result.summary.totalRows)
+      expect(counts.matched_gv + counts.unmatched_in + counts.outbound).toBe(counts.all)
+    }
+  })
+
+  it("filters rows by status and diacritic-insensitive query", () => {
+    const mb = analyzeSampleBank("mb")
+    expect(filterStatementRows(mb.rows, "matched_gv").length).toBe(mb.summary.matchedGvCount)
+    expect(filterStatementRows(mb.rows, "unmatched_in").length).toBe(mb.summary.unmatchedInboundCount)
+    expect(filterStatementRows(mb.rows, "outbound").length).toBe(mb.summary.outboundCount)
+
+    const searched = filterStatementRows(mb.rows, "all", "nguyen minh anh", true)
+    expect(searched).toHaveLength(1)
+    expect(searched[0].gvCodeKind).toBe("checksum")
+  })
+
+  it("analyzes a local CSV File object completely in memory and enforces size & format errors", async () => {
+    const csv = STATEMENT_SAMPLE_PRESETS[0].csv
+    const validFile = new File([csv], "saoke-mb-demo.csv", { type: "text/csv" })
+    const result = await analyzeLocalStatementFile(validFile)
+    expect(result.sourceKind).toBe("local_file")
+    expect(result.fileName).toBe("saoke-mb-demo.csv")
+    expect(result.layout.bankId).toBe("mb")
+    expect(result.summary.balanceStatus).toBe("continuous")
+
+    // Rejects unsupported .pdf / .xls formats cleanly
+    const pdfFile = new File(["%PDF-1.4"], "saoke.pdf", { type: "application/pdf" })
+    await expect(analyzeLocalStatementFile(pdfFile)).rejects.toMatchObject({
+      code: "UNSUPPORTED_FORMAT",
+    })
+
+    const xlsFile = new File(["binary"], "saoke.xls", { type: "application/vnd.ms-excel" })
+    await expect(analyzeLocalStatementFile(xlsFile)).rejects.toMatchObject({
+      code: "UNSUPPORTED_FORMAT",
+    })
+
+    // Rejects files > 5 MB before reading
+    const bigFile = new File([new Uint8Array(MAX_STATEMENT_FILE_BYTES + 1)], "huge.csv", { type: "text/csv" })
+    await expect(analyzeLocalStatementFile(bigFile)).rejects.toBeInstanceOf(StatementCheckerError)
+    await expect(analyzeLocalStatementFile(bigFile)).rejects.toMatchObject({
+      code: "FILE_TOO_LARGE",
+    })
+  })
+
+  it("parses a real local .xlsx spreadsheet via lazy read-excel-file/browser", async () => {
+    const validGv = makeReferenceCode("7K2M9Q")
+    const xlsxBytes = xlsxFile([
+      ["TRUY VẤN GIAO DỊCH TÀI KHOẢN / TRANSACTION ENQUIRY - TECHCOMBANK"],
+      [
+        "Ngày giao dịch/Transaction Date",
+        "Số bút toán/Transaction No",
+        "Đối tác giao dịch/Remitter",
+        "Tài khoản đối ứng",
+        "Diễn giải/Description",
+        "Nợ/Debit",
+        "Có/Credit",
+        "Số dư/Running Balance",
+      ],
+      [
+        { date: "2026-11-05T09:15:00" },
+        "FT26309XLS01",
+        "Nguyễn Văn Mẫu",
+        "19030000111222",
+        `${validGv} SDT 0900000123 UNG HO`,
+        { n: "0" },
+        { n: "3000000" },
+        { n: "13000000" },
+      ],
+      [
+        { date: "2026-11-06T14:30:00" },
+        "FT26310XLS02",
+        "Đơn vị cung cấp mẫu",
+        "19030000999000",
+        "CHI VAT TU MOC 1",
+        { n: "1000000" },
+        { n: "0" },
+        { n: "12000000" },
+      ],
+    ])
+
+    const xlsxBlob = new File([Buffer.from(xlsxBytes)], "sao-ke-tcb.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    })
+    const result = await analyzeLocalStatementFile(xlsxBlob)
+
+    expect(result.sourceKind).toBe("local_file")
+    expect(result.fileName).toBe("sao-ke-tcb.xlsx")
+    expect(result.layout.bankId).toBe("tcb")
+    expect(result.summary.totalRows).toBe(2)
+    expect(result.summary.matchedGvCount).toBe(1)
+    expect(result.summary.outboundCount).toBe(1)
+    expect(result.summary.totalInboundVnd).toBe(3_000_000)
+    expect(result.summary.totalOutboundVnd).toBe(1_000_000)
+    expect(result.summary.balanceStatus).toBe("continuous")
+    expect(result.rows[0].maskedDescription).toContain("09****123")
+    expect(result.rows[0].maskedDescription).not.toContain("0900000123")
+    expect(result.rows[0].counterpartyAccountMasked).toBe("****1222")
+  })
+})
