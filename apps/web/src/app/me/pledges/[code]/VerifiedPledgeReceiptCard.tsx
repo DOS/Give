@@ -13,10 +13,10 @@ import { SLUG_PATTERN } from "@/lib/slug"
 
 const noSubscribe = () => () => {}
 
-/** Validates a statement path strictly against `/campaigns/<valid-slug>/statement` (max 80-char slug). */
+/** Validates a statement path strictly against `/chien-dich/<valid-slug>/sao-ke` (max 80-char slug). */
 function isSafeStatementPath(path: string): boolean {
-  const prefix = "/campaigns/"
-  const suffix = "/statement"
+  const prefix = "/chien-dich/"
+  const suffix = "/sao-ke"
   if (!path.startsWith(prefix) || !path.endsWith(suffix)) return false
   const slug = path.slice(prefix.length, -suffix.length)
   return slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)

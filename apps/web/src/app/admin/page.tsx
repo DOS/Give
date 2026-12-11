@@ -517,7 +517,7 @@ function CampaignHead({
         <h3 className="mt-2 text-h3 break-words">{campaign.title}</h3>
         {children}
       </div>
-      <ButtonLink href={`/campaigns/${campaign.slug}`} variant="secondary" target="_blank">
+      <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
         Xem trước<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
       </ButtonLink>
     </div>

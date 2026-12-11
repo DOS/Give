@@ -204,7 +204,7 @@ describe("uploadGalleryPhoto (DOS/Give#356)", () => {
       sort_order: 2,
     })
     expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/xay-truong-ban-may")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/xay-truong-ban-may")
   })
 
   it("rejects empty files, oversized files (>4 MB), spoofed MIME / SVG / GIF magic bytes, and corrupt images", async () => {
@@ -469,7 +469,7 @@ describe("deleteGalleryPhoto (DOS/Give#356)", () => {
     expect(removeCall).toBeDefined()
     expect(op(removeCall!, "remove")?.[0]).toEqual([storagePath])
     expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/xay-truong-ban-may")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/xay-truong-ban-may")
   })
 
   it("refuses deleting cover_media_id or a missing gallery photo without touching Storage", async () => {

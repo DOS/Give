@@ -8,7 +8,7 @@ const ISSUER = "https://issuer.example/auth/v1"
 
 /** A request carrying only a refresh token, so the proxy must refresh. */
 function pageRequest(cookie = "__Host-give_rt=rt-1") {
-  return new NextRequest("https://give.example/campaigns", { headers: { cookie } })
+  return new NextRequest("https://give.example/chien-dich", { headers: { cookie } })
 }
 
 describe("proxy session refresh", () => {
@@ -215,7 +215,7 @@ describe("proxy session refresh", () => {
     // Minimal-header spoofed x-give-embed (no host/cookie headers) still emits non-empty
     // x-middleware-override-headers containing x-give-embed="0" so Next.js resolves the override.
     const minimalSpoofed = await proxy(
-      new NextRequest("https://give.example/campaigns", {
+      new NextRequest("https://give.example/chien-dich", {
         headers: { [EMBED_HEADER]: "1" },
       })
     )
@@ -224,7 +224,7 @@ describe("proxy session refresh", () => {
 
     // Spoofed x-give-embed with other headers and no token refresh is neutralized to "0".
     const spoofedNoRefresh = await proxy(
-      new NextRequest("https://give.example/campaigns", {
+      new NextRequest("https://give.example/chien-dich", {
         headers: { [EMBED_HEADER]: "1", host: "give.example" },
       })
     )
@@ -236,7 +236,7 @@ describe("proxy session refresh", () => {
       Response.json({ access_token: "at-2", refresh_token: "rt-2", expires_in: 3600, token_type: "bearer" })
     )
     const spoofedWithRefresh = await proxy(
-      new NextRequest("https://give.example/campaigns", {
+      new NextRequest("https://give.example/chien-dich", {
         headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
       })
     )
@@ -247,7 +247,7 @@ describe("proxy session refresh", () => {
     // Spoofed x-give-embed on transient refresh failure keeps cookies AND neutralizes the header.
     fetchMock.mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
     const spoofedTransientError = await proxy(
-      new NextRequest("https://give.example/campaigns", {
+      new NextRequest("https://give.example/chien-dich", {
         headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
       })
     )
@@ -259,7 +259,7 @@ describe("proxy session refresh", () => {
       Response.json({ error: "invalid_grant", error_description: "expired" }, { status: 400 })
     )
     const spoofedCleared = await proxy(
-      new NextRequest("https://give.example/campaigns", {
+      new NextRequest("https://give.example/chien-dich", {
         headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
       })
     )
@@ -282,24 +282,28 @@ describe("proxy session refresh", () => {
     }
   })
 
-  it("skips session refresh and Set-Cookie on exact public opengraph-image routes while still neutralizing spoofed x-give-embed and refreshing protected/spoofed paths (DOS/Give#396, DOS/Give#519)", async () => {
-    for (const ogPath of [
+  it("skips session refresh and Set-Cookie on exact public opengraph-image and open export routes while still neutralizing spoofed x-give-embed and refreshing protected/spoofed paths (DOS/Give#396, DOS/Give#519, DOS/Give#537)", async () => {
+    for (const publicPath of [
       "/opengraph-image",
       "/opengraph-image/",
-      "/transparency/opengraph-image",
-      "/for-sponsors/opengraph-image",
-      "/for-sponsors/opengraph-image/",
-      "/for-organizers/opengraph-image",
-      "/for-organizers/opengraph-image/",
-      "/demo/opengraph-image",
-      "/demo/opengraph-image/",
-      "/demo/statement-checker/opengraph-image",
-      "/demo/statement-checker/opengraph-image/",
+      "/minh-bach/opengraph-image",
+      "/minh-bach/export",
+      "/minh-bach/ledger.json",
+      "/doanh-nghiep/opengraph-image",
+      "/doanh-nghiep/opengraph-image/",
+      "/don-vi-to-chuc/opengraph-image",
+      "/don-vi-to-chuc/opengraph-image/",
+      "/trai-nghiem/opengraph-image",
+      "/trai-nghiem/opengraph-image/",
+      "/kiem-tra-sao-ke/opengraph-image",
+      "/kiem-tra-sao-ke/opengraph-image/",
       "/u/quy-ban-may/opengraph-image",
-      "/campaigns/xay-truong-ban-may/opengraph-image",
+      "/u/quy-ban-may/ledger.csv",
+      "/chien-dich/xay-truong-ban-may/opengraph-image",
+      "/chien-dich/xay-truong-ban-may/sao-ke/export",
     ]) {
       const response = await proxy(
-        new NextRequest(`https://give.example${ogPath}`, {
+        new NextRequest(`https://give.example${publicPath}`, {
           headers: { cookie: "__Host-give_rt=rt-1", [EMBED_HEADER]: "1" },
         })
       )
@@ -311,22 +315,25 @@ describe("proxy session refresh", () => {
 
     for (const protectedPath of [
       "/",
-      "/transparency",
-      "/for-sponsors",
-      "/for-organizers",
-      "/demo",
-      "/demo/statement-checker",
+      "/minh-bach",
+      "/doanh-nghiep",
+      "/don-vi-to-chuc",
+      "/trai-nghiem",
+      "/kiem-tra-sao-ke",
       "/u/quy-ban-may",
+      "/chien-dich/xay-truong-ban-may",
+      "/chien-dich/xay-truong-ban-may/sao-ke",
       "/me/opengraph-image",
       "/admin/opengraph-image",
       "/api/opengraph-image",
-      "/for-sponsors/opengraph-image/extra",
-      "/for-organizers/opengraph-image-other",
-      "/demo/opengraph-image/extra",
-      "/demo/statement-checker/opengraph-image/extra",
-      "/demo/statement-checker/opengraph-image-other",
-      "/demo/Statement-Checker/opengraph-image",
+      "/doanh-nghiep/opengraph-image/extra",
+      "/don-vi-to-chuc/opengraph-image-other",
+      "/trai-nghiem/opengraph-image/extra",
+      "/kiem-tra-sao-ke/opengraph-image/extra",
+      "/kiem-tra-sao-ke/opengraph-image-other",
+      "/Kiem-Tra-Sao-Ke/opengraph-image",
       "/u/quy-ban-may/opengraph-image/extra",
+      "/chien-dich/xay-truong-ban-may/sao-ke/export/extra",
       "/opengraph-image-other",
     ]) {
       fetchMock.mockResolvedValueOnce(
@@ -343,26 +350,38 @@ describe("proxy session refresh", () => {
 })
 
 describe("proxy matcher exclusions", () => {
-  it("excludes public statement CSV exports, robots.txt, and sitemap.xml while still matching app routes", async () => {
+  it("excludes public statement CSV exports, open transparency data exports, robots.txt, and sitemap.xml while still matching app routes", async () => {
     ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
     const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
 
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may/statement/export",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/export",
       })
     ).toBe(false)
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may/statement/export?filter=out",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/export?filter=out",
       })
     ).toBe(false)
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may/statement/export/",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/export/",
+      })
+    ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/minh-bach/export",
+      })
+    ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/minh-bach/ledger.json",
       })
     ).toBe(false)
     expect(
@@ -381,31 +400,49 @@ describe("proxy matcher exclusions", () => {
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may/statement",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke",
       })
     ).toBe(true)
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may/statement?filter=out",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke?filter=out",
       })
     ).toBe(true)
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may/statement/export-other",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/export-other",
       })
     ).toBe(true)
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns/xay-truong-ban-may",
+        url: "https://give.example/chien-dich/xay-truong-ban-may/sao-ke/export/extra",
       })
     ).toBe(true)
     expect(
       unstable_doesMiddlewareMatch({
         config,
-        url: "https://give.example/campaigns",
+        url: "https://give.example/chien-dich/xay-truong-ban-may",
+      })
+    ).toBe(true)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/chien-dich",
+      })
+    ).toBe(true)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/minh-bach",
+      })
+    ).toBe(true)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/minh-bach/export/extra",
       })
     ).toBe(true)
     expect(
@@ -434,7 +471,7 @@ describe("proxy matcher exclusions", () => {
     ).toBe(true)
   })
 
-  it("excludes ONLY the exact public opengraph-image routes and never exempts /me, /admin, /api, HTML pages, or spoofed/suffix paths (DOS/Give#396, DOS/Give#519)", async () => {
+  it("excludes ONLY the exact public opengraph-image routes and never exempts /me, /admin, /api, HTML pages, or spoofed/suffix paths (DOS/Give#396, DOS/Give#519, DOS/Give#537)", async () => {
     ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
     const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
 
@@ -442,26 +479,26 @@ describe("proxy matcher exclusions", () => {
       "https://give.example/opengraph-image",
       "https://give.example/opengraph-image/",
       "https://give.example/opengraph-image?a1b2c3d4",
-      "https://give.example/transparency/opengraph-image",
-      "https://give.example/transparency/opengraph-image/",
-      "https://give.example/transparency/opengraph-image?a1b2c3d4",
-      "https://give.example/for-sponsors/opengraph-image",
-      "https://give.example/for-sponsors/opengraph-image/",
-      "https://give.example/for-sponsors/opengraph-image?a1b2c3d4",
-      "https://give.example/for-organizers/opengraph-image",
-      "https://give.example/for-organizers/opengraph-image/",
-      "https://give.example/for-organizers/opengraph-image?a1b2c3d4",
-      "https://give.example/demo/opengraph-image",
-      "https://give.example/demo/opengraph-image/",
-      "https://give.example/demo/opengraph-image?a1b2c3d4",
-      "https://give.example/demo/statement-checker/opengraph-image",
-      "https://give.example/demo/statement-checker/opengraph-image/",
-      "https://give.example/demo/statement-checker/opengraph-image?a1b2c3d4",
+      "https://give.example/minh-bach/opengraph-image",
+      "https://give.example/minh-bach/opengraph-image/",
+      "https://give.example/minh-bach/opengraph-image?a1b2c3d4",
+      "https://give.example/doanh-nghiep/opengraph-image",
+      "https://give.example/doanh-nghiep/opengraph-image/",
+      "https://give.example/doanh-nghiep/opengraph-image?a1b2c3d4",
+      "https://give.example/don-vi-to-chuc/opengraph-image",
+      "https://give.example/don-vi-to-chuc/opengraph-image/",
+      "https://give.example/don-vi-to-chuc/opengraph-image?a1b2c3d4",
+      "https://give.example/trai-nghiem/opengraph-image",
+      "https://give.example/trai-nghiem/opengraph-image/",
+      "https://give.example/trai-nghiem/opengraph-image?a1b2c3d4",
+      "https://give.example/kiem-tra-sao-ke/opengraph-image",
+      "https://give.example/kiem-tra-sao-ke/opengraph-image/",
+      "https://give.example/kiem-tra-sao-ke/opengraph-image?a1b2c3d4",
       "https://give.example/u/quy-ban-may/opengraph-image",
       "https://give.example/u/quy-ban-may/opengraph-image/",
       "https://give.example/u/quy-ban-may/opengraph-image?a1b2c3d4",
-      "https://give.example/campaigns/xay-truong-ban-may/opengraph-image",
-      "https://give.example/campaigns/xay-truong-ban-may/opengraph-image?a1b2c3d4",
+      "https://give.example/chien-dich/xay-truong-ban-may/opengraph-image",
+      "https://give.example/chien-dich/xay-truong-ban-may/opengraph-image?a1b2c3d4",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
         false
@@ -470,13 +507,13 @@ describe("proxy matcher exclusions", () => {
 
     for (const matchedUrl of [
       "https://give.example/",
-      "https://give.example/transparency",
-      "https://give.example/for-sponsors",
-      "https://give.example/for-organizers",
-      "https://give.example/demo",
-      "https://give.example/demo/statement-checker",
+      "https://give.example/minh-bach",
+      "https://give.example/doanh-nghiep",
+      "https://give.example/don-vi-to-chuc",
+      "https://give.example/trai-nghiem",
+      "https://give.example/kiem-tra-sao-ke",
       "https://give.example/u/quy-ban-may",
-      "https://give.example/campaigns/xay-truong-ban-may",
+      "https://give.example/chien-dich/xay-truong-ban-may",
       "https://give.example/me",
       "https://give.example/me/opengraph-image",
       "https://give.example/me/campaigns/123/opengraph-image",
@@ -487,33 +524,32 @@ describe("proxy matcher exclusions", () => {
       "https://give.example/embed/opengraph-image",
       "https://give.example/u/opengraph-image",
       "https://give.example/u/a/b/opengraph-image",
-      "https://give.example/campaigns/opengraph-image",
-      "https://give.example/campaigns/a/b/opengraph-image",
+      "https://give.example/chien-dich/opengraph-image",
+      "https://give.example/chien-dich/a/b/opengraph-image",
       "https://give.example/u/Quy-Ban-May/opengraph-image",
       "https://give.example/u/..%2Fme/opengraph-image",
       "https://give.example/u/quy-ban-may/opengraph-image/extra",
       "https://give.example/u/quy-ban-may/opengraph-image-other",
-      "https://give.example/campaigns/xay-truong-ban-may/opengraph-image/extra",
-      "https://give.example/transparency/opengraph-image/extra",
-      "https://give.example/transparency/opengraph-image-other",
-      "https://give.example/for-sponsors/opengraph-image/extra",
-      "https://give.example/for-sponsors/opengraph-image-other",
-      "https://give.example/For-Sponsors/opengraph-image",
-      "https://give.example/for-organizers/opengraph-image/extra",
-      "https://give.example/for-organizers/opengraph-image-other",
-      "https://give.example/For-Organizers/opengraph-image",
-      "https://give.example/demo/opengraph-image/extra",
-      "https://give.example/demo/opengraph-image-other",
-      "https://give.example/Demo/opengraph-image",
-      "https://give.example/demo/statement-checker/opengraph-image/extra",
-      "https://give.example/demo/statement-checker/opengraph-image-other",
-      "https://give.example/demo/Statement-Checker/opengraph-image",
-      "https://give.example/Demo/statement-checker/opengraph-image",
-      "https://give.example/demo/other/opengraph-image",
+      "https://give.example/chien-dich/xay-truong-ban-may/opengraph-image/extra",
+      "https://give.example/minh-bach/opengraph-image/extra",
+      "https://give.example/minh-bach/opengraph-image-other",
+      "https://give.example/doanh-nghiep/opengraph-image/extra",
+      "https://give.example/doanh-nghiep/opengraph-image-other",
+      "https://give.example/Doanh-Nghiep/opengraph-image",
+      "https://give.example/don-vi-to-chuc/opengraph-image/extra",
+      "https://give.example/don-vi-to-chuc/opengraph-image-other",
+      "https://give.example/Don-Vi-To-Chuc/opengraph-image",
+      "https://give.example/trai-nghiem/opengraph-image/extra",
+      "https://give.example/trai-nghiem/opengraph-image-other",
+      "https://give.example/Trai-Nghiem/opengraph-image",
+      "https://give.example/kiem-tra-sao-ke/opengraph-image/extra",
+      "https://give.example/kiem-tra-sao-ke/opengraph-image-other",
+      "https://give.example/Kiem-Tra-Sao-Ke/opengraph-image",
+      "https://give.example/trai-nghiem/other/opengraph-image",
       "https://give.example/opengraph-image/extra",
       "https://give.example/opengraph-image-other",
       "https://give.example/OPENGRAPH-IMAGE",
-      "https://give.example/Transparency/opengraph-image",
+      "https://give.example/Minh-Bach/opengraph-image",
       "https://give.example/u/quy-ban-may/OPENGRAPH-IMAGE",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)

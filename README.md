@@ -28,22 +28,23 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#477`–`#481`, `PR #488`, `30869166`, 100% App-only) + Give v14
   (`#489`–`#491`, `PR #495`, `716c022f`, `DOS/DOS.Me#2415`) + Give v15
   (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only) + Give
-  v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only) + **Give v17
-  (`#519`–`#521`, `PR #526`, `31204d0c`, 100% App-only)**.
+  v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only) + Give v17
+  (`#519`–`#521`, `PR #526`, `31204d0c`, 100% App-only) + **Give v18
+  (`#527`–`#529`, `PR #534`, `73782139`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v18 (`#527`–`#529`, PRs
-  `#530`–`#532`, Vietnamese Bank Statement Parsers & Privacy-First In-Browser
-  Statement Checker — 100% App-only, zero database changes)** — 4 new production
-  bank statement parsers for MB Bank (`970422`), Vietcombank (`970436`), BIDV
-  (`970418`), and ACB (`970416`) alongside Techcombank (`PR #530`), 100%
-  in-browser zero-upload Statement Reconciliation Checker at
-  `/demo/statement-checker` with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`,
-  VN phone/CCCD/account PII masking, `GV` checksum matching, and `BigInt`
-  running-balance checks (`PR #531`), plus `/demo/statement-checker` 1200x630 OG
-  card, exact `proxy.ts` CDN exemption, cross-links across `/demo`,
-  `/for-organizers`, and `/me/statements`, and `sitemap.ts` registration
-  (`PR #532`). Give v18 is staged on Beta and awaits Production promotion.
+  PR also gets a Vercel preview). Includes **Give v19 (`#535`–`#537`, PRs
+  `#538`–`#540`, Vietnamese Public URL Slugs, Homepage 6-Project Sample Showcase
+  & Horizontal Layout Fix — 100% App-only, zero database changes)** — sticky-safe
+  `overflow-x: clip` layout & header alignment fix (`PR #538`), rich 6-project
+  Vietnamese sample showcase 0-DB fallback on `/`, `/chien-dich`, and
+  multi-project `/trai-nghiem` with built-in semantic-token SVG covers and strict
+  non-transfer safety (`PR #539`), plus full Vietnamese public URL slugs
+  (`/chien-dich`, `/danh-muc`, `/to-chuc`, `/minh-bach`, `/tao-chien-dich`,
+  `/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`) with
+  25 HTTP 301 redirects in `next.config.ts`, synced `proxy.ts`, and canonical
+  `sitemap.ts` (`PR #540`). Give v19 is staged on Beta and awaits Production
+  promotion.
 
 Shipped capabilities:
 
@@ -355,18 +356,28 @@ Shipped capabilities:
   top/bottom non-payment disclaimers (`#520` / `PR #522`), plus `/demo`
   cross-links across `/for-sponsors`, `/for-organizers`, 4-column `SiteFooter`,
   and `sitemap.ts` (`#521` / `PR #524`).
-- **Give v18 (`#527`–`#529`, on Beta / `dev`, Vietnamese Bank Statement Parsers
-  & Privacy-First In-Browser Statement Checker, 100% App-only, zero DB
-  changes):** Production server statement parsers for MB Bank (`970422`),
-  Vietcombank (`970436`), BIDV (`970418`), and ACB (`970416`) registered
-  alongside Techcombank (`970407`) with exact `bigint` VND math, running-balance
-  continuity, cross-bank rejection, and `****XXXX` PII scrubbing (`#527` /
-  `PR #530`), 100% browser-local zero-upload Statement Reconciliation Checker at
-  `/demo/statement-checker` with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`,
-  VN phone/CCCD/account PII masking, and `GV` checksum + running-balance checks
-  (`#528` / `PR #531`), plus `/demo/statement-checker` 1200x630 OG card, exact
-  `proxy.ts` CDN exemption, cross-links across `/demo`, `/for-organizers`, and
-  `/me/statements`, and `sitemap.ts` registration (`#529` / `PR #532`).
+- **Give v18 (`#527`–`#529`, on Production via `PR #534`, Vietnamese Bank
+  Statement Parsers & Privacy-First In-Browser Statement Checker, 100% App-only,
+  zero DB changes):** Production server statement parsers for MB Bank
+  (`970422`), Vietcombank (`970436`), BIDV (`970418`), and ACB (`970416`)
+  registered alongside Techcombank (`970407`) with exact `bigint` VND math,
+  running-balance continuity, cross-bank rejection, and `****XXXX` PII scrubbing
+  (`#527` / `PR #530`), 100% browser-local zero-upload Statement Reconciliation
+  Checker with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`, VN
+  phone/CCCD/account PII masking, and `GV` checksum + running-balance checks
+  (`#528` / `PR #531`), plus 1200x630 OG card, exact `proxy.ts` CDN exemption,
+  cross-links, and `sitemap.ts` registration (`#529` / `PR #532`).
+- **Give v19 (`#535`–`#537`, on Beta / `dev`, Vietnamese Public URL Slugs,
+  Homepage 6-Project Sample Showcase & Horizontal Layout Fix, 100% App-only,
+  zero DB changes):** Sticky-safe `overflow-x: clip` horizontal viewport & header
+  alignment fix (`#535` / `PR #538`), rich 6-project Vietnamese sample showcase
+  0-DB fallback on `/`, `/chien-dich`, and multi-project `/trai-nghiem` with
+  built-in semantic-token SVG covers and strict non-transfer safety (`#536` /
+  `PR #539`), and full Vietnamese public URL slugs (`/chien-dich`, `/danh-muc`,
+  `/to-chuc`, `/minh-bach`, `/tao-chien-dich`, `/doanh-nghiep`,
+  `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`) with 25 HTTP 301
+  redirects in `next.config.ts`, synced `proxy.ts`, and canonical `sitemap.ts`
+  (`#537` / `PR #540`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

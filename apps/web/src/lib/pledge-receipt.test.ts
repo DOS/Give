@@ -264,8 +264,8 @@ describe("buildPledgeReceiptModel (DOS/Give#406)", () => {
     expect(model!.createdAtText).toMatch(/09:15.*10\/11\/2026/)
     expect(model!.issuedAtText).toMatch(/10:30.*10\/11\/2026/)
     expect(model!.statementLink).toEqual({
-      path: "/campaigns/den-go/statement",
-      url: "https://give.vn/campaigns/den-go/statement",
+      path: "/chien-dich/den-go/sao-ke",
+      url: "https://give.vn/chien-dich/den-go/sao-ke",
     })
     expect(model!.nonPublicStatementNote).toBeNull()
     expect(model!.disclaimer).toBe(NON_TAX_INVOICE_DISCLAIMER)

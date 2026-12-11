@@ -69,8 +69,8 @@ async function ownTiers(accessToken: string, userId: string, campaignId: string)
 
 function refresh(campaign: Pick<CampaignWithRefs, "id" | "slug">) {
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/pledge`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/dong-hanh`)
 }
 
 const EARLY_BIRD_LIMIT_REQUIRED = "Ưu đãi Early Bird cần giới hạn số suất hoặc thời hạn kết thúc (hoặc cả hai)."

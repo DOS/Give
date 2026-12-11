@@ -53,9 +53,9 @@ describe("donor-wishes helpers & schemas (DOS/Give#320)", () => {
     expect(parseShowHiddenWishes({ show_hidden_wishes: "true" })).toBe(true)
     expect(parseShowHiddenWishes({ show_hidden_wishes: "0" })).toBe(false)
 
-    expect(campaignWishesHref("chien-dich")).toBe("/campaigns/chien-dich#tuong-loi-chuc")
+    expect(campaignWishesHref("chien-dich")).toBe("/chien-dich/chien-dich#tuong-loi-chuc")
     expect(campaignWishesHref("chien-dich", { page: 2, showHidden: true })).toBe(
-      "/campaigns/chien-dich?wishes_page=2&show_hidden_wishes=1#tuong-loi-chuc"
+      "/chien-dich/chien-dich?wishes_page=2&show_hidden_wishes=1#tuong-loi-chuc"
     )
 
     expect(parseWishReportStatus({})).toBe("open")

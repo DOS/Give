@@ -124,7 +124,7 @@ describe("CampaignCard", () => {
       })
     )
     expect(html).toContain(">Dự án sáng tạo<")
-    expect(html).toMatch(/<h2[^>]*><a href="\/campaigns\/sach-anh"[^>]*>Sách ảnh thiếu nhi<\/a><\/h2>/)
+    expect(html).toMatch(/<h2[^>]*><a href="\/chien-dich\/sach-anh"[^>]*>Sách ảnh thiếu nhi<\/a><\/h2>/)
     expect(html).not.toContain("<h3")
     expect(html).toContain("đã cam kết · 35%")
     expect(html).toMatch(/14 người đồng hành · Còn \d+ ngày/)

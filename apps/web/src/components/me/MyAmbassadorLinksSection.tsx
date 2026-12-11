@@ -71,7 +71,7 @@ function AmbassadorLinkItem({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
-            href={`/campaigns/${encodeURIComponent(item.campaign_slug)}`}
+            href={`/chien-dich/${encodeURIComponent(item.campaign_slug)}`}
             className="font-semibold break-words text-fg underline-offset-4 hover:text-primary hover:underline"
           >
             {item.campaign_title}
@@ -238,7 +238,7 @@ export function MyAmbassadorLinksSection({
             Mở trang một chiến dịch đang gây quỹ và chọn “Tạo link kêu gọi giúp chiến dịch” để nhận liên kết chia sẻ.
           </p>
           <div className="mt-4">
-            <ButtonLink href="/campaigns" variant="secondary" size="sm">
+            <ButtonLink href="/chien-dich" variant="secondary" size="sm">
               Khám phá chiến dịch
             </ButtonLink>
           </div>

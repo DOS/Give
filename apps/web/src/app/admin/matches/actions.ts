@@ -53,13 +53,13 @@ function revalidateMatchPaths(rawSlug: unknown) {
   revalidatePath("/admin/unmatched")
   const slug = typeof rawSlug === "string" ? rawSlug.trim() : ""
   if (slug && SAFE_SLUG.test(slug)) {
-    revalidatePath(`/campaigns/${slug}`)
-    revalidatePath(`/campaigns/${slug}/statement`)
-    revalidatePath(`/campaigns/${slug}/report`)
+    revalidatePath(`/chien-dich/${slug}`)
+    revalidatePath(`/chien-dich/${slug}/sao-ke`)
+    revalidatePath(`/chien-dich/${slug}/bao-cao`)
   } else {
-    revalidatePath("/campaigns/[slug]", "page")
-    revalidatePath("/campaigns/[slug]/statement", "page")
-    revalidatePath("/campaigns/[slug]/report", "page")
+    revalidatePath("/chien-dich/[slug]", "page")
+    revalidatePath("/chien-dich/[slug]/sao-ke", "page")
+    revalidatePath("/chien-dich/[slug]/bao-cao", "page")
   }
 }
 

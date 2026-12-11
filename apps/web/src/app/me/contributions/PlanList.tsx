@@ -149,7 +149,7 @@ function PlanItem({
           </div>
           {plan.campaign ? (
             <Link
-              href={`/campaigns/${plan.campaign.slug}`}
+              href={`/chien-dich/${plan.campaign.slug}`}
               className="mt-2 block text-h3 break-words text-fg hover:text-primary hover:underline"
             >
               {plan.campaign.title}

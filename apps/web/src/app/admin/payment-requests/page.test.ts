@@ -208,13 +208,13 @@ describe("AdminPaymentRequestsPage (/admin/payment-requests, DOS/Give#468)", () 
     expect(exportLink.getAttribute("href")).toBe("/admin/payment-requests/export")
 
     // Quick links for active campaign (no refund_owed -> no /admin/refunds link)
-    expect(doc.querySelector('a[href="/campaigns/sach-cho-em-vung-cao"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/sach-cho-em-vung-cao/report"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/sach-cho-em-vung-cao"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/sach-cho-em-vung-cao/bao-cao"]')).not.toBeNull()
     expect(doc.querySelector(`a[href="/admin/refunds/${CAMPAIGN_ACTIVE}"]`)).toBeNull()
 
     // Quick links for stopped campaign WITH refund_owed > 0 -> includes /admin/refunds link
-    expect(doc.querySelector('a[href="/campaigns/du-an-nghi-gian-lan"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/du-an-nghi-gian-lan/report"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/du-an-nghi-gian-lan"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/du-an-nghi-gian-lan/bao-cao"]')).not.toBeNull()
     expect(doc.querySelector(`a[href="/admin/refunds/${CAMPAIGN_STOPPED}"]`)).not.toBeNull()
 
     // Per-campaign progress bars

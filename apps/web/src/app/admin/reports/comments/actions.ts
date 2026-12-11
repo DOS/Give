@@ -72,7 +72,7 @@ export async function resolveCommentReport(
   if (error) return fail(commentDbErrorMessage(error, COMMENT_REPORT_RESOLVE_MESSAGES))
 
   revalidatePath("/admin/reports/comments")
-  revalidatePath("/campaigns/[slug]", "page")
+  revalidatePath("/chien-dich/[slug]", "page")
   return done(resolveDoneMessage(parsed.data.action, typeof data === "number" ? data : 0))
 }
 
@@ -93,6 +93,6 @@ export async function moderateComment(commentId: string, _state: ActionResult, f
   if (error) return fail(commentDbErrorMessage(error, COMMENT_MODERATION_MESSAGES))
 
   revalidatePath("/admin/reports/comments")
-  revalidatePath("/campaigns/[slug]", "page")
+  revalidatePath("/chien-dich/[slug]", "page")
   return done(moderateDoneMessage(parsed.data.action, typeof data === "number" ? data : 0))
 }

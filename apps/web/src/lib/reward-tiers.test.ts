@@ -106,10 +106,10 @@ describe("tier display", () => {
   it("formats the minimum and URL-encodes both slug and tierId in pledgeHref", () => {
     expect(minAmountLabel(200_000)).toMatch(/^Từ 200\.000/)
     expect(pledgeHref("ao-thun-abcde", "a0000000-0000-4000-8000-000000000001")).toBe(
-      "/campaigns/ao-thun-abcde/pledge?tier=a0000000-0000-4000-8000-000000000001"
+      "/chien-dich/ao-thun-abcde/dong-hanh?tier=a0000000-0000-4000-8000-000000000001"
     )
     expect(pledgeHref("du-an/co dau?x=1", "tier id+1")).toBe(
-      `/campaigns/${encodeURIComponent("du-an/co dau?x=1")}/pledge?tier=${encodeURIComponent("tier id+1")}`
+      `/chien-dich/${encodeURIComponent("du-an/co dau?x=1")}/dong-hanh?tier=${encodeURIComponent("tier id+1")}`
     )
   })
 })

@@ -43,13 +43,13 @@ function tree(overrides: Partial<ComponentProps<typeof Disclosure>> = {}) {
         createElement("p", { id: "panel-note" }, "Đang đăng nhập"),
         createElement(
           "a",
-          { id: "item-1", href: "/campaigns" },
+          { id: "item-1", href: "/chien-dich" },
           createElement("span", { id: "item-1-label" }, "Khám phá")
         ),
         createElement("a", { id: "item-2", href: "/me/campaigns" }, "Chiến dịch của tôi"),
         createElement(
           "form",
-          { id: "search-form", action: "/campaigns" },
+          { id: "search-form", action: "/chien-dich" },
           createElement("input", { id: "search-input", name: "q", type: "search" }),
           createElement("button", { id: "search-submit", type: "submit" }, "Tìm")
         )
@@ -291,7 +291,7 @@ describe("Disclosure (DESIGN.md 6, Menus and keyboard focus)", () => {
       expect(document.activeElement).toBe(outside)
 
       const focusSpy = vi.spyOn(trigger, "focus")
-      nav.pathname = "/campaigns"
+      nav.pathname = "/chien-dich"
       act(() => {
         root.render(tree())
       })

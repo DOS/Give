@@ -46,7 +46,7 @@ async function loadEditableFaqCampaign(
 
 function refreshFaq(campaign: Pick<CampaignWithRefs, "id" | "slug">) {
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
 }
 
 /** Creates a new FAQ (faqId null) or updates an existing FAQ on a campaign (DOS/Give#316). */

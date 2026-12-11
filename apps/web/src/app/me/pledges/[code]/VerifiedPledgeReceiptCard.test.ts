@@ -89,10 +89,10 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     expect(article.textContent).toContain("Xưởng Đèn Gỗ")
     expect(article.textContent).toContain("Đã xác minh")
     expect(article.textContent).toContain("Nguyễn Minh")
-    expect(article.textContent).toContain("https://give.vn/campaigns/den-go/statement")
+    expect(article.textContent).toContain("https://give.vn/chien-dich/den-go/sao-ke")
     expect(article.textContent).toContain(NON_TAX_INVOICE_DISCLAIMER)
 
-    const links = Array.from(article.querySelectorAll('a[href="/campaigns/den-go/statement"]'))
+    const links = Array.from(article.querySelectorAll('a[href="/chien-dich/den-go/sao-ke"]'))
     expect(links.length).toBeGreaterThanOrEqual(1)
 
     const button = article.querySelector("button")!
@@ -180,7 +180,7 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     })
 
     expect(container.querySelector("a")).toBeNull()
-    expect(container.textContent).not.toContain("/campaigns/tam-dung/statement")
+    expect(container.textContent).not.toContain("/chien-dich/tam-dung/sao-ke")
     expect(container.textContent).not.toContain("Hidden Org")
     expect(container.textContent).toContain(NON_PUBLIC_STATEMENT_NOTE)
 
@@ -200,9 +200,9 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
       )
     })
 
-    const link = container.querySelector('a[href="/campaigns/den-go/statement"]')
+    const link = container.querySelector('a[href="/chien-dich/den-go/sao-ke"]')
     expect(link).not.toBeNull()
-    expect(link?.textContent).toBe(`${window.location.origin}/campaigns/den-go/statement`)
+    expect(link?.textContent).toBe(`${window.location.origin}/chien-dich/den-go/sao-ke`)
   })
 
   it("refuses to render tampered zero-amount, fractional, blank-code, or blank-title models and blocks unsafe statement links", async () => {
@@ -220,8 +220,8 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
 
     for (const badLink of [
       { path: "javascript:alert(1)", url: "javascript:alert(1)" },
-      { path: "//evil.com/campaigns/den-go/statement", url: "//evil.com/campaigns/den-go/statement" },
-      { path: "/campaigns/../admin/statement", url: "https://give.vn/campaigns/../admin/statement" },
+      { path: "//evil.com/chien-dich/den-go/sao-ke", url: "//evil.com/chien-dich/den-go/sao-ke" },
+      { path: "/chien-dich/../admin/sao-ke", url: "https://give.vn/chien-dich/../admin/sao-ke" },
     ]) {
       await act(async () => {
         root.render(

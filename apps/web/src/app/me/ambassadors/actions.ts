@@ -32,7 +32,7 @@ export interface AmbassadorProfileEditState {
  *   `upsertMyCampaignAmbassador` so a tampered form can never accidentally create a new link.
  * - Handles expired/rejected JWT (`isSessionRejected`) cleanly with Vietnamese sign-in copy.
  * - Revalidates `/me/ambassadors`, `/me/ambassadors/certificate`, `/me`, and strictly validated
- *   `/campaigns/${slug}` only.
+ *   `/chien-dich/${slug}` only.
  */
 export async function updateMyAmbassadorProfileAction(
   state: AmbassadorProfileEditState,
@@ -99,7 +99,7 @@ export async function updateMyAmbassadorProfileAction(
     revalidatePath("/me/ambassadors/certificate")
     revalidatePath("/me")
     if (isValidCampaignSlug(slug)) {
-      revalidatePath(`/campaigns/${slug}`)
+      revalidatePath(`/chien-dich/${slug}`)
     }
 
     return {

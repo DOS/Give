@@ -328,7 +328,7 @@ async function ContributionList({ session, filters }: { session: Session; filter
           level={2}
           title="Bạn chưa ủng hộ chiến dịch hay dự án nào."
           action={
-            <ButtonLink href="/campaigns" className="print:hidden">
+            <ButtonLink href="/chien-dich" className="print:hidden">
               Khám phá chiến dịch
             </ButtonLink>
           }
@@ -607,7 +607,7 @@ function MyContributionItems({
                 </div>
                 {c.campaign ? (
                   <Link
-                    href={`/campaigns/${c.campaign.slug}`}
+                    href={`/chien-dich/${c.campaign.slug}`}
                     className="mt-2 block text-h3 break-words text-fg hover:text-primary hover:underline"
                   >
                     {c.campaign.title}

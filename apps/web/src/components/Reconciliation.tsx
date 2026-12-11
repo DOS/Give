@@ -462,7 +462,7 @@ function RefusalReasonLine({
           {" "}
           Chiến dịch:{" "}
           {campaign ? (
-            <Link href={`/campaigns/${campaign.slug}`} className="link" target="_blank">
+            <Link href={`/chien-dich/${campaign.slug}`} className="link" target="_blank">
               {campaign.title}
               <span className="sr-only"> (mở thẻ mới)</span>
             </Link>

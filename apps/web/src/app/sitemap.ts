@@ -65,7 +65,7 @@ async function listSitemapCampaigns(db: Db): Promise<SitemapCampaignRow[]> {
  * - Active categories only via `listCategories(db)` validated with `isValidCategorySlug`.
  * - Filters publicly visible campaigns via RLS (`campaigns_read`) and double-checks
  *   in TypeScript with `isPublicCampaignVisible`.
- * - Emits `/statement` only for `isPublicStatus` (never pre-launch teasers).
+ * - Emits `/sao-ke` only for `isPublicStatus` (never pre-launch teasers).
  * - Derives unique organizer handles only through chunked `public_campaign_organizers`
  *   RPC calls (never reading `give.organizers` directly) and `isNavigableOrganizerHandle`.
  */
@@ -80,42 +80,42 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1,
     },
     {
-      url: `${origin}/campaigns`,
+      url: `${origin}/chien-dich`,
       changeFrequency: "hourly",
       priority: 0.9,
     },
     {
-      url: `${origin}/categories`,
+      url: `${origin}/danh-muc`,
       changeFrequency: "daily",
       priority: 0.8,
     },
     {
-      url: `${origin}/organizers`,
+      url: `${origin}/to-chuc`,
       changeFrequency: "daily",
       priority: 0.8,
     },
     {
-      url: `${origin}/transparency`,
+      url: `${origin}/minh-bach`,
       changeFrequency: "daily",
       priority: 0.8,
     },
     {
-      url: `${origin}/for-sponsors`,
+      url: `${origin}/doanh-nghiep`,
       changeFrequency: "weekly",
       priority: 0.8,
     },
     {
-      url: `${origin}/for-organizers`,
+      url: `${origin}/don-vi-to-chuc`,
       changeFrequency: "weekly",
       priority: 0.8,
     },
     {
-      url: `${origin}/demo`,
+      url: `${origin}/trai-nghiem`,
       changeFrequency: "weekly",
       priority: 0.8,
     },
     {
-      url: `${origin}/demo/statement-checker`,
+      url: `${origin}/kiem-tra-sao-ke`,
       changeFrequency: "weekly",
       priority: 0.8,
     },
@@ -137,7 +137,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (!isValidCategorySlug(category.slug) || seenCategorySlugs.has(category.slug)) continue
       seenCategorySlugs.add(category.slug)
       categoryEntries.push({
-        url: `${origin}/categories/${encodeURIComponent(category.slug)}`,
+        url: `${origin}/danh-muc/${encodeURIComponent(category.slug)}`,
         changeFrequency: "daily",
         priority: 0.7,
       })
@@ -179,7 +179,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const encodedSlug = encodeURIComponent(campaign.slug)
 
       campaignEntries.push({
-        url: `${origin}/campaigns/${encodedSlug}`,
+        url: `${origin}/chien-dich/${encodedSlug}`,
         ...(lastModified ? { lastModified } : {}),
         changeFrequency: campaign.status === "live" ? "hourly" : "daily",
         priority: campaign.status === "live" ? 0.8 : 0.6,
@@ -187,7 +187,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
       if (isPublicStatus(campaign.status)) {
         statementEntries.push({
-          url: `${origin}/campaigns/${encodedSlug}/statement`,
+          url: `${origin}/chien-dich/${encodedSlug}/sao-ke`,
           ...(lastModified ? { lastModified } : {}),
           changeFrequency: campaign.status === "live" ? "hourly" : "weekly",
           priority: 0.5,

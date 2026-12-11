@@ -295,7 +295,7 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     state.handler = (call) => (call.target === "organizers" ? { data: null } : { data: [] })
     const { html } = await render()
     expect(html).toContain("Bạn chưa có hồ sơ người tổ chức.")
-    expect(html).toContain("/start")
+    expect(html).toContain("/tao-chien-dich")
     expect(state.dbServiceCalls).toBe(0)
   })
 

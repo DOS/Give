@@ -17,7 +17,7 @@ import { raisedAmount, type MoneyTotals } from "./statement"
 
 /**
  * Shared domain logic for Give viral sharing (DOS/Give#313):
- * 1. Dynamic Open Graph card eligibility & display model for /campaigns/[slug]
+ * 1. Dynamic Open Graph card eligibility & display model for /chien-dich/[slug]
  * 2. Downloadable QR poster eligibility (#93 stopped-payment gating & account masking)
  * 3. Shareable "Tôi đã chung tay" thank-you card eligibility & amount-privacy toggle
  *
@@ -44,7 +44,7 @@ export function truncateCodePoints(text: string, maxChars: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Dynamic Open Graph card (/campaigns/[slug]/opengraph-image)
+// 1. Dynamic Open Graph card (/chien-dich/[slug]/opengraph-image)
 // ---------------------------------------------------------------------------
 
 export interface OgCampaignInput {
@@ -177,7 +177,7 @@ export function buildOgCampaignCardModel({
 }
 
 // ---------------------------------------------------------------------------
-// 2. Downloadable QR Poster (/campaigns/[slug])
+// 2. Downloadable QR Poster (/chien-dich/[slug])
 // ---------------------------------------------------------------------------
 
 export type PosterFormat = "story" | "square"
@@ -396,7 +396,7 @@ export function buildThankYouCardModel(input: ThankYouCardInput, options: { hide
     amountCaption,
     referenceCode: cleanCode,
     dateText: input.createdAt ? formatDate(input.createdAt) : null,
-    statementUrlText: displayShortUrl(input.origin, `/campaigns/${input.campaignSlug}/statement`),
+    statementUrlText: displayShortUrl(input.origin, `/chien-dich/${input.campaignSlug}/sao-ke`),
     footerText: "give.vn · Minh bạch từng đồng · Đối chiếu sao kê ngân hàng",
   }
 }

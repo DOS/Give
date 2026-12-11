@@ -20,7 +20,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   resetViewedMemoryCache()
   window.localStorage.clear()
-  window.location.href = "https://beta.give.vn/campaigns/xay-cau"
+  window.location.href = "https://beta.give.vn/chien-dich/xay-cau"
   sendBeaconDescriptor = Object.getOwnPropertyDescriptor(navigator, "sendBeacon")
   container = document.createElement("div")
   document.body.append(container)
@@ -80,7 +80,7 @@ describe("CampaignViewBeacon and trackCampaignView (DOS/Give#252)", () => {
   it("records a new view on the next Vietnam day and prunes stale days from localStorage", () => {
     const sendBeacon = vi.fn(() => true)
     Object.defineProperty(navigator, "sendBeacon", { value: sendBeacon, configurable: true, writable: true })
-    Object.defineProperty(document, "referrer", { value: "https://beta.give.vn/campaigns", configurable: true })
+    Object.defineProperty(document, "referrer", { value: "https://beta.give.vn/chien-dich", configurable: true })
 
     // Day 1 in Vietnam time
     expect(trackCampaignView(CAMPAIGN, new Date("2026-11-21T10:00:00.000Z"))).toBe(true)

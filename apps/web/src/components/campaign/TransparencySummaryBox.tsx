@@ -8,12 +8,12 @@ import { statementHref } from "@/lib/statement"
 import { disbursedPercent, unexplainedTotal, type CampaignTransparencySummary } from "@/lib/transparency"
 
 /**
- * 3-Second Transparency Summary Box near the top of `/campaigns/[slug]`
- * (DOS/Give#314, extended in DOS/Give#417 with a link to `/campaigns/[slug]/report`).
+ * 3-Second Transparency Summary Box near the top of `/chien-dich/[slug]`
+ * (DOS/Give#314, extended in DOS/Give#417 with a link to `/chien-dich/[slug]/bao-cao`).
  *
  * Surfaces statement freshness, disbursed share + public invoice/receipt
  * evidence count, unexplained transaction count, and direct jumps to
- * `/campaigns/[slug]/report` and `/campaigns/[slug]/statement`. Driven strictly
+ * `/chien-dich/[slug]/bao-cao` and `/chien-dich/[slug]/sao-ke`. Driven strictly
  * by `give.campaign_transparency_summary` — zero PII, zero raw account numbers.
  */
 export function TransparencySummaryBox({

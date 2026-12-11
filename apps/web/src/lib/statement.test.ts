@@ -350,8 +350,8 @@ describe("public statement", () => {
   })
 
   it("builds statement links", () => {
-    expect(statementHref("quy-a", "all")).toBe("/campaigns/quy-a/statement")
-    expect(statementHref("quy-a", "unexplained", 2)).toBe("/campaigns/quy-a/statement?filter=unexplained&page=2")
+    expect(statementHref("quy-a", "all")).toBe("/chien-dich/quy-a/sao-ke")
+    expect(statementHref("quy-a", "unexplained", 2)).toBe("/chien-dich/quy-a/sao-ke?filter=unexplained&page=2")
   })
 
   it("labels money in by the donor's chosen name or Ẩn danh, never a bank name", () => {
@@ -1029,10 +1029,10 @@ describe("explain form", () => {
 
 describe("statement export helpers (DOS/Give#336)", () => {
   it("builds export href preserving non-default filter", () => {
-    expect(statementExportHref("quy-a")).toBe("/campaigns/quy-a/statement/export")
-    expect(statementExportHref("quy-a", "all")).toBe("/campaigns/quy-a/statement/export")
-    expect(statementExportHref("quy-a", "out")).toBe("/campaigns/quy-a/statement/export?filter=out")
-    expect(statementExportHref("quy-a", "unexplained")).toBe("/campaigns/quy-a/statement/export?filter=unexplained")
+    expect(statementExportHref("quy-a")).toBe("/chien-dich/quy-a/sao-ke/export")
+    expect(statementExportHref("quy-a", "all")).toBe("/chien-dich/quy-a/sao-ke/export")
+    expect(statementExportHref("quy-a", "out")).toBe("/chien-dich/quy-a/sao-ke/export?filter=out")
+    expect(statementExportHref("quy-a", "unexplained")).toBe("/chien-dich/quy-a/sao-ke/export?filter=unexplained")
   })
 
   it("formats statement rows with date-only, after_close, and returned outgoing notes", () => {
@@ -1417,10 +1417,10 @@ describe("public statement filters & search (DOS/Give#358)", () => {
     expect(countActiveStatementFilters({ ...filters, from: "2026-11-01", to: null })).toBe(4)
     expect(countActiveStatementFilters(filters)).toBe(4)
     expect(statementHref("quy-a", "out", 2, filters)).toBe(
-      `/campaigns/quy-a/statement?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba&page=2`
+      `/chien-dich/quy-a/sao-ke?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba&page=2`
     )
     expect(statementExportHref("quy-a", "out", filters)).toBe(
-      `/campaigns/quy-a/statement/export?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba`
+      `/chien-dich/quy-a/sao-ke/export?filter=out&milestone=${MILESTONE}&category=goods&from=2026-11-01&to=2026-11-10&q=C%C3%B4+Ba`
     )
   })
 })

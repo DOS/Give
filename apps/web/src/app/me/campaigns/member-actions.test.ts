@@ -152,7 +152,7 @@ describe("removeCampaignMember", () => {
     expect(op(state.calls[0], "args")).toEqual([{ p_campaign_id: CAMPAIGN, p_user_id: EDITOR }])
     expect(revalidatePathMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
     expect(revalidatePathMock).toHaveBeenCalledWith("/me/campaigns")
-    expect(revalidatePathMock).toHaveBeenCalledWith("/campaigns/bep-am-vung-cao")
+    expect(revalidatePathMock).toHaveBeenCalledWith("/chien-dich/bep-am-vung-cao")
   })
 
   it("maps GIVE_CAMPAIGN_OWNER_ONLY and GIVE_CAMPAIGN_MEMBER_NOT_FOUND", async () => {

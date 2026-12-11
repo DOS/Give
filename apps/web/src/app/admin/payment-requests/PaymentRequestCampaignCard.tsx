@@ -49,10 +49,10 @@ export function PaymentRequestCampaignCard({ item }: { item: AdminPaymentRequest
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ButtonLink href={`/campaigns/${item.slug}`} variant="secondary" size="sm" target="_blank">
+          <ButtonLink href={`/chien-dich/${item.slug}`} variant="secondary" size="sm" target="_blank">
             Xem dự án<span className="sr-only"> (mở thẻ mới)</span>
           </ButtonLink>
-          <ButtonLink href={`/campaigns/${item.slug}/report`} variant="secondary" size="sm" target="_blank">
+          <ButtonLink href={`/chien-dich/${item.slug}/bao-cao`} variant="secondary" size="sm" target="_blank">
             Báo cáo minh bạch<span className="sr-only"> (mở thẻ mới)</span>
           </ButtonLink>
           {item.refund_owed_amount > 0 && (

@@ -5,7 +5,7 @@ import { safeReturnPath } from "./return-path"
 describe("safeReturnPath", () => {
   it("keeps same-site paths and their query", () => {
     expect(safeReturnPath("/me/campaigns")).toBe("/me/campaigns")
-    expect(safeReturnPath("/campaigns?type=give")).toBe("/campaigns?type=give")
+    expect(safeReturnPath("/chien-dich?type=give")).toBe("/chien-dich?type=give")
   })
 
   it("rejects other origins and tricks", () => {

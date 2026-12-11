@@ -79,7 +79,7 @@ const campaignIn = (status: string, fields: Record<string, unknown> = {}) => ({
   ...fields,
 })
 
-const TIER_REVALIDATIONS = [[`/me/campaigns/${CAMPAIGN}`], ["/campaigns/ao-abcde"], ["/campaigns/ao-abcde/pledge"]]
+const TIER_REVALIDATIONS = [[`/me/campaigns/${CAMPAIGN}`], ["/chien-dich/ao-abcde"], ["/chien-dich/ao-abcde/dong-hanh"]]
 
 beforeEach(() => {
   state.userCalls.length = 0

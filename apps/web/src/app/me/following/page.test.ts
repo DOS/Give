@@ -157,7 +157,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     )
   })
 
-  it("renders empty state linking to /campaigns without querying updates or impact reports when following nothing", async () => {
+  it("renders empty state linking to /chien-dich without querying updates or impact reports when following nothing", async () => {
     state.handler = () => ({ data: [] })
 
     const { html, doc } = await render()
@@ -167,7 +167,7 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     expect(doc.querySelector("main")?.getAttribute("data-section")).toBe("following")
     expect(doc.querySelector("h1")?.textContent).toBe("Đang theo dõi")
     expect(html).toContain("Bạn chưa theo dõi chiến dịch hay người tổ chức nào.")
-    expect(doc.querySelector('a[href="/campaigns"]')?.textContent).toBe("Khám phá chiến dịch")
+    expect(doc.querySelector('a[href="/chien-dich"]')?.textContent).toBe("Khám phá chiến dịch")
     expect(doc.querySelector('a[href^="/me/following/export"]')).toBeNull()
     expect(state.calls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(false)
     expect(state.calls.some((c) => c.target === "campaign_impact_reports")).toBe(false)
@@ -408,11 +408,13 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     expect(updateItems).toHaveLength(2)
     expect(updateItems[0].textContent).toContain("Báo cáo riêng cho người ủng hộ")
     expect(updateItems[0].textContent).toContain("Chỉ dành cho người ủng hộ")
-    expect(updateItems[0].querySelector(`a[href="/campaigns/ao-am-mua-dong#cap-nhat-${UPDATE_LOCKED}"]`)).not.toBeNull()
+    expect(
+      updateItems[0].querySelector(`a[href="/chien-dich/ao-am-mua-dong#cap-nhat-${UPDATE_LOCKED}"]`)
+    ).not.toBeNull()
     expect(updateItems[1].textContent).toContain("Đã bàn giao bếp ăn đợt 1")
     expect(updateItems[1].textContent).toContain("Chúng tôi đã hoàn thành lắp đặt bếp ăn với sao kê công khai.")
     expect(
-      updateItems[1].querySelector(`a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
+      updateItems[1].querySelector(`a[href="/chien-dich/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
     ).not.toBeNull()
 
     // Status filter tabs (now including closing_soon)
@@ -442,9 +444,9 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     expect(liveHtml).toContain(">Đã ủng hộ<")
     expect(liveHtml).not.toContain("Sắp hết hạn")
     expect(liveHtml).not.toContain("Có báo cáo tổng kết")
-    expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao"]')?.textContent).toBe("Bếp ấm vùng cao")
-    expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao/updates"]')).not.toBeNull()
-    expect(campaignItems[0].querySelector('a[href="/campaigns/bep-am-vung-cao/report"]')).not.toBeNull()
+    expect(campaignItems[0].querySelector('a[href="/chien-dich/bep-am-vung-cao"]')?.textContent).toBe("Bếp ấm vùng cao")
+    expect(campaignItems[0].querySelector('a[href="/chien-dich/bep-am-vung-cao/cap-nhat"]')).not.toBeNull()
+    expect(campaignItems[0].querySelector('a[href="/chien-dich/bep-am-vung-cao/bao-cao"]')).not.toBeNull()
     const orgLink = campaignItems[0].querySelector('a[href="/u/quy-ban-may"]')
     expect(orgLink?.textContent).toBe("Quỹ Bản Mây")
     expect(orgLink?.className).toContain("hit-area")
@@ -461,13 +463,13 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     // 2) Live campaign closing within 7 days: shows "Sắp hết hạn" badge + quick links
     expect(campaignItems[1].textContent).toContain("Sắp hết hạn")
     expect(campaignItems[1].textContent).not.toContain("Có báo cáo tổng kết")
-    expect(campaignItems[1].querySelector('a[href="/campaigns/ao-am-mua-dong/updates"]')).not.toBeNull()
-    expect(campaignItems[1].querySelector('a[href="/campaigns/ao-am-mua-dong/report"]')).not.toBeNull()
+    expect(campaignItems[1].querySelector('a[href="/chien-dich/ao-am-mua-dong/cap-nhat"]')).not.toBeNull()
+    expect(campaignItems[1].querySelector('a[href="/chien-dich/ao-am-mua-dong/bao-cao"]')).not.toBeNull()
 
     // 3) Closed campaign with published impact report: shows badge + "Báo cáo tổng kết" link
     expect(campaignItems[2].textContent).toContain("Có báo cáo tổng kết")
     expect(campaignItems[2].textContent).not.toContain("Sắp hết hạn")
-    expect(campaignItems[2].querySelector('a[href="/campaigns/thu-vien-vung-cao/report"]')?.textContent).toContain(
+    expect(campaignItems[2].querySelector('a[href="/chien-dich/thu-vien-vung-cao/bao-cao"]')?.textContent).toContain(
       "Báo cáo tổng kết"
     )
 
@@ -482,8 +484,8 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     expect(prelaunchHtml).not.toContain("Có báo cáo tổng kết")
     expect(prelaunchText).toContain("Mở ngày 15/12/2099")
     expect(campaignItems[3].querySelector('[role="progressbar"]')).toBeNull()
-    expect(campaignItems[3].querySelector('a[href="/campaigns/den-hoc-thong-minh/updates"]')).toBeNull()
-    expect(campaignItems[3].querySelector('a[href="/campaigns/den-hoc-thong-minh/report"]')).toBeNull()
+    expect(campaignItems[3].querySelector('a[href="/chien-dich/den-hoc-thong-minh/cap-nhat"]')).toBeNull()
+    expect(campaignItems[3].querySelector('a[href="/chien-dich/den-hoc-thong-minh/bao-cao"]')).toBeNull()
     expect(prelaunchText).not.toContain("đã nhận")
     expect(prelaunchText).not.toContain("đã cam kết")
     expect(prelaunchText).not.toContain(formatVnd(9_999_999))
@@ -497,8 +499,8 @@ describe("MyFollowingPage (/me/following, DOS/Give#337, #408 & #478)", () => {
     expect(suspendedHtml).not.toContain("Sắp hết hạn")
     expect(suspendedHtml).not.toContain("Có báo cáo tổng kết")
     expect(campaignItems[4].querySelector('[role="progressbar"]')).toBeNull()
-    expect(campaignItems[4].querySelector('a[href="/campaigns/tam-dung-test/updates"]')).toBeNull()
-    expect(campaignItems[4].querySelector('a[href="/campaigns/tam-dung-test/report"]')).toBeNull()
+    expect(campaignItems[4].querySelector('a[href="/chien-dich/tam-dung-test/cap-nhat"]')).toBeNull()
+    expect(campaignItems[4].querySelector('a[href="/chien-dich/tam-dung-test/bao-cao"]')).toBeNull()
     expect(suspendedText).not.toContain(formatVnd(12_345_678))
 
     // Followed organizers section: handle-only link, verification badge, kind, follow date, handle-only unfollow input

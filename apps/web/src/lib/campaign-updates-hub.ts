@@ -28,7 +28,7 @@ import type { CampaignTransparencySummary, MilestoneRollup } from "./transparenc
  * Pure data model, query parser, milestone execution roadmap calculator,
  * chronological timeline paginator, and Schema.org JSON-LD builders for the
  * Public Campaign Journey, Milestone Roadmap & Updates Hub at
- * `/campaigns/[slug]/updates` (DOS/Give#457).
+ * `/chien-dich/[slug]/cap-nhat` (DOS/Give#457).
  *
  * Security, privacy, SEO & money invariants:
  * - Zero `dbService()`, zero PII (`organizer_id`, `review_note`, `author_id`,
@@ -41,7 +41,7 @@ import type { CampaignTransparencySummary, MilestoneRollup } from "./transparenc
  *   locked content.
  * - Pre-launch (`approved`) campaigns strictly mask all raised, disbursed,
  *   supporter count, and milestone monetary progress figures identically to
- *   `/campaigns/[slug]`.
+ *   `/chien-dich/[slug]`.
  * - Honest VND progress: non-VND campaigns or unavailable money totals hide the
  *   money progress bar cleanly instead of fabricating `0 ₫` or labeling non-VND
  *   figures as `₫`.
@@ -266,9 +266,9 @@ export function isVndAsset(asset: string | null | undefined): boolean {
   return typeof asset === "string" && asset.trim().toUpperCase() === "VND"
 }
 
-/** Canonical URL path for `/campaigns/[slug]/updates` with clean query omission for defaults. */
+/** Canonical URL path for `/chien-dich/[slug]/cap-nhat` with clean query omission for defaults. */
 export function campaignUpdatesHref(slug: string, filters: Partial<UpdatesHubFilters> = {}): string {
-  const base = `/campaigns/${encodeURIComponent(slug)}/updates`
+  const base = `/chien-dich/${encodeURIComponent(slug)}/cap-nhat`
   const params = new URLSearchParams()
   if (filters.visibility && filters.visibility !== "all" && UPDATES_VISIBILITY_FILTERS.includes(filters.visibility)) {
     params.set("visibility", filters.visibility)
@@ -282,7 +282,7 @@ export function campaignUpdatesHref(slug: string, filters: Partial<UpdatesHubFil
 
 /** Canonical permalink path for a specific update on the updates hub. */
 export function campaignUpdateHubPermalinkPath(slug: string, updateId: string): string {
-  return `/campaigns/${encodeURIComponent(slug)}/updates#${campaignUpdateAnchor(updateId)}`
+  return `/chien-dich/${encodeURIComponent(slug)}/cap-nhat#${campaignUpdateAnchor(updateId)}`
 }
 
 /** Parses and sanitizes `?visibility=` and `?page=` strictly against allowlists. */
@@ -416,12 +416,12 @@ function resolveSupportPath(campaign: PublicCampaign, now: Date): string | null 
       const ends = Date.parse(campaign.ends_at)
       if (Number.isFinite(ends) && ends <= now.getTime()) return null
     }
-    return `/campaigns/${encodeURIComponent(campaign.slug)}#ung-ho`
+    return `/chien-dich/${encodeURIComponent(campaign.slug)}#ung-ho`
   }
   if (!campaign.ends_at) return null
   const ends = Date.parse(campaign.ends_at)
   if (!Number.isFinite(ends) || ends <= now.getTime()) return null
-  return `/campaigns/${encodeURIComponent(campaign.slug)}/pledge`
+  return `/chien-dich/${encodeURIComponent(campaign.slug)}/dong-hanh`
 }
 
 function buildMoneySummary(
@@ -645,7 +645,7 @@ function buildMilestoneItems(
   }
 }
 
-/** Builds the complete pure view model for `/campaigns/[slug]/updates`. */
+/** Builds the complete pure view model for `/chien-dich/[slug]/cap-nhat`. */
 export function buildCampaignUpdatesHubModel({
   campaign,
   organizer,
@@ -688,7 +688,7 @@ export function buildCampaignUpdatesHubModel({
     .filter((u) => u.visibility === "public" && !u.locked)
     .slice(0, MAX_JSONLD_UPDATES)
 
-  const campaignPath = `/campaigns/${encodeURIComponent(campaign.slug)}`
+  const campaignPath = `/chien-dich/${encodeURIComponent(campaign.slug)}`
   const currentHubHref = campaignUpdatesHref(campaign.slug, filters)
   const supportPath = isPublicLiveOrEnded ? resolveSupportPath(campaign, now) : null
 
@@ -781,7 +781,7 @@ function toCanonicalUrl(path: string, origin: string | undefined): string {
   return baseUrl ? new URL(path, `${baseUrl}/`).toString() : path
 }
 
-/** Schema.org `BreadcrumbList` JSON-LD for `/campaigns/[slug]/updates`. */
+/** Schema.org `BreadcrumbList` JSON-LD for `/chien-dich/[slug]/cap-nhat`. */
 export function buildUpdatesHubBreadcrumbJsonLd({
   origin,
   campaign,
@@ -791,7 +791,7 @@ export function buildUpdatesHubBreadcrumbJsonLd({
 }) {
   const crumbs: { name: string; href: string }[] = [
     { name: "Trang chủ", href: "/" },
-    { name: "Khám phá", href: "/campaigns" },
+    { name: "Khám phá", href: "/chien-dich" },
     { name: TYPE_BREADCRUMB_NAMES[campaign.type], href: discoveryHref({ type: campaign.type }) },
     ...(campaign.category
       ? [
@@ -801,7 +801,7 @@ export function buildUpdatesHubBreadcrumbJsonLd({
           },
         ]
       : []),
-    { name: campaign.title, href: `/campaigns/${encodeURIComponent(campaign.slug)}` },
+    { name: campaign.title, href: `/chien-dich/${encodeURIComponent(campaign.slug)}` },
     { name: "Hành trình & Cập nhật", href: campaignUpdatesHref(campaign.slug) },
   ]
 
@@ -818,7 +818,7 @@ export function buildUpdatesHubBreadcrumbJsonLd({
 }
 
 /**
- * Schema.org `CollectionPage` + `ItemList` JSON-LD for `/campaigns/[slug]/updates`.
+ * Schema.org `CollectionPage` + `ItemList` JSON-LD for `/chien-dich/[slug]/cap-nhat`.
  * Strictly filters to public, unlocked updates ONLY — NEVER emits locked or
  * supporter-only content.
  */
@@ -831,7 +831,7 @@ export function buildUpdatesHubCollectionJsonLd({
   campaign: Pick<PublicCampaign, "slug" | "title" | "summary">
   updates: readonly ViewerCampaignUpdate[]
 }) {
-  const campaignUrl = toCanonicalUrl(`/campaigns/${encodeURIComponent(campaign.slug)}`, origin)
+  const campaignUrl = toCanonicalUrl(`/chien-dich/${encodeURIComponent(campaign.slug)}`, origin)
   const pageUrl = toCanonicalUrl(campaignUpdatesHref(campaign.slug), origin)
 
   const publicItems = updates

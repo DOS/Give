@@ -2004,7 +2004,7 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
       expect(rows).toHaveLength(2)
       expect(rows[0].textContent).toContain("Chỉ dành cho người ủng hộ")
       expect(rows[1].textContent).toContain("Chỉ dành cho người ủng hộ")
-      expect(rows[1].querySelector(`a[href="/campaigns/chien-dich-a#cap-nhat-${BACKERS_PUBLISHED}"]`)).not.toBeNull()
+      expect(rows[1].querySelector(`a[href="/chien-dich/chien-dich-a#cap-nhat-${BACKERS_PUBLISHED}"]`)).not.toBeNull()
 
       const publishBackersDraftBtn = [...rows[0].querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find(
         (b) => b.textContent === "Đăng cho người ủng hộ: Bản nháp riêng cho người ủng hộ"

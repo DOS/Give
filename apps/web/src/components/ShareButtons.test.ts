@@ -77,7 +77,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     setClipboardWriteText(writeTextMock)
 
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
     })
@@ -90,7 +90,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     expect(shareMock).toHaveBeenCalledTimes(1)
     expect(shareMock).toHaveBeenCalledWith({
       title: "Xây cầu nông thôn",
-      url: "https://give.vn/campaigns/xay-cau",
+      url: "https://give.vn/chien-dich/xay-cau",
     })
     expect(writeTextMock).not.toHaveBeenCalled()
     expect(container.querySelector('[aria-live="polite"]')!.textContent).toBe("")
@@ -103,7 +103,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     setClipboardWriteText(writeTextMock)
 
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
     })
@@ -126,7 +126,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     setClipboardWriteText(writeTextMock)
 
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
     })
@@ -137,7 +137,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     })
 
     expect(shareMock).toHaveBeenCalledTimes(1)
-    expect(writeTextMock).toHaveBeenCalledWith("https://give.vn/campaigns/xay-cau")
+    expect(writeTextMock).toHaveBeenCalledWith("https://give.vn/chien-dich/xay-cau")
     expect(container.querySelector('[aria-live="polite"]')!.textContent).toBe("Đã chép đường dẫn")
   })
 
@@ -147,7 +147,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     setClipboardWriteText(writeTextMock)
 
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
     })
@@ -204,7 +204,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
         })
     )
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
     })
@@ -226,7 +226,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     setClipboardWriteText(writeTextMock)
 
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
       compact: true,
@@ -244,7 +244,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
       button.click()
     })
 
-    expect(writeTextMock).toHaveBeenCalledWith("https://give.vn/campaigns/xay-cau")
+    expect(writeTextMock).toHaveBeenCalledWith("https://give.vn/chien-dich/xay-cau")
     expect(srLive.textContent).toBe("Đã chép đường dẫn")
     const pill = container.querySelector<HTMLParagraphElement>('p[aria-hidden="true"]')!
     expect(pill).not.toBeNull()
@@ -258,7 +258,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
   })
 
   it("encodes the Facebook sharer URL using server origin when provided and window.location.origin otherwise", () => {
-    const path = "/campaigns/xay-cau?utm_source=give&tag=a b"
+    const path = "/chien-dich/xay-cau?utm_source=give&tag=a b"
 
     // Server render with canonical origin works before hydration.
     const ssrWithOrigin = renderToStaticMarkup(
@@ -273,7 +273,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     )
 
     // Hydrated render with explicit server origin ignores window.location.origin.
-    window.location.href = "https://preview.give.vn/campaigns/xay-cau"
+    window.location.href = "https://preview.give.vn/chien-dich/xay-cau"
     renderShareButtons({
       path,
       title: "Xây cầu",
@@ -313,7 +313,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     try {
       // Without campaignId: no beacon fired.
       renderShareButtons({
-        path: "/campaigns/xay-cau",
+        path: "/chien-dich/xay-cau",
         title: "Xây cầu nông thôn",
         origin: "https://give.vn",
       })
@@ -324,7 +324,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
 
       // With campaignId: both Share button and Facebook link fire share_click.
       renderShareButtons({
-        path: "/campaigns/xay-cau",
+        path: "/chien-dich/xay-cau",
         title: "Xây cầu nông thôn",
         origin: "https://give.vn",
         campaignId,
@@ -360,7 +360,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     setClipboardWriteText(writeTextMock)
 
     renderShareButtons({
-      path: "/campaigns/xay-cau",
+      path: "/chien-dich/xay-cau",
       title: "Xây cầu nông thôn",
       origin: "https://give.vn",
     })

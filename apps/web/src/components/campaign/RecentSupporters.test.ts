@@ -79,7 +79,7 @@ describe("RecentSupporters", () => {
     expect(html).not.toContain("Chưa khớp")
     expect(html).toContain(formatVnd(100_000))
     expect(html).toContain(formatDate("2026-11-15T08:00:00Z"))
-    expect(html).toContain('href="/campaigns/be-an/statement?filter=in"')
+    expect(html).toContain('href="/chien-dich/be-an/sao-ke?filter=in"')
     expect(html).toContain("Xem tất cả 12 người ủng hộ")
   })
 

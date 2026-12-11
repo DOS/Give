@@ -4,7 +4,7 @@ import { formatVnd } from "@/lib/format"
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
- * Opt-in "Người đồng hành lan tỏa" leaderboard section on `/campaigns/[slug]`
+ * Opt-in "Người đồng hành lan tỏa" leaderboard section on `/chien-dich/[slug]`
  * (DOS/Give#319).
  *
  * Strictly rendered only on `isPublicLiveOrEnded` campaigns (never on

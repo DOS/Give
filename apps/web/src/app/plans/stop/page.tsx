@@ -116,7 +116,7 @@ export default async function PlanStopPage({
       <EmptyState
         level={1}
         title="Đã dừng ủng hộ hằng tháng"
-        action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+        action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
       >
         Give sẽ không tạo mã ủng hộ mới và không nhắc bạn cho kế hoạch này nữa. Nếu bạn đã lưu mẫu chuyển tiền trong app
         ngân hàng, hãy xóa mẫu đó.
@@ -132,9 +132,9 @@ export default async function PlanStopPage({
         title="Kế hoạch đã dừng"
         action={
           status.campaign_slug ? (
-            <ButtonLink href={`/campaigns/${status.campaign_slug}`}>Xem trang chiến dịch</ButtonLink>
+            <ButtonLink href={`/chien-dich/${status.campaign_slug}`}>Xem trang chiến dịch</ButtonLink>
           ) : (
-            <ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>
+            <ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>
           )
         }
       >

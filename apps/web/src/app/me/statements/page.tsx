@@ -179,7 +179,7 @@ export default async function StatementsPage({
         id="upload"
         title="Tải sao kê mới"
         action={
-          <Link href="/demo/statement-checker" className="inline-flex min-h-11 items-center text-sm link">
+          <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center text-sm link">
             Kiểm thử file sao kê cục bộ trước khi tải →
           </Link>
         }

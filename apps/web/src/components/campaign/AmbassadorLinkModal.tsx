@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
-import type { AmbassadorActionState } from "@/app/campaigns/[slug]/ambassador-actions"
+import type { AmbassadorActionState } from "@/app/chien-dich/[slug]/ambassador-actions"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
 import { CheckIcon, ShareIcon, UsersIcon } from "@/components/ui/icons"
@@ -15,7 +15,7 @@ const noSubscribe = () => () => {}
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
- * "Tạo link kêu gọi giúp chiến dịch" trigger & modal on `/campaigns/[slug]`
+ * "Tạo link kêu gọi giúp chiến dịch" trigger & modal on `/chien-dich/[slug]`
  * (DOS/Give#319).
  *
  * - Guests see a clean sign-in link (`/auth/login?return_path=...`).

@@ -210,9 +210,9 @@ describe("GET /me/pledges/export (DOS/Give#453)", () => {
     expect(lines[1]).toContain("'-2+3+cmd")
     expect(lines[1]).toContain("'=IMPORTXML")
     expect(lines[1]).toContain(",500000,500000,VND,Đã thanh toán,")
-    expect(lines[1]).toContain("/campaigns/boardgame-viet/statement")
+    expect(lines[1]).toContain("/chien-dich/boardgame-viet/sao-ke")
     expect(lines[2]).toContain(",300000,0,VND,Chờ thanh toán,")
-    expect(lines[2]).not.toContain("/campaigns/tam-dung")
+    expect(lines[2]).not.toContain("/chien-dich/tam-dung")
   })
 
   it("applies validated filters and sets X-Export-Filtered: true and suffixed ASCII filename", async () => {

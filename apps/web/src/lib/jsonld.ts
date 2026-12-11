@@ -18,7 +18,7 @@ function normalizeOrigin(origin: string): string {
   return origin.replace(/\/+$/, "")
 }
 
-/** Schema.org `WebSite` with Sitelinks SearchAction pointing to `/campaigns?q=`. */
+/** Schema.org `WebSite` with Sitelinks SearchAction pointing to `/chien-dich?q=`. */
 export function buildWebsiteJsonLd(origin: string) {
   const baseUrl = normalizeOrigin(origin)
   return {
@@ -30,7 +30,7 @@ export function buildWebsiteJsonLd(origin: string) {
       "@type": "SearchAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${baseUrl}/campaigns?q={search_term_string}`,
+        urlTemplate: `${baseUrl}/chien-dich?q={search_term_string}`,
       },
       "query-input": "required name=search_term_string",
     },

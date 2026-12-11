@@ -141,7 +141,7 @@ export function buildPublicStatementVerificationLink(
   if (!campaign || typeof campaign.status !== "string") return null
   if (!isPublicStatus(campaign.status as CampaignStatus)) return null
   if (!isValidCampaignSlug(campaign.slug)) return null
-  const path = `/campaigns/${campaign.slug}/statement`
+  const path = `/chien-dich/${campaign.slug}/sao-ke`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return {
     path,

@@ -1,0 +1,96 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import { DEMO_SAMPLE_SAFE_NOTICE, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+import { SampleShowcaseStrip } from "./SampleShowcaseStrip"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+let container: HTMLDivElement
+let root: Root
+let restorePolyfills: () => void
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  restorePolyfills = installRadixDomPolyfills()
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  restorePolyfills()
+})
+
+function renderStrip() {
+  act(() => {
+    root.render(createElement(SampleShowcaseStrip))
+  })
+}
+
+function selectTab(value: "all" | "give" | "back") {
+  const tab = container.querySelector<HTMLButtonElement>(`[data-sample-filter-tab="${value}"]`)!
+  act(() => {
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+    tab.click()
+  })
+}
+
+describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536)", () => {
+  it("renders all 6 sample projects by default with non-payment notice, local SVG covers, and /trai-nghiem?du-an= links", () => {
+    renderStrip()
+
+    expect(container.querySelector("[data-sample-showcase-notice]")?.textContent).toContain(DEMO_SAMPLE_SAFE_NOTICE)
+
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(["Tất cả (6)", "Từ thiện (4)", "Dự án sáng tạo (2)"])
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+
+    const cards = [...container.querySelectorAll("[data-sample-card]")]
+    expect(cards).toHaveLength(6)
+    expect(cards.map((c) => c.getAttribute("data-sample-card"))).toEqual([...SAMPLE_CAMPAIGN_SLUGS])
+
+    for (const card of cards) {
+      const slug = card.getAttribute("data-sample-card")!
+      expect(card.querySelector(`a[href="/trai-nghiem?du-an=${slug}"]`)).not.toBeNull()
+      expect(card.querySelector(`[data-sample-cover="${slug}"] svg[aria-hidden="true"]`)).not.toBeNull()
+      // Zero external <img> tags inside sample cards
+      expect(card.querySelector("img")).toBeNull()
+    }
+
+    // Semantic tokens only: zero raw Tailwind palette classes or rounded-full pills
+    const html = container.innerHTML
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+    expect(html).not.toContain("rounded-full")
+  })
+
+  it("filters between 4 give charity campaigns and 2 back creative projects interactively", () => {
+    renderStrip()
+
+    selectTab("give")
+    const giveCards = [...container.querySelectorAll("[data-sample-card]")]
+    expect(giveCards).toHaveLength(4)
+    expect(giveCards.map((c) => c.getAttribute("data-sample-card"))).toEqual([
+      "nuoc-sach-ban-may",
+      "bua-com-vung-cao",
+      "nhip-cau-dan-sinh",
+      "anh-sang-hoc-duong",
+    ])
+
+    selectTab("back")
+    const backCards = [...container.querySelectorAll("[data-sample-card]")]
+    expect(backCards).toHaveLength(2)
+    expect(backCards.map((c) => c.getAttribute("data-sample-card"))).toEqual(["ky-su-dai-viet", "lang-gom-cham"])
+
+    selectTab("all")
+    expect(container.querySelectorAll("[data-sample-card]")).toHaveLength(6)
+  })
+})

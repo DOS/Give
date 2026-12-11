@@ -316,7 +316,7 @@ describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Giv
     expect(html).toContain("In / Lưu biên nhận PDF")
     expect(html).toContain("Xưởng Đèn Gỗ")
     expect(html).toContain("Đã xác minh")
-    expect(html).toContain("/campaigns/den-go/statement")
+    expect(html).toContain("/chien-dich/den-go/sao-ke")
     expect(html).toContain("không phải hóa đơn tài chính")
     expect(html).toContain("khấu trừ thuế")
 
@@ -557,9 +557,9 @@ describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Giv
       const html = await renderPage()
       expect(html).toContain("Biên nhận đối soát minh bạch")
       expect(html).toContain("Sao kê công khai hiện không khả dụng")
-      expect(html).not.toContain("/statement")
+      expect(html).not.toContain("/sao-ke")
       expect(html).not.toContain("Tải thẻ “Tôi đã đồng hành”")
-      expect(html).not.toContain(`href="/campaigns/${campaignOverrides.slug}"`)
+      expect(html).not.toContain(`href="/chien-dich/${campaignOverrides.slug}"`)
       expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
     }
   })

@@ -1,0 +1,620 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound, redirect } from "next/navigation"
+import { cache } from "react"
+
+import { AccountChanges } from "@/components/AccountChanges"
+import { MoneyTotals } from "@/components/MoneyTotals"
+import { PublicEvidenceList } from "@/components/PublicEvidence"
+import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBreakdownCard"
+import { Badge } from "@/components/ui/Badge"
+import { buttonClass } from "@/components/ui/Button"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { CloseIcon, DownloadIcon, SearchIcon } from "@/components/ui/icons"
+import { FilterNav, TabNav } from "@/components/ui/Tabs"
+import { TagLink } from "@/components/ui/Tag"
+import { listPublicAccountChanges } from "@/lib/account-swaps"
+import { siteOrigin } from "@/lib/auth/origin"
+import { getSession } from "@/lib/auth/session"
+import { getCampaignBySlug, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
+import { csvFilenameSlug } from "@/lib/csv"
+import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import { SLUG_PATTERN } from "@/lib/slug"
+import {
+  categoryLabel,
+  countActiveStatementFilters,
+  counterpartyLabel,
+  DISBURSEMENT_CATEGORIES,
+  explainedNotDonation,
+  formatStatementDateParam,
+  getMoneyTotals,
+  listPublicEvidence,
+  listStatement,
+  listStatementPairs,
+  parseStatementParams,
+  remainingAmount,
+  returnedTransferText,
+  STATEMENT_FILTER_LABELS,
+  STATEMENT_FILTERS,
+  STATEMENT_PAGE_SIZE,
+  STATEMENT_SEARCH_MAX_LENGTH,
+  statementExportHref,
+  statementHref,
+  type DisbursementCategory,
+  type PublicEvidence,
+  type StatementPair,
+  type StatementRow,
+  type StatementSearchFilters,
+} from "@/lib/statement"
+import { computeStatementBreakdown, fetchStatementBreakdownRows } from "@/lib/statement-breakdown"
+import { dbAs } from "@/lib/supabase"
+
+import { PrintStatementButton } from "./PrintStatementButton"
+import { reportEvidence } from "./actions"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+const CATEGORY_ENTRIES = Object.entries(DISBURSEMENT_CATEGORIES) as [DisbursementCategory, string][]
+
+function dateRangeLabel(from: string | null, to: string | null): string {
+  if (from && to) {
+    return from === to
+      ? `Ngày ${formatStatementDateParam(from)}`
+      : `Từ ${formatStatementDateParam(from)} đến ${formatStatementDateParam(to)}`
+  }
+  if (from) return `Từ ngày ${formatStatementDateParam(from)}`
+  if (to) return `Đến ngày ${formatStatementDateParam(to)}`
+  return ""
+}
+
+/**
+ * Public statement of a campaign (design section 2.4): every transaction of
+ * its receiving account, in and out, as an anonymous visitor reads it from
+ * give.public_statement, with the evidence images of each explained
+ * disbursement from give.public_disbursement_evidence. Only public campaigns
+ * have one. The session only decides whether the report form is shown.
+ */
+const loadCampaign = cache(async (slug: string) => {
+  if (!SLUG_PATTERN.test(slug) || slug.length > 80) return null
+  const db = dbAs()
+  const campaign = await getCampaignBySlug(db, slug)
+  return campaign && isPublicStatus(campaign.status) ? { campaign, db } : null
+})
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const loaded = await loadCampaign((await params).slug)
+  if (!loaded) return { title: "Không tìm thấy" }
+  return {
+    title: `Sao kê: ${loaded.campaign.title}`,
+    description: "Mọi khoản tiền vào và ra của tài khoản nhận, kèm giải trình chi của người tổ chức.",
+  }
+}
+
+export default async function StatementPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const loaded = await loadCampaign((await params).slug)
+  if (!loaded) notFound()
+  const { campaign, db } = loaded
+  const { filter, page, milestone, category, from, to, q } = parseStatementParams(await searchParams)
+  const activeFilters: StatementSearchFilters = { milestone, category, from, to, q }
+  const activeSearchCount = countActiveStatementFilters({ milestone, category, from, to, q })
+  const hasAnyFilter = filter !== "all" || activeSearchCount > 0
+
+  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows] = await Promise.all([
+    getMoneyTotals(db, campaign.id),
+    listStatement(db, campaign.id, filter, page, activeFilters),
+    getSession(),
+    // A failed read hides the notice rather than the statement.
+    listPublicAccountChanges(db, campaign.id).catch(() => []),
+    listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
+    // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
+    fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
+  ])
+  if (!totals) notFound()
+  const breakdown = breakdownRows
+    ? computeStatementBreakdown(breakdownRows.rows, milestones, {
+        isTruncated: breakdownRows.isTruncated,
+        maxRows: breakdownRows.maxRows,
+      })
+    : null
+  const pages = Math.max(1, Math.ceil(total / STATEMENT_PAGE_SIZE))
+  // A stale link past the end (rows were explained since) goes to the last page.
+  if (page > pages) redirect(statementHref(campaign.slug, filter, pages, activeFilters))
+  const [evidence, pairs] = await Promise.all([
+    listPublicEvidence(
+      db,
+      campaign.id,
+      // Refund evidence is never public (it would name the donor); the view leaves it out too.
+      rows.filter((row) => row.direction === "out" && row.explained && !row.is_refund).map((row) => row.id)
+    ),
+    // A failed read leaves out the other row's amount and day, not the returned-transfer note.
+    listStatementPairs(db, campaign.id, rows).catch(() => new Map<string, StatementPair>()),
+  ])
+  const milestoneById = new Map(milestones.map((m) => [m.id, m.title]))
+  const selectedMilestoneTitle = milestone ? (milestoneById.get(milestone) ?? "Mốc đã chọn") : null
+  const showDisbursementFilters = filter === "all" || filter === "out"
+  const showCategoryControl = showDisbursementFilters || category !== null
+  const showMilestoneControl = (showDisbursementFilters && milestones.length > 0) || milestone !== null
+  const formKey = [filter, milestone ?? "", category ?? "", from ?? "", to ?? "", q ?? ""].join("\0")
+  const rangeText = dateRangeLabel(from, to)
+  const printFilterParts: string[] = []
+  if (filter !== "all") printFilterParts.push(STATEMENT_FILTER_LABELS[filter])
+  if (selectedMilestoneTitle) printFilterParts.push(`Mốc: ${selectedMilestoneTitle}`)
+  if (category) printFilterParts.push(`Danh mục: ${DISBURSEMENT_CATEGORIES[category]}`)
+  if (rangeText) printFilterParts.push(rangeText)
+  if (q) printFilterParts.push(`Từ khoá: “${q}”`)
+
+  const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page, activeFilters))}`
+  const exportHref = statementExportHref(campaign.slug, filter, activeFilters)
+  const safeSlug = csvFilenameSlug(campaign.slug, "sao-ke")
+  const canonicalPath = `/chien-dich/${campaign.slug}/sao-ke`
+  const origin = siteOrigin()
+  const canonicalUrl = origin ? `${origin}${canonicalPath}` : canonicalPath
+  const printedAt = formatDateTime(new Date().toISOString())
+
+  return (
+    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24">
+      <div className="print-only mb-6 hidden border-b border-border pb-4 print:block">
+        <p className="text-sm font-semibold text-muted">Give · Sao kê công khai</p>
+        <p className="mt-1 text-h3 text-fg">{campaign.title}</p>
+        <p className="mt-1 text-sm text-muted">
+          Nguồn công khai:{" "}
+          <a href={canonicalUrl} className="underline">
+            {canonicalUrl}
+          </a>
+          {" · "}
+          In lúc: {printedAt}
+          {printFilterParts.length > 0 ? ` · Bộ lọc: ${printFilterParts.join(" · ")}` : ""}
+          {pages > 1 ? ` · Trang ${page}/${pages} (${rows.length}/${total} giao dịch)` : ""}
+        </p>
+        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
+          <div>
+            <dt className="inline text-muted">Đã nhận: </dt>
+            <dd className="inline font-semibold text-fg">{formatVnd(totals.paid_amount)}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted">Đã chi: </dt>
+            <dd className="inline font-semibold text-fg">{formatVnd(totals.disbursed_amount)}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted">Đã hoàn: </dt>
+            <dd className="inline font-semibold text-fg">{formatVnd(totals.refunded_amount)}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted">Còn lại: </dt>
+            <dd className="inline font-semibold text-fg">{formatVnd(remainingAmount(totals))}</dd>
+          </div>
+          {totals.unexplained_out_count > 0 && (
+            <div>
+              <dt className="inline text-muted">Chưa giải trình: </dt>
+              <dd className="inline font-semibold text-warning">
+                {formatVnd(totals.unexplained_out_amount)} ({totals.unexplained_out_count} khoản)
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+      <p className="min-w-0 print:hidden">
+        <Link
+          href={`/chien-dich/${campaign.slug}`}
+          className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-sm break-words text-muted hover:text-fg hover:underline"
+        >
+          <span aria-hidden>←</span>
+          {campaign.title}
+        </Link>
+      </p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-h1-phone tracking-tight sm:text-h1">Sao kê chiến dịch</h1>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <a
+            href={exportHref}
+            download={`sao-ke-${safeSlug}.csv`}
+            className={buttonClass({ variant: "secondary", size: "sm" })}
+          >
+            <DownloadIcon aria-hidden />
+            <span>Tải CSV sao kê</span>
+          </a>
+          <PrintStatementButton />
+        </div>
+      </div>
+      <TabNav
+        label="Nội dung chiến dịch"
+        className="mt-6"
+        items={[
+          { href: `/chien-dich/${campaign.slug}`, label: "Câu chuyện", current: false },
+          { href: statementHref(campaign.slug, "all"), label: "Sao kê", current: filter !== "in" },
+          {
+            href: statementHref(campaign.slug, "in"),
+            label: campaign.type === "give" ? "Người ủng hộ" : "Người đồng hành",
+            current: filter === "in",
+          },
+        ]}
+      />
+      <p className="mt-6 max-w-[68ch] text-fg">
+        Đây là bản sao sao kê tài khoản nhận của chiến dịch. Give không giữ tiền và không sửa số liệu: mỗi khoản chi do
+        người tổ chức tự giải trình, kèm ảnh chứng từ. Tiền vào hiện tên hiển thị người ủng hộ đã chọn, hoặc &quot;Ẩn
+        danh&quot;; tên chủ tài khoản ngân hàng, số tài khoản của người ủng hộ và nội dung chuyển khoản không được công
+        khai.
+      </p>
+
+      {/* Detail page, 8/4 (DESIGN.md 2.2): the figures come first on phones, beside the rows from 1024px. */}
+      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 print:block print:space-y-6">
+        <div className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static">
+          <MoneyTotals totals={totals} />
+          <AccountChanges changes={accountChanges} />
+        </div>
+
+        <div className="min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">
+          {breakdown && (
+            <DisbursementBreakdownCard
+              slug={campaign.slug}
+              breakdown={breakdown}
+              activeFilter={filter}
+              activeCategory={category}
+              activeMilestone={milestone}
+            />
+          )}
+          <section className="min-w-0" aria-labelledby="statement-heading">
+            <h2 id="statement-heading" className="sr-only">
+              Giao dịch
+            </h2>
+            <FilterNav
+              label="Lọc giao dịch"
+              items={STATEMENT_FILTERS.map((value) => ({
+                href: statementHref(
+                  campaign.slug,
+                  value,
+                  1,
+                  value === "in" || value === "unexplained"
+                    ? { ...activeFilters, milestone: null, category: null }
+                    : activeFilters
+                ),
+                label: STATEMENT_FILTER_LABELS[value],
+                current: filter === value,
+                count: value === "unexplained" ? totals.unexplained_out_count : undefined,
+              }))}
+            />
+
+            <form
+              key={formKey}
+              action={`/chien-dich/${campaign.slug}/sao-ke`}
+              method="get"
+              role="search"
+              aria-label="Tìm kiếm và lọc sao kê"
+              className="mt-4 space-y-4 card p-4 sm:p-6 print:hidden"
+            >
+              {filter !== "all" && <input type="hidden" name="filter" value={filter} />}
+              <div className="min-w-0">
+                <label htmlFor="statement-q" className="label">
+                  Tìm trong sao kê
+                </label>
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+                  <input
+                    id="statement-q"
+                    name="q"
+                    type="search"
+                    defaultValue={q ?? ""}
+                    maxLength={STATEMENT_SEARCH_MAX_LENGTH}
+                    placeholder="Tên người ủng hộ, người nhận, mục đích chi hoặc 4 số cuối tài khoản"
+                    className="field pl-10"
+                  />
+                </div>
+              </div>
+
+              {(showCategoryControl || showMilestoneControl) && (
+                <div
+                  className={
+                    showCategoryControl && showMilestoneControl
+                      ? "grid gap-4 sm:grid-cols-2 [&>*]:min-w-0"
+                      : "grid gap-4 [&>*]:min-w-0"
+                  }
+                >
+                  {showCategoryControl && (
+                    <div>
+                      <label htmlFor="statement-category" className="label">
+                        Danh mục chi
+                      </label>
+                      <select id="statement-category" name="category" className="field" defaultValue={category ?? ""}>
+                        <option value="">Tất cả danh mục</option>
+                        {CATEGORY_ENTRIES.map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {showMilestoneControl && (
+                    <div>
+                      <label htmlFor="statement-milestone" className="label">
+                        Mốc mục tiêu
+                      </label>
+                      <select
+                        id="statement-milestone"
+                        name="milestone"
+                        className="field"
+                        defaultValue={milestone ?? ""}
+                      >
+                        <option value="">Tất cả mốc mục tiêu</option>
+                        {milestones.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                        {milestone && !milestoneById.has(milestone) && <option value={milestone}>Mốc đã chọn</option>}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+                <div>
+                  <label htmlFor="statement-from" className="label">
+                    Từ ngày
+                  </label>
+                  <input id="statement-from" name="from" type="date" className="field" defaultValue={from ?? ""} />
+                </div>
+                <div>
+                  <label htmlFor="statement-to" className="label">
+                    Đến ngày
+                  </label>
+                  <input id="statement-to" name="to" type="date" className="field" defaultValue={to ?? ""} />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="submit" className={buttonClass({ variant: "secondary" })}>
+                    Áp dụng bộ lọc
+                  </button>
+                  {hasAnyFilter && (
+                    <Link href={statementHref(campaign.slug, "all")} className="inline-flex min-h-11 items-center link">
+                      Xoá bộ lọc
+                    </Link>
+                  )}
+                </div>
+                <p className="text-sm text-muted tabular-nums">{COUNT.format(total)} giao dịch</p>
+              </div>
+            </form>
+
+            {activeSearchCount > 0 && (
+              <div
+                className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden"
+                aria-label="Bộ lọc đang áp dụng"
+              >
+                <span className="text-muted">Đang lọc ({activeSearchCount}):</span>
+                {milestone && selectedMilestoneTitle && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, milestone: null })}
+                    aria-label={`Bỏ lọc mốc ${selectedMilestoneTitle}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Mốc: {selectedMilestoneTitle}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {category && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, category: null })}
+                    aria-label={`Bỏ lọc danh mục ${DISBURSEMENT_CATEGORIES[category]}`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">Danh mục: {DISBURSEMENT_CATEGORIES[category]}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {rangeText && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, from: null, to: null })}
+                    aria-label="Bỏ lọc khoảng thời gian"
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">{rangeText}</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                {q && (
+                  <TagLink
+                    href={statementHref(campaign.slug, filter, 1, { ...activeFilters, q: null })}
+                    aria-label={`Bỏ tìm “${q}”`}
+                    className="max-w-full"
+                  >
+                    <span className="min-w-0 truncate">“{q}”</span>
+                    <CloseIcon width={16} height={16} className="shrink-0" />
+                  </TagLink>
+                )}
+                <Link href={statementHref(campaign.slug, filter)} className="inline-flex min-h-11 items-center link">
+                  Xoá tất cả
+                </Link>
+              </div>
+            )}
+
+            {rows.length === 0 ? (
+              activeSearchCount > 0 ? (
+                <EmptyState
+                  title="Không có giao dịch nào khớp bộ lọc"
+                  icon={<SearchIcon width={40} height={40} />}
+                  action={
+                    <Link href={statementHref(campaign.slug, "all")} className={buttonClass({ variant: "secondary" })}>
+                      Xoá bộ lọc
+                    </Link>
+                  }
+                >
+                  Thử từ khoá ngắn hơn, đổi khoảng ngày hoặc bỏ bớt bộ lọc.
+                </EmptyState>
+              ) : (
+                <p className="mt-6 text-muted">
+                  {filter === "unexplained"
+                    ? "Không có khoản chi nào chưa giải trình."
+                    : "Chưa có giao dịch nào trong sao kê."}
+                </p>
+              )
+            ) : (
+              <ol className="mt-6 divide-y divide-border card">
+                {rows.map((row, index) => (
+                  <StatementItem
+                    key={row.id}
+                    row={row}
+                    deferOffscreen={index >= 6}
+                    evidence={evidence.get(row.id) ?? []}
+                    pair={pairs.get(row.id) ?? null}
+                    milestoneTitle={row.milestone_id ? (milestoneById.get(row.milestone_id) ?? null) : null}
+                    report={session ? reportEvidence : null}
+                    loginHref={loginHref}
+                  />
+                ))}
+              </ol>
+            )}
+
+            {pages > 1 && (
+              <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Trang">
+                {page > 1 ? (
+                  <Link
+                    href={statementHref(campaign.slug, filter, page - 1, activeFilters)}
+                    className={buttonClass({ variant: "secondary" })}
+                  >
+                    ← Mới hơn
+                  </Link>
+                ) : (
+                  <span />
+                )}
+                <span className="text-muted">
+                  Trang {page} / {pages}
+                </span>
+                {page < pages ? (
+                  <Link
+                    href={statementHref(campaign.slug, filter, page + 1, activeFilters)}
+                    className={buttonClass({ variant: "secondary" })}
+                  >
+                    Cũ hơn →
+                  </Link>
+                ) : (
+                  <span />
+                )}
+              </nav>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function StatementItem({
+  row,
+  deferOffscreen = false,
+  evidence,
+  pair,
+  milestoneTitle,
+  report,
+  loginHref,
+}: {
+  row: StatementRow
+  /** Skip off-screen layout/paint for long ledger pages while keeping print intact. */
+  deferOffscreen?: boolean
+  evidence: PublicEvidence[]
+  /** The other row of a returned transfer, when this row is one. */
+  pair: StatementPair | null
+  milestoneTitle: string | null
+  report: typeof reportEvidence | null
+  loginHref: string
+}) {
+  const incoming = row.direction === "in"
+  const category = categoryLabel(row.category)
+  // A transfer between the campaign's own accounts after a swap (DOS/Give#84):
+  // neither a donation nor spending, so neither green nor an explanation block.
+  const ownTransfer = Boolean(row.own_transfer_label)
+
+  return (
+    <li
+      className={
+        deferOffscreen
+          ? "flex flex-wrap items-start justify-between gap-3 p-4 [contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
+          : "flex flex-wrap items-start justify-between gap-3 p-4"
+      }
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm text-muted">
+          {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
+          {" · "}
+          {incoming ? "Tiền vào" : "Tiền ra"}
+        </p>
+        <p className="font-medium break-words">
+          {incoming && row.return_of && pair
+            ? `Ngân hàng trả lại ${pair.is_refund ? "khoản hoàn tiền" : "khoản chi"}`
+            : counterpartyLabel(row)}
+          {row.counterparty_account_masked && (
+            <span className="ml-2 text-sm font-normal text-muted">TK {row.counterparty_account_masked}</span>
+          )}
+        </p>
+        {ownTransfer && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <Badge tone="info">Chuyển tài khoản</Badge>
+            <span className="text-fg">
+              {incoming
+                ? "Tiền từ tài khoản cũ của chiến dịch, không tính là tiền ủng hộ mới."
+                : "Chuyển sang tài khoản mới của chiến dịch, không tính là khoản chi."}
+            </span>
+            {row.own_transfer_at && <span>Give xác nhận ngày {formatDate(row.own_transfer_at)}</span>}
+          </p>
+        )}
+        {!ownTransfer && !incoming && row.explained && (
+          <div className="text-fg">
+            <p className="break-words">{row.purpose}</p>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+              {row.is_refund && <Badge tone="info">Hoàn tiền</Badge>}
+              {category && <span>{category}</span>}
+              {milestoneTitle && <span>Mốc: {milestoneTitle}</span>}
+              {row.explained_at && <span>Giải trình ngày {formatDate(row.explained_at)}</span>}
+            </p>
+            <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />
+            {row.returned_by && <ReturnedNote row={row} pair={pair} />}
+          </div>
+        )}
+        {!ownTransfer && !incoming && !row.explained && (
+          <p className="text-warning">Người tổ chức chưa giải trình khoản chi này.</p>
+        )}
+        {!ownTransfer && explainedNotDonation(row) && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <Badge>Không phải tiền ủng hộ</Badge>
+            {row.in_explained_at && <span>Give giải trình ngày {formatDate(row.in_explained_at)}</span>}
+          </p>
+        )}
+        {incoming && row.return_of && <ReturnedNote row={row} pair={pair} />}
+        {incoming && !ownTransfer && !row.return_of && row.after_close && (
+          <p className="text-sm text-warning">Tiền về sau khi chiến dịch đã kết thúc.</p>
+        )}
+      </div>
+      <p className={`shrink-0 font-semibold tabular-nums ${incoming && !ownTransfer ? "text-primary" : "text-fg"}`}>
+        {incoming ? "+" : "−"}
+        {formatVnd(row.amount)}
+      </p>
+    </li>
+  )
+}
+
+/**
+ * Both rows of a returned transfer (DOS/Give#72), with the bank fee when the
+ * bank kept one (DOS/Give#195); the words are returnedTransferText's.
+ */
+function ReturnedNote({ row, pair }: { row: StatementRow; pair: StatementPair | null }) {
+  const incoming = row.direction === "in"
+  const recorded = row.returned_at ? ` Give ghi nhận ngày ${formatDate(row.returned_at)}.` : ""
+  const text = returnedTransferText(row, pair)
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+      {incoming ? <Badge>Không phải tiền ủng hộ</Badge> : <Badge tone="info">Bị ngân hàng trả lại</Badge>}
+      <span>
+        {text}
+        {recorded}
+      </span>
+    </p>
+  )
+}

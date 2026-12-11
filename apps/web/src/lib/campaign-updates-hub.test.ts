@@ -210,16 +210,16 @@ describe("parseUpdatesHubFilters & campaignUpdatesHref", () => {
   })
 
   it("builds clean canonical hrefs omitting defaults for 'Tất cả' reset", () => {
-    expect(campaignUpdatesHref(SLUG)).toBe(`/campaigns/${SLUG}/updates`)
-    expect(campaignUpdatesHref(SLUG, { visibility: "all", page: 1 })).toBe(`/campaigns/${SLUG}/updates`)
+    expect(campaignUpdatesHref(SLUG)).toBe(`/chien-dich/${SLUG}/cap-nhat`)
+    expect(campaignUpdatesHref(SLUG, { visibility: "all", page: 1 })).toBe(`/chien-dich/${SLUG}/cap-nhat`)
     expect(campaignUpdatesHref(SLUG, { visibility: "public", page: 1 })).toBe(
-      `/campaigns/${SLUG}/updates?visibility=public`
+      `/chien-dich/${SLUG}/cap-nhat?visibility=public`
     )
     expect(campaignUpdatesHref(SLUG, { visibility: "supporters", page: 2 })).toBe(
-      `/campaigns/${SLUG}/updates?visibility=supporters&page=2`
+      `/chien-dich/${SLUG}/cap-nhat?visibility=supporters&page=2`
     )
-    expect(campaignUpdatesHref(SLUG, { visibility: "all", page: 3 })).toBe(`/campaigns/${SLUG}/updates?page=3`)
-    expect(campaignUpdateHubPermalinkPath(SLUG, "u-42")).toBe(`/campaigns/${SLUG}/updates#cap-nhat-u-42`)
+    expect(campaignUpdatesHref(SLUG, { visibility: "all", page: 3 })).toBe(`/chien-dich/${SLUG}/cap-nhat?page=3`)
+    expect(campaignUpdateHubPermalinkPath(SLUG, "u-42")).toBe(`/chien-dich/${SLUG}/cap-nhat#cap-nhat-u-42`)
   })
 })
 
@@ -364,9 +364,9 @@ describe("buildCampaignUpdatesHubModel", () => {
       lockedCount: 1,
     })
     expect(model.publicUpdatesForJsonLd.map((u) => u.id)).toEqual(["u-pub"])
-    expect(model.links.reportPath).toBe(`/campaigns/${SLUG}/report`)
-    expect(model.links.statementPath).toBe(`/campaigns/${SLUG}/statement`)
-    expect(model.links.supportPath).toBe(`/campaigns/${SLUG}#ung-ho`)
+    expect(model.links.reportPath).toBe(`/chien-dich/${SLUG}/bao-cao`)
+    expect(model.links.statementPath).toBe(`/chien-dich/${SLUG}/sao-ke`)
+    expect(model.links.supportPath).toBe(`/chien-dich/${SLUG}#ung-ho`)
   })
 
   it("strictly masks monetary progress and disables statement/report links on pre-launch approved campaigns", () => {
@@ -459,7 +459,7 @@ describe("buildCampaignUpdatesHubModel", () => {
 
     expect(model.money.raisedVnd).toBe(45_000_000)
     expect(model.money.supportersCount).toBe(28)
-    expect(model.links.supportPath).toBe(`/campaigns/${SLUG}/pledge`)
+    expect(model.links.supportPath).toBe(`/chien-dich/${SLUG}/dong-hanh`)
   })
 })
 
@@ -474,8 +474,8 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
   it("builds canonical metadata and OpenGraph strictly from public campaign info", () => {
     const meta = buildUpdatesHubMetadata(makeCampaign())
     expect(meta.title).toBe("Hành trình & Cập nhật: Xây trường Bản Mây")
-    expect(meta.alternates?.canonical).toBe(`/campaigns/${SLUG}/updates`)
-    expect(meta.openGraph?.url).toBe(`/campaigns/${SLUG}/updates`)
+    expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/cap-nhat`)
+    expect(meta.openGraph?.url).toBe(`/chien-dich/${SLUG}/cap-nhat`)
   })
 
   it("emits BreadcrumbList and CollectionPage JSON-LD via safeJsonLd with zero supporter-only leakage", () => {
@@ -486,7 +486,7 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
       "@type": "ListItem",
       position: 6,
       name: "Hành trình & Cập nhật",
-      item: `https://give.vn/campaigns/${SLUG}/updates`,
+      item: `https://give.vn/chien-dich/${SLUG}/cap-nhat`,
     })
 
     const updates: ViewerCampaignUpdate[] = [
@@ -523,7 +523,7 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
     })
 
     expect(collection["@type"]).toBe("CollectionPage")
-    expect(collection.url).toBe(`https://give.vn/campaigns/${SLUG}/updates`)
+    expect(collection.url).toBe(`https://give.vn/chien-dich/${SLUG}/cap-nhat`)
     expect(collection.mainEntity.numberOfItems).toBe(MAX_JSONLD_UPDATES)
 
     const serialized = safeJsonLd(collection)

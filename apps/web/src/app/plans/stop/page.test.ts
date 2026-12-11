@@ -69,7 +69,7 @@ describe("/plans/stop", () => {
     state.result = row("stopped")
     const html = await render({ t: signed })
     expect(html).toContain("Kế hoạch đã dừng")
-    expect(html).toContain('href="/campaigns/nuoc-sach"')
+    expect(html).toContain('href="/chien-dich/nuoc-sach"')
     expect(html).not.toContain("<form")
   })
 

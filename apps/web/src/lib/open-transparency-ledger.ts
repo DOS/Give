@@ -48,7 +48,7 @@ import { listPublishedImpactReportCampaignIds } from "./transparency"
  * - Fails closed on query errors: `fetchOpenTransparencyLedger` and
  *   `loadOpenTransparencyLedgerStrict` throw so API/CSV endpoints return 503
  *   instead of fabricating `0 ₫` totals; `loadOpenTransparencyLedger` returns
- *   `null` for `/transparency` so the page renders an unavailable notice.
+ *   `null` for `/minh-bach` so the page renders an unavailable notice.
  */
 
 export const OPEN_LEDGER_SCHEMA_VERSION = "1.0"
@@ -517,8 +517,8 @@ export function computeOpenTransparencyLedger(input: ComputeOpenLedgerInput): Op
       hasImpactReport,
       endsAt: meta.ends_at ?? null,
       createdAt: meta.created_at ?? null,
-      campaignPath: `/campaigns/${encodedSlug}`,
-      statementPath: `/campaigns/${encodedSlug}/statement`,
+      campaignPath: `/chien-dich/${encodedSlug}`,
+      statementPath: `/chien-dich/${encodedSlug}/sao-ke`,
     })
 
     const typeAcc = type === "back" ? backAcc : giveAcc
@@ -836,8 +836,8 @@ const getCachedOpenTransparencyLedger = unstable_cache(
 )
 
 /**
- * Anonymous, cached (300s), fail-closed loader for `/transparency/export` and
- * `/transparency/ledger.json`: throws on DB or configuration error so callers
+ * Anonymous, cached (300s), fail-closed loader for `/minh-bach/export` and
+ * `/minh-bach/ledger.json`: throws on DB or configuration error so callers
  * return HTTP 503 with `no-store` instead of fabricating `0 ₫` totals.
  */
 export async function loadOpenTransparencyLedgerStrict(
@@ -859,7 +859,7 @@ export async function loadOpenTransparencyLedgerStrict(
 }
 
 /**
- * Anonymous, cached (300s), fail-open loader for `/transparency` page UI:
+ * Anonymous, cached (300s), fail-open loader for `/minh-bach` page UI:
  * returns `null` on DB error so the page renders an unavailable state without
  * fabricating `0 ₫` numbers and keeps the static transparency charter intact.
  */

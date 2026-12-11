@@ -168,7 +168,7 @@ export function campaignUpdateAnchor(updateId: string): string {
 }
 
 export function campaignUpdatePath(slug: string, updateId: string): string {
-  return `/campaigns/${encodeURIComponent(slug)}#${campaignUpdateAnchor(updateId)}`
+  return `/chien-dich/${encodeURIComponent(slug)}#${campaignUpdateAnchor(updateId)}`
 }
 
 export interface Organizer {
@@ -320,7 +320,7 @@ export const DISCOVERY_SORTS: readonly { value: DiscoverySort; label: string }[]
   { value: "recently_audited", label: "Mới cập nhật sao kê" },
 ]
 
-/** Quick-filter pills rendered under the /campaigns filter bar (DOS/Give#318). */
+/** Quick-filter pills rendered under the /chien-dich filter bar (DOS/Give#318). */
 export const DISCOVERY_HIGHLIGHT_PILLS: readonly { value: DiscoveryHighlightSort; label: string }[] = [
   { value: "ending_soon", label: "Sắp hết hạn" },
   { value: "almost_funded", label: "Sắp đạt mục tiêu" },
@@ -406,7 +406,7 @@ export function parseDiscoveryFilters(params: Record<string, string | string[] |
   }
 }
 
-/** Builds a /campaigns URL for the given filters, dropping empty and default ones. */
+/** Builds a /chien-dich URL for the given filters, dropping empty and default ones. */
 export function discoveryHref(filters: Partial<DiscoveryFilters>, hash?: string): string {
   const params = new URLSearchParams()
   if (filters.type) params.set("type", filters.type)
@@ -416,7 +416,7 @@ export function discoveryHref(filters: Partial<DiscoveryFilters>, hash?: string)
   if (filters.sort && filters.sort !== DEFAULT_DISCOVERY.sort) params.set("sort", filters.sort)
   if (filters.page && filters.page > 1) params.set("page", String(filters.page))
   const query = params.toString()
-  return (query ? `/campaigns?${query}` : "/campaigns") + (hash ? `#${hash}` : "")
+  return (query ? `/chien-dich?${query}` : "/chien-dich") + (hash ? `#${hash}` : "")
 }
 
 // ---------------------------------------------------------------------------

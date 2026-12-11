@@ -259,7 +259,7 @@ export function publicCampaignStatementLink(
   origin?: string
 ): string {
   if (!campaign || !isPublicStatus(campaign.status) || !SLUG_PATTERN.test(campaign.slug)) return ""
-  const path = `/campaigns/${campaign.slug}/statement`
+  const path = `/chien-dich/${campaign.slug}/sao-ke`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return safeOrigin ? `${safeOrigin}${path}` : path
 }

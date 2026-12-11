@@ -6,7 +6,7 @@ import { formatVnd } from "@/lib/format"
 import type { MilestoneRollup } from "@/lib/transparency"
 
 /**
- * Campaign milestones & Milestone Evidence Timeline on `/campaigns/[slug]`
+ * Campaign milestones & Milestone Evidence Timeline on `/chien-dich/[slug]`
  * (DOS/Give#268, #314).
  *
  * Milestone completion is derived from public money totals (`raisedAmount`),

@@ -316,9 +316,9 @@ describe("buildAnnualGivingReport — campaign grouping, __proto__ safety, URL h
       confirmedTotalVnd: 600_000,
       sharePercent: 60,
       isPublic: true,
-      campaignPath: "/campaigns/du-an-b",
-      statementPath: "/campaigns/du-an-b/statement",
-      statementUrl: "https://give.vn/campaigns/du-an-b/statement",
+      campaignPath: "/chien-dich/du-an-b",
+      statementPath: "/chien-dich/du-an-b/sao-ke",
+      statementUrl: "https://give.vn/chien-dich/du-an-b/sao-ke",
     })
     expect(report.campaigns[1]).toMatchObject({
       campaignId: "__proto__",
@@ -328,9 +328,9 @@ describe("buildAnnualGivingReport — campaign grouping, __proto__ safety, URL h
       confirmedTotalVnd: 400_000,
       sharePercent: 40,
       isPublic: true,
-      campaignPath: "/campaigns/chien-dich-a",
-      statementPath: "/campaigns/chien-dich-a/statement",
-      statementUrl: "https://give.vn/campaigns/chien-dich-a/statement",
+      campaignPath: "/chien-dich/chien-dich-a",
+      statementPath: "/chien-dich/chien-dich-a/sao-ke",
+      statementUrl: "https://give.vn/chien-dich/chien-dich-a/sao-ke",
     })
 
     // Appendix sorted chronologically (oldest -> newest)

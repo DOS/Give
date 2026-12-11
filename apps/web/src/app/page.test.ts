@@ -201,8 +201,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
     })
   })
 
-  describe("empty-site state (0 live campaigns)", () => {
-    it("points the hero CTA to /start, renders the empty state instead of 'Đang được quan tâm', and keeps 'Hai cách gây quỹ' links pointing to /campaigns", async () => {
+  describe("empty-site state (0 live campaigns, DOS/Give#536)", () => {
+    it("renders /tao-chien-dich primary CTA + /trai-nghiem quiet link, SampleFeaturedReceipt in Hero, 6-project SampleShowcaseStrip below, and keeps 'Hai cách gây quỹ' links pointing to /chien-dich", async () => {
       const { html, doc } = await renderHome()
 
       const discoverCall = state.calls.find((c) => c.target === "rpc:discover_campaigns")
@@ -215,25 +215,56 @@ describe("HomePage (/, DOS/Give#233)", () => {
         p_limit: 10,
       })
 
-      // First section is the hero: one primary CTA to /start, no discovery CTA and no FeaturedReceipt.
+      // First section is the hero: strictly 1 primary CTA (/tao-chien-dich), quiet link (/trai-nghiem), and SampleFeaturedReceipt.
       const hero = doc.querySelector("section")!
-      const heroLinks = Array.from(hero.querySelectorAll("a")).map((a) => ({
-        label: a.textContent.trim(),
-        href: a.getAttribute("href"),
-      }))
-      expect(heroLinks).toEqual([{ label: "Tạo chiến dịch của bạn", href: "/start" }])
+      expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+      expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent.trim()).toBe(
+        "Tạo chiến dịch của bạn"
+      )
+      const demoHeroLink = hero.querySelector('a[href="/trai-nghiem"]')
+      expect(demoHeroLink?.textContent.trim()).toBe("Xem trải nghiệm mẫu")
+      expect(demoHeroLink?.className).toContain("min-h-11")
+      expect(demoHeroLink?.className).not.toContain("btn-primary")
       expect(html).not.toContain("Khám phá chiến dịch")
-      expect(html).not.toContain("Xem chiến dịch & sao kê")
 
-      // Empty state replaces "Đang được quan tâm".
+      // Hero right column renders SampleFeaturedReceipt for nuoc-sach-ban-may (never an empty void).
+      const sampleReceipt = hero.querySelector("[data-sample-featured-receipt]")
+      expect(sampleReceipt).toBeTruthy()
+      expect(sampleReceipt!.textContent).toContain("Dữ liệu mẫu minh họa")
+      expect(sampleReceipt!.textContent).toContain("Không nhận chuyển khoản thật")
+      expect(sampleReceipt!.textContent).toContain("Nước sạch Vùng cao Bản Mây")
+      expect(sampleReceipt!.querySelector('a[href="/trai-nghiem?du-an=nuoc-sach-ban-may"]')).toBeTruthy()
+
+      // SampleShowcaseStrip replaces cold EmptyState and displays all 6 sample projects with filter tabs.
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
-      expect(html).not.toContain("Đang được quan tâm")
-      expect(html).not.toContain("Xem tất cả")
-      const headings = Array.from(doc.querySelectorAll("h2")).map((h) => h.textContent.trim())
-      expect(headings).toContain("Chưa có chiến dịch nào đang gây quỹ")
-      expect(html).toContain("Chiến dịch hiện ở đây ngay khi được duyệt.")
+      expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
+      const sampleStrip = doc.querySelector("[data-sample-showcase-strip]")
+      expect(sampleStrip).toBeTruthy()
+      expect(sampleStrip!.querySelector("#du-an-mau-heading")?.textContent.trim()).toBe("Dự án mẫu minh họa trên Give")
+      expect(sampleStrip!.querySelector("[data-sample-showcase-notice]")?.textContent).toContain(
+        "Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật"
+      )
+      const filterTabs = Array.from(sampleStrip!.querySelectorAll('[role="tab"]')).map((t) => t.textContent.trim())
+      expect(filterTabs).toEqual(["Tất cả (6)", "Từ thiện (4)", "Dự án sáng tạo (2)"])
+      const sampleCards = Array.from(sampleStrip!.querySelectorAll("[data-sample-card]"))
+      expect(sampleCards).toHaveLength(6)
+      expect(sampleCards.map((c) => c.querySelector("h3 a")?.getAttribute("href"))).toEqual([
+        "/trai-nghiem?du-an=nuoc-sach-ban-may",
+        "/trai-nghiem?du-an=bua-com-vung-cao",
+        "/trai-nghiem?du-an=nhip-cau-dan-sinh",
+        "/trai-nghiem?du-an=anh-sang-hoc-duong",
+        "/trai-nghiem?du-an=ky-su-dai-viet",
+        "/trai-nghiem?du-an=lang-gom-cham",
+      ])
 
-      // Per docs/product-owner-config.md (2026-11-16 decision), "Hai cách gây quỹ" keeps its /campaigns links.
+      // Strict semantic tokens & financial safety on 0-DB homepage
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+      )
+      expect(html).not.toMatch(/000201/)
+      expect(html).not.toMatch(/\b9704\d{2}\b/)
+
+      // Per docs/product-owner-config.md (2026-11-16 decision), "Hai cách gây quỹ" keeps its /chien-dich links.
       const ways = doc.querySelector("#hai-hinh-thuc")
       expect(ways).toBeTruthy()
       const wayLinks = Array.from(ways!.querySelectorAll("a")).map((a) => ({
@@ -244,27 +275,27 @@ describe("HomePage (/, DOS/Give#233)", () => {
         { label: "Xem chiến dịch từ thiện", href: discoveryHref({ type: "give" }) },
         { label: "Xem dự án sáng tạo", href: discoveryHref({ type: "back" }) },
       ])
-      expect(wayLinks.every((l) => l.href?.startsWith("/campaigns"))).toBe(true)
+      expect(wayLinks.every((l) => l.href?.startsWith("/chien-dich"))).toBe(true)
 
-      // Trust strip (with /transparency charter link) and bottom organizer band still render.
+      // Trust strip (with /minh-bach charter link) and bottom organizer band still render.
       const trustStrip = doc.querySelector("#minh-bach")
       expect(trustStrip).toBeTruthy()
-      const transparencyLink = trustStrip!.querySelector('a[href="/transparency"]')
+      const transparencyLink = trustStrip!.querySelector('a[href="/minh-bach"]')
       expect(transparencyLink?.textContent?.trim()).toBe("Tìm hiểu cách Give đối soát →")
       const organizerBand = doc.querySelector('section[aria-labelledby="to-chuc-heading"]')!
       expect(organizerBand.querySelector("#to-chuc-heading")?.textContent.trim()).toBe("Bạn có một việc cần gây quỹ?")
       expect(organizerBand.querySelectorAll(".btn-primary")).toHaveLength(1)
-      expect(organizerBand.querySelector('a[href="/for-organizers"]')?.textContent?.trim()).toBe(
+      expect(organizerBand.querySelector('a[href="/don-vi-to-chuc"]')?.textContent?.trim()).toBe(
         "Dành cho tổ chức gây quỹ →"
       )
-      expect(organizerBand.querySelector('a[href="/for-sponsors"]')?.textContent?.trim()).toBe(
+      expect(organizerBand.querySelector('a[href="/doanh-nghiep"]')?.textContent?.trim()).toBe(
         "Tài trợ đối ứng CSR 1:1 →"
       )
     })
   })
 
   describe("live campaigns state", () => {
-    it("renders FeaturedReceipt for featured, up to 3 CampaignCard items in 'Đang được quan tâm', and hero CTA to /campaigns", async () => {
+    it("renders FeaturedReceipt for featured, up to 3 CampaignCard items in 'Đang được quan tâm', and hero CTA to /chien-dich", async () => {
       // Campaign 2 (give, 80M) is featured; remaining 4 supply 3 cards (closest-to-goal trending first, then newest).
       setupHome([
         { n: 1, type: "give", goal: 100_000_000, raised: 30_000_000, supporters: 11 },
@@ -276,39 +307,39 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       const { html, doc } = await renderHome()
 
-      // Hero primary CTA points to /campaigns, secondary link to /start, and FeaturedReceipt shows campaign 2.
+      // Hero primary CTA points to /chien-dich, secondary link to /tao-chien-dich, and FeaturedReceipt shows campaign 2.
       const hero = doc.querySelector("section")!
       const heroLinks = Array.from(hero.querySelectorAll("a")).map((a) => ({
         label: a.textContent.trim(),
         href: a.getAttribute("href"),
       }))
       expect(heroLinks).toEqual([
-        { label: "Khám phá chiến dịch", href: "/campaigns" },
-        { label: "Tạo chiến dịch của bạn", href: "/start" },
-        { label: "Chiến dịch số 2", href: "/campaigns/chien-dich-2" },
-        { label: "Xem chiến dịch & sao kê", href: "/campaigns/chien-dich-2" },
-        { label: "Xem sao kê", href: "/campaigns/chien-dich-2/statement" },
+        { label: "Khám phá chiến dịch", href: "/chien-dich" },
+        { label: "Tạo chiến dịch của bạn", href: "/tao-chien-dich" },
+        { label: "Chiến dịch số 2", href: "/chien-dich/chien-dich-2" },
+        { label: "Xem chiến dịch & sao kê", href: "/chien-dich/chien-dich-2" },
+        { label: "Xem sao kê", href: "/chien-dich/chien-dich-2/sao-ke" },
       ])
       // Strictly one primary button in the Home Hero region (DESIGN.md 6).
       expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
 
-      // "Đang được quan tâm" shows "Xem tất cả" -> /campaigns and caps cards at 3: #3 (90%), #1 (30%), #4 (newest).
+      // "Đang được quan tâm" shows "Xem tất cả" -> /chien-dich and caps cards at 3: #3 (90%), #1 (30%), #4 (newest).
       const interesting = doc.querySelector('section[aria-labelledby="quan-tam-heading"]')
       expect(interesting).toBeTruthy()
       const seeAll = Array.from(interesting!.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem tất cả")
-      expect(seeAll?.getAttribute("href")).toBe("/campaigns")
+      expect(seeAll?.getAttribute("href")).toBe("/chien-dich")
 
       const cards = Array.from(interesting!.querySelectorAll("article"))
       expect(cards).toHaveLength(3)
       expect(cards.map((c) => c.querySelector("h3 a")?.getAttribute("href"))).toEqual([
-        "/campaigns/chien-dich-3",
-        "/campaigns/chien-dich-1",
-        "/campaigns/chien-dich-4",
+        "/chien-dich/chien-dich-3",
+        "/chien-dich/chien-dich-1",
+        "/chien-dich/chien-dich-4",
       ])
       expect(cards[0].textContent).toContain("25 người đồng hành")
       expect(cards[1].textContent).toContain("11 người ủng hộ")
-      expect(interesting!.innerHTML).not.toContain("/campaigns/chien-dich-5")
+      expect(interesting!.innerHTML).not.toContain("/chien-dich/chien-dich-5")
     })
 
     it("omits both the empty state and 'Đang được quan tâm' when the sole live campaign is featured in the hero", async () => {
@@ -316,8 +347,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       const { html, doc } = await renderHome()
 
-      expect(doc.querySelector('a[href="/campaigns"]')?.textContent.trim()).toBe("Khám phá chiến dịch")
-      expect(doc.querySelector('a[href="/campaigns/chien-dich-1/statement"]')).toBeTruthy()
+      expect(doc.querySelector('a[href="/chien-dich"]')?.textContent.trim()).toBe("Khám phá chiến dịch")
+      expect(doc.querySelector('a[href="/chien-dich/chien-dich-1/sao-ke"]')).toBeTruthy()
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
       expect(doc.querySelector("#sap-dat-muc-tieu-heading")).toBeNull()
       expect(doc.querySelector("#minh-bach-sao-ke-heading")).toBeNull()
@@ -400,13 +431,13 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const almostLink = Array.from(almostSection!.querySelectorAll("a")).find(
         (a) => a.textContent.trim() === "Xem tất cả"
       )
-      expect(almostLink?.getAttribute("href")).toBe("/campaigns?sort=almost_funded")
+      expect(almostLink?.getAttribute("href")).toBe("/chien-dich?sort=almost_funded")
       expect(almostLink?.getAttribute("aria-label")).toBe("Xem tất cả Sắp đạt mục tiêu")
       const almostCards = Array.from(almostSection!.querySelectorAll("article"))
       expect(almostCards).toHaveLength(2)
       expect(almostCards.map((c) => c.querySelector("h3 a")?.getAttribute("href"))).toEqual([
-        "/campaigns/chien-dich-1",
-        "/campaigns/chien-dich-11",
+        "/chien-dich/chien-dich-1",
+        "/chien-dich/chien-dich-11",
       ])
       expect(almostSection!.textContent).not.toContain("Sao kê mới nhất:")
 
@@ -419,7 +450,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const auditedLink = Array.from(auditedSection!.querySelectorAll("a")).find(
         (a) => a.textContent.trim() === "Xem tất cả"
       )
-      expect(auditedLink?.getAttribute("href")).toBe("/campaigns?status=all&sort=recently_audited")
+      expect(auditedLink?.getAttribute("href")).toBe("/chien-dich?status=all&sort=recently_audited")
       expect(auditedLink?.getAttribute("aria-label")).toBe("Xem tất cả Minh bạch sao kê gần đây")
       const auditedCards = Array.from(auditedSection!.querySelectorAll("article"))
       expect(auditedCards).toHaveLength(2)
@@ -522,7 +553,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
           "@type": "SearchAction",
           target: {
             "@type": "EntryPoint",
-            urlTemplate: "https://give.vn/campaigns?q={search_term_string}",
+            urlTemplate: "https://give.vn/chien-dich?q={search_term_string}",
           },
           "query-input": "required name=search_term_string",
         },

@@ -97,16 +97,16 @@ describe("monthly-plans-hub URL, filter, and link helpers (DOS/Give#444)", () =>
   })
 
   it("gates public campaign and statement links strictly on isPublicStatus + SLUG_PATTERN", () => {
-    expect(publicPlanCampaignHref({ slug: "bua-trua", status: "live" })).toBe("/campaigns/bua-trua")
-    expect(publicPlanCampaignHref({ slug: "bua-trua", status: "closed" })).toBe("/campaigns/bua-trua")
+    expect(publicPlanCampaignHref({ slug: "bua-trua", status: "live" })).toBe("/chien-dich/bua-trua")
+    expect(publicPlanCampaignHref({ slug: "bua-trua", status: "closed" })).toBe("/chien-dich/bua-trua")
     expect(publicPlanCampaignHref({ slug: "bua-trua", status: "suspended" })).toBeNull()
     expect(publicPlanCampaignHref({ slug: "bua-trua", status: "cancelled" })).toBeNull()
     expect(publicPlanCampaignHref({ slug: "../evil", status: "live" })).toBeNull()
     expect(publicPlanCampaignHref(null)).toBeNull()
 
-    expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" })).toBe("/campaigns/bua-trua/statement")
+    expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" })).toBe("/chien-dich/bua-trua/sao-ke")
     expect(publicPlanStatementLink({ slug: "bua-trua", status: "live" }, "https://give.vn")).toBe(
-      "https://give.vn/campaigns/bua-trua/statement"
+      "https://give.vn/chien-dich/bua-trua/sao-ke"
     )
     expect(publicPlanStatementLink({ slug: "bua-trua", status: "draft" }, "https://give.vn")).toBe("")
     expect(publicPlanStatementLink({ slug: "BAD_SLUG", status: "live" }, "https://give.vn")).toBe("")
@@ -353,9 +353,9 @@ describe("bounded keyset scan and CSV builder", () => {
     // Formula trigger neutralized, statement URL present for live campaign
     expect(lines[1]).toContain("'=SUM(A1:A2) Bữa trưa")
     expect(lines[1]).toContain(",200000,200000,Đã nhận,Không,")
-    expect(lines[1]).toContain("https://give.vn/campaigns/bua-trua-cho-em/statement")
+    expect(lines[1]).toContain("https://give.vn/chien-dich/bua-trua-cho-em/sao-ke")
     // Non-received exports 0 confirmed VND and omits statement URL for suspended campaign
     expect(lines[2]).toContain(",200000,0,Mã QR đã hết hạn,Có,")
-    expect(lines[2]).not.toContain("/campaigns/hidden-camp/statement")
+    expect(lines[2]).not.toContain("/chien-dich/hidden-camp/sao-ke")
   })
 })

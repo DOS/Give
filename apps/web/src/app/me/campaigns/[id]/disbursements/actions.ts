@@ -89,8 +89,8 @@ async function load(session: Session, campaignId: string, transactionId: string)
 function refresh(campaign: CampaignWithRefs) {
   revalidatePath(`/me/campaigns/${campaign.id}/disbursements`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 }
 
 /** Explains one outgoing transaction, optionally as a refund, with evidence images. */

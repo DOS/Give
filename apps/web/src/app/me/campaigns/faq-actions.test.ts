@@ -99,7 +99,7 @@ describe("FAQ server actions (DOS/Give#316)", () => {
       },
     ])
     expect(revalidatePathMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
-    expect(revalidatePathMock).toHaveBeenCalledWith("/campaigns/chien-dich-mau")
+    expect(revalidatePathMock).toHaveBeenCalledWith("/chien-dich/chien-dich-mau")
   })
 
   it("accepted co-organizer editor (#264) updates an FAQ on a live campaign", async () => {

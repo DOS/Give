@@ -454,7 +454,7 @@ export function buildOrganizerDossier(input: BuildOrganizerDossierInput): Organi
     }
 
     const encodedSlug = encodeURIComponent(campaign.slug)
-    const campaignPath = `/campaigns/${encodedSlug}`
+    const campaignPath = `/chien-dich/${encodedSlug}`
     const statementPath = statementHref(campaign.slug, "all")
     const reportPath = campaignReportHref(campaign.slug)
     const endsAt = validIsoTimestamp(campaign.ends_at)

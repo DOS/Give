@@ -219,7 +219,7 @@ export function publicPlanCampaignHref(
   campaign: { slug: string; status: CampaignStatus } | null | undefined
 ): string | null {
   if (!campaign || !isPublicStatus(campaign.status) || !SLUG_PATTERN.test(campaign.slug)) return null
-  return `/campaigns/${campaign.slug}`
+  return `/chien-dich/${campaign.slug}`
 }
 
 /** Public campaign statement path (or absolute URL with valid origin) gated strictly on `isPublicStatus` + `SLUG_PATTERN`. */
@@ -229,7 +229,7 @@ export function publicPlanStatementLink(
 ): string {
   const base = publicPlanCampaignHref(campaign)
   if (!base) return ""
-  const path = `${base}/statement`
+  const path = `${base}/sao-ke`
   const safeOrigin = origin ? siteOrigin(origin) : undefined
   return safeOrigin ? `${safeOrigin}${path}` : path
 }

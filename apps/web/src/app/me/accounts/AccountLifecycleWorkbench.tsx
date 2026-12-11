@@ -334,7 +334,7 @@ function AccountCard({ item, bindChoices }: { item: AccountWorkbenchItem; bindCh
         (bindChoices.length === 0 ? (
           <p className="border-t border-border pt-4 text-fg">
             Tạo chiến dịch, rồi quay lại đây để gắn tài khoản trước khi gửi duyệt.{" "}
-            <Link href="/start" className="link">
+            <Link href="/tao-chien-dich" className="link">
               Tạo chiến dịch
             </Link>
           </p>

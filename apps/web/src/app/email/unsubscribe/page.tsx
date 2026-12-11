@@ -29,7 +29,7 @@ export default async function UnsubscribePage({
       <EmptyState
         level={1}
         title="Đã hủy nhận email tổng kết"
-        action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+        action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
       >
         Give không gửi email tổng kết chiến dịch tới địa chỉ này nữa. Email giao dịch (biên nhận, yêu cầu thanh toán,
         quyết định kiểm duyệt) vẫn được gửi.
@@ -57,7 +57,7 @@ export default async function UnsubscribePage({
       <EmptyState
         level={1}
         title="Đường dẫn hủy đăng ký không hợp lệ"
-        action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+        action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
       >
         Hãy mở lại đường dẫn &ldquo;Hủy đăng ký&rdquo; trong email bạn nhận được từ Give.
       </EmptyState>

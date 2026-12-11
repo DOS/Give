@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * Unit, security-gate, and SSR/component tests for printable A4/A5 offline
- * fundraising posters & ambassador standees at `/campaigns/[slug]/poster`
+ * fundraising posters & ambassador standees at `/chien-dich/[slug]/ap-phich`
  * (DOS/Give#430).
  */
 import { Window } from "happy-dom"
@@ -62,13 +62,13 @@ vi.mock("@/lib/supabase", () => ({
   },
   dbService: () => {
     state.dbServiceCalls += 1
-    throw new Error("dbService must never be called from /campaigns/[slug]/poster")
+    throw new Error("dbService must never be called from /chien-dich/[slug]/ap-phich")
   },
 }))
 
-const { default: CampaignPosterPage, generateMetadata } = await import("@/app/campaigns/[slug]/poster/page")
-const { default: CampaignPosterNotFound } = await import("@/app/campaigns/[slug]/poster/not-found")
-const { PrintPosterButton } = await import("@/app/campaigns/[slug]/poster/PrintPosterButton")
+const { default: CampaignPosterPage, generateMetadata } = await import("@/app/chien-dich/[slug]/ap-phich/page")
+const { default: CampaignPosterNotFound } = await import("@/app/chien-dich/[slug]/ap-phich/not-found")
+const { PrintPosterButton } = await import("@/app/chien-dich/[slug]/ap-phich/PrintPosterButton")
 const { QrPosterButton } = await import("@/components/QrPosterButton")
 
 function campaignFixture(overrides: Partial<PublicCampaign> = {}): PublicCampaign {
@@ -215,15 +215,17 @@ describe("campaign-poster pure helpers (DOS/Give#430)", () => {
   })
 
   it("builds clean poster hrefs and drops invalid ref codes", () => {
-    expect(campaignPosterHref(SLUG)).toBe(`/campaigns/${SLUG}/poster`)
-    expect(campaignPosterHref(SLUG, { size: "a4" })).toBe(`/campaigns/${SLUG}/poster`)
-    expect(campaignPosterHref(SLUG, { size: "a5" })).toBe(`/campaigns/${SLUG}/poster?size=a5`)
+    expect(campaignPosterHref(SLUG)).toBe(`/chien-dich/${SLUG}/ap-phich`)
+    expect(campaignPosterHref(SLUG, { size: "a4" })).toBe(`/chien-dich/${SLUG}/ap-phich`)
+    expect(campaignPosterHref(SLUG, { size: "a5" })).toBe(`/chien-dich/${SLUG}/ap-phich?size=a5`)
     expect(campaignPosterHref(SLUG, { size: "a5", refCode: "MINH2026" })).toBe(
-      `/campaigns/${SLUG}/poster?ref=minh2026&size=a5`
+      `/chien-dich/${SLUG}/ap-phich?ref=minh2026&size=a5`
     )
-    expect(campaignPosterHref(SLUG, { size: "a4", refCode: "minh2026" })).toBe(`/campaigns/${SLUG}/poster?ref=minh2026`)
+    expect(campaignPosterHref(SLUG, { size: "a4", refCode: "minh2026" })).toBe(
+      `/chien-dich/${SLUG}/ap-phich?ref=minh2026`
+    )
     expect(campaignPosterHref(SLUG, { size: "a5", refCode: "<script>alert(1)</script>" })).toBe(
-      `/campaigns/${SLUG}/poster?size=a5`
+      `/chien-dich/${SLUG}/ap-phich?size=a5`
     )
   })
 
@@ -232,10 +234,10 @@ describe("campaign-poster pure helpers (DOS/Give#430)", () => {
     expect(posterBaseOrigin("https://give.vn/")).toBe("https://give.vn")
     expect(posterBaseOrigin("http://localhost:3000/foo")).toBe("http://localhost:3000")
     expect(posterBaseOrigin("javascript:alert(1)")).toBe("https://give.vn")
-    expect(posterShortUrl("https://give.vn", `/campaigns/${SLUG}?ref=minh2026`)).toBe(
-      `give.vn/campaigns/${SLUG}?ref=minh2026`
+    expect(posterShortUrl("https://give.vn", `/chien-dich/${SLUG}?ref=minh2026`)).toBe(
+      `give.vn/chien-dich/${SLUG}?ref=minh2026`
     )
-    expect(posterShortUrl(undefined, `/campaigns/${SLUG}/statement`)).toBe(`give.vn/campaigns/${SLUG}/statement`)
+    expect(posterShortUrl(undefined, `/chien-dich/${SLUG}/sao-ke`)).toBe(`give.vn/chien-dich/${SLUG}/sao-ke`)
   })
 
   it("run-length encodes QR matrices into crisp SVG path commands", () => {
@@ -247,9 +249,9 @@ describe("campaign-poster pure helpers (DOS/Give#430)", () => {
     expect(qrMatrixToSvgPath({ size: 0, bits: "" })).toBe("")
     expect(qrMatrixToSvgPath({ size: 3, bits: "10" })).toBe("")
 
-    const qr = buildPosterQrSvg("https://give.vn", `/campaigns/${SLUG}`)
-    expect(qr.url).toBe(`https://give.vn/campaigns/${SLUG}`)
-    expect(qr.shortUrl).toBe(`give.vn/campaigns/${SLUG}`)
+    const qr = buildPosterQrSvg("https://give.vn", `/chien-dich/${SLUG}`)
+    expect(qr.url).toBe(`https://give.vn/chien-dich/${SLUG}`)
+    expect(qr.shortUrl).toBe(`give.vn/chien-dich/${SLUG}`)
     expect(qr.size).toBeGreaterThanOrEqual(29)
     expect(qr.path.length).toBeGreaterThan(20)
     // Quiet zone (4 modules) means row 0..3 never start a dark run.
@@ -330,15 +332,15 @@ describe("campaign-poster pure helpers (DOS/Give#430)", () => {
     expect(model.organizerVerified).toBe(true)
     expect(model.verifiedStatementBadge).toBe("Sao kê đối chiếu ngân hàng")
     expect(model.ambassador).toEqual({ refCode: "minh2026", displayName: "Nguyễn Minh" })
-    expect(model.primaryQr.url).toBe(`https://give.vn/campaigns/${SLUG}?ref=minh2026`)
-    expect(model.statementQr.url).toBe(`https://give.vn/campaigns/${SLUG}/statement`)
+    expect(model.primaryQr.url).toBe(`https://give.vn/chien-dich/${SLUG}?ref=minh2026`)
+    expect(model.statementQr.url).toBe(`https://give.vn/chien-dich/${SLUG}/sao-ke`)
     expect(model.primaryQr.url).not.toContain("000201")
     expect(model.statementQr.url).not.toContain("ref=")
     expect(model.sizeHrefs).toEqual({
-      a4: `/campaigns/${SLUG}/poster?ref=minh2026`,
-      a5: `/campaigns/${SLUG}/poster?ref=minh2026&size=a5`,
+      a4: `/chien-dich/${SLUG}/ap-phich?ref=minh2026`,
+      a5: `/chien-dich/${SLUG}/ap-phich?ref=minh2026&size=a5`,
     })
-    expect(model.backHref).toBe(`/campaigns/${SLUG}?ref=minh2026`)
+    expect(model.backHref).toBe(`/chien-dich/${SLUG}?ref=minh2026`)
     expect(model.snapshotAtText).toContain("09/12/2026")
   })
 
@@ -362,11 +364,11 @@ describe("campaign-poster pure helpers (DOS/Give#430)", () => {
     expect(model.supportersText).toBeNull()
     expect(model.timeRemainingText).toBeNull()
     expect(model.ambassador).toBeNull()
-    expect(model.primaryQr.url).toBe(`https://give.vn/campaigns/${SLUG}`)
+    expect(model.primaryQr.url).toBe(`https://give.vn/chien-dich/${SLUG}`)
   })
 })
 
-describe("/campaigns/[slug]/poster SSR page & security gates (DOS/Give#430)", () => {
+describe("/chien-dich/[slug]/ap-phich SSR page & security gates (DOS/Give#430)", () => {
   it("renders A4 poster with strictly anonymous dbAs(), two crisp vector SVG QRs, no .card, and no raw bank info", async () => {
     const element = await CampaignPosterPage({
       params: Promise.resolve({ slug: SLUG }),
@@ -400,7 +402,7 @@ describe("/campaigns/[slug]/poster SSR page & security gates (DOS/Give#430)", ()
     expect(html).toContain("Cập nhật lúc")
     expect(html).toContain("GV…")
     expect(html).toContain("Nghị định 93/2021/NĐ-CP")
-    expect(html).toContain(`give.vn/campaigns/${SLUG}/statement`)
+    expect(html).toContain(`give.vn/chien-dich/${SLUG}/sao-ke`)
     expect(html).not.toContain("000201")
     expect(poster.querySelector("[data-ambassador-attribution]")).toBeNull()
   })
@@ -419,9 +421,9 @@ describe("/campaigns/[slug]/poster SSR page & security gates (DOS/Give#430)", ()
     expect(html).toContain("@page { size: A5 portrait; margin: 8mm; }")
     expect(html).toContain('data-poster-size="a5"')
     expect(html).toContain("Kêu gọi đồng hành qua đại sứ: Nguyễn Minh")
-    expect(html).toContain(`give.vn/campaigns/${SLUG}?ref=minh2026`)
-    expect(html).toContain(`/campaigns/${SLUG}/poster?ref=minh2026`)
-    expect(html).toContain(`/campaigns/${SLUG}/poster?ref=minh2026&amp;size=a5`)
+    expect(html).toContain(`give.vn/chien-dich/${SLUG}?ref=minh2026`)
+    expect(html).toContain(`/chien-dich/${SLUG}/ap-phich?ref=minh2026`)
+    expect(html).toContain(`/chien-dich/${SLUG}/ap-phich?ref=minh2026&amp;size=a5`)
   })
 
   it("fails open on malformed, unknown, or errored ?ref= without reflecting unvalidated input", async () => {
@@ -498,7 +500,7 @@ describe("/campaigns/[slug]/poster SSR page & security gates (DOS/Give#430)", ()
     const liveMeta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
     expect(liveMeta.title).toBe("Bản in poster: Xây trường Bản Mây")
     expect(liveMeta.robots).toEqual({ index: false, follow: true })
-    expect(liveMeta.alternates?.canonical).toBe(`/campaigns/${SLUG}/poster`)
+    expect(liveMeta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/ap-phich`)
 
     setupAnonDb({ campaign: campaignFixture({ status: "draft", title: "Chiến dịch mật" }) })
     const draftMeta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
@@ -537,7 +539,7 @@ describe("Poster UI components & QrPosterButton link (DOS/Give#430)", () => {
   it("renders CampaignPosterNotFound with clear copy and discovery CTA", () => {
     const html = renderToStaticMarkup(createElement(CampaignPosterNotFound))
     expect(html).toContain("Không tìm thấy bản in poster")
-    expect(html).toContain("/campaigns")
+    expect(html).toContain("/chien-dich")
   })
 
   it("includes 'Mở bản in A4 sự kiện' link inside QrPosterButton modal", () => {
@@ -566,7 +568,7 @@ describe("Poster UI components & QrPosterButton link (DOS/Give#430)", () => {
     const posterData: CampaignPosterData = {
       campaignId: CAMPAIGN_ID,
       slug: SLUG,
-      path: `/campaigns/${SLUG}`,
+      path: `/chien-dich/${SLUG}`,
       origin: "https://give.vn",
       type: "give",
       typeBadge: "Từ thiện",
@@ -599,7 +601,7 @@ describe("Poster UI components & QrPosterButton link (DOS/Give#430)", () => {
         container.querySelector<HTMLButtonElement>("button")!.click()
       })
       const dialog = document.querySelector('[role="dialog"]')!
-      const printLink = dialog.querySelector<HTMLAnchorElement>(`a[href="/campaigns/${SLUG}/poster"]`)
+      const printLink = dialog.querySelector<HTMLAnchorElement>(`a[href="/chien-dich/${SLUG}/ap-phich"]`)
       expect(printLink).not.toBeNull()
       expect(printLink!.textContent).toContain("Mở bản in A4 sự kiện")
     } finally {

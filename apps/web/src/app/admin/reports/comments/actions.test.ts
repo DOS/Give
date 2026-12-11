@@ -51,7 +51,7 @@ describe("resolveCommentReport (DOS/Give#250)", () => {
       p_action: "hide",
       p_reason: "Lộ số điện thoại",
     })
-    expect(revalidatePathMock.mock.calls).toEqual([["/admin/reports/comments"], ["/campaigns/[slug]", "page"]])
+    expect(revalidatePathMock.mock.calls).toEqual([["/admin/reports/comments"], ["/chien-dich/[slug]", "page"]])
 
     state.handler = () => ({ data: 2 })
     const dismissed = await resolveCommentReport(REPORT, null, form({ action: "dismiss", reason: "Không vi phạm" }))
@@ -123,7 +123,7 @@ describe("moderateComment (DOS/Give#250)", () => {
       message: "Không còn báo cáo đang mở nào của bình luận này.",
     })
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin/reports/comments")
-    expect(revalidatePathMock).toHaveBeenCalledWith("/campaigns/[slug]", "page")
+    expect(revalidatePathMock).toHaveBeenCalledWith("/chien-dich/[slug]", "page")
   })
 
   it("refuses invalid comment ID or action before DB calls", async () => {

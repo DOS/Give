@@ -12,6 +12,40 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v19 (2026-12-11)
+
+Changes on `dev` since Give v18 (`73782139`, Vietnamese Public URL Slugs,
+Homepage 6-Project Sample Showcase & Horizontal Layout Fix — 100% App-only
+release, zero database schema changes, shaped by Modern Web Guidance):
+
+- Horizontal Viewport Overflow & Sticky Header Alignment Fix: adds sticky-safe
+  `overflow-x: clip` on `html` & `body`, `w-full min-w-0` on `<main id="main">`,
+  `w-full` + balanced flex-shrink / `whitespace-nowrap` on `<SiteHeader>`, and
+  explicit `box-sizing: border-box` + `min-width: 0` on `@utility container-page`
+  to eliminate rightward content shift and header clipping while preserving
+  `position: sticky`, 44px touch targets, and `/embed` isolation (`#535` /
+  `#538`).
+- Rich Homepage & Discovery 6-Project Sample Showcase (0-DB Live Fallback):
+  expands `lib/demo-campaign.ts` to 6 reconciled Vietnamese sample projects
+  (4 `give` charity campaigns + 2 `back` creative reward projects) with built-in
+  semantic-token 16:9 SVG covers (`SampleProjectCover`), adds Hero right-column
+  `SampleFeaturedReceipt` and below-Hero tabbed `SampleShowcaseStrip` on `/`
+  plus sample fallback cards on discovery when DB has 0 live campaigns (zero
+  interference when real DB campaigns exist), upgrades interactive multi-project
+  showcase (`?du-an=<slug>`) with `back` reward-tier selection, and enforces
+  strict non-transfer safety (`Ngân hàng Minh họa (Demo Bank)`,
+  `DEMO-93-GIVE-2026`, zero real BINs/accounts/VietQR) (`#536` / `#539`).
+- Full Vietnamese Public URL Slugs, HTTP 301 Redirects, Proxy & SEO Sitemap:
+  physically moves all 14 public route trees to canonical Vietnamese ASCII slugs
+  (`/chien-dich`, `/chien-dich/[slug]` + `/sao-ke`, `/sao-ke/export`,
+  `/bao-cao`, `/cap-nhat`, `/ap-phich`, `/dong-hanh`, `/danh-muc`, `/to-chuc`,
+  `/minh-bach`, `/tao-chien-dich`, `/doanh-nghiep`, `/don-vi-to-chuc`,
+  `/trai-nghiem`, `/kiem-tra-sao-ke`), preserves `/u/[handle]`, `/embed/*`,
+  `/me/*`, `/admin/*`, and `/api/*`, adds 25 ordered `statusCode: 301` redirects
+  in `next.config.ts` (31 tests), syncs `proxy.ts` CDN exemptions &
+  `config.matcher`, and updates `sitemap.ts`, `robots.ts`, JSON-LD, OG cards,
+  email templates, and all internal links (`#537` / `#540`).
+
 ### Give v18 (2026-12-11)
 
 Changes on `dev` since Give v17 (`31204d0c`, Vietnamese Bank Statement Parsers &
@@ -2757,6 +2791,15 @@ Promoted with JOY's approval:
 
 Promoted with JOY's approval:
 
+- **Give v18 (`#527`–`#529`, 100% App-only release):** Give `main` merged `dev`
+  through #534 (merge commit `73782139`, zero new database migrations, verified
+  live on `https://give.vn`), deploying 4 new production Vietnamese bank
+  statement parsers (MB Bank `970422`, Vietcombank `970436`, BIDV `970418`, ACB
+  `970416`) alongside Techcombank (`#527` / #530), 100% browser-local
+  privacy-first Statement Reconciliation Checker (`#528` / #531), dynamic OG
+  card, exact `proxy.ts` CDN exemption, cross-links & `sitemap.ts` (`#529` /
+  #532), and release docs sync (#533).
+
 - **Give v17 (`#519`–`#521`, 100% App-only release):** Give `main` merged `dev`
   through #526 (merge commit `31204d0c`, zero new database migrations, verified
   live on `https://give.vn`), deploying Dynamic 1200x630 OpenGraph PNG cards for
@@ -2769,14 +2812,12 @@ Promoted with JOY's approval:
 
 ### Pending Production (on `dev` / Beta, 2026-12-11)
 
-- **Give v18 (`#527`–`#529`, Vietnamese Bank Statement Parsers & In-Browser
-  Statement Checker — 100% App-only, zero DB changes):** Production server
-  statement parsers for MB Bank (`970422`), Vietcombank (`970436`), BIDV
-  (`970418`), and ACB (`970416`) alongside Techcombank (`#527` / `PR #530`),
-  100% browser-local privacy-first Statement Reconciliation Checker at
-  `/demo/statement-checker` with 5 one-tap bank samples, CSV/TSV + lazy `.xlsx`,
-  and VN PII masking (`#528` / `PR #531`), and `/demo/statement-checker`
-  1200x630 OG card, exact `proxy.ts` CDN exemption, cross-links across `/demo`,
-  `/for-organizers`, and `/me/statements`, and `sitemap.ts` registration
-  (`#529` / `PR #532`) are staged on `dev` (`https://beta.give.vn`) and await
-  Production promotion.
+- **Give v19 (`#535`–`#537`, Vietnamese Public URL Slugs, Homepage 6-Project
+  Sample Showcase & Horizontal Layout Fix — 100% App-only, zero DB changes):**
+  Sticky-safe viewport overflow & header alignment fix (`#535` / `PR #538`),
+  rich 6-project Vietnamese sample showcase 0-DB fallback on `/`, discovery, and
+  multi-project `/trai-nghiem` with built-in semantic-token SVG covers and strict
+  non-transfer safety (`#536` / `PR #539`), and full Vietnamese public URL slugs
+  with 25 HTTP 301 permanent redirects in `next.config.ts`, synced `proxy.ts`,
+  and canonical `sitemap.ts` (`#537` / `PR #540`) are staged on `dev`
+  (`https://beta.give.vn`) and await Production promotion.

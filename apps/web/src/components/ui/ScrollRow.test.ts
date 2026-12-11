@@ -73,7 +73,7 @@ const at = (x: number, w: number) => ({ "data-x": x, "data-w": w })
 const card = createElement(
   "div",
   { "data-ring-box": "", ...at(300, 200) },
-  createElement("a", { href: "/campaigns/be-an", id: "card", ...at(300, 80) }, "Chung tay cùng bé An")
+  createElement("a", { href: "/chien-dich/be-an", id: "card", ...at(300, 80) }, "Chung tay cùng bé An")
 )
 /** A ScrollRow with its items as arguments, as JSX would pass them. */
 const scrollRow = (props: Omit<ComponentProps<typeof ScrollRow>, "children">, ...items: ReactNode[]) =>
@@ -81,9 +81,9 @@ const scrollRow = (props: Omit<ComponentProps<typeof ScrollRow>, "children">, ..
 const inRow = (children: ReactNode, ringRoom = true) =>
   scrollRow(
     { ringRoom },
-    createElement("a", { href: "/campaigns", ...at(0, 80) }, "Tất cả"),
+    createElement("a", { href: "/chien-dich", ...at(0, 80) }, "Tất cả"),
     children,
-    createElement("a", { href: "/campaigns?type=back", ...at(600, 100) }, "Dự án")
+    createElement("a", { href: "/chien-dich?type=back", ...at(600, 100) }, "Dự án")
   )
 const boxOf = (id: string) => document.getElementById(id)!.closest<HTMLElement>("[data-ring-box]")!
 

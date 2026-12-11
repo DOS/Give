@@ -2,7 +2,7 @@ import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { OpenLedgerSection } from "@/app/transparency/OpenLedgerSection"
+import { OpenLedgerSection } from "@/app/minh-bach/OpenLedgerSection"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 import type { CampaignStatus, Category, Db, PublicOrganizer } from "./campaigns"
@@ -655,8 +655,8 @@ describe("OpenLedgerSection UI rendering (DOS/Give#429)", () => {
     const doc = parser.parseFromString(html, "text/html")
 
     expect(doc.querySelector('[data-open-ledger="live"]')).toBeTruthy()
-    expect(doc.querySelector('a[href="/transparency/export"][download]')).toBeTruthy()
-    expect(doc.querySelector('a[href="/transparency/ledger.json"]')).toBeTruthy()
+    expect(doc.querySelector('a[href="/minh-bach/export"][download]')).toBeTruthy()
+    expect(doc.querySelector('a[href="/minh-bach/ledger.json"]')).toBeTruthy()
     expect(doc.querySelector('[data-type-breakdown="give"]')?.textContent).toContain("50.000.000 ₫")
     expect(doc.querySelector('[data-type-breakdown="give"]')?.textContent).toContain("90%")
     expect(doc.querySelector('[data-type-breakdown="back"]')?.textContent).toContain("—")

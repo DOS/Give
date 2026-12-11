@@ -16,7 +16,7 @@ describe("AmbassadorLinkModal (DOS/Give#319)", () => {
         slug: "xay-truong",
         origin: "https://give.vn",
         signedIn: false,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
         defaultName: "",
         initialAmbassador: null,
         action: vi.fn(async (s) => s),
@@ -26,7 +26,7 @@ describe("AmbassadorLinkModal (DOS/Give#319)", () => {
     doc.body.innerHTML = html
 
     const link = doc.querySelector("a")
-    expect(link?.getAttribute("href")).toBe("/auth/login?return_path=%2Fcampaigns%2Fxay-truong")
+    expect(link?.getAttribute("href")).toBe("/auth/login?return_path=%2Fchien-dich%2Fxay-truong")
     expect(link?.textContent).toContain("Tạo link kêu gọi giúp chiến dịch")
     expect(doc.querySelector("button")).toBeNull()
   })
@@ -38,7 +38,7 @@ describe("AmbassadorLinkModal (DOS/Give#319)", () => {
         slug: "xay-truong",
         origin: "https://give.vn",
         signedIn: true,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
         defaultName: "Minh Anh",
         initialAmbassador: null,
         action: vi.fn(async (s) => s),
@@ -52,7 +52,7 @@ describe("AmbassadorLinkModal (DOS/Give#319)", () => {
         slug: "xay-truong",
         origin: "https://give.vn",
         signedIn: true,
-        loginHref: "/auth/login?return_path=%2Fcampaigns%2Fxay-truong",
+        loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
         defaultName: "Minh Anh",
         initialAmbassador: {
           ref_code: "ab23cd45ef",

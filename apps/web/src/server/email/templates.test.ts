@@ -60,7 +60,7 @@ describe("renderEmail: donation_received", () => {
 
   it("links a guest without a tracking token to the public statement", () => {
     const r = renderEmail(email({ tracking_token: null }), ORIGIN)
-    expect(r.text).toContain(`${ORIGIN}/campaigns/nuoc-sach/statement`)
+    expect(r.text).toContain(`${ORIGIN}/chien-dich/nuoc-sach/sao-ke`)
     expect(r.text).not.toContain("/track?")
   })
 
@@ -265,7 +265,7 @@ describe("renderEmail: monthly plans (DOS/Give#276)", () => {
     expect(r.text).toContain("Give sẽ không tạo mã ủng hộ mới và không nhắc bạn")
     expect(r.text).toContain("mẫu chuyển tiền tới tài khoản Vietcombank •••• 6789")
     expect(r.text).toContain("hãy xóa mẫu đó")
-    expect(r.text).toContain(`${ORIGIN}/campaigns/nuoc-sach`)
+    expect(r.text).toContain(`${ORIGIN}/chien-dich/nuoc-sach`)
     expect(r.text).not.toContain("/plans/stop")
     expect(r.oneClickUnsubscribeUrl).toBeNull()
     expect(r.text).not.toMatch(FORBIDDEN)
@@ -322,7 +322,7 @@ describe("renderEmail: plan_account_swapped (DOS/Give#291)", () => {
     )
     expect(r.text).toContain("không yêu cầu bạn chuyển tiền")
     expect(r.text).toContain("tài khoản cũ Vietcombank •••• 0001")
-    expect(r.text).toContain(`Xem trang chiến dịch: ${ORIGIN}/campaigns/nuoc-sach`)
+    expect(r.text).toContain(`Xem trang chiến dịch: ${ORIGIN}/chien-dich/nuoc-sach`)
     const stop = `${ORIGIN}/plans/stop?t=${encodeURIComponent(SIGNED)}`
     const unsub = `${ORIGIN}/email/unsubscribe?t=${UNSUB}`
     expect(r.text).toContain(`Không muốn nhận lời nhắc nữa? Dừng ủng hộ hằng tháng: ${stop}`)

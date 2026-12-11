@@ -294,11 +294,9 @@ describe("MyMonthlyPlansPage (/me/plans, DOS/Give#444)", () => {
     expect(scheduleSection.textContent).toContain("Còn 15 ngày")
 
     // Public statement link strictly gated on isPublicStatus + SLUG_PATTERN
-    expect(doc.querySelector('a[href="/campaigns/bua-trua-cho-em/statement"]')?.textContent).toContain(
-      "Sao kê công khai"
-    )
-    expect(doc.querySelector('a[href="/campaigns/chien-dich-tam-dung/statement"]')).toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/chien-dich-tam-dung"]')).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/bua-trua-cho-em/sao-ke"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/chien-dich-tam-dung/sao-ke"]')).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/chien-dich-tam-dung"]')).toBeNull()
 
     // Inline edit & stop controls on active plan, absent on ended plan
     const listSection = doc.querySelector('section[aria-labelledby="plans-list-heading"]')!

@@ -126,7 +126,7 @@ function quoted(payload: OutboxEmail["payload"], noun: string): string {
 
 function campaignPath(payload: OutboxEmail["payload"]): string | null {
   const slug = text(payload, "campaign_slug")
-  return slug && SLUG_PATTERN.test(slug) ? `/campaigns/${slug}` : null
+  return slug && SLUG_PATTERN.test(slug) ? `/chien-dich/${slug}` : null
 }
 
 function organizerPath(payload: OutboxEmail["payload"]): string {
@@ -161,7 +161,7 @@ function donationReceived(email: OutboxEmail): Content {
       note = "Đường dẫn này dành riêng cho bạn và hết hạn sau 7 ngày; đừng chuyển tiếp email này cho người khác."
     } else {
       const path = campaignPath(p)
-      link = path ? { href: `${path}/statement`, label: "Xem sao kê công khai" } : null
+      link = path ? { href: `${path}/sao-ke`, label: "Xem sao kê công khai" } : null
     }
   } else {
     link = { href: "/me/contributions", label: "Xem các khoản ủng hộ của bạn" }

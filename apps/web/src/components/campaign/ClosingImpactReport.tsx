@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/format"
 import type { CampaignImpactReport } from "@/lib/transparency"
 
 /**
- * Public Closing Impact Report section on `/campaigns/[slug]` (DOS/Give#314).
+ * Public Closing Impact Report section on `/chien-dich/[slug]` (DOS/Give#314).
  *
  * Shown only for publicly visible campaigns when `published_at !== null`.
  * Renders highlights as plain text and summary through Give's safe `<Markdown>`

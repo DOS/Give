@@ -14,7 +14,7 @@ import type { Session } from "@/lib/auth/session"
  * next control's box too (DESIGN.md 6, Focus ring).
  */
 const iconButton =
-  "relative inline-flex size-11 items-center justify-center rounded text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4"
+  "relative inline-flex size-11 shrink-0 items-center justify-center rounded text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4"
 /*
  * The bell's unread badge sits in the corner the inside ring runs through, and
  * a positioned badge paints over an outline: draw the ring on ::after, above
@@ -27,11 +27,11 @@ const menuLink =
 /** The search box: a plain GET to discovery, so it works before hydration. */
 function SearchForm({ id, className }: { id: string; className?: string }) {
   return (
-    <form action="/campaigns" method="get" role="search" className={className}>
+    <form action="/chien-dich" method="get" role="search" className={className}>
       <label htmlFor={id} className="sr-only">
         Tìm chiến dịch
       </label>
-      <div className="relative">
+      <div className="relative min-w-0">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
         <input
           id={id}
@@ -39,7 +39,7 @@ function SearchForm({ id, className }: { id: string; className?: string }) {
           type="search"
           maxLength={80}
           placeholder="Tìm chiến dịch, dự án"
-          className="field pl-10"
+          className="field min-w-0 pl-10"
         />
       </div>
     </form>
@@ -75,7 +75,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
   )
 
   return (
-    <header data-site-header className="sticky top-0 z-40 border-b border-border bg-bg">
+    <header data-site-header className="sticky top-0 z-40 w-full border-b border-border bg-bg">
       {/* `not-sr-only` resets padding to 0, so the padding is set on focus, after it. */}
       <a
         href="#main"
@@ -88,9 +88,14 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
 
         <SearchForm id="site-search" className="hidden max-w-[480px] min-w-0 flex-1 md:block" />
 
-        <div className="ml-auto hidden items-center gap-2 lg:flex">
-          <NavLink href="/campaigns">Khám phá</NavLink>
-          <Link href="/start" className={buttonClass({ variant: "secondary", size: "sm" })}>
+        <div className="ml-auto hidden shrink-0 items-center gap-2 lg:flex">
+          <NavLink href="/chien-dich" className="whitespace-nowrap">
+            Khám phá
+          </NavLink>
+          <Link
+            href="/tao-chien-dich"
+            className={buttonClass({ variant: "secondary", size: "sm", className: "whitespace-nowrap" })}
+          >
             Tạo chiến dịch
           </Link>
           {notices}
@@ -101,7 +106,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
               button={
                 <>
                   <span className="truncate">{name}</span>
-                  <ChevronDownIcon width={16} height={16} />
+                  <ChevronDownIcon width={16} height={16} className="shrink-0" />
                 </>
               }
               panelClassName="absolute right-0 mt-2 w-60 card p-2 shadow-float"
@@ -125,13 +130,16 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
               {logout}
             </Disclosure>
           ) : (
-            <a href="/auth/login" className={buttonClass({ variant: "ghost", size: "sm" })}>
+            <a
+              href="/auth/login"
+              className={buttonClass({ variant: "ghost", size: "sm", className: "whitespace-nowrap" })}
+            >
               Đăng nhập
             </a>
           )}
         </div>
 
-        <div className="ml-auto flex items-center lg:hidden">
+        <div className="ml-auto flex shrink-0 items-center lg:hidden">
           <Disclosure
             label="Tìm kiếm"
             openLabel="Đóng tìm kiếm"
@@ -157,12 +165,12 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
             <div className="container-page space-y-6 py-6">
               <ul className="space-y-1">
                 <li>
-                  <Link href="/campaigns" className={menuLink}>
+                  <Link href="/chien-dich" className={menuLink}>
                     Khám phá chiến dịch
                   </Link>
                 </li>
                 <li>
-                  <Link href="/start" className={menuLink}>
+                  <Link href="/tao-chien-dich" className={menuLink}>
                     Tạo chiến dịch
                   </Link>
                 </li>

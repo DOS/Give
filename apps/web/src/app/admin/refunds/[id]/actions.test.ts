@@ -130,7 +130,7 @@ describe("recordStaffRefund", () => {
     })
     expect(revalidatePath).toHaveBeenCalledWith(`/admin/refunds/${CAMPAIGN}`)
     expect(revalidatePath).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}/disbursements`)
-    expect(revalidatePath).toHaveBeenCalledWith("/campaigns/quy-a/statement")
+    expect(revalidatePath).toHaveBeenCalledWith("/chien-dich/quy-a/sao-ke")
   })
 
   it("always books the refund category, whatever the form sends", async () => {

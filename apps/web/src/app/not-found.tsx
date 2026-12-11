@@ -9,7 +9,7 @@ export default function NotFound() {
       level={1}
       title="Không tìm thấy trang"
       icon={<SearchIcon width={40} height={40} />}
-      action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+      action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
     >
       Trang này không tồn tại hoặc chưa được công khai.
     </EmptyState>
