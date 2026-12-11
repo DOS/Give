@@ -1,0 +1,114 @@
+// @vitest-environment happy-dom
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
+
+import TermsPage, { metadata } from "./page"
+
+const RAW_PALETTE_REGEX =
+  /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-/
+
+const LEGACY_EN_ROUTES = new Set(["/about", "/terms", "/privacy", "/contact", "/campaigns", "/demo", "/transparency"])
+
+function renderTermsPage() {
+  const html = renderToStaticMarkup(createElement(TermsPage)).replace(/\u00a0/g, " ")
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
+  it("exports canonical and OpenGraph metadata in Vietnamese", () => {
+    expect(metadata.title).toBe("Điều khoản sử dụng")
+    expect(metadata.description).toContain("không giữ tiền")
+    expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.alternates?.canonical).toBe("/dieu-khoan")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: "Điều khoản sử dụng · Give",
+      url: "/dieu-khoan",
+    })
+  })
+
+  it("renders effective date, 5 TOC anchor links matching section IDs, and required Vietnamese legal clauses", () => {
+    const { doc } = renderTermsPage()
+    const text = doc.body.textContent ?? ""
+
+    // Effective date & version stamp.
+    expect(text).toContain("Cập nhật lần cuối: 11/12/2026")
+    const timeEl = doc.querySelector('time[datetime="2026-12-11"]')
+    expect(timeEl?.textContent?.trim()).toBe("11/12/2026")
+
+    // TOC nav with 5 min-h-11 anchor links that resolve to existing section IDs.
+    const tocNav = doc.querySelector('nav[aria-label="Mục lục điều khoản"]')!
+    expect(tocNav).not.toBeNull()
+    const tocLinks = Array.from(tocNav.querySelectorAll('a[href^="#"]'))
+    expect(tocLinks).toHaveLength(5)
+    for (const link of tocLinks) {
+      expect(link.className).toContain("min-h-11")
+      const targetId = (link.getAttribute("href") ?? "").slice(1)
+      expect(doc.getElementById(targetId), `Missing TOC target #${targetId}`).not.toBeNull()
+    }
+
+    // Core legal clauses.
+    expect(text).toContain("không phải là tổ chức tín dụng")
+    expect(text).toContain("không phải tổ chức cung ứng dịch vụ trung gian thanh toán")
+    expect(text).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(text).toContain("tài khoản ngân hàng riêng")
+    expect(text).toContain("Từ thiện linh hoạt (Give)")
+    expect(text).toContain("all-or-nothing (Back)")
+    expect(text).toContain("pháp luật nước Cộng hòa Xã hội Chủ nghĩa Việt Nam")
+
+    // Contact email via lib/contact and cross-links.
+    const mailto = doc.querySelector(`a[href="${GIVE_CONTACT_HREF}"]`)
+    expect(mailto?.textContent?.trim()).toBe(GIVE_CONTACT_EMAIL)
+    expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+  })
+
+  it("enforces DESIGN.md, canonical links, sequential headings, unique IDs, and valid WebPage JSON-LD", () => {
+    const { html, doc } = renderTermsPage()
+
+    expect(doc.querySelectorAll("h1")).toHaveLength(1)
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+
+    expect(html).not.toMatch(RAW_PALETTE_REGEX)
+    expect(html).not.toContain("rounded-full")
+    expect(doc.querySelector(".card .card")).toBeNull()
+
+    for (const a of Array.from(doc.querySelectorAll("a[href]"))) {
+      const href = a.getAttribute("href") ?? ""
+      const basePath = href.split("#")[0]
+      expect(LEGACY_EN_ROUTES.has(basePath), `Unexpected legacy route ${href}`).toBe(false)
+    }
+
+    // Valid WebPage JSON-LD.
+    const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
+    expect(scripts).toHaveLength(1)
+    const parsed = JSON.parse(scripts[0].textContent ?? "")
+    expect(parsed["@context"]).toBe("https://schema.org")
+    expect(parsed["@type"]).toBe("WebPage")
+    expect(parsed.name).toBe("Điều khoản sử dụng")
+    expect(parsed.url).toMatch(/\/dieu-khoan$/)
+    expect(parsed.inLanguage).toBe("vi-VN")
+    expect(parsed.dateModified).toBe("2026-12-11")
+  })
+})
