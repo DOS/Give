@@ -1,19 +1,19 @@
 // @vitest-environment happy-dom
-import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { DEMO_BANK_ACCOUNT, DEMO_DISCLAIMER_TITLE } from "@/lib/demo-campaign"
+import { DEMO_BANK_ACCOUNT, DEMO_DISCLAIMER_TITLE, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 
 import DemoPage, { metadata } from "./page"
 
-function renderDemoPage() {
-  const html = renderToStaticMarkup(createElement(DemoPage)).replace(/\u00a0/g, " ")
+async function renderDemoPage(params: Record<string, string | string[] | undefined> = {}) {
+  const element = await DemoPage({ searchParams: Promise.resolve(params) })
+  const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
   return { html, doc }
 }
 
-describe("DemoPage (/demo, DOS/Give#520)", () => {
+describe("DemoPage (/demo, DOS/Give#520 & #536)", () => {
   it("exports Vietnamese metadata with /demo canonical and OpenGraph", () => {
     expect(metadata.title).toContain("Nước sạch Vùng cao Bản Mây")
     expect(metadata.description).toContain("đối ứng CSR 1:1")
@@ -27,8 +27,19 @@ describe("DemoPage (/demo, DOS/Give#520)", () => {
     })
   })
 
-  it("renders hero, top & bottom disclaimers, progress snapshot, 4-tab showcase, and bottom conversion links", () => {
-    const { html, doc } = renderDemoPage()
+  it("renders default nuoc-sach-ban-may with 6-project switcher, hero cover, top & bottom disclaimers, progress snapshot, 4-tab showcase, and bottom conversion links", async () => {
+    const { html, doc } = await renderDemoPage()
+
+    // 6-project switcher bar
+    const switcher = doc.querySelector("[data-demo-project-switcher]")!
+    expect(switcher).not.toBeNull()
+    const switcherItems = [...switcher.querySelectorAll("[data-demo-switcher-item]")]
+    expect(switcherItems).toHaveLength(6)
+    expect(switcherItems.map((el) => el.getAttribute("data-demo-switcher-item"))).toEqual([...SAMPLE_CAMPAIGN_SLUGS])
+    expect(switcherItems[0].getAttribute("aria-current")).toBe("page")
+
+    // Local SVG cover artwork in Hero
+    expect(doc.querySelector('[data-sample-cover="nuoc-sach-ban-may"] svg[aria-hidden="true"]')).not.toBeNull()
 
     // Single H1
     const h1s = doc.querySelectorAll("h1")
@@ -70,7 +81,7 @@ describe("DemoPage (/demo, DOS/Give#520)", () => {
     expect(html).toContain(DEMO_BANK_ACCOUNT.accountNumber)
     expect(html).toContain(DEMO_BANK_ACCOUNT.qrStampText)
 
-    // Bottom conversion strip: 1 primary CTA (/start) + quiet links (/demo/statement-checker, /for-sponsors, /for-organizers)
+    // Bottom conversion strip: 1 primary CTA (/start) + quiet links
     const bottomSection = sections[sections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/start"]')?.textContent?.trim()).toBe(
@@ -83,28 +94,56 @@ describe("DemoPage (/demo, DOS/Give#520)", () => {
     expect(bottomSection.querySelector('a[href="/for-sponsors"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/for-organizers"]')).not.toBeNull()
 
-    // Strict semantic tokens only: zero raw Tailwind palette classes
+    // Strict semantic tokens only: zero raw Tailwind palette classes or rounded-full pills
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+    expect(html).not.toContain("rounded-full")
     // Zero real EMVCo VietQR or real bank BINs in rendered HTML
     expect(html).not.toMatch(/000201/)
     expect(html).not.toMatch(/\b9704\d{2}\b/)
   })
 
-  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
-    const { doc } = renderDemoPage()
+  it("opens directly to a selected back creative project via ?du-an=ky-su-dai-viet with 3 reward tiers", async () => {
+    const { html, doc } = await renderDemoPage({ "du-an": "ky-su-dai-viet" })
 
-    // Zero duplicate HTML IDs
-    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
-    expect(ids.length).toBeGreaterThan(0)
-    expect(new Set(ids).size).toBe(ids.length)
+    expect(doc.querySelector("h1")?.textContent).toContain("Kỳ Sử Đại Việt")
+    expect(doc.querySelector('[data-demo-switcher-item="ky-su-dai-viet"]')?.getAttribute("aria-current")).toBe("page")
+    expect(doc.querySelector('[data-sample-cover="ky-su-dai-viet"] svg[aria-hidden="true"]')).not.toBeNull()
+    expect(doc.querySelector("[data-demo-tab-overview-rewards]")).not.toBeNull()
+    expect(doc.querySelectorAll("[data-demo-reward-tier]")).toHaveLength(3)
+    expect(html).toContain("138.000.000 ₫")
+    expect(html).toContain("115%")
+    expect(html).toContain("Gói Khởi Hành")
+    expect(html).toContain("Gói Hào Khí Đông A")
+    expect(html).toContain("Gói Tàng Thư")
+    expect(html).toContain("Báo cáo minh bạch dự án")
+  })
 
-    // Sequential heading outline (h1 -> h2 -> h3 -> h4, never skipping a level)
-    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
-      Number(el.tagName.slice(1))
-    )
-    expect(headingLevels[0]).toBe(1)
-    for (let i = 1; i < headingLevels.length; i += 1) {
-      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+  it("opens directly to a selected give project via ?du-an=nhip-cau-dan-sinh and safely falls back on unknown slug", async () => {
+    const bridge = await renderDemoPage({ "du-an": "nhip-cau-dan-sinh" })
+    expect(bridge.doc.querySelector("h1")?.textContent).toContain("Cầu treo dân sinh")
+    expect(bridge.html).toContain("315.000.000 ₫")
+    expect(bridge.html).toContain("100.000.000 ₫")
+    expect(bridge.html).toContain("90%")
+
+    const fallback = await renderDemoPage({ "du-an": "khong-ton-tai" })
+    expect(fallback.doc.querySelector("h1")?.textContent).toContain("Nước sạch Vùng cao Bản Mây")
+  })
+
+  it("maintains unique DOM IDs and sequential heading hierarchy across give and back projects", async () => {
+    for (const slug of ["nuoc-sach-ban-may", "ky-su-dai-viet"]) {
+      const { doc } = await renderDemoPage({ "du-an": slug })
+
+      const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+      expect(ids.length, slug).toBeGreaterThan(0)
+      expect(new Set(ids).size, slug).toBe(ids.length)
+
+      const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+        Number(el.tagName.slice(1))
+      )
+      expect(headingLevels[0], slug).toBe(1)
+      for (let i = 1; i < headingLevels.length; i += 1) {
+        expect(headingLevels[i] - headingLevels[i - 1], `${slug}:h-idx-${i}`).toBeLessThanOrEqual(1)
+      }
     }
   })
 })

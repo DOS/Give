@@ -3,9 +3,10 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 
 import { CampaignCard } from "@/components/CampaignCard"
+import { SampleFeaturedReceipt } from "@/components/demo/SampleFeaturedReceipt"
+import { SampleShowcaseStrip } from "@/components/demo/SampleShowcaseStrip"
 import { FeaturedReceipt } from "@/components/home/FeaturedReceipt"
 import { ButtonLink } from "@/components/ui/Button"
-import { EmptyState } from "@/components/ui/EmptyState"
 import { EyeIcon, HeartIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -16,6 +17,7 @@ import {
   listPublicCampaigns,
   type ListedCampaign,
 } from "@/lib/campaigns"
+import { DEMO_CAMPAIGN } from "@/lib/demo-campaign"
 import { homeSections } from "@/lib/home"
 import { buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
@@ -108,11 +110,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               xem.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
-              {/* With no live campaign, discovery would open an empty list: the one action is to create one. */}
+              {/* With 0 live campaigns, keep 1 primary CTA (/start) + quiet link to interactive /demo. */}
               {campaigns.length === 0 ? (
-                <ButtonLink href="/start" size="lg" className="max-sm:w-full">
-                  Tạo chiến dịch của bạn
-                </ButtonLink>
+                <>
+                  <ButtonLink href="/start" size="lg" className="max-sm:w-full">
+                    Tạo chiến dịch của bạn
+                  </ButtonLink>
+                  <Link href="/demo" className="inline-flex min-h-11 items-center justify-center link">
+                    Xem trải nghiệm mẫu
+                  </Link>
+                </>
               ) : (
                 <>
                   <ButtonLink href="/campaigns" size="lg" className="max-sm:w-full">
@@ -125,21 +132,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               )}
             </div>
           </div>
-          {featured && (
+          {featured ? (
             <div className="col-span-full min-w-0 sm:col-span-6 md:col-span-5 lg:col-span-4 lg:col-start-9">
               <FeaturedReceipt campaign={featured} totals={totals.get(featured.id)} />
             </div>
+          ) : (
+            campaigns.length === 0 && (
+              <div className="col-span-full min-w-0 sm:col-span-6 md:col-span-5 lg:col-span-4 lg:col-start-9">
+                <SampleFeaturedReceipt dataset={DEMO_CAMPAIGN} />
+              </div>
+            )
           )}
         </div>
       </section>
 
       {campaigns.length === 0 ? (
-        <section className="container-page pt-16 lg:pt-24">
-          {/* No button of its own: the hero above already offers "Tạo chiến dịch của bạn" (DESIGN.md 8). */}
-          <EmptyState title="Chưa có chiến dịch nào đang gây quỹ" level={2} flush>
-            Chiến dịch hiện ở đây ngay khi được duyệt.
-          </EmptyState>
-        </section>
+        <SampleShowcaseStrip />
       ) : (
         interesting.length > 0 && (
           <CampaignStrip

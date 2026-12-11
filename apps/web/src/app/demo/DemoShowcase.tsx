@@ -33,7 +33,7 @@ import {
   type DemoStatementFilter,
   type DemoStatementRow,
 } from "@/lib/demo-campaign"
-import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import { formatDate, formatDateTime, formatVnd, progressPercent } from "@/lib/format"
 import { computeSponsorMatchPreview, formatSponsorMatchRatio } from "@/lib/sponsor-matching"
 import { cn } from "@/lib/utils"
 
@@ -152,29 +152,37 @@ export interface DemoShowcaseProps {
 }
 
 /**
- * Interactive 4-tab 60-second transparency showcase for `/demo` (DOS/Give#520).
+ * Interactive 4-tab 60-second transparency showcase for `/demo` (DOS/Give#520 & #536).
  *
- * Strictly adheres to DESIGN.md & modern-web-guidance:
- * - Uses Give v15 `ClientTabs`, `Card`, `Badge`, `Table`, `Progress`, `Input`, `Separator`, `RefCode`.
- * - Zero nested bordered cards (single-level `Card` with flat `bg-surface`/`bg-primary-soft` blocks + `Separator`).
- * - Semantic tokens only, 4px/6px radii, 150ms color/opacity motion, `tabular-nums`, `min-h-11` (44px) touch targets.
- * - Zero database queries, zero real bank accounts, zero scannable QR payloads.
+ * Supports both `give` charity campaigns (CSR 1:1 simulator + Decree 93 dossier)
+ * and `back` creative reward projects (interactive reward tier preview + production
+ * milestones + transparency report).
  */
 export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
   const uid = useId()
   const [activeTab, setActiveTab] = useState<DemoTabValue>("overview")
 
-  // Tab 1: Interactive 1:1 CSR impact simulator state
+  const { overview, bankAccount, fulfilledSponsorMatch, simulatorMatch, rewardTiers, milestones, dossier } = dataset
+  const isBack = overview.type === "back"
+
+  // Tab 1 (give): Interactive 1:1 CSR impact simulator state
   const [simInputText, setSimInputText] = useState<string>(() => formatInputDigits(DEMO_SIMULATOR_PRESETS[1]))
   const donationVnd = parseVndInput(simInputText)
-  const simMatch = dataset.simulatorMatch
-  const ratioLabel = formatSponsorMatchRatio(simMatch.ratio_num, simMatch.ratio_den)
-  const simPreview = computeSponsorMatchPreview(
-    donationVnd,
-    simMatch.remaining_cap_vnd,
-    simMatch.ratio_num,
-    simMatch.ratio_den
-  )
+  const ratioLabel = simulatorMatch
+    ? formatSponsorMatchRatio(simulatorMatch.ratio_num, simulatorMatch.ratio_den)
+    : "1:1"
+  const simPreview = simulatorMatch
+    ? computeSponsorMatchPreview(
+        donationVnd,
+        simulatorMatch.remaining_cap_vnd,
+        simulatorMatch.ratio_num,
+        simulatorMatch.ratio_den
+      )
+    : null
+
+  // Tab 1 (back): Selected reward tier preview state
+  const [selectedTierId, setSelectedTierId] = useState<string>(() => rewardTiers[0]?.id ?? "")
+  const selectedTier = rewardTiers.find((t) => t.id === selectedTierId) ?? rewardTiers[0] ?? null
 
   // Tab 2: Statement instant reconciliation filter & Vietnamese diacritic-insensitive search
   const [statementFilter, setStatementFilter] = useState<DemoStatementFilter>("all")
@@ -207,186 +215,299 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
     setExpandedMilestones((prev) => ({ ...prev, [milestoneId]: !prev[milestoneId] }))
   }
 
-  const { overview, bankAccount, fulfilledSponsorMatch, milestones, dossier } = dataset
   const hasActiveStatementFilter = statementFilter !== "all" || searchQuery.trim().length > 0
+  const disbursedPct = progressPercent(overview.disbursedVnd, overview.totalResourcesVnd)
+  const remainingPct = Math.max(0, 100 - disbursedPct)
+  const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
+
+  // Dynamic audit notes for Section 2 dossier summary
+  const matchedCommunityRows = dataset.statementRows.filter(
+    (r) => r.category === "community_in" && r.reconciliationStatus === "reconciled"
+  )
+  const needsReviewRows = dataset.statementRows.filter((r) => r.reconciliationStatus === "needs_review")
+  const sponsorRows = dataset.statementRows.filter((r) => r.category === "sponsor_match")
+  const firstSponsorRef = sponsorRows[0]?.refCode ?? null
+  const firstReviewRef = needsReviewRows[0]?.refCode ?? null
 
   return (
     <div data-demo-showcase className="min-w-0">
       <ClientTabs value={activeTab} onValueChange={(next) => setActiveTab(next as DemoTabValue)}>
         <ClientTabsList aria-label="Các phần trải nghiệm minh bạch">
-          <ClientTabsTrigger value="overview">Tổng quan &amp; Đối ứng 1:1</ClientTabsTrigger>
+          <ClientTabsTrigger value="overview">
+            {isBack ? "Gói quà tri ân & VietQR" : "Tổng quan & Đối ứng 1:1"}
+          </ClientTabsTrigger>
           <ClientTabsTrigger value="statement">Sao kê đối soát tức thì</ClientTabsTrigger>
           <ClientTabsTrigger value="disbursements">Giải ngân &amp; Chứng từ</ClientTabsTrigger>
-          <ClientTabsTrigger value="dossier">Hồ sơ Nghị định 93/2021</ClientTabsTrigger>
+          <ClientTabsTrigger value="dossier">
+            {isBack ? "Báo cáo minh bạch dự án" : "Hồ sơ Nghị định 93/2021"}
+          </ClientTabsTrigger>
         </ClientTabsList>
 
-        {/* TAB 1: Overview & CSR 1:1 Simulator + Illustrative VietQR */}
+        {/* TAB 1: Overview (CSR 1:1 Simulator for give OR Reward Tiers for back) + Illustrative VietQR */}
         <ClientTabsContent value="overview">
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left column (7/12): CSR 1:1 Impact Simulator */}
-            <Card className="min-w-0 lg:col-span-7" data-demo-tab-overview-simulator>
-              <CardHeader>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
-                    Tài trợ đối ứng 1:1 · Mô phỏng
-                  </Badge>
-                  <Badge tone="neutral">Không giữ tiền trung gian</Badge>
-                </div>
-                <CardTitle as="h3">Mô phỏng tác động đối ứng 1:1 trực tiếp</CardTitle>
-                <CardDescription className="max-w-[68ch]">
-                  Chọn một mức đóng góp hoặc nhập số tiền bất kỳ để xem doanh nghiệp cam kết đối ứng {ratioLabel} theo
-                  đúng cơ chế hạn mức trên Give.vn.
-                </CardDescription>
-              </CardHeader>
-
-              <CardContent className="space-y-6">
-                {/* Verified Round 1 statement highlight */}
-                <div className="rounded-md bg-primary-soft p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-primary">Đợt 1 đã hoàn tất &amp; đối soát sao kê</p>
-                    <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
-                      Đã đối soát
+            {isBack ? (
+              /* Left column (7/12): Back Creative Project Reward Tiers */
+              <Card className="min-w-0 lg:col-span-7" data-demo-tab-overview-rewards>
+                <CardHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="accent" icon={<SparkIcon width={14} height={14} />}>
+                      {rewardTiers.length} gói quà tri ân · Minh họa
                     </Badge>
+                    <Badge tone="neutral">Chỉ chuyển tiền khi đạt mục tiêu</Badge>
                   </div>
-                  <p className="mt-2 text-sm text-fg">
-                    <strong className="font-semibold">{fulfilledSponsorMatch.sponsor_name}</strong> đã chuyển khoản trực
-                    tiếp{" "}
-                    <strong className="font-semibold tabular-nums">
-                      {formatVnd(fulfilledSponsorMatch.verified_amount_vnd ?? 0)}
-                    </strong>{" "}
-                    vào tài khoản chiến dịch ngày {formatDate(fulfilledSponsorMatch.settlement_booked_at)} (tách bạch
-                    khỏi {formatVnd(overview.communityRaisedVnd)} cộng đồng quyên góp).
-                  </p>
-                  <div className="mt-2">
-                    <button
-                      type="button"
-                      className="inline-flex min-h-11 cursor-pointer items-center text-sm link"
-                      onClick={() => jumpToStatement("sponsor_match")}
-                    >
-                      Xem bút toán GV-DEMO-008 trên sao kê →
-                    </button>
-                  </div>
-                </div>
+                  <CardTitle as="h3">Chọn gói đồng hành &amp; xem quyền lợi tri ân</CardTitle>
+                  <CardDescription className="max-w-[68ch]">
+                    Với dự án sáng tạo trên Give.vn, người đồng hành chọn gói quà tri ân và chỉ chuyển tiền trực tiếp
+                    vào tài khoản dự án sau khi đạt 100% mục tiêu.
+                  </CardDescription>
+                </CardHeader>
 
-                <Separator />
-
-                {/* Interactive Round 2 simulator controls */}
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p id={simPresetGroupId} className="text-sm font-semibold text-fg">
-                      Thử quyên góp kích hoạt đối ứng {ratioLabel} (Đợt 2 mô phỏng)
-                    </p>
-                    <p id={simCapHintId} className="text-sm text-muted tabular-nums">
-                      Hạn mức còn lại:{" "}
-                      <strong className="font-semibold text-fg">{formatVnd(simMatch.remaining_cap_vnd)}</strong>
-                    </p>
-                  </div>
-
-                  <div role="group" aria-labelledby={simPresetGroupId} className="flex flex-wrap gap-2">
-                    {DEMO_SIMULATOR_PRESETS.map((preset) => {
-                      const active = donationVnd === preset
+                <CardContent className="space-y-4">
+                  <div role="group" aria-label="Danh sách gói quà tri ân mẫu" className="space-y-3">
+                    {rewardTiers.map((tier) => {
+                      const active = selectedTier?.id === tier.id
                       return (
                         <button
-                          key={preset}
+                          key={tier.id}
                           type="button"
                           aria-pressed={active}
-                          data-demo-sim-preset={preset}
-                          onClick={() => setSimInputText(formatInputDigits(preset))}
+                          data-demo-reward-tier={tier.id}
+                          onClick={() => setSelectedTierId(tier.id)}
                           className={cn(
-                            "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
-                            active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                            "block min-h-11 w-full cursor-pointer rounded-md p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                            active ? "bg-accent-soft text-fg" : "bg-surface text-fg hover:bg-border"
                           )}
                         >
-                          {formatVnd(preset)}
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="text-base font-semibold text-fg">{tier.title}</span>
+                            <span className="text-lg font-bold text-accent tabular-nums">
+                              {formatVnd(tier.amountVnd)}
+                            </span>
+                          </div>
+                          <p className="mt-2 max-w-[68ch] text-sm text-muted">{tier.description}</p>
+                          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted tabular-nums">
+                            <span>{tier.backersCount} người đồng hành</span>
+                            <span>{tier.deliveryLabel}</span>
+                            {tier.limitedSlots !== null && <span>Giới hạn {tier.limitedSlots} suất</span>}
+                          </p>
                         </button>
                       )
                     })}
                   </div>
 
-                  <div>
-                    <label htmlFor={simInputId} className="label">
-                      Hoặc nhập số tiền dự kiến quyên góp (VND)
-                    </label>
-                    <div className="relative max-w-xs">
-                      <Input
-                        id={simInputId}
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        aria-describedby={simCapHintId}
-                        value={simInputText}
-                        onChange={(event) => {
-                          const raw = event.target.value
-                          if (raw.trim() === "") {
-                            setSimInputText("")
-                            return
-                          }
-                          const parsed = parseVndInput(raw)
-                          setSimInputText(parsed > 0 ? formatInputDigits(parsed) : "")
-                        }}
-                        placeholder="Ví dụ: 200.000"
-                        className="pr-10 tabular-nums"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted"
-                      >
-                        ₫
-                      </span>
+                  {selectedTier && (
+                    <div
+                      data-demo-selected-tier-summary
+                      aria-live="polite"
+                      className="rounded-md bg-accent-soft p-4 text-sm text-fg"
+                    >
+                      <p className="font-semibold text-accent">Đang chọn xem thử: {selectedTier.title}</p>
+                      <p className="mt-1 tabular-nums">
+                        Mức cam kết minh họa:{" "}
+                        <strong className="font-semibold">{formatVnd(selectedTier.amountVnd)}</strong> ·{" "}
+                        {selectedTier.deliveryLabel} (không phát sinh thanh toán thật).
+                      </p>
                     </div>
-                  </div>
-
-                  {/* Screen-reader polite announcement */}
-                  <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-sim-live>
-                    Bạn quyên góp {formatVnd(simPreview.donationVnd)}, doanh nghiệp cam kết đối ứng{" "}
-                    {formatVnd(simPreview.sponsorMatchVnd)}, tổng tác động dự kiến{" "}
-                    {formatVnd(simPreview.totalImpactVnd)}
-                    {simPreview.cappedByRemaining
-                      ? `, chạm hạn mức còn lại ${formatVnd(simMatch.remaining_cap_vnd)}.`
-                      : "."}
-                  </div>
-
-                  <dl className="grid gap-3 sm:grid-cols-3">
-                    <div className="min-w-0 rounded-md bg-surface p-4">
-                      <dt className="text-sm font-medium text-muted">Bạn quyên góp</dt>
-                      <dd data-demo-sim-donation className="mt-1 text-lg font-bold text-fg tabular-nums">
-                        {formatVnd(simPreview.donationVnd)}
-                      </dd>
-                    </div>
-                    <div className="min-w-0 rounded-md bg-surface p-4">
-                      <dt className="text-sm font-medium text-muted">Doanh nghiệp đối ứng {ratioLabel}</dt>
-                      <dd data-demo-sim-match className="mt-1 text-lg font-bold text-primary tabular-nums">
-                        +{formatVnd(simPreview.sponsorMatchVnd)}
-                      </dd>
-                    </div>
-                    <div className="min-w-0 rounded-md bg-primary-soft p-4">
-                      <dt className="text-sm font-medium text-primary">Tổng tác động dự kiến</dt>
-                      <dd data-demo-sim-total className="mt-1 text-lg font-bold text-primary tabular-nums">
-                        {formatVnd(simPreview.totalImpactVnd)}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {simPreview.cappedByRemaining && (
-                    <p data-demo-sim-capped className="rounded-md bg-warning-soft p-3 text-sm text-fg tabular-nums">
-                      <strong className="font-semibold text-warning">Chạm hạn mức còn lại:</strong> Đợt 2 mô phỏng chỉ
-                      còn <strong className="font-semibold">{formatVnd(simMatch.remaining_cap_vnd)}</strong> hạn mức đối
-                      ứng, nên phần doanh nghiệp đối ứng được giới hạn tối đa ở{" "}
-                      <strong className="font-semibold">{formatVnd(simPreview.sponsorMatchVnd)}</strong>.
-                    </p>
                   )}
-                </div>
 
-                <div
-                  role="note"
-                  data-demo-zero-custody
-                  className="flex items-start gap-3 rounded-md bg-surface p-4 text-sm text-muted"
-                >
-                  <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
-                  <p className="text-fg">{DEMO_ZERO_CUSTODY_NOTE}</p>
-                </div>
-              </CardContent>
-            </Card>
+                  <div
+                    role="note"
+                    data-demo-zero-custody
+                    className="flex items-start gap-3 rounded-md bg-surface p-4 text-sm text-muted"
+                  >
+                    <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
+                    <p className="text-fg">{DEMO_ZERO_CUSTODY_NOTE}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              /* Left column (7/12): CSR 1:1 Impact Simulator for Give Charity Campaigns */
+              <Card className="min-w-0 lg:col-span-7" data-demo-tab-overview-simulator>
+                <CardHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+                      Tài trợ đối ứng 1:1 · Mô phỏng
+                    </Badge>
+                    <Badge tone="neutral">Không giữ tiền trung gian</Badge>
+                  </div>
+                  <CardTitle as="h3">Mô phỏng tác động đối ứng 1:1 trực tiếp</CardTitle>
+                  <CardDescription className="max-w-[68ch]">
+                    Chọn một mức đóng góp hoặc nhập số tiền bất kỳ để xem doanh nghiệp cam kết đối ứng {ratioLabel} theo
+                    đúng cơ chế hạn mức trên Give.vn.
+                  </CardDescription>
+                </CardHeader>
+
+                <CardContent className="space-y-6">
+                  {fulfilledSponsorMatch ? (
+                    <div className="rounded-md bg-primary-soft p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-primary">Đợt 1 đã hoàn tất &amp; đối soát sao kê</p>
+                        <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
+                          Đã đối soát
+                        </Badge>
+                      </div>
+                      <p className="mt-2 text-sm text-fg">
+                        <strong className="font-semibold">{fulfilledSponsorMatch.sponsor_name}</strong> đã chuyển khoản
+                        trực tiếp{" "}
+                        <strong className="font-semibold tabular-nums">
+                          {formatVnd(fulfilledSponsorMatch.verified_amount_vnd ?? 0)}
+                        </strong>{" "}
+                        vào tài khoản chiến dịch ngày {formatDate(fulfilledSponsorMatch.settlement_booked_at)} (tách
+                        bạch khỏi {formatVnd(overview.communityRaisedVnd)} cộng đồng quyên góp).
+                      </p>
+                      {firstSponsorRef && (
+                        <div className="mt-2">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-11 cursor-pointer items-center text-sm link"
+                            onClick={() => jumpToStatement("sponsor_match")}
+                          >
+                            Xem bút toán {firstSponsorRef} trên sao kê →
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-md bg-surface p-4 text-sm text-fg">
+                      <p className="font-semibold text-fg">Chiến dịch 100% từ cộng đồng — sẵn sàng bật CSR 1:1</p>
+                      <p className="mt-1 text-muted">
+                        Chiến dịch mẫu này hiện vận hành hoàn toàn bằng sao kê tự động từ đóng góp cộng đồng. Bạn vẫn có
+                        thể thử công cụ mô phỏng bên dưới để xem tác động nếu có doanh nghiệp tham gia đối ứng 1:1.
+                      </p>
+                    </div>
+                  )}
+
+                  {simulatorMatch && simPreview && (
+                    <>
+                      <Separator />
+
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p id={simPresetGroupId} className="text-sm font-semibold text-fg">
+                            Thử quyên góp kích hoạt đối ứng {ratioLabel} (
+                            {fulfilledSponsorMatch ? "Đợt 2 mô phỏng" : "Mô phỏng CSR"})
+                          </p>
+                          <p id={simCapHintId} className="text-sm text-muted tabular-nums">
+                            Hạn mức còn lại:{" "}
+                            <strong className="font-semibold text-fg">
+                              {formatVnd(simulatorMatch.remaining_cap_vnd)}
+                            </strong>
+                          </p>
+                        </div>
+
+                        <div role="group" aria-labelledby={simPresetGroupId} className="flex flex-wrap gap-2">
+                          {DEMO_SIMULATOR_PRESETS.map((preset) => {
+                            const active = donationVnd === preset
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                aria-pressed={active}
+                                data-demo-sim-preset={preset}
+                                onClick={() => setSimInputText(formatInputDigits(preset))}
+                                className={cn(
+                                  "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                                  active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                                )}
+                              >
+                                {formatVnd(preset)}
+                              </button>
+                            )
+                          })}
+                        </div>
+
+                        <div>
+                          <label htmlFor={simInputId} className="label">
+                            Hoặc nhập số tiền dự kiến quyên góp (VND)
+                          </label>
+                          <div className="relative max-w-xs">
+                            <Input
+                              id={simInputId}
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="off"
+                              aria-describedby={simCapHintId}
+                              value={simInputText}
+                              onChange={(event) => {
+                                const raw = event.target.value
+                                if (raw.trim() === "") {
+                                  setSimInputText("")
+                                  return
+                                }
+                                const parsed = parseVndInput(raw)
+                                setSimInputText(parsed > 0 ? formatInputDigits(parsed) : "")
+                              }}
+                              placeholder="Ví dụ: 200.000"
+                              className="pr-10 tabular-nums"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted"
+                            >
+                              ₫
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Screen-reader polite announcement */}
+                        <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-sim-live>
+                          Bạn quyên góp {formatVnd(simPreview.donationVnd)}, doanh nghiệp cam kết đối ứng{" "}
+                          {formatVnd(simPreview.sponsorMatchVnd)}, tổng tác động dự kiến{" "}
+                          {formatVnd(simPreview.totalImpactVnd)}
+                          {simPreview.cappedByRemaining
+                            ? `, chạm hạn mức còn lại ${formatVnd(simulatorMatch.remaining_cap_vnd)}.`
+                            : "."}
+                        </div>
+
+                        <dl className="grid gap-3 sm:grid-cols-3">
+                          <div className="min-w-0 rounded-md bg-surface p-4">
+                            <dt className="text-sm font-medium text-muted">Bạn quyên góp</dt>
+                            <dd data-demo-sim-donation className="mt-1 text-lg font-bold text-fg tabular-nums">
+                              {formatVnd(simPreview.donationVnd)}
+                            </dd>
+                          </div>
+                          <div className="min-w-0 rounded-md bg-surface p-4">
+                            <dt className="text-sm font-medium text-muted">Doanh nghiệp đối ứng {ratioLabel}</dt>
+                            <dd data-demo-sim-match className="mt-1 text-lg font-bold text-primary tabular-nums">
+                              +{formatVnd(simPreview.sponsorMatchVnd)}
+                            </dd>
+                          </div>
+                          <div className="min-w-0 rounded-md bg-primary-soft p-4">
+                            <dt className="text-sm font-medium text-primary">Tổng tác động dự kiến</dt>
+                            <dd data-demo-sim-total className="mt-1 text-lg font-bold text-primary tabular-nums">
+                              {formatVnd(simPreview.totalImpactVnd)}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        {simPreview.cappedByRemaining && (
+                          <p
+                            data-demo-sim-capped
+                            className="rounded-md bg-warning-soft p-3 text-sm text-fg tabular-nums"
+                          >
+                            <strong className="font-semibold text-warning">Chạm hạn mức còn lại:</strong> Đợt mô phỏng
+                            chỉ còn{" "}
+                            <strong className="font-semibold">{formatVnd(simulatorMatch.remaining_cap_vnd)}</strong> hạn
+                            mức đối ứng, nên phần doanh nghiệp đối ứng được giới hạn tối đa ở{" "}
+                            <strong className="font-semibold">{formatVnd(simPreview.sponsorMatchVnd)}</strong>.
+                          </p>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <div
+                    role="note"
+                    data-demo-zero-custody
+                    className="flex items-start gap-3 rounded-md bg-surface p-4 text-sm text-muted"
+                  >
+                    <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
+                    <p className="text-fg">{DEMO_ZERO_CUSTODY_NOTE}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Right column (5/12): Illustrative Direct-to-Bank VietQR Card */}
             <Card className="min-w-0 lg:col-span-5" data-demo-tab-overview-qr>
@@ -396,10 +517,15 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     Minh họa · Không chuyển tiền
                   </Badge>
                 </div>
-                <CardTitle as="h3">Chuyển thẳng vào tài khoản chiến dịch (VietQR)</CardTitle>
+                <CardTitle as="h3">
+                  {isBack
+                    ? "Chuyển thẳng vào tài khoản dự án (VietQR)"
+                    : "Chuyển thẳng vào tài khoản chiến dịch (VietQR)"}
+                </CardTitle>
                 <CardDescription>
-                  Mỗi lượt ủng hộ tạo một mã riêng để sao kê ngân hàng tự động khớp giao dịch mà không qua trung gian
-                  giữ tiền.
+                  {isBack
+                    ? "Khi dự án đạt 100% mục tiêu, mỗi người đồng hành nhận một mã cam kết riêng để đối soát trực tiếp."
+                    : "Mỗi lượt ủng hộ tạo một mã riêng để sao kê ngân hàng tự động khớp giao dịch mà không qua trung gian giữ tiền."}
                 </CardDescription>
               </CardHeader>
 
@@ -421,6 +547,14 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     <dt className="text-muted">Chủ tài khoản</dt>
                     <dd className="mt-1 font-semibold text-warning">{bankAccount.accountHolder}</dd>
                   </div>
+                  {isBack && selectedTier && (
+                    <div className="min-w-0">
+                      <dt className="text-muted">Mức gói đang chọn xem thử (minh họa)</dt>
+                      <dd className="mt-1 font-semibold text-accent tabular-nums">
+                        {formatVnd(selectedTier.amountVnd)} · {selectedTier.title}
+                      </dd>
+                    </div>
+                  )}
                   <div className="min-w-0 rounded-md bg-surface p-3">
                     <dt className="text-muted">Nội dung chuyển khoản tự động khớp mã</dt>
                     <dd className="mt-1">
@@ -442,7 +576,9 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
           <div className="space-y-6" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-h3 text-fg">Sao kê đối soát tức thì (12 giao dịch minh họa)</h3>
+                <h3 className="text-h3 text-fg">
+                  Sao kê đối soát tức thì ({dataset.statementRows.length} giao dịch minh họa)
+                </h3>
                 <p className="text-sm text-muted tabular-nums">
                   Cập nhật mẫu: {formatDateTime(overview.lastStatementAt)}
                 </p>
@@ -490,7 +626,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                       type="search"
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
-                      placeholder="Thử gõ: doi ung, khanh linh, GV-DEMO-009..."
+                      placeholder="Thử gõ: doi ung, moc 1, GV-DEMO..."
                       className="pl-9"
                     />
                   </div>
@@ -528,7 +664,8 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <LedgerIcon width={40} height={40} className="text-muted" />
                   <h4 className="mt-4 text-h3 text-fg">Không tìm thấy giao dịch phù hợp</h4>
                   <p className="mt-2 max-w-[46ch] text-sm text-muted">
-                    Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ xem tất cả 12 giao dịch sao kê minh họa.
+                    Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ xem tất cả {dataset.statementRows.length} giao dịch
+                    sao kê minh họa.
                   </p>
                   <Button
                     variant="secondary"
@@ -543,7 +680,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   </Button>
                 </div>
               ) : (
-                <Table regionLabel="Bảng sao kê đối soát minh họa chiến dịch Nước sạch Vùng cao Bản Mây">
+                <Table regionLabel={`Bảng sao kê đối soát minh họa ${overview.shortTitle}`}>
                   <TableCaption className="sr-only">
                     Sao kê đối soát minh họa gồm tiền vào cộng đồng, tài trợ đối ứng 1:1, giải ngân và giao dịch cần đối
                     soát
@@ -615,21 +752,25 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                 <dt className="text-sm font-medium text-muted">Đã giải ngân theo mốc</dt>
                 <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
                   {formatVnd(overview.disbursedVnd)}{" "}
-                  <span className="text-sm font-normal text-muted">(70% tổng nguồn lực)</span>
+                  <span className="text-sm font-normal text-muted">({disbursedPct}% tổng nguồn lực)</span>
                 </dd>
               </div>
               <div className="min-w-0 rounded-md bg-surface p-4">
                 <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch còn lại</dt>
                 <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
                   {formatVnd(overview.remainingVnd)}{" "}
-                  <span className="text-sm font-normal text-muted">(30% cho giai đoạn cuối)</span>
+                  <span className="text-sm font-normal text-muted">
+                    ({remainingPct}% {overview.remainingVnd === 0 ? "đã quyết toán xong" : "cho giai đoạn tiếp theo"})
+                  </span>
                 </dd>
               </div>
               <div className="min-w-0 rounded-md bg-surface p-4">
                 <dt className="text-sm font-medium text-muted">Chứng từ giải trình công khai</dt>
                 <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
                   {overview.evidenceDocumentCount} tài liệu{" "}
-                  <span className="text-sm font-normal text-muted">· 0 khoản chi chưa giải trình</span>
+                  <span className="text-sm font-normal text-muted">
+                    · {overview.unexplainedOutCount} khoản chi chưa giải trình
+                  </span>
                 </dd>
               </div>
             </dl>
@@ -637,7 +778,9 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand">3 mốc công trình</Badge>
+                  <Badge tone={isBack ? "accent" : "brand"}>
+                    {milestones.length} mốc {isBack ? "sản xuất & bàn giao" : "công trình"}
+                  </Badge>
                   <Badge tone="warning">Chứng từ minh họa</Badge>
                 </div>
                 <CardTitle as="h3">Phân bổ giải ngân theo mốc &amp; chứng từ hóa đơn</CardTitle>
@@ -660,7 +803,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge tone="brand">{ms.statusLabel}</Badge>
+                              <Badge tone={isBack ? "accent" : "brand"}>{ms.statusLabel}</Badge>
                               <span className="text-sm text-muted tabular-nums">
                                 Chiếm {ms.shareOfDisbursedPercent}% tổng giải ngân
                               </span>
@@ -766,23 +909,27 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
           </div>
         </ClientTabsContent>
 
-        {/* TAB 4: Decree 93/2021 Executive Closing Dossier */}
+        {/* TAB 4: Decree 93/2021 Executive Closing Dossier / Back Transparency Report */}
         <ClientTabsContent value="dossier">
           <Card data-demo-tab-dossier className="space-y-6">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="brand" icon={<BankIcon width={14} height={14} />}>
+                  <Badge tone={isBack ? "accent" : "brand"} icon={<BankIcon width={14} height={14} />}>
                     {dossier.decreeReference}
                   </Badge>
                   <Badge tone="warning">Bản xem trước minh họa</Badge>
                 </div>
                 <span className="text-sm text-muted tabular-nums">Mã hồ sơ mẫu: {dossier.dossierCode}</span>
               </div>
-              <CardTitle as="h3">Hồ sơ Công khai Minh bạch &amp; Quyết toán (Nghị định 93/2021)</CardTitle>
+              <CardTitle as="h3">
+                {isBack
+                  ? "Báo cáo Công khai Minh bạch & Tiến độ Sản xuất"
+                  : "Hồ sơ Công khai Minh bạch & Quyết toán (Nghị định 93/2021)"}
+              </CardTitle>
               <CardDescription className="max-w-[68ch]">
-                Bố cục chuẩn A4 tổng hợp tự động từ sổ cái sao kê ngân hàng, tài trợ đối ứng doanh nghiệp 1:1 và chứng
-                từ giải ngân để công bố công khai hoặc lưu trữ kiểm toán.
+                Bố cục chuẩn A4 tổng hợp tự động từ sổ cái sao kê ngân hàng và chứng từ giải ngân để công bố công khai
+                hoặc lưu trữ đối chiếu.
               </CardDescription>
             </CardHeader>
 
@@ -790,15 +937,15 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
               {/* Section 1: Campaign & Dedicated Account */}
               <section aria-labelledby={`${uid}-dossier-s1`} className="space-y-3">
                 <h4 id={`${uid}-dossier-s1`} className="text-base font-semibold text-fg">
-                  1. Thông tin chiến dịch &amp; tài khoản tiếp nhận riêng biệt
+                  1. Thông tin {isBack ? "dự án" : "chiến dịch"} &amp; tài khoản tiếp nhận riêng biệt
                 </h4>
                 <dl className="grid gap-4 rounded-md bg-surface p-4 text-sm sm:grid-cols-2">
                   <div className="min-w-0">
-                    <dt className="text-muted">Tên chiến dịch (mẫu)</dt>
+                    <dt className="text-muted">Tên {isBack ? "dự án" : "chiến dịch"} (mẫu)</dt>
                     <dd className="mt-1 font-semibold text-fg">{overview.shortTitle}</dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="text-muted">Đơn vị vận động</dt>
+                    <dt className="text-muted">Đơn vị thực hiện</dt>
                     <dd className="mt-1 font-semibold text-fg">
                       {overview.organizerName} · {overview.organizerKindLabel}
                     </dd>
@@ -828,7 +975,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   2. Tổng hợp thu – chi đối soát trên sao kê
                 </h4>
 
-                <Table regionLabel="Bảng tổng hợp thu chi đối soát theo Nghị định 93 minh họa">
+                <Table regionLabel={`Bảng tổng hợp thu chi đối soát minh họa ${overview.shortTitle}`}>
                   <TableCaption className="sr-only">
                     Bảng tổng hợp nguồn thu cộng đồng, tài trợ đối ứng 1:1, giải ngân và tồn quỹ minh họa
                   </TableCaption>
@@ -844,32 +991,44 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <TableBody>
                     <TableRow>
                       <TableCell className="font-medium text-fg">Thu từ cộng đồng (khớp mã GV-DEMO)</TableCell>
-                      <TableCell className="text-muted">7 giao dịch khớp tự động qua VietQR</TableCell>
+                      <TableCell className="text-muted">
+                        {matchedCommunityRows.length} giao dịch khớp tự động qua VietQR
+                      </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
                         {formatVnd(overview.communityMatchedVnd)}
                       </TableCell>
                     </TableRow>
                     <TableRow>
                       <TableCell className="font-medium text-fg">Thu từ cộng đồng (thiếu mã — cần đối soát)</TableCell>
-                      <TableCell className="text-muted">1 giao dịch công khai chờ xác nhận (GV-DEMO-012)</TableCell>
+                      <TableCell className="text-muted">
+                        {needsReviewRows.length > 0
+                          ? `${needsReviewRows.length} giao dịch công khai chờ xác nhận${firstReviewRef ? ` (${firstReviewRef})` : ""}`
+                          : "0 giao dịch thiếu mã"}
+                      </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
                         {formatVnd(overview.communityUnmatchedVnd)}
                       </TableCell>
                     </TableRow>
-                    <TableRow>
-                      <TableCell className="font-medium text-fg">
-                        Tài trợ đối ứng doanh nghiệp 1:1 (thực nhận)
-                      </TableCell>
-                      <TableCell className="text-muted">
-                        1 giao dịch chuyển thẳng tài khoản chiến dịch (GV-DEMO-008)
-                      </TableCell>
-                      <TableCell numeric className="font-semibold text-primary">
-                        {formatVnd(overview.sponsorMatchedVnd)}
-                      </TableCell>
-                    </TableRow>
+                    {!isBack && (
+                      <TableRow>
+                        <TableCell className="font-medium text-fg">
+                          Tài trợ đối ứng doanh nghiệp 1:1 (thực nhận)
+                        </TableCell>
+                        <TableCell className="text-muted">
+                          {sponsorRows.length > 0
+                            ? `${sponsorRows.length} giao dịch chuyển thẳng tài khoản chiến dịch${firstSponsorRef ? ` (${firstSponsorRef})` : ""}`
+                            : "Chưa phát sinh tài trợ đối ứng doanh nghiệp"}
+                        </TableCell>
+                        <TableCell numeric className="font-semibold text-primary">
+                          {formatVnd(overview.sponsorMatchedVnd)}
+                        </TableCell>
+                      </TableRow>
+                    )}
                     <TableRow className="bg-surface hover:bg-surface">
                       <TableCell className="font-bold text-fg">Tổng nguồn lực thực nhận vào tài khoản</TableCell>
-                      <TableCell className="text-muted">Đạt 100% mục tiêu {formatVnd(overview.goalVnd)}</TableCell>
+                      <TableCell className="text-muted">
+                        Đạt {goalPct}% mục tiêu {formatVnd(overview.goalVnd)}
+                      </TableCell>
                       <TableCell numeric className="font-bold text-fg">
                         {formatVnd(overview.totalResourcesVnd)}
                       </TableCell>
@@ -877,7 +1036,8 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     <TableRow>
                       <TableCell className="font-medium text-fg">Tổng đã giải ngân có chứng từ</TableCell>
                       <TableCell className="text-muted">
-                        3 đợt chi theo mốc · {overview.evidenceDocumentCount} tài liệu chứng từ · 0 chưa giải trình
+                        {milestones.length} đợt chi theo mốc · {overview.evidenceDocumentCount} tài liệu chứng từ ·{" "}
+                        {overview.unexplainedOutCount} chưa giải trình
                       </TableCell>
                       <TableCell numeric className="font-semibold text-fg">
                         −{formatVnd(overview.disbursedVnd)}
@@ -885,7 +1045,11 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     </TableRow>
                     <TableRow className="bg-primary-soft hover:bg-primary-soft">
                       <TableCell className="font-bold text-primary">Số dư tồn quỹ minh bạch còn lại</TableCell>
-                      <TableCell className="text-fg">Lưu tại tài khoản tiếp nhận riêng của chiến dịch</TableCell>
+                      <TableCell className="text-fg">
+                        {overview.remainingVnd === 0
+                          ? "Đã hoàn tất giải ngân và quyết toán 100%"
+                          : "Lưu tại tài khoản tiếp nhận riêng của chiến dịch"}
+                      </TableCell>
                       <TableCell numeric className="font-bold text-primary">
                         {formatVnd(overview.remainingVnd)}
                       </TableCell>
@@ -893,9 +1057,11 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   </TableBody>
                 </Table>
 
-                {/* Section 2.1: Corporate Sponsor Match Disclosure */}
-                <div className="rounded-md bg-primary-soft p-4">
-                  <h4 className="text-base font-semibold text-primary">{dossier.sponsorSectionTitle}</h4>
+                {/* Section 2.1: Corporate Sponsor Match / Milestone Disclosure */}
+                <div className={cn("rounded-md p-4", isBack ? "bg-accent-soft" : "bg-primary-soft")}>
+                  <h4 className={cn("text-base font-semibold", isBack ? "text-accent" : "text-primary")}>
+                    {dossier.sponsorSectionTitle}
+                  </h4>
                   <p className="mt-2 max-w-[68ch] text-sm text-fg">{dossier.sponsorSectionSummary}</p>
                 </div>
               </section>

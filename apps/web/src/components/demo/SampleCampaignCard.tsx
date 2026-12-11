@@ -1,0 +1,84 @@
+import Link from "next/link"
+
+import { TypeBadge } from "@/components/badges"
+import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
+import { ProgressBar } from "@/components/ProgressBar"
+import { Badge } from "@/components/ui/Badge"
+import { CheckIcon } from "@/components/ui/icons"
+import { demoCampaignHref, type DemoCampaignDataset } from "@/lib/demo-campaign"
+import { formatVnd, progressPercent } from "@/lib/format"
+
+/**
+ * Sample campaign card matching `CampaignCard.tsx` (DESIGN.md 6) for the 0-DB
+ * fallback showcases on `/` and `/campaigns` (DOS/Give#536).
+ *
+ * - Single-destination stretched-link `<article>` (modern-web-guidance `card`).
+ * - Crisp local semantic-token SVG cover via `SampleProjectCover`.
+ * - Clearly badged `"Mẫu minh họa"` and routes to `/demo?du-an=<slug>` so
+ *   visitors can explore interactively with zero real-money transfer risk.
+ */
+export function SampleCampaignCard({
+  dataset,
+  headingLevel = 3,
+}: {
+  dataset: DemoCampaignDataset
+  headingLevel?: 2 | 3
+}) {
+  const { overview } = dataset
+  const isGive = overview.type === "give"
+  const percent = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
+  const href = demoCampaignHref(overview.slug)
+  const Heading = headingLevel === 2 ? "h2" : "h3"
+
+  const metaParts = [
+    `${overview.supportersCount} ${isGive ? "người ủng hộ" : "người đồng hành"}`,
+    overview.daysRemainingLabel,
+    overview.badgeHighlight,
+  ]
+
+  return (
+    <article
+      data-ring-box
+      data-sample-card={overview.slug}
+      className="group relative flex h-full min-w-0 flex-col overflow-hidden card transition-colors duration-150 hover:border-muted"
+    >
+      <SampleProjectCover slug={overview.slug} className="rounded-t-md" />
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <TypeBadge type={overview.type} />
+          <Badge tone="warning">Mẫu minh họa</Badge>
+          {overview.hasSponsorMatch && <Badge tone="brand">CSR 1:1</Badge>}
+        </div>
+        <Heading className="line-clamp-2 text-h3 break-words">
+          <Link
+            href={href}
+            className="inline-block min-h-11 group-hover:underline group-hover:underline-offset-4 after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+          >
+            {overview.shortTitle}
+          </Link>
+        </Heading>
+        <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
+          <span className="truncate">{overview.organizerName}</span>
+          <CheckIcon
+            width={16}
+            height={16}
+            className="shrink-0 text-primary"
+            role="img"
+            aria-hidden={false}
+            aria-label="Tổ chức mẫu minh họa"
+          />
+        </p>
+        <div className="mt-auto pt-2">
+          <ProgressBar percent={percent} size="sm" label={`Tiến độ dự án mẫu ${overview.shortTitle}: ${percent}%`} />
+          <p className="mt-3 tabular-nums">
+            <span className="figure">{formatVnd(overview.totalResourcesVnd)}</span>{" "}
+            <span className="text-muted">
+              {isGive ? "đã nhận" : "đã cam kết"} · {percent}%
+            </span>
+          </p>
+          <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
+        </div>
+      </div>
+    </article>
+  )
+}
