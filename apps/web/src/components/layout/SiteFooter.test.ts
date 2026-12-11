@@ -47,4 +47,15 @@ describe("SiteFooter", () => {
       /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/for-sponsors">Tài trợ đối ứng CSR<\/a><\/li>/
     )
   })
+
+  it("links /demo under the Minh bạch column while keeping exact 3 <nav> columns (DOS/Give#521)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/demo">Trải nghiệm thử \(Demo 60s\)<\/a><\/li>/
+    )
+  })
 })

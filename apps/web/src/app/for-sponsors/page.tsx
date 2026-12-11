@@ -80,10 +80,13 @@ export default function ForSponsorsPage() {
               thu hộ và không giữ tiền — mọi khoản đóng góp đi thẳng vào tài khoản chiến dịch qua VietQR, đối soát tự
               động theo sao kê ngân hàng và công khai minh bạch cho kiểm toán.
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
               <ButtonLink href="#dang-ky" size="lg" className="max-sm:w-full">
                 Đăng ký thí điểm 1:1
               </ButtonLink>
+              <Link href="/demo" className="inline-flex min-h-11 items-center justify-center link">
+                Xem chiến dịch mẫu 60 giây
+              </Link>
               <Link href="/transparency" className="inline-flex min-h-11 items-center justify-center link">
                 Xem sổ minh bạch trực tiếp
               </Link>
