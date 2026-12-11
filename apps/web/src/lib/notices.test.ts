@@ -357,7 +357,7 @@ describe("describeNotice", () => {
 
     const creator = describeNotice(notice({ kind: "payment_requests_stopped", payload: base }))
     expect(creator.body).toContain("trang thanh toán đã ẩn")
-    expect(creator.href).toBe("/campaigns/den-ngu")
+    expect(creator.href).toBe("/chien-dich/den-ngu")
     expect(
       describeNotice(notice({ kind: "payment_requests_stopped", payload: { campaign_slug: "../x" } })).href
     ).toBeNull()
@@ -374,7 +374,7 @@ describe("describeNotice", () => {
     expect(resumed.href).toBe("/me/pledges/GVAB12CD")
     const creatorResumed = describeNotice(notice({ kind: "payment_requests_resumed", payload: base }))
     expect(creatorResumed.body).toContain("thấy lại thông tin chuyển khoản")
-    expect(creatorResumed.href).toBe("/campaigns/den-ngu")
+    expect(creatorResumed.href).toBe("/chien-dich/den-ngu")
     expect(creatorResumed.linkLabel).toBe("Xem dự án")
   })
 
@@ -464,7 +464,7 @@ describe("describeNotice", () => {
     )
     expect(slugFallback.body).toContain("chiến dịch của bạn")
     expect(slugFallback.body).not.toContain("Nội dung:")
-    expect(slugFallback.href).toBe("/campaigns/quy-hoc-bong")
+    expect(slugFallback.href).toBe("/chien-dich/quy-hoc-bong")
     expect(slugFallback.linkLabel).toBe("Xem chiến dịch")
 
     expect(
@@ -538,7 +538,7 @@ describe("describeNotice: monthly plans (DOS/Give#276)", () => {
     expect(view.body).toContain("tài khoản Vietcombank •••• 6789")
     expect(view.body).toContain("hãy xóa mẫu đó")
     expect(view.body).not.toMatch(FORBIDDEN)
-    expect(view).toMatchObject({ href: "/campaigns/nuoc-sach", linkLabel: "Xem trang chiến dịch" })
+    expect(view).toMatchObject({ href: "/chien-dich/nuoc-sach", linkLabel: "Xem trang chiến dịch" })
   })
 
   it("falls back to /me/contributions and a generic account for an ended plan without a slug", () => {
@@ -648,7 +648,7 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
     expect(giveView).toEqual({
       title: "Chiến dịch bạn theo dõi đã mở",
       body: "Chiến dịch “Xây trường vùng cao” vừa chính thức mở nhận ủng hộ.",
-      href: "/campaigns/xay-truong",
+      href: "/chien-dich/xay-truong",
       linkLabel: "Xem chiến dịch",
     })
 
@@ -661,7 +661,7 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
     expect(backView).toEqual({
       title: "Dự án bạn theo dõi đã mở",
       body: "Dự án “Bàn phím gỗ” vừa chính thức mở nhận cam kết.",
-      href: "/campaigns/ban-phim-go",
+      href: "/chien-dich/ban-phim-go",
       linkLabel: "Xem dự án",
     })
 
@@ -685,7 +685,7 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
     expect(view).toEqual({
       title: "Cập nhật mới từ chiến dịch",
       body: "Chiến dịch “Xây trường vùng cao” vừa đăng cập nhật mới: “Đã hoàn thành móng”.",
-      href: "/campaigns/xay-truong#cap-nhat",
+      href: "/chien-dich/xay-truong#cap-nhat",
       linkLabel: "Đọc cập nhật",
     })
   })
@@ -708,7 +708,7 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
     expect(backersView).toEqual({
       title: "Cập nhật dành cho người ủng hộ",
       body: "Chiến dịch “Xây trường vùng cao” vừa đăng cập nhật dành riêng cho người ủng hộ: “Báo cáo đợt 1”.",
-      href: `/campaigns/xay-truong#cap-nhat-${updateId}`,
+      href: `/chien-dich/xay-truong#cap-nhat-${updateId}`,
       linkLabel: "Đọc cập nhật",
     })
     expect(backersView.body).not.toContain("SECRET_SHOULD_NEVER_RENDER")
@@ -723,7 +723,7 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
         },
       })
     )
-    expect(badIdView.href).toBe("/campaigns/xay-truong#cap-nhat")
+    expect(badIdView.href).toBe("/chien-dich/xay-truong#cap-nhat")
   })
 
   it("renders organizer_campaign_launched with campaign link or safe organizer profile fallback", () => {
@@ -742,7 +742,7 @@ describe("describeNotice — follower & pre-launch notices (DOS/Give#315)", () =
     expect(withSlug).toEqual({
       title: "Người tổ chức bạn theo dõi vừa mở chiến dịch mới",
       body: "Quỹ Ánh Sáng vừa chính thức mở chiến dịch mới “Áo ấm 2026”.",
-      href: "/campaigns/ao-am-2026",
+      href: "/chien-dich/ao-am-2026",
       linkLabel: "Xem chiến dịch",
     })
 
@@ -780,7 +780,7 @@ describe("describeNotice — campaign_closing_soon (DOS/Give#337)", () => {
     expect(view.title).toBe("Chiến dịch sắp kết thúc")
     expect(view.body).toContain("Chiến dịch “Xây trường vùng cao” sắp kết thúc vào")
     expect(view.body).toContain("25/11/2026")
-    expect(view.href).toBe("/campaigns/xay-truong")
+    expect(view.href).toBe("/chien-dich/xay-truong")
     expect(view.linkLabel).toBe("Xem và ủng hộ")
   })
 
@@ -812,7 +812,7 @@ describe("describeNotice — campaign_closing_soon (DOS/Give#337)", () => {
     expect(view.title).toBe("Yêu cầu thanh toán đang tạm dừng")
     expect(view.body).toContain("Give đang tạm dừng yêu cầu thanh toán của chiến dịch “Đèn ngủ gỗ”.")
     expect(view.body).not.toContain("ủng hộ trước khi")
-    expect(view.href).toBe("/campaigns/den-ngu-go")
+    expect(view.href).toBe("/chien-dich/den-ngu-go")
     expect(view.linkLabel).toBe("Xem chiến dịch")
   })
 })

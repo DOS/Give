@@ -8,7 +8,7 @@ export default function OrganizerReportNotFound() {
       level={1}
       title="Không tìm thấy hồ sơ minh bạch tổ chức"
       icon={<SearchIcon width={40} height={40} />}
-      action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+      action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
     >
       Đường dẫn hồ sơ minh bạch này không tồn tại hoặc người tổ chức chưa thiết lập trang công khai trên Give.
     </EmptyState>

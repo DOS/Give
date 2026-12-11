@@ -13,7 +13,7 @@ import { truncateCodePoints } from "./viral-sharing"
 
 /**
  * Shared Open Graph preview card view-models and bundled local font loader
- * for `/`, `/transparency`, and `/u/[handle]` (DOS/Give#396).
+ * for `/`, `/minh-bach`, and `/u/[handle]` (DOS/Give#396).
  *
  * Security & privacy invariants:
  * - ZERO SSRF: loads ONLY bundled local `BeVietnamPro` TTF files from disk via
@@ -395,7 +395,7 @@ export function buildHomeOgCardModel(stats: PlatformStats | null): HomeOgCardMod
 }
 
 // ---------------------------------------------------------------------------
-// 2. Transparency Charter Open Graph card (`/transparency/opengraph-image`)
+// 2. Transparency Charter Open Graph card (`/minh-bach/opengraph-image`)
 // ---------------------------------------------------------------------------
 
 export interface TransparencyOgCardModel {
@@ -432,7 +432,7 @@ export function buildTransparencyOgCardModel(stats: PlatformStats | null): Trans
   const headline = "Give không giữ tiền. Mọi đồng vào và ra đều có sao kê."
   const subtitle =
     "Đối soát sao kê tự động qua mã VietQR GV…, tách bạch tài khoản theo từng chiến dịch và tải CSV tự kiểm chứng."
-  const footerRight = "give.vn/transparency · Sổ cái công khai"
+  const footerRight = "give.vn/minh-bach · Sổ cái công khai"
 
   if (stats === null) {
     return {
@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/for-sponsors`, `/for-organizers`, `/demo`, `/demo/statement-checker`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -749,7 +749,7 @@ export function buildSponsorLandingOgCardModel(): BrandOgCardModel {
     headline: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch",
     subtitle: "Không giữ hộ tiền · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93",
     stats: ["0% giữ hộ tiền", "Đối ứng 1:1", "Nghị định 93"],
-    footer: "give.vn/for-sponsors",
+    footer: "give.vn/doanh-nghiep",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }
@@ -760,7 +760,7 @@ export function buildOrganizerLandingOgCardModel(): BrandOgCardModel {
     headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
     subtitle: "Ủng hộ trực tiếp qua VietQR · Sao kê tự động công khai · Hồ sơ Nghị định 93",
     stats: ["0% phí nền tảng", "Tiền thẳng VietQR", "Sao kê công khai"],
-    footer: "give.vn/for-organizers",
+    footer: "give.vn/don-vi-to-chuc",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }
@@ -771,7 +771,7 @@ export function buildDemoOgCardModel(): BrandOgCardModel {
     headline: "Xem cách Give.vn công khai sao kê & tài trợ 1:1",
     subtitle: "Mô phỏng tài trợ đối ứng · Lọc sao kê đối soát tức thì · Hồ sơ Nghị định 93 mẫu",
     stats: ["Demo tương tác", "Không chuyển tiền", "Chuẩn Nghị định 93"],
-    footer: "give.vn/demo",
+    footer: "give.vn/trai-nghiem",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }
@@ -782,7 +782,7 @@ export function buildStatementCheckerOgCardModel(): BrandOgCardModel {
     headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
     subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
     stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
-    footer: "give.vn/demo/statement-checker",
+    footer: "give.vn/kiem-tra-sao-ke",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }

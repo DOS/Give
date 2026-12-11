@@ -607,10 +607,10 @@ export function computeAdminComplianceRadar(input: ComputeAdminComplianceInput):
       riskLevel,
       riskScore,
       exposureVnd,
-      campaignPath: `/campaigns/${encodedSlug}`,
-      statementPath: `/campaigns/${encodedSlug}/statement`,
-      unexplainedStatementPath: `/campaigns/${encodedSlug}/statement?filter=unexplained`,
-      reportPath: `/campaigns/${encodedSlug}/report`,
+      campaignPath: `/chien-dich/${encodedSlug}`,
+      statementPath: `/chien-dich/${encodedSlug}/sao-ke`,
+      unexplainedStatementPath: `/chien-dich/${encodedSlug}/sao-ke?filter=unexplained`,
+      reportPath: `/chien-dich/${encodedSlug}/bao-cao`,
       refundAdminPath: `/admin/refunds/${encodeURIComponent(row.id)}`,
     })
 

@@ -2,7 +2,7 @@ import { computeSponsorMatchPreview, type SponsorMatchPreview } from "@/lib/spon
 
 /**
  * Pure calculation helpers, presets, and legal copy for Give v16 partner
- * showcase widgets (`/for-sponsors` and `/for-organizers`, DOS/Give#512).
+ * showcase widgets (`/doanh-nghiep` and `/don-vi-to-chuc`, DOS/Give#512).
  *
  * All money math uses exact integer VND arithmetic and reuses
  * `computeSponsorMatchPreview` from `@/lib/sponsor-matching`.

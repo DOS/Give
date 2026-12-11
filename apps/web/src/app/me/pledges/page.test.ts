@@ -180,7 +180,7 @@ describe("MyBackerPledgesPage (/me/pledges, DOS/Give#453)", () => {
   it("renders empty portfolio state cleanly when backer has no pledges", async () => {
     const { doc } = await render()
     expect(doc.body.textContent).toContain("Bạn chưa có cam kết dự án sáng tạo nào.")
-    expect(doc.querySelector('a[href="/campaigns?type=back"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich?type=back"]')).not.toBeNull()
     expect(doc.querySelector('nav[aria-label="Phân trang cam kết"]')).toBeNull()
   })
 
@@ -327,8 +327,8 @@ describe("MyBackerPledgesPage (/me/pledges, DOS/Give#453)", () => {
     expect(vietQrLinks.map((a) => a.getAttribute("href"))).toEqual(["/me/pledges/GVDUE0002"])
     expect(doc.body.textContent).toContain("Đừng chuyển tiền khi yêu cầu thanh toán đang tạm dừng")
     // Public link gating: public campaign linked, suspended campaign NOT linked
-    expect(doc.querySelector('a[href="/campaigns/boardgame-viet"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/bi-tam-dung"]')).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/boardgame-viet"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/bi-tam-dung"]')).toBeNull()
   })
 
   it("discloses non-VND paid pledges explicitly without mixing them into VND total", async () => {

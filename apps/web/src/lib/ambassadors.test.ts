@@ -37,16 +37,16 @@ describe("ambassadors helpers (DOS/Give#319)", () => {
   })
 
   it("builds shareable ambassador links and pledge URLs preserving valid refs only", () => {
-    expect(ambassadorLinkPath("xay-truong", "ab23cd45ef")).toBe("/campaigns/xay-truong?ref=ab23cd45ef")
-    expect(campaignPledgeHref("du-an-den")).toBe("/campaigns/du-an-den/pledge")
+    expect(ambassadorLinkPath("xay-truong", "ab23cd45ef")).toBe("/chien-dich/xay-truong?ref=ab23cd45ef")
+    expect(campaignPledgeHref("du-an-den")).toBe("/chien-dich/du-an-den/dong-hanh")
     expect(campaignPledgeHref("du-an-den", { refCode: "AB23CD45EF" })).toBe(
-      "/campaigns/du-an-den/pledge?ref=ab23cd45ef"
+      "/chien-dich/du-an-den/dong-hanh?ref=ab23cd45ef"
     )
     expect(campaignPledgeHref("du-an-den", { tierId: "tier-1", refCode: "ab23cd45ef" })).toBe(
-      "/campaigns/du-an-den/pledge?tier=tier-1&ref=ab23cd45ef"
+      "/chien-dich/du-an-den/dong-hanh?tier=tier-1&ref=ab23cd45ef"
     )
     expect(campaignPledgeHref("du-an-den", { tierId: "tier-1", refCode: "bad!!ref" })).toBe(
-      "/campaigns/du-an-den/pledge?tier=tier-1"
+      "/chien-dich/du-an-den/dong-hanh?tier=tier-1"
     )
   })
 

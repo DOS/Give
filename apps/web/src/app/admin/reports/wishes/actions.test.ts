@@ -53,7 +53,7 @@ describe("moderateReportedWish (DOS/Give#320)", () => {
       p_action: "hide",
       p_reason: "Quảng cáo rác",
     })
-    expect(revalidatePathMock.mock.calls).toEqual([["/admin/reports/wishes"], ["/campaigns/[slug]", "page"]])
+    expect(revalidatePathMock.mock.calls).toEqual([["/admin/reports/wishes"], ["/chien-dich/[slug]", "page"]])
 
     state.handler = () => ({
       data: [{ contribution_id: CONTRIB, action: "restore", message_hidden_at: null, resolved_reports: 0 }],

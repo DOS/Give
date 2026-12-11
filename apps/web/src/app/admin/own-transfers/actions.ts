@@ -87,11 +87,11 @@ export async function markOwnTransfer(outId: string, _state: ActionResult, form:
   revalidatePath(`/me/campaigns/${out.campaign_id}/disbursements`)
   revalidatePath(`/me/campaigns/${out.campaign_id}/unmatched`)
   if (slug) {
-    revalidatePath(`/campaigns/${slug}`)
-    revalidatePath(`/campaigns/${slug}/statement`)
+    revalidatePath(`/chien-dich/${slug}`)
+    revalidatePath(`/chien-dich/${slug}/sao-ke`)
   } else {
-    revalidatePath("/campaigns/[slug]", "page")
-    revalidatePath("/campaigns/[slug]/statement", "page")
+    revalidatePath("/chien-dich/[slug]", "page")
+    revalidatePath("/chien-dich/[slug]/sao-ke", "page")
   }
   return done(
     `Đã đánh dấu ${formatVnd(Number(out.amount))} là tiền chuyển sang tài khoản mới của chiến dịch. Hai giao dịch không còn tính vào tổng đã nhận hay đã chi, khoản tiền ra không còn là khoản chi chờ giải trình, và sao kê công khai ghi “${OWN_TRANSFER_LABEL}”.`

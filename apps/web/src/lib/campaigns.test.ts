@@ -196,20 +196,20 @@ describe("parseDiscoveryFilters", () => {
 
 describe("discoveryHref", () => {
   it("omits empty and default filters", () => {
-    expect(discoveryHref({})).toBe("/campaigns")
-    expect(discoveryHref({ type: null, category: null, q: null })).toBe("/campaigns")
-    expect(discoveryHref(DEFAULT_DISCOVERY)).toBe("/campaigns")
+    expect(discoveryHref({})).toBe("/chien-dich")
+    expect(discoveryHref({ type: null, category: null, q: null })).toBe("/chien-dich")
+    expect(discoveryHref(DEFAULT_DISCOVERY)).toBe("/chien-dich")
   })
 
   it("encodes the query", () => {
     expect(discoveryHref({ type: "give", category: "healthcare", q: "lũ lụt" })).toBe(
-      "/campaigns?type=give&category=healthcare&q=l%C5%A9+l%E1%BB%A5t"
+      "/chien-dich?type=give&category=healthcare&q=l%C5%A9+l%E1%BB%A5t"
     )
   })
 
   it("keeps status, sort and page when they are not the defaults, and appends a hash", () => {
     expect(discoveryHref({ ...DEFAULT_DISCOVERY, status: "ended", sort: "ending", page: 2 }, "chien-dich-25")).toBe(
-      "/campaigns?status=ended&sort=ending&page=2#chien-dich-25"
+      "/chien-dich?status=ended&sort=ending&page=2#chien-dich-25"
     )
   })
 
@@ -981,7 +981,7 @@ describe("listViewerCampaignUpdates & update permalinks (DOS/Give#377)", () => {
 
   it("builds stable #cap-nhat-<id> anchors and encoded campaign update paths", () => {
     expect(campaignUpdateAnchor(UPDATE_1)).toBe(`cap-nhat-${UPDATE_1}`)
-    expect(campaignUpdatePath("xay-truong", UPDATE_1)).toBe(`/campaigns/xay-truong#cap-nhat-${UPDATE_1}`)
+    expect(campaignUpdatePath("xay-truong", UPDATE_1)).toBe(`/chien-dich/xay-truong#cap-nhat-${UPDATE_1}`)
   })
 
   it("calls rpc:list_campaign_updates_for_viewer, preserves unlocked bodies, and forces locked rows to body=null", async () => {

@@ -325,13 +325,13 @@ describe("Poster #93 payment-stopped gating and account masking (DOS/Give#313)",
   })
 
   it("encodes valid square QR matrices and formats short display URLs", () => {
-    const qr = encodeQrMatrix("https://give.vn/campaigns/xay-truong")
+    const qr = encodeQrMatrix("https://give.vn/chien-dich/xay-truong")
     expect(qr.size).toBeGreaterThanOrEqual(21)
     expect(qr.bits).toHaveLength(qr.size * qr.size)
     expect(/^[01]+$/.test(qr.bits)).toBe(true)
 
-    expect(displayShortUrl("https://give.vn", "/campaigns/xay-truong")).toBe("give.vn/campaigns/xay-truong")
-    expect(displayShortUrl(undefined, "/campaigns/xay-truong")).toBe("give.vn/campaigns/xay-truong")
+    expect(displayShortUrl("https://give.vn", "/chien-dich/xay-truong")).toBe("give.vn/chien-dich/xay-truong")
+    expect(displayShortUrl(undefined, "/chien-dich/xay-truong")).toBe("give.vn/chien-dich/xay-truong")
   })
 })
 
@@ -404,7 +404,7 @@ describe("Thank-You Card eligibility, anonymity, and amount-privacy toggle (DOS/
     expect(visible.donorName).toBe("Nguyễn Minh")
     expect(visible.amountText).toBe(formatVnd(350_000))
     expect(visible.referenceCode).toBe("GVABCDEFG")
-    expect(visible.statementUrlText).toBe("give.vn/campaigns/bua-trua-cho-em/statement")
+    expect(visible.statementUrlText).toBe("give.vn/chien-dich/bua-trua-cho-em/sao-ke")
 
     const hidden = buildThankYouCardModel(base, { hideAmount: true })
     expect(hidden.amountText).toBeNull()

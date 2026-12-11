@@ -143,7 +143,7 @@ function WishReportCard({ report }: { report: ReportedWishRow }) {
           <h3 className="mt-2 text-h3 break-words">{report.campaign_title}</h3>
         </div>
         <ButtonLink
-          href={`/campaigns/${encodeURIComponent(report.campaign_slug)}#tuong-loi-chuc`}
+          href={`/chien-dich/${encodeURIComponent(report.campaign_slug)}#tuong-loi-chuc`}
           variant="secondary"
           target="_blank"
         >

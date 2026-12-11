@@ -456,7 +456,7 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
 
       // Other organizer's campaign in #queue gets contextualized preview link, approve + Field/space-y-6 requestChanges.
       expect(queueCards[0]!.textContent).toContain("Xây cầu Kênh Tẻ")
-      expect(queueCards[0]!.querySelector('a[href="/campaigns/chien-dich-bbbb"]')?.textContent).toBe(
+      expect(queueCards[0]!.querySelector('a[href="/chien-dich/chien-dich-bbbb"]')?.textContent).toBe(
         "Xem trước: Xây cầu Kênh Tẻ (mở thẻ mới)"
       )
       expect(queueCards[0]!.textContent).toContain("Trường Tiểu học Bản Mây (Đơn vị thụ hưởng)")
@@ -475,7 +475,7 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
 
       // Moderator's own campaign in #queue shows warning Callout instead of action forms.
       expect(queueCards[1]!.textContent).toContain("Chiến dịch của kiểm duyệt viên")
-      expect(queueCards[1]!.querySelector('a[href="/campaigns/chien-dich-cccc"]')?.textContent).toBe(
+      expect(queueCards[1]!.querySelector('a[href="/chien-dich/chien-dich-cccc"]')?.textContent).toBe(
         "Xem trước: Chiến dịch của kiểm duyệt viên (mở thẻ mới)"
       )
       expect(queueCards[1]!.textContent).toContain("Đây là chiến dịch của bạn; một kiểm duyệt viên khác cần duyệt.")
@@ -490,7 +490,7 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       expect(expectedAdvice.note).toBeTruthy()
       expect(expectedAdvice.sendBackReason).toBeTruthy()
       expect(waitingCards[0]!.textContent).toContain("Sách cho em")
-      expect(waitingCards[0]!.querySelector('a[href="/campaigns/chien-dich-dddd"]')?.textContent).toBe(
+      expect(waitingCards[0]!.querySelector('a[href="/chien-dich/chien-dich-dddd"]')?.textContent).toBe(
         "Xem trước: Sách cho em (mở thẻ mới)"
       )
       expect(waitingCards[0]!.textContent).toContain(accountProblemLabel("account_not_owned"))

@@ -28,7 +28,7 @@ describe("safeJsonLd", () => {
 })
 
 describe("buildWebsiteJsonLd", () => {
-  it("builds schema.org WebSite with SearchAction targeting /campaigns?q=", () => {
+  it("builds schema.org WebSite with SearchAction targeting /chien-dich?q=", () => {
     expect(buildWebsiteJsonLd("https://give.vn")).toStrictEqual({
       "@context": "https://schema.org",
       "@type": "WebSite",
@@ -38,7 +38,7 @@ describe("buildWebsiteJsonLd", () => {
         "@type": "SearchAction",
         target: {
           "@type": "EntryPoint",
-          urlTemplate: "https://give.vn/campaigns?q={search_term_string}",
+          urlTemplate: "https://give.vn/chien-dich?q={search_term_string}",
         },
         "query-input": "required name=search_term_string",
       },
@@ -48,7 +48,7 @@ describe("buildWebsiteJsonLd", () => {
   it("strips trailing slashes from origin", () => {
     const result = buildWebsiteJsonLd("https://give.vn///")
     expect(result.url).toBe("https://give.vn")
-    expect(result.potentialAction.target.urlTemplate).toBe("https://give.vn/campaigns?q={search_term_string}")
+    expect(result.potentialAction.target.urlTemplate).toBe("https://give.vn/chien-dich?q={search_term_string}")
   })
 })
 

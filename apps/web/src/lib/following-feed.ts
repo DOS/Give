@@ -79,7 +79,7 @@ export interface FollowingFeedUpdate {
   locked: boolean
   published_at: string
   created_at: string
-  /** Validated deep-link to `/campaigns/[slug]#cap-nhat-<id>`. */
+  /** Validated deep-link to `/chien-dich/[slug]#cap-nhat-<id>`. */
   href: string
 }
 
@@ -143,7 +143,7 @@ export function isValidCampaignSlug(slug: unknown): slug is string {
 
 /**
  * Validates both campaign slug (`SLUG_PATTERN`, <=80 chars) and update UUID
- * before returning `/campaigns/[slug]#cap-nhat-<id>`, or `null` if invalid.
+ * before returning `/chien-dich/[slug]#cap-nhat-<id>`, or `null` if invalid.
  */
 export function safeFollowingUpdateHref(slug: unknown, updateId: unknown): string | null {
   if (!isValidCampaignSlug(slug) || !isUuid(updateId)) return null

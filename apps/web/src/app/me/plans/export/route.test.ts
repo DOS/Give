@@ -200,9 +200,9 @@ describe("GET /me/plans/export (DOS/Give#444)", () => {
     expect(lines).toHaveLength(3)
     expect(body).toContain("'=cmd|'/C calc'!A0")
     expect(lines[1]).toContain(",GVREC0001,200000,200000,Đã nhận,Không,")
-    expect(lines[1]).toContain("/campaigns/bua-trua-cho-em/statement")
+    expect(lines[1]).toContain("/chien-dich/bua-trua-cho-em/sao-ke")
     expect(lines[2]).toContain(",GVAWT0002,300000,0,Chờ chuyển khoản,Có,")
-    expect(lines[2]).not.toContain("/campaigns/tam-dung/statement")
+    expect(lines[2]).not.toContain("/chien-dich/tam-dung/sao-ke")
   })
 
   it("filters export by ?status=active and skips contributions scan when no plans match", async () => {

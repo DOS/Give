@@ -34,8 +34,8 @@ export async function GET(request: NextRequest) {
   }
   if (data > 0) {
     revalidatePath("/")
-    revalidatePath("/campaigns")
-    revalidatePath("/campaigns/[slug]", "page")
+    revalidatePath("/chien-dich")
+    revalidatePath("/chien-dich/[slug]", "page")
     revalidatePath("/me/campaigns")
     revalidatePath("/me/campaigns/[id]", "page")
     revalidatePath("/admin")

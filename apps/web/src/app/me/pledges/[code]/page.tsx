@@ -39,7 +39,7 @@ import {
   type PledgeSurveyResponse,
 } from "@/lib/surveys"
 import { isThankYouCardEligible } from "@/lib/viral-sharing"
-import { cancelPledge } from "@/app/campaigns/[slug]/pledge/actions"
+import { cancelPledge } from "@/app/chien-dich/[slug]/dong-hanh/actions"
 import { isSessionRejected, paymentCampaign } from "@/server/contributions"
 import { getTierTitle, loadPledgeMoney, ownPledgeByCode, type OwnPledge } from "@/server/pledges"
 import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/vietqr"
@@ -240,7 +240,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
             tiêu, Give báo bạn chuyển khoản; nếu không đạt, cam kết tự hủy.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <ButtonLink href={`/campaigns/${campaign.slug}/pledge`} variant="secondary">
+            <ButtonLink href={`/chien-dich/${campaign.slug}/dong-hanh`} variant="secondary">
               Đổi cam kết
             </ButtonLink>
             <ActionForm
@@ -428,7 +428,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         <p className="text-sm text-muted">Cam kết ủng hộ dự án</p>
         <h1 className="mt-2 text-h1-phone tracking-tight break-words sm:text-h1">
           {hasSafePublicCampaign ? (
-            <Link href={`/campaigns/${campaign.slug}`} className="underline-offset-4 hover:underline">
+            <Link href={`/chien-dich/${campaign.slug}`} className="underline-offset-4 hover:underline">
               {campaign.title}
             </Link>
           ) : (

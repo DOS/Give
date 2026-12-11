@@ -45,9 +45,9 @@ export async function acceptCampaignInvite(
   revalidatePath("/me/campaigns")
   revalidatePath(`/me/campaigns/${accepted.campaign_id}`)
   if (accepted.campaign_slug && SLUG_PATTERN.test(accepted.campaign_slug) && accepted.campaign_slug.length <= 80) {
-    revalidatePath(`/campaigns/${accepted.campaign_slug}`)
+    revalidatePath(`/chien-dich/${accepted.campaign_slug}`)
   } else {
-    revalidatePath("/campaigns/[slug]", "page")
+    revalidatePath("/chien-dich/[slug]", "page")
   }
 
   redirect(`/me/campaigns/${accepted.campaign_id}`)

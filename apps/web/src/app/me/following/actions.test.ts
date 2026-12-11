@@ -74,7 +74,7 @@ describe("unfollowFollowedCampaign (/me/following, DOS/Give#337)", () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       ["/me/following"],
       ["/me/contributions"],
-      ["/campaigns/bep-am-vung-cao"],
+      ["/chien-dich/bep-am-vung-cao"],
     ])
 
     vi.mocked(revalidatePath).mockClear()

@@ -118,7 +118,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h3 className="flex flex-wrap items-center gap-2 text-h3 break-words">
-            <Link href={`/campaigns/${match.campaign_slug}`} className="link">
+            <Link href={`/chien-dich/${match.campaign_slug}`} className="link">
               {match.campaign_title}
             </Link>
             <StatusBadge status={match.campaign_status} />
@@ -186,7 +186,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
         <div className="space-y-4 rounded-md border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-medium text-fg">Hồ sơ đối soát sao kê ngân hàng (chỉ đọc)</h4>
-            <Link href={`/campaigns/${match.campaign_slug}/statement`} className="text-sm link">
+            <Link href={`/chien-dich/${match.campaign_slug}/sao-ke`} className="text-sm link">
               Xem sao kê công khai →
             </Link>
           </div>

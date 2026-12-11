@@ -38,7 +38,7 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
             its text. */}
         <h2 className="mt-3 text-h3 break-words">
           <Link
-            href={`/campaigns/${campaign.slug}`}
+            href={`/chien-dich/${campaign.slug}`}
             className="line-clamp-2 w-fit max-w-full hover:underline hover:underline-offset-4"
           >
             {campaign.title}
@@ -79,7 +79,7 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-3">
-          <ButtonLink href={`/campaigns/${campaign.slug}`} variant="secondary" size="sm">
+          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" size="sm">
             Xem chiến dịch &amp; sao kê
           </ButtonLink>
           <Link

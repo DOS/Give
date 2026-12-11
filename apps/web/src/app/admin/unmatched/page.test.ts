@@ -242,7 +242,7 @@ describe("AdminUnmatchedPage: refusal reasons of unattributed transactions (DOS/
 
     const mismatch = row("FT-MISMATCH")
     expect(mismatch?.textContent).toContain("Lý do: Tài khoản nhận không thuộc người tổ chức chiến dịch.")
-    const link = mismatch?.querySelector('a[href="/campaigns/quy-bi-tu-choi"]')
+    const link = mismatch?.querySelector('a[href="/chien-dich/quy-bi-tu-choi"]')
     expect(link?.textContent).toBe("Quỹ bị từ chối (mở thẻ mới)")
     expect(link?.querySelector(".sr-only")?.textContent).toBe(" (mở thẻ mới)")
     expect(link?.getAttribute("target")).toBe("_blank")

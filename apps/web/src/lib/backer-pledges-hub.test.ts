@@ -155,9 +155,9 @@ describe("backer-pledges-hub (DOS/Give#453)", () => {
   })
 
   it("gates public campaign & statement URLs strictly on isPublicStatus + SLUG_PATTERN", () => {
-    expect(publicPledgeCampaignHref({ slug: "boardgame-viet", status: "succeeded" })).toBe("/campaigns/boardgame-viet")
+    expect(publicPledgeCampaignHref({ slug: "boardgame-viet", status: "succeeded" })).toBe("/chien-dich/boardgame-viet")
     expect(publicPledgeStatementLink({ slug: "boardgame-viet", status: "live" }, "https://give.vn")).toBe(
-      "https://give.vn/campaigns/boardgame-viet/statement"
+      "https://give.vn/chien-dich/boardgame-viet/sao-ke"
     )
     expect(publicPledgeCampaignHref({ slug: "tam-dung", status: "suspended" })).toBeNull()
     expect(publicPledgeStatementLink({ slug: "tam-dung", status: "draft" })).toBeNull()
@@ -480,9 +480,9 @@ describe("backer-pledges-hub (DOS/Give#453)", () => {
     expect(lines[1]).toContain("'@SUM(1,2)")
     expect(lines[1]).toContain("'+HYPERLINK")
     expect(lines[1]).toContain(",500000,500000,VND,Đã thanh toán,")
-    expect(lines[1]).toContain("https://give.vn/campaigns/boardgame-viet")
-    expect(lines[1]).toContain("https://give.vn/campaigns/boardgame-viet/statement")
+    expect(lines[1]).toContain("https://give.vn/chien-dich/boardgame-viet")
+    expect(lines[1]).toContain("https://give.vn/chien-dich/boardgame-viet/sao-ke")
     expect(lines[2]).toContain(",300000,0,VND,Chờ thanh toán,")
-    expect(lines[2]).not.toContain("/campaigns/tam-dung")
+    expect(lines[2]).not.toContain("/chien-dich/tam-dung")
   })
 })

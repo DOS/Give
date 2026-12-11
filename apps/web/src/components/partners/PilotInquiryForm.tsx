@@ -12,7 +12,7 @@ export interface PilotInquiryFormProps {
 }
 
 /**
- * Reusable partner pilot inquiry form for `/for-sponsors` and `/for-organizers`.
+ * Reusable partner pilot inquiry form for `/doanh-nghiep` and `/don-vi-to-chuc`.
  *
  * Kept as a Server Component wrapper so callers can render `<PilotInquiryForm track="..." />`
  * directly without wiring the Server Action prop manually, while keeping the

@@ -108,12 +108,12 @@ describe("moderateCampaignReports (DOS/Give#98)", () => {
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
       ["/me/notices"],
-      ["/campaigns/[slug]", "page"],
-      ["/campaigns/[slug]/pledge", "page"],
-      ["/campaigns/[slug]/statement", "page"],
+      ["/chien-dich/[slug]", "page"],
+      ["/chien-dich/[slug]/dong-hanh", "page"],
+      ["/chien-dich/[slug]/sao-ke", "page"],
       ["/me/pledges/[code]", "page"],
       ["/u/[handle]", "page"],
-      ["/campaigns"],
+      ["/chien-dich"],
       ["/"],
     ])
   })
@@ -142,7 +142,7 @@ describe("moderateCampaignReports (DOS/Give#98)", () => {
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/contributions"],
       ["/me/notices"],
-      ["/campaigns/[slug]", "page"],
+      ["/chien-dich/[slug]", "page"],
       ["/me/pledges/[code]", "page"],
     ])
   })

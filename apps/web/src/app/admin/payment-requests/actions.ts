@@ -72,7 +72,7 @@ export async function setPaymentRequestsStopped(
   if (error) return fail(dbErrorMessage(error, STOP_MESSAGES))
 
   revalidatePath("/admin/payment-requests")
-  revalidatePath("/campaigns/[slug]", "page")
+  revalidatePath("/chien-dich/[slug]", "page")
   revalidatePath("/me/pledges/[code]", "page")
   return done(DONE_MESSAGES[action])
 }

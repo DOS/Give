@@ -51,8 +51,8 @@ function refresh(campaign: CampaignWithRefs) {
   revalidatePath(`/admin/refunds/${campaign.id}`)
   revalidatePath(`/me/campaigns/${campaign.id}/disbursements`)
   revalidatePath(`/me/campaigns/${campaign.id}`)
-  revalidatePath(`/campaigns/${campaign.slug}`)
-  revalidatePath(`/campaigns/${campaign.slug}/statement`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}/sao-ke`)
 }
 
 /** Explains one transfer out of the campaign as a refund to the chosen contribution, with evidence images. */

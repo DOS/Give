@@ -44,7 +44,7 @@ function defaultItems(withCurrent = true) {
   return createElement(
     "ul",
     null,
-    createElement("li", null, createElement("a", { id: "item-1", href: "/campaigns" }, "Nổi bật")),
+    createElement("li", null, createElement("a", { id: "item-1", href: "/chien-dich" }, "Nổi bật")),
     createElement(
       "li",
       null,
@@ -52,13 +52,13 @@ function defaultItems(withCurrent = true) {
         "a",
         {
           id: "item-2",
-          href: "/campaigns?sort=newest",
+          href: "/chien-dich?sort=newest",
           ...(withCurrent ? { "aria-current": "page" as const } : {}),
         },
         createElement("span", { id: "item-2-label" }, "Mới nhất")
       )
     ),
-    createElement("li", null, createElement("a", { id: "item-3", href: "/campaigns?sort=ending" }, "Sắp kết thúc"))
+    createElement("li", null, createElement("a", { id: "item-3", href: "/chien-dich?sort=ending" }, "Sắp kết thúc"))
   )
 }
 
@@ -119,11 +119,11 @@ describe("Dropdown (DESIGN.md 6, Menus and keyboard focus)", () => {
           "ul",
           null,
           createElement("li", null, createElement("a", { id: "placeholder" }, "Chưa chọn")),
-          createElement("li", null, createElement("a", { id: "first-href", href: "/campaigns" }, "Nổi bật")),
+          createElement("li", null, createElement("a", { id: "first-href", href: "/chien-dich" }, "Nổi bật")),
           createElement(
             "li",
             null,
-            createElement("a", { id: "second-href", href: "/campaigns?sort=newest" }, "Mới nhất")
+            createElement("a", { id: "second-href", href: "/chien-dich?sort=newest" }, "Mới nhất")
           )
         )
       )

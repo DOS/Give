@@ -3,7 +3,7 @@ import { DISBURSEMENT_CATEGORIES, isDisbursementCategory, type DisbursementCateg
 
 /**
  * Public disbursement breakdown & milestone allocation for
- * `/campaigns/[slug]/statement` (DOS/Give#393).
+ * `/chien-dich/[slug]/sao-ke` (DOS/Give#393).
  *
  * Security & money invariants:
  * - Reads strictly from `give.public_statement` and `give.campaign_milestones`

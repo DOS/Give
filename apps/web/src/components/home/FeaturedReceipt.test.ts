@@ -78,7 +78,7 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
 
     expect(html).toContain("Từ thiện")
     expect(html).toContain("Theo sao kê tài khoản nhận")
-    expect(doc.querySelector("h2 a")?.getAttribute("href")).toBe("/campaigns/bua-com-vung-cao")
+    expect(doc.querySelector("h2 a")?.getAttribute("href")).toBe("/chien-dich/bua-com-vung-cao")
     expect(doc.querySelector("h2 a")?.textContent.trim()).toBe("Bữa cơm vùng cao cho em")
 
     expect(rows).toEqual([
@@ -95,14 +95,14 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     const campaignCta = Array.from(doc.querySelectorAll("a")).find(
       (a) => a.textContent.trim() === "Xem chiến dịch & sao kê"
     )
-    expect(campaignCta?.getAttribute("href")).toBe("/campaigns/bua-com-vung-cao")
+    expect(campaignCta?.getAttribute("href")).toBe("/chien-dich/bua-com-vung-cao")
     // DESIGN.md 6: Home Hero already owns the single primary CTA on the left, so the receipt CTA must be secondary.
     expect(campaignCta?.getAttribute("class")).toContain("btn-secondary")
     expect(campaignCta?.getAttribute("class")).not.toContain("btn-primary")
     expect(html).not.toContain("btn-primary")
 
     const statementLink = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem sao kê")
-    expect(statementLink?.getAttribute("href")).toBe("/campaigns/bua-com-vung-cao/statement")
+    expect(statementLink?.getAttribute("href")).toBe("/chien-dich/bua-com-vung-cao/sao-ke")
     expect(statementLink?.getAttribute("aria-label")).toBe("Xem sao kê của Bữa cơm vùng cao cho em")
     expect(doc.querySelector("svg")).toBeTruthy()
   })
@@ -134,7 +134,7 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(doc.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("0")
     expect(html).toContain("0% mục tiêu")
     expect(html).toContain("0 người ủng hộ · Đã hết hạn")
-    expect(doc.querySelector('a[href="/campaigns/bua-com-vung-cao/statement"]')).toBeTruthy()
+    expect(doc.querySelector('a[href="/chien-dich/bua-com-vung-cao/sao-ke"]')).toBeTruthy()
   })
 
   it("renders pledged vs goal figures and backers_count for back campaigns, both with totals and without", () => {
@@ -166,7 +166,7 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(live.html).not.toContain("không phải tiền ủng hộ")
     expect(live.html).toContain("75% mục tiêu")
     expect(live.html).toMatch(/42 người đồng hành · Còn \d+ ngày/)
-    expect(live.doc.querySelector('a[href="/campaigns/board-game-lich-su/statement"]')).toBeTruthy()
+    expect(live.doc.querySelector('a[href="/chien-dich/board-game-lich-su/sao-ke"]')).toBeTruthy()
 
     const empty = renderReceipt(backCampaign, undefined)
     expect(empty.rows).toEqual([
@@ -199,6 +199,6 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     expect(allHidden.html).not.toContain("% mục tiêu")
     expect(allHidden.html).not.toContain("người ủng hộ")
     expect(allHidden.html).not.toMatch(/Còn \d+ ngày/)
-    expect(allHidden.doc.querySelector('a[href="/campaigns/bua-com-vung-cao/statement"]')).toBeTruthy()
+    expect(allHidden.doc.querySelector('a[href="/chien-dich/bua-com-vung-cao/sao-ke"]')).toBeTruthy()
   })
 })

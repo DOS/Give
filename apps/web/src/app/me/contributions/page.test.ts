@@ -702,9 +702,9 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
     )
 
     // Public campaigns link to their public statement; suspended campaign does NOT
-    expect(doc.querySelector('a[href="/campaigns/bua-trua/statement"]')?.textContent).toContain("Sao kê công khai")
-    expect(doc.querySelector('a[href="/campaigns/den-go/statement"]')?.textContent).toContain("Sao kê công khai")
-    expect(doc.querySelector('a[href="/campaigns/du-an-huy/statement"]')).toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/bua-trua/sao-ke"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/den-go/sao-ke"]')?.textContent).toContain("Sao kê công khai")
+    expect(doc.querySelector('a[href="/chien-dich/du-an-huy/sao-ke"]')).toBeNull()
   })
 
   it("shows filtered empty state with clear-filter link (print:hidden) and .print-only header in both empty states", async () => {
@@ -728,6 +728,6 @@ describe("MyContributionsPage filters, personal CSV export, and printable summar
     expect(emptyDoc.querySelector(".print-only")?.textContent).toContain(
       "Lưu ý: Bảng tổng hợp này là bản ghi minh bạch từ sổ cái Give, không phải hóa đơn thuế."
     )
-    expect(emptyDoc.querySelector('a[href="/campaigns"]')?.className).toContain("print:hidden")
+    expect(emptyDoc.querySelector('a[href="/chien-dich"]')?.className).toContain("print:hidden")
   })
 })

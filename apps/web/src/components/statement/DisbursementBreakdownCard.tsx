@@ -37,7 +37,7 @@ function barTone(tone: BreakdownTone): ProgressTone {
 
 /**
  * Editorial disbursement breakdown & milestone allocation card for
- * `/campaigns/[slug]/statement` (DOS/Give#393, #504).
+ * `/chien-dich/[slug]/sao-ke` (DOS/Give#393, #504).
  *
  * Follows DESIGN.md strictly:
  * - Single flat `card` (no nested cards/bordered chips), semantic tokens only

@@ -22,7 +22,7 @@ export interface FollowingUpdatesStreamProps {
  * - Never uses `dangerouslySetInnerHTML`; excerpts render strictly as JSX text.
  * - When `update.locked === true`, NEVER renders body text or excerpts — shows
  *   the `"Chỉ dành cho người ủng hộ"` badge and deep-links to
- *   `/campaigns/[slug]#cap-nhat-<id>`.
+ *   `/chien-dich/[slug]#cap-nhat-<id>`.
  * - Re-validates campaign slug (`SLUG_PATTERN`) and update UUID before emitting
  *   any deep-link `href`.
  * - Follows DESIGN.md: one card list (`divide-y divide-border card`), zero
@@ -102,7 +102,7 @@ export function FollowingUpdatesStream({ stream }: FollowingUpdatesStreamProps) 
 
                   <p className="mt-3 flex min-w-0 items-center text-sm text-muted">
                     <Link
-                      href={`/campaigns/${update.campaign_slug}`}
+                      href={`/chien-dich/${update.campaign_slug}`}
                       className="hit-area min-w-0 font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
                     >
                       <span className="block truncate">{update.campaign_title}</span>

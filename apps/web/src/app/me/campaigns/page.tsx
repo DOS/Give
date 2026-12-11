@@ -53,7 +53,7 @@ export default async function MyCampaignsPage({
 
   return (
     <MePage section="campaigns">
-      <PageHeader title="Chiến dịch của tôi" actions={<ButtonLink href="/start">Tạo chiến dịch</ButtonLink>}>
+      <PageHeader title="Chiến dịch của tôi" actions={<ButtonLink href="/tao-chien-dich">Tạo chiến dịch</ButtonLink>}>
         Sửa nội dung, gắn tài khoản nhận tiền, giải trình khoản chi, mời đồng tổ chức và giao quà cho từng chiến dịch.
       </PageHeader>
       <Suspense fallback={<SkeletonList label="Đang tải chiến dịch…" />}>

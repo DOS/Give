@@ -254,7 +254,7 @@ export default async function AnnualGivingReportPage({
               level={2}
               title={`Chưa có khoản ủng hộ đã xác nhận nào trong năm ${report.year}.`}
               action={
-                <ButtonLink href="/campaigns" className="print:hidden">
+                <ButtonLink href="/chien-dich" className="print:hidden">
                   Khám phá chiến dịch
                 </ButtonLink>
               }

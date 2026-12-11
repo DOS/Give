@@ -55,10 +55,10 @@ describe("embed helpers (DOS/Give#335)", () => {
     expect(buildEmbedUrl("xay-truong", { origin: "javascript:alert(1)" })).toBe("/embed/xay-truong")
 
     expect(buildCampaignOutboundUrl("xay-truong", { origin: "https://give.vn", ref: "ab23cd45ef" })).toBe(
-      "https://give.vn/campaigns/xay-truong?ref=ab23cd45ef"
+      "https://give.vn/chien-dich/xay-truong?ref=ab23cd45ef"
     )
     expect(buildCampaignOutboundUrl("xay-truong", { origin: "https://give.vn", ref: "bad!!ref" })).toBe(
-      "https://give.vn/campaigns/xay-truong"
+      "https://give.vn/chien-dich/xay-truong"
     )
   })
 

@@ -34,8 +34,8 @@ describe("approveCampaign", () => {
     [`/me/campaigns/${CAMPAIGN}`],
     ["/me/campaigns"],
     ["/me/notices"],
-    ["/campaigns/a-b"],
-    ["/campaigns"],
+    ["/chien-dich/a-b"],
+    ["/chien-dich"],
     ["/u/[handle]", "page"],
     ["/"],
   ]
@@ -210,11 +210,11 @@ describe("requestChanges", () => {
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
       ["/me/notices"],
-      ["/campaigns/a-b"],
+      ["/chien-dich/a-b"],
     ])
   })
 
-  it("falls back to page-level /campaigns/[slug] revalidation when slug is absent", async () => {
+  it("falls back to page-level /chien-dich/[slug] revalidation when slug is absent", async () => {
     state.handler = statusIs("approved", undefined, null)
     const result = await requestChanges(CAMPAIGN, null, form("Bind another account."))
     expect(result?.ok).toBe(true)
@@ -223,7 +223,7 @@ describe("requestChanges", () => {
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
       ["/me/notices"],
-      ["/campaigns/[slug]", "page"],
+      ["/chien-dich/[slug]", "page"],
     ])
   })
 
@@ -327,7 +327,7 @@ describe("requestChanges", () => {
       [`/me/campaigns/${CAMPAIGN}`],
       ["/me/campaigns"],
       ["/me/notices"],
-      ["/campaigns/a-b"],
+      ["/chien-dich/a-b"],
     ])
 
     revalidatePathMock.mockClear()
@@ -365,14 +365,14 @@ describe("setVerification", () => {
     expect(revalidatePathMock.mock.calls).toEqual([
       ["/admin"],
       ["/admin/reports"],
-      ["/start"],
+      ["/tao-chien-dich"],
       ["/me"],
       ["/me/campaigns/[id]", "page"],
       ["/me/accounts"],
       ["/me/notices"],
-      ["/campaigns/[slug]", "page"],
+      ["/chien-dich/[slug]", "page"],
       ["/u/[handle]", "page"],
-      ["/campaigns"],
+      ["/chien-dich"],
       ["/"],
     ])
   })

@@ -20,7 +20,7 @@ import {
 import { SLUG_PATTERN } from "./slug"
 
 /**
- * Public Cause & Category SEO Hubs (`/categories` and `/categories/[slug]`, DOS/Give#442).
+ * Public Cause & Category SEO Hubs (`/danh-muc` and `/danh-muc/[slug]`, DOS/Give#442).
  *
  * Security, privacy, and Decree 93 invariants:
  * - Strictly anonymous public reads only (`dbAs()` in callers; zero `dbService()`,
@@ -137,20 +137,20 @@ export function isValidCategorySlug(slug: unknown): slug is string {
   )
 }
 
-/** Parses the optional `?type=` allowlist filter on `/categories`. */
+/** Parses the optional `?type=` allowlist filter on `/danh-muc`. */
 export function parseCategoriesIndexType(params: Record<string, string | string[] | undefined>): CampaignType | null {
   const raw = firstParam(params.type)
   return raw === "give" || raw === "back" ? raw : null
 }
 
-/** Builds a canonical `/categories` href, omitting default/empty values. */
+/** Builds a canonical `/danh-muc` href, omitting default/empty values. */
 export function categoriesIndexHref(type?: CampaignType | null): string {
-  if (type === "give" || type === "back") return `/categories?type=${type}`
-  return "/categories"
+  if (type === "give" || type === "back") return `/danh-muc?type=${type}`
+  return "/danh-muc"
 }
 
 /**
- * Strictly parses `/categories/[slug]` query parameters against allowlists.
+ * Strictly parses `/danh-muc/[slug]` query parameters against allowlists.
  * Invalid, unknown, or out-of-range values fall back to safe defaults.
  */
 export function parseCategoryHubFilters(params: Record<string, string | string[] | undefined>): CategoryHubFilters {
@@ -178,12 +178,12 @@ export function constrainCategoryHubFilters(
 }
 
 /**
- * Builds a canonical `/categories/[slug]` href from allowlisted filter values,
+ * Builds a canonical `/danh-muc/[slug]` href from allowlisted filter values,
  * omitting defaults (`status=live`, `sort=featured`, `page=1`, `type=null`).
- * Passing an empty object returns the clean reset URL `/categories/<slug>`.
+ * Passing an empty object returns the clean reset URL `/danh-muc/<slug>`.
  */
 export function categoryHubHref(slug: string, filters: Partial<CategoryHubFilters> = {}, hash?: string): string {
-  const basePath = `/categories/${encodeURIComponent(slug)}`
+  const basePath = `/danh-muc/${encodeURIComponent(slug)}`
   const params = new URLSearchParams()
 
   if (filters.type === "give" || filters.type === "back") {
@@ -288,7 +288,7 @@ export function resolveCategoryBenchmark(
   return benchmarks.get(slug) ?? emptyCategoryBenchmark()
 }
 
-/** Builds ordered cause summaries for `/categories`, preserving `sort_order` ASC. */
+/** Builds ordered cause summaries for `/danh-muc`, preserving `sort_order` ASC. */
 export function buildCategoryHubSummaries(
   categories: readonly Category[],
   ledger: OpenTransparencyLedger | null,
@@ -319,7 +319,7 @@ export function buildCategoryHubSummaries(
 
 /**
  * Aggregates live VND transparency benchmarks across the displayed categories.
- * Returns `null` when `ledger === null` so `/categories` hides its KPI strip cleanly.
+ * Returns `null` when `ledger === null` so `/danh-muc` hides its KPI strip cleanly.
  */
 export function computeCategoryHubsOverview(
   summaries: readonly CategoryHubSummary[],
@@ -382,7 +382,7 @@ export function categoryHubMetaDescription(category: Pick<Category, "name" | "de
   return `Khám phá các chiến dịch thuộc danh mục ${category.name} công khai sao kê minh bạch từng đồng trên Give.`
 }
 
-/** Schema.org `CollectionPage` + `ItemList` structured data for `/categories`. */
+/** Schema.org `CollectionPage` + `ItemList` structured data for `/danh-muc`. */
 export function buildCategoriesIndexJsonLd({
   origin,
   categories,
@@ -391,7 +391,7 @@ export function buildCategoriesIndexJsonLd({
   categories: readonly Category[]
 }) {
   const baseUrl = normalizeOrigin(origin)
-  const pageUrl = `${baseUrl}/categories`
+  const pageUrl = `${baseUrl}/danh-muc`
   const items = categories.filter((c) => isValidCategorySlug(c.slug)).slice(0, MAX_JSONLD_ITEMS)
 
   return {
@@ -422,7 +422,7 @@ export function buildCategoriesIndexJsonLd({
   }
 }
 
-/** Schema.org `BreadcrumbList` structured data for `/categories`. */
+/** Schema.org `BreadcrumbList` structured data for `/danh-muc`. */
 export function buildCategoriesIndexBreadcrumbJsonLd(origin: string) {
   const baseUrl = normalizeOrigin(origin)
   return {
@@ -439,13 +439,13 @@ export function buildCategoriesIndexBreadcrumbJsonLd(origin: string) {
         "@type": "ListItem",
         position: 2,
         name: CATEGORIES_INDEX_TITLE,
-        item: `${baseUrl}/categories`,
+        item: `${baseUrl}/danh-muc`,
       },
     ],
   }
 }
 
-/** Schema.org `CollectionPage` + `ItemList` structured data for `/categories/[slug]`. */
+/** Schema.org `CollectionPage` + `ItemList` structured data for `/danh-muc/[slug]`. */
 export function buildCategoryHubJsonLd({
   origin,
   category,
@@ -469,7 +469,7 @@ export function buildCategoryHubJsonLd({
       "@type": "ItemList",
       numberOfItems: items.length,
       itemListElement: items.map((campaign, index) => {
-        const campaignUrl = `${baseUrl}/campaigns/${encodeURIComponent(campaign.slug)}`
+        const campaignUrl = `${baseUrl}/chien-dich/${encodeURIComponent(campaign.slug)}`
         return {
           "@type": "ListItem",
           position: index + 1,
@@ -481,7 +481,7 @@ export function buildCategoryHubJsonLd({
   }
 }
 
-/** Schema.org `BreadcrumbList` structured data for `/categories/[slug]`. */
+/** Schema.org `BreadcrumbList` structured data for `/danh-muc/[slug]`. */
 export function buildCategoryHubBreadcrumbJsonLd({
   origin,
   category,
@@ -504,7 +504,7 @@ export function buildCategoryHubBreadcrumbJsonLd({
         "@type": "ListItem",
         position: 2,
         name: CATEGORIES_INDEX_TITLE,
-        item: `${baseUrl}/categories`,
+        item: `${baseUrl}/danh-muc`,
       },
       {
         "@type": "ListItem",

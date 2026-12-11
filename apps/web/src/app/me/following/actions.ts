@@ -47,7 +47,7 @@ export async function unfollowFollowedCampaign(_state: ActionResult, form: FormD
   revalidatePath("/me/following")
   revalidatePath("/me/contributions")
   if (SLUG_PATTERN.test(slug) && slug.length <= 80) {
-    revalidatePath(`/campaigns/${slug}`)
+    revalidatePath(`/chien-dich/${slug}`)
   }
   return done("Đã hủy theo dõi chiến dịch.")
 }

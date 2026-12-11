@@ -109,7 +109,7 @@ export function CampaignCard({
         </div>
         <Heading className="line-clamp-2 text-h3 break-words">
           <Link
-            href={`/campaigns/${campaign.slug}`}
+            href={`/chien-dich/${campaign.slug}`}
             className="group-hover:underline group-hover:underline-offset-4 group-has-[[data-organizer-link]:hover]:no-underline after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
           >
             {campaign.title}

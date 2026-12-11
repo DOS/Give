@@ -60,7 +60,7 @@ async function editableGalleryCampaign(
 function refreshGallery(campaign: Pick<EditableGalleryCampaign, "id" | "slug">) {
   revalidatePath(`/me/campaigns/${campaign.id}`)
   revalidatePath("/me/campaigns")
-  revalidatePath(`/campaigns/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
 }
 
 async function loadServiceGalleryRows(

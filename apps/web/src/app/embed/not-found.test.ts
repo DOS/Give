@@ -58,7 +58,7 @@ describe("/embed fallback routes and EmbedNotFound (DOS/Give#335)", () => {
     const card = doc.querySelector("[data-embed-theme]")!
     expect(card.getAttribute("data-embed-theme")).toBe("light")
     expect(card.className).toContain("rounded-md")
-    const link = doc.querySelector('a[href="https://give.vn/campaigns"]')!
+    const link = doc.querySelector('a[href="https://give.vn/chien-dich"]')!
     expect(link).toBeTruthy()
     expect(link.getAttribute("target")).toBe("_blank")
     expect(link.getAttribute("rel")).toBe("noopener noreferrer")
@@ -66,13 +66,13 @@ describe("/embed fallback routes and EmbedNotFound (DOS/Give#335)", () => {
 
     state.theme = "dark"
     act(() => {
-      root.render(createElement(EmbedNotFoundCard, { campaignsUrl: "https://give.vn/campaigns" }))
+      root.render(createElement(EmbedNotFoundCard, { campaignsUrl: "https://give.vn/chien-dich" }))
     })
     expect(container.querySelector("[data-embed-theme]")?.getAttribute("data-embed-theme")).toBe("dark")
 
     state.theme = "invalid"
     act(() => {
-      root.render(createElement(EmbedNotFoundCard, { campaignsUrl: "https://give.vn/campaigns" }))
+      root.render(createElement(EmbedNotFoundCard, { campaignsUrl: "https://give.vn/chien-dich" }))
     })
     expect(container.querySelector("[data-embed-theme]")?.getAttribute("data-embed-theme")).toBe("light")
   })

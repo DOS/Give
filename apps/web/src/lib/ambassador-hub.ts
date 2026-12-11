@@ -400,11 +400,11 @@ export function buildAmbassadorKitItem(link: MyAmbassadorLink, origin?: string):
   const isPublicCampaign = isPublicStatus(link.campaign_status) && validSlug
   const isLiveCampaign = link.campaign_status === "live" && validSlug
 
-  const campaignPath = isPublicCampaign ? `/campaigns/${encodeURIComponent(link.campaign_slug)}` : null
+  const campaignPath = isPublicCampaign ? `/chien-dich/${encodeURIComponent(link.campaign_slug)}` : null
   const sharePath = isPublicCampaign && cleanRefCode ? ambassadorLinkPath(link.campaign_slug, cleanRefCode) : null
   const shareUrl = sharePath ? `${baseOrigin}${sharePath}` : null
 
-  const statementPath = isPublicCampaign ? `/campaigns/${encodeURIComponent(link.campaign_slug)}/statement` : null
+  const statementPath = isPublicCampaign ? `/chien-dich/${encodeURIComponent(link.campaign_slug)}/sao-ke` : null
   const statementUrl = statementPath ? `${baseOrigin}${statementPath}` : null
 
   const posterA4Href =
@@ -552,8 +552,8 @@ export function buildAmbassadorCertificateModel(input: {
     const isPublicCampaign = isPublicStatus(link.campaign_status) && validSlug
     const matchedCount = safeNonNegativeInt(link.matched_count)
     const matchedTotalVnd = safeNonNegativeInt(link.matched_total_vnd)
-    const campaignPath = isPublicCampaign ? `/campaigns/${encodeURIComponent(link.campaign_slug)}` : null
-    const statementPath = isPublicCampaign ? `/campaigns/${encodeURIComponent(link.campaign_slug)}/statement` : null
+    const campaignPath = isPublicCampaign ? `/chien-dich/${encodeURIComponent(link.campaign_slug)}` : null
+    const statementPath = isPublicCampaign ? `/chien-dich/${encodeURIComponent(link.campaign_slug)}/sao-ke` : null
     const statementUrl = statementPath ? `${baseOrigin}${statementPath}` : null
 
     return {

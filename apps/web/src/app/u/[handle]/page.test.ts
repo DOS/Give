@@ -202,10 +202,10 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     // Grouped campaigns with ledger totals.
     expect(doc.querySelector("#live-campaigns")?.textContent).toContain("Đang gây quỹ")
     expect(doc.querySelector("#past-campaigns")?.textContent).toContain("Đã kết thúc")
-    expect(html).toContain('href="/campaigns/xay-truong-ban-may"')
+    expect(html).toContain('href="/chien-dich/xay-truong-ban-may"')
     expect(html).toContain("70.000.000 ₫")
     expect(html).toContain("18 người ủng hộ")
-    expect(html).toContain('href="/campaigns/tu-sach-vung-cao"')
+    expect(html).toContain('href="/chien-dich/tu-sach-vung-cao"')
     expect(html).toContain("55.000.000 ₫")
     expect(html).toContain("25 người đồng hành")
     expect(
@@ -245,7 +245,7 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(doc.querySelector("header span.size-16")?.textContent).toBe("A")
     expect(html).toContain("Cá nhân")
     expect(html).toContain("Chưa có chiến dịch công khai nào.")
-    expect(doc.querySelector('a[href="/campaigns"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich"]')).not.toBeNull()
   })
 
   it.each(["ab", "bad--slug", "admin", "campaigns", "khong-ton-tai", " quy-ban-may "])(

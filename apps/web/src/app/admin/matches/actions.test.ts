@@ -131,9 +131,9 @@ describe("admin/matches server actions (DOS/Give#491)", () => {
       expect(state.revalidated).toEqual([
         ["/admin/matches", undefined],
         ["/admin/unmatched", undefined],
-        ["/campaigns/hoc-bong-vung-cao", undefined],
-        ["/campaigns/hoc-bong-vung-cao/statement", undefined],
-        ["/campaigns/hoc-bong-vung-cao/report", undefined],
+        ["/chien-dich/hoc-bong-vung-cao", undefined],
+        ["/chien-dich/hoc-bong-vung-cao/sao-ke", undefined],
+        ["/chien-dich/hoc-bong-vung-cao/bao-cao", undefined],
       ])
     })
 
@@ -315,9 +315,9 @@ describe("admin/matches server actions (DOS/Give#491)", () => {
       expect(state.revalidated).toEqual([
         ["/admin/matches", undefined],
         ["/admin/unmatched", undefined],
-        ["/campaigns/hoc-bong-vung-cao", undefined],
-        ["/campaigns/hoc-bong-vung-cao/statement", undefined],
-        ["/campaigns/hoc-bong-vung-cao/report", undefined],
+        ["/chien-dich/hoc-bong-vung-cao", undefined],
+        ["/chien-dich/hoc-bong-vung-cao/sao-ke", undefined],
+        ["/chien-dich/hoc-bong-vung-cao/bao-cao", undefined],
       ])
     })
 

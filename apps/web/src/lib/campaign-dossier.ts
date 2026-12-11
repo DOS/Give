@@ -39,7 +39,7 @@ import {
 
 /**
  * Pure data model & builder for the A4-printable Decree 93/2021 Campaign
- * Transparency & Closing Dossier at `/campaigns/[slug]/report` (DOS/Give#417).
+ * Transparency & Closing Dossier at `/chien-dich/[slug]/bao-cao` (DOS/Give#417).
  *
  * Security, privacy & money invariants:
  * - Strictly public, anonymous `dbAs()` inputs ONLY — never accepts or exposes
@@ -82,7 +82,7 @@ export function isClosingDossierStatus(status: CampaignStatus): boolean {
 }
 
 export function campaignReportHref(slug: string): string {
-  return `/campaigns/${encodeURIComponent(slug)}/report`
+  return `/chien-dich/${encodeURIComponent(slug)}/bao-cao`
 }
 
 export interface DossierOrganizer {
@@ -615,7 +615,7 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
     : "Hồ sơ quyết toán & tổng kết chiến dịch"
   const documentBadgeLabel = isInterim ? "Hồ sơ minh bạch tạm thời" : "Hồ sơ quyết toán công khai"
 
-  const campaignPath = `/campaigns/${encodeURIComponent(campaign.slug)}`
+  const campaignPath = `/chien-dich/${encodeURIComponent(campaign.slug)}`
   const reportPath = campaignReportHref(campaign.slug)
   const statementPath = statementHref(campaign.slug, "all")
   const unexplainedStatementPath = statementHref(campaign.slug, "unexplained")

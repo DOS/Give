@@ -316,10 +316,10 @@ describe("campaign-dossier VND math, caveats, and invariants", () => {
     expect(ledger.ownTransferVnd).toBe(20_000_000)
     expect(ledger.evidenceCount).toBe(18)
 
-    expect(dossier.links.reportPath).toBe("/campaigns/xay-truong-ban-may/report")
-    expect(dossier.links.reportUrl).toBe("https://give.vn/campaigns/xay-truong-ban-may/report")
-    expect(dossier.links.statementUrl).toBe("https://give.vn/campaigns/xay-truong-ban-may/statement")
-    expect(dossier.links.csvExportPath).toBe("/campaigns/xay-truong-ban-may/statement/export")
+    expect(dossier.links.reportPath).toBe("/chien-dich/xay-truong-ban-may/bao-cao")
+    expect(dossier.links.reportUrl).toBe("https://give.vn/chien-dich/xay-truong-ban-may/bao-cao")
+    expect(dossier.links.statementUrl).toBe("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
+    expect(dossier.links.csvExportPath).toBe("/chien-dich/xay-truong-ban-may/sao-ke/export")
     expect(dossier.disclaimer).toBe(CAMPAIGN_DOSSIER_DISCLAIMER)
     expect(dossier.disclaimer).toContain(DOSSIER_DECREE_REFERENCE)
     expect(dossier.disclaimer).toContain("không giữ tiền")
@@ -551,8 +551,8 @@ describe("campaign-dossier VND math, caveats, and invariants", () => {
   })
 
   it("URL-encodes slugs in campaignReportHref", () => {
-    expect(campaignReportHref("xay-truong-ban-may")).toBe("/campaigns/xay-truong-ban-may/report")
-    expect(campaignReportHref("a/b?c=1")).toBe("/campaigns/a%2Fb%3Fc%3D1/report")
+    expect(campaignReportHref("xay-truong-ban-may")).toBe("/chien-dich/xay-truong-ban-may/bao-cao")
+    expect(campaignReportHref("a/b?c=1")).toBe("/chien-dich/a%2Fb%3Fc%3D1/bao-cao")
   })
 
   it("maps corporate sponsor matching rounds cleanly while keeping all DossierLedger VND totals 100% untouched (DOS/Give#490)", () => {

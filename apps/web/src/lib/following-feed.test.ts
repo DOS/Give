@@ -155,7 +155,7 @@ describe("isClosingSoon", () => {
 describe("safeFollowingUpdateHref", () => {
   it("validates both slug (SLUG_PATTERN) and update UUID", () => {
     const id = uuid(42)
-    expect(safeFollowingUpdateHref("bep-am-vung-cao", id)).toBe(`/campaigns/bep-am-vung-cao#cap-nhat-${id}`)
+    expect(safeFollowingUpdateHref("bep-am-vung-cao", id)).toBe(`/chien-dich/bep-am-vung-cao#cap-nhat-${id}`)
 
     expect(safeFollowingUpdateHref("javascript:alert(1)", id)).toBeNull()
     expect(safeFollowingUpdateHref("../admin", id)).toBeNull()
@@ -327,7 +327,7 @@ describe("loadFollowingUpdatesStream", () => {
     expect(result.updates).toHaveLength(FOLLOWING_UPDATES_MAX_ITEMS)
     expect(result.updates[0].title).toBe("Cập nhật 20")
     expect(result.updates[0].excerpt).toBe("Nội dung công khai cho chiến dịch 20.")
-    expect(result.updates[0].href).toBe(`/campaigns/pub-20#cap-nhat-${uuid(1020)}`)
+    expect(result.updates[0].href).toBe(`/chien-dich/pub-20#cap-nhat-${uuid(1020)}`)
   })
 
   it("never exposes body text for locked backers-only updates, skips drafts, and sorts ties by id DESC", async () => {
@@ -401,7 +401,7 @@ describe("loadFollowingUpdatesStream", () => {
     expect(locked.visibility).toBe("backers")
     expect(locked.locked).toBe(true)
     expect(locked.excerpt).toBeNull()
-    expect(locked.href).toBe(`/campaigns/bep-am#cap-nhat-${idLow}`)
+    expect(locked.href).toBe(`/chien-dich/bep-am#cap-nhat-${idLow}`)
   })
 
   it("returns empty stream without calling DB when no public campaigns are followed", async () => {

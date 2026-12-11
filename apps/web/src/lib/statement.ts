@@ -435,7 +435,7 @@ export function statementHref(
   appendStatementSearchParams(params, filters)
   if (page > 1) params.set("page", String(page))
   const query = params.toString()
-  return `/campaigns/${slug}/statement${query ? `?${query}` : ""}`
+  return `/chien-dich/${slug}/sao-ke${query ? `?${query}` : ""}`
 }
 
 export function statementExportHref(
@@ -447,7 +447,7 @@ export function statementExportHref(
   if (filter !== "all") params.set("filter", filter)
   appendStatementSearchParams(params, filters)
   const query = params.toString()
-  return `/campaigns/${slug}/statement/export${query ? `?${query}` : ""}`
+  return `/chien-dich/${slug}/sao-ke/export${query ? `?${query}` : ""}`
 }
 
 export const STATEMENT_EXPORT_MAX_ROWS = 5_000

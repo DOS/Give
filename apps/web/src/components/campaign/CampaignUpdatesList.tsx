@@ -21,7 +21,7 @@ export interface CampaignUpdatesListProps {
 }
 
 /**
- * Renders published campaign updates on `/campaigns/[slug]` (DOS/Give#377):
+ * Renders published campaign updates on `/chien-dich/[slug]` (DOS/Give#377):
  * - Every update gets a shareable `#cap-nhat-<id>` permalink anchor and copy button.
  * - Unlocked updates render full Markdown (with a "Dành cho người ủng hộ" badge when backers-only).
  * - Locked backers-only updates (redacted to `body: null` in PostgreSQL) render a dignified

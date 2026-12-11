@@ -144,7 +144,7 @@ export default async function AmbassadorCertificatePage() {
                   <ButtonLink href="/me/ambassadors" variant="secondary">
                     Về Trung tâm Đại sứ
                   </ButtonLink>
-                  <ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>
+                  <ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>
                 </div>
               }
             >

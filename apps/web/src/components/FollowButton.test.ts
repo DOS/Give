@@ -20,7 +20,7 @@ describe("FollowButton (DOS/Give#315)", () => {
       following: false,
       count: 12,
       signedIn: false,
-      loginHref: "/auth/login?return_path=%2Fcampaigns%2Fsap-ra-mat",
+      loginHref: "/auth/login?return_path=%2Fchien-dich%2Fsap-ra-mat",
       action: noopAction,
       followLabel: "Nhận thông báo khi mở",
       countNoun: "người đang chờ",
@@ -29,7 +29,7 @@ describe("FollowButton (DOS/Give#315)", () => {
     })
 
     const link = doc.querySelector("a")
-    expect(link?.getAttribute("href")).toBe("/auth/login?return_path=%2Fcampaigns%2Fsap-ra-mat")
+    expect(link?.getAttribute("href")).toBe("/auth/login?return_path=%2Fchien-dich%2Fsap-ra-mat")
     expect(link?.textContent).toContain("Nhận thông báo khi mở")
     expect(doc.querySelector("form")).toBeNull()
     expect(doc.body.textContent).toContain("12 người đang chờ")

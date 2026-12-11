@@ -194,7 +194,7 @@ describe("updateMyAmbassadorProfileAction (/me/ambassadors, DOS/Give#443)", () =
       ["/me/ambassadors"],
       ["/me/ambassadors/certificate"],
       ["/me"],
-      ["/campaigns/xay-truong-ban-may"],
+      ["/chien-dich/xay-truong-ban-may"],
     ])
   })
 

@@ -98,32 +98,32 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
     expect(goodsRow?.getAttribute("data-state")).toBe("selected")
     expect(goodsRow?.textContent?.replace(/\u00a0/g, " ")).toContain("700.000 ₫")
     expect(goodsRow?.textContent).toContain("70%")
-    const goodsLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=goods"]`)
+    const goodsLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&category=goods"]`)
     expect(goodsLink).not.toBeNull()
     expect(goodsLink?.className).toContain("min-h-11")
     expect(goodsLink?.getAttribute("aria-current")).toBe("true")
     expect(goodsLink?.textContent?.replace(/\u00a0/g, " ")).toContain("Mua hàng, vật phẩm")
 
-    const beneficiaryLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=beneficiary"]`)
+    const beneficiaryLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&category=beneficiary"]`)
     expect(beneficiaryLink).not.toBeNull()
     expect(beneficiaryLink?.getAttribute("aria-current")).toBeNull()
 
     const unexplainedRow = doc.querySelector('[data-breakdown-category="unexplained"]')
     expect(unexplainedRow?.textContent?.replace(/\u00a0/g, " ")).toContain("200.000 ₫")
     expect(unexplainedRow?.textContent).toContain("20%")
-    const unexplainedLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=unexplained"]`)
+    const unexplainedLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=unexplained"]`)
     expect(unexplainedLink).not.toBeNull()
     expect(unexplainedLink?.className).toContain("min-h-11")
     expect(unexplainedLink?.textContent?.replace(/\u00a0/g, " ")).toContain("Chưa giải trình")
 
     // Milestone click-to-filter links (including 0-disbursement M2) + unassigned non-link row
-    const m1Link = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${M1}"]`)
+    const m1Link = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${M1}"]`)
     expect(m1Link).not.toBeNull()
     expect(m1Link?.className).toContain("min-h-11")
     expect(m1Link?.textContent?.replace(/\u00a0/g, " ")).toContain("Giai đoạn 1: Xây móng")
     expect(m1Link?.textContent?.replace(/\u00a0/g, " ")).toContain("Mục tiêu 1.000.000 ₫ (70%)")
 
-    const m2Link = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${M2}"]`)
+    const m2Link = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${M2}"]`)
     expect(m2Link).not.toBeNull()
     expect(m2Link?.textContent).toContain("Chưa có khoản chi gắn mốc này")
 
@@ -198,7 +198,7 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
 
     const unexplainedRow = doc.querySelector('[data-breakdown-category="unexplained"]')
     expect(unexplainedRow?.textContent).toContain("<1%")
-    const unexplainedLink = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=unexplained"]`)
+    const unexplainedLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=unexplained"]`)
     expect(unexplainedLink?.getAttribute("aria-current")).toBe("true")
   })
 
@@ -213,7 +213,7 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
       })
     )
     const doc = parseDoc(html)
-    const m1Link = doc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${M1}"]`)
+    const m1Link = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${M1}"]`)
     expect(m1Link?.getAttribute("aria-current")).toBe("true")
   })
 
@@ -275,10 +275,10 @@ describe("DisbursementBreakdownCard (DOS/Give#393)", () => {
     const allDoc = parseDoc(allHtml)
     expect(
       allDoc
-        .querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&category=goods"]`)
+        .querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&category=goods"]`)
         ?.getAttribute("aria-current")
     ).toBe("true")
-    const m1Link = allDoc.querySelector(`a[href="/campaigns/${SLUG}/statement?filter=out&milestone=${M1}"]`)
+    const m1Link = allDoc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out&milestone=${M1}"]`)
     expect(m1Link?.getAttribute("aria-current")).toBe("true")
     expect(m1Link?.textContent?.replace(/\u00a0/g, " ")).toContain("Mục tiêu 100.000.000 ₫ (<1%)")
 

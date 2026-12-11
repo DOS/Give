@@ -262,8 +262,8 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
 
     // 1-click drill-downs present
     expect(doc.querySelector(`a[href="/admin/refunds/${CAMPAIGN_ID_1}"]`)).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/ho-tro-mien-trung/statement?filter=unexplained"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/ho-tro-mien-trung/report"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/ho-tro-mien-trung/sao-ke?filter=unexplained"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/ho-tro-mien-trung/bao-cao"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/admin/payment-requests"]')).not.toBeNull()
 
     // Validated organizer handle linked, reserved handle NOT linked
@@ -289,7 +289,7 @@ describe("AdminCompliancePage (/admin/compliance, DOS/Give#445)", () => {
     expect(financeOnly.doc.querySelector('a[href="/admin/payment-requests"]')).toBeNull()
     // Finance drill-downs remain intact for finance-only staff
     expect(financeOnly.doc.querySelector(`a[href="/admin/refunds/${CAMPAIGN_ID_1}"]`)).not.toBeNull()
-    expect(financeOnly.doc.querySelector('a[href="/campaigns/du-an-usdt/report"]')).not.toBeNull()
+    expect(financeOnly.doc.querySelector('a[href="/chien-dich/du-an-usdt/bao-cao"]')).not.toBeNull()
 
     const isAdminCalls = state.calls.filter((c) => c.target === "rpc:is_admin")
     expect(isAdminCalls.map((c) => op(c, "args")?.[0])).toEqual([

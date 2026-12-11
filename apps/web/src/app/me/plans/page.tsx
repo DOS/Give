@@ -169,7 +169,7 @@ export default async function MyMonthlyPlansPage({
           level={2}
           icon={<ClockIcon width={40} height={40} />}
           title="Bạn chưa có kế hoạch ủng hộ hằng tháng nào."
-          action={<ButtonLink href="/campaigns">Khám phá chiến dịch</ButtonLink>}
+          action={<ButtonLink href="/chien-dich">Khám phá chiến dịch</ButtonLink>}
         >
           Khi chọn ủng hộ hằng tháng trên một chiến dịch từ thiện đang mở, Give sẽ gửi lời nhắc kèm mã VietQR mới vào
           đúng ngày bạn chọn mỗi tháng.

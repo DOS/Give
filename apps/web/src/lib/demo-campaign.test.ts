@@ -183,7 +183,7 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(source).not.toMatch(/from\s+["']@\/server\//)
   })
 
-  it("resolves sample projects by slug (including legacy alias) and builds centralized /demo?du-an= URLs", () => {
+  it("resolves sample projects by slug (including legacy alias) and builds centralized /trai-nghiem?du-an= URLs", () => {
     expect(getDemoCampaignBySlug(undefined)).toBe(DEMO_CAMPAIGN)
     expect(getDemoCampaignBySlug("")).toBe(DEMO_CAMPAIGN)
     expect(getDemoCampaignBySlug("nuoc-sach-ban-may")).toBe(DEMO_CAMPAIGN)
@@ -191,7 +191,7 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(getDemoCampaignBySlug("ky-su-dai-viet").overview.slug).toBe("ky-su-dai-viet")
     expect(getDemoCampaignBySlug("lang-gom-cham").overview.type).toBe("back")
     expect(getDemoCampaignBySlug("khong-ton-tai")).toBe(DEMO_CAMPAIGN)
-    expect(demoCampaignHref("nhip-cau-dan-sinh")).toBe("/demo?du-an=nhip-cau-dan-sinh")
+    expect(demoCampaignHref("nhip-cau-dan-sinh")).toBe("/trai-nghiem?du-an=nhip-cau-dan-sinh")
   })
 
   it("filters sample projects by type and Vietnamese diacritic-insensitive query", () => {

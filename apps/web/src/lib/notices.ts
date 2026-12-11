@@ -378,7 +378,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         ...(backer
           ? pledgeLink(p, "Xem cam kết")
           : slug && SLUG_PATTERN.test(slug)
-            ? { href: `/campaigns/${slug}`, linkLabel: "Xem dự án" }
+            ? { href: `/chien-dich/${slug}`, linkLabel: "Xem dự án" }
             : { href: null, linkLabel: null }),
       }
     }
@@ -391,7 +391,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
           title: "Mở lại yêu cầu thanh toán",
           body: `Give đã mở lại yêu cầu thanh toán của ${campaignName(p, "dự án")}: người ủng hộ đang chờ thanh toán thấy lại thông tin chuyển khoản và được nhắc như trước.`,
           ...(slug && SLUG_PATTERN.test(slug)
-            ? { href: `/campaigns/${slug}`, linkLabel: "Xem dự án" }
+            ? { href: `/chien-dich/${slug}`, linkLabel: "Xem dự án" }
             : { href: null, linkLabel: null }),
         }
       }
@@ -435,7 +435,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         notice.campaign_id && isUuid(notice.campaign_id)
           ? { href: `/me/campaigns/${notice.campaign_id}`, linkLabel: "Quản lý chiến dịch" }
           : slug && SLUG_PATTERN.test(slug)
-            ? { href: `/campaigns/${slug}`, linkLabel: "Xem chiến dịch" }
+            ? { href: `/chien-dich/${slug}`, linkLabel: "Xem chiến dịch" }
             : { href: null, linkLabel: null }
       return {
         title: "Cần làm rõ thông tin chiến dịch",
@@ -477,7 +477,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         title: "Kế hoạch ủng hộ hằng tháng đã dừng",
         body: planEndedParagraphs(p).join(" "),
         ...(slug && SLUG_PATTERN.test(slug)
-          ? { href: `/campaigns/${slug}`, linkLabel: "Xem trang chiến dịch" }
+          ? { href: `/chien-dich/${slug}`, linkLabel: "Xem trang chiến dịch" }
           : { href: "/me/contributions", linkLabel: "Xem các khoản ủng hộ" }),
       }
     }
@@ -491,7 +491,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         title: isBack ? "Dự án bạn theo dõi đã mở" : "Chiến dịch bạn theo dõi đã mở",
         body: capitalize(`${subject} vừa chính thức mở nhận ${isBack ? "cam kết" : "ủng hộ"}.`),
         ...(slug && SLUG_PATTERN.test(slug)
-          ? { href: `/campaigns/${slug}`, linkLabel: isBack ? "Xem dự án" : "Xem chiến dịch" }
+          ? { href: `/chien-dich/${slug}`, linkLabel: isBack ? "Xem dự án" : "Xem chiến dịch" }
           : { href: null, linkLabel: null }),
       }
     }
@@ -518,7 +518,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
         title: isBackersOnly ? "Cập nhật dành cho người ủng hộ" : "Cập nhật mới từ chiến dịch",
         body,
         ...(slug && SLUG_PATTERN.test(slug)
-          ? { href: `/campaigns/${slug}#${anchor}`, linkLabel: "Đọc cập nhật" }
+          ? { href: `/chien-dich/${slug}#${anchor}`, linkLabel: "Đọc cập nhật" }
           : { href: null, linkLabel: null }),
       }
     }
@@ -533,7 +533,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       const actor = orgName ?? "Người tổ chức bạn theo dõi"
       const link =
         slug && SLUG_PATTERN.test(slug)
-          ? { href: `/campaigns/${slug}`, linkLabel: isBack ? "Xem dự án" : "Xem chiến dịch" }
+          ? { href: `/chien-dich/${slug}`, linkLabel: isBack ? "Xem dự án" : "Xem chiến dịch" }
           : isNavigableOrganizerHandle(orgHandle)
             ? { href: organizerProfileHref(orgHandle), linkLabel: "Xem hồ sơ" }
             : { href: null, linkLabel: null }
@@ -550,7 +550,7 @@ export function describeNotice(notice: Notice, options?: NoticeRenderOptions): N
       const safeLink =
         slug && slug.length <= 80 && SLUG_PATTERN.test(slug)
           ? {
-              href: `/campaigns/${slug}`,
+              href: `/chien-dich/${slug}`,
               linkLabel: options?.paymentRequestsStopped ? "Xem chiến dịch" : "Xem và ủng hộ",
             }
           : { href: null, linkLabel: null }

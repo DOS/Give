@@ -15,7 +15,7 @@ import { POSTER_DIMENSIONS, type CampaignPosterData, type PosterFormat } from "@
 const noSubscribe = () => () => {}
 
 /**
- * "Tải poster QR" trigger and modal on public /campaigns/[slug] pages (DOS/Give#313).
+ * "Tải poster QR" trigger and modal on public /chien-dich/[slug] pages (DOS/Give#313).
  *
  * Lets supporters and organizers preview and download a Story (9:16) or Square (1:1)
  * PNG poster generated entirely on a client-side canvas. VietQR payment data is

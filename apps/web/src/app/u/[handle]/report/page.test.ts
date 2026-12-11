@@ -292,8 +292,8 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
 
     // Links to CSV export, statement, campaign report, and print button.
     expect(doc.querySelector('a[href="/u/quy-ban-may/ledger.csv"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/statement"]')).not.toBeNull()
-    expect(doc.querySelector('a[href="/campaigns/xay-truong-ban-may/report"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/sao-ke"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/chien-dich/xay-truong-ban-may/bao-cao"]')).not.toBeNull()
     expect(html).toContain("In / Lưu hồ sơ A4 (PDF)")
     expect(doc.querySelector("[data-organizer-dossier-disclaimer]")?.textContent).toContain(
       "không phải đơn vị kiểm toán độc lập"

@@ -5,7 +5,7 @@ import { memberDisplayName, type PublicTeamMember } from "@/lib/campaign-members
 import { VERIFICATION_LABELS } from "@/lib/campaigns"
 
 /**
- * Public campaign team block on `/campaigns/[slug]` (DOS/Give#253).
+ * Public campaign team block on `/chien-dich/[slug]` (DOS/Give#253).
  *
  * Renders only when the campaign has at least one accepted co-organizer
  * (`member_role === "editor"`), keeping solo campaigns uncluttered since the

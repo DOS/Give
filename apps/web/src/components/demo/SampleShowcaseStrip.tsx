@@ -31,7 +31,7 @@ const FILTER_TABS: readonly { value: SampleFilterTab; label: string }[] = [
  * Uses `ClientTabs` (Radix Tabs, DESIGN.md 6) for accessible keyboard-navigable
  * filtering (`Tất cả (6)`, `Từ thiện (4)`, `Dự án sáng tạo (2)`), a prominent
  * non-payment Callout, and a 1/2/3-column grid of `SampleCampaignCard` items
- * linking to `/demo?du-an=<slug>`.
+ * linking to `/trai-nghiem?du-an=<slug>`.
  */
 export function SampleShowcaseStrip() {
   const [activeTab, setActiveTab] = useState<SampleFilterTab>("all")
@@ -49,7 +49,7 @@ export function SampleShowcaseStrip() {
           </p>
         </div>
         <Link
-          href="/demo"
+          href="/trai-nghiem"
           className="inline-flex min-h-11 shrink-0 items-center text-sm link whitespace-nowrap sm:text-base"
         >
           Mở trang trải nghiệm →

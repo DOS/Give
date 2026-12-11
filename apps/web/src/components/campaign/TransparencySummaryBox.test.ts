@@ -40,9 +40,9 @@ describe("TransparencySummaryBox (DOS/Give#314)", () => {
     expect(html).toContain("14")
     expect(html).toContain("ảnh hóa đơn / biên nhận")
     expect(html).toContain("0 chưa giải trình")
-    expect(html).toContain('href="/campaigns/xay-truong-ban-may/report"')
+    expect(html).toContain('href="/chien-dich/xay-truong-ban-may/bao-cao"')
     expect(html).toContain("Hồ sơ quyết toán")
-    expect(html).toContain('href="/campaigns/xay-truong-ban-may/statement"')
+    expect(html).toContain('href="/chien-dich/xay-truong-ban-may/sao-ke"')
     expect(html).not.toContain("#bao-cao-tong-ket")
   })
 

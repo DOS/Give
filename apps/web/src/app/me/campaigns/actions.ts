@@ -113,7 +113,7 @@ async function editableCampaign(
 function refresh(campaign: Pick<OwnedCampaign, "id" | "slug">) {
   revalidatePath(`/me/campaigns/${campaign.id}`)
   revalidatePath("/me/campaigns")
-  revalidatePath(`/campaigns/${campaign.slug}`)
+  revalidatePath(`/chien-dich/${campaign.slug}`)
 }
 
 export async function saveContent(campaignId: string, _state: ActionResult, form: FormData): Promise<ActionResult> {
@@ -855,10 +855,10 @@ export async function setCampaignPrelaunchPublic(
   const row = (slugRead.data as { id: string; slug: string } | null) ?? null
   revalidatePath("/me/campaigns")
   revalidatePath(`/me/campaigns/${campaignId}`)
-  revalidatePath("/campaigns")
+  revalidatePath("/chien-dich")
   revalidatePath("/u/[handle]", "page")
   if (row?.slug && SLUG_PATTERN.test(row.slug) && row.slug.length <= 80) {
-    revalidatePath(`/campaigns/${row.slug}`)
+    revalidatePath(`/chien-dich/${row.slug}`)
   }
   return done(
     enabled

@@ -37,7 +37,7 @@ function makeUpdate(overrides: Partial<FollowingFeedUpdate> & { id: string }): F
     locked: false,
     published_at: "2026-12-07T08:00:00Z",
     created_at: "2026-12-07T08:00:00Z",
-    href: `/campaigns/bep-am-vung-cao#cap-nhat-${overrides.id}`,
+    href: `/chien-dich/bep-am-vung-cao#cap-nhat-${overrides.id}`,
     ...overrides,
   }
 }
@@ -129,10 +129,10 @@ describe("FollowingUpdatesStream", () => {
     expect(items).toHaveLength(3)
 
     // 1) Public update
-    const titleLink = items[0].querySelector(`h3 > a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
+    const titleLink = items[0].querySelector(`h3 > a[href="/chien-dich/bep-am-vung-cao#cap-nhat-${UPDATE_PUBLIC}"]`)
     expect(titleLink).not.toBeNull()
     expect(titleLink?.className).toContain("relative z-10")
-    const campaignLink = items[0].querySelector('a[href="/campaigns/bep-am-vung-cao"]')
+    const campaignLink = items[0].querySelector('a[href="/chien-dich/bep-am-vung-cao"]')
     expect(campaignLink?.textContent).toBe("Bếp ấm vùng cao")
     expect(campaignLink?.className).toContain("hit-area")
     expect(campaignLink?.querySelector("span")?.className).toContain("truncate")
@@ -144,14 +144,16 @@ describe("FollowingUpdatesStream", () => {
     expect(items[1].textContent).toContain("Chỉ dành cho người ủng hộ")
     expect(items[1].textContent).toContain("Xem trên trang chiến dịch")
     expect(items[1].querySelector("p.text-fg")?.textContent).toContain("Nội dung chỉ hiển thị cho người ủng hộ")
-    expect(items[1].querySelector(`a[href="/campaigns/bep-am-vung-cao#cap-nhat-${UPDATE_LOCKED}"]`)).not.toBeNull()
+    expect(items[1].querySelector(`a[href="/chien-dich/bep-am-vung-cao#cap-nhat-${UPDATE_LOCKED}"]`)).not.toBeNull()
     expect(html).not.toContain("SECRET_BACKERS_TEXT_MUST_NEVER_RENDER")
 
     // 3) Unlocked backers-only update
     expect(items[2].textContent).toContain("Dành cho người ủng hộ")
     expect(items[2].textContent).not.toContain("Chỉ dành cho người ủng hộ")
     expect(items[2].textContent).toContain("Cảm ơn các bạn đồng hành đã ủng hộ dự án.")
-    expect(items[2].querySelector(`a[href="/campaigns/den-hoc-thong-minh#cap-nhat-${UPDATE_UNLOCKED}"]`)).not.toBeNull()
+    expect(
+      items[2].querySelector(`a[href="/chien-dich/den-hoc-thong-minh#cap-nhat-${UPDATE_UNLOCKED}"]`)
+    ).not.toBeNull()
   })
 
   it("skips updates with invalid slugs or non-UUID ids as defense-in-depth", () => {

@@ -45,7 +45,7 @@ function selectTab(value: "all" | "give" | "back") {
 }
 
 describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536)", () => {
-  it("renders all 6 sample projects by default with non-payment notice, local SVG covers, and /demo?du-an= links", () => {
+  it("renders all 6 sample projects by default with non-payment notice, local SVG covers, and /trai-nghiem?du-an= links", () => {
     renderStrip()
 
     expect(container.querySelector("[data-sample-showcase-notice]")?.textContent).toContain(DEMO_SAMPLE_SAFE_NOTICE)
@@ -60,7 +60,7 @@ describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536)", () => {
 
     for (const card of cards) {
       const slug = card.getAttribute("data-sample-card")!
-      expect(card.querySelector(`a[href="/demo?du-an=${slug}"]`)).not.toBeNull()
+      expect(card.querySelector(`a[href="/trai-nghiem?du-an=${slug}"]`)).not.toBeNull()
       expect(card.querySelector(`[data-sample-cover="${slug}"] svg[aria-hidden="true"]`)).not.toBeNull()
       // Zero external <img> tags inside sample cards
       expect(card.querySelector("img")).toBeNull()

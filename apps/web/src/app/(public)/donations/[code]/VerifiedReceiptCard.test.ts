@@ -82,10 +82,10 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
     expect(article.textContent).toContain("Quỹ Bữa Trưa")
     expect(article.textContent).toContain("Đã xác minh")
     expect(article.textContent).toContain("Nguyễn Minh")
-    expect(article.textContent).toContain("https://give.vn/campaigns/nuoi-em/statement")
+    expect(article.textContent).toContain("https://give.vn/chien-dich/nuoi-em/sao-ke")
     expect(article.textContent).toContain(NON_TAX_INVOICE_DISCLAIMER)
 
-    const links = Array.from(article.querySelectorAll('a[href="/campaigns/nuoi-em/statement"]'))
+    const links = Array.from(article.querySelectorAll('a[href="/chien-dich/nuoi-em/sao-ke"]'))
     expect(links.length).toBeGreaterThanOrEqual(1)
 
     const button = article.querySelector("button")!
@@ -141,7 +141,7 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
     })
 
     expect(container.querySelector("a")).toBeNull()
-    expect(container.textContent).not.toContain("/campaigns/tam-dung/statement")
+    expect(container.textContent).not.toContain("/chien-dich/tam-dung/sao-ke")
     expect(container.textContent).not.toContain("Hidden Org")
     expect(container.textContent).toContain(NON_PUBLIC_STATEMENT_NOTE)
   })

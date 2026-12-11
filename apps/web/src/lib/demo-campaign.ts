@@ -2,7 +2,7 @@ import type { PublicCampaignSponsorMatch } from "./sponsor-matching"
 
 /**
  * 100% pure in-memory illustrative datasets for the Give.vn sample showcase
- * (`/`, `/campaigns` 0-DB fallback, and `/demo?du-an=<slug>`, DOS/Give#520 & #536).
+ * (`/`, `/chien-dich` 0-DB fallback, and `/trai-nghiem?du-an=<slug>`, DOS/Give#520 & #536).
  *
  * Strict safety & honesty invariants:
  * - ZERO database queries and ZERO imports from `@/lib/supabase` or `@/server/*`.
@@ -1888,9 +1888,9 @@ const LEGACY_SLUG_ALIASES: Readonly<Record<string, DemoProjectSlug>> = {
   "nuoc-sach-vung-cao-ban-may-demo": "nuoc-sach-ban-may",
 }
 
-/** Centralized route builder for `/demo?du-an=<slug>` so Phase 2 route migration updates one place. */
+/** Centralized route builder for `/trai-nghiem?du-an=<slug>` so Phase 2 route migration updates one place. */
 export function demoCampaignHref(slug: DemoProjectSlug): string {
-  return `/demo?du-an=${encodeURIComponent(slug)}`
+  return `/trai-nghiem?du-an=${encodeURIComponent(slug)}`
 }
 
 /** Resolves a sample project by slug (or legacy alias), defaulting safely to `DEMO_CAMPAIGN`. */

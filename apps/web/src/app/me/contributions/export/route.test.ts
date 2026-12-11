@@ -162,9 +162,9 @@ describe("GET /me/contributions/export (DOS/Give#379)", () => {
     expect(body.startsWith("\uFEFF")).toBe(true)
     expect(body).toContain("'=SUM(A1:A2)")
     expect(body).toContain("'@Chiến dịch tạm dừng")
-    expect(body).toContain("/campaigns/bua-trua/statement")
-    expect(body).toContain("/campaigns/den-go/statement")
-    expect(body).not.toContain("/campaigns/bi-tam-dung/statement")
+    expect(body).toContain("/chien-dich/bua-trua/sao-ke")
+    expect(body).toContain("/chien-dich/den-go/sao-ke")
+    expect(body).not.toContain("/chien-dich/bi-tam-dung/sao-ke")
     expect(body).not.toContain("GVBKOLD1")
   })
 
