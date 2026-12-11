@@ -11,7 +11,7 @@ export { EMBED_HEADER }
 const EXACT_EMBED_RE = /^\/embed(?:\/|$)/
 const ANY_CASE_EMBED_RE = /^\/embed(?:\/|$)/i
 const EXACT_PUBLIC_OG_IMAGE_RE =
-  /^\/(?:opengraph-image|transparency\/opengraph-image|(?:u|campaigns)\/[a-z0-9-]+\/opengraph-image)\/?$/
+  /^\/(?:opengraph-image|(?:transparency|for-sponsors|for-organizers|demo)\/opengraph-image|(?:u|campaigns)\/[a-z0-9-]+\/opengraph-image)\/?$/
 const EXACT_PUBLIC_TRANSPARENCY_DATA_RE = /^\/transparency\/(?:export|ledger\.json)\/?$/
 const EXACT_PUBLIC_ORGANIZER_LEDGER_RE = /^\/u\/[a-z0-9-]+\/ledger\.csv\/?$/
 
@@ -108,6 +108,6 @@ export const config = {
   // exports, crawlers, and anonymous analytics ignore the session, so they must never
   // trigger token refresh or carry rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|campaigns/[^/]+/statement/export(?:/|\\?|$)|transparency/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|transparency/opengraph-image|(?:u|campaigns)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|campaigns/[^/]+/statement/export(?:/|\\?|$)|transparency/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:transparency|for-sponsors|for-organizers|demo)/opengraph-image|(?:u|campaigns)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }

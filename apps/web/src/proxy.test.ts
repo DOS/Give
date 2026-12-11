@@ -282,11 +282,17 @@ describe("proxy session refresh", () => {
     }
   })
 
-  it("skips session refresh and Set-Cookie on exact public opengraph-image routes while still neutralizing spoofed x-give-embed and refreshing protected/spoofed paths (DOS/Give#396)", async () => {
+  it("skips session refresh and Set-Cookie on exact public opengraph-image routes while still neutralizing spoofed x-give-embed and refreshing protected/spoofed paths (DOS/Give#396, DOS/Give#519)", async () => {
     for (const ogPath of [
       "/opengraph-image",
       "/opengraph-image/",
       "/transparency/opengraph-image",
+      "/for-sponsors/opengraph-image",
+      "/for-sponsors/opengraph-image/",
+      "/for-organizers/opengraph-image",
+      "/for-organizers/opengraph-image/",
+      "/demo/opengraph-image",
+      "/demo/opengraph-image/",
       "/u/quy-ban-may/opengraph-image",
       "/campaigns/xay-truong-ban-may/opengraph-image",
     ]) {
@@ -297,16 +303,23 @@ describe("proxy session refresh", () => {
       )
       expect(fetchMock).not.toHaveBeenCalled()
       expectCookiesKept(response)
+      expect(response.headers.get("set-cookie")).toBeNull()
       expect(response.headers.get("x-middleware-request-x-give-embed")).toBe("0")
     }
 
     for (const protectedPath of [
       "/",
       "/transparency",
+      "/for-sponsors",
+      "/for-organizers",
+      "/demo",
       "/u/quy-ban-may",
       "/me/opengraph-image",
       "/admin/opengraph-image",
       "/api/opengraph-image",
+      "/for-sponsors/opengraph-image/extra",
+      "/for-organizers/opengraph-image-other",
+      "/demo/opengraph-image/extra",
       "/u/quy-ban-may/opengraph-image/extra",
       "/opengraph-image-other",
     ]) {
@@ -415,7 +428,7 @@ describe("proxy matcher exclusions", () => {
     ).toBe(true)
   })
 
-  it("excludes ONLY the exact public opengraph-image routes and never exempts /me, /admin, /api, HTML pages, or spoofed/suffix paths (DOS/Give#396)", async () => {
+  it("excludes ONLY the exact public opengraph-image routes and never exempts /me, /admin, /api, HTML pages, or spoofed/suffix paths (DOS/Give#396, DOS/Give#519)", async () => {
     ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
     const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
 
@@ -426,6 +439,15 @@ describe("proxy matcher exclusions", () => {
       "https://give.example/transparency/opengraph-image",
       "https://give.example/transparency/opengraph-image/",
       "https://give.example/transparency/opengraph-image?a1b2c3d4",
+      "https://give.example/for-sponsors/opengraph-image",
+      "https://give.example/for-sponsors/opengraph-image/",
+      "https://give.example/for-sponsors/opengraph-image?a1b2c3d4",
+      "https://give.example/for-organizers/opengraph-image",
+      "https://give.example/for-organizers/opengraph-image/",
+      "https://give.example/for-organizers/opengraph-image?a1b2c3d4",
+      "https://give.example/demo/opengraph-image",
+      "https://give.example/demo/opengraph-image/",
+      "https://give.example/demo/opengraph-image?a1b2c3d4",
       "https://give.example/u/quy-ban-may/opengraph-image",
       "https://give.example/u/quy-ban-may/opengraph-image/",
       "https://give.example/u/quy-ban-may/opengraph-image?a1b2c3d4",
@@ -440,6 +462,9 @@ describe("proxy matcher exclusions", () => {
     for (const matchedUrl of [
       "https://give.example/",
       "https://give.example/transparency",
+      "https://give.example/for-sponsors",
+      "https://give.example/for-organizers",
+      "https://give.example/demo",
       "https://give.example/u/quy-ban-may",
       "https://give.example/campaigns/xay-truong-ban-may",
       "https://give.example/me",
@@ -461,6 +486,15 @@ describe("proxy matcher exclusions", () => {
       "https://give.example/campaigns/xay-truong-ban-may/opengraph-image/extra",
       "https://give.example/transparency/opengraph-image/extra",
       "https://give.example/transparency/opengraph-image-other",
+      "https://give.example/for-sponsors/opengraph-image/extra",
+      "https://give.example/for-sponsors/opengraph-image-other",
+      "https://give.example/For-Sponsors/opengraph-image",
+      "https://give.example/for-organizers/opengraph-image/extra",
+      "https://give.example/for-organizers/opengraph-image-other",
+      "https://give.example/For-Organizers/opengraph-image",
+      "https://give.example/demo/opengraph-image/extra",
+      "https://give.example/demo/opengraph-image-other",
+      "https://give.example/Demo/opengraph-image",
       "https://give.example/opengraph-image/extra",
       "https://give.example/opengraph-image-other",
       "https://give.example/OPENGRAPH-IMAGE",

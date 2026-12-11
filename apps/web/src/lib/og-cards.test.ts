@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { PUBLIC_COVER_CACHE } from "./cover-route"
 import {
+  buildDemoOgCardModel,
   buildHomeOgCardModel,
+  buildOrganizerLandingOgCardModel,
   buildOrganizerOgCardModel,
+  buildSponsorLandingOgCardModel,
   buildTransparencyOgCardModel,
   countVisiblePrelaunchCampaigns,
   hasCompletePublicTotals,
@@ -11,6 +14,7 @@ import {
   loadOgFonts,
   ogImageHeaders,
   ogNotFoundResponse,
+  renderBrandOgCard,
   sanitizeOgText,
   type OgOrganizerProfileInput,
 } from "./og-cards"
@@ -335,5 +339,72 @@ describe("buildOrganizerOgCardModel", () => {
       scorecard: scorecardFixture(),
     })
     expect(eszett.initial).toBe("S")
+  })
+})
+
+describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Give#519)", () => {
+  it("builds the Vietnamese executive CSR 1:1 sponsor landing card model", () => {
+    const model = buildSponsorLandingOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Dành cho Doanh nghiệp · CSR 1:1",
+      headline: "Tài trợ đối ứng 1:1 minh bạch từng giao dịch",
+      subtitle: "Không giữ hộ tiền · Sao kê ngân hàng đối soát công khai · Hồ sơ Nghị định 93",
+      stats: ["0% giữ hộ tiền", "Đối ứng 1:1", "Nghị định 93"],
+      footer: "give.vn/for-sponsors",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+  })
+
+  it("builds the Vietnamese high-trust organizer landing card model", () => {
+    const model = buildOrganizerLandingOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Dành cho Tổ chức & Nhà vận động",
+      headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
+      subtitle: "Ủng hộ trực tiếp qua VietQR · Sao kê tự động công khai · Hồ sơ Nghị định 93",
+      stats: ["0% phí nền tảng", "Tiền thẳng VietQR", "Sao kê công khai"],
+      footer: "give.vn/for-organizers",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+  })
+
+  it("builds the Vietnamese 60-second interactive demo card model", () => {
+    const model = buildDemoOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Trải nghiệm 60 giây · Dữ liệu minh họa",
+      headline: "Xem cách Give.vn công khai sao kê & tài trợ 1:1",
+      subtitle: "Mô phỏng tài trợ đối ứng · Lọc sao kê đối soát tức thì · Hồ sơ Nghị định 93 mẫu",
+      stats: ["Demo tương tác", "Không chuyển tiền", "Chuẩn Nghị định 93"],
+      footer: "give.vn/demo",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+  })
+
+  it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {
+    const externalFetchUrls: string[] = []
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      if (!/^data:/i.test(url)) externalFetchUrls.push(url)
+      throw new Error(`SSRF violation: outbound fetch called for ${url}`)
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const response = await renderBrandOgCard({
+      eyebrow: "🇻🇳 Dành cho Đối tác ❤️",
+      headline: "Minh bạch sao kê 日本語 🚀",
+      subtitle: "Đối soát tự động 한국어 ©®™",
+      stats: ["0% phí 🌟", "VietQR 💳", "Nghị định 93 ✅"],
+      footer: "give.vn/test 🏁",
+      footerNote: "Give.vn 🌱",
+    })
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get("content-type")).toContain("image/png")
+    expect(response.headers.get("cache-control")).toBe(PUBLIC_COVER_CACHE)
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff")
+
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    expect(externalFetchUrls).toEqual([])
+    expect(bytes.length).toBeGreaterThan(1000)
+    expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
   })
 })
