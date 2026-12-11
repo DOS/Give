@@ -120,9 +120,12 @@ export default function ForOrganizersPage() {
           ))}
         </ul>
 
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
             Thử đối soát file sao kê 5 ngân hàng (100% trên trình duyệt) →
+          </Link>
+          <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
+            Tự kiểm tra Nghị định 93 →
           </Link>
         </div>
       </section>

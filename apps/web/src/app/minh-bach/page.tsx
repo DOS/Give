@@ -243,6 +243,12 @@ export default async function TransparencyPage() {
             người tổ chức cập nhật mục đích chi và tải lên hóa đơn, biên lai hoặc ảnh bàn giao thực tế.
           </MechanismPoint>
         </ul>
+
+        <div className="mt-6">
+          <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
+            Tự kiểm tra Nghị định 93 (10 tiêu chí &amp; biểu mẫu công khai) →
+          </Link>
+        </div>
       </section>
 
       <section

@@ -147,6 +147,37 @@ const nextConfig: NextConfig = {
         destination: "/trai-nghiem",
         statusCode: 301,
       },
+      // Legacy English Trust, Legal & Decree 93 slugs → canonical Vietnamese slugs (DOS/Give#545).
+      {
+        source: "/about",
+        destination: "/gioi-thieu",
+        statusCode: 301,
+      },
+      {
+        source: "/terms",
+        destination: "/dieu-khoan",
+        statusCode: 301,
+      },
+      {
+        source: "/privacy",
+        destination: "/bao-mat",
+        statusCode: 301,
+      },
+      {
+        source: "/contact",
+        destination: "/lien-he",
+        statusCode: 301,
+      },
+      {
+        source: "/decree-93",
+        destination: "/nghi-dinh-93",
+        statusCode: 301,
+      },
+      {
+        source: "/nd-93",
+        destination: "/nghi-dinh-93",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {
