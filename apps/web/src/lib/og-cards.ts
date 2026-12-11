@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/for-sponsors`, `/for-organizers`, `/demo`)
+// 4. Static Brand / Landing Open Graph cards (`/for-sponsors`, `/for-organizers`, `/demo`, `/demo/statement-checker`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -772,6 +772,17 @@ export function buildDemoOgCardModel(): BrandOgCardModel {
     subtitle: "Mô phỏng tài trợ đối ứng · Lọc sao kê đối soát tức thì · Hồ sơ Nghị định 93 mẫu",
     stats: ["Demo tương tác", "Không chuyển tiền", "Chuẩn Nghị định 93"],
     footer: "give.vn/demo",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildStatementCheckerOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Kiểm thử sao kê · 100% trên trình duyệt",
+    headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
+    subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+    stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
+    footer: "give.vn/demo/statement-checker",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }

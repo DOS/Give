@@ -48,7 +48,7 @@ const CORE_PILLARS = [
     icon: <LedgerIcon width={24} height={24} />,
     title: "Hồ sơ Nghị định 93 & sao kê đối soát tự động",
     description:
-      "Tải lên sao kê ngân hàng CSV hoặc Excel để hệ thống tự khớp từng khoản thu, công khai chứng từ giải ngân và xuất trọn bộ Hồ sơ Nghị định 93/2021 xây dựng uy tín lâu dài.",
+      "Hỗ trợ sao kê CSV/Excel từ 5 ngân hàng (MB Bank, Vietcombank, BIDV, ACB, Techcombank) để tự khớp từng khoản thu, công khai chứng từ giải ngân và xuất trọn bộ Hồ sơ Nghị định 93/2021.",
   },
 ] as const
 
@@ -119,6 +119,12 @@ export default function ForOrganizersPage() {
             </li>
           ))}
         </ul>
+
+        <div className="mt-4">
+          <Link href="/demo/statement-checker" className="inline-flex min-h-11 items-center link">
+            Thử đối soát file sao kê 5 ngân hàng (100% trên trình duyệt) →
+          </Link>
+        </div>
       </section>
 
       <section className="container-page pt-16 lg:pt-24">

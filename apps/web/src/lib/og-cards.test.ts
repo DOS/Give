@@ -7,6 +7,7 @@ import {
   buildOrganizerLandingOgCardModel,
   buildOrganizerOgCardModel,
   buildSponsorLandingOgCardModel,
+  buildStatementCheckerOgCardModel,
   buildTransparencyOgCardModel,
   countVisiblePrelaunchCampaigns,
   hasCompletePublicTotals,
@@ -377,6 +378,21 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
       footer: "give.vn/demo",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
+  })
+
+  it("builds the privacy-first 5-bank in-browser statement checker card model (DOS/Give#529)", () => {
+    const model = buildStatementCheckerOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Kiểm thử sao kê · 100% trên trình duyệt",
+      headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
+      subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+      stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
+      footer: "give.vn/demo/statement-checker",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {
+      expect(model.subtitle).toContain(bank)
+    }
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {

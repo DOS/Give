@@ -175,7 +175,15 @@ export default async function StatementsPage({
         <AccountFreshnessStrip summary={freshness} filters={filters} resetHref={resetHref} />
       )}
 
-      <Panel id="upload" title="Tải sao kê mới">
+      <Panel
+        id="upload"
+        title="Tải sao kê mới"
+        action={
+          <Link href="/demo/statement-checker" className="inline-flex min-h-11 items-center text-sm link">
+            Kiểm thử file sao kê cục bộ trước khi tải →
+          </Link>
+        }
+      >
         {choices.length === 0 ? (
           <EmptyState
             title="Bạn chưa có tài khoản nhận nào nhận tiền qua sao kê."

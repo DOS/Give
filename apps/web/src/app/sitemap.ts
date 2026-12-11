@@ -114,6 +114,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
+    {
+      url: `${origin}/demo/statement-checker`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
   ]
 
   try {
