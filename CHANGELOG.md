@@ -29,7 +29,7 @@ shaped by Modern Web Guidance):
   exempt those 3 public OG endpoints from session cookie refresh while preserving
   HTML/admin protection, with Vitest suites (#519 / #523).
 - Interactive 60-Second Showcase Demo (`/demo`): adds pure zero-DB illustrative
-  dataset (`apps/web/src/lib/demo-campaign.ts` — *Nước sạch Vùng cao Bản Mây*,
+  dataset (`apps/web/src/lib/demo-campaign.ts` — _Nước sạch Vùng cao Bản Mây_,
   reconciled integer VND accounting, fake bank `Ngân hàng Minh họa (Demo Bank)` /
   `DEMO-93-GIVE-2026`, zero real bank BINs or EMVCo VietQR payloads), 4-tab
   interactive `DemoShowcase.tsx` (CSR 1:1 simulator + stamped non-scannable SVG
