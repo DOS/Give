@@ -186,6 +186,20 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     const cards = doc.querySelectorAll("[data-category-card]")
     expect(cards).toHaveLength(2)
     expect(cards[0]?.getAttribute("data-category-card")).toBe("giao-duc")
+
+    // 3-track CSS subgrid directly inside parent grid (zero intermediate wrapper <div>, DOS/Give#602)
+    const grid = cards[0]?.parentElement
+    expect(grid?.className.split(/\s+/)).toEqual(expect.arrayContaining(["grid", "sm:grid-cols-2", "lg:grid-cols-3"]))
+    expect(grid?.children).toHaveLength(2)
+    for (const card of Array.from(cards)) {
+      expect(card.tagName).toBe("ARTICLE")
+      expect(card.parentElement).toBe(grid)
+      expect(card.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+      expect(card.children).toHaveLength(3)
+    }
+
     expect(cards[0]?.querySelector('a[href="/danh-muc/giao-duc"]')?.textContent?.trim()).toBe("Giáo dục")
     expect(cards[0]?.querySelector('[data-category-metric="verified-inflow"]')?.textContent?.trim()).toBe(
       "150.000.000 ₫"
@@ -213,7 +227,14 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     expect(doc.querySelector("[data-category-hubs-kpi]")).toBeNull()
     expect(doc.querySelector("[data-category-metric]")).toBeNull()
     expect(html).not.toContain("0 ₫")
-    expect(doc.querySelectorAll("[data-category-card]")).toHaveLength(2)
+    const cards = doc.querySelectorAll("[data-category-card]")
+    expect(cards).toHaveLength(2)
+    for (const card of Array.from(cards)) {
+      expect(card.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+      expect(card.lastElementChild?.className.split(/\s+/)).toContain("row-start-3")
+    }
   })
 
   it("discloses truncation when ledger.isTruncated is true", async () => {

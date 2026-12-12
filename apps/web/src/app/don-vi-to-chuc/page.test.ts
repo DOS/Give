@@ -60,7 +60,13 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     // 3 core pillars in a semantic unordered list, reflecting all 9 supported VN banks + quiet checker link.
     const pillarsSection = doc.querySelector("#cam-ket")!
     expect(pillarsSection).not.toBeNull()
-    expect(pillarsSection.querySelectorAll("ul > li")).toHaveLength(3)
+    const pillarItems = Array.from(pillarsSection.querySelectorAll("ul > li"))
+    expect(pillarItems).toHaveLength(3)
+    for (const item of pillarItems) {
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
     expect(pillarsSection.textContent).toContain("0% phí nền tảng")
     expect(pillarsSection.textContent).toContain("VietQR")
     expect(pillarsSection.textContent).toContain("Nghị định 93")
@@ -114,7 +120,13 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     // Organizer Toolkit strip with live links.
     const toolkitSection = doc.querySelector("#bo-cong-cu")!
     expect(toolkitSection).not.toBeNull()
-    expect(toolkitSection.querySelectorAll("ul > li")).toHaveLength(4)
+    const toolkitItems = Array.from(toolkitSection.querySelectorAll("ul > li"))
+    expect(toolkitItems).toHaveLength(4)
+    for (const item of toolkitItems) {
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
     expect(toolkitSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/me/campaigns"]')).not.toBeNull()

@@ -116,6 +116,15 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
 
     // Zero nested bordered cards
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // 3-column core topic cards use 4-track CSS subgrid (DOS/Give#602)
+    const topics = Array.from(doc.querySelectorAll("#chu-de-tro-ly-ho-tro ul > li"))
+    expect(topics).toHaveLength(3)
+    for (const topic of topics) {
+      expect(topic.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
