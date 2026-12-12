@@ -116,6 +116,14 @@ describe("RelatedCampaignsSection (DOS/Give#394)", () => {
 
     const cards = section?.querySelectorAll("article") ?? []
     expect(cards).toHaveLength(3)
+    expect(grid?.children).toHaveLength(3)
+    for (const card of cards) {
+      expect(card.parentElement).toBe(grid)
+      const cardClasses = card.className.split(/\s+/)
+      expect(cardClasses).toContain("row-span-5")
+      expect(cardClasses).toContain("grid-rows-subgrid")
+      expect(cardClasses).toContain("gap-y-0")
+    }
     expect(cards[0]?.querySelector("h3 a")?.getAttribute("href")).toBe("/chien-dich/slug-1")
     expect(cards[1]?.querySelector("h3 a")?.getAttribute("href")).toBe("/chien-dich/slug-2")
     expect(cards[2]?.querySelector("h3 a")?.getAttribute("href")).toBe("/chien-dich/slug-3")

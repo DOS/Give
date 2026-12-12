@@ -10,6 +10,7 @@ import { isPublicStatus, STATUS_LABELS, type DisplayOptions, type ListedCampaign
 import { publicCoverUrl } from "@/lib/cover-urls"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
+import { cn } from "@/lib/utils"
 
 /**
  * Campaign card for discovery and the home page (DESIGN.md 6, public
@@ -31,6 +32,8 @@ export function CampaignCard({
   headingLevel = 3,
   hasImpactReport = false,
   lastStatementAt = null,
+  id,
+  className,
 }: {
   campaign: ListedCampaign
   raised?: number
@@ -46,6 +49,8 @@ export function CampaignCard({
    * (DOS/Give#318). Strictly suppressed on non-public statuses (including pre-launch `approved`).
    */
   lastStatementAt?: string | null
+  id?: string
+  className?: string
 }) {
   const percent = progressPercent(raised, campaign.goal_amount)
   const days = daysLeft(campaign.ends_at)
@@ -79,8 +84,12 @@ export function CampaignCard({
 
   return (
     <article
+      id={id}
       data-ring-box
-      className="group relative flex h-full min-w-0 flex-col overflow-hidden card transition-colors duration-150 hover:border-muted"
+      className={cn(
+        "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card transition-colors duration-150 hover:border-muted",
+        className
+      )}
     >
       <div className="relative aspect-video overflow-hidden rounded-t-md bg-surface">
         {campaign.cover?.storage_path ? (
@@ -98,7 +107,7 @@ export function CampaignCard({
           <CoverPlaceholder type={campaign.type} />
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      <div className="flex min-w-0 flex-col gap-2 px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={campaign.type} />
           {prelaunch ? (
@@ -140,34 +149,37 @@ export function CampaignCard({
             )}
           </p>
         )}
-        <div className="mt-auto pt-2">
-          {prelaunch ? (
-            <>
-              <p>
-                <span className="text-muted">Mục tiêu </span>
-                <span className="figure">{formatVnd(campaign.goal_amount)}</span>
-              </p>
-              {meta.length > 0 && <p className="text-sm text-muted">{meta.join(" · ")}</p>}
-            </>
-          ) : (
-            <>
-              {showProgress && <ProgressBar percent={percent} size="sm" />}
-              <p className={showProgress ? "mt-3" : undefined}>
-                <span className="figure">{formatVnd(raised)}</span>{" "}
-                <span className="text-muted">
-                  {isGive ? "đã nhận" : "đã cam kết"}
-                  {showProgress && ` · ${percent}%`}
-                </span>
-              </p>
-              {meta.length > 0 && <p className="text-sm text-muted">{meta.join(" · ")}</p>}
-              {validLastStatementAt && (
-                <p className="mt-1 text-sm text-primary tabular-nums">
-                  Sao kê mới nhất: {formatDate(validLastStatementAt)}
-                </p>
-              )}
-            </>
-          )}
+      </div>
+      {!prelaunch && showProgress ? (
+        <div className="flex flex-col justify-center px-4 pt-3">
+          <ProgressBar percent={percent} size="sm" />
         </div>
+      ) : (
+        <div aria-hidden="true" className="min-h-0" />
+      )}
+      <div className="px-4 pt-3">
+        {prelaunch ? (
+          <p className="tabular-nums">
+            <span className="text-muted">Mục tiêu </span>
+            <span className="figure">{formatVnd(campaign.goal_amount)}</span>
+          </p>
+        ) : (
+          <p className="tabular-nums">
+            <span className="figure">{formatVnd(raised)}</span>{" "}
+            <span className="text-muted">
+              {isGive ? "đã nhận" : "đã cam kết"}
+              {showProgress && ` · ${percent}%`}
+            </span>
+          </p>
+        )}
+      </div>
+      <div className="px-4 pt-1 pb-4">
+        {meta.length > 0 && <p className="text-sm text-muted tabular-nums">{meta.join(" · ")}</p>}
+        {validLastStatementAt && (
+          <p className={cn("text-sm text-primary tabular-nums", meta.length > 0 && "mt-1")}>
+            Sao kê mới nhất: {formatDate(validLastStatementAt)}
+          </p>
+        )}
       </div>
     </article>
   )

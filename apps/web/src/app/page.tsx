@@ -313,15 +313,15 @@ function CampaignStrip({
           const t = totals.get(campaign.id)
           return (
             // Two columns from 640px show two cards, so no card sits alone on a row.
-            <div key={campaign.id} className={index === 2 ? "min-w-0 sm:max-lg:hidden" : "min-w-0"}>
-              <CampaignCard
-                campaign={campaign}
-                raised={raisedAmount(t, campaign.type)}
-                people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-                priority={index < priorityCount}
-                lastStatementAt={statementFreshness?.get(campaign.id) ?? null}
-              />
-            </div>
+            <CampaignCard
+              key={campaign.id}
+              campaign={campaign}
+              raised={raisedAmount(t, campaign.type)}
+              people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
+              priority={index < priorityCount}
+              lastStatementAt={statementFreshness?.get(campaign.id) ?? null}
+              className={index === 2 ? "sm:max-lg:hidden" : undefined}
+            />
           )
         })}
       </div>
