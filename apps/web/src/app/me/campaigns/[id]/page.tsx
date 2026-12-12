@@ -107,6 +107,7 @@ import {
   showMonthlySection,
   type PlanSupporter,
 } from "./MonthlySection"
+import { ORGANIZER_ASSISTANT_SECTION_ID, OrganizerAssistantCard } from "./OrganizerAssistantCard"
 import { campaignPrelaunchPublic, PrelaunchSection, showPrelaunchSection } from "./PrelaunchSection"
 import { getCampaignFollowerCount } from "@/lib/follows"
 import { FulfillmentLink, RewardTiersSection } from "./RewardTiersSection"
@@ -378,6 +379,7 @@ export default async function EditCampaignPage({
   const toc = [
     readiness && { id: "readiness", label: "Sẵn sàng gửi duyệt" },
     editable && { id: "ai-precheck", label: "AI tự kiểm tra" },
+    { id: ORGANIZER_ASSISTANT_SECTION_ID, label: "Trợ lý AI" },
     showFulfillment && { id: "fulfillment", label: "Giao quà" },
     showMoney && { id: "money", label: "Sao kê và giải trình chi" },
     { id: "content", label: "Nội dung" },
@@ -457,6 +459,7 @@ export default async function EditCampaignPage({
           {editable && (
             <AiPrecheckCard isOwner={isOwner} action={runOrganizerAiPrecheckAction.bind(null, campaign.id)} />
           )}
+          <OrganizerAssistantCard campaignId={campaign.id} isOwner={isOwner} />
 
           {showFulfillment && <FulfillmentLink campaignId={campaign.id} />}
 
