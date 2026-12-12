@@ -47,6 +47,12 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
+    expect(heroAssistantLink).not.toBeNull()
+    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(heroAssistantLink?.className).toContain("min-h-11")
+    expect(heroAssistantLink?.className).toContain("link")
+    expect(heroAssistantLink?.className).not.toContain("btn-primary")
 
     const bottomSection = sections[sections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
@@ -59,6 +65,12 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(bottomCsrLink?.className).toContain("min-h-11")
     expect(bottomCsrLink?.className).toContain("link")
     expect(bottomCsrLink?.className).not.toContain("btn-primary")
+    const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
+    expect(bottomAssistantLink).not.toBeNull()
+    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.className).toContain("min-h-11")
+    expect(bottomAssistantLink?.className).toContain("link")
+    expect(bottomAssistantLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with 4 presets, summary, export previews, and privacy notice
     expect(doc.querySelector("[data-budget-planner]")).not.toBeNull()
@@ -88,7 +100,7 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
     for (const href of hrefs) {
       expect(href).not.toMatch(
-        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|budget|ai-check|decree-93)\b/
+        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|budget|ai-check|decree-93|assistant|ai-assistant|chat)\b/
       )
     }
 

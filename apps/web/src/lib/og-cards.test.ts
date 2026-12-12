@@ -4,6 +4,7 @@ import { PUBLIC_COVER_CACHE } from "./cover-route"
 import {
   buildAboutOgCardModel,
   buildAiCheckerOgCardModel,
+  buildAssistantOgCardModel,
   buildBudgetPlannerOgCardModel,
   buildCsrProposalOgCardModel,
   buildDecree93OgCardModel,
@@ -483,6 +484,24 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.subtitle).toContain("0% giữ tiền hộ")
     expect(model.subtitle).toContain("Nghị định 93/2021")
     expect(model.footer).toBe("give.vn/de-xuat-csr")
+  })
+
+  it("builds the Vietnamese DOS Claw AI assistant card model (DOS/Give#577)", () => {
+    const model = buildAssistantOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Trợ lý AI Give · DOS Claw",
+      headline: "Hướng dẫn Nghị định 93/2021, dự toán & phòng chống gian lận",
+      subtitle:
+        "Hỏi đáp tiếng Việt về tài khoản chuyên biệt, mô hình không giữ tiền, tài trợ CSR 1:1 và nhận diện cờ đỏ thiện nguyện",
+      stats: ["Trợ lý DOS Claw", "Nghị định 93/2021", "Miễn phí · Không lưu"],
+      footer: "give.vn/tro-ly",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    expect(model.eyebrow).toContain("DOS Claw")
+    expect(model.headline).toContain("Nghị định 93/2021")
+    expect(model.headline).toContain("dự toán")
+    expect(model.headline).toContain("phòng chống gian lận")
+    expect(model.footer).toBe("give.vn/tro-ly")
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {

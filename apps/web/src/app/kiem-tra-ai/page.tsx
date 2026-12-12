@@ -81,7 +81,7 @@ const FOUR_LAYER_PILLARS: readonly {
  * - Single `container-page`, Give semantic tokens only, zero nested `.card .card`,
  *   max 1 `.btn-primary` per visual section, sequential heading outline (`h1 -> h2 -> h3`).
  * - Canonical Vietnamese routes only (`/chien-dich`, `/nghi-dinh-93`, `/kiem-tra-sao-ke`,
- *   `/minh-bach`, `/bao-mat`, `/lien-he#bao-cao-vi-pham`).
+ *   `/tro-ly`, `/minh-bach`, `/bao-mat`, `/lien-he#bao-cao-vi-pham`).
  */
 export default function PublicAiCheckerPage() {
   const faqJsonLd = buildFaqPageJsonLd(AI_CHECKER_FAQS)
@@ -113,6 +113,9 @@ export default function PublicAiCheckerPage() {
               </Link>
               <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
                 Tự kiểm tra Nghị định 93/2021
+              </Link>
+              <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
+                Hỏi Trợ lý AI DOS Claw
               </Link>
             </div>
           </div>
@@ -222,6 +225,9 @@ export default function PublicAiCheckerPage() {
             </Link>
             <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
               Tự kiểm tra Nghị định 93
+            </Link>
+            <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
+              Hỏi Trợ lý AI DOS Claw
             </Link>
             <Link href="/lien-he#bao-cao-vi-pham" className="inline-flex min-h-11 items-center justify-center link">
               Báo cáo vi phạm

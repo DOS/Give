@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`, `/tro-ly`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -840,6 +840,18 @@ export function buildCsrProposalOgCardModel(): BrandOgCardModel {
       "Đối ứng 1:1 nhân đôi tác động · 0% giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
     stats: ["Đối ứng CSR 1:1", "0% giữ tiền hộ", "Miễn phí · In A4"],
     footer: "give.vn/de-xuat-csr",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildAssistantOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Trợ lý AI Give · DOS Claw",
+    headline: "Hướng dẫn Nghị định 93/2021, dự toán & phòng chống gian lận",
+    subtitle:
+      "Hỏi đáp tiếng Việt về tài khoản chuyên biệt, mô hình không giữ tiền, tài trợ CSR 1:1 và nhận diện cờ đỏ thiện nguyện",
+    stats: ["Trợ lý DOS Claw", "Nghị định 93/2021", "Miễn phí · Không lưu"],
+    footer: "give.vn/tro-ly",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }
