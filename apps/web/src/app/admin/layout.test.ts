@@ -195,6 +195,8 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     // Failed /admin/evidence and badge-less /admin/payment-requests omit badges completely.
     expect(desktopNav!.querySelector('a[href="/admin/evidence"] [aria-hidden="true"]')).toBeNull()
     expect(desktopNav!.querySelector('a[href="/admin/payment-requests"] [aria-hidden="true"]')).toBeNull()
+    // AI Screening workbench link is visible for moderators (DOS/Give#556).
+    expect(desktopNav!.querySelector('a[href="/admin/ai-screening"]')?.textContent).toBe("Thẩm định AI")
     // Finance and admin links are absent.
     expect(desktopNav!.querySelector('a[href="/admin/accounts"]')).toBeNull()
     expect(desktopNav!.querySelector('a[href="/admin/matches"]')).toBeNull()
@@ -256,7 +258,15 @@ describe("AdminLayout navigation & live queue badges (DOS/Give#380)", () => {
     const financeComplianceLink = financeDesktopNav.querySelector('a[href="/admin/compliance"]')
     expect(financeComplianceLink?.textContent).toBe("Giám sát NĐ 93")
     expect(financeComplianceLink?.getAttribute("aria-current")).toBe("page")
+    expect(financeDesktopNav.querySelector('a[href="/admin/ai-screening"]')?.textContent).toBe("Thẩm định AI")
     expect(financeDesktopNav.querySelector('a[href="/admin/audit"]')).toBeNull()
+
+    state.pathname = "/admin/ai-screening"
+    const { doc: financeAiDoc } = await renderLayout()
+    const financeAiDesktopNav = financeAiDoc.querySelectorAll('nav[aria-label="Trang quản trị"]')[1]!
+    expect(financeAiDesktopNav.querySelector('a[href="/admin/ai-screening"]')?.getAttribute("aria-current")).toBe(
+      "page"
+    )
 
     state.pathname = "/admin/audit"
     setupRoles({ moderates: true, finance: true, admin: true })

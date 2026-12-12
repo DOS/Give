@@ -334,6 +334,11 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     expect(liveCard.querySelector('a[href="/chien-dich/chien-dich-aaaa"]')?.textContent).toBe(
       "Xem chiến dịch: Trường học Vùng Cao (mở thẻ mới)"
     )
+    const liveAiLink = liveCard.querySelector(`a[href="/admin/ai-screening?campaignId=${LIVE_ID}"]`)!
+    expect(liveAiLink).not.toBeNull()
+    expect(liveAiLink.textContent).toBe("Thẩm định AI: Trường học Vùng Cao")
+    expect(liveAiLink.className).toContain("min-h-11")
+    expect(liveAiLink.className).not.toContain("btn-primary")
     const liveNote = liveCard.querySelector(`textarea#note-${LIVE_ID}`)!
     const liveHintId = liveNote.getAttribute("aria-describedby")!
     expect(liveHintId).toBe(`note-hint-${LIVE_ID}`)
@@ -374,6 +379,9 @@ describe("AdminReportsPage (DOS/Give#98 + DOS/Give#480)", () => {
     expect(backCard.querySelector('a[href="/chien-dich/chien-dich-bbbb"]')?.textContent).toBe(
       "Xem chiến dịch: Đèn bàn thủ công (mở thẻ mới)"
     )
+    const backAiLink = backCard.querySelector(`a[href="/admin/ai-screening?campaignId=${BACK_ID}"]`)!
+    expect(backAiLink).not.toBeNull()
+    expect(backAiLink.className).toContain("min-h-11")
     const backNote = backCard.querySelector(`textarea#note-${BACK_ID}`)!
     const backHintId = backNote.getAttribute("aria-describedby")!
     expect(backHintId).toBe(`note-hint-${BACK_ID}`)

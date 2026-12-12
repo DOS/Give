@@ -1,0 +1,864 @@
+"use client"
+
+import clsx from "clsx"
+import Link from "next/link"
+import { useActionState, useId, useRef, useState, useTransition, type KeyboardEvent } from "react"
+
+import { AccountStatusBadge, StatusBadge, TypeBadge, VerificationBadge } from "@/components/badges"
+import { Badge, type BadgeTone } from "@/components/ui/Badge"
+import { Button, ButtonLink } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { EmptyState } from "@/components/ui/EmptyState"
+import { Field } from "@/components/ui/Field"
+import {
+  dosafeBankCodeFromBin,
+  PILLAR_LABELS_VI,
+  RISK_LEVEL_LABELS_VI,
+  SCREENING_DISCLAIMER_VI,
+  SCREENING_PILLARS,
+  type DosafeEntityVerdict,
+  type RiskLevel,
+  type RiskSignal,
+  type ScreeningReport,
+  type SignalSeverity,
+} from "@/lib/ai-screening/types"
+import { BANKS } from "@/lib/banks"
+import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
+import { ACCOUNT_KIND_LABELS } from "@/lib/receiving-accounts"
+
+import { AdminSection, Fact, Facts, ItemCard, ItemList } from "../_components/ui"
+import type {
+  AdminScreeningActionResult,
+  AdminScreeningInitialTarget,
+  AdminScreeningTab,
+  QueueAccountSummary,
+  QueueCampaignSummary,
+  QueueReportSummary,
+} from "./types"
+
+const RISK_TONE: Record<RiskLevel, BadgeTone> = {
+  low: "brand",
+  medium: "warning",
+  high: "danger",
+  critical: "danger",
+}
+
+const SEVERITY_TONE: Record<SignalSeverity, BadgeTone> = {
+  pass: "brand",
+  warn: "warning",
+  flag: "danger",
+}
+
+const SEVERITY_LABEL_VI: Record<SignalSeverity, string> = {
+  pass: "Đạt",
+  warn: "Lưu ý",
+  flag: "Cảnh báo",
+}
+
+const SIGNAL_SOURCE_LABEL_VI: Record<RiskSignal["source"], string> = {
+  rules: "Quy tắc NĐ 93",
+  give_db: "Đối chiếu Give DB",
+  dosafe: "DOSafe",
+  ai: "Phân tích AI",
+}
+
+const DOSAFE_STATUS_LABEL_VI: Record<ScreeningReport["dosafe"]["status"], string> = {
+  ok: "DOSafe: đã đối chiếu",
+  partial: "DOSafe: đối chiếu một phần",
+  skipped: "DOSafe: bỏ qua",
+  unavailable: "DOSafe: tạm thời không khả dụng",
+  rate_limited: "DOSafe: giới hạn tốc độ",
+}
+
+const AI_STATUS_LABEL_VI: Record<ScreeningReport["ai"]["status"], string> = {
+  ok: "AI: đã phân tích",
+  skipped_no_key: "AI: chưa cấu hình khóa",
+  skipped: "AI: bỏ qua",
+  timeout: "AI: quá thời gian chờ",
+  error: "AI: tạm thời không khả dụng",
+}
+
+const DOSAFE_RISK_TONE: Record<DosafeEntityVerdict["riskLevel"], BadgeTone> = {
+  safe: "brand",
+  low: "brand",
+  medium: "warning",
+  high: "danger",
+  critical: "danger",
+}
+
+function ScreeningReportPanel({ result }: { result: Extract<AdminScreeningActionResult, { ok: true }> }) {
+  const { report, targetLabel, remaining, limit } = result
+
+  return (
+    <div className="space-y-6 border-t border-border pt-6" aria-live="polite">
+      {/* Top verdict strip (borderless surface panel — DESIGN.md: zero nested bordered cards) */}
+      <div className="space-y-3 rounded-md bg-surface p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={RISK_TONE[report.riskLevel]} size="md">
+                {RISK_LEVEL_LABELS_VI[report.riskLevel]}
+              </Badge>
+              <Badge tone="neutral">{DOSAFE_STATUS_LABEL_VI[report.dosafe.status]}</Badge>
+              <Badge tone="neutral">
+                {AI_STATUS_LABEL_VI[report.ai.status]}
+                {report.ai.model ? ` (${report.ai.model})` : ""}
+              </Badge>
+            </div>
+            <h4 className="text-h3 break-words">
+              {report.trustLabelVi} · <span className="text-muted">{targetLabel}</span>
+            </h4>
+            <p className="max-w-[68ch] text-sm text-fg">{report.summaryVi}</p>
+          </div>
+          <div className="shrink-0 text-left sm:text-right">
+            <p className="text-sm text-muted">Điểm rủi ro tổng hợp</p>
+            <p className="text-figure font-bold text-fg tabular-nums">
+              {report.overallScore}
+              <span className="text-base font-normal text-muted">/100</span>
+            </p>
+            <p className="text-xs text-muted tabular-nums">
+              Kiểm tra lúc {formatDateTime(report.checkedAt)} · Còn {remaining}/{limit} lượt/giờ
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* 4-pillar breakdown (flat surface tiles, zero nested borders) */}
+      <div className="space-y-3">
+        <h5 className="text-base font-semibold text-fg">Phân tích 4 lớp thẩm định</h5>
+        <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+          {SCREENING_PILLARS.map((pillarKey) => {
+            const pillar = report.pillars[pillarKey]
+            return (
+              <div key={pillarKey} className="space-y-3 rounded-md bg-surface p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-fg">{PILLAR_LABELS_VI[pillarKey]}</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-fg tabular-nums">{pillar.score}/100</span>
+                    {pillar.checked ? (
+                      <Badge tone={RISK_TONE[pillar.level]}>{RISK_LEVEL_LABELS_VI[pillar.level]}</Badge>
+                    ) : (
+                      <Badge tone="neutral">Chưa kiểm tra</Badge>
+                    )}
+                  </div>
+                </div>
+
+                {pillar.signals.length === 0 ? (
+                  <p className="text-sm text-muted">
+                    {pillar.checked
+                      ? "Không ghi nhận tín hiệu bất thường ở lớp này."
+                      : "Chưa có dữ liệu đầu vào cho lớp này."}
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {pillar.signals.map((signal) => (
+                      <li key={signal.id} className="space-y-1 text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge tone={SEVERITY_TONE[signal.severity]}>{SEVERITY_LABEL_VI[signal.severity]}</Badge>
+                          <span className="text-xs text-muted">{SIGNAL_SOURCE_LABEL_VI[signal.source]}</span>
+                        </div>
+                        <p className="font-medium text-fg">{signal.titleVi}</p>
+                        <p className="text-muted">{signal.detailVi}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* DOSafe entity verdicts */}
+      {report.dosafe.verdicts.length > 0 && (
+        <div className="space-y-3">
+          <h5 className="text-base font-semibold text-fg">
+            Đối chiếu thực thể DOSafe ({report.dosafe.verdicts.length})
+          </h5>
+          <ul className="divide-y divide-border rounded-md bg-surface px-4">
+            {report.dosafe.verdicts.map((verdict, index) => (
+              <li
+                key={`${verdict.entityType}-${verdict.entityIdMasked}-${index}`}
+                className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-fg">{verdict.entityType}</span>
+                    <span className="text-fg tabular-nums">{verdict.entityIdMasked}</span>
+                    <Badge tone={DOSAFE_RISK_TONE[verdict.riskLevel]}>
+                      {verdict.flagged ? "Có cờ cảnh báo" : verdict.riskLevel}
+                    </Badge>
+                    {verdict.clusterLinked && <Badge tone="danger">Liên kết cụm lừa đảo</Badge>}
+                  </div>
+                  {verdict.summary && <p className="text-fg">{verdict.summary}</p>}
+                  {verdict.categories.length > 0 && (
+                    <p className="text-muted">Phân loại: {verdict.categories.join(", ")}</p>
+                  )}
+                  {verdict.signals.length > 0 && <p className="text-muted">Tín hiệu: {verdict.signals.join(" · ")}</p>}
+                </div>
+                <span className="shrink-0 font-semibold text-fg tabular-nums">{verdict.riskScore}/100</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* AI structured audit, Decree 93 gaps, and human review checklist */}
+      {(report.ai.summaryVi || report.ai.decree93Gaps.length > 0 || report.ai.recommendedChecksVi.length > 0) && (
+        <div className="space-y-4 rounded-md bg-surface p-4 sm:p-6">
+          <h5 className="text-base font-semibold text-fg">Nhận định AI & khuyến nghị đối chiếu thủ công</h5>
+          {report.ai.summaryVi && <p className="max-w-[68ch] text-sm text-fg">{report.ai.summaryVi}</p>}
+
+          {report.ai.decree93Gaps.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-warning">Điểm cần bổ sung theo Nghị định 93/2021/NĐ-CP</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+                {report.ai.decree93Gaps.map((gap, i) => (
+                  <li key={i}>{gap}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {report.ai.recommendedChecksVi.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-fg">Gợi ý kiểm tra thủ công cho nhân sự Give</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+                {report.ai.recommendedChecksVi.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export interface AiScreeningWorkbenchProps {
+  canModerate: boolean
+  canFinance: boolean
+  initialTab: AdminScreeningTab
+  initialTarget: AdminScreeningInitialTarget
+  pendingCampaigns: readonly QueueCampaignSummary[]
+  pendingAccounts: readonly QueueAccountSummary[]
+  openReports: readonly QueueReportSummary[]
+  queueLoadWarnings: readonly string[]
+  screenCampaignAction: (campaignId: string) => Promise<AdminScreeningActionResult>
+  screenAccountAction: (accountId: string) => Promise<AdminScreeningActionResult>
+  runAdHocAction: (
+    prevState: AdminScreeningActionResult | null,
+    formData: FormData
+  ) => Promise<AdminScreeningActionResult>
+}
+
+export function AiScreeningWorkbench({
+  canModerate,
+  canFinance,
+  initialTab,
+  initialTarget,
+  pendingCampaigns,
+  pendingAccounts,
+  openReports,
+  queueLoadWarnings,
+  screenCampaignAction,
+  screenAccountAction,
+  runAdHocAction,
+}: AiScreeningWorkbenchProps) {
+  const [activeTab, setActiveTab] = useState<AdminScreeningTab>(initialTab)
+  const queueTabRef = useRef<HTMLButtonElement>(null)
+  const lookupTabRef = useRef<HTMLButtonElement>(null)
+
+  const [resultsByKey, setResultsByKey] = useState<Record<string, AdminScreeningActionResult>>({})
+  const [loadingKey, setLoadingKey] = useState<string | null>(null)
+  const [, startTransition] = useTransition()
+
+  const [adHocResult, adHocFormAction, adHocPending] = useActionState(runAdHocAction, null)
+  const [selectedBankBin, setSelectedBankBin] = useState("")
+  const lookupHeadingId = useId()
+
+  const totalQueueCount = pendingCampaigns.length + pendingAccounts.length + openReports.length
+
+  function runCampaignScreening(key: string, campaignId: string) {
+    setLoadingKey(key)
+    startTransition(async () => {
+      try {
+        const result = await screenCampaignAction(campaignId)
+        setResultsByKey((prev) => ({ ...prev, [key]: result }))
+      } catch {
+        setResultsByKey((prev) => ({
+          ...prev,
+          [key]: { ok: false, error: "Không thể kết nối máy chủ thẩm định AI. Vui lòng thử lại." },
+        }))
+      } finally {
+        setLoadingKey((current) => (current === key ? null : current))
+      }
+    })
+  }
+
+  function runAccountScreening(key: string, accountId: string) {
+    setLoadingKey(key)
+    startTransition(async () => {
+      try {
+        const result = await screenAccountAction(accountId)
+        setResultsByKey((prev) => ({ ...prev, [key]: result }))
+      } catch {
+        setResultsByKey((prev) => ({
+          ...prev,
+          [key]: { ok: false, error: "Không thể kết nối máy chủ thẩm định AI. Vui lòng thử lại." },
+        }))
+      } finally {
+        setLoadingKey((current) => (current === key ? null : current))
+      }
+    })
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault()
+      const nextTab: AdminScreeningTab =
+        event.key === "Home" ? "queue" : event.key === "End" ? "lookup" : activeTab === "queue" ? "lookup" : "queue"
+      setActiveTab(nextTab)
+      const ref = nextTab === "queue" ? queueTabRef : lookupTabRef
+      ref.current?.focus()
+    }
+  }
+
+  const derivedDosafeCode = selectedBankBin ? dosafeBankCodeFromBin(selectedBankBin) : null
+  const initialPhone = initialTarget?.kind === "phone" ? initialTarget.phone : ""
+  const spotlightKey =
+    initialTarget?.kind === "campaign"
+      ? `spotlight:campaign:${initialTarget.id}`
+      : initialTarget?.kind === "account"
+        ? `spotlight:account:${initialTarget.id}`
+        : null
+  const spotlightResult = spotlightKey ? resultsByKey[spotlightKey] : undefined
+
+  return (
+    <div className="space-y-8">
+      <Callout tone="info" title="AI & DOSafe chỉ hỗ trợ kiểm duyệt — không tự động từ chối hay khóa tài khoản">
+        <p className="max-w-[68ch] text-sm text-fg">{SCREENING_DISCLAIMER_VI}</p>
+      </Callout>
+
+      {queueLoadWarnings.length > 0 && (
+        <Callout tone="warning" title="Một phần hàng chờ chưa tải được đầy đủ">
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            {queueLoadWarnings.map((msg, idx) => (
+              <li key={idx}>{msg}</li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+
+      {/* Accessible tablist following modern-web-guidance & DESIGN.md 6 */}
+      <div className="border-b border-border">
+        <div
+          role="tablist"
+          aria-label="Chế độ thẩm định AI"
+          className="flex [scrollbar-width:none] gap-6 overflow-x-auto [-ms-overflow-style:none]"
+        >
+          <button
+            ref={queueTabRef}
+            type="button"
+            role="tab"
+            id="ai-tab-queue"
+            aria-selected={activeTab === "queue"}
+            tabIndex={activeTab === "queue" ? 0 : -1}
+            onClick={() => setActiveTab("queue")}
+            onKeyDown={handleTabKeyDown}
+            className={clsx(
+              "relative inline-flex min-h-11 shrink-0 items-center gap-2 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
+              "after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:transition-colors after:duration-150",
+              activeTab === "queue"
+                ? "text-fg after:border-primary"
+                : "text-muted after:border-transparent hover:text-fg hover:after:border-border"
+            )}
+          >
+            <span>Hàng chờ cần thẩm định</span>
+            <span className="text-sm text-muted tabular-nums">({totalQueueCount})</span>
+          </button>
+
+          <button
+            ref={lookupTabRef}
+            type="button"
+            role="tab"
+            id="ai-tab-lookup"
+            aria-selected={activeTab === "lookup"}
+            tabIndex={activeTab === "lookup" ? 0 : -1}
+            onClick={() => setActiveTab("lookup")}
+            onKeyDown={handleTabKeyDown}
+            className={clsx(
+              "relative inline-flex min-h-11 shrink-0 items-center gap-2 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
+              "after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:transition-colors after:duration-150",
+              activeTab === "lookup"
+                ? "text-fg after:border-primary"
+                : "text-muted after:border-transparent hover:text-fg hover:after:border-border"
+            )}
+          >
+            <span>Tra cứu nhanh thực thể (DOSafe + Give DB + AI)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tab 1: Pending queues + deep-linked target */}
+      <div role="tabpanel" aria-labelledby="ai-tab-queue" hidden={activeTab !== "queue"}>
+        <div className="space-y-12">
+          {initialTarget && (initialTarget.kind === "campaign" || initialTarget.kind === "account") && spotlightKey && (
+            <section aria-labelledby="selected-target" className="space-y-4 card p-4 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="brand">Mục đang chọn thẩm định</Badge>
+                    <Badge tone="neutral">
+                      {initialTarget.kind === "campaign" ? "Chiến dịch" : "Tài khoản nhận tiền"}
+                    </Badge>
+                  </div>
+                  <h2 id="selected-target" className="text-h3 break-words">
+                    {initialTarget.label}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    disabled={loadingKey === spotlightKey}
+                    onClick={() => {
+                      if (initialTarget.kind === "campaign") {
+                        runCampaignScreening(spotlightKey, initialTarget.id)
+                      } else {
+                        runAccountScreening(spotlightKey, initialTarget.id)
+                      }
+                    }}
+                  >
+                    {loadingKey === spotlightKey ? "Đang chạy AI + DOSafe..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
+                  </Button>
+                  {initialTarget.kind === "campaign" && initialTarget.slug && (
+                    <ButtonLink href={`/chien-dich/${initialTarget.slug}`} variant="secondary" target="_blank">
+                      Xem chiến dịch<span className="sr-only"> (mở thẻ mới)</span>
+                    </ButtonLink>
+                  )}
+                </div>
+              </div>
+
+              <div aria-live="polite">
+                {spotlightResult && !spotlightResult.ok && <Callout tone="danger">{spotlightResult.error}</Callout>}
+                {spotlightResult && spotlightResult.ok && <ScreeningReportPanel result={spotlightResult} />}
+              </div>
+            </section>
+          )}
+
+          {canModerate && (
+            <AdminSection
+              id="pending-campaigns"
+              title="Chiến dịch chờ duyệt"
+              count={pendingCampaigns.length}
+              lead="Chạy đối chiếu 4 lớp (SĐT, tài khoản nhận gắn kèm, hồ sơ người tổ chức, nội dung & Nghị định 93) trực tiếp trên từng chiến dịch đang chờ duyệt."
+            >
+              {pendingCampaigns.length === 0 ? (
+                <EmptyState title="Không có chiến dịch nào đang chờ duyệt." />
+              ) : (
+                <ItemList>
+                  {pendingCampaigns.map((campaign) => {
+                    const key = `campaign:${campaign.id}`
+                    const result = resultsByKey[key]
+                    const isLoading = loadingKey === key
+                    return (
+                      <ItemCard key={campaign.id}>
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1 basis-64 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <TypeBadge type={campaign.type} />
+                              <StatusBadge status={campaign.status} />
+                            </div>
+                            <h3 className="text-h3 break-words">{campaign.title}</h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="secondary"
+                              disabled={isLoading}
+                              onClick={() => runCampaignScreening(key, campaign.id)}
+                            >
+                              {isLoading ? "Đang thẩm định..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
+                              <span className="sr-only">: {campaign.title}</span>
+                            </Button>
+                            <ButtonLink href="/admin" variant="ghost">
+                              Mở hàng duyệt<span className="sr-only"> cho {campaign.title}</span>
+                            </ButtonLink>
+                          </div>
+                        </div>
+
+                        <Facts columns={3}>
+                          <Fact label="Mục tiêu">
+                            <span className="font-semibold tabular-nums">{formatVnd(campaign.goalAmount)}</span>
+                          </Fact>
+                          <Fact label="Gửi duyệt">{formatDate(campaign.submittedAt)}</Fact>
+                          <Fact label="Người tổ chức">
+                            {campaign.organizerDisplayName ? (
+                              <span className="flex flex-wrap items-center gap-2">
+                                {campaign.organizerDisplayName}
+                                {campaign.organizerLegalName ? ` (${campaign.organizerLegalName})` : ""}
+                                {campaign.phoneMasked ? ` · ${campaign.phoneMasked}` : ""}
+                                {campaign.organizerVerificationStatus && (
+                                  <VerificationBadge status={campaign.organizerVerificationStatus} />
+                                )}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </Fact>
+                        </Facts>
+
+                        <div aria-live="polite">
+                          {result && !result.ok && <Callout tone="danger">{result.error}</Callout>}
+                          {result && result.ok && <ScreeningReportPanel result={result} />}
+                        </div>
+                      </ItemCard>
+                    )
+                  })}
+                </ItemList>
+              )}
+            </AdminSection>
+          )}
+
+          {canFinance && (
+            <AdminSection
+              id="pending-accounts"
+              title="Tài khoản nhận tiền chờ xác minh"
+              count={pendingAccounts.length}
+              lead="Đối chiếu tài khoản ngân hàng qua DOSafe, kiểm tra tái sử dụng chéo theo Nghị định 93 và khớp tên chủ tài khoản pháp lý."
+            >
+              {pendingAccounts.length === 0 ? (
+                <EmptyState title="Không có tài khoản nhận tiền nào chờ xác minh." />
+              ) : (
+                <ItemList>
+                  {pendingAccounts.map((account) => {
+                    const key = `account:${account.id}`
+                    const result = resultsByKey[key]
+                    const isLoading = loadingKey === key
+                    return (
+                      <ItemCard key={account.id}>
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1 basis-64 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <AccountStatusBadge status={account.verificationStatus} />
+                              {!account.nameMatches && <Badge tone="danger">Tên khai không trùng pháp lý</Badge>}
+                            </div>
+                            <h3 className="text-h3 break-words">
+                              {account.bankLabel}{" "}
+                              <span className="font-medium text-fg tabular-nums">{account.accountNumberMasked}</span>
+                            </h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="secondary"
+                              disabled={isLoading}
+                              onClick={() => runAccountScreening(key, account.id)}
+                            >
+                              {isLoading ? "Đang thẩm định..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
+                              <span className="sr-only">
+                                : {account.bankLabel} {account.accountNumberMasked}
+                              </span>
+                            </Button>
+                            <ButtonLink href="/admin/accounts" variant="ghost">
+                              Mở trang tài khoản
+                            </ButtonLink>
+                          </div>
+                        </div>
+
+                        <Facts columns={3}>
+                          <Fact label="Chủ tài khoản khai báo">{account.accountName ?? "—"}</Fact>
+                          <Fact label="Loại tài khoản">
+                            {account.accountKind ? ACCOUNT_KIND_LABELS[account.accountKind] : "—"}
+                          </Fact>
+                          <Fact label="Khai báo lúc">{formatDate(account.createdAt)}</Fact>
+                          <Fact label="Người tổ chức" wide>
+                            {account.organizerDisplayName ? (
+                              <span className="flex flex-wrap items-center gap-2">
+                                {account.organizerDisplayName}
+                                {account.organizerLegalName ? ` (tên pháp lý: ${account.organizerLegalName})` : ""}
+                                {account.organizerVerificationStatus && (
+                                  <VerificationBadge status={account.organizerVerificationStatus} />
+                                )}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </Fact>
+                        </Facts>
+
+                        <div aria-live="polite">
+                          {result && !result.ok && <Callout tone="danger">{result.error}</Callout>}
+                          {result && result.ok && <ScreeningReportPanel result={result} />}
+                        </div>
+                      </ItemCard>
+                    )
+                  })}
+                </ItemList>
+              )}
+            </AdminSection>
+          )}
+
+          {canModerate && (
+            <AdminSection
+              id="open-reports"
+              title="Báo cáo chiến dịch đang mở"
+              count={openReports.length}
+              lead="Chạy sàng lọc nhanh cho các chiến dịch đang có báo cáo mở để hỗ trợ kiểm duyệt viên quyết định hỏi người tổ chức, bác bỏ hay tạm dừng."
+            >
+              {openReports.length === 0 ? (
+                <EmptyState title="Không có báo cáo chiến dịch nào đang mở." />
+              ) : (
+                <ItemList>
+                  {openReports.map((reportItem) => {
+                    const key = `report:${reportItem.campaignId}`
+                    const result = resultsByKey[key]
+                    const isLoading = loadingKey === key
+                    const displayTitle = reportItem.campaignTitle ?? reportItem.campaignId
+                    return (
+                      <ItemCard key={reportItem.campaignId}>
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1 basis-64 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone="danger" className="tabular-nums">
+                                {reportItem.openCount} báo cáo mở
+                              </Badge>
+                              {reportItem.campaignStatus && <StatusBadge status={reportItem.campaignStatus} />}
+                            </div>
+                            <h3 className="text-h3 break-words">{displayTitle}</h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="secondary"
+                              disabled={isLoading}
+                              onClick={() => runCampaignScreening(key, reportItem.campaignId)}
+                            >
+                              {isLoading ? "Đang thẩm định..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
+                              <span className="sr-only">: {displayTitle}</span>
+                            </Button>
+                            <ButtonLink href="/admin/reports" variant="ghost">
+                              Mở hàng báo cáo
+                            </ButtonLink>
+                          </div>
+                        </div>
+
+                        <Facts columns={3}>
+                          <Fact label="Lý do báo cáo">{reportItem.reasonLabels.join(", ") || "—"}</Fact>
+                          <Fact label="Báo cáo sớm nhất">{formatDateTime(reportItem.earliestReportAt)}</Fact>
+                          <Fact label="Người tổ chức">{reportItem.organizerDisplayName ?? "—"}</Fact>
+                        </Facts>
+
+                        <div aria-live="polite">
+                          {result && !result.ok && <Callout tone="danger">{result.error}</Callout>}
+                          {result && result.ok && <ScreeningReportPanel result={result} />}
+                        </div>
+                      </ItemCard>
+                    )
+                  })}
+                </ItemList>
+              )}
+            </AdminSection>
+          )}
+        </div>
+      </div>
+
+      {/* Tab 2: Ad-hoc lookup form */}
+      <div role="tabpanel" aria-labelledby="ai-tab-lookup" hidden={activeTab !== "lookup"}>
+        <div className="space-y-8">
+          <section aria-labelledby={lookupHeadingId} className="space-y-6 card p-4 sm:p-6">
+            <div className="space-y-2">
+              <h2 id={lookupHeadingId} className="text-h2">
+                Tra cứu nhanh thực thể (DOSafe + Give DB + AI)
+              </h2>
+              <p className="max-w-[68ch] text-sm text-muted">
+                Nhập một hoặc nhiều thông tin bên dưới để đối chiếu chéo với dữ liệu Give (theo quyền truy cập của bạn),
+                cơ sở dữ liệu cảnh báo lừa đảo DOSafe và bộ kiểm tra Nghị định 93. Số điện thoại và số tài khoản được ẩn
+                bớt khi hiển thị kết quả (`****XXXX`).
+              </p>
+            </div>
+
+            <form action={adHocFormAction} aria-labelledby={lookupHeadingId} className="max-w-160 space-y-6">
+              <div className="grid gap-6 sm:grid-cols-2 [&>*]:min-w-0">
+                <Field
+                  htmlFor="lookup-phone"
+                  label="Số điện thoại"
+                  hint="Hỗ trợ định dạng 0xxx hoặc +84xxx."
+                  hintId="lookup-phone-hint"
+                >
+                  <input
+                    id="lookup-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    defaultValue={initialPhone}
+                    maxLength={30}
+                    aria-describedby="lookup-phone-hint"
+                    placeholder="Ví dụ: 0900000000"
+                    className="field"
+                  />
+                </Field>
+
+                <Field
+                  htmlFor="lookup-bank-bin"
+                  label="Ngân hàng (NAPAS BIN)"
+                  hint={
+                    derivedDosafeCode
+                      ? `Mã đối chiếu DOSafe: ${derivedDosafeCode}`
+                      : "Chọn ngân hàng để tự ánh xạ mã DOSafe."
+                  }
+                  hintId="lookup-bank-hint"
+                >
+                  <select
+                    id="lookup-bank-bin"
+                    name="bankBin"
+                    value={selectedBankBin}
+                    onChange={(event) => setSelectedBankBin(event.target.value)}
+                    aria-describedby="lookup-bank-hint"
+                    className="field"
+                  >
+                    <option value="">-- Không chọn / nhập mã riêng --</option>
+                    {BANKS.map((bank) => {
+                      const code = dosafeBankCodeFromBin(bank.bin)
+                      return (
+                        <option key={bank.bin} value={bank.bin}>
+                          {bank.shortName} ({bank.bin}
+                          {code ? ` · ${code}` : ""})
+                        </option>
+                      )
+                    })}
+                  </select>
+                </Field>
+
+                <Field
+                  htmlFor="lookup-account-number"
+                  label="Số tài khoản ngân hàng"
+                  hint="Chữ số hoặc chữ cái, tự chuẩn hóa khoảng trắng/dấu gạch."
+                  hintId="lookup-account-hint"
+                >
+                  <input
+                    id="lookup-account-number"
+                    name="accountNumber"
+                    type="text"
+                    inputMode="text"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={40}
+                    aria-describedby="lookup-account-hint"
+                    placeholder="Ví dụ: 102000112233"
+                    className="field"
+                  />
+                </Field>
+
+                <Field htmlFor="lookup-account-name" label="Tên chủ tài khoản">
+                  <input
+                    id="lookup-account-name"
+                    name="accountName"
+                    type="text"
+                    autoComplete="off"
+                    maxLength={120}
+                    placeholder="Ví dụ: NGUYEN VAN A"
+                    className="field"
+                  />
+                </Field>
+
+                <Field htmlFor="lookup-organizer-name" label="Tên người tổ chức / pháp lý">
+                  <input
+                    id="lookup-organizer-name"
+                    name="organizerName"
+                    type="text"
+                    autoComplete="off"
+                    maxLength={150}
+                    placeholder="Ví dụ: Quỹ Hỗ Trợ Cộng Đồng"
+                    className="field"
+                  />
+                </Field>
+
+                <Field htmlFor="lookup-organizer-handle" label="Handle trên Give">
+                  <input
+                    id="lookup-organizer-handle"
+                    name="organizerHandle"
+                    type="text"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={80}
+                    placeholder="Ví dụ: quy-anh-sang"
+                    className="field"
+                  />
+                </Field>
+              </div>
+
+              <Field
+                htmlFor="lookup-social-url"
+                label="Đường dẫn mạng xã hội / trang sao kê"
+                hint="Hỗ trợ Facebook, Telegram hoặc tên miền trang web cần kiểm tra trên DOSafe."
+                hintId="lookup-url-hint"
+              >
+                <input
+                  id="lookup-social-url"
+                  name="socialUrl"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={500}
+                  aria-describedby="lookup-url-hint"
+                  placeholder="https://facebook.com/... hoặc https://..."
+                  className="field"
+                />
+              </Field>
+
+              <Field htmlFor="lookup-campaign-title" label="Tiêu đề chiến dịch (tùy chọn)">
+                <input
+                  id="lookup-campaign-title"
+                  name="campaignTitle"
+                  type="text"
+                  autoComplete="off"
+                  maxLength={200}
+                  placeholder="Tiêu đề lời kêu gọi cần kiểm tra"
+                  className="field"
+                />
+              </Field>
+
+              <Field
+                htmlFor="lookup-campaign-text"
+                label="Nội dung chiến dịch / lời kêu gọi (tùy chọn)"
+                hint="Dán nội dung bài đăng, mô tả chiến dịch hoặc kịch bản kêu gọi để AI kiểm tra dấu hiệu ép chuyển gấp, chuyển ngoài nền tảng và Nghị định 93."
+                hintId="lookup-text-hint"
+              >
+                <textarea
+                  id="lookup-campaign-text"
+                  name="campaignText"
+                  rows={5}
+                  maxLength={15_000}
+                  aria-describedby="lookup-text-hint"
+                  placeholder="Dán nội dung cần thẩm định..."
+                  className="field"
+                />
+              </Field>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="submit" variant="primary" disabled={adHocPending}>
+                  {adHocPending ? "Đang chạy AI + DOSafe..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
+                </Button>
+                <Link href="/admin" className="inline-flex min-h-11 items-center link">
+                  Quay lại hàng kiểm duyệt
+                </Link>
+              </div>
+            </form>
+
+            <div aria-live="polite">
+              {adHocResult && !adHocResult.ok && <Callout tone="danger">{adHocResult.error}</Callout>}
+              {adHocResult && adHocResult.ok && <ScreeningReportPanel result={adHocResult} />}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
