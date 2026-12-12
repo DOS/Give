@@ -12,6 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v22 (2026-12-12)
+
+Changes on `dev` since Give v21 (`a187376b`, DOS Claw Ecosystem Agent API
+Adapter + Free Pre-Fundraising Organizer & Corporate 1:1 CSR Toolkit — 100%
+App-only release, zero database schema changes, shaped by Modern Web Guidance):
+
+- DOS Claw Agent API Adapter for 4-Layer AI Screening Engine: adds zero-dep
+  `server-only` RFC 7523 ES256 (P-256 IEEE P1363) DOS Claw `/v1/apps` client
+  (`apps/web/src/server/ai-screening/dosclaw-client.ts`) matching
+  `DOS.AI/docs/dosclaw/app-chat-api.md` with strict `https://*.dos.ai` SSRF
+  allowlist & `redirect: "error"`, path-traversal guards, fail-closed env
+  config, bounded token cache with 30s skew & 401 invalidation, and buffered
+  SSE turn reader (15s timeout, 512 KiB cap, `: keepalive`, `agent.message`,
+  `session.error`, HTTP `503 agent_starting` / `agent_unavailable` +
+  `Retry-After`), wired as primary AI Agent provider in `ai-auditor.ts`
+  (`dosclaw:<agentId>`) with Decree 13 PII redaction,
+  `<untrusted_campaign_content>` framing, Zod schema + `riskAdjustment` clamp,
+  and graceful fallback to Vercel AI Gateway (`#566` / `#569`).
+- Browser-Local Transparent Campaign Budget & Milestone Planner (`/du-toan`):
+  adds pure exact `BigInt` VND & integer basis-point arithmetic engine
+  (`apps/web/src/lib/budget-planner.ts`), 4 balanced Vietnamese campaign
+  presets (Học bổng, Nước sạch/Công trình, Cứu trợ khẩn cấp, Dự án sáng tạo
+  Back), milestone `%`/VND modes + one-tap last-milestone rebalance, contingency
+  `>15%`/`>25%` & Decree 93/2021 diagnostics, resilient `try/catch`
+  `localStorage` draft with zero PII & one-tap reset, XSS-safe plain-text &
+  Markdown exports, printable A4 summary, and `FAQPage` `safeJsonLd` (`#551` /
+  `#567`).
+- Browser-Local 1-Page Corporate 1:1 Sponsor Matching Proposal Generator
+  (`/de-xuat-csr`): adds pure exact `BigInt` VND CSR matching calculator
+  (`apps/web/src/lib/csr-proposal.ts`) with 3 Vietnamese CSR sector presets,
+  strict in-memory-only RAM state for sponsor/organizer contact PII (zero
+  `localStorage`/`sessionStorage`/`fetch` writes), embedded zero-custody, Decree
+  93/2021 reconciliation & non-binding proposal disclosures, XSS-safe Zalo/Email
+  pitch + structured 1-page A4 proposal exports, printable A4 layout, and
+  `FAQPage` `safeJsonLd` (`#552` / `#568`).
+- `/du-toan` & `/de-xuat-csr` OpenGraph Cards, Proxy Exemption, Footer,
+  Cross-links, HTTP 301 Redirects & Sitemap: adds
+  `buildBudgetPlannerOgCardModel()` & `buildCsrProposalOgCardModel()`, 1200×630
+  PNG OG routes (`/du-toan/opengraph-image`, `/de-xuat-csr/opengraph-image`,
+  bundled Be Vietnam Pro TTFs, zero outbound fetches, `PUBLIC_COVER_CACHE` +
+  `nosniff`), dual-synced `proxy.ts` CDN exemptions, `SiteFooter.tsx` links
+  preserving strictly 3 `<nav>` landmarks, contextual cross-links on
+  `/don-vi-to-chuc`, `/doanh-nghiep`, `/tao-chien-dich`, `/nghi-dinh-93`,
+  `/du-toan`, and `/de-xuat-csr`, 4 explicit `statusCode: 301` redirects
+  (`/budget-planner`, `/budget` -> `/du-toan`; `/csr-proposal`,
+  `/sponsor-proposal` -> `/de-xuat-csr`; 38 total), and `sitemap.ts`
+  registration (17 static entries) (`#553` / `#570`).
+
 ### Give v21 (2026-12-12)
 
 Changes on `dev` since Give v20 (`0bb652ab`, 4-Layer AI Trust & Anti-Fraud
@@ -2928,17 +2976,27 @@ Promoted with JOY's approval:
   cards, dual-synced `proxy.ts` CDN exemptions, `SiteFooter`, 6 explicit HTTP
   301 redirects, cross-links & `sitemap.ts` (`#545` / #548), and release docs
   sync (#549).
+- **Give v21 (`#554`–`#558`, 100% App-only release):** Give `main` merged `dev`
+  through #565 (merge commit `a187376b`, zero new database migrations, verified
+  live on `https://give.vn`), deploying the 4-layer AI Trust & Anti-Fraud
+  Screening Engine + SSRF-hardened DOSafe Ecosystem API client + Vercel AI SDK
+  structured auditor (`#554` / #559), Public Community AI & DOSafe Trust Checker
+  at `/kiem-tra-ai` (`#555` / #561), Admin AI Screening Workbench at
+  `/admin/ai-screening` + inline triggers (`#556` / #562), Organizer
+  Pre-Submission AI Self-Check in `/me/campaigns/[id]` with `#264` isolation
+  (`#557` / #560), dynamic 1200×630 PNG OG card, dual-synced `proxy.ts` CDN
+  exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects &
+  `sitemap.ts` (`#558` / #563), and release docs sync (#564).
 
 ### Pending Production (on `dev` / Beta, 2026-12-12)
 
-- **Give v21 (`#554`–`#558`, 4-Layer AI Trust & Anti-Fraud Screening Engine +
-  DOSafe Ecosystem API Integration — 100% App-only, zero DB changes):** Core
-  4-layer engine (Phone, Bank Account, Organizer, Campaign Content) + DOSafe
-  ecosystem API client (`api.dos.ai/v1/dosafe`) + Vercel AI SDK v6 structured
-  auditor (`#554` / `PR #559`), Public Community AI & DOSafe Trust Checker at
-  `/kiem-tra-ai` (`#555` / `PR #561`), Admin AI Screening Workbench at
-  `/admin/ai-screening` + inline triggers (`#556` / `PR #562`), Organizer
-  Pre-Submission AI Self-Check in `/me/campaigns/[id]` (`#557` / `PR #560`), and
-  dynamic OG card, dual-synced `proxy.ts` exemption, footer, cross-links, 301
-  redirects & `sitemap.ts` (`#558` / `PR #563`) are staged on `dev`
-  (`https://beta.give.vn`) and await Production promotion.
+- **Give v22 (`#566`, `#551`–`#553`, DOS Claw Agent API Adapter + Free
+  Pre-Fundraising Organizer & Corporate 1:1 CSR Toolkit — 100% App-only, zero DB
+  changes):** RFC 7523 ES256 DOS Claw `/v1/apps` primary AI Agent adapter with
+  Vercel AI Gateway fallback (`#566` / `PR #569`), Browser-Local Transparent
+  Campaign Budget & Milestone Planner at `/du-toan` (`#551` / `PR #567`),
+  Browser-Local 1-Page Corporate 1:1 Sponsor Matching Proposal Generator at
+  `/de-xuat-csr` (`#552` / `PR #568`), and dynamic OG cards, dual-synced
+  `proxy.ts` CDN exemptions, `SiteFooter`, cross-links, 4 explicit HTTP 301
+  redirects (38 total) & `sitemap.ts` (17 static entries) (`#553` / `PR #570`)
+  are staged on `dev` (`https://beta.give.vn`) and await Production promotion.
