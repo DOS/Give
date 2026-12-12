@@ -1,0 +1,275 @@
+import "server-only"
+
+import { randomUUID } from "node:crypto"
+
+import type { ChatMode, ChatStreamEvent, OrganizerChatScope } from "@/lib/dosclaw-chat/types"
+import { redactPiiForLlm } from "@/server/ai-screening/ai-auditor"
+
+export interface SanitizedCampaignContext {
+  campaignId: string
+  title: string
+  type: string
+  status: string
+  goalAmountVnd?: number | null
+  milestoneCount?: number
+  organizerKind?: string | null
+  organizerVerificationStatus?: string | null
+  openReportCount?: number
+  reportReasons?: readonly string[]
+}
+
+export interface GuidedFallbackInput {
+  mode: ChatMode
+  text: string
+  campaignContext?: SanitizedCampaignContext
+  scope?: OrganizerChatScope
+  prependNoticeVi?: string
+}
+
+export interface GuidedFallbackStreamOptions {
+  signal?: AbortSignal
+  runId?: string
+  chunkSize?: number
+  onEvent: (event: ChatStreamEvent) => void | Promise<void>
+}
+
+const DEFAULT_CHUNK_SIZE = 120
+
+function normalizeForMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/đ/g, "d")
+}
+
+function formatVnd(amount: number | null | undefined): string | null {
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null
+  return `${Math.round(amount).toLocaleString("vi-VN")} đ`
+}
+
+function buildSanitizedCampaignHeader(
+  mode: ChatMode,
+  ctx: SanitizedCampaignContext | undefined,
+  scope: OrganizerChatScope | undefined
+): string | null {
+  if (!ctx || mode === "public") return null
+  const safeTitle = redactPiiForLlm(ctx.title).slice(0, 140)
+  const parts = [`Chiến dịch đang xem: **${safeTitle}**`, `Trạng thái: \`${ctx.status}\``, `Loại: \`${ctx.type}\``]
+  const goalStr = formatVnd(ctx.goalAmountVnd)
+  if (goalStr) parts.push(`Mục tiêu: ${goalStr}`)
+  if (typeof ctx.milestoneCount === "number") parts.push(`Số mốc giải ngân: ${ctx.milestoneCount}`)
+  if (mode === "organizer" && scope === "content_only") {
+    parts.push("Phạm vi hỗ trợ: biên tập nội dung (ẩn thông tin tài khoản/liên hệ của chủ chiến dịch)")
+  }
+  if (mode === "admin" && typeof ctx.openReportCount === "number") {
+    parts.push(`Báo cáo đang mở: ${ctx.openReportCount}`)
+    if (ctx.reportReasons && ctx.reportReasons.length > 0) {
+      parts.push(`Nhóm lý do: ${ctx.reportReasons.slice(0, 5).join(", ")}`)
+    }
+  }
+  return `> ${parts.join(" · ")}`
+}
+
+function buildDecree93Guidance(): string {
+  return [
+    "### Hướng dẫn tuân thủ Nghị định 93/2021/NĐ-CP",
+    "",
+    "1. **Tài khoản tiếp nhận chuyên biệt (Điều 17):** Mở tài khoản ngân hàng riêng cho từng đợt vận động thiện nguyện, không dùng chung với tài khoản chi tiêu cá nhân và không nhận chuyển khoản ngoài tài khoản đã công bố.",
+    "2. **Thời hạn tiếp nhận (tối đa 90 ngày):** Công bố rõ ngày bắt đầu và ngày kết thúc vận động (không vượt quá 90 ngày kể từ ngày phát động đối với vận động hỗ trợ thiên tai, dịch bệnh, sự cố; chỉ kéo dài khi có cam kết/thông báo minh bạch theo quy định).",
+    "3. **Giải ngân & phối hợp địa phương (Điều 18–20):** Giải ngân đúng đối tượng thụ hưởng, phối hợp với UBND hoặc tổ chức tiếp nhận tại địa phương khi cần xác nhận, và lưu đầy đủ hóa đơn, biên bản bàn giao.",
+    "4. **Công khai sao kê minh bạch:** Đăng tải sao kê đầu vào/đầu ra và chứng từ giải ngân để nhà hảo tâm đối chiếu trực tiếp.",
+    "",
+    "Xem chi tiết hướng dẫn thực hành tại: `/nghi-dinh-93`.",
+  ].join("\n")
+}
+
+function buildBudgetMilestonesGuidance(): string {
+  return [
+    "### Lập dự toán & chia mốc giải ngân minh bạch",
+    "",
+    "1. **Tách rõ từng hạng mục chi:** Liệt kê số lượng, đơn giá ước tính và nguồn tham chiếu giá cho từng khoản chi chính.",
+    "2. **Chia 2–5 mốc giải ngân có điều kiện:** Gắn mỗi mốc với đầu ra kiểm chứng được (ví dụ: ký hợp đồng/nhập vật tư, nghiệm thu giai đoạn, bàn giao hoàn thiện).",
+    "3. **Dự phòng hợp lý & quy tắc xử lý phần dư:** Ghi rõ cách xử lý nếu vượt mục tiêu hoặc còn kinh phí dư sau khi hoàn tất.",
+    "4. **Gắn chứng từ cho từng mốc:** Chuẩn bị trước danh mục hóa đơn đỏ/biên nhận, ảnh nghiệm thu có thời gian và xác nhận của đơn vị thụ hưởng.",
+    "",
+    "Bạn có thể dùng công cụ lập và rà soát bảng dự toán tại: `/du-toan`.",
+  ].join("\n")
+}
+
+function buildCsrZeroCustodyGuidance(): string {
+  return [
+    "### Mô hình không giữ tiền (Zero-Custody) & Tài trợ đối ứng CSR 1:1",
+    "",
+    "1. **Give không giữ tiền quyên góp:** Toàn bộ khoản đóng góp đi trực tiếp từ nhà hảo tâm tới tài khoản chuyên biệt đã xác minh của chiến dịch thông qua mã VietQR và đối soát sao kê minh bạch.",
+    "2. **Cơ chế đối ứng CSR 1:1:** Doanh nghiệp cam kết ngân sách đối ứng theo tỷ lệ (ví dụ 1:1) với mỗi khoản đóng góp hợp lệ từ cộng đồng, sau đó chuyển khoản trực tiếp vào tài khoản chiến dịch và được đối soát công khai.",
+    "3. **Hồ sơ đề xuất CSR:** Chiến dịch cần có mục tiêu đo lường được, dự toán rõ ràng, tiến độ giải ngân theo mốc và cam kết báo cáo tác động.",
+    "",
+    "Tìm hiểu thêm và tạo đề xuất tài trợ doanh nghiệp tại `/de-xuat-csr` và `/doanh-nghiep`.",
+  ].join("\n")
+}
+
+function buildFraudDosafeGuidance(): string {
+  return [
+    "### Phòng chống gian lận, dấu hiệu cờ đỏ & kiểm tra DOSafe",
+    "",
+    "1. **Các dấu hiệu cờ đỏ thường gặp:**",
+    "   - Yêu cầu chuyển tiền vào tài khoản cá nhân khác với tài khoản công bố trên trang chiến dịch.",
+    "   - Thiếu thông tin cụ thể về đối tượng thụ hưởng, địa điểm, dự toán hoặc thời hạn giải ngân.",
+    "   - Nội dung thúc giục chuyển tiền khẩn cấp nhưng không có giấy tờ y tế/xác nhận địa phương hoặc lịch sử sao kê.",
+    "2. **Kiểm tra chéo tự động (AI & DOSafe):** Dùng công cụ rà soát số điện thoại, số tài khoản và nội dung chiến dịch trước khi đóng góp hoặc trước khi gửi duyệt.",
+    "3. **Theo dõi minh bạch trực tiếp:** Luôn đối chiếu sao kê và chứng từ giải ngân công khai trên Give thay vì tin ảnh chụp màn hình rời rạc.",
+    "",
+    "Kiểm tra nhanh tại `/kiem-tra-ai` và xem chuẩn minh bạch tại `/minh-bach`.",
+  ].join("\n")
+}
+
+function buildOrganizerGuidance(scope: OrganizerChatScope | undefined): string {
+  const scopeNote =
+    scope === "content_only"
+      ? "\n- *Lưu ý quyền biên tập viên:* Bạn có thể tối ưu câu chuyện, tiêu đề, dự toán và kế hoạch truyền thông; các thông tin tài khoản nhận tiền và định danh pháp lý chỉ hiển thị với chủ chiến dịch."
+      : ""
+
+  return [
+    "### Gợi ý cho Người tổ chức chiến dịch trên Give",
+    "",
+    "1. **Cấu trúc câu chuyện thuyết phục & minh bạch:** Nêu rõ hoàn cảnh/nhu cầu thực tế, đối tượng thụ hưởng cụ thể, cách sử dụng từng đồng quyên góp và mốc thời gian bàn giao.",
+    "2. **Dự toán & mốc giải ngân:** Xây dựng bảng dự toán rõ hạng mục tại `/du-toan` và chia mốc giải ngân gắn với chứng từ kiểm chứng.",
+    "3. **Chứng từ giải ngân & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán, biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`.",
+    "4. **Kiểm tra trước khi gửi duyệt:** Chạy kiểm tra AI & dấu hiệu minh bạch tại `/kiem-tra-ai` và sẵn sàng hồ sơ đối ứng doanh nghiệp tại `/de-xuat-csr` nếu phù hợp." +
+      scopeNote,
+  ].join("\n")
+}
+
+function buildAdminChecklistGuidance(): string {
+  return [
+    "### Danh sách kiểm tra thẩm định cho Điều phối viên / Thẩm định viên",
+    "",
+    "1. **Định danh & tài khoản chuyên biệt:** Xác minh hồ sơ người tổ chức, đối chiếu chủ tài khoản nhận tiền trùng khớp pháp lý và tuân thủ Điều 17 Nghị định 93 (`/nghi-dinh-93`).",
+    "2. **Tính hợp lý của dự toán & mốc giải ngân:** Kiểm tra đơn giá, mốc giải ngân và kế hoạch chứng từ (tham chiếu `/du-toan`).",
+    "3. **Rà soát cờ đỏ & DOSafe:** Kiểm tra tín hiệu rủi ro nội dung, kênh nhận tiền ngoài nền tảng, thời hạn vận động ≤ 90 ngày và cảnh báo từ `/kiem-tra-ai`.",
+    "4. **Xử lý báo cáo bảo mật danh tính:** Khi xem báo cáo người dùng, chỉ dựa trên nhóm lý do và bằng chứng khách quan; tuyệt đối bảo vệ ẩn danh người báo cáo và không suy đoán định danh.",
+    "5. **Quy tắc minh bạch:** Mọi quyết định yêu cầu bổ sung hoặc tạm dừng cần nêu rõ hạng mục thiếu và đường dẫn tham chiếu (`/minh-bach`).",
+  ].join("\n")
+}
+
+function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | undefined): string {
+  if (mode === "admin") {
+    return buildAdminChecklistGuidance()
+  }
+  if (mode === "organizer") {
+    return buildOrganizerGuidance(scope)
+  }
+  return [
+    "### Trợ lý hướng dẫn Give",
+    "",
+    "Give là nền tảng gây quỹ minh bạch theo **mô hình không giữ tiền (zero-custody)** — tiền quyên góp đi thẳng vào tài khoản chuyên biệt đã xác minh của chiến dịch.",
+    "",
+    "Bạn có thể hỏi mình về:",
+    "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20): `/nghi-dinh-93`",
+    "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
+    "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
+    "- **Kiểm tra cờ đỏ, chống gian lận & DOSafe**: `/kiem-tra-ai` và `/minh-bach`",
+  ].join("\n")
+}
+
+/**
+ * Generates deterministic, accurate Vietnamese guidance grounded in Give's
+ * real compliance rules and routes. Never echoes raw user text or PII.
+ */
+export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): string {
+  const normalized = normalizeForMatch(input.text)
+  const sections: string[] = []
+
+  if (input.prependNoticeVi?.trim()) {
+    sections.push(`*${input.prependNoticeVi.trim()}*`)
+  }
+
+  const campaignHeader = buildSanitizedCampaignHeader(input.mode, input.campaignContext, input.scope)
+  if (campaignHeader) {
+    sections.push(campaignHeader)
+  }
+
+  const matchesDecree93 =
+    /(nghi dinh 93|nd 93|nd93|93\/2021|dieu 17|dieu 18|dieu 19|dieu 20|90 ngay|sao ke|tai khoan chuyen biet|phap ly)/.test(
+      normalized
+    )
+  const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
+  const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
+  const matchesFraud = /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach)/.test(normalized)
+  const matchesOrganizerStory = /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized)
+  const matchesAdminAudit = /(tham dinh|duyet chien dich|bao cao|kiem duyet|checklist|danh sach kiem tra)/.test(
+    normalized
+  )
+
+  const matchedBodies: string[] = []
+  if (matchesDecree93) matchedBodies.push(buildDecree93Guidance())
+  if (matchesBudget) matchedBodies.push(buildBudgetMilestonesGuidance())
+  if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance())
+  if (matchesFraud) matchedBodies.push(buildFraudDosafeGuidance())
+
+  if (matchedBodies.length === 0) {
+    if (input.mode === "admin" || matchesAdminAudit) {
+      matchedBodies.push(buildAdminChecklistGuidance())
+    } else if (input.mode === "organizer" || matchesOrganizerStory) {
+      matchedBodies.push(buildOrganizerGuidance(input.scope))
+    } else {
+      matchedBodies.push(buildDefaultModeGuidance(input.mode, input.scope))
+    }
+  } else {
+    if (input.mode === "organizer" && matchesOrganizerStory && !matchesBudget) {
+      matchedBodies.push(buildOrganizerGuidance(input.scope))
+    } else if (input.mode === "admin" && matchesAdminAudit) {
+      matchedBodies.push(buildAdminChecklistGuidance())
+    }
+  }
+
+  sections.push(matchedBodies.slice(0, 2).join("\n\n---\n\n"))
+  return sections.join("\n\n")
+}
+
+function splitIntoChunks(text: string, chunkSize: number): string[] {
+  const codePoints = Array.from(text)
+  const size = Math.max(16, Math.trunc(chunkSize))
+  const chunks: string[] = []
+  for (let i = 0; i < codePoints.length; i += size) {
+    chunks.push(codePoints.slice(i, i + size).join(""))
+  }
+  return chunks
+}
+
+/**
+ * Streams a guided Vietnamese fallback response using the exact same
+ * `ChatStreamEvent` sequence as DOS Claw:
+ * `session.status_running` -> chunked `agent.message_delta` -> authoritative
+ * `agent.message` -> `session.status_idle`.
+ */
+export async function streamGuidedVietnameseFallback(
+  input: GuidedFallbackInput,
+  options: GuidedFallbackStreamOptions
+): Promise<{ status: "ok" | "aborted"; runId: string; text: string }> {
+  const runId = options.runId ?? `guided_${randomUUID()}`
+  const answer = buildGuidedVietnameseResponse(input)
+  const chunkSize = options.chunkSize ?? DEFAULT_CHUNK_SIZE
+
+  if (options.signal?.aborted) {
+    return { status: "aborted", runId, text: "" }
+  }
+
+  await options.onEvent({ type: "session.status_running", runId })
+
+  for (const chunk of splitIntoChunks(answer, chunkSize)) {
+    if (options.signal?.aborted) {
+      return { status: "aborted", runId, text: "" }
+    }
+    await options.onEvent({ type: "agent.message_delta", text: chunk })
+  }
+
+  if (options.signal?.aborted) {
+    return { status: "aborted", runId, text: "" }
+  }
+
+  await options.onEvent({ type: "agent.message", text: answer })
+  await options.onEvent({ type: "session.status_idle", runId, stopReason: "end_turn" })
+  return { status: "ok", runId, text: answer }
+}
