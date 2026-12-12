@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -816,6 +816,30 @@ export function buildAiCheckerOgCardModel(): BrandOgCardModel {
     subtitle: "Sàng lọc 4 lớp: SĐT · Tài khoản · Người gây quỹ · Nội dung chiến dịch · Kết nối DOSafe + AI · Miễn phí",
     stats: ["Sàng lọc 4 lớp", "Kết nối DOSafe + AI", "Miễn phí · Không lưu"],
     footer: "give.vn/kiem-tra-ai",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildBudgetPlannerOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Lập dự toán chiến dịch · 100% trên trình duyệt",
+    headline: "Lập dự toán & Lộ trình giải ngân chiến dịch minh bạch",
+    subtitle:
+      "Tính chính xác từng đồng VND · 4 mẫu chiến dịch chuẩn · Dự phòng ≤ 15% & chuẩn Nghị định 93/2021 · In PDF A4",
+    stats: ["Chính xác VND", "100% trên trình duyệt", "Chuẩn Nghị định 93"],
+    footer: "give.vn/du-toan",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildCsrProposalOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Đề xuất CSR 1:1 · 100% trên trình duyệt",
+    headline: "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang A4)",
+    subtitle:
+      "Đối ứng 1:1 nhân đôi tác động · 0% giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
+    stats: ["Đối ứng CSR 1:1", "0% giữ tiền hộ", "Miễn phí · In A4"],
+    footer: "give.vn/de-xuat-csr",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }

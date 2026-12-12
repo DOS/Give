@@ -1,0 +1,119 @@
+// @vitest-environment happy-dom
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { BUDGET_PLANNER_FAQS, BUDGET_PLANNER_PRESETS } from "@/lib/budget-planner"
+
+import BudgetPlannerPage, { metadata } from "./page"
+
+function renderBudgetPlannerPage() {
+  const html = renderToStaticMarkup(createElement(BudgetPlannerPage)).replace(/\u00a0/g, " ")
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
+  it("exports canonical Vietnamese metadata for /du-toan", () => {
+    expect(metadata.title).toContain("Lập dự toán")
+    expect(metadata.description).toContain("VND")
+    expect(metadata.alternates?.canonical).toBe("/du-toan")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/du-toan",
+    })
+  })
+
+  it("renders editorial hero, interactive planner workspace, FAQ accordion + JSON-LD, and canonical Vietnamese links", () => {
+    const { html, doc } = renderBudgetPlannerPage()
+
+    // Single H1
+    const h1s = doc.querySelectorAll("h1")
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toContain("Lập dự toán")
+
+    // Strictly <= 1 .btn-primary per section; Hero & Bottom each have 1 -> /tao-chien-dich
+    const sections = [...doc.querySelectorAll("section")]
+    expect(sections.length).toBeGreaterThanOrEqual(4)
+    for (const section of sections) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+
+    const hero = sections[0]
+    expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/minh-bach"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+
+    const bottomSection = sections[sections.length - 1]
+    expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+    const bottomCsrLink = bottomSection.querySelector('a[href="/de-xuat-csr"]')
+    expect(bottomCsrLink).not.toBeNull()
+    expect(bottomCsrLink?.className).toContain("min-h-11")
+    expect(bottomCsrLink?.className).toContain("link")
+    expect(bottomCsrLink?.className).not.toContain("btn-primary")
+
+    // Interactive workspace mounted with 4 presets, summary, export previews, and privacy notice
+    expect(doc.querySelector("[data-budget-planner]")).not.toBeNull()
+    expect(doc.querySelectorAll("[data-preset-button]")).toHaveLength(BUDGET_PLANNER_PRESETS.length)
+    expect(doc.querySelector("[data-budget-summary]")).not.toBeNull()
+    expect(doc.querySelector("[data-grand-total]")?.textContent).toContain("150.000.000 ₫")
+    expect(doc.querySelector('[data-export-preview="plain"]')?.textContent).toContain("DỰ TOÁN MINH BẠCH")
+    expect(doc.querySelector('[data-export-preview="markdown"]')?.textContent).toContain("## Dự toán minh bạch")
+    expect(doc.querySelector("[data-decree93-reminders]")).not.toBeNull()
+    expect(doc.querySelector("[data-privacy-notice]")).not.toBeNull()
+
+    // FAQ accordion keeps all answers in SSR HTML (forceMount) & emits valid FAQPage JSON-LD
+    for (const faq of BUDGET_PLANNER_FAQS) {
+      expect(html).toContain(faq.question)
+      expect(html).toContain(faq.answer)
+    }
+    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
+    expect(jsonLdScript).not.toBeNull()
+    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
+      "@type"?: string
+      mainEntity?: { name: string }[]
+    }
+    expect(jsonLd["@type"]).toBe("FAQPage")
+    expect(jsonLd.mainEntity).toHaveLength(BUDGET_PLANNER_FAQS.length)
+
+    // Canonical Vietnamese links only (never legacy English slugs)
+    const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
+    for (const href of hrefs) {
+      expect(href).not.toMatch(
+        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|budget|ai-check|decree-93)\b/
+      )
+    }
+
+    // Strict semantic tokens only: zero raw Tailwind palette classes
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+
+    // Zero nested bordered cards
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+  })
+
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
+    const { doc } = renderBudgetPlannerPage()
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+})

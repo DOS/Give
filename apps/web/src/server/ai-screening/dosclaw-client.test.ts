@@ -1,0 +1,487 @@
+import { generateKeyPairSync, verify } from "node:crypto"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  buildDosClawClientAssertionJwt,
+  clearDosClawTokenCache,
+  DEFAULT_DOSCLAW_API_BASE_URL,
+  DOSCLAW_JWT_CLIENT_ASSERTION_TYPE,
+  DOSCLAW_TOKEN_REFRESH_SKEW_MS,
+  encodeDosClawPathSegment,
+  exchangeDosClawToken,
+  invokeDosClawBufferedTurn,
+  parseDosClawConfig,
+  parseRetryAfterSeconds,
+  resolveDosClawBaseUrl,
+  type DosClawConfig,
+} from "./dosclaw-client"
+
+const TEST_P256_KEYS = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+const TEST_P256_PRIVATE_PEM = TEST_P256_KEYS.privateKey.export({ type: "pkcs8", format: "pem" }).toString()
+const TEST_P256_PUBLIC_KEY = TEST_P256_KEYS.publicKey
+
+const TEST_P384_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "secp384r1" })
+  .privateKey.export({ type: "pkcs8", format: "pem" })
+  .toString()
+
+const TEST_RSA_PRIVATE_PEM = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  .privateKey.export({ type: "pkcs8", format: "pem" })
+  .toString()
+
+function makeValidEnv(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  return {
+    DOSCLAW_API_BASE_URL: "https://beta-api.dos.ai",
+    DOSCLAW_APP_ID: "app_give_screening",
+    DOSCLAW_KEY_ID: "kid_give_2026_01",
+    DOSCLAW_PRIVATE_KEY_PEM: TEST_P256_PRIVATE_PEM,
+    DOSCLAW_GRANT_ID: "grt_give_001",
+    DOSCLAW_AGENT_ID: "agt_give_auditor",
+    ...overrides,
+  }
+}
+
+function makeConfig(overrides: Partial<DosClawConfig> = {}): DosClawConfig {
+  const parsed = parseDosClawConfig(makeValidEnv())
+  if (!parsed) throw new Error("Expected valid test config")
+  return { ...parsed, ...overrides }
+}
+
+function makeSseResponse(chunks: readonly string[], init: ResponseInit = { status: 200 }): Response {
+  const encoder = new TextEncoder()
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk))
+      }
+      controller.close()
+    },
+  })
+  return new Response(stream, {
+    ...init,
+    headers: {
+      "content-type": "text/event-stream",
+      ...(init.headers ?? {}),
+    },
+  })
+}
+
+beforeEach(() => {
+  clearDosClawTokenCache()
+})
+
+afterEach(() => {
+  clearDosClawTokenCache()
+  vi.restoreAllMocks()
+})
+
+describe("dosclaw-client", () => {
+  describe("SSRF base URL and path segment validation", () => {
+    it("allows strictly https://*.dos.ai URLs and rejects all SSRF / invalid hosts", () => {
+      expect(resolveDosClawBaseUrl()).toBe(DEFAULT_DOSCLAW_API_BASE_URL)
+      expect(resolveDosClawBaseUrl("https://api.dos.ai/")).toBe("https://api.dos.ai")
+      expect(resolveDosClawBaseUrl("https://beta-api.dos.ai")).toBe("https://beta-api.dos.ai")
+      expect(resolveDosClawBaseUrl("https://sub.beta-api.dos.ai:443/")).toBe("https://sub.beta-api.dos.ai")
+
+      const rejectedUrls = [
+        "",
+        "   ",
+        "http://api.dos.ai",
+        "ftp://api.dos.ai",
+        "https://dos.ai",
+        "https://evil-dos.ai",
+        "https://dos.ai.evil.com",
+        "https://api.dos.ai.",
+        "https://-bad.dos.ai",
+        "https://user:pass@api.dos.ai",
+        "https://token@api.dos.ai",
+        "https://api.dos.ai?foo=bar",
+        "https://api.dos.ai#frag",
+        "https://api.dos.ai:8443",
+        "https://localhost",
+        "https://127.0.0.1",
+        "https://169.254.169.254",
+        "https://10.0.0.1",
+        "https://172.16.0.1",
+        "https://192.168.1.1",
+        "https://100.64.0.1",
+        "https://[::1]",
+        "https://api.dos.ai/../secret",
+      ]
+
+      for (const bad of rejectedUrls) {
+        expect(resolveDosClawBaseUrl(bad), `Expected ${bad} to be rejected`).toBeNull()
+      }
+    })
+
+    it("rejects path traversal and control characters in path segments", () => {
+      expect(encodeDosClawPathSegment("agt_give_auditor")).toBe("agt_give_auditor")
+      expect(encodeDosClawPathSegment("ses_abc123-def")).toBe("ses_abc123-def")
+
+      expect(encodeDosClawPathSegment("")).toBeNull()
+      expect(encodeDosClawPathSegment("..")).toBeNull()
+      expect(encodeDosClawPathSegment("../admin")).toBeNull()
+      expect(encodeDosClawPathSegment("agt/evil")).toBeNull()
+      expect(encodeDosClawPathSegment("agt\\evil")).toBeNull()
+      expect(encodeDosClawPathSegment("agt?x=1")).toBeNull()
+      expect(encodeDosClawPathSegment("agt#frag")).toBeNull()
+      expect(encodeDosClawPathSegment("agt\nnewline")).toBeNull()
+      expect(encodeDosClawPathSegment("agt\x00null")).toBeNull()
+    })
+
+    it("fails closed in invokeDosClawBufferedTurn without calling fetch on SSRF URL or traversal agentId", async () => {
+      const neverFetch = vi.fn<typeof fetch>()
+
+      const badUrlRes = await invokeDosClawBufferedTurn(makeConfig({ baseUrl: "https://169.254.169.254" }), "hello", {
+        fetchImpl: neverFetch,
+      })
+      expect(badUrlRes).toEqual({ status: "error", errorCode: "invalid_base_url" })
+
+      const badAgentRes = await invokeDosClawBufferedTurn(makeConfig({ agentId: "../other-agent" }), "hello", {
+        fetchImpl: neverFetch,
+      })
+      expect(badAgentRes).toEqual({ status: "error", errorCode: "invalid_agent_id" })
+
+      expect(neverFetch).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("parseDosClawConfig", () => {
+    it("parses complete env config with escaped newline PEM and optional sub_org", () => {
+      const escapedPem = TEST_P256_PRIVATE_PEM.replaceAll("\n", "\\n")
+      const config = parseDosClawConfig(
+        makeValidEnv({
+          DOSCLAW_API_BASE_URL: undefined,
+          DOSCLAW_PRIVATE_KEY_PEM: escapedPem,
+          DOSCLAW_SUB_ORG: "org_tenant_vn",
+        })
+      )
+
+      expect(config).not.toBeNull()
+      expect(config?.baseUrl).toBe(DEFAULT_DOSCLAW_API_BASE_URL)
+      expect(config?.appId).toBe("app_give_screening")
+      expect(config?.keyId).toBe("kid_give_2026_01")
+      expect(config?.grantId).toBe("grt_give_001")
+      expect(config?.agentId).toBe("agt_give_auditor")
+      expect(config?.subOrg).toBe("org_tenant_vn")
+    })
+
+    it("returns null cleanly on missing vars, bad URL, traversal agentId, or non-P-256 keys", () => {
+      expect(parseDosClawConfig({})).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_APP_ID: "" }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_KEY_ID: undefined }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_GRANT_ID: "   " }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_AGENT_ID: "../bad" }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_API_BASE_URL: "http://api.dos.ai" }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_PRIVATE_KEY_PEM: "not-a-pem" }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_PRIVATE_KEY_PEM: TEST_P384_PRIVATE_PEM }))).toBeNull()
+      expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_PRIVATE_KEY_PEM: TEST_RSA_PRIVATE_PEM }))).toBeNull()
+    })
+  })
+
+  describe("buildDosClawClientAssertionJwt", () => {
+    it("signs an RFC 7523 ES256 JWT with 64-byte IEEE P1363 signature verifiable by the matching public key", () => {
+      const nowMs = 1_770_000_000_000
+      const audience = "https://beta-api.dos.ai/v1/apps/oauth/token"
+      const jwt = buildDosClawClientAssertionJwt({
+        appId: "app_give_screening",
+        keyId: "kid_give_2026_01",
+        audience,
+        privateKey: TEST_P256_KEYS.privateKey,
+        nowMs,
+        jti: "jti-fixed-001",
+      })
+
+      const parts = jwt.split(".")
+      expect(parts).toHaveLength(3)
+      const [headerB64, payloadB64, sigB64] = parts
+
+      const header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8")) as Record<string, unknown>
+      const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as Record<string, unknown>
+      const signature = Buffer.from(sigB64, "base64url")
+
+      expect(header).toEqual({
+        alg: "ES256",
+        typ: "JWT",
+        kid: "kid_give_2026_01",
+      })
+      expect(payload).toEqual({
+        iss: "app_give_screening",
+        sub: "app_give_screening",
+        aud: audience,
+        iat: 1_770_000_000,
+        exp: 1_770_000_300,
+        jti: "jti-fixed-001",
+      })
+      expect(signature.byteLength).toBe(64)
+
+      const verified = verify(
+        "sha256",
+        Buffer.from(`${headerB64}.${payloadB64}`, "utf8"),
+        { key: TEST_P256_PUBLIC_KEY, dsaEncoding: "ieee-p1363" },
+        signature
+      )
+      expect(verified).toBe(true)
+    })
+
+    it("rejects non-P-256 private keys", () => {
+      expect(() =>
+        buildDosClawClientAssertionJwt({
+          appId: "app_give_screening",
+          keyId: "kid_1",
+          audience: "https://api.dos.ai/v1/apps/oauth/token",
+          privateKey: TEST_P384_PRIVATE_PEM,
+        })
+      ).toThrow(/P-256/)
+    })
+  })
+
+  describe("exchangeDosClawToken", () => {
+    it("exchanges a verified client assertion for a bearer token and caches it with 30s refresh skew", async () => {
+      let currentMs = 1_770_000_000_000
+      let tokenCounter = 0
+
+      const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+        expect(url).toBe("https://beta-api.dos.ai/v1/apps/oauth/token")
+        expect(init?.method).toBe("POST")
+        expect(init?.redirect).toBe("error")
+
+        const body = new URLSearchParams(String(init?.body))
+        expect(body.get("grant_type")).toBe("client_credentials")
+        expect(body.get("client_assertion_type")).toBe(DOSCLAW_JWT_CLIENT_ASSERTION_TYPE)
+        expect(body.get("grant_id")).toBe("grt_give_001")
+        expect(body.get("sub_org")).toBe("sub_org_hcm")
+
+        const assertion = body.get("client_assertion") ?? ""
+        const [h, p, s] = assertion.split(".")
+        expect(
+          verify(
+            "sha256",
+            Buffer.from(`${h}.${p}`, "utf8"),
+            { key: TEST_P256_PUBLIC_KEY, dsaEncoding: "ieee-p1363" },
+            Buffer.from(s, "base64url")
+          )
+        ).toBe(true)
+
+        tokenCounter += 1
+        return new Response(
+          JSON.stringify({
+            access_token: `dosclaw_tok_${tokenCounter}`,
+            token_type: "Bearer",
+            expires_in: 300,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      })
+
+      const config = makeConfig({ subOrg: "sub_org_hcm" })
+
+      // 1. Initial exchange -> network call
+      const first = await exchangeDosClawToken(config, { fetchImpl: mockFetch, now: () => currentMs })
+      expect(first).toEqual({
+        status: "ok",
+        accessToken: "dosclaw_tok_1",
+        expiresAtMs: currentMs + 300_000,
+        fromCache: false,
+      })
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+
+      // 2. Within valid window (before 30s skew) -> cache hit
+      currentMs += 300_000 - DOSCLAW_TOKEN_REFRESH_SKEW_MS - 1_000
+      const cached = await exchangeDosClawToken(config, { fetchImpl: mockFetch, now: () => currentMs })
+      expect(cached).toEqual({
+        status: "ok",
+        accessToken: "dosclaw_tok_1",
+        expiresAtMs: 1_770_000_300_000,
+        fromCache: true,
+      })
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+
+      // 3. Inside 30s refresh skew -> refreshes from gateway
+      currentMs += 1_000
+      const refreshed = await exchangeDosClawToken(config, { fetchImpl: mockFetch, now: () => currentMs })
+      expect(refreshed.status).toBe("ok")
+      if (refreshed.status === "ok") {
+        expect(refreshed.accessToken).toBe("dosclaw_tok_2")
+        expect(refreshed.fromCache).toBe(false)
+      }
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe("invokeDosClawBufferedTurn", () => {
+    it("creates a session, posts a buffered message, ignores keepalives, and returns final agent.message text", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        // 1. OAuth token
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_abc", expires_in: 300 }), { status: 200 })
+        )
+        // 2. Create session
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_give_001" }), { status: 200 }))
+        // 3. Buffered SSE turn split across arbitrary chunk boundaries
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            'event: session.status_running\ndata: {"type":"session.status_running","run_id":"run_1"}\n\n',
+            ": keepalive\n\n",
+            'event: agent.message\ndata: {"type":"agent.message","content":[{"type":"text","text":"{\\"summaryVi\\":\\"Ổn định\\",',
+            '\\"riskAdjustment\\":0}"}]}\n\n',
+            'event: session.status_idle\ndata: {"type":"session.status_idle","run_id":"run_1","stop_reason":{"type":"end_turn"}}\n\n',
+          ])
+        )
+
+      const res = await invokeDosClawBufferedTurn(makeConfig(), "Kiểm tra chiến dịch này", {
+        fetchImpl: mockFetch,
+        idempotencyKey: "give-audit-test-001",
+      })
+
+      expect(res).toEqual({
+        status: "ok",
+        text: '{"summaryVi":"Ổn định","riskAdjustment":0}',
+        sessionId: "ses_give_001",
+        runId: "run_1",
+      })
+
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+      const [sessionUrl, sessionInit] = mockFetch.mock.calls[1]
+      expect(sessionUrl).toBe("https://beta-api.dos.ai/v1/apps/agents/agt_give_auditor/sessions")
+      expect((sessionInit?.headers as Record<string, string>).Authorization).toBe("Bearer tok_abc")
+
+      const [msgUrl, msgInit] = mockFetch.mock.calls[2]
+      expect(msgUrl).toBe("https://beta-api.dos.ai/v1/apps/agents/agt_give_auditor/sessions/ses_give_001/messages")
+      expect((msgInit?.headers as Record<string, string>).Accept).toBe("text/event-stream")
+      expect((msgInit?.headers as Record<string, string>)["Idempotency-Key"]).toBe("give-audit-test-001")
+      expect(JSON.parse(String(msgInit?.body))).toEqual({
+        type: "user.message",
+        content: [{ type: "text", text: "Kiểm tra chiến dịch này" }],
+        buffered: true,
+      })
+    })
+
+    it("rejects malformed or path-traversal session IDs returned by the gateway", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_1", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_../evil" }), { status: 200 }))
+
+      const res = await invokeDosClawBufferedTurn(makeConfig(), "hello", { fetchImpl: mockFetch })
+      expect(res).toEqual({ status: "error", httpStatus: 200, errorCode: "invalid_session_id" })
+      expect(mockFetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("handles SSE session.error frames cleanly", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_1", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ id: "ses_err_001" }), { status: 200 }))
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            'event: session.status_running\ndata: {"type":"session.status_running","run_id":"run_err"}\n\n',
+            'event: session.error\ndata: {"type":"session.error","error":{"type":"agent_error"}}\n\n',
+          ])
+        )
+
+      const res = await invokeDosClawBufferedTurn(makeConfig(), "hello", { fetchImpl: mockFetch })
+      expect(res).toEqual({
+        status: "error",
+        errorCode: "agent_error",
+        sessionId: "ses_err_001",
+        runId: "run_err",
+      })
+    })
+
+    it("cuts off oversized SSE streams cleanly at the configured byte cap", async () => {
+      const oversizedPayload = "A".repeat(2_048)
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_1", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_big_001" }), { status: 200 }))
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            `event: agent.message\ndata: {"type":"agent.message","content":[{"type":"text","text":"${oversizedPayload}"}]}\n\n`,
+          ])
+        )
+
+      const res = await invokeDosClawBufferedTurn(makeConfig(), "hello", {
+        fetchImpl: mockFetch,
+        maxSseBytes: 512,
+      })
+
+      expect(res).toEqual({
+        status: "error",
+        errorCode: "stream_too_large",
+        sessionId: "ses_big_001",
+      })
+    })
+
+    it("returns structured agent_starting and agent_unavailable with Retry-After on HTTP 503", async () => {
+      // 1. 503 agent_starting with Retry-After: 45
+      const startingFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_1", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_boot_001" }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "error", error: { type: "agent_starting" } }), {
+            status: 503,
+            headers: { "retry-after": "45" },
+          })
+        )
+
+      const startingRes = await invokeDosClawBufferedTurn(makeConfig(), "hello", { fetchImpl: startingFetch })
+      expect(startingRes).toEqual({
+        status: "agent_starting",
+        retryAfterSeconds: 45,
+        sessionId: "ses_boot_001",
+      })
+
+      // 2. 503 agent_unavailable with Retry-After: 30 (reuses cached token!)
+      const unavailableFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_down_001" }), { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "error", error: { type: "agent_unavailable" } }), {
+            status: 503,
+            headers: { "retry-after": "30" },
+          })
+        )
+
+      const unavailableRes = await invokeDosClawBufferedTurn(makeConfig(), "hello", { fetchImpl: unavailableFetch })
+      expect(unavailableRes).toEqual({
+        status: "agent_unavailable",
+        retryAfterSeconds: 30,
+        sessionId: "ses_down_001",
+      })
+    })
+
+    it("handles network timeouts cleanly without throwing", async () => {
+      const timeoutFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_1", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_to_001" }), { status: 200 }))
+        .mockRejectedValueOnce(new DOMException("The operation was aborted due to timeout", "TimeoutError"))
+
+      const res = await invokeDosClawBufferedTurn(makeConfig(), "hello", { fetchImpl: timeoutFetch })
+      expect(res).toEqual({
+        status: "timeout",
+        sessionId: "ses_to_001",
+      })
+    })
+
+    it("parses numeric and HTTP-date Retry-After headers", () => {
+      expect(parseRetryAfterSeconds(new Headers({ "retry-after": "30" }))).toBe(30)
+      expect(parseRetryAfterSeconds(new Headers({ "retry-after": "12.2" }))).toBe(13)
+      const nowMs = Date.parse("2026-12-12T03:00:00Z")
+      expect(parseRetryAfterSeconds(new Headers({ "retry-after": "Sat, 12 Dec 2026 03:00:45 GMT" }), nowMs)).toBe(45)
+      expect(parseRetryAfterSeconds(new Headers())).toBeUndefined()
+    })
+  })
+})

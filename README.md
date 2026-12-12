@@ -31,22 +31,21 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only) + Give v17
   (`#519`–`#521`, `PR #526`, `31204d0c`, 100% App-only) + Give v18
   (`#527`–`#529`, `PR #534`, `73782139`, 100% App-only) + Give v19
-  (`#535`–`#537`, `PR #542`, `a898229e`, 100% App-only) + **Give v20
-  (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only)**.
+  (`#535`–`#537`, `PR #542`, `a898229e`, 100% App-only) + Give v20
+  (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only) + **Give v21
+  (`#554`–`#558`, `PR #565`, `a187376b`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v21 (`#554`–`#558`, PRs
-  `#559`–`#563`, 4-Layer AI Trust & Anti-Fraud Screening Engine + DOSafe
-  Ecosystem API Integration — 100% App-only, zero database changes)** — core
-  4-layer screening engine (Phone, Bank Account, Organizer, Campaign Content) +
-  SSRF-hardened DOSafe API client (`api.dos.ai/v1/dosafe`) + Vercel AI SDK
-  structured auditor (`PR #559`), Public Community AI & DOSafe Trust Checker at
-  `/kiem-tra-ai` (`PR #561`), Admin AI Screening Workbench at
-  `/admin/ai-screening` + inline triggers (`PR #562`), Organizer Pre-Submission
-  AI Self-Check in `/me/campaigns/[id]` respecting `#264` co-organizer isolation
-  (`PR #560`), plus dynamic 1200×630 PNG OG card, dual-synced `proxy.ts` CDN
-  exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects, and
-  `sitemap.ts` (`PR #563`). Give v21 is staged on Beta and awaits Production
+  PR also gets a Vercel preview). Includes **Give v22 (`#566`, `#551`–`#553`,
+  PRs `#567`–`#570`, DOS Claw Agent API Adapter + Free Pre-Fundraising Organizer
+  & Corporate 1:1 CSR Toolkit — 100% App-only, zero database changes)** — RFC
+  7523 ES256 DOS Claw `/v1/apps` primary AI Agent adapter with Vercel AI Gateway
+  fallback (`PR #569`), Browser-Local Transparent Campaign Budget & Milestone
+  Planner at `/du-toan` (`PR #567`), Browser-Local 1-Page Corporate 1:1 Sponsor
+  Matching Proposal Generator at `/de-xuat-csr` (`PR #568`), plus dynamic
+  1200×630 PNG OG cards, dual-synced `proxy.ts` CDN exemptions, `SiteFooter`,
+  cross-links, 4 explicit HTTP 301 redirects (38 total), and `sitemap.ts` (17
+  static entries) (`PR #570`). Give v22 is staged on Beta and awaits Production
   promotion.
 
 Shipped capabilities:
@@ -391,16 +390,26 @@ Shipped capabilities:
   13/2023 (`#544` / `PR #546`), and dynamic 1200×630 PNG OG cards, dual-synced
   `proxy.ts` CDN exemptions, `SiteFooter`, 6 explicit HTTP 301 redirects,
   cross-links & `sitemap.ts` registration (`#545` / `PR #548`).
-- **Give v21 (`#554`–`#558`, on Beta / `dev`, 4-Layer AI Trust & Anti-Fraud
-  Screening Engine + DOSafe Ecosystem API Integration, 100% App-only, zero DB
-  changes):** Core 4-layer engine (Phone, Bank Account, Organizer, Campaign
-  Content) + SSRF-hardened DOSafe API client (`api.dos.ai/v1/dosafe`) + Vercel
-  AI SDK structured auditor (`#554` / `PR #559`), Public Community AI & DOSafe
-  Trust Checker at `/kiem-tra-ai` (`#555` / `PR #561`), Admin AI Screening
-  Workbench at `/admin/ai-screening` + inline triggers (`#556` / `PR #562`),
-  Organizer Pre-Submission AI Self-Check in `/me/campaigns/[id]` (`#557` /
-  `PR #560`), and OG card, `proxy.ts` exemption, `SiteFooter`, cross-links, 3
-  HTTP 301 redirects & `sitemap.ts` (`#558` / `PR #563`).
+- **Give v21 (`#554`–`#558`, on Production via `PR #565`, 4-Layer AI Trust &
+  Anti-Fraud Screening Engine + DOSafe Ecosystem API Integration, 100% App-only,
+  zero DB changes):** Core 4-layer engine (Phone, Bank Account, Organizer,
+  Campaign Content) + SSRF-hardened DOSafe API client (`api.dos.ai/v1/dosafe`) +
+  Vercel AI SDK structured auditor (`#554` / `PR #559`), Public Community AI &
+  DOSafe Trust Checker at `/kiem-tra-ai` (`#555` / `PR #561`), Admin AI
+  Screening Workbench at `/admin/ai-screening` + inline triggers (`#556` /
+  `PR #562`), Organizer Pre-Submission AI Self-Check in `/me/campaigns/[id]`
+  (`#557` / `PR #560`), and OG card, `proxy.ts` exemption, `SiteFooter`,
+  cross-links, 3 HTTP 301 redirects & `sitemap.ts` (`#558` / `PR #563`).
+- **Give v22 (`#566`, `#551`–`#553`, on Beta / `dev`, DOS Claw Agent API Adapter
+  - Free Pre-Fundraising Organizer & Corporate 1:1 CSR Toolkit, 100% App-only,
+    zero DB changes):** RFC 7523 ES256 DOS Claw `/v1/apps` primary AI Agent
+    adapter with Vercel AI Gateway fallback (`#566` / `PR #569`), browser-local
+    exact `BigInt` VND Transparent Campaign Budget & Milestone Planner at
+    `/du-toan` (`#551` / `PR #567`), browser-local in-memory 1-page Corporate 1:1
+    Sponsor Matching Proposal Generator at `/de-xuat-csr` (`#552` / `PR #568`),
+    and OG cards, dual-synced `proxy.ts` exemptions, `SiteFooter`, cross-links, 4
+    HTTP 301 redirects (38 total) & `sitemap.ts` (17 static entries) (`#553` /
+    `PR #570`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

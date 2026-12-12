@@ -130,6 +130,12 @@ export default function ForOrganizersPage() {
           <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center link">
             Kiểm tra rủi ro AI &amp; DOSafe →
           </Link>
+          <Link href="/du-toan" className="inline-flex min-h-11 items-center link">
+            Lập dự toán &amp; lộ trình giải ngân →
+          </Link>
+          <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center link">
+            Tạo đề xuất tài trợ CSR 1:1 →
+          </Link>
         </div>
       </section>
 

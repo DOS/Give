@@ -169,6 +169,9 @@ export default function ForSponsorsPage() {
           <Link href="/minh-bach" className="inline-flex min-h-11 items-center link">
             Tìm hiểu cơ chế đối soát sao kê →
           </Link>
+          <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center link">
+            Tạo đề xuất tài trợ CSR 1:1 (1 trang A4) →
+          </Link>
         </div>
       </section>
 

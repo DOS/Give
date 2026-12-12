@@ -24,6 +24,8 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
       { href: discoveryHref({ type: "back" }), label: "Dự án sáng tạo" },
       { href: "/tao-chien-dich", label: "Tạo chiến dịch" },
       { href: "/don-vi-to-chuc", label: "Dành cho tổ chức gây quỹ" },
+      { href: "/du-toan", label: "Lập dự toán chiến dịch" },
+      { href: "/de-xuat-csr", label: "Tạo đề xuất tài trợ CSR" },
     ],
   },
   {

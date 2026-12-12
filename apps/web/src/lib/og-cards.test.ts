@@ -4,6 +4,8 @@ import { PUBLIC_COVER_CACHE } from "./cover-route"
 import {
   buildAboutOgCardModel,
   buildAiCheckerOgCardModel,
+  buildBudgetPlannerOgCardModel,
+  buildCsrProposalOgCardModel,
   buildDecree93OgCardModel,
   buildDemoOgCardModel,
   buildHomeOgCardModel,
@@ -447,6 +449,40 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.subtitle).toContain("DOSafe + AI")
     expect(model.subtitle).toContain("Miễn phí")
     expect(model.footer).toBe("give.vn/kiem-tra-ai")
+  })
+
+  it("builds the Vietnamese browser-local exact VND budget & milestone planner card model (DOS/Give#553)", () => {
+    const model = buildBudgetPlannerOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Lập dự toán chiến dịch · 100% trên trình duyệt",
+      headline: "Lập dự toán & Lộ trình giải ngân chiến dịch minh bạch",
+      subtitle:
+        "Tính chính xác từng đồng VND · 4 mẫu chiến dịch chuẩn · Dự phòng ≤ 15% & chuẩn Nghị định 93/2021 · In PDF A4",
+      stats: ["Chính xác VND", "100% trên trình duyệt", "Chuẩn Nghị định 93"],
+      footer: "give.vn/du-toan",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    expect(model.eyebrow).toContain("100% trên trình duyệt")
+    expect(model.subtitle).toContain("VND")
+    expect(model.subtitle).toContain("Nghị định 93/2021")
+    expect(model.footer).toBe("give.vn/du-toan")
+  })
+
+  it("builds the Vietnamese corporate 1:1 CSR sponsor matching proposal card model (DOS/Give#553)", () => {
+    const model = buildCsrProposalOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Đề xuất CSR 1:1 · 100% trên trình duyệt",
+      headline: "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang A4)",
+      subtitle:
+        "Đối ứng 1:1 nhân đôi tác động · 0% giữ tiền hộ · Sao kê chuẩn Nghị định 93/2021 · Sao chép Zalo/Email & in A4",
+      stats: ["Đối ứng CSR 1:1", "0% giữ tiền hộ", "Miễn phí · In A4"],
+      footer: "give.vn/de-xuat-csr",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    expect(model.headline).toContain("CSR 1:1")
+    expect(model.subtitle).toContain("0% giữ tiền hộ")
+    expect(model.subtitle).toContain("Nghị định 93/2021")
+    expect(model.footer).toBe("give.vn/de-xuat-csr")
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {

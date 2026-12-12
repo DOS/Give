@@ -234,6 +234,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra-ai", changeFrequency: "weekly", priority: 0.85 },
+      { url: "https://give.vn/du-toan", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/de-xuat-csr", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/gioi-thieu", changeFrequency: "monthly", priority: 0.7 },
       { url: "https://give.vn/lien-he", changeFrequency: "monthly", priority: 0.5 },
       { url: "https://give.vn/dieu-khoan", changeFrequency: "yearly", priority: 0.4 },
@@ -343,6 +345,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra-ai", changeFrequency: "weekly", priority: 0.85 },
+      { url: "https://give.vn/du-toan", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/de-xuat-csr", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/gioi-thieu", changeFrequency: "monthly", priority: 0.7 },
       { url: "https://give.vn/lien-he", changeFrequency: "monthly", priority: 0.5 },
       { url: "https://give.vn/dieu-khoan", changeFrequency: "yearly", priority: 0.4 },
@@ -364,6 +368,8 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra-ai", changeFrequency: "weekly", priority: 0.85 },
+      { url: "https://give.vn/du-toan", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/de-xuat-csr", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/gioi-thieu", changeFrequency: "monthly", priority: 0.7 },
       { url: "https://give.vn/lien-he", changeFrequency: "monthly", priority: 0.5 },
       { url: "https://give.vn/dieu-khoan", changeFrequency: "yearly", priority: 0.4 },
@@ -411,6 +417,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/kiem-tra-sao-ke",
       "https://give.vn/nghi-dinh-93",
       "https://give.vn/kiem-tra-ai",
+      "https://give.vn/du-toan",
+      "https://give.vn/de-xuat-csr",
       "https://give.vn/gioi-thieu",
       "https://give.vn/lien-he",
       "https://give.vn/dieu-khoan",
@@ -451,8 +459,8 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 15 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(15 + 1250 + 1250)
+    // 17 static + 1250 campaign URLs + 1250 statement URLs
+    expect(entries).toHaveLength(17 + 1250 + 1250)
   })
 
   it("emits active /danh-muc/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
@@ -493,6 +501,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/kiem-tra-sao-ke",
       "https://give.vn/nghi-dinh-93",
       "https://give.vn/kiem-tra-ai",
+      "https://give.vn/du-toan",
+      "https://give.vn/de-xuat-csr",
       "https://give.vn/gioi-thieu",
       "https://give.vn/lien-he",
       "https://give.vn/dieu-khoan",
@@ -535,6 +545,8 @@ describe("sitemap.ts", () => {
       "https://give.vn/kiem-tra-sao-ke",
       "https://give.vn/nghi-dinh-93",
       "https://give.vn/kiem-tra-ai",
+      "https://give.vn/du-toan",
+      "https://give.vn/de-xuat-csr",
       "https://give.vn/gioi-thieu",
       "https://give.vn/lien-he",
       "https://give.vn/dieu-khoan",

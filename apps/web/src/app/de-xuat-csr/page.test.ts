@@ -1,0 +1,122 @@
+// @vitest-environment happy-dom
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
+
+import CsrProposalPage, { metadata } from "./page"
+
+function renderCsrProposalPage() {
+  const html = renderToStaticMarkup(createElement(CsrProposalPage)).replace(/\u00a0/g, " ")
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
+  it("exports canonical Vietnamese metadata for /de-xuat-csr", () => {
+    expect(metadata.title).toContain("CSR 1:1")
+    expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.alternates?.canonical).toBe("/de-xuat-csr")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/de-xuat-csr",
+    })
+  })
+
+  it("renders hero, browser-local proposal workspace, FAQPage JSON-LD, and strict DESIGN.md & canonical link invariants", () => {
+    const { html, doc } = renderCsrProposalPage()
+
+    // Single H1
+    const h1s = doc.querySelectorAll("h1")
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toContain("CSR 1:1")
+
+    // Max 1 .btn-primary per top-level section region
+    const topSections = [...doc.body.children].filter((el) => el.tagName === "SECTION")
+    expect(topSections.length).toBeGreaterThanOrEqual(4)
+    for (const section of topSections) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+
+    // Hero region links
+    const hero = topSections[0]
+    expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(hero.querySelector('.btn-primary[href="#soan-de-xuat"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/minh-bach"]')).not.toBeNull()
+    expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+
+    // Interactive workspace mounted with 3 presets, live A4 preview, zero-custody, privacy, and non-binding notice
+    expect(doc.querySelector("[data-csr-proposal-tool]")).not.toBeNull()
+    expect(doc.querySelectorAll("[data-sector-preset]")).toHaveLength(3)
+    expect(doc.querySelector("[data-a4-proposal-preview]")).not.toBeNull()
+    expect(doc.querySelector("[data-preview-zero-custody]")?.textContent).toContain("KHÔNG giữ tiền")
+    expect(doc.querySelector("[data-privacy-notice]")?.textContent).toContain("localStorage")
+    expect(doc.querySelector("[data-non-binding-disclaimer]")?.textContent).toContain(
+      "KHÔNG phải hợp đồng cam kết pháp lý ràng buộc"
+    )
+
+    // FAQ accordion keeps all answers in SSR HTML and emits valid FAQPage JSON-LD via safeJsonLd
+    for (const faq of CSR_PROPOSAL_FAQS) {
+      expect(html).toContain(faq.question)
+      expect(html).toContain(faq.answer)
+    }
+    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
+    expect(jsonLdScript).not.toBeNull()
+    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
+      "@type"?: string
+      mainEntity?: { name: string }[]
+    }
+    expect(jsonLd["@type"]).toBe("FAQPage")
+    expect(jsonLd.mainEntity).toHaveLength(CSR_PROPOSAL_FAQS.length)
+
+    // Bottom conversion strip has strictly 1 .btn-primary (/tao-chien-dich) + canonical links
+    const bottomSection = topSections[topSections.length - 1]
+    expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/don-vi-to-chuc"]')).not.toBeNull()
+    expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+    const bottomBudgetLink = bottomSection.querySelector('a[href="/du-toan"]')
+    expect(bottomBudgetLink).not.toBeNull()
+    expect(bottomBudgetLink?.className).toContain("min-h-11")
+    expect(bottomBudgetLink?.className).toContain("link")
+    expect(bottomBudgetLink?.className).not.toContain("btn-primary")
+    expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
+
+    // Only canonical Vietnamese routes (zero legacy English slugs)
+    const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
+    for (const href of hrefs) {
+      expect(href).not.toMatch(
+        /^\/(?:campaigns|demo|transparency|for-sponsors|for-organizers|create|statement-checker|csr-proposal)\b/
+      )
+    }
+
+    // Strict semantic tokens only: zero raw Tailwind palette classes
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+    )
+
+    // Zero nested bordered cards
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+  })
+
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
+    const { doc } = renderCsrProposalPage()
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+})
