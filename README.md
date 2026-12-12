@@ -37,20 +37,21 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   `#551`–`#553`, `PR #572`, `081d57d2`, 100% App-only) + Give v23
   (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only) + Give v24
   (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only) + Give v25
-  (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only) + **Give v26
-  (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only)**.
+  (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only) + Give v26
+  (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only) + **Give v27
+  (`#607`–`#609`, `PR #614`, `151ec16c`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v27 (`#607`–`#609`, PRs
-  `#610`–`#612`, Dropzone-First `/kiem-tra-sao-ke`, 47-Bank NAPAS Auto-Detection,
-  Opt-In DOS Claw AI Column Mapper & Production `universal-vn` 47-Bank Statement
-  Parser — 100% App-only, zero database changes)** — dropzone-first UX flip +
-  all 47 NAPAS banks auto-detection + deterministic `BigInt` column inference
-  (`PR #610`), strictly opt-in Decree 13 double-scrubbed DOS Claw AI Column
-  Mapper at `POST /api/statement-checker/ai-map-columns` (`PR #612`), and
-  production `universal-vn` 47-bank parser with end-to-end cross-bank banner
-  refusal & `/me/statements` auto-selection (`PR #611`, verified in Desktop &
-  Mobile browser). Give v27 is staged on Beta and awaits Production promotion.
+  PR also gets a Vercel preview). Includes **Give v28 (`#615`–`#617`, PRs
+  `#618`–`#620`, `/kiem-tra-ai` Vision Screenshot Scanner, 47-Bank DOSafe & DOS
+  Claw Audit & Shareable Decree 13 Verification Card — 100% App-only, zero
+  database changes)** — ephemeral RAM-only Vision API at
+  `POST /api/ai-checker/scan-image` (`PR #619`), 3-tab `/kiem-tra-ai`
+  paste/dropzone scanner + browser-local Square `1:1` & Story `9:16` PII-masked
+  Verification Card modal (`PR #620`), and OG card, Decree 13 privacy FAQ,
+  `/kiem-tra-sao-ke` cross-link & DOS Claw guidance (`PR #618`, verified in
+  Desktop & Mobile browser). Give v28 is staged on Beta and awaits Production
+  promotion.
 
 Shipped capabilities:
 
@@ -444,16 +445,35 @@ Shipped capabilities:
   (`#594` / `PR #596`), and 9-bank OG card, metadata, FAQ & public copy refresh
   across `/kiem-tra-sao-ke`, `/gioi-thieu`, `/don-vi-to-chuc`, `/lien-he`,
   `/bao-mat`, and `/nghi-dinh-93` (`#595` / `PR #598`).
-- **Give v26 (`#601`–`#602`, on Beta / `dev`, CSS Subgrid Card Alignment &
-  Site-Wide `modern-web-guidance` UI/UX Standardization, 100% App-only, zero DB
-  changes):** 5-track CSS subgrid (`row-span-5 grid-rows-subgrid gap-y-0`) on
-  `CampaignCard` and `SampleCampaignCard` across all 7 parent grids locking
-  progress bars, figures, and footers onto exact horizontal baselines (`#601` /
-  `PR #603`), plus `globals.css` Baseline `scrollbar-gutter: stable`,
-  `overflow-wrap: break-word`, `h1..h6 { text-wrap: balance }`,
-  `p, blockquote { text-wrap: pretty }`, and CSS subgrid alignment across
-  `/to-chuc`, `/danh-muc`, `/don-vi-to-chuc`, `/doanh-nghiep`, `/gioi-thieu`,
-  `/minh-bach`, `/nghi-dinh-93`, and `/tro-ly` (`#602` / `PR #604`).
+- **Give v26 (`#601`–`#602`, on Production via `PR #606`, CSS Subgrid Card
+  Alignment & Site-Wide `modern-web-guidance` UI/UX Standardization, 100%
+  App-only, zero DB changes):** 5-track CSS subgrid
+  (`row-span-5 grid-rows-subgrid gap-y-0`) on `CampaignCard` and
+  `SampleCampaignCard` across all 7 parent grids locking progress bars, figures,
+  and footers onto exact horizontal baselines (`#601` / `PR #603`), plus
+  `globals.css` Baseline `scrollbar-gutter: stable`, `overflow-wrap: break-word`,
+  `h1..h6 { text-wrap: balance }`, `p, blockquote { text-wrap: pretty }`, and
+  CSS subgrid alignment across `/to-chuc`, `/danh-muc`, `/don-vi-to-chuc`,
+  `/doanh-nghiep`, `/gioi-thieu`, `/minh-bach`, `/nghi-dinh-93`, and `/tro-ly`
+  (`#602` / `PR #604`).
+- **Give v27 (`#607`–`#609`, on Production via `PR #614`, Dropzone-First
+  `/kiem-tra-sao-ke`, 47-Bank NAPAS Auto-Detection, Opt-In DOS Claw AI Column
+  Mapper & Production `universal-vn` 47-Bank Parser, 100% App-only, zero DB
+  changes):** dropzone-first `/kiem-tra-sao-ke` UX flip + all 47 NAPAS banks
+  auto-detection + deterministic `BigInt` mathematical column inference
+  (`#607` / `PR #610`), strictly opt-in Decree 13 double-scrubbed DOS Claw AI
+  Column Mapper at `POST /api/statement-checker/ai-map-columns` (`#608` /
+  `PR #612`), and production `universal-vn` 47-bank parser + `/me/statements`
+  auto-selection with cross-bank banner refusal (`#609` / `PR #611`).
+- **Give v28 (`#615`–`#617`, on Beta / `dev`, `/kiem-tra-ai` Vision Screenshot
+  Scanner, 47-Bank DOSafe & DOS Claw Audit & Shareable Decree 13 Verification
+  Card, 100% App-only, zero DB changes):** ephemeral RAM-only Vision API at
+  `POST /api/ai-checker/scan-image` with 47-bank normalization and automatic
+  chaining into DOSafe + DOS Claw screening (`#615` / `PR #619`), 3-tab
+  `/kiem-tra-ai` paste/dropzone scanner + browser-local Square `1:1` & Story
+  `9:16` Decree 13 PII-masked Verification Card modal (`#616` / `PR #620`), and
+  OG card, Decree 13 image privacy FAQ, `/kiem-tra-sao-ke` contextual cross-link
+  & DOS Claw safety guidance (`#617` / `PR #618`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
