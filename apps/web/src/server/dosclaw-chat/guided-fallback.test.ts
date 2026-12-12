@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
+
+import type { ChatStreamEvent } from "@/lib/dosclaw-chat/types"
+
+import { buildGuidedVietnameseResponse, streamGuidedVietnameseFallback } from "./guided-fallback"
+
+describe("guided-fallback", () => {
+  it("answers Decree 93 questions with Article 17/18-20, 90-day rule, and /nghi-dinh-93", () => {
+    const answer = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Nghị định 93 quy định tài khoản chuyên biệt và mốc 90 ngày thế nào?",
+    })
+    expect(answer).toContain("Điều 17")
+    expect(answer).toContain("90 ngày")
+    expect(answer).toContain("Điều 18–20")
+    expect(answer).toContain("/nghi-dinh-93")
+  })
+
+  it("answers budget/milestone, CSR zero-custody, and fraud/DOSafe questions with real Give routes", () => {
+    const budget = buildGuidedVietnameseResponse({ mode: "organizer", text: "Cách lập dự toán và chia mốc giải ngân" })
+    expect(budget).toContain("/du-toan")
+
+    const csr = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Tài trợ đối ứng CSR 1:1 và mô hình không giữ tiền trên Give",
+    })
+    expect(csr).toContain("/de-xuat-csr")
+    expect(csr).toContain("/doanh-nghiep")
+    expect(csr).toContain("không giữ tiền")
+
+    const fraud = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Cách kiểm tra cờ đỏ gian lận và DOSafe",
+    })
+    expect(fraud).toContain("/kiem-tra-ai")
+    expect(fraud).toContain("/minh-bach")
+  })
+
+  it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
+    const orgAnswer = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "content_only",
+      text: "Giúp mình viết câu chuyện chiến dịch liên hệ 0912345678 email test@example.com CCCD 079091001234",
+      campaignContext: {
+        campaignId: "11111111-1111-4111-8111-111111111111",
+        title: "Hỗ trợ học bổng 0987654321",
+        type: "give",
+        status: "draft",
+        goalAmountVnd: 50_000_000,
+        milestoneCount: 3,
+      },
+    })
+
+    expect(orgAnswer).toContain("Hỗ trợ học bổng")
+    expect(orgAnswer).toContain("biên tập nội dung")
+    expect(orgAnswer).not.toContain("0912345678")
+    expect(orgAnswer).not.toContain("0987654321")
+    expect(orgAnswer).not.toContain("test@example.com")
+    expect(orgAnswer).not.toContain("079091001234")
+
+    const adminAnswer = buildGuidedVietnameseResponse({
+      mode: "admin",
+      text: "Danh sách thẩm định chiến dịch này",
+      campaignContext: {
+        campaignId: "11111111-1111-4111-8111-111111111111",
+        title: "Xây cầu vùng cao",
+        type: "give",
+        status: "in_review",
+        openReportCount: 2,
+        reportReasons: ["Thiếu chứng từ"],
+      },
+    })
+    expect(adminAnswer).toContain("Báo cáo đang mở: 2")
+    expect(adminAnswer).toContain("ẩn danh người báo cáo")
+  })
+
+  it("streams running -> delta chunks -> final agent.message -> idle sequence and respects abort", async () => {
+    const events: ChatStreamEvent[] = []
+    const res = await streamGuidedVietnameseFallback(
+      { mode: "public", text: "Nghị định 93" },
+      {
+        runId: "guided_run_1",
+        chunkSize: 80,
+        onEvent: (ev) => {
+          events.push(ev)
+        },
+      }
+    )
+
+    expect(res.status).toBe("ok")
+    expect(events[0]).toEqual({ type: "session.status_running", runId: "guided_run_1" })
+    const deltas = events.filter((e) => e.type === "agent.message_delta")
+    expect(deltas.length).toBeGreaterThan(1)
+    const joinedDeltas = deltas.map((e) => e.text).join("")
+    const finalMsg = events.find((e) => e.type === "agent.message")
+    expect(finalMsg).toEqual({ type: "agent.message", text: joinedDeltas })
+    expect(events[events.length - 1]).toEqual({
+      type: "session.status_idle",
+      runId: "guided_run_1",
+      stopReason: "end_turn",
+    })
+
+    // Aborted before start
+    const ac = new AbortController()
+    ac.abort()
+    const abortedEvents: ChatStreamEvent[] = []
+    const abortedRes = await streamGuidedVietnameseFallback(
+      { mode: "public", text: "Nghị định 93" },
+      {
+        signal: ac.signal,
+        onEvent: (ev) => {
+          abortedEvents.push(ev)
+        },
+      }
+    )
+    expect(abortedRes.status).toBe("aborted")
+    expect(abortedEvents).toHaveLength(0)
+  })
+})

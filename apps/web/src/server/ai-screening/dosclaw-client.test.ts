@@ -4,16 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   buildDosClawClientAssertionJwt,
   clearDosClawTokenCache,
+  createDosClawSession,
   DEFAULT_DOSCLAW_API_BASE_URL,
   DOSCLAW_JWT_CLIENT_ASSERTION_TYPE,
+  DOSCLAW_MAX_HISTORY_MESSAGES,
+  DOSCLAW_MAX_MESSAGE_BYTES,
   DOSCLAW_TOKEN_REFRESH_SKEW_MS,
   encodeDosClawPathSegment,
   exchangeDosClawToken,
+  getDosClawSessionEvents,
+  interruptDosClawRun,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
   parseRetryAfterSeconds,
   resolveDosClawBaseUrl,
+  streamDosClawTurn,
   type DosClawConfig,
+  type DosClawStreamEvent,
 } from "./dosclaw-client"
 
 const TEST_P256_KEYS = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
@@ -482,6 +489,264 @@ describe("dosclaw-client", () => {
       const nowMs = Date.parse("2026-12-12T03:00:00Z")
       expect(parseRetryAfterSeconds(new Headers({ "retry-after": "Sat, 12 Dec 2026 03:00:45 GMT" }), nowMs)).toBe(45)
       expect(parseRetryAfterSeconds(new Headers())).toBeUndefined()
+    })
+  })
+
+  describe("multi-turn DOS Claw client (v23)", () => {
+    it("appends optional member param in exchangeDosClawToken and isolates cache keys per member", async () => {
+      let counter = 0
+      const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+        const form = new URLSearchParams(String(init?.body))
+        counter += 1
+        return new Response(
+          JSON.stringify({
+            access_token: `tok_${form.get("member") ?? "company"}_${counter}`,
+            expires_in: 300,
+          }),
+          { status: 200 }
+        )
+      })
+
+      const cfg = makeConfig()
+      const tA1 = await exchangeDosClawToken(cfg, { member: "mem_alice", fetchImpl: mockFetch })
+      const tA2 = await exchangeDosClawToken(cfg, { member: "mem_alice", fetchImpl: mockFetch })
+      const tB = await exchangeDosClawToken(cfg, { member: "mem_bob", fetchImpl: mockFetch })
+      const tCompany = await exchangeDosClawToken(cfg, { fetchImpl: mockFetch })
+
+      expect(tA1).toMatchObject({ status: "ok", accessToken: "tok_mem_alice_1", fromCache: false })
+      expect(tA2).toMatchObject({ status: "ok", accessToken: "tok_mem_alice_1", fromCache: true })
+      expect(tB).toMatchObject({ status: "ok", accessToken: "tok_mem_bob_2", fromCache: false })
+      expect(tCompany).toMatchObject({ status: "ok", accessToken: "tok_company_3", fromCache: false })
+      expect(mockFetch).toHaveBeenCalledTimes(3)
+
+      const badMember = await exchangeDosClawToken(cfg, { member: "bad\nmember", fetchImpl: mockFetch })
+      expect(badMember).toEqual({ status: "error", errorCode: "invalid_member" })
+    })
+
+    it("createDosClawSession validates session_id format, uses redirect:error, and handles 401/503", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_1", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "ses_chat_01.a:b-c" }), { status: 200 }))
+
+      const okRes = await createDosClawSession(makeConfig(), { fetchImpl: mockFetch })
+      expect(okRes).toEqual({ status: "ok", sessionId: "ses_chat_01.a:b-c" })
+      expect(mockFetch.mock.calls[1]?.[1]?.redirect).toBe("error")
+
+      // Invalid session id rejected
+      const badFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ session_id: "not_a_ses_id" }), { status: 200 }))
+      const badRes = await createDosClawSession(makeConfig(), { fetchImpl: badFetch })
+      expect(badRes).toEqual({ status: "error", httpStatus: 200, code: "invalid_session_id" })
+
+      // 401 invalidates token cache
+      const unauthFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "error", error: { type: "authentication_error" } }), { status: 401 })
+        )
+      const unauthRes = await createDosClawSession(makeConfig(), { fetchImpl: unauthFetch })
+      expect(unauthRes).toEqual({ status: "error", httpStatus: 401, code: "authentication_error" })
+
+      // Next call must re-fetch token because 401 invalidated cache; simulate 503 agent_starting
+      const startingFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_2", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ type: "error", error: { type: "agent_starting" } }), {
+            status: 503,
+            headers: { "retry-after": "25" },
+          })
+        )
+      const startingRes = await createDosClawSession(makeConfig(), { fetchImpl: startingFetch })
+      expect(startingRes).toEqual({ status: "agent_starting", retryAfterSeconds: 25, code: "agent_starting" })
+      expect(startingFetch).toHaveBeenCalledTimes(2)
+    })
+
+    it("streamDosClawTurn streams live SSE events without buffered:true and enforces caps & aborts", async () => {
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_stream", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            'event: session.status_running\ndata: {"type":"session.status_running","run_id":"run_live_1"}\n\n',
+            ": keepalive\n\n",
+            'event: agent.message_delta\ndata: {"type":"agent.message_delta","text":"Xin "}\n\n',
+            'event: agent.message_delta\ndata: {"type":"agent.message_delta","text":"chào"}\n\n',
+            'event: agent.message_snapshot\ndata: {"type":"agent.message_snapshot","text":"Xin chào bạn!"}\n\n',
+            'event: agent.message\ndata: {"type":"agent.message","content":[{"type":"text","text":"Xin chào bạn!"}]}\n\n',
+            'event: session.status_idle\ndata: {"type":"session.status_idle","run_id":"run_live_1","stop_reason":{"type":"end_turn"}}\n\n',
+          ])
+        )
+
+      const seen: DosClawStreamEvent[] = []
+      const res = await streamDosClawTurn(makeConfig(), {
+        sessionId: "ses_live_001",
+        text: "Hỏi về Nghị định 93",
+        idempotencyKey: "give-msg-001",
+        fetchImpl: mockFetch,
+        onEvent: (ev) => {
+          seen.push(ev)
+        },
+      })
+
+      expect(res).toEqual({
+        status: "ok",
+        text: "Xin chào bạn!",
+        runId: "run_live_1",
+        stopReason: "end_turn",
+      })
+      expect(seen).toEqual([
+        { type: "session.status_running", runId: "run_live_1" },
+        { type: "agent.message_delta", text: "Xin " },
+        { type: "agent.message_delta", text: "chào" },
+        { type: "agent.message_snapshot", text: "Xin chào bạn!" },
+        { type: "agent.message", text: "Xin chào bạn!" },
+        { type: "session.status_idle", runId: "run_live_1", stopReason: "end_turn" },
+      ])
+
+      const [, msgInit] = mockFetch.mock.calls[1]
+      expect(msgInit?.redirect).toBe("error")
+      expect((msgInit?.headers as Record<string, string>)["Idempotency-Key"]).toBe("give-msg-001")
+      const parsedBody = JSON.parse(String(msgInit?.body)) as Record<string, unknown>
+      expect(parsedBody).toEqual({
+        type: "user.message",
+        content: [{ type: "text", text: "Hỏi về Nghị định 93" }],
+      })
+      expect("buffered" in parsedBody).toBe(false)
+
+      // Message > 32 KiB rejected before calling fetch
+      const neverFetch = vi.fn<typeof fetch>()
+      const oversizedMsg = await streamDosClawTurn(makeConfig(), {
+        sessionId: "ses_live_001",
+        text: "x".repeat(DOSCLAW_MAX_MESSAGE_BYTES + 1),
+        fetchImpl: neverFetch,
+      })
+      expect(oversizedMsg).toEqual({ status: "error", code: "invalid_message_length" })
+      expect(neverFetch).not.toHaveBeenCalled()
+
+      // Caller abort returns status: "aborted"
+      const ac = new AbortController()
+      ac.abort()
+      const abortedRes = await streamDosClawTurn(makeConfig(), {
+        sessionId: "ses_live_001",
+        text: "hello",
+        signal: ac.signal,
+        fetchImpl: neverFetch,
+      })
+      expect(abortedRes).toEqual({ status: "aborted" })
+    })
+
+    it("streamDosClawTurn forwards session.error and enforces maxSseBytes cap", async () => {
+      const errFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_err", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            'event: session.status_running\ndata: {"type":"session.status_running","run_id":"run_e1"}\n\n',
+            'event: session.error\ndata: {"type":"session.error","error":{"type":"turn_timeout"}}\n\n',
+          ])
+        )
+      const events: DosClawStreamEvent[] = []
+      const timeoutRes = await streamDosClawTurn(makeConfig(), {
+        sessionId: "ses_err_stream",
+        text: "hello",
+        fetchImpl: errFetch,
+        onEvent: (ev) => {
+          events.push(ev)
+        },
+      })
+      expect(timeoutRes).toEqual({ status: "timeout", code: "turn_timeout", runId: "run_e1" })
+      expect(events).toContainEqual({ type: "session.error", errorType: "turn_timeout" })
+
+      // Oversized SSE stream cut off cleanly
+      const bigFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          makeSseResponse([
+            `event: agent.message_delta\ndata: {"type":"agent.message_delta","text":"${"Z".repeat(2048)}"}\n\n`,
+          ])
+        )
+      const bigRes = await streamDosClawTurn(makeConfig(), {
+        sessionId: "ses_err_stream",
+        text: "hello",
+        maxSseBytes: 256,
+        fetchImpl: bigFetch,
+      })
+      expect(bigRes).toEqual({ status: "error", code: "stream_too_large" })
+    })
+
+    it("getDosClawSessionEvents parses text-only user/agent history capped at 100 messages", async () => {
+      const rawEvents = [
+        { id: "sys_1", type: "system.note", content: [{ type: "text", text: "ignored" }] },
+        ...Array.from({ length: 120 }, (_, i) => ({
+          id: `m_${i + 1}`,
+          type: i % 2 === 0 ? "user.message" : "agent.message",
+          content: [{ type: "text", text: `Tin nhắn ${i + 1}` }],
+          created_at: `2026-12-12T00:00:${String(i % 60).padStart(2, "0")}Z`,
+        })),
+        { id: "empty_1", type: "agent.message", content: [{ type: "text", text: "   " }] },
+      ]
+
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_ev", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ events: rawEvents }), { status: 200 }))
+
+      const res = await getDosClawSessionEvents(makeConfig(), {
+        sessionId: "ses_hist_001",
+        fetchImpl: mockFetch,
+      })
+
+      expect(res.status).toBe("ok")
+      if (res.status === "ok") {
+        expect(res.messages).toHaveLength(DOSCLAW_MAX_HISTORY_MESSAGES)
+        expect(res.messages[0]?.id).toBe("m_21")
+        expect(res.messages[0]?.role).toBe("user")
+        expect(res.messages[99]?.id).toBe("m_120")
+        expect(res.messages[99]?.role).toBe("assistant")
+      }
+    })
+
+    it("interruptDosClawRun validates runId and posts { run_id } with redirect:error", async () => {
+      const neverFetch = vi.fn<typeof fetch>()
+      const emptyRun = await interruptDosClawRun(makeConfig(), {
+        sessionId: "ses_int_001",
+        runId: "   ",
+        fetchImpl: neverFetch,
+      })
+      expect(emptyRun).toEqual({ status: "error", code: "invalid_run_id" })
+      expect(neverFetch).not.toHaveBeenCalled()
+
+      const mockFetch = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: "tok_int", expires_in: 300 }), { status: 200 })
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+
+      const okRes = await interruptDosClawRun(makeConfig(), {
+        sessionId: "ses_int_001",
+        runId: "run_active_42",
+        fetchImpl: mockFetch,
+      })
+      expect(okRes).toEqual({ status: "ok" })
+
+      const [url, init] = mockFetch.mock.calls[1]
+      expect(url).toBe("https://beta-api.dos.ai/v1/apps/agents/agt_give_auditor/sessions/ses_int_001/interrupt")
+      expect(init?.redirect).toBe("error")
+      expect(JSON.parse(String(init?.body))).toEqual({ run_id: "run_active_42" })
     })
   })
 })
