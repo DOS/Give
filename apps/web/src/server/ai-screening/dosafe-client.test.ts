@@ -176,4 +176,36 @@ describe("dosafe-client", () => {
     expect(ssrfRes.status).toBe("unavailable")
     expect(neverCalled).not.toHaveBeenCalled()
   })
+
+  it("rejects loopback, private, metadata, IPv6, bare single-label, and credentialed URLs without calling fetch", async () => {
+    const neverCalled = vi.fn<typeof fetch>()
+    const disallowedUrls = [
+      "http://localhost:8080",
+      "http://localhost./admin",
+      "https://api.localhost/v1",
+      "http://printer.local/status",
+      "http://service.internal/secret",
+      "http://metadata/computeMetadata/v1/",
+      "http://127.0.0.1",
+      "http://127.0.0.2:3000/path",
+      "http://169.254.169.254/latest/meta-data",
+      "http://10.0.0.1",
+      "http://192.168.1.1/login",
+      "http://172.16.0.5/internal",
+      "http://172.31.255.254/",
+      "http://100.64.0.1/",
+      "http://100.127.255.1/",
+      "http://0.0.0.0/",
+      "http://[::1]",
+      "http://[::ffff:127.0.0.1]/",
+      "https://user:pass@example.com",
+      "https://token@example.com/path",
+    ]
+
+    for (const url of disallowedUrls) {
+      const res = await checkDosafeUrl(url, { fetchImpl: neverCalled })
+      expect(res, `Expected ${url} to be skipped`).toEqual({ status: "skipped" })
+    }
+    expect(neverCalled).not.toHaveBeenCalled()
+  })
 })

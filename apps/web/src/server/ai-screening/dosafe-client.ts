@@ -248,9 +248,52 @@ export async function checkDosafeEntity(
   )
 }
 
+const IPV4_LITERAL_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
+
+function isDisallowedTargetHost(rawHostname: string): boolean {
+  const host = rawHostname.toLowerCase().replace(/\.$/, "")
+  if (!host) return true
+
+  // Reject IPv6 literals, IPv4-mapped IPv6 literals, and bracketed hosts
+  if (host.startsWith("[") || host.includes(":")) return true
+
+  // Reject bare single-label hostnames (e.g. `localhost`, `metadata`, `intranet`)
+  if (!host.includes(".")) return true
+
+  // Reject reserved local / internal host suffixes
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".home.arpa")
+  ) {
+    return true
+  }
+
+  // Reject loopback, RFC 1918 private, link-local, CGNAT, and multicast/reserved IPv4 literals
+  const ipv4Match = IPV4_LITERAL_RE.exec(host)
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1])
+    const b = Number(ipv4Match[2])
+    const c = Number(ipv4Match[3])
+    const d = Number(ipv4Match[4])
+    if (a > 255 || b > 255 || c > 255 || d > 255) return true
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true
+    if (a === 169 && b === 254) return true
+    if (a === 192 && b === 168) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+  }
+
+  return false
+}
+
 /**
- * Checks a URL via `POST /url-check` on the DOSafe Go Gateway. Rejects
- * non-HTTP(S) URLs cleanly as `skipped`. Fail-open: never throws.
+ * Checks a public HTTP(S) URL via `POST /url-check` on the DOSafe Go Gateway.
+ * Rejects non-HTTP(S), credentialed, loopback, private, link-local, CGNAT,
+ * IPv6/IPv4-mapped, and bare single-label host URLs cleanly as `skipped`
+ * without making an outbound request. Fail-open: never throws.
  */
 export async function checkDosafeUrl(url: string, opts: DosafeCheckOptions = {}): Promise<DosafeCallResult> {
   const trimmed = url.trim()
@@ -264,6 +307,12 @@ export async function checkDosafeUrl(url: string, opts: DosafeCheckOptions = {})
   }
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return { status: "skipped" }
+  }
+  if (parsed.username || parsed.password) {
+    return { status: "skipped" }
+  }
+  if (isDisallowedTargetHost(parsed.hostname)) {
     return { status: "skipped" }
   }
 
