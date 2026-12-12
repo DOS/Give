@@ -194,6 +194,27 @@ const nextConfig: NextConfig = {
         destination: "/kiem-tra-ai",
         statusCode: 301,
       },
+      // Legacy English budget planner & CSR proposal aliases → canonical Vietnamese slugs (DOS/Give#553).
+      {
+        source: "/budget-planner",
+        destination: "/du-toan",
+        statusCode: 301,
+      },
+      {
+        source: "/budget",
+        destination: "/du-toan",
+        statusCode: 301,
+      },
+      {
+        source: "/csr-proposal",
+        destination: "/de-xuat-csr",
+        statusCode: 301,
+      },
+      {
+        source: "/sponsor-proposal",
+        destination: "/de-xuat-csr",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {

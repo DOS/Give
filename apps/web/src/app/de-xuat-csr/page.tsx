@@ -80,7 +80,7 @@ const CSR_TRUST_PILLARS: readonly {
  * - Single `container-page`, semantic Give tokens only, zero nested bordered
  *   cards, max 1 `.btn-primary` per screen region, sequential headings.
  * - Canonical Vietnamese links only (`/doanh-nghiep`, `/minh-bach`,
- *   `/nghi-dinh-93`, `/don-vi-to-chuc`, `/tao-chien-dich`).
+ *   `/nghi-dinh-93`, `/don-vi-to-chuc`, `/tao-chien-dich`, `/du-toan`).
  */
 export default function CsrProposalPage() {
   const faqJsonLd = buildFaqPageJsonLd(CSR_PROPOSAL_FAQS)
@@ -229,6 +229,9 @@ export default function CsrProposalPage() {
             </Link>
             <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
               Kiểm tra Nghị định 93/2021
+            </Link>
+            <Link href="/du-toan" className="inline-flex min-h-11 items-center justify-center link">
+              Lập dự toán chiến dịch
             </Link>
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Sổ cái minh bạch trực tiếp

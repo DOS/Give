@@ -117,6 +117,12 @@ describe("StartPage (DOS/Give#208)", () => {
       "Không công khai. Kiểm duyệt viên dùng để liên hệ khi cần."
     )
     expect(doc.querySelector("#organizer_reverify_hint")).toBeNull()
+    const budgetLink = doc.querySelector('a[href="/du-toan"]')
+    expect(budgetLink).not.toBeNull()
+    expect(budgetLink?.textContent).toContain("Lập dự toán")
+    expect(budgetLink?.className).toContain("min-h-11")
+    expect(budgetLink?.className).toContain("link")
+    expect(budgetLink?.className).not.toContain("btn-primary")
   })
 
   it.each([

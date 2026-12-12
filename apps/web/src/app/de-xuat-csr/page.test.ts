@@ -80,6 +80,11 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(bottomSection.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/don-vi-to-chuc"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+    const bottomBudgetLink = bottomSection.querySelector('a[href="/du-toan"]')
+    expect(bottomBudgetLink).not.toBeNull()
+    expect(bottomBudgetLink?.className).toContain("min-h-11")
+    expect(bottomBudgetLink?.className).toContain("link")
+    expect(bottomBudgetLink?.className).not.toContain("btn-primary")
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
 
     // Only canonical Vietnamese routes (zero legacy English slugs)

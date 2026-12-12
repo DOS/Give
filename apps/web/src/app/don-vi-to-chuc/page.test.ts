@@ -82,6 +82,18 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(aiCheckerLink?.className).toContain("min-h-11")
     expect(aiCheckerLink?.className).toContain("link")
     expect(aiCheckerLink?.className).not.toContain("btn-primary")
+    const budgetPlannerLink = pillarsSection.querySelector('a[href="/du-toan"]')
+    expect(budgetPlannerLink).not.toBeNull()
+    expect(budgetPlannerLink?.textContent).toContain("Lập dự toán")
+    expect(budgetPlannerLink?.className).toContain("min-h-11")
+    expect(budgetPlannerLink?.className).toContain("link")
+    expect(budgetPlannerLink?.className).not.toContain("btn-primary")
+    const csrProposalLink = pillarsSection.querySelector('a[href="/de-xuat-csr"]')
+    expect(csrProposalLink).not.toBeNull()
+    expect(csrProposalLink?.textContent).toContain("Tạo đề xuất tài trợ CSR 1:1")
+    expect(csrProposalLink?.className).toContain("min-h-11")
+    expect(csrProposalLink?.className).toContain("link")
+    expect(csrProposalLink?.className).not.toContain("btn-primary")
 
     // Interactive 0% fee comparator mounted.
     expect(doc.querySelector("[data-organizer-fee-comparison]")).not.toBeNull()
