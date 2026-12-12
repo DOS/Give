@@ -57,18 +57,31 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
-    // 3 core pillars in a semantic unordered list, reflecting all 5 supported VN banks + quiet checker link.
+    // 3 core pillars in a semantic unordered list, reflecting all 9 supported VN banks + quiet checker link.
     const pillarsSection = doc.querySelector("#cam-ket")!
     expect(pillarsSection).not.toBeNull()
     expect(pillarsSection.querySelectorAll("ul > li")).toHaveLength(3)
     expect(pillarsSection.textContent).toContain("0% phí nền tảng")
     expect(pillarsSection.textContent).toContain("VietQR")
     expect(pillarsSection.textContent).toContain("Nghị định 93")
-    for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {
+    expect(pillarsSection.textContent).toContain("9 ngân hàng")
+    expect(html).not.toContain("5 ngân hàng")
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
       expect(pillarsSection.textContent).toContain(bank)
     }
     const checkerLink = pillarsSection.querySelector('a[href="/kiem-tra-sao-ke"]')
     expect(checkerLink).not.toBeNull()
+    expect(checkerLink?.textContent).toContain("9 ngân hàng")
     expect(checkerLink?.className).toContain("min-h-11")
     expect(checkerLink?.className).not.toContain("btn-primary")
     const decree93Link = pillarsSection.querySelector('a[href="/nghi-dinh-93"]')

@@ -58,6 +58,8 @@ describe("ContactPage (/lien-he, DOS/Give#544)", () => {
     expect(channelsSection.querySelectorAll("ul > li")).toHaveLength(4)
     expect(channelsSection.textContent).toContain("Hỗ trợ người ủng hộ")
     expect(channelsSection.textContent).toContain("Tư vấn Tổ chức & CLB mở chiến dịch")
+    expect(channelsSection.textContent).toContain("9 ngân hàng")
+    expect(channelsSection.textContent).not.toContain("5 ngân hàng")
     expect(channelsSection.textContent).toContain("Hợp tác tài trợ đối ứng CSR doanh nghiệp")
     expect(channelsSection.textContent).toContain("Báo chí, Truyền thông")
     expect(channelsSection.querySelector('a[href="/don-vi-to-chuc"]')?.className).toContain("min-h-11")

@@ -387,19 +387,31 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     })
   })
 
-  it("builds the privacy-first 5-bank in-browser statement checker card model (DOS/Give#529)", () => {
+  it("builds the privacy-first 9-bank in-browser statement checker card model (DOS/Give#529, DOS/Give#595)", () => {
     const model = buildStatementCheckerOgCardModel()
     expect(model).toEqual({
       eyebrow: "Kiểm thử sao kê · 100% trên trình duyệt",
       headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
-      subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
-      stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
+      subtitle:
+        "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+      stats: ["0 tải lên máy chủ", "9 ngân hàng VN", "Khớp mã GV & số dư"],
       footer: "give.vn/kiem-tra-sao-ke",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
-    for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
       expect(model.subtitle).toContain(bank)
     }
+    expect(model.subtitle).not.toContain("…")
   })
 
   it("builds the Vietnamese Decree 93/2021 compliance checklist card model (DOS/Give#545)", () => {

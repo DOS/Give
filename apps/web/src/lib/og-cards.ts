@@ -780,8 +780,9 @@ export function buildStatementCheckerOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
     eyebrow: "Kiểm thử sao kê · 100% trên trình duyệt",
     headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
-    subtitle: "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
-    stats: ["0 tải lên máy chủ", "5 ngân hàng VN", "Khớp mã GV & số dư"],
+    subtitle:
+      "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+    stats: ["0 tải lên máy chủ", "9 ngân hàng VN", "Khớp mã GV & số dư"],
     footer: "give.vn/kiem-tra-sao-ke",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })

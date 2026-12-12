@@ -158,7 +158,7 @@ export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
     explanation:
       "Chỉ tiếp nhận tiền quyên góp qua duy nhất số tài khoản đã thông báo công khai; gắn nội dung/mã đối soát rõ ràng để dễ dàng xác nhận từng lượt ủng hộ và đối chiếu với sao kê.",
     giveAutomation:
-      "Mỗi lượt ủng hộ trên Give.vn tự tạo mã VietQR gắn mã đối soát GV duy nhất để tiền về thẳng tài khoản chiến dịch và tự khớp sao kê 5 ngân hàng.",
+      "Mỗi lượt ủng hộ trên Give.vn tự tạo mã VietQR gắn mã đối soát GV duy nhất để tiền về thẳng tài khoản chiến dịch và tự khớp sao kê 9 ngân hàng.",
     actionHint:
       "Chỉ đăng duy nhất 1 số tài khoản đã công bố và hướng dẫn người ủng hộ chuyển khoản kèm mã đối soát riêng để tránh thất lạc hoặc nhầm giao dịch.",
   },
@@ -275,7 +275,7 @@ export const DECREE_93_FAQS: readonly Decree93FaqItem[] = [
     id: "nd93-give-automation",
     question: "Give.vn tự động hóa những bước nào để giảm gánh nặng thủ tục Nghị định 93/2021?",
     answer:
-      "Give.vn không giữ hộ tiền mà hỗ trợ hạ tầng minh bạch 0% phí nền tảng: khóa 1 tài khoản ngân hàng riêng đã xác minh cho từng chiến dịch, tạo mã VietQR kèm mã đối soát GV tự động cho mỗi lượt ủng hộ, đọc và đối soát sao kê CSV/Excel từ 5 ngân hàng lớn (MB Bank, Vietcombank, BIDV, ACB, Techcombank) kèm tự động ẩn SĐT/CCCD, gắn chứng từ giải ngân lên từng khoản chi và xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 để lưu trữ hoặc in ấn.",
+      "Give.vn không giữ hộ tiền mà hỗ trợ hạ tầng minh bạch 0% phí nền tảng: khóa 1 tài khoản ngân hàng riêng đã xác minh cho từng chiến dịch, tạo mã VietQR kèm mã đối soát GV tự động cho mỗi lượt ủng hộ, đọc và đối soát sao kê CSV/Excel từ 9 ngân hàng lớn (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) kèm tự động ẩn SĐT/CCCD, gắn chứng từ giải ngân lên từng khoản chi và xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 để lưu trữ hoặc in ấn.",
   },
 ] as const
 

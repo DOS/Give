@@ -33,6 +33,8 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(metadata.title).toBe("Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền")
     expect(metadata.description).toContain("không giữ tiền")
     expect(metadata.description).toContain("0% phí nền tảng")
+    expect(metadata.description).toContain("9 ngân hàng Việt Nam")
+    expect(metadata.description).not.toContain("5 ngân hàng")
     expect(metadata.alternates?.canonical).toBe("/gioi-thieu")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -43,7 +45,7 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     })
   })
 
-  it("covers zero-custody, 0% fee, Give & Back modes, 5 banks, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
+  it("covers zero-custody, 0% fee, Give & Back modes, 9 banks, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
     const { doc } = renderAboutPage()
     const text = doc.body.textContent ?? ""
 
@@ -54,8 +56,22 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(text).toContain("Back — Dự án sáng tạo (All-or-nothing)")
     expect(text).toContain("Nghị định 93/2021")
     expect(text).toContain("DOS Labs Vietnam")
+    expect(text).toContain("9 ngân hàng")
+    expect(text).toContain("9 mẫu sao kê")
+    expect(text).not.toContain("5 ngân hàng")
+    expect(text).not.toContain("5 mẫu sao kê")
 
-    for (const bank of ["MB Bank", "Vietcombank", "BIDV", "ACB", "Techcombank"]) {
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
       expect(text).toContain(bank)
     }
 
