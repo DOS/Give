@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -235,6 +235,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
   })
 
   it("displays detected NAPAS bank BIN and mathematical inference badge for cryptic non-top-9 bank CSV", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
     renderChecker()
 
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
@@ -258,11 +259,295 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       await Promise.resolve()
     })
 
+    expect(fetchSpy).not.toHaveBeenCalled()
     expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toContain("Agribank")
     expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toContain("970405")
     expect(normalizeText(container.querySelector('[data-detection-method="content-math"]')?.textContent)).toContain(
       "cấu trúc cột bằng toán học"
     )
     expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
+    fetchSpy.mockRestore()
+  })
+
+  it("keeps 0 automatic fetch calls on unrecognized CSV drop, offers opt-in AI CTA, sends only <= 15 anonymized rows, and reconciles locally", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            provider: "dosclaw",
+            confidence: "high",
+            layout: {
+              bankId: "hdbank",
+              bankName: "HDBank",
+              bankBin: "970437",
+              detectionMethod: "ai-override",
+              confidence: "high",
+              headerRowIndex: 1,
+              columns: {
+                date: 0,
+                debit: null,
+                credit: null,
+                amount: 1,
+                balance: null,
+                ref: 2,
+                description: 3,
+                counterpartyName: null,
+                counterpartyAccount: null,
+              },
+              headers: ["ColA", "ColB", "ColC", "ColD"],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    )
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock as typeof fetch)
+
+    try {
+      renderChecker()
+
+      // Clicking sample banks makes ZERO fetch calls
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')?.click()
+      })
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      // Build a 25-row exotic CSV (no recognizable headers + no balance column -> NO_HEADER_FOUND)
+      const dataLines = Array.from({ length: 25 }, (_, idx) => {
+        const day = String((idx % 28) + 1).padStart(2, "0")
+        const amount = idx % 5 === 0 ? "-500.000" : "+1.000.000"
+        const memo =
+          idx === 0
+            ? "GV-DEMO-701 NGUYEN A 0912345678 CCCD 079123456789 STK 19034567890123 donor@give.vn"
+            : idx === 1
+              ? "GV-DEMO-702 TRAN B UNG HO"
+              : `GIAO DICH DONG ${idx + 1}`
+        return `${day}/11/2026,${amount},REF${idx + 1},"${memo}"`
+      })
+      const exoticCsv = ["", "HDBANK EXPORT", "ColA,ColB,ColC,ColD", ...dataLines].join("\n")
+
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      const exoticFile = new File([exoticCsv], "hdbank-exotic-0912345678.csv", { type: "text/csv" })
+      const dt = new DataTransfer()
+      dt.items.add(exoticFile)
+
+      await act(async () => {
+        Object.defineProperty(fileInput, "files", { value: dt.files, configurable: true })
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      // NON-NEGOTIABLE: zero fetch calls on drop!
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      // Error callout + opt-in AI panel appear
+      expect(container.querySelector("[data-checker-error]")).not.toBeNull()
+      const aiPanel = container.querySelector("[data-ai-mapper-panel]")
+      expect(aiPanel).not.toBeNull()
+      const panelText = normalizeText(aiPanel?.textContent)
+      expect(panelText).toContain("DOS Claw AI")
+      expect(panelText).toContain("100% cục bộ")
+
+      const triggerBtn = container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!
+      expect(triggerBtn).not.toBeNull()
+      expect(normalizeText(triggerBtn.textContent)).toContain("Nhờ AI nhận diện cột (chỉ gửi 3 dòng đầu đã ẩn danh)")
+
+      // User explicitly clicks the opt-in AI button
+      await act(async () => {
+        triggerBtn.click()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+      expect(calledUrl).toBe("/api/statement-checker/ai-map-columns")
+      expect(calledInit.method).toBe("POST")
+
+      const sentBody = JSON.parse(String(calledInit.body)) as { filename?: string; rows: string[][] }
+      // Sent ONLY preamble + header + 3 sample data rows (5 rows <= 15), NOT all 25 rows!
+      expect(sentBody.rows.length).toBeLessThanOrEqual(15)
+      expect(sentBody.rows.length).toBe(5)
+      for (const row of sentBody.rows) {
+        expect(row.length).toBeLessThanOrEqual(16)
+      }
+      // Raw PII was redacted BEFORE leaving the browser
+      const serializedSent = JSON.stringify(sentBody)
+      expect(serializedSent).not.toContain("0912345678")
+      expect(serializedSent).not.toContain("079123456789")
+      expect(serializedSent).not.toContain("19034567890123")
+      expect(serializedSent).not.toContain("donor@give.vn")
+      expect(serializedSent).toContain("09****678")
+
+      // Full 25-row file reconciled locally in browser memory using overrideLayout
+      expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+      expect(container.querySelector("[data-checker-error]")).toBeNull()
+      expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(25)
+      expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("HDBank")
+      expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("970437")
+      expect(normalizeText(container.querySelector("[data-ai-override-badge]")?.textContent)).toBe(
+        "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
+      )
+      expect(normalizeText(container.querySelector('[data-detection-method="ai-override"]')?.textContent)).toContain(
+        "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
+      )
+
+      // Strict DESIGN.md & zero-storage invariants still hold
+      expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+      expect(container.innerHTML).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+      )
+      expect(window.localStorage.length).toBe(0)
+      expect(window.sessionStorage.length).toBe(0)
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("does NOT show opt-in AI panel for foreign-currency or file-too-large errors, and clears panel when switching to a sample bank", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    try {
+      renderChecker()
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+      // 1. Foreign currency USD CSV -> UNSUPPORTED_FORMAT -> NO AI panel
+      const usdCsv = [
+        "Currency: USD",
+        "Date,Debit (USD),Credit (USD),Balance (USD),Description",
+        "01/11/2026,0,100,1000,DONATION",
+      ].join("\n")
+      const usdFile = new File([usdCsv], "usd-statement.csv", { type: "text/csv" })
+      const usdDt = new DataTransfer()
+      usdDt.items.add(usdFile)
+
+      await act(async () => {
+        Object.defineProperty(fileInput, "files", { value: usdDt.files, configurable: true })
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(container.querySelector("[data-checker-error]")).not.toBeNull()
+      expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+      expect(fetchSpy).not.toHaveBeenCalled()
+
+      // 2. Oversized file (> 5 MB) -> FILE_TOO_LARGE -> NO AI panel
+      const hugeFile = new File(["a"], "huge.csv", { type: "text/csv" })
+      Object.defineProperty(hugeFile, "size", { value: 6 * 1024 * 1024 })
+      const hugeDt = new DataTransfer()
+      hugeDt.items.add(hugeFile)
+
+      await act(async () => {
+        Object.defineProperty(fileInput, "files", { value: hugeDt.files, configurable: true })
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(container.querySelector("[data-checker-error]")).not.toBeNull()
+      expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+
+      // 3. Unrecognized file shows AI panel, then clicking a sample bank clears it
+      const exoticFile = new File(["X,Y,Z\n01/11/2026,100000,NOTE"], "exotic.csv", { type: "text/csv" })
+      const exoticDt = new DataTransfer()
+      exoticDt.items.add(exoticFile)
+
+      await act(async () => {
+        Object.defineProperty(fileInput, "files", { value: exoticDt.files, configurable: true })
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(container.querySelector("[data-ai-mapper-panel]")).not.toBeNull()
+
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[data-sample-bank="bidv"]')?.click()
+      })
+      expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+      expect(container.querySelector("[data-checker-error]")).toBeNull()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("displays a clear Vietnamese explanation when AI API is unavailable or when AI layout fails local verification", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: "ai_unavailable",
+            messageVi: "Dịch vụ AI hỗ trợ nhận diện cột hiện chưa sẵn sàng.",
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provider: "ai-gateway",
+            confidence: "low",
+            layout: {
+              bankId: "generic",
+              bankName: "Sao kê ngân hàng (Chuẩn chung)",
+              bankBin: null,
+              detectionMethod: "ai-override",
+              confidence: "fallback",
+              headerRowIndex: 0,
+              columns: {
+                date: 0,
+                debit: null,
+                credit: null,
+                amount: 2, // points to text column instead of money -> 0 valid VND rows locally
+                balance: null,
+                ref: null,
+                description: 1,
+                counterpartyName: null,
+                counterpartyAccount: null,
+              },
+              headers: ["X", "Y", "Z"],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock as typeof fetch)
+
+    try {
+      renderChecker()
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      const exoticFile = new File(["X,Y,Z\n01/11/2026,100000,NOT_A_NUMBER"], "exotic.csv", { type: "text/csv" })
+      const dt = new DataTransfer()
+      dt.items.add(exoticFile)
+
+      await act(async () => {
+        Object.defineProperty(fileInput, "files", { value: dt.files, configurable: true })
+        fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      const triggerBtn = container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!
+
+      // First click: 503 AI unavailable
+      await act(async () => {
+        triggerBtn.click()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(normalizeText(container.querySelector("[data-ai-mapper-error]")?.textContent)).toContain(
+        "hiện chưa sẵn sàng"
+      )
+
+      // Second click: 200 AI layout fails local verification (0 valid VND rows)
+      await act(async () => {
+        triggerBtn.click()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(normalizeText(container.querySelector("[data-ai-mapper-error]")?.textContent)).toContain(
+        "đối soát toán học cục bộ"
+      )
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 })

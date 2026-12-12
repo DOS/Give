@@ -15,6 +15,7 @@ import {
   LockIcon,
   SearchIcon,
   ShieldIcon,
+  SparkIcon,
 } from "@/components/ui/icons"
 import { Input } from "@/components/ui/Input"
 import { RefCode } from "@/components/ui/RefCode"
@@ -25,9 +26,12 @@ import {
   analyzeLocalStatementFile,
   analyzeSampleBank,
   countStatementRowsByFilter,
+  extractAnonymizedPreview,
   filterStatementRows,
   getSampleBankPreset,
+  maskStatementDescription,
   MAX_DISPLAY_ROWS,
+  parseCsvBytes,
   STATEMENT_FILTER_OPTIONS,
   STATEMENT_SAMPLE_PRESETS,
   StatementCheckerError,
@@ -79,8 +83,8 @@ function detectionSummaryText(layout: DetectedBankLayout): string {
         : "Tự động nhận diện cấu trúc cột bằng toán học"
     case "ai-override":
       return layout.bankId !== "generic"
-        ? `${layout.bankName} · Nhận diện cột nhờ AI · đối soát cục bộ`
-        : "Nhận diện cột nhờ AI · đối soát cục bộ"
+        ? `${layout.bankName} · AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ`
+        : "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
     case "header-generic":
       return layout.bankId !== "generic"
         ? `Tự động nhận diện ${layout.bankName} · cấu trúc cột chuẩn`
@@ -88,14 +92,165 @@ function detectionSummaryText(layout: DetectedBankLayout): string {
   }
 }
 
+const AI_PREVIEW_MAX_ROWS = 15
+const AI_PREVIEW_MAX_COLS = 16
+const AI_PREVIEW_SAMPLE_DATA_ROWS = 3
+const AI_PREVIEW_MAX_CELL_CHARS = 120
+const AI_PREVIEW_MAX_FILENAME_CHARS = 120
+const AI_PREVIEW_SCAN_ROWS = 60
+
+function isEligibleForAiColumnMapping(error: unknown, file: File): boolean {
+  if (!(error instanceof StatementCheckerError) || file.size === 0) return false
+  if (error.code === "NO_HEADER_FOUND") return true
+  if (error.code === "EMPTY_FILE" && error.message.startsWith("Đã nhận diện cấu trúc cột")) {
+    return true
+  }
+  return false
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0")
+}
+
+function stringifyPreviewExcelCell(cell: unknown): string {
+  if (cell === null || cell === undefined) return ""
+  if (cell instanceof Date) {
+    if (!Number.isFinite(cell.getTime())) return ""
+    const dd = pad2(cell.getUTCDate())
+    const mm = pad2(cell.getUTCMonth() + 1)
+    const yyyy = cell.getUTCFullYear()
+    const hh = cell.getUTCHours()
+    const min = cell.getUTCMinutes()
+    if (hh === 0 && min === 0 && cell.getUTCSeconds() === 0) {
+      return `${dd}/${mm}/${yyyy}`
+    }
+    return `${dd}/${mm}/${yyyy} ${pad2(hh)}:${pad2(min)}`
+  }
+  if (typeof cell === "number") return Number.isFinite(cell) ? String(cell) : ""
+  if (typeof cell === "boolean") return cell ? "TRUE" : "FALSE"
+  return String(cell)
+}
+
+function scrubClientPreviewCell(cell: string, maxChars = AI_PREVIEW_MAX_CELL_CHARS): string {
+  return cell
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email-redacted]")
+    .replace(/[<>]/g, "")
+    .replace(/[\u0000-\u001F\u007F]+/g, " ")
+    .trim()
+    .slice(0, maxChars)
+}
+
+function sanitizeClientPreviewFilename(name: string): string | undefined {
+  const segments = name.split(/[/\\]+/).filter(Boolean)
+  const base = segments.length > 0 ? segments[segments.length - 1] : name
+  const masked = maskStatementDescription(base).masked
+  const clean = scrubClientPreviewCell(masked, AI_PREVIEW_MAX_FILENAME_CHARS)
+  return clean || undefined
+}
+
+async function readLocalPreviewGrid(file: File): Promise<string[][]> {
+  const dotIdx = file.name.lastIndexOf(".")
+  const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : ""
+
+  if (ext === ".xlsx") {
+    const { readSheet } = await import("read-excel-file/browser")
+    const sheetRows = await readSheet(file)
+    return sheetRows.slice(0, AI_PREVIEW_SCAN_ROWS).map((row) => row.map(stringifyPreviewExcelCell))
+  }
+
+  const buffer = await file.arrayBuffer()
+  const parsed = parseCsvBytes(new Uint8Array(buffer), { maxRows: AI_PREVIEW_SCAN_ROWS })
+  return parsed.rows
+}
+
+/**
+ * Extracts a compact, locally PII-scrubbed preview (header candidate rows + up to
+ * 3 sample data rows, <= 15 rows, <= 16 cols) while recording each preview row's
+ * exact original index in the full file grid so the AI's `headerRowIndex` maps back
+ * deterministically.
+ */
+function buildAnonymizedAiPreview(grid: readonly (readonly string[])[]): {
+  rows: string[][]
+  originalRowIndices: number[]
+} {
+  const nonEmptyEntries = grid
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.some((cell) => cell.trim() !== ""))
+
+  if (nonEmptyEntries.length < 2) {
+    throw new StatementCheckerError(
+      "EMPTY_FILE",
+      "Tệp sao kê không đủ dữ liệu (cần tối thiểu 2 dòng có nội dung) để AI nhận diện cấu trúc cột."
+    )
+  }
+
+  // Locate the first tabular row (>= 3 non-empty cells) to keep preamble + header + 3 sample data rows.
+  const firstTabularIdx = nonEmptyEntries.findIndex(({ row }) => row.filter((cell) => cell.trim() !== "").length >= 3)
+  const tableStartIdx = firstTabularIdx >= 0 ? firstTabularIdx : 0
+
+  let selectedEntries: { row: readonly string[]; index: number }[]
+  if (tableStartIdx <= AI_PREVIEW_MAX_ROWS - 1 - AI_PREVIEW_SAMPLE_DATA_ROWS) {
+    const endIdx = Math.min(nonEmptyEntries.length, tableStartIdx + 1 + AI_PREVIEW_SAMPLE_DATA_ROWS)
+    selectedEntries = nonEmptyEntries.slice(0, Math.min(endIdx, AI_PREVIEW_MAX_ROWS))
+  } else {
+    // Very long preamble (> 11 rows): keep the first 2 bank-banner rows + header + 3 sample rows.
+    const banner = nonEmptyEntries.slice(0, 2)
+    const tableSlice = nonEmptyEntries.slice(
+      tableStartIdx,
+      Math.min(nonEmptyEntries.length, tableStartIdx + 1 + AI_PREVIEW_SAMPLE_DATA_ROWS)
+    )
+    selectedEntries = [...banner, ...tableSlice].slice(0, AI_PREVIEW_MAX_ROWS)
+  }
+
+  if (selectedEntries.length < 2) {
+    selectedEntries = nonEmptyEntries.slice(0, Math.min(nonEmptyEntries.length, 2))
+  }
+
+  const preview = extractAnonymizedPreview(
+    selectedEntries.map((entry) => entry.row),
+    Math.max(1, selectedEntries.length - 1)
+  )
+
+  const combinedRows = [preview.headers, ...preview.sampleRows]
+    .slice(0, AI_PREVIEW_MAX_ROWS)
+    .map((row) => row.slice(0, AI_PREVIEW_MAX_COLS).map((cell) => scrubClientPreviewCell(cell)))
+
+  return {
+    rows: combinedRows,
+    originalRowIndices: selectedEntries.slice(0, combinedRows.length).map((entry) => entry.index),
+  }
+}
+
+function SpinnerIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={18}
+      height={18}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0 animate-spin motion-reduce:animate-none"
+    >
+      <circle cx="12" cy="12" r="9" className="opacity-25" />
+      <path d="M21 12a9 9 0 0 0-9-9" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /**
  * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`,
- * DOS/Give#528, DOS/Give#594, DOS/Give#607).
+ * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#608).
  *
  * Strict invariants:
  * - Dropzone-first UX: local file dropzone sits at the top (zero "Bước 1 / Bước 2" friction),
  *   with 9 instant 1-tap demo sample presets placed compactly below.
- * - Zero network requests and zero server/Supabase imports.
+ * - Default flow makes ZERO network requests and zero server/Supabase imports.
+ * - Optional, strictly opt-in AI column mapper is offered ONLY after a local column-detection
+ *   error and sends ONLY a locally anonymized <= 15-row preview (<= 8 KB) to identify column
+ *   positions; all VND reconciliation math still runs 100% locally in browser memory.
  * - Auto-identifies all 47 Vietnamese NAPAS banks + deterministic BigInt mathematical column inference.
  * - Auto-masks phone numbers, CCCD IDs, and account numbers by default (toggleable).
  * - Adheres to DESIGN.md (zero nested bordered cards, semantic tokens only, `min-h-11`, `tabular-nums`).
@@ -103,6 +258,7 @@ function detectionSummaryText(layout: DetectedBankLayout): string {
 export function StatementCheckerClient() {
   const uid = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const requestSeqRef = useRef(0)
 
   const [activeSampleId, setActiveSampleId] = useState<SampleBankId>("mb")
   const [result, setResult] = useState<StatementCheckResult>(() => analyzeSampleBank("mb"))
@@ -113,6 +269,9 @@ export function StatementCheckerClient() {
   const [isDragging, setIsDragging] = useState(false)
   const [isParsing, setIsParsing] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [isAiMapping, setIsAiMapping] = useState(false)
+  const [aiErrorMessage, setAiErrorMessage] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
 
   const filterCounts = useMemo(() => countStatementRowsByFilter(result.rows), [result.rows])
@@ -131,6 +290,7 @@ export function StatementCheckerClient() {
   const sampleGroupId = `${uid}-sample-presets`
   const fileInputId = `${uid}-file-input`
   const fileHintId = `${uid}-file-hint`
+  const aiPrivacyHintId = `${uid}-ai-privacy-hint`
   const filterGroupId = `${uid}-filter-group`
   const searchInputId = `${uid}-search-input`
 
@@ -142,6 +302,7 @@ export function StatementCheckerClient() {
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
 
   function selectSampleBank(bankId: SampleBankId) {
+    requestSeqRef.current += 1
     const next = analyzeSampleBank(bankId)
     setActiveSampleId(bankId)
     setResult(next)
@@ -149,6 +310,9 @@ export function StatementCheckerClient() {
     setSearchQuery("")
     setPageIndex(0)
     setErrorMessage(null)
+    setPendingFile(null)
+    setIsAiMapping(false)
+    setAiErrorMessage(null)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
     }
@@ -158,10 +322,15 @@ export function StatementCheckerClient() {
   }
 
   async function processLocalFile(file: File) {
+    const seq = ++requestSeqRef.current
     setErrorMessage(null)
+    setPendingFile(null)
+    setIsAiMapping(false)
+    setAiErrorMessage(null)
     setIsParsing(true)
     try {
       const next = await analyzeLocalStatementFile(file)
+      if (requestSeqRef.current !== seq) return
       setResult(next)
       setActiveFilter("all")
       setSearchQuery("")
@@ -170,14 +339,108 @@ export function StatementCheckerClient() {
         `Đã đọc cục bộ tệp ${file.name} (${detectionSummaryText(next.layout)}): ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
       )
     } catch (error) {
+      if (requestSeqRef.current !== seq) return
       const message =
         error instanceof StatementCheckerError
           ? error.message
           : "Không thể đọc tệp sao kê này. Vui lòng kiểm tra định dạng CSV, TSV hoặc XLSX hợp lệ."
       setErrorMessage(message)
+      if (isEligibleForAiColumnMapping(error, file)) {
+        setPendingFile(file)
+      }
       setAnnouncement(`Lỗi đọc tệp sao kê: ${message}`)
     } finally {
-      setIsParsing(false)
+      if (requestSeqRef.current === seq) {
+        setIsParsing(false)
+      }
+    }
+  }
+
+  async function handleOptInAiColumnMap() {
+    if (!pendingFile || isAiMapping) return
+    const targetFile = pendingFile
+    const seq = ++requestSeqRef.current
+    setIsAiMapping(true)
+    setAiErrorMessage(null)
+
+    try {
+      const previewGrid = await readLocalPreviewGrid(targetFile)
+      if (requestSeqRef.current !== seq) return
+
+      const { rows: previewRows, originalRowIndices } = buildAnonymizedAiPreview(previewGrid)
+      const sanitizedFilename = sanitizeClientPreviewFilename(targetFile.name)
+
+      const response = await fetch("/api/statement-checker/ai-map-columns", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...(sanitizedFilename ? { filename: sanitizedFilename } : {}),
+          rows: previewRows,
+        }),
+      })
+
+      if (requestSeqRef.current !== seq) return
+
+      const payload = (await response.json().catch(() => null)) as {
+        layout?: DetectedBankLayout
+        messageVi?: string
+      } | null
+
+      if (!response.ok || !payload?.layout) {
+        const message =
+          payload?.messageVi ??
+          "Không thể kết nối dịch vụ AI nhận diện cột lúc này. Vui lòng thử lại sau hoặc xuất sao kê sang mẫu CSV/Excel chuẩn."
+        setAiErrorMessage(message)
+        setAnnouncement(`Chưa thể nhận diện cột bằng AI: ${message}`)
+        return
+      }
+
+      const rawHeaderIdx = payload.layout.headerRowIndex
+      const mappedHeaderRowIndex = rawHeaderIdx >= 0 ? (originalRowIndices[rawHeaderIdx] ?? rawHeaderIdx) : -1
+
+      const overrideLayout: DetectedBankLayout = {
+        ...payload.layout,
+        detectionMethod: "ai-override",
+        headerRowIndex: mappedHeaderRowIndex,
+      }
+
+      try {
+        const next = await analyzeLocalStatementFile(targetFile, { overrideLayout })
+        if (requestSeqRef.current !== seq) return
+        setResult(next)
+        setPendingFile(null)
+        setErrorMessage(null)
+        setAiErrorMessage(null)
+        setActiveFilter("all")
+        setSearchQuery("")
+        setPageIndex(0)
+        setAnnouncement(
+          `Đã nhận diện cột nhờ AI và đối soát cục bộ tệp ${targetFile.name}: ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
+        )
+      } catch (localError) {
+        if (requestSeqRef.current !== seq) return
+        const localDetail =
+          localError instanceof StatementCheckerError
+            ? localError.message
+            : "Cấu trúc cột do AI đề xuất không vượt qua bước kiểm chứng toán học cục bộ."
+        const message = `AI đã đề xuất vị trí cột nhưng tệp vẫn chưa vượt qua bước đối soát toán học cục bộ: ${localDetail}`
+        setAiErrorMessage(message)
+        setAnnouncement(message)
+      }
+    } catch (error) {
+      if (requestSeqRef.current !== seq) return
+      const message =
+        error instanceof StatementCheckerError
+          ? error.message
+          : "Không thể gửi mẫu đã ẩn danh tới dịch vụ AI lúc này. Vui lòng kiểm tra kết nối mạng và thử lại."
+      setAiErrorMessage(message)
+      setAnnouncement(`Lỗi gọi AI nhận diện cột: ${message}`)
+    } finally {
+      if (requestSeqRef.current === seq) {
+        setIsAiMapping(false)
+      }
     }
   }
 
@@ -309,6 +572,54 @@ export function StatementCheckerClient() {
                 <p className="text-sm text-fg">{errorMessage}</p>
               </Callout>
             )}
+
+            {pendingFile && (
+              <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
+                <div className="flex items-start gap-2.5">
+                  <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-semibold text-fg">
+                      Tệp có tên cột lạ? Nhờ AI hỗ trợ nhận diện vị trí cột (tùy chọn)
+                    </p>
+                    <p id={aiPrivacyHintId} className="max-w-[68ch] text-sm text-muted">
+                      Bấm nút bên dưới chỉ gửi phần tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 8
+                      KB) tới DOS Claw AI để xác định vị trí các cột. Toàn bộ phép toán đối soát số dư VND và lọc mã GV
+                      vẫn chạy 100% cục bộ trên trình duyệt của bạn.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    data-ai-map-trigger
+                    aria-describedby={aiPrivacyHintId}
+                    aria-busy={isAiMapping || undefined}
+                    disabled={isAiMapping || isParsing}
+                    onClick={() => void handleOptInAiColumnMap()}
+                  >
+                    {isAiMapping ? (
+                      <>
+                        <SpinnerIcon />
+                        <span>Đang nhờ AI nhận diện cấu trúc cột...</span>
+                      </>
+                    ) : (
+                      <>
+                        <SparkIcon width={18} height={18} />
+                        <span>Nhờ AI nhận diện cột (chỉ gửi 3 dòng đầu đã ẩn danh)</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {aiErrorMessage && (
+                  <Callout tone="warning" role="alert" data-ai-mapper-error title="Chưa thể nhận diện cột bằng AI">
+                    <p className="text-sm text-fg">{aiErrorMessage}</p>
+                  </Callout>
+                )}
+              </div>
+            )}
           </div>
 
           <Separator />
@@ -371,6 +682,12 @@ export function StatementCheckerClient() {
                 ? `Nhận diện: ${result.layout.bankName} · BIN ${result.layout.bankBin}`
                 : `Nhận diện: ${result.layout.bankName}`}
             </Badge>
+
+            {detectionMethod === "ai-override" && (
+              <Badge tone="info" data-ai-override-badge icon={<SparkIcon width={14} height={14} />}>
+                AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ
+              </Badge>
+            )}
 
             <Badge
               tone={balanceMeta.tone}
