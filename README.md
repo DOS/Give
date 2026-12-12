@@ -36,20 +36,21 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#554`–`#558`, `PR #565`, `a187376b`, 100% App-only) + Give v22 (`#566`,
   `#551`–`#553`, `PR #572`, `081d57d2`, 100% App-only) + Give v23
   (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only) + Give v24
-  (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only) + **Give v25
-  (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only)**.
+  (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only) + Give v25
+  (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only) + **Give v26
+  (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v26 (`#601`–`#602`, PRs
-  `#603`–`#604`, CSS Subgrid Card Alignment & Site-Wide `modern-web-guidance`
-  UI/UX Standardization — 100% App-only, zero database changes)** — 5-track CSS
-  subgrid alignment for `CampaignCard` & `SampleCampaignCard` across all 7
-  parent grids (`PR #603`) and `globals.css` Baseline typography/scrollbar
-  stability (`scrollbar-gutter: stable`, `text-wrap: balance/pretty`,
-  `overflow-wrap: break-word`) + secondary subgrid card alignment across 8
-  directory and marketing pages (`PR #604`, verified in Desktop & Mobile browser
-  with `0px` progress-bar delta). Give v26 is staged on Beta and awaits
-  Production promotion.
+  PR also gets a Vercel preview). Includes **Give v27 (`#607`–`#609`, PRs
+  `#610`–`#612`, Dropzone-First `/kiem-tra-sao-ke`, 47-Bank NAPAS Auto-Detection,
+  Opt-In DOS Claw AI Column Mapper & Production `universal-vn` 47-Bank Statement
+  Parser — 100% App-only, zero database changes)** — dropzone-first UX flip +
+  all 47 NAPAS banks auto-detection + deterministic `BigInt` column inference
+  (`PR #610`), strictly opt-in Decree 13 double-scrubbed DOS Claw AI Column
+  Mapper at `POST /api/statement-checker/ai-map-columns` (`PR #612`), and
+  production `universal-vn` 47-bank parser with end-to-end cross-bank banner
+  refusal & `/me/statements` auto-selection (`PR #611`, verified in Desktop &
+  Mobile browser). Give v27 is staged on Beta and awaits Production promotion.
 
 Shipped capabilities:
 
