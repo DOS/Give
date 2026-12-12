@@ -51,6 +51,21 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(text).toContain("0 tải lên máy chủ")
     expect(text).toContain("/kiem-tra-sao-ke")
     expect(text).toContain("/nghi-dinh-93")
+    expect(text).toContain("9 ngân hàng")
+    expect(text).not.toContain("5 ngân hàng")
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
+      expect(text).toContain(bank)
+    }
 
     // DOS.Me OAuth 2.1 (PKCE) & audit retention.
     expect(text).toContain("DOS.Me")

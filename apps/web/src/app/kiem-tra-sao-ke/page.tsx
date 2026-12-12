@@ -10,7 +10,7 @@ import { StatementCheckerClient } from "./StatementCheckerClient"
 
 const PAGE_TITLE = "Thử đọc & đối soát sao kê ngân hàng trong 5 giây"
 const PAGE_DESCRIPTION =
-  "Công cụ kiểm thử sao kê minh bạch 100% trên trình duyệt của Give.vn: chọn mẫu 1 chạm (MB Bank, Vietcombank, BIDV, ACB, Techcombank) hoặc đọc tệp CSV/Excel cục bộ để tự động ẩn SĐT/CCCD, khớp mã GV và kiểm tra số dư liên tục mà không tải lên máy chủ."
+  "Công cụ kiểm thử sao kê minh bạch 100% trên trình duyệt của Give.vn: chọn mẫu 1 chạm từ 9 ngân hàng VN (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) hoặc đọc tệp CSV/Excel cục bộ để tự động ẩn SĐT/CCCD, khớp mã GV và kiểm tra số dư liên tục mà không tải lên máy chủ."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -46,9 +46,10 @@ export default function StatementCheckerPage() {
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Thử ngay cách Give.vn tự động nhận diện định dạng sao kê của MB Bank, Vietcombank, BIDV, ACB, Techcombank,
-              che thông tin cá nhân nhạy cảm (SĐT, CCCD, số tài khoản đối ứng), khớp mã ủng hộ GV và kiểm tra tính liên
-              tục của chuỗi số dư chỉ trong vài giây.
+              Thử ngay cách Give.vn tự động nhận diện định dạng sao kê của 9 ngân hàng lớn tại Việt Nam (MB Bank,
+              Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank), che thông tin cá nhân nhạy
+              cảm (SĐT, CCCD, số tài khoản đối ứng), khớp mã ủng hộ GV và kiểm tra tính liên tục của chuỗi số dư chỉ
+              trong vài giây.
             </p>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
@@ -89,7 +90,7 @@ export default function StatementCheckerPage() {
           Trình đọc &amp; đối soát sao kê trực tiếp trên trình duyệt
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Chọn một trong 5 bộ sao kê mẫu bên dưới hoặc mở tệp CSV/TSV/Excel (.xlsx) từ máy của bạn để kiểm thử ngay.
+          Chọn một trong 9 bộ sao kê mẫu bên dưới hoặc mở tệp CSV/TSV/Excel (.xlsx) từ máy của bạn để kiểm thử ngay.
         </p>
 
         <div className="mt-6">

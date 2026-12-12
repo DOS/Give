@@ -15,6 +15,21 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
   it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical and OpenGraph", () => {
     expect(metadata.title).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
     expect(metadata.description).toContain("100% trên trình duyệt")
+    expect(metadata.description).toContain("9 ngân hàng VN")
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
+      expect(metadata.description).toContain(bank)
+    }
+    expect(metadata.description).not.toContain("5 ngân hàng")
     expect(metadata.alternates?.canonical).toBe("/kiem-tra-sao-ke")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -57,6 +72,23 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
     expect(doc.querySelector('[data-source-badge="sample"]')?.textContent).toContain("Dữ liệu mẫu minh họa")
     expect(doc.querySelector('[data-detected-bank="mb"]')?.textContent).toContain("MB Bank")
     expect(doc.querySelector('[data-balance-status="continuous"]')?.textContent).toContain("Khớp số dư liên tục")
+    expect(html).toContain("9 ngân hàng lớn tại Việt Nam")
+    expect(html).toContain("9 bộ sao kê mẫu")
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
+      expect(hero.textContent).toContain(bank)
+    }
+    expect(html).not.toContain("5 ngân hàng")
+    expect(html).not.toContain("5 bộ sao kê mẫu")
     expect(html).toContain("09****123")
     expect(html).toContain("0012****5678")
     expect(html).not.toContain("0900000123")
