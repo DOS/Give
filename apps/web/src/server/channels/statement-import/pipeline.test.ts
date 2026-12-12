@@ -6,6 +6,7 @@ import type { Db } from "@/lib/campaigns"
 import { InboundError, PROCESSOR_TIMEOUT_MS, reprocessPendingInboundEvents, REPROCESS_GRACE_MS } from "@/server/inbound"
 import { inboundProcessors } from "@/server/inbound/processors"
 import { ParserRegistry } from "@/server/statement-parsers/registry"
+import { universalVnParser } from "@/server/statement-parsers/universal-vn"
 import { CSV_COLUMNS, csvFile, csvStatementParser } from "@/test/csv-statement-parser"
 import { largeStatementFile } from "@/test/statement-fixture"
 import { fakeDb, op, type Call, type Handler, type Result } from "@/test/fake-db"
@@ -960,5 +961,40 @@ describe("RPC wrappers", () => {
     const empty = fakeDb(() => ({ data: null }), []) as unknown as Db
     await expect(recordStatementEvent(empty, "k", {})).rejects.toThrow("no event")
     await expect(importStatementBatch(empty, BATCH)).rejects.toThrow("no counts")
+  })
+})
+
+describe("universal-vn cross-bank banner enforcement in importStatementFile (DOS/Give#609)", () => {
+  const universalRegistry = new ParserRegistry([universalVnParser])
+  const vcbBannerCsv = csvFile(
+    "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM (VIETCOMBANK)",
+    "Từ ngày,01/10/2026,Đến ngày,02/10/2026",
+    "Loại tiền,VND",
+    "Số dư đầu kỳ,100000",
+    "Số dư cuối kỳ,150000",
+    "",
+    "Ngày giao dịch,Phát sinh nợ,Phát sinh có,Số dư,Nội dung",
+    "01/10/2026 09:15:00,,50000,150000,NGUYEN VAN A UNG HO"
+  )
+
+  it("rejects a Vietcombank-banner statement uploaded to an HDBank account via universal-vn before recording", async () => {
+    account = { data: { id: ACCOUNT, channel: "statement_import", bank_bin: "970437" } }
+    const err = await importStatementFile(
+      { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "universal-vn", file: vcbBannerCsv },
+      { ...dbs(), parsers: universalRegistry, now: NOW }
+    ).catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(StatementImportError)
+    expect((err as StatementImportError).code).toBe("STATEMENT_PARSE_FAILED")
+    expect(serviceCalls).toHaveLength(0)
+  })
+
+  it("accepts the same Vietcombank-banner statement when uploaded to a Vietcombank account", async () => {
+    account = { data: { id: ACCOUNT, channel: "statement_import", bank_bin: "970436" } }
+    const result = await importStatementFile(
+      { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "universal-vn", file: vcbBannerCsv },
+      { ...dbs(), parsers: universalRegistry, now: NOW }
+    )
+    expect(result.status).toBe("imported")
   })
 })
