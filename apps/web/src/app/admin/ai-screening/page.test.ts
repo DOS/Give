@@ -378,9 +378,11 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
 
     // Accessible tablist
     const tabs = [...doc.querySelectorAll('[role="tab"]')]
-    expect(tabs).toHaveLength(2)
+    expect(tabs).toHaveLength(3)
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true")
     expect(tabs[1]?.getAttribute("aria-selected")).toBe("false")
+    expect(tabs[2]?.getAttribute("aria-selected")).toBe("false")
+    expect(tabs[2]?.textContent).toContain("Trợ lý DOS Claw")
   })
 
   it("renders finance-only queue with masked bank account numbers and never queries campaign_reports", async () => {
@@ -405,6 +407,23 @@ describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
     const visibleLookupPanel = doc.querySelector('[role="tabpanel"][aria-labelledby="ai-tab-lookup"]')!
     expect(visibleLookupPanel.hasAttribute("hidden")).toBe(false)
     expect(visibleLookupPanel.querySelectorAll(".btn-primary")).toHaveLength(1)
+  })
+
+  it("activates assistant tab with linked campaign context when ?tab=assistant&campaignId=... is provided, with zero dbService and zero nested cards", async () => {
+    setupDb({ moderates: true, finance: false, admin: false })
+    const { html, doc } = await renderPage({ tab: "assistant", campaignId: CAMP_PENDING_ID })
+
+    expect(state.dbServiceCalls).toBe(0)
+    expect(doc.querySelector("#ai-tab-assistant")?.getAttribute("aria-selected")).toBe("true")
+    const visibleAssistantPanel = doc.querySelector('[role="tabpanel"][aria-labelledby="ai-tab-assistant"]')!
+    expect(visibleAssistantPanel.hasAttribute("hidden")).toBe(false)
+    expect(visibleAssistantPanel.querySelectorAll(".btn-primary")).toHaveLength(0)
+    expect(visibleAssistantPanel.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(html).toContain("Học bổng vùng cao")
+    expect(html).toContain(
+      "Phiên thẩm định nội bộ cho quản trị viên — dữ liệu nhạy cảm được lọc theo Nghị định 13 và giữ ẩn danh người báo cáo."
+    )
+    expect(html).not.toContain("0909124567")
   })
 
   it("runs 1-click screening inline and renders 4 pillars, DOSafe verdicts, AI Decree 93 gaps, and human checklist", async () => {
