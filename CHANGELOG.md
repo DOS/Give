@@ -12,6 +12,34 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v26 (2026-12-12)
+
+Changes on `dev` since Give v25 (`fbffd2c3`, CSS Subgrid Card Alignment &
+Site-Wide `modern-web-guidance` UI/UX Standardization — 100% App-only release,
+zero database schema changes, verified in real Desktop 1440×900 & Mobile 390×844
+browsers with `0px` alignment delta):
+
+- 5-Track CSS Subgrid Campaign Card Alignment: upgrades both `CampaignCard.tsx`
+  and `SampleCampaignCard.tsx` to `row-span-5 grid-rows-subgrid gap-y-0` across
+  5 discrete tracks (Cover, Header, ProgressBar with `aria-hidden` slot for
+  `prelaunch`/`progress_bar === false`, Figures, Meta) and removes redundant
+  intermediate `<div>` wrappers across all 7 parent grids (`/`, `/chien-dich`
+  live & sample fallback, `/danh-muc/[slug]`, `/u/[handle]`,
+  `RelatedCampaignsSection`, `SampleShowcaseStrip`), locking every progress bar,
+  figure, and card footer onto the exact same horizontal baseline (`0px` delta)
+  while preserving stretched-link & `[data-organizer-link]` `relative z-10`
+  usability (`#601` / `#603`).
+- Site-Wide `modern-web-guidance` CSS Typography, Scrollbar Stability &
+  Secondary Subgrids: adds Baseline `scrollbar-gutter: stable` on `html`,
+  `overflow-wrap: break-word` on `body`, `h1..h6 { text-wrap: balance }`, and
+  `p, blockquote { text-wrap: pretty }` in `globals.css` (preserving
+  `--color-*: initial`, sticky-safe `overflow-x: clip`, `@starting-style`, and
+  print styles) with `globals.css.test.ts`, and upgrades multi-column card grids
+  to `gap-y-0` CSS subgrids across `/to-chuc` (`OrganizerDirectoryCard`),
+  `/danh-muc` (`CategoryHubCard` with explicit `row-start-3` footer anchor),
+  `/don-vi-to-chuc`, `/doanh-nghiep`, `/gioi-thieu`, `/minh-bach`,
+  `/nghi-dinh-93`, and `/tro-ly` (`#602` / `#604`).
+
 ### Give v25 (2026-12-12)
 
 Changes on `dev` since Give v24 (`61cccb7c`, Expand Bank Statement Parsers &
@@ -3141,14 +3169,25 @@ Promoted with JOY's approval:
   cross-links, 3 explicit HTTP 301 redirects (44 total) & `sitemap.ts` (19
   static entries) (`#587` / #589), and release docs sync (#591).
 
+- **Give v25 (`#593`–`#595`, 100% App-only release):** Give `main` merged `dev`
+  through #600 (merge commit `fbffd2c3`, zero new database migrations, verified
+  live 14/14 on `https://give.vn`), deploying production CSV/XLSX parsers for
+  VPBank (`970432`), TPBank (`970423`), VietinBank (`970415`), and Sacombank
+  (`970403`) with 9×9 cross-bank refusal matrix & Decree 13 PII scrubbing
+  (`#593` / #597), browser-local `/kiem-tra-sao-ke` 9-bank auto-detector & 4
+  synthetic 1-tap presets (`#594` / #596), 9-bank OG card, metadata, FAQ &
+  public copy refresh across all trust/partner pages (`#595` / #598), and
+  release docs sync (#599).
+
 ### Pending Production (on `dev` / Beta, 2026-12-12)
 
-- **Give v25 (`#593`–`#595`, Expand Bank Statement Parsers & Browser-Local
-  Statement Checker to 9 Major Vietnamese Banks — 100% App-only, zero DB
-  changes):** Production CSV/XLSX parsers for VPBank (`970432`), TPBank
-  (`970423`), VietinBank (`970415`), and Sacombank (`970403`) with 9×9
-  cross-bank refusal matrix & Decree 13 PII scrubbing (`#593` / `PR #597`),
-  browser-local `/kiem-tra-sao-ke` 9-bank auto-detector & 4 synthetic 1-tap
-  presets (`#594` / `PR #596`), and 9-bank OG card, metadata, FAQ & public copy
-  refresh across all trust/partner pages (`#595` / `PR #598`) are staged on
-  `dev` (`https://beta.give.vn`) and await Production promotion.
+- **Give v26 (`#601`–`#602`, CSS Subgrid Card Alignment & Site-Wide
+  `modern-web-guidance` UI/UX Standardization — 100% App-only, zero DB
+  changes):** 5-track CSS subgrid alignment for `CampaignCard` &
+  `SampleCampaignCard` across all 7 parent grids (`#601` / `PR #603`) and
+  `globals.css` Baseline typography/scrollbar stability + secondary CSS subgrid
+  alignment across `/to-chuc`, `/danh-muc`, `/don-vi-to-chuc`, `/doanh-nghiep`,
+  `/gioi-thieu`, `/minh-bach`, `/nghi-dinh-93`, and `/tro-ly` (`#602` /
+  `PR #604`, verified live in Desktop 1440×900 & Mobile 390×844 browser with
+  `0px` progress-bar alignment delta) are staged on `dev`
+  (`https://beta.give.vn`) and await Production promotion.
