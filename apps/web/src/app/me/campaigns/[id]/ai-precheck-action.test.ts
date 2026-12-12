@@ -1,0 +1,364 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { SCREENING_DISCLAIMER_VI, type ScreeningInput, type ScreeningReport } from "@/lib/ai-screening/types"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const OWNER = "11111111-1111-4111-8111-111111111111"
+const EDITOR = "22222222-2222-4222-8222-222222222222"
+const OUTSIDER = "99999999-9999-4999-8999-999999999999"
+const CAMPAIGN = "33333333-3333-4333-8333-333333333333"
+
+const SAMPLE_REPORT: ScreeningReport = {
+  overallScore: 15,
+  riskLevel: "low",
+  trustLabelVi: "Tín hiệu minh bạch ổn định",
+  summaryVi: "Các lớp kiểm tra chính cho thấy tín hiệu minh bạch ổn định (điểm rủi ro 15/100).",
+  pillars: {
+    phone: { pillar: "phone", labelVi: "Số điện thoại", score: 0, level: "low", checked: false, signals: [] },
+    bank_account: {
+      pillar: "bank_account",
+      labelVi: "Tài khoản nhận tiền",
+      score: 0,
+      level: "low",
+      checked: false,
+      signals: [],
+    },
+    organizer: {
+      pillar: "organizer",
+      labelVi: "Người tổ chức",
+      score: 0,
+      level: "low",
+      checked: true,
+      signals: [],
+    },
+    campaign_content: {
+      pillar: "campaign_content",
+      labelVi: "Nội dung & Nghị định 93",
+      score: 15,
+      level: "low",
+      checked: true,
+      signals: [],
+    },
+  },
+  signals: [],
+  dosafe: { status: "skipped", verdicts: [] },
+  ai: { status: "skipped_no_key", decree93Gaps: [], recommendedChecksVi: [] },
+  disclaimerVi: SCREENING_DISCLAIMER_VI,
+  checkedAt: "2026-12-12T02:00:00.000Z",
+}
+
+const state = vi.hoisted(() => ({
+  userHandler: (() => undefined) as Handler,
+  userCalls: [] as Call[],
+  serviceCalls: [] as Call[],
+  session: {
+    user: { id: "11111111-1111-4111-8111-111111111111", email: null, name: null },
+    accessToken: "owner-jwt-token",
+  },
+  requireSessionMock: vi.fn(),
+  runTrustScreeningMock: vi.fn(),
+  checkScreeningRateLimitMock: vi.fn(),
+  deriveScreeningRateLimitKeyMock: vi.fn(),
+}))
+
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: state.requireSessionMock,
+}))
+
+vi.mock("@/lib/supabase", () => ({
+  dbAs: () => fakeDb((call) => state.userHandler(call), state.userCalls),
+  dbService: () => fakeDb(() => undefined, state.serviceCalls),
+}))
+
+vi.mock("@/server/ai-screening", () => ({
+  checkScreeningRateLimit: state.checkScreeningRateLimitMock,
+  deriveScreeningRateLimitKey: state.deriveScreeningRateLimitKeyMock,
+  runTrustScreening: state.runTrustScreeningMock,
+}))
+
+const { runOrganizerAiPrecheckAction } = await import("./ai-precheck-action")
+
+function makeCampaignRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: CAMPAIGN,
+    slug: "xay-truong-vung-cao",
+    type: "give",
+    funding_model: "flexible",
+    organizer_id: OWNER,
+    category_id: "cat-1",
+    title: "Xây 2 phòng học cho học sinh vùng cao",
+    summary: "Phối hợp UBND xã công khai sao kê tài khoản chuyên biệt hằng tuần.",
+    story: "Chiến dịch gây quỹ xây 2 phòng học có hóa đơn, biên bản bàn giao và sao kê minh bạch.",
+    beneficiary_name: "Trường Tiểu học Bản Mây",
+    beneficiary_relation: "Nhà trường",
+    cover_media_id: null,
+    asset: "VND",
+    goal_amount: 80_000_000,
+    min_contribution: 20_000,
+    stretch_goal_amount: null,
+    display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+    starts_at: null,
+    ends_at: "2027-01-31T00:00:00.000Z",
+    payment_window_days: 7,
+    status: "draft",
+    review_note: null,
+    submitted_at: null,
+    approved_at: null,
+    outcome_at: null,
+    created_at: "2026-12-01T00:00:00.000Z",
+    updated_at: "2026-12-10T00:00:00.000Z",
+    category: null,
+    cover: null,
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  state.userCalls.length = 0
+  state.serviceCalls.length = 0
+  state.session = {
+    user: { id: OWNER, email: null, name: null },
+    accessToken: "owner-jwt-token",
+  }
+  state.requireSessionMock.mockReset().mockImplementation(async () => state.session)
+  state.deriveScreeningRateLimitKeyMock.mockReset().mockReturnValue("hashed-user-key")
+  state.checkScreeningRateLimitMock.mockReset().mockReturnValue({ allowed: true, remaining: 9, limit: 10 })
+  state.runTrustScreeningMock.mockReset().mockResolvedValue(SAMPLE_REPORT)
+
+  state.userHandler = (call) => {
+    if (call.target === "rpc:managed_campaigns") return { data: makeCampaignRow() }
+    if (call.target === "campaign_milestones") {
+      return {
+        data: [
+          {
+            id: "ms-1",
+            campaign_id: CAMPAIGN,
+            title: "Đợt 1: Mua vật liệu",
+            description: null,
+            target_amount: 30_000_000,
+            unlock_note: null,
+            sort_order: 0,
+          },
+          {
+            id: "ms-2",
+            campaign_id: CAMPAIGN,
+            title: "Đợt 2: Thi công hoàn thiện",
+            description: null,
+            target_amount: 50_000_000,
+            unlock_note: null,
+            sort_order: 1,
+          },
+        ],
+      }
+    }
+    if (call.target === "organizers") {
+      return {
+        data: {
+          user_id: OWNER,
+          kind: "organization",
+          legal_name: "Quỹ Ánh Sáng Cộng Đồng",
+          display_name: "Quỹ Ánh Sáng",
+          phone: "0912345678",
+          handle: "quy-anh-sang",
+          bio: null,
+          verification_status: "verified",
+          verified_at: "2026-11-01T00:00:00.000Z",
+          created_at: "2026-10-01T00:00:00.000Z",
+        },
+      }
+    }
+    if (call.target === "receiving_accounts") {
+      return {
+        data: [
+          {
+            id: "acc-1",
+            owner_user_id: OWNER,
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0011009988776",
+            account_name: "QUY ANH SANG CONG DONG",
+            account_kind: "transparent_charity",
+            public_statement_url: null,
+            verification_status: "verified",
+            verification_code: "XM1234",
+            review_note: null,
+            verified_at: "2026-11-02T00:00:00.000Z",
+            created_at: "2026-11-01T00:00:00.000Z",
+            updated_at: "2026-11-02T00:00:00.000Z",
+            bindings: [{ id: "b-1", campaign_id: CAMPAIGN, bound_at: "2026-11-03T00:00:00.000Z", released_at: null }],
+          },
+        ],
+      }
+    }
+    if (call.target === "rpc:public_organizer") {
+      return {
+        data: [
+          {
+            display_name: "Quỹ Ánh Sáng",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "quy-anh-sang",
+          },
+        ],
+      }
+    }
+    return undefined
+  }
+})
+
+describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
+  it("rejects invalid campaign id without running screening or touching dbService", async () => {
+    const res = await runOrganizerAiPrecheckAction("not-a-uuid")
+    expect(res).toEqual({
+      ok: false,
+      errorVi: expect.stringContaining("Không tìm thấy chiến dịch"),
+    })
+    expect(state.requireSessionMock).toHaveBeenCalledWith("/me/campaigns")
+    expect(state.runTrustScreeningMock).not.toHaveBeenCalled()
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("rejects callers when campaign is missing or caller is neither owner nor editor", async () => {
+    // Missing campaign
+    state.userHandler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: null }
+      return undefined
+    }
+    const missing = await runOrganizerAiPrecheckAction(CAMPAIGN)
+    expect(missing.ok).toBe(false)
+    expect(state.runTrustScreeningMock).not.toHaveBeenCalled()
+
+    // Outsider / staff who sees managed_campaigns row but holds neither owner nor editor role
+    state.session = { user: { id: OUTSIDER, email: null, name: null }, accessToken: "outsider-jwt" }
+    state.userHandler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: makeCampaignRow() }
+      if (call.target === "rpc:my_campaign_roles") return { data: [] }
+      return undefined
+    }
+    const forbidden = await runOrganizerAiPrecheckAction(CAMPAIGN)
+    expect(forbidden).toEqual({
+      ok: false,
+      errorVi: expect.stringContaining("không có quyền"),
+    })
+    expect(state.runTrustScreeningMock).not.toHaveBeenCalled()
+    expect(state.checkScreeningRateLimitMock).not.toHaveBeenCalled()
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("screens full campaign + owner organizer + bound receiving account for campaign owner (never dbService)", async () => {
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+
+    expect(res).toEqual({
+      ok: true,
+      report: SAMPLE_REPORT,
+      scope: "full_owner",
+    })
+    expect(state.requireSessionMock).toHaveBeenCalledWith(`/me/campaigns/${CAMPAIGN}`)
+    expect(state.deriveScreeningRateLimitKeyMock).toHaveBeenCalledWith("organizer", { userId: OWNER })
+    expect(state.checkScreeningRateLimitMock).toHaveBeenCalledWith("organizer", "hashed-user-key")
+    expect(state.runTrustScreeningMock).toHaveBeenCalledTimes(1)
+
+    const [input, options] = state.runTrustScreeningMock.mock.calls[0] as [ScreeningInput, { db?: unknown }]
+    expect(input).toMatchObject({
+      surface: "organizer",
+      campaignId: CAMPAIGN,
+      campaignSlug: "xay-truong-vung-cao",
+      campaignTitle: "Xây 2 phòng học cho học sinh vùng cao",
+      campaignType: "give",
+      goalAmountVnd: 80_000_000,
+      beneficiaryName: "Trường Tiểu học Bản Mây",
+      endsAt: "2027-01-31T00:00:00.000Z",
+      milestones: [
+        { title: "Đợt 1: Mua vật liệu", targetAmountVnd: 30_000_000 },
+        { title: "Đợt 2: Thi công hoàn thiện", targetAmountVnd: 50_000_000 },
+      ],
+      phone: "0912345678",
+      organizerLegalName: "Quỹ Ánh Sáng Cộng Đồng",
+      organizerName: "Quỹ Ánh Sáng",
+      organizerHandle: "quy-anh-sang",
+      organizerVerificationStatus: "verified",
+      organizerKind: "organization",
+      bankBin: "970436",
+      bankCode: "VCB",
+      accountNumber: "0011009988776",
+      accountName: "QUY ANH SANG CONG DONG",
+    })
+    expect(options.db).toBeDefined()
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("enforces #264 co-organizer isolation: screens content only and NEVER fetches or passes owner phone or bank account", async () => {
+    state.session = { user: { id: EDITOR, email: null, name: null }, accessToken: "editor-jwt" }
+    const baseHandler = state.userHandler
+    state.userHandler = (call) => {
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      return baseHandler(call)
+    }
+
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+
+    expect(res).toEqual({
+      ok: true,
+      report: SAMPLE_REPORT,
+      scope: "content_only",
+    })
+    expect(state.deriveScreeningRateLimitKeyMock).toHaveBeenCalledWith("organizer", { userId: EDITOR })
+    expect(state.runTrustScreeningMock).toHaveBeenCalledTimes(1)
+
+    const [input] = state.runTrustScreeningMock.mock.calls[0] as [ScreeningInput]
+    expect(input.surface).toBe("organizer")
+    expect(input.campaignTitle).toBe("Xây 2 phòng học cho học sinh vùng cao")
+    expect(input.milestones).toHaveLength(2)
+    expect(input.organizerName).toBe("Quỹ Ánh Sáng")
+    expect(input.organizerVerificationStatus).toBe("verified")
+    expect(input.organizerKind).toBe("organization")
+
+    // Strictly isolated (#264): owner PII & financial details MUST be undefined
+    expect(input.phone).toBeUndefined()
+    expect(input.organizerLegalName).toBeUndefined()
+    expect(input.organizerHandle).toBeUndefined()
+    expect(input.bankBin).toBeUndefined()
+    expect(input.bankCode).toBeUndefined()
+    expect(input.accountNumber).toBeUndefined()
+    expect(input.accountName).toBeUndefined()
+
+    // Editor MUST NEVER query owner-private tables
+    const touchedTargets = state.userCalls.map((c) => c.target)
+    expect(touchedTargets).not.toContain("organizers")
+    expect(touchedTargets).not.toContain("receiving_accounts")
+    expect(touchedTargets).not.toContain("account_bindings")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("returns a friendly Vietnamese rate-limit error when organizer exceeds 10 checks/hr", async () => {
+    state.checkScreeningRateLimitMock.mockReturnValue({
+      allowed: false,
+      retryAfterSeconds: 840,
+      limit: 10,
+    })
+
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+
+    expect(res).toEqual({
+      ok: false,
+      errorVi: expect.stringContaining("10 lượt kiểm tra AI trong 1 giờ"),
+    })
+    expect(res.ok ? "" : res.errorVi).toContain("14 phút")
+    expect(state.runTrustScreeningMock).not.toHaveBeenCalled()
+  })
+
+  it("degrades cleanly when screening engine throws an unexpected error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.runTrustScreeningMock.mockRejectedValue(new Error("upstream timeout"))
+
+    const res = await runOrganizerAiPrecheckAction(CAMPAIGN)
+
+    expect(res).toEqual({
+      ok: false,
+      errorVi: expect.stringContaining("Không thể chạy kiểm tra AI"),
+    })
+    errorSpy.mockRestore()
+  })
+})
