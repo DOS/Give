@@ -12,6 +12,49 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v27 (2026-12-12)
+
+Changes on `dev` since Give v26 (`19932ffb`, Dropzone-First `/kiem-tra-sao-ke`
+UX, 47-Bank NAPAS Auto-Detection, Opt-In DOS Claw AI Column Mapper & Universal
+47-Bank Production Statement Parser — 100% App-only release, zero database
+schema changes, verified in real Desktop 1440×900 & Mobile 390×844 browsers):
+
+- Dropzone-First `/kiem-tra-sao-ke` UX, 47-Bank Auto-Detection & Deterministic
+  Mathematical Column Inference: flips `/kiem-tra-sao-ke` so the local file
+  dropzone appears FIRST at the top of the card (removing all `"Bước 1"` /
+  `"Bước 2"` step labels and moving the 9 one-tap demo presets into a compact
+  strip below), expands auto-detection across all 47 Vietnamese NAPAS banks from
+  `@/lib/banks` with word-boundary collision guards while preserving top
+  priority for the 9 dedicated bank templates, adds bounded `BigInt`
+  content-based mathematical column inference (`B[i] === B[i-1] + C[i] - D[i]`
+  chronological & newest-first reverse across >= 3 consecutive transitions for
+  headerless/abbreviated exports), and adds validated `overrideLayout` + Decree
+  13 `extractAnonymizedPreview` (`#607` / `#610`).
+- Privacy-Safe Opt-In AI Column Mapper (DOS Claw + Vercel AI Gateway Fallback):
+  adds `POST /api/statement-checker/ai-map-columns` backed by
+  `apps/web/src/server/statement-checker/ai-column-mapper.ts` (DOS Claw primary
+  via `invokeDosClawBufferedTurn` -> Vercel AI Gateway `google/gemini-2.5-flash`
+  fallback) with client+server Decree 13 double-scrubbing (phones, CCCD,
+  accounts `****XXXX`, emails, XML/control chars), `<untrusted_statement_preview>`
+  prompt-injection isolation, strict Zod/bounds/non-overlapping column & 47-bank
+  NAPAS BIN validation (zero financial math by AI), same-origin CSRF guard,
+  8,192-byte header+streaming cap, HMAC 5 req / 15 min IP rate limiting, and
+  `Cache-Control: no-store`. Strictly 100% opt-in on `/kiem-tra-sao-ke` (zero
+  network requests on default file drop) — appears only when local column
+  detection fails, then runs deterministic local `BigInt` reconciliation on the
+  AI-mapped layout (`#608` / `#612`).
+- Production Universal 47-Bank Mathematical Statement Parser (`universal-vn`) &
+  Smart `/me/statements` Auto-Selection: adds `universal-vn` registered across
+  all 47 NAPAS BINs (after the 9 dedicated parsers so those remain default for
+  their banks while unlocking Vietnam's other 38 banks with zero DB migrations),
+  combining bilingual VN/EN headers + bounded Pass 2 `BigInt` running-balance
+  inference, continuous running-balance verification, opening/closing balance
+  checks, foreign-currency refusal, end-to-end production cross-bank banner
+  refusal via `pipeline.ts` `{ bankBin: account.bank_bin }`, and Decree 13
+  `****XXXX` scrubbing across `counterpartyAccount`, `counterpartyName`,
+  `description`, and raw cells, plus seamless auto-selection in
+  `/me/statements/UploadForm.tsx` (`#609` / `#611`).
+
 ### Give v26 (2026-12-12)
 
 Changes on `dev` since Give v25 (`fbffd2c3`, CSS Subgrid Card Alignment &
@@ -3179,15 +3222,25 @@ Promoted with JOY's approval:
   public copy refresh across all trust/partner pages (`#595` / #598), and
   release docs sync (#599).
 
+- **Give v26 (`#601`–`#602`, 100% App-only release):** Give `main` merged `dev`
+  through #606 (merge commit `19932ffb`, zero new database migrations, verified
+  live in Desktop 1440×900 & Mobile 390×844 browsers on `https://give.vn` with
+  `0.000px` progress-bar alignment delta), deploying 5-track CSS subgrid
+  alignment on `CampaignCard` & `SampleCampaignCard` across all 7 parent grids
+  (`#601` / #603), `globals.css` Baseline typography/scrollbar stability +
+  secondary CSS subgrid alignment across 8 directory & marketing pages
+  (`#602` / #604), and release docs sync (#605).
+
 ### Pending Production (on `dev` / Beta, 2026-12-12)
 
-- **Give v26 (`#601`–`#602`, CSS Subgrid Card Alignment & Site-Wide
-  `modern-web-guidance` UI/UX Standardization — 100% App-only, zero DB
-  changes):** 5-track CSS subgrid alignment for `CampaignCard` &
-  `SampleCampaignCard` across all 7 parent grids (`#601` / `PR #603`) and
-  `globals.css` Baseline typography/scrollbar stability + secondary CSS subgrid
-  alignment across `/to-chuc`, `/danh-muc`, `/don-vi-to-chuc`, `/doanh-nghiep`,
-  `/gioi-thieu`, `/minh-bach`, `/nghi-dinh-93`, and `/tro-ly` (`#602` /
-  `PR #604`, verified live in Desktop 1440×900 & Mobile 390×844 browser with
-  `0px` progress-bar alignment delta) are staged on `dev`
-  (`https://beta.give.vn`) and await Production promotion.
+- **Give v27 (`#607`–`#609`, Dropzone-First `/kiem-tra-sao-ke`, 47-Bank NAPAS
+  Auto-Detection, Opt-In DOS Claw AI Column Mapper & Production `universal-vn`
+  47-Bank Parser — 100% App-only, zero DB changes):** dropzone-first UX flip +
+  47-bank auto-detection + deterministic `BigInt` column inference (`#607` /
+  `PR #610`), privacy-safe opt-in DOS Claw AI Column Mapper at
+  `POST /api/statement-checker/ai-map-columns` (`#608` / `PR #612`), and
+  production `universal-vn` 47-bank mathematical statement parser + seamless
+  `/me/statements` auto-selection with production cross-bank banner enforcement
+  (`#609` / `PR #611`, verified in Desktop 1440×900 & Mobile 390×844 browser
+  with live Agribank `970405` auto-detection & zero network calls) are staged on
+  `dev` (`https://beta.give.vn`) and await Production promotion.

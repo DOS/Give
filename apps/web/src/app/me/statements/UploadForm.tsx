@@ -4,6 +4,7 @@ import Link from "next/link"
 import { startTransition, useActionState, useState } from "react"
 
 import { ContactText } from "@/components/ContactText"
+import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 
@@ -11,17 +12,21 @@ import { fileInputClass } from "../_components/Panel"
 
 import type { UploadResult } from "./actions"
 
+const UNIVERSAL_PARSER_NAME = "universal-vn"
+
 export interface UploadChoice {
   id: string
   label: string
-  /** Formats of the account's bank; empty until that bank's parser exists. */
+  /** Formats of the account's bank in priority order (dedicated parser first, universal-vn fallback last). */
   parsers: { name: string; label: string }[]
 }
 
 /**
- * Account and format pickers plus the file input. Only formats of the chosen
- * account's bank are offered; with none, the form says so instead of letting
- * the person upload a file nobody can read.
+ * Account and format pickers plus the file input. All 47 Vietnamese NAPAS banks
+ * are supported: 38 banks auto-select `universal-vn` seamlessly without a
+ * redundant dropdown, while the 9 banks with dedicated parsers auto-select
+ * their dedicated parser and offer `universal-vn` as a clean fallback if the
+ * bank updates its export template.
  */
 export function UploadForm({
   action,
@@ -35,12 +40,23 @@ export function UploadForm({
 }) {
   const [state, formAction, pending] = useActionState(action, null)
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "")
+  const [selectedParsers, setSelectedParsers] = useState<Record<string, string>>({})
   const [tooLarge, setTooLarge] = useState(false)
+
   const parsers = accounts.find((a) => a.id === accountId)?.parsers ?? []
+  const defaultParser = parsers[0]?.name ?? ""
+  const activeParserName =
+    selectedParsers[accountId] && parsers.some((p) => p.name === selectedParsers[accountId])
+      ? selectedParsers[accountId]
+      : defaultParser
+  const activeParser = parsers.find((p) => p.name === activeParserName) ?? parsers[0] ?? null
+  const isSingleParser = parsers.length === 1 && activeParser !== null
+  const isUniversalActive = activeParser?.name === UNIVERSAL_PARSER_NAME
 
   return (
     <form
       action={formAction}
+      aria-label="Tải sao kê ngân hàng mới"
       className="max-w-160 space-y-6"
       onSubmit={(event) => {
         // Keeps the chosen file and pickers when the server refuses the upload (see ActionForm).
@@ -76,28 +92,71 @@ export function UploadForm({
 
       {parsers.length === 0 ? (
         <Callout tone="warning" role="status">
-          Định dạng sao kê của ngân hàng này chưa được hỗ trợ. Give đang bổ sung từng ngân hàng; khi định dạng của ngân
-          hàng bạn sẵn sàng, bạn có thể tải sao kê lên ở đây.
+          Tài khoản nhận này chưa có mã ngân hàng NAPAS hợp lệ. Hãy kiểm tra lại thông tin tài khoản tại mục Tài khoản
+          nhận tiền.
         </Callout>
       ) : (
         <>
-          <div>
-            <label htmlFor="parser" className="label">
-              Định dạng sao kê
-            </label>
-            <select id="parser" name="parser" className="field" required key={accountId}>
-              {parsers.map((parser) => (
-                <option key={parser.name} value={parser.name}>
-                  {parser.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isSingleParser ? (
+            <div className="space-y-2" data-parser-mode="auto-single">
+              <input type="hidden" name="parser" value={activeParser.name} />
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-fg">Định dạng sao kê</span>
+                <Badge tone="brand">{isUniversalActive ? "Tự động nhận diện" : activeParser.label}</Badge>
+              </div>
+              <p className="text-sm text-muted">
+                {isUniversalActive
+                  ? "Tự động nhận diện định dạng sao kê (47 ngân hàng NAPAS · kiểm toán số dư liên tục). Hỗ trợ file CSV và Excel xuất nguyên bản từ ngân hàng."
+                  : `Tự động chọn định dạng ${activeParser.label}.`}
+              </p>
+            </div>
+          ) : (
+            <div data-parser-mode="dedicated-with-fallback">
+              <label htmlFor="parser" className="label">
+                Định dạng sao kê
+              </label>
+              <select
+                id="parser"
+                name="parser"
+                className="field"
+                required
+                aria-describedby="parser_hint"
+                value={activeParserName}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setSelectedParsers((prev) => ({ ...prev, [accountId]: next }))
+                }}
+              >
+                {parsers.map((parser, index) => (
+                  <option key={parser.name} value={parser.name}>
+                    {index === 0 && parser.name !== UNIVERSAL_PARSER_NAME ? `${parser.label} (Mặc định)` : parser.label}
+                  </option>
+                ))}
+              </select>
+              <p id="parser_hint" className="hint">
+                {isUniversalActive
+                  ? "Tự động nhận diện định dạng sao kê (47 ngân hàng NAPAS · kiểm toán số dư liên tục)."
+                  : "Mặc định dùng bộ đọc riêng cho ngân hàng này. Nếu ngân hàng vừa đổi mẫu file xuất, bạn có thể chọn «Tự động nhận diện (47 ngân hàng · CSV / Excel)»."}
+              </p>
+            </div>
+          )}
+
           <div>
             <label htmlFor="file" className="label">
               File sao kê
             </label>
-            <input id="file" name="file" type="file" className={fileInputClass} required aria-describedby="file_hint" />
+            <input
+              id="file"
+              name="file"
+              type="file"
+              className={fileInputClass}
+              required
+              aria-describedby="file_hint"
+              aria-invalid={tooLarge || undefined}
+              onChange={() => {
+                if (tooLarge) setTooLarge(false)
+              }}
+            />
             <p id="file_hint" className="hint">
               File xuất nguyên bản từ ngân hàng, tối đa 4 MB và 5.000 dòng. Tải lại cùng một file không ghi trùng.
             </p>

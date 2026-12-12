@@ -1,19 +1,24 @@
-import { detectBankLayout } from "./bank-detector"
+import { detectBankLayout, normalizeHeaderText } from "./bank-detector"
 import { parseCsvBytes, parseCsvText } from "./csv-parser"
+import { maskStatementDescription } from "./privacy-masker"
 import { reconcileStatementGrid } from "./reconciliation-matcher"
 import { getSampleBankPreset } from "./samples"
 import {
   MAX_PARSED_ROWS,
   MAX_STATEMENT_FILE_BYTES,
   StatementCheckerError,
+  type ColumnMapping,
+  type DetectedBankLayout,
   type ParsedStatementRow,
   type SampleBankId,
   type StatementCheckResult,
   type StatementFilter,
+  type StatementPreview,
   type StatementSourceKind,
 } from "./types"
 
 export * from "./bank-detector"
+export * from "./column-inference"
 export * from "./csv-parser"
 export * from "./privacy-masker"
 export * from "./reconciliation-matcher"
@@ -22,6 +27,10 @@ export * from "./types"
 
 const SUPPORTED_TEXT_EXTENSIONS = new Set([".csv", ".tsv", ".txt"])
 const SUPPORTED_XLSX_EXTENSIONS = new Set([".xlsx"])
+
+const FOREIGN_CURRENCY_PREAMBLE_REGEX =
+  /\b(?:currency|loai tien|don vi tien te|tien te)\s+(?:usd|eur|gbp|jpy|sgd|aud|cad|chf|krw|cny|thb|hkd)\b/
+const FOREIGN_CURRENCY_HEADER_REGEX = /\b(?:usd|eur|gbp|jpy|sgd|aud|cad|chf|krw|cny|thb|hkd)\b/
 
 function fileExtension(name: string): string {
   const idx = name.lastIndexOf(".")
@@ -57,6 +66,133 @@ function stringifySheetCell(cell: unknown): string {
   return String(cell)
 }
 
+function assertVndCurrency(grid: readonly (readonly string[])[], layout: DetectedBankLayout): void {
+  const preambleEnd = Math.max(0, layout.headerRowIndex)
+  const preambleText = grid
+    .slice(0, preambleEnd)
+    .flatMap((row) => row)
+    .map((cell) => normalizeHeaderText(cell))
+    .join(" ")
+
+  if (FOREIGN_CURRENCY_PREAMBLE_REGEX.test(preambleText)) {
+    throw new StatementCheckerError(
+      "UNSUPPORTED_FORMAT",
+      "Công cụ chỉ hỗ trợ đối soát sao kê tiền tệ VND. Tệp sao kê ngoại tệ hiện chưa được hỗ trợ."
+    )
+  }
+
+  const headerRow = layout.headerRowIndex >= 0 ? (grid[layout.headerRowIndex] ?? []) : []
+  const moneyColIndices = [
+    layout.columns.debit,
+    layout.columns.credit,
+    layout.columns.amount,
+    layout.columns.balance,
+  ].filter((idx): idx is number => idx !== null)
+
+  for (const colIdx of moneyColIndices) {
+    const headerCell = normalizeHeaderText(headerRow[colIdx] ?? "")
+    if (headerCell && FOREIGN_CURRENCY_HEADER_REGEX.test(headerCell)) {
+      throw new StatementCheckerError(
+        "UNSUPPORTED_FORMAT",
+        "Công cụ chỉ hỗ trợ đối soát sao kê tiền tệ VND. Tệp sao kê ngoại tệ hiện chưa được hỗ trợ."
+      )
+    }
+  }
+}
+
+function validateOverrideLayout(
+  grid: readonly (readonly string[])[],
+  override: DetectedBankLayout
+): DetectedBankLayout {
+  if (grid.length === 0) {
+    throw new StatementCheckerError("EMPTY_FILE", "Tệp sao kê trống hoặc không có dòng dữ liệu nào.")
+  }
+
+  if (
+    !Number.isInteger(override.headerRowIndex) ||
+    override.headerRowIndex < -1 ||
+    override.headerRowIndex >= grid.length
+  ) {
+    throw new StatementCheckerError(
+      "PARSE_FAILED",
+      "Cấu hình hàng tiêu đề (headerRowIndex) nằm ngoài phạm vi tệp sao kê."
+    )
+  }
+
+  let maxCols = 0
+  for (let i = Math.max(0, override.headerRowIndex); i < grid.length; i += 1) {
+    if (grid[i].length > maxCols) maxCols = grid[i].length
+  }
+
+  const cols = override.columns
+  const roleEntries = Object.entries(cols) as [keyof ColumnMapping, number | null][]
+  for (const [, colIdx] of roleEntries) {
+    if (colIdx === null) continue
+    if (!Number.isInteger(colIdx) || colIdx < 0 || colIdx >= maxCols) {
+      throw new StatementCheckerError("PARSE_FAILED", "Cấu hình chỉ số cột nằm ngoài phạm vi bảng dữ liệu sao kê.")
+    }
+  }
+
+  const hasMoneyColumn = cols.debit !== null || cols.credit !== null || cols.amount !== null
+  if (!hasMoneyColumn) {
+    throw new StatementCheckerError(
+      "PARSE_FAILED",
+      "Cấu hình cột phải chỉ định tối thiểu một cột số tiền (phát sinh nợ, phát sinh có hoặc số tiền)."
+    )
+  }
+
+  if (cols.debit !== null && cols.credit !== null && cols.debit === cols.credit) {
+    throw new StatementCheckerError("PARSE_FAILED", "Cột phát sinh nợ và phát sinh có không được trùng nhau.")
+  }
+
+  if (
+    cols.balance !== null &&
+    (cols.balance === cols.debit || cols.balance === cols.credit || cols.balance === cols.amount)
+  ) {
+    throw new StatementCheckerError("PARSE_FAILED", "Cột số dư không được trùng với cột số tiền giao dịch.")
+  }
+
+  return {
+    ...override,
+    detectionMethod: override.detectionMethod ?? "ai-override",
+    bankBin: override.bankBin ?? null,
+    headers:
+      override.headers.length > 0
+        ? override.headers
+        : override.headerRowIndex >= 0
+          ? (grid[override.headerRowIndex] ?? []).map((cell) => cell.trim())
+          : [],
+  }
+}
+
+/**
+ * Extracts a compact, Decree 13 PII-masked preview of the first few non-empty rows of a
+ * statement grid so optional column-mapping helpers never see raw phone/CCCD/account numbers.
+ */
+export function extractAnonymizedPreview(grid: readonly (readonly string[])[], maxRows = 5): StatementPreview {
+  const nonEmpty = grid.filter((row) => row.some((cell) => cell.trim() !== ""))
+  if (nonEmpty.length === 0) {
+    return { headers: [], sampleRows: [], totalRows: 0, columnCount: 0 }
+  }
+
+  const limit = Math.max(1, Math.min(maxRows, 20))
+  const maskCell = (cell: string) => maskStatementDescription(cell.trim()).masked.slice(0, 120)
+
+  const headers = nonEmpty[0].map(maskCell)
+  const sampleRows = nonEmpty.slice(1, 1 + limit).map((row) => row.map(maskCell))
+  let columnCount = headers.length
+  for (const row of sampleRows) {
+    if (row.length > columnCount) columnCount = row.length
+  }
+
+  return {
+    headers,
+    sampleRows,
+    totalRows: nonEmpty.length,
+    columnCount,
+  }
+}
+
 /**
  * Analyzes an already-parsed 2D string grid (from CSV or XLSX) 100% locally in memory.
  */
@@ -68,9 +204,15 @@ export function analyzeStatementGrid(
     fileName?: string | null
     truncatedByParser?: boolean
     maxRows?: number
+    overrideLayout?: DetectedBankLayout
   }
 ): StatementCheckResult {
-  const layout = detectBankLayout(grid)
+  const layout = options.overrideLayout
+    ? validateOverrideLayout(grid, options.overrideLayout)
+    : detectBankLayout(grid, { fileName: options.fileName })
+
+  assertVndCurrency(grid, layout)
+
   const { rows, summary } = reconcileStatementGrid(grid, layout, {
     truncatedByParser: options.truncatedByParser,
     maxRows: options.maxRows,
@@ -79,7 +221,7 @@ export function analyzeStatementGrid(
   if (rows.length === 0) {
     throw new StatementCheckerError(
       "EMPTY_FILE",
-      "Đã nhận diện hàng tiêu đề nhưng không tìm thấy dòng giao dịch hợp lệ nào (có số tiền phát sinh nợ/có khác 0)."
+      "Đã nhận diện cấu trúc cột nhưng không tìm thấy dòng giao dịch VND hợp lệ nào (có số tiền phát sinh nợ/có khác 0)."
     )
   }
 
@@ -103,6 +245,7 @@ export function analyzeStatementCsv(
     sourceLabel: string
     fileName?: string | null
     maxRows?: number
+    overrideLayout?: DetectedBankLayout
   }
 ): StatementCheckResult {
   const parsed = parseCsvText(csvText, { maxRows: options.maxRows })
@@ -131,7 +274,10 @@ export function analyzeSampleBank(bankId: SampleBankId): StatementCheckResult {
  * `.xlsx` support dynamically imports `read-excel-file/browser` on demand so the
  * initial page JavaScript bundle pays 0 extra bytes.
  */
-export async function analyzeLocalStatementFile(file: File): Promise<StatementCheckResult> {
+export async function analyzeLocalStatementFile(
+  file: File,
+  options: { overrideLayout?: DetectedBankLayout } = {}
+): Promise<StatementCheckResult> {
   if (file.size > MAX_STATEMENT_FILE_BYTES) {
     throw new StatementCheckerError(
       "FILE_TOO_LARGE",
@@ -157,6 +303,7 @@ export async function analyzeLocalStatementFile(file: File): Promise<StatementCh
         sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
         fileName: file.name,
         truncatedByParser,
+        overrideLayout: options.overrideLayout,
       })
     } catch (error) {
       if (error instanceof StatementCheckerError) throw error
@@ -188,6 +335,7 @@ export async function analyzeLocalStatementFile(file: File): Promise<StatementCh
     sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
     fileName: file.name,
     truncatedByParser: parsed.truncated,
+    overrideLayout: options.overrideLayout,
   })
 }
 

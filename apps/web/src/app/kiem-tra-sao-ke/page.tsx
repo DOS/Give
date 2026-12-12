@@ -10,7 +10,7 @@ import { StatementCheckerClient } from "./StatementCheckerClient"
 
 const PAGE_TITLE = "Thử đọc & đối soát sao kê ngân hàng trong 5 giây"
 const PAGE_DESCRIPTION =
-  "Công cụ kiểm thử sao kê minh bạch 100% trên trình duyệt của Give.vn: chọn mẫu 1 chạm từ 9 ngân hàng VN (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) hoặc đọc tệp CSV/Excel cục bộ để tự động ẩn SĐT/CCCD, khớp mã GV và kiểm tra số dư liên tục mà không tải lên máy chủ."
+  "Công cụ kiểm tra & đối soát sao kê minh bạch 100% trên trình duyệt của Give.vn: tự động nhận diện cả 47 ngân hàng NAPAS Việt Nam (9 mẫu chuẩn chuyên biệt MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học cho mọi tệp CSV/TSV/Excel), tự động ẩn SĐT/CCCD, khớp mã GV và kiểm tra số dư liên tục mà không tải lên máy chủ."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -27,10 +27,13 @@ export const metadata: Metadata = {
 }
 
 /**
- * Privacy-First In-Browser Statement Reconciliation Checker (`/kiem-tra-sao-ke`, DOS/Give#528).
+ * Privacy-First In-Browser Statement Reconciliation Checker (`/kiem-tra-sao-ke`,
+ * DOS/Give#528, DOS/Give#594, DOS/Give#607).
  *
  * Strict invariants:
  * - 100% client-side processing; zero database queries and zero file uploads.
+ * - Supports all 47 Vietnamese NAPAS banks automatically (9 dedicated templates +
+ *   deterministic mathematical column inference + 9 instant 1-tap demo samples).
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly 1 primary CTA per screen region, sequential headings (`h1` -> `h2` -> `h3` -> `h4`).
  */
@@ -42,19 +45,20 @@ export default function StatementCheckerPage() {
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
           <div className="min-w-0">
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
-              Công cụ kiểm thử sao kê · 100% trên trình duyệt
+              Công cụ kiểm tra sao kê · 47 ngân hàng NAPAS · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Thử ngay cách Give.vn tự động nhận diện định dạng sao kê của 9 ngân hàng lớn tại Việt Nam (MB Bank,
-              Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank), che thông tin cá nhân nhạy
-              cảm (SĐT, CCCD, số tài khoản đối ứng), khớp mã ủng hộ GV và kiểm tra tính liên tục của chuỗi số dư chỉ
-              trong vài giây.
+              Kéo thả tệp sao kê CSV, TSV hoặc Excel (.xlsx) của bất kỳ ngân hàng nào trong 47 ngân hàng NAPAS tại Việt
+              Nam — với 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank,
+              VietinBank, Sacombank) cùng suy luận cấu trúc cột tự động bằng toán học cho mọi định dạng khác. Công cụ tự
+              động che thông tin cá nhân nhạy cảm (SĐT, CCCD, số tài khoản đối ứng), khớp mã ủng hộ GV và kiểm tra tính
+              liên tục của chuỗi số dư chỉ trong vài giây.
             </p>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
               <ButtonLink href="#kiem-tra-sao-ke" size="lg" className="max-sm:w-full">
-                Thử ngay với sao kê mẫu
+                Kiểm tra sao kê ngay
               </ButtonLink>
               <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
                 Xem chiến dịch mẫu 60 giây
@@ -90,7 +94,8 @@ export default function StatementCheckerPage() {
           Trình đọc &amp; đối soát sao kê trực tiếp trên trình duyệt
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Chọn một trong 9 bộ sao kê mẫu bên dưới hoặc mở tệp CSV/TSV/Excel (.xlsx) từ máy của bạn để kiểm thử ngay.
+          Thả tệp CSV, TSV hoặc Excel (.xlsx) từ bất kỳ ngân hàng Việt Nam nào vào khung bên dưới để tự động nhận diện —
+          hoặc xem nhanh với 9 bộ sao kê mẫu 1 chạm.
         </p>
 
         <div className="mt-6">

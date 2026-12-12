@@ -44,11 +44,11 @@ vi.mock("./actions", () => ({ uploadStatement: vi.fn(async () => null) }))
 
 const { default: StatementsPage } = await import("./page")
 
-function account(owner: string): UploadAccount {
+function account(owner: string, bankBin = "970407"): UploadAccount {
   return {
     id: "bbbbbbbb-0000-4000-8000-000000000001",
     owner_user_id: owner,
-    bank_bin: "970407",
+    bank_bin: bankBin,
     account_number: "19000000000001",
     account_name: "NGUYEN VAN A",
     verification_status: "verified",
@@ -94,5 +94,28 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(checkerLink?.textContent).toContain("Kiểm thử file sao kê cục bộ")
     expect(checkerLink?.className).toContain("min-h-11")
     expect(checkerLink?.className).not.toContain("btn-primary")
+  })
+
+  it("auto-selects universal-vn seamlessly for a newly unlocked NAPAS bank like Agribank (DOS/Give#609)", async () => {
+    state.accounts = [account(VIEWER, "970405")]
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const hiddenParser = doc.querySelector<HTMLInputElement>('input[type="hidden"][name="parser"]')
+    expect(hiddenParser?.value).toBe("universal-vn")
+    expect(doc.querySelector("select#parser")).toBeNull()
+    expect(doc.body.textContent).toContain("47 ngân hàng NAPAS")
+    expect(doc.body.textContent).not.toContain("chưa được hỗ trợ")
+  })
+
+  it("prioritizes the dedicated parser first with universal-vn as fallback for a dedicated bank (DOS/Give#609)", async () => {
+    state.accounts = [account(VIEWER, "970407")]
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const parserSelect = doc.querySelector<HTMLSelectElement>("select#parser")
+    expect(parserSelect).not.toBeNull()
+    const optionValues = [...parserSelect!.querySelectorAll("option")].map((o) => o.getAttribute("value"))
+    expect(optionValues).toEqual(["tcb-business", "universal-vn"])
   })
 })

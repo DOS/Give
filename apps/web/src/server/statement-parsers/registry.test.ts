@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { BANKS } from "@/lib/banks"
 import { StatementImportError } from "@/server/channels/statement-import/errors"
 import { csvStatementParser } from "@/test/csv-statement-parser"
 
@@ -51,18 +52,42 @@ describe("ParserRegistry", () => {
     expect(() => new ParserRegistry([csvStatementParser({ bankBins })])).toThrow("six-digit bank BINs")
   })
 
-  it("ships all nine production Vietnamese bank statement parsers (DOS/Give#17, #527, #593)", () => {
+  it("ships all nine dedicated parsers first plus universal-vn across all 47 NAPAS banks (DOS/Give#17, #527, #593, #609)", () => {
     expect(statementParsers.get("test-csv")).toBeUndefined()
-    expect(statementParsers.forBank("970407").map((p) => p.name)).toEqual(["tcb-business"])
-    expect(statementParsers.forBank("970422").map((p) => p.name)).toEqual(["mb-bank"])
-    expect(statementParsers.forBank("970436").map((p) => p.name)).toEqual(["vietcombank"])
-    expect(statementParsers.forBank("970418").map((p) => p.name)).toEqual(["bidv"])
-    expect(statementParsers.forBank("970416").map((p) => p.name)).toEqual(["acb"])
-    expect(statementParsers.forBank("970432").map((p) => p.name)).toEqual(["vpbank"])
-    expect(statementParsers.forBank("970423").map((p) => p.name)).toEqual(["tpbank"])
-    expect(statementParsers.forBank("970415").map((p) => p.name)).toEqual(["vietinbank"])
-    expect(statementParsers.forBank("970403").map((p) => p.name)).toEqual(["sacombank"])
+    expect(statementParsers.forBank("970407").map((p) => p.name)).toEqual(["tcb-business", "universal-vn"])
+    expect(statementParsers.forBank("970422").map((p) => p.name)).toEqual(["mb-bank", "universal-vn"])
+    expect(statementParsers.forBank("970436").map((p) => p.name)).toEqual(["vietcombank", "universal-vn"])
+    expect(statementParsers.forBank("970418").map((p) => p.name)).toEqual(["bidv", "universal-vn"])
+    expect(statementParsers.forBank("970416").map((p) => p.name)).toEqual(["acb", "universal-vn"])
+    expect(statementParsers.forBank("970432").map((p) => p.name)).toEqual(["vpbank", "universal-vn"])
+    expect(statementParsers.forBank("970423").map((p) => p.name)).toEqual(["tpbank", "universal-vn"])
+    expect(statementParsers.forBank("970415").map((p) => p.name)).toEqual(["vietinbank", "universal-vn"])
+    expect(statementParsers.forBank("970403").map((p) => p.name)).toEqual(["sacombank", "universal-vn"])
     expect(statementParsers.forBank("970499")).toEqual([])
+
+    const dedicatedBins = new Set([
+      "970407",
+      "970422",
+      "970436",
+      "970418",
+      "970416",
+      "970432",
+      "970423",
+      "970415",
+      "970403",
+    ])
+    expect(BANKS).toHaveLength(47)
+    for (const bank of BANKS) {
+      const supported = statementParsers.forBank(bank.bin)
+      expect(supported.length).toBeGreaterThanOrEqual(1)
+      if (dedicatedBins.has(bank.bin)) {
+        expect(supported).toHaveLength(2)
+        expect(supported[0].name).not.toBe("universal-vn")
+        expect(supported[1].name).toBe("universal-vn")
+      } else {
+        expect(supported.map((p) => p.name)).toEqual(["universal-vn"])
+      }
+    }
 
     const names = [
       "tcb-business",
@@ -74,6 +99,7 @@ describe("ParserRegistry", () => {
       "tpbank",
       "vietinbank",
       "sacombank",
+      "universal-vn",
     ]
     expect(new Set(names).size).toBe(names.length)
     for (const name of names) {

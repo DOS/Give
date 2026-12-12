@@ -38,7 +38,10 @@ export class ParserRegistry {
     return this.byName.get(name)
   }
 
-  /** Parsers that read statements of this bank, for the upload form. */
+  /**
+   * Parsers that read statements of this bank, in registration order (dedicated
+   * bank parsers first, universal fallback last), for the upload form.
+   */
   forBank(bankBin: string): StatementParser[] {
     return [...this.byName.values()].filter((parser) => parser.bankBins.includes(bankBin))
   }

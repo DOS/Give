@@ -353,7 +353,7 @@ export async function importStatementFile(
 
   let statement
   try {
-    statement = await parser.parse(upload.file)
+    statement = await parser.parse(upload.file, { bankBin: account.bank_bin })
   } catch (err) {
     if (err instanceof StatementImportError) throw err
     throw new StatementImportError("STATEMENT_PARSE_FAILED")
