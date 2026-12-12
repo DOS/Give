@@ -12,6 +12,39 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v25 (2026-12-12)
+
+Changes on `dev` since Give v24 (`61cccb7c`, Expand Bank Statement Parsers &
+Browser-Local Statement Checker to 9 Major Vietnamese Banks — 100% App-only
+release, zero database schema changes, shaped by Modern Web Guidance):
+
+- Production Bank Statement Parsers for 4 Additional Vietnamese Banks: adds
+  CSV and XLSX parsers for **VPBank** (`vpbank`, NAPAS BIN `970432`),
+  **TPBank** (`tpbank`, `970423`), **VietinBank** (`vietinbank`, `970415`), and
+  **Sacombank** (`sacombank`, `970403`) registered alongside Techcombank, MB
+  Bank, Vietcombank, BIDV, and ACB (9 production parsers total in
+  `statementParsers`), with exact `BigInt` VND arithmetic, Vietnamese &
+  bilingual header folding, continuous running-balance & ambiguity validation,
+  strict Decree 13 `****XXXX` counterparty account masking & `raw` cell
+  scrubbing, English/Vietnamese `BANK_BANNERS` cross-bank refusal (including
+  `techcombank-business` pre/post-table banner check), and a full 9×9 CSV +
+  XLSX cross-bank refusal matrix (`#593` / `#597`).
+- Browser-Local `/kiem-tra-sao-ke` Checker & 1-Tap Bank Samples Upgrade to 9
+  Banks: expands `SampleBankId`/`BankId`, bilingual `COLUMN_ALIASES`, and
+  disambiguated `BANK_SIGNALS` across all 9 Vietnamese banks, adds 4 synthetic
+  (zero real PII) 1-tap presets for VPBank, TPBank, VietinBank (newest-first
+  chain), and Sacombank with valid Base32 mod-31 `GV` checksums, continuous
+  `BigInt` running-balance verification, and instant Decree 13 phone/CCCD/account
+  masking, and updates `StatementCheckerClient.tsx` with 9 responsive `min-h-11`
+  `aria-pressed` bank pills using strict semantic tokens and zero server or
+  storage writes (`#594` / `#596`).
+- Public Copy, OpenGraph Card, FAQ & Cross-Links Refresh (5 -> 9 Banks):
+  updates `/kiem-tra-sao-ke` OG card (`"9 ngân hàng VN"` stat pill & 127-char
+  all-9-banks subtitle, 0 outbound fetches), `/kiem-tra-sao-ke` metadata & hero,
+  `SUPPORTED_BANKS` on `/gioi-thieu`, plus `/don-vi-to-chuc`, `/lien-he`,
+  `/bao-mat`, `/nghi-dinh-93`, `PartnerFaqAccordion`, and `decree-93-checklist`
+  so zero stale 5-bank copy remains across `apps/web/src/` (`#595` / `#598`).
+
 ### Give v24 (2026-12-12)
 
 Changes on `dev` since Give v23 (`8e582261`, Free Browser-Local Transparent
@@ -3099,14 +3132,23 @@ Promoted with JOY's approval:
   redirects (41 total) & `sitemap.ts` (18 static entries) (`#577` / #580), and
   release docs sync (#583).
 
-### Pending Production (on `dev` / Beta, 2026-12-12)
-
-- **Give v24 (`#585`–`#587`, Free Browser-Local Transparent VietQR Poster
-  Generator & Zalo/Facebook Caption Kit — 100% App-only, zero DB changes):**
-  Pure browser-local EMVCo VietQR encoder, 1080px Canvas/SVG poster renderer &
-  Zalo/Facebook/Short caption engine (`#585` / `PR #588`), RAM-only Decree 13
-  interactive VietQR Poster Studio at `/tao-poster-qr` (`#586` / `PR #590`), and
+- **Give v24 (`#585`–`#587`, 100% App-only release):** Give `main` merged `dev`
+  through #592 (merge commit `61cccb7c`, zero new database migrations, verified
+  live on `https://give.vn`), deploying the Pure Browser-Local EMVCo VietQR
+  Poster, 1080px Canvas/SVG & Caption Engine (`#585` / #588), strict Decree 13
+  RAM-only Interactive VietQR Poster Studio at `/tao-poster-qr` (`#586` / #590),
   `/tao-poster-qr` OG card, dual-synced `proxy.ts` CDN exemption, `SiteFooter`,
   cross-links, 3 explicit HTTP 301 redirects (44 total) & `sitemap.ts` (19
-  static entries) (`#587` / `PR #589`) are staged on `dev`
-  (`https://beta.give.vn`) and await Production promotion.
+  static entries) (`#587` / #589), and release docs sync (#591).
+
+### Pending Production (on `dev` / Beta, 2026-12-12)
+
+- **Give v25 (`#593`–`#595`, Expand Bank Statement Parsers & Browser-Local
+  Statement Checker to 9 Major Vietnamese Banks — 100% App-only, zero DB
+  changes):** Production CSV/XLSX parsers for VPBank (`970432`), TPBank
+  (`970423`), VietinBank (`970415`), and Sacombank (`970403`) with 9×9
+  cross-bank refusal matrix & Decree 13 PII scrubbing (`#593` / `PR #597`),
+  browser-local `/kiem-tra-sao-ke` 9-bank auto-detector & 4 synthetic 1-tap
+  presets (`#594` / `PR #596`), and 9-bank OG card, metadata, FAQ & public copy
+  refresh across all trust/partner pages (`#595` / `PR #598`) are staged on
+  `dev` (`https://beta.give.vn`) and await Production promotion.
