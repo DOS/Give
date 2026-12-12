@@ -54,6 +54,11 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+    const bottomCsrLink = bottomSection.querySelector('a[href="/de-xuat-csr"]')
+    expect(bottomCsrLink).not.toBeNull()
+    expect(bottomCsrLink?.className).toContain("min-h-11")
+    expect(bottomCsrLink?.className).toContain("link")
+    expect(bottomCsrLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with 4 presets, summary, export previews, and privacy notice
     expect(doc.querySelector("[data-budget-planner]")).not.toBeNull()

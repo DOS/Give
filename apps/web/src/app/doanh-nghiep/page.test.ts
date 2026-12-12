@@ -72,6 +72,12 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(govSection.querySelectorAll("ul > li")).toHaveLength(4)
     expect(govSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(govSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
+    const csrProposalLink = govSection.querySelector('a[href="/de-xuat-csr"]')
+    expect(csrProposalLink).not.toBeNull()
+    expect(csrProposalLink?.textContent).toContain("Tạo đề xuất tài trợ CSR 1:1")
+    expect(csrProposalLink?.className).toContain("min-h-11")
+    expect(csrProposalLink?.className).toContain("link")
+    expect(csrProposalLink?.className).not.toContain("btn-primary")
 
     // FAQ accordion renders all curated sponsor FAQs.
     const faqSection = doc.querySelector("#hoi-dap-tai-tro")!

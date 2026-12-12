@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 
 import { VerificationBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
@@ -24,6 +25,11 @@ export default async function StartPage() {
             {organizer
               ? "Chọn mẫu gợi ý hoặc bắt đầu bằng loại chiến dịch, tiêu đề và mục tiêu. Bạn có thể chỉnh sửa câu chuyện, danh mục và ảnh bìa ở bước sau."
               : "Trước tiên, cho chúng tôi biết ai đứng ra gây quỹ. Tên pháp lý cần khớp với tên chủ tài khoản nhận tiền."}
+          </p>
+          <p className="mt-2">
+            <Link href="/du-toan" className="inline-flex min-h-11 items-center link">
+              Chưa có bảng dự toán? Lập dự toán &amp; lộ trình giải ngân miễn phí →
+            </Link>
           </p>
         </div>
 
