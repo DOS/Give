@@ -121,4 +121,19 @@ describe("SiteFooter", () => {
       expect(html).not.toContain(`href="${legacyHref}"`)
     }
   })
+
+  it("links /tro-ly under Minh bạch while strictly preserving 3 <nav> elements (DOS/Give#577)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/tro-ly">Trợ lý AI DOS Claw<\/a><\/li>/
+    )
+
+    for (const legacyHref of ["/assistant", "/ai-assistant", "/chat"]) {
+      expect(html).not.toContain(`href="${legacyHref}"`)
+    }
+  })
 })

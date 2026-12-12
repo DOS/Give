@@ -12,6 +12,59 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v23 (2026-12-12)
+
+Changes on `dev` since Give v22 (`081d57d2`, DOS Claw Multi-Turn Streaming AI
+Assistant across Public `/tro-ly`, Organizer Campaign Editor
+`/me/campaigns/[id]`, and Admin AI Screening `/admin/ai-screening` — 100%
+App-only release, zero database schema changes, shaped by Modern Web Guidance):
+
+- DOS Claw Multi-Turn Streaming Backend & Stateless Session Binding: extends
+  `server-only` DOS Claw RFC 7523 ES256 client with multi-turn session
+  creation (`createDosClawSession`), raw SSE pass-through streaming
+  (`streamDosClawTurn`), replay (`getDosClawSessionEvents`), and run
+  interruption (`interruptDosClawRun`) with `member` token cache isolation
+  (`dosclaw-client.ts`), adds HMAC-SHA256 stateless session tokens with
+  `timingSafeEqual` & 12h TTL (`session-token.ts`), Decree 93/2021 guided
+  Vietnamese fallback engine (`guided-fallback.ts`) when `DOSCLAW_*` credentials
+  are absent, auth/RBAC/`#264` isolation/Decree 13 redaction chat service
+  (`chat-service.ts`, zero `dbService()`, live mid-session revocation
+  re-checks), client-safe types (`lib/dosclaw-chat/types.ts`), and 4
+  `force-dynamic` route handlers (`/api/assistant/sessions`,
+  `/api/assistant/sessions/[sessionId]/messages`, `/events` with header-only
+  `X-Give-Assistant-Session`, and `/interrupt`) (`#573` / `#578`).
+- Reusable `DosClawChatPanel` Streaming Widget & Public AI Assistant Page
+  (`/tro-ly`): adds RAM-only client SSE streaming engine (`sse-client.ts` with
+  UTF-8 chunk boundary safety, `503 agent_starting` retry preserving
+  `Idempotency-Key`, and zero `localStorage`/`sessionStorage`), reusable
+  `DosClawChatPanel.tsx` (Stop + `/interrupt`, Vietnamese Telex/VNI IME-safe
+  Enter submit, strict allowlisted canonical links, semantic tokens,
+  `sendButtonVariant`), and public `/tro-ly` page (`AssistantPageClient.tsx`,
+  `page.tsx`, `FAQPage` `safeJsonLd`) with role-tailored Vietnamese quick
+  prompts and Decree 93/2021 non-binding disclosures (`#574` / `#579`).
+- Organizer DOS Claw Assistant in Campaign Editor (`/me/campaigns/[id]`): adds
+  collapsible `OrganizerAssistantCard.tsx` preserving strict `#264`
+  co-organizer `content_only` isolation (zero owner PII, explicit editor scope
+  badge & tailored prompts), zero nested `.card .card`, single primary CTA
+  hierarchy (`sendButtonVariant="secondary"`), and `min-h-11` accessible
+  disclosure controls (`#575` / `#581`).
+- Admin DOS Claw Investigation Assistant in `/admin/ai-screening`: adds 3rd
+  W3C-accessible tab `"Trợ lý DOS Claw"` (`AdminAssistantTab.tsx`) with one-tap
+  `"Hỏi DOS Claw về chiến dịch này"` handoff from pending queue & screening
+  results, Decree 13 PII scrubbing (`scrubPiiFromContextText`), preserved
+  `MODERATION_ROLES`/`FINANCE_ROLES` user-scoped `dbAs` gate (zero
+  `dbService()`), reporter anonymity (`CAMPAIGN_REPORT_COLUMNS`), and zero
+  nested `.card .card` (`#576` / `#582`).
+- `/tro-ly` OpenGraph Card, Proxy Exemption, Footer, Cross-links, HTTP 301
+  Redirects & Sitemap: adds `buildAssistantOgCardModel()`, 1200×630 PNG OG route
+  (`/tro-ly/opengraph-image`, bundled Be Vietnam Pro TTFs, zero outbound
+  fetches, `PUBLIC_COVER_CACHE` + `nosniff`), dual-synced `proxy.ts` CDN
+  exemption, `SiteFooter.tsx` link preserving strictly 3 `<nav>` landmarks,
+  contextual cross-links on `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`,
+  `/nghi-dinh-93`, and `/tao-chien-dich`, 3 explicit `statusCode: 301` redirects
+  (`/assistant`, `/ai-assistant`, `/chat` -> `/tro-ly`; 41 total), and
+  `sitemap.ts` registration (18 static entries) (`#577` / `#580`).
+
 ### Give v22 (2026-12-12)
 
 Changes on `dev` since Give v21 (`a187376b`, DOS Claw Ecosystem Agent API
@@ -2987,16 +3040,28 @@ Promoted with JOY's approval:
   (`#557` / #560), dynamic 1200×630 PNG OG card, dual-synced `proxy.ts` CDN
   exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects &
   `sitemap.ts` (`#558` / #563), and release docs sync (#564).
+- **Give v22 (`#566`, `#551`–`#553`, 100% App-only release):** Give `main` merged
+  `dev` through #572 (merge commit `081d57d2`, zero new database migrations,
+  verified live on `https://give.vn`), deploying the RFC 7523 ES256 DOS Claw
+  `/v1/apps` primary AI Agent adapter with Vercel AI Gateway fallback (`#566` /
+  #569), Browser-Local Transparent Campaign Budget & Milestone Planner at
+  `/du-toan` (`#551` / #567), Browser-Local 1-Page Corporate 1:1 Sponsor
+  Matching Proposal Generator at `/de-xuat-csr` (`#552` / #568), dynamic OG
+  cards, dual-synced `proxy.ts` CDN exemptions, `SiteFooter`, cross-links, 4
+  explicit HTTP 301 redirects (38 total) & `sitemap.ts` (17 static entries)
+  (`#553` / #570), and release docs sync (#571).
 
 ### Pending Production (on `dev` / Beta, 2026-12-12)
 
-- **Give v22 (`#566`, `#551`–`#553`, DOS Claw Agent API Adapter + Free
-  Pre-Fundraising Organizer & Corporate 1:1 CSR Toolkit — 100% App-only, zero DB
-  changes):** RFC 7523 ES256 DOS Claw `/v1/apps` primary AI Agent adapter with
-  Vercel AI Gateway fallback (`#566` / `PR #569`), Browser-Local Transparent
-  Campaign Budget & Milestone Planner at `/du-toan` (`#551` / `PR #567`),
-  Browser-Local 1-Page Corporate 1:1 Sponsor Matching Proposal Generator at
-  `/de-xuat-csr` (`#552` / `PR #568`), and dynamic OG cards, dual-synced
-  `proxy.ts` CDN exemptions, `SiteFooter`, cross-links, 4 explicit HTTP 301
-  redirects (38 total) & `sitemap.ts` (17 static entries) (`#553` / `PR #570`)
-  are staged on `dev` (`https://beta.give.vn`) and await Production promotion.
+- **Give v23 (`#573`–`#577`, DOS Claw Multi-Turn Streaming AI Assistant — 100%
+  App-only, zero DB changes):** Multi-turn DOS Claw streaming backend,
+  HMAC-SHA256 stateless session binding, Decree 93/2021 guided fallback & 4
+  `/api/assistant/*` routes (`#573` / `PR #578`), reusable RAM-only
+  `DosClawChatPanel` streaming widget & Public AI Assistant page at `/tro-ly`
+  (`#574` / `PR #579`), Organizer DOS Claw Assistant in `/me/campaigns/[id]`
+  preserving `#264` isolation (`#575` / `PR #581`), Admin DOS Claw Investigation
+  Assistant tab in `/admin/ai-screening` with Decree 13 PII scrubbing & reporter
+  anonymity (`#576` / `PR #582`), and `/tro-ly` OG card, dual-synced `proxy.ts`
+  CDN exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects (41
+  total) & `sitemap.ts` (18 static entries) (`#577` / `PR #580`) are staged on
+  `dev` (`https://beta.give.vn`) and await Production promotion.

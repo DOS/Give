@@ -77,7 +77,7 @@ const BUDGET_PILLARS: readonly {
  * - 100% browser-local execution with zero DB queries, zero uploads, zero PII persisted.
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly <= 1 `.btn-primary` per screen region, sequential headings (`h1` -> `h2` -> `h3`).
- * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra-ai`, `/de-xuat-csr`).
+ * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra-ai`, `/de-xuat-csr`, `/tro-ly`).
  */
 export default function BudgetPlannerPage() {
   const faqJsonLd = buildFaqPageJsonLd(BUDGET_PLANNER_FAQS)
@@ -112,6 +112,9 @@ export default function BudgetPlannerPage() {
               </Link>
               <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
                 Kiểm tra rủi ro AI &amp; DOSafe
+              </Link>
+              <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
+                Hỏi Trợ lý AI DOS Claw
               </Link>
             </div>
           </div>
@@ -227,6 +230,9 @@ export default function BudgetPlannerPage() {
             </Link>
             <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo đề xuất tài trợ CSR 1:1
+            </Link>
+            <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
+              Hỏi Trợ lý AI DOS Claw
             </Link>
           </div>
         </div>

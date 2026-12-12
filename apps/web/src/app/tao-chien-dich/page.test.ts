@@ -123,6 +123,12 @@ describe("StartPage (DOS/Give#208)", () => {
     expect(budgetLink?.className).toContain("min-h-11")
     expect(budgetLink?.className).toContain("link")
     expect(budgetLink?.className).not.toContain("btn-primary")
+    const assistantLink = doc.querySelector('a[href="/tro-ly"]')
+    expect(assistantLink).not.toBeNull()
+    expect(assistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(assistantLink?.className).toContain("min-h-11")
+    expect(assistantLink?.className).toContain("link")
+    expect(assistantLink?.className).not.toContain("btn-primary")
   })
 
   it.each([

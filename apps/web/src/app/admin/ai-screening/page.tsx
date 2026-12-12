@@ -294,7 +294,8 @@ export default async function AdminAiScreeningPage({
   const accountId = isUuid(rawAccountId) ? rawAccountId : null
   const phone = firstParam(raw.phone).trim().slice(0, 30)
   const rawTab = firstParam(raw.tab).trim()
-  const explicitTab: AdminScreeningTab | null = rawTab === "queue" || rawTab === "lookup" ? rawTab : null
+  const explicitTab: AdminScreeningTab | null =
+    rawTab === "queue" || rawTab === "lookup" || rawTab === "assistant" ? rawTab : null
 
   const returnPath = buildReturnPath({ campaignId, accountId, phone, tab: explicitTab })
   const session = await requireSession(returnPath)

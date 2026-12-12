@@ -65,7 +65,7 @@ export interface QueueReportSummary {
   organizerDisplayName: string | null
 }
 
-export type AdminScreeningTab = "queue" | "lookup"
+export type AdminScreeningTab = "queue" | "lookup" | "assistant"
 
 export type AdminScreeningInitialTarget =
   | { kind: "campaign"; id: string; label: string; slug: string | null }

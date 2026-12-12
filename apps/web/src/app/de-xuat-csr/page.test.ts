@@ -48,6 +48,12 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(hero.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
+    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
+    expect(heroAssistantLink).not.toBeNull()
+    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(heroAssistantLink?.className).toContain("min-h-11")
+    expect(heroAssistantLink?.className).toContain("link")
+    expect(heroAssistantLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with 3 presets, live A4 preview, zero-custody, privacy, and non-binding notice
     expect(doc.querySelector("[data-csr-proposal-tool]")).not.toBeNull()
@@ -85,13 +91,19 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(bottomBudgetLink?.className).toContain("min-h-11")
     expect(bottomBudgetLink?.className).toContain("link")
     expect(bottomBudgetLink?.className).not.toContain("btn-primary")
+    const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
+    expect(bottomAssistantLink).not.toBeNull()
+    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.className).toContain("min-h-11")
+    expect(bottomAssistantLink?.className).toContain("link")
+    expect(bottomAssistantLink?.className).not.toContain("btn-primary")
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
 
     // Only canonical Vietnamese routes (zero legacy English slugs)
     const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
     for (const href of hrefs) {
       expect(href).not.toMatch(
-        /^\/(?:campaigns|demo|transparency|for-sponsors|for-organizers|create|statement-checker|csr-proposal)\b/
+        /^\/(?:campaigns|demo|transparency|for-sponsors|for-organizers|create|statement-checker|csr-proposal|assistant|ai-assistant|chat)\b/
       )
     }
 
