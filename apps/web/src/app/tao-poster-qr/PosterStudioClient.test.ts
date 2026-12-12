@@ -1,0 +1,385 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { BANKS } from "@/lib/banks"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+import {
+  buildPosterSvg,
+  DEMO_WATERMARK_TEXT,
+  evaluatePosterInput,
+  POSTER_THEMES,
+  VIETQR_POSTER_PRESETS,
+} from "@/lib/vietqr-poster"
+
+import { PosterStudioClient } from "./PosterStudioClient"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+const FIXED_TODAY_ISO = "2026-12-12"
+
+let container: HTMLDivElement
+let root: Root
+let restorePolyfills: () => void
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  restorePolyfills = installRadixDomPolyfills()
+  window.localStorage.clear()
+  window.sessionStorage.clear()
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  window.localStorage.clear()
+  window.sessionStorage.clear()
+  vi.restoreAllMocks()
+  restorePolyfills()
+})
+
+function renderStudio() {
+  act(() => {
+    root.render(createElement(PosterStudioClient, { initialTodayIso: FIXED_TODAY_ISO }))
+  })
+}
+
+function setControlValue(control: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto = control instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+  const valueSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set
+  valueSetter?.call(control, value)
+  control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }))
+}
+
+function decodeSvgPreview(img: HTMLImageElement | null): string {
+  const src = img?.getAttribute("src") ?? ""
+  expect(src.startsWith("data:image/svg+xml;charset=utf-8,")).toBe(true)
+  return decodeURIComponent(src.slice("data:image/svg+xml;charset=utf-8,".length))
+}
+
+describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
+  it("enforces strict source-level Decree 13 RAM-only, XSS-safe, and semantic token invariants", () => {
+    const source = readFileSync(resolve(__dirname, "PosterStudioClient.tsx"), "utf8")
+
+    expect(source).not.toMatch(/\blocalStorage\b/)
+    expect(source).not.toMatch(/\bsessionStorage\b/)
+    expect(source).not.toMatch(/\bfetch\b/)
+    expect(source).not.toMatch(/\bdangerouslySetInnerHTML\b/)
+    expect(source).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+  })
+
+  it("renders privacy notice, demo warning, 4 presets, 47 NAPAS banks, single .btn-primary, and zero nested cards", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+
+    renderStudio()
+
+    // Prominent Decree 13 privacy notice & demo warning on initial mount
+    const privacyNotice = container.querySelector("[data-privacy-notice]")
+    expect(privacyNotice).not.toBeNull()
+    expect(privacyNotice?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(container.querySelector("[data-demo-warning]")).not.toBeNull()
+
+    // 4 quick-start Vietnamese presets & 47 NAPAS banks
+    expect(container.querySelectorAll("[data-poster-preset]")).toHaveLength(VIETQR_POSTER_PRESETS.length)
+    const bankSelect = container.querySelector<HTMLSelectElement>("#poster-bank-bin")!
+    expect(bankSelect.options).toHaveLength(BANKS.length)
+
+    // Strict DESIGN.md invariants inside studio: exactly 1 .btn-primary, zero nested .card .card
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(container.querySelector("[data-download-png]")?.className).toContain("btn-primary")
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // Every input/select has an explicit htmlFor label
+    for (const id of [
+      "poster-bank-bin",
+      "poster-account-number",
+      "poster-account-holder",
+      "poster-campaign-title",
+      "poster-organizer-name",
+      "poster-transfer-note",
+      "poster-target-vnd",
+      "poster-preset-vnd",
+      "poster-deadline-date",
+      "poster-beneficiary-note",
+      "poster-dedicated-account",
+    ]) {
+      expect(container.querySelector(`label[for="${id}"]`)).not.toBeNull()
+    }
+
+    // Live SVG preview uses safe data:image/svg+xml img matching buildPosterSvg()
+    const previewImg = container.querySelector<HTMLImageElement>("[data-poster-preview-img]")
+    const svg = decodeSvgPreview(previewImg)
+    expect(svg).toContain(DEMO_WATERMARK_TEXT)
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("toggles demo warning off on real bank account, keeps sensitive data strictly RAM-only, and wipes cleanly", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+
+    renderStudio()
+
+    const bankSelect = container.querySelector<HTMLSelectElement>("#poster-bank-bin")!
+    const accountInput = container.querySelector<HTMLInputElement>("#poster-account-number")!
+    const holderInput = container.querySelector<HTMLInputElement>("#poster-account-holder")!
+    const titleInput = container.querySelector<HTMLInputElement>("#poster-campaign-title")!
+    const noteInput = container.querySelector<HTMLInputElement>("#poster-transfer-note")!
+
+    act(() => {
+      setControlValue(bankSelect, "970407") // Techcombank
+      setControlValue(accountInput, "1903 4567 8901 23")
+      setControlValue(holderInput, "Trần Minh Quân")
+      setControlValue(titleInput, "Quỹ học bổng vùng cao Tây Bắc 2026")
+      setControlValue(noteInput, "Ủng hộ học bổng vùng cao năm 2026 đặc biệt")
+    })
+
+    // Demo warning disappears when a real non-placeholder account is entered
+    expect(container.querySelector("[data-demo-warning]")).toBeNull()
+
+    // Live ASCII transfer note normalization preview <= 25 chars
+    const notePreview = container.querySelector("[data-transfer-note-preview]")?.textContent ?? ""
+    expect(notePreview).toContain("Ung ho hoc bong vung cao")
+    expect(notePreview).toContain("/25 ký tự")
+
+    // SVG preview matches exact buildPosterSvg() output with zero demo watermark
+    const previewImg = container.querySelector<HTMLImageElement>("[data-poster-preview-img]")
+    const svg = decodeSvgPreview(previewImg)
+    expect(svg).not.toContain(DEMO_WATERMARK_TEXT)
+    expect(svg).toContain("19034567890123")
+    expect(svg).toContain("TRẦN MINH QUÂN")
+    expect(svg).toContain("Techcombank")
+
+    // Exact parity check against engine's buildPosterSvg()
+    const evalResult = evaluatePosterInput(
+      {
+        bankBin: "970407",
+        accountNumber: "1903 4567 8901 23",
+        accountHolderName: "Trần Minh Quân",
+        campaignTitle: "Quỹ học bổng vùng cao Tây Bắc 2026",
+        organizerName: VIETQR_POSTER_PRESETS[0].input.organizerName,
+        targetAmountVnd: VIETQR_POSTER_PRESETS[0].input.targetAmountVnd,
+        presetAmountVnd: VIETQR_POSTER_PRESETS[0].input.presetAmountVnd,
+        transferNote: "Ủng hộ học bổng vùng cao năm 2026 đặc biệt",
+        deadlineDate: "2027-01-11",
+        dedicatedAccountDeclared: true,
+        beneficiaryNote: VIETQR_POSTER_PRESETS[0].input.beneficiaryNote,
+      },
+      FIXED_TODAY_ISO
+    )
+    expect(svg).toBe(buildPosterSvg(evalResult.model!, { format: "feed_4x5", theme: "emerald" }))
+
+    // Strictly zero persistence or network calls after entering sensitive banking info
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+    expect(storageSetSpy).not.toHaveBeenCalled()
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // One-tap "Xóa sạch thông tin" resets all fields to empty clean state
+    const clearBtn = container.querySelector<HTMLButtonElement>("[data-clear-all]")!
+    act(() => {
+      clearBtn.click()
+    })
+    expect(accountInput.value).toBe("")
+    expect(holderInput.value).toBe("")
+    expect(titleInput.value).toBe("")
+    expect(noteInput.value).toBe("")
+    expect(container.querySelector("[data-poster-empty-preview]")).not.toBeNull()
+    expect(container.querySelector<HTMLButtonElement>("[data-download-png]")?.disabled).toBe(true)
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("shows Decree 93 Article 7 (>90 days and past deadline) warnings and switches formats, themes, and preset amounts", () => {
+    renderStudio()
+
+    // Trigger Decree 93 >90-day warning
+    const deadlineInput = container.querySelector<HTMLInputElement>("#poster-deadline-date")!
+    act(() => {
+      setControlValue(deadlineInput, "2027-04-30") // > 90 days after 2026-12-12
+    })
+    const over90Warning = container.querySelector('[data-decree93-warning="decree93_exceeds_90_days"]')
+    expect(over90Warning).not.toBeNull()
+    expect(over90Warning?.textContent).toContain("90 ngày")
+
+    // Trigger past deadline warning
+    act(() => {
+      setControlValue(deadlineInput, "2026-11-01")
+    })
+    expect(container.querySelector('[data-decree93-warning="deadline_in_past"]')).not.toBeNull()
+
+    // Switch preset donation amount via 1-tap chip (500.000 ₫ -> 0 static)
+    const chip500k = container.querySelector<HTMLButtonElement>('[data-preset-amount-chip="500000"]')!
+    act(() => {
+      chip500k.click()
+    })
+    expect(chip500k.getAttribute("aria-pressed")).toBe("true")
+    expect(decodeSvgPreview(container.querySelector("[data-poster-preview-img]"))).toContain("500.000 ₫")
+
+    const chipStatic = container.querySelector<HTMLButtonElement>('[data-preset-amount-chip="0"]')!
+    act(() => {
+      chipStatic.click()
+    })
+    expect(chipStatic.getAttribute("aria-pressed")).toBe("true")
+    expect(decodeSvgPreview(container.querySelector("[data-poster-preview-img]"))).toContain("QUÉT VIETQR CHUYỂN KHOẢN")
+
+    // Switch format to Story 9:16 (1080x1920) & theme to Tối giản đậm (ink)
+    const storyRadio = container.querySelector<HTMLInputElement>("#poster-format-story_9x16")!
+    const inkRadio = container.querySelector<HTMLInputElement>("#poster-theme-ink")!
+    act(() => {
+      storyRadio.click()
+      inkRadio.click()
+    })
+    const previewImg = container.querySelector<HTMLImageElement>("[data-poster-preview-img]")!
+    expect(previewImg.getAttribute("width")).toBe("1080")
+    expect(previewImg.getAttribute("height")).toBe("1920")
+    const inkStorySvg = decodeSvgPreview(previewImg)
+    expect(inkStorySvg).toContain('viewBox="0 0 1080 1920"')
+    expect(inkStorySvg).toContain(POSTER_THEMES.ink.bg)
+
+    // Switch format to Square 1:1 (1080x1080) & theme to Ấm áp cộng đồng (warm)
+    const squareRadio = container.querySelector<HTMLInputElement>("#poster-format-square_1x1")!
+    const warmRadio = container.querySelector<HTMLInputElement>("#poster-theme-warm")!
+    act(() => {
+      squareRadio.click()
+      warmRadio.click()
+    })
+    const warmSquareSvg = decodeSvgPreview(container.querySelector("[data-poster-preview-img]"))
+    expect(warmSquareSvg).toContain('viewBox="0 0 1080 1080"')
+    expect(warmSquareSvg).toContain(POSTER_THEMES.warm.bg)
+  })
+
+  it("supports W3C tablist keyboard navigation (ArrowRight, ArrowLeft, Home, End) for Facebook/Zalo/Short captions and clean print/SVG export", () => {
+    const printSpy = vi.fn()
+    const originalPrint = window.print
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:give-test-svg")
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true, writable: true })
+
+    try {
+      renderStudio()
+
+      const tablist = container.querySelector('[role="tablist"]')
+      expect(tablist).not.toBeNull()
+      const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      const panels = Array.from(container.querySelectorAll<HTMLElement>('[role="tabpanel"]'))
+      expect(tabs).toHaveLength(3)
+      expect(panels).toHaveLength(3)
+
+      // Initially Facebook tab is selected
+      expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+      expect(panels[0].hidden).toBe(false)
+      expect(panels[1].hidden).toBe(true)
+      expect(container.querySelector('[data-caption-text="facebook"]')?.textContent).toContain(
+        "MINH BẠCH THEO NGHỊ ĐỊNH 93/2021/NĐ-CP"
+      )
+
+      // ArrowRight -> Zalo tab
+      act(() => {
+        tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+      })
+      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+      expect(panels[1].hidden).toBe(false)
+      expect(panels[0].hidden).toBe(true)
+      expect(container.querySelector('[data-caption-text="zalo"]')?.textContent).toContain("Kiểm tra sao kê minh bạch")
+
+      // End -> Short tab
+      act(() => {
+        tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }))
+      })
+      expect(tabs[2].getAttribute("aria-selected")).toBe("true")
+      expect(panels[2].hidden).toBe(false)
+      expect(container.querySelector('[data-caption-text="short"]')?.textContent).toContain("give.vn")
+
+      // ArrowLeft -> Zalo tab
+      act(() => {
+        tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))
+      })
+      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+
+      // Home -> Facebook tab
+      act(() => {
+        tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }))
+      })
+      expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+
+      // SVG export and Print A4 actions work cleanly
+      const svgBtn = container.querySelector<HTMLButtonElement>("[data-download-svg]")!
+      const printBtn = container.querySelector<HTMLButtonElement>("[data-print-poster]")!
+      act(() => {
+        svgBtn.click()
+        printBtn.click()
+      })
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(printSpy).toHaveBeenCalledTimes(1)
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(window, "print", { value: originalPrint, configurable: true, writable: true })
+    }
+  })
+
+  it("displays accessible inline validation error on invalid account number and exports PNG via Canvas", async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:give-test-png")
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const origToBlob = HTMLCanvasElement.prototype.toBlob
+    const mockCtx = new Proxy(
+      {
+        measureText: (text: string) => ({ width: text.length * 10 }),
+      },
+      {
+        get(target, prop) {
+          if (prop in target) return target[prop as keyof typeof target]
+          return () => {}
+        },
+        set() {
+          return true
+        },
+      }
+    )
+
+    HTMLCanvasElement.prototype.getContext = vi.fn(
+      () => mockCtx as unknown as CanvasRenderingContext2D
+    ) as unknown as HTMLCanvasElement["getContext"]
+    HTMLCanvasElement.prototype.toBlob = vi.fn((cb) => cb(new Blob(["png"], { type: "image/png" })))
+
+    try {
+      renderStudio()
+
+      // Export PNG from valid preset
+      const pngBtn = container.querySelector<HTMLButtonElement>("[data-download-png]")!
+      expect(pngBtn.disabled).toBe(false)
+      await act(async () => {
+        pngBtn.click()
+        await Promise.resolve()
+      })
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(container.querySelector("[data-poster-live-region]")?.textContent).toContain("PNG")
+
+      // Enter invalid account number (< 6 chars) -> shows inline alert + aria-invalid + disables export
+      const accountInput = container.querySelector<HTMLInputElement>("#poster-account-number")!
+      act(() => {
+        setControlValue(accountInput, "123")
+      })
+      expect(accountInput.getAttribute("aria-invalid")).toBe("true")
+      expect(container.querySelector('[data-slot="field-error"]')?.textContent).toContain("6–20")
+      expect(pngBtn.disabled).toBe(true)
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext
+      HTMLCanvasElement.prototype.toBlob = origToBlob
+    }
+  })
+})

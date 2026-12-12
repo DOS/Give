@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import VietQrPosterStudioPage, { metadata } from "./page"
+
+function renderPosterStudioPage() {
+  const html = renderToStaticMarkup(createElement(VietQrPosterStudioPage)).replace(/\u00a0/g, " ")
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
+  it("exports canonical Vietnamese metadata with openGraph and twitter fields", () => {
+    expect(metadata.title).toContain("Poster VietQR")
+    expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.description).toContain("Nghị định 13/2023")
+    expect(metadata.alternates?.canonical).toBe("/tao-poster-qr")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/tao-poster-qr",
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+    })
+  })
+
+  it("renders editorial hero, 3 trust pillars, mounted PosterStudioClient, contextual cross-links, and FAQPage JSON-LD", () => {
+    const { html, doc } = renderPosterStudioPage()
+
+    // Single H1
+    const h1s = doc.querySelectorAll("h1")
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toContain("Poster VietQR")
+
+    // Max 1 .btn-primary per top-level section region
+    const topSections = [...doc.body.children].filter((el) => el.tagName === "SECTION")
+    expect(topSections.length).toBeGreaterThanOrEqual(5)
+    for (const section of topSections) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+
+    // Mounted PosterStudioClient with privacy notice, demo warning, 4 presets, and SVG img preview
+    expect(doc.querySelector("[data-poster-studio]")).not.toBeNull()
+    expect(doc.querySelector("[data-privacy-notice]")).not.toBeNull()
+    expect(doc.querySelector("[data-demo-warning]")).not.toBeNull()
+    expect(doc.querySelectorAll("[data-poster-preset]")).toHaveLength(4)
+    expect(doc.querySelector("[data-poster-preview-img]")?.getAttribute("src")).toMatch(
+      /^data:image\/svg\+xml;charset=utf-8,/
+    )
+
+    // 3 trust pillars rendered in the pillars section
+    const pillarsSection = doc.querySelector("#nguyen-tac-minh-bach-poster")
+    expect(pillarsSection).not.toBeNull()
+    expect(pillarsSection?.querySelectorAll("ul > li")).toHaveLength(3)
+    expect(pillarsSection?.textContent).toContain("Zero-Custody")
+    expect(pillarsSection?.textContent).toContain("Nghị định 93/2021")
+    expect(pillarsSection?.textContent).toContain("Nghị định 13/2023")
+
+    // Contextual cross-links at bottom (zero broken / legacy English links)
+    const bottomSection = topSections[topSections.length - 1]
+    expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    for (const href of ["/tao-chien-dich", "/kiem-tra-sao-ke", "/nghi-dinh-93", "/du-toan", "/tro-ly"]) {
+      expect(bottomSection.querySelector(`a[href="${href}"]`)).not.toBeNull()
+    }
+
+    // FAQPage JSON-LD via safeJsonLd & visible FAQ content in SSR HTML
+    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
+    expect(jsonLdScript).not.toBeNull()
+    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
+      "@type"?: string
+      mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
+    }
+    expect(jsonLd["@type"]).toBe("FAQPage")
+    expect(jsonLd.mainEntity?.length).toBeGreaterThanOrEqual(5)
+    for (const item of jsonLd.mainEntity ?? []) {
+      expect(html).toContain(item.name)
+      expect(html).toContain(item.acceptedAnswer?.text ?? "")
+    }
+
+    // Strict semantic tokens & zero nested .card .card
+    const pageSource = readFileSync(resolve(__dirname, "page.tsx"), "utf8")
+    expect(pageSource).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+  })
+
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
+    const { doc } = renderPosterStudioPage()
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+})

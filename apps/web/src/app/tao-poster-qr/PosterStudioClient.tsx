@@ -1,0 +1,1004 @@
+"use client"
+
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+
+import { CopyButton } from "@/components/CopyButton"
+import { Badge } from "@/components/ui/Badge"
+import { Button } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { Field } from "@/components/ui/Field"
+import {
+  AlertCircleIcon,
+  DownloadIcon,
+  ImageIcon,
+  LockIcon,
+  PrinterIcon,
+  QrCodeIcon,
+  ShieldIcon,
+} from "@/components/ui/icons"
+import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
+import { Separator } from "@/components/ui/Separator"
+import { toast } from "@/components/ui/Toast"
+import { BANKS } from "@/lib/banks"
+import { exportCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
+import { cn } from "@/lib/utils"
+import {
+  buildPosterCaptions,
+  buildPosterSvg,
+  buildPresetPosterInput,
+  DEMO_WATERMARK_TEXT,
+  evaluatePosterInput,
+  MAX_TRANSFER_NOTE_ASCII_LENGTH,
+  normalizeAccountNumber,
+  normalizeTransferNoteAscii,
+  POSTER_FORMAT_LIST,
+  POSTER_FORMATS,
+  POSTER_THEME_LIST,
+  type PosterDiagnostic,
+  type PosterFormatId,
+  type PosterThemeId,
+  renderPosterToCanvas,
+  VIETQR_POSTER_PRESETS,
+  type VietQrPosterInput,
+  type VietQrPosterPresetId,
+} from "@/lib/vietqr-poster"
+
+const DEFAULT_PRESET_ID: VietQrPosterPresetId = "emergency_medical"
+
+const PRESET_AMOUNT_CHIPS: readonly {
+  readonly id: string
+  readonly label: string
+  readonly value: string
+  readonly amountVnd: bigint | null
+}[] = [
+  { id: "0", label: "Không cố định", value: "", amountVnd: null },
+  { id: "100000", label: "100.000 ₫", value: "100.000", amountVnd: 100_000n },
+  { id: "200000", label: "200.000 ₫", value: "200.000", amountVnd: 200_000n },
+  { id: "500000", label: "500.000 ₫", value: "500.000", amountVnd: 500_000n },
+]
+
+const FORMAT_DISPLAY_LABELS: Record<PosterFormatId, string> = {
+  feed_4x5: "4:5 Feed",
+  story_9x16: "9:16 Story",
+  square_1x1: "1:1 Vuông",
+}
+
+const THEME_DISPLAY_LABELS: Record<PosterThemeId, string> = {
+  emerald: "Give Xanh",
+  ink: "Tối giản đậm",
+  warm: "Ấm áp cộng đồng",
+}
+
+type CaptionTabId = "facebook" | "zalo" | "short"
+
+const CAPTION_TABS: readonly {
+  readonly id: CaptionTabId
+  readonly label: string
+  readonly description: string
+  readonly copyLabel: string
+  readonly copyName: string
+}[] = [
+  {
+    id: "facebook",
+    label: "Facebook (Chuẩn NĐ 93)",
+    description:
+      "Đầy đủ mục tiêu vận động, hạn tiếp nhận, nguyên tắc tài khoản riêng Nghị định 93/2021 và cam kết không giữ tiền.",
+    copyLabel: "Sao chép bài Facebook",
+    copyName: "bài đăng Facebook chuẩn Nghị định 93",
+  },
+  {
+    id: "zalo",
+    label: "Zalo (Gọn dễ đọc)",
+    description: "Bố cục từng dòng ngắn gọn, dễ quét mắt khi gửi vào nhóm Zalo hoặc tin nhắn cá nhân.",
+    copyLabel: "Sao chép tin Zalo",
+    copyName: "tin nhắn Zalo",
+  },
+  {
+    id: "short",
+    label: "Tin nhắn ngắn",
+    description: "Một dòng súc tích cho SMS, bình luận hoặc chú thích nhanh dưới ảnh poster.",
+    copyLabel: "Sao chép tin nhắn ngắn",
+    copyName: "tin nhắn ngắn",
+  },
+]
+
+function createEmptyPosterInput(): VietQrPosterInput {
+  return {
+    bankBin: BANKS[0]?.bin ?? "970436",
+    accountNumber: "",
+    accountHolderName: "",
+    campaignTitle: "",
+    organizerName: "",
+    targetAmountVnd: "",
+    presetAmountVnd: "",
+    transferNote: "",
+    deadlineDate: "",
+    dedicatedAccountDeclared: true,
+    beneficiaryNote: "",
+  }
+}
+
+function findFieldDiagnostic(
+  diagnostics: readonly PosterDiagnostic[],
+  field: keyof VietQrPosterInput,
+  severity: PosterDiagnostic["severity"]
+): PosterDiagnostic | undefined {
+  return diagnostics.find((item) => item.field === field && item.severity === severity)
+}
+
+function buildExportFilename(format: PosterFormatId, theme: PosterThemeId, ext: "png" | "svg"): string {
+  const formatSlug = format.replace(/_/g, "-")
+  return `give-poster-vietqr-${formatSlug}-${theme}.${ext}`
+}
+
+export interface PosterStudioClientProps {
+  /** Optional ISO date (`YYYY-MM-DD`) used for deterministic initial preset deadlines and Decree 93 checks. */
+  initialTodayIso?: string
+}
+
+/**
+ * 100% browser-local RAM-only Transparent VietQR Poster Studio (`/tao-poster-qr`, DOS/Give#586).
+ *
+ * Strict invariants:
+ * - Decree 13/2023/NĐ-CP RAM-only: all bank details, campaign metadata, format, and theme
+ *   live exclusively in React `useState` with zero browser storage writes and zero network calls.
+ * - Safe SVG live preview via `data:image/svg+xml` on `<img>` (zero raw HTML injection) +
+ *   offscreen HTML5 Canvas 2D high-resolution 1080px PNG export.
+ * - Single `.btn-primary` in the workspace (`Tải ảnh Poster PNG`), zero nested `.card .card`,
+ *   semantic Give tokens only, and clean A4 print output.
+ */
+export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps) {
+  const [activePresetId, setActivePresetId] = useState<VietQrPosterPresetId | null>(DEFAULT_PRESET_ID)
+  const [form, setForm] = useState<VietQrPosterInput>(() => buildPresetPosterInput(DEFAULT_PRESET_ID, initialTodayIso))
+  const [format, setFormat] = useState<PosterFormatId>("feed_4x5")
+  const [theme, setTheme] = useState<PosterThemeId>("emerald")
+  const [activeCaptionTab, setActiveCaptionTab] = useState<CaptionTabId>("facebook")
+  const [isExportingPng, setIsExportingPng] = useState(false)
+  const [liveNote, setLiveNote] = useState("")
+
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+
+  const evaluation = useMemo(() => evaluatePosterInput(form, initialTodayIso), [form, initialTodayIso])
+  const { model, diagnostics, isValid, isDemoPlaceholder } = evaluation
+
+  const formatSpec = POSTER_FORMATS[format]
+
+  const posterSvg = useMemo(() => {
+    if (!model) return null
+    return buildPosterSvg(model, { format, theme })
+  }, [model, format, theme])
+
+  const svgDataUrl = useMemo(() => {
+    if (!posterSvg) return null
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(posterSvg)}`
+  }, [posterSvg])
+
+  const captions = useMemo(() => {
+    if (!model) return null
+    return buildPosterCaptions(model)
+  }, [model])
+
+  const normalizedAccountPreview = useMemo(() => normalizeAccountNumber(form.accountNumber), [form.accountNumber])
+  const asciiNotePreview = useMemo(
+    () => normalizeTransferNoteAscii(form.transferNote ?? "", MAX_TRANSFER_NOTE_ASCII_LENGTH),
+    [form.transferNote]
+  )
+
+  const bankError = findFieldDiagnostic(diagnostics, "bankBin", "error")
+  const accountError = findFieldDiagnostic(diagnostics, "accountNumber", "error")
+  const accountLengthWarning = diagnostics.find((item) => item.code === "account_number_napas_length_warning")
+  const holderError = findFieldDiagnostic(diagnostics, "accountHolderName", "error")
+  const titleError = findFieldDiagnostic(diagnostics, "campaignTitle", "error")
+  const targetError = findFieldDiagnostic(diagnostics, "targetAmountVnd", "error")
+  const presetError = findFieldDiagnostic(diagnostics, "presetAmountVnd", "error")
+  const presetExceedsWarning = diagnostics.find((item) => item.code === "preset_exceeds_target")
+  const deadlineError = findFieldDiagnostic(diagnostics, "deadlineDate", "error")
+  const decree93Warnings = diagnostics.filter(
+    (item) => item.code === "decree93_exceeds_90_days" || item.code === "deadline_in_past"
+  )
+  const dedicatedAccountReminder = diagnostics.find((item) => item.code === "dedicated_account_reminder")
+  const transferNoteInfo = diagnostics.find(
+    (item) => item.code === "transfer_note_truncated" || item.code === "transfer_note_normalized"
+  )
+
+  const canExport = isValid && model !== null && posterSvg !== null
+
+  function updateField<K extends keyof VietQrPosterInput>(key: K, value: VietQrPosterInput[K]) {
+    setForm((prev) => ({ ...prev, [key]: value }))
+    setActivePresetId(null)
+    setLiveNote("")
+  }
+
+  function handleSelectPreset(presetId: VietQrPosterPresetId) {
+    const preset = VIETQR_POSTER_PRESETS.find((item) => item.id === presetId) ?? VIETQR_POSTER_PRESETS[0]
+    setForm(buildPresetPosterInput(preset.id, initialTodayIso))
+    setActivePresetId(preset.id)
+    setLiveNote(
+      `Đã nạp mẫu "${preset.label}". Đang dùng tài khoản mẫu minh họa — hãy thay bằng số tài khoản nhận thật trước khi chia sẻ.`
+    )
+  }
+
+  function handleClearAll() {
+    setForm(createEmptyPosterInput())
+    setActivePresetId(null)
+    setLiveNote("Đã xóa sạch toàn bộ thông tin khỏi bộ nhớ tạm trình duyệt.")
+  }
+
+  async function handleDownloadPng() {
+    if (!canExport || !model || isExportingPng) return
+    setIsExportingPng(true)
+    try {
+      await waitForCanvasFonts()
+      const canvas = document.createElement("canvas")
+      renderPosterToCanvas(canvas, model, { format, theme })
+      const filename = buildExportFilename(format, theme, "png")
+      const ok = await exportCanvasPng(canvas, filename)
+      if (ok) {
+        setLiveNote(`Đã tải ảnh Poster PNG (${formatSpec.width}×${formatSpec.height}px): ${filename}.`)
+        toast({ title: "Đã tải ảnh Poster PNG sắc nét", tone: "success" })
+      } else {
+        setLiveNote("Trình duyệt không thể tạo tệp ảnh PNG lúc này. Bạn có thể dùng nút Tải file SVG sắc nét.")
+        toast({ title: "Không tạo được ảnh PNG — hãy thử tải file SVG", tone: "danger" })
+      }
+    } finally {
+      setIsExportingPng(false)
+    }
+  }
+
+  function handleDownloadSvg() {
+    if (!canExport || !posterSvg) return
+    const filename = buildExportFilename(format, theme, "svg")
+    const blob = new Blob([posterSvg], { type: "image/svg+xml;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    setLiveNote(`Đã tải file SVG vector: ${filename}.`)
+    toast({ title: "Đã tải file SVG sắc nét", tone: "success" })
+  }
+
+  function handlePrintPoster() {
+    if (!canExport) return
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print()
+      setLiveNote("Đã mở hộp thoại in Poster A4.")
+    }
+  }
+
+  function handleCaptionTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number | null = null
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % CAPTION_TABS.length
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + CAPTION_TABS.length) % CAPTION_TABS.length
+    } else if (event.key === "Home") {
+      nextIndex = 0
+    } else if (event.key === "End") {
+      nextIndex = CAPTION_TABS.length - 1
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault()
+      const nextTab = CAPTION_TABS[nextIndex]
+      if (nextTab) {
+        setActiveCaptionTab(nextTab.id)
+        tabRefs.current[nextIndex]?.focus()
+      }
+    }
+  }
+
+  const liveAnnouncement =
+    liveNote ||
+    (model
+      ? `Poster VietQR đã sẵn sàng (${FORMAT_DISPLAY_LABELS[format]}, ${THEME_DISPLAY_LABELS[theme]}): ${model.bankShortName} số tài khoản ${model.accountNumber}.${isDemoPlaceholder ? ` ${DEMO_WATERMARK_TEXT}.` : ""}`
+      : "Vui lòng nhập đầy đủ ngân hàng, số tài khoản, chủ tài khoản và tiêu đề chiến dịch để tạo Poster VietQR.")
+
+  return (
+    <div data-poster-studio className="space-y-8 print:space-y-0">
+      {/* Centralized polite live region for screen-reader announcements */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-poster-live-region>
+        {liveAnnouncement}
+      </p>
+
+      {/* Decree 13/2023 RAM-only privacy banner + one-tap wipe button (hidden in print) */}
+      <div
+        role="note"
+        data-privacy-notice
+        className="flex flex-col gap-4 rounded-md bg-primary-soft p-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          <LockIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
+          <div className="min-w-0 space-y-1">
+            <p className="font-semibold text-fg">
+              100% xử lý cục bộ trong bộ nhớ tạm (RAM) — Chuẩn Nghị định 13/2023/NĐ-CP
+            </p>
+            <p className="max-w-[68ch] text-sm text-fg">
+              Số tài khoản, tên chủ tài khoản, mã VietQR và tệp ảnh PNG/SVG được tạo trực tiếp trên thiết bị của bạn.
+              Give.vn không gửi dữ liệu lên máy chủ, không lưu lại trên trình duyệt sau khi đóng trang và không thu hộ /
+              không giữ tiền.
+            </p>
+          </div>
+        </div>
+        <Button variant="secondary" onClick={handleClearAll} data-clear-all className="shrink-0 max-sm:w-full">
+          Xóa sạch thông tin
+        </Button>
+      </div>
+
+      {/* Demo placeholder safety warning whenever a synthetic placeholder account is active */}
+      {isDemoPlaceholder && (
+        <Callout
+          tone="warning"
+          role="status"
+          data-demo-warning
+          title="Đang dùng số tài khoản mẫu minh họa — KHÔNG CHUYỂN TIỀN"
+          className="print:hidden"
+        >
+          <p className="max-w-[68ch] text-sm text-fg">
+            Mã QR hiện tại đang mang dấu đỏ &ldquo;{DEMO_WATERMARK_TEXT}&rdquo; để tránh chuyển nhầm. Hãy thay ô{" "}
+            <strong>Số tài khoản nhận</strong> và <strong>Chủ tài khoản</strong> bằng thông tin tài khoản riêng của
+            chiến dịch trước khi tải ảnh và chia sẻ công khai.
+          </p>
+        </Callout>
+      )}
+
+      {/* Step 1: 4 Vietnamese quick-start preset chips (hidden in print) */}
+      <div className="min-w-0 space-y-4 print:hidden">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+          <h3 className="text-h3 text-fg">1. Chọn mẫu chiến dịch xem nhanh (4 kịch bản Việt Nam)</h3>
+          <span className="text-sm text-muted">
+            Mọi mẫu đều dùng tài khoản giả định an toàn — bạn chỉ cần thay thông tin nhận tiền
+          </span>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Chọn mẫu poster VietQR nhanh"
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {VIETQR_POSTER_PRESETS.map((preset) => {
+            const active = activePresetId === preset.id
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={active}
+                data-poster-preset={preset.id}
+                onClick={() => handleSelectPreset(preset.id)}
+                className={cn(
+                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-2 rounded-md border p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                  active
+                    ? "border-primary bg-primary-soft text-fg"
+                    : "border-border bg-surface text-fg hover:border-muted"
+                )}
+              >
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                  <Badge tone={active ? "brand" : "neutral"}>{preset.badge}</Badge>
+                  {active && <span className="text-xs font-semibold text-primary">Đang dùng</span>}
+                </div>
+                <span className={cn("text-base font-semibold", active ? "text-primary" : "text-fg")}>
+                  {preset.label}
+                </span>
+                <p className="text-sm text-muted">{preset.description}</p>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Main 2-column workspace: Form (left, hidden in print) + Live Poster Preview (right, full A4 in print) */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start print:block">
+        {/* Left column: Browser-local Form */}
+        <div className="min-w-0 lg:col-span-5 print:hidden">
+          <form
+            onSubmit={(event) => event.preventDefault()}
+            aria-labelledby="poster-form-heading"
+            className="space-y-6 card p-4 sm:p-6"
+            data-poster-form
+            noValidate
+          >
+            <div className="min-w-0">
+              <h3 id="poster-form-heading" className="text-h3 text-fg">
+                2. Thông tin tài khoản &amp; chiến dịch
+              </h3>
+              <p className="mt-1 text-sm text-muted">
+                Mã VietQR chuẩn EMVCo / NAPAS247 và bản xem trước cập nhật tức thì khi bạn nhập.
+              </p>
+            </div>
+
+            {/* Fieldset A: Receiving Bank Account */}
+            <fieldset className="space-y-4">
+              <legend className="text-sm font-semibold text-fg">Tài khoản ngân hàng nhận ủng hộ</legend>
+
+              <Field
+                htmlFor="poster-bank-bin"
+                label="Ngân hàng nhận (47 ngân hàng NAPAS247)"
+                hint="Chọn đúng ngân hàng phát hành tài khoản nhận để ứng dụng ngân hàng quét VietQR chính xác."
+                hintId="poster-bank-bin-hint"
+                error={bankError?.message}
+              >
+                <select
+                  id="poster-bank-bin"
+                  name="bank_bin"
+                  value={form.bankBin}
+                  onChange={(event) => updateField("bankBin", event.target.value)}
+                  aria-describedby="poster-bank-bin-hint"
+                  className={cn(FIELD_CONTROL_CLASS, "cursor-pointer")}
+                >
+                  {BANKS.map((bank) => (
+                    <option key={bank.bin} value={bank.bin}>
+                      {bank.shortName} — {bank.name} ({bank.bin})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field
+                htmlFor="poster-account-number"
+                label="Số tài khoản nhận"
+                hint={
+                  normalizedAccountPreview && normalizedAccountPreview !== form.accountNumber
+                    ? `Chuẩn hóa nhúng vào VietQR: ${normalizedAccountPreview}`
+                    : "Nhập 6–20 ký tự chữ số hoặc chữ cái không dấu (khoảng trắng và dấu gạch sẽ tự bỏ)."
+                }
+                hintId="poster-account-number-hint"
+                error={accountError?.message}
+              >
+                <Input
+                  id="poster-account-number"
+                  name="account_number"
+                  type="text"
+                  inputMode="text"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={24}
+                  required
+                  value={form.accountNumber}
+                  onChange={(event) => updateField("accountNumber", event.target.value)}
+                  placeholder="VD: 1029384756"
+                  aria-describedby="poster-account-number-hint"
+                />
+              </Field>
+
+              {accountLengthWarning && (
+                <Callout tone="warning" role="status" title={accountLengthWarning.title}>
+                  <p className="text-sm text-fg">{accountLengthWarning.message}</p>
+                </Callout>
+              )}
+
+              <Field
+                htmlFor="poster-account-holder"
+                label="Tên chủ tài khoản"
+                hint="Hiển thị in hoa trên poster để người ủng hộ đối chiếu trước khi bấm chuyển tiền."
+                hintId="poster-account-holder-hint"
+                error={holderError?.message}
+              >
+                <Input
+                  id="poster-account-holder"
+                  name="account_holder_name"
+                  type="text"
+                  autoComplete="off"
+                  maxLength={80}
+                  required
+                  value={form.accountHolderName}
+                  onChange={(event) => updateField("accountHolderName", event.target.value)}
+                  placeholder="VD: NGUYEN VAN AN"
+                  aria-describedby="poster-account-holder-hint"
+                />
+              </Field>
+            </fieldset>
+
+            <Separator />
+
+            {/* Fieldset B: Campaign & Transfer Info */}
+            <fieldset className="space-y-4">
+              <legend className="text-sm font-semibold text-fg">Chiến dịch &amp; nội dung chuyển khoản</legend>
+
+              <Field
+                htmlFor="poster-campaign-title"
+                label="Tiêu đề chiến dịch"
+                hint="Nêu ngắn gọn mục đích gây quỹ và người thụ hưởng (tối đa 140 ký tự)."
+                hintId="poster-campaign-title-hint"
+                error={titleError?.message}
+              >
+                <Input
+                  id="poster-campaign-title"
+                  name="campaign_title"
+                  type="text"
+                  maxLength={140}
+                  required
+                  value={form.campaignTitle}
+                  onChange={(event) => updateField("campaignTitle", event.target.value)}
+                  placeholder="VD: Hỗ trợ viện phí phẫu thuật cho bé Minh An"
+                  aria-describedby="poster-campaign-title-hint"
+                />
+              </Field>
+
+              <Field
+                htmlFor="poster-organizer-name"
+                label="Đơn vị / Người phát động (tùy chọn)"
+                hintId="poster-organizer-name-hint"
+              >
+                <Input
+                  id="poster-organizer-name"
+                  name="organizer_name"
+                  type="text"
+                  autoComplete="organization"
+                  maxLength={80}
+                  value={form.organizerName ?? ""}
+                  onChange={(event) => updateField("organizerName", event.target.value)}
+                  placeholder="VD: Nhóm Thiện Nguyện Bếp Ấm"
+                />
+              </Field>
+
+              <Field
+                htmlFor="poster-transfer-note"
+                label="Nội dung chuyển khoản (tự chuẩn hóa ASCII ≤ 25 ký tự)"
+                hint="Dùng nội dung ngắn gọn, nhất quán để lọc sao kê ngân hàng nhanh chóng."
+                hintId="poster-transfer-note-hint"
+              >
+                <Input
+                  id="poster-transfer-note"
+                  name="transfer_note"
+                  type="text"
+                  autoComplete="off"
+                  maxLength={80}
+                  value={form.transferNote ?? ""}
+                  onChange={(event) => updateField("transferNote", event.target.value)}
+                  placeholder="VD: Ung ho vien phi Minh An"
+                  aria-describedby="poster-transfer-note-hint poster-transfer-note-preview"
+                />
+              </Field>
+
+              <div
+                id="poster-transfer-note-preview"
+                data-transfer-note-preview
+                className="rounded-md bg-surface p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-muted">Nhúng vào VietQR (ASCII không dấu):</span>
+                  <span className="font-semibold text-primary tabular-nums">
+                    {asciiNotePreview.length}/{MAX_TRANSFER_NOTE_ASCII_LENGTH} ký tự
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-base font-semibold break-all text-fg">
+                  {asciiNotePreview || "(Không đặt sẵn — người ủng hộ tự ghi)"}
+                </p>
+                {transferNoteInfo && <p className="mt-1 text-xs text-muted">{transferNoteInfo.message}</p>}
+              </div>
+            </fieldset>
+
+            <Separator />
+
+            {/* Fieldset C: Amounts & Decree 93 Transparency */}
+            <fieldset className="space-y-4">
+              <legend className="text-sm font-semibold text-fg">Số tiền &amp; minh bạch Nghị định 93/2021</legend>
+
+              <Field
+                htmlFor="poster-target-vnd"
+                label="Mục tiêu vận động bằng VNĐ (tùy chọn)"
+                hint="Số nguyên dương tính bằng đồng (VD: 80.000.000). Để trống nếu vận động theo nhu cầu thực tế."
+                hintId="poster-target-vnd-hint"
+                error={targetError?.message}
+              >
+                <Input
+                  id="poster-target-vnd"
+                  name="target_amount_vnd"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={form.targetAmountVnd ?? ""}
+                  onChange={(event) => updateField("targetAmountVnd", event.target.value)}
+                  placeholder="VD: 80.000.000"
+                  aria-describedby="poster-target-vnd-hint"
+                />
+              </Field>
+
+              <div className="space-y-2">
+                <Field
+                  htmlFor="poster-preset-vnd"
+                  label="Số tiền gợi ý điền sẵn trong VietQR (tùy chọn)"
+                  hint="Để trống để tạo VietQR tĩnh (người gửi tự nhập số tiền), hoặc chọn mức gợi ý bên dưới."
+                  hintId="poster-preset-vnd-hint"
+                  error={presetError?.message}
+                >
+                  <Input
+                    id="poster-preset-vnd"
+                    name="preset_amount_vnd"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={form.presetAmountVnd ?? ""}
+                    onChange={(event) => updateField("presetAmountVnd", event.target.value)}
+                    placeholder="VD: 200.000 (hoặc để trống)"
+                    aria-describedby="poster-preset-vnd-hint"
+                  />
+                </Field>
+
+                <div role="group" aria-label="Chọn nhanh số tiền gợi ý trên VietQR" className="flex flex-wrap gap-2">
+                  {PRESET_AMOUNT_CHIPS.map((chip) => {
+                    const active =
+                      chip.amountVnd === null
+                        ? (form.presetAmountVnd ?? "").trim() === ""
+                        : model?.presetAmountVnd === chip.amountVnd
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        aria-pressed={active}
+                        data-preset-amount-chip={chip.id}
+                        onClick={() => {
+                          updateField("presetAmountVnd", chip.value)
+                          setLiveNote(
+                            chip.amountVnd === null
+                              ? "Đã chuyển sang VietQR tĩnh (không cố định số tiền)."
+                              : `Đã đặt số tiền gợi ý trên VietQR: ${chip.label}.`
+                          )
+                        }}
+                        className={cn(
+                          "min-h-11 cursor-pointer rounded border px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                          active
+                            ? "border-primary bg-primary-soft text-primary"
+                            : "border-border bg-surface text-fg hover:border-muted"
+                        )}
+                      >
+                        {chip.label}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {presetExceedsWarning && (
+                  <Callout tone="warning" role="status" title={presetExceedsWarning.title}>
+                    <p className="text-sm text-fg">{presetExceedsWarning.message}</p>
+                  </Callout>
+                )}
+              </div>
+
+              <Field
+                htmlFor="poster-deadline-date"
+                label="Hạn kết thúc tiếp nhận (Nghị định 93/2021 — Điều 7)"
+                hint="Thời gian tiếp nhận khuyến nghị không quá 90 ngày kể từ ngày phát động."
+                hintId="poster-deadline-date-hint"
+                error={deadlineError?.message}
+              >
+                <Input
+                  id="poster-deadline-date"
+                  name="deadline_date"
+                  type="date"
+                  value={form.deadlineDate ?? ""}
+                  onChange={(event) => updateField("deadlineDate", event.target.value)}
+                  aria-describedby="poster-deadline-date-hint"
+                />
+              </Field>
+
+              {decree93Warnings.map((warning) => (
+                <Callout
+                  key={warning.code}
+                  tone="warning"
+                  role="status"
+                  data-decree93-warning={warning.code}
+                  title={warning.title}
+                >
+                  <p className="text-sm text-fg">{warning.message}</p>
+                </Callout>
+              ))}
+
+              <Field
+                htmlFor="poster-beneficiary-note"
+                label="Ghi chú minh bạch &amp; đối chiếu chứng từ (tùy chọn)"
+                hint="In ở dải minh bạch trên poster (VD: Công khai hóa đơn viện phí & sao kê hằng tuần)."
+                hintId="poster-beneficiary-note-hint"
+              >
+                <Input
+                  id="poster-beneficiary-note"
+                  name="beneficiary_note"
+                  type="text"
+                  maxLength={140}
+                  value={form.beneficiaryNote ?? ""}
+                  onChange={(event) => updateField("beneficiaryNote", event.target.value)}
+                  placeholder="VD: Công khai sao kê hằng tuần và biên lai giải ngân"
+                  aria-describedby="poster-beneficiary-note-hint"
+                />
+              </Field>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="poster-dedicated-account"
+                  className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md bg-surface p-3"
+                >
+                  <input
+                    id="poster-dedicated-account"
+                    name="dedicated_account_declared"
+                    type="checkbox"
+                    checked={form.dedicatedAccountDeclared !== false}
+                    onChange={(event) => updateField("dedicatedAccountDeclared", event.target.checked)}
+                    className="mt-1 size-4 shrink-0 accent-primary"
+                  />
+                  <span className="min-w-0 text-sm text-fg">
+                    <span className="font-medium">Cam kết dùng tài khoản ngân hàng riêng cho đợt vận động</span>
+                    <span className="mt-0.5 block text-muted">
+                      Theo Điều 17 Nghị định 93/2021/NĐ-CP để tách bạch hoàn toàn dòng tiền từ thiện và chi tiêu cá
+                      nhân.
+                    </span>
+                  </span>
+                </label>
+
+                {dedicatedAccountReminder && (
+                  <Callout
+                    tone="warning"
+                    role="status"
+                    data-dedicated-account-warning
+                    title={dedicatedAccountReminder.title}
+                  >
+                    <p className="text-sm text-fg">{dedicatedAccountReminder.message}</p>
+                  </Callout>
+                )}
+              </div>
+            </fieldset>
+          </form>
+        </div>
+
+        {/* Right column: Format/Theme controls, Live Poster Preview & Export Actions, Tabbed Caption Kit */}
+        <div className="min-w-0 space-y-6 lg:col-span-7 print:space-y-0">
+          {/* Live Poster Preview & Export Card */}
+          <div className="space-y-5 card p-4 sm:p-6 print:border-0 print:p-0">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
+              <div className="min-w-0">
+                <h3 className="text-h3 text-fg">3. Xem trước Poster &amp; tải xuống</h3>
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  Độ phân giải xuất: {formatSpec.width} × {formatSpec.height}px ·{" "}
+                  {model?.isDynamicQr ? "VietQR động (có sẵn số tiền)" : "VietQR tĩnh (tự nhập số tiền)"}
+                </p>
+              </div>
+              <Badge
+                tone={isDemoPlaceholder ? "warning" : isValid ? "brand" : "danger"}
+                icon={<QrCodeIcon width={14} height={14} />}
+              >
+                {isDemoPlaceholder ? "Bản mẫu minh họa" : isValid ? "Sẵn sàng xuất" : "Cần bổ sung thông tin"}
+              </Badge>
+            </div>
+
+            {/* Format & Theme selectors (hidden in print) */}
+            <div className="grid gap-4 sm:grid-cols-2 print:hidden">
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="text-sm font-medium text-fg">Khổ ảnh poster</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {POSTER_FORMAT_LIST.map((item) => {
+                    const checked = format === item.id
+                    const inputId = `poster-format-${item.id}`
+                    return (
+                      <label
+                        key={item.id}
+                        htmlFor={inputId}
+                        data-poster-format={item.id}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer flex-col items-center justify-center rounded border px-2 py-2 text-center text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
+                          checked
+                            ? "border-primary bg-primary-soft text-primary"
+                            : "border-border bg-surface text-fg hover:border-muted"
+                        )}
+                      >
+                        <input
+                          id={inputId}
+                          type="radio"
+                          name="poster_format"
+                          value={item.id}
+                          checked={checked}
+                          onChange={() => {
+                            setFormat(item.id)
+                            setLiveNote(`Đã đổi khổ poster sang ${FORMAT_DISPLAY_LABELS[item.id]}.`)
+                          }}
+                          className="sr-only"
+                        />
+                        <span>{FORMAT_DISPLAY_LABELS[item.id]}</span>
+                        <span className="text-xs font-normal text-muted tabular-nums">
+                          {item.width}×{item.height}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="text-sm font-medium text-fg">Bảng màu poster</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {POSTER_THEME_LIST.map((item) => {
+                    const checked = theme === item.id
+                    const inputId = `poster-theme-${item.id}`
+                    return (
+                      <label
+                        key={item.id}
+                        htmlFor={inputId}
+                        data-poster-theme={item.id}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer flex-col items-center justify-center rounded border px-2 py-2 text-center text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
+                          checked
+                            ? "border-primary bg-primary-soft text-primary"
+                            : "border-border bg-surface text-fg hover:border-muted"
+                        )}
+                      >
+                        <input
+                          id={inputId}
+                          type="radio"
+                          name="poster_theme"
+                          value={item.id}
+                          checked={checked}
+                          onChange={() => {
+                            setTheme(item.id)
+                            setLiveNote(`Đã đổi bảng màu poster sang ${THEME_DISPLAY_LABELS[item.id]}.`)
+                          }}
+                          className="sr-only"
+                        />
+                        <span>{THEME_DISPLAY_LABELS[item.id]}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            </div>
+
+            {/* Export toolbar: STRICTLY ONE .btn-primary in the entire studio */}
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <Button
+                variant="primary"
+                disabled={!canExport || isExportingPng}
+                onClick={handleDownloadPng}
+                data-download-png
+                className="max-sm:w-full"
+              >
+                <DownloadIcon width={20} height={20} />
+                {isExportingPng ? "Đang tạo ảnh PNG..." : "Tải ảnh Poster PNG"}
+              </Button>
+              <Button variant="secondary" disabled={!canExport} onClick={handleDownloadSvg} data-download-svg>
+                <ImageIcon width={20} height={20} />
+                Tải file SVG sắc nét
+              </Button>
+              <Button variant="secondary" disabled={!canExport} onClick={handlePrintPoster} data-print-poster>
+                <PrinterIcon width={20} height={20} />
+                In Poster A4
+              </Button>
+            </div>
+
+            {/* Live Poster Preview Stage (prints cleanly as single A4 sheet) */}
+            {svgDataUrl && model ? (
+              <figure data-poster-preview-stage className="rounded-md bg-surface p-3 sm:p-4 print:bg-bg print:p-0">
+                <div
+                  className={cn(
+                    "mx-auto w-full",
+                    format === "story_9x16" ? "max-w-sm" : "max-w-lg",
+                    "print:max-w-none"
+                  )}
+                >
+                  {/* Intentional raw <img> for local data:image/svg+xml payload — zero external requests, zero raw HTML injection */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={svgDataUrl}
+                    alt={`Xem trước Poster VietQR ${model.campaignTitle} — ${model.bankShortName} ${model.accountNumber}`}
+                    width={formatSpec.width}
+                    height={formatSpec.height}
+                    data-poster-preview-img
+                    className="mx-auto block h-auto w-full rounded border border-border print:max-h-[265mm] print:w-auto print:border-0"
+                  />
+                </div>
+                <figcaption className="mt-3 text-center text-xs text-muted print:hidden">
+                  Mã VietQR EMVCo chuẩn NAPAS247 · Quét thử bằng ứng dụng ngân hàng trước khi đăng tải.
+                </figcaption>
+              </figure>
+            ) : (
+              <div
+                data-poster-empty-preview
+                className="flex flex-col items-center justify-center gap-3 rounded-md bg-surface p-8 text-center print:hidden"
+              >
+                <AlertCircleIcon width={32} height={32} className="text-muted" />
+                <p className="text-base font-semibold text-fg">Chưa đủ thông tin để tạo mã VietQR</p>
+                <p className="max-w-[46ch] text-sm text-muted">
+                  Vui lòng chọn ngân hàng và nhập số tài khoản hợp lệ (6–20 ký tự), hoặc bấm một trong 4 mẫu gợi ý phía
+                  trên để xem trước ngay.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-start gap-2 rounded-md bg-surface p-3 text-xs text-muted print:hidden">
+              <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+              <p>
+                Mọi poster xuất ra đều gắn sẵn ghi chú minh bạch: Give.vn không thu hộ / không giữ tiền và không xác
+                minh tài khoản ngoài nền tảng — người ủng hộ tự đối chiếu sao kê độc lập với người gây quỹ.
+              </p>
+            </div>
+          </div>
+
+          {/* Step 4: Accessible W3C Tabbed Zalo / Facebook / Short Caption Kit (hidden in print) */}
+          <section
+            aria-labelledby="poster-captions-heading"
+            data-caption-kit
+            className="space-y-4 card p-4 sm:p-6 print:hidden"
+          >
+            <div className="min-w-0">
+              <h3 id="poster-captions-heading" className="text-h3 text-fg">
+                4. Bộ bài đăng đi kèm Poster (Facebook · Zalo · Tin nhắn ngắn)
+              </h3>
+              <p className="mt-1 text-sm text-muted">
+                Văn bản thuần đồng bộ sẵn số tài khoản, nội dung chuyển khoản không dấu và thông tin Nghị định 93/2021.
+              </p>
+            </div>
+
+            <div className="border-b border-border">
+              <div
+                role="tablist"
+                aria-label="Chọn nền tảng sao chép bài đăng"
+                className="-mx-1 -mb-px flex [scrollbar-width:none] items-center gap-6 overflow-x-auto px-1"
+              >
+                {CAPTION_TABS.map((tab, index) => {
+                  const active = activeCaptionTab === tab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(node) => {
+                        tabRefs.current[index] = node
+                      }}
+                      type="button"
+                      role="tab"
+                      id={`caption-tab-${tab.id}`}
+                      aria-selected={active}
+                      aria-controls={`caption-panel-${tab.id}`}
+                      tabIndex={active ? 0 : -1}
+                      data-caption-tab={tab.id}
+                      onClick={() => setActiveCaptionTab(tab.id)}
+                      onKeyDown={(event) => handleCaptionTabKeyDown(event, index)}
+                      className={cn(
+                        "relative -mx-1 inline-flex h-11 shrink-0 cursor-pointer items-center px-1 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none",
+                        "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150 motion-reduce:after:transition-none",
+                        active ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {CAPTION_TABS.map((tab) => {
+              const active = activeCaptionTab === tab.id
+              const text = captions ? captions[tab.id] : ""
+              return (
+                <div
+                  key={tab.id}
+                  role="tabpanel"
+                  id={`caption-panel-${tab.id}`}
+                  aria-labelledby={`caption-tab-${tab.id}`}
+                  hidden={!active}
+                  data-caption-panel={tab.id}
+                  className="space-y-4"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-muted">{tab.description}</p>
+                    {text && <CopyButton value={text} label={tab.copyLabel} name={tab.copyName} />}
+                  </div>
+
+                  {text ? (
+                    <pre
+                      data-caption-text={tab.id}
+                      className="max-h-72 overflow-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg"
+                    >
+                      {text}
+                    </pre>
+                  ) : (
+                    <div className="rounded-md bg-surface p-4 text-sm text-muted">
+                      Nhập số tài khoản hợp lệ hoặc chọn mẫu phía trên để tạo bài đăng sẵn sàng sao chép.
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
