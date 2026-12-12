@@ -3,8 +3,9 @@ import { StatementCheckerError, type BankId, type ColumnMapping, type DetectedBa
 /**
  * Pure browser-side Vietnamese bank statement header & layout detector.
  *
- * Detects MB Bank, Vietcombank, BIDV, ACB, Techcombank, and falls back cleanly
- * to a generic Vietnamese CSV/Excel layout when standard financial columns exist.
+ * Detects 9 major Vietnamese banks — MB Bank, Vietcombank, BIDV, ACB, Techcombank,
+ * VPBank, TPBank, VietinBank, and Sacombank — and falls back cleanly to a generic
+ * Vietnamese CSV/Excel layout when standard financial columns exist.
  */
 
 export const BANK_DISPLAY_NAMES: Record<BankId, string> = {
@@ -13,6 +14,10 @@ export const BANK_DISPLAY_NAMES: Record<BankId, string> = {
   bidv: "BIDV",
   acb: "ACB",
   tcb: "Techcombank",
+  vpbank: "VPBank",
+  tpbank: "TPBank",
+  vietinbank: "VietinBank",
+  sacombank: "Sacombank",
   generic: "Sao kê ngân hàng (Chuẩn chung)",
 }
 
@@ -64,15 +69,23 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "ngay giao dich",
     "ngay gd",
     "ngay hieu luc",
+    "ngay thuc hien",
+    "ngay gia tri",
     "ngay gio giao dich",
     "ngay gio gd",
     "thoi gian",
     "thoi gian giao dich",
     "ngay chung tu",
     "ngay hach toan",
+    "ngay lap",
     "transaction date",
+    "transaction time",
+    "execution date",
+    "effective date",
     "posting date",
     "value date",
+    "document date",
+    "voucher date",
     "date",
     "datetime",
     "ngay",
@@ -83,8 +96,15 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "so tien ghi no",
     "so tien no",
     "so tien rut",
+    "so tien rut ra",
     "rut tien",
+    "rut ra",
+    "phat sinh rut",
+    "phat sinh giam",
+    "so tien giam",
     "tien ra",
+    "tien rut",
+    "tien chi",
     "chi",
     "no",
     "debit",
@@ -98,8 +118,17 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "so tien ghi co",
     "so tien co",
     "so tien gui",
+    "so tien nop",
+    "so tien nop vao",
     "gui tien",
+    "nop tien",
+    "nop vao",
+    "phat sinh nop",
+    "phat sinh tang",
+    "so tien tang",
     "tien vao",
+    "tien nop",
+    "tien thu",
     "thu",
     "co",
     "credit",
@@ -113,11 +142,19 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "so du sau gd",
     "so du sau giao dich",
     "so du cuoi",
+    "so du cuoi ngay",
+    "so du cuoi giao dich",
     "so du kha dung",
     "so du tai khoan",
+    "so du hien tai",
+    "so du con lai",
     "balance",
     "running balance",
+    "available balance",
+    "account balance",
     "closing balance",
+    "ending balance",
+    "balance after transaction",
   ],
   ref: [
     "so but toan",
@@ -125,17 +162,28 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "ma gd",
     "so ct",
     "so chung tu",
+    "so phieu",
     "so tham chieu",
     "ma tham chieu",
     "so giao dich",
+    "so hieu giao dich",
     "so lenh",
+    "ma ft",
+    "so ft",
     "transaction no",
     "transaction number",
     "transaction id",
+    "transaction ref",
+    "trans ref",
+    "trans id",
     "doc no",
     "document no",
+    "voucher no",
+    "voucher number",
     "ref no",
+    "ref id",
     "reference",
+    "reference no",
     "reference number",
     "ft",
   ],
@@ -143,14 +191,25 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "noi dung",
     "noi dung giao dich",
     "noi dung chi tiet",
+    "noi dung chi tiet giao dich",
+    "noi dung chuyen khoan",
+    "noi dung ck",
+    "noi dung thanh toan",
     "dien giai",
+    "dien giai chi tiet",
     "mo ta",
+    "mo ta giao dich",
     "ghi chu",
+    "chi tiet",
     "chi tiet giao dich",
     "description",
+    "transaction description",
+    "transfer description",
     "details",
     "transactions in detail",
     "transaction details",
+    "payment details",
+    "transaction narrative",
     "remark",
     "remarks",
     "memo",
@@ -158,18 +217,31 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
   ],
   counterpartyName: [
     "doi tac giao dich",
+    "ten doi tac giao dich",
     "ten tai khoan doi ung",
     "ten tk doi ung",
+    "ten doi ung",
     "don vi thu huong",
+    "ten don vi thu huong",
     "nguoi thu huong",
+    "ten nguoi thu huong",
     "nguoi chuyen",
+    "ten nguoi chuyen",
+    "ten nguoi gui",
+    "nguoi gui nguoi nhan",
+    "don vi chuyen nhan",
     "ten doi tac",
+    "doi tac",
     "remitter",
     "remitter s account name",
     "counterparty",
     "counterparty name",
+    "correspondent name",
+    "offset name",
     "beneficiary",
     "beneficiary name",
+    "sender name",
+    "receiver name",
   ],
   counterpartyAccount: [
     "tai khoan doi ung",
@@ -178,9 +250,20 @@ const COLUMN_ALIASES: Record<ColumnRole, readonly string[]> = {
     "stk doi ung",
     "so tk doi ung",
     "so tai khoan thu huong",
+    "so tk thu huong",
+    "tk thu huong",
+    "so tai khoan nhan",
+    "so tk nhan",
+    "so tai khoan chuyen",
+    "tk chuyen",
+    "so tai khoan doi tac",
     "counterparty account",
+    "correspondent account",
+    "offset account",
     "remitter s account number",
     "beneficiary account",
+    "sender account",
+    "receiver account",
   ],
 }
 
@@ -295,8 +378,123 @@ const BANK_SIGNALS: readonly BankSignal[] = [
     preamblePatterns: [/\btechcombank\b/, /\bky thuong viet nam\b/, /\btruy van giao dich tai khoan\b/],
     headerBoosts: [
       (h) => (h.some((c) => c.includes("doi tac giao dich") || c.includes("remitter")) ? 5 : 0),
-      (h) => (h.some((c) => c.includes("no debit")) && h.some((c) => c.includes("co credit")) ? 5 : 0),
+      (h) =>
+        h.some((c) => c === "no debit" || c === "debit no") && h.some((c) => c === "co credit" || c === "credit co")
+          ? 5
+          : 0,
       (h) => (h.some((c) => c.includes("running balance")) ? 3 : 0),
+    ],
+  },
+  {
+    bankId: "vpbank",
+    preamblePatterns: [
+      /\bvp\s*bank\b/,
+      /\bvpbank\b/,
+      /\bviet nam thinh vuong\b/,
+      /\bvietnam prosperity\b/,
+      /\bneobiz\b/,
+    ],
+    headerBoosts: [
+      (h) =>
+        h.some((c) => c === "rut ra" || c.startsWith("rut ra ")) &&
+        h.some((c) => c === "nop vao" || c.startsWith("nop vao "))
+          ? 6
+          : 0,
+      (h) =>
+        h.some((c) => c.includes("noi dung chuyen khoan")) &&
+        h.some(
+          (c) =>
+            c.includes("so du kha dung") ||
+            c.includes("available balance") ||
+            c.includes("ngay gia tri") ||
+            c.includes("value date") ||
+            c.includes("ngay thuc hien")
+        )
+          ? 5
+          : 0,
+      (h) =>
+        h.some((c) => c.includes("ngay gia tri") || c.includes("ngay thuc hien")) &&
+        h.some((c) => c.includes("so du kha dung") || c.includes("available balance"))
+          ? 4
+          : 0,
+      (h) => (h.some((c) => c === "ma ft" || c.startsWith("ma ft ")) ? 4 : 0),
+    ],
+  },
+  {
+    bankId: "tpbank",
+    preamblePatterns: [
+      /\btp\s*bank\b/,
+      /\btpbank\b/,
+      /\bngan hang tmcp tien phong\b/,
+      /\btien phong\s+(?:bank|commercial|joint stock)\b/,
+      /\btienphongbank\b/,
+    ],
+    headerBoosts: [
+      (h) =>
+        h.some((c) => c === "tien ra" || c.startsWith("tien ra ")) &&
+        h.some((c) => c === "tien vao" || c.startsWith("tien vao "))
+          ? 6
+          : 0,
+      (h) =>
+        h.some((c) => c.includes("phat sinh giam") || c.includes("so tien giam")) &&
+        h.some((c) => c.includes("phat sinh tang") || c.includes("so tien tang"))
+          ? 6
+          : 0,
+      (h) =>
+        h.some(
+          (c) => c === "thoi gian giao dich" || c === "ngay gio giao dich" || c.startsWith("thoi gian giao dich ")
+        ) && h.some((c) => c === "so du sau giao dich" || c === "so du sau gd" || c.startsWith("so du sau giao dich "))
+          ? 4
+          : 0,
+    ],
+  },
+  {
+    bankId: "vietinbank",
+    preamblePatterns: [
+      /\bvietin\s*bank\b/,
+      /\bvietinbank\b/,
+      /\bcong thuong viet nam\b/,
+      /\bindustry and trade\b/,
+      /\befast\b/,
+    ],
+    headerBoosts: [
+      (h) =>
+        h.some((c) => c === "so tien no" || c.startsWith("so tien no ")) &&
+        h.some((c) => c === "so tien co" || c.startsWith("so tien co "))
+          ? 6
+          : 0,
+      (h) => (h.some((c) => c.includes("mo ta giao dich") || c.includes("transaction description")) ? 4 : 0),
+      (h) =>
+        h.some((c) => c.includes("ngan hang doi ung") || c.includes("correspondent") || c.includes("offset account"))
+          ? 4
+          : 0,
+      (h) =>
+        h.some((c) => c.includes("ngay hach toan")) &&
+        h.some((c) => c.includes("so chung tu") || c.includes("so giao dich"))
+          ? 3
+          : 0,
+    ],
+  },
+  {
+    bankId: "sacombank",
+    preamblePatterns: [/\bsacombank\b/, /\bsai gon thuong tin\b/, /\bsaigon thuong tin\b/],
+    headerBoosts: [
+      (h) =>
+        h.some(
+          (c) => c === "rut tien" || c.startsWith("rut tien ") || c === "so tien rut" || c.startsWith("so tien rut ")
+        ) &&
+        h.some(
+          (c) => c === "nop tien" || c.startsWith("nop tien ") || c === "so tien nop" || c.startsWith("so tien nop ")
+        )
+          ? 6
+          : 0,
+      (h) =>
+        h.some((c) => c === "chi" || c === "chi vnd" || c === "chi debit") &&
+        h.some((c) => c === "thu" || c === "thu vnd" || c === "thu credit")
+          ? 5
+          : 0,
+      (h) => (h.some((c) => c.includes("ngay chung tu")) && h.some((c) => c.includes("chi tiet giao dich")) ? 4 : 0),
+      (h) => (h.some((c) => c.includes("so phieu") || c.includes("voucher no")) ? 4 : 0),
     ],
   },
 ]
@@ -357,7 +555,7 @@ export function detectBankLayout(grid: readonly (readonly string[])[]): Detected
     let hitPreamble = false
     for (const pattern of signal.preamblePatterns) {
       if (pattern.test(preambleText)) {
-        score += 10
+        score += 20
         hitPreamble = true
         break
       }

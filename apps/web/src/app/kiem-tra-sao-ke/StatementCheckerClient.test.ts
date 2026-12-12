@@ -42,9 +42,31 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("StatementCheckerClient interactive flow (DOS/Give#528)", () => {
-  it("preloads MB Bank sample in 0 clicks and switches cleanly across all 5 bank presets", () => {
+describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594)", () => {
+  it("preloads MB Bank sample in 0 clicks and switches cleanly across all 9 bank presets with masked PII", () => {
     renderChecker()
+
+    const presetButtons = container.querySelectorAll<HTMLButtonElement>("[data-sample-bank]")
+    expect(presetButtons).toHaveLength(9)
+    for (const button of presetButtons) {
+      expect(button.className).toContain("min-h-11")
+    }
+
+    // Helper text reflects all 9 supported banks
+    const textOnLoad = normalizeText(container.textContent)
+    for (const bankName of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
+      expect(textOnLoad).toContain(bankName)
+    }
 
     const mbButton = container.querySelector<HTMLButtonElement>('[data-sample-bank="mb"]')!
     expect(mbButton.getAttribute("aria-pressed")).toBe("true")
@@ -52,24 +74,45 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528)", () => {
     expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
     expect(container.querySelectorAll("[data-statement-row]").length).toBe(7)
 
-    // Switch through VCB, BIDV, ACB, Techcombank
-    for (const [bankId, expectedName] of [
-      ["vcb", "Vietcombank"],
-      ["bidv", "BIDV"],
-      ["acb", "ACB"],
-      ["tcb", "Techcombank"],
-    ] as const) {
-      const btn = container.querySelector<HTMLButtonElement>(`[data-sample-bank="${bankId}"]`)!
+    // Switch through all remaining 8 banks (VCB, BIDV, ACB, TCB, VPBank, TPBank, VietinBank, Sacombank)
+    const bankChecks = [
+      { id: "vcb", name: "Vietcombank", maskedToken: "09****456", rawToken: "0900000456" },
+      { id: "bidv", name: "BIDV", maskedToken: "0012****9876", rawToken: "001200009876" },
+      { id: "acb", name: "ACB", maskedToken: "09****123", rawToken: "0900000123" },
+      { id: "tcb", name: "Techcombank", maskedToken: "09****123", rawToken: "+84 900 000 123" },
+      { id: "vpbank", name: "VPBank", maskedToken: "09****789", rawToken: "0900000789" },
+      { id: "tpbank", name: "TPBank", maskedToken: "0012****4321", rawToken: "001200004321" },
+      { id: "vietinbank", name: "VietinBank", maskedToken: "09****654", rawToken: "0900000654" },
+      { id: "sacombank", name: "Sacombank", maskedToken: "0012****6789", rawToken: "001200006789" },
+    ] as const
+
+    for (const check of bankChecks) {
+      const btn = container.querySelector<HTMLButtonElement>(`[data-sample-bank="${check.id}"]`)!
       act(() => {
         btn.click()
       })
       expect(btn.getAttribute("aria-pressed")).toBe("true")
-      expect(normalizeText(container.querySelector(`[data-detected-bank="${bankId}"]`)?.textContent)).toContain(
-        expectedName
+      expect(normalizeText(container.querySelector(`[data-detected-bank="${check.id}"]`)?.textContent)).toContain(
+        check.name
       )
       expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
-      expect(normalizeText(container.querySelector("[data-checker-live]")?.textContent)).toContain(expectedName)
+      expect(normalizeText(container.querySelector("[data-checker-live]")?.textContent)).toContain(check.name)
+
+      const rendered = normalizeText(container.textContent)
+      expect(rendered).toContain(check.maskedToken)
+      expect(rendered).not.toContain(check.rawToken)
+      expect(container.querySelectorAll('[data-match-status="matched_gv"]').length).toBeGreaterThanOrEqual(2)
+      expect(container.querySelectorAll('[data-match-status="unmatched_in"]').length).toBeGreaterThanOrEqual(1)
+      expect(container.querySelectorAll('[data-match-status="outbound"]').length).toBeGreaterThanOrEqual(1)
     }
+
+    // Strict design & privacy invariants: zero nested cards, zero raw palette classes, zero browser storage writes
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+    )
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
   })
 
   it("filters rows by reconciliation status and toggles PII masking on/off", () => {

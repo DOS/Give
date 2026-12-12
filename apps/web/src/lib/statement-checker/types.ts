@@ -1,5 +1,5 @@
 /**
- * Pure browser-side types and constants for `/kiem-tra-sao-ke` (DOS/Give#528).
+ * Pure browser-side types and constants for `/kiem-tra-sao-ke` (DOS/Give#528, DOS/Give#594).
  *
  * Strict client-boundary invariant:
  * - Zero imports from `@/server/*` or `@/lib/supabase`.
@@ -10,7 +10,7 @@ export const MAX_STATEMENT_FILE_BYTES = 5 * 1024 * 1024 // 5 MB
 export const MAX_PARSED_ROWS = 5_000
 export const MAX_DISPLAY_ROWS = 100
 
-export type SampleBankId = "mb" | "vcb" | "bidv" | "acb" | "tcb"
+export type SampleBankId = "mb" | "vcb" | "bidv" | "acb" | "tcb" | "vpbank" | "tpbank" | "vietinbank" | "sacombank"
 export type BankId = SampleBankId | "generic"
 
 export type StatementSourceKind = "sample" | "local_file"
