@@ -1,6 +1,18 @@
 import "server-only"
 
-export { runAiCampaignAudit, redactPiiForLlm, clampAiRiskAdjustment } from "./ai-auditor"
+export {
+  clampAiRiskAdjustment,
+  hasAiGatewayCredentials,
+  hasDosClawCredentials,
+  parseDosClawAuditOutput,
+  redactPiiForLlm,
+  resolveAiScreeningModel,
+  runAiCampaignAudit,
+  type AiAuditOutput,
+  type AiAuditResult,
+  type AiAuditorContext,
+  type AiAuditorDeps,
+} from "./ai-auditor"
 export { evaluateBankLayer } from "./bank-layer"
 export { evaluateContentLayer, extractExternalUrls, parseExactVndBigInt } from "./content-layer"
 export { runGiveDbCrossCheck, emptyDbCrossCheckResult, type GiveDbCrossCheckResult } from "./db-crosscheck"
@@ -14,6 +26,25 @@ export {
   type DosafeCheckOptions,
   type DosafeEntityType,
 } from "./dosafe-client"
+export {
+  buildDosClawClientAssertionJwt,
+  clearDosClawTokenCache,
+  DEFAULT_DOSCLAW_API_BASE_URL,
+  DOSCLAW_DEFAULT_TIMEOUT_MS,
+  DOSCLAW_MAX_SSE_BYTES,
+  encodeDosClawPathSegment,
+  exchangeDosClawToken,
+  invokeDosClawBufferedTurn,
+  parseDosClawConfig,
+  parseRetryAfterSeconds,
+  resolveDosClawBaseUrl,
+  type DosClawClientAssertionParams,
+  type DosClawConfig,
+  type DosClawTokenOptions,
+  type DosClawTokenResult,
+  type DosClawTurnOptions,
+  type DosClawTurnResult,
+} from "./dosclaw-client"
 export { evaluateOrganizerLayer, parseOrganizerSocialTarget } from "./organizer-layer"
 export { evaluatePhoneLayer, extractVnPhonesFromText, isFakeOrRepeatingPhone, normalizeVnPhone } from "./phone-layer"
 export {
