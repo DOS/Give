@@ -12,6 +12,61 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v21 (2026-12-12)
+
+Changes on `dev` since Give v20 (`0bb652ab`, 4-Layer AI Trust & Anti-Fraud
+Screening Engine + DOSafe Ecosystem API Integration across Public, Admin, and
+Organizer Surfaces — 100% App-only release, zero database schema changes, shaped
+by Modern Web Guidance & Vercel AI SDK):
+
+- 4-Layer AI Trust & Anti-Fraud Screening Engine + DOSafe API Client + Vercel AI
+  SDK Auditor: installs `ai@^7.1.4`, adds client-safe types, 47-bank Napas
+  `VN_BANK_BIN_TO_DOSAFE_CODE`, Decree 13 display masking, and synthetic demo
+  presets (`lib/ai-screening/types.ts`), adds SSRF-hardened DOSafe API client
+  (`server/ai-screening/dosafe-client.ts`) calling
+  `POST https://api.dos.ai/v1/dosafe/check` (`phone`, `bank_account`,
+  `organization`, `facebook`, `telegram`, `email`) and `/url-check` with strict
+  `*.dos.ai` HTTPS & private/loopback host rejection, Bearer/API-key/hashed-web
+  auth priority, 4.5s timeout, and fail-open resilience, adds Vercel AI SDK
+  structured auditor (`ai-auditor.ts`, `generateText` + `Output.object` via AI
+  Gateway `google/gemini-2.5-flash`) with Decree 13 PII redaction,
+  `<untrusted_campaign_content>` prompt-injection framing, clamped `-15..30`
+  risk adjustment with critical-flag floor guard, and graceful no-key fallback,
+  plus 4 deterministic layers (phone, bank Decree 93 dedicated-account & name
+  match, organizer trust, campaign off-platform/urgency & exact `BigInt`
+  goal-vs-milestone checks), RLS-scoped Give DB cross-check (`dbAs`, zero
+  `dbService()`), and HMAC-SHA256 sliding-window rate limiter (`#554` /
+  `#559`).
+- Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`): adds public
+  Server Action (`app/actions/ai-checker.ts`) enforcing silent `website`
+  honeypot, 6 live checks/15m per HMAC-hashed IP (unlimited safe synthetic demo
+  presets), anonymous public RLS campaign lookup (`dbAs()`), and zero PII
+  storage/logging, paired with 2-tab Vietnamese UI (`AiCheckerClient.tsx`,
+  `page.tsx`) supporting Give campaign URL/slug OR ad-hoc SĐT/bank/organizer/post
+  checks, 2 one-tap demo presets, live 4-pillar DOSafe + AI verdict, Decree
+  13/2023 notice, calm disclaimer, and `FAQPage` `safeJsonLd` (`#555` / `#561`).
+- Admin 4-Layer AI & DOSafe Screening Workbench (`/admin/ai-screening`) & Inline
+  Triggers: adds strict staff-gated workbench (`dbAs(session.accessToken)`, zero
+  `dbService()`, `MODERATION_ROLES`/`FINANCE_ROLES`, 60 checks/hr staff rate
+  limit, `CAMPAIGN_REPORT_COLUMNS` reporter anonymity) with pending review queue
+  1-click screening & ad-hoc entity lookup, plus navigation item in
+  `admin/layout.tsx` and inline **"Thẩm định AI"** triggers in `/admin`,
+  `/admin/accounts`, and `/admin/reports` (`#556` / `#562`).
+- Organizer Pre-Submission AI Self-Check (`/me/campaigns/[id]`): adds
+  `AiPrecheckCard.tsx` and `ai-precheck-action.ts` mounted alongside
+  `CampaignReadinessCard` for editable drafts, strictly enforcing `dbAs(token)`,
+  10 checks/hr user rate limit, and `#264` co-organizer isolation (co-editors
+  receive `content_only` screening with zero owner phone/bank exposure) (`#557`
+  / `#560`).
+- `/kiem-tra-ai` OpenGraph Card, Proxy Exemption, Footer, Cross-links, HTTP 301
+  Redirects & Sitemap: adds `buildAiCheckerOgCardModel()` & 1200×630 PNG OG
+  route (`/kiem-tra-ai/opengraph-image`, bundled Be Vietnam Pro TTFs, zero
+  outbound fetches, `PUBLIC_COVER_CACHE` + `nosniff`), dual-synced `proxy.ts`
+  CDN exemption, `SiteFooter.tsx` link preserving strictly 3 `<nav>` landmarks,
+  contextual cross-links on `/minh-bach`, `/nghi-dinh-93`, `/don-vi-to-chuc`, 3
+  explicit `statusCode: 301` redirects (`/ai-check`, `/scam-check`, `/check` ->
+  `/kiem-tra-ai`; 34 total), and `sitemap.ts` registration (`#558` / `#563`).
+
 ### Give v20 (2026-12-11)
 
 Changes on `dev` since Give v19 (`a898229e`, Canonical Vietnamese Trust, Legal &
@@ -2859,16 +2914,31 @@ Promoted with JOY's approval:
   across `/for-sponsors`, `/for-organizers`, `SiteFooter`, and `sitemap.ts`
   (`#521` / #524), and release docs sync (#525).
 
-### Pending Production (on `dev` / Beta, 2026-12-11)
+### On Production (2026-12-12)
 
-- **Give v20 (`#543`–`#545`, Canonical Vietnamese Trust, Legal & Contact Pages +
-  Interactive Browser-Local Decree 93/2021 Compliance Self-Assessment Tool —
-  100% App-only, zero DB changes):** Interactive browser-local Decree 93/2021
-  self-assessment tool & Article 17/19 plain-text notice templates on
-  `/nghi-dinh-93` (`#543` / `PR #547`), 4 canonical Vietnamese Trust, Legal &
-  Contact pages at `/gioi-thieu`, `/dieu-khoan`, `/bao-mat`, and `/lien-he`
-  aligned with Decree 93/2021 and Decree 13/2023 (`#544` / `PR #546`), and
-  dynamic 1200×630 PNG OG cards, dual-synced `proxy.ts` CDN exemptions,
-  `SiteFooter` integration, 6 explicit HTTP 301 redirects, cross-links &
-  `sitemap.ts` registration (`#545` / `PR #548`) are staged on `dev`
+Promoted with JOY's approval:
+
+- **Give v20 (`#543`–`#545`, 100% App-only release):** Give `main` merged `dev`
+  through #550 (merge commit `0bb652ab`, zero new database migrations, verified
+  live on `https://give.vn`), deploying the 100% browser-local Decree 93/2021
+  Compliance Self-Assessment Tool & printable Article 17/19 templates on
+  `/nghi-dinh-93` (`#543` / #547), 4 canonical Vietnamese Trust, Legal & Contact
+  pages (`/gioi-thieu`, `/dieu-khoan`, `/bao-mat`, `/lien-he`) aligned with
+  Decree 93/2021 & Decree 13/2023 (`#544` / #546), dynamic 1200×630 PNG OG
+  cards, dual-synced `proxy.ts` CDN exemptions, `SiteFooter`, 6 explicit HTTP
+  301 redirects, cross-links & `sitemap.ts` (`#545` / #548), and release docs
+  sync (#549).
+
+### Pending Production (on `dev` / Beta, 2026-12-12)
+
+- **Give v21 (`#554`–`#558`, 4-Layer AI Trust & Anti-Fraud Screening Engine +
+  DOSafe Ecosystem API Integration — 100% App-only, zero DB changes):** Core
+  4-layer engine (Phone, Bank Account, Organizer, Campaign Content) + DOSafe
+  ecosystem API client (`api.dos.ai/v1/dosafe`) + Vercel AI SDK v6 structured
+  auditor (`#554` / `PR #559`), Public Community AI & DOSafe Trust Checker at
+  `/kiem-tra-ai` (`#555` / `PR #561`), Admin AI Screening Workbench at
+  `/admin/ai-screening` + inline triggers (`#556` / `PR #562`), Organizer
+  Pre-Submission AI Self-Check in `/me/campaigns/[id]` (`#557` / `PR #560`), and
+  dynamic OG card, dual-synced `proxy.ts` exemption, footer, cross-links, 301
+  redirects & `sitemap.ts` (`#558` / `PR #563`) are staged on `dev`
   (`https://beta.give.vn`) and await Production promotion.
