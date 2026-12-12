@@ -34,20 +34,21 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#535`–`#537`, `PR #542`, `a898229e`, 100% App-only) + Give v20
   (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only) + Give v21
   (`#554`–`#558`, `PR #565`, `a187376b`, 100% App-only) + Give v22 (`#566`,
-  `#551`–`#553`, `PR #572`, `081d57d2`, 100% App-only) + **Give v23
-  (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only)**.
+  `#551`–`#553`, `PR #572`, `081d57d2`, 100% App-only) + Give v23
+  (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only) + **Give v24
+  (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v24 (`#585`–`#587`, PRs
-  `#588`–`#590`, Free Browser-Local Transparent VietQR Poster Generator &
-  Zalo/Facebook Caption Kit — 100% App-only, zero database changes)** — pure
-  browser-local EMVCo VietQR encoder, 1080px Canvas/SVG poster renderer &
-  Zalo/Facebook/Short caption engine (`PR #588`), strict Decree 13 RAM-only
-  interactive VietQR Poster Studio at `/tao-poster-qr` (`PR #590`), plus
-  `/tao-poster-qr` 1200×630 PNG OG card, dual-synced `proxy.ts` CDN exemption,
-  `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects (44 total), and
-  `sitemap.ts` (19 static entries) (`PR #589`). Give v24 is staged on Beta and
-  awaits Production promotion.
+  PR also gets a Vercel preview). Includes **Give v25 (`#593`–`#595`, PRs
+  `#596`–`#598`, Expand Bank Statement Parsers & Browser-Local Checker to 9
+  Major Vietnamese Banks — 100% App-only, zero database changes)** — production
+  CSV/XLSX parsers for VPBank (`970432`), TPBank (`970423`), VietinBank
+  (`970415`), and Sacombank (`970403`) alongside Techcombank, MB Bank,
+  Vietcombank, BIDV, and ACB with 9×9 cross-bank refusal matrix (`PR #597`),
+  browser-local `/kiem-tra-sao-ke` 9-bank auto-detector & 4 synthetic 1-tap
+  samples (`PR #596`), plus OG card, metadata, FAQ & public copy refresh across
+  all trust/partner pages (`PR #598`). Give v25 is staged on Beta and awaits
+  Production promotion.
 
 Shipped capabilities:
 
@@ -422,14 +423,25 @@ Shipped capabilities:
   PII scrubbing & reporter anonymity (`#576` / `PR #582`), and `/tro-ly` OG
   card, dual-synced `proxy.ts` exemption, `SiteFooter`, cross-links, 3 HTTP 301
   redirects (41 total) & `sitemap.ts` (18 static entries) (`#577` / `PR #580`).
-- **Give v24 (`#585`–`#587`, on Beta / `dev`, Free Browser-Local Transparent
-  VietQR Poster Generator & Zalo/Facebook Caption Kit, 100% App-only, zero DB
-  changes):** Pure browser-local EMVCo VietQR encoder, 1080px Canvas/SVG poster
-  renderer & Zalo/Facebook/Short caption engine (`#585` / `PR #588`), RAM-only
-  Decree 13 interactive VietQR Poster Studio at `/tao-poster-qr` (`#586` / `PR
-#590`), and `/tao-poster-qr` OG card, dual-synced `proxy.ts` exemption,
-  `SiteFooter`, cross-links, 3 HTTP 301 redirects (44 total) & `sitemap.ts` (19
-  static entries) (`#587` / `PR #589`).
+- **Give v24 (`#585`–`#587`, on Production via `PR #592`, Free Browser-Local
+  Transparent VietQR Poster Generator & Zalo/Facebook Caption Kit, 100%
+  App-only, zero DB changes):** Pure browser-local EMVCo VietQR encoder, 1080px
+  Canvas/SVG poster renderer & Zalo/Facebook/Short caption engine (`#585` /
+  `PR #588`), RAM-only Decree 13 interactive VietQR Poster Studio at
+  `/tao-poster-qr` (`#586` / `PR #590`), and `/tao-poster-qr` OG card,
+  dual-synced `proxy.ts` exemption, `SiteFooter`, cross-links, 3 HTTP 301
+  redirects (44 total) & `sitemap.ts` (19 static entries) (`#587` / `PR #589`).
+- **Give v25 (`#593`–`#595`, on Beta / `dev`, Expand Bank Statement Parsers &
+  Browser-Local Checker to 9 Major Vietnamese Banks, 100% App-only, zero DB
+  changes):** Production CSV/XLSX parsers for VPBank (`970432`), TPBank
+  (`970423`), VietinBank (`970415`), and Sacombank (`970403`) registered
+  alongside Techcombank, MB Bank, Vietcombank, BIDV, and ACB with exact `BigInt`
+  VND math, running-balance continuity, `****XXXX` PII scrubbing & 9×9
+  cross-bank refusal matrix (`#593` / `PR #597`), browser-local
+  `/kiem-tra-sao-ke` 9-bank auto-detector & 4 synthetic 1-tap bank samples
+  (`#594` / `PR #596`), and 9-bank OG card, metadata, FAQ & public copy refresh
+  across `/kiem-tra-sao-ke`, `/gioi-thieu`, `/don-vi-to-chuc`, `/lien-he`,
+  `/bao-mat`, and `/nghi-dinh-93` (`#595` / `PR #598`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
