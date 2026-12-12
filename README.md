@@ -35,19 +35,20 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only) + Give v21
   (`#554`–`#558`, `PR #565`, `a187376b`, 100% App-only) + Give v22 (`#566`,
   `#551`–`#553`, `PR #572`, `081d57d2`, 100% App-only) + Give v23
-  (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only) + **Give v24
-  (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only)**.
+  (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only) + Give v24
+  (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only) + **Give v25
+  (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v25 (`#593`–`#595`, PRs
-  `#596`–`#598`, Expand Bank Statement Parsers & Browser-Local Checker to 9
-  Major Vietnamese Banks — 100% App-only, zero database changes)** — production
-  CSV/XLSX parsers for VPBank (`970432`), TPBank (`970423`), VietinBank
-  (`970415`), and Sacombank (`970403`) alongside Techcombank, MB Bank,
-  Vietcombank, BIDV, and ACB with 9×9 cross-bank refusal matrix (`PR #597`),
-  browser-local `/kiem-tra-sao-ke` 9-bank auto-detector & 4 synthetic 1-tap
-  samples (`PR #596`), plus OG card, metadata, FAQ & public copy refresh across
-  all trust/partner pages (`PR #598`). Give v25 is staged on Beta and awaits
+  PR also gets a Vercel preview). Includes **Give v26 (`#601`–`#602`, PRs
+  `#603`–`#604`, CSS Subgrid Card Alignment & Site-Wide `modern-web-guidance`
+  UI/UX Standardization — 100% App-only, zero database changes)** — 5-track CSS
+  subgrid alignment for `CampaignCard` & `SampleCampaignCard` across all 7
+  parent grids (`PR #603`) and `globals.css` Baseline typography/scrollbar
+  stability (`scrollbar-gutter: stable`, `text-wrap: balance/pretty`,
+  `overflow-wrap: break-word`) + secondary subgrid card alignment across 8
+  directory and marketing pages (`PR #604`, verified in Desktop & Mobile browser
+  with `0px` progress-bar delta). Give v26 is staged on Beta and awaits
   Production promotion.
 
 Shipped capabilities:
@@ -431,9 +432,9 @@ Shipped capabilities:
   `/tao-poster-qr` (`#586` / `PR #590`), and `/tao-poster-qr` OG card,
   dual-synced `proxy.ts` exemption, `SiteFooter`, cross-links, 3 HTTP 301
   redirects (44 total) & `sitemap.ts` (19 static entries) (`#587` / `PR #589`).
-- **Give v25 (`#593`–`#595`, on Beta / `dev`, Expand Bank Statement Parsers &
-  Browser-Local Checker to 9 Major Vietnamese Banks, 100% App-only, zero DB
-  changes):** Production CSV/XLSX parsers for VPBank (`970432`), TPBank
+- **Give v25 (`#593`–`#595`, on Production via `PR #600`, Expand Bank Statement
+  Parsers & Browser-Local Checker to 9 Major Vietnamese Banks, 100% App-only,
+  zero DB changes):** Production CSV/XLSX parsers for VPBank (`970432`), TPBank
   (`970423`), VietinBank (`970415`), and Sacombank (`970403`) registered
   alongside Techcombank, MB Bank, Vietcombank, BIDV, and ACB with exact `BigInt`
   VND math, running-balance continuity, `****XXXX` PII scrubbing & 9×9
@@ -442,6 +443,16 @@ Shipped capabilities:
   (`#594` / `PR #596`), and 9-bank OG card, metadata, FAQ & public copy refresh
   across `/kiem-tra-sao-ke`, `/gioi-thieu`, `/don-vi-to-chuc`, `/lien-he`,
   `/bao-mat`, and `/nghi-dinh-93` (`#595` / `PR #598`).
+- **Give v26 (`#601`–`#602`, on Beta / `dev`, CSS Subgrid Card Alignment &
+  Site-Wide `modern-web-guidance` UI/UX Standardization, 100% App-only, zero DB
+  changes):** 5-track CSS subgrid (`row-span-5 grid-rows-subgrid gap-y-0`) on
+  `CampaignCard` and `SampleCampaignCard` across all 7 parent grids locking
+  progress bars, figures, and footers onto exact horizontal baselines (`#601` /
+  `PR #603`), plus `globals.css` Baseline `scrollbar-gutter: stable`,
+  `overflow-wrap: break-word`, `h1..h6 { text-wrap: balance }`,
+  `p, blockquote { text-wrap: pretty }`, and CSS subgrid alignment across
+  `/to-chuc`, `/danh-muc`, `/don-vi-to-chuc`, `/doanh-nghiep`, `/gioi-thieu`,
+  `/minh-bach`, `/nghi-dinh-93`, and `/tro-ly` (`#602` / `PR #604`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
