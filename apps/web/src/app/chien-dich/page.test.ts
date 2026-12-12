@@ -414,8 +414,13 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         page: "2",
       })
 
-      expect(doc.querySelector("#chien-dich-1")).toBeTruthy()
-      expect(doc.querySelector("#chien-dich-3")).toBeTruthy()
+      const firstCard = doc.querySelector("#chien-dich-1")
+      const thirdCard = doc.querySelector("#chien-dich-3")
+      expect(firstCard?.tagName).toBe("ARTICLE")
+      expect(firstCard?.parentElement?.className.split(/\s+/)).toContain("grid")
+      expect(firstCard?.className.split(/\s+/)).toContain("scroll-mt-24")
+      expect(firstCard?.className.split(/\s+/)).toContain("grid-rows-subgrid")
+      expect(thirdCard?.tagName).toBe("ARTICLE")
       expect(html).toContain("Đang xem 3 trên 128 chiến dịch")
 
       const loadMore = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem thêm")
@@ -458,8 +463,11 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         expect(doc.querySelector("[data-discovery-sample-notice]")?.textContent).toContain(
           "Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật"
         )
+        const sampleGrid = doc.querySelector("[data-discovery-sample-grid]")
         const sampleCards = Array.from(doc.querySelectorAll("[data-sample-card]"))
         expect(sampleCards).toHaveLength(6)
+        expect(sampleCards.every((c) => c.parentElement === sampleGrid)).toBe(true)
+        expect(sampleCards.every((c) => c.className.split(/\s+/).includes("grid-rows-subgrid"))).toBe(true)
         expect(sampleCards.every((c) => c.querySelector('a[href^="/trai-nghiem?du-an="]') !== null)).toBe(true)
         expect(html).toContain("6 dự án mẫu minh họa")
         expect(html).not.toContain("Không có chiến dịch nào khớp bộ lọc")

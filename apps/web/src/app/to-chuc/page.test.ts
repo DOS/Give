@@ -115,6 +115,22 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
     const cards = doc.querySelectorAll("[data-organizer-card]")
     expect(cards).toHaveLength(2)
     expect(cards[0]?.getAttribute("data-organizer-card")).toBe("quy-ban-may")
+    expect(cards[0]?.id).toBe("nguoi-to-chuc-1")
+    expect(cards[1]?.id).toBe("nguoi-to-chuc-2")
+
+    // 3-track CSS subgrid directly inside parent grid (zero intermediate wrapper <div>, DOS/Give#602)
+    const grid = cards[0]?.parentElement
+    expect(grid?.className.split(/\s+/)).toEqual(expect.arrayContaining(["grid", "sm:grid-cols-2", "lg:grid-cols-3"]))
+    expect(grid?.children).toHaveLength(2)
+    for (const card of Array.from(cards)) {
+      expect(card.tagName).toBe("ARTICLE")
+      expect(card.parentElement).toBe(grid)
+      expect(card.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0", "scroll-mt-24"])
+      )
+      expect(card.children).toHaveLength(3)
+    }
+
     expect(cards[0]?.querySelector('a[href="/u/quy-ban-may"]')?.textContent?.trim()).toBe("Quỹ Bản Mây")
     expect(cards[0]?.querySelector('[data-organizer-metric="verified-raised"]')?.textContent?.trim()).toBe(
       "150.000.000 ₫"

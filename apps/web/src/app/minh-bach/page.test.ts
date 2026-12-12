@@ -103,6 +103,27 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     // Contextual Decree 93 checklist and AI & DOSafe checker cross-links inside #co-che with 44px touch targets (DOS/Give#545, DOS/Give#558).
     const mechanismSection = doc.querySelector("section#co-che")
     expect(mechanismSection).not.toBeNull()
+    const mechanismItems = Array.from(mechanismSection?.querySelectorAll("ul > li") ?? [])
+    expect(mechanismItems).toHaveLength(4)
+    for (const item of mechanismItems) {
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
+    const flowPanels = Array.from(doc.querySelectorAll("section#hai-cach > div.grid > div"))
+    expect(flowPanels).toHaveLength(2)
+    for (const panel of flowPanels) {
+      expect(panel.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
+    const verifySteps = Array.from(doc.querySelectorAll("section#kiem-chung ol > li"))
+    expect(verifySteps).toHaveLength(3)
+    for (const step of verifySteps) {
+      expect(step.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
     const decree93Link = mechanismSection?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Link).not.toBeNull()
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")

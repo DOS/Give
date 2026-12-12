@@ -296,6 +296,11 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(html).toContain("Xây điểm trường Bản Mây")
     expect(html).toContain("75.000.000 ₫")
     expect(html).toContain("42 người ủng hộ")
+    const firstCard = doc.querySelector("#chien-dich-1")
+    expect(firstCard?.tagName).toBe("ARTICLE")
+    expect(firstCard?.parentElement?.className.split(/\s+/)).toContain("grid")
+    expect(firstCard?.className.split(/\s+/)).toContain("scroll-mt-24")
+    expect(firstCard?.className.split(/\s+/)).toContain("grid-rows-subgrid")
 
     // BreadcrumbList + CollectionPage/ItemList JSON-LD
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')

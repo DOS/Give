@@ -94,16 +94,15 @@ function CampaignGrid({
         {campaigns.map((campaign, index) => {
           const t = totals.get(campaign.id)
           return (
-            <div key={campaign.id} className="min-w-0">
-              <CampaignCard
-                campaign={{ ...campaign, organizer: null }}
-                raised={raisedAmount(t, campaign.type)}
-                people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-                priority={prioritizeFirstThree && index < 3}
-                headingLevel={3}
-                hasImpactReport={impactReportIds.has(campaign.id)}
-              />
-            </div>
+            <CampaignCard
+              key={campaign.id}
+              campaign={{ ...campaign, organizer: null }}
+              raised={raisedAmount(t, campaign.type)}
+              people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
+              priority={prioritizeFirstThree && index < 3}
+              headingLevel={3}
+              hasImpactReport={impactReportIds.has(campaign.id)}
+            />
           )
         })}
       </div>

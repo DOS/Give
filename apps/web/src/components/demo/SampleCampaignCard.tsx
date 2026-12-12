@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge"
 import { CheckIcon } from "@/components/ui/icons"
 import { demoCampaignHref, type DemoCampaignDataset } from "@/lib/demo-campaign"
 import { formatVnd, progressPercent } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 /**
  * Sample campaign card matching `CampaignCard.tsx` (DESIGN.md 6) for the 0-DB
@@ -20,9 +21,13 @@ import { formatVnd, progressPercent } from "@/lib/format"
 export function SampleCampaignCard({
   dataset,
   headingLevel = 3,
+  id,
+  className,
 }: {
   dataset: DemoCampaignDataset
   headingLevel?: 2 | 3
+  id?: string
+  className?: string
 }) {
   const { overview } = dataset
   const isGive = overview.type === "give"
@@ -38,12 +43,16 @@ export function SampleCampaignCard({
 
   return (
     <article
+      id={id}
       data-ring-box
       data-sample-card={overview.slug}
-      className="group relative flex h-full min-w-0 flex-col overflow-hidden card transition-colors duration-150 hover:border-muted"
+      className={cn(
+        "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card transition-colors duration-150 hover:border-muted",
+        className
+      )}
     >
       <SampleProjectCover slug={overview.slug} className="rounded-t-md" />
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      <div className="flex min-w-0 flex-col gap-2 px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={overview.type} />
           <Badge tone="warning">Mẫu minh họa</Badge>
@@ -68,16 +77,20 @@ export function SampleCampaignCard({
             aria-label="Tổ chức mẫu minh họa"
           />
         </p>
-        <div className="mt-auto pt-2">
-          <ProgressBar percent={percent} size="sm" label={`Tiến độ dự án mẫu ${overview.shortTitle}: ${percent}%`} />
-          <p className="mt-3 tabular-nums">
-            <span className="figure">{formatVnd(overview.totalResourcesVnd)}</span>{" "}
-            <span className="text-muted">
-              {isGive ? "đã nhận" : "đã cam kết"} · {percent}%
-            </span>
-          </p>
-          <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
-        </div>
+      </div>
+      <div className="flex flex-col justify-center px-4 pt-3">
+        <ProgressBar percent={percent} size="sm" label={`Tiến độ dự án mẫu ${overview.shortTitle}: ${percent}%`} />
+      </div>
+      <div className="px-4 pt-3">
+        <p className="tabular-nums">
+          <span className="figure">{formatVnd(overview.totalResourcesVnd)}</span>{" "}
+          <span className="text-muted">
+            {isGive ? "đã nhận" : "đã cam kết"} · {percent}%
+          </span>
+        </p>
+      </div>
+      <div className="px-4 pt-1 pb-4">
+        <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
       </div>
     </article>
   )

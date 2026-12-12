@@ -160,7 +160,7 @@ export default function Decree93ChecklistPage() {
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
           {PRACTICAL_PILLARS.map((pillar) => (
-            <li key={pillar.id} className="min-w-0 rounded-md bg-surface p-6">
+            <li key={pillar.id} className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6">
               <div className="flex items-center justify-between gap-3">
                 <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
                   {pillar.icon}
@@ -169,7 +169,10 @@ export default function Decree93ChecklistPage() {
               </div>
               <h3 className="mt-4 text-h3 text-fg">{pillar.title}</h3>
               <p className="mt-2 max-w-[68ch] text-sm text-muted">{pillar.description}</p>
-              <Link href={pillar.href} className="mt-3 inline-flex min-h-11 items-center text-sm link print:hidden">
+              <Link
+                href={pillar.href}
+                className="mt-3 inline-flex min-h-11 items-center justify-self-start text-sm link print:hidden"
+              >
                 {pillar.linkLabel}
               </Link>
             </li>

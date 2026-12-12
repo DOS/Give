@@ -109,7 +109,7 @@ function MenuSummary({
   )
 }
 
-function OrganizerDirectoryCard({ organizer }: { organizer: OrganizerDirectoryEntry }) {
+function OrganizerDirectoryCard({ organizer, id }: { organizer: OrganizerDirectoryEntry; id: string }) {
   const explainedPercent = organizer.disbursementsExplainedPercent
   const explainedClass =
     explainedPercent === null ? "text-muted" : explainedPercent === 100 ? "text-primary" : "text-warning"
@@ -126,11 +126,12 @@ function OrganizerDirectoryCard({ organizer }: { organizer: OrganizerDirectoryEn
 
   return (
     <article
+      id={id}
       data-ring-box
       data-organizer-card={organizer.handle}
-      className="group relative flex h-full min-w-0 flex-col card p-4 transition-colors duration-150 hover:border-muted sm:p-6"
+      className="group relative row-span-3 grid min-w-0 scroll-mt-24 grid-rows-subgrid gap-y-0 card p-4 transition-colors duration-150 hover:border-muted sm:p-6"
     >
-      <div className="flex min-w-0 items-start gap-3">
+      <div className="flex min-w-0 items-start gap-3 pb-4">
         <OrganizerAvatar displayName={organizer.displayName} avatarUrl={null} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -149,7 +150,7 @@ function OrganizerDirectoryCard({ organizer }: { organizer: OrganizerDirectoryEn
         </div>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-4">
+      <dl className="grid grid-cols-2 content-start gap-4 border-t border-border py-4">
         <div className="min-w-0">
           <dt className="text-sm text-muted">Tiền đã nhận qua sao kê</dt>
           <dd
@@ -170,15 +171,13 @@ function OrganizerDirectoryCard({ organizer }: { organizer: OrganizerDirectoryEn
         </div>
       </dl>
 
-      <div className="mt-auto pt-4">
-        <div className="border-t border-border pt-3">
-          <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
-          {organizer.totalUnexplainedOutCount > 0 && (
-            <p className="mt-1 text-sm font-medium text-warning tabular-nums">
-              Còn {COUNT.format(organizer.totalUnexplainedOutCount)} khoản chi chưa giải trình
-            </p>
-          )}
-        </div>
+      <div className="border-t border-border pt-3">
+        <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
+        {organizer.totalUnexplainedOutCount > 0 && (
+          <p className="mt-1 text-sm font-medium text-warning tabular-nums">
+            Còn {COUNT.format(organizer.totalUnexplainedOutCount)} khoản chi chưa giải trình
+          </p>
+        )}
       </div>
     </article>
   )
@@ -405,9 +404,7 @@ export default async function OrganizersPage({
         ) : shown > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {visibleOrganizers.map((organizer, index) => (
-              <div key={organizer.handle} id={cardId(index + 1)} className="min-w-0 scroll-mt-24">
-                <OrganizerDirectoryCard organizer={organizer} />
-              </div>
+              <OrganizerDirectoryCard key={organizer.handle} id={cardId(index + 1)} organizer={organizer} />
             ))}
           </div>
         ) : hasFilter ? (

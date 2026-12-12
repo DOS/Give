@@ -334,15 +334,16 @@ export default async function CampaignsPage({
             {campaigns.map((campaign, index) => {
               const t = totals.get(campaign.id)
               return (
-                <div key={campaign.id} id={cardId(index + 1)} className="min-w-0 scroll-mt-24">
-                  <CampaignCard
-                    campaign={campaign}
-                    raised={raisedAmount(t, campaign.type)}
-                    people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-                    priority={index < 3}
-                    lastStatementAt={statementFreshness.get(campaign.id) ?? null}
-                  />
-                </div>
+                <CampaignCard
+                  key={campaign.id}
+                  id={cardId(index + 1)}
+                  className="scroll-mt-24"
+                  campaign={campaign}
+                  raised={raisedAmount(t, campaign.type)}
+                  people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
+                  priority={index < 3}
+                  lastStatementAt={statementFreshness.get(campaign.id) ?? null}
+                />
               )
             })}
           </div>
@@ -367,9 +368,7 @@ export default async function CampaignsPage({
             </Callout>
             <div data-discovery-sample-grid className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
               {sampleFallback.map((dataset) => (
-                <div key={dataset.overview.slug} className="min-w-0">
-                  <SampleCampaignCard dataset={dataset} />
-                </div>
+                <SampleCampaignCard key={dataset.overview.slug} dataset={dataset} />
               ))}
             </div>
           </div>

@@ -79,9 +79,7 @@ export function SampleShowcaseStrip() {
               <ClientTabsContent key={tab.value} value={tab.value}>
                 <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
                   {items.map((dataset) => (
-                    <div key={dataset.overview.slug} className="min-w-0">
-                      <SampleCampaignCard dataset={dataset} />
-                    </div>
+                    <SampleCampaignCard key={dataset.overview.slug} dataset={dataset} />
                   ))}
                 </div>
               </ClientTabsContent>

@@ -269,8 +269,8 @@ export default async function TransparencyPage() {
 
         <div className="mt-6 card p-4 sm:p-6 lg:p-8">
           <ol className="grid gap-6 md:grid-cols-3">
-            <li className="min-w-0">
-              <span className="inline-flex size-10 items-center justify-center rounded bg-primary-soft text-primary">
+            <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
+              <span className="inline-flex size-10 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 <SearchIcon width={20} height={20} />
               </span>
               <h3 className="mt-4 text-h3">1. Tra cứu trên trang sao kê</h3>
@@ -281,8 +281,8 @@ export default async function TransparencyPage() {
                 ủng hộ của chính bạn.
               </p>
             </li>
-            <li className="min-w-0">
-              <span className="inline-flex size-10 items-center justify-center rounded bg-primary-soft text-primary">
+            <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
+              <span className="inline-flex size-10 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 <DownloadIcon width={20} height={20} />
               </span>
               <h3 className="mt-4 text-h3">2. Tải CSV về tự tính lại</h3>
@@ -291,8 +291,8 @@ export default async function TransparencyPage() {
                 cộng lại tổng thu — tổng chi và đối chiếu với sao kê gốc từ ngân hàng.
               </p>
             </li>
-            <li className="min-w-0">
-              <span className="inline-flex size-10 items-center justify-center rounded bg-primary-soft text-primary">
+            <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
+              <span className="inline-flex size-10 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 <PrinterIcon width={20} height={20} />
               </span>
               <h3 className="mt-4 text-h3">3. In hoặc lưu bản PDF</h3>
@@ -533,7 +533,7 @@ function FlowPanel({
 }) {
   const tileClass = tone === "primary" ? "bg-primary-soft text-primary" : "bg-accent-soft text-accent"
   return (
-    <div className="flex min-w-0 flex-col rounded-md bg-surface p-6 lg:p-8">
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6 lg:p-8">
       <div className="flex items-start gap-3">
         <span className={clsx("inline-flex size-11 shrink-0 items-center justify-center rounded", tileClass)}>
           {icon}
@@ -544,7 +544,7 @@ function FlowPanel({
         </div>
       </div>
 
-      <ol className="mt-6 flex-1 space-y-4">
+      <ol className="mt-6 space-y-4">
         {steps.map((step, index) => (
           <li key={step.title} className="flex min-w-0 items-start gap-3">
             <span
@@ -575,8 +575,8 @@ function FlowPanel({
 
 function MechanismPoint({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <li className="min-w-0">
-      <span className="text-primary">{icon}</span>
+    <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
+      <span className="justify-self-start text-primary">{icon}</span>
       <h3 className="mt-3 text-h3">{title}</h3>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
     </li>

@@ -142,6 +142,15 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
 
     // Zero nested bordered cards
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // 3-column practical pillars use 4-track CSS subgrid (DOS/Give#602)
+    const pillars = Array.from(doc.querySelectorAll("#huong-dan-thuc-hanh ul > li"))
+    expect(pillars).toHaveLength(3)
+    for (const pillar of pillars) {
+      expect(pillar.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

@@ -110,8 +110,11 @@ export default function ForSponsorsPage() {
 
         <ol className="mt-6 grid gap-6 md:grid-cols-3">
           {MATCHING_STEPS.map((step) => (
-            <li key={step.number} className="min-w-0 rounded-md bg-surface p-6">
-              <span className="inline-flex size-9 items-center justify-center rounded bg-primary-soft text-sm font-semibold text-primary tabular-nums">
+            <li
+              key={step.number}
+              className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6"
+            >
+              <span className="inline-flex size-9 items-center justify-center justify-self-start rounded bg-primary-soft text-sm font-semibold text-primary tabular-nums">
                 {step.number}
               </span>
               <h3 className="mt-4 text-h3">{step.title}</h3>
@@ -207,8 +210,8 @@ export default function ForSponsorsPage() {
 
 function GovernancePoint({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <li className="min-w-0">
-      <span className="text-primary">{icon}</span>
+    <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
+      <span className="justify-self-start text-primary">{icon}</span>
       <h3 className="mt-3 text-h3">{title}</h3>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
     </li>

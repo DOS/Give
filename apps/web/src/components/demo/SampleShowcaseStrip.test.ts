@@ -64,6 +64,18 @@ describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536)", () => {
       expect(card.querySelector(`[data-sample-cover="${slug}"] svg[aria-hidden="true"]`)).not.toBeNull()
       // Zero external <img> tags inside sample cards
       expect(card.querySelector("img")).toBeNull()
+
+      // DOS/Give#601: direct subgrid child of parent grid with 5 tracks (Cover, Header, ProgressBar, Figures, Meta)
+      const parentClasses = card.parentElement?.className.split(/\s+/) ?? []
+      expect(parentClasses).toContain("grid")
+      const cardClasses = card.className.split(/\s+/)
+      expect(cardClasses).toContain("grid")
+      expect(cardClasses).toContain("row-span-5")
+      expect(cardClasses).toContain("grid-rows-subgrid")
+      expect(cardClasses).toContain("gap-y-0")
+      expect(card.children).toHaveLength(5)
+      expect(card.children[1].className.split(/\s+/)).not.toContain("relative")
+      expect(card.children[2].querySelector('[role="progressbar"]')).not.toBeNull()
     }
 
     // Semantic tokens only: zero raw Tailwind palette classes or rounded-full pills
