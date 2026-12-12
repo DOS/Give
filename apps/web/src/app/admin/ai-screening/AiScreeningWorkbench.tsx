@@ -23,10 +23,16 @@ import {
   type SignalSeverity,
 } from "@/lib/ai-screening/types"
 import { BANKS } from "@/lib/banks"
+import type { CampaignType } from "@/lib/campaigns"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { ACCOUNT_KIND_LABELS } from "@/lib/receiving-accounts"
 
 import { AdminSection, Fact, Facts, ItemCard, ItemList } from "../_components/ui"
+import {
+  AdminAssistantTab,
+  buildAdminCampaignContextPrompt,
+  type AdminAssistantCampaignContext,
+} from "./AdminAssistantTab"
 import type {
   AdminScreeningActionResult,
   AdminScreeningInitialTarget,
@@ -86,7 +92,19 @@ const DOSAFE_RISK_TONE: Record<DosafeEntityVerdict["riskLevel"], BadgeTone> = {
   critical: "danger",
 }
 
-function ScreeningReportPanel({ result }: { result: Extract<AdminScreeningActionResult, { ok: true }> }) {
+const TAB_ORDER: readonly AdminScreeningTab[] = ["queue", "lookup", "assistant"] as const
+
+function ScreeningReportPanel({
+  result,
+  campaignId,
+  campaignTitle,
+  onAskAssistant,
+}: {
+  result: Extract<AdminScreeningActionResult, { ok: true }>
+  campaignId?: string
+  campaignTitle?: string
+  onAskAssistant?: () => void
+}) {
   const { report, targetLabel, remaining, limit } = result
 
   return (
@@ -121,6 +139,26 @@ function ScreeningReportPanel({ result }: { result: Extract<AdminScreeningAction
             </p>
           </div>
         </div>
+
+        {onAskAssistant && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <p className="max-w-[68ch] text-sm text-muted">
+              Cần phân tích sâu hơn các tín hiệu rủi ro và danh sách kiểm tra theo Nghị định 93?
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={onAskAssistant}
+              className="min-h-11 shrink-0"
+              data-ask-dosclaw-campaign={campaignId}
+              data-ask-dosclaw-source="screening-report"
+            >
+              Hỏi DOS Claw về chiến dịch này
+              {campaignTitle && <span className="sr-only">: {campaignTitle}</span>}
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* 4-pillar breakdown (flat surface tiles, zero nested borders) */}
@@ -251,6 +289,8 @@ export interface AiScreeningWorkbenchProps {
     prevState: AdminScreeningActionResult | null,
     formData: FormData
   ) => Promise<AdminScreeningActionResult>
+  /** Optional `fetch` override forwarded to `AdminAssistantTab` for tests. */
+  fetchImpl?: typeof fetch
 }
 
 export function AiScreeningWorkbench({
@@ -265,10 +305,32 @@ export function AiScreeningWorkbench({
   screenCampaignAction,
   screenAccountAction,
   runAdHocAction,
+  fetchImpl,
 }: AiScreeningWorkbenchProps) {
   const [activeTab, setActiveTab] = useState<AdminScreeningTab>(initialTab)
   const queueTabRef = useRef<HTMLButtonElement>(null)
   const lookupTabRef = useRef<HTMLButtonElement>(null)
+  const assistantTabRef = useRef<HTMLButtonElement>(null)
+
+  const [linkedCampaign, setLinkedCampaign] = useState<AdminAssistantCampaignContext | null>(() => {
+    if (initialTab === "assistant" && initialTarget?.kind === "campaign") {
+      const pendingMatch = pendingCampaigns.find((c) => c.id === initialTarget.id)
+      const reportMatch = openReports.find((r) => r.campaignId === initialTarget.id)
+      return {
+        campaignId: initialTarget.id,
+        campaignTitle: initialTarget.label,
+        campaignType: pendingMatch?.type ?? null,
+        openReportCount: reportMatch?.openCount,
+        initialContextPrompt: buildAdminCampaignContextPrompt({
+          campaignTitle: initialTarget.label,
+          campaignType: pendingMatch?.type ?? null,
+          openReportCount: reportMatch?.openCount,
+          openReportReasons: reportMatch?.reasonLabels,
+        }),
+      }
+    }
+    return null
+  })
 
   const [resultsByKey, setResultsByKey] = useState<Record<string, AdminScreeningActionResult>>({})
   const [loadingKey, setLoadingKey] = useState<string | null>(null)
@@ -279,6 +341,39 @@ export function AiScreeningWorkbench({
   const lookupHeadingId = useId()
 
   const totalQueueCount = pendingCampaigns.length + pendingAccounts.length + openReports.length
+
+  function openAssistantForCampaign(params: {
+    campaignId: string
+    campaignTitle: string
+    campaignType?: CampaignType | null
+    report?: ScreeningReport | null
+    openReportCount?: number
+    openReportReasons?: readonly string[]
+  }) {
+    const initialContextPrompt = buildAdminCampaignContextPrompt({
+      campaignTitle: params.campaignTitle,
+      campaignType: params.campaignType ?? null,
+      report: params.report ?? null,
+      openReportCount: params.openReportCount,
+      openReportReasons: params.openReportReasons,
+    })
+
+    setLinkedCampaign({
+      campaignId: params.campaignId,
+      campaignTitle: params.campaignTitle,
+      campaignType: params.campaignType ?? null,
+      riskScore: params.report?.overallScore,
+      riskLevel: params.report?.riskLevel,
+      dosafeStatus: params.report?.dosafe.status,
+      openReportCount: params.openReportCount,
+      initialContextPrompt,
+    })
+    setActiveTab("assistant")
+    assistantTabRef.current?.focus()
+    if (typeof assistantTabRef.current?.scrollIntoView === "function") {
+      assistantTabRef.current.scrollIntoView({ block: "nearest", inline: "nearest" })
+    }
+  }
 
   function runCampaignScreening(key: string, campaignId: string) {
     setLoadingKey(key)
@@ -317,11 +412,21 @@ export function AiScreeningWorkbench({
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
       event.preventDefault()
+      const currentIndex = TAB_ORDER.indexOf(activeTab)
       const nextTab: AdminScreeningTab =
-        event.key === "Home" ? "queue" : event.key === "End" ? "lookup" : activeTab === "queue" ? "lookup" : "queue"
+        event.key === "Home"
+          ? TAB_ORDER[0]
+          : event.key === "End"
+            ? TAB_ORDER[TAB_ORDER.length - 1]
+            : event.key === "ArrowRight"
+              ? TAB_ORDER[(currentIndex + 1) % TAB_ORDER.length]
+              : TAB_ORDER[(currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length]
       setActiveTab(nextTab)
-      const ref = nextTab === "queue" ? queueTabRef : lookupTabRef
+      const ref = nextTab === "queue" ? queueTabRef : nextTab === "lookup" ? lookupTabRef : assistantTabRef
       ref.current?.focus()
+      if (typeof ref.current?.scrollIntoView === "function") {
+        ref.current.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }
     }
   }
 
@@ -398,6 +503,26 @@ export function AiScreeningWorkbench({
           >
             <span>Tra cứu nhanh thực thể (DOSafe + Give DB + AI)</span>
           </button>
+
+          <button
+            ref={assistantTabRef}
+            type="button"
+            role="tab"
+            id="ai-tab-assistant"
+            aria-selected={activeTab === "assistant"}
+            tabIndex={activeTab === "assistant" ? 0 : -1}
+            onClick={() => setActiveTab("assistant")}
+            onKeyDown={handleTabKeyDown}
+            className={clsx(
+              "relative inline-flex min-h-11 shrink-0 items-center gap-2 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:-outline-offset-2",
+              "after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:transition-colors after:duration-150",
+              activeTab === "assistant"
+                ? "text-fg after:border-primary"
+                : "text-muted after:border-transparent hover:text-fg hover:after:border-border"
+            )}
+          >
+            <span>Trợ lý DOS Claw</span>
+          </button>
         </div>
       </div>
 
@@ -432,6 +557,29 @@ export function AiScreeningWorkbench({
                   >
                     {loadingKey === spotlightKey ? "Đang chạy AI + DOSafe..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
                   </Button>
+                  {initialTarget.kind === "campaign" && !(spotlightResult && spotlightResult.ok) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="min-h-11"
+                      data-ask-dosclaw-campaign={initialTarget.id}
+                      data-ask-dosclaw-source="spotlight"
+                      onClick={() => {
+                        const pendingMatch = pendingCampaigns.find((c) => c.id === initialTarget.id)
+                        const reportMatch = openReports.find((r) => r.campaignId === initialTarget.id)
+                        openAssistantForCampaign({
+                          campaignId: initialTarget.id,
+                          campaignTitle: initialTarget.label,
+                          campaignType: pendingMatch?.type ?? null,
+                          openReportCount: reportMatch?.openCount,
+                          openReportReasons: reportMatch?.reasonLabels,
+                        })
+                      }}
+                    >
+                      Hỏi DOS Claw về chiến dịch này
+                      <span className="sr-only">: {initialTarget.label}</span>
+                    </Button>
+                  )}
                   {initialTarget.kind === "campaign" && initialTarget.slug && (
                     <ButtonLink href={`/chien-dich/${initialTarget.slug}`} variant="secondary" target="_blank">
                       Xem chiến dịch<span className="sr-only"> (mở thẻ mới)</span>
@@ -442,7 +590,29 @@ export function AiScreeningWorkbench({
 
               <div aria-live="polite">
                 {spotlightResult && !spotlightResult.ok && <Callout tone="danger">{spotlightResult.error}</Callout>}
-                {spotlightResult && spotlightResult.ok && <ScreeningReportPanel result={spotlightResult} />}
+                {spotlightResult && spotlightResult.ok && (
+                  <ScreeningReportPanel
+                    result={spotlightResult}
+                    campaignId={initialTarget.kind === "campaign" ? initialTarget.id : undefined}
+                    campaignTitle={initialTarget.kind === "campaign" ? initialTarget.label : undefined}
+                    onAskAssistant={
+                      initialTarget.kind === "campaign"
+                        ? () => {
+                            const pendingMatch = pendingCampaigns.find((c) => c.id === initialTarget.id)
+                            const reportMatch = openReports.find((r) => r.campaignId === initialTarget.id)
+                            openAssistantForCampaign({
+                              campaignId: initialTarget.id,
+                              campaignTitle: initialTarget.label,
+                              campaignType: pendingMatch?.type ?? null,
+                              report: spotlightResult.report,
+                              openReportCount: reportMatch?.openCount,
+                              openReportReasons: reportMatch?.reasonLabels,
+                            })
+                          }
+                        : undefined
+                    }
+                  />
+                )}
               </div>
             </section>
           )}
@@ -481,6 +651,25 @@ export function AiScreeningWorkbench({
                               {isLoading ? "Đang thẩm định..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
                               <span className="sr-only">: {campaign.title}</span>
                             </Button>
+                            {!(result && result.ok) && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                className="min-h-11"
+                                data-ask-dosclaw-campaign={campaign.id}
+                                data-ask-dosclaw-source="pending-campaign"
+                                onClick={() =>
+                                  openAssistantForCampaign({
+                                    campaignId: campaign.id,
+                                    campaignTitle: campaign.title,
+                                    campaignType: campaign.type,
+                                  })
+                                }
+                              >
+                                Hỏi DOS Claw về chiến dịch này
+                                <span className="sr-only">: {campaign.title}</span>
+                              </Button>
+                            )}
                             <ButtonLink href="/admin" variant="ghost">
                               Mở hàng duyệt<span className="sr-only"> cho {campaign.title}</span>
                             </ButtonLink>
@@ -510,7 +699,21 @@ export function AiScreeningWorkbench({
 
                         <div aria-live="polite">
                           {result && !result.ok && <Callout tone="danger">{result.error}</Callout>}
-                          {result && result.ok && <ScreeningReportPanel result={result} />}
+                          {result && result.ok && (
+                            <ScreeningReportPanel
+                              result={result}
+                              campaignId={campaign.id}
+                              campaignTitle={campaign.title}
+                              onAskAssistant={() =>
+                                openAssistantForCampaign({
+                                  campaignId: campaign.id,
+                                  campaignTitle: campaign.title,
+                                  campaignType: campaign.type,
+                                  report: result.report,
+                                })
+                              }
+                            />
+                          )}
                         </div>
                       </ItemCard>
                     )
@@ -635,6 +838,26 @@ export function AiScreeningWorkbench({
                               {isLoading ? "Đang thẩm định..." : "Chạy AI + DOSafe thẩm định 4 lớp"}
                               <span className="sr-only">: {displayTitle}</span>
                             </Button>
+                            {!(result && result.ok) && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                className="min-h-11"
+                                data-ask-dosclaw-campaign={reportItem.campaignId}
+                                data-ask-dosclaw-source="open-report"
+                                onClick={() =>
+                                  openAssistantForCampaign({
+                                    campaignId: reportItem.campaignId,
+                                    campaignTitle: displayTitle,
+                                    openReportCount: reportItem.openCount,
+                                    openReportReasons: reportItem.reasonLabels,
+                                  })
+                                }
+                              >
+                                Hỏi DOS Claw về chiến dịch này
+                                <span className="sr-only">: {displayTitle}</span>
+                              </Button>
+                            )}
                             <ButtonLink href="/admin/reports" variant="ghost">
                               Mở hàng báo cáo
                             </ButtonLink>
@@ -649,7 +872,22 @@ export function AiScreeningWorkbench({
 
                         <div aria-live="polite">
                           {result && !result.ok && <Callout tone="danger">{result.error}</Callout>}
-                          {result && result.ok && <ScreeningReportPanel result={result} />}
+                          {result && result.ok && (
+                            <ScreeningReportPanel
+                              result={result}
+                              campaignId={reportItem.campaignId}
+                              campaignTitle={displayTitle}
+                              onAskAssistant={() =>
+                                openAssistantForCampaign({
+                                  campaignId: reportItem.campaignId,
+                                  campaignTitle: displayTitle,
+                                  report: result.report,
+                                  openReportCount: reportItem.openCount,
+                                  openReportReasons: reportItem.reasonLabels,
+                                })
+                              }
+                            />
+                          )}
                         </div>
                       </ItemCard>
                     )
@@ -858,6 +1096,15 @@ export function AiScreeningWorkbench({
             </div>
           </section>
         </div>
+      </div>
+
+      {/* Tab 3: Admin DOS Claw Investigation Assistant (DOS/Give#576) */}
+      <div role="tabpanel" aria-labelledby="ai-tab-assistant" hidden={activeTab !== "assistant"}>
+        <AdminAssistantTab
+          linkedCampaign={linkedCampaign}
+          onClearCampaignContext={() => setLinkedCampaign(null)}
+          fetchImpl={fetchImpl}
+        />
       </div>
     </div>
   )
