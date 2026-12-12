@@ -32,21 +32,23 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#519`–`#521`, `PR #526`, `31204d0c`, 100% App-only) + Give v18
   (`#527`–`#529`, `PR #534`, `73782139`, 100% App-only) + Give v19
   (`#535`–`#537`, `PR #542`, `a898229e`, 100% App-only) + Give v20
-  (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only) + **Give v21
-  (`#554`–`#558`, `PR #565`, `a187376b`, 100% App-only)**.
+  (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only) + Give v21
+  (`#554`–`#558`, `PR #565`, `a187376b`, 100% App-only) + **Give v22 (`#566`,
+  `#551`–`#553`, `PR #572`, `081d57d2`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v22 (`#566`, `#551`–`#553`,
-  PRs `#567`–`#570`, DOS Claw Agent API Adapter + Free Pre-Fundraising Organizer
-  & Corporate 1:1 CSR Toolkit — 100% App-only, zero database changes)** — RFC
-  7523 ES256 DOS Claw `/v1/apps` primary AI Agent adapter with Vercel AI Gateway
-  fallback (`PR #569`), Browser-Local Transparent Campaign Budget & Milestone
-  Planner at `/du-toan` (`PR #567`), Browser-Local 1-Page Corporate 1:1 Sponsor
-  Matching Proposal Generator at `/de-xuat-csr` (`PR #568`), plus dynamic
-  1200×630 PNG OG cards, dual-synced `proxy.ts` CDN exemptions, `SiteFooter`,
-  cross-links, 4 explicit HTTP 301 redirects (38 total), and `sitemap.ts` (17
-  static entries) (`PR #570`). Give v22 is staged on Beta and awaits Production
-  promotion.
+  PR also gets a Vercel preview). Includes **Give v23 (`#573`–`#577`, PRs
+  `#578`–`#582`, DOS Claw Multi-Turn Streaming AI Assistant — 100% App-only,
+  zero database changes)** — multi-turn DOS Claw streaming backend, HMAC-SHA256
+  stateless session binding, Decree 93/2021 guided fallback & 4 `/api/assistant`
+  routes (`PR #578`), reusable RAM-only `DosClawChatPanel` streaming widget &
+  Public AI Assistant page at `/tro-ly` (`PR #579`), Organizer DOS Claw
+  Assistant in `/me/campaigns/[id]` with strict `#264` isolation (`PR #581`),
+  Admin DOS Claw Investigation Assistant tab in `/admin/ai-screening` (`PR
+#582`), plus `/tro-ly` 1200×630 PNG OG card, dual-synced `proxy.ts` CDN
+  exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects (41 total),
+  and `sitemap.ts` (18 static entries) (`PR #580`). Give v23 is staged on Beta
+  and awaits Production promotion.
 
 Shipped capabilities:
 
@@ -400,16 +402,27 @@ Shipped capabilities:
   `PR #562`), Organizer Pre-Submission AI Self-Check in `/me/campaigns/[id]`
   (`#557` / `PR #560`), and OG card, `proxy.ts` exemption, `SiteFooter`,
   cross-links, 3 HTTP 301 redirects & `sitemap.ts` (`#558` / `PR #563`).
-- **Give v22 (`#566`, `#551`–`#553`, on Beta / `dev`, DOS Claw Agent API Adapter
-  - Free Pre-Fundraising Organizer & Corporate 1:1 CSR Toolkit, 100% App-only,
-    zero DB changes):** RFC 7523 ES256 DOS Claw `/v1/apps` primary AI Agent
-    adapter with Vercel AI Gateway fallback (`#566` / `PR #569`), browser-local
-    exact `BigInt` VND Transparent Campaign Budget & Milestone Planner at
-    `/du-toan` (`#551` / `PR #567`), browser-local in-memory 1-page Corporate 1:1
-    Sponsor Matching Proposal Generator at `/de-xuat-csr` (`#552` / `PR #568`),
-    and OG cards, dual-synced `proxy.ts` exemptions, `SiteFooter`, cross-links, 4
-    HTTP 301 redirects (38 total) & `sitemap.ts` (17 static entries) (`#553` /
-    `PR #570`).
+- **Give v22 (`#566`, `#551`–`#553`, on Production via `PR #572`, DOS Claw Agent
+  API Adapter + Free Pre-Fundraising Organizer & Corporate 1:1 CSR Toolkit, 100%
+  App-only, zero DB changes):** RFC 7523 ES256 DOS Claw `/v1/apps` primary AI
+  Agent adapter with Vercel AI Gateway fallback (`#566` / `PR #569`),
+  browser-local exact `BigInt` VND Transparent Campaign Budget & Milestone
+  Planner at `/du-toan` (`#551` / `PR #567`), browser-local in-memory 1-page
+  Corporate 1:1 Sponsor Matching Proposal Generator at `/de-xuat-csr` (`#552` /
+  `PR #568`), and OG cards, dual-synced `proxy.ts` exemptions, `SiteFooter`,
+  cross-links, 4 HTTP 301 redirects (38 total) & `sitemap.ts` (17 static
+  entries) (`#553` / `PR #570`).
+- **Give v23 (`#573`–`#577`, on Beta / `dev`, DOS Claw Multi-Turn Streaming AI
+  Assistant, 100% App-only, zero DB changes):** Multi-turn DOS Claw streaming
+  backend, HMAC-SHA256 stateless session binding, Decree 93/2021 guided fallback
+  & 4 `/api/assistant/*` routes (`#573` / `PR #578`), reusable RAM-only
+  `DosClawChatPanel` streaming widget & Public AI Assistant page at `/tro-ly`
+  (`#574` / `PR #579`), Organizer DOS Claw Assistant in `/me/campaigns/[id]`
+  preserving `#264` isolation (`#575` / `PR #581`), Admin DOS Claw Investigation
+  Assistant tab in `/admin/ai-screening` with Decree 13 PII scrubbing & reporter
+  anonymity (`#576` / `PR #582`), and `/tro-ly` OG card, dual-synced `proxy.ts`
+  exemption, `SiteFooter`, cross-links, 3 HTTP 301 redirects (41 total) &
+  `sitemap.ts` (18 static entries) (`#577` / `PR #580`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
