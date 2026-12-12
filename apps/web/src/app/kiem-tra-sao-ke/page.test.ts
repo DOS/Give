@@ -40,6 +40,12 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
       "Thử ngay với sao kê mẫu"
     )
     expect(hero.querySelector('a[href="/trai-nghiem"]')?.textContent?.trim()).toBe("Xem chiến dịch mẫu 60 giây")
+    const heroPosterLink = hero.querySelector('a[href="/tao-poster-qr"]')
+    expect(heroPosterLink).not.toBeNull()
+    expect(heroPosterLink?.textContent).toContain("Poster VietQR")
+    expect(heroPosterLink?.className).toContain("min-h-11")
+    expect(heroPosterLink?.className).toContain("link")
+    expect(heroPosterLink?.className).not.toContain("btn-primary")
 
     // Prominent zero-upload privacy guarantee callout
     const privacyCallout = doc.querySelector("[data-privacy-guarantee]")
@@ -64,6 +70,19 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
     )
     expect(bottomSection.querySelector('a[href="/don-vi-to-chuc"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
+    const bottomPosterLink = bottomSection.querySelector('a[href="/tao-poster-qr"]')
+    expect(bottomPosterLink).not.toBeNull()
+    expect(bottomPosterLink?.textContent).toContain("Poster VietQR")
+    expect(bottomPosterLink?.className).toContain("min-h-11")
+    expect(bottomPosterLink?.className).toContain("link")
+    expect(bottomPosterLink?.className).not.toContain("btn-primary")
+
+    // Canonical Vietnamese routes only (no legacy English slugs) & zero nested .card .card
+    const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
+    for (const href of hrefs) {
+      expect(href).not.toMatch(/^\/(?:qr-poster|poster-qr|vietqr-poster|statement-checker)\b/)
+    }
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
 
     // Strict semantic tokens only: zero raw Tailwind palette classes
     expect(html).not.toMatch(

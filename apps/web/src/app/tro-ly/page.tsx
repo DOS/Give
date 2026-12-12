@@ -109,7 +109,7 @@ const ASSISTANT_TOPICS: readonly {
  *   strictly <= 1 `.btn-primary` per section region, sequential heading outline (`h1 -> h2 -> h3`).
  * - `FAQPage` JSON-LD serialized strictly via `safeJsonLd` (never raw `JSON.stringify`).
  * - Canonical Vietnamese links only (`/kiem-tra-ai`, `/nghi-dinh-93`, `/du-toan`,
- *   `/de-xuat-csr`, `/tao-chien-dich`, `/minh-bach`, `/bao-mat`).
+ *   `/de-xuat-csr`, `/tao-poster-qr`, `/tao-chien-dich`, `/minh-bach`, `/bao-mat`).
  */
 export default function PublicAssistantPage() {
   const faqJsonLd = buildFaqPageJsonLd(ASSISTANT_PAGE_FAQS)
@@ -141,6 +141,9 @@ export default function PublicAssistantPage() {
               </Link>
               <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
                 Tự kiểm tra Nghị định 93/2021
+              </Link>
+              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+                Tạo Poster VietQR minh bạch
               </Link>
             </div>
           </div>
@@ -278,6 +281,9 @@ export default function PublicAssistantPage() {
             </Link>
             <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center justify-center link">
               Tạo đề xuất tài trợ CSR 1:1
+            </Link>
+            <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+              Tạo Poster VietQR minh bạch
             </Link>
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Xem sổ cái minh bạch

@@ -12,6 +12,42 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v24 (2026-12-12)
+
+Changes on `dev` since Give v23 (`8e582261`, Free Browser-Local Transparent
+VietQR Poster Generator & Zalo/Facebook Caption Kit at `/tao-poster-qr` — 100%
+App-only release, zero database schema changes, shaped by Modern Web Guidance):
+
+- Pure Browser-Local VietQR Poster, Canvas/SVG & Caption Engine: adds zero-dep
+  browser-safe EMVCo VietQR encoder (`apps/web/src/lib/vietqr-poster.ts`,
+  byte-for-byte parity with `@/server/vietqr/payload`, zero `server-only`,
+  storage, or network calls), exact `BigInt` VND arithmetic (`<= 13` digits),
+  Vietnamese-diacritic-to-ASCII transfer note normalizer (`<= 25` chars), Decree
+  93/2021 Art. 7 >90-day & past-deadline diagnostics, 4 synthetic demo presets
+  (`0000000000` with mandatory `"MẪU MINH HỌA — KHÔNG CHUYỂN TIỀN"` stamp), 3
+  aspect ratios (`feed_4x5` 1080×1350, `story_9x16` 1080×1920, `square_1x1`
+  1080×1080), 3 `DESIGN.md` themes, XSS-escaped vector SVG & 1080px Canvas 2D
+  renderers with zero-custody footer, and plain-text Facebook/Zalo/Short caption
+  templates (`#585` / `#588`).
+- Browser-Local Transparent VietQR Poster Studio (`/tao-poster-qr`): adds
+  `apps/web/src/app/tao-poster-qr/page.tsx` and `PosterStudioClient.tsx` with
+  strict Decree 13 RAM-only state (zero `localStorage`/`sessionStorage`/`fetch`
+  writes), `[data-privacy-notice]` banner + one-tap `"Xóa sạch thông tin"` wipe,
+  47-bank NAPAS selector, dynamic `[data-demo-warning]`, XSS-safe SVG `<img>`
+  preview (zero `dangerouslySetInnerHTML`), single `.btn-primary` PNG export +
+  SVG download + clean `@media print` A4 sheet, W3C accessible keyboard-navigable
+  caption tablist with `CopyButton`, and `FAQPage` `safeJsonLd` (`#586` /
+  `#590`).
+- `/tao-poster-qr` OpenGraph Card, Proxy Exemption, Footer, Cross-links, HTTP
+  301 Redirects & Sitemap: adds `buildPosterStudioOgCardModel()` & 1200×630 PNG
+  OG route (`/tao-poster-qr/opengraph-image`, bundled Be Vietnam Pro TTFs, zero
+  outbound fetches, `PUBLIC_COVER_CACHE` + `nosniff`), dual-synced `proxy.ts`
+  CDN exemption, `SiteFooter.tsx` link preserving strictly 3 `<nav>` landmarks,
+  contextual cross-links on `/du-toan`, `/nghi-dinh-93`, `/tao-chien-dich`,
+  `/tro-ly`, and `/kiem-tra-sao-ke`, 3 explicit `statusCode: 301` redirects
+  (`/qr-poster`, `/poster-qr`, `/vietqr-poster` -> `/tao-poster-qr`; 44 total),
+  and `sitemap.ts` registration (19 static entries) (`#587` / `#589`).
+
 ### Give v23 (2026-12-12)
 
 Changes on `dev` since Give v22 (`081d57d2`, DOS Claw Multi-Turn Streaming AI
@@ -3050,18 +3086,27 @@ Promoted with JOY's approval:
   cards, dual-synced `proxy.ts` CDN exemptions, `SiteFooter`, cross-links, 4
   explicit HTTP 301 redirects (38 total) & `sitemap.ts` (17 static entries)
   (`#553` / #570), and release docs sync (#571).
+- **Give v23 (`#573`–`#577`, 100% App-only release):** Give `main` merged `dev`
+  through #584 (merge commit `8e582261`, zero new database migrations, verified
+  live on `https://give.vn`), deploying the DOS Claw Multi-Turn Streaming AI
+  Assistant backend & 4 `/api/assistant/*` routes (`#573` / #578), reusable
+  RAM-only `DosClawChatPanel` streaming widget & Public AI Assistant page at
+  `/tro-ly` (`#574` / #579), Organizer DOS Claw Assistant in
+  `/me/campaigns/[id]` with `#264` isolation (`#575` / #581), Admin DOS Claw
+  Investigation Assistant tab in `/admin/ai-screening` with Decree 13 PII
+  scrubbing & reporter anonymity (`#576` / #582), `/tro-ly` OG card, dual-synced
+  `proxy.ts` CDN exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301
+  redirects (41 total) & `sitemap.ts` (18 static entries) (`#577` / #580), and
+  release docs sync (#583).
 
 ### Pending Production (on `dev` / Beta, 2026-12-12)
 
-- **Give v23 (`#573`–`#577`, DOS Claw Multi-Turn Streaming AI Assistant — 100%
-  App-only, zero DB changes):** Multi-turn DOS Claw streaming backend,
-  HMAC-SHA256 stateless session binding, Decree 93/2021 guided fallback & 4
-  `/api/assistant/*` routes (`#573` / `PR #578`), reusable RAM-only
-  `DosClawChatPanel` streaming widget & Public AI Assistant page at `/tro-ly`
-  (`#574` / `PR #579`), Organizer DOS Claw Assistant in `/me/campaigns/[id]`
-  preserving `#264` isolation (`#575` / `PR #581`), Admin DOS Claw Investigation
-  Assistant tab in `/admin/ai-screening` with Decree 13 PII scrubbing & reporter
-  anonymity (`#576` / `PR #582`), and `/tro-ly` OG card, dual-synced `proxy.ts`
-  CDN exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects (41
-  total) & `sitemap.ts` (18 static entries) (`#577` / `PR #580`) are staged on
-  `dev` (`https://beta.give.vn`) and await Production promotion.
+- **Give v24 (`#585`–`#587`, Free Browser-Local Transparent VietQR Poster
+  Generator & Zalo/Facebook Caption Kit — 100% App-only, zero DB changes):**
+  Pure browser-local EMVCo VietQR encoder, 1080px Canvas/SVG poster renderer &
+  Zalo/Facebook/Short caption engine (`#585` / `PR #588`), RAM-only Decree 13
+  interactive VietQR Poster Studio at `/tao-poster-qr` (`#586` / `PR #590`), and
+  `/tao-poster-qr` OG card, dual-synced `proxy.ts` CDN exemption, `SiteFooter`,
+  cross-links, 3 explicit HTTP 301 redirects (44 total) & `sitemap.ts` (19
+  static entries) (`#587` / `PR #589`) are staged on `dev`
+  (`https://beta.give.vn`) and await Production promotion.

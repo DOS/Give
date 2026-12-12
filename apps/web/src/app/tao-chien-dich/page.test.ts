@@ -129,6 +129,12 @@ describe("StartPage (DOS/Give#208)", () => {
     expect(assistantLink?.className).toContain("min-h-11")
     expect(assistantLink?.className).toContain("link")
     expect(assistantLink?.className).not.toContain("btn-primary")
+    const posterLink = doc.querySelector('a[href="/tao-poster-qr"]')
+    expect(posterLink).not.toBeNull()
+    expect(posterLink?.textContent).toContain("Poster VietQR")
+    expect(posterLink?.className).toContain("min-h-11")
+    expect(posterLink?.className).toContain("link")
+    expect(posterLink?.className).not.toContain("btn-primary")
   })
 
   it.each([

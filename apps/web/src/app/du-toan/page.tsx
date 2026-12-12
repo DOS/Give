@@ -77,7 +77,7 @@ const BUDGET_PILLARS: readonly {
  * - 100% browser-local execution with zero DB queries, zero uploads, zero PII persisted.
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly <= 1 `.btn-primary` per screen region, sequential headings (`h1` -> `h2` -> `h3`).
- * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra-ai`, `/de-xuat-csr`, `/tro-ly`).
+ * - Canonical Vietnamese links only (`/tao-chien-dich`, `/nghi-dinh-93`, `/minh-bach`, `/kiem-tra-ai`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`).
  */
 export default function BudgetPlannerPage() {
   const faqJsonLd = buildFaqPageJsonLd(BUDGET_PLANNER_FAQS)
@@ -115,6 +115,9 @@ export default function BudgetPlannerPage() {
               </Link>
               <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
                 Hỏi Trợ lý AI DOS Claw
+              </Link>
+              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+                Tạo Poster VietQR minh bạch
               </Link>
             </div>
           </div>
@@ -233,6 +236,9 @@ export default function BudgetPlannerPage() {
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
               Hỏi Trợ lý AI DOS Claw
+            </Link>
+            <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+              Tạo Poster VietQR minh bạch
             </Link>
           </div>
         </div>

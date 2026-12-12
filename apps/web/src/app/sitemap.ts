@@ -145,6 +145,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.85,
     },
     {
+      url: `${origin}/tao-poster-qr`,
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
+    {
       url: `${origin}/gioi-thieu`,
       changeFrequency: "monthly",
       priority: 0.7,

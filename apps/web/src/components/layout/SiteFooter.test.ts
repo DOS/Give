@@ -136,4 +136,19 @@ describe("SiteFooter", () => {
       expect(html).not.toContain(`href="${legacyHref}"`)
     }
   })
+
+  it("links /tao-poster-qr under Gây quỹ while strictly preserving 3 <nav> elements (DOS/Give#587)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const gayQuyNav = html.match(/<nav aria-label="Gây quỹ"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(gayQuyNav).not.toBeNull()
+    expect(gayQuyNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/tao-poster-qr">Tạo Poster VietQR<\/a><\/li>/
+    )
+
+    for (const legacyHref of ["/qr-poster", "/poster-qr", "/vietqr-poster"]) {
+      expect(html).not.toContain(`href="${legacyHref}"`)
+    }
+  })
 })

@@ -231,6 +231,22 @@ const nextConfig: NextConfig = {
         destination: "/tro-ly",
         statusCode: 301,
       },
+      // Legacy English VietQR poster studio aliases → canonical Vietnamese slug (DOS/Give#587).
+      {
+        source: "/qr-poster",
+        destination: "/tao-poster-qr",
+        statusCode: 301,
+      },
+      {
+        source: "/poster-qr",
+        destination: "/tao-poster-qr",
+        statusCode: 301,
+      },
+      {
+        source: "/vietqr-poster",
+        destination: "/tao-poster-qr",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {
