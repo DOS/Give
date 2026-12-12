@@ -6,15 +6,15 @@ import { runPublicAiCheckAction } from "@/app/actions/ai-checker"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { BankIcon, ImageIcon, LedgerIcon, LockIcon, ShareIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
-import { AI_CHECKER_FAQS } from "./checker-shared"
+import { AI_CHECKER_FAQS, type AiCheckerFaqItem } from "./checker-shared"
 
-const PAGE_TITLE = "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe"
+const PAGE_TITLE = "Kiểm tra độ tin cậy & quét ảnh kêu gọi thiện nguyện bằng AI & DOSafe"
 const PAGE_DESCRIPTION =
-  "Công cụ cộng đồng miễn phí sàng lọc 4 lớp rủi ro kêu gọi từ thiện (SĐT · Tài khoản ngân hàng · Người gây quỹ · Nội dung & Nghị định 93/2021) kết hợp đối chiếu chống lừa đảo DOSafe và AI, không lưu dữ liệu cá nhân theo Nghị định 13/2023."
+  "Công cụ cộng đồng miễn phí quét ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản (AI Vision) và sàng lọc 4 lớp rủi ro thiện nguyện qua DOSafe (SĐT & 47 ngân hàng NAPAS) theo Nghị định 93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -71,8 +71,44 @@ const FOUR_LAYER_PILLARS: readonly {
   },
 ]
 
+const HERO_FEATURE_BADGES: readonly {
+  id: string
+  icon: ReactNode
+  label: string
+}[] = [
+  {
+    id: "ai-vision",
+    icon: <ImageIcon width={16} height={16} />,
+    label: "Quét ảnh bài kêu gọi & biên nhận (AI Vision)",
+  },
+  {
+    id: "dosafe-lookup",
+    icon: <ShieldIcon width={16} height={16} />,
+    label: "Tra cứu DOSafe (SĐT & 47 ngân hàng)",
+  },
+  {
+    id: "ram-only-decree-13",
+    icon: <LockIcon width={16} height={16} />,
+    label: "Ảnh chỉ đọc tạm trên RAM (Nghị định 13)",
+  },
+  {
+    id: "shareable-card",
+    icon: <ShareIcon width={16} height={16} />,
+    label: "Thẻ kết quả ẩn danh chia sẻ Zalo / Facebook",
+  },
+]
+
+const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
+  id: "decree-13-image-ram-only",
+  question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?",
+  answer:
+    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra-ai chỉ được xử lý tạm thời trên bộ nhớ RAM để trích xuất thông tin và đối chiếu DOSafe — tuyệt đối không lưu xuống ổ đĩa, cơ sở dữ liệu hay kho lưu trữ (bucket). Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
+}
+
+const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
+
 /**
- * Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555).
+ * Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555, DOS/Give#617).
  *
  * Strict invariants:
  * - Server Component wrapper injects `runPublicAiCheckAction` into `AiCheckerClient`
@@ -84,7 +120,7 @@ const FOUR_LAYER_PILLARS: readonly {
  *   `/tro-ly`, `/minh-bach`, `/bao-mat`, `/lien-he#bao-cao-vi-pham`).
  */
 export default function PublicAiCheckerPage() {
-  const faqJsonLd = buildFaqPageJsonLd(AI_CHECKER_FAQS)
+  const faqJsonLd = buildFaqPageJsonLd(PAGE_FAQS)
 
   return (
     <>
@@ -95,14 +131,34 @@ export default function PublicAiCheckerPage() {
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
           <div className="min-w-0">
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
-              Give + DOSafe · Sàng lọc 4 lớp miễn phí
+              Give + DOSafe · Quét ảnh AI Vision &amp; Sàng lọc 4 lớp miễn phí
             </Badge>
             <h1 className="mt-4 max-w-[28ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Trước khi chuyển tiền ủng hộ một lời kêu gọi từ thiện, hãy rà soát nhanh 4 lớp tín hiệu quan trọng: Số
-              điện thoại · Tài khoản ngân hàng · Người gây quỹ · Nội dung chiến dịch theo Nghị định 93/2021. Không cần
-              đăng nhập và không lưu giữ thông tin cá nhân bạn nhập.
+              Trước khi chuyển tiền ủng hộ, bạn có thể dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển
+              khoản hoặc nhập thông tin để rà soát 4 lớp tín hiệu: Số điện thoại · Tài khoản 47 ngân hàng NAPAS · Người
+              gây quỹ · Nội dung theo Nghị định 93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023 và cho phép tạo
+              thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo, Facebook.
             </p>
+
+            <ul
+              aria-label="Tính năng nổi bật của công cụ kiểm tra AI và DOSafe"
+              data-ai-checker-highlights
+              className="mt-6 flex flex-wrap gap-2"
+            >
+              {HERO_FEATURE_BADGES.map((item) => (
+                <li key={item.id} className="max-w-full">
+                  <Badge
+                    tone="info"
+                    size="md"
+                    icon={item.icon}
+                    className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
+                  >
+                    {item.label}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
               <ButtonLink href="#cong-cu-kiem-tra" size="lg" className="min-h-11 max-sm:w-full">
@@ -132,8 +188,8 @@ export default function PublicAiCheckerPage() {
           Công cụ sàng lọc tín hiệu rủi ro 4 lớp
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Dán đường dẫn chiến dịch trên Give.vn hoặc nhập số điện thoại, số tài khoản ngân hàng và bài đăng kêu gọi từ
-          mạng xã hội để xem phân tích tức thì.
+          Dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản, đường dẫn chiến dịch trên Give.vn
+          hoặc nhập số điện thoại, số tài khoản ngân hàng để xem phân tích tức thì.
         </p>
 
         <div className="mt-6">
@@ -186,7 +242,7 @@ export default function PublicAiCheckerPage() {
         </p>
 
         <Accordion type="multiple" className="mt-6 card">
-          {AI_CHECKER_FAQS.map((item) => (
+          {PAGE_FAQS.map((item) => (
             <AccordionItem key={item.id} value={item.id} className="px-4 py-1 sm:px-6">
               <AccordionTrigger>
                 <span className="min-w-0 break-words">{item.question}</span>

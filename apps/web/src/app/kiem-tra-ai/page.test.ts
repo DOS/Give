@@ -16,11 +16,16 @@ function renderPublicAiCheckerPage() {
   return { html, doc }
 }
 
-describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555)", () => {
-  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai", () => {
+describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () => {
+  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai highlighting screenshot scanning, DOSafe, and shareable cards", () => {
     expect(metadata.title).toContain("AI & DOSafe")
+    expect(metadata.title).toContain("quét ảnh")
+    expect(metadata.description).toContain("quét ảnh chụp bài kêu gọi Facebook/Zalo")
+    expect(metadata.description).toContain("biên nhận chuyển khoản")
     expect(metadata.description).toContain("DOSafe")
+    expect(metadata.description).toContain("47 ngân hàng NAPAS")
     expect(metadata.description).toContain("Nghị định 13/2023")
+    expect(metadata.description).toContain("thẻ kết quả ẩn danh")
     expect(metadata.alternates?.canonical).toBe("/kiem-tra-ai")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -45,8 +50,16 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555)", () => {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
-    // Hero has 1 primary CTA + quiet links with min-h-11
+    // Hero feature highlight badges cover AI Vision, DOSafe, RAM-only Decree 13, and shareable result cards
     const hero = sections[0]
+    const highlights = hero.querySelector("[data-ai-checker-highlights]")
+    expect(highlights).not.toBeNull()
+    expect(highlights?.textContent).toContain("Quét ảnh bài kêu gọi & biên nhận (AI Vision)")
+    expect(highlights?.textContent).toContain("Tra cứu DOSafe (SĐT & 47 ngân hàng)")
+    expect(highlights?.textContent).toContain("Ảnh chỉ đọc tạm trên RAM (Nghị định 13)")
+    expect(highlights?.textContent).toContain("Thẻ kết quả ẩn danh chia sẻ Zalo / Facebook")
+
+    // Hero has 1 primary CTA + quiet links with min-h-11
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')?.className).toContain("min-h-11")
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')?.className).toContain("min-h-11")
@@ -75,20 +88,33 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555)", () => {
     expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
 
-    // FAQ accordion keeps all 4 answers in SSR HTML & emits valid FAQPage JSON-LD
+    // FAQ accordion keeps all answers (including Decree 13 RAM-only image privacy FAQ) in SSR HTML & emits valid FAQPage JSON-LD
     expect(AI_CHECKER_FAQS).toHaveLength(4)
     for (const faq of AI_CHECKER_FAQS) {
       expect(html).toContain(faq.question)
       expect(html).toContain(faq.answer)
     }
+    const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?"
+    expect(html).toContain(imageFaqQuestion)
+    expect(html).toContain("bộ nhớ RAM")
+    expect(html).toContain("09****678")
+    expect(html).toContain("****1234")
+    expect(html).toContain("Nghị định 13/2023/NĐ-CP")
+
     const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
     expect(jsonLdScript).not.toBeNull()
     const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
       "@type"?: string
-      mainEntity?: { name: string }[]
+      mainEntity?: { name: string; acceptedAnswer?: { text: string } }[]
     }
     expect(jsonLd["@type"]).toBe("FAQPage")
-    expect(jsonLd.mainEntity).toHaveLength(4)
+    expect(jsonLd.mainEntity).toHaveLength(AI_CHECKER_FAQS.length + 1)
+    const imageFaqLd = jsonLd.mainEntity?.find((entry) => entry.name === imageFaqQuestion)
+    expect(imageFaqLd).toBeDefined()
+    expect(imageFaqLd?.acceptedAnswer?.text).toContain("RAM")
+    expect(imageFaqLd?.acceptedAnswer?.text).toContain("09****678")
+    expect(imageFaqLd?.acceptedAnswer?.text).toContain("****1234")
+    expect(imageFaqLd?.acceptedAnswer?.text).toContain("Nghị định 13/2023/NĐ-CP")
 
     // Canonical Vietnamese slugs only (zero legacy English routes)
     const hrefs = Array.from(doc.querySelectorAll("a[href]")).map((el) => el.getAttribute("href") ?? "")
