@@ -63,12 +63,12 @@ function balanceBadgeMeta(result: StatementCheckResult): { label: string; tone: 
 }
 
 /**
- * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`, DOS/Give#528).
+ * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`, DOS/Give#528, DOS/Give#594).
  *
  * Strict invariants:
  * - Zero network requests and zero server/Supabase imports.
  * - Preloads the MB Bank sample on initial render so results appear in 0 clicks.
- * - Supports 1-tap switching across 5 Vietnamese bank presets and local CSV/TSV/TXT/XLSX files.
+ * - Supports 1-tap switching across 9 Vietnamese bank presets and local CSV/TSV/TXT/XLSX files.
  * - Auto-masks phone numbers, CCCD IDs, and account numbers by default (toggleable).
  * - Adheres to DESIGN.md (zero nested bordered cards, semantic tokens only, `min-h-11`, `tabular-nums`).
  */
@@ -216,7 +216,7 @@ export function StatementCheckerClient() {
           {/* Step 1: 1-tap sample presets */}
           <div className="space-y-3">
             <p id={sampleGroupId} className="label mb-0">
-              Bước 1 · Chọn sao kê mẫu 1 chạm (5 ngân hàng phổ biến)
+              Bước 1 · Chọn sao kê mẫu 1 chạm (9 ngân hàng Việt Nam phổ biến)
             </p>
             <div role="group" aria-labelledby={sampleGroupId} className="flex flex-wrap gap-2">
               {STATEMENT_SAMPLE_PRESETS.map((preset) => {
@@ -229,11 +229,12 @@ export function StatementCheckerClient() {
                     data-sample-bank={preset.id}
                     onClick={() => selectSampleBank(preset.id)}
                     className={cn(
-                      "min-h-11 cursor-pointer rounded px-4 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
+                      "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded px-4 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
                       isSelected ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
                     )}
                   >
-                    {preset.shortLabel}
+                    {isSelected && <CheckIcon width={16} height={16} />}
+                    <span>{preset.shortLabel}</span>
                   </button>
                 )
               })}
@@ -285,8 +286,8 @@ export function StatementCheckerClient() {
                       : "Kéo thả tệp CSV, TSV hoặc Excel (.xlsx) vào vùng này"}
                   </p>
                   <p id={fileHintId} className="text-sm text-muted">
-                    Tối đa 5 MB · 5.000 dòng giao dịch. Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank và chuẩn CSV
-                    ngân hàng Việt Nam. Không gửi tệp qua mạng.
+                    Tối đa 5 MB · 5.000 dòng giao dịch. Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank,
+                    TPBank, VietinBank, Sacombank và chuẩn CSV ngân hàng Việt Nam. Không gửi tệp qua mạng.
                   </p>
                 </div>
 

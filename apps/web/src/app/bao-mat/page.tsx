@@ -213,8 +213,8 @@ export default function PrivacyPage() {
             <ul className="list-disc space-y-3 pl-6">
               <li>
                 Trang <strong className="font-semibold">Kiểm tra sao kê</strong> (/kiem-tra-sao-ke) thực hiện toàn bộ
-                thao tác đọc CSV/Excel, nhận diện 5 ngân hàng (MB Bank, Vietcombank, BIDV, ACB, Techcombank), ẩn danh
-                SĐT/CCCD và kiểm tra tính liên tục của số dư{" "}
+                thao tác đọc CSV/Excel, nhận diện 9 ngân hàng (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank,
+                TPBank, VietinBank, Sacombank), ẩn danh SĐT/CCCD và kiểm tra tính liên tục của số dư{" "}
                 <strong className="font-semibold">100% trong bộ nhớ trình duyệt</strong> — 0 tải lên máy chủ.
               </li>
               <li>

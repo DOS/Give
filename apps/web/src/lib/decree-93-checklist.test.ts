@@ -179,5 +179,25 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(DECREE_93_FAQS.length).toBeGreaterThanOrEqual(5)
     const faqIds = DECREE_93_FAQS.map((f) => f.id)
     expect(new Set(faqIds).size).toBe(faqIds.length)
+
+    const allChecklistText = [
+      ...DECREE_93_CRITERIA.map((c) => `${c.title} ${c.explanation} ${c.giveAutomation} ${c.actionHint}`),
+      ...DECREE_93_FAQS.map((f) => `${f.question} ${f.answer}`),
+    ].join(" ")
+    expect(allChecklistText).toContain("9 ngân hàng")
+    expect(allChecklistText).not.toContain("5 ngân hàng")
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
+      expect(allChecklistText).toContain(bank)
+    }
   })
 })

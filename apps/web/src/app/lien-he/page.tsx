@@ -130,7 +130,7 @@ export default function ContactPage() {
           <ChannelPanel
             icon={<UsersIcon width={24} height={24} />}
             title="Tư vấn Tổ chức & CLB mở chiến dịch"
-            description="Đồng hành xác minh pháp nhân/người đại diện, thiết lập tài khoản nhận tiền riêng, nhập sao kê 5 ngân hàng và lập Hồ sơ Nghị định 93/2021."
+            description="Đồng hành xác minh pháp nhân/người đại diện, thiết lập tài khoản nhận tiền riêng, nhập sao kê 9 ngân hàng và lập Hồ sơ Nghị định 93/2021."
             action={
               <Link href="/don-vi-to-chuc" className="inline-flex min-h-11 items-center link">
                 Xem trang dành cho Tổ chức &amp; Nhà vận động →

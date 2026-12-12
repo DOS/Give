@@ -39,7 +39,10 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     const hero = sections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
-    expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    const heroCheckerLink = hero.querySelector('a[href="/kiem-tra-sao-ke"]')
+    expect(heroCheckerLink).not.toBeNull()
+    expect(heroCheckerLink?.textContent).toContain("9 ngân hàng")
+    expect(html).not.toContain("5 ngân hàng")
     const heroAiLink = hero.querySelector('a[href="/kiem-tra-ai"]')
     expect(heroAiLink).not.toBeNull()
     expect(heroAiLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")

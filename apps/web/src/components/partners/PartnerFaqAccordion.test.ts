@@ -53,6 +53,21 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     expect(organizerText).toContain("VietQR")
     expect(organizerText).toContain("xác minh")
     expect(organizerText).toContain("Nghị định 93")
+    expect(organizerText).toContain("9 ngân hàng")
+    expect(organizerText).not.toContain("5 ngân hàng")
+    for (const bank of [
+      "MB Bank",
+      "Vietcombank",
+      "BIDV",
+      "ACB",
+      "Techcombank",
+      "VPBank",
+      "TPBank",
+      "VietinBank",
+      "Sacombank",
+    ]) {
+      expect(organizerText).toContain(bank)
+    }
     expect(organizerText).toContain("1:1")
   })
 
