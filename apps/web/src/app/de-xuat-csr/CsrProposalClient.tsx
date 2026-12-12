@@ -1,0 +1,839 @@
+"use client"
+
+import { useMemo, useState } from "react"
+
+import { CopyButton } from "@/components/CopyButton"
+import { Badge } from "@/components/ui/Badge"
+import { Button } from "@/components/ui/Button"
+import { Callout } from "@/components/ui/Callout"
+import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
+import { LedgerIcon, LockIcon, PrinterIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
+import { Input } from "@/components/ui/Input"
+import { Label } from "@/components/ui/Label"
+import { Progress } from "@/components/ui/Progress"
+import { Separator } from "@/components/ui/Separator"
+import { Textarea } from "@/components/ui/Textarea"
+import {
+  AVG_DONOR_GIFT_QUICK_PRESETS,
+  buildCsrA4ProposalText,
+  buildCsrOutreachPitch,
+  clampDurationDays,
+  COMMUNITY_TARGET_QUICK_PRESETS,
+  CSR_NON_BINDING_DISCLAIMER,
+  CSR_NON_BINDING_DISCLAIMER_TITLE,
+  CSR_PRIVACY_NOTICE,
+  CSR_RATIO_OPTIONS,
+  CSR_SECTOR_PRESETS,
+  CSR_ZERO_CUSTODY_DISCLOSURE,
+  CSR_ZERO_CUSTODY_TITLE,
+  type CsrProposalInput,
+  type CsrRatioPresetId,
+  type CsrSectorPresetId,
+  DEFAULT_CSR_SECTOR_ID,
+  formatBigIntCount,
+  formatBigIntVnd,
+  formatVndInputValue,
+  getCsrSectorPreset,
+  MAX_CAMPAIGN_DURATION_DAYS,
+  MIN_CAMPAIGN_DURATION_DAYS,
+  normalizeCsrProposalFields,
+  parseLiveVndDigitsBigInt,
+  SPONSOR_CAP_QUICK_PRESETS,
+} from "@/lib/csr-proposal"
+import { cn } from "@/lib/utils"
+
+interface CsrFormState {
+  sectorId: CsrSectorPresetId
+  campaignTitle: string
+  organizerName: string
+  targetLocality: string
+  impactSummary: string
+  communityTargetVnd: bigint
+  maxSponsorMatchVnd: bigint
+  avgDonorGiftVnd: bigint
+  ratioId: CsrRatioPresetId
+  durationDays: number
+  /** Strictly in-memory PII/contact fields — NEVER persisted to localStorage. */
+  sponsorCompanyName: string
+  contactName: string
+  contactEmail: string
+  contactPhone: string
+}
+
+function createInitialState(sectorId: CsrSectorPresetId = DEFAULT_CSR_SECTOR_ID): CsrFormState {
+  const preset = getCsrSectorPreset(sectorId)
+  return {
+    sectorId: preset.id,
+    campaignTitle: preset.defaultCampaignTitle,
+    organizerName: "",
+    targetLocality: preset.defaultTargetLocality,
+    impactSummary: preset.defaultImpactSummary,
+    communityTargetVnd: preset.defaultCommunityTargetVnd,
+    maxSponsorMatchVnd: preset.defaultMaxSponsorMatchVnd,
+    avgDonorGiftVnd: preset.defaultAvgDonorGiftVnd,
+    ratioId: preset.defaultRatioId,
+    durationDays: preset.defaultDurationDays,
+    sponsorCompanyName: "",
+    contactName: "",
+    contactEmail: "",
+    contactPhone: "",
+  }
+}
+
+/**
+ * 100% browser-local Corporate 1:1 Sponsor Matching Proposal Generator
+ * (`/de-xuat-csr`, DOS/Give#552).
+ *
+ * Strict invariants:
+ * - Zero `fetch()`, zero server actions, zero uploads.
+ * - STRICT PRIVACY: All state — especially sponsor name, contact person,
+ *   email, and phone — stays strictly in-memory (`useState`) and is NEVER
+ *   written to `localStorage` or `sessionStorage`.
+ * - Exact `BigInt` VND arithmetic for community target, ratio, sponsor match
+ *   cap, actual matched amount, and total projected impact.
+ * - Semantic Give design tokens only, zero nested bordered cards, max 1
+ *   `.btn-primary` (`In / Lưu PDF A4`), `min-h-11` targets, `tabular-nums`,
+ *   polite `aria-live` math announcements, and clean A4 print layout.
+ */
+export function CsrProposalClient() {
+  const [form, setForm] = useState<CsrFormState>(() => createInitialState(DEFAULT_CSR_SECTOR_ID))
+  const [liveNote, setLiveNote] = useState<string>("")
+
+  const proposalInput: CsrProposalInput = useMemo(
+    () => ({
+      sectorId: form.sectorId,
+      campaignTitle: form.campaignTitle,
+      organizerName: form.organizerName,
+      targetLocality: form.targetLocality,
+      impactSummary: form.impactSummary,
+      communityTargetVnd: form.communityTargetVnd,
+      maxSponsorMatchVnd: form.maxSponsorMatchVnd,
+      ratioId: form.ratioId,
+      avgDonorGiftVnd: form.avgDonorGiftVnd,
+      durationDays: form.durationDays,
+      sponsorCompanyName: form.sponsorCompanyName,
+      contactName: form.contactName,
+      contactEmail: form.contactEmail,
+      contactPhone: form.contactPhone,
+    }),
+    [form]
+  )
+
+  const normalized = useMemo(() => normalizeCsrProposalFields(proposalInput), [proposalInput])
+  const outreachPitch = useMemo(() => buildCsrOutreachPitch(proposalInput), [proposalInput])
+  const a4ProposalText = useMemo(() => buildCsrA4ProposalText(proposalInput), [proposalInput])
+
+  const { math, preset, ratioOption } = normalized
+
+  function handleSelectSector(sectorId: CsrSectorPresetId) {
+    const nextPreset = getCsrSectorPreset(sectorId)
+    setForm((prev) => ({
+      ...prev,
+      sectorId: nextPreset.id,
+      campaignTitle: nextPreset.defaultCampaignTitle,
+      targetLocality: nextPreset.defaultTargetLocality,
+      impactSummary: nextPreset.defaultImpactSummary,
+      communityTargetVnd: nextPreset.defaultCommunityTargetVnd,
+      maxSponsorMatchVnd: nextPreset.defaultMaxSponsorMatchVnd,
+      avgDonorGiftVnd: nextPreset.defaultAvgDonorGiftVnd,
+      ratioId: nextPreset.defaultRatioId,
+      durationDays: nextPreset.defaultDurationDays,
+    }))
+    setLiveNote(
+      `Đã áp dụng mẫu lĩnh vực ${nextPreset.label}: mục tiêu cộng đồng ${formatBigIntVnd(nextPreset.defaultCommunityTargetVnd)}, trần đối ứng ${formatBigIntVnd(nextPreset.defaultMaxSponsorMatchVnd)}.`
+    )
+  }
+
+  function handleRatioChange(ratioId: CsrRatioPresetId) {
+    setForm((prev) => ({ ...prev, ratioId }))
+    setLiveNote(`Đã chuyển tỷ lệ đối ứng sang ${ratioId}.`)
+  }
+
+  function handleResetAll() {
+    setForm(createInitialState(form.sectorId))
+    setLiveNote("Đã đặt lại toàn bộ thông tin đề xuất và xóa trắng thông tin liên hệ trong phiên.")
+  }
+
+  function handlePrint() {
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print()
+    }
+  }
+
+  const liveAnnouncement =
+    liveNote ||
+    `Cộng đồng mục tiêu ${formatBigIntVnd(math.communityTargetVnd)}, doanh nghiệp đối ứng ${math.ratioLabel} dự kiến ${formatBigIntVnd(math.actualMatchedVnd)} (trần ${formatBigIntVnd(math.maxSponsorMatchVnd)}), tổng tác động ${formatBigIntVnd(math.totalProjectedImpactVnd)}.`
+
+  return (
+    <div data-csr-proposal-tool className="space-y-8">
+      {/* Centralized polite live region for screen-reader math & preset updates */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-csr-live-region>
+        {liveAnnouncement}
+      </p>
+
+      {/* Step 1: 3 Vietnamese CSR Sector Presets (hidden in print) */}
+      <div className="min-w-0 space-y-4 print:hidden">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+          <h3 className="text-h3 text-fg">1. Chọn kịch bản lĩnh vực CSR mẫu</h3>
+          <span className="text-sm text-muted">Tải nhanh thông số chuẩn 1:1 — tùy chỉnh tự do bên dưới</span>
+        </div>
+
+        <div role="group" aria-label="Chọn lĩnh vực CSR mẫu" className="grid gap-4 md:grid-cols-3">
+          {CSR_SECTOR_PRESETS.map((sector) => {
+            const active = form.sectorId === sector.id
+            return (
+              <button
+                key={sector.id}
+                type="button"
+                aria-pressed={active}
+                data-sector-preset={sector.id}
+                onClick={() => handleSelectSector(sector.id)}
+                className={cn(
+                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-2 rounded-md border p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                  active
+                    ? "border-primary bg-primary-soft text-fg"
+                    : "border-border bg-surface text-fg hover:border-muted"
+                )}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className={cn("text-base font-semibold", active ? "text-primary" : "text-fg")}>
+                    {sector.label}
+                  </span>
+                  {active && <Badge tone="brand">Đang chọn</Badge>}
+                </div>
+                <p className="text-sm text-muted">{sector.description}</p>
+                <span className="text-sm font-medium text-fg tabular-nums">
+                  Mẫu {sector.defaultRatioId}: {formatBigIntVnd(sector.defaultCommunityTargetVnd)} +{" "}
+                  {formatBigIntVnd(sector.defaultMaxSponsorMatchVnd)}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Main 2-column workspace: Form (left, print:hidden) + Live 1-page A4 Preview (right, full width in print) */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Left column: Browser-local Form */}
+        <div className="min-w-0 lg:col-span-5 print:hidden">
+          <form
+            onSubmit={(event) => event.preventDefault()}
+            aria-labelledby="csr-form-heading"
+            className="space-y-6 card p-4 sm:p-6"
+            data-csr-form
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 id="csr-form-heading" className="text-h3 text-fg">
+                  2. Tùy chỉnh đề xuất
+                </h3>
+                <p className="mt-1 text-sm text-muted">
+                  Mọi con số tính tức thì bằng số nguyên VNĐ chính xác ngay trên trình duyệt.
+                </p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={handleResetAll} data-reset-proposal className="min-h-11">
+                Đặt lại
+              </Button>
+            </div>
+
+            {/* Fieldset A: Financial math & ratio */}
+            <fieldset className="space-y-4">
+              <legend className="text-sm font-semibold text-fg">Bài toán đối ứng &amp; trần ngân sách</legend>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-community-target">Mục tiêu cộng đồng quyên góp (VNĐ)</Label>
+                <Input
+                  id="csr-community-target"
+                  name="community_target_vnd"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={formatVndInputValue(form.communityTargetVnd)}
+                  onChange={(event) => {
+                    const next = parseLiveVndDigitsBigInt(event.target.value)
+                    setForm((prev) => ({ ...prev, communityTargetVnd: next }))
+                    setLiveNote("")
+                  }}
+                  placeholder="VD: 100.000.000"
+                  aria-describedby="csr-community-target-hint"
+                />
+                <p id="csr-community-target-hint" className="mt-1.5 text-sm text-muted tabular-nums">
+                  Dự kiến ~{formatBigIntCount(math.estimatedDonors)} lượt ủng hộ (mức TB{" "}
+                  {formatBigIntVnd(math.avgDonorGiftVnd)}/lượt).
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Chọn nhanh mục tiêu cộng đồng">
+                  {COMMUNITY_TARGET_QUICK_PRESETS.map((amount) => {
+                    const active = form.communityTargetVnd === amount
+                    return (
+                      <button
+                        key={amount.toString()}
+                        type="button"
+                        aria-pressed={active}
+                        data-community-quick={amount.toString()}
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, communityTargetVnd: amount }))
+                          setLiveNote(`Mục tiêu cộng đồng: ${formatBigIntVnd(amount)}.`)
+                        }}
+                        className={cn(
+                          "min-h-11 cursor-pointer rounded border px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                          active
+                            ? "border-primary bg-primary-soft text-primary"
+                            : "border-border bg-surface text-fg hover:border-muted"
+                        )}
+                      >
+                        {formatBigIntVnd(amount)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Matching ratio radio group (3 exclusive choices -> native radio buttons per modern-web-guidance) */}
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="text-sm font-medium text-fg">Tỷ lệ đối ứng doanh nghiệp</legend>
+                <div className="space-y-2">
+                  {CSR_RATIO_OPTIONS.map((option) => {
+                    const checked = form.ratioId === option.id
+                    const radioId = `csr-ratio-${option.id.replace(":", "-")}`
+                    return (
+                      <label
+                        key={option.id}
+                        htmlFor={radioId}
+                        data-ratio-option={option.id}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-start gap-3 rounded border p-3 transition-colors duration-150 motion-reduce:transition-none",
+                          checked ? "border-primary bg-primary-soft" : "border-border bg-surface hover:border-muted"
+                        )}
+                      >
+                        <input
+                          id={radioId}
+                          type="radio"
+                          name="csr_ratio"
+                          value={option.id}
+                          checked={checked}
+                          onChange={() => handleRatioChange(option.id)}
+                          className="mt-1 size-4 shrink-0 accent-primary"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-fg">{option.label}</span>
+                            <Badge tone={option.recommended ? "brand" : "neutral"}>{option.badge}</Badge>
+                          </span>
+                          <span className="mt-1 block text-sm text-muted">{option.rationale}</span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-match-cap">Trần ngân sách đối ứng tối đa của doanh nghiệp (VNĐ)</Label>
+                <Input
+                  id="csr-match-cap"
+                  name="max_sponsor_match_vnd"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={formatVndInputValue(form.maxSponsorMatchVnd)}
+                  onChange={(event) => {
+                    const next = parseLiveVndDigitsBigInt(event.target.value)
+                    setForm((prev) => ({ ...prev, maxSponsorMatchVnd: next }))
+                    setLiveNote("")
+                  }}
+                  placeholder="VD: 100.000.000"
+                  aria-describedby="csr-match-cap-hint"
+                />
+                <p id="csr-match-cap-hint" className="mt-1.5 text-sm text-muted tabular-nums">
+                  {math.cappedByMatchCap
+                    ? `Đang áp dụng trần: phần đối ứng theo tỷ lệ ${math.ratioLabel} (${formatBigIntVnd(math.uncappedSponsorMatchVnd)}) được khóa an toàn tại ${formatBigIntVnd(math.actualMatchedVnd)}.`
+                    : math.unusedMatchCapVnd > BigInt(0)
+                      ? `Còn dư ${formatBigIntVnd(math.unusedMatchCapVnd)} trong trần cam kết (cần ${formatBigIntVnd(math.communityNeededForFullCapVnd)} từ cộng đồng để kích hoạt hết trần).`
+                      : `Kích hoạt trọn vẹn 100% trần đối ứng ${formatBigIntVnd(math.maxSponsorMatchVnd)}.`}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Chọn nhanh trần ngân sách đối ứng">
+                  {SPONSOR_CAP_QUICK_PRESETS.map((amount) => {
+                    const active = form.maxSponsorMatchVnd === amount
+                    return (
+                      <button
+                        key={amount.toString()}
+                        type="button"
+                        aria-pressed={active}
+                        data-cap-quick={amount.toString()}
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, maxSponsorMatchVnd: amount }))
+                          setLiveNote(`Trần ngân sách đối ứng: ${formatBigIntVnd(amount)}.`)
+                        }}
+                        className={cn(
+                          "min-h-11 cursor-pointer rounded border px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                          active
+                            ? "border-primary bg-primary-soft text-primary"
+                            : "border-border bg-surface text-fg hover:border-muted"
+                        )}
+                      >
+                        {formatBigIntVnd(amount)}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="csr-duration-days">Thời gian vận động (ngày)</Label>
+                  <Input
+                    id="csr-duration-days"
+                    name="duration_days"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={String(form.durationDays)}
+                    onChange={(event) => {
+                      const digits = event.target.value.replace(/[^0-9]/g, "")
+                      if (!digits) return
+                      const parsed = Number.parseInt(digits, 10)
+                      if (Number.isFinite(parsed)) {
+                        setForm((prev) => ({
+                          ...prev,
+                          durationDays: clampDurationDays(parsed, prev.durationDays),
+                        }))
+                      }
+                    }}
+                    aria-describedby="csr-duration-hint"
+                  />
+                  <p id="csr-duration-hint" className="mt-1.5 text-sm text-muted">
+                    {MIN_CAMPAIGN_DURATION_DAYS}–{MAX_CAMPAIGN_DURATION_DAYS} ngày (chuẩn NĐ 93).
+                  </p>
+                </div>
+
+                <div className="min-w-0">
+                  <p id="csr-avg-gift-label" className="mb-2 text-sm font-medium text-fg">
+                    Mức ủng hộ TB ước tính
+                  </p>
+                  <div role="group" aria-labelledby="csr-avg-gift-label" className="flex flex-wrap gap-2">
+                    {AVG_DONOR_GIFT_QUICK_PRESETS.map((gift) => {
+                      const active = form.avgDonorGiftVnd === gift
+                      return (
+                        <button
+                          key={gift.toString()}
+                          type="button"
+                          aria-pressed={active}
+                          data-avg-gift={gift.toString()}
+                          onClick={() => setForm((prev) => ({ ...prev, avgDonorGiftVnd: gift }))}
+                          className={cn(
+                            "min-h-11 cursor-pointer rounded border px-2.5 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                            active
+                              ? "border-primary bg-primary-soft text-primary"
+                              : "border-border bg-surface text-fg hover:border-muted"
+                          )}
+                        >
+                          {formatBigIntVnd(gift)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+
+            <Separator />
+
+            {/* Fieldset B: Campaign info */}
+            <fieldset className="space-y-4">
+              <legend className="text-sm font-semibold text-fg">Nội dung chiến dịch</legend>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-campaign-title">Tên chiến dịch</Label>
+                <Input
+                  id="csr-campaign-title"
+                  name="campaign_title"
+                  type="text"
+                  maxLength={180}
+                  value={form.campaignTitle}
+                  onChange={(event) => setForm((prev) => ({ ...prev, campaignTitle: event.target.value }))}
+                  placeholder={preset.defaultCampaignTitle}
+                />
+              </div>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-organizer-name">Đơn vị tổ chức / Ban vận động</Label>
+                <Input
+                  id="csr-organizer-name"
+                  name="organizer_name"
+                  type="text"
+                  maxLength={140}
+                  autoComplete="organization"
+                  value={form.organizerName}
+                  onChange={(event) => setForm((prev) => ({ ...prev, organizerName: event.target.value }))}
+                  placeholder="VD: Quỹ Giáo dục Vùng cao / CLB Thiện nguyện Ánh Dương"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-target-locality">Địa bàn &amp; đối tượng thụ hưởng</Label>
+                <Input
+                  id="csr-target-locality"
+                  name="target_locality"
+                  type="text"
+                  maxLength={180}
+                  value={form.targetLocality}
+                  onChange={(event) => setForm((prev) => ({ ...prev, targetLocality: event.target.value }))}
+                  placeholder={preset.defaultTargetLocality}
+                />
+              </div>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-impact-summary">Mục tiêu tác động cụ thể</Label>
+                <Textarea
+                  id="csr-impact-summary"
+                  name="impact_summary"
+                  maxLength={420}
+                  value={form.impactSummary}
+                  onChange={(event) => setForm((prev) => ({ ...prev, impactSummary: event.target.value }))}
+                  placeholder={preset.defaultImpactSummary}
+                />
+              </div>
+            </fieldset>
+
+            <Separator />
+
+            {/* Fieldset C: Sponsor & Contact (Strictly in-memory only) */}
+            <fieldset className="space-y-4" data-in-memory-contact-fieldset>
+              <legend className="text-sm font-semibold text-fg">
+                Doanh nghiệp mục tiêu &amp; Đầu mối liên hệ (chỉ trong phiên)
+              </legend>
+
+              <div className="flex items-start gap-2 rounded-md bg-surface p-3 text-sm text-muted" role="note">
+                <LockIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+                <p data-privacy-notice>{CSR_PRIVACY_NOTICE}</p>
+              </div>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-sponsor-company">Tên doanh nghiệp mục tiêu (tùy chọn)</Label>
+                <Input
+                  id="csr-sponsor-company"
+                  name="sponsor_company_name"
+                  type="text"
+                  maxLength={140}
+                  autoComplete="organization"
+                  value={form.sponsorCompanyName}
+                  onChange={(event) => setForm((prev) => ({ ...prev, sponsorCompanyName: event.target.value }))}
+                  placeholder="VD: Công ty Cổ phần Xanh Việt"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <Label htmlFor="csr-contact-name">Họ tên đầu mối ban tổ chức</Label>
+                <Input
+                  id="csr-contact-name"
+                  name="contact_name"
+                  type="text"
+                  maxLength={120}
+                  autoComplete="name"
+                  value={form.contactName}
+                  onChange={(event) => setForm((prev) => ({ ...prev, contactName: event.target.value }))}
+                  placeholder="VD: Nguyễn Minh Anh — Phụ trách Đối ngoại"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="csr-contact-email">Email liên hệ</Label>
+                  <Input
+                    id="csr-contact-email"
+                    name="contact_email"
+                    type="email"
+                    maxLength={140}
+                    autoComplete="email"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={form.contactEmail}
+                    onChange={(event) => setForm((prev) => ({ ...prev, contactEmail: event.target.value }))}
+                    placeholder="csr@tochuc.vn"
+                  />
+                </div>
+
+                <div className="min-w-0">
+                  <Label htmlFor="csr-contact-phone">Số điện thoại / Zalo</Label>
+                  <Input
+                    id="csr-contact-phone"
+                    name="contact_phone"
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={40}
+                    autoComplete="tel"
+                    value={form.contactPhone}
+                    onChange={(event) => setForm((prev) => ({ ...prev, contactPhone: event.target.value }))}
+                    placeholder="0901 234 567"
+                  />
+                </div>
+              </div>
+            </fieldset>
+          </form>
+        </div>
+
+        {/* Right column: Action toolbar + Live 1-Page A4 Proposal Preview + Plain-text Copy Tabs */}
+        <div className="min-w-0 space-y-6 lg:col-span-7 print:col-span-12 print:space-y-0">
+          {/* Action bar (hidden when printing; strictly 1 .btn-primary in this region) */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden">
+            <h3 className="text-h3 text-fg">3. Xem trước đề xuất 1 trang A4</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton value={outreachPitch} label="Sao chép Zalo / Email" name="tin nhắn ngỏ lời Zalo và Email" />
+              <CopyButton value={a4ProposalText} label="Sao chép đề xuất A4" name="toàn bộ đề xuất CSR 1 trang A4" />
+              <Button variant="primary" onClick={handlePrint} data-print-proposal>
+                <PrinterIcon width={20} height={20} />
+                In / Lưu PDF A4
+              </Button>
+            </div>
+          </div>
+
+          {/* Live 1-Page A4 Proposal Sheet (printable A4 target) */}
+          <article
+            aria-label="Bản xem trước đề xuất hợp tác tài trợ đối ứng CSR 1 trang A4"
+            data-a4-proposal-preview
+            className="space-y-6 card p-4 sm:p-6 print:border-0 print:p-0"
+          >
+            {/* A4 Sheet Header */}
+            <header className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+                    Đề xuất tài trợ đối ứng CSR {math.ratioLabel}
+                  </Badge>
+                  <Badge tone="neutral">{preset.shortLabel}</Badge>
+                </div>
+                <span className="text-sm text-muted tabular-nums">
+                  Dự kiến {normalized.durationDays} ngày (≤ 90 ngày NĐ 93)
+                </span>
+              </div>
+
+              <h4 className="text-h2 text-fg" data-preview-title>
+                {normalized.campaignTitle}
+              </h4>
+
+              <dl className="grid gap-3 rounded-md bg-surface p-4 text-sm sm:grid-cols-2">
+                <div className="min-w-0">
+                  <dt className="font-medium text-muted">Kính gửi</dt>
+                  <dd className="mt-0.5 font-semibold text-fg" data-preview-sponsor>
+                    Ban Lãnh đạo &amp; Bộ phận CSR — {normalized.sponsorCompanyName}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="font-medium text-muted">Đơn vị đề xuất</dt>
+                  <dd className="mt-0.5 font-semibold text-fg" data-preview-organizer>
+                    {normalized.organizerName}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="font-medium text-muted">Địa bàn thụ hưởng</dt>
+                  <dd className="mt-0.5 text-fg">{normalized.targetLocality}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="font-medium text-muted">Trọng tâm ESG</dt>
+                  <dd className="mt-0.5 text-fg">{preset.esgFocus}</dd>
+                </div>
+              </dl>
+
+              <p className="max-w-[68ch] text-base text-fg">{normalized.impactSummary}</p>
+            </header>
+
+            <Separator />
+
+            {/* Financial Math Breakdown (exact BigInt VND, tabular-nums) */}
+            <section aria-labelledby="a4-math-heading" className="space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h4 id="a4-math-heading" className="text-h3 text-fg">
+                  Cấu trúc tài trợ đối ứng ({math.ratioLabel}) &amp; Tác động dự kiến
+                </h4>
+                <span className="text-sm font-semibold text-primary tabular-nums" data-preview-multiplier>
+                  Hệ số tác động: {math.effectiveMultiplierLabel}
+                </span>
+              </div>
+
+              <dl className="grid gap-4 sm:grid-cols-3">
+                <div className="min-w-0 rounded-md bg-surface p-4">
+                  <dt className="text-sm font-medium text-muted">Cộng đồng mục tiêu</dt>
+                  <dd data-preview-community className="mt-2 text-h3 font-bold text-fg tabular-nums">
+                    {formatBigIntVnd(math.communityTargetVnd)}
+                  </dd>
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted tabular-nums">
+                    <UsersIcon width={16} height={16} className="shrink-0 text-primary" />
+                    <span>~{formatBigIntCount(math.estimatedDonors)} lượt ủng hộ</span>
+                  </p>
+                </div>
+
+                <div className="min-w-0 rounded-md bg-surface p-4">
+                  <dt className="text-sm font-medium text-muted">Doanh nghiệp đối ứng ({math.ratioLabel})</dt>
+                  <dd data-preview-matched className="mt-2 text-h3 font-bold text-fg tabular-nums">
+                    {formatBigIntVnd(math.actualMatchedVnd)}
+                  </dd>
+                  <p className="mt-1 text-sm text-muted tabular-nums" data-preview-cap-status>
+                    Trần tối đa: {formatBigIntVnd(math.maxSponsorMatchVnd)}
+                    {math.cappedByMatchCap ? " (đã chạm trần)" : ""}
+                  </p>
+                </div>
+
+                <div className="min-w-0 rounded-md bg-primary-soft p-4">
+                  <dt className="text-sm font-medium text-primary">Tổng tác động dự kiến</dt>
+                  <dd data-preview-total className="mt-2 text-figure text-primary tabular-nums">
+                    {formatBigIntVnd(math.totalProjectedImpactVnd)}
+                  </dd>
+                  <p className="mt-1 text-sm text-fg tabular-nums">
+                    Mỗi {formatBigIntVnd(math.singleDonorExample.donationVnd)} →{" "}
+                    {formatBigIntVnd(math.singleDonorExample.totalImpactVnd)}
+                  </p>
+                </div>
+              </dl>
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <span className="font-medium text-fg tabular-nums">
+                    {math.communitySharePercent}% Cộng đồng ({formatBigIntVnd(math.communityTargetVnd)})
+                  </span>
+                  <span className="font-medium text-primary tabular-nums">
+                    {math.sponsorSharePercent}% Doanh nghiệp đối ứng ({formatBigIntVnd(math.actualMatchedVnd)})
+                  </span>
+                </div>
+                <Progress
+                  value={math.communitySharePercent}
+                  max={100}
+                  size="lg"
+                  track="border"
+                  tone="primary"
+                  aria-label={`Tỷ trọng nguồn lực: ${math.communitySharePercent}% cộng đồng và ${math.sponsorSharePercent}% doanh nghiệp đối ứng`}
+                />
+                <p className="max-w-[68ch] text-sm text-muted">{ratioOption.rationale}</p>
+              </div>
+            </section>
+
+            <Separator />
+
+            {/* Zero-Custody & Decree 93/2021 Guarantees */}
+            <section aria-labelledby="a4-governance-heading" className="space-y-3" data-preview-zero-custody>
+              <div className="flex items-center gap-2 text-primary">
+                <ShieldIcon width={20} height={20} />
+                <h4 id="a4-governance-heading" className="text-h3 text-fg">
+                  {CSR_ZERO_CUSTODY_TITLE}
+                </h4>
+              </div>
+              <p className="max-w-[68ch] text-sm text-fg">{CSR_ZERO_CUSTODY_DISCLOSURE}</p>
+            </section>
+
+            <Separator />
+
+            {/* Brand Visibility & Impact Report Deliverables */}
+            <section aria-labelledby="a4-deliverables-heading" className="space-y-3">
+              <div className="flex items-center gap-2 text-primary">
+                <LedgerIcon width={20} height={20} />
+                <h4 id="a4-deliverables-heading" className="text-h3 text-fg">
+                  Quyền lợi đồng hành &amp; Hồ sơ báo cáo tác động ESG
+                </h4>
+              </div>
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-fg">
+                {preset.impactDeliverables.map((item) => (
+                  <li key={item} className="max-w-[68ch]">
+                    {item}
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <Separator />
+
+            {/* Organizer Contact Block */}
+            <section aria-labelledby="a4-contact-heading" className="space-y-2" data-preview-contact>
+              <h4 id="a4-contact-heading" className="text-h3 text-fg">
+                Thông tin đầu mối liên hệ
+              </h4>
+              <div className="grid gap-2 rounded-md bg-surface p-4 text-sm sm:grid-cols-2">
+                <p className="min-w-0 text-fg">
+                  <span className="font-medium text-muted">Đơn vị tổ chức: </span>
+                  {normalized.organizerName}
+                </p>
+                <p className="min-w-0 text-fg">
+                  <span className="font-medium text-muted">Người liên hệ: </span>
+                  {normalized.contactName ?? "[Họ tên đầu mối ban tổ chức]"}
+                </p>
+                <p className="min-w-0 text-fg">
+                  <span className="font-medium text-muted">Email: </span>
+                  {normalized.contactEmail ?? "[Email đầu mối]"}
+                </p>
+                <p className="min-w-0 text-fg">
+                  <span className="font-medium text-muted">Điện thoại / Zalo: </span>
+                  {normalized.contactPhone ?? "[Số điện thoại / Zalo]"}
+                </p>
+              </div>
+            </section>
+
+            {/* Calm Non-Binding Disclaimer inside A4 sheet (also prints cleanly) */}
+            <Callout tone="neutral" title={CSR_NON_BINDING_DISCLAIMER_TITLE} data-non-binding-disclaimer>
+              <p className="max-w-[68ch] text-sm text-fg">{CSR_NON_BINDING_DISCLAIMER}</p>
+            </Callout>
+          </article>
+
+          {/* Plain-text Copyable Outputs (Zalo/Email Pitch & Full A4 Markdown) — hidden in print */}
+          <div className="min-w-0 space-y-4 print:hidden" data-export-tabs-section>
+            <h3 className="text-h3 text-fg">Bản văn bản thuần sẵn sàng sao chép</h3>
+            <ClientTabs defaultValue="pitch">
+              <ClientTabsList aria-label="Chọn định dạng văn bản sao chép">
+                <ClientTabsTrigger value="pitch" data-export-tab="pitch">
+                  Tin nhắn ngỏ lời Zalo / Email
+                </ClientTabsTrigger>
+                <ClientTabsTrigger value="dossier" data-export-tab="dossier">
+                  Văn bản Đề xuất A4 (Markdown)
+                </ClientTabsTrigger>
+              </ClientTabsList>
+
+              <ClientTabsContent
+                value="pitch"
+                forceMount
+                className="data-[state=inactive]:hidden"
+                data-export-panel="pitch"
+              >
+                <div className="card p-4 sm:p-6">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-muted">
+                      Ngắn gọn, đầy đủ số liệu đối ứng và cam kết không giữ tiền — sẵn sàng dán trực tiếp vào Zalo hoặc
+                      Email.
+                    </p>
+                    <CopyButton value={outreachPitch} label="Sao chép lời ngỏ" name="lời ngỏ Zalo và Email" />
+                  </div>
+                  <pre
+                    data-pitch-preview
+                    className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
+                  >
+                    {outreachPitch}
+                  </pre>
+                </div>
+              </ClientTabsContent>
+
+              <ClientTabsContent
+                value="dossier"
+                forceMount
+                className="data-[state=inactive]:hidden"
+                data-export-panel="dossier"
+              >
+                <div className="card p-4 sm:p-6">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-muted">
+                      Đầy đủ cấu trúc 1 trang A4 chuẩn Markdown — dùng để gửi tệp đính kèm hoặc đưa vào hồ sơ mời tài
+                      trợ.
+                    </p>
+                    <CopyButton value={a4ProposalText} label="Sao chép toàn bộ A4" name="toàn bộ văn bản đề xuất A4" />
+                  </div>
+                  <pre
+                    data-dossier-preview
+                    className="mt-4 overflow-x-auto rounded-md bg-surface p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-fg sm:p-6"
+                  >
+                    {a4ProposalText}
+                  </pre>
+                </div>
+              </ClientTabsContent>
+            </ClientTabs>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
