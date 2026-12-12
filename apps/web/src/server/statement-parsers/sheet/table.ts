@@ -133,11 +133,13 @@ export const BANK_BANNERS = {
   vcb: /\b(?:vietcombank|vcb digibank|ngan hang tmcp ngoai thuong|ngoai thuong viet nam)\b/,
   bidv: /\b(?:bidv|ngan hang tmcp dau tu va phat trien|dau tu va phat trien viet nam)\b/,
   acb: /\b(?:acb|acb one|ngan hang tmcp a chau|asia commercial(?: joint stock)? bank)\b/,
-  vietinbank: /\b(?:vietinbank|ngan hang tmcp cong thuong|cong thuong viet nam)\b/,
-  vpbank: /\b(?:vpbank|ngan hang tmcp viet nam thinh vuong)\b/,
-  tpbank: /\b(?:tpbank|ngan hang tmcp tien phong)\b/,
+  vietinbank:
+    /\b(?:vietinbank|ngan hang tmcp cong thuong|cong thuong viet nam|vietnam joint stock commercial bank for industry and trade)\b/,
+  vpbank: /\b(?:vpbank|ngan hang tmcp viet nam thinh vuong|vietnam prosperity(?: joint stock)? commercial bank)\b/,
+  tpbank: /\b(?:tpbank|tien phong(?: commercial(?: joint stock)?)? bank|ngan hang tmcp tien phong)\b/,
   agribank: /\b(?:agribank|nong nghiep va phat trien nong thon)\b/,
-  sacombank: /\b(?:sacombank|ngan hang tmcp sai gon thuong tin)\b/,
+  sacombank:
+    /\b(?:sacombank|ngan hang tmcp sai gon thuong tin|sai gon thuong tin|saigon thuong tin commercial(?: joint stock)? bank)\b/,
 } as const
 
 export function foreignBankBanners(self: keyof typeof BANK_BANNERS): readonly RegExp[] {
