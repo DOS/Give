@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`, `/tro-ly`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`, `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -852,6 +852,18 @@ export function buildAssistantOgCardModel(): BrandOgCardModel {
       "Hỏi đáp tiếng Việt về tài khoản chuyên biệt, mô hình không giữ tiền, tài trợ CSR 1:1 và nhận diện cờ đỏ thiện nguyện",
     stats: ["Trợ lý DOS Claw", "Nghị định 93/2021", "Miễn phí · Không lưu"],
     footer: "give.vn/tro-ly",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildPosterStudioOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Tạo Poster VietQR · 100% trên trình duyệt",
+    headline: "Tạo Poster VietQR Minh Bạch chuẩn Nghị định 93/2021",
+    subtitle:
+      "Hỗ trợ 47 ngân hàng Napas · Xử lý 100% cục bộ trên trình duyệt · Xuất PNG/In A4 miễn phí không lưu số tài khoản",
+    stats: ["47 ngân hàng Napas", "100% cục bộ trình duyệt", "Chuẩn NĐ 93/2021"],
+    footer: "give.vn/tao-poster-qr",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }

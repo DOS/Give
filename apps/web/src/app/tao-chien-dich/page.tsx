@@ -33,6 +33,9 @@ export default async function StartPage() {
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center link">
               Cần giải đáp Nghị định 93? Hỏi Trợ lý AI DOS Claw →
             </Link>
+            <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
+              Cần áp phích quyên góp? Tạo Poster VietQR minh bạch →
+            </Link>
           </div>
         </div>
 
