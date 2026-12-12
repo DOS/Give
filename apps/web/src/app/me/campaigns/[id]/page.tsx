@@ -92,6 +92,8 @@ import { checkInputClass, checkLabelClass, fileInputClass, Panel } from "../../_
 import { bindAccount, releaseAccount } from "../../accounts/actions"
 import { cancelAccountSwap, requestAccountSwap } from "../swap-actions"
 
+import { runOrganizerAiPrecheckAction } from "./ai-precheck-action"
+import { AiPrecheckCard } from "./AiPrecheckCard"
 import { AnalyticsTab } from "./AnalyticsTab"
 import { CampaignReadinessCard } from "./CampaignReadinessCard"
 import { FaqSection } from "./FaqSection"
@@ -375,6 +377,7 @@ export default async function EditCampaignPage({
   const showImpactReport = canEditImpactReport(campaign.status) || impactReport !== null
   const toc = [
     readiness && { id: "readiness", label: "Sẵn sàng gửi duyệt" },
+    editable && { id: "ai-precheck", label: "AI tự kiểm tra" },
     showFulfillment && { id: "fulfillment", label: "Giao quà" },
     showMoney && { id: "money", label: "Sao kê và giải trình chi" },
     { id: "content", label: "Nội dung" },
@@ -451,6 +454,9 @@ export default async function EditCampaignPage({
 
         <div className="min-w-0 space-y-12 lg:col-span-8 lg:row-start-1">
           {readiness && <CampaignReadinessCard readiness={readiness} isOwner={isOwner} />}
+          {editable && (
+            <AiPrecheckCard isOwner={isOwner} action={runOrganizerAiPrecheckAction.bind(null, campaign.id)} />
+          )}
 
           {showFulfillment && <FulfillmentLink campaignId={campaign.id} />}
 

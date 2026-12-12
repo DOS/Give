@@ -309,6 +309,15 @@ describe("AdminAccountsPage (/admin/accounts, DOS/Give#466)", () => {
     expect(html).toContain("Nuôi Em Vùng Cao")
     expect(doc.querySelector(`textarea[id="reason-${ACC_VERIFIED}"]`)).not.toBeNull()
     expect(html).toContain("Mở lại để xác minh")
+
+    // Inline AI / DOSafe screening triggers (DOS/Give#556)
+    const readyAiLink = doc.querySelector(`a[href="/admin/ai-screening?accountId=${ACC_READY}"]`)!
+    expect(readyAiLink).not.toBeNull()
+    expect(readyAiLink.textContent).toContain("Thẩm định AI / DOSafe")
+    expect(readyAiLink.className).toContain("min-h-11")
+    expect(readyAiLink.className).not.toContain("btn-primary")
+    expect(doc.querySelector(`a[href="/admin/ai-screening?accountId=${ACC_BLOCKED}"]`)).not.toBeNull()
+    expect(doc.querySelector(`a[href="/admin/ai-screening?accountId=${ACC_VERIFIED}"]`)).not.toBeNull()
   })
 
   it("propagates active filters to the CSV export link and shows clear-filters empty state when nothing matches", async () => {

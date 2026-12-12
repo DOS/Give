@@ -62,6 +62,7 @@ async function adminLinks(): Promise<AdminNavLink[]> {
           { href: "/admin/payment-requests", label: "Thanh toán" },
         ]
       : []),
+    ...(moderates || finance ? [{ href: "/admin/ai-screening", label: "Thẩm định AI" }] : []),
     ...(finance
       ? [
           { href: "/admin/accounts", label: "Tài khoản nhận", count: counts.pendingAccounts },

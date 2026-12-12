@@ -1,0 +1,462 @@
+// @vitest-environment happy-dom
+/**
+ * Covers `/admin/ai-screening` Admin 4-Layer AI & DOSafe Screening Workbench
+ * (`AdminAiScreeningPage` + `AiScreeningWorkbench`, DOS/Give#556):
+ * - `robots: { index: false, follow: false }`, `requireSession`, strict RBAC
+ *   via `getCachedAdminRoles` (`moderates || finance`, else `notFound()`),
+ *   and ZERO `dbService()` calls.
+ * - Role-scoped queue loading (pending campaigns, pending receiving accounts,
+ *   open campaign reports without `reporter_id`), PII masking (`****XXXX`),
+ *   deep-link query params (`?campaignId=`, `?accountId=`, `?phone=`, `?tab=`),
+ *   accessible tabs & disclaimer, DESIGN.md single primary button invariant,
+ *   and interactive 1-click inline 4-pillar screening report rendering.
+ */
+import { act, createElement } from "react"
+import { Window } from "happy-dom"
+import { createRoot } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { SCREENING_DISCLAIMER_VI, type ScreeningReport } from "@/lib/ai-screening/types"
+import { MODERATION_ROLES } from "@/lib/evidence-moderation"
+import { FINANCE_ROLES } from "@/lib/receiving-accounts"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+import type { AdminScreeningActionResult } from "./types"
+
+const STAFF_ID = "11111111-1111-4111-8111-111111111111"
+const ORG_ID = "22222222-2222-4222-8222-222222222222"
+const CAMP_PENDING_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const CAMP_REPORTED_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+const ACCOUNT_PENDING_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+
+const NOT_FOUND = Symbol("notFound")
+const REDIRECT = Symbol("redirect")
+
+const SAMPLE_REPORT: ScreeningReport = {
+  overallScore: 62,
+  riskLevel: "high",
+  trustLabelVi: "Có dấu hiệu rủi ro cao",
+  summaryVi: "Phát hiện dấu hiệu rủi ro cao cần đối chiếu sao kê và giấy tờ pháp lý.",
+  pillars: {
+    phone: {
+      pillar: "phone",
+      labelVi: "Số điện thoại",
+      score: 10,
+      level: "low",
+      checked: true,
+      signals: [
+        {
+          id: "phone-ok",
+          pillar: "phone",
+          severity: "pass",
+          titleVi: "Định dạng số điện thoại Việt Nam hợp lệ",
+          detailVi: "Số điện thoại ****4567 hợp lệ.",
+          source: "rules",
+        },
+      ],
+    },
+    bank_account: {
+      pillar: "bank_account",
+      labelVi: "Tài khoản nhận tiền",
+      score: 62,
+      level: "high",
+      checked: true,
+      signals: [
+        {
+          id: "bank-reuse",
+          pillar: "bank_account",
+          severity: "flag",
+          titleVi: "Phát hiện tái sử dụng tài khoản",
+          detailVi: "Tài khoản cần kiểm tra quy định tài khoản chuyên biệt theo Nghị định 93.",
+          source: "give_db",
+        },
+      ],
+    },
+    organizer: {
+      pillar: "organizer",
+      labelVi: "Người tổ chức",
+      score: 20,
+      level: "low",
+      checked: true,
+      signals: [],
+    },
+    campaign_content: {
+      pillar: "campaign_content",
+      labelVi: "Nội dung & Nghị định 93",
+      score: 40,
+      level: "medium",
+      checked: true,
+      signals: [],
+    },
+  },
+  signals: [],
+  dosafe: {
+    status: "ok",
+    verdicts: [
+      {
+        entityType: "bank_account",
+        entityIdMasked: "VCB:****5678",
+        riskScore: 70,
+        riskLevel: "high",
+        flagged: true,
+        categories: ["charity_impersonation"],
+        sources: ["dosafe"],
+        signals: ["Trùng cụm cảnh báo cộng đồng"],
+        clusterLinked: true,
+        summary: "Tài khoản xuất hiện trong cảnh báo lừa đảo.",
+      },
+    ],
+  },
+  ai: {
+    status: "ok",
+    model: "gemini-2.5-flash",
+    summaryVi: "Cần xác minh lại thông tin bệnh viện thụ hưởng.",
+    decree93Gaps: ["Thiếu thời hạn kết thúc tiếp nhận đóng góp rõ ràng."],
+    recommendedChecksVi: ["Yêu cầu bổ sung giấy xác nhận của cơ sở y tế."],
+  },
+  disclaimerVi: SCREENING_DISCLAIMER_VI,
+  checkedAt: "2026-12-12T03:00:00.000Z",
+}
+
+const state = vi.hoisted(() => ({
+  session: {
+    user: { id: "11111111-1111-4111-8111-111111111111", email: "staff@dos.me", name: "Nhân sự" },
+    accessToken: "staff-jwt",
+  } as { user: { id: string; email: string; name: string }; accessToken: string } | null,
+  redirectTo: null as string | null,
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  dbServiceCalls: 0,
+}))
+
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw NOT_FOUND
+  },
+  redirect: (url: string) => {
+    state.redirectTo = url
+    throw REDIRECT
+  },
+}))
+
+vi.mock("@/lib/auth/session", () => ({
+  requireSession: vi.fn(async (nextPath: string) => {
+    if (!state.session) {
+      state.redirectTo = `/auth/login?return_path=${encodeURIComponent(nextPath)}`
+      throw REDIRECT
+    }
+    return state.session
+  }),
+}))
+
+vi.mock("@/lib/supabase", () => ({
+  dbAs: vi.fn((_token?: string) => fakeDb((call) => state.handler(call), state.calls)),
+  dbService: vi.fn(() => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must NEVER be called in /admin/ai-screening")
+  }),
+}))
+
+const screenCampaignMock = vi.hoisted(() =>
+  vi.fn(async (_id: string): Promise<AdminScreeningActionResult> => ({
+    ok: true,
+    report: SAMPLE_REPORT,
+    targetLabel: "Học bổng vùng cao",
+    remaining: 59,
+    limit: 60,
+  }))
+)
+const screenAccountMock = vi.hoisted(() =>
+  vi.fn(async (_id: string): Promise<AdminScreeningActionResult> => ({
+    ok: true,
+    report: SAMPLE_REPORT,
+    targetLabel: "Vietcombank ****5678",
+    remaining: 58,
+    limit: 60,
+  }))
+)
+const runAdHocMock = vi.hoisted(() =>
+  vi.fn(async (_prev: AdminScreeningActionResult | null, _form: FormData): Promise<AdminScreeningActionResult> => ({
+    ok: true,
+    report: SAMPLE_REPORT,
+    targetLabel: "SĐT ****4567",
+    remaining: 57,
+    limit: 60,
+  }))
+)
+
+vi.mock("./actions", () => ({
+  screenCampaignForAdminAction: screenCampaignMock,
+  screenReceivingAccountForAdminAction: screenAccountMock,
+  runAdHocAdminScreeningAction: runAdHocMock,
+}))
+
+const { default: AdminAiScreeningPage, metadata } = await import("./page")
+const { AiScreeningWorkbench } = await import("./AiScreeningWorkbench")
+const parser = new new Window().DOMParser()
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+function setupDb({ moderates = false, finance = false, admin = false } = {}) {
+  state.handler = (call) => {
+    if (call.target === "rpc:is_admin") {
+      const roles = (op(call, "args")?.[0] as { p_roles?: readonly string[] } | undefined)?.p_roles ?? []
+      if (roles === MODERATION_ROLES || roles.includes("moderator")) return { data: moderates }
+      if (roles === FINANCE_ROLES || roles.includes("finance")) return { data: finance }
+      return { data: admin }
+    }
+    if (call.target === "rpc:managed_campaigns") {
+      const args = op(call, "args")?.[0] as { p_campaign_id?: string } | undefined
+      if (args?.p_campaign_id === CAMP_REPORTED_ID) {
+        return {
+          data: {
+            id: CAMP_REPORTED_ID,
+            slug: "chien-dich-bi-bao-cao",
+            title: "Chiến dịch bị báo cáo",
+          },
+        }
+      }
+      if (op(call, "eq")?.[0] === "status") {
+        return {
+          data: [
+            {
+              id: CAMP_PENDING_ID,
+              slug: "hoc-bong-vung-cao",
+              type: "give",
+              status: "in_review",
+              title: "Học bổng vùng cao",
+              goal_amount: 50_000_000,
+              submitted_at: "2026-12-10T08:00:00.000Z",
+              organizer: {
+                user_id: ORG_ID,
+                kind: "organization",
+                legal_name: "Quỹ Ánh Sáng",
+                display_name: "Ánh Sáng",
+                phone: "0909124567",
+                verification_status: "verified",
+              },
+            },
+          ],
+        }
+      }
+      return {
+        data: [
+          {
+            id: CAMP_REPORTED_ID,
+            slug: "chien-dich-bi-bao-cao",
+            title: "Chiến dịch bị báo cáo",
+            status: "live",
+            organizer: { display_name: "Nhóm Thiện Nguyện" },
+          },
+        ],
+      }
+    }
+    if (call.target === "campaign_reports") {
+      return {
+        data: [
+          {
+            id: "rep-1",
+            campaign_id: CAMP_REPORTED_ID,
+            reason_code: "fraud_or_impersonation",
+            details: "Nghi mạo danh.",
+            status: "open",
+            action_taken: null,
+            resolution_note: null,
+            handled_at: null,
+            created_at: "2026-12-11T08:00:00.000Z",
+            updated_at: "2026-12-11T08:00:00.000Z",
+          },
+        ],
+      }
+    }
+    if (call.target === "receiving_accounts") {
+      if (op(call, "eq")?.[0] === "id") {
+        return {
+          data: {
+            id: ACCOUNT_PENDING_ID,
+            bank_bin: "970436",
+            account_number: "0011012345678",
+          },
+        }
+      }
+      return {
+        data: [
+          {
+            id: ACCOUNT_PENDING_ID,
+            owner_user_id: ORG_ID,
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0011012345678",
+            account_name: "QUY ANH SANG",
+            account_kind: "transparent_charity",
+            public_statement_url: null,
+            verification_status: "pending",
+            verification_code: "XM1234",
+            review_note: null,
+            verified_at: null,
+            created_at: "2026-12-09T10:00:00.000Z",
+            updated_at: "2026-12-09T10:00:00.000Z",
+            bindings: [],
+            organizer: {
+              user_id: ORG_ID,
+              kind: "organization",
+              legal_name: "Quỹ Ánh Sáng",
+              display_name: "Ánh Sáng",
+              phone: "0909124567",
+              verification_status: "verified",
+            },
+          },
+        ],
+      }
+    }
+    return { data: [] }
+  }
+}
+
+async function renderPage(searchParams?: Record<string, string | string[] | undefined>) {
+  const el = await AdminAiScreeningPage(searchParams ? { searchParams: Promise.resolve(searchParams) } : {})
+  const html = renderToStaticMarkup(el)
+  return { html, doc: parser.parseFromString(html, "text/html") }
+}
+
+beforeEach(() => {
+  state.session = {
+    user: { id: STAFF_ID, email: "staff@dos.me", name: "Nhân sự" },
+    accessToken: "staff-jwt",
+  }
+  state.redirectTo = null
+  state.calls.length = 0
+  state.dbServiceCalls = 0
+  screenCampaignMock.mockClear()
+  screenAccountMock.mockClear()
+  runAdHocMock.mockClear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("AdminAiScreeningPage (/admin/ai-screening, DOS/Give#556)", () => {
+  it("sets noindex/nofollow metadata and redirects guests while preserving safe query params", async () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false })
+    state.session = null
+
+    await expect(renderPage({ campaignId: CAMP_PENDING_ID })).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(
+      `/auth/login?return_path=${encodeURIComponent(`/admin/ai-screening?campaignId=${CAMP_PENDING_ID}`)}`
+    )
+    expect(state.calls).toHaveLength(0)
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("returns 404 for non-staff callers before running any queue query and never calls dbService", async () => {
+    setupDb({ moderates: false, finance: false, admin: false })
+    await expect(renderPage()).rejects.toBe(NOT_FOUND)
+    expect(state.calls.map((c) => c.target)).toEqual(["rpc:is_admin", "rpc:is_admin"])
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("renders moderator queues (pending campaigns + open reports without reporter_id), masks phone, and displays disclaimer", async () => {
+    setupDb({ moderates: true, finance: false, admin: false })
+    const { html, doc } = await renderPage()
+
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+
+    // Reporter anonymity check on campaign_reports select columns
+    const reportCall = state.calls.find((c) => c.target === "campaign_reports")
+    expect(reportCall).toBeTruthy()
+    const reportSelect = String(op(reportCall!, "select")?.[0] ?? "")
+    expect(reportSelect).not.toContain("reporter_id")
+    expect(reportSelect).not.toContain("handled_by")
+
+    expect(html).toContain("Học bổng vùng cao")
+    expect(html).toContain("Chiến dịch bị báo cáo")
+    expect(html).toContain("****4567")
+    expect(html).not.toContain("0909124567")
+    expect(html).toContain(SCREENING_DISCLAIMER_VI)
+
+    // Accessible tablist
+    const tabs = [...doc.querySelectorAll('[role="tab"]')]
+    expect(tabs).toHaveLength(2)
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true")
+    expect(tabs[1]?.getAttribute("aria-selected")).toBe("false")
+  })
+
+  it("renders finance-only queue with masked bank account numbers and never queries campaign_reports", async () => {
+    setupDb({ moderates: false, finance: true, admin: false })
+    const { html } = await renderPage({ accountId: ACCOUNT_PENDING_ID })
+
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.calls.some((c) => c.target === "campaign_reports")).toBe(false)
+    expect(html).toContain("Vietcombank")
+    expect(html).toContain("****5678")
+    expect(html).not.toContain("0011012345678")
+    expect(html).toContain("Mục đang chọn thẩm định")
+  })
+
+  it("activates lookup tab and prefills phone when ?phone=... is provided, and keeps max 1 primary button per visible tab", async () => {
+    setupDb({ moderates: true, finance: true, admin: true })
+    const { doc } = await renderPage({ phone: "0909123456" })
+
+    expect(doc.querySelector("#ai-tab-lookup")?.getAttribute("aria-selected")).toBe("true")
+    expect(doc.querySelector("#lookup-phone")?.getAttribute("value")).toBe("0909123456")
+
+    const visibleLookupPanel = doc.querySelector('[role="tabpanel"][aria-labelledby="ai-tab-lookup"]')!
+    expect(visibleLookupPanel.hasAttribute("hidden")).toBe(false)
+    expect(visibleLookupPanel.querySelectorAll(".btn-primary")).toHaveLength(1)
+  })
+
+  it("runs 1-click screening inline and renders 4 pillars, DOSafe verdicts, AI Decree 93 gaps, and human checklist", async () => {
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(AiScreeningWorkbench, {
+            canModerate: true,
+            canFinance: false,
+            initialTab: "queue",
+            initialTarget: {
+              kind: "campaign",
+              id: CAMP_PENDING_ID,
+              label: "Học bổng vùng cao",
+              slug: "hoc-bong-vung-cao",
+            },
+            pendingCampaigns: [],
+            pendingAccounts: [],
+            openReports: [],
+            queueLoadWarnings: [],
+            screenCampaignAction: screenCampaignMock,
+            screenAccountAction: screenAccountMock,
+            runAdHocAction: runAdHocMock,
+          })
+        )
+      })
+
+      const trigger = container.querySelector("button.btn-primary") as HTMLButtonElement | null
+      expect(trigger).not.toBeNull()
+      expect(trigger!.textContent).toContain("Chạy AI + DOSafe thẩm định 4 lớp")
+
+      await act(async () => {
+        trigger!.click()
+      })
+
+      expect(screenCampaignMock).toHaveBeenCalledWith(CAMP_PENDING_ID)
+      const text = container.textContent ?? ""
+      expect(text).toContain("62/100")
+      expect(text).toContain("Có dấu hiệu rủi ro cao")
+      expect(text).toContain("VCB:****5678")
+      expect(text).toContain("Liên kết cụm lừa đảo")
+      expect(text).toContain("Thiếu thời hạn kết thúc tiếp nhận đóng góp rõ ràng.")
+      expect(text).toContain("Yêu cầu bổ sung giấy xác nhận của cơ sở y tế.")
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+})

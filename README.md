@@ -30,21 +30,24 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#496`–`#498`, `#503`–`#505`, `PR #510`, `6de44d9e`, 100% App-only) + Give
   v16 (`#511`–`#513`, `PR #518`, `d69ec082`, 100% App-only) + Give v17
   (`#519`–`#521`, `PR #526`, `31204d0c`, 100% App-only) + Give v18
-  (`#527`–`#529`, `PR #534`, `73782139`, 100% App-only) + **Give v19
-  (`#535`–`#537`, `PR #542`, `a898229e`, 100% App-only)**.
+  (`#527`–`#529`, `PR #534`, `73782139`, 100% App-only) + Give v19
+  (`#535`–`#537`, `PR #542`, `a898229e`, 100% App-only) + **Give v20
+  (`#543`–`#545`, `PR #550`, `0bb652ab`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v20 (`#543`–`#545`, PRs
-  `#546`–`#548`, Canonical Vietnamese Trust, Legal & Contact Pages + Interactive
-  Browser-Local Decree 93/2021 Compliance Tool — 100% App-only, zero database
-  changes)** — 100% browser-local Decree 93/2021 self-assessment checklist &
-  printable Article 17/19 notice templates at `/nghi-dinh-93` (`PR #547`), 4
-  canonical Vietnamese trust & legal pages (`/gioi-thieu`, `/dieu-khoan`,
-  `/bao-mat`, `/lien-he`) aligned with Decree 93/2021 & Decree 13/2023 (`PR
-#546`), plus dynamic 1200×630 PNG OG cards, dual-synced `proxy.ts` CDN
-  exemptions, 3-`<nav>` `SiteFooter`, 6 explicit HTTP 301 redirects,
-  cross-links, and `sitemap.ts` registration (`PR #548`). Give v20 is staged on
-  Beta and awaits Production promotion.
+  PR also gets a Vercel preview). Includes **Give v21 (`#554`–`#558`, PRs
+  `#559`–`#563`, 4-Layer AI Trust & Anti-Fraud Screening Engine + DOSafe
+  Ecosystem API Integration — 100% App-only, zero database changes)** — core
+  4-layer screening engine (Phone, Bank Account, Organizer, Campaign Content) +
+  SSRF-hardened DOSafe API client (`api.dos.ai/v1/dosafe`) + Vercel AI SDK
+  structured auditor (`PR #559`), Public Community AI & DOSafe Trust Checker at
+  `/kiem-tra-ai` (`PR #561`), Admin AI Screening Workbench at
+  `/admin/ai-screening` + inline triggers (`PR #562`), Organizer Pre-Submission
+  AI Self-Check in `/me/campaigns/[id]` respecting `#264` co-organizer isolation
+  (`PR #560`), plus dynamic 1200×630 PNG OG card, dual-synced `proxy.ts` CDN
+  exemption, `SiteFooter`, cross-links, 3 explicit HTTP 301 redirects, and
+  `sitemap.ts` (`PR #563`). Give v21 is staged on Beta and awaits Production
+  promotion.
 
 Shipped capabilities:
 
@@ -378,16 +381,26 @@ Shipped capabilities:
   `/tao-chien-dich`, `/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`,
   `/kiem-tra-sao-ke`) with 25 HTTP 301 redirects in `next.config.ts`, synced
   `proxy.ts`, and canonical `sitemap.ts` (`#537` / `PR #540`).
-- **Give v20 (`#543`–`#545`, on Beta / `dev`, Canonical Vietnamese Trust, Legal
-  & Contact Pages + Interactive Browser-Local Decree 93/2021 Compliance Tool,
-  100% App-only, zero DB changes):** Interactive browser-local Decree 93/2021
-  compliance checklist & printable Article 17/19 plain-text notice templates at
-  `/nghi-dinh-93` with zero server uploads (`#543` / `PR #547`), 4 canonical
-  Vietnamese trust & legal pages (`/gioi-thieu`, `/dieu-khoan`, `/bao-mat`,
-  `/lien-he`) aligned with Decree 93/2021 & Decree 13/2023 (`#544` / `PR #546`),
-  and dynamic 1200×630 PNG OG cards, dual-synced `proxy.ts` CDN exemptions,
-  `SiteFooter`, 6 explicit HTTP 301 redirects, cross-links & `sitemap.ts`
-  registration (`#545` / `PR #548`).
+- **Give v20 (`#543`–`#545`, on Production via `PR #550`, Canonical Vietnamese
+  Trust, Legal & Contact Pages + Interactive Browser-Local Decree 93/2021
+  Compliance Tool, 100% App-only, zero DB changes):** Interactive browser-local
+  Decree 93/2021 compliance checklist & printable Article 17/19 plain-text
+  notice templates at `/nghi-dinh-93` with zero server uploads (`#543` /
+  `PR #547`), 4 canonical Vietnamese trust & legal pages (`/gioi-thieu`,
+  `/dieu-khoan`, `/bao-mat`, `/lien-he`) aligned with Decree 93/2021 & Decree
+  13/2023 (`#544` / `PR #546`), and dynamic 1200×630 PNG OG cards, dual-synced
+  `proxy.ts` CDN exemptions, `SiteFooter`, 6 explicit HTTP 301 redirects,
+  cross-links & `sitemap.ts` registration (`#545` / `PR #548`).
+- **Give v21 (`#554`–`#558`, on Beta / `dev`, 4-Layer AI Trust & Anti-Fraud
+  Screening Engine + DOSafe Ecosystem API Integration, 100% App-only, zero DB
+  changes):** Core 4-layer engine (Phone, Bank Account, Organizer, Campaign
+  Content) + SSRF-hardened DOSafe API client (`api.dos.ai/v1/dosafe`) + Vercel
+  AI SDK structured auditor (`#554` / `PR #559`), Public Community AI & DOSafe
+  Trust Checker at `/kiem-tra-ai` (`#555` / `PR #561`), Admin AI Screening
+  Workbench at `/admin/ai-screening` + inline triggers (`#556` / `PR #562`),
+  Organizer Pre-Submission AI Self-Check in `/me/campaigns/[id]` (`#557` /
+  `PR #560`), and OG card, `proxy.ts` exemption, `SiteFooter`, cross-links, 3
+  HTTP 301 redirects & `sitemap.ts` (`#558` / `PR #563`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

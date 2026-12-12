@@ -1,0 +1,112 @@
+// @vitest-environment happy-dom
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("@/app/actions/ai-checker", () => ({
+  runPublicAiCheckAction: vi.fn(),
+}))
+
+import { AI_CHECKER_FAQS } from "./checker-shared"
+import PublicAiCheckerPage, { metadata } from "./page"
+
+function renderPublicAiCheckerPage() {
+  const html = renderToStaticMarkup(createElement(PublicAiCheckerPage)).replace(/\u00a0/g, " ")
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  return { html, doc }
+}
+
+describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555)", () => {
+  it("exports canonical Vietnamese SEO metadata for /kiem-tra-ai", () => {
+    expect(metadata.title).toContain("AI & DOSafe")
+    expect(metadata.description).toContain("DOSafe")
+    expect(metadata.description).toContain("Nghị định 13/2023")
+    expect(metadata.alternates?.canonical).toBe("/kiem-tra-ai")
+    expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/kiem-tra-ai",
+    })
+  })
+
+  it("enforces DESIGN.md invariants: single H1, max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", () => {
+    const { html, doc } = renderPublicAiCheckerPage()
+
+    // Single H1
+    const h1s = doc.querySelectorAll("h1")
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toContain("AI & DOSafe")
+
+    // Max 1 .btn-primary per section across entire page
+    const sections = Array.from(doc.querySelectorAll("section"))
+    expect(sections.length).toBeGreaterThanOrEqual(4)
+    for (const section of sections) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+
+    // Hero has 1 primary CTA + quiet links with min-h-11
+    const hero = sections[0]
+    expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')?.className).toContain("min-h-11")
+    expect(hero.querySelector('a[href="/nghi-dinh-93"]')?.className).toContain("min-h-11")
+
+    // Interactive workspace mounted with 2 synthetic demo presets, honeypot, polite live region, and disclaimer
+    expect(doc.querySelector("[data-ai-checker-tool]")).not.toBeNull()
+    expect(doc.querySelector('[data-demo-preset="transparent_sample"]')).not.toBeNull()
+    expect(doc.querySelector('[data-demo-preset="suspicious_sample"]')).not.toBeNull()
+    expect(doc.querySelector('input[name="website"]')?.getAttribute("tabindex")).toBe("-1")
+    expect(doc.querySelector('[aria-live="polite"]')).not.toBeNull()
+    expect(doc.querySelector("[data-legal-disclaimer]")).not.toBeNull()
+    expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
+    expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
+
+    // FAQ accordion keeps all 4 answers in SSR HTML & emits valid FAQPage JSON-LD
+    expect(AI_CHECKER_FAQS).toHaveLength(4)
+    for (const faq of AI_CHECKER_FAQS) {
+      expect(html).toContain(faq.question)
+      expect(html).toContain(faq.answer)
+    }
+    const jsonLdScript = doc.querySelector('script[type="application/ld+json"]')
+    expect(jsonLdScript).not.toBeNull()
+    const jsonLd = JSON.parse(jsonLdScript!.textContent ?? "{}") as {
+      "@type"?: string
+      mainEntity?: { name: string }[]
+    }
+    expect(jsonLd["@type"]).toBe("FAQPage")
+    expect(jsonLd.mainEntity).toHaveLength(4)
+
+    // Canonical Vietnamese slugs only (zero legacy English routes)
+    const hrefs = Array.from(doc.querySelectorAll("a[href]")).map((el) => el.getAttribute("href") ?? "")
+    for (const href of hrefs) {
+      expect(href).not.toMatch(
+        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|privacy|contact)\b/
+      )
+    }
+
+    // Strict semantic tokens only: zero raw Tailwind palette classes or raw hex colors in HTML attributes
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border|ring)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow|rose|teal|indigo)-/
+    )
+    expect(html).not.toMatch(/style="[^"]*#[0-9a-fA-F]{3,8}/)
+
+    // Zero nested bordered cards
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+  })
+
+  it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
+    const { doc } = renderPublicAiCheckerPage()
+
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    const headingLevels = Array.from(doc.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((el) =>
+      Number(el.tagName.slice(1))
+    )
+    expect(headingLevels[0]).toBe(1)
+    for (let i = 1; i < headingLevels.length; i += 1) {
+      expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+})

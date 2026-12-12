@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { PUBLIC_COVER_CACHE } from "./cover-route"
 import {
   buildAboutOgCardModel,
+  buildAiCheckerOgCardModel,
   buildDecree93OgCardModel,
   buildDemoOgCardModel,
   buildHomeOgCardModel,
@@ -427,6 +428,25 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.stats).toContain("0 giữ tiền hộ")
     expect(model.subtitle).toContain("Sao kê ngân hàng công khai")
     expect(model.footer).toBe("give.vn/gioi-thieu")
+  })
+
+  it("builds the Vietnamese 4-layer AI & DOSafe trust checker card model (DOS/Give#558)", () => {
+    const model = buildAiCheckerOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Give + DOSafe · Sàng lọc 4 lớp miễn phí",
+      headline: "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe",
+      subtitle:
+        "Sàng lọc 4 lớp: SĐT · Tài khoản · Người gây quỹ · Nội dung chiến dịch · Kết nối DOSafe + AI · Miễn phí",
+      stats: ["Sàng lọc 4 lớp", "Kết nối DOSafe + AI", "Miễn phí · Không lưu"],
+      footer: "give.vn/kiem-tra-ai",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    for (const layer of ["SĐT", "Tài khoản", "Người gây quỹ", "Nội dung chiến dịch"]) {
+      expect(model.subtitle).toContain(layer)
+    }
+    expect(model.subtitle).toContain("DOSafe + AI")
+    expect(model.subtitle).toContain("Miễn phí")
+    expect(model.footer).toBe("give.vn/kiem-tra-ai")
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {

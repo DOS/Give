@@ -2024,4 +2024,66 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
       container.remove()
     }
   })
+
+  it("mounts AiPrecheckCard alongside readiness on editable statuses for owner & editor, and hides it on locked statuses (DOS/Give#557)", async () => {
+    const setupEditable = (status: CampaignStatus, ownerId: string, editorRole = false) => {
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: { ...campaignRow(status, "give"), organizer_id: ownerId } }
+        }
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: editorRole ? [{ campaign_id: CAMPAIGN, role: "editor" }] : [] }
+        }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "campaign_media") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: [] }
+        if (call.target === "organizers") {
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        }
+        if (call.target === "campaign_status_events") return { data: [] }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        return undefined
+      }
+    }
+
+    // Owner on draft & changes_requested
+    for (const status of ["draft", "changes_requested"] as const) {
+      setupEditable(status, USER)
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+      const precheck = doc.querySelector("#ai-precheck")
+      expect(precheck).not.toBeNull()
+      expect(precheck?.textContent).toContain("AI kiểm tra trước khi gửi duyệt")
+      expect(precheck?.textContent).toContain("tài khoản nhận tiền, số điện thoại và tín hiệu DOSafe")
+      const trigger = precheck?.querySelector("button")
+      expect(trigger?.className).toContain("btn-secondary")
+      expect(trigger?.className).not.toContain("btn-primary")
+      expect(doc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#ai-precheck"]')).not.toBeNull()
+    }
+
+    // Co-organizer editor on draft sees content-only notice (#264)
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    setupEditable("draft", OTHER_OWNER, true)
+    const editorDoc = new Window().document
+    editorDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    const editorPrecheck = editorDoc.querySelector("#ai-precheck")
+    expect(editorPrecheck).not.toBeNull()
+    expect(editorPrecheck?.textContent).toContain("chỉ hiển thị với người tổ chức chính")
+
+    // Locked statuses hide AiPrecheckCard and its TOC link
+    for (const lockedStatus of ["in_review", "live"] as const) {
+      setupEditable(lockedStatus, USER)
+      const lockedDoc = new Window().document
+      lockedDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(lockedDoc.querySelector("#ai-precheck")).toBeNull()
+      expect(lockedDoc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#ai-precheck"]')).toBeNull()
+    }
+  })
 })

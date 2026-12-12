@@ -1,6 +1,7 @@
 import { AccountStatusBadge, VerificationBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
 import { RefCode } from "@/components/ui/RefCode"
@@ -55,6 +56,16 @@ export function AccountGovernanceCard({ item }: { item: AdminAccountWorkbenchIte
           {isPending && !own && isBlockedPending && <Badge tone="danger">Bị chặn xác minh</Badge>}
           {isReadyToVerify && <Badge tone="brand">Sẵn sàng xác minh</Badge>}
           <AccountStatusBadge status={status} />
+          <ButtonLink
+            href={`/admin/ai-screening?accountId=${encodeURIComponent(account.id)}`}
+            variant="secondary"
+            className="min-h-11"
+          >
+            Thẩm định AI / DOSafe
+            <span className="sr-only">
+              : {bank ? bank.shortName : (account.bank_bin ?? "")} {account.account_number ?? account.id}
+            </span>
+          </ButtonLink>
         </div>
       </div>
 

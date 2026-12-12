@@ -34,12 +34,18 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Nghị định 93/2021")
 
-    // Hero region: strictly 1 .btn-primary -> /tao-chien-dich + quiet link -> /kiem-tra-sao-ke
+    // Hero region: strictly 1 .btn-primary -> /tao-chien-dich + quiet links -> /kiem-tra-sao-ke, /kiem-tra-ai
     const sections = [...doc.querySelectorAll("section")]
     const hero = sections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    const heroAiLink = hero.querySelector('a[href="/kiem-tra-ai"]')
+    expect(heroAiLink).not.toBeNull()
+    expect(heroAiLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(heroAiLink?.className).toContain("min-h-11")
+    expect(heroAiLink?.className).toContain("link")
+    expect(heroAiLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with all 10 criteria, templates, and legal disclaimer
     expect(doc.querySelector("[data-decree93-tool]")).not.toBeNull()
@@ -67,6 +73,12 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra-ai"]')
+    expect(bottomAiLink).not.toBeNull()
+    expect(bottomAiLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(bottomAiLink?.className).toContain("min-h-11")
+    expect(bottomAiLink?.className).toContain("link")
+    expect(bottomAiLink?.className).not.toContain("btn-primary")
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/don-vi-to-chuc"]')).not.toBeNull()
 

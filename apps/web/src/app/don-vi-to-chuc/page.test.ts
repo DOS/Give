@@ -76,6 +76,12 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")
     expect(decree93Link?.className).toContain("min-h-11")
     expect(decree93Link?.className).not.toContain("btn-primary")
+    const aiCheckerLink = pillarsSection.querySelector('a[href="/kiem-tra-ai"]')
+    expect(aiCheckerLink).not.toBeNull()
+    expect(aiCheckerLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(aiCheckerLink?.className).toContain("min-h-11")
+    expect(aiCheckerLink?.className).toContain("link")
+    expect(aiCheckerLink?.className).not.toContain("btn-primary")
 
     // Interactive 0% fee comparator mounted.
     expect(doc.querySelector("[data-organizer-fee-comparison]")).not.toBeNull()
