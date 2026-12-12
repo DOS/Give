@@ -215,6 +215,22 @@ const nextConfig: NextConfig = {
         destination: "/de-xuat-csr",
         statusCode: 301,
       },
+      // Legacy English AI assistant aliases → canonical Vietnamese slug (DOS/Give#577).
+      {
+        source: "/assistant",
+        destination: "/tro-ly",
+        statusCode: 301,
+      },
+      {
+        source: "/ai-assistant",
+        destination: "/tro-ly",
+        statusCode: 301,
+      },
+      {
+        source: "/chat",
+        destination: "/tro-ly",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {

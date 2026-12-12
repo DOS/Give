@@ -50,6 +50,20 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555)", () => {
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('a[href="/kiem-tra-sao-ke"]')?.className).toContain("min-h-11")
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')?.className).toContain("min-h-11")
+    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
+    expect(heroAssistantLink).not.toBeNull()
+    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(heroAssistantLink?.className).toContain("min-h-11")
+    expect(heroAssistantLink?.className).toContain("link")
+    expect(heroAssistantLink?.className).not.toContain("btn-primary")
+
+    const bottomSection = sections[sections.length - 1]
+    const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
+    expect(bottomAssistantLink).not.toBeNull()
+    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.className).toContain("min-h-11")
+    expect(bottomAssistantLink?.className).toContain("link")
+    expect(bottomAssistantLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with 2 synthetic demo presets, honeypot, polite live region, and disclaimer
     expect(doc.querySelector("[data-ai-checker-tool]")).not.toBeNull()
@@ -80,7 +94,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555)", () => {
     const hrefs = Array.from(doc.querySelectorAll("a[href]")).map((el) => el.getAttribute("href") ?? "")
     for (const href of hrefs) {
       expect(href).not.toMatch(
-        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|privacy|contact)\b/
+        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|privacy|contact|assistant|ai-assistant|chat)\b/
       )
     }
 

@@ -52,6 +52,12 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(heroBudgetLink?.className).toContain("min-h-11")
     expect(heroBudgetLink?.className).toContain("link")
     expect(heroBudgetLink?.className).not.toContain("btn-primary")
+    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
+    expect(heroAssistantLink).not.toBeNull()
+    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(heroAssistantLink?.className).toContain("min-h-11")
+    expect(heroAssistantLink?.className).toContain("link")
+    expect(heroAssistantLink?.className).not.toContain("btn-primary")
 
     // Interactive workspace mounted with all 10 criteria, templates, and legal disclaimer
     expect(doc.querySelector("[data-decree93-tool]")).not.toBeNull()
@@ -97,13 +103,21 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomCsrLink?.className).toContain("min-h-11")
     expect(bottomCsrLink?.className).toContain("link")
     expect(bottomCsrLink?.className).not.toContain("btn-primary")
+    const bottomAssistantLink = bottomSection.querySelector('a[href="/tro-ly"]')
+    expect(bottomAssistantLink).not.toBeNull()
+    expect(bottomAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
+    expect(bottomAssistantLink?.className).toContain("min-h-11")
+    expect(bottomAssistantLink?.className).toContain("link")
+    expect(bottomAssistantLink?.className).not.toContain("btn-primary")
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/don-vi-to-chuc"]')).not.toBeNull()
 
     // Only canonical Vietnamese routes (no legacy English slugs)
     const hrefs = [...doc.querySelectorAll("a[href]")].map((el) => el.getAttribute("href") ?? "")
     for (const href of hrefs) {
-      expect(href).not.toMatch(/^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker)\b/)
+      expect(href).not.toMatch(
+        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|assistant|ai-assistant|chat)\b/
+      )
     }
 
     // Strict semantic tokens only: zero raw Tailwind palette classes
