@@ -1,14 +1,61 @@
-import { StatementCheckerError, type BankId, type ColumnMapping, type DetectedBankLayout } from "./types"
+import { BANKS, type Bank } from "@/lib/banks"
+
+import { inferColumnsFromContent } from "./column-inference"
+import {
+  StatementCheckerError,
+  type BankId,
+  type ColumnMapping,
+  type DetectedBankLayout,
+  type DetectionMethod,
+  type SampleBankId,
+} from "./types"
 
 /**
- * Pure browser-side Vietnamese bank statement header & layout detector.
+ * Pure browser-side Vietnamese bank statement header & layout detector
+ * (DOS/Give#528, DOS/Give#594, DOS/Give#607).
  *
- * Detects 9 major Vietnamese banks — MB Bank, Vietcombank, BIDV, ACB, Techcombank,
- * VPBank, TPBank, VietinBank, and Sacombank — and falls back cleanly to a generic
- * Vietnamese CSV/Excel layout when standard financial columns exist.
+ * - Identifies all 47 Vietnamese NAPAS banks from `@/lib/banks` via preamble banners,
+ *   official Vietnamese names, short names, BIN codes, SWIFT/ticker aliases, and filenames.
+ * - Keeps the 9 dedicated bank templates (MB Bank, Vietcombank, BIDV, ACB, Techcombank,
+ *   VPBank, TPBank, VietinBank, Sacombank) highest-priority for exact header recognition.
+ * - Falls back automatically to deterministic content-based mathematical column inference
+ *   (`inferColumnsFromContent`) when headers are missing, abbreviated, or non-standard.
  */
 
-export const BANK_DISPLAY_NAMES: Record<BankId, string> = {
+const DEDICATED_BIN_TO_ID: Readonly<Record<string, SampleBankId>> = {
+  "970422": "mb",
+  "970436": "vcb",
+  "970418": "bidv",
+  "970416": "acb",
+  "970407": "tcb",
+  "970432": "vpbank",
+  "970423": "tpbank",
+  "970415": "vietinbank",
+  "970403": "sacombank",
+}
+
+const DEDICATED_ID_SET = new Set<string>(Object.values(DEDICATED_BIN_TO_ID))
+
+function bankSlugFromShortName(shortName: string): string {
+  return shortName
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+}
+
+function bankIdForCatalogBank(bank: Bank): BankId {
+  return DEDICATED_BIN_TO_ID[bank.bin] ?? bankSlugFromShortName(bank.shortName)
+}
+
+function bankDisplayNameForCatalogBank(bank: Bank): string {
+  if (bank.bin === "970422") return "MB Bank"
+  return bank.shortName
+}
+
+export const BANK_DISPLAY_NAMES: Record<SampleBankId | "generic", string> & Record<string, string> = {
+  ...Object.fromEntries(BANKS.map((bank) => [bankIdForCatalogBank(bank), bankDisplayNameForCatalogBank(bank)])),
   mb: "MB Bank",
   vcb: "Vietcombank",
   bidv: "BIDV",
@@ -36,6 +83,10 @@ export function normalizeHeaderText(input: string): string {
     .replace(/[()[\]{}:;.,_/-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 /** Matches a header cell against a list of exact normalized phrases or split bilingual parts. */
@@ -324,188 +375,412 @@ function isUsableHeaderMapping(columns: ColumnMapping): boolean {
   return hasMoneyColumn && hasContextColumn
 }
 
-interface BankSignal {
-  bankId: Exclude<BankId, "generic">
-  preamblePatterns: readonly RegExp[]
+/**
+ * Dedicated header fingerprints for the 9 major Vietnamese banks.
+ * Checked when standard headers are present and no overriding preamble/filename bank matched.
+ */
+const DEDICATED_HEADER_BOOSTS: Readonly<
+  Record<SampleBankId, readonly ((normalizedHeaders: readonly string[]) => number)[]>
+> = {
+  mb: [
+    (h) => (h.includes("phat sinh no") && h.includes("phat sinh co") ? 4 : 0),
+    (h) => (h.includes("so but toan") && h.includes("tai khoan doi ung") ? 3 : 0),
+    (h) => (h.some((c) => c === "noi dung giao dich" || c === "noi dung") ? 1 : 0),
+  ],
+  vcb: [
+    (h) => (h.some((c) => c.includes("transactions in detail") || c === "noi dung chi tiet") ? 5 : 0),
+    (h) => (h.some((c) => c === "so ct" || c.includes("doc no")) ? 4 : 0),
+    (h) =>
+      h.some((c) => c === "ghi no" || c === "so tien ghi no") && h.some((c) => c === "ghi co" || c === "so tien ghi co")
+        ? 2
+        : 0,
+  ],
+  bidv: [
+    (h) => (h.includes("so tien ghi no") && h.includes("so tien ghi co") ? 4 : 0),
+    (h) => (h.includes("so tham chieu") ? 3 : 0),
+  ],
+  acb: [
+    (h) => (h.includes("so tien rut") && h.includes("so tien gui") ? 6 : 0),
+    (h) => (h.includes("ma giao dich") && h.includes("dien giai") ? 2 : 0),
+  ],
+  tcb: [
+    (h) => (h.some((c) => c.includes("doi tac giao dich") || c.includes("remitter")) ? 5 : 0),
+    (h) =>
+      h.some((c) => c === "no debit" || c === "debit no") && h.some((c) => c === "co credit" || c === "credit co")
+        ? 5
+        : 0,
+    (h) => (h.some((c) => c.includes("running balance")) ? 3 : 0),
+  ],
+  vpbank: [
+    (h) =>
+      h.some((c) => c === "rut ra" || c.startsWith("rut ra ")) &&
+      h.some((c) => c === "nop vao" || c.startsWith("nop vao "))
+        ? 6
+        : 0,
+    (h) =>
+      h.some((c) => c.includes("noi dung chuyen khoan")) &&
+      h.some(
+        (c) =>
+          c.includes("so du kha dung") ||
+          c.includes("available balance") ||
+          c.includes("ngay gia tri") ||
+          c.includes("value date") ||
+          c.includes("ngay thuc hien")
+      )
+        ? 5
+        : 0,
+    (h) =>
+      h.some((c) => c.includes("ngay gia tri") || c.includes("ngay thuc hien")) &&
+      h.some((c) => c.includes("so du kha dung") || c.includes("available balance"))
+        ? 4
+        : 0,
+    (h) => (h.some((c) => c === "ma ft" || c.startsWith("ma ft ")) ? 4 : 0),
+  ],
+  tpbank: [
+    (h) =>
+      h.some((c) => c === "tien ra" || c.startsWith("tien ra ")) &&
+      h.some((c) => c === "tien vao" || c.startsWith("tien vao "))
+        ? 6
+        : 0,
+    (h) =>
+      h.some((c) => c.includes("phat sinh giam") || c.includes("so tien giam")) &&
+      h.some((c) => c.includes("phat sinh tang") || c.includes("so tien tang"))
+        ? 6
+        : 0,
+    (h) =>
+      h.some(
+        (c) => c === "thoi gian giao dich" || c === "ngay gio giao dich" || c.startsWith("thoi gian giao dich ")
+      ) && h.some((c) => c === "so du sau giao dich" || c === "so du sau gd" || c.startsWith("so du sau giao dich "))
+        ? 4
+        : 0,
+  ],
+  vietinbank: [
+    (h) =>
+      h.some((c) => c === "so tien no" || c.startsWith("so tien no ")) &&
+      h.some((c) => c === "so tien co" || c.startsWith("so tien co "))
+        ? 6
+        : 0,
+    (h) => (h.some((c) => c.includes("mo ta giao dich") || c.includes("transaction description")) ? 4 : 0),
+    (h) =>
+      h.some((c) => c.includes("ngan hang doi ung") || c.includes("correspondent") || c.includes("offset account"))
+        ? 4
+        : 0,
+    (h) =>
+      h.some((c) => c.includes("ngay hach toan")) &&
+      h.some((c) => c.includes("so chung tu") || c.includes("so giao dich"))
+        ? 3
+        : 0,
+  ],
+  sacombank: [
+    (h) =>
+      h.some(
+        (c) => c === "rut tien" || c.startsWith("rut tien ") || c === "so tien rut" || c.startsWith("so tien rut ")
+      ) &&
+      h.some(
+        (c) => c === "nop tien" || c.startsWith("nop tien ") || c === "so tien nop" || c.startsWith("so tien nop ")
+      )
+        ? 6
+        : 0,
+    (h) =>
+      h.some((c) => c === "chi" || c === "chi vnd" || c === "chi debit") &&
+      h.some((c) => c === "thu" || c === "thu vnd" || c === "thu credit")
+        ? 5
+        : 0,
+    (h) => (h.some((c) => c.includes("ngay chung tu")) && h.some((c) => c.includes("chi tiet giao dich")) ? 4 : 0),
+    (h) => (h.some((c) => c.includes("so phieu") || c.includes("voucher no")) ? 4 : 0),
+  ],
+}
+
+/**
+ * Extra safe word-boundary alias patterns per NAPAS BIN (stock tickers, SWIFT codes,
+ * spaced Vietnamese/English names, legacy bank brands, digital-bank brands).
+ * Short 2-letter tokens (MB, AB, SB, CB, HD, etc.) are intentionally excluded to
+ * prevent false-positive collisions inside ordinary Vietnamese words.
+ */
+const EXTRA_BANK_PATTERNS_BY_BIN: Readonly<Record<string, readonly RegExp[]>> = {
+  // 9 dedicated banks
+  "970436": [
+    /\bvietcombank\b(?!\s*neo\b)/,
+    /\bvcb\b(?!\s*neo\b)/,
+    /\bngan hang tmcp ngoai thuong\b/,
+    /\bjoint stock commercial bank for foreign trade\b/,
+    /\bbftvvnvx\b/,
+  ],
+  "970415": [
+    /\bvietin\s*bank\b/,
+    /\bvietinbank\b/,
+    /\bctg\b/,
+    /\bcong thuong viet nam\b/,
+    /\bindustry and trade\b/,
+    /\befast\b/,
+    /\bicbvvnvx\b/,
+  ],
+  "970418": [/\bbidv\b/, /\bdau tu va phat trien viet nam\b/, /\bbidvvnvx\b/],
+  "970407": [
+    /\btechcombank\b/,
+    /\btcb\b/,
+    /\bky thuong viet nam\b/,
+    /\btruy van giao dich tai khoan\b/,
+    /\bvtcbvnvx\b/,
+  ],
+  "970422": [
+    /\bmb\s*bank\b/,
+    /\bmbbank\b/,
+    /\bmbb\b/,
+    /\bngan hang tmcp quan doi\b/,
+    /\bmilitary commercial\b/,
+    /\bmscbvnvx\b/,
+  ],
+  "970416": [/\bacb\b/, /\bngan hang tmcp a chau\b/, /\basia commercial bank\b/, /\bascbvnvx\b/],
+  "970432": [
+    /\bvp\s*bank\b/,
+    /\bvpbank\b/,
+    /\bvpb\b/,
+    /\bviet nam thinh vuong\b/,
+    /\bvietnam prosperity\b/,
+    /\bneobiz\b/,
+    /\bcake\s+by\s+vpbank\b/,
+    /\bcake\s*bank\b/,
+    /\bubank\s+by\s+vpbank\b/,
+    /\bvpbkvvnx\b/,
+    /\bvpbkvnnx\b/,
+  ],
+  "970423": [
+    /\btp\s*bank\b/,
+    /\btpbank\b/,
+    /\btpb\b/,
+    /\bngan hang tmcp tien phong\b/,
+    /\btien phong\s+(?:bank|commercial|joint stock)\b/,
+    /\btienphongbank\b/,
+    /\btpbvvnvx\b/,
+  ],
+  "970403": [/\bsacombank\b/, /\bstb\b/, /\bsai gon thuong tin\b/, /\bsaigon thuong tin\b/, /\bsgttvnvx\b/],
+
+  // Remaining 38 NAPAS banks
+  "970405": [
+    /\bagribank\b/,
+    /\bnong nghiep va phat trien nong thon\b/,
+    /\bvietnam bank for agriculture\b/,
+    /\bvbaavnvx\b/,
+  ],
+  "970437": [
+    /\bhd\s*bank\b/,
+    /\bhdbank\b/,
+    /\bhdb\b/,
+    /\bphat trien thanh pho ho chi minh\b/,
+    /\bphat trien tp hcm\b/,
+    /\bphat trien tphcm\b/,
+    /\bhdbcvnvx\b/,
+  ],
+  "970441": [
+    /\bvib\b/,
+    /\bngan hang tmcp quoc te viet nam\b/,
+    /\bvietnam international\s+(?:commercial\s+)?bank\b/,
+    /\bvnibvnvx\b/,
+  ],
+  "970443": [/\bshb\b/, /\bsai gon ha noi\b/, /\bsaigon hanoi\b/, /\bshbavnvx\b/],
+  "970431": [/\beximbank\b/, /\beib\b/, /\bxuat nhap khau viet nam\b/, /\bvietnam export import\b/, /\bebvivnvx\b/],
+  "970426": [/\bmsb\b/, /\bmaritime\s*bank\b/, /\bngan hang tmcp hang hai\b/, /\bmcobvnvx\b/],
+  "970448": [/\bocb\b/, /\borient\s+commercial\b/, /\bngan hang tmcp phuong dong\b/, /\borcovnvx\b/],
+  "970440": [
+    /\bsea\s*bank\b/,
+    /\bseabank\b/,
+    /\bseab\b/,
+    /\bngan hang tmcp dong nam a\b/,
+    /\bsoutheast asia commercial\b/,
+    /\bseavvnvx\b/,
+  ],
+  "970449": [
+    /\blp\s*bank\b/,
+    /\blpbank\b/,
+    /\blpb\b/,
+    /\bloc phat viet nam\b/,
+    /\blien\s*viet\s*post\s*bank\b/,
+    /\blienvietpostbank\b/,
+    /\bbuu dien lien viet\b/,
+    /\blvbkvnvx\b/,
+  ],
+  "970454": [
+    /\bbv\s*bank\b/,
+    /\bbvbank\b/,
+    /\bbvb\b/,
+    /\bngan hang tmcp ban viet\b/,
+    /\bviet\s*capital\s*bank\b/,
+    /\btimo\b/,
+    /\bvccbvnvx\b/,
+  ],
+  "970429": [
+    /\bscb\b/,
+    /\bngan hang tmcp sai gon\b(?!\s+(?:thuong tin|ha noi|cong thuong))/,
+    /\bsaigon commercial bank\b/,
+    /\bsaigon joint stock commercial bank\b/,
+    /\bsaclvnvx\b/,
+  ],
+  "970400": [/\bsaigonbank\b/, /\bsaigon\s+bank\b/, /\bsgb\b/, /\bsai gon cong thuong\b/, /\bsbitvnvx\b/],
+  "970409": [/\bbac\s*a\s*bank\b/, /\bbacabank\b/, /\bngan hang tmcp bac a\b/, /\bnasbvnvx\b/],
+  "970412": [
+    /\bpvcom\s*bank\b/,
+    /\bpvcombank\b/,
+    /\bpvb\b/,
+    /\bngan hang tmcp dai chung\b/,
+    /\bvietnam public joint stock\b/,
+    /\bwvbkvnvx\b/,
+  ],
+  "970414": [/\bmbv\b/, /\bviet nam hien dai\b/, /\bmodern bank of vietnam\b/, /\bocean\s*bank\b/, /\bojbcvnvx\b/],
+  "970419": [/\bncb\b/, /\bngan hang tmcp quoc dan\b/, /\bnational citizen bank\b/, /\bnvbkvnvx\b/],
+  "970425": [/\babbank\b/, /\bab\s+bank\b/, /\ban\s+binh\s+bank\b/, /\bngan hang tmcp an binh\b/, /\babkbvnvx\b/],
+  "970427": [/\bviet\s*a\s*bank\b/, /\bvietabank\b/, /\bngan hang tmcp viet a\b/, /\bvnabvnvx\b/],
+  "970428": [/\bnam\s*a\s*bank\b/, /\bnamabank\b/, /\bngan hang tmcp nam a\b/, /\bnamavnvx\b/],
+  "970430": [
+    /\bpg\s*bank\b/,
+    /\bpgbank\b/,
+    /\bpgb\b/,
+    /\bthinh vuong va phat trien\b/,
+    /\bpetrolimex\s+group\s+bank\b/,
+    /\bxang dau petrolimex\b/,
+    /\bpgbkvnvx\b/,
+  ],
+  "970433": [/\bvietbank\b/, /\bviet\s+bank\b/, /\bviet nam thuong tin\b/, /\bvbb\b/, /\bvbvnvnvx\b/],
+  "970438": [/\bbao\s*viet\s*bank\b/, /\bbaovietbank\b/, /\bngan hang tmcp bao viet\b/, /\bbvbnvnvx\b/],
+  "970446": [/\bco\s*op\s*bank\b/, /\bcoopbank\b/, /\bngan hang hop tac xa\b/, /\bcooperative bank of vietnam\b/],
+  "970452": [/\bkien\s*long\s*bank\b/, /\bkienlongbank\b/, /\bklb\b/, /\bngan hang tmcp kien long\b/, /\bklbkvnvx\b/],
+  "970444": [
+    /\bcbbank\b/,
+    /\bcb\s+bank\b/,
+    /\bvietcombank\s*neo\b/,
+    /\bvcb\s*neo\b/,
+    /\bngoai thuong cong nghe so\b/,
+    /\bxay dung viet nam\b/,
+    /\bgtbavnvx\b/,
+  ],
+  "970408": [/\bgp\s*bank\b/, /\bgpbank\b/, /\bgpb\b/, /\bdau khi toan cau\b/, /\bglobal petro\b/, /\bgbnkvnvx\b/],
+  "970406": [/\bvikki\b/, /\bdong\s*a\s*bank\b/, /\bdongabank\b/, /\bngan hang tmcp dong a\b/, /\beacbvnvx\b/],
+  "970421": [/\bvrb\b/, /\blien doanh viet nga\b/, /\bvietnam russia\b/, /\bvrbkvnvx\b/],
+  "970434": [/\bindovina\s*bank\b/, /\bindovinabank\b/, /\bindovina\b/, /\bivb\b/, /\biabvvnvx\b/],
+  "970424": [/\bshinhan\s*bank\b/, /\bshinhanbank\b/, /\bshinhan\b/, /\bshbv\b/, /\bshbkvnvx\b/],
+  "970457": [/\bwoori\s*bank\b/, /\bwooribank\b/, /\bwoori\b/, /\bhvbkvnvx\b/],
+  "970439": [/\bpublic\s*bank\b/, /\bpublicbank\b/, /\bpbvn\b/, /\bvidpvnvx\b/],
+  "970442": [/\bhong\s*leong\b/, /\bhongleong\b/, /\bhlbvn\b/, /\bhlbbvnvx\b/],
+  "970410": [/\bstandard\s*chartered\b/, /\bstandardchartered\b/, /\bscbvl\b/, /\bscblvnvx\b/],
+  "458761": [/\bhsbc\b/, /\bhongkong and shanghai banking\b/],
+  "422589": [/\bcimb\b/],
+  "970458": [/\buob\b/, /\bunited overseas\b/, /\buovbvnvx\b/],
+  "668888": [/\bkbank\b/, /\bk\s*bank\b/, /\bkasikornbank\b/, /\bkasikorn\b/, /\bkasivnvx\b/],
+}
+
+interface CatalogBankMatcher {
+  bankId: BankId
+  bankName: string
+  bankBin: string
+  isDedicated: boolean
+  patterns: readonly RegExp[]
   headerBoosts: readonly ((normalizedHeaders: readonly string[]) => number)[]
 }
 
-const BANK_SIGNALS: readonly BankSignal[] = [
-  {
-    bankId: "mb",
-    preamblePatterns: [/\bmb\s*bank\b/, /\bmbbank\b/, /\bngan hang tmcp quan doi\b/, /\bmilitary commercial\b/],
-    headerBoosts: [
-      (h) => (h.includes("phat sinh no") && h.includes("phat sinh co") ? 4 : 0),
-      (h) => (h.includes("so but toan") && h.includes("tai khoan doi ung") ? 3 : 0),
-      (h) => (h.some((c) => c === "noi dung giao dich" || c === "noi dung") ? 1 : 0),
-    ],
-  },
-  {
-    bankId: "vcb",
-    preamblePatterns: [
-      /\bvietcombank\b/,
-      /\bngan hang tmcp ngoai thuong\b/,
-      /\bjoint stock commercial bank for foreign trade\b/,
-    ],
-    headerBoosts: [
-      (h) => (h.some((c) => c.includes("transactions in detail") || c === "noi dung chi tiet") ? 5 : 0),
-      (h) => (h.some((c) => c === "so ct" || c.includes("doc no")) ? 4 : 0),
-      (h) =>
-        h.some((c) => c === "ghi no" || c === "so tien ghi no") &&
-        h.some((c) => c === "ghi co" || c === "so tien ghi co")
-          ? 2
-          : 0,
-    ],
-  },
-  {
-    bankId: "bidv",
-    preamblePatterns: [/\bbidv\b/, /\bdau tu va phat trien viet nam\b/],
-    headerBoosts: [
-      (h) => (h.includes("so tien ghi no") && h.includes("so tien ghi co") ? 4 : 0),
-      (h) => (h.includes("so tham chieu") ? 3 : 0),
-    ],
-  },
-  {
-    bankId: "acb",
-    preamblePatterns: [/\bacb\b/, /\bngan hang tmcp a chau\b/, /\basia commercial bank\b/],
-    headerBoosts: [
-      (h) => (h.includes("so tien rut") && h.includes("so tien gui") ? 6 : 0),
-      (h) => (h.includes("ma giao dich") && h.includes("dien giai") ? 2 : 0),
-    ],
-  },
-  {
-    bankId: "tcb",
-    preamblePatterns: [/\btechcombank\b/, /\bky thuong viet nam\b/, /\btruy van giao dich tai khoan\b/],
-    headerBoosts: [
-      (h) => (h.some((c) => c.includes("doi tac giao dich") || c.includes("remitter")) ? 5 : 0),
-      (h) =>
-        h.some((c) => c === "no debit" || c === "debit no") && h.some((c) => c === "co credit" || c === "credit co")
-          ? 5
-          : 0,
-      (h) => (h.some((c) => c.includes("running balance")) ? 3 : 0),
-    ],
-  },
-  {
-    bankId: "vpbank",
-    preamblePatterns: [
-      /\bvp\s*bank\b/,
-      /\bvpbank\b/,
-      /\bviet nam thinh vuong\b/,
-      /\bvietnam prosperity\b/,
-      /\bneobiz\b/,
-    ],
-    headerBoosts: [
-      (h) =>
-        h.some((c) => c === "rut ra" || c.startsWith("rut ra ")) &&
-        h.some((c) => c === "nop vao" || c.startsWith("nop vao "))
-          ? 6
-          : 0,
-      (h) =>
-        h.some((c) => c.includes("noi dung chuyen khoan")) &&
-        h.some(
-          (c) =>
-            c.includes("so du kha dung") ||
-            c.includes("available balance") ||
-            c.includes("ngay gia tri") ||
-            c.includes("value date") ||
-            c.includes("ngay thuc hien")
-        )
-          ? 5
-          : 0,
-      (h) =>
-        h.some((c) => c.includes("ngay gia tri") || c.includes("ngay thuc hien")) &&
-        h.some((c) => c.includes("so du kha dung") || c.includes("available balance"))
-          ? 4
-          : 0,
-      (h) => (h.some((c) => c === "ma ft" || c.startsWith("ma ft ")) ? 4 : 0),
-    ],
-  },
-  {
-    bankId: "tpbank",
-    preamblePatterns: [
-      /\btp\s*bank\b/,
-      /\btpbank\b/,
-      /\bngan hang tmcp tien phong\b/,
-      /\btien phong\s+(?:bank|commercial|joint stock)\b/,
-      /\btienphongbank\b/,
-    ],
-    headerBoosts: [
-      (h) =>
-        h.some((c) => c === "tien ra" || c.startsWith("tien ra ")) &&
-        h.some((c) => c === "tien vao" || c.startsWith("tien vao "))
-          ? 6
-          : 0,
-      (h) =>
-        h.some((c) => c.includes("phat sinh giam") || c.includes("so tien giam")) &&
-        h.some((c) => c.includes("phat sinh tang") || c.includes("so tien tang"))
-          ? 6
-          : 0,
-      (h) =>
-        h.some(
-          (c) => c === "thoi gian giao dich" || c === "ngay gio giao dich" || c.startsWith("thoi gian giao dich ")
-        ) && h.some((c) => c === "so du sau giao dich" || c === "so du sau gd" || c.startsWith("so du sau giao dich "))
-          ? 4
-          : 0,
-    ],
-  },
-  {
-    bankId: "vietinbank",
-    preamblePatterns: [
-      /\bvietin\s*bank\b/,
-      /\bvietinbank\b/,
-      /\bcong thuong viet nam\b/,
-      /\bindustry and trade\b/,
-      /\befast\b/,
-    ],
-    headerBoosts: [
-      (h) =>
-        h.some((c) => c === "so tien no" || c.startsWith("so tien no ")) &&
-        h.some((c) => c === "so tien co" || c.startsWith("so tien co "))
-          ? 6
-          : 0,
-      (h) => (h.some((c) => c.includes("mo ta giao dich") || c.includes("transaction description")) ? 4 : 0),
-      (h) =>
-        h.some((c) => c.includes("ngan hang doi ung") || c.includes("correspondent") || c.includes("offset account"))
-          ? 4
-          : 0,
-      (h) =>
-        h.some((c) => c.includes("ngay hach toan")) &&
-        h.some((c) => c.includes("so chung tu") || c.includes("so giao dich"))
-          ? 3
-          : 0,
-    ],
-  },
-  {
-    bankId: "sacombank",
-    preamblePatterns: [/\bsacombank\b/, /\bsai gon thuong tin\b/, /\bsaigon thuong tin\b/],
-    headerBoosts: [
-      (h) =>
-        h.some(
-          (c) => c === "rut tien" || c.startsWith("rut tien ") || c === "so tien rut" || c.startsWith("so tien rut ")
-        ) &&
-        h.some(
-          (c) => c === "nop tien" || c.startsWith("nop tien ") || c === "so tien nop" || c.startsWith("so tien nop ")
-        )
-          ? 6
-          : 0,
-      (h) =>
-        h.some((c) => c === "chi" || c === "chi vnd" || c === "chi debit") &&
-        h.some((c) => c === "thu" || c === "thu vnd" || c === "thu credit")
-          ? 5
-          : 0,
-      (h) => (h.some((c) => c.includes("ngay chung tu")) && h.some((c) => c.includes("chi tiet giao dich")) ? 4 : 0),
-      (h) => (h.some((c) => c.includes("so phieu") || c.includes("voucher no")) ? 4 : 0),
-    ],
-  },
-]
+function buildCatalogPatterns(bank: Bank): RegExp[] {
+  const patterns: RegExp[] = []
+
+  // Exact 6-digit NAPAS BIN match with word boundaries (never inside a longer account number).
+  patterns.push(new RegExp(`\\b${escapeRegExp(bank.bin)}\\b`))
+
+  // Extra curated patterns (aliases, tickers, SWIFT, legacy names, collision-safe regexes).
+  const extras = EXTRA_BANK_PATTERNS_BY_BIN[bank.bin]
+  if (extras) {
+    patterns.push(...extras)
+  }
+
+  // Auto-derive normalized shortName and official Vietnamese name from BANKS catalog
+  // (guarding Vietcombank against Vietcombank Neo and SCB against Sacombank/SHB/Saigonbank).
+  const normShort = normalizeHeaderText(bank.shortName)
+  if (normShort.length >= 3 && bank.bin !== "970436") {
+    patterns.push(new RegExp(`\\b${escapeRegExp(normShort)}\\b`))
+  }
+
+  const normOfficial = normalizeHeaderText(bank.name)
+  if (normOfficial.length >= 8 && bank.bin !== "970429") {
+    patterns.push(new RegExp(`\\b${escapeRegExp(normOfficial)}\\b`))
+  }
+
+  return patterns
+}
+
+const CATALOG_MATCHERS: readonly CatalogBankMatcher[] = BANKS.map((bank) => {
+  const bankId = bankIdForCatalogBank(bank)
+  const isDedicated = DEDICATED_ID_SET.has(bankId)
+  return {
+    bankId,
+    bankName: bankDisplayNameForCatalogBank(bank),
+    bankBin: bank.bin,
+    isDedicated,
+    patterns: buildCatalogPatterns(bank),
+    headerBoosts: isDedicated ? DEDICATED_HEADER_BOOSTS[bankId as SampleBankId] : [],
+  }
+})
+
+export interface IdentifiedBank {
+  bankId: BankId
+  bankName: string
+  bankBin: string
+  isDedicated: boolean
+}
+
+function stripFileExtension(fileName: string): string {
+  const idx = fileName.lastIndexOf(".")
+  return idx > 0 ? fileName.slice(0, idx) : fileName
+}
+
+/**
+ * Identifies any of the 47 Vietnamese NAPAS banks from normalized preamble text or filename.
+ * Uses safe word-boundary matching so short tokens never collide inside unrelated Vietnamese words.
+ */
+export function identifyBankFromText(rawText: string): IdentifiedBank | null {
+  const normalized = normalizeHeaderText(rawText)
+  if (!normalized) return null
+
+  // Prioritize more specific multi-word/digital sub-brand matches (e.g., CBBank / Vietcombank Neo
+  // over Vietcombank) by checking all 47 matchers and breaking ties with longest matched token.
+  let winner: IdentifiedBank | null = null
+  let bestMatchLen = 0
+
+  for (const matcher of CATALOG_MATCHERS) {
+    for (const pattern of matcher.patterns) {
+      const m = pattern.exec(normalized)
+      if (!m) continue
+      const matchLen = m[0].length
+      if (matchLen > bestMatchLen) {
+        bestMatchLen = matchLen
+        winner = {
+          bankId: matcher.bankId,
+          bankName: matcher.bankName,
+          bankBin: matcher.bankBin,
+          isDedicated: matcher.isDedicated,
+        }
+      }
+    }
+  }
+
+  return winner
+}
 
 const MAX_HEADER_SCAN_ROWS = 30
 
+export interface DetectBankLayoutOptions {
+  /** Optional filename (used as a secondary hint for 47-bank identification). */
+  fileName?: string | null
+}
+
 /**
- * Scans the first 30 rows of a statement grid to locate the transaction header row,
- * map standard financial columns, and classify the bank layout.
+ * Detects the transaction layout and bank identity for any Vietnamese bank statement grid:
+ * 1. Scans the first 30 rows for recognizable financial column headers.
+ * 2. If header keyword matching fails (abbreviated, translated, or missing headers),
+ *    runs deterministic content-based mathematical column inference (`inferColumnsFromContent`).
+ * 3. Identifies the bank across all 47 NAPAS banks from preamble banners, filename, and
+ *    the 9 dedicated bank header fingerprints.
  */
-export function detectBankLayout(grid: readonly (readonly string[])[]): DetectedBankLayout {
+export function detectBankLayout(
+  grid: readonly (readonly string[])[],
+  options: DetectBankLayoutOptions = {}
+): DetectedBankLayout {
   if (grid.length === 0) {
     throw new StatementCheckerError("EMPTY_FILE", "Tệp sao kê trống hoặc không có dòng dữ liệu nào.")
   }
@@ -530,61 +805,111 @@ export function detectBankLayout(grid: readonly (readonly string[])[]): Detected
     }
   }
 
-  if (bestRowIndex < 0 || !bestMapping) {
-    throw new StatementCheckerError(
-      "NO_HEADER_FOUND",
-      "Không nhận diện được hàng tiêu đề sao kê (cần tối thiểu cột ngày hoặc nội dung kèm cột phát sinh nợ/có hoặc số tiền). Vui lòng kiểm tra lại định dạng tệp CSV/Excel."
-    )
+  let usedContentMath = false
+  let headers: string[] = []
+  let preambleEndRow = 0
+
+  if (bestRowIndex >= 0 && bestMapping) {
+    headers = grid[bestRowIndex].map((h) => h.trim())
+    preambleEndRow = bestRowIndex
+  } else {
+    const inferred = inferColumnsFromContent(grid)
+    if (!inferred) {
+      throw new StatementCheckerError(
+        "NO_HEADER_FOUND",
+        "Không nhận diện được hàng tiêu đề hoặc cấu trúc số dư liên tục trong sao kê (cần tối thiểu cột ngày hoặc nội dung kèm cột phát sinh nợ/có hoặc số tiền). Vui lòng kiểm tra lại định dạng tệp CSV/Excel."
+      )
+    }
+    usedContentMath = true
+    bestRowIndex = inferred.headerRowIndex
+    bestMapping = inferred.columns
+    headers = inferred.headers
+    preambleEndRow = Math.max(0, inferred.headerRowIndex + (inferred.headers.length > 0 ? 0 : 1))
   }
 
   const preambleText = grid
-    .slice(0, bestRowIndex)
+    .slice(0, preambleEndRow)
     .flatMap((row) => row)
     .map((cell) => normalizeHeaderText(cell))
     .join(" ")
 
-  const headerRow = grid[bestRowIndex]
-  const normalizedHeaders = headerRow.map((cell) => normalizeHeaderText(cell))
+  const fileNameText = options.fileName ? normalizeHeaderText(stripFileExtension(options.fileName)) : ""
+  const normalizedHeaders = headers.map((cell) => normalizeHeaderText(cell))
 
-  let winningBank: BankId = "generic"
+  const preambleBank = identifyBankFromText(preambleText)
+  const fileNameBank = !preambleBank && fileNameText ? identifyBankFromText(fileNameText) : null
+
+  let winningBankId: BankId = "generic"
+  let winningBankName: string = BANK_DISPLAY_NAMES.generic
+  let winningBankBin: string | null = null
+  let winningIsDedicated = false
   let winningScore = 0
-  let preambleMatched = false
+  let identityMatched = false
 
-  for (const signal of BANK_SIGNALS) {
-    let score = 0
-    let hitPreamble = false
-    for (const pattern of signal.preamblePatterns) {
-      if (pattern.test(preambleText)) {
-        score += 20
-        hitPreamble = true
-        break
+  if (preambleBank) {
+    winningBankId = preambleBank.bankId
+    winningBankName = preambleBank.bankName
+    winningBankBin = preambleBank.bankBin
+    winningIsDedicated = preambleBank.isDedicated
+    winningScore = 25
+    identityMatched = true
+  } else if (fileNameBank) {
+    winningBankId = fileNameBank.bankId
+    winningBankName = fileNameBank.bankName
+    winningBankBin = fileNameBank.bankBin
+    winningIsDedicated = fileNameBank.isDedicated
+    winningScore = 15
+    identityMatched = true
+  } else if (!usedContentMath) {
+    // Score the 9 dedicated bank header fingerprints when no explicit bank banner/filename exists.
+    for (const matcher of CATALOG_MATCHERS) {
+      if (matcher.headerBoosts.length === 0) continue
+      let score = 0
+      for (const boost of matcher.headerBoosts) {
+        score += boost(normalizedHeaders)
+      }
+      if (score > winningScore) {
+        winningScore = score
+        winningBankId = matcher.bankId
+        winningBankName = matcher.bankName
+        winningBankBin = matcher.bankBin
+        winningIsDedicated = matcher.isDedicated
       }
     }
-    for (const boost of signal.headerBoosts) {
-      score += boost(normalizedHeaders)
-    }
 
-    if (score > winningScore) {
-      winningScore = score
-      winningBank = signal.bankId
-      preambleMatched = hitPreamble
+    // Require at least a meaningful header fingerprint (>= 4) to claim a specific bank.
+    if (winningScore < 4) {
+      winningBankId = "generic"
+      winningBankName = BANK_DISPLAY_NAMES.generic
+      winningBankBin = null
+      winningIsDedicated = false
     }
   }
 
-  // Require at least a meaningful fingerprint (>= 4) or preamble hit to claim a specific bank.
-  if (winningScore < 4) {
-    winningBank = "generic"
-  }
+  const detectionMethod: DetectionMethod = usedContentMath
+    ? "content-math"
+    : winningIsDedicated
+      ? "dedicated"
+      : "header-generic"
 
-  const confidence: DetectedBankLayout["confidence"] =
-    winningBank === "generic" ? "fallback" : preambleMatched || winningScore >= 6 ? "high" : "medium"
+  const confidence: DetectedBankLayout["confidence"] = usedContentMath
+    ? identityMatched
+      ? "high"
+      : "medium"
+    : winningBankId === "generic"
+      ? "fallback"
+      : identityMatched || winningScore >= 6
+        ? "high"
+        : "medium"
 
   return {
-    bankId: winningBank,
-    bankName: BANK_DISPLAY_NAMES[winningBank],
+    bankId: winningBankId,
+    bankName: winningBankName,
+    bankBin: winningBankBin,
+    detectionMethod,
     confidence,
     headerRowIndex: bestRowIndex,
     columns: bestMapping,
-    headers: headerRow.map((h) => h.trim()),
+    headers,
   }
 }

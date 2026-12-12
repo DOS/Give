@@ -11,11 +11,11 @@ function renderCheckerPage() {
   return { html, doc }
 }
 
-describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
-  it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical and OpenGraph", () => {
+describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607)", () => {
+  it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, 47 NAPAS banks coverage, and OpenGraph", () => {
     expect(metadata.title).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
     expect(metadata.description).toContain("100% trên trình duyệt")
-    expect(metadata.description).toContain("9 ngân hàng VN")
+    expect(metadata.description).toContain("47 ngân hàng NAPAS")
     for (const bank of [
       "MB Bank",
       "Vietcombank",
@@ -39,7 +39,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
     })
   })
 
-  it("renders hero, privacy guarantee callout, preloaded MB Bank checker, and bottom conversion strip", () => {
+  it("renders hero, privacy guarantee callout, dropzone-first checker, and bottom conversion strip", () => {
     const { html, doc } = renderCheckerPage()
 
     // Single H1
@@ -47,12 +47,12 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
 
-    // Hero region has strictly 1 primary CTA (#kiem-tra-sao-ke) + quiet link (/trai-nghiem)
+    // Hero region has strictly 1 primary CTA (#kiem-tra-sao-ke) + quiet links
     const sections = [...doc.querySelectorAll("section")]
     const hero = sections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#kiem-tra-sao-ke"]')?.textContent?.trim()).toBe(
-      "Thử ngay với sao kê mẫu"
+      "Kiểm tra sao kê ngay"
     )
     expect(hero.querySelector('a[href="/trai-nghiem"]')?.textContent?.trim()).toBe("Xem chiến dịch mẫu 60 giây")
     const heroPosterLink = hero.querySelector('a[href="/tao-poster-qr"]')
@@ -67,12 +67,17 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528)", () => {
     expect(privacyCallout?.textContent).toContain("100% xử lý ngay trên trình duyệt")
     expect(privacyCallout?.textContent).toContain("KHÔNG bao giờ được tải lên máy chủ")
 
-    // Interactive workspace preloads MB Bank sample in 0 clicks with PII already masked
+    // Dropzone-first interactive workspace: dropzone precedes sample presets, zero Bước 1/Bước 2
     expect(doc.querySelector("[data-statement-checker]")).not.toBeNull()
+    expect(html).not.toContain("Bước 1")
+    expect(html).not.toContain("Bước 2")
+    const dropzone = doc.querySelector("[data-dropzone]")!
+    const sampleStrip = doc.querySelector("[data-sample-strip]")!
+    expect(dropzone.compareDocumentPosition(sampleStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(doc.querySelector('[data-source-badge="sample"]')?.textContent).toContain("Dữ liệu mẫu minh họa")
     expect(doc.querySelector('[data-detected-bank="mb"]')?.textContent).toContain("MB Bank")
     expect(doc.querySelector('[data-balance-status="continuous"]')?.textContent).toContain("Khớp số dư liên tục")
-    expect(html).toContain("9 ngân hàng lớn tại Việt Nam")
+    expect(html).toContain("47 ngân hàng NAPAS")
     expect(html).toContain("9 bộ sao kê mẫu")
     for (const bank of [
       "MB Bank",
