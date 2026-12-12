@@ -497,13 +497,13 @@ function TriageStrip({ items, failedCount }: { items: readonly AdminTriageItem[]
   )
 }
 
-/** A campaign's type, title and a line under it, with a preview link on the right. */
+/** A campaign's type, title and a line under it, with AI screening and preview links on the right. */
 function CampaignHead({
   campaign,
   meta,
   children,
 }: {
-  campaign: { type: CampaignType; title: string; slug: string }
+  campaign: { id: string; type: CampaignType; title: string; slug: string }
   meta?: ReactNode
   children?: ReactNode
 }) {
@@ -517,9 +517,18 @@ function CampaignHead({
         <h3 className="mt-2 text-h3 break-words">{campaign.title}</h3>
         {children}
       </div>
-      <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
-        Xem trước<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
-      </ButtonLink>
+      <div className="flex flex-wrap items-center gap-2">
+        <ButtonLink
+          href={`/admin/ai-screening?campaignId=${encodeURIComponent(campaign.id)}`}
+          variant="secondary"
+          className="min-h-11"
+        >
+          Thẩm định AI<span className="sr-only">: {campaign.title}</span>
+        </ButtonLink>
+        <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
+          Xem trước<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
+        </ButtonLink>
+      </div>
     </div>
   )
 }

@@ -454,11 +454,17 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       const queueCards = Array.from(queueSection.querySelectorAll("li"))
       expect(queueCards).toHaveLength(2)
 
-      // Other organizer's campaign in #queue gets contextualized preview link, approve + Field/space-y-6 requestChanges.
+      // Other organizer's campaign in #queue gets contextualized preview link, inline AI screening trigger, approve + Field/space-y-6 requestChanges.
       expect(queueCards[0]!.textContent).toContain("Xây cầu Kênh Tẻ")
       expect(queueCards[0]!.querySelector('a[href="/chien-dich/chien-dich-bbbb"]')?.textContent).toBe(
         "Xem trước: Xây cầu Kênh Tẻ (mở thẻ mới)"
       )
+      const queueAiTrigger = queueCards[0]!.querySelector(`a[href="/admin/ai-screening?campaignId=${otherQueue.id}"]`)!
+      expect(queueAiTrigger).toBeTruthy()
+      expect(queueAiTrigger.textContent).toBe("Thẩm định AI: Xây cầu Kênh Tẻ")
+      expect(queueAiTrigger.className).toContain("min-h-11")
+      expect(queueAiTrigger.className).not.toContain("btn-primary")
+      expect(queueCards[0]!.querySelectorAll(".btn-primary")).toHaveLength(1)
       expect(queueCards[0]!.textContent).toContain("Trường Tiểu học Bản Mây (Đơn vị thụ hưởng)")
       expect(
         Array.from(queueCards[0]!.querySelectorAll('button[type="submit"]')).map((b) => b.textContent.trim())
@@ -493,6 +499,12 @@ describe("AdminReviewPage (/admin, DOS/Give#218)", () => {
       expect(waitingCards[0]!.querySelector('a[href="/chien-dich/chien-dich-dddd"]')?.textContent).toBe(
         "Xem trước: Sách cho em (mở thẻ mới)"
       )
+      const waitingAiTrigger = waitingCards[0]!.querySelector(
+        `a[href="/admin/ai-screening?campaignId=${otherWaitingSendBack.id}"]`
+      )!
+      expect(waitingAiTrigger).toBeTruthy()
+      expect(waitingAiTrigger.textContent).toBe("Thẩm định AI: Sách cho em")
+      expect(waitingAiTrigger.className).toContain("min-h-11")
       expect(waitingCards[0]!.textContent).toContain(accountProblemLabel("account_not_owned"))
       expect(waitingCards[0]!.textContent).toContain(expectedAdvice.note!)
       const waitingRequestForm = waitingCards[0]!.querySelector("form")!

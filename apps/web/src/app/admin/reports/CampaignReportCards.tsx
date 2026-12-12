@@ -79,11 +79,20 @@ export function CampaignHeading({
         )}
         <h3 className="mt-2 text-h3 break-words">{campaign ? campaign.title : <MachineId>{fallbackId}</MachineId>}</h3>
       </div>
-      {campaign && (
-        <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
-          Xem chiến dịch<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <ButtonLink
+          href={`/admin/ai-screening?campaignId=${encodeURIComponent(campaign?.id ?? fallbackId)}`}
+          variant="secondary"
+          className="min-h-11"
+        >
+          Thẩm định AI<span className="sr-only">: {campaign ? campaign.title : fallbackId}</span>
         </ButtonLink>
-      )}
+        {campaign && (
+          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary" target="_blank">
+            Xem chiến dịch<span className="sr-only">: {campaign.title} (mở thẻ mới)</span>
+          </ButtonLink>
+        )}
+      </div>
     </div>
   )
 }
