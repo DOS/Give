@@ -232,6 +232,11 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/don-vi-to-chuc", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/trai-nghiem", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/gioi-thieu", changeFrequency: "monthly", priority: 0.7 },
+      { url: "https://give.vn/lien-he", changeFrequency: "monthly", priority: 0.5 },
+      { url: "https://give.vn/dieu-khoan", changeFrequency: "yearly", priority: 0.4 },
+      { url: "https://give.vn/bao-mat", changeFrequency: "yearly", priority: 0.4 },
       { url: "https://give.vn/danh-muc/giao-duc", changeFrequency: "daily", priority: 0.7 },
       {
         url: "https://give.vn/chien-dich/xay-truong-ban-may",
@@ -335,6 +340,11 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/don-vi-to-chuc", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/trai-nghiem", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/gioi-thieu", changeFrequency: "monthly", priority: 0.7 },
+      { url: "https://give.vn/lien-he", changeFrequency: "monthly", priority: 0.5 },
+      { url: "https://give.vn/dieu-khoan", changeFrequency: "yearly", priority: 0.4 },
+      { url: "https://give.vn/bao-mat", changeFrequency: "yearly", priority: 0.4 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
 
@@ -350,6 +360,11 @@ describe("sitemap.ts", () => {
       { url: "https://give.vn/don-vi-to-chuc", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/trai-nghiem", changeFrequency: "weekly", priority: 0.8 },
       { url: "https://give.vn/kiem-tra-sao-ke", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/nghi-dinh-93", changeFrequency: "weekly", priority: 0.8 },
+      { url: "https://give.vn/gioi-thieu", changeFrequency: "monthly", priority: 0.7 },
+      { url: "https://give.vn/lien-he", changeFrequency: "monthly", priority: 0.5 },
+      { url: "https://give.vn/dieu-khoan", changeFrequency: "yearly", priority: 0.4 },
+      { url: "https://give.vn/bao-mat", changeFrequency: "yearly", priority: 0.4 },
     ])
     expect(warnSpy).toHaveBeenCalledTimes(2)
   })
@@ -391,6 +406,11 @@ describe("sitemap.ts", () => {
       "https://give.vn/don-vi-to-chuc",
       "https://give.vn/trai-nghiem",
       "https://give.vn/kiem-tra-sao-ke",
+      "https://give.vn/nghi-dinh-93",
+      "https://give.vn/gioi-thieu",
+      "https://give.vn/lien-he",
+      "https://give.vn/dieu-khoan",
+      "https://give.vn/bao-mat",
       "https://give.vn/chien-dich/chien-dich-1",
       "https://give.vn/chien-dich/chien-dich-1/sao-ke",
     ])
@@ -427,8 +447,8 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 9 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(9 + 1250 + 1250)
+    // 14 static + 1250 campaign URLs + 1250 statement URLs
+    expect(entries).toHaveLength(14 + 1250 + 1250)
   })
 
   it("emits active /danh-muc/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
@@ -467,6 +487,11 @@ describe("sitemap.ts", () => {
       "https://give.vn/don-vi-to-chuc",
       "https://give.vn/trai-nghiem",
       "https://give.vn/kiem-tra-sao-ke",
+      "https://give.vn/nghi-dinh-93",
+      "https://give.vn/gioi-thieu",
+      "https://give.vn/lien-he",
+      "https://give.vn/dieu-khoan",
+      "https://give.vn/bao-mat",
       "https://give.vn/danh-muc/y-te",
     ])
 
@@ -503,6 +528,11 @@ describe("sitemap.ts", () => {
       "https://give.vn/don-vi-to-chuc",
       "https://give.vn/trai-nghiem",
       "https://give.vn/kiem-tra-sao-ke",
+      "https://give.vn/nghi-dinh-93",
+      "https://give.vn/gioi-thieu",
+      "https://give.vn/lien-he",
+      "https://give.vn/dieu-khoan",
+      "https://give.vn/bao-mat",
       "https://give.vn/chien-dich/chien-dich-1",
       "https://give.vn/chien-dich/chien-dich-1/sao-ke",
     ])

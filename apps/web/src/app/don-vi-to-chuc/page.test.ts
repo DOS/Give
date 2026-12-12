@@ -71,6 +71,11 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(checkerLink).not.toBeNull()
     expect(checkerLink?.className).toContain("min-h-11")
     expect(checkerLink?.className).not.toContain("btn-primary")
+    const decree93Link = pillarsSection.querySelector('a[href="/nghi-dinh-93"]')
+    expect(decree93Link).not.toBeNull()
+    expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")
+    expect(decree93Link?.className).toContain("min-h-11")
+    expect(decree93Link?.className).not.toContain("btn-primary")
 
     // Interactive 0% fee comparator mounted.
     expect(doc.querySelector("[data-organizer-fee-comparison]")).not.toBeNull()

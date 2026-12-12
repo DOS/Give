@@ -12,6 +12,45 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v20 (2026-12-11)
+
+Changes on `dev` since Give v19 (`a898229e`, Canonical Vietnamese Trust, Legal &
+Contact Pages + Interactive Browser-Local Decree 93/2021 Compliance
+Self-Assessment Tool — 100% App-only release, zero database schema changes,
+shaped by Modern Web Guidance):
+
+- Interactive Browser-Local Decree 93/2021 Compliance Self-Assessment Tool
+  (`/nghi-dinh-93`): adds pure browser-local Decree 93/2021 evaluation engine
+  (`apps/web/src/lib/decree-93-checklist.ts`) covering 10 statutory criteria
+  across 3 lifecycle phases (opening notice & dedicated account under Art. 17,
+  receipt tracking & 90-day cutoff under Art. 17/19, disbursement & public
+  disclosure under Art. 18/19/20), resilient `try/catch` `localStorage` state
+  with one-tap reset, XSS-safe plain-text copyable/printable Article 17 opening
+  notice & Article 19 closing report templates, calm non-legal-advice
+  disclaimer, `FAQPage` `safeJsonLd`, and zero server/network uploads (`#543` /
+  `#547`).
+- Canonical Vietnamese Trust, Legal & Contact Pages (`/gioi-thieu`,
+  `/dieu-khoan`, `/bao-mat`, `/lien-he`): adds Give mission & zero-custody /
+  0%-platform-fee overview (`/gioi-thieu`), Vietnam-first Terms of Service
+  clarifying technological intermediary status and organizer Decree 93/2021
+  obligations (`/dieu-khoan`), Decree 13/2023/NĐ-CP Personal Data Protection &
+  Privacy Policy documenting public statement PII masking, browser-local tools,
+  and Article 9 data-subject rights (`/bao-mat`), and Contact & Abuse Reporting
+  Hub centralized on `GIVE_CONTACT_EMAIL` (`hi@give.vn`) with `[BÁO CÁO VI
+PHẠM]` channel (`/lien-he`), all with `WebPage`/`FAQPage` `safeJsonLd` and
+  `DESIGN.md` semantic tokens (`#544` / `#546`).
+- Trust & Decree 93 OG Cards, Proxy CDN Exemption, Footer, HTTP 301 Redirects,
+  Cross-links & Sitemap: adds `buildDecree93OgCardModel()` and
+  `buildAboutOgCardModel()` in `lib/og-cards.ts`, dynamic 1200×630 PNG OG routes
+  at `/nghi-dinh-93/opengraph-image` and `/gioi-thieu/opengraph-image` (bundled
+  local Be Vietnam Pro TTFs, zero outbound fetches, `PUBLIC_COVER_CACHE` +
+  `nosniff`), dual-synced `proxy.ts` CDN exemptions (`EXACT_PUBLIC_OG_IMAGE_RE`
+  - `config.matcher`), `SiteFooter.tsx` integration preserving strictly 3
+    `<nav>` landmarks, 6 explicit `statusCode: 301` redirects (`/about`, `/terms`,
+    `/privacy`, `/contact`, `/decree-93`, `/nd-93` -> canonical Vietnamese slugs;
+    31 redirects total), contextual cross-links on `/don-vi-to-chuc` &
+    `/minh-bach`, and `sitemap.ts` SEO registration (`#545` / `#548`).
+
 ### Give v19 (2026-12-11)
 
 Changes on `dev` since Give v18 (`73782139`, Vietnamese Public URL Slugs,
@@ -2791,6 +2830,16 @@ Promoted with JOY's approval:
 
 Promoted with JOY's approval:
 
+- **Give v19 (`#535`–`#537`, 100% App-only release):** Give `main` merged `dev`
+  through #542 (merge commit `a898229e`, zero new database migrations, verified
+  live on `https://give.vn`), deploying sticky-safe viewport overflow & header
+  alignment fix (`#535` / #538), rich 6-project Vietnamese sample showcase 0-DB
+  fallback on `/`, `/chien-dich`, and multi-project `/trai-nghiem` with built-in
+  semantic-token SVG covers and strict non-transfer safety (`#536` / #539), full
+  Vietnamese public URL slugs with 25 ordered HTTP 301 redirects in
+  `next.config.ts`, synced `proxy.ts`, and canonical `sitemap.ts` (`#537` /
+  #540), and release docs sync (#541).
+
 - **Give v18 (`#527`–`#529`, 100% App-only release):** Give `main` merged `dev`
   through #534 (merge commit `73782139`, zero new database migrations, verified
   live on `https://give.vn`), deploying 4 new production Vietnamese bank
@@ -2812,12 +2861,14 @@ Promoted with JOY's approval:
 
 ### Pending Production (on `dev` / Beta, 2026-12-11)
 
-- **Give v19 (`#535`–`#537`, Vietnamese Public URL Slugs, Homepage 6-Project
-  Sample Showcase & Horizontal Layout Fix — 100% App-only, zero DB changes):**
-  Sticky-safe viewport overflow & header alignment fix (`#535` / `PR #538`),
-  rich 6-project Vietnamese sample showcase 0-DB fallback on `/`, discovery, and
-  multi-project `/trai-nghiem` with built-in semantic-token SVG covers and strict
-  non-transfer safety (`#536` / `PR #539`), and full Vietnamese public URL slugs
-  with 25 HTTP 301 permanent redirects in `next.config.ts`, synced `proxy.ts`,
-  and canonical `sitemap.ts` (`#537` / `PR #540`) are staged on `dev`
+- **Give v20 (`#543`–`#545`, Canonical Vietnamese Trust, Legal & Contact Pages +
+  Interactive Browser-Local Decree 93/2021 Compliance Self-Assessment Tool —
+  100% App-only, zero DB changes):** Interactive browser-local Decree 93/2021
+  self-assessment tool & Article 17/19 plain-text notice templates on
+  `/nghi-dinh-93` (`#543` / `PR #547`), 4 canonical Vietnamese Trust, Legal &
+  Contact pages at `/gioi-thieu`, `/dieu-khoan`, `/bao-mat`, and `/lien-he`
+  aligned with Decree 93/2021 and Decree 13/2023 (`#544` / `PR #546`), and
+  dynamic 1200×630 PNG OG cards, dual-synced `proxy.ts` CDN exemptions,
+  `SiteFooter` integration, 6 explicit HTTP 301 redirects, cross-links &
+  `sitemap.ts` registration (`#545` / `PR #548`) are staged on `dev`
   (`https://beta.give.vn`) and await Production promotion.

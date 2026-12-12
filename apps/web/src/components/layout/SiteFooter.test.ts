@@ -58,4 +58,34 @@ describe("SiteFooter", () => {
       /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/trai-nghiem">Trải nghiệm thử \(Demo 60s\)<\/a><\/li>/
     )
   })
+
+  it("links /nghi-dinh-93 under Minh bạch and exposes canonical Trust & Legal links while preserving exact 3 <nav> elements (DOS/Give#545)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/nghi-dinh-93">Kiểm tra Nghị định 93<\/a><\/li>/
+    )
+
+    for (const [href, label] of [
+      ["/gioi-thieu", "Giới thiệu"],
+      ["/dieu-khoan", "Điều khoản"],
+      ["/bao-mat", "Bảo mật"],
+      ["/lien-he", "Liên hệ"],
+    ]) {
+      const escapedHref = href.replaceAll("/", "\\/")
+      expect(html).toMatch(
+        new RegExp(
+          `<li class="relative flex min-h-11 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="${escapedHref}">${label}<\\/a><\\/li>`
+        )
+      )
+    }
+
+    // Zero legacy English URLs in footer links.
+    for (const legacyHref of ["/about", "/terms", "/privacy", "/contact", "/decree-93", "/nd-93"]) {
+      expect(html).not.toContain(`href="${legacyHref}"`)
+    }
+  })
 })
