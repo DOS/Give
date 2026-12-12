@@ -166,8 +166,8 @@ export default function AboutPage() {
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
           {ARCHITECTURE_PILLARS.map((pillar) => (
-            <li key={pillar.id} className="min-w-0 rounded-md bg-surface p-6">
-              <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+            <li key={pillar.id} className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6">
+              <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 {pillar.icon}
               </span>
               <h3 className="mt-4 text-h3">{pillar.title}</h3>
@@ -191,8 +191,8 @@ export default function AboutPage() {
         </p>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2">
-          <div className="min-w-0 rounded-md bg-surface p-6 lg:p-8">
-            <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+          <div className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6 lg:p-8">
+            <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
               <HeartIcon width={24} height={24} />
             </span>
             <h3 className="mt-4 text-h3">Give — Từ thiện linh hoạt</h3>
@@ -208,8 +208,8 @@ export default function AboutPage() {
             </div>
           </div>
 
-          <div className="min-w-0 rounded-md bg-surface p-6 lg:p-8">
-            <span className="inline-flex size-11 items-center justify-center rounded bg-accent-soft text-accent">
+          <div className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6 lg:p-8">
+            <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-accent-soft text-accent">
               <SparkIcon width={24} height={24} />
             </span>
             <h3 className="mt-4 text-h3">Back — Dự án sáng tạo (All-or-nothing)</h3>
@@ -364,11 +364,11 @@ function ExploreItem({
   children: ReactNode
 }) {
   return (
-    <li className="min-w-0">
-      <span className="text-primary">{icon}</span>
+    <li className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0">
+      <span className="justify-self-start text-primary">{icon}</span>
       <h3 className="mt-3 text-h3">{title}</h3>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
-      <Link href={href} className="mt-2 inline-flex min-h-11 items-center link">
+      <Link href={href} className="mt-2 inline-flex min-h-11 items-center justify-self-start link">
         {linkLabel}
       </Link>
     </li>

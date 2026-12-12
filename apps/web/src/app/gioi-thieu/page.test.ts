@@ -130,6 +130,29 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(html).not.toContain("rounded-full")
     expect(doc.querySelector(".card .card")).toBeNull()
 
+    // Multi-column card grids use CSS subgrid for baseline alignment (DOS/Give#602).
+    const pillarItems = Array.from(doc.querySelectorAll("#kien-truc ul > li"))
+    expect(pillarItems).toHaveLength(3)
+    for (const item of pillarItems) {
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
+    const modeCards = Array.from(doc.querySelectorAll("#hai-hinh-thuc > div.grid > div"))
+    expect(modeCards).toHaveLength(2)
+    for (const card of modeCards) {
+      expect(card.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
+    const exploreItems = Array.from(doc.querySelectorAll("#cong-cu-minh-bach ul > li"))
+    expect(exploreItems).toHaveLength(4)
+    for (const item of exploreItems) {
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
+
     // Zero legacy English internal links.
     for (const a of Array.from(doc.querySelectorAll("a[href]"))) {
       const href = a.getAttribute("href") ?? ""

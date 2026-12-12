@@ -58,8 +58,13 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     // 3-step zero-custody flow in an ordered list.
     const flowSection = doc.querySelector("#quy-trinh")!
     expect(flowSection).not.toBeNull()
-    const steps = flowSection.querySelectorAll("ol > li")
+    const steps = Array.from(flowSection.querySelectorAll("ol > li"))
     expect(steps).toHaveLength(3)
+    for (const step of steps) {
+      expect(step.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
     expect(flowSection.textContent).toContain("VietQR")
     expect(flowSection.textContent).toContain("Nghị định 93/2021")
 
@@ -69,7 +74,13 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     // Governance guarantees + quiet links to /to-chuc and /transparency.
     const govSection = doc.querySelector("#quan-tri")!
     expect(govSection).not.toBeNull()
-    expect(govSection.querySelectorAll("ul > li")).toHaveLength(4)
+    const govItems = Array.from(govSection.querySelectorAll("ul > li"))
+    expect(govItems).toHaveLength(4)
+    for (const item of govItems) {
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
     expect(govSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(govSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     const csrProposalLink = govSection.querySelector('a[href="/de-xuat-csr"]')

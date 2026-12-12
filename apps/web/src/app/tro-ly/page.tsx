@@ -207,7 +207,7 @@ export default function PublicAssistantPage() {
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
           {ASSISTANT_TOPICS.map((topic) => (
-            <li key={topic.id} className="min-w-0 rounded-md bg-surface p-6">
+            <li key={topic.id} className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6">
               <div className="flex items-center justify-between gap-3">
                 <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
                   {topic.icon}
@@ -216,7 +216,10 @@ export default function PublicAssistantPage() {
               </div>
               <h3 className="mt-4 text-h3 text-fg">{topic.title}</h3>
               <p className="mt-2 max-w-[68ch] text-sm text-muted">{topic.description}</p>
-              <Link href={topic.href} className="mt-3 inline-flex min-h-11 items-center text-sm link">
+              <Link
+                href={topic.href}
+                className="mt-3 inline-flex min-h-11 items-center justify-self-start text-sm link"
+              >
                 {topic.linkLabel}
               </Link>
             </li>

@@ -200,26 +200,28 @@ function CategoryHubCard({ summary }: { summary: CategoryHubSummary }) {
     <article
       data-ring-box
       data-category-card={category.slug}
-      className="group relative flex h-full min-w-0 flex-col card p-4 transition-colors duration-150 hover:border-muted sm:p-6"
+      className="group relative row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 transition-colors duration-150 hover:border-muted sm:p-6"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={appliesToTone(category.applies_to)}>{CATEGORY_APPLIES_TO_LABELS[category.applies_to]}</Badge>
+      <div className="min-w-0 pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={appliesToTone(category.applies_to)}>{CATEGORY_APPLIES_TO_LABELS[category.applies_to]}</Badge>
+        </div>
+
+        <h3 className="mt-3 line-clamp-2 text-h3 break-words">
+          <Link
+            href={href}
+            className="group-hover:underline group-hover:underline-offset-4 after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+          >
+            {category.name}
+          </Link>
+        </h3>
+
+        {description && <p className="mt-2 line-clamp-2 text-sm text-muted">{description}</p>}
       </div>
-
-      <h3 className="mt-3 line-clamp-2 text-h3 break-words">
-        <Link
-          href={href}
-          className="group-hover:underline group-hover:underline-offset-4 after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
-        >
-          {category.name}
-        </Link>
-      </h3>
-
-      {description && <p className="mt-2 line-clamp-2 text-sm text-muted">{description}</p>}
 
       {benchmark ? (
         <>
-          <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-4">
+          <dl className="grid grid-cols-2 content-start gap-4 border-t border-border py-4">
             <div className="min-w-0">
               <dt className="text-sm text-muted">Tiền đã nhận qua sao kê</dt>
               <dd
@@ -240,20 +242,18 @@ function CategoryHubCard({ summary }: { summary: CategoryHubSummary }) {
             </div>
           </dl>
 
-          <div className="mt-auto pt-4">
-            <div className="border-t border-border pt-3">
-              <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
-              {benchmark.unexplainedOutCount > 0 && (
-                <p className="mt-1 text-sm font-medium text-warning tabular-nums">
-                  Còn {formatCount(benchmark.unexplainedOutCount)} khoản chi chưa giải trình
-                </p>
-              )}
-            </div>
+          <div className="row-start-3 border-t border-border pt-3">
+            <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
+            {benchmark.unexplainedOutCount > 0 && (
+              <p className="mt-1 text-sm font-medium text-warning tabular-nums">
+                Còn {formatCount(benchmark.unexplainedOutCount)} khoản chi chưa giải trình
+              </p>
+            )}
           </div>
         </>
       ) : (
-        <div className="mt-auto pt-4">
-          <p className="border-t border-border pt-3 text-sm font-medium text-primary">Xem chiến dịch trong danh mục</p>
+        <div className="row-start-3 border-t border-border pt-3">
+          <p className="text-sm font-medium text-primary">Xem chiến dịch trong danh mục</p>
         </div>
       )}
     </article>
@@ -351,9 +351,7 @@ export default async function CategoriesIndexPage({
         {summaries.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {summaries.map((summary) => (
-              <div key={summary.category.slug} className="min-w-0">
-                <CategoryHubCard summary={summary} />
-              </div>
+              <CategoryHubCard key={summary.category.slug} summary={summary} />
             ))}
           </div>
         ) : typeFilter ? (
