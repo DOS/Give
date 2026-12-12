@@ -8,6 +8,7 @@
  * server modules (`client-boundary.test.ts`).
  */
 
+import type { ImageScanConfidence, ImageScanSourceKind } from "@/lib/ai-screening/image-scanner-types"
 import {
   VN_BANK_BIN_TO_DOSAFE_CODE,
   type RiskLevel,
@@ -17,7 +18,20 @@ import {
 } from "@/lib/ai-screening/types"
 import { BANKS } from "@/lib/banks"
 
-export type PublicAiCheckMode = "campaign" | "manual"
+export type PublicAiCheckMode = "scan" | "campaign" | "manual"
+
+export const IMAGE_SCAN_SOURCE_KIND_LABELS_VI: Record<ImageScanSourceKind, string> = {
+  fundraising_post: "Bài kêu gọi quyên góp",
+  transfer_receipt: "Biên nhận chuyển khoản",
+  statement_screenshot: "Ảnh chụp sao kê ngân hàng",
+  other: "Ảnh chứng từ / tài liệu khác",
+}
+
+export const IMAGE_SCAN_CONFIDENCE_LABELS_VI: Record<ImageScanConfidence, string> = {
+  high: "Độ rõ ảnh: Cao",
+  medium: "Độ rõ ảnh: Trung bình",
+  low: "Độ rõ ảnh: Thấp",
+}
 
 export type PublicAiCheckField =
   | "campaignQuery"

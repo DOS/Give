@@ -3,6 +3,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import type { ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
 import { SCREENING_DISCLAIMER_VI, VN_BANK_BIN_TO_DOSAFE_CODE, type ScreeningReport } from "@/lib/ai-screening/types"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -34,8 +35,19 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   restorePolyfills()
 })
+
+function switchTab(tabValue: "scan" | "campaign" | "manual") {
+  const tab = container.querySelector<HTMLButtonElement>(`[data-checker-tab="${tabValue}"]`)!
+  expect(tab).not.toBeNull()
+  act(() => {
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+    tab.click()
+  })
+  return tab
+}
 
 function makeSampleReport(overrides: Partial<ScreeningReport> = {}): ScreeningReport {
   return {
@@ -141,6 +153,34 @@ function makeSampleReport(overrides: Partial<ScreeningReport> = {}): ScreeningRe
   }
 }
 
+function makeSampleImageScanResponse(): ImageScanResponse {
+  return {
+    ok: true,
+    extraction: {
+      sourceKind: "fundraising_post",
+      phones: [{ phone: "0912345678", phoneMasked: "****5678" }],
+      bankAccounts: [
+        {
+          accountNumber: "19034567890123",
+          accountMasked: "****0123",
+          bankName: "Techcombank",
+          bankBin: "970407",
+          accountHolderName: "NGUYEN VAN A",
+        },
+      ],
+      organizerName: "Nhóm Thiện Nguyện Khẩn Cấp",
+      campaignTitle: "Kêu gọi hỗ trợ ca mổ khẩn cấp",
+      storyExcerpt: "Mọi người chuyển gấp trong hôm nay giúp gia đình qua số tài khoản trên.",
+      amountMentionedVnd: "50000000",
+      visualRedFlags: ["Phông chữ số tiền trên ảnh có dấu hiệu lệch so với dòng văn bản xung quanh."],
+      confidence: "high",
+      containsNoFundraisingData: false,
+    },
+    report: makeSampleReport(),
+    message: "Đã trích xuất thông tin từ ảnh và hoàn tất đối chiếu tự động qua Give & DOSafe.",
+  }
+}
+
 describe("checker-shared helpers", () => {
   it("extracts valid Give campaign slugs and rejects untrusted hosts", () => {
     expect(extractGiveCampaignSlug("https://give.vn/chien-dich/hoc-bong-2026")).toBe("hoc-bong-2026")
@@ -161,8 +201,8 @@ describe("checker-shared helpers", () => {
   })
 })
 
-describe("AiCheckerClient interactive behavior (DOS/Give#555)", () => {
-  it("renders accessible tabs, bank selector from VN_BANK_BIN_TO_DOSAFE_CODE, honeypot, and triggers synthetic demo preset", async () => {
+describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", () => {
+  it("renders 3 accessible tabs, 47-bank selector, honeypot, and triggers synthetic demo preset", async () => {
     const actionMock = vi.fn<PublicAiCheckAction>(async (_prev, formData) => {
       const presetId = formData.get("presetId")
       if (presetId === "suspicious_sample") {
@@ -192,7 +232,13 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555)", () => {
       root.render(createElement(AiCheckerClient, { action: actionMock }))
     })
 
-    // Strictly 1 primary button in the workspace
+    // 3 tabs present with Scan tab active by default
+    expect(container.querySelector('[data-checker-tab="scan"]')?.textContent).toContain("Quét ảnh bài đăng / chứng từ")
+    expect(container.querySelector('[data-checker-tab="campaign"]')?.textContent).toContain("Kiểm tra chiến dịch Give")
+    expect(container.querySelector('[data-checker-tab="manual"]')?.textContent).toContain("Nhập SĐT / STK / nội dung")
+    expect(container.querySelector("[data-image-scan-dropzone]")).not.toBeNull()
+
+    // Strictly 1 primary button in the workspace on scan tab
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
 
@@ -202,13 +248,10 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555)", () => {
     expect(honeypot).not.toBeNull()
     expect(honeypot?.tabIndex).toBe(-1)
 
-    // Switch to manual tab and confirm bank selector covers NAPAS BINs + labels paired with htmlFor
-    const manualTab = container.querySelector<HTMLButtonElement>('[data-checker-tab="manual"]')!
-    act(() => {
-      manualTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
-      manualTab.click()
-    })
+    // Switch to manual tab and confirm bank selector covers all 47 NAPAS BINs + still 1 primary button
+    const manualTab = switchTab("manual")
     expect(manualTab.getAttribute("aria-selected")).toBe("true")
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
 
     const bankSelect = container.querySelector<HTMLSelectElement>('select[name="bankBin"]')!
     expect(bankSelect).not.toBeNull()
@@ -231,6 +274,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555)", () => {
     expect(actionMock).toHaveBeenCalledTimes(1)
     expect(container.querySelector("[data-screening-report]")).not.toBeNull()
     expect(container.querySelector("[data-demo-banner]")).not.toBeNull()
+    expect(container.querySelector("[data-open-verification-card]")).not.toBeNull()
     expect(container.querySelector('[data-overall-risk-badge="critical"]')?.textContent).toContain(
       "Cảnh báo nghiêm trọng"
     )
@@ -264,6 +308,189 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555)", () => {
     )
   })
 
+  it("uploads/pastes a PNG to POST /api/ai-checker/scan-image, renders masked extraction + report, prefills manual tab, and opens VerificationCardModal", async () => {
+    const sampleScan = makeSampleImageScanResponse()
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify(sampleScan), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const writeTextMock = vi.fn<(text: string) => Promise<void>>(async () => {})
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+
+    const noopAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "ignored",
+      submittedAt: 1,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: noopAction }))
+    })
+
+    // Simulate pasting a PNG image on window while scan tab is active
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "fb-post.png", { type: "image/png" })
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true })
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: {
+        files: [pngFile],
+        items: [],
+      },
+    })
+
+    await act(async () => {
+      window.dispatchEvent(pasteEvent)
+    })
+
+    // Verify POST /api/ai-checker/scan-image called with FormData (`image`)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0]!
+    expect(requestUrl).toBe("/api/ai-checker/scan-image")
+    expect(requestInit?.method).toBe("POST")
+    expect(requestInit?.body).toBeInstanceOf(FormData)
+    const sentImage = (requestInit?.body as FormData).get("image")
+    expect(sentImage).toBeInstanceOf(File)
+
+    // Verify extracted Decree 13 summary card + visual red flags + full 4-layer report
+    const extractionCard = container.querySelector("[data-image-extraction-card]")!
+    expect(extractionCard).not.toBeNull()
+    expect(extractionCard.textContent).toContain("Thông tin AI trích xuất từ ảnh (đã che theo Nghị định 13)")
+    expect(extractionCard.textContent).toContain("09****678")
+    expect(extractionCard.textContent).toContain("****0123")
+    expect(extractionCard.textContent).toContain("Techcombank")
+    expect(extractionCard.textContent).toContain("970407")
+    // Raw unmasked PII MUST NEVER appear inside the displayed extraction card
+    expect(extractionCard.textContent).not.toContain("0912345678")
+    expect(extractionCard.textContent).not.toContain("19034567890123")
+
+    const redFlags = container.querySelector("[data-visual-red-flags]")!
+    expect(redFlags).not.toBeNull()
+    expect(redFlags.textContent).toContain("Phông chữ số tiền trên ảnh có dấu hiệu lệch")
+
+    expect(container.querySelector("[data-screening-report]")).not.toBeNull()
+    expect(container.querySelector("[data-overall-score]")?.textContent).toBe("84/100")
+
+    // Open VerificationCardModal and verify Decree 13 masked Zalo caption copy + PNG export button
+    const openModalBtn = container.querySelector<HTMLButtonElement>("[data-open-verification-card]")!
+    act(() => {
+      openModalBtn.click()
+    })
+
+    const modal = document.body.querySelector("[data-verification-card-modal]")!
+    expect(modal).not.toBeNull()
+    expect(modal.textContent).toContain("SĐT & số tài khoản trên thẻ và bài đăng đã được tự động che theo Nghị định 13")
+    expect(modal.querySelector("img[data-verification-card-preview]")).not.toBeNull()
+    expect(modal.querySelector("[data-download-card-png]")).not.toBeNull()
+
+    const copyZaloBtn = modal.querySelector<HTMLButtonElement>("[data-copy-zalo-caption]")!
+    await act(async () => {
+      copyZaloBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const copiedZalo = writeTextMock.mock.calls[0]?.[0] ?? ""
+    expect(copiedZalo).toContain("09****678")
+    expect(copiedZalo).toContain("****0123")
+    expect(copiedZalo).toContain("https://give.vn/kiem-tra-ai")
+    expect(copiedZalo).not.toContain("0912345678")
+    expect(copiedZalo).not.toContain("19034567890123")
+    expect(modal.querySelector("[data-card-copy-status]")?.textContent).toContain("Đã sao chép bài đăng Zalo")
+
+    // Close modal via close button
+    const closeBtn = modal.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')!
+    act(() => {
+      closeBtn.click()
+    })
+
+    // Click "Chỉnh sửa & kiểm tra lại thủ công" and confirm manual fields are pre-filled in RAM
+    const editManualBtn = container.querySelector<HTMLButtonElement>("[data-edit-extracted-manual]")!
+    act(() => {
+      editManualBtn.click()
+    })
+
+    expect(container.querySelector('[data-checker-tab="manual"]')?.getAttribute("aria-selected")).toBe("true")
+    expect(container.querySelector<HTMLInputElement>('input[name="phone"]')?.value).toBe("0912345678")
+    expect(container.querySelector<HTMLSelectElement>('select[name="bankBin"]')?.value).toBe("970407")
+    expect(container.querySelector<HTMLInputElement>('input[name="accountNumber"]')?.value).toBe("19034567890123")
+    expect(container.querySelector<HTMLInputElement>('input[name="accountName"]')?.value).toBe("NGUYEN VAN A")
+    expect(container.querySelector<HTMLInputElement>('input[name="organizerName"]')?.value).toBe(
+      "Nhóm Thiện Nguyện Khẩn Cấp"
+    )
+    expect(container.querySelector<HTMLInputElement>('input[name="campaignTitle"]')?.value).toBe(
+      "Kêu gọi hỗ trợ ca mổ khẩn cấp"
+    )
+    expect(container.querySelector<HTMLInputElement>('input[name="goalAmountVnd"]')?.value).toBe("50000000")
+  })
+
+  it("handles 503 AI_UNAVAILABLE and 429 RATE_LIMITED scan errors with 1-tap manual fallback", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: false,
+            code: "AI_UNAVAILABLE",
+            error: "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng.",
+          }),
+          { status: 503, headers: { "content-type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: false,
+            code: "RATE_LIMITED",
+            error: "Bạn đã dùng hết 5 lượt quét ảnh AI trong 15 phút qua.",
+            retryAfterSeconds: 120,
+          }),
+          { status: 429, headers: { "content-type": "application/json" } }
+        )
+      )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const noopAction = vi.fn<PublicAiCheckAction>(async () => ({
+      ok: true,
+      status: "ignored",
+      submittedAt: 1,
+    }))
+
+    act(() => {
+      root.render(createElement(AiCheckerClient, { action: noopAction }))
+    })
+
+    const fileInput = container.querySelector<HTMLInputElement>("[data-image-scan-input]")!
+    const file1 = new File([new Uint8Array([0xff, 0xd8, 0xff])], "receipt.jpg", { type: "image/jpeg" })
+    Object.defineProperty(fileInput, "files", { value: [file1], configurable: true })
+
+    // 503 error
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    const err503 = container.querySelector("[data-image-scan-error]")!
+    expect(err503).not.toBeNull()
+    expect(err503.textContent).toContain("Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng")
+
+    // 429 error + click manual fallback button
+    const file2 = new File([new Uint8Array([0xff, 0xd8, 0xff])], "receipt2.jpg", { type: "image/jpeg" })
+    Object.defineProperty(fileInput, "files", { value: [file2], configurable: true })
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    const err429 = container.querySelector("[data-image-scan-error]")!
+    expect(err429.textContent).toContain("5 lượt quét ảnh AI")
+
+    const fallbackBtn = container.querySelector<HTMLButtonElement>("[data-image-scan-manual-fallback]")!
+    act(() => {
+      fallbackBtn.click()
+    })
+    expect(container.querySelector('[data-checker-tab="manual"]')?.getAttribute("aria-selected")).toBe("true")
+  })
+
   it("renders rate-limited and field validation alerts cleanly inside the polite live region", async () => {
     const rateLimitedAction = vi.fn<PublicAiCheckAction>(async () => ({
       ok: false,
@@ -278,6 +505,7 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555)", () => {
       root.render(createElement(AiCheckerClient, { action: rateLimitedAction }))
     })
 
+    switchTab("campaign")
     const submitBtn = container.querySelector<HTMLButtonElement>("[data-submit-check]")!
     await act(async () => {
       submitBtn.form?.dispatchEvent(

@@ -14,10 +14,12 @@ import {
   CheckBadgeIcon,
   CheckIcon,
   FlagIcon,
+  ImageIcon,
   LedgerIcon,
   LinkIcon,
   LockIcon,
   SearchIcon,
+  ShareIcon,
   ShieldIcon,
   SparkIcon,
   UsersIcon,
@@ -25,6 +27,7 @@ import {
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
+import type { ImageScanExtraction, ImageScanResponse } from "@/lib/ai-screening/image-scanner-types"
 import {
   SCREENING_DEMO_PRESETS,
   SCREENING_DISCLAIMER_VI,
@@ -37,15 +40,25 @@ import {
   type SignalSeverity,
 } from "@/lib/ai-screening/types"
 import { cn } from "@/lib/utils"
+import {
+  maskBankAccountForCard,
+  maskPhoneForCard,
+  scrubPiiInText,
+  type VerificationCardInput,
+} from "@/lib/verification-card"
 
 import {
   CHECKER_PILLAR_TITLES_VI,
   CHECKER_RISK_BADGE_LABELS_VI,
+  IMAGE_SCAN_CONFIDENCE_LABELS_VI,
+  IMAGE_SCAN_SOURCE_KIND_LABELS_VI,
   SUPPORTED_CHECKER_BANKS,
   type PublicAiCheckAction,
   type PublicAiCheckMode,
   type PublicAiCheckResult,
 } from "./checker-shared"
+import { ImageDropzoneScanner } from "./ImageDropzoneScanner"
+import { VerificationCardModal } from "./VerificationCardModal"
 
 export interface AiCheckerClientProps {
   action: PublicAiCheckAction
@@ -271,11 +284,134 @@ function DosafeVerdictRow({ verdict }: { verdict: DosafeEntityVerdict }) {
   )
 }
 
+function formatMentionedAmountVi(raw: string | null): string | null {
+  if (!raw) return null
+  if (/^\d+$/.test(raw)) {
+    const grouped = raw.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+    return `${grouped} ₫`
+  }
+  return raw
+}
+
+function ExtractedImageSummaryPanel({
+  extraction,
+  onEditManual,
+}: {
+  extraction: ImageScanExtraction
+  onEditManual: () => void
+}) {
+  const formattedAmount = formatMentionedAmountVi(extraction.amountMentionedVnd)
+
+  return (
+    <div className="min-w-0 space-y-4 rounded-md bg-surface p-4" data-image-extraction-card>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <ImageIcon width={18} height={18} className="shrink-0 text-primary" />
+            <h4 className="text-base font-semibold text-fg">
+              Thông tin AI trích xuất từ ảnh (đã che theo Nghị định 13)
+            </h4>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="brand">{IMAGE_SCAN_SOURCE_KIND_LABELS_VI[extraction.sourceKind]}</Badge>
+            <Badge tone={extraction.confidence === "low" ? "warning" : "neutral"}>
+              {IMAGE_SCAN_CONFIDENCE_LABELS_VI[extraction.confidence]}
+            </Badge>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onEditManual}
+          className="min-h-11 shrink-0 max-sm:w-full"
+          data-edit-extracted-manual
+        >
+          Chỉnh sửa &amp; kiểm tra lại thủ công
+        </Button>
+      </div>
+
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        {extraction.phones.length > 0 && (
+          <div className="min-w-0 rounded bg-raised p-3">
+            <dt className="text-muted">Số điện thoại phát hiện (đã che)</dt>
+            <dd className="mt-1 flex flex-wrap gap-2 font-semibold text-fg tabular-nums">
+              {extraction.phones.map((item, idx) => (
+                <span key={`${item.phoneMasked}-${idx}`} data-extracted-phone>
+                  {maskPhoneForCard(item.phone) ?? item.phoneMasked}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
+
+        {extraction.bankAccounts.length > 0 && (
+          <div className="min-w-0 rounded bg-raised p-3">
+            <dt className="text-muted">Tài khoản ngân hàng phát hiện (đã che · 47 NH NAPAS)</dt>
+            <dd className="mt-1 space-y-1">
+              {extraction.bankAccounts.map((acc, idx) => (
+                <div key={`${acc.accountMasked}-${idx}`} className="font-semibold text-fg" data-extracted-bank>
+                  <span className="tabular-nums">{maskBankAccountForCard(acc.accountNumber) ?? acc.accountMasked}</span>
+                  {acc.bankName && (
+                    <span className="font-normal text-muted">
+                      {" "}
+                      · {acc.bankName}
+                      {acc.bankBin ? ` (BIN ${acc.bankBin})` : ""}
+                    </span>
+                  )}
+                  {acc.accountHolderName && (
+                    <span className="block text-sm font-normal text-muted">Chủ TK: {acc.accountHolderName}</span>
+                  )}
+                </div>
+              ))}
+            </dd>
+          </div>
+        )}
+
+        {(extraction.organizerName || extraction.campaignTitle) && (
+          <div className="min-w-0 rounded bg-raised p-3 sm:col-span-2">
+            <dt className="text-muted">Người / nội dung kêu gọi đọc được từ ảnh</dt>
+            <dd className="mt-1 space-y-1 text-fg">
+              {extraction.campaignTitle && (
+                <p className="font-semibold">{scrubPiiInText(extraction.campaignTitle, 200)}</p>
+              )}
+              {extraction.organizerName && (
+                <p className="text-sm text-muted">
+                  Người / nhóm kêu gọi: {scrubPiiInText(extraction.organizerName, 140)}
+                </p>
+              )}
+              {formattedAmount && (
+                <p className="text-sm text-muted tabular-nums">Số tiền nêu trong ảnh: {formattedAmount}</p>
+              )}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {extraction.visualRedFlags.length > 0 && (
+        <div className="space-y-2 rounded bg-warning-soft p-3" data-visual-red-flags>
+          <p className="flex items-center gap-2 text-sm font-semibold text-warning">
+            <AlertCircleIcon width={16} height={16} className="shrink-0" />
+            <span>Dấu hiệu bất thường quan sát được trên ảnh</span>
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+            {extraction.visualRedFlags.map((flag, idx) => (
+              <li key={idx} className="max-w-[68ch]">
+                {scrubPiiInText(flag, 200)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
- * Interactive Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555).
+ * Interactive Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555, DOS/Give#616).
  *
  * Strict invariants:
- * - Client-safe imports ONLY (`@/lib/ai-screening/types`, `@/components/ui/*`, `./checker-shared`).
+ * - Client-safe imports ONLY (`@/lib/ai-screening/*`, `@/lib/verification-card`, `@/components/ui/*`, `./checker-shared`).
  *   Server Action is injected via the `action` prop from `page.tsx` (`client-boundary.test.ts`).
  * - Give semantic tokens only, zero nested `.card .card`, strictly 1 `.btn-primary` in workspace,
  *   `min-h-11` interactive targets, `tabular-nums`, polite `aria-live` announcements.
@@ -283,20 +419,28 @@ function DosafeVerdictRow({ verdict }: { verdict: DosafeEntityVerdict }) {
 export function AiCheckerClient({ action }: AiCheckerClientProps) {
   const idPrefix = useId()
   const [state, formAction, pending] = useActionState<PublicAiCheckResult | null, FormData>(action, null)
-  const [activeTab, setActiveTab] = useState<PublicAiCheckMode>("campaign")
+  const [activeTab, setActiveTab] = useState<PublicAiCheckMode>("scan")
   const [campaignQuery, setCampaignQuery] = useState("")
   const [manualValues, setManualValues] = useState<ManualFormValues>(EMPTY_MANUAL_VALUES)
+  const [scanResult, setScanResult] = useState<{ response: ImageScanResponse; scannedAt: number } | null>(null)
+  const [cardModalOpen, setCardModalOpen] = useState(false)
 
   const resultsRef = useRef<HTMLDivElement | null>(null)
   const lastAnnouncedAtRef = useRef<number | undefined>(undefined)
 
+  const actionSubmittedAt = state?.submittedAt ?? 0
+  const scannedAt = scanResult?.scannedAt ?? 0
+  const isShowingScanResult = Boolean(scanResult && scannedAt > actionSubmittedAt)
+  const activeTimestamp = isShowingScanResult ? scannedAt : actionSubmittedAt
+
   useEffect(() => {
-    if (!state || state.submittedAt === lastAnnouncedAtRef.current) return
-    lastAnnouncedAtRef.current = state.submittedAt
-    if (state.report && resultsRef.current && typeof resultsRef.current.focus === "function") {
+    if (!activeTimestamp || activeTimestamp === lastAnnouncedAtRef.current) return
+    const activeRep = isShowingScanResult ? scanResult?.response.report : state?.report
+    lastAnnouncedAtRef.current = activeTimestamp
+    if (activeRep && resultsRef.current && typeof resultsRef.current.focus === "function") {
       resultsRef.current.focus({ preventScroll: true })
     }
-  }, [state])
+  }, [activeTimestamp, isShowingScanResult, scanResult, state])
 
   function updateManualField<K extends keyof ManualFormValues>(key: K, value: ManualFormValues[K]) {
     setManualValues((prev) => ({ ...prev, [key]: value }))
@@ -304,6 +448,28 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
   function handleClearManual() {
     setManualValues(EMPTY_MANUAL_VALUES)
+  }
+
+  function handleScanComplete(response: ImageScanResponse) {
+    const now = Math.max(Date.now(), actionSubmittedAt + 1)
+    setScanResult({ response, scannedAt: now })
+  }
+
+  function handlePrefillManualFromExtraction(extraction: ImageScanExtraction) {
+    const primaryPhone = extraction.phones[0]?.phone ?? ""
+    const primaryBank = extraction.bankAccounts[0]
+    setManualValues({
+      phone: primaryPhone,
+      bankBin: primaryBank?.bankBin ?? "",
+      accountNumber: primaryBank?.accountNumber ?? "",
+      accountName: primaryBank?.accountHolderName ?? "",
+      organizerName: extraction.organizerName ?? "",
+      socialUrl: "",
+      campaignTitle: extraction.campaignTitle ?? "",
+      goalAmountVnd: extraction.amountMentionedVnd ?? "",
+      campaignStory: extraction.storyExcerpt ?? "",
+    })
+    setActiveTab("manual")
   }
 
   const campaignInputId = `${idPrefix}-campaign-query`
@@ -324,10 +490,64 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
   const transparentPreset = SCREENING_DEMO_PRESETS.transparent_sample
   const suspiciousPreset = SCREENING_DEMO_PRESETS.suspicious_sample
 
-  const fieldErrors = state && !state.ok ? state.fieldErrors : undefined
-  const report = state?.report
+  const fieldErrors = !isShowingScanResult && state && !state.ok ? state.fieldErrors : undefined
+  const activeExtraction = isShowingScanResult ? (scanResult?.response.extraction ?? null) : null
+  const report = isShowingScanResult ? (scanResult?.response.report ?? undefined) : state?.report
   const dosafeCopy = report ? dosafeStatusCopy(report) : null
   const aiCopy = report ? aiStatusCopy(report) : null
+
+  const verificationCardInput: VerificationCardInput | null = (() => {
+    if (!report) return null
+    if (isShowingScanResult && activeExtraction) {
+      const primaryPhone = activeExtraction.phones[0]
+      const primaryBank = activeExtraction.bankAccounts[0]
+      return {
+        report,
+        subjectLabel: activeExtraction.campaignTitle ?? activeExtraction.organizerName ?? undefined,
+        phoneRawOrMasked: primaryPhone?.phone ?? primaryPhone?.phoneMasked ?? undefined,
+        accountRawOrMasked: primaryBank?.accountNumber ?? primaryBank?.accountMasked ?? undefined,
+        bankName: primaryBank?.bankName ?? undefined,
+        sourceLabel: IMAGE_SCAN_SOURCE_KIND_LABELS_VI[activeExtraction.sourceKind],
+        checkedAtIso: report.checkedAt,
+        isDemo: false,
+      }
+    }
+    if (state?.status === "demo" && state.presetId) {
+      const preset = SCREENING_DEMO_PRESETS[state.presetId]
+      return {
+        report,
+        subjectLabel: preset.labelVi,
+        phoneRawOrMasked: preset.input.phone,
+        accountRawOrMasked: preset.input.accountNumber,
+        bankName: preset.bankLabelVi,
+        sourceLabel: "Hồ sơ mẫu giả lập",
+        checkedAtIso: report.checkedAt,
+        isDemo: true,
+      }
+    }
+    if (state?.campaign) {
+      return {
+        report,
+        subjectLabel: state.campaign.title,
+        sourceLabel: "Chiến dịch công khai Give.vn",
+        checkedAtIso: report.checkedAt,
+        isDemo: false,
+      }
+    }
+    const manualBank = manualValues.bankBin
+      ? SUPPORTED_CHECKER_BANKS.find((bank) => bank.bin === manualValues.bankBin)
+      : undefined
+    return {
+      report,
+      subjectLabel: manualValues.campaignTitle || manualValues.organizerName || undefined,
+      phoneRawOrMasked: manualValues.phone || undefined,
+      accountRawOrMasked: manualValues.accountNumber || undefined,
+      bankName: manualBank?.shortName,
+      sourceLabel: "Kiểm tra SĐT / STK thủ công",
+      checkedAtIso: report.checkedAt,
+      isDemo: false,
+    }
+  })()
 
   return (
     <div data-ai-checker-tool className="space-y-8">
@@ -384,16 +604,16 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       <div className="card p-4 sm:p-6">
         <div className="min-w-0">
           <h3 id={formHeadingId} className="text-h3 text-fg">
-            Nhập thông tin cần kiểm tra
+            Quét ảnh hoặc nhập thông tin cần kiểm tra
           </h3>
           <p className="mt-1 max-w-[68ch] text-sm text-muted">
-            Chọn kiểm tra trực tiếp một chiến dịch trên Give.vn hoặc dán số điện thoại, tài khoản ngân hàng và nội dung
-            bài kêu gọi từ mạng xã hội.
+            Dán nhanh ảnh chụp màn hình Facebook/Zalo, biên nhận chuyển khoản, kiểm tra chiến dịch trên Give.vn hoặc
+            nhập số điện thoại, số tài khoản ngân hàng.
           </p>
         </div>
 
         <form action={formAction} aria-labelledby={formHeadingId} className="mt-6 space-y-6" data-checker-form>
-          <input type="hidden" name="mode" value={activeTab} />
+          <input type="hidden" name="mode" value={activeTab === "scan" ? "manual" : activeTab} />
 
           {/* Accessible honeypot: visually hidden and excluded from keyboard & AT */}
           <div className="sr-only" aria-hidden="true">
@@ -404,19 +624,31 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
           <ClientTabs
             value={activeTab}
             onValueChange={(next) => {
-              if (next === "campaign" || next === "manual") setActiveTab(next)
+              if (next === "scan" || next === "campaign" || next === "manual") setActiveTab(next)
             }}
           >
             <ClientTabsList aria-label="Chế độ kiểm tra độ tin cậy">
+              <ClientTabsTrigger value="scan" data-checker-tab="scan">
+                Quét ảnh bài đăng / chứng từ
+              </ClientTabsTrigger>
               <ClientTabsTrigger value="campaign" data-checker-tab="campaign">
                 Kiểm tra chiến dịch Give
               </ClientTabsTrigger>
               <ClientTabsTrigger value="manual" data-checker-tab="manual">
-                Kiểm tra SĐT, tài khoản &amp; bài đăng kêu gọi
+                Nhập SĐT / STK / nội dung
               </ClientTabsTrigger>
             </ClientTabsList>
 
-            {/* Tab 1: Give Campaign URL or Slug */}
+            {/* Tab 1: Ephemeral in-RAM Screenshot Dropzone & Ctrl+V Paste Scanner */}
+            <ClientTabsContent value="scan" data-checker-panel="scan">
+              <ImageDropzoneScanner
+                active={activeTab === "scan"}
+                onScanComplete={handleScanComplete}
+                onSwitchToManual={() => setActiveTab("manual")}
+              />
+            </ClientTabsContent>
+
+            {/* Tab 2: Give Campaign URL or Slug */}
             <ClientTabsContent value="campaign" data-checker-panel="campaign">
               <div className="max-w-[640px] space-y-4">
                 <Field
@@ -665,39 +897,41 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             </ClientTabsContent>
           </ClientTabs>
 
-          <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                disabled={pending}
-                aria-busy={pending}
-                className="min-h-11 max-sm:w-full"
-                data-submit-check
-              >
-                <SearchIcon width={20} height={20} />
-                {pending ? "Đang sàng lọc 4 lớp..." : "Kiểm tra độ tin cậy ngay"}
-              </Button>
-
-              {activeTab === "manual" && (
+          {activeTab !== "scan" && (
+            <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={handleClearManual}
+                  type="submit"
+                  variant="primary"
+                  size="lg"
                   disabled={pending}
+                  aria-busy={pending}
                   className="min-h-11 max-sm:w-full"
+                  data-submit-check
                 >
-                  Xóa nội dung đã nhập
+                  <SearchIcon width={20} height={20} />
+                  {pending ? "Đang sàng lọc 4 lớp..." : "Kiểm tra độ tin cậy ngay"}
                 </Button>
-              )}
-            </div>
 
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <LockIcon width={16} height={16} className="shrink-0 text-primary" />
-              <span>Không lưu dữ liệu cá nhân · Giới hạn 6 lượt trực tiếp / 15 phút</span>
-            </p>
-          </div>
+                {activeTab === "manual" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={handleClearManual}
+                    disabled={pending}
+                    className="min-h-11 max-sm:w-full"
+                  >
+                    Xóa nội dung đã nhập
+                  </Button>
+                )}
+              </div>
+
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+                <span>Không lưu dữ liệu cá nhân · Giới hạn 6 lượt trực tiếp / 15 phút</span>
+              </p>
+            </div>
+          )}
         </form>
       </div>
 
@@ -719,7 +953,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
           </Callout>
         )}
 
-        {!pending && state && !state.ok && state.message && (
+        {!pending && !isShowingScanResult && state && !state.ok && state.message && (
           <Callout
             tone={state.status === "rate_limited" ? "warning" : "danger"}
             role="alert"
@@ -738,8 +972,16 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
         {!pending && report && (
           <div className="space-y-6 card p-4 sm:p-6" data-screening-report>
+            {/* Extracted Image Summary Panel (when report came from Screenshot Scanner) */}
+            {activeExtraction && (
+              <ExtractedImageSummaryPanel
+                extraction={activeExtraction}
+                onEditManual={() => handlePrefillManualFromExtraction(activeExtraction)}
+              />
+            )}
+
             {/* Synthetic demo notice */}
-            {state.status === "demo" && (
+            {!isShowingScanResult && state?.status === "demo" && (
               <Callout tone="info" title="Đang xem kết quả hồ sơ giả lập minh họa" data-demo-banner>
                 <p className="max-w-[68ch] text-sm text-fg">
                   Đây là bộ dữ liệu giả lập (SĐT <span className="tabular-nums">0900000000</span>, STK{" "}
@@ -750,7 +992,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             )}
 
             {/* Matched Give campaign strip */}
-            {state.campaign && (
+            {!isShowingScanResult && state?.campaign && (
               <div className="flex flex-col gap-3 rounded-md bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -789,6 +1031,19 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                 </div>
                 <p className="text-base font-medium text-fg">{report.trustLabelVi}</p>
                 <p className="max-w-[68ch] text-sm text-muted">{report.summaryVi}</p>
+
+                <div className="pt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setCardModalOpen(true)}
+                    className="min-h-11 max-sm:w-full"
+                    data-open-verification-card
+                  >
+                    <ShareIcon width={18} height={18} />
+                    Tạo thẻ kết quả chia sẻ Zalo / Facebook
+                  </Button>
+                </div>
               </div>
 
               <div className="shrink-0 sm:text-right">
@@ -796,7 +1051,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                 <p className="text-figure figure tabular-nums" data-overall-score>
                   {report.overallScore}/100
                 </p>
-                {typeof state.remaining === "number" && typeof state.limit === "number" && (
+                {!isShowingScanResult && typeof state?.remaining === "number" && typeof state?.limit === "number" && (
                   <p className="mt-1 text-sm text-muted tabular-nums">
                     Còn {state.remaining}/{state.limit} lượt trực tiếp
                   </p>
@@ -980,6 +1235,8 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
           </Link>
         </div>
       </Callout>
+      {/* Browser-Local Shareable Verification Card Modal (Decree 13 Masked) */}
+      <VerificationCardModal open={cardModalOpen} onOpenChange={setCardModalOpen} cardInput={verificationCardInput} />
     </div>
   )
 }
