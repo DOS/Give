@@ -1,6 +1,7 @@
 import type { NormalizedTx } from "@/server/channels/types"
 
 import type { Cell, Grid } from "../sheet/read"
+import { foreignBankBanners } from "../sheet/table"
 import { bankDate, label, vnd, vnInstant, wholeNumber, type LocalDate } from "../sheet/text"
 import type { ParsedStatement, StatementCoverage } from "../types"
 
@@ -410,6 +411,17 @@ function oldestFirst(entries: Entry[], opening: bigint): Entry[] {
 }
 
 const ZERO = BigInt(0)
+const FOREIGN_BANK_PATTERNS = foreignBankBanners("tcb")
+
+function assertNoForeignBank(rows: Grid): void {
+  for (const row of rows) {
+    const folded = foldRow(row).join(" ")
+    if (folded === "") continue
+    for (const pattern of FOREIGN_BANK_PATTERNS) {
+      if (pattern.test(folded)) throw new TcbLayoutError("statement belongs to another bank")
+    }
+  }
+}
 
 function magnitude(value: bigint | null): bigint {
   return value === null ? ZERO : value < ZERO ? -value : value
@@ -426,6 +438,7 @@ export function parseTcbBusinessGrid(grid: Grid): ParsedStatement {
     Partial<Record<Column, number>>
   const headerLabels = grid[headerIndex].map(cellText)
   const above = grid.slice(0, headerIndex)
+  assertNoForeignBank(above)
 
   // The download states its currency ("Loại tiền/Currency"); without it, a
   // foreign-currency file with "1,000.00" amounts could pass as VND.
@@ -507,6 +520,7 @@ export function parseTcbBusinessGrid(grid: Grid): ParsedStatement {
   // line in a footer), as the rows above it are.
   const footerTime = grid.slice(end).some((row) => timeBoundRow(foldRow(row)))
   const after = grid.slice(end)
+  assertNoForeignBank(after)
   for (const row of after) {
     const first = row.find((cell) => cellText(cell) !== "")
     const names = parts(cellText(first))
