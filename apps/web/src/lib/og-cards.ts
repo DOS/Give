@@ -812,12 +812,13 @@ export function buildAboutOgCardModel(): BrandOgCardModel {
 
 export function buildAiCheckerOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
-    eyebrow: "Give + DOSafe · Sàng lọc 4 lớp miễn phí",
-    headline: "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe",
-    subtitle: "Sàng lọc 4 lớp: SĐT · Tài khoản · Người gây quỹ · Nội dung chiến dịch · Kết nối DOSafe + AI · Miễn phí",
-    stats: ["Sàng lọc 4 lớp", "Kết nối DOSafe + AI", "Miễn phí · Không lưu"],
+    eyebrow: "Give + DOSafe · Quét ảnh AI Vision & Sàng lọc 4 lớp",
+    headline: "Quét ảnh kêu gọi, biên nhận & kiểm tra độ tin cậy bằng AI & DOSafe",
+    subtitle:
+      "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Ảnh đọc tạm RAM (Nghị định 13)",
+    stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Đọc tạm RAM · Nghị định 13"],
     footer: "give.vn/kiem-tra-ai",
-    footerNote: "Give.vn · Minh bạch từng đồng",
+    footerNote: "Give.vn · Không lưu ảnh · Minh bạch từng đồng",
   })
 }
 

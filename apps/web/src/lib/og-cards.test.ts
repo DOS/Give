@@ -446,22 +446,28 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.footer).toBe("give.vn/gioi-thieu")
   })
 
-  it("builds the Vietnamese 4-layer AI & DOSafe trust checker card model (DOS/Give#558)", () => {
+  it("builds the Vietnamese AI Vision screenshot & DOSafe trust checker card model (DOS/Give#558, DOS/Give#617)", () => {
     const model = buildAiCheckerOgCardModel()
     expect(model).toEqual({
-      eyebrow: "Give + DOSafe · Sàng lọc 4 lớp miễn phí",
-      headline: "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe",
+      eyebrow: "Give + DOSafe · Quét ảnh AI Vision & Sàng lọc 4 lớp",
+      headline: "Quét ảnh kêu gọi, biên nhận & kiểm tra độ tin cậy bằng AI & DOSafe",
       subtitle:
-        "Sàng lọc 4 lớp: SĐT · Tài khoản · Người gây quỹ · Nội dung chiến dịch · Kết nối DOSafe + AI · Miễn phí",
-      stats: ["Sàng lọc 4 lớp", "Kết nối DOSafe + AI", "Miễn phí · Không lưu"],
+        "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Ảnh đọc tạm RAM (Nghị định 13)",
+      stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Đọc tạm RAM · Nghị định 13"],
       footer: "give.vn/kiem-tra-ai",
-      footerNote: "Give.vn · Minh bạch từng đồng",
+      footerNote: "Give.vn · Không lưu ảnh · Minh bạch từng đồng",
     })
-    for (const layer of ["SĐT", "Tài khoản", "Người gây quỹ", "Nội dung chiến dịch"]) {
-      expect(model.subtitle).toContain(layer)
+    expect(model.eyebrow).toContain("AI Vision")
+    expect(model.subtitle).toContain("AI Vision")
+    expect(model.subtitle).toContain("DOSafe 47 ngân hàng NAPAS & SĐT")
+    expect(model.subtitle).toContain("DOS Claw")
+    expect(model.subtitle).toContain("RAM")
+    expect(model.subtitle).toContain("Nghị định 13")
+    expect(model.subtitle).not.toContain("…")
+    expect(model.headline).not.toContain("…")
+    for (const stat of model.stats) {
+      expect(stat).not.toContain("…")
     }
-    expect(model.subtitle).toContain("DOSafe + AI")
-    expect(model.subtitle).toContain("Miễn phí")
     expect(model.footer).toBe("give.vn/kiem-tra-ai")
   })
 

@@ -12,6 +12,47 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v28 (2026-12-12)
+
+Changes on `dev` since Give v27 (`151ec16c`, `/kiem-tra-ai` Vision Screenshot
+Scanner, Automatic 47-Bank DOSafe & DOS Claw Audit & Shareable Decree 13
+Verification Card — 100% App-only release, zero database schema changes,
+verified in real Desktop 1440×900 & Mobile 390×844 browsers):
+
+- Ephemeral Vision Screenshot Scanner API (`POST /api/ai-checker/scan-image`):
+  adds `apps/web/src/server/ai-screening/image-scanner.ts` and
+  `apps/web/src/server/ai-screening/image-scanner-types.ts` using Vercel AI
+  Gateway (`google/gemini-2.5-flash` via AI SDK `generateText` + `Output.object`)
+  with `<untrusted_proof_image>` prompt-injection isolation to extract phone
+  numbers, bank accounts (normalized across all 47 NAPAS banks via
+  `@/lib/banks`), organizer names, and Vietnamese appeal copy from screenshots
+  of social posts or transfer receipts, then chains directly into
+  `runTrustScreening` (Phone + Bank + DOSafe + Organizer + DOS Claw Content
+  Auditor). Enforces same-origin CSRF (`403`), streaming 4.5 MB + 64 KB
+  early-abort cap (`413`), magic-bytes JPEG/PNG/WebP sniffing (`415`), HMAC 5
+  req / 15 min IP rate limiting (`429` + `Retry-After`), RAM-only ephemeral
+  processing (zero storage/DB/PII logs), and `Cache-Control: no-store`
+  (`#615` / `#619`).
+- 3-Tab `/kiem-tra-ai` Screenshot Dropzone/Paste Scanner & Browser-Local
+  Shareable Decree 13 Verification Card: upgrades `/kiem-tra-ai` to a 3-tab
+  flow (`Quét ảnh bài đăng / chứng từ`, `Kiểm tra chiến dịch Give`,
+  `Nhập SĐT / STK / nội dung`) with `ImageDropzoneScanner.tsx` (`Ctrl+V`/`Cmd+V`
+  clipboard paste, drag-and-drop, file picker, Decree 13 RAM-only privacy
+  banner, best-effort >1600 px client downscaler, revocable object URLs,
+  `AbortController`, masked extraction summary & 1-tap RAM manual prefill) and
+  pure browser-local `verification-card.ts` + `VerificationCardModal.tsx`
+  generating Square `1080×1080` (Zalo/Facebook) and Story `1080×1920`
+  (Story/Reels) XSS-escaped SVG + Canvas 2D PNG cards and copyable captions with
+  strict Decree 13 PII masking (`09****678`, `****1234`) and the mandatory
+  non-custody disclaimer (`#616` / `#620`).
+- `/kiem-tra-ai` OG Card, Decree 13 Image Privacy FAQ, `/kiem-tra-sao-ke`
+  Cross-Link & DOS Claw Guidance: updates `/kiem-tra-ai` OG card model
+  (`og-cards.ts`), SEO metadata, 4 hero badges, and SSR Accordion + `FAQPage`
+  JSON-LD FAQ covering RAM-only image processing and PII-masked sharing; adds a
+  contextual `<aside data-ai-image-crosslink>` below the dropzone on
+  `/kiem-tra-sao-ke` (preserving v27 dropzone-first layout); and updates DOS
+  Claw `guided-fallback.ts` safety guidance (`#617` / `#618`).
+
 ### Give v27 (2026-12-12)
 
 Changes on `dev` since Give v26 (`19932ffb`, Dropzone-First `/kiem-tra-sao-ke`
@@ -3231,16 +3272,27 @@ Promoted with JOY's approval:
   secondary CSS subgrid alignment across 8 directory & marketing pages
   (`#602` / #604), and release docs sync (#605).
 
+- **Give v27 (`#607`–`#609`, 100% App-only release):** Give `main` merged `dev`
+  through #614 (merge commit `151ec16c`, zero new database migrations, verified
+  live in Desktop 1440×900 & Mobile 390×844 browsers on
+  `https://give.vn/kiem-tra-sao-ke` with `Agribank · BIN 970405` auto-detection
+  & zero network calls), deploying dropzone-first `/kiem-tra-sao-ke` UX +
+  47-bank NAPAS auto-detection + deterministic `BigInt` mathematical column
+  inference (`#607` / #610), strictly opt-in Decree 13 double-scrubbed DOS Claw
+  AI Column Mapper at `POST /api/statement-checker/ai-map-columns` (`#608` /
+  #612), production `universal-vn` 47-bank statement parser + `/me/statements`
+  auto-selection with cross-bank banner refusal (`#609` / #611), and release
+  docs sync (#613).
+
 ### Pending Production (on `dev` / Beta, 2026-12-12)
 
-- **Give v27 (`#607`–`#609`, Dropzone-First `/kiem-tra-sao-ke`, 47-Bank NAPAS
-  Auto-Detection, Opt-In DOS Claw AI Column Mapper & Production `universal-vn`
-  47-Bank Parser — 100% App-only, zero DB changes):** dropzone-first UX flip +
-  47-bank auto-detection + deterministic `BigInt` column inference (`#607` /
-  `PR #610`), privacy-safe opt-in DOS Claw AI Column Mapper at
-  `POST /api/statement-checker/ai-map-columns` (`#608` / `PR #612`), and
-  production `universal-vn` 47-bank mathematical statement parser + seamless
-  `/me/statements` auto-selection with production cross-bank banner enforcement
-  (`#609` / `PR #611`, verified in Desktop 1440×900 & Mobile 390×844 browser
-  with live Agribank `970405` auto-detection & zero network calls) are staged on
-  `dev` (`https://beta.give.vn`) and await Production promotion.
+- **Give v28 (`#615`–`#617`, `/kiem-tra-ai` Vision Screenshot Scanner, 47-Bank
+  DOSafe & DOS Claw Audit & Shareable Decree 13 Verification Card — 100%
+  App-only, zero DB changes):** ephemeral RAM-only Vision Screenshot Scanner API
+  at `POST /api/ai-checker/scan-image` (`#615` / `PR #619`), 3-tab
+  `/kiem-tra-ai` paste/dropzone scanner + browser-local Square `1:1` & Story
+  `9:16` Decree 13 PII-masked Verification Card modal (`#616` / `PR #620`), and
+  OG card, Decree 13 image privacy FAQ, `/kiem-tra-sao-ke` cross-link & DOS Claw
+  guidance (`#617` / `PR #618`, verified in Desktop 1440×900 & Mobile 390×844
+  browsers) are staged on `dev` (`https://beta.give.vn`) and await Production
+  promotion.

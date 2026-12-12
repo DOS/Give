@@ -11,7 +11,7 @@ function renderCheckerPage() {
   return { html, doc }
 }
 
-describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607)", () => {
+describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DOS/Give#617)", () => {
   it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, 47 NAPAS banks coverage, and OpenGraph", () => {
     expect(metadata.title).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
     expect(metadata.description).toContain("100% trên trình duyệt")
@@ -98,6 +98,18 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607)", 
     expect(html).toContain("0012****5678")
     expect(html).not.toContain("0900000123")
     expect(html).not.toContain("001200005678")
+
+    // Contextual cross-link banner to /kiem-tra-ai for visitors who only have screenshots
+    const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")
+    expect(aiCrosslink).not.toBeNull()
+    expect(aiCrosslink?.textContent).toContain("Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?")
+    expect(aiCrosslink?.textContent).toContain("47 ngân hàng")
+    expect(aiCrosslink?.textContent).toContain("RAM")
+    const aiCrosslinkAnchor = aiCrosslink?.querySelector('a[href="/kiem-tra-ai"]')
+    expect(aiCrosslinkAnchor).not.toBeNull()
+    expect(aiCrosslinkAnchor?.textContent?.trim()).toBe("Quét ảnh tại /kiem-tra-ai →")
+    expect(aiCrosslinkAnchor?.className).toContain("btn-secondary")
+    expect(aiCrosslinkAnchor?.className).not.toContain("btn-primary")
 
     // Bottom conversion strip has strictly 1 primary CTA (/tao-chien-dich) + quiet links
     const bottomSection = sections[sections.length - 1]
