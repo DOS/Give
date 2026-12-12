@@ -113,7 +113,7 @@ export function analyzeStatementCsv(
 }
 
 /**
- * Runs the checker on one of the 5 built-in illustrative bank statement samples.
+ * Runs the checker on one of the 9 built-in illustrative bank statement samples.
  */
 export function analyzeSampleBank(bankId: SampleBankId): StatementCheckResult {
   const preset = getSampleBankPreset(bankId)

@@ -2,14 +2,15 @@ import { makeReferenceCode } from "./reconciliation-matcher"
 import type { SampleBankId, SampleBankPreset } from "./types"
 
 /**
- * 5 realistic 1-tap illustrative bank statement CSV presets (DOS/Give#528):
- * MB Bank, Vietcombank, BIDV, ACB, Techcombank.
+ * 9 realistic 1-tap illustrative bank statement CSV presets (DOS/Give#528, DOS/Give#594):
+ * MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank.
  *
  * Strict safety invariants:
  * - Strictly fake account identifier `DEMO-93-GIVE-2026`.
  * - Zero real Vietnamese bank account numbers and zero real personal phone/CCCDs.
- * - Includes clearly synthetic placeholder phone (`0900000123`) & CCCD (`001200005678`)
- *   in sample rows so visitors immediately see automatic in-browser PII masking in action.
+ * - Includes clearly synthetic placeholder phones (`0900000xxx`, `+84 900 000 xxx`),
+ *   CCCDs (`00120000xxxx`), and account tokens in sample rows so visitors immediately
+ *   see automatic in-browser Decree 13 PII masking in action.
  * - Uses genuine checksum-valid `GV...` codes (via `makeReferenceCode`) alongside
  *   illustrative `GV-DEMO-...` codes, with 100% continuous running balances.
  */
@@ -25,6 +26,14 @@ const GV_ACB_1 = makeReferenceCode("2T6V9Y")
 const GV_ACB_2 = makeReferenceCode("7D4H5M")
 const GV_TCB_1 = makeReferenceCode("4X8K3P")
 const GV_TCB_2 = makeReferenceCode("9B5C2N")
+const GV_VPB_1 = makeReferenceCode("3K8P4M")
+const GV_VPB_2 = makeReferenceCode("6N2W9R")
+const GV_TPB_1 = makeReferenceCode("5T7H3X")
+const GV_TPB_2 = makeReferenceCode("8C4V6D")
+const GV_VTB_1 = makeReferenceCode("2F9J7B")
+const GV_VTB_2 = makeReferenceCode("7Q3M8K")
+const GV_STB_1 = makeReferenceCode("4R6Y2P")
+const GV_STB_2 = makeReferenceCode("9D5N4W")
 
 export const STATEMENT_SAMPLE_PRESETS: readonly SampleBankPreset[] = [
   {
@@ -118,6 +127,82 @@ export const STATEMENT_SAMPLE_PRESETS: readonly SampleBankPreset[] = [
       `11/11/2026 15:40,FT26315TCB03,Người ủng hộ ẩn danh,19030000555666,"CHUYEN TIEN UNG HO DU AN NUOC SACH",0,1.500.000,27.500.000`,
       `13/11/2026 10:15,FT26317TCB04,Quỹ Công đoàn Mẫu,19030000777888,"${GV_TCB_2} QUY CONG DOAN DONG GOP MOC 3",0,12.500.000,40.000.000`,
       `16/11/2026 14:30,FT26320TCB05,Đơn vị Lắp đặt Nước sạch Mẫu,19030000999000,"CHI NGHIEM THU VA BAN GIAO 6 VOI CONG CONG CT-DEMO-03",15.000.000,0,25.000.000`,
+    ].join("\n"),
+  },
+  {
+    id: "vpbank",
+    bankName: "VPBank",
+    shortLabel: "VPBank",
+    accountLabel: "DEMO-93-GIVE-2026",
+    periodLabel: "06/11/2026 – 17/11/2026",
+    description:
+      "Bố cục sao kê VPBank NEO (Ngày thực hiện / Nội dung chuyển khoản / Rút ra / Nộp vào / Số dư khả dụng).",
+    csv: [
+      "NGAN HANG TMCP VIET NAM THINH VUONG - VPBANK NEO (SAO KE MINH HOA)",
+      "So tai khoan: DEMO-93-GIVE-2026,Tu ngay: 06/11/2026,Den ngay: 17/11/2026,Loai tien: VND",
+      "Ngày thực hiện,Mã tham chiếu,Nội dung chuyển khoản,Rút ra (VND),Nộp vào (VND),Số dư khả dụng,Tài khoản đối ứng",
+      `06/11/2026 08:40,FT26310VPB01,"${GV_VPB_1} NGUYEN MINH KHOA TK 2800009988 UNG HO BUA AN VUNG CAO",0,3.000.000,13.000.000,28000000112233`,
+      `09/11/2026 11:15,FT26313VPB02,"GV-DEMO-702 TRAN THU TRANG SDT 0900000789 UNG HO HOC BONG",0,1.500.000,14.500.000,28000000445566`,
+      `11/11/2026 16:05,FT26315VPB03,"CHUYEN KHOAN UNG HO BUA AN CHO EM QUEN GHI MA",0,800.000,15.300.000,28000000778899`,
+      `14/11/2026 09:50,FT26318VPB04,"${GV_VPB_2} NHOM KY SU MAU CCCD 001200001234 DONG GOP MOC 2",0,5.700.000,21.000.000,28000000223344`,
+      `17/11/2026 14:20,FT26321VPB05,"CHI MUA GAO VA THUC PHAM TRUONG BAN MAY CT-DEMO-04",6.000.000,0,15.000.000,28000000889900`,
+    ].join("\n"),
+  },
+  {
+    id: "tpbank",
+    bankName: "TPBank",
+    shortLabel: "TPBank",
+    accountLabel: "DEMO-93-GIVE-2026",
+    periodLabel: "07/11/2026 – 18/11/2026",
+    description:
+      "Bố cục sao kê TPBank eBank (Thời gian giao dịch / Tiền ra / Tiền vào / Số dư sau giao dịch / Đối ứng).",
+    csv: [
+      "NGAN HANG TMCP TIEN PHONG - TPBANK (SAO KE MINH HOA)",
+      "So tai khoan: DEMO-93-GIVE-2026,Tu ngay: 07/11/2026,Den ngay: 18/11/2026,Loai tien: VND",
+      "Thời gian giao dịch,Mã giao dịch,Tiền ra (VND),Tiền vào (VND),Số dư sau giao dịch,Nội dung giao dịch,Tên tài khoản đối ứng,Tài khoản đối ứng",
+      `07/11/2026 09:05,TPB261107001,0,2.000.000,10.000.000,"${GV_TPB_1} PHAM GIA BAO UNG HO THIEU NHI VUNG CAO",Phạm Gia Bảo,35000000112233`,
+      `09/11/2026 13:30,TPB261109002,0,1.000.000,11.000.000,"GV-DEMO-802 LE NGOC ANH SDT 0900000321 UNG HO TU SACH",Lê Ngọc Anh,35000000445566`,
+      `12/11/2026 17:45,TPB261112003,0,600.000,11.600.000,"UNG HO TU SACH CHO EM KHONG GHI MA",Người ủng hộ ẩn danh,35000000778899`,
+      `15/11/2026 10:20,TPB261115004,0,4.400.000,16.000.000,"${GV_TPB_2} CLB DOC SACH MAU CCCD 001200004321 DONG GOP",CLB Đọc Sách Mẫu,35000000223344`,
+      `18/11/2026 15:10,TPB261118005,4.500.000,0,11.500.000,"CHI IN SACH VA KE GO THU VIEN XA BAN MAY CT-DEMO-05",Đơn vị Xuất bản Mẫu,35000000889900`,
+    ].join("\n"),
+  },
+  {
+    id: "vietinbank",
+    bankName: "VietinBank",
+    shortLabel: "VietinBank",
+    accountLabel: "DEMO-93-GIVE-2026",
+    periodLabel: "08/11/2026 – 19/11/2026",
+    description:
+      "Bố cục sao kê VietinBank eFAST (Ngày hạch toán / Số tiền nợ / Số tiền có / Mô tả giao dịch), thứ tự mới → cũ.",
+    csv: [
+      "NGAN HANG TMCP CONG THUONG VIET NAM - VIETINBANK EFAST (SAO KE MINH HOA)",
+      "So tai khoan: DEMO-93-GIVE-2026,Tu ngay: 08/11/2026,Den ngay: 19/11/2026,Loai tien: VND",
+      "STT,Ngày hạch toán,Số chứng từ,Số tiền nợ,Số tiền có,Số dư,Mô tả giao dịch,Tài khoản đối ứng,Ngân hàng đối ứng",
+      `1,19/11/2026 16:25,VTB261119005,9.000.000,0,21.000.000,"CHI LAP DAT 12 TRU DEN NANG LUONG MAT TROI CT-DEMO-06",10900000889900,VietinBank`,
+      `2,16/11/2026 10:50,VTB261116004,0,8.500.000,30.000.000,"${GV_VTB_2} HOI PHU HUYNH MAU SDT 0900000654 DONG GOP",10900000223344,VietinBank`,
+      `3,14/11/2026 18:10,VTB261114003,0,1.000.000,21.500.000,"CHUYEN TIEN UNG HO CHIEU SANG BAN MAY",10900000778899,Vietcombank`,
+      `4,11/11/2026 13:05,VTB261111002,0,2.500.000,20.500.000,"GV-DEMO-902 BUI THI LAN CCCD 001200008765 UNG HO",10900000445566,BIDV`,
+      `5,08/11/2026 08:30,VTB261108001,0,3.000.000,18.000.000,"${GV_VTB_1} DOAN VAN HUNG UNG HO DEN NANG LUONG MAT TROI",10900000112233,MB Bank`,
+    ].join("\n"),
+  },
+  {
+    id: "sacombank",
+    bankName: "Sacombank",
+    shortLabel: "Sacombank",
+    accountLabel: "DEMO-93-GIVE-2026",
+    periodLabel: "09/11/2026 – 20/11/2026",
+    description:
+      "Bố cục sao kê Sacombank iBanking (Ngày chứng từ / Rút tiền / Nộp tiền / Số dư cuối / Chi tiết giao dịch).",
+    csv: [
+      "NGAN HANG TMCP SAI GON THUONG TIN - SACOMBANK (SAO KE MINH HOA)",
+      "So tai khoan: DEMO-93-GIVE-2026,Tu ngay: 09/11/2026,Den ngay: 20/11/2026,Loai tien: VND",
+      "Ngày chứng từ,Số chứng từ,Rút tiền (VND),Nộp tiền (VND),Số dư cuối,Chi tiết giao dịch,Tài khoản đối ứng",
+      `09/11/2026 08:20,STB261109001,0,4.000.000,16.000.000,"${GV_STB_1} VU THANH BINH TK 06000000991122 UNG HO PHONG HOC VUNG CAO",06000000112233`,
+      `12/11/2026 11:40,STB261112002,0,1.800.000,17.800.000,"GV-DEMO-952 DANG NGOC MAI LH +84 900 000 456 UNG HO",06000000445566`,
+      `15/11/2026 19:15,STB261115003,0,700.000,18.500.000,"UNG HO SUA CHUA MAI TON DIEM TRUONG BAN MAY",06000000778899`,
+      `18/11/2026 09:55,STB261118004,0,6.500.000,25.000.000,"${GV_STB_2} NHOM BAN CUU HOC SINH CCCD 001200006789 DONG GOP",06000000223344`,
+      `20/11/2026 15:30,STB261120005,8.000.000,0,17.000.000,"CHI MUA TON LOP VA BAN GHE DIEM TRUONG CT-DEMO-07",06000000889900`,
     ].join("\n"),
   },
 ] as const

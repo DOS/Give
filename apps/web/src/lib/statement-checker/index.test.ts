@@ -14,23 +14,60 @@ import {
 } from "./index"
 
 describe("statement-checker integration & samples", () => {
-  it("parses all 5 1-tap bank samples with continuous running balances, matched GV codes, unmatched rows, and PII redaction", () => {
+  it("parses all 9 1-tap bank samples with continuous running balances, matched GV codes, unmatched rows, and PII redaction", () => {
+    expect(STATEMENT_SAMPLE_PRESETS).toHaveLength(9)
+    expect(STATEMENT_SAMPLE_PRESETS.map((p) => p.id)).toEqual([
+      "mb",
+      "vcb",
+      "bidv",
+      "acb",
+      "tcb",
+      "vpbank",
+      "tpbank",
+      "vietinbank",
+      "sacombank",
+    ])
+
+    const rawSyntheticPiiTokens = [
+      "0900000123",
+      "0900000456",
+      "0900000789",
+      "0900000321",
+      "0900000654",
+      "+84 900 000 123",
+      "+84 900 000 456",
+      "001200005678",
+      "001200009876",
+      "001200001234",
+      "001200004321",
+      "001200008765",
+      "001200006789",
+      "2800009988",
+      "06000000991122",
+    ]
+
     for (const preset of STATEMENT_SAMPLE_PRESETS) {
       const result = analyzeSampleBank(preset.id)
       expect(result.sourceKind).toBe("sample")
       expect(result.layout.bankId).toBe(preset.id)
+      expect(result.layout.bankName).toBe(preset.bankName)
       expect(result.summary.balanceStatus).toBe("continuous")
       expect(result.summary.balanceDiscrepancies).toEqual([])
       expect(result.summary.matchedGvCount).toBeGreaterThanOrEqual(2)
       expect(result.summary.unmatchedInboundCount).toBeGreaterThanOrEqual(1)
       expect(result.summary.outboundCount).toBeGreaterThanOrEqual(1)
       expect(result.summary.piiRedactedItemsCount).toBeGreaterThanOrEqual(1)
+      expect(result.summary.matchedGvVnd + result.summary.unmatchedInboundVnd).toBe(result.summary.totalInboundVnd)
+      expect(result.rows.some((r) => r.gvCodeKind === "checksum")).toBe(true)
 
-      // No raw unmasked synthetic phone number survives in masked descriptions
+      // No raw unmasked synthetic phone, CCCD, or account number survives in masked descriptions or accounts
       for (const row of result.rows) {
-        expect(row.maskedDescription).not.toContain("0900000123")
-        expect(row.maskedDescription).not.toContain("0900000456")
-        expect(row.maskedDescription).not.toContain("001200005678")
+        for (const token of rawSyntheticPiiTokens) {
+          expect(row.maskedDescription).not.toContain(token)
+        }
+        if (row.counterpartyAccountRaw) {
+          expect(row.counterpartyAccountMasked).toMatch(/^\*{4}\d{4}$/)
+        }
       }
 
       // Filter counts sum cleanly to totalRows
@@ -38,6 +75,13 @@ describe("statement-checker integration & samples", () => {
       expect(counts.all).toBe(result.summary.totalRows)
       expect(counts.matched_gv + counts.unmatched_in + counts.outbound).toBe(counts.all)
     }
+
+    // Verify newest-first order detection on VietinBank & Vietcombank
+    expect(analyzeSampleBank("vietinbank").summary.balanceOrder).toBe("newest_first")
+    expect(analyzeSampleBank("vcb").summary.balanceOrder).toBe("newest_first")
+    expect(analyzeSampleBank("vpbank").summary.balanceOrder).toBe("oldest_first")
+    expect(analyzeSampleBank("tpbank").summary.balanceOrder).toBe("oldest_first")
+    expect(analyzeSampleBank("sacombank").summary.balanceOrder).toBe("oldest_first")
   })
 
   it("filters rows by status and diacritic-insensitive query", () => {
@@ -132,5 +176,55 @@ describe("statement-checker integration & samples", () => {
     expect(result.rows[0].maskedDescription).toContain("09****123")
     expect(result.rows[0].maskedDescription).not.toContain("0900000123")
     expect(result.rows[0].counterpartyAccountMasked).toBe("****1222")
+  })
+
+  it("auto-detects a local VPBank NEO .xlsx statement with continuous balance and Decree 13 masking", async () => {
+    const validGv = makeReferenceCode("3K8P4M")
+    const xlsxBytes = xlsxFile([
+      ["NGAN HANG TMCP VIET NAM THINH VUONG - VPBANK NEO"],
+      [
+        "Ngày thực hiện",
+        "Mã tham chiếu",
+        "Nội dung chuyển khoản",
+        "Rút ra (VND)",
+        "Nộp vào (VND)",
+        "Số dư khả dụng",
+        "Tài khoản đối ứng",
+      ],
+      [
+        { date: "2026-11-06T08:40:00" },
+        "FT26310VPBX1",
+        `${validGv} SDT 0900000789 CCCD 001200001234 UNG HO`,
+        { n: "0" },
+        { n: "2500000" },
+        { n: "12500000" },
+        "28000000112233",
+      ],
+      [
+        { date: "2026-11-08T14:15:00" },
+        "FT26312VPBX2",
+        "CHI VAT TU DIEM TRUONG",
+        { n: "1500000" },
+        { n: "0" },
+        { n: "11000000" },
+        "28000000889900",
+      ],
+    ])
+
+    const xlsxBlob = new File([Buffer.from(xlsxBytes)], "sao-ke-vpbank.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    })
+    const result = await analyzeLocalStatementFile(xlsxBlob)
+
+    expect(result.layout.bankId).toBe("vpbank")
+    expect(result.layout.bankName).toBe("VPBank")
+    expect(result.summary.balanceStatus).toBe("continuous")
+    expect(result.summary.matchedGvCount).toBe(1)
+    expect(result.summary.outboundCount).toBe(1)
+    expect(result.rows[0].maskedDescription).toContain("09****789")
+    expect(result.rows[0].maskedDescription).toContain("0012****1234")
+    expect(result.rows[0].maskedDescription).not.toContain("0900000789")
+    expect(result.rows[0].maskedDescription).not.toContain("001200001234")
+    expect(result.rows[0].counterpartyAccountMasked).toBe("****2233")
   })
 })
