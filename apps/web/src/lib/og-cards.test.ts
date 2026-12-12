@@ -12,6 +12,7 @@ import {
   buildHomeOgCardModel,
   buildOrganizerLandingOgCardModel,
   buildOrganizerOgCardModel,
+  buildPosterStudioOgCardModel,
   buildSponsorLandingOgCardModel,
   buildStatementCheckerOgCardModel,
   buildTransparencyOgCardModel,
@@ -502,6 +503,24 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.headline).toContain("dự toán")
     expect(model.headline).toContain("phòng chống gian lận")
     expect(model.footer).toBe("give.vn/tro-ly")
+  })
+
+  it("builds the Vietnamese VietQR transparent poster studio card model (DOS/Give#587)", () => {
+    const model = buildPosterStudioOgCardModel()
+    expect(model).toEqual({
+      eyebrow: "Tạo Poster VietQR · 100% trên trình duyệt",
+      headline: "Tạo Poster VietQR Minh Bạch chuẩn Nghị định 93/2021",
+      subtitle:
+        "Hỗ trợ 47 ngân hàng Napas · Xử lý 100% cục bộ trên trình duyệt · Xuất PNG/In A4 miễn phí không lưu số tài khoản",
+      stats: ["47 ngân hàng Napas", "100% cục bộ trình duyệt", "Chuẩn NĐ 93/2021"],
+      footer: "give.vn/tao-poster-qr",
+      footerNote: "Give.vn · Minh bạch từng đồng",
+    })
+    expect(model.headline).toContain("Tạo Poster VietQR Minh Bạch")
+    expect(model.subtitle).toContain("47 ngân hàng Napas")
+    expect(model.subtitle).toContain("100% cục bộ")
+    expect(model.stats).toContain("Chuẩn NĐ 93/2021")
+    expect(model.footer).toBe("give.vn/tao-poster-qr")
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {

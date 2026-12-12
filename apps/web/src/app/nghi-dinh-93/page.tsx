@@ -78,7 +78,7 @@ const PRACTICAL_PILLARS: readonly {
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly 1 `.btn-primary` per screen region, sequential headings (`h1` -> `h2` -> `h3`).
  * - Canonical Vietnamese links only (`/tao-chien-dich`, `/kiem-tra-sao-ke`, `/kiem-tra-ai`,
- *   `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/trai-nghiem`, `/minh-bach`, `/don-vi-to-chuc`).
+ *   `/du-toan`, `/de-xuat-csr`, `/tro-ly`, `/tao-poster-qr`, `/trai-nghiem`, `/minh-bach`, `/don-vi-to-chuc`).
  */
 export default function Decree93ChecklistPage() {
   const faqJsonLd = buildFaqPageJsonLd(DECREE_93_FAQS)
@@ -116,6 +116,9 @@ export default function Decree93ChecklistPage() {
               </Link>
               <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
                 Hỏi Trợ lý AI DOS Claw
+              </Link>
+              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+                Tạo Poster VietQR minh bạch
               </Link>
             </div>
           </div>
@@ -234,6 +237,9 @@ export default function Decree93ChecklistPage() {
             </Link>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
               Hỏi Trợ lý AI DOS Claw
+            </Link>
+            <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+              Tạo Poster VietQR minh bạch
             </Link>
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Xem sổ cái minh bạch

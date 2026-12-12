@@ -51,12 +51,15 @@ export default function StatementCheckerPage() {
               tục của chuỗi số dư chỉ trong vài giây.
             </p>
 
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
               <ButtonLink href="#kiem-tra-sao-ke" size="lg" className="max-sm:w-full">
                 Thử ngay với sao kê mẫu
               </ButtonLink>
               <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
                 Xem chiến dịch mẫu 60 giây
+              </Link>
+              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+                Tạo Poster VietQR minh bạch
               </Link>
             </div>
 
@@ -117,6 +120,9 @@ export default function StatementCheckerPage() {
             </Link>
             <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center justify-center link">
               Tài trợ đối ứng CSR 1:1
+            </Link>
+            <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
+              Tạo Poster VietQR minh bạch
             </Link>
           </div>
         </div>

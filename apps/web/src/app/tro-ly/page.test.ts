@@ -45,6 +45,20 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('a[href="/kiem-tra-ai"]')?.className).toContain("min-h-11")
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')?.className).toContain("min-h-11")
+    const heroPosterLink = hero.querySelector('a[href="/tao-poster-qr"]')
+    expect(heroPosterLink).not.toBeNull()
+    expect(heroPosterLink?.textContent).toContain("Poster VietQR")
+    expect(heroPosterLink?.className).toContain("min-h-11")
+    expect(heroPosterLink?.className).toContain("link")
+    expect(heroPosterLink?.className).not.toContain("btn-primary")
+
+    const bottomSection = sections[sections.length - 1]
+    const bottomPosterLink = bottomSection.querySelector('a[href="/tao-poster-qr"]')
+    expect(bottomPosterLink).not.toBeNull()
+    expect(bottomPosterLink?.textContent).toContain("Poster VietQR")
+    expect(bottomPosterLink?.className).toContain("min-h-11")
+    expect(bottomPosterLink?.className).toContain("link")
+    expect(bottomPosterLink?.className).not.toContain("btn-primary")
 
     // Interactive chat panel mounted with role="log", polite live region, Decree 13 reminder & calm disclaimer
     expect(doc.querySelector('[data-dosclaw-chat-panel][data-chat-mode="public"]')).not.toBeNull()
@@ -61,6 +75,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
       "/nghi-dinh-93",
       "/du-toan",
       "/de-xuat-csr",
+      "/tao-poster-qr",
       "/tao-chien-dich",
       "/minh-bach",
       "/bao-mat",
@@ -72,7 +87,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     const hrefs = Array.from(doc.querySelectorAll("a[href]")).map((el) => el.getAttribute("href") ?? "")
     for (const href of hrefs) {
       expect(href).not.toMatch(
-        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|privacy|contact|assistant)\b/
+        /^\/(?:campaigns|demo|transparency|for-organizers|create|statement-checker|privacy|contact|assistant|qr-poster|poster-qr|vietqr-poster)\b/
       )
     }
 
