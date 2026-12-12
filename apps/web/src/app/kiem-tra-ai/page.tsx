@@ -1,0 +1,234 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import type { ReactNode } from "react"
+
+import { runPublicAiCheckAction } from "@/app/actions/ai-checker"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
+import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
+import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+
+import { AiCheckerClient } from "./AiCheckerClient"
+import { AI_CHECKER_FAQS } from "./checker-shared"
+
+const PAGE_TITLE = "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe"
+const PAGE_DESCRIPTION =
+  "Công cụ cộng đồng miễn phí sàng lọc 4 lớp rủi ro kêu gọi từ thiện (SĐT · Tài khoản ngân hàng · Người gây quỹ · Nội dung & Nghị định 93/2021) kết hợp đối chiếu chống lừa đảo DOSafe và AI, không lưu dữ liệu cá nhân theo Nghị định 13/2023."
+
+export const metadata: Metadata = {
+  title: PAGE_TITLE,
+  description: PAGE_DESCRIPTION,
+  alternates: { canonical: "/kiem-tra-ai" },
+  openGraph: {
+    type: "website",
+    siteName: "Give",
+    locale: "vi_VN",
+    title: `${PAGE_TITLE} · Give`,
+    description: PAGE_DESCRIPTION,
+    url: "/kiem-tra-ai",
+  },
+}
+
+const FOUR_LAYER_PILLARS: readonly {
+  id: string
+  icon: ReactNode
+  badge: string
+  title: string
+  description: string
+}[] = [
+  {
+    id: "phone-layer",
+    icon: <ShieldIcon width={24} height={24} />,
+    badge: "Lớp 1 · SĐT",
+    title: "Kiểm tra số điện thoại liên hệ",
+    description:
+      "Nhận diện định dạng số Việt Nam, phát hiện số giả lặp bất thường và đối chiếu tín hiệu cảnh báo lừa đảo từ hệ sinh thái DOSafe.",
+  },
+  {
+    id: "bank-layer",
+    icon: <BankIcon width={24} height={24} />,
+    badge: "Lớp 2 · Tài khoản",
+    title: "Đối chiếu tài khoản ngân hàng",
+    description:
+      "Kiểm tra cấu trúc số tài khoản theo 47 ngân hàng NAPAS, phát hiện lệch tên chủ tài khoản và tra cứu cảnh báo tài khoản rủi ro qua DOSafe.",
+  },
+  {
+    id: "organizer-layer",
+    icon: <UsersIcon width={24} height={24} />,
+    badge: "Lớp 3 · Người gây quỹ",
+    title: "Xác minh hồ sơ người tổ chức",
+    description:
+      "Đối chiếu trạng thái xác minh công khai, lịch sử cập nhật sao kê trên Give.vn và liên kết mạng xã hội đáng ngờ.",
+  },
+  {
+    id: "content-layer",
+    icon: <LedgerIcon width={24} height={24} />,
+    badge: "Lớp 4 · Nội dung & NĐ 93",
+    title: "Phân tích nội dung & Nghị định 93",
+    description:
+      "Phát hiện mẫu dụ chuyển thẳng ví/tài khoản cá nhân, ép chuyển khẩn cấp và liệt kê các điểm công khai còn thiếu theo Nghị định 93/2021/NĐ-CP.",
+  },
+]
+
+/**
+ * Public Community AI & DOSafe Trust Checker (`/kiem-tra-ai`, DOS/Give#555).
+ *
+ * Strict invariants:
+ * - Server Component wrapper injects `runPublicAiCheckAction` into `AiCheckerClient`
+ *   so client bundles stay completely isolated from `src/server/*` and `src/lib/supabase.ts`
+ *   (`client-boundary.test.ts`).
+ * - Single `container-page`, Give semantic tokens only, zero nested `.card .card`,
+ *   max 1 `.btn-primary` per visual section, sequential heading outline (`h1 -> h2 -> h3`).
+ * - Canonical Vietnamese routes only (`/chien-dich`, `/nghi-dinh-93`, `/kiem-tra-sao-ke`,
+ *   `/minh-bach`, `/bao-mat`, `/lien-he#bao-cao-vi-pham`).
+ */
+export default function PublicAiCheckerPage() {
+  const faqJsonLd = buildFaqPageJsonLd(AI_CHECKER_FAQS)
+
+  return (
+    <>
+      {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
+
+      {/* Editorial Hero (strictly 1 .btn-primary) */}
+      <section className="border-b border-border">
+        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+          <div className="min-w-0">
+            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
+              Give + DOSafe · Sàng lọc 4 lớp miễn phí
+            </Badge>
+            <h1 className="mt-4 max-w-[28ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
+            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
+              Trước khi chuyển tiền ủng hộ một lời kêu gọi từ thiện, hãy rà soát nhanh 4 lớp tín hiệu quan trọng: Số
+              điện thoại · Tài khoản ngân hàng · Người gây quỹ · Nội dung chiến dịch theo Nghị định 93/2021. Không cần
+              đăng nhập và không lưu giữ thông tin cá nhân bạn nhập.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
+              <ButtonLink href="#cong-cu-kiem-tra" size="lg" className="min-h-11 max-sm:w-full">
+                Bắt đầu kiểm tra ngay
+              </ButtonLink>
+              <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
+                Kiểm tra &amp; đối soát sao kê ngân hàng
+              </Link>
+              <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
+                Tự kiểm tra Nghị định 93/2021
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Interactive 4-Layer AI & DOSafe Trust Checker Workspace */}
+      <section
+        id="cong-cu-kiem-tra"
+        aria-labelledby="ai-checker-workspace-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="ai-checker-workspace-heading" className="text-h2">
+          Công cụ sàng lọc tín hiệu rủi ro 4 lớp
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Dán đường dẫn chiến dịch trên Give.vn hoặc nhập số điện thoại, số tài khoản ngân hàng và bài đăng kêu gọi từ
+          mạng xã hội để xem phân tích tức thì.
+        </p>
+
+        <div className="mt-6">
+          <AiCheckerClient action={runPublicAiCheckAction} />
+        </div>
+      </section>
+
+      {/* 4-Layer Architecture Explanation */}
+      <section
+        id="bon-lop-sang-loc"
+        aria-labelledby="ai-checker-pillars-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="ai-checker-pillars-heading" className="text-h2">
+          4 lớp sàng lọc bảo vệ người ủng hộ thiện nguyện
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Mỗi lượt kiểm tra kết hợp quy tắc minh bạch của Give, tín hiệu cảnh báo chống lừa đảo từ DOSafe và phân tích
+          ngữ cảnh bằng AI mà không bao giờ tự động phán quyết thay con người.
+        </p>
+
+        <ul className="mt-6 grid gap-6 sm:grid-cols-2">
+          {FOUR_LAYER_PILLARS.map((item) => (
+            <li key={item.id} className="min-w-0 rounded-md bg-surface p-6">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex size-11 items-center justify-center rounded bg-primary-soft text-primary">
+                  {item.icon}
+                </span>
+                <Badge tone="neutral">{item.badge}</Badge>
+              </div>
+              <h3 className="mt-4 text-h3 text-fg">{item.title}</h3>
+              <p className="mt-2 max-w-[68ch] text-sm text-muted">{item.description}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Curated FAQ Accordion with forceMount + FAQPage JSON-LD */}
+      <section
+        id="hoi-dap-kiem-tra-ai"
+        aria-labelledby="ai-checker-faq-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="ai-checker-faq-heading" className="text-h2 text-fg">
+          Câu hỏi thường gặp về kiểm tra AI &amp; DOSafe
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Giải đáp về cách hoạt động, quyền riêng tư theo Nghị định 13/2023 và quy trình báo cáo khi phát hiện dấu hiệu
+          giả mạo kêu gọi thiện nguyện.
+        </p>
+
+        <Accordion type="multiple" className="mt-6 card">
+          {AI_CHECKER_FAQS.map((item) => (
+            <AccordionItem key={item.id} value={item.id} className="px-4 py-1 sm:px-6">
+              <AccordionTrigger>
+                <span className="min-w-0 break-words">{item.question}</span>
+              </AccordionTrigger>
+              <AccordionContent forceMount>
+                <p className="max-w-[68ch] text-base break-words whitespace-pre-line text-fg">{item.answer}</p>
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </section>
+
+      {/* Bottom Calm Conversion Strip (strictly 1 .btn-primary) */}
+      <section
+        aria-labelledby="ai-checker-next-steps-heading"
+        className="mt-16 border-t border-border bg-surface lg:mt-24"
+      >
+        <div className="container-page py-16 lg:py-24">
+          <h2 id="ai-checker-next-steps-heading" className="text-h2">
+            Ủng hộ an tâm hơn với sao kê đối chiếu công khai trên Give
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            Mọi chiến dịch công khai trên Give.vn đều gắn tài khoản ngân hàng riêng đã xác minh, không thu phí nền tảng
+            và công khai sao kê đối soát minh bạch từng giao dịch.
+          </p>
+
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
+            <ButtonLink href="/chien-dich" size="lg" className="min-h-11 max-sm:w-full">
+              Khám phá chiến dịch minh bạch
+            </ButtonLink>
+            <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
+              Xem sổ cái minh bạch
+            </Link>
+            <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
+              Kiểm tra sao kê cục bộ
+            </Link>
+            <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
+              Tự kiểm tra Nghị định 93
+            </Link>
+            <Link href="/lien-he#bao-cao-vi-pham" className="inline-flex min-h-11 items-center justify-center link">
+              Báo cáo vi phạm
+            </Link>
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
