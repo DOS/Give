@@ -73,5 +73,5 @@ export interface StatementParser extends StatementFormat {
    * a statement with rows left out. A file the bank marks as a partial
    * export is returned with its coverage, and the pipeline decides.
    */
-  parse(file: Uint8Array): ParsedStatement | Promise<ParsedStatement>
+  parse(file: Uint8Array, context?: { bankBin?: string }): ParsedStatement | Promise<ParsedStatement>
 }

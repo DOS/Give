@@ -229,6 +229,17 @@ describe("universalVnParser", () => {
       )
       expect((await failure(tampered)).code).toBe("STATEMENT_PARSE_FAILED")
     })
+
+    it("fails fast in Pass 2 when a headerless sheet exceeds 5,000 rows", async () => {
+      const lines: string[] = []
+      let bal = 10_000_000
+      for (let i = 0; i < 5001; i++) {
+        bal += 1_000
+        lines.push(`02/11/2026,,1000,${bal},UNG HO ${i}`)
+      }
+      const huge = new TextEncoder().encode(lines.join("\r\n"))
+      expect((await failure(huge)).code).toBe("STATEMENT_PARSE_FAILED")
+    })
   })
 
   describe("Decree 13 PII scrubbing", () => {
@@ -268,6 +279,42 @@ describe("universalVnParser", () => {
       expect(serialized).not.toContain("079091001234")
       // 10-digit billion-VND balance cell stays intact in raw.cells.
       expect(serialized).toContain("1,000,500,000")
+    })
+
+    it("masks phone numbers and account numbers inside counterpartyName (Decree 13)", async () => {
+      const file = buildStatement({
+        header: [
+          "STT / No",
+          "Ngày giao dịch",
+          "Số bút toán",
+          "Phát sinh nợ",
+          "Phát sinh có",
+          "Số dư",
+          "Nội dung",
+          "Tài khoản đối ứng",
+          "Tên tài khoản đối ứng",
+        ],
+        rows: [
+          [
+            "1",
+            "02/11/2026 08:30:15",
+            "FT263060000002",
+            null,
+            "500,000",
+            "10,500,000",
+            `UNG HO ${CODES.alpha}`,
+            "0070000001122",
+            "NGUYEN VAN B - 0912345678 - 19034567890123",
+          ],
+        ],
+      })
+      const parsed = await universalVnParser.parse(file, { bankBin: "970405" })
+      const tx = parsed.rows[0]
+      expect(tx.counterpartyName).toBe("NGUYEN VAN B - ****5678 - ****0123")
+      const serialized = JSON.stringify(tx, (_, value) => (typeof value === "bigint" ? value.toString() : value))
+      expect(serialized).not.toContain("0912345678")
+      expect(serialized).not.toContain("19034567890123")
+      expect(serialized).not.toContain("0070000001122")
     })
   })
 

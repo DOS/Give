@@ -6,7 +6,7 @@ import { bankDate, label, vnd, vnInstant, wholeNumber, type LocalDate } from "..
 import type { ParsedStatement, StatementCoverage } from "../types"
 
 import { detectBannerBankBins } from "./banks"
-import { scrubDescription, scrubUniversalCells } from "./pii"
+import { redactPiiText, scrubDescription, scrubExplicitAccount, scrubUniversalCells } from "./pii"
 
 /**
  * Production `universal-vn` two-pass Vietnamese bank statement parser
@@ -560,7 +560,7 @@ function detectPass2Layout(grid: Grid): DetectedLayout | null {
       current = []
     }
   }
-  if (bestIndices.length < MIN_PASS2_ROWS) return null
+  if (bestIndices.length < MIN_PASS2_ROWS || bestIndices.length > MAX_TRANSACTIONS) return null
 
   const dataStart = bestIndices[0]
   const dataEnd = bestIndices[bestIndices.length - 1] + 1
@@ -1293,6 +1293,10 @@ export function parseUniversalVnGrid(grid: Grid, context?: UniversalVnParseConte
     const rawAccount = text("counterpartyAccount")
     const maskedAccount = maskCounterpartyAccount(rawAccount)
     const cleanDescription = scrubDescription(text("description"), rawAccount)
+    const rawCounterpartyName = text("counterpartyName")
+    const cleanCounterpartyName = rawCounterpartyName
+      ? redactPiiText(rawAccount ? scrubExplicitAccount(rawCounterpartyName, rawAccount) : rawCounterpartyName)
+      : null
 
     // Keep only recognized columns in raw.cells, with Decree 13 PII scrubbed.
     const cells: Record<string, string> = {}
@@ -1313,7 +1317,7 @@ export function parseUniversalVnGrid(grid: Grid, context?: UniversalVnParseConte
         bookedAt: vnInstant(date),
         bookedDateOnly: date.time === null,
         description: cleanDescription,
-        counterpartyName: text("counterpartyName") || null,
+        counterpartyName: cleanCounterpartyName,
         counterpartyAccount: maskedAccount,
         balanceAfter: balance,
         raw: {
