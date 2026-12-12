@@ -11,7 +11,9 @@ export const MAX_PARSED_ROWS = 5_000
 export const MAX_DISPLAY_ROWS = 100
 
 export type SampleBankId = "mb" | "vcb" | "bidv" | "acb" | "tcb" | "vpbank" | "tpbank" | "vietinbank" | "sacombank"
-export type BankId = SampleBankId | "generic"
+export type BankId = SampleBankId | "generic" | (string & {})
+
+export type DetectionMethod = "dedicated" | "header-generic" | "content-math" | "ai-override"
 
 export type StatementSourceKind = "sample" | "local_file"
 
@@ -41,10 +43,21 @@ export interface ColumnMapping {
 export interface DetectedBankLayout {
   bankId: BankId
   bankName: string
+  /** Six-digit NAPAS bank BIN when matched against the 47-bank catalog, otherwise null. */
+  bankBin?: string | null
+  /** How the column layout was determined. */
+  detectionMethod?: DetectionMethod
   confidence: "high" | "medium" | "fallback"
   headerRowIndex: number
   columns: ColumnMapping
   headers: string[]
+}
+
+export interface StatementPreview {
+  headers: string[]
+  sampleRows: string[][]
+  totalRows: number
+  columnCount: number
 }
 
 export type MatchStatus = "matched_gv" | "unmatched_in" | "outbound"

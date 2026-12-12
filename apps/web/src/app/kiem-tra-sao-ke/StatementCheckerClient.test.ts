@@ -42,7 +42,33 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594)", () => {
+describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, DOS/Give#607)", () => {
+  it("renders dropzone-first layout above sample strip with zero Bước 1/Bước 2 labels and detection summary", () => {
+    renderChecker()
+
+    const textOnLoad = normalizeText(container.textContent)
+    // Zero "Bước 1" / "Bước 2" friction copy
+    expect(textOnLoad).not.toContain("Bước 1")
+    expect(textOnLoad).not.toContain("Bước 2")
+
+    // Dropzone appears BEFORE the secondary sample strip in DOM order
+    const dropzone = container.querySelector("[data-dropzone]")!
+    const sampleStrip = container.querySelector("[data-sample-strip]")!
+    const firstSampleBtn = container.querySelector("[data-sample-bank]")!
+    expect(dropzone).not.toBeNull()
+    expect(sampleStrip).not.toBeNull()
+    expect(dropzone.compareDocumentPosition(sampleStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(dropzone.compareDocumentPosition(firstSampleBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Clear 47-bank auto-detection messaging & reassuring detection summary on preloaded MB Bank
+    expect(textOnLoad).toContain("47 ngân hàng NAPAS")
+    expect(textOnLoad).toContain("Chưa có tệp sẵn? Xem nhanh sao kê mẫu (9 ngân hàng):")
+    expect(normalizeText(container.querySelector('[data-detected-bank="mb"]')?.textContent)).toContain("970422")
+    expect(normalizeText(container.querySelector('[data-detection-method="dedicated"]')?.textContent)).toContain(
+      "Tự động nhận diện chuẩn MB Bank"
+    )
+  })
+
   it("preloads MB Bank sample in 0 clicks and switches cleanly across all 9 bank presets with masked PII", () => {
     renderChecker()
 
@@ -52,7 +78,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594)",
       expect(button.className).toContain("min-h-11")
     }
 
-    // Helper text reflects all 9 supported banks
+    // All 9 sample bank labels appear in the secondary strip
     const textOnLoad = normalizeText(container.textContent)
     for (const bankName of [
       "MB Bank",
@@ -206,5 +232,37 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594)",
     const alertBox = container.querySelector('[data-checker-error][role="alert"]')
     expect(alertBox).not.toBeNull()
     expect(normalizeText(alertBox?.textContent)).toContain(".pdf")
+  })
+
+  it("displays detected NAPAS bank BIN and mathematical inference badge for cryptic non-top-9 bank CSV", async () => {
+    renderChecker()
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const crypticAgribankCsv = [
+      "AGRIBANK - SAO KE TAI KHOAN",
+      "D,Ref,Dr,Cr,Bal,Txt",
+      '01/11/2026,AG01,0,2.000.000,12.000.000,"GV-DEMO-911 NGUYEN A 0900000123"',
+      '02/11/2026,AG02,0,3.000.000,15.000.000,"GV-DEMO-912 TRAN B"',
+      '03/11/2026,AG03,4.000.000,0,11.000.000,"CHI VAT TU"',
+      '04/11/2026,AG04,0,1.000.000,12.000.000,"UNG HO THEM"',
+    ].join("\n")
+
+    const localFile = new File([crypticAgribankCsv], "agribank-custom.csv", { type: "text/csv" })
+    const dt = new DataTransfer()
+    dt.items.add(localFile)
+
+    await act(async () => {
+      Object.defineProperty(fileInput, "files", { value: dt.files, configurable: true })
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toContain("Agribank")
+    expect(normalizeText(container.querySelector('[data-detected-bank="agribank"]')?.textContent)).toContain("970405")
+    expect(normalizeText(container.querySelector('[data-detection-method="content-math"]')?.textContent)).toContain(
+      "cấu trúc cột bằng toán học"
+    )
+    expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
   })
 })

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { BANK_DISPLAY_NAMES, detectBankLayout, normalizeHeaderText } from "./bank-detector"
+import { BANKS } from "@/lib/banks"
+
+import { BANK_DISPLAY_NAMES, detectBankLayout, identifyBankFromText, normalizeHeaderText } from "./bank-detector"
 import { parseCsvText } from "./csv-parser"
 import { STATEMENT_SAMPLE_PRESETS } from "./samples"
 import { StatementCheckerError, type SampleBankId } from "./types"
@@ -266,5 +268,125 @@ describe("statement-checker bank-detector", () => {
     } catch (error) {
       expect((error as StatementCheckerError).code).toBe("NO_HEADER_FOUND")
     }
+  })
+
+  it("identifies all 47 Vietnamese NAPAS banks from @/lib/banks by official name, shortName, and 6-digit BIN", () => {
+    expect(BANKS).toHaveLength(47)
+    const seenBins = new Set<string>()
+
+    for (const bank of BANKS) {
+      const byName = identifyBankFromText(`SAO KE TAI KHOAN - ${bank.name}`)
+      expect(byName, `Failed to identify ${bank.shortName} by official name`).not.toBeNull()
+      expect(byName!.bankBin).toBe(bank.bin)
+
+      const byShort = identifyBankFromText(`STATEMENT ${bank.shortName} 2026`)
+      expect(byShort, `Failed to identify ${bank.shortName} by shortName`).not.toBeNull()
+      expect(byShort!.bankBin).toBe(bank.bin)
+
+      const byBin = identifyBankFromText(`NAPAS BIN ${bank.bin} STATEMENT`)
+      expect(byBin, `Failed to identify ${bank.shortName} by BIN ${bank.bin}`).not.toBeNull()
+      expect(byBin!.bankBin).toBe(bank.bin)
+
+      seenBins.add(bank.bin)
+    }
+
+    expect(seenBins.size).toBe(47)
+  })
+
+  it("detects non-top-9 NAPAS banks via aliases, preamble banners, and filenames without false-positive collisions", () => {
+    const aliasCases: readonly { text: string; expectedBin: string }[] = [
+      { text: "AGRIBANK - SAO KE TAI KHOAN", expectedBin: "970405" },
+      { text: "HDBank eBanking Statement", expectedBin: "970437" },
+      { text: "VIB - MyVIB Statement", expectedBin: "970441" },
+      { text: "SHB Online Statement", expectedBin: "970443" },
+      { text: "Eximbank EDigi EIB", expectedBin: "970431" },
+      { text: "MSB Maritime Bank", expectedBin: "970426" },
+      { text: "OCB OMNI Statement", expectedBin: "970448" },
+      { text: "SeABank SeAMobile", expectedBin: "970440" },
+      { text: "LienVietPostBank - LPBank", expectedBin: "970449" },
+      { text: "Timo by BVBank", expectedBin: "970454" },
+      { text: "Vietcombank Neo - CBBank", expectedBin: "970444" },
+      { text: "Cake by VPBank", expectedBin: "970432" },
+      { text: "DongA Bank - Vikki Digital Bank", expectedBin: "970406" },
+      { text: "OceanBank - MBV", expectedBin: "970414" },
+      { text: "Shinhan Bank Vietnam", expectedBin: "970424" },
+      { text: "HSBC Vietnam Statement", expectedBin: "458761" },
+      { text: "Kasikornbank KBank", expectedBin: "668888" },
+    ]
+
+    for (const testCase of aliasCases) {
+      const hit = identifyBankFromText(testCase.text)
+      expect(hit, `Expected match for "${testCase.text}"`).not.toBeNull()
+      expect(hit!.bankBin).toBe(testCase.expectedBin)
+    }
+
+    // Word-boundary collision guards: ordinary Vietnamese words & size suffixes must NOT trigger any bank
+    for (const safeText of [
+      "sao-ke-5mb.csv",
+      "Chi nhanh Sai Gon thang 11",
+      "Sao ke quy tu thien an binh yen",
+      "Mua sam tai co op mart",
+      "Tai khoan 99704361234567",
+      "Bao cao thu chi thang 11",
+    ]) {
+      expect(identifyBankFromText(safeText), `Unexpected false positive on "${safeText}"`).toBeNull()
+    }
+
+    // Disambiguation: Sacombank / SHB / Saigonbank must NEVER collide with SCB
+    expect(identifyBankFromText("Ngân hàng TMCP Sài Gòn Thương Tín")?.bankBin).toBe("970403")
+    expect(identifyBankFromText("Ngân hàng TMCP Sài Gòn – Hà Nội")?.bankBin).toBe("970443")
+    expect(identifyBankFromText("Ngân hàng TMCP Sài Gòn Công Thương")?.bankBin).toBe("970400")
+    expect(identifyBankFromText("Ngân hàng TMCP Sài Gòn")?.bankBin).toBe("970429")
+
+    // Filename fallback identifies Agribank even with standard generic headers
+    const gridWithGenericHeaders = [
+      ["Ngày", "Ghi nợ", "Ghi có", "Số dư", "Nội dung"],
+      ["01/11/2026", "0", "2.000.000", "12.000.000", "GV-DEMO-001 UNG HO"],
+    ]
+    const fromFilename = detectBankLayout(gridWithGenericHeaders, { fileName: "saoke-agribank-112026.xlsx" })
+    expect(fromFilename.bankId).toBe("agribank")
+    expect(fromFilename.bankName).toBe("Agribank")
+    expect(fromFilename.bankBin).toBe("970405")
+    expect(fromFilename.detectionMethod).toBe("header-generic")
+    expect(fromFilename.confidence).toBe("high")
+  })
+
+  it("falls back to content-based mathematical column inference when headers are cryptic or missing", () => {
+    const crypticAgribankGrid = [
+      ["AGRIBANK - CHI NHANH HOAN KIEM"],
+      ["D", "Ref", "Dr", "Cr", "Bal", "Txt"],
+      ["01/11/2026", "AG01", "0", "2.000.000", "12.000.000", "GV-DEMO-001 UNG HO 1"],
+      ["02/11/2026", "AG02", "0", "3.000.000", "15.000.000", "GV-DEMO-002 UNG HO 2"],
+      ["03/11/2026", "AG03", "4.000.000", "0", "11.000.000", "CHI VAT TU MOC 1"],
+      ["04/11/2026", "AG04", "0", "1.000.000", "12.000.000", "UNG HO AN DANH"],
+    ]
+
+    const layout = detectBankLayout(crypticAgribankGrid)
+    expect(layout.bankId).toBe("agribank")
+    expect(layout.bankName).toBe("Agribank")
+    expect(layout.bankBin).toBe("970405")
+    expect(layout.detectionMethod).toBe("content-math")
+    expect(layout.confidence).toBe("high")
+    expect(layout.columns.date).toBe(0)
+    expect(layout.columns.debit).toBe(2)
+    expect(layout.columns.credit).toBe(3)
+    expect(layout.columns.balance).toBe(4)
+    expect(layout.columns.description).toBe(5)
+
+    // Generic cryptic headerless grid
+    const genericHeaderless = [
+      ["01/11/2026", "+2.000.000", "12.000.000", "GV-DEMO-101 UNG HO"],
+      ["02/11/2026", "+1.000.000", "13.000.000", "GV-DEMO-102 UNG HO"],
+      ["03/11/2026", "-3.000.000", "10.000.000", "CHI GIAI NGAN"],
+      ["04/11/2026", "+500.000", "10.500.000", "UNG HO THEM"],
+    ]
+    const genericMath = detectBankLayout(genericHeaderless)
+    expect(genericMath.bankId).toBe("generic")
+    expect(genericMath.bankBin).toBeNull()
+    expect(genericMath.detectionMethod).toBe("content-math")
+    expect(genericMath.confidence).toBe("medium")
+    expect(genericMath.headerRowIndex).toBe(-1)
+    expect(genericMath.columns.amount).toBe(1)
+    expect(genericMath.columns.balance).toBe(2)
   })
 })

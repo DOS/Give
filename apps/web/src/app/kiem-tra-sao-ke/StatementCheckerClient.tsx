@@ -31,6 +31,8 @@ import {
   STATEMENT_FILTER_OPTIONS,
   STATEMENT_SAMPLE_PRESETS,
   StatementCheckerError,
+  type DetectedBankLayout,
+  type DetectionMethod,
   type MatchStatus,
   type SampleBankId,
   type StatementCheckResult,
@@ -62,13 +64,39 @@ function balanceBadgeMeta(result: StatementCheckResult): { label: string; tone: 
   }
 }
 
+function resolveDetectionMethod(layout: DetectedBankLayout): DetectionMethod {
+  return layout.detectionMethod ?? (layout.bankId === "generic" ? "header-generic" : "dedicated")
+}
+
+function detectionSummaryText(layout: DetectedBankLayout): string {
+  const method = resolveDetectionMethod(layout)
+  switch (method) {
+    case "dedicated":
+      return `Tự động nhận diện chuẩn ${layout.bankName}`
+    case "content-math":
+      return layout.bankId !== "generic"
+        ? `Tự động nhận diện ${layout.bankName} · cấu trúc cột bằng toán học`
+        : "Tự động nhận diện cấu trúc cột bằng toán học"
+    case "ai-override":
+      return layout.bankId !== "generic"
+        ? `${layout.bankName} · Nhận diện cột nhờ AI · đối soát cục bộ`
+        : "Nhận diện cột nhờ AI · đối soát cục bộ"
+    case "header-generic":
+      return layout.bankId !== "generic"
+        ? `Tự động nhận diện ${layout.bankName} · cấu trúc cột chuẩn`
+        : "Tự động nhận diện cấu trúc cột chuẩn"
+  }
+}
+
 /**
- * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`, DOS/Give#528, DOS/Give#594).
+ * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`,
+ * DOS/Give#528, DOS/Give#594, DOS/Give#607).
  *
  * Strict invariants:
+ * - Dropzone-first UX: local file dropzone sits at the top (zero "Bước 1 / Bước 2" friction),
+ *   with 9 instant 1-tap demo sample presets placed compactly below.
  * - Zero network requests and zero server/Supabase imports.
- * - Preloads the MB Bank sample on initial render so results appear in 0 clicks.
- * - Supports 1-tap switching across 9 Vietnamese bank presets and local CSV/TSV/TXT/XLSX files.
+ * - Auto-identifies all 47 Vietnamese NAPAS banks + deterministic BigInt mathematical column inference.
  * - Auto-masks phone numbers, CCCD IDs, and account numbers by default (toggleable).
  * - Adheres to DESIGN.md (zero nested bordered cards, semantic tokens only, `min-h-11`, `tabular-nums`).
  */
@@ -109,6 +137,8 @@ export function StatementCheckerClient() {
   const activePreset = getSampleBankPreset(activeSampleId)
   const hasBalanceColumn = result.layout.columns.balance !== null
   const balanceMeta = balanceBadgeMeta(result)
+  const detectionMethod = resolveDetectionMethod(result.layout)
+  const detectionSummary = detectionSummaryText(result.layout)
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
 
   function selectSampleBank(bankId: SampleBankId) {
@@ -137,7 +167,7 @@ export function StatementCheckerClient() {
       setSearchQuery("")
       setPageIndex(0)
       setAnnouncement(
-        `Đã đọc cục bộ tệp ${file.name} theo định dạng ${next.layout.bankName}: ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
+        `Đã đọc cục bộ tệp ${file.name} (${detectionSummaryText(next.layout)}): ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
       )
     } catch (error) {
       const message =
@@ -202,58 +232,21 @@ export function StatementCheckerClient() {
         {announcement}
       </div>
 
-      {/* Step 1 & Step 2: Sample selector + local zero-upload file dropzone */}
+      {/* Dropzone-first primary input card (local zero-upload file dropzone on top, sample strip below) */}
       <Card data-statement-input-card>
         <CardHeader>
-          <CardTitle as="h3">Chọn sao kê mẫu hoặc kiểm tra tệp từ máy bạn</CardTitle>
+          <CardTitle as="h3">Kiểm tra sao kê ngân hàng tự động</CardTitle>
           <CardDescription className="max-w-[68ch]">
-            Bấm 1 chạm vào bất kỳ ngân hàng nào bên dưới để xem ngay kết quả đối soát, hoặc kéo thả tệp sao kê thật từ
-            máy tính của bạn — tệp được đọc trực tiếp trong bộ nhớ trình duyệt.
+            Thả tệp sao kê thật từ máy tính của bạn vào khung bên dưới để tự động nhận diện ngân hàng và đối soát ngay
+            trong bộ nhớ trình duyệt — không cần chọn ngân hàng trước.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-6">
-          {/* Step 1: 1-tap sample presets */}
-          <div className="space-y-3">
-            <p id={sampleGroupId} className="label mb-0">
-              Bước 1 · Chọn sao kê mẫu 1 chạm (9 ngân hàng Việt Nam phổ biến)
-            </p>
-            <div role="group" aria-labelledby={sampleGroupId} className="flex flex-wrap gap-2">
-              {STATEMENT_SAMPLE_PRESETS.map((preset) => {
-                const isSelected = result.sourceKind === "sample" && activeSampleId === preset.id
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    data-sample-bank={preset.id}
-                    onClick={() => selectSampleBank(preset.id)}
-                    className={cn(
-                      "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded px-4 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
-                      isSelected ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
-                    )}
-                  >
-                    {isSelected && <CheckIcon width={16} height={16} />}
-                    <span>{preset.shortLabel}</span>
-                  </button>
-                )
-              })}
-            </div>
-            {result.sourceKind === "sample" && (
-              <p className="text-sm text-muted">
-                Đang xem mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> (tài khoản giả
-                lập <span className="font-semibold text-fg tabular-nums">{activePreset.accountLabel}</span> ·{" "}
-                <span className="tabular-nums">{activePreset.periodLabel}</span>). {activePreset.description}
-              </p>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Step 2: Local file dropzone (zero server upload) */}
+          {/* Primary action: Local zero-upload file dropzone */}
           <div className="space-y-3">
             <label htmlFor={fileInputId} className="label mb-0">
-              Bước 2 · Hoặc kiểm tra tệp sao kê thật từ máy bạn (0 tải lên máy chủ)
+              Kiểm tra tệp sao kê từ máy bạn (0 tải lên máy chủ)
             </label>
 
             <div
@@ -282,20 +275,17 @@ export function StatementCheckerClient() {
                 <div className="min-w-0 space-y-1">
                   <p className="font-semibold text-fg">
                     {isDragging
-                      ? "Thả tệp sao kê vào đây để đọc ngay trên trình duyệt"
-                      : "Kéo thả tệp CSV, TSV hoặc Excel (.xlsx) vào vùng này"}
+                      ? "Thả tệp sao kê vào đây để tự động nhận diện và đọc ngay trên trình duyệt"
+                      : "Kéo thả tệp sao kê (CSV, TSV hoặc Excel .xlsx) của bất kỳ ngân hàng Việt Nam nào vào đây"}
                   </p>
                   <p id={fileHintId} className="text-sm text-muted">
-                    Tối đa 5 MB · 5.000 dòng giao dịch. Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank,
-                    TPBank, VietinBank, Sacombank và chuẩn CSV ngân hàng Việt Nam. Không gửi tệp qua mạng.
+                    Tự động nhận diện ngân hàng (47 ngân hàng NAPAS) &amp; cấu trúc cột · Tối đa 5 MB · 5.000 dòng · Đọc
+                    100% trong bộ nhớ trình duyệt (0 tải lên máy chủ).
                   </p>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-3">
-                  <label
-                    htmlFor={fileInputId}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded bg-raised px-4 py-2 text-base font-semibold text-primary transition-colors duration-150 hover:bg-primary-soft motion-reduce:transition-none"
-                  >
+                  <label htmlFor={fileInputId} className="btn-primary cursor-pointer">
                     {isParsing ? "Đang đọc tệp..." : "Chọn tệp từ máy"}
                   </label>
 
@@ -320,6 +310,45 @@ export function StatementCheckerClient() {
               </Callout>
             )}
           </div>
+
+          <Separator />
+
+          {/* Secondary compact strip: 9 instant 1-tap demo sample presets */}
+          <div className="space-y-3" data-sample-strip>
+            <p id={sampleGroupId} className="text-sm font-medium text-muted">
+              Chưa có tệp sẵn? Xem nhanh sao kê mẫu (9 ngân hàng):
+            </p>
+            <div role="group" aria-labelledby={sampleGroupId} className="flex flex-wrap gap-2">
+              {STATEMENT_SAMPLE_PRESETS.map((preset) => {
+                const isSelected = result.sourceKind === "sample" && activeSampleId === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    data-sample-bank={preset.id}
+                    onClick={() => selectSampleBank(preset.id)}
+                    className={cn(
+                      "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded px-3 py-1.5 text-sm transition-colors duration-150 motion-reduce:transition-none",
+                      isSelected
+                        ? "bg-primary-soft font-semibold text-primary"
+                        : "bg-surface font-medium text-muted hover:bg-border hover:text-fg"
+                    )}
+                  >
+                    {isSelected && <CheckIcon width={16} height={16} />}
+                    <span>{preset.shortLabel}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {result.sourceKind === "sample" && (
+              <p className="text-sm text-muted">
+                Đang xem mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> (tài khoản giả
+                lập <span className="font-semibold text-fg tabular-nums">{activePreset.accountLabel}</span> ·{" "}
+                <span className="tabular-nums">{activePreset.periodLabel}</span>). {activePreset.description}
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -338,7 +367,9 @@ export function StatementCheckerClient() {
             )}
 
             <Badge tone="info" data-detected-bank={result.layout.bankId} icon={<BankIcon width={14} height={14} />}>
-              Nhận diện: {result.layout.bankName}
+              {result.layout.bankBin
+                ? `Nhận diện: ${result.layout.bankName} · BIN ${result.layout.bankBin}`
+                : `Nhận diện: ${result.layout.bankName}`}
             </Badge>
 
             <Badge
@@ -358,6 +389,10 @@ export function StatementCheckerClient() {
 
           <CardTitle as="h3">Kết quả đối soát sao kê</CardTitle>
           <CardDescription>
+            <span data-detection-method={detectionMethod} className="font-medium text-fg">
+              {detectionSummary}
+            </span>
+            {" · "}
             {result.sourceKind === "local_file" && result.fileName
               ? `${result.sourceLabel} · ${result.fileName}`
               : result.sourceLabel}
@@ -438,7 +473,7 @@ export function StatementCheckerClient() {
       </Card>
 
       {/* Filter bar + Privacy Masking Toggle + Search */}
-      <div className="space-y-4">
+      <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 space-y-2">
             <p id={filterGroupId} className="label mb-0">
