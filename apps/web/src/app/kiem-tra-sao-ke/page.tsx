@@ -4,7 +4,7 @@ import Link from "next/link"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-import { ShieldIcon } from "@/components/ui/icons"
+import { ImageIcon, ShieldIcon } from "@/components/ui/icons"
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
 
@@ -101,6 +101,31 @@ export default function StatementCheckerPage() {
         <div className="mt-6">
           <StatementCheckerClient />
         </div>
+
+        {/* Contextual cross-link for visitors with screenshots instead of CSV/XLSX statements (DOS/Give#617) */}
+        <aside
+          aria-labelledby="statement-screenshot-crosslink-heading"
+          data-ai-image-crosslink
+          className="mt-8 flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6 print:hidden"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
+              <ImageIcon width={20} height={20} />
+            </span>
+            <div className="min-w-0">
+              <h3 id="statement-screenshot-crosslink-heading" className="text-h3 text-fg">
+                Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?
+              </h3>
+              <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                Dán hoặc thả ảnh trực tiếp vào công cụ AI + DOSafe để tự động trích xuất SĐT, số tài khoản (47 ngân
+                hàng) và cảnh báo rủi ro — ảnh chỉ đọc tạm trên RAM.
+              </p>
+            </div>
+          </div>
+          <Link href="/kiem-tra-ai" className="btn-secondary shrink-0 text-primary max-sm:w-full">
+            Quét ảnh tại /kiem-tra-ai →
+          </Link>
+        </aside>
       </section>
 
       {/* Bottom calm conversion strip */}

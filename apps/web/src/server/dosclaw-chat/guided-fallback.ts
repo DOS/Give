@@ -117,8 +117,9 @@ function buildFraudDosafeGuidance(): string {
     "   - Yêu cầu chuyển tiền vào tài khoản cá nhân khác với tài khoản công bố trên trang chiến dịch.",
     "   - Thiếu thông tin cụ thể về đối tượng thụ hưởng, địa điểm, dự toán hoặc thời hạn giải ngân.",
     "   - Nội dung thúc giục chuyển tiền khẩn cấp nhưng không có giấy tờ y tế/xác nhận địa phương hoặc lịch sử sao kê.",
-    "2. **Kiểm tra chéo tự động (AI & DOSafe):** Dùng công cụ rà soát số điện thoại, số tài khoản và nội dung chiến dịch trước khi đóng góp hoặc trước khi gửi duyệt.",
-    "3. **Theo dõi minh bạch trực tiếp:** Luôn đối chiếu sao kê và chứng từ giải ngân công khai trên Give thay vì tin ảnh chụp màn hình rời rạc.",
+    "2. **Kiểm tra chéo tự động (AI & DOSafe):** Dùng công cụ rà soát số điện thoại, số tài khoản (47 ngân hàng NAPAS) và nội dung chiến dịch trước khi đóng góp hoặc trước khi gửi duyệt.",
+    "3. **Quét ảnh chụp bài kêu gọi & biên nhận (AI Vision):** Bạn cũng có thể dán hoặc thả trực tiếp ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản tại `/kiem-tra-ai` — ảnh chỉ được đọc tạm trên bộ nhớ RAM (không lưu trữ theo Nghị định 13/2023) và tự động trích xuất SĐT, số tài khoản để đối chiếu cảnh báo DOSafe.",
+    "4. **Theo dõi minh bạch trực tiếp:** Luôn đối chiếu sao kê và chứng từ giải ngân công khai trên Give thay vì tin ảnh chụp màn hình rời rạc.",
     "",
     "Kiểm tra nhanh tại `/kiem-tra-ai` và xem chuẩn minh bạch tại `/minh-bach`.",
   ].join("\n")
@@ -169,7 +170,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20): `/nghi-dinh-93`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
     "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
-    "- **Kiểm tra cờ đỏ, chống gian lận & DOSafe**: `/kiem-tra-ai` và `/minh-bach`",
+    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ đọc tạm trên RAM): `/kiem-tra-ai` và `/minh-bach`",
   ].join("\n")
 }
 
@@ -196,7 +197,10 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     )
   const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
   const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
-  const matchesFraud = /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach)/.test(normalized)
+  const matchesFraud =
+    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh)/.test(
+      normalized
+    )
   const matchesOrganizerStory = /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized)
   const matchesAdminAudit = /(tham dinh|duyet chien dich|bao cao|kiem duyet|checklist|danh sach kiem tra)/.test(
     normalized

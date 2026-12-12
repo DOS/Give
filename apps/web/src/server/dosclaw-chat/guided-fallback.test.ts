@@ -36,6 +36,27 @@ describe("guided-fallback", () => {
     })
     expect(fraud).toContain("/kiem-tra-ai")
     expect(fraud).toContain("/minh-bach")
+    expect(fraud).toContain("Facebook/Zalo")
+    expect(fraud).toContain("biên nhận")
+    expect(fraud).toContain("RAM")
+    expect(fraud).toContain("DOSafe")
+
+    const screenshotPrompt = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Mình chỉ có ảnh chụp bài kêu gọi Facebook và biên nhận chuyển khoản thì kiểm tra thế nào?",
+    })
+    expect(screenshotPrompt).toContain("/kiem-tra-ai")
+    expect(screenshotPrompt).toContain("RAM")
+    expect(screenshotPrompt).toContain("DOSafe")
+    expect(screenshotPrompt).toContain("Nghị định 13/2023")
+
+    const defaultPublic = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Xin chào, Give hỗ trợ những gì?",
+    })
+    expect(defaultPublic).toContain("/kiem-tra-ai")
+    expect(defaultPublic).toContain("quét ảnh")
+    expect(defaultPublic).toContain("RAM")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
