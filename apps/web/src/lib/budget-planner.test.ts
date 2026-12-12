@@ -1,0 +1,401 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  balanceLastMilestone,
+  BUDGET_CATEGORIES,
+  BUDGET_DECREE93_REMINDERS,
+  BUDGET_PLANNER_FAQS,
+  BUDGET_PLANNER_PRESETS,
+  type BudgetPlanDraft,
+  buildMarkdownBudgetSummary,
+  buildPlainTextBudgetSummary,
+  clampPercent,
+  clampQuantity,
+  computeShareBps,
+  CONTINGENCY_WARNING_THRESHOLD_BPS,
+  createDraftFromPreset,
+  evaluateBudgetPlan,
+  formatBpsPercent,
+  formatVndBigInt,
+  MAX_ITEM_QUANTITY,
+  MAX_VND_UNIT_AMOUNT,
+  parseStoredBudgetDraft,
+  parseVndBigInt,
+  PROOF_TYPES,
+  sanitizeBudgetText,
+  serializeBudgetDraft,
+} from "./budget-planner"
+
+describe("budget-planner engine (DOS/Give#551)", () => {
+  it("provides 4 rich Vietnamese presets that are balanced, within <= 15% contingency, and ready to publish", () => {
+    expect(BUDGET_PLANNER_PRESETS).toHaveLength(4)
+    expect(BUDGET_PLANNER_PRESETS.map((p) => p.id)).toEqual([
+      "scholarship",
+      "clean_water",
+      "emergency_relief",
+      "creative_back",
+    ])
+    expect(BUDGET_CATEGORIES).toHaveLength(5)
+    expect(PROOF_TYPES).toHaveLength(5)
+    expect(BUDGET_DECREE93_REMINDERS.length).toBeGreaterThanOrEqual(4)
+    expect(BUDGET_PLANNER_FAQS.length).toBeGreaterThanOrEqual(4)
+
+    for (const preset of BUDGET_PLANNER_PRESETS) {
+      const draft = createDraftFromPreset(preset.id)
+      const evalResult = evaluateBudgetPlan(draft)
+
+      expect(evalResult.grandTotalVnd).toBeGreaterThan(0n)
+      expect(evalResult.allocatedTotalVnd).toBe(evalResult.grandTotalVnd)
+      expect(evalResult.unallocatedVnd).toBe(0n)
+      expect(evalResult.isBalanced).toBe(true)
+      expect(evalResult.isContingencyHigh).toBe(false)
+      expect(evalResult.contingencyBps).toBeLessThanOrEqual(CONTINGENCY_WARNING_THRESHOLD_BPS)
+      expect(evalResult.status).toBe("ready")
+      expect(evalResult.diagnostics).toHaveLength(0)
+    }
+
+    // Spot-check exact preset grand totals
+    expect(evaluateBudgetPlan(createDraftFromPreset("scholarship")).grandTotalVnd).toBe(150_000_000n)
+    expect(evaluateBudgetPlan(createDraftFromPreset("clean_water")).grandTotalVnd).toBe(275_000_000n)
+    expect(evaluateBudgetPlan(createDraftFromPreset("emergency_relief")).grandTotalVnd).toBe(280_000_000n)
+    expect(evaluateBudgetPlan(createDraftFromPreset("creative_back")).grandTotalVnd).toBe(200_000_000n)
+  })
+
+  it("maintains exact BigInt precision for > 10B VND and beyond Number.MAX_SAFE_INTEGER without float drift", () => {
+    const hugeDraft: BudgetPlanDraft = {
+      presetId: "clean_water",
+      campaignTitle: "Chương trình cầu dân sinh & nước sạch liên tỉnh",
+      campaignType: "charity",
+      items: [
+        {
+          id: "big-1",
+          category: "construction",
+          label: "Cầu dân sinh bê tông dự ứng lực",
+          quantity: 1000,
+          unitCostVnd: "12345678901234", // 12.345.678.901.234 ₫ × 1000 = 12.345.678.901.234.000 ₫ (> MAX_SAFE_INTEGER)
+          notes: "Kiểm thử độ chính xác BigInt vượt ngưỡng số thực 53-bit",
+        },
+        {
+          id: "big-2",
+          category: "direct_aid",
+          label: "Thiết bị lọc nước cộng đồng",
+          quantity: 1,
+          unitCostVnd: "1", // + 1 ₫ must NEVER be lost to IEEE-754 rounding
+          notes: "",
+        },
+      ],
+      milestones: [
+        {
+          id: "big-m1",
+          title: "Đợt 1: Thi công",
+          allocationMode: "amount",
+          percent: 0,
+          amountVnd: "999999999999999",
+          plannedPhase: "Quý 1",
+          proofType: "acceptance_report",
+        },
+        {
+          id: "big-m2",
+          title: "Đợt 2: Nghiệm thu",
+          allocationMode: "amount",
+          percent: 0,
+          amountVnd: "1",
+          plannedPhase: "Quý 2",
+          proofType: "handover_minutes",
+        },
+      ],
+    }
+
+    const evaluation = evaluateBudgetPlan(hugeDraft)
+    const expectedTotal = 12_345_678_901_234_001n
+    expect(evaluation.grandTotalVnd).toBe(expectedTotal)
+    expect(formatVndBigInt(evaluation.grandTotalVnd)).toBe("12.345.678.901.234.001\u00a0₫")
+    expect(evaluation.allocatedTotalVnd).toBe(1_000_000_000_000_000n)
+    expect(evaluation.unallocatedVnd).toBe(expectedTotal - 1_000_000_000_000_000n)
+
+    // 15 billion VND campaign split 30/50/20 stays exact to the last đồng
+    const fifteenBillion: BudgetPlanDraft = {
+      presetId: "clean_water",
+      campaignTitle: "Dự án 15 tỷ đồng",
+      campaignType: "charity",
+      items: [
+        {
+          id: "b15-1",
+          category: "construction",
+          label: "Hạng mục chính",
+          quantity: 3,
+          unitCostVnd: "4500000000", // 13.5B
+          notes: "",
+        },
+        {
+          id: "b15-2",
+          category: "contingency",
+          label: "Dự phòng 10%",
+          quantity: 1,
+          unitCostVnd: "1500000000", // 1.5B (exact 10%)
+          notes: "",
+        },
+      ],
+      milestones: [
+        {
+          id: "m1",
+          title: "Đợt 1",
+          allocationMode: "percent",
+          percent: 30,
+          amountVnd: "0",
+          plannedPhase: "Q1",
+          proofType: "red_invoice",
+        },
+        {
+          id: "m2",
+          title: "Đợt 2",
+          allocationMode: "percent",
+          percent: 50,
+          amountVnd: "0",
+          plannedPhase: "Q2",
+          proofType: "acceptance_report",
+        },
+        {
+          id: "m3",
+          title: "Đợt 3",
+          allocationMode: "percent",
+          percent: 20,
+          amountVnd: "0",
+          plannedPhase: "Q3",
+          proofType: "bank_statement",
+        },
+      ],
+    }
+
+    const eval15B = evaluateBudgetPlan(fifteenBillion)
+    expect(eval15B.grandTotalVnd).toBe(15_000_000_000n)
+    expect(eval15B.contingencyBps).toBe(1000)
+    expect(eval15B.milestones.map((m) => m.resolvedAmountVnd)).toEqual([4_500_000_000n, 7_500_000_000n, 3_000_000_000n])
+    expect(eval15B.unallocatedVnd).toBe(0n)
+    expect(eval15B.status).toBe("ready")
+  })
+
+  it("clamps negative, NaN, Infinity, decimal, and malformed numeric inputs safely", () => {
+    expect(parseVndBigInt(-50000)).toBe(0n)
+    expect(parseVndBigInt("-100.000")).toBe(0n)
+    expect(parseVndBigInt(Number.NaN)).toBe(0n)
+    expect(parseVndBigInt(Number.POSITIVE_INFINITY)).toBe(0n)
+    expect(parseVndBigInt("1.5")).toBe(0n)
+    expect(parseVndBigInt("50.000,50")).toBe(0n)
+    expect(parseVndBigInt("1e6")).toBe(0n)
+    expect(parseVndBigInt("abc")).toBe(0n)
+    expect(parseVndBigInt("2.500.000 ₫")).toBe(2_500_000n)
+    expect(parseVndBigInt("1,200,000 VND")).toBe(1_200_000n)
+    expect(parseVndBigInt(9_999_999_999_999_999_999n)).toBe(MAX_VND_UNIT_AMOUNT)
+
+    expect(clampQuantity(-5)).toBe(0)
+    expect(clampQuantity(Number.NaN)).toBe(0)
+    expect(clampQuantity(Number.POSITIVE_INFINITY)).toBe(0)
+    expect(clampQuantity("abc")).toBe(0)
+    expect(clampQuantity(5_000_000)).toBe(MAX_ITEM_QUANTITY)
+    expect(clampQuantity("12")).toBe(12)
+
+    expect(clampPercent(-10)).toBe(0)
+    expect(clampPercent(Number.NaN)).toBe(0)
+    expect(clampPercent(150)).toBe(100)
+    expect(clampPercent("45")).toBe(45)
+  })
+
+  it("handles 0 items and 0 milestones gracefully without division-by-zero", () => {
+    const emptyDraft: BudgetPlanDraft = {
+      presetId: "scholarship",
+      campaignTitle: "Dự toán trống",
+      campaignType: "charity",
+      items: [],
+      milestones: [],
+    }
+
+    const evaluation = evaluateBudgetPlan(emptyDraft)
+    expect(evaluation.grandTotalVnd).toBe(0n)
+    expect(evaluation.contingencyBps).toBe(0)
+    expect(evaluation.allocatedTotalVnd).toBe(0n)
+    expect(evaluation.unallocatedVnd).toBe(0n)
+    expect(evaluation.isBalanced).toBe(false)
+    expect(evaluation.status).toBe("incomplete")
+    expect(evaluation.diagnostics.map((d) => d.code)).toContain("empty_budget")
+
+    expect(computeShareBps(100n, 0n)).toBe(0)
+    expect(formatBpsPercent(0)).toBe("0%")
+    expect(formatBpsPercent(1500)).toBe("15%")
+    expect(formatBpsPercent(714)).toBe("7,14%")
+    expect(formatBpsPercent(1250)).toBe("12,5%")
+    expect(formatVndBigInt(-250_000n)).toBe("-250.000\u00a0₫")
+  })
+
+  it("flags contingency threshold strictly above 15% (1500 bps) and escalates > 25% to danger", () => {
+    // Exactly 15.00% -> OK
+    const at15: BudgetPlanDraft = {
+      presetId: "scholarship",
+      campaignTitle: "Đúng ngưỡng 15%",
+      campaignType: "charity",
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "85000000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "15000000", notes: "" },
+      ],
+      milestones: [
+        {
+          id: "m1",
+          title: "Đợt 1",
+          allocationMode: "percent",
+          percent: 100,
+          amountVnd: "0",
+          plannedPhase: "Tuần 1",
+          proofType: "bank_statement",
+        },
+      ],
+    }
+    const evalAt15 = evaluateBudgetPlan(at15)
+    expect(evalAt15.contingencyBps).toBe(1500)
+    expect(evalAt15.isContingencyHigh).toBe(false)
+    expect(evalAt15.status).toBe("ready")
+
+    // 16% -> warning
+    const at16: BudgetPlanDraft = {
+      ...at15,
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "84000000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "16000000", notes: "" },
+      ],
+    }
+    const evalAt16 = evaluateBudgetPlan(at16)
+    expect(evalAt16.contingencyBps).toBe(1600)
+    expect(evalAt16.isContingencyHigh).toBe(true)
+    expect(evalAt16.diagnostics.find((d) => d.code === "high_contingency")?.severity).toBe("warning")
+
+    // 30% -> danger
+    const at30: BudgetPlanDraft = {
+      ...at15,
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "70000000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "30000000", notes: "" },
+      ],
+    }
+    const evalAt30 = evaluateBudgetPlan(at30)
+    expect(evalAt30.contingencyBps).toBe(3000)
+    expect(evalAt30.diagnostics.find((d) => d.code === "high_contingency")?.severity).toBe("danger")
+  })
+
+  it("detects under-allocation, over-allocation, and balances the last milestone cleanly", () => {
+    const base = createDraftFromPreset("scholarship")
+    const underDraft: BudgetPlanDraft = {
+      ...base,
+      milestones: [
+        { ...base.milestones[0], allocationMode: "percent", percent: 30 },
+        { ...base.milestones[1], allocationMode: "percent", percent: 50 },
+      ],
+    }
+    const underEval = evaluateBudgetPlan(underDraft)
+    expect(underEval.unallocatedVnd).toBe(30_000_000n)
+    expect(underEval.diagnostics.map((d) => d.code)).toContain("under_allocated")
+
+    const balanced = balanceLastMilestone(underDraft)
+    const balancedEval = evaluateBudgetPlan(balanced)
+    expect(balancedEval.unallocatedVnd).toBe(0n)
+    expect(balancedEval.isBalanced).toBe(true)
+
+    const overDraft: BudgetPlanDraft = {
+      ...base,
+      milestones: [
+        { ...base.milestones[0], allocationMode: "percent", percent: 60 },
+        { ...base.milestones[1], allocationMode: "percent", percent: 60 },
+      ],
+    }
+    const overEval = evaluateBudgetPlan(overDraft)
+    expect(overEval.unallocatedVnd).toBe(-30_000_000n)
+    expect(overEval.diagnostics.find((d) => d.code === "over_allocated")?.severity).toBe("danger")
+  })
+
+  it("sanitizes XSS payloads and control characters in plain-text and Markdown exports", () => {
+    const maliciousDraft: BudgetPlanDraft = {
+      presetId: "scholarship",
+      campaignTitle: "Học bổng <script>alert(1)</script>\u0007 2026",
+      campaignType: "charity",
+      items: [
+        {
+          id: "x1",
+          category: "direct_aid",
+          label: "Sách <img src=x onerror=alert(1)> | Vở viết",
+          quantity: 10,
+          unitCostVnd: "100000",
+          notes: "Ghi chú \n\r <b>đậm</b>",
+        },
+      ],
+      milestones: [
+        {
+          id: "xm1",
+          title: "Đợt 1 <iframe src=evil> | Giải ngân",
+          allocationMode: "percent",
+          percent: 100,
+          amountVnd: "1000000",
+          plannedPhase: "Tuần 1 <svg/onload=1>",
+          proofType: "red_invoice",
+        },
+      ],
+    }
+
+    expect(sanitizeBudgetText("Hello\u0000<script>x</script>")).toBe("Hello scriptx/script")
+
+    const plain = buildPlainTextBudgetSummary(maliciousDraft)
+    const md = buildMarkdownBudgetSummary(maliciousDraft)
+
+    for (const output of [plain, md]) {
+      expect(output).not.toContain("<script")
+      expect(output).not.toContain("<img")
+      expect(output).not.toContain("<iframe")
+      expect(output).not.toContain("<svg")
+      expect(output).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/)
+      expect(output).toContain("1.000.000\u00a0₫")
+      expect(output).toContain("93/2021/NĐ-CP")
+    }
+
+    // Markdown table escapes pipe characters so columns never break
+    expect(md).toContain("Vở viết")
+    expect(md).toContain("\\|")
+  })
+
+  it("serializes and parses localStorage drafts safely and rejects corrupted payloads", () => {
+    const draft = createDraftFromPreset("creative_back")
+    const serialized = serializeBudgetDraft(draft)
+    const parsed = parseStoredBudgetDraft(serialized)
+
+    expect(parsed).toEqual(draft)
+    expect(parseStoredBudgetDraft(null)).toBeNull()
+    expect(parseStoredBudgetDraft("")).toBeNull()
+    expect(parseStoredBudgetDraft("{broken json")).toBeNull()
+    expect(parseStoredBudgetDraft("[]")).toBeNull()
+    expect(parseStoredBudgetDraft(JSON.stringify({ presetId: "scholarship" }))).toBeNull()
+
+    // Invalid nested categories/proofs/numbers are normalized safely without throwing
+    const dirty = JSON.stringify({
+      presetId: "unknown_preset",
+      campaignTitle: "  Test <tag> ",
+      campaignType: "charity",
+      items: [{ id: "i1", category: "bogus", label: "Mục 1", quantity: -5, unitCostVnd: "-100", notes: "" }],
+      milestones: [
+        {
+          id: "m1",
+          title: "Đợt 1",
+          allocationMode: "percent",
+          percent: 999,
+          amountVnd: "abc",
+          plannedPhase: "Tuần 1",
+          proofType: "bogus_proof",
+        },
+      ],
+    })
+    const recovered = parseStoredBudgetDraft(dirty)
+    expect(recovered).not.toBeNull()
+    expect(recovered?.presetId).toBe("scholarship")
+    expect(recovered?.campaignTitle).toBe("Test tag")
+    expect(recovered?.items[0].category).toBe("direct_aid")
+    expect(recovered?.items[0].quantity).toBe(0)
+    expect(recovered?.items[0].unitCostVnd).toBe("0")
+    expect(recovered?.milestones[0].percent).toBe(100)
+    expect(recovered?.milestones[0].proofType).toBe("bank_statement")
+  })
+})
