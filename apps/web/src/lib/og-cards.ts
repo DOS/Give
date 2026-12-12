@@ -707,7 +707,7 @@ export function hasCompletePublicTotals(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`)
+// 4. Static Brand / Landing Open Graph cards (`/doanh-nghiep`, `/don-vi-to-chuc`, `/trai-nghiem`, `/kiem-tra-sao-ke`, `/nghi-dinh-93`, `/gioi-thieu`, `/kiem-tra-ai`)
 // ---------------------------------------------------------------------------
 
 export interface BrandOgCardModel {
@@ -805,6 +805,17 @@ export function buildAboutOgCardModel(): BrandOgCardModel {
     subtitle: "Tiền đi thẳng tới tài khoản chiến dịch qua VietQR · Sao kê ngân hàng công khai · Chuẩn Nghị định 93",
     stats: ["0% phí nền tảng", "0 giữ tiền hộ", "Sao kê công khai"],
     footer: "give.vn/gioi-thieu",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildAiCheckerOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Give + DOSafe · Sàng lọc 4 lớp miễn phí",
+    headline: "Kiểm tra độ tin cậy chiến dịch thiện nguyện bằng AI & DOSafe",
+    subtitle: "Sàng lọc 4 lớp: SĐT · Tài khoản · Người gây quỹ · Nội dung chiến dịch · Kết nối DOSafe + AI · Miễn phí",
+    stats: ["Sàng lọc 4 lớp", "Kết nối DOSafe + AI", "Miễn phí · Không lưu"],
+    footer: "give.vn/kiem-tra-ai",
     footerNote: "Give.vn · Minh bạch từng đồng",
   })
 }

@@ -125,6 +125,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     },
     {
+      url: `${origin}/kiem-tra-ai`,
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
+    {
       url: `${origin}/gioi-thieu`,
       changeFrequency: "monthly",
       priority: 0.7,

@@ -178,6 +178,22 @@ const nextConfig: NextConfig = {
         destination: "/nghi-dinh-93",
         statusCode: 301,
       },
+      // Legacy English AI & scam checker aliases → canonical Vietnamese slug (DOS/Give#558).
+      {
+        source: "/ai-check",
+        destination: "/kiem-tra-ai",
+        statusCode: 301,
+      },
+      {
+        source: "/scam-check",
+        destination: "/kiem-tra-ai",
+        statusCode: 301,
+      },
+      {
+        source: "/check",
+        destination: "/kiem-tra-ai",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {

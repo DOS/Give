@@ -244,9 +244,12 @@ export default async function TransparencyPage() {
           </MechanismPoint>
         </ul>
 
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
             Tự kiểm tra Nghị định 93 (10 tiêu chí &amp; biểu mẫu công khai) →
+          </Link>
+          <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center link">
+            Kiểm tra rủi ro AI &amp; DOSafe →
           </Link>
         </div>
       </section>

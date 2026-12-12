@@ -34,6 +34,7 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
       { href: "/doanh-nghiep", label: "Tài trợ đối ứng CSR" },
       { href: "/trai-nghiem", label: "Trải nghiệm thử (Demo 60s)" },
       { href: "/nghi-dinh-93", label: "Kiểm tra Nghị định 93" },
+      { href: "/kiem-tra-ai", label: "Kiểm tra AI & DOSafe" },
       { href: "/#minh-bach", label: "Tiền đi thẳng vào tài khoản" },
       { href: "/#hai-hinh-thuc", label: "Hai cách gây quỹ" },
     ],
