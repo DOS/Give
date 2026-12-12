@@ -127,6 +127,9 @@ export default function ForOrganizersPage() {
           <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
             Tự kiểm tra Nghị định 93 →
           </Link>
+          <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center link">
+            Kiểm tra rủi ro AI &amp; DOSafe →
+          </Link>
         </div>
       </section>
 

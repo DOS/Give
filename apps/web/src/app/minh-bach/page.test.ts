@@ -100,7 +100,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(html).toContain("Chưa khớp với lượt ủng hộ nào")
     expect(html).toContain("hi@give.vn")
 
-    // Contextual Decree 93 checklist cross-link inside #co-che with 44px touch target (DOS/Give#545).
+    // Contextual Decree 93 checklist and AI & DOSafe checker cross-links inside #co-che with 44px touch targets (DOS/Give#545, DOS/Give#558).
     const mechanismSection = doc.querySelector("section#co-che")
     expect(mechanismSection).not.toBeNull()
     const decree93Link = mechanismSection?.querySelector('a[href="/nghi-dinh-93"]')
@@ -108,6 +108,12 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")
     expect(decree93Link?.className).toContain("min-h-11")
     expect(decree93Link?.className).not.toContain("btn-primary")
+    const aiCheckerLink = mechanismSection?.querySelector('a[href="/kiem-tra-ai"]')
+    expect(aiCheckerLink).not.toBeNull()
+    expect(aiCheckerLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
+    expect(aiCheckerLink?.className).toContain("min-h-11")
+    expect(aiCheckerLink?.className).toContain("link")
+    expect(aiCheckerLink?.className).not.toContain("btn-primary")
 
     // FAQPage JSON-LD matches visible FAQs
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')

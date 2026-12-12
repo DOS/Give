@@ -77,8 +77,8 @@ const PRACTICAL_PILLARS: readonly {
  * - 100% browser-local execution with zero DB queries and zero file/form uploads.
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
  *   strictly 1 `.btn-primary` per screen region, sequential headings (`h1` -> `h2` -> `h3`).
- * - Canonical Vietnamese links only (`/tao-chien-dich`, `/kiem-tra-sao-ke`, `/trai-nghiem`,
- *   `/minh-bach`, `/don-vi-to-chuc`).
+ * - Canonical Vietnamese links only (`/tao-chien-dich`, `/kiem-tra-sao-ke`, `/kiem-tra-ai`,
+ *   `/trai-nghiem`, `/minh-bach`, `/don-vi-to-chuc`).
  */
 export default function Decree93ChecklistPage() {
   const faqJsonLd = buildFaqPageJsonLd(DECREE_93_FAQS)
@@ -107,6 +107,9 @@ export default function Decree93ChecklistPage() {
               </ButtonLink>
               <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
                 Thử đọc &amp; đối soát sao kê 5 ngân hàng
+              </Link>
+              <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
+                Kiểm tra rủi ro AI &amp; DOSafe
               </Link>
             </div>
           </div>
@@ -213,6 +216,9 @@ export default function Decree93ChecklistPage() {
             </ButtonLink>
             <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
               Thử kiểm tra sao kê cục bộ
+            </Link>
+            <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
+              Kiểm tra rủi ro AI &amp; DOSafe
             </Link>
             <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
               Xem sổ cái minh bạch
