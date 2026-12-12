@@ -332,6 +332,12 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       const cards = Array.from(interesting!.querySelectorAll("article"))
       expect(cards).toHaveLength(3)
+      // DOS/Give#601: CampaignCard <article> sits directly inside the parent grid for CSS subgrid alignment.
+      for (const card of cards) {
+        expect(card.parentElement?.className.split(/\s+/)).toContain("grid")
+        expect(card.className.split(/\s+/)).toContain("grid-rows-subgrid")
+      }
+      expect(cards[2].className.split(/\s+/)).toContain("sm:max-lg:hidden")
       expect(cards.map((c) => c.querySelector("h3 a")?.getAttribute("href"))).toEqual([
         "/chien-dich/chien-dich-3",
         "/chien-dich/chien-dich-1",

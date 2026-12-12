@@ -68,9 +68,7 @@ export function RelatedCampaignsSection({
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
           {liveItems.map((item) => (
-            <div key={item.campaign.id} className="min-w-0">
-              <CampaignCard campaign={item.campaign} raised={item.raised} people={item.people} />
-            </div>
+            <CampaignCard key={item.campaign.id} campaign={item.campaign} raised={item.raised} people={item.people} />
           ))}
         </div>
       </div>

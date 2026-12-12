@@ -337,6 +337,12 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     doc.body.innerHTML = html
 
     expect(doc.querySelector('a[href="/auth/login?return_path=%2Fu%2Fquy-ban-may"]')?.textContent).toContain("Theo dõi")
+    const cards = Array.from(doc.querySelectorAll("article"))
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) {
+      expect(card.parentElement?.className.split(/\s+/)).toContain("grid")
+      expect(card.className.split(/\s+/)).toContain("grid-rows-subgrid")
+    }
     expect(html).toContain("27 người theo dõi")
     expect(html).toContain("Sắp ra mắt")
     expect(html).toContain("Thư viện Bản Mây (Sắp ra mắt)")

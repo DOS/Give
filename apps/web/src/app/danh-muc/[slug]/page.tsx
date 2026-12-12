@@ -548,15 +548,16 @@ export default async function CategoryHubPage({
               const isPublic = isPublicStatus(campaign.status)
               const t = isPublic ? totals.get(campaign.id) : undefined
               return (
-                <div key={campaign.id} id={cardId(index + 1)} className="min-w-0 scroll-mt-24">
-                  <CampaignCard
-                    campaign={campaign}
-                    raised={t ? raisedAmount(t, campaign.type) : undefined}
-                    people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-                    priority={index < 3}
-                    lastStatementAt={isPublic ? (statementFreshness.get(campaign.id) ?? null) : null}
-                  />
-                </div>
+                <CampaignCard
+                  key={campaign.id}
+                  id={cardId(index + 1)}
+                  className="scroll-mt-24"
+                  campaign={campaign}
+                  raised={t ? raisedAmount(t, campaign.type) : undefined}
+                  people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
+                  priority={index < 3}
+                  lastStatementAt={isPublic ? (statementFreshness.get(campaign.id) ?? null) : null}
+                />
               )
             })}
           </div>

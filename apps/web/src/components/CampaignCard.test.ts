@@ -1,3 +1,4 @@
+import { Window } from "happy-dom"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -34,6 +35,14 @@ const campaign = (organizer: ListedCampaign["organizer"], extra: Partial<ListedC
 
 const render = (organizer: ListedCampaign["organizer"]) =>
   renderToStaticMarkup(createElement(CampaignCard, { campaign: campaign(organizer), raised: 70_000_000 }))
+
+const parseArticle = (html: string) => {
+  const win = new Window()
+  win.document.body.innerHTML = html
+  const article = win.document.querySelector("article")
+  if (!article) throw new Error("Expected <article> root in CampaignCard output")
+  return article
+}
 
 describe("CampaignCard", () => {
   it("shows the organizer with the verified check after the title, and no category", () => {
@@ -84,8 +93,11 @@ describe("CampaignCard", () => {
   it("leaves the organizer line out when there is no organizer", () => {
     const html = render(null)
     expect(html).not.toContain("Đã xác minh")
-    // The title is followed directly by the progress block.
-    expect(html).toMatch(/<\/h3><div class="mt-auto pt-2">/)
+    // Track 2 (header) ends right after the title with no organizer paragraph before Track 3.
+    const article = parseArticle(html)
+    const headerTrack = article.children[1]
+    expect(headerTrack.querySelector("p")).toBeNull()
+    expect(headerTrack.lastElementChild?.tagName).toBe("H3")
   })
 
   it("shows an ended campaign's status instead of the time left", () => {
@@ -173,7 +185,7 @@ describe("CampaignCard", () => {
     expect(withNullPath).toContain("<svg")
   })
 
-  it("guards null display_options and removes mt-3 above the raised line when progress_bar is false", () => {
+  it("guards null display_options and keeps 5 subgrid tracks with an empty Track 3 when progress_bar is false", () => {
     const nullOptions = renderToStaticMarkup(
       createElement(CampaignCard, {
         campaign: campaign(null, {
@@ -185,7 +197,6 @@ describe("CampaignCard", () => {
       })
     )
     expect(nullOptions).toContain("h-1.5")
-    expect(nullOptions).toContain('<p class="mt-3">')
     expect(nullOptions).toContain("đã nhận · 50%")
     expect(nullOptions).toMatch(/6 người ủng hộ · Còn \d+ ngày/)
 
@@ -201,11 +212,16 @@ describe("CampaignCard", () => {
     )
     expect(hiddenProgress).not.toContain("h-1.5")
     expect(hiddenProgress).not.toContain("mt-3")
-    expect(hiddenProgress).toContain('<div class="mt-auto pt-2"><p><span class="figure">')
     expect(hiddenProgress).toContain("đã nhận</span>")
     expect(hiddenProgress).not.toContain("50%")
     expect(hiddenProgress).not.toContain("6 người ủng hộ")
     expect(hiddenProgress).not.toContain("Còn ")
+
+    const hiddenArticle = parseArticle(hiddenProgress)
+    expect(hiddenArticle.children).toHaveLength(5)
+    expect(hiddenArticle.children[2].getAttribute("aria-hidden")).toBe("true")
+    expect(hiddenArticle.children[2].className).toContain("min-h-0")
+    expect(hiddenArticle.children[3].textContent).toContain("đã nhận")
 
     // Ended status still renders in meta even when time_remaining is false.
     const endedHiddenTime = renderToStaticMarkup(
@@ -311,5 +327,69 @@ describe("CampaignCard", () => {
       )
       expect(nonPublicHtml, nonPublic).not.toContain("Sao kê mới nhất:")
     }
+  })
+
+  it("uses 5-track CSS subgrid (row-span-5 grid-rows-subgrid gap-y-0) across live, prelaunch, and hidden-progress variants (DOS/Give#601)", () => {
+    const liveArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          id: "chien-dich-1",
+          className: "scroll-mt-24 sm:max-lg:hidden",
+          campaign: campaign({
+            display_name: "Quỹ Nhịp Tim Việt",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "quy-nhip-tim",
+          }),
+          raised: 70_000_000,
+          people: 12,
+          lastStatementAt: "2026-11-20T10:00:00Z",
+        })
+      )
+    )
+
+    expect(liveArticle.id).toBe("chien-dich-1")
+    const classes = liveArticle.className.split(/\s+/)
+    expect(classes).toContain("grid")
+    expect(classes).toContain("row-span-5")
+    expect(classes).toContain("grid-rows-subgrid")
+    expect(classes).toContain("gap-y-0")
+    expect(classes).toContain("min-w-0")
+    expect(classes).toContain("scroll-mt-24")
+    expect(classes).toContain("sm:max-lg:hidden")
+
+    // Exact 5 direct children: Cover, Header, ProgressBar, Figures, Meta
+    expect(liveArticle.children).toHaveLength(5)
+    expect(liveArticle.children[0].className).toContain("aspect-video")
+    // Header track must not establish a relative containing block so stretched-link covers full <article>
+    expect(liveArticle.children[1].className.split(/\s+/)).not.toContain("relative")
+    expect(liveArticle.children[1].querySelector("h3 a")?.className).toContain("after:absolute")
+    expect(liveArticle.children[1].querySelector("[data-organizer-link]")?.className).toContain("relative")
+    expect(liveArticle.children[1].querySelector("[data-organizer-link]")?.className).toContain("z-10")
+    // Track 3: ProgressBar
+    expect(liveArticle.children[2].querySelector('[role="progressbar"]')).not.toBeNull()
+    // Track 4: Figures
+    expect(liveArticle.children[3].textContent).toContain("đã nhận · 70%")
+    // Track 5: Meta + freshness
+    expect(liveArticle.children[4].textContent).toContain("12 người ủng hộ")
+    expect(liveArticle.children[4].textContent).toContain("Sao kê mới nhất: 20/11/2026")
+
+    // Pre-launch card also emits exactly 5 direct children with empty Track 3 placeholder
+    const prelaunchArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, {
+            status: "approved",
+            prelaunch_public: true,
+            starts_at: "2099-12-15T00:00:00Z",
+          }),
+        })
+      )
+    )
+    expect(prelaunchArticle.children).toHaveLength(5)
+    expect(prelaunchArticle.children[2].getAttribute("aria-hidden")).toBe("true")
+    expect(prelaunchArticle.children[2].querySelector('[role="progressbar"]')).toBeNull()
+    expect(prelaunchArticle.children[3].textContent).toContain("Mục tiêu")
+    expect(prelaunchArticle.children[4].textContent).toContain("Mở ngày")
   })
 })
