@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { createEncryptedPdfStub, createScannedImageOnlyPdf, createVietnameseBankStatementPdf } from "@/test/pdf-file"
 import { xlsxFile } from "@/test/xlsx-file"
 
 import {
@@ -8,12 +9,15 @@ import {
   analyzeStatementGrid,
   countStatementRowsByFilter,
   extractAnonymizedPreview,
+  extractLocalStatementGrid,
   filterStatementRows,
   makeReferenceCode,
+  MAX_PDF_STATEMENT_FILE_BYTES,
   MAX_STATEMENT_FILE_BYTES,
   STATEMENT_SAMPLE_PRESETS,
   StatementCheckerError,
   type DetectedBankLayout,
+  type PdfExtractionProgress,
 } from "./index"
 
 describe("statement-checker integration & samples", () => {
@@ -107,9 +111,11 @@ describe("statement-checker integration & samples", () => {
     expect(result.layout.bankId).toBe("mb")
     expect(result.summary.balanceStatus).toBe("continuous")
 
-    // Rejects unsupported .pdf / .xls formats cleanly
-    const pdfFile = new File(["%PDF-1.4"], "saoke.pdf", { type: "application/pdf" })
-    await expect(analyzeLocalStatementFile(pdfFile)).rejects.toMatchObject({
+    // Rejects unsupported .docx / .xls formats cleanly
+    const docxFile = new File(["PK\x03\x04"], "saoke.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    })
+    await expect(analyzeLocalStatementFile(docxFile)).rejects.toMatchObject({
       code: "UNSUPPORTED_FORMAT",
     })
 
@@ -378,5 +384,301 @@ describe("statement-checker integration & samples", () => {
     expect(preview.sampleRows[0][1]).toContain("09****123")
     expect(preview.sampleRows[0][1]).toContain("0012****5678")
     expect(preview.sampleRows[0][1]).toContain("****2233")
+  })
+})
+
+describe("browser-local PDF statement extraction (DOS/Give#623)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("extracts multi-page Vietcombank PDF with Vietnamese diacritics, wrapped descriptions, split doc codes, continuous balance, and 0 network calls", async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error("PDF statement parser must never issue network requests")
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const validGv1 = makeReferenceCode("7K2M9Q")
+    const validGv2 = makeReferenceCode("3K8P4M")
+
+    const pdfBytes = createVietnameseBankStatementPdf({
+      preambleLines: [
+        "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+        "SAO KÊ TÀI KHOẢN TIỀN GỬI THANH TOÁN (VND)",
+      ],
+      columns: [
+        { label: ["Ngày giao dịch", "(Date)"], x: 36 },
+        { label: ["Số CT", "(Doc No)"], x: 130 },
+        { label: ["Số tiền", "ghi nợ"], x: 295, align: "right" },
+        { label: ["Số tiền", "ghi có"], x: 395, align: "right" },
+        { label: ["Số dư", "(VND)"], x: 505, align: "right" },
+        { label: ["Nội dung chi tiết", "(Transactions in detail)"], x: 525 },
+      ],
+      rows: [
+        [
+          ["01/11/2026", "09:15:23", "5241.10001"],
+          "",
+          "0",
+          "2.500.000",
+          "12.500.000",
+          [
+            `Nguyễn Văn Mẫu ủng hộ nước sạch ${validGv1.slice(0, 5)}`,
+            `${validGv1.slice(5)} SDT 0900000123 CCCD 001200005678`,
+          ],
+        ],
+        [
+          ["02/11/2026", "14:20:00"],
+          "5241.10002",
+          "0",
+          "1.500.000",
+          "14.000.000",
+          ["Trần Thị Bình chuyển khoản", `ủng hộ ${validGv2} điểm trường`],
+        ],
+        ["03/11/2026", "5241.10003", "3.000.000", "0", "11.000.000", ["Chi giải ngân đợt 1", "mua vật tư xây lớp học"]],
+        ["04/11/2026", "5241.10004", "0", "500.000", "11.500.000", "Ủng hộ tự do không có mã tham chiếu"],
+      ],
+      summaryRow: ["Tổng cộng", "", "3.000.000", "4.500.000", "11.500.000", ""],
+      rowsPerPage: 2,
+      repeatBannerOnPages: true,
+      repeatHeaderOnPages: true,
+      showPageNumbers: true,
+      footerText: "Chứng từ điện tử in tự động - Hotline 1900545413 - www.vietcombank.com.vn",
+    })
+
+    const file = new File([Buffer.from(pdfBytes)], "sao-ke-vcb-thang-11.pdf", { type: "application/pdf" })
+    const progressEvents: PdfExtractionProgress[] = []
+
+    const result = await analyzeLocalStatementFile(file, {
+      onProgress: (p) => progressEvents.push(p),
+    })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(progressEvents).toEqual([
+      { currentPage: 1, totalPages: 2 },
+      { currentPage: 2, totalPages: 2 },
+    ])
+    expect(result.pdfMeta).toEqual({
+      totalPages: 2,
+      processedPages: 2,
+      truncatedByPages: false,
+    })
+    expect(result.layout.bankId).toBe("vcb")
+    expect(result.layout.bankBin).toBe("970436")
+    expect(result.summary.totalRows).toBe(4)
+    expect(result.summary.matchedGvCount).toBe(2)
+    expect(result.summary.unmatchedInboundCount).toBe(1)
+    expect(result.summary.outboundCount).toBe(1)
+    expect(result.summary.totalInboundVnd).toBe(4_500_000)
+    expect(result.summary.totalOutboundVnd).toBe(3_000_000)
+    expect(result.summary.balanceStatus).toBe("continuous")
+    expect(result.summary.balanceDiscrepancies).toEqual([])
+
+    // Verify wrapped Vietnamese diacritics, split date+time, VCB doc code, GV checksum, and Decree 13 PII masking
+    expect(result.rows[0].dateText).toBe("01/11/2026 09:15:23")
+    expect(result.rows[0].refNo).toBe("5241.10001")
+    expect(result.rows[0].primaryGvCode).toBe(validGv1)
+    expect(result.rows[0].gvCodeKind).toBe("checksum")
+    expect(result.rows[0].rawDescription).toContain("Nguyễn Văn Mẫu ủng hộ nước sạch")
+    expect(result.rows[0].maskedDescription).toContain("09****123")
+    expect(result.rows[0].maskedDescription).toContain("0012****5678")
+    expect(result.rows[0].maskedDescription).not.toContain("0900000123")
+    expect(result.rows[0].maskedDescription).not.toContain("001200005678")
+    expect(result.rows[1].primaryGvCode).toBe(validGv2)
+  })
+
+  it("detects broken running balance discrepancies on MB Bank PDF statements", async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error("Zero network calls allowed")
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const validGv = makeReferenceCode("5R9K2T")
+    const pdfBytes = createVietnameseBankStatementPdf({
+      preambleLines: ["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK", "SAO KÊ TÀI KHOẢN THANH TOÁN"],
+      columns: [
+        { label: "Ngày giao dịch", x: 36 },
+        { label: "Số bút toán", x: 130 },
+        { label: "Phát sinh nợ", x: 300, align: "right" },
+        { label: "Phát sinh có", x: 400, align: "right" },
+        { label: "Số dư", x: 505, align: "right" },
+        { label: "Nội dung giao dịch", x: 525 },
+      ],
+      rows: [
+        ["05/11/2026", "FT26309MB01", "0", "3.000.000", "13.000.000", `${validGv} SDT 0900000456 ủng hộ`],
+        // Tampered balance: expected 13,000,000 - 1,000,000 = 12,000,000, actual says 11,500,000 (-500,000 delta)
+        ["06/11/2026", "FT26310MB02", "1.000.000", "0", "11.500.000", "Chi mua sách vở cho học sinh"],
+      ],
+    })
+
+    const file = new File([Buffer.from(pdfBytes)], "saoke-mbbank.pdf", { type: "application/pdf" })
+    const result = await analyzeLocalStatementFile(file)
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(result.layout.bankId).toBe("mb")
+    expect(result.summary.balanceStatus).toBe("discrepancy")
+    expect(result.summary.balanceDiscrepancies).toHaveLength(1)
+    expect(result.summary.balanceDiscrepancies[0]).toEqual({
+      rowNumber: 2,
+      expectedVnd: 12_000_000,
+      actualVnd: 11_500_000,
+      deltaVnd: -500_000,
+    })
+    expect(result.rows[0].maskedDescription).toContain("09****456")
+    expect(result.rows[0].maskedDescription).not.toContain("0900000456")
+  })
+
+  it("extracts multi-page BIDV and Agribank (47-bank NAPAS catalog) PDFs including headerless fallback", async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error("Zero network calls allowed")
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const validGv = makeReferenceCode("6M4P8R")
+
+    // BIDV multi-page statement
+    const bidvPdf = createVietnameseBankStatementPdf({
+      preambleLines: ["NGÂN HÀNG TMCP ĐẦU TƯ VÀ PHÁT TRIỂN VIỆT NAM - BIDV"],
+      columns: [
+        { label: "Ngày giao dịch", x: 36 },
+        { label: "Số tham chiếu", x: 130 },
+        { label: "Số tiền ghi nợ", x: 300, align: "right" },
+        { label: "Số tiền ghi có", x: 400, align: "right" },
+        { label: "Số dư", x: 505, align: "right" },
+        { label: "Diễn giải", x: 525 },
+      ],
+      rows: [
+        ["07/11/2026", "BIDV001", "0", "4.000.000", "14.000.000", `${validGv} ủng hộ mái ấm`],
+        ["08/11/2026", "BIDV002", "1.500.000", "0", "12.500.000", "Thanh toán hóa đơn lương thực"],
+        ["09/11/2026", "BIDV003", "0", "500.000", "13.000.000", "Chuyển khoản ủng hộ"],
+      ],
+      rowsPerPage: 2,
+    })
+
+    const bidvResult = await analyzeLocalStatementFile(
+      new File([Buffer.from(bidvPdf)], "sao-ke-bidv.pdf", { type: "application/pdf" })
+    )
+    expect(bidvResult.layout.bankId).toBe("bidv")
+    expect(bidvResult.layout.bankBin).toBe("970418")
+    expect(bidvResult.summary.balanceStatus).toBe("continuous")
+    expect(bidvResult.summary.totalRows).toBe(3)
+    expect(bidvResult.pdfMeta?.totalPages).toBe(2)
+
+    // Agribank (BIN 970405) headerless/cryptic PDF solved by content-math inference
+    const agribankPdf = createVietnameseBankStatementPdf({
+      preambleLines: ["NGÂN HÀNG NÔNG NGHIỆP VÀ PHÁT TRIỂN NÔNG THÔN - AGRIBANK"],
+      columns: [
+        { label: "C1", x: 36 },
+        { label: "C2", x: 130 },
+        { label: "C3", x: 295, align: "right" },
+        { label: "C4", x: 395, align: "right" },
+        { label: "C5", x: 505, align: "right" },
+        { label: "C6", x: 525 },
+      ],
+      rows: [
+        ["01/11/2026", "AGR01", "0", "2.000.000", "12.000.000", `${validGv} Nguyễn Văn Mẫu`],
+        ["02/11/2026", "AGR02", "0", "3.000.000", "15.000.000", "Ủng hộ nước sạch miền Trung"],
+        ["03/11/2026", "AGR03", "4.000.000", "0", "11.000.000", "Chi mua thiết bị lọc nước"],
+        ["04/11/2026", "AGR04", "0", "1.000.000", "12.000.000", "Ủng hộ thêm đợt 2"],
+      ],
+    })
+
+    const agribankFile = new File([Buffer.from(agribankPdf)], "agribank.pdf", { type: "application/pdf" })
+    const rawGrid = await extractLocalStatementGrid(agribankFile)
+    expect(rawGrid.grid.length).toBeGreaterThanOrEqual(5)
+    expect(rawGrid.pdfMeta).toEqual({ totalPages: 1, processedPages: 1, truncatedByPages: false })
+
+    const agribankResult = await analyzeLocalStatementFile(agribankFile)
+    expect(agribankResult.layout.bankId).toBe("agribank")
+    expect(agribankResult.layout.bankBin).toBe("970405")
+    expect(agribankResult.layout.detectionMethod).toBe("content-math")
+    expect(agribankResult.summary.balanceStatus).toBe("continuous")
+    expect(agribankResult.summary.matchedGvCount).toBe(1)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it("rejects scanned PDFs, encrypted PDFs, spoofed .pdf bytes, oversized >15 MB PDFs, foreign currency PDFs, and AbortSignal", async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error("Zero network calls allowed")
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    // 1. Scanned / image-only PDF -> PDF_SCANNED_NO_TEXT
+    const scannedPdf = createScannedImageOnlyPdf(2)
+    await expect(
+      analyzeLocalStatementFile(new File([Buffer.from(scannedPdf)], "scan.pdf", { type: "application/pdf" }))
+    ).rejects.toMatchObject({ code: "PDF_SCANNED_NO_TEXT" })
+
+    // 2. Encrypted PDF -> PDF_ENCRYPTED
+    const encryptedPdf = createEncryptedPdfStub()
+    await expect(
+      analyzeLocalStatementFile(new File([Buffer.from(encryptedPdf)], "locked.pdf", { type: "application/pdf" }))
+    ).rejects.toMatchObject({ code: "PDF_ENCRYPTED" })
+
+    // 3. Spoofed .pdf without %PDF- magic bytes -> UNSUPPORTED_FORMAT
+    const spoofedPdf = new File(["NOT A REAL PDF FILE CONTENT"], "fake.pdf", { type: "application/pdf" })
+    await expect(analyzeLocalStatementFile(spoofedPdf)).rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" })
+
+    // 4. Oversized > 15 MB PDF -> FILE_TOO_LARGE
+    const hugePdf = new File([new Uint8Array(MAX_PDF_STATEMENT_FILE_BYTES + 1)], "huge.pdf", {
+      type: "application/pdf",
+    })
+    await expect(analyzeLocalStatementFile(hugePdf)).rejects.toMatchObject({ code: "FILE_TOO_LARGE" })
+
+    // 5. Foreign currency PDF -> UNSUPPORTED_FORMAT
+    const usdPdf = createVietnameseBankStatementPdf({
+      preambleLines: ["VIETCOMBANK STATEMENT", "Currency: USD"],
+      columns: [
+        { label: "Date", x: 36 },
+        { label: "Debit", x: 220, align: "right" },
+        { label: "Credit", x: 320, align: "right" },
+        { label: "Balance", x: 420, align: "right" },
+        { label: "Description", x: 450 },
+      ],
+      rows: [
+        ["01/11/2026", "0", "500", "1500", "USD INBOUND"],
+        ["02/11/2026", "100", "0", "1400", "USD OUTBOUND"],
+      ],
+    })
+    await expect(
+      analyzeLocalStatementFile(new File([Buffer.from(usdPdf)], "usd.pdf", { type: "application/pdf" }))
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" })
+
+    // 6. Pre-aborted AbortSignal -> ABORTED
+    const validPdf = createVietnameseBankStatementPdf({
+      preambleLines: ["MB BANK"],
+      columns: [
+        { label: "Ngày giao dịch", x: 36 },
+        { label: "Phát sinh nợ", x: 250, align: "right" },
+        { label: "Phát sinh có", x: 350, align: "right" },
+        { label: "Số dư", x: 450, align: "right" },
+        { label: "Nội dung", x: 470 },
+      ],
+      rows: [
+        ["01/11/2026", "0", "1.000.000", "2.000.000", "Row 1"],
+        ["02/11/2026", "0", "1.000.000", "3.000.000", "Row 2"],
+        ["03/11/2026", "0", "1.000.000", "4.000.000", "Row 3"],
+      ],
+      rowsPerPage: 1,
+    })
+    const validPdfFile = new File([Buffer.from(validPdf)], "abort-test.pdf", { type: "application/pdf" })
+
+    const preAborted = new AbortController()
+    preAborted.abort()
+    await expect(analyzeLocalStatementFile(validPdfFile, { signal: preAborted.signal })).rejects.toMatchObject({
+      code: "ABORTED",
+    })
+
+    // 7. Mid-extraction AbortSignal (abort after page 1 of 3) -> ABORTED
+    const midAbort = new AbortController()
+    await expect(
+      analyzeLocalStatementFile(validPdfFile, {
+        signal: midAbort.signal,
+        onProgress: (p) => {
+          if (p.currentPage === 1) midAbort.abort()
+        },
+      })
+    ).rejects.toMatchObject({ code: "ABORTED" })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
