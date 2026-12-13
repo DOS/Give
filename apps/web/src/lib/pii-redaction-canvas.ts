@@ -271,6 +271,7 @@ export function pixelateRgbaBuffer(
   height: number,
   blockSize = REDACTION_PIXEL_BLOCK_PX
 ): void {
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return
   const safeW = Math.floor(width)
   const safeH = Math.floor(height)
   const step = Math.max(2, Math.floor(Number.isFinite(blockSize) ? blockSize : REDACTION_PIXEL_BLOCK_PX))

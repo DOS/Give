@@ -26,7 +26,12 @@ import {
   type DisbursementAiCheckResponse,
 } from "@/lib/disbursement-receipt"
 
-const { resetDisbursementAiRateLimitForTest } = await import("@/server/disbursement-ai/receipt-reader")
+const {
+  consumeDisbursementAiRateLimit,
+  deriveDisbursementAiRateLimitKey,
+  getDisbursementAiRateLimitBucketCountForTest,
+  resetDisbursementAiRateLimitForTest,
+} = await import("@/server/disbursement-ai/receipt-reader")
 const { POST } = await import("./route")
 
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111"
@@ -292,7 +297,45 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
     expect(mocks.runDisbursementReceiptAiCheck).not.toHaveBeenCalled()
   })
 
-  it("rate limits the 11th request per user within 15 min with 429 + Retry-After even when rotating IP headers", async () => {
+  it("rate limits the 11th request per user within 15 min with 429 + Retry-After even when rotating IP headers, and never creates buckets on unauthorized/forged calls", async () => {
+    // Forged / unauthorized calls returning 401 or 403 must NOT create or consume any rate-limit bucket
+    mocks.runDisbursementReceiptAiCheck.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      code: "UNAUTHORIZED",
+      error: "Phiên đăng nhập đã hết hạn.",
+    })
+    const forgedRes = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(forgedRes.status).toBe(401)
+    expect(getDisbursementAiRateLimitBucketCountForTest()).toBe(0)
+
+    mocks.runDisbursementReceiptAiCheck.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      error: "Chỉ chủ chiến dịch mới có quyền.",
+    })
+    const forbiddenRes = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(forbiddenRes.status).toBe(403)
+    expect(getDisbursementAiRateLimitBucketCountForTest()).toBe(0)
+
+    mocks.runDisbursementReceiptAiCheck.mockReset()
+    // Simulate verified owner quota consumption inside `runDisbursementReceiptAiCheck`
+    mocks.runDisbursementReceiptAiCheck.mockImplementation(async (_input, session) => {
+      const key = deriveDisbursementAiRateLimitKey({ userId: session.user.id })
+      const rl = consumeDisbursementAiRateLimit(key)
+      if (!rl.allowed) {
+        return {
+          ok: false,
+          status: 429,
+          code: "RATE_LIMITED",
+          error: "Đã vượt giới hạn.",
+          retryAfterSeconds: rl.retryAfterSeconds,
+        }
+      }
+      return { ok: true, data: SAMPLE_SUCCESS }
+    })
+
     for (let i = 0; i < 10; i += 1) {
       const rotatedIp = `203.0.113.${20 + i}`
       const res = await POST(
@@ -307,6 +350,7 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
       expect(res.status).toBe(200)
     }
 
+    // 11th request is rejected by the read-only pre-check BEFORE streaming / calling the service
     const eleventh = await POST(
       buildMultipartRequest(VALID_PNG_BYTES, {
         headers: {
@@ -326,7 +370,7 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
     expect(mocks.runDisbursementReceiptAiCheck).toHaveBeenCalledTimes(10)
   })
 
-  it("maps service errors (403, 404, 400 returned tx, 503 AI_UNAVAILABLE, 502 SCAN_FAILED, 500) cleanly with security headers", async () => {
+  it("maps service errors (403, 404, 400 returned tx, 429 with Retry-After, 503, 502, 500) and arrayBuffer read failures cleanly", async () => {
     const errorCases = [
       { status: 403 as const, code: "FORBIDDEN" as const, error: "Chỉ chủ chiến dịch mới có quyền." },
       { status: 404 as const, code: "NOT_FOUND" as const, error: "Không tìm thấy giao dịch." },
@@ -347,6 +391,33 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
       const body = (await res.json()) as DisbursementAiCheckErrorResponse
       expect(body.ok).toBe(false)
       expect(body.code).toBe(c.code)
+    }
+
+    // Service-side 429 propagates Retry-After header + retryAfterSeconds
+    mocks.runDisbursementReceiptAiCheck.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      code: "RATE_LIMITED",
+      error: "Bạn đã dùng hết 10 lượt kiểm tra.",
+      retryAfterSeconds: 42,
+    })
+    const service429 = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(service429.status).toBe(429)
+    expectSecurityHeaders(service429)
+    expect(service429.headers.get("retry-after")).toBe("42")
+    const body429 = (await service429.json()) as DisbursementAiCheckErrorResponse
+    expect(body429.code).toBe("RATE_LIMITED")
+    expect(body429.retryAfterSeconds).toBe(42)
+
+    // Failing imageEntry.arrayBuffer() returns 400 INVALID_INPUT with security headers
+    const arrayBufferSpy = vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValueOnce(new Error("stream read fail"))
+    try {
+      const readErrRes = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+      expect(readErrRes.status).toBe(400)
+      expectSecurityHeaders(readErrRes)
+      expect(((await readErrRes.json()) as DisbursementAiCheckErrorResponse).code).toBe("INVALID_INPUT")
+    } finally {
+      arrayBufferSpy.mockRestore()
     }
 
     // Unexpected throw -> 500 without leaking raw exception details

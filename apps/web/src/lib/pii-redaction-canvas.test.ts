@@ -186,6 +186,40 @@ describe("pii-redaction-canvas (Give v31A Phase 1, DOS/Give#639)", () => {
       expect(data[24]).toBe(220)
       expect(data[28]).toBe(220)
     })
+
+    it("handles non-multiple block sizes (15x15 with blockSize=12), non-finite dims, and zero-area IoU safely", () => {
+      // 15x15 buffer with blockSize=12: 12x12 block + 3x12 + 12x3 + 3x3 edge blocks
+      const buf = new Uint8ClampedArray(15 * 15 * 4)
+      for (let y = 0; y < 15; y += 1) {
+        for (let x = 0; x < 15; x += 1) {
+          const idx = (y * 15 + x) * 4
+          // Corner 3x3 bottom-right gets value 200; everywhere else 40
+          const val = x >= 12 && y >= 12 ? 200 : 40
+          buf[idx] = val
+          buf[idx + 1] = val
+          buf[idx + 2] = val
+          buf[idx + 3] = 255
+        }
+      }
+      pixelateRgbaBuffer(buf, 15, 15, 12)
+      // Top-left 12x12 stays 40
+      expect(buf[0]).toBe(40)
+      // Bottom-right 3x3 trailing block averages strictly to 200
+      const brIdx = (14 * 15 + 14) * 4
+      expect(buf[brIdx]).toBe(200)
+      expect(buf[brIdx + 3]).toBe(255)
+
+      // Non-finite dimensions must be a safe no-op
+      const untouched = new Uint8ClampedArray([10, 20, 30, 255])
+      pixelateRgbaBuffer(untouched, Number.NaN, 1, 2)
+      pixelateRgbaBuffer(untouched, 1, Number.POSITIVE_INFINITY, 2)
+      expect(Array.from(untouched)).toEqual([10, 20, 30, 255])
+
+      // Zero-area box IoU returns 0 cleanly
+      expect(
+        computeBoxIoU({ x: 0.1, y: 0.1, width: 0, height: 0.2 }, { x: 0.1, y: 0.1, width: 0.2, height: 0.2 })
+      ).toBe(0)
+    })
   })
 
   describe("renderRedactedImageBlob", () => {
@@ -249,6 +283,22 @@ describe("pii-redaction-canvas (Give v31A Phase 1, DOS/Give#639)", () => {
       const pngRes = await renderRedactedImageBlob(mockSource, boxes)
       expect(pngRes.mimeType).toBe("image/png")
       expect(pngRes.blob.type).toBe("image/png")
+    })
+
+    it("throws clear Vietnamese errors on zero-dimension source or unavailable 2D canvas context", async () => {
+      vi.stubGlobal("document", {
+        createElement: vi.fn(() => ({
+          width: 0,
+          height: 0,
+          getContext: vi.fn(() => null),
+        })),
+      })
+
+      const zeroSource = { width: 0, height: 100 } as unknown as HTMLCanvasElement
+      await expect(renderRedactedImageBlob(zeroSource, [])).rejects.toThrow("Kích thước ảnh không hợp lệ")
+
+      const validSource = { width: 800, height: 600 } as unknown as HTMLCanvasElement
+      await expect(renderRedactedImageBlob(validSource, [])).rejects.toThrow("Canvas 2D")
     })
   })
 })

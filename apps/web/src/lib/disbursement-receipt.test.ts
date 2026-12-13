@@ -121,6 +121,40 @@ describe("disbursement-receipt (Give v31A Phase 1, DOS/Give#639)", () => {
         })
         expect(res.reconciliation.status).toBe("missing_amount")
         expect(res.reconciliation.diffVnd).toBeNull()
+        expect(res.reconciliation.summaryVi).toContain("chứng từ")
+      }
+    })
+
+    it("skips VND reconciliation cleanly for non-VND transactions (USD/USDC) and distinguishes invalid tx amounts", () => {
+      for (const asset of ["USD", "USDC", "usd"]) {
+        const res = reconcileReceiptWithTransaction({
+          txAmountVnd: 500,
+          txAsset: asset,
+          txBookedAt: "2026-12-10T03:00:00.000Z",
+          receiptAmountVnd: "12.500.000 VNĐ",
+          receiptDateIso: "2026-12-10",
+        })
+        expect(res.reconciliation.status).toBe("missing_amount")
+        expect(res.reconciliation.txAmountVnd).toBeNull()
+        expect(res.reconciliation.receiptAmountVnd).toBe("12500000")
+        expect(res.reconciliation.diffVnd).toBeNull()
+        expect(res.reconciliation.absDiffVnd).toBeNull()
+        expect(res.reconciliation.summaryVi).toContain(asset.toUpperCase())
+      }
+
+      // Invalid / non-positive bank tx amount produces distinct summaryVi from missing receipt amount
+      for (const badTx of [0, -100_000, "", "invalid"]) {
+        const res = reconcileReceiptWithTransaction({
+          txAmountVnd: badTx,
+          txAsset: "VND",
+          txBookedAt: "2026-12-10T03:00:00.000Z",
+          receiptAmountVnd: "5.000.000 VNĐ",
+          receiptDateIso: "2026-12-10",
+        })
+        expect(res.reconciliation.status).toBe("missing_amount")
+        expect(res.reconciliation.txAmountVnd).toBeNull()
+        expect(res.reconciliation.receiptAmountVnd).toBe("5000000")
+        expect(res.reconciliation.summaryVi).toContain("giao dịch ngân hàng")
       }
     })
   })
@@ -181,10 +215,20 @@ describe("disbursement-receipt (Give v31A Phase 1, DOS/Give#639)", () => {
       expect(minus8.dateReconciliation.diffDays).toBe(-8)
     })
 
-    it("rejects impossible calendar dates and returns missing_date", () => {
+    it("rejects impossible calendar dates, non-ISO formats, and strictly parses Postgres/ISO-8601 timestamptz", () => {
       expect(toVietnamCalendarDate("2026-02-30")).toBeNull()
+      expect(toVietnamCalendarDate("2026-02-30 10:00:00Z")).toBeNull()
       expect(toVietnamCalendarDate("2026-13-01")).toBeNull()
+      expect(toVietnamCalendarDate("10/12/2026")).toBeNull()
       expect(toVietnamCalendarDate("not-a-date")).toBeNull()
+      expect(toVietnamCalendarDate("2026-12-13T25:00:00Z")).toBeNull()
+      expect(toVietnamCalendarDate("2026-12-13T10:00:00+25:00")).toBeNull()
+
+      // Strict ISO-8601 & Postgres timestamptz with Z, +00, +07, +07:00
+      expect(toVietnamCalendarDate("2026-12-12T18:30:00Z")).toBe("2026-12-13")
+      expect(toVietnamCalendarDate("2026-12-12 18:30:00+00")).toBe("2026-12-13")
+      expect(toVietnamCalendarDate("2026-12-13T00:00:00+07")).toBe("2026-12-13")
+      expect(toVietnamCalendarDate("2026-12-13 00:00:00.123456+07:00")).toBe("2026-12-13")
 
       const missing = reconcileReceiptWithTransaction({
         txAmountVnd: 1_000_000,

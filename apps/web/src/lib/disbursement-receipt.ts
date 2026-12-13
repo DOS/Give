@@ -182,6 +182,8 @@ export type DisbursementAiCheckApiResponse = DisbursementAiCheckResponse | Disbu
 
 export interface ReceiptReconciliationInput {
   txAmountVnd: string | number | bigint | null | undefined
+  /** Currency/asset code of the outgoing bank transaction (defaults to `"VND"`). */
+  txAsset?: string | null
   txBookedAt: string | null | undefined
   receiptAmountVnd: string | number | bigint | null | undefined
   receiptDateIso: string | null | undefined
@@ -197,7 +199,9 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 const MIN_VALID_YEAR = 2000
 const MAX_VALID_YEAR = 2100
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
-const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?$/
+const LOCAL_DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?$/
+const ISO_OFFSET_DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|z|([+-])(\d{2})(?::?(\d{2}))?)$/
 
 function parseVndAmount(value: string | number | bigint | null | undefined): bigint | null {
   if (typeof value === "bigint") {
@@ -229,9 +233,10 @@ function validateCalendarYmd(year: number, month: number, day: number): string |
 }
 
 /**
- * Extracts a validated Vietnam (`+07:00`) calendar date (`YYYY-MM-DD`) from an
- * ISO timestamp or calendar date string. Rejects impossible calendar dates
- * (e.g. `2026-02-30`) and out-of-range years cleanly by returning `null`.
+ * Extracts a validated Vietnam (`+07:00`) calendar date (`YYYY-MM-DD`) strictly
+ * from an ISO-8601 / PostgreSQL `timestamptz` timestamp or calendar date string.
+ * Rejects impossible calendar dates (e.g. `2026-02-30`), ambiguous slash dates
+ * (`10/12/2026`), invalid offsets, and out-of-range years cleanly by returning `null`.
  */
 export function toVietnamCalendarDate(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -255,18 +260,34 @@ export function toVietnamCalendarDate(raw: string | null | undefined): string | 
     return validDate
   }
 
-  // ISO timestamp with explicit offset (`Z` or `+HH:MM` / `-HH:MM`): validate date prefix if present.
-  const isoPrefix = /^(\d{4})-(\d{2})-(\d{2})T/.exec(trimmed)
-  if (isoPrefix) {
-    if (!validateCalendarYmd(Number(isoPrefix[1]), Number(isoPrefix[2]), Number(isoPrefix[3]))) {
-      return null
-    }
+  // Strict ISO-8601 / PostgreSQL timestamptz with explicit `Z`/`z` or `[+-]HH(:?MM)?` offset.
+  const offsetMatch = ISO_OFFSET_DATETIME_RE.exec(trimmed)
+  if (!offsetMatch) return null
+
+  const year = Number(offsetMatch[1])
+  const month = Number(offsetMatch[2])
+  const day = Number(offsetMatch[3])
+  if (!validateCalendarYmd(year, month, day)) return null
+
+  const hour = Number(offsetMatch[4])
+  const minute = Number(offsetMatch[5])
+  const second = offsetMatch[6] ? Number(offsetMatch[6]) : 0
+  if (hour > 23 || minute > 59 || second > 59) return null
+
+  const fracMs = offsetMatch[7] ? Number(offsetMatch[7].slice(0, 3).padEnd(3, "0")) : 0
+
+  let offsetMinutes = 0
+  const tzToken = offsetMatch[8]
+  if (tzToken !== "Z" && tzToken !== "z") {
+    const sign = offsetMatch[9] === "+" ? 1 : -1
+    const offsetH = Number(offsetMatch[10])
+    const offsetM = offsetMatch[11] ? Number(offsetMatch[11]) : 0
+    if (offsetH > 23 || offsetM > 59) return null
+    offsetMinutes = sign * (offsetH * 60 + offsetM)
   }
 
-  const parsedMs = Date.parse(trimmed)
-  if (!Number.isFinite(parsedMs)) return null
-
-  const vnDate = new Date(parsedMs + VIETNAM_OFFSET_MS)
+  const utcMs = Date.UTC(year, month - 1, day, hour, minute, second, fracMs) - offsetMinutes * 60 * 1000
+  const vnDate = new Date(utcMs + VIETNAM_OFFSET_MS)
   return validateCalendarYmd(vnDate.getUTCFullYear(), vnDate.getUTCMonth() + 1, vnDate.getUTCDate())
 }
 
@@ -353,15 +374,36 @@ export function clampNormalizedBox(
  * - Missing or invalid date -> `"missing_date"`
  */
 export function reconcileReceiptWithTransaction(input: ReceiptReconciliationInput): ReceiptReconciliationOutput {
+  const normalizedAsset = (input.txAsset ?? "VND").trim().toUpperCase()
   const txVnd = parseVndAmount(input.txAmountVnd)
   const receiptVnd = parseVndAmount(input.receiptAmountVnd)
+  const validReceiptVndStr = receiptVnd !== null && receiptVnd > 0n ? receiptVnd.toString() : null
 
   let reconciliation: AmountReconciliationResult
-  if (txVnd === null || txVnd <= 0n || receiptVnd === null || receiptVnd <= 0n) {
+  if (normalizedAsset !== "VND") {
     reconciliation = {
       status: "missing_amount",
-      txAmountVnd: txVnd !== null && txVnd > 0n ? txVnd.toString() : null,
-      receiptAmountVnd: receiptVnd !== null && receiptVnd > 0n ? receiptVnd.toString() : null,
+      txAmountVnd: null,
+      receiptAmountVnd: validReceiptVndStr,
+      diffVnd: null,
+      absDiffVnd: null,
+      summaryVi: `Giao dịch ngân hàng sử dụng đơn vị ${normalizedAsset || "khác VND"}, nên hệ thống bỏ qua bước tự động đối chiếu số tiền VNĐ. Vui lòng tự kiểm tra số tiền trên chứng từ.`,
+    }
+  } else if (txVnd === null || txVnd <= 0n) {
+    reconciliation = {
+      status: "missing_amount",
+      txAmountVnd: null,
+      receiptAmountVnd: validReceiptVndStr,
+      diffVnd: null,
+      absDiffVnd: null,
+      summaryVi:
+        "Số tiền giao dịch ngân hàng không hợp lệ để đối chiếu tự động. Vui lòng tự kiểm tra trực tiếp trên sao kê và chứng từ.",
+    }
+  } else if (receiptVnd === null || receiptVnd <= 0n) {
+    reconciliation = {
+      status: "missing_amount",
+      txAmountVnd: txVnd.toString(),
+      receiptAmountVnd: null,
       diffVnd: null,
       absDiffVnd: null,
       summaryVi:

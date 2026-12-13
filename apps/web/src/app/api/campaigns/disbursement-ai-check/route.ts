@@ -11,8 +11,8 @@ import {
 import { isUuid } from "@/lib/ids"
 import { detectImageType } from "@/lib/media"
 import {
-  checkDisbursementAiRateLimit,
   deriveDisbursementAiRateLimitKey,
+  isDisbursementAiRateLimited,
   runDisbursementReceiptAiCheck,
 } from "@/server/disbursement-ai/receipt-reader"
 import { isSameOriginRequest } from "@/server/dosclaw-chat"
@@ -62,10 +62,11 @@ async function readBoundedRequestBytes(request: NextRequest, maxBytes: number): 
     return { ok: false, status: 400, code: "INVALID_INPUT" }
   }
 
-  const reader = request.body.getReader()
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
   const chunks: Uint8Array[] = []
   let totalBytes = 0
   try {
+    reader = request.body.getReader()
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
@@ -80,7 +81,11 @@ async function readBoundedRequestBytes(request: NextRequest, maxBytes: number): 
   } catch {
     return { ok: false, status: 400, code: "INVALID_INPUT" }
   } finally {
-    reader.releaseLock()
+    try {
+      reader?.releaseLock()
+    } catch {
+      // Ignore release errors when the stream lock was already released.
+    }
   }
 
   if (totalBytes === 0) {
@@ -152,15 +157,17 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // 5. Per-user HMAC-SHA256 rate limit (10 req / 15 min, IP-independent)
+  // 5. Read-only per-user HMAC rate-limit pre-check (rejects already-limited owners
+  //    before streaming 4 MB into RAM, WITHOUT mutating/inserting any bucket before
+  //    PostgREST verifies the JWT & campaign ownership inside `runDisbursementReceiptAiCheck`).
   const clientKey = deriveDisbursementAiRateLimitKey({ userId: session.user.id })
-  const rateLimit = checkDisbursementAiRateLimit(clientKey)
-  if (!rateLimit.allowed) {
-    const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
+  const rateLimitPreCheck = isDisbursementAiRateLimited(clientKey)
+  if (!rateLimitPreCheck.allowed) {
+    const retryAfterSeconds = Math.max(1, Math.ceil(rateLimitPreCheck.retryAfterSeconds))
     return errorResponse(
       429,
       "RATE_LIMITED",
-      `Bạn đã dùng hết ${rateLimit.limit} lượt kiểm tra chứng từ bằng AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`,
+      `Bạn đã dùng hết ${rateLimitPreCheck.limit} lượt kiểm tra chứng từ bằng AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`,
       {
         retryAfterSeconds,
         headers: { "Retry-After": String(retryAfterSeconds) },
@@ -217,7 +224,12 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const imageBytes = new Uint8Array(await imageEntry.arrayBuffer())
+  let imageBytes: Uint8Array
+  try {
+    imageBytes = new Uint8Array(await imageEntry.arrayBuffer())
+  } catch {
+    return errorResponse(400, "INVALID_INPUT", "Không thể đọc nội dung tệp ảnh chứng từ. Vui lòng chọn ảnh lại.")
+  }
   if (imageBytes.byteLength === 0) {
     return errorResponse(400, "INVALID_INPUT", "Tệp ảnh chứng từ trống (0 byte). Vui lòng chọn ảnh hợp lệ.")
   }
@@ -252,6 +264,13 @@ export async function POST(request: NextRequest) {
     )
 
     if (!result.ok) {
+      if (result.status === 429 && result.retryAfterSeconds !== undefined) {
+        const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterSeconds))
+        return errorResponse(429, result.code, result.error, {
+          retryAfterSeconds,
+          headers: { "Retry-After": String(retryAfterSeconds) },
+        })
+      }
       return errorResponse(result.status, result.code, result.error)
     }
 
