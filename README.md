@@ -41,22 +41,22 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only) + Give v27
   (`#607`–`#609`, `PR #614`, `151ec16c`, 100% App-only) + Give v28
   (`#615`–`#617`, `PR #622`, `721d6109`, 100% App-only) + Give v29
-  (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only) + **Give v30
-  (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only)**.
+  (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only) + Give v30
+  (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only) + **Give v31A
+  (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v31A (`#639`–`#641`, PRs
-  `#642`–`#644`, AI Disbursement Receipt Reader, `BigInt` Reconciliation &
-  Browser-Local Decree 13 PII Redaction Tool on
-  `/me/campaigns/[id]/disbursements` — 100% App-only, zero database changes)**
-  — pure reconciliation + Canvas 2D PII redaction engine & owner-only
-  `POST /api/campaigns/disbursement-ai-check` (`PR #643`, strict `dbAs` RLS,
-  `#264` owner-only isolation, Decree 13 PII scrubbing), interactive
-  `PiiRedactionModal` + `DisbursementEvidenceAiMasker` UI on
-  `/me/campaigns/[id]/disbursements` (`PR #644`, zero-network Canvas redaction,
-  opt-in AI check, manual-edit-safe Apply/Undo & refund invariant), and Decree
-  13 evidence privacy copy, FAQ JSON-LD & DOS Claw guidance (`PR #642`). Give
-  v31A is staged on Beta awaiting owner Production promotion approval.
+  PR also gets a Vercel preview). Includes **Give v31B (`#647`–`#649`, PRs
+  `#650`–`#652`, Decree 93 Financial Transparency Report — Printable A4 &
+  Browser-Local PDF Export with Live Vector Verification QR on
+  `/chien-dich/[slug]/bao-cao` — 100% App-only, zero database changes)** — pure
+  `BigInt` VND accounting engine, vector verification QR builder & strictly
+  anonymous public loader (`PR #650`), multi-page-safe A4 printable report
+  upgrade, SSR `VerificationQrCard`, browser-local `ReportToolbar`, entry points
+  & `/trai-nghiem` preview QR (`PR #652`), and `/nghi-dinh-93`,
+  `/don-vi-to-chuc`, `/bao-mat` privacy copy & scoped DOS Claw guidance
+  (`PR #651`). Give v31B is staged on Beta awaiting owner Production promotion
+  approval.
 
 Shipped capabilities:
 
@@ -499,15 +499,24 @@ Shipped capabilities:
   explicit 1-tap Apply/Undo (`#632` / `PR #636`), and `/don-vi-to-chuc` OG card,
   Decree 13 FAQ JSON-LD, cross-links & scoped DOS Claw guidance (`#633` /
   `PR #634`).
-- **Give v31A (`#639`–`#641`, on Beta / `dev`, AI Disbursement Receipt Reader,
-  `BigInt` Reconciliation & Browser-Local Decree 13 PII Redaction Tool on
-  `/me/campaigns/[id]/disbursements`, 100% App-only, zero DB changes):** pure
-  reconciliation + Canvas 2D PII redaction engine & owner-only
+- **Give v31A (`#639`–`#641`, on Production via `PR #646`, AI Disbursement
+  Receipt Reader, `BigInt` Reconciliation & Browser-Local Decree 13 PII
+  Redaction Tool on `/me/campaigns/[id]/disbursements`, 100% App-only, zero DB
+  changes):** pure reconciliation + Canvas 2D PII redaction engine & owner-only
   `POST /api/campaigns/disbursement-ai-check` (`#639` / `PR #643`), interactive
   `PiiRedactionModal` + `DisbursementEvidenceAiMasker` UI wired into
   `/me/campaigns/[id]/disbursements` (`#640` / `PR #644`), and `/bao-mat`,
   `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
   `PR #642`).
+- **Give v31B (`#647`–`#649`, on Beta / `dev`, Decree 93 Financial Transparency
+  Report — Printable A4 & Browser-Local PDF Export with Live Vector Verification
+  QR on `/chien-dich/[slug]/bao-cao`, 100% App-only, zero DB changes):** pure
+  `BigInt` accounting engine, hardened vector verification QR builder &
+  strictly anonymous public loader (`#647` / `PR #650`), multi-page-safe A4
+  printable report upgrade, SSR `VerificationQrCard`, browser-local
+  `ReportToolbar`, public-gated entry points & `/trai-nghiem` non-payment
+  preview QR (`#648` / `PR #652`), and `/nghi-dinh-93`, `/don-vi-to-chuc`,
+  `/bao-mat` privacy copy & scoped DOS Claw guidance (`#649` / `PR #651`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
