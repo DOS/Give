@@ -77,7 +77,7 @@ function buildStatementCheckerGuidance(): string {
     "",
     "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn SĐT/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục (`BigInt`) diễn ra ngay trong bộ nhớ trình duyệt, tuyệt đối không tải lên máy chủ.",
     "2. **Tự động nhận diện 47 ngân hàng NAPAS:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác.",
-    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy dùng `/kiem-tra-ai` để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
+    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
     "4. **Lưu ý tệp PDF đặt mật khẩu:** Nếu ngân hàng đặt mật khẩu cho tệp PDF, hãy mở khóa/lưu bản PDF không mật khẩu trên thiết bị cá nhân hoặc xuất định dạng Excel (`.xlsx`) / CSV từ ngân hàng trước khi đối soát.",
     "",
     "Mở công cụ đối soát cục bộ tại `/kiem-tra-sao-ke` hoặc quét ảnh tại `/kiem-tra-ai`.",
@@ -206,7 +206,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   }
 
   const matchesStatementChecker =
-    /(sao ke pdf|kiem tra sao ke|doi soat sao ke|file pdf|tep pdf|sao ke ngan hang|kiem toan sao ke|doc sao ke)/.test(
+    /(sao ke pdf|kiem tra sao ke|doi soat sao ke|sao ke ngan hang|kiem toan sao ke|doc sao ke|(?:file|tep)\s+pdf\b.*(?:sao ke|ngan hang)|(?:sao ke|ngan hang).*\bpdf\b)/.test(
       normalized
     )
   const matchesExplicitDecree93 =

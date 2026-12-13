@@ -71,7 +71,7 @@ const STATEMENT_CHECKER_FAQS: readonly {
     id: "digital-pdf-vs-scanned",
     question: "Tệp PDF bản scan hoặc ảnh chụp có đối soát trực tiếp được không?",
     answer:
-      "Công cụ /kiem-tra-sao-ke đọc trực tiếp tệp PDF sao kê gốc kỹ thuật số (digital PDF) tải từ ứng dụng hoặc Internet Banking của ngân hàng vì dữ liệu văn bản và bảng biểu còn nguyên vẹn. Với tệp PDF bản scan (quét từ giấy in) hoặc ảnh chụp màn hình bài kêu gọi, biên nhận chuyển khoản không có lớp văn bản, bạn hãy dùng công cụ /kiem-tra-ai để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
+      "Công cụ /kiem-tra-sao-ke đọc trực tiếp tệp PDF sao kê gốc kỹ thuật số (digital PDF) tải từ ứng dụng hoặc Internet Banking của ngân hàng vì dữ liệu văn bản và bảng biểu còn nguyên vẹn. Với tệp PDF bản scan (quét từ giấy in) hoặc ảnh chụp màn hình bài kêu gọi, biên nhận chuyển khoản không có lớp văn bản, bạn hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ /kiem-tra-ai để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
   },
   {
     id: "password-protected-pdf",
@@ -83,7 +83,7 @@ const STATEMENT_CHECKER_FAQS: readonly {
     id: "napas-banks-bigint-ai-mapping",
     question: "Give hỗ trợ bao nhiêu ngân hàng và tùy chọn AI ghép cột hoạt động ra sao?",
     answer:
-      "Công cụ tự động nhận diện cả 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt cho MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học cho các định dạng khác) và đối soát chuỗi số dư liên tục chính xác tuyệt đối bằng số nguyên BigInt. Với định dạng bảng lạ chưa nhận diện tự động, tùy chọn nhờ AI nhận diện cột hoàn toàn tự nguyện — chỉ khi bạn chủ động bấm chọn, hệ thống mới gửi tối đa 3 dòng mẫu (≤ 8 KB) đã che kín SĐT, CCCD và số tài khoản.",
+      "Công cụ tự động nhận diện cả 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt cho MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học cho các định dạng khác) và đối soát chuỗi số dư liên tục chính xác tuyệt đối bằng số nguyên BigInt. Với định dạng bảng lạ chưa nhận diện tự động, tùy chọn nhờ AI nhận diện cột hoàn toàn tự nguyện — chỉ khi bạn chủ động bấm chọn, hệ thống mới gửi phần tiêu đề và tối đa 3 dòng dữ liệu mẫu (tổng tối đa 15 dòng, ≤ 8 KB) đã che kín SĐT, CCCD và số tài khoản.",
   },
 ]
 

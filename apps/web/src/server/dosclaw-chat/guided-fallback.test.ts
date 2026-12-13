@@ -81,6 +81,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).toContain("0 tải lên máy chủ")
       expect(answer, `Prompt: ${text}`).toContain("Nghị định 13/2023")
       expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("JPEG/PNG/WebP")
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
       expect(answer, `Prompt: ${text}`).toContain("mật khẩu")
     }
@@ -91,6 +92,35 @@ describe("guided-fallback", () => {
     })
     expect(combinedDecree93AndStatement).toContain("/kiem-tra-sao-ke")
     expect(combinedDecree93AndStatement).toContain("/nghi-dinh-93")
+  })
+
+  it("does not hijack non-statement PDF export or screenshot scam queries with /kiem-tra-sao-ke", () => {
+    const decree93Pdf = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Làm sao xuất file PDF Hồ sơ Nghị định 93?",
+    })
+    expect(decree93Pdf).toContain("/nghi-dinh-93")
+    expect(decree93Pdf).not.toContain("/kiem-tra-sao-ke")
+
+    const csrPdf = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "In tệp PDF đề xuất CSR 1:1 ở đâu?",
+    })
+    expect(csrPdf).toContain("/de-xuat-csr")
+    expect(csrPdf).not.toContain("/kiem-tra-sao-ke")
+
+    const voucherPdf = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      text: "Tải file PDF chứng từ giải ngân ở đâu?",
+    })
+    expect(voucherPdf).not.toContain("/kiem-tra-sao-ke")
+
+    const screenshotScam = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Ảnh chụp màn hình bài kêu gọi Facebook này có phải lừa đảo không?",
+    })
+    expect(screenshotScam).toContain("/kiem-tra-ai")
+    expect(screenshotScam).not.toContain("/kiem-tra-sao-ke")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {

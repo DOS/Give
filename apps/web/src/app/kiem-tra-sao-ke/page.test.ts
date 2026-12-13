@@ -137,10 +137,12 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(faqTriggers).toHaveLength(4)
     expect(faqSection.textContent).toContain("Nghị định 13/2023/NĐ-CP")
     expect(faqSection.textContent).toContain("PDF sao kê gốc kỹ thuật số")
+    expect(faqSection.textContent).toContain("JPEG/PNG/WebP")
     expect(faqSection.textContent).toContain("/kiem-tra-ai")
     expect(faqSection.textContent).toContain("mật khẩu")
     expect(faqSection.textContent).toContain("47 ngân hàng NAPAS")
     expect(faqSection.textContent).toContain("BigInt")
+    expect(faqSection.textContent).toContain("tổng tối đa 15 dòng")
     expect(faqSection.textContent).toContain("8 KB")
 
     const jsonLdScripts = doc.querySelectorAll('script[type="application/ld+json"]')
@@ -157,9 +159,11 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
       ?.map((item) => `${item.name} ${item.acceptedAnswer?.text ?? ""}`)
       .join(" ")
     expect(combinedFaqLdText).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(combinedFaqLdText).toContain("JPEG/PNG/WebP")
     expect(combinedFaqLdText).toContain("/kiem-tra-ai")
     expect(combinedFaqLdText).toContain("mật khẩu")
     expect(combinedFaqLdText).toContain("BigInt")
+    expect(combinedFaqLdText).toContain("tổng tối đa 15 dòng")
     expect(combinedFaqLdText).toContain("8 KB")
 
     // Bottom conversion strip has strictly 1 primary CTA (/tao-chien-dich) + quiet links
