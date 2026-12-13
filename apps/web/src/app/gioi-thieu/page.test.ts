@@ -84,6 +84,8 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       "/trai-nghiem",
       "/minh-bach",
       "/kiem-tra-sao-ke",
+      "/kiem-tra-ai",
+      "/tao-chien-dich",
       "/nghi-dinh-93",
       "/don-vi-to-chuc",
       "/doanh-nghiep",
@@ -150,12 +152,19 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       )
     }
     const exploreItems = Array.from(doc.querySelectorAll("#cong-cu-minh-bach ul > li"))
-    expect(exploreItems).toHaveLength(4)
+    expect(exploreItems).toHaveLength(6)
     for (const item of exploreItems) {
       expect(item.className.split(/\s+/)).toEqual(
         expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
       )
     }
+    const toolsSection = doc.querySelector("#cong-cu-minh-bach")!
+    expect(toolsSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    expect(toolsSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
+    expect(toolsSection.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(toolsSection.textContent).toContain("Trợ lý AI viết chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
+    expect(toolsSection.textContent).toContain("không tự ghi đè")
+    expect(toolsSection.textContent).toContain("Nghị định 13")
 
     // Zero legacy English internal links.
     for (const a of Array.from(doc.querySelectorAll("a[href]"))) {

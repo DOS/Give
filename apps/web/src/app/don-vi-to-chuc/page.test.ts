@@ -123,12 +123,20 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     const toolkitSection = doc.querySelector("#bo-cong-cu")!
     expect(toolkitSection).not.toBeNull()
     const toolkitItems = Array.from(toolkitSection.querySelectorAll("ul > li"))
-    expect(toolkitItems).toHaveLength(4)
+    expect(toolkitItems).toHaveLength(5)
     for (const item of toolkitItems) {
       expect(item.className.split(/\s+/)).toEqual(
         expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
       )
     }
+    const aiPreflightLink = toolkitSection.querySelector('a[href="/tao-chien-dich"]')
+    expect(aiPreflightLink).not.toBeNull()
+    expect(aiPreflightLink?.className).toContain("min-h-11")
+    expect(aiPreflightLink?.className).toContain("link")
+    expect(aiPreflightLink?.className).not.toContain("btn-primary")
+    expect(toolkitSection.textContent).toContain("Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
+    expect(toolkitSection.textContent).toContain("Hoàn tác")
+    expect(toolkitSection.textContent).toContain("Nghị định 13")
     expect(toolkitSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/me/campaigns"]')).not.toBeNull()
@@ -175,5 +183,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(parsed["@type"]).toBe("FAQPage")
     expect(parsed.mainEntity).toHaveLength(ORGANIZER_FAQS.length)
     expect(parsed.mainEntity[0].name).toBe(ORGANIZER_FAQS[0].question)
+    expect(parsed.mainEntity.some((entry: { name: string }) => entry.name.includes("Trợ lý AI tạo chiến dịch"))).toBe(
+      true
+    )
+    expect(parsed.mainEntity.some((entry: { name: string }) => entry.name.includes("tự ghi đè nội dung"))).toBe(true)
   })
 })

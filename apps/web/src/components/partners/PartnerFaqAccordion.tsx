@@ -82,6 +82,18 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
     answer:
       "Các chiến dịch có mục tiêu cụ thể, tài khoản ngân hàng đã xác minh và cam kết cập nhật sao kê minh bạch đều có thể đăng ký tham gia chương trình đối ứng CSR trên Give.vn. Đội ngũ Give.vn sẽ giới thiệu hồ sơ phù hợp tới các doanh nghiệp tài trợ để nhân đôi nguồn lực cho người thụ hưởng.",
   },
+  {
+    id: "organizer-ai-preflight",
+    question: "Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe hoạt động như thế nào?",
+    answer:
+      "Ngay trên /tao-chien-dich và bảng điều khiển /me/campaigns, Give.vn tích hợp sẵn thang điểm sẵn sàng Nghị định 93/2021 (0–100) chạy hoàn toàn cục bộ trên trình duyệt — không gọi mạng khi bạn đang soạn thảo. Khi cần, bạn có thể chủ động bật Trợ lý AI DOS Claw và kiểm tra chéo DOSafe (47 ngân hàng NAPAS) để rà soát tiêu đề, câu chuyện, dự toán, mốc giải ngân và dấu hiệu rủi ro trước khi gửi duyệt.",
+  },
+  {
+    id: "organizer-ai-control-privacy",
+    question: "Trợ lý AI có tự ghi đè nội dung chiến dịch hoặc làm lộ thông tin cá nhân không?",
+    answer:
+      "Không bao giờ. Ban tổ chức giữ 100% quyền chủ động: mọi gợi ý viết bài và mốc giải ngân chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút Hoàn tác và tuyệt đối không tự ghi đè văn bản gốc. Hệ thống tự động che ẩn SĐT, CCCD, email và số tài khoản theo Nghị định 13/2023 trước khi gửi AI; đồng thời đồng tổ chức biên tập viên luôn bị tách biệt hoàn toàn với SĐT và tài khoản ngân hàng của chủ chiến dịch.",
+  },
 ] as const
 
 export interface PartnerFaqAccordionProps {

@@ -35,12 +35,12 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     restorePolyfills()
   })
 
-  it("exports 5 curated executive SPONSOR_FAQS and 5 practical ORGANIZER_FAQS with unique IDs", () => {
+  it("exports 5 curated executive SPONSOR_FAQS and 7 practical ORGANIZER_FAQS with unique IDs", () => {
     expect(SPONSOR_FAQS).toHaveLength(5)
-    expect(ORGANIZER_FAQS).toHaveLength(5)
+    expect(ORGANIZER_FAQS).toHaveLength(7)
 
     const allIds = [...SPONSOR_FAQS, ...ORGANIZER_FAQS].map((item) => item.id)
-    expect(new Set(allIds).size).toBe(10)
+    expect(new Set(allIds).size).toBe(12)
 
     const sponsorText = SPONSOR_FAQS.map((i) => `${i.question} ${i.answer}`).join(" ")
     expect(sponsorText).toContain("không thu hộ")
@@ -70,6 +70,17 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
       expect(organizerText).toContain(bank)
     }
     expect(organizerText).toContain("1:1")
+    expect(organizerText).toContain("/tao-chien-dich")
+    expect(organizerText).toContain("/me/campaigns")
+    expect(organizerText).toContain("0–100")
+    expect(organizerText).toContain("không gọi mạng")
+    expect(organizerText).toContain("DOS Claw")
+    expect(organizerText).toContain("DOSafe")
+    expect(organizerText).toContain("1 chạm")
+    expect(organizerText).toContain("Hoàn tác")
+    expect(organizerText).toContain("không tự ghi đè")
+    expect(organizerText).toContain("Nghị định 13/2023")
+    expect(organizerText).toContain("đồng tổ chức biên tập viên")
   })
 
   it("renders nothing when items is empty", () => {
@@ -121,7 +132,7 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     })
 
     const triggers = [...container.querySelectorAll<HTMLButtonElement>('[data-slot="accordion-trigger"]')]
-    expect(triggers).toHaveLength(5)
+    expect(triggers).toHaveLength(ORGANIZER_FAQS.length)
     expect(triggers.every((t) => t.getAttribute("aria-expanded") === "false")).toBe(true)
 
     // Multiple items can remain open simultaneously (type="multiple")

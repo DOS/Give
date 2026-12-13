@@ -274,6 +274,27 @@ export default function AboutPage() {
           </ExploreItem>
 
           <ExploreItem
+            icon={<ShieldIcon width={24} height={24} />}
+            title="Kiểm tra rủi ro AI Vision & DOSafe cho người ủng hộ"
+            href="/kiem-tra-ai"
+            linkLabel="Mở công cụ kiểm tra AI & DOSafe →"
+          >
+            Quét ảnh chụp bài kêu gọi, biên nhận chuyển khoản (chỉ đọc tạm trên RAM theo Nghị định 13) và đối chiếu số
+            điện thoại, số tài khoản 47 ngân hàng NAPAS qua DOSafe trước khi chuyển tiền ủng hộ.
+          </ExploreItem>
+
+          <ExploreItem
+            icon={<SparkIcon width={24} height={24} />}
+            title="Trợ lý AI viết chiến dịch & Kiểm tra Nghị định 93 + DOSafe"
+            href="/tao-chien-dich"
+            linkLabel="Thử Trợ lý AI khi tạo chiến dịch →"
+          >
+            Công cụ tùy chọn cho ban tổ chức chấm điểm sẵn sàng Nghị định 93 theo thời gian thực ngay trên trình duyệt,
+            nhận gợi ý biên tập và mốc giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè nội dung gốc, tự che ẩn
+            dữ liệu cá nhân theo Nghị định 13 trước khi gửi AI) cùng kiểm tra chéo DOSafe trước khi gửi duyệt.
+          </ExploreItem>
+
+          <ExploreItem
             icon={<UsersIcon width={24} height={24} />}
             title="Kết nối tài trợ đối ứng CSR 1:1"
             href="/doanh-nghiep"
