@@ -12,6 +12,54 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v30 (2026-12-13)
+
+Changes on `dev` since Give v29 (`d9185932`, AI Campaign Writing Assistant &
+Decree 93 + DOSafe Pre-Flight on `/tao-chien-dich` & `/me/campaigns/[id]` — 100%
+App-only release, zero database schema changes, strict `#264` co-organizer
+isolation & Decree 13/2023 PII protection):
+
+- Pure Decree 93 / Transparency Pre-Flight Scorer & Authenticated API
+  (`POST /api/campaigns/ai-preflight`): adds client-safe pure scorer
+  `apps/web/src/lib/campaign-preflight.ts` (0–100 readiness score across `give`
+  Decree 93 & `back` crowdfunding modes, exact-sum `BigInt` 3-milestone drafts,
+  deterministic Vietnamese coaching fallback, clean under
+  `client-boundary.test.ts`) and `server-only` orchestrator
+  `apps/web/src/server/campaign-preflight/preflight-service.ts` +
+  `apps/web/src/app/api/campaigns/ai-preflight/route.ts` combining live DOSafe
+  (47 NAPAS banks & phone) + Give DB cross-check + 4 deterministic screening
+  layers + single AI Campaign Coach turn (**DOS Claw** -> **Vercel AI Gateway**
+  `google/gemini-2.5-flash` -> deterministic fallback). Enforces strict RLS via
+  `dbAs(session.accessToken)` only (zero `dbService()`), `#264` co-organizer
+  editor isolation (`content_only` — never reads owner phone, legal name, or
+  receiving accounts), same-origin CSRF (`403`), auth (`401`), streaming 24 KiB
+  body cap (`413`), per-user HMAC-SHA256 rate limiting (8 req / 15 min, `429` +
+  `Retry-After`), `<untrusted_campaign_draft>` prompt-injection isolation after
+  `redactPiiForLlm()`, ReDoS-safe VND-preserving Decree 13 PII scrubbing (never
+  transmitting or echoing natural-person `organizer.legal_name`), exact `BigInt`
+  milestone reconciliation, zero PII logging, and `Cache-Control: no-store`
+  (`#631` / `#635`).
+- `/tao-chien-dich` & `/me/campaigns/[id]` AI Campaign Assistant & Decree 93
+  Pre-Flight UI: adds reusable `CampaignPreflightAssistant.tsx` with instant
+  zero-network local 0–100 readiness scoring while typing, opt-in 1-click deep
+  AI & DOSafe verification (`AbortController` + monotonic stale-response guard +
+  cancel button + `429 Retry-After` handling + Vietnamese IME guard), and
+  explicit 1-tap `"Áp dụng"` / `"Hoàn tác"` (never silently overwrites user
+  text, guards against manual edits after Apply, syncs `MarkdownEditorField`
+  live preview on `#story`, populates milestones with exact VND formatting).
+  Wired into `/tao-chien-dich` (`StartCampaignForm.tsx`, keeping uncontrolled
+  inputs, zero-JS submission & RAM-only optional DOSafe inputs) and
+  `/me/campaigns/[id]` (`page.tsx`, passing deterministic SSR `nowMs` and
+  strictly enforcing `#264` `isOwner` vs `editor` isolation) (`#632` / `#636`).
+- Organizer Pre-Flight OG Card, Decree 13 FAQ JSON-LD, Cross-Links & DOS Claw
+  Guidance: refreshes `/don-vi-to-chuc` `#bo-cong-cu` toolkit & `ORGANIZER_FAQS`
+  (`FAQPage` JSON-LD), `/don-vi-to-chuc` OG card (`buildOrganizerLandingOgCardModel`
+  within `BRAND_OG_LIMITS`), `/gioi-thieu` `#cong-cu-minh-bach` (balanced 3×2
+  subgrid), and `/nghi-dinh-93` + `/du-toan` `/tao-chien-dich` CTAs; adds
+  narrowly scoped organizer pre-flight guidance in DOS Claw `guided-fallback.ts`
+  with negative regression tests ensuring zero hijack of `/kiem-tra-sao-ke`,
+  `/kiem-tra-ai`, or violation-report queries (`#633` / `#634`).
+
 ### Give v29 (2026-12-13)
 
 Changes on `dev` since Give v28 (`721d6109`, Browser-Local Vietnamese Bank
@@ -3339,15 +3387,28 @@ Promoted with JOY's approval:
   (`#616` / #620), OG card, Decree 13 image privacy FAQ, `/kiem-tra-sao-ke`
   cross-link & DOS Claw guidance (`#617` / #618), and release docs sync (#621).
 
+- **Give v29 (`#623`–`#625`, 100% App-only release):** Give `main` merged `dev`
+  through #630 (merge commit `d9185932`, zero new database migrations, verified
+  live on `https://give.vn/kiem-tra-sao-ke` in Desktop 1440×900 & Mobile 390×844
+  browsers with real 2-page Vietcombank & scanned PDFs and 0 external network
+  calls), deploying the lazy same-origin Web Worker `pdfjs-dist@6.5.438` engine
+  - deterministic 47-bank table reconstructor (`#623` / #627), PDF dropzone UX +
+    real-time page progress/cancel + scanned/encrypted diagnostics + zero-re-parse
+    opt-in AI column mapping (`#624` / #628), PDF OG card, 4-question Decree 13
+    FAQ JSON-LD, trust copy refresh & DOS Claw guidance (`#625` / #626), and
+    release docs sync (#629).
+
 ### Pending Production (on `dev` / Beta, 2026-12-13)
 
-- **Give v29 (`#623`–`#625`, Browser-Local Vietnamese Bank Statement PDF
-  Verification on `/kiem-tra-sao-ke` — 100% App-only, zero DB changes):** lazy
-  same-origin Web Worker `pdfjs-dist@6.5.438` engine + deterministic geometry
-  table reconstructor (`#623` / `PR #627`), PDF dropzone UX + real-time page
-  progress/cancel + scanned/encrypted diagnostics + zero-re-parse opt-in AI
-  column mapping (`#624` / `PR #628`), and PDF OG card, 4-question Decree 13 FAQ
-  JSON-LD, trust copy refresh & DOS Claw guidance (`#625` / `PR #626`, verified
-  with real 2-page Vietcombank & scanned PDFs in Desktop 1440×900 & Mobile
-  390×844 browsers with 0 network calls) are staged on `dev`
-  (`https://beta.give.vn`) and approved for Production promotion.
+- **Give v30 (`#631`–`#633`, AI Campaign Writing Assistant & Decree 93 + DOSafe
+  Pre-Flight on `/tao-chien-dich` & `/me/campaigns/[id]` — 100% App-only, zero
+  DB changes):** pure Decree 93/crowdfunding scorer & authenticated
+  `POST /api/campaigns/ai-preflight` combining live DOSafe (47 NAPAS banks) +
+  DOS Claw / Vercel AI Gateway with strict `dbAs` RLS, `#264` co-organizer
+  isolation & Decree 13 PII scrubbing (`#631` / `PR #635`), reusable
+  `CampaignPreflightAssistant` UI wired into `/tao-chien-dich` &
+  `/me/campaigns/[id]` with zero-network local scoring, opt-in deep check &
+  manual-edit-safe 1-tap Apply/Undo (`#632` / `PR #636`), and `/don-vi-to-chuc`
+  OG card, Decree 13 FAQ JSON-LD, cross-links & scoped DOS Claw guidance
+  (`#633` / `PR #634`) are staged on `dev` (`https://beta.give.vn`) awaiting
+  owner Production promotion approval.
