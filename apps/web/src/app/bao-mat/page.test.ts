@@ -47,6 +47,27 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(text).toContain("CCCD")
     expect(text).toContain("ủng hộ ẩn danh")
 
+    // Decree 13 disbursement evidence browser-local PII redaction & opt-in RAM-only AI check (DOS/Give#641).
+    const maskingSection = doc.getElementById("an-danh-sao-ke")
+    expect(maskingSection?.textContent).toContain("Canvas 2D")
+    expect(maskingSection?.textContent).toContain("EXIF/GPS")
+    expect(maskingSection?.textContent).toContain("WebP")
+
+    const localSection = doc.getElementById("xu-ly-cuc-bo")
+    expect(localSection?.textContent).toContain(
+      "Công cụ che thông tin cá nhân trên ảnh chứng từ giải ngân (100% cục bộ trên trình duyệt)"
+    )
+    expect(localSection?.textContent).toContain("Canvas 2D")
+    expect(localSection?.textContent).toContain("EXIF/GPS")
+    expect(localSection?.textContent).toContain("WebP")
+    expect(localSection?.textContent).toContain("Tùy chọn AI đọc hóa đơn & đối chiếu khoản chi giải ngân")
+    expect(localSection?.textContent).toContain("chủ động bấm")
+    expect(localSection?.textContent).toContain("RAM")
+    expect(localSection?.textContent).toContain("không lưu ảnh gốc")
+    expect(localSection?.textContent).toContain("không ghi nhật ký PII")
+    expect(localSection?.textContent).toContain("BigInt")
+    expect(localSection?.textContent).toContain("Nghị định 13/2023")
+
     // Zero-upload local browser tools commitment.
     expect(text).toContain("0 tải lên máy chủ")
     expect(text).toContain("/kiem-tra-sao-ke")

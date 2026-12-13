@@ -212,6 +212,89 @@ describe("guided-fallback", () => {
     expect(organizerPdfBeforeSubmit).not.toContain("/me/campaigns/[id]")
   })
 
+  it("routes disbursement evidence Decree 13 PII redaction & AI receipt reconciliation queries cleanly without hijacking /kiem-tra-ai, /kiem-tra-sao-ke, /tao-chien-dich, or report queries (DOS/Give#641)", () => {
+    const positivePrompts = [
+      "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+      "Đối chiếu hóa đơn giải ngân bằng AI ở đâu?",
+      "Cách đọc hóa đơn giải ngân và giải trình khoản chi?",
+      "Nghị định 13 quy định che ảnh chứng từ giải ngân thế nào?",
+    ]
+
+    for (const text of positivePrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
+      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
+      expect(answer, `Prompt: ${text}`).toContain("Canvas 2D")
+      expect(answer, `Prompt: ${text}`).toContain("EXIF/GPS")
+      expect(answer, `Prompt: ${text}`).toContain("RAM")
+      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
+      expect(answer, `Prompt: ${text}`).toContain("chủ chiến dịch")
+      expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
+      expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
+    }
+
+    // Co-organizer content_only boundary (#264): disbursement route is never exposed in general organizer guidance
+    const editorGeneral = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "content_only",
+      text: "Gợi ý chuẩn bị nội dung chiến dịch giúp mình",
+    })
+    expect(editorGeneral).toContain("chỉ dành cho chủ chiến dịch")
+    expect(editorGeneral).not.toContain("/disbursements")
+
+    // Owner organizer general guidance includes /me/campaigns/[id]/disbursements + Decree 13 redaction
+    const ownerGeneral = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "owner",
+      text: "Gợi ý chuẩn bị nội dung chiến dịch giúp mình",
+    })
+    expect(ownerGeneral).toContain("/me/campaigns/[id]/disbursements")
+    expect(ownerGeneral).toContain("Canvas 2D")
+    expect(ownerGeneral).toContain("EXIF/GPS")
+
+    // Co-organizer asking directly about receipt redaction gets explicit owner-only boundary note
+    const editorAskingDisbursement = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "content_only",
+      text: "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+    })
+    expect(editorAskingDisbursement).toContain("Lưu ý quyền biên tập viên")
+    expect(editorAskingDisbursement).toContain("chủ chiến dịch")
+    expect(editorAskingDisbursement).toContain("/bao-mat")
+
+    // Negative regression: donor receipt screenshot scam check -> /kiem-tra-ai (NO /disbursements)
+    const donorReceiptScam = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Quét ảnh biên nhận chuyển khoản bài kêu gọi này có lừa đảo không?",
+    })
+    expect(donorReceiptScam).toContain("/kiem-tra-ai")
+    expect(donorReceiptScam).not.toContain("/disbursements")
+
+    // Negative regression: bank statement PDF check -> /kiem-tra-sao-ke (NO /disbursements)
+    const bankStatementPdf = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra sao kê PDF ngân hàng ở đâu?",
+    })
+    expect(bankStatementPdf).toContain("/kiem-tra-sao-ke")
+    expect(bankStatementPdf).not.toContain("/disbursements")
+
+    // Negative regression: campaign creation preflight -> /tao-chien-dich (NO /disbursements hijack)
+    const campaignCreateDecree93 = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Tạo chiến dịch từ thiện chuẩn Nghị định 93",
+    })
+    expect(campaignCreateDecree93).toContain("/tao-chien-dich")
+    expect(campaignCreateDecree93).not.toContain("/disbursements")
+
+    // Negative regression: violation report query -> NOT hijacked by /disbursements or /tao-chien-dich
+    const violationReport = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra trước khi gửi báo cáo vi phạm",
+    })
+    expect(violationReport).not.toContain("/disbursements")
+    expect(violationReport).not.toContain("/tao-chien-dich")
+  })
+
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
     const orgAnswer = buildGuidedVietnameseResponse({
       mode: "organizer",

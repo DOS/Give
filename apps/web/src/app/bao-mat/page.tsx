@@ -193,6 +193,14 @@ export default function PrivacyPage() {
                 <strong className="font-semibold">“Ẩn danh”</strong> — tuyệt đối không công khai email, tên chủ tài
                 khoản ngân hàng hay nội dung chuyển khoản gốc.
               </li>
+              <li>
+                <strong className="font-semibold">
+                  Che thông tin cá nhân trên ảnh chứng từ giải ngân &amp; xóa EXIF/GPS:
+                </strong>{" "}
+                Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm
+                mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas
+                2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh sang định dạng WebP.
+              </li>
             </ul>
             <p className="text-sm text-muted">
               Lưu ý minh bạch: Chế độ ẩn danh trên Give.vn áp dụng cho toàn bộ trang web và tệp xuất từ Give.vn. Nếu
@@ -223,6 +231,19 @@ export default function PrivacyPage() {
                 Trang <strong className="font-semibold">Công cụ Hồ sơ Nghị định 93</strong> (/nghi-dinh-93) xử lý việc
                 tạo biểu mẫu, tổng hợp số liệu và chuẩn bị bản in cục bộ ngay trên trình duyệt người dùng mà không gửi
                 dữ liệu nhạy cảm về máy chủ Give.vn.
+              </li>
+              <li>
+                <strong className="font-semibold">
+                  Công cụ che thông tin cá nhân trên ảnh chứng từ giải ngân (100% cục bộ trên trình duyệt):
+                </strong>{" "}
+                Bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay bằng Canvas 2D
+                trên thiết bị trước khi tải chứng từ lên, kết hợp tự động xóa siêu dữ liệu EXIF/GPS khi lưu WebP.
+              </li>
+              <li>
+                <strong className="font-semibold">Tùy chọn AI đọc hóa đơn &amp; đối chiếu khoản chi giải ngân:</strong>{" "}
+                Chỉ chạy khi chủ chiến dịch chủ động bấm, đọc tạm trên bộ nhớ RAM (không lưu ảnh gốc, không ghi nhật ký
+                PII), đối chiếu số tiền bằng số nguyên chính xác (BigInt) và cảnh báo vùng dữ liệu cá nhân cần che theo
+                Nghị định 13/2023.
               </li>
             </ul>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">

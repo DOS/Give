@@ -176,9 +176,29 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(DECREE_93_LEGAL_DISCLAIMER).toContain("KHÔNG phải tư vấn pháp lý chính thức")
     expect(DECREE_93_LEGAL_DISCLAIMER).toContain("KHÔNG phải xác nhận hay chứng nhận của cơ quan nhà nước")
 
-    expect(DECREE_93_FAQS.length).toBeGreaterThanOrEqual(5)
+    expect(DECREE_93_FAQS).toHaveLength(6)
     const faqIds = DECREE_93_FAQS.map((f) => f.id)
     expect(new Set(faqIds).size).toBe(faqIds.length)
+
+    // Item #9 (disbursement-vouchers-disclosure) & new Decree 13 evidence redaction FAQ (DOS/Give#641)
+    const voucherCriterion = DECREE_93_CRITERIA.find((c) => c.id === "disbursement-vouchers-disclosure")
+    expect(voucherCriterion?.order).toBe(9)
+    expect(voucherCriterion?.giveAutomation).toContain("Nghị định 13/2023")
+    expect(voucherCriterion?.giveAutomation).toContain("100% cục bộ trên trình duyệt")
+    expect(voucherCriterion?.giveAutomation).toContain("EXIF/GPS")
+    expect(voucherCriterion?.giveAutomation).toContain("RAM")
+
+    const decree13Faq = DECREE_93_FAQS.find((f) => f.id === "nd93-decree-13-evidence-redaction")
+    expect(decree13Faq?.question).toBe(
+      "Làm sao công khai hóa đơn, biên nhận giải ngân theo Điều 19 mà không làm lộ CCCD, số điện thoại người thụ hưởng theo Nghị định 13/2023?"
+    )
+    expect(decree13Faq?.answer).toContain("/me/campaigns/[id]/disbursements")
+    expect(decree13Faq?.answer).toContain("Canvas 2D")
+    expect(decree13Faq?.answer).toContain("EXIF/GPS")
+    expect(decree13Faq?.answer).toContain("WebP")
+    expect(decree13Faq?.answer).toContain("BigInt")
+    expect(decree13Faq?.answer).toContain("RAM")
+    expect(decree13Faq?.answer).toContain("Hoàn tác")
 
     const allChecklistText = [
       ...DECREE_93_CRITERIA.map((c) => `${c.title} ${c.explanation} ${c.giveAutomation} ${c.actionHint}`),

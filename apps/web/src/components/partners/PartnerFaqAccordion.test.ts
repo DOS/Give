@@ -35,12 +35,12 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     restorePolyfills()
   })
 
-  it("exports 5 curated executive SPONSOR_FAQS and 7 practical ORGANIZER_FAQS with unique IDs", () => {
+  it("exports 5 curated executive SPONSOR_FAQS and 8 practical ORGANIZER_FAQS with unique IDs", () => {
     expect(SPONSOR_FAQS).toHaveLength(5)
-    expect(ORGANIZER_FAQS).toHaveLength(7)
+    expect(ORGANIZER_FAQS).toHaveLength(8)
 
     const allIds = [...SPONSOR_FAQS, ...ORGANIZER_FAQS].map((item) => item.id)
-    expect(new Set(allIds).size).toBe(12)
+    expect(new Set(allIds).size).toBe(13)
 
     const sponsorText = SPONSOR_FAQS.map((i) => `${i.question} ${i.answer}`).join(" ")
     expect(sponsorText).toContain("không thu hộ")
@@ -81,6 +81,13 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     expect(organizerText).toContain("không tự ghi đè")
     expect(organizerText).toContain("Nghị định 13/2023")
     expect(organizerText).toContain("đồng tổ chức biên tập viên")
+    expect(organizerText).toContain("/me/campaigns/[id]/disbursements")
+    expect(organizerText).toContain("Canvas 2D")
+    expect(organizerText).toContain("EXIF/GPS")
+    expect(organizerText).toContain("WebP")
+    expect(organizerText).toContain("BigInt")
+    expect(organizerText).toContain("RAM")
+    expect(organizerText).toContain("chỉ mở cho chủ chiến dịch")
   })
 
   it("renders nothing when items is empty", () => {
