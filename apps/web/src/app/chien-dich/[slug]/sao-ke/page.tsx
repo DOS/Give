@@ -10,12 +10,13 @@ import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBr
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon, DownloadIcon, SearchIcon } from "@/components/ui/icons"
+import { CloseIcon, DownloadIcon, SearchIcon, ShieldIcon } from "@/components/ui/icons"
 import { FilterNav, TabNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
+import { campaignReportHref } from "@/lib/campaign-dossier"
 import { getCampaignBySlug, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
 import { csvFilenameSlug } from "@/lib/csv"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
@@ -211,6 +212,10 @@ export default async function StatementPage({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-h1-phone tracking-tight sm:text-h1">Sao kê chiến dịch</h1>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <Link href={campaignReportHref(campaign.slug)} className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <ShieldIcon aria-hidden />
+            <span>Báo cáo NĐ 93 (A4/PDF)</span>
+          </Link>
           <a
             href={exportHref}
             download={`sao-ke-${safeSlug}.csv`}

@@ -5,56 +5,48 @@ import { notFound } from "next/navigation"
 import { cache } from "react"
 
 import { Markdown } from "@/components/Markdown"
+import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
-import { buttonClass } from "@/components/ui/Button"
-import { CheckBadgeIcon, DownloadIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
-import { listPublicAccountChanges } from "@/lib/account-swaps"
+import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
-  buildCampaignDossier,
   campaignReportHref,
   DOSSIER_DECREE_REFERENCE,
   isClosingDossierStatus,
-  isDossierEligibleStatus,
   type CampaignDossierModel,
 } from "@/lib/campaign-dossier"
-import { getCampaignBySlug, getPublicOrganizer, listMilestones, type Milestone } from "@/lib/campaigns"
 import { csvFilenameSlug } from "@/lib/csv"
+import { DECREE_93_PRIVACY_NOTICE, formatVndBigInt } from "@/lib/decree-93-report"
 import { formatVnd } from "@/lib/format"
-import { SLUG_PATTERN } from "@/lib/slug"
-import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
-import { getMoneyTotals, statementHref } from "@/lib/statement"
-import { computeStatementBreakdown, fetchStatementBreakdownRows, type BreakdownTone } from "@/lib/statement-breakdown"
-import { dbAs } from "@/lib/supabase"
-import { getCampaignImpactReport, getCampaignTransparencySummary } from "@/lib/transparency"
+import { statementHref } from "@/lib/statement"
+import type { BreakdownTone } from "@/lib/statement-breakdown"
+import { loadPublicDecree93ReportData } from "@/server/decree-93-report/loader"
 
-import { PrintReportButton } from "./PrintReportButton"
+import { ReportToolbar } from "./ReportToolbar"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /**
  * Printable Decree 93/2021 Campaign Transparency & Closing Dossier at
- * `/chien-dich/[slug]/bao-cao` (DOS/Give#417).
+ * `/chien-dich/[slug]/bao-cao` (DOS/Give#417, upgraded in DOS/Give#648).
  *
  * Security, privacy & money invariants:
- * - Strictly anonymous `dbAs()` ONLY — ZERO `dbService()`, ZERO cookies or
- *   session lookups, ZERO `organizer_id` / `review_note` / `updated_by`, ZERO
- *   donor PII, ZERO raw bank account numbers or transfer memos.
+ * - Delegates all data fetching to `loadPublicDecree93ReportData` (strictly
+ *   anonymous `dbAs()` ONLY — ZERO `dbService()`, ZERO cookies or session
+ *   lookups, ZERO `organizer_id` / `review_note` / `updated_by`, ZERO donor
+ *   PII, ZERO raw bank account numbers or transfer memos).
  * - Strictly gated on `SLUG_PATTERN` (<= 80 chars) + `isPublicStatus(status)`
  *   (404 for drafts, `in_review`, `changes_requested`, pre-launch `approved`,
- *   `suspended`, and `cancelled`).
- * - VND-only math with explicit `unexplained_out_count > 0`,
- *   `unexplained_inbound_count > 0`, and `isTruncated` caveats plus an honest
- *   Decree 93/2021 non-audit-certification disclaimer.
- * - Closing impact report rendered ONLY when `published_at !== null` via safe
- *   `<Markdown>`.
+ *   `suspended`, and `cancelled`) with `robots: { index: false, follow: false }`.
+ * - Exact `BigInt` VND arithmetic via `bigIntLedger` with explicit
+ *   `disbursementsExplainedPercent` (capped at 99% whenever any unexplained
+ *   outflow exists), `isReconciled === false`, `isNonVndCampaign`,
+ *   `excludedNonVndCount > 0`, and `isTruncated` caveats.
+ * - Multi-page A4 print layout uses `.decree93-section` (never `.card` on long
+ *   sections) and `overflow-x-auto print:overflow-visible decree93-table-wrap`
+ *   on every table wrapper so PDF pagination never clips rows.
  */
-const loadCampaign = cache(async (slug: string) => {
-  if (!SLUG_PATTERN.test(slug) || slug.length > 80) return null
-  const db = dbAs()
-  const campaign = await getCampaignBySlug(db, slug)
-  return campaign && isDossierEligibleStatus(campaign.status) ? { campaign, db } : null
-})
+const loadReportData = cache(async (slug: string) => loadPublicDecree93ReportData(slug, { origin: siteOrigin() }))
 
 function formatShare(amountVnd: number, sharePercent: number): string {
   if (amountVnd <= 0) return "0%"
@@ -83,87 +75,69 @@ function timelineLabel(dossier: CampaignDossierModel): string {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const loaded = await loadCampaign((await params).slug)
-  if (!loaded) return { title: "Không tìm thấy" }
-  const prefix = isClosingDossierStatus(loaded.campaign.status) ? "Hồ sơ quyết toán" : "Hồ sơ minh bạch"
+  const report = await loadReportData((await params).slug)
+  if (!report) {
+    return {
+      title: "Không tìm thấy",
+      robots: { index: false, follow: false },
+    }
+  }
+  const { dossier, verificationQrs } = report
+  const prefix = isClosingDossierStatus(dossier.status) ? "Hồ sơ quyết toán" : "Hồ sơ minh bạch"
+  const title = `${prefix}: ${dossier.title}`
+  const description =
+    "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP: tổng hợp thu chi VND, lịch sử đổi tài khoản nhận, phân bổ giải ngân và báo cáo tổng kết."
   return {
-    title: `${prefix}: ${loaded.campaign.title}`,
-    description:
-      "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP: tổng hợp thu chi VND, lịch sử đổi tài khoản nhận, phân bổ giải ngân và báo cáo tổng kết.",
+    title,
+    description,
     alternates: {
-      canonical: campaignReportHref(loaded.campaign.slug),
+      canonical: campaignReportHref(dossier.slug),
+    },
+    openGraph: {
+      type: "article",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: verificationQrs.report.url,
+      title,
+      description,
     },
   }
 }
 
 export default async function CampaignReportPage({ params }: { params: Promise<{ slug: string }> }) {
-  const loaded = await loadCampaign((await params).slug)
-  if (!loaded) notFound()
-  const { campaign, db } = loaded
+  const report = await loadReportData((await params).slug)
+  if (!report) notFound()
 
-  const [totals, organizer, transparency, impactReport, milestones, accountChanges, breakdownRows, sponsorMatches] =
-    await Promise.all([
-      getMoneyTotals(db, campaign.id),
-      getPublicOrganizer(db, campaign.id).catch(() => null),
-      getCampaignTransparencySummary(db, campaign.id).catch(() => null),
-      getCampaignImpactReport(db, campaign.id).catch(() => null),
-      listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
-      listPublicAccountChanges(db, campaign.id).catch(() => []),
-      fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
-      campaign.type === "give"
-        ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
-        : Promise.resolve([] as PublicCampaignSponsorMatch[]),
-    ])
-
-  if (!totals) notFound()
-
-  const breakdown = breakdownRows
-    ? computeStatementBreakdown(breakdownRows.rows, milestones, {
-        isTruncated: breakdownRows.isTruncated,
-        maxRows: breakdownRows.maxRows,
-      })
-    : null
-
-  const dossier = buildCampaignDossier({
-    campaign,
-    totals,
-    organizer,
-    transparency,
-    impactReport,
-    milestones,
-    accountChanges,
-    breakdown,
-    sponsorMatches,
-    origin: siteOrigin(),
-  })
-
-  if (!dossier) notFound()
-
+  const { dossier, bigIntLedger, verificationQrs, summaryExportJson, exportFilename, printCss } = report
   const safeCsvSlug = csvFilenameSlug(dossier.slug, "sao-ke")
   const { ledger, caveats, links } = dossier
   const hasCategories = dossier.categories.length > 0
   const hasMilestones = dossier.milestones.length > 0
-  const showUnexplainedWarning = caveats.hasUnexplainedOut || caveats.hasUnexplainedInbound
+  const hasUnexplainedOut =
+    caveats.hasUnexplainedOut || bigIntLedger.unexplainedOutCount > 0 || bigIntLedger.unexplainedOutVnd > 0n
+  const showUnexplainedWarning = hasUnexplainedOut || caveats.hasUnexplainedInbound
   const fulfilledSponsorMatches = dossier.sponsorMatches.filter((m) => m.isFulfilled)
   const openSponsorMatches = dossier.sponsorMatches.filter((m) => !m.isFulfilled)
 
-  return (
-    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0" data-campaign-dossier>
-      {/* Print-only A4 letterhead */}
-      <div className="print-only mb-6 hidden border-b border-border pb-4 print:block">
-        <p className="text-sm font-semibold text-muted">Give · Hồ sơ công khai ({DOSSIER_DECREE_REFERENCE})</p>
-        <p className="mt-1 text-h3 text-fg">{dossier.title}</p>
-        <p className="mt-1 text-sm break-words text-muted">
-          Bản gốc trực tuyến: <span className="underline">{links.reportUrl}</span>
-          {" · "}
-          Sao kê đối chiếu: <span className="underline">{links.statementUrl}</span>
-          {" · "}
-          Xuất lúc: {dossier.generatedAtText}
-        </p>
-      </div>
+  const explainedPercentText =
+    bigIntLedger.disbursementsExplainedPercent !== null ? `${bigIntLedger.disbursementsExplainedPercent}%` : "Chưa chi"
+  const explainedSubtext =
+    bigIntLedger.disbursedVnd === 0n
+      ? "Chưa phát sinh khoản chi"
+      : hasUnexplainedOut
+        ? "Tối đa 99% khi còn khoản chi chưa giải trình"
+        : "Toàn bộ khoản chi đã có giải trình công khai"
 
-      {/* Screen-only navigation & actions */}
-      <nav aria-label="Điều hướng hồ sơ" className="flex flex-wrap items-center justify-between gap-4 print:hidden">
+  return (
+    <div
+      className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0"
+      data-campaign-dossier
+    >
+      {/* Route-scoped A4 portrait print stylesheet (zero global CSS mutation). */}
+      <style data-decree93-print-css>{printCss}</style>
+
+      {/* Screen-only navigation & browser-local export toolbar */}
+      <nav aria-label="Điều hướng hồ sơ" className="space-y-3 print:hidden">
         <Link
           href={links.campaignPath}
           className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-sm break-words text-muted hover:text-fg hover:underline"
@@ -171,25 +145,20 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <span aria-hidden>←</span>
           <span>{dossier.title}</span>
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={links.statementPath} className={buttonClass({ variant: "secondary", size: "sm" })}>
-            <LedgerIcon aria-hidden />
-            <span>Xem sao kê gốc</span>
-          </Link>
-          <a
-            href={links.csvExportPath}
-            download={`sao-ke-${safeCsvSlug}.csv`}
-            className={buttonClass({ variant: "secondary", size: "sm" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>Tải CSV sao kê</span>
-          </a>
-          <PrintReportButton />
-        </div>
+        <ReportToolbar
+          canonicalReportUrl={verificationQrs.report.url}
+          statementUrl={links.statementPath}
+          csvDownloadUrl={links.csvExportPath}
+          csvFilename={`sao-ke-${safeCsvSlug}.csv`}
+          summaryExportJson={summaryExportJson}
+          jsonFilename={exportFilename}
+        />
       </nav>
 
-      {/* Document title header */}
-      <header className="mt-6 space-y-3 border-b border-border pb-6 print:mt-0 print:pb-4">
+      {/* Single unified screen & A4 print document header (zero duplicate letterhead title) */}
+      <header className="decree93-keep-together mt-6 space-y-3 border-b border-border pb-6 print:mt-0 print:pb-4">
+        <p className="text-sm font-semibold text-muted">Give · Hồ sơ công khai ({DOSSIER_DECREE_REFERENCE})</p>
+
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={caveats.isInterim ? "info" : "brand"}>{dossier.documentBadgeLabel}</Badge>
           <Badge tone={dossier.type === "back" ? "accent" : "brand"}>{dossier.typeLabel}</Badge>
@@ -200,6 +169,14 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{dossier.documentTitle}</h1>
         <p className="text-h2 text-fg">{dossier.title}</p>
         {dossier.summary && <p className="max-w-[68ch] text-fg">{dossier.summary}</p>}
+
+        <p className="hidden text-xs break-words text-muted tabular-nums print:block" data-dossier-print-meta>
+          Bản gốc trực tuyến: <span className="font-medium text-fg">{verificationQrs.report.url}</span>
+          {" · "}
+          Sao kê đối chiếu: <span className="font-medium text-fg">{verificationQrs.statement.url}</span>
+          {" · "}
+          Xuất lúc: {dossier.generatedAtText} (+07:00)
+        </p>
 
         {caveats.isInterim && (
           <div role="note" data-dossier-interim className="rounded-md bg-surface p-4 text-sm text-fg">
@@ -216,7 +193,10 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
 
       <div className="mt-8 space-y-8 print:mt-6 print:space-y-6">
         {/* Section 1: Campaign & Organizer Identity */}
-        <section aria-labelledby="dossier-identity-heading" className="card p-4 sm:p-6">
+        <section
+          aria-labelledby="dossier-identity-heading"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+        >
           <h2 id="dossier-identity-heading" className="text-h2">
             1. Thông tin chiến dịch &amp; đơn vị tổ chức
           </h2>
@@ -288,22 +268,25 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
 
             <div className="min-w-0">
               <dt className="text-sm font-medium text-muted">Thời điểm xuất hồ sơ</dt>
-              <dd className="mt-1 text-base text-fg tabular-nums">{dossier.generatedAtText}</dd>
+              <dd className="mt-1 text-base text-fg tabular-nums">{dossier.generatedAtText} (+07:00)</dd>
             </div>
 
             <div className="min-w-0">
               <dt className="text-sm font-medium text-muted">Sao kê đối chiếu công khai</dt>
               <dd className="mt-1 text-sm break-words text-fg">
                 <Link href={links.statementPath} className="link print:text-fg print:no-underline">
-                  {links.statementUrl}
+                  {verificationQrs.statement.url}
                 </Link>
               </dd>
             </div>
           </dl>
         </section>
 
-        {/* Section 2: Reconciled VND Ledger Summary */}
-        <section aria-labelledby="dossier-ledger-heading" className="card p-4 sm:p-6">
+        {/* Section 2: Exact BigInt Reconciled VND Ledger Summary */}
+        <section
+          aria-labelledby="dossier-ledger-heading"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+        >
           <div className="flex items-start gap-3">
             <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary [print-color-adjust:exact]">
               <ShieldIcon width={20} height={20} />
@@ -313,16 +296,64 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                 2. Tổng hợp thu – chi tài khoản nhận (VND)
               </h2>
               <p className="mt-2 max-w-[68ch] text-sm text-muted">
-                Số liệu tính bằng Đồng Việt Nam (VND) từ sổ cái sao kê công khai của tài khoản nhận chiến dịch.
+                Số liệu tính chính xác đến từng đồng Việt Nam (VND) từ sổ cái sao kê công khai của tài khoản nhận chiến
+                dịch.
               </p>
             </div>
           </div>
 
-          {/* 4 headline VND figures */}
-          <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
+          {/* Non-VND campaign & reconciliation warnings */}
+          {bigIntLedger.isNonVndCampaign && (
+            <div
+              role="note"
+              data-dossier-non-vnd-campaign-warning
+              className="mt-4 rounded-md bg-warning-soft p-4 text-sm text-fg [print-color-adjust:exact]"
+            >
+              <p className="font-semibold text-warning">Lưu ý đơn vị tiền tệ ({bigIntLedger.asset})</p>
+              <p className="mt-1 max-w-[68ch]">
+                Chiến dịch này khai báo đơn vị tiền tệ chính là{" "}
+                <span className="font-semibold">{bigIntLedger.asset}</span> (không phải VND). Các bảng tổng hợp theo
+                Nghị định 93/2021 chỉ áp dụng cho khoản thu chi VND — vui lòng đối chiếu thêm trên sao kê giao dịch gốc.
+              </p>
+            </div>
+          )}
+
+          {!bigIntLedger.isReconciled && (
+            <div
+              role="note"
+              data-dossier-reconciliation-warning
+              className="mt-4 rounded-md bg-warning-soft p-4 text-sm text-fg [print-color-adjust:exact]"
+            >
+              <p className="font-semibold text-warning">Lưu ý: Sổ cái tổng hợp cần đối chiếu bổ sung</p>
+              <p className="mt-1 max-w-[68ch]">
+                Một số chỉ tiêu tổng hợp thu – chi hiện chưa khớp hoàn toàn đẳng thức kế toán tại thời điểm xuất báo
+                cáo. Người xem vui lòng đối chiếu trực tiếp trên sao kê công khai và tệp CSV đi kèm.
+              </p>
+            </div>
+          )}
+
+          {bigIntLedger.excludedNonVndCount > 0 && (
+            <div
+              role="note"
+              data-dossier-excluded-non-vnd-warning
+              className="mt-4 rounded-md bg-surface p-4 text-sm text-fg [print-color-adjust:exact]"
+            >
+              <p className="font-semibold text-fg">Đã tách riêng giao dịch ngoài VND</p>
+              <p className="mt-1 max-w-[68ch] text-muted tabular-nums">
+                Đã loại trừ{" "}
+                <span className="font-semibold text-fg">
+                  {COUNT.format(bigIntLedger.excludedNonVndCount)} giao dịch tiền ra
+                </span>{" "}
+                không sử dụng VND khỏi các bảng tổng hợp VND để tránh cộng gộp khác đơn vị tiền tệ.
+              </p>
+            </div>
+          )}
+
+          {/* Headline VND & explained-ratio metrics */}
+          <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3">
+            <div className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
               <dt className="text-sm font-medium text-muted">Tổng tiền vào tài khoản</dt>
-              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVnd(ledger.paidVnd)}</dd>
+              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(bigIntLedger.paidVnd)}</dd>
               <p className="mt-1 text-sm text-muted tabular-nums">
                 {dossier.type === "back"
                   ? `${COUNT.format(ledger.backersCount)} người đồng hành`
@@ -330,33 +361,53 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               </p>
             </div>
 
-            <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
+            <div className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
               <dt className="text-sm font-medium text-muted">Đã giải ngân</dt>
-              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVnd(ledger.disbursedVnd)}</dd>
+              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(bigIntLedger.disbursedVnd)}</dd>
               <p className="mt-1 text-sm text-muted tabular-nums">
-                {ledger.disbursedSharePercent !== null
-                  ? `${ledger.disbursedSharePercent}% tổng tiền vào`
+                {bigIntLedger.disbursedSharePercent !== null
+                  ? `${bigIntLedger.disbursedSharePercent}% tổng tiền vào`
                   : "Chưa phát sinh"}
               </p>
             </div>
 
-            <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
+            <div
+              data-dossier-explained-ratio
+              className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]"
+            >
+              <dt className="text-sm font-medium text-muted">Tỷ lệ chi đã giải trình (%)</dt>
+              <dd
+                className={clsx(
+                  "mt-1 text-h3 tabular-nums",
+                  hasUnexplainedOut
+                    ? "text-warning"
+                    : bigIntLedger.disbursementsExplainedPercent === 100
+                      ? "text-primary"
+                      : "text-fg"
+                )}
+              >
+                {explainedPercentText}
+              </dd>
+              <p className="mt-1 text-sm text-muted">{explainedSubtext}</p>
+            </div>
+
+            <div className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
               <dt className="text-sm font-medium text-muted">Đã hoàn trả</dt>
-              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVnd(ledger.refundedVnd)}</dd>
+              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(bigIntLedger.refundedVnd)}</dd>
               <p className="mt-1 text-sm text-muted">
                 {dossier.type === "back" ? "Hoàn lại người đồng hành" : "Hoàn lại người ủng hộ"}
               </p>
             </div>
 
-            <div className="min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
+            <div className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]">
               <dt className="text-sm font-medium text-muted">Số dư còn lại</dt>
-              <dd className="mt-1 text-h3 text-primary tabular-nums">{formatVnd(ledger.remainingVnd)}</dd>
+              <dd className="mt-1 text-h3 text-primary tabular-nums">{formatVndBigInt(bigIntLedger.remainingVnd)}</dd>
               <p className="mt-1 text-sm text-muted">Tổng vào trừ đã chi và hoàn</p>
             </div>
           </dl>
 
           {/* Detailed VND accounting table */}
-          <div className="mt-6 overflow-x-auto">
+          <div className="decree93-table-wrap mt-6 overflow-x-auto print:overflow-visible">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-muted">
@@ -381,17 +432,19 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                       ? `Tổng cam kết: ${formatVnd(ledger.pledgedVnd)} (${COUNT.format(ledger.backersCount)} người đồng hành)`
                       : `${COUNT.format(ledger.supportersCount)} lượt ủng hộ đã ghi nhận`}
                   </td>
-                  <td className="py-3 text-right font-semibold text-fg">{formatVnd(ledger.donationsInVnd)}</td>
+                  <td className="py-3 text-right font-semibold text-fg">
+                    {formatVndBigInt(bigIntLedger.donationsInVnd)}
+                  </td>
                 </tr>
 
-                {ledger.matchedIncomingVnd !== null && ledger.unmatchedIncomingVnd !== null && (
+                {bigIntLedger.matchedIncomingVnd !== null && bigIntLedger.unmatchedIncomingVnd !== null && (
                   <>
                     <tr>
                       <th scope="row" className="py-2 pr-4 pl-4 font-normal text-muted">
                         • Đã khớp mã ủng hộ / cam kết
                       </th>
                       <td className="py-2 pr-4 text-muted">Khớp tự động hoặc đối soát mã tham chiếu</td>
-                      <td className="py-2 text-right text-fg">{formatVnd(ledger.matchedIncomingVnd)}</td>
+                      <td className="py-2 text-right text-fg">{formatVndBigInt(bigIntLedger.matchedIncomingVnd)}</td>
                     </tr>
                     <tr>
                       <th scope="row" className="py-2 pr-4 pl-4 font-normal text-muted">
@@ -403,7 +456,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                           ? ` (${COUNT.format(ledger.unexplainedInboundCount)} khoản chưa giải trình)`
                           : ""}
                       </td>
-                      <td className="py-2 text-right text-fg">{formatVnd(ledger.unmatchedIncomingVnd)}</td>
+                      <td className="py-2 text-right text-fg">{formatVndBigInt(bigIntLedger.unmatchedIncomingVnd)}</td>
                     </tr>
                   </>
                 )}
@@ -415,7 +468,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                   <td className="py-3 pr-4 text-muted">
                     Tiền nạp bù, lãi ngân hàng hoặc hoàn phí (không tính vào tiến độ mục tiêu)
                   </td>
-                  <td className="py-3 text-right text-fg">{formatVnd(ledger.otherInVnd)}</td>
+                  <td className="py-3 text-right text-fg">{formatVndBigInt(bigIntLedger.otherInVnd)}</td>
                 </tr>
 
                 <tr className="bg-surface/60 [print-color-adjust:exact]">
@@ -423,7 +476,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     Tổng tiền vào tài khoản nhận
                   </th>
                   <td className="py-3 pr-4 text-muted">Bằng tiền ủng hộ thực nhận + khoản vào không phải ủng hộ</td>
-                  <td className="py-3 text-right font-bold text-fg">{formatVnd(ledger.paidVnd)}</td>
+                  <td className="py-3 text-right font-bold text-fg">{formatVndBigInt(bigIntLedger.paidVnd)}</td>
                 </tr>
 
                 <tr>
@@ -435,28 +488,23 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                       ? `${COUNT.format(ledger.evidenceCount)} ảnh hóa đơn / biên nhận công khai`
                       : "Có nội dung giải trình trên sao kê công khai"}
                   </td>
-                  <td className="py-3 text-right text-fg">{formatVnd(ledger.explainedOutVnd)}</td>
+                  <td className="py-3 text-right text-fg">{formatVndBigInt(bigIntLedger.explainedOutVnd)}</td>
                 </tr>
 
                 <tr>
                   <th
                     scope="row"
-                    className={clsx("py-3 pr-4 font-medium", caveats.hasUnexplainedOut ? "text-warning" : "text-fg")}
+                    className={clsx("py-3 pr-4 font-medium", hasUnexplainedOut ? "text-warning" : "text-fg")}
                   >
                     Chi chưa giải trình
                   </th>
                   <td className="py-3 pr-4 text-muted">
-                    {ledger.unexplainedOutCount > 0
-                      ? `${COUNT.format(ledger.unexplainedOutCount)} khoản tiền ra chưa có giải trình`
+                    {bigIntLedger.unexplainedOutCount > 0
+                      ? `${COUNT.format(bigIntLedger.unexplainedOutCount)} khoản tiền ra chưa có giải trình`
                       : "0 khoản chưa giải trình"}
                   </td>
-                  <td
-                    className={clsx(
-                      "py-3 text-right font-semibold",
-                      caveats.hasUnexplainedOut ? "text-warning" : "text-fg"
-                    )}
-                  >
-                    {formatVnd(ledger.unexplainedOutVnd)}
+                  <td className={clsx("py-3 text-right font-semibold", hasUnexplainedOut ? "text-warning" : "text-fg")}>
+                    {formatVndBigInt(bigIntLedger.unexplainedOutVnd)}
                   </td>
                 </tr>
 
@@ -465,7 +513,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     Tổng đã giải ngân (ròng sau hoàn chuyển)
                   </th>
                   <td className="py-3 pr-4 text-muted">Gồm chi đã giải trình và chi chưa giải trình</td>
-                  <td className="py-3 text-right font-bold text-fg">{formatVnd(ledger.disbursedVnd)}</td>
+                  <td className="py-3 text-right font-bold text-fg">{formatVndBigInt(bigIntLedger.disbursedVnd)}</td>
                 </tr>
 
                 <tr>
@@ -473,7 +521,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     Đã hoàn trả
                   </th>
                   <td className="py-3 pr-4 text-muted">Các khoản hoàn lại cho người ủng hộ / đồng hành</td>
-                  <td className="py-3 text-right text-fg">{formatVnd(ledger.refundedVnd)}</td>
+                  <td className="py-3 text-right text-fg">{formatVndBigInt(bigIntLedger.refundedVnd)}</td>
                 </tr>
 
                 <tr className="bg-primary-soft/60 [print-color-adjust:exact]">
@@ -481,7 +529,9 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     Số dư còn lại trên sổ cái sao kê
                   </th>
                   <td className="py-3 pr-4 text-muted">max(0, Tổng tiền vào − Tổng đã giải ngân − Đã hoàn trả)</td>
-                  <td className="py-3 text-right font-bold text-primary">{formatVnd(ledger.remainingVnd)}</td>
+                  <td className="py-3 text-right font-bold text-primary">
+                    {formatVndBigInt(bigIntLedger.remainingVnd)}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -501,7 +551,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               {fulfilledSponsorMatches.length > 0 && (
                 <div data-dossier-sponsor-fulfilled className="space-y-3">
                   <h4 className="text-sm font-semibold text-fg">Đã đối soát sao kê ngân hàng</h4>
-                  <div className="overflow-x-auto">
+                  <div className="decree93-table-wrap overflow-x-auto print:overflow-visible">
                     <table className="w-full border-collapse text-left text-sm">
                       <thead>
                         <tr className="border-b border-border text-muted">
@@ -547,7 +597,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               {openSponsorMatches.length > 0 && (
                 <div data-dossier-sponsor-open className="space-y-3">
                   <h4 className="text-sm font-semibold text-fg">Đang mở / chờ chuyển khoản</h4>
-                  <div className="overflow-x-auto">
+                  <div className="decree93-table-wrap overflow-x-auto print:overflow-visible">
                     <table className="w-full border-collapse text-left text-sm">
                       <thead>
                         <tr className="border-b border-border text-muted">
@@ -600,11 +650,12 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
             >
               <p className="font-semibold text-warning">Lưu ý: Còn giao dịch chưa được giải trình</p>
               <p className="mt-1 max-w-[68ch] tabular-nums">
-                {caveats.hasUnexplainedOut && (
+                {hasUnexplainedOut && (
                   <>
                     Còn{" "}
                     <span className="font-semibold">
-                      {COUNT.format(ledger.unexplainedOutCount)} khoản tiền ra ({formatVnd(ledger.unexplainedOutVnd)})
+                      {COUNT.format(bigIntLedger.unexplainedOutCount)} khoản tiền ra (
+                      {formatVndBigInt(bigIntLedger.unexplainedOutVnd)})
                     </span>{" "}
                     chưa có giải trình từ người tổ chức.{" "}
                   </>
@@ -659,7 +710,10 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         </section>
 
         {/* Section 3: Receiving Account Swap Disclosures */}
-        <section aria-labelledby="dossier-account-changes-heading" className="card p-4 sm:p-6">
+        <section
+          aria-labelledby="dossier-account-changes-heading"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+        >
           <h2 id="dossier-account-changes-heading" className="text-h2">
             3. Lịch sử thay đổi tài khoản nhận
           </h2>
@@ -676,7 +730,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                   <li
                     key={change.id}
                     className={clsx(
-                      "min-w-0 rounded-md bg-surface p-3 text-sm [print-color-adjust:exact]",
+                      "decree93-keep-together min-w-0 rounded-md bg-surface p-3 text-sm [print-color-adjust:exact]",
                       index >= 6 &&
                         "[contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
                     )}
@@ -698,7 +752,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         {/* Section 4: Category & Milestone Disbursement Allocation */}
         <section
           aria-labelledby="dossier-allocation-heading"
-          className="card p-4 [contain-intrinsic-size:auto_320px] [content-visibility:auto] sm:p-6 print:[content-visibility:visible]"
+          className="decree93-section rounded-md border border-border bg-raised p-4 [contain-intrinsic-size:auto_320px] [content-visibility:auto] sm:p-6 print:[content-visibility:visible]"
         >
           <h2 id="dossier-allocation-heading" className="text-h2">
             4. Phân bổ giải ngân theo danh mục &amp; mốc mục tiêu
@@ -755,7 +809,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <div className="mt-6">
             <h3 className="text-h3">4.1. Theo danh mục chi</h3>
             {hasCategories ? (
-              <div className="mt-3 overflow-x-auto">
+              <div className="decree93-table-wrap mt-3 overflow-x-auto print:overflow-visible">
                 <table className="w-full border-collapse text-left text-sm" data-dossier-categories>
                   <thead>
                     <tr className="border-b border-border text-muted">
@@ -844,7 +898,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <div className="mt-6 border-t border-border pt-6">
             <h3 className="text-h3">4.2. Theo mốc mục tiêu &amp; chứng từ công khai</h3>
             {hasMilestones ? (
-              <div className="mt-3 overflow-x-auto">
+              <div className="decree93-table-wrap mt-3 overflow-x-auto print:overflow-visible">
                 <table className="w-full border-collapse text-left text-sm" data-dossier-milestones>
                   <thead>
                     <tr className="border-b border-border text-muted">
@@ -930,7 +984,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <section
           aria-labelledby="dossier-impact-heading"
           data-dossier-impact-section
-          className="rounded-md border border-border bg-raised p-4 [contain-intrinsic-size:auto_320px] [content-visibility:auto] sm:p-6 print:[content-visibility:visible]"
+          className="decree93-section rounded-md border border-border bg-raised p-4 [contain-intrinsic-size:auto_320px] [content-visibility:auto] sm:p-6 print:[content-visibility:visible]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="dossier-impact-heading" className="text-h2">
@@ -954,7 +1008,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     <div
                       key={`${item.label}-${idx}`}
                       className={clsx(
-                        "min-w-0 rounded-md bg-surface p-3 [print-color-adjust:exact]",
+                        "decree93-keep-together min-w-0 rounded-md bg-surface p-3 [print-color-adjust:exact]",
                         idx >= 6 &&
                           "[contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
                       )}
@@ -979,17 +1033,27 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           )}
         </section>
 
-        {/* Section 6: Decree 93/2021 Disclaimer & Independent Verification */}
+        {/* Section 6: Decree 93/2021 Disclaimer & Decree 13/2023 PII Guarantee */}
         <section
           aria-labelledby="dossier-disclaimer-heading"
           data-dossier-disclaimer
-          className="rounded-md bg-surface p-4 [print-color-adjust:exact] sm:p-6"
+          className="decree93-keep-together rounded-md border border-border bg-surface p-4 [print-color-adjust:exact] sm:p-6"
         >
           <h2 id="dossier-disclaimer-heading" className="text-h3">
             6. Lưu ý pháp lý &amp; đối chiếu độc lập ({DOSSIER_DECREE_REFERENCE})
           </h2>
           <p className="mt-3 max-w-[68ch] text-sm text-fg">{dossier.disclaimer}</p>
           <p className="mt-3 max-w-[68ch] text-sm text-muted">{dossier.footerNote}</p>
+
+          <div
+            role="note"
+            data-dossier-decree13-privacy
+            className="mt-4 rounded-md border border-border bg-raised p-4 text-sm text-fg [print-color-adjust:exact]"
+          >
+            <p className="font-semibold text-fg">Cam kết bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)</p>
+            <p className="mt-1 max-w-[68ch] text-muted">{DECREE_93_PRIVACY_NOTICE}</p>
+          </div>
+
           <div className="mt-4 flex flex-wrap items-center gap-4 text-sm print:hidden">
             <Link href={links.statementPath} className="link">
               Đối chiếu sao kê giao dịch gốc →
@@ -999,6 +1063,41 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
             </a>
           </div>
         </section>
+
+        {/* Section 7: SSR-safe Dual Vector Verification QR Card (visible on screen & A4 print) */}
+        <VerificationQrCard
+          campaignTitle={dossier.title}
+          reportQr={verificationQrs.report}
+          statementQr={verificationQrs.statement}
+          generatedAtText={dossier.generatedAtText}
+          generatedAtIso={dossier.generatedAtIso}
+        />
+
+        {/* Print-only Article 19 Archiving & Signature Footer (Decree 93/2021/NĐ-CP) */}
+        <footer
+          data-dossier-print-footer
+          className="decree93-keep-together hidden border-t border-border pt-6 print:block"
+        >
+          <p className="text-xs font-semibold text-fg">
+            Phục vụ lưu trữ hồ sơ công khai theo Điều 19 Nghị định 93/2021/NĐ-CP
+          </p>
+          <p className="mt-1 text-xs break-words text-muted tabular-nums">
+            Ngày in / xuất bản lưu: {dossier.generatedAtText} (+07:00) · Đường dẫn xác thực:{" "}
+            <span className="font-medium text-fg">{verificationQrs.report.url}</span>
+          </p>
+          <div className="mt-6 grid grid-cols-2 gap-8 text-center text-xs text-fg">
+            <div>
+              <p className="font-semibold">Đại diện đơn vị / cá nhân vận động</p>
+              <p className="mt-1 text-muted">(Ký, ghi rõ họ tên và đóng dấu nếu có)</p>
+              <div className="mt-16 border-b border-border" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="font-semibold">Người đối chiếu / tiếp nhận hồ sơ</p>
+              <p className="mt-1 text-muted">(Ký, ghi rõ họ tên)</p>
+              <div className="mt-16 border-b border-border" aria-hidden="true" />
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   )

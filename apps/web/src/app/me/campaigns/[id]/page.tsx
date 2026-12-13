@@ -38,6 +38,7 @@ import {
 import { computeAmbassadorImpact, computeGoalPacing, honestRaisedVnd } from "@/lib/analytics-insights"
 import { siteOrigin } from "@/lib/auth/origin"
 import { requireSession } from "@/lib/auth/session"
+import { campaignReportHref } from "@/lib/campaign-dossier"
 import { listCampaignFaqs } from "@/lib/campaign-faqs"
 import { listCampaignGallery } from "@/lib/campaign-gallery"
 import { evaluateCampaignReadiness } from "@/lib/campaign-readiness"
@@ -192,9 +193,16 @@ export default async function EditCampaignPage({
         }
         title={campaign.title}
         actions={
-          <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary">
-            {isPublicCampaignVisible(campaign) ? "Xem trang công khai" : "Xem trước trang chiến dịch"}
-          </ButtonLink>
+          <>
+            {isPublicStatus(campaign.status) && (
+              <ButtonLink href={campaignReportHref(campaign.slug)} variant="secondary">
+                Báo cáo NĐ 93 (PDF)
+              </ButtonLink>
+            )}
+            <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary">
+              {isPublicCampaignVisible(campaign) ? "Xem trang công khai" : "Xem trước trang chiến dịch"}
+            </ButtonLink>
+          </>
         }
       />
       {isOwner && (

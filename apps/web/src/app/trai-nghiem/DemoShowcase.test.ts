@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DEMO_BANK_ACCOUNT, DEMO_CAMPAIGN, getDemoCampaignBySlug, type DemoCampaignDataset } from "@/lib/demo-campaign"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
@@ -171,6 +171,34 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520)", () => {
     expect(dossierText).toContain("210.000.000 ₫")
     expect(dossierText).toContain("90.000.000 ₫")
     expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
+
+    // Tab 4 illustrative verification QR (vector SVG, clearly stamped non-payment) + A4 print button (DOS/Give#648)
+    const demoQrBlock = dossier.querySelector("[data-demo-dossier-verification-qr]")!
+    expect(demoQrBlock).not.toBeNull()
+    expect(normalizeText(demoQrBlock.textContent)).toContain("MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN")
+    expect(normalizeText(demoQrBlock.querySelector("[data-demo-dossier-verification-url]")?.textContent)).toBe(
+      `https://give.vn/trai-nghiem?du-an=${encodeURIComponent(DEMO_CAMPAIGN.overview.slug)}`
+    )
+    const demoQrSvg = demoQrBlock.querySelector('svg[role="img"]')!
+    expect(demoQrSvg).not.toBeNull()
+    expect(demoQrSvg.getAttribute("shape-rendering")).toBe("crispEdges")
+    expect(demoQrSvg.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+    expect(demoQrSvg.querySelector('path[fill="#111318"]')).not.toBeNull()
+
+    const originalPrint = window.print
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true, writable: true })
+    try {
+      const printBtn = dossier.querySelector<HTMLButtonElement>("[data-demo-dossier-print]")!
+      expect(printBtn).not.toBeNull()
+      expect(normalizeText(printBtn.textContent)).toContain("In / Lưu bản xem trước PDF (A4)")
+      act(() => {
+        printBtn.click()
+      })
+      expect(printSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(window, "print", { value: originalPrint, configurable: true, writable: true })
+    }
   })
 
   it("renders interactive reward tiers and dynamic transparency tabs for a back creative project (DOS/Give#536)", () => {

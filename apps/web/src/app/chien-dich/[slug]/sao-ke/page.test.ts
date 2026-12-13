@@ -128,6 +128,11 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
     )
     const doc = parseDoc(html)
 
+    const reportLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)
+    expect(reportLink).not.toBeNull()
+    expect(reportLink?.textContent).toContain("Báo cáo NĐ 93 (A4/PDF)")
+    expect(reportLink?.closest(".print\\:hidden")).not.toBeNull()
+
     const csvLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export"]`)
     expect(csvLink).not.toBeNull()
     expect(csvLink?.textContent).toContain("Tải CSV sao kê")
