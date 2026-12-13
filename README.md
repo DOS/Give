@@ -38,19 +38,20 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#573`–`#577`, `PR #584`, `8e582261`, 100% App-only) + Give v24
   (`#585`–`#587`, `PR #592`, `61cccb7c`, 100% App-only) + Give v25
   (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only) + Give v26
-  (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only) + **Give v27
-  (`#607`–`#609`, `PR #614`, `151ec16c`, 100% App-only)**.
+  (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only) + Give v27
+  (`#607`–`#609`, `PR #614`, `151ec16c`, 100% App-only) + **Give v28
+  (`#615`–`#617`, `PR #622`, `721d6109`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v28 (`#615`–`#617`, PRs
-  `#618`–`#620`, `/kiem-tra-ai` Vision Screenshot Scanner, 47-Bank DOSafe & DOS
-  Claw Audit & Shareable Decree 13 Verification Card — 100% App-only, zero
-  database changes)** — ephemeral RAM-only Vision API at
-  `POST /api/ai-checker/scan-image` (`PR #619`), 3-tab `/kiem-tra-ai`
-  paste/dropzone scanner + browser-local Square `1:1` & Story `9:16` PII-masked
-  Verification Card modal (`PR #620`), and OG card, Decree 13 privacy FAQ,
-  `/kiem-tra-sao-ke` cross-link & DOS Claw guidance (`PR #618`, verified in
-  Desktop & Mobile browser). Give v28 is staged on Beta and awaits Production
+  PR also gets a Vercel preview). Includes **Give v29 (`#623`–`#625`, PRs
+  `#626`–`#628`, Browser-Local Vietnamese Bank Statement PDF Verification on
+  `/kiem-tra-sao-ke` — 100% App-only, zero database changes)** — lazy
+  same-origin Web Worker `pdfjs-dist@6.5.438` engine + deterministic 47-bank
+  table reconstructor (`PR #627`), PDF dropzone UX + real-time page progress &
+  cancel + scanned/encrypted diagnostics + zero-re-parse opt-in AI column
+  mapping (`PR #628`), and PDF OG card, 4-question Decree 13 FAQ JSON-LD, trust
+  copy refresh & DOS Claw guidance (`PR #626`, verified with real 2-page VCB &
+  scanned PDFs). Give v29 is staged on Beta and approved for Production
   promotion.
 
 Shipped capabilities:
@@ -465,15 +466,23 @@ Shipped capabilities:
   Column Mapper at `POST /api/statement-checker/ai-map-columns` (`#608` /
   `PR #612`), and production `universal-vn` 47-bank parser + `/me/statements`
   auto-selection with cross-bank banner refusal (`#609` / `PR #611`).
-- **Give v28 (`#615`–`#617`, on Beta / `dev`, `/kiem-tra-ai` Vision Screenshot
-  Scanner, 47-Bank DOSafe & DOS Claw Audit & Shareable Decree 13 Verification
-  Card, 100% App-only, zero DB changes):** ephemeral RAM-only Vision API at
-  `POST /api/ai-checker/scan-image` with 47-bank normalization and automatic
-  chaining into DOSafe + DOS Claw screening (`#615` / `PR #619`), 3-tab
+- **Give v28 (`#615`–`#617`, on Production via `PR #622`, `/kiem-tra-ai` Vision
+  Screenshot Scanner, 47-Bank DOSafe & DOS Claw Audit & Shareable Decree 13
+  Verification Card, 100% App-only, zero DB changes):** ephemeral RAM-only
+  Vision API at `POST /api/ai-checker/scan-image` with 47-bank normalization and
+  automatic chaining into DOSafe + DOS Claw screening (`#615` / `PR #619`), 3-tab
   `/kiem-tra-ai` paste/dropzone scanner + browser-local Square `1:1` & Story
   `9:16` Decree 13 PII-masked Verification Card modal (`#616` / `PR #620`), and
   OG card, Decree 13 image privacy FAQ, `/kiem-tra-sao-ke` contextual cross-link
   & DOS Claw safety guidance (`#617` / `PR #618`).
+- **Give v29 (`#623`–`#625`, on Beta / `dev`, Browser-Local Vietnamese Bank
+  Statement PDF Verification on `/kiem-tra-sao-ke`, 100% App-only, zero DB
+  changes):** lazy same-origin Web Worker `pdfjs-dist@6.5.438` engine +
+  deterministic geometry table reconstructor across 47 NAPAS banks with DoS caps
+  & 0 external network calls (`#623` / `PR #627`), PDF dropzone UX + real-time
+  page progress/cancel + scanned/encrypted diagnostics + zero-re-parse opt-in AI
+  column mapping (`#624` / `PR #628`), and PDF OG card, 4-question Decree 13 FAQ
+  JSON-LD, trust copy refresh & DOS Claw guidance (`#625` / `PR #626`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
