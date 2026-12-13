@@ -60,13 +60,14 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(localSection?.textContent).toContain("Canvas 2D")
     expect(localSection?.textContent).toContain("EXIF/GPS")
     expect(localSection?.textContent).toContain("WebP")
-    expect(localSection?.textContent).toContain("Tùy chọn AI đọc hóa đơn & đối chiếu khoản chi giải ngân")
+    expect(localSection?.textContent).toContain("Ngoại lệ tùy chọn — AI đọc hóa đơn & đối chiếu khoản chi giải ngân")
     expect(localSection?.textContent).toContain("chủ động bấm")
-    expect(localSection?.textContent).toContain("RAM")
+    expect(localSection?.textContent).toContain("RAM máy chủ")
     expect(localSection?.textContent).toContain("không lưu ảnh gốc")
     expect(localSection?.textContent).toContain("không ghi nhật ký PII")
     expect(localSection?.textContent).toContain("BigInt")
     expect(localSection?.textContent).toContain("Nghị định 13/2023")
+    expect(localSection?.textContent).toContain("áp dụng chủ động, có Hoàn tác, không tự ghi đè")
 
     // Zero-upload local browser tools commitment.
     expect(text).toContain("0 tải lên máy chủ")

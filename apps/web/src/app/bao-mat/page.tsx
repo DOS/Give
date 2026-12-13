@@ -240,10 +240,13 @@ export default function PrivacyPage() {
                 trên thiết bị trước khi tải chứng từ lên, kết hợp tự động xóa siêu dữ liệu EXIF/GPS khi lưu WebP.
               </li>
               <li>
-                <strong className="font-semibold">Tùy chọn AI đọc hóa đơn &amp; đối chiếu khoản chi giải ngân:</strong>{" "}
-                Chỉ chạy khi chủ chiến dịch chủ động bấm, đọc tạm trên bộ nhớ RAM (không lưu ảnh gốc, không ghi nhật ký
-                PII), đối chiếu số tiền bằng số nguyên chính xác (BigInt) và cảnh báo vùng dữ liệu cá nhân cần che theo
-                Nghị định 13/2023.
+                <strong className="font-semibold">
+                  Ngoại lệ tùy chọn — AI đọc hóa đơn &amp; đối chiếu khoản chi giải ngân:
+                </strong>{" "}
+                Hoàn toàn tắt mặc định và chỉ chạy khi chủ chiến dịch chủ động bấm; ảnh chỉ được đọc tạm trên{" "}
+                <strong className="font-semibold">RAM máy chủ</strong> (không lưu ảnh gốc, không ghi nhật ký PII) để đối
+                chiếu số tiền bằng số nguyên chính xác (BigInt) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định
+                13/2023 — mọi gợi ý áp dụng chủ động, có Hoàn tác, không tự ghi đè.
               </li>
             </ul>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">

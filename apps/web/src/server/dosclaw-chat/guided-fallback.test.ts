@@ -252,15 +252,32 @@ describe("guided-fallback", () => {
     expect(ownerGeneral).toContain("Canvas 2D")
     expect(ownerGeneral).toContain("EXIF/GPS")
 
-    // Co-organizer asking directly about receipt redaction gets explicit owner-only boundary note
+    // Co-organizer asking directly about receipt redaction gets explicit owner-only boundary note (NO /disbursements, NO raw enum)
     const editorAskingDisbursement = buildGuidedVietnameseResponse({
       mode: "organizer",
       scope: "content_only",
       text: "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
     })
     expect(editorAskingDisbursement).toContain("Lưu ý quyền biên tập viên")
+    expect(editorAskingDisbursement).toContain("đồng tổ chức biên tập viên")
     expect(editorAskingDisbursement).toContain("chủ chiến dịch")
     expect(editorAskingDisbursement).toContain("/bao-mat")
+    expect(editorAskingDisbursement).toContain("/nghi-dinh-93")
+    expect(editorAskingDisbursement).not.toContain("/disbursements")
+    expect(editorAskingDisbursement).not.toContain("content_only")
+
+    // Public mode asking about receipt redaction describes third-person feature without surfacing organizer-only /disbursements action URL
+    const publicAskingDisbursement = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+    })
+    expect(publicAskingDisbursement).toContain("Canvas 2D")
+    expect(publicAskingDisbursement).toContain("EXIF/GPS")
+    expect(publicAskingDisbursement).toContain("RAM máy chủ")
+    expect(publicAskingDisbursement).toContain("/bao-mat")
+    expect(publicAskingDisbursement).toContain("/nghi-dinh-93")
+    expect(publicAskingDisbursement).not.toContain("/disbursements")
+    expect(publicAskingDisbursement).not.toContain("content_only")
 
     // Negative regression: donor receipt screenshot scam check -> /kiem-tra-ai (NO /disbursements)
     const donorReceiptScam = buildGuidedVietnameseResponse({
@@ -278,6 +295,42 @@ describe("guided-fallback", () => {
     expect(bankStatementPdf).toContain("/kiem-tra-sao-ke")
     expect(bankStatementPdf).not.toContain("/disbursements")
 
+    // Negative regression: bank statement PDF PII masking question -> /kiem-tra-sao-ke (NO /disbursements)
+    const bankStatementPdfPii = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Mình muốn kiểm tra sao kê PDF có ẩn CCCD/SĐT không?",
+    })
+    expect(bankStatementPdfPii).toContain("/kiem-tra-sao-ke")
+    expect(bankStatementPdfPii).not.toContain("/disbursements")
+
+    // Negative regression: donor trust/authenticity queries about creator disbursement claims -> /kiem-tra-ai & /minh-bach (NO /disbursements, NO /tao-chien-dich)
+    const donorCreatorTrust = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Người tạo chiến dịch giải trình khoản chi có uy tín không?",
+    })
+    expect(donorCreatorTrust).toContain("/kiem-tra-ai")
+    expect(donorCreatorTrust).toContain("/minh-bach")
+    expect(donorCreatorTrust).not.toContain("/disbursements")
+    expect(donorCreatorTrust).not.toContain("/tao-chien-dich")
+
+    const donorVerifyInvoiceReal = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra hóa đơn giải ngân của chiến dịch này có thật không?",
+    })
+    expect(donorVerifyInvoiceReal).toContain("/kiem-tra-ai")
+    expect(donorVerifyInvoiceReal).toContain("/minh-bach")
+    expect(donorVerifyInvoiceReal).not.toContain("/disbursements")
+    expect(donorVerifyInvoiceReal).not.toContain("/tao-chien-dich")
+
+    const donorCrossCheckInvoiceReal = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Đối chiếu hóa đơn giải ngân của chiến dịch này có thật không?",
+    })
+    expect(donorCrossCheckInvoiceReal).toContain("/kiem-tra-ai")
+    expect(donorCrossCheckInvoiceReal).toContain("/minh-bach")
+    expect(donorCrossCheckInvoiceReal).not.toContain("/disbursements")
+    expect(donorCrossCheckInvoiceReal).not.toContain("/tao-chien-dich")
+
     // Negative regression: campaign creation preflight -> /tao-chien-dich (NO /disbursements hijack)
     const campaignCreateDecree93 = buildGuidedVietnameseResponse({
       mode: "public",
@@ -286,13 +339,20 @@ describe("guided-fallback", () => {
     expect(campaignCreateDecree93).toContain("/tao-chien-dich")
     expect(campaignCreateDecree93).not.toContain("/disbursements")
 
-    // Negative regression: violation report query -> NOT hijacked by /disbursements or /tao-chien-dich
+    // Negative regression: violation report queries -> NOT hijacked by /disbursements or /tao-chien-dich
     const violationReport = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Kiểm tra trước khi gửi báo cáo vi phạm",
     })
     expect(violationReport).not.toContain("/disbursements")
     expect(violationReport).not.toContain("/tao-chien-dich")
+
+    const violationReportRedact = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Làm sao che CCCD trên ảnh hóa đơn khi gửi báo cáo vi phạm?",
+    })
+    expect(violationReportRedact).not.toContain("/disbursements")
+    expect(violationReportRedact).not.toContain("/tao-chien-dich")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
