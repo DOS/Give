@@ -52,8 +52,23 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(maskingSection?.textContent).toContain("Canvas 2D")
     expect(maskingSection?.textContent).toContain("EXIF/GPS")
     expect(maskingSection?.textContent).toContain("WebP")
+    // Decree 93 public A4/PDF transparency report zero-PII & public-URL-only QR guarantees (DOS/Give#649)
+    expect(maskingSection?.textContent).toContain("/chien-dich/[slug]/bao-cao")
+    expect(maskingSection?.textContent).toContain("số tài khoản ngân hàng thô")
+    expect(maskingSection?.textContent).toContain("danh tính cá nhân người ủng hộ")
+    expect(maskingSection?.textContent).toContain("liên hệ riêng của ban tổ chức")
+    expect(maskingSection?.textContent).toContain("Mã QR vector")
+    expect(maskingSection?.textContent).toContain("tuyệt đối không phải mã QR chuyển khoản hay VietQR thanh toán")
 
     const localSection = doc.getElementById("xu-ly-cuc-bo")
+    expect(localSection?.textContent).toContain("/chien-dich/[slug]/bao-cao")
+    expect(localSection?.textContent).toContain("window.print()")
+    expect(localSection?.textContent).toContain("Blob")
+    expect(localSection?.textContent).toContain("không tạo và không lưu trữ tệp PDF báo cáo")
+    expect(localSection?.textContent).toContain("chỉ chứa đường dẫn đối chiếu công khai trên Give.vn")
+    expect(localSection?.textContent).toContain("không chứa mã QR chuyển khoản / VietQR thanh toán")
+    expect(localSection?.textContent).toContain("số tài khoản ngân hàng thô")
+    expect(localSection?.textContent).toContain("danh tính cá nhân người ủng hộ")
     expect(localSection?.textContent).toContain(
       "Công cụ che thông tin cá nhân trên ảnh chứng từ giải ngân (100% cục bộ trên trình duyệt)"
     )
