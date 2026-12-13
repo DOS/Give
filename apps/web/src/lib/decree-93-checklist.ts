@@ -212,7 +212,7 @@ export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
     explanation:
       "Công bố nguyên vẹn toàn bộ sao kê tài khoản vận động từ lúc mở đến lúc đóng (gồm tất cả giao dịch ghi có, ghi nợ, số dư đầu kỳ và số dư cuối kỳ) để cộng đồng kiểm chứng độc lập.",
     giveAutomation:
-      "Sổ cái công khai Give.vn hiển thị cả chiều thu lẫn chiều chi từ sao kê ngân hàng, kiểm tra chuỗi số dư liên tục và cho phép tải CSV hoặc in PDF.",
+      "Sổ cái công khai Give.vn (/chien-dich/[slug]/sao-ke) hiển thị cả chiều thu lẫn chiều chi từ sao kê ngân hàng, kiểm tra chuỗi số dư liên tục và tự tổng hợp Báo cáo minh bạch Nghị định 93 chuẩn khổ A4 tại /chien-dich/[slug]/bao-cao — đối soát số tiền VNĐ bằng số nguyên chính xác (BigInt: tổng thực nhận, tổng đã giải ngân, tổng hoàn trả, số dư còn lại và tỷ lệ giải trình khoản chi tối đa 99% nếu vẫn còn giao dịch chi chưa giải trình), cho phép tải CSV hoặc in / xuất PDF trực tiếp trên trình duyệt (window.print(), không tạo hay lưu tệp PDF trên máy chủ) kèm mã QR vector đối chiếu trực tiếp về /sao-ke và /bao-cao.",
     actionHint:
       "Xuất đầy đủ sao kê ngân hàng toàn đợt (cả đầu vào, đầu ra và số dư liên tục) và đăng công khai nguyên vẹn, chỉ che các thông tin cá nhân nhạy cảm cần thiết.",
   },
@@ -238,7 +238,7 @@ export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
     explanation:
       "Lưu trữ đầy đủ, khoa học toàn bộ thông báo vận động, sao kê ngân hàng, hóa đơn mua hàng, biên bản giao nhận và báo cáo tổng kết để cung cấp khi cơ quan có thẩm quyền hoặc người đóng góp yêu cầu đối chiếu.",
     giveAutomation:
-      "Give.vn hỗ trợ xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 (bản in PDF & dữ liệu CSV) để ban tổ chức lưu trữ song song cùng chứng từ gốc.",
+      "Give.vn cung cấp trang Báo cáo minh bạch chuẩn khổ A4 tại /chien-dich/[slug]/bao-cao để in giấy hoặc xuất PDF 100% cục bộ trên trình duyệt (window.print(), không tạo hay lưu tệp PDF trên máy chủ) song song với tải CSV và tệp JSON tóm tắt. Mỗi bản in đều gắn mã QR vector trỏ trực tiếp về sổ cái công khai (/sao-ke) và đường dẫn báo cáo chính tắc (/bao-cao) giúp nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu số liệu trực tuyến bất kỳ lúc nào — đồng thời loại bỏ hoàn toàn số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ và thông tin liên hệ riêng của ban tổ chức theo Nghị định 13/2023/NĐ-CP.",
     actionHint:
       "Đóng tập bản gốc chứng từ giấy và sao lưu bản scan/sao kê số ở ít nhất 2 nơi an toàn để sẵn sàng cung cấp khi có yêu cầu kiểm tra, đối chiếu.",
   },
@@ -269,13 +269,13 @@ export const DECREE_93_FAQS: readonly Decree93FaqItem[] = [
     id: "nd93-public-disclosure",
     question: "Những tài liệu nào cần công khai sau khi kết thúc phân phối nguồn đóng góp?",
     answer:
-      "Theo Điều 19 Nghị định 93/2021/NĐ-CP, cá nhân/tổ chức vận động cần công khai văn bản thông báo vận động, kết quả tiếp nhận (tổng số tiền và hiện vật kèm toàn bộ sao kê ngân hàng đầu vào – đầu ra), kết quả phân phối (danh sách, số lượng, giá trị hỗ trợ theo địa bàn) cùng hóa đơn, chứng từ giải ngân và biên bản bàn giao có xác nhận. Đồng thời cần lưu trữ đầy đủ hồ sơ gốc để phục vụ kiểm tra, đối chiếu khi có yêu cầu.",
+      "Theo Điều 19 Nghị định 93/2021/NĐ-CP, cá nhân/tổ chức vận động cần công khai văn bản thông báo vận động, kết quả tiếp nhận (tổng số tiền và hiện vật kèm toàn bộ sao kê ngân hàng đầu vào – đầu ra), kết quả phân phối (danh sách, số lượng, giá trị hỗ trợ theo địa bàn) cùng hóa đơn, chứng từ giải ngân và biên bản bàn giao có xác nhận. Trên Give.vn, mỗi chiến dịch có sẵn Báo cáo minh bạch khổ A4 tại /chien-dich/[slug]/bao-cao tổng hợp số liệu đối soát VNĐ chính xác (BigInt: thực nhận, giải ngân, hoàn trả, còn lại; tỷ lệ giải trình khoản chi tối đa 99% khi còn giao dịch chi chưa giải trình), in/xuất PDF 100% cục bộ trên trình duyệt (window.print(), không tạo hay lưu tệp PDF trên máy chủ) kèm mã QR vector đối chiếu trực tiếp về /sao-ke và /bao-cao, đồng thời loại bỏ số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ và liên hệ riêng của ban tổ chức theo Nghị định 13/2023/NĐ-CP. Ban tổ chức vẫn cần lưu trữ đầy đủ hồ sơ gốc để phục vụ kiểm tra, đối chiếu khi có yêu cầu.",
   },
   {
     id: "nd93-give-automation",
     question: "Give.vn tự động hóa những bước nào để giảm gánh nặng thủ tục Nghị định 93/2021?",
     answer:
-      "Give.vn không giữ hộ tiền mà hỗ trợ hạ tầng minh bạch 0% phí nền tảng: khóa 1 tài khoản ngân hàng riêng đã xác minh cho từng chiến dịch, tạo mã VietQR kèm mã đối soát GV tự động cho mỗi lượt ủng hộ, nhập và đối soát sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng công cụ kiểm tra cục bộ PDF/CSV/Excel trên trình duyệt tại /kiem-tra-sao-ke, tự động ẩn SĐT/CCCD, gắn chứng từ giải ngân lên từng khoản chi và xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 để lưu trữ hoặc in ấn.",
+      "Give.vn không giữ hộ tiền mà hỗ trợ hạ tầng minh bạch 0% phí nền tảng: khóa 1 tài khoản ngân hàng riêng đã xác minh cho từng chiến dịch, tạo mã VietQR kèm mã đối soát GV tự động cho mỗi lượt ủng hộ, nhập và đối soát sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng công cụ kiểm tra cục bộ PDF/CSV/Excel trên trình duyệt tại /kiem-tra-sao-ke, tự động ẩn SĐT/CCCD, gắn chứng từ giải ngân lên từng khoản chi và tạo sẵn Báo cáo minh bạch khổ A4 tại /chien-dich/[slug]/bao-cao (in/xuất PDF cục bộ bằng window.print(), không tạo hay lưu tệp PDF trên máy chủ, đối soát VNĐ chính xác bằng BigInt, gắn mã QR vector đối chiếu trực tiếp về /sao-ke và /bao-cao, tuân thủ loại bỏ PII theo Nghị định 13/2023/NĐ-CP).",
   },
   {
     id: "nd93-decree-13-evidence-redaction",

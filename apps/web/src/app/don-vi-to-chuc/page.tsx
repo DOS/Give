@@ -56,9 +56,9 @@ const CORE_PILLARS = [
   {
     id: "decree-93",
     icon: <LedgerIcon width={24} height={24} />,
-    title: "Hồ sơ Nghị định 93 & sao kê đối soát tự động",
+    title: "Hồ sơ Nghị định 93 (A4/PDF + QR) & đối soát sao kê tự động",
     description:
-      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) để tự khớp từng khoản thu, công khai chứng từ giải ngân và xuất trọn bộ Hồ sơ Nghị định 93/2021.",
+      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) để tự khớp từng khoản thu, công khai chứng từ giải ngân và in/xuất Báo cáo minh bạch chuẩn khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR vector đối chiếu trực tiếp về sổ cái công khai /sao-ke.",
   },
 ] as const
 
@@ -216,8 +216,11 @@ export default function ForOrganizersPage() {
             href="/me/campaigns"
             linkLabel="Mở bảng điều khiển chiến dịch →"
           >
-            Theo dõi tiến độ gây quỹ, phân tích lượt đóng góp theo thời gian và xuất trọn bộ Hồ sơ công khai thu chi
-            chuẩn Nghị định 93/2021/NĐ-CP sẵn sàng lưu trữ hoặc trình kiểm tra.
+            Theo dõi tiến độ gây quỹ, đối soát tổng thu–chi bằng số nguyên chính xác (BigInt) và in hoặc xuất Báo cáo
+            minh bạch chuẩn khổ A4/PDF theo Nghị định 93/2021/NĐ-CP trực tiếp trên trình duyệt tại
+            /chien-dich/[slug]/bao-cao (không tạo hay lưu tệp PDF trên máy chủ) — gắn sẵn mã QR vector trỏ về sổ cái
+            công khai /sao-ke để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu, đồng thời loại bỏ
+            PII theo Nghị định 13/2023.
           </ToolkitItem>
 
           <ToolkitItem

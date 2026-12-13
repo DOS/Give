@@ -201,6 +201,17 @@ export default function PrivacyPage() {
                 mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas
                 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh sang định dạng WebP.
               </li>
+              <li>
+                <strong className="font-semibold">
+                  Báo cáo minh bạch Nghị định 93 công khai không chứa PII (/chien-dich/[slug]/bao-cao):
+                </strong>{" "}
+                Bản xem công khai, bản in khổ A4/PDF và tệp JSON tóm tắt của báo cáo minh bạch tuyệt đối loại bỏ số tài
+                khoản ngân hàng thô, danh tính cá nhân người ủng hộ và thông tin liên hệ riêng của ban tổ chức theo Nghị
+                định 13/2023/NĐ-CP. Mã QR vector gắn trên báo cáo chỉ mã hóa đường dẫn đối chiếu công khai trên Give.vn
+                (<strong className="font-semibold">/sao-ke</strong> và{" "}
+                <strong className="font-semibold">/bao-cao</strong>) — tuyệt đối không phải mã QR chuyển khoản hay
+                VietQR thanh toán.
+              </li>
             </ul>
             <p className="text-sm text-muted">
               Lưu ý minh bạch: Chế độ ẩn danh trên Give.vn áp dụng cho toàn bộ trang web và tệp xuất từ Give.vn. Nếu
@@ -231,6 +242,19 @@ export default function PrivacyPage() {
                 Trang <strong className="font-semibold">Công cụ Hồ sơ Nghị định 93</strong> (/nghi-dinh-93) xử lý việc
                 tạo biểu mẫu, tổng hợp số liệu và chuẩn bị bản in cục bộ ngay trên trình duyệt người dùng mà không gửi
                 dữ liệu nhạy cảm về máy chủ Give.vn.
+              </li>
+              <li>
+                <strong className="font-semibold">
+                  Báo cáo minh bạch khổ A4/PDF &amp; JSON tóm tắt tại /chien-dich/[slug]/bao-cao (100% cục bộ trên trình
+                  duyệt):
+                </strong>{" "}
+                Thao tác in giấy, xuất tệp PDF khổ A4 (<strong className="font-semibold">window.print()</strong>) và tải
+                tệp JSON tóm tắt không chứa PII (<strong className="font-semibold">Blob</strong>) được tạo{" "}
+                <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> — máy chủ Give.vn không tạo và
+                không lưu trữ tệp PDF báo cáo. Mã QR vector nhúng trên bản in chỉ chứa đường dẫn đối chiếu công khai
+                trên Give.vn (không chứa mã QR chuyển khoản / VietQR thanh toán) và loại bỏ hoàn toàn số tài khoản ngân
+                hàng thô, danh tính cá nhân người ủng hộ cùng liên hệ riêng của ban tổ chức theo Nghị định
+                13/2023/NĐ-CP.
               </li>
               <li>
                 <strong className="font-semibold">

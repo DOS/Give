@@ -84,6 +84,19 @@ function buildStatementCheckerGuidance(): string {
   ].join("\n")
 }
 
+function buildDecree93ReportGuidance(): string {
+  return [
+    "### In / Xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & Mã QR đối chiếu",
+    "",
+    "1. **Đường dẫn báo cáo chuẩn khổ A4:** Truy cập trực tiếp `/chien-dich/[slug]/bao-cao` trên bất kỳ chiến dịch công khai nào (hoặc xem trước bản mẫu tại `/trai-nghiem`) để mở Báo cáo công khai thu chi theo Nghị định 93/2021/NĐ-CP.",
+    "2. **In giấy & xuất PDF 100% cục bộ trên trình duyệt (`window.print()`):** Bấm in hoặc lưu PDF khổ A4 ngay trên trình duyệt — máy chủ Give.vn không tạo và không lưu tệp PDF báo cáo. Bạn cũng có thể tải tệp JSON tóm tắt không chứa PII được tạo cục bộ bằng `Blob`.",
+    "3. **Mã QR vector đối chiếu trực tiếp:** Mỗi bản in đều gắn mã QR vector trỏ trực tiếp về sổ cái công khai (`/chien-dich/[slug]/sao-ke`) và đường dẫn báo cáo chính tắc (`/chien-dich/[slug]/bao-cao`) để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu số liệu trực tuyến bất kỳ lúc nào (chỉ chứa liên kết đối chiếu công khai trên Give.vn, tuyệt đối không phải mã QR chuyển khoản / VietQR thanh toán).",
+    "4. **Đối soát VNĐ chính xác (`BigInt`) & loại bỏ PII theo Nghị định 13/2023:** Tổng hợp số liệu bằng số nguyên chính xác (`BigInt`: tổng thực nhận, tổng đã giải ngân, tổng hoàn trả, số dư còn lại; tỷ lệ giải trình khoản chi tối đa 99% nếu vẫn còn giao dịch chi chưa giải trình) và tuyệt đối loại bỏ số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ cùng thông tin liên hệ riêng của ban tổ chức.",
+    "",
+    "Xem thêm hướng dẫn thực hành tại `/nghi-dinh-93`, cam kết bảo vệ dữ liệu tại `/bao-mat`, hoặc xem thử bản mẫu tại `/trai-nghiem`.",
+  ].join("\n")
+}
+
 function buildDecree93Guidance(): string {
   return [
     "### Hướng dẫn tuân thủ Nghị định 93/2021/NĐ-CP",
@@ -227,6 +240,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "- **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe cho Người tổ chức** (chấm điểm sẵn sàng 0–100 cục bộ, gợi ý 1 chạm có nút Hoàn tác, không tự ghi đè, che ẩn PII theo Nghị định 13): `/tao-chien-dich` và `/me/campaigns/[id]`",
     "- **Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ** (47 ngân hàng NAPAS, 0 tải lên máy chủ theo Nghị định 13): `/kiem-tra-sao-ke`",
     "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20): `/nghi-dinh-93`",
+    "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ bằng `window.print()`, không lưu PDF trên máy chủ, đối soát `BigInt`, loại bỏ PII theo Nghị định 13): `/chien-dich/[slug]/bao-cao` và `/trai-nghiem`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
     "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
     "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ đọc tạm trên RAM): `/kiem-tra-ai` và `/minh-bach`",
@@ -261,8 +275,8 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   const matchesDecree93 = matchesExplicitDecree93 || (!matchesStatementChecker && /\bsao ke\b/.test(normalized))
   const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
   const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
-  const matchesFraud =
-    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh|uy tin|co that khong|that hay gia|tin duoc khong|kiem tra\s+(?:hoa don|chung tu)\s+giai ngan|nguoi\s+(?:tao|keu goi)\s+chien dich.*(?:uy tin|giai trinh|minh bach|that|gia|tin|lua dao|gian lan)|kiem tra truoc khi (?:gui tien|chuyen tien|ung ho|dong gop))/.test(
+  const matchesScamOrDonorTrustCheck =
+    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|quet anh|anh chup|bien nhan|chup man hinh|uy tin|co that khong|that hay gia|tin duoc khong|kiem tra\s+(?:hoa don|chung tu)\s+giai ngan|nguoi\s+(?:tao|keu goi)\s+chien dich.*(?:uy tin|giai trinh|minh bach|that|gia|tin|lua dao|gian lan)|kiem tra truoc khi (?:gui tien|chuyen tien|ung ho|dong gop))/.test(
       normalized
     )
   const matchesCampaignPreflight =
@@ -272,7 +286,10 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   const matchesAdminAudit = /(tham dinh|duyet chien dich|bao cao|kiem duyet|checklist|danh sach kiem tra)/.test(
     normalized
   )
-  const matchesViolationReport = /\bbao cao vi pham\b/.test(normalized)
+  const matchesViolationReport =
+    /\b(?:bao cao\s+(?:vi pham|lua dao|gian lan|sai pham|chien dich\s+(?:lua dao|vi pham|gian lan|gia mao))|to cao|khieu nai)\b/.test(
+      normalized
+    )
   const matchesRawDisbursementEvidenceRedaction =
     /(?:(?:che|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii|anh chung tu|anh hoa don|hoa don|bien nhan)|giai trinh\s+khoan chi|doi chieu\s+(?:anh\s+)?(?:hoa don|chung tu)(?:\s+(?:giai ngan|khoan chi))?|doc\s+(?:anh\s+)?(?:hoa don|chung tu)\s+(?:giai ngan|khoan chi)|(?:nghi dinh 13|nd\s*13)\b.*(?:chung tu|hoa don|giai ngan|che anh|che pii|che thong tin|che cccd)|(?:chung tu|hoa don|giai ngan).*(?:nghi dinh 13|nd\s*13)\b|xoa\s+(?:exif|gps)\b.*(?:chung tu|hoa don|giai ngan|anh))/.test(
       normalized
@@ -280,10 +297,22 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   const matchesDisbursementEvidenceRedaction =
     matchesRawDisbursementEvidenceRedaction &&
     !matchesStatementChecker &&
-    !matchesFraud &&
+    !matchesScamOrDonorTrustCheck &&
     !matchesCampaignPreflight &&
     !matchesViolationReport &&
     !(input.mode === "public" && matchesAdminAudit)
+  const matchesRawDecree93Report =
+    /(?:(?:in|xuat|tai)\s+(?:(?:file|tep|ban)\s+)?(?:pdf(?:\s+(?:kho\s+)?a4)?|(?:kho\s+)?a4(?:\/pdf)?)\s+(?:(?:bao cao|ho so)\s+)?(?:(?:cong khai|minh bach|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|minh bach|cong khai)|(?:in|xuat|tai)\s+(?:bao cao|ho so)\s+(?:(?:cong khai|minh bach|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|(?:kho\s+)?a4(?:\/pdf)?|pdf)|bao cao\s+(?:(?:minh bach|cong khai|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|(?:kho\s+)?a4(?:\/pdf)?)|bao cao\s+minh bach\b|(?:tong ket|bao cao)\s+thu chi(?:\s+(?:nop|gui)\s+co quan)?|(?:ma\s+)?qr\s+(?:doi chieu|kiem chung|xac thuc)\s+(?:tren\s+)?bao cao|(?:quet|kiem tra)\s+(?:ma\s+)?qr\s+(?:tren\s+)?bao cao|\/bao-cao\b)/.test(
+      normalized
+    )
+  const matchesDecree93Report =
+    matchesRawDecree93Report &&
+    !matchesStatementChecker &&
+    !matchesScamOrDonorTrustCheck &&
+    !matchesCampaignPreflight &&
+    !matchesDisbursementEvidenceRedaction &&
+    !matchesViolationReport
+  const matchesFraud = matchesScamOrDonorTrustCheck || (!matchesDecree93Report && /\bminh bach\b/.test(normalized))
   const matchesOrganizerStory =
     /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
 
@@ -292,7 +321,8 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   if (matchesDisbursementEvidenceRedaction) {
     matchedBodies.push(buildDisbursementEvidenceRedactionGuidance(input.mode, input.scope))
   }
-  if (matchesDecree93) matchedBodies.push(buildDecree93Guidance())
+  if (matchesDecree93Report) matchedBodies.push(buildDecree93ReportGuidance())
+  if (matchesDecree93 && !matchesDecree93Report) matchedBodies.push(buildDecree93Guidance())
   if (matchesBudget) matchedBodies.push(buildBudgetMilestonesGuidance())
   if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance())
   if (matchesFraud) matchedBodies.push(buildFraudDosafeGuidance())
@@ -311,7 +341,8 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
         matchesOrganizerStory &&
         !matchesBudget &&
         !matchesStatementChecker &&
-        !matchesDisbursementEvidenceRedaction) ||
+        !matchesDisbursementEvidenceRedaction &&
+        !matchesDecree93Report) ||
       (input.mode !== "admin" && matchesCampaignPreflight && !matchesStatementChecker)
     ) {
       matchedBodies.push(buildOrganizerGuidance(input.scope, input.mode === "organizer"))

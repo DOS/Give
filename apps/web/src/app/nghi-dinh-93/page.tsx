@@ -62,9 +62,9 @@ const PRACTICAL_PILLARS: readonly {
     id: "public-statement",
     icon: <LedgerIcon width={24} height={24} />,
     article: "Điều 19 & Điều 20 NĐ 93/2021",
-    title: "Công khai trọn bộ sao kê, chứng từ & lưu trữ đối chiếu",
+    title: "Công khai sao kê, chứng từ & Báo cáo A4/PDF có mã QR đối chiếu",
     description:
-      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, hóa đơn mua sắm, biên bản giao nhận đã che CCCD/SĐT theo Nghị định 13/2023 (bằng công cụ cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn) và lưu trữ bản gốc để sẵn sàng đối chiếu khi cần.",
+      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, hóa đơn mua sắm và biên bản giao nhận đã che CCCD/SĐT theo Nghị định 13/2023 (bằng công cụ cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn), đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
     href: "/minh-bach",
     linkLabel: "Xem sổ cái minh bạch trực tiếp →",
   },
@@ -220,13 +220,18 @@ export default function Decree93ChecklistPage() {
           <p className="mt-2 max-w-[68ch] text-muted">
             Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn — tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời
             gian thực (0–100) ngay khi soạn thảo, kiểm tra chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải
-            ngân (áp dụng 1 chạm, không tự ghi đè), kèm tiền về thẳng tài khoản qua VietQR và đối soát sao kê tự động.
+            ngân (áp dụng 1 chạm, không tự ghi đè), tiền về thẳng tài khoản qua VietQR, đối soát sao kê tự động và in /
+            xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối
+            chiếu trực tiếp về /sao-ke.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
               Tạo chiến dịch kèm Trợ lý AI &amp; kiểm tra NĐ 93
             </ButtonLink>
+            <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
+              Xem mẫu Báo cáo A4/PDF có mã QR
+            </Link>
             <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
               Thử kiểm tra sao kê PDF/CSV/Excel cục bộ
             </Link>

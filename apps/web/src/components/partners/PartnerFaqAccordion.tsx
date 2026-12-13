@@ -35,7 +35,7 @@ export const SPONSOR_FAQS: readonly PartnerFaqItem[] = [
     id: "sponsor-decree-93-audit",
     question: "Doanh nghiệp nhận được chứng từ và bằng chứng nào cho kiểm toán CSR & Nghị định 93?",
     answer:
-      "Toàn bộ khoản ủng hộ cộng đồng và giao dịch chuyển khoản đối ứng của doanh nghiệp đều hiển thị công khai trên sao kê chiến dịch kèm ngày giờ, mã đối chiếu và trạng thái xác thực. Chiến dịch cũng xuất trọn bộ Hồ sơ minh bạch theo Nghị định 93/2021/NĐ-CP ở định dạng PDF và CSV để phục vụ kiểm toán nội bộ và báo cáo ESG.",
+      "Toàn bộ khoản ủng hộ cộng đồng và giao dịch chuyển khoản đối ứng của doanh nghiệp đều hiển thị công khai trên sao kê chiến dịch (/chien-dich/[slug]/sao-ke) kèm ngày giờ, mã đối chiếu và trạng thái xác thực. Mỗi chiến dịch còn có sẵn Báo cáo minh bạch chuẩn khổ A4 theo Nghị định 93/2021/NĐ-CP tại /chien-dich/[slug]/bao-cao để in giấy hoặc xuất PDF 100% cục bộ trên trình duyệt (window.print(), không tạo hay lưu tệp PDF trên máy chủ) cùng dữ liệu CSV và JSON tóm tắt — đối soát chính xác VNĐ bằng BigInt, gắn mã QR vector trỏ trực tiếp về /sao-ke và /bao-cao để bộ phận kiểm toán nội bộ, báo cáo ESG và cơ quan quản lý quét kiểm chứng số liệu trực tuyến, đồng thời loại bỏ số tài khoản ngân hàng thô và dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.",
   },
   {
     id: "sponsor-pilot-timeline",
@@ -74,7 +74,7 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
     id: "organizer-decree-93",
     question: "Tính năng nhập sao kê và xuất Hồ sơ Nghị định 93 hoạt động ra sao?",
     answer:
-      "Ban tổ chức tải lên tệp sao kê ngân hàng (CSV hoặc Excel .xlsx) theo định kỳ — tự động nhận diện 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank). Hệ thống tự động đối soát từng khoản thu theo mã ủng hộ, cập nhật sổ cái công khai cho cộng đồng tra cứu và tổng hợp sẵn Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP để lưu trữ hoặc in ấn.",
+      "Ban tổ chức tải lên tệp sao kê ngân hàng (CSV hoặc Excel .xlsx) theo định kỳ — tự động nhận diện 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank). Hệ thống tự động đối soát từng khoản thu theo mã ủng hộ, cập nhật sổ cái công khai (/sao-ke) và tự tổng hợp Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP tại /chien-dich/[slug]/bao-cao: đối soát VNĐ chính xác bằng BigInt (thực nhận, giải ngân, hoàn trả, còn lại; tỷ lệ giải trình khoản chi tối đa 99% khi còn giao dịch chi chưa giải trình), in hoặc xuất PDF 100% cục bộ trên trình duyệt (window.print(), không tạo hay lưu tệp PDF trên máy chủ) kèm mã QR vector đối chiếu trực tiếp về /sao-ke và /bao-cao cho nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý, đồng thời loại bỏ số tài khoản ngân hàng thô, danh tính người ủng hộ và liên hệ riêng của ban tổ chức theo Nghị định 13/2023/NĐ-CP.",
   },
   {
     id: "organizer-corporate-match",

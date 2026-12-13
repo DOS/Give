@@ -355,6 +355,94 @@ describe("guided-fallback", () => {
     expect(violationReportRedact).not.toContain("/tao-chien-dich")
   })
 
+  it("routes Decree 93 A4/PDF transparency report & live QR verification queries cleanly with #264 content_only isolation and zero intent hijacking (DOS/Give#649)", () => {
+    const positivePrompts = [
+      "Cách in báo cáo Nghị định 93 cho chiến dịch?",
+      "Hướng dẫn xuất PDF báo cáo thu chi khổ A4",
+      "Mã QR đối chiếu trên báo cáo dùng để làm gì?",
+      "Làm sao in báo cáo tổng kết thu chi nộp cơ quan?",
+      "In báo cáo minh bạch khổ A4 và quét mã QR trên báo cáo ở đâu?",
+    ]
+
+    for (const text of positivePrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).toContain("/trai-nghiem")
+      expect(answer, `Prompt: ${text}`).toContain("window.print()")
+      expect(answer, `Prompt: ${text}`).toContain("máy chủ Give.vn không tạo và không lưu tệp PDF báo cáo")
+      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/sao-ke")
+      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("99%")
+      expect(answer, `Prompt: ${text}`).toContain("Nghị định 13/2023")
+      expect(answer, `Prompt: ${text}`).toContain("Blob")
+      expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
+      expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
+      expect(answer, `Prompt: ${text}`).not.toContain("/disbursements")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("content_only")
+    }
+
+    // #264 content_only isolation: co-organizer asking about Decree 93 A4/PDF report gets public report guidance, NEVER /disbursements or raw enum
+    const editorAskingReport = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "content_only",
+      text: "Cách in báo cáo Nghị định 93 và tổng kết thu chi nộp cơ quan?",
+    })
+    expect(editorAskingReport).toContain("/chien-dich/[slug]/bao-cao")
+    expect(editorAskingReport).toContain("/nghi-dinh-93")
+    expect(editorAskingReport).toContain("window.print()")
+    expect(editorAskingReport).not.toContain("/disbursements")
+    expect(editorAskingReport).not.toContain("content_only")
+
+    // Negative regression 1: Statement verification (/kiem-tra-sao-ke) must NEVER be hijacked
+    const bankStatementPdf = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra sao kê PDF ngân hàng trước khi làm báo cáo thu chi ở đâu?",
+    })
+    expect(bankStatementPdf).toContain("/kiem-tra-sao-ke")
+    expect(bankStatementPdf).not.toContain("/chien-dich/[slug]/bao-cao")
+
+    // Negative regression 2: AI scam/screenshot check (/kiem-tra-ai, DOSafe donor trust) must NEVER be hijacked
+    const scamReportFake = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Ảnh chụp báo cáo minh bạch này có phải lừa đảo giả mạo không? Kiểm tra DOSafe ở đâu?",
+    })
+    expect(scamReportFake).toContain("/kiem-tra-ai")
+    expect(scamReportFake).not.toContain("/chien-dich/[slug]/bao-cao")
+
+    // Negative regression 3: Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
+    const campaignCreatePreflight = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Tạo chiến dịch từ thiện chuẩn Nghị định 93 như thế nào?",
+    })
+    expect(campaignCreatePreflight).toContain("/tao-chien-dich")
+    expect(campaignCreatePreflight).not.toContain("/chien-dich/[slug]/bao-cao")
+
+    // Negative regression 4: Disbursement receipt AI & PII redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
+    const receiptRedaction = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "owner",
+      text: "Làm sao che mờ CCCD/SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+    })
+    expect(receiptRedaction).toContain("/me/campaigns/[id]/disbursements")
+    expect(receiptRedaction).toContain("Canvas 2D")
+    expect(receiptRedaction).not.toContain("/chien-dich/[slug]/bao-cao")
+
+    // Negative regression 5: Violation reporting ("báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo") must NEVER match Decree 93 report intent
+    const violationPrompts = [
+      "Mình muốn gửi báo cáo vi phạm chiến dịch ở đâu?",
+      "Cách báo cáo chiến dịch lừa đảo trên Give?",
+      "Hướng dẫn báo cáo lừa đảo và tố cáo tài khoản giả mạo",
+      "Làm sao gửi tố cáo vi phạm minh bạch của chiến dịch?",
+    ]
+    for (const text of violationPrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).not.toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).not.toContain("window.print()")
+    }
+  })
+
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
     const orgAnswer = buildGuidedVietnameseResponse({
       mode: "organizer",
