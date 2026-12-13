@@ -281,8 +281,8 @@ export function parsePreflightVndBigInt(value: string | number | null | undefine
   if (!trimmed) return null
 
   const isPlain = /^[0-9]+$/.test(trimmed)
-  const isDotGrouped = /^[0-9]{1,3}(?:\.[0-9]{3})+$/.test(trimmed)
-  const isCommaGrouped = /^[0-9]{1,3}(?:,[0-9]{3})+$/.test(trimmed)
+  const isDotGrouped = /^[1-9][0-9]{0,2}(?:\.[0-9]{3})+$/.test(trimmed)
+  const isCommaGrouped = /^[1-9][0-9]{0,2}(?:,[0-9]{3})+$/.test(trimmed)
 
   if (!isPlain && !isDotGrouped && !isCommaGrouped) return null
   const digits = trimmed.replace(/[.,]/g, "")

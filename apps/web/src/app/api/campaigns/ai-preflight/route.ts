@@ -100,7 +100,6 @@ export async function POST(request: NextRequest) {
 
   const clientKey = deriveCampaignPreflightRateLimitKey({
     userId: session.user.id,
-    headers: request.headers,
   })
   const rateLimit = checkCampaignPreflightRateLimit(clientKey)
   if (!rateLimit.allowed) {

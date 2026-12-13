@@ -175,13 +175,26 @@ describe("POST /api/campaigns/ai-preflight (Give v30 Phase 1, DOS/Give#631)", ()
     expect(mocks.runCampaignPreflight).not.toHaveBeenCalled()
   })
 
-  it("rate limits the 9th request within 15 minutes with 429 and Retry-After", async () => {
+  it("rate limits the 9th request within 15 minutes with 429 and Retry-After even when rotating IP headers", async () => {
     for (let i = 0; i < 8; i += 1) {
-      const res = await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "203.0.113.88" }))
+      const rotatedIp = `203.0.113.${10 + i}`
+      const res = await POST(
+        makePost(VALID_PAYLOAD, {
+          "x-real-ip": rotatedIp,
+          "x-vercel-forwarded-for": rotatedIp,
+          "x-forwarded-for": rotatedIp,
+        })
+      )
       expect(res.status).toBe(200)
     }
 
-    const ninth = await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "203.0.113.88" }))
+    const ninth = await POST(
+      makePost(VALID_PAYLOAD, {
+        "x-real-ip": "198.51.100.99",
+        "x-vercel-forwarded-for": "198.51.100.99",
+        "x-forwarded-for": "198.51.100.99",
+      })
+    )
     expect(ninth.status).toBe(429)
     expect(ninth.headers.get("cache-control")).toBe("no-store")
     expect(ninth.headers.get("x-content-type-options")).toBe("nosniff")
