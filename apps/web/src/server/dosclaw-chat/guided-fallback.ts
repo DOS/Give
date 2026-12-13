@@ -139,18 +139,61 @@ function buildFraudDosafeGuidance(): string {
   ].join("\n")
 }
 
-function buildOrganizerGuidance(scope: OrganizerChatScope | undefined): string {
+function buildDisbursementEvidenceRedactionGuidance(mode: ChatMode, scope?: OrganizerChatScope): string {
+  if (mode === "organizer" && scope === "content_only") {
+    return [
+      "### Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân",
+      "",
+      "1. **Che thông tin cá nhân 100% cục bộ trên trình duyệt (Canvas 2D):** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh WebP.",
+      "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền (`BigInt`) trên RAM máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trên bộ nhớ RAM máy chủ (không lưu ảnh gốc chưa che, không ghi nhật ký PII) để đối chiếu số tiền bằng số nguyên chính xác (`BigInt`) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi chủ chiến dịch bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
+      "3. **Lưu ý quyền biên tập viên:** Toàn bộ thao tác quản lý giải ngân, tải lên/che ảnh chứng từ và đối chiếu hóa đơn chỉ dành riêng cho **chủ chiến dịch**; vai trò đồng tổ chức biên tập viên bị tách biệt hoàn toàn khỏi tài khoản ngân hàng, dữ liệu tài chính và màn hình giải ngân.",
+      "",
+      "Xem chi tiết cam kết bảo mật tại `/bao-mat` và quy chuẩn công khai Điều 19 tại `/nghi-dinh-93`.",
+    ].join("\n")
+  }
+
+  if (mode === "organizer") {
+    return [
+      "### Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân",
+      "",
+      "1. **Che thông tin cá nhân 100% cục bộ trên trình duyệt (Canvas 2D):** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao tại `/me/campaigns/[id]/disbursements`, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh WebP.",
+      "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền (`BigInt`) trên RAM máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trên bộ nhớ RAM máy chủ (không lưu ảnh gốc chưa che, không ghi nhật ký PII) để đối chiếu số tiền bằng số nguyên chính xác (`BigInt`) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi bạn bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
+      "3. **Ranh giới quyền truy cập chỉ dành cho chủ chiến dịch:** Màn hình quản lý giải ngân `/me/campaigns/[id]/disbursements` và mọi thao tác đối chiếu/tải chứng từ chỉ dành riêng cho **chủ chiến dịch**; đồng tổ chức biên tập viên hoàn toàn không truy cập được tài khoản ngân hàng hay chứng từ tài chính.",
+      "",
+      "Xem chi tiết cam kết bảo mật tại `/bao-mat` và quy chuẩn công khai Điều 19 tại `/nghi-dinh-93`.",
+    ].join("\n")
+  }
+
+  return [
+    "### Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân",
+    "",
+    "1. **Che thông tin cá nhân 100% cục bộ trên trình duyệt (Canvas 2D):** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh WebP.",
+    "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền (`BigInt`) trên RAM máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trên bộ nhớ RAM máy chủ (không lưu ảnh gốc chưa che, không ghi nhật ký PII) để đối chiếu số tiền bằng số nguyên chính xác (`BigInt`) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi chủ chiến dịch bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
+    "3. **Ranh giới quyền truy cập chỉ dành cho chủ chiến dịch:** Thao tác quản lý giải ngân, tải chứng từ và đối chiếu hóa đơn chỉ dành riêng cho **chủ chiến dịch**; đồng tổ chức biên tập viên hoàn toàn không truy cập được tài khoản ngân hàng hay chứng từ tài chính.",
+    "",
+    "Xem chi tiết cam kết bảo mật tại `/bao-mat` và quy chuẩn công khai Điều 19 tại `/nghi-dinh-93`.",
+  ].join("\n")
+}
+
+function buildOrganizerGuidance(scope: OrganizerChatScope | undefined, includeDisbursementsRoute = false): string {
   const scopeNote =
     scope === "content_only"
       ? "\n- *Lưu ý quyền biên tập viên:* Bạn có thể tối ưu câu chuyện, tiêu đề, dự toán và kế hoạch truyền thông; các thông tin tài khoản nhận tiền và định danh pháp lý chỉ hiển thị với chủ chiến dịch."
       : ""
+
+  const disbursementBullet =
+    scope === "content_only"
+      ? "3. **Chứng từ giải ngân & tuân thủ Nghị định 93:** Chuẩn bị kế hoạch công khai hóa đơn/chứng từ thanh toán và biên bản bàn giao có xác nhận theo `/nghi-dinh-93` (thao tác che ảnh chứng từ, đối chiếu khoản chi và sao kê tài khoản chuyên biệt chỉ dành cho chủ chiến dịch)."
+      : includeDisbursementsRoute
+        ? "3. **Chứng từ giải ngân, che PII Nghị định 13 & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán, biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`; tại `/me/campaigns/[id]/disbursements`, chủ chiến dịch có thể che CCCD/SĐT/địa chỉ/STK/mã QR 100% cục bộ bằng Canvas 2D (tự xóa EXIF/GPS khi lưu WebP) và bật tùy chọn AI đọc hóa đơn đối chiếu số tiền (`BigInt`) trên RAM (áp dụng chủ động, có Hoàn tác, không tự ghi đè) theo `/bao-mat`."
+        : "3. **Chứng từ giải ngân, che PII Nghị định 13 & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán (hỗ trợ che CCCD/SĐT cục bộ bằng Canvas 2D, tự xóa EXIF/GPS khi lưu WebP và tùy chọn AI đối chiếu hóa đơn trên RAM theo `/bao-mat`), biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`."
 
   return [
     "### Gợi ý cho Người tổ chức chiến dịch trên Give",
     "",
     "1. **Cấu trúc câu chuyện thuyết phục & minh bạch:** Nêu rõ hoàn cảnh/nhu cầu thực tế, đối tượng thụ hưởng cụ thể, cách sử dụng từng đồng quyên góp và mốc thời gian bàn giao.",
     "2. **Dự toán & mốc giải ngân:** Xây dựng bảng dự toán rõ hạng mục tại `/du-toan` và chia mốc giải ngân gắn với chứng từ kiểm chứng.",
-    "3. **Chứng từ giải ngân & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán, biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`.",
+    disbursementBullet,
     "4. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Mở `/tao-chien-dich` hoặc trang chỉnh sửa `/me/campaigns/[id]` để xem thang điểm sẵn sàng Nghị định 93 (0–100) chạy cục bộ khi đang gõ, bật tùy chọn gợi ý viết bài và mốc giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) và kiểm tra chéo DOSafe (47 ngân hàng NAPAS) trước khi gửi duyệt; hoặc chuẩn bị đề xuất tài trợ tại `/de-xuat-csr`." +
       scopeNote,
   ].join("\n")
@@ -173,7 +216,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     return buildAdminChecklistGuidance()
   }
   if (mode === "organizer") {
-    return buildOrganizerGuidance(scope)
+    return buildOrganizerGuidance(scope, true)
   }
   return [
     "### Trợ lý hướng dẫn Give",
@@ -219,21 +262,36 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
   const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
   const matchesFraud =
-    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh|kiem tra truoc khi (?:gui tien|chuyen tien|ung ho|dong gop))/.test(
+    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh|uy tin|co that khong|that hay gia|tin duoc khong|kiem tra\s+(?:hoa don|chung tu)\s+giai ngan|nguoi\s+(?:tao|keu goi)\s+chien dich.*(?:uy tin|giai trinh|minh bach|that|gia|tin|lua dao|gian lan)|kiem tra truoc khi (?:gui tien|chuyen tien|ung ho|dong gop))/.test(
       normalized
     )
   const matchesCampaignPreflight =
     /(?:(?<!nguoi\s+)(?:tao|viet|chuan bi)\s+chien dich|kiem tra truoc khi gui\s+(?:duyet(?!\s+sao ke)|chien dich|ho so)|kiem tra\s+(?:chien dich|ho so)\s+truoc khi gui)/.test(
       normalized
     )
-  const matchesOrganizerStory =
-    /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
   const matchesAdminAudit = /(tham dinh|duyet chien dich|bao cao|kiem duyet|checklist|danh sach kiem tra)/.test(
     normalized
   )
+  const matchesViolationReport = /\bbao cao vi pham\b/.test(normalized)
+  const matchesRawDisbursementEvidenceRedaction =
+    /(?:(?:che|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii|anh chung tu|anh hoa don|hoa don|bien nhan)|giai trinh\s+khoan chi|doi chieu\s+(?:anh\s+)?(?:hoa don|chung tu)(?:\s+(?:giai ngan|khoan chi))?|doc\s+(?:anh\s+)?(?:hoa don|chung tu)\s+(?:giai ngan|khoan chi)|(?:nghi dinh 13|nd\s*13)\b.*(?:chung tu|hoa don|giai ngan|che anh|che pii|che thong tin|che cccd)|(?:chung tu|hoa don|giai ngan).*(?:nghi dinh 13|nd\s*13)\b|xoa\s+(?:exif|gps)\b.*(?:chung tu|hoa don|giai ngan|anh))/.test(
+      normalized
+    )
+  const matchesDisbursementEvidenceRedaction =
+    matchesRawDisbursementEvidenceRedaction &&
+    !matchesStatementChecker &&
+    !matchesFraud &&
+    !matchesCampaignPreflight &&
+    !matchesViolationReport &&
+    !(input.mode === "public" && matchesAdminAudit)
+  const matchesOrganizerStory =
+    /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
 
   const matchedBodies: string[] = []
   if (matchesStatementChecker) matchedBodies.push(buildStatementCheckerGuidance())
+  if (matchesDisbursementEvidenceRedaction) {
+    matchedBodies.push(buildDisbursementEvidenceRedactionGuidance(input.mode, input.scope))
+  }
   if (matchesDecree93) matchedBodies.push(buildDecree93Guidance())
   if (matchesBudget) matchedBodies.push(buildBudgetMilestonesGuidance())
   if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance())
@@ -243,16 +301,20 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     if (input.mode === "admin" || (matchesAdminAudit && !matchesCampaignPreflight)) {
       matchedBodies.push(buildAdminChecklistGuidance())
     } else if (input.mode === "organizer" || matchesOrganizerStory) {
-      matchedBodies.push(buildOrganizerGuidance(input.scope))
+      matchedBodies.push(buildOrganizerGuidance(input.scope, input.mode === "organizer"))
     } else {
       matchedBodies.push(buildDefaultModeGuidance(input.mode, input.scope))
     }
   } else {
     if (
-      (input.mode === "organizer" && matchesOrganizerStory && !matchesBudget && !matchesStatementChecker) ||
+      (input.mode === "organizer" &&
+        matchesOrganizerStory &&
+        !matchesBudget &&
+        !matchesStatementChecker &&
+        !matchesDisbursementEvidenceRedaction) ||
       (input.mode !== "admin" && matchesCampaignPreflight && !matchesStatementChecker)
     ) {
-      matchedBodies.push(buildOrganizerGuidance(input.scope))
+      matchedBodies.push(buildOrganizerGuidance(input.scope, input.mode === "organizer"))
     } else if (input.mode === "admin" && matchesAdminAudit) {
       matchedBodies.push(buildAdminChecklistGuidance())
     }

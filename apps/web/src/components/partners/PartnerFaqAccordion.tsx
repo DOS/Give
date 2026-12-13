@@ -94,6 +94,12 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
     answer:
       "Không bao giờ. Ban tổ chức giữ 100% quyền chủ động: mọi gợi ý viết bài và mốc giải ngân chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút Hoàn tác và tuyệt đối không tự ghi đè văn bản gốc. Hệ thống tự động che ẩn SĐT, CCCD, email và số tài khoản theo Nghị định 13/2023 trước khi gửi AI; đồng thời đồng tổ chức biên tập viên luôn bị tách biệt hoàn toàn với SĐT và tài khoản ngân hàng của chủ chiến dịch.",
   },
+  {
+    id: "organizer-disbursement-evidence-redaction",
+    question: "Give.vn có hỗ trợ đối chiếu hóa đơn giải ngân và che CCCD/SĐT trước khi công khai chứng từ không?",
+    answer:
+      "Có. Trong mục quản lý giải ngân của chiến dịch (/me/campaigns/[id]/disbursements), Give.vn tích hợp công cụ che dữ liệu cá nhân chạy 100% cục bộ trên trình duyệt bằng Canvas 2D giúp bạn bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR trước khi tải lên — đồng thời tự động xóa siêu dữ liệu EXIF/GPS khi lưu WebP. Bạn cũng có thể chủ động bật tùy chọn AI đọc hóa đơn để đối chiếu số tiền bằng số nguyên chính xác (BigInt) và cảnh báo vùng cần che theo Nghị định 13/2023: ảnh chỉ đọc tạm trên bộ nhớ RAM (không lưu ảnh gốc, không ghi nhật ký PII), mọi gợi ý chỉ áp dụng khi bạn bấm chọn kèm nút Hoàn tác và tuyệt đối không tự ghi đè. Để bảo vệ dữ liệu tài chính, thao tác quản lý giải ngân và chứng từ chỉ mở cho chủ chiến dịch (đồng tổ chức biên tập viên hoàn toàn tách biệt).",
+  },
 ] as const
 
 export interface PartnerFaqAccordionProps {

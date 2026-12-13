@@ -64,7 +64,7 @@ const PRACTICAL_PILLARS: readonly {
     article: "Điều 19 & Điều 20 NĐ 93/2021",
     title: "Công khai trọn bộ sao kê, chứng từ & lưu trữ đối chiếu",
     description:
-      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, hóa đơn mua sắm, biên bản giao nhận trong thời hạn quy định và lưu trữ bản gốc để sẵn sàng đối chiếu khi cần.",
+      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, hóa đơn mua sắm, biên bản giao nhận đã che CCCD/SĐT theo Nghị định 13/2023 (bằng công cụ cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn) và lưu trữ bản gốc để sẵn sàng đối chiếu khi cần.",
     href: "/minh-bach",
     linkLabel: "Xem sổ cái minh bạch trực tiếp →",
   },

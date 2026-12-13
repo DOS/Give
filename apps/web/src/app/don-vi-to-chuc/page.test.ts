@@ -119,11 +119,12 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     // Interactive 0% fee comparator mounted.
     expect(doc.querySelector("[data-organizer-fee-comparison]")).not.toBeNull()
 
-    // Organizer Toolkit strip with live links.
+    // Organizer Toolkit strip with live links (balanced 6 items / 3x2 CSS subgrid, DOS/Give#641).
     const toolkitSection = doc.querySelector("#bo-cong-cu")!
     expect(toolkitSection).not.toBeNull()
+    expect(toolkitSection.querySelectorAll(".btn-primary")).toHaveLength(0)
     const toolkitItems = Array.from(toolkitSection.querySelectorAll("ul > li"))
-    expect(toolkitItems).toHaveLength(5)
+    expect(toolkitItems).toHaveLength(6)
     for (const item of toolkitItems) {
       expect(item.className.split(/\s+/)).toEqual(
         expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
@@ -137,6 +138,15 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(toolkitSection.textContent).toContain("Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
     expect(toolkitSection.textContent).toContain("Hoàn tác")
     expect(toolkitSection.textContent).toContain("Nghị định 13")
+    const receiptPrivacyLink = toolkitSection.querySelector('a[href="/bao-mat#xu-ly-cuc-bo"]')
+    expect(receiptPrivacyLink).not.toBeNull()
+    expect(receiptPrivacyLink?.className).toContain("min-h-11")
+    expect(receiptPrivacyLink?.className).toContain("link")
+    expect(receiptPrivacyLink?.className).not.toContain("btn-primary")
+    expect(toolkitSection.textContent).toContain("Trợ lý đọc hóa đơn giải ngân & Che dữ liệu cá nhân Nghị định 13")
+    expect(toolkitSection.textContent).toContain("Canvas 2D")
+    expect(toolkitSection.textContent).toContain("EXIF/GPS")
+    expect(toolkitSection.textContent).toContain("RAM")
     expect(toolkitSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/me/campaigns"]')).not.toBeNull()
@@ -187,5 +197,10 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       true
     )
     expect(parsed.mainEntity.some((entry: { name: string }) => entry.name.includes("tự ghi đè nội dung"))).toBe(true)
+    expect(
+      parsed.mainEntity.some((entry: { name: string }) =>
+        entry.name.includes("đối chiếu hóa đơn giải ngân và che CCCD/SĐT")
+      )
+    ).toBe(true)
   })
 })
