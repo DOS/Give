@@ -63,6 +63,10 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     const bottomSection = sections[sections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(bottomSection.textContent).toContain("thang điểm sẵn sàng Nghị định 93 theo thời gian thực")
+    expect(bottomSection.textContent).toContain("DOSafe")
+    expect(bottomSection.textContent).toContain("Trợ lý AI")
+    expect(bottomSection.textContent).toContain("mốc giải ngân")
     expect(bottomSection.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(bottomSection.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()

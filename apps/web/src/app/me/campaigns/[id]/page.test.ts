@@ -2062,6 +2062,15 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
       expect(trigger?.className).toContain("btn-secondary")
       expect(trigger?.className).not.toContain("btn-primary")
       expect(doc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#ai-precheck"]')).not.toBeNull()
+
+      // CampaignPreflightAssistant mounted inside #content when editable (DOS/Give#632)
+      const preflight = doc.querySelector("#content [data-campaign-preflight-assistant]")
+      expect(preflight).not.toBeNull()
+      expect(preflight?.getAttribute("data-preflight-surface")).toBe("editor")
+      expect(preflight?.getAttribute("data-preflight-scope")).toBe("full_owner")
+      expect(preflight?.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(preflight?.querySelectorAll(".card")).toHaveLength(0)
+      expect(preflight?.querySelector("[data-preflight-dosafe-toggle]")).toBeNull()
     }
 
     // Co-organizer editor on draft sees content-only notice (#264)
@@ -2075,7 +2084,18 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
     expect(editorPrecheck).not.toBeNull()
     expect(editorPrecheck?.textContent).toContain("chỉ hiển thị với người tổ chức chính")
 
-    // Locked statuses hide AiPrecheckCard and its TOC link
+    const editorPreflight = editorDoc.querySelector("#content [data-campaign-preflight-assistant]")
+    expect(editorPreflight).not.toBeNull()
+    expect(editorPreflight?.getAttribute("data-preflight-scope")).toBe("content_only")
+    expect(editorPreflight?.querySelector("[data-preflight-scope-badge]")?.textContent).toContain(
+      "Chỉ kiểm tra nội dung"
+    )
+    expect(editorPreflight?.querySelector("[data-preflight-editor-notice]")?.textContent).toContain(
+      "người tổ chức chính"
+    )
+    expect(editorPreflight?.querySelector("[data-preflight-dosafe-toggle]")).toBeNull()
+
+    // Locked statuses hide AiPrecheckCard, CampaignPreflightAssistant, and AiPrecheck TOC link
     for (const lockedStatus of ["in_review", "live"] as const) {
       setupEditable(lockedStatus, USER)
       const lockedDoc = new Window().document
@@ -2083,6 +2103,7 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
         await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
       )
       expect(lockedDoc.querySelector("#ai-precheck")).toBeNull()
+      expect(lockedDoc.querySelector("#content [data-campaign-preflight-assistant]")).toBeNull()
       expect(lockedDoc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#ai-precheck"]')).toBeNull()
     }
   })

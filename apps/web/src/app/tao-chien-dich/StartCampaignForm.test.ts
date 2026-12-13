@@ -3,7 +3,7 @@
 import { act, createElement } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
 import { newCampaignSchema } from "@/lib/validation"
@@ -242,5 +242,93 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     })
     expect(templateHiddenInput().value).toBe("blank")
     expect(document.activeElement).toBe(templateRadio("blank"))
+  })
+
+  it("embeds CampaignPreflightAssistant reactively on template/typing with zero network calls and non-submitting Apply/Undo (DOS/Give#632)", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          scope: "full_owner",
+          local: { score: 68, tier: "needs_polish", checks: [], riskHighlightsVi: [], parsedGoalVnd: "100000000" },
+          screening: {
+            riskScore: 10,
+            riskLevel: "low",
+            dosafeStatus: "skipped",
+            dosafeSummaryVi: "Chưa có thực thể đối chiếu.",
+            signals: [],
+          },
+          coach: {
+            provider: "dosclaw",
+            model: "dosclaw:give-coach",
+            coachSummaryVi: "Tiêu đề có thể rõ hơn.",
+            improvedTitle: "Chung tay hỗ trợ viện phí phẫu thuật cho bé Minh Anh tại Bệnh viện Nhi đồng",
+            improvedSummary: null,
+            polishedStoryOutline: null,
+            suggestedMilestones: [],
+            topFixesVi: ["Bổ sung thời hạn tiếp nhận."],
+          },
+          disclaimerVi: "Chỉ mang tính tham khảo.",
+          checkedAt: "2026-12-13T10:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    })
+
+    const submitSpy = vi.fn()
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action: async () => {
+            submitSpy()
+            return null
+          },
+          fetchImpl: fetchMock,
+        })
+      )
+    })
+
+    const assistant = container.querySelector("[data-campaign-preflight-assistant]")
+    expect(assistant).not.toBeNull()
+    expect(assistant?.getAttribute("data-preflight-surface")).toBe("create")
+
+    const initialScore = Number.parseInt(assistant?.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+
+    // Selecting a template & typing title updates readiness score locally with ZERO network calls
+    act(() => templateRadio("medical_emergency").click())
+    setInputValue(titleInput(), "Hỗ trợ phẫu thuật cho bé Minh Anh")
+    const updatedScore = Number.parseInt(assistant?.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+    expect(updatedScore).toBeGreaterThan(initialScore)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    // Sole .btn-primary in the form remains "Tạo bản nháp"
+    const primaryButtons = container.querySelectorAll(".btn-primary")
+    expect(primaryButtons).toHaveLength(1)
+    expect(primaryButtons[0]?.textContent).toContain("Tạo bản nháp")
+
+    // Opt-in deep check + explicit Apply & Undo on #title without submitting the form
+    await act(async () => {
+      assistant?.querySelector<HTMLButtonElement>("[data-preflight-run]")!.click()
+    })
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 0))
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(submitSpy).not.toHaveBeenCalled()
+    expect(titleInput().value).toBe("Hỗ trợ phẫu thuật cho bé Minh Anh")
+
+    act(() => {
+      assistant?.querySelector<HTMLButtonElement>('[data-apply-suggestion="title"]')!.click()
+    })
+    expect(titleInput().value).toBe("Chung tay hỗ trợ viện phí phẫu thuật cho bé Minh Anh tại Bệnh viện Nhi đồng")
+    expect(new FormData(container.querySelector("form")!).get("title")).toBe(
+      "Chung tay hỗ trợ viện phí phẫu thuật cho bé Minh Anh tại Bệnh viện Nhi đồng"
+    )
+
+    act(() => {
+      assistant?.querySelector<HTMLButtonElement>('[data-undo-suggestion="title"]')!.click()
+    })
+    expect(titleInput().value).toBe("Hỗ trợ phẫu thuật cho bé Minh Anh")
+    expect(submitSpy).not.toHaveBeenCalled()
   })
 })

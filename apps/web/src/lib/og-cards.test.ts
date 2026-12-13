@@ -363,16 +363,25 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     })
   })
 
-  it("builds the Vietnamese high-trust organizer landing card model", () => {
+  it("builds the Vietnamese high-trust organizer landing card model with AI & Decree 93 pre-flight without truncation (DOS/Give#633)", () => {
     const model = buildOrganizerLandingOgCardModel()
     expect(model).toEqual({
-      eyebrow: "Dành cho Tổ chức & Nhà vận động",
+      eyebrow: "Dành cho Tổ chức & Nhà vận động · AI & Nghị định 93",
       headline: "Gây quỹ 0% phí nền tảng, tiền về thẳng tài khoản",
-      subtitle: "Ủng hộ trực tiếp qua VietQR · Sao kê tự động công khai · Hồ sơ Nghị định 93",
-      stats: ["0% phí nền tảng", "Tiền thẳng VietQR", "Sao kê công khai"],
+      subtitle:
+        "Tiền thẳng VietQR · Trợ lý AI viết bài & kiểm tra Nghị định 93 + DOSafe · Sao kê 47 ngân hàng NAPAS công khai",
+      stats: ["0% phí · Tiền thẳng VietQR", "Trợ lý AI & Kiểm tra NĐ 93", "DOSafe · Sao kê 47 ngân hàng"],
       footer: "give.vn/don-vi-to-chuc",
       footerNote: "Give.vn · Minh bạch từng đồng",
     })
+    expect(model.eyebrow).not.toContain("…")
+    expect(model.headline).not.toContain("…")
+    expect(model.subtitle).not.toContain("…")
+    expect(model.footer).not.toContain("…")
+    expect(model.footerNote).not.toContain("…")
+    for (const stat of model.stats) {
+      expect(stat).not.toContain("…")
+    }
   })
 
   it("builds the Vietnamese 60-second interactive demo card model", () => {

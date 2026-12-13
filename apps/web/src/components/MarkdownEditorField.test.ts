@@ -332,6 +332,50 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
     }
   })
 
+  it("syncs the Preview panel live when the textarea receives programmatic input/change events (DOS/Give#632)", () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          createElement(MarkdownEditorField, {
+            id: "story",
+            name: "story",
+            label: "Câu chuyện",
+            defaultValue: "Nội dung ban đầu",
+          })
+        )
+      })
+
+      const textarea = container.querySelector<HTMLTextAreaElement>("#story")!
+      const previewTab = container.querySelector<HTMLButtonElement>("#story_tab_preview")!
+      const previewPanel = container.querySelector<HTMLDivElement>("#story_panel_preview")!
+
+      act(() => {
+        previewTab.click()
+      })
+      expect(previewPanel.textContent).toContain("Nội dung ban đầu")
+
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+          textarea,
+          "## Khung mới từ Trợ lý AI\n\n- Cam kết **sao kê** minh bạch"
+        )
+        textarea.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+
+      expect(previewPanel.querySelector("h2")?.textContent).toBe("Khung mới từ Trợ lý AI")
+      expect(previewPanel.querySelector("strong")?.textContent).toBe("sao kê")
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+
   it("omits interactive preview tabs when disabled", () => {
     const html = renderToStaticMarkup(
       createElement(MarkdownEditorField, {
