@@ -5,6 +5,10 @@ import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
+import {
+  DisbursementEvidenceAiMasker,
+  type DisbursementMilestoneOption,
+} from "@/components/disbursements/DisbursementEvidenceAiMasker"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
@@ -540,6 +544,10 @@ export default async function DisbursementsPage({
                           idPrefix={`add-${tx.id}`}
                           label="Thêm chứng từ"
                           refund={tx.disbursement.is_refund}
+                          campaignId={campaign.id}
+                          transactionId={tx.id}
+                          txAsset={tx.asset}
+                          mode="evidence_only"
                         />
                         <SubmitButton className={buttonClass({ variant: "secondary", className: "mt-4" })}>
                           Tải chứng từ lên
@@ -890,7 +898,15 @@ function ExplainForm({
           </p>
         </div>
       )}
-      <EvidenceFields idPrefix={p} label="Ảnh chứng từ (hóa đơn, biên nhận, ảnh trao tặng)" />
+      <EvidenceFields
+        idPrefix={p}
+        label="Ảnh chứng từ (hóa đơn, biên nhận, ảnh trao tặng)"
+        campaignId={campaignId}
+        transactionId={tx.id}
+        txAsset={tx.asset}
+        milestones={milestones.map((m) => ({ id: m.id, title: m.title }))}
+        mode="explain"
+      />
       <SubmitButton className={buttonClass()}>Gửi giải trình</SubmitButton>
     </ActionForm>
   )
@@ -900,53 +916,82 @@ function ExplainForm({
  * `refund`: true for evidence of a refund, which stays private (it would name
  * the donor); undefined in the explain form, where the category is not chosen yet.
  */
-function EvidenceFields({ idPrefix, label, refund }: { idPrefix: string; label: string; refund?: boolean }) {
+function EvidenceFields({
+  idPrefix,
+  label,
+  refund,
+  campaignId,
+  transactionId,
+  txAsset,
+  milestones,
+  mode,
+}: {
+  idPrefix: string
+  label: string
+  refund?: boolean
+  campaignId: string
+  transactionId: string
+  txAsset?: string | null
+  milestones?: readonly DisbursementMilestoneOption[]
+  mode: "explain" | "evidence_only"
+}) {
   return (
-    <div className="grid gap-6 sm:grid-cols-3 [&>*]:min-w-0">
-      <div className="space-y-2 sm:col-span-2">
-        <div>
-          <label htmlFor={`${idPrefix}-evidence`} className="label">
-            {label}
-          </label>
-          <input
-            id={`${idPrefix}-evidence`}
-            name="evidence"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            aria-describedby={`${idPrefix}-evidence-hint`}
-            className={fileInputClass}
-          />
-          <p id={`${idPrefix}-evidence-hint`} className="hint">
-            Tối đa {MAX_EVIDENCE_FILES} ảnh JPEG, PNG hoặc WebP, tổng 4 MB mỗi lần. Thông tin vị trí và thiết bị trong
-            ảnh được xóa trước khi lưu.
-          </p>
+    <div className="space-y-4">
+      <div className="grid gap-6 sm:grid-cols-3 [&>*]:min-w-0">
+        <div className="space-y-2 sm:col-span-2">
+          <div>
+            <label htmlFor={`${idPrefix}-evidence`} className="label">
+              {label}
+            </label>
+            <input
+              id={`${idPrefix}-evidence`}
+              name="evidence"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              aria-describedby={`${idPrefix}-evidence-hint`}
+              className={fileInputClass}
+            />
+            <p id={`${idPrefix}-evidence-hint`} className="hint">
+              Tối đa {MAX_EVIDENCE_FILES} ảnh JPEG, PNG hoặc WebP, tổng 4 MB mỗi lần. Thông tin vị trí và thiết bị trong
+              ảnh được xóa trước khi lưu.
+            </p>
+          </div>
+          {refund ? (
+            <Callout>
+              Chứng từ của khoản hoàn tiền không được công khai: chỉ bạn và bộ phận tài chính của Give xem được.
+            </Callout>
+          ) : (
+            <Callout tone="warning">
+              Ảnh chứng từ được công khai cho mọi người xem. Trước khi tải lên, hãy che kín thông tin cá nhân của người
+              nhận: số CCCD, số điện thoại, địa chỉ, số tài khoản. Ai cũng có thể báo cáo ảnh lộ thông tin cá nhân, và
+              Give sẽ ẩn ảnh đó.
+              {refund === undefined && " Riêng chứng từ của khoản hoàn tiền cho người ủng hộ thì không được công khai."}
+            </Callout>
+          )}
         </div>
-        {refund ? (
-          <Callout>
-            Chứng từ của khoản hoàn tiền không được công khai: chỉ bạn và bộ phận tài chính của Give xem được.
-          </Callout>
-        ) : (
-          <Callout tone="warning">
-            Ảnh chứng từ được công khai cho mọi người xem. Trước khi tải lên, hãy che kín thông tin cá nhân của người
-            nhận: số CCCD, số điện thoại, địa chỉ, số tài khoản. Ai cũng có thể báo cáo ảnh lộ thông tin cá nhân, và
-            Give sẽ ẩn ảnh đó.
-            {refund === undefined && " Riêng chứng từ của khoản hoàn tiền cho người ủng hộ thì không được công khai."}
-          </Callout>
-        )}
+        <div>
+          <label htmlFor={`${idPrefix}-kind`} className="label">
+            Loại chứng từ
+          </label>
+          <select id={`${idPrefix}-kind`} name="evidence_kind" className="field" defaultValue="receipt">
+            {Object.entries(EVIDENCE_KINDS).map(([value, kindLabel]) => (
+              <option key={value} value={value}>
+                {kindLabel}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
-      <div>
-        <label htmlFor={`${idPrefix}-kind`} className="label">
-          Loại chứng từ
-        </label>
-        <select id={`${idPrefix}-kind`} name="evidence_kind" className="field" defaultValue="receipt">
-          {Object.entries(EVIDENCE_KINDS).map(([value, kindLabel]) => (
-            <option key={value} value={value}>
-              {kindLabel}
-            </option>
-          ))}
-        </select>
-      </div>
+      <DisbursementEvidenceAiMasker
+        idPrefix={idPrefix}
+        campaignId={campaignId}
+        transactionId={transactionId}
+        txAsset={txAsset}
+        milestones={milestones}
+        mode={mode}
+        refund={refund}
+      />
     </div>
   )
 }
