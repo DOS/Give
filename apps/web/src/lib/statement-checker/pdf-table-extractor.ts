@@ -1391,6 +1391,12 @@ export function extractPdfTableGrid(
 
       const tableLines = cleanLines.slice(firstTableIdx)
       const firstPage = tableLines[0].pageNumber
+      if (!lineLooksLikeTransactionData(tableLines[0])) {
+        const firstTableNorm = normalizeHeaderText(tableLines[0].fullText)
+        if (firstTableNorm.length >= 6) {
+          preambleLineSet.add(firstTableNorm)
+        }
+      }
       const splits = computeHeaderlessColumnSplits(tableLines)
       const emptyMoneySet = new Set<number>()
 

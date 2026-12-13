@@ -12,6 +12,7 @@ import {
   type DetectedBankLayout,
   type LocalStatementGridResult,
   type ParsedStatementRow,
+  type PdfDocumentMeta,
   type PdfExtractionProgress,
   type SampleBankId,
   type StatementCheckResult,
@@ -202,7 +203,7 @@ export function extractAnonymizedPreview(grid: readonly (readonly string[])[], m
 }
 
 /**
- * Analyzes an already-parsed 2D string grid (from CSV or XLSX) 100% locally in memory.
+ * Analyzes an already-parsed 2D string grid (from CSV, XLSX, or PDF) 100% locally in memory.
  */
 export function analyzeStatementGrid(
   grid: readonly (readonly string[])[],
@@ -213,6 +214,7 @@ export function analyzeStatementGrid(
     truncatedByParser?: boolean
     maxRows?: number
     overrideLayout?: DetectedBankLayout
+    pdfMeta?: PdfDocumentMeta
   }
 ): StatementCheckResult {
   const layout = options.overrideLayout
@@ -240,6 +242,7 @@ export function analyzeStatementGrid(
     layout,
     rows,
     summary,
+    ...(options.pdfMeta ? { pdfMeta: options.pdfMeta } : {}),
   }
 }
 
@@ -413,22 +416,14 @@ export async function analyzeLocalStatementFile(
     throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp sao kê.")
   }
 
-  const result = analyzeStatementGrid(extracted.grid, {
+  return analyzeStatementGrid(extracted.grid, {
     sourceKind: "local_file",
     sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
     fileName: file.name,
     truncatedByParser: extracted.truncatedByParser,
     overrideLayout: options.overrideLayout,
+    pdfMeta: extracted.pdfMeta,
   })
-
-  if (extracted.pdfMeta) {
-    return {
-      ...result,
-      pdfMeta: extracted.pdfMeta,
-    }
-  }
-
-  return result
 }
 
 export const STATEMENT_FILTER_OPTIONS: readonly {
