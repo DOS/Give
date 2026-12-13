@@ -40,21 +40,23 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#593`–`#595`, `PR #600`, `fbffd2c3`, 100% App-only) + Give v26
   (`#601`–`#602`, `PR #606`, `19932ffb`, 100% App-only) + Give v27
   (`#607`–`#609`, `PR #614`, `151ec16c`, 100% App-only) + Give v28
-  (`#615`–`#617`, `PR #622`, `721d6109`, 100% App-only) + **Give v29
-  (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only)**.
+  (`#615`–`#617`, `PR #622`, `721d6109`, 100% App-only) + Give v29
+  (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only) + **Give v30
+  (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v30 (`#631`–`#633`, PRs
-  `#634`–`#636`, AI Campaign Writing Assistant & Decree 93 + DOSafe Pre-Flight
-  on `/tao-chien-dich` & `/me/campaigns/[id]` — 100% App-only, zero database
-  changes)** — pure Decree 93/crowdfunding scorer & authenticated
-  `POST /api/campaigns/ai-preflight` (`PR #635`, strict `dbAs` RLS, `#264`
-  co-organizer isolation, Decree 13 PII scrubbing, DOSafe + DOS Claw / AI
-  Gateway), reusable `CampaignPreflightAssistant` UI on `/tao-chien-dich` &
-  `/me/campaigns/[id]` (`PR #636`, zero-network local 0–100 meter, opt-in deep
-  check, explicit 1-tap Apply/Undo), and `/don-vi-to-chuc` OG card, Decree 13
-  FAQ JSON-LD, cross-links & scoped DOS Claw guidance (`PR #634`). Give v30 is
-  staged on Beta awaiting owner Production promotion approval.
+  PR also gets a Vercel preview). Includes **Give v31A (`#639`–`#641`, PRs
+  `#642`–`#644`, AI Disbursement Receipt Reader, `BigInt` Reconciliation &
+  Browser-Local Decree 13 PII Redaction Tool on
+  `/me/campaigns/[id]/disbursements` — 100% App-only, zero database changes)**
+  — pure reconciliation + Canvas 2D PII redaction engine & owner-only
+  `POST /api/campaigns/disbursement-ai-check` (`PR #643`, strict `dbAs` RLS,
+  `#264` owner-only isolation, Decree 13 PII scrubbing), interactive
+  `PiiRedactionModal` + `DisbursementEvidenceAiMasker` UI on
+  `/me/campaigns/[id]/disbursements` (`PR #644`, zero-network Canvas redaction,
+  opt-in AI check, manual-edit-safe Apply/Undo & refund invariant), and Decree
+  13 evidence privacy copy, FAQ JSON-LD & DOS Claw guidance (`PR #642`). Give
+  v31A is staged on Beta awaiting owner Production promotion approval.
 
 Shipped capabilities:
 
@@ -486,17 +488,26 @@ Shipped capabilities:
   opt-in AI column mapping (`#624` / `PR #628`), and PDF OG card, 4-question
   Decree 13 FAQ JSON-LD, trust copy refresh & DOS Claw guidance (`#625` /
   `PR #626`).
-- **Give v30 (`#631`–`#633`, on Beta / `dev`, AI Campaign Writing Assistant &
-  Decree 93 + DOSafe Pre-Flight on `/tao-chien-dich` & `/me/campaigns/[id]`,
-  100% App-only, zero DB changes):** pure Decree 93/crowdfunding scorer &
-  authenticated `POST /api/campaigns/ai-preflight` combining DOSafe (47 NAPAS
-  banks) + DOS Claw / Vercel AI Gateway under strict `dbAs` RLS, `#264`
-  co-organizer isolation & Decree 13 PII scrubbing (`#631` / `PR #635`),
-  reusable `CampaignPreflightAssistant` UI on `/tao-chien-dich` &
+- **Give v30 (`#631`–`#633`, on Production via `PR #638`, AI Campaign Writing
+  Assistant & Decree 93 + DOSafe Pre-Flight on `/tao-chien-dich` &
+  `/me/campaigns/[id]`, 100% App-only, zero DB changes):** pure Decree
+  93/crowdfunding scorer & authenticated `POST /api/campaigns/ai-preflight`
+  combining DOSafe (47 NAPAS banks) + DOS Claw / Vercel AI Gateway under strict
+  `dbAs` RLS, `#264` co-organizer isolation & Decree 13 PII scrubbing (`#631` /
+  `PR #635`), reusable `CampaignPreflightAssistant` UI on `/tao-chien-dich` &
   `/me/campaigns/[id]` with zero-network local 0–100 meter, opt-in deep check &
   explicit 1-tap Apply/Undo (`#632` / `PR #636`), and `/don-vi-to-chuc` OG card,
   Decree 13 FAQ JSON-LD, cross-links & scoped DOS Claw guidance (`#633` /
   `PR #634`).
+- **Give v31A (`#639`–`#641`, on Beta / `dev`, AI Disbursement Receipt Reader,
+  `BigInt` Reconciliation & Browser-Local Decree 13 PII Redaction Tool on
+  `/me/campaigns/[id]/disbursements`, 100% App-only, zero DB changes):** pure
+  reconciliation + Canvas 2D PII redaction engine & owner-only
+  `POST /api/campaigns/disbursement-ai-check` (`#639` / `PR #643`), interactive
+  `PiiRedactionModal` + `DisbursementEvidenceAiMasker` UI wired into
+  `/me/campaigns/[id]/disbursements` (`#640` / `PR #644`), and `/bao-mat`,
+  `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
+  `PR #642`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

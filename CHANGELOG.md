@@ -12,6 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v31A (2026-12-13)
+
+Changes on `dev` since Give v30 (`314c1546`, AI Disbursement Receipt Reader,
+`BigInt` Reconciliation & Browser-Local Decree 13 PII Redaction Tool on
+`/me/campaigns/[id]/disbursements` — 100% App-only release, zero database schema
+changes, strict `#264` owner-only isolation & Decree 13/2023 PII protection):
+
+- Pure Disbursement Receipt Reconciliation, Canvas 2D PII Redaction Engine &
+  Owner-Only Vision API (`POST /api/campaigns/disbursement-ai-check`): adds
+  client-safe `apps/web/src/lib/disbursement-receipt.ts` (exact `BigInt` VND
+  reconciliation with non-VND `txAsset` guard, strict `ISO_OFFSET_DATETIME_RE`
+  Vietnam `+07:00` date reconciliation, deterministic zero-raw-PII
+  `DetectedPiiRiskItem` schema & clamped `[0, 1]` bounding boxes) and
+  `apps/web/src/lib/pii-redaction-canvas.ts` (normalized drag-rect geometry,
+  `IoU` hint deduplication, `pixelateRgbaBuffer`, and browser-local Canvas 2D
+  `renderRedactedImageBlob` with EXIF stripping and WebP/PNG fallback, clean
+  under `client-boundary.test.ts`), plus `server-only`
+  `apps/web/src/server/disbursement-ai/receipt-reader.ts` and
+  `apps/web/src/app/api/campaigns/disbursement-ai-check/route.ts` enforcing
+  same-origin CSRF (`403`), auth (`401`), multipart check (`415`), preliminary
+  `Content-Length` (`413`), split read-only pre-check + post-auth per-user
+  HMAC-SHA256 rate limiting (`10 req / 15 min`, `429` + `Retry-After`),
+  streaming 4 MB + 64 KiB cap (`413`), magic-bytes JPEG/PNG/WebP sniffing
+  (`415`), strict `dbAs` owner-only `#264` isolation (zero `dbService()`),
+  `<untrusted_campaign_context>` + `<untrusted_proof_image>` prompt-injection
+  envelopes, whitespace-collapsed Decree 13 PII scrubbing, zero PII logging, and
+  `Cache-Control: no-store` (`#639` / `#643`).
+- `/me/campaigns/[id]/disbursements` Browser-Local PII Redaction Modal & Opt-In
+  AI Receipt Assistant UI: adds `PiiRedactionModal.tsx` (Radix `ModalDialog`,
+  Pointer Events `<canvas>` with 1:1 portrait/landscape coordinate mapping and
+  aspect-fit defense, solid/pixelate modes, Undo/Clear/keyboard box removal,
+  explicit 1-tap AI hint adoption, Strict-Mode `mountedRef` guard, zero network
+  calls) and `DisbursementEvidenceAiMasker.tsx` (preserves native `<input
+type="file">` and zero-JS submission via `DataTransfer` sync with truthful
+  download fallback, `ActionForm` reset cleanup, object-URL revocation, opt-in
+  1-click AI check with `AbortController`/stale guard/`429 Retry-After` +
+  `DisbursementAiCheckResponseSchema.safeParse`, post-redaction PII banner
+  update, manual-edit-safe Apply/Undo, and strict `explainSchema` refund-mode
+  milestone auto-clear), wired into `/me/campaigns/[id]/disbursements/page.tsx`
+  with zero `dbService()`, `#264` co-organizer `404`, and zero forms on
+  `#returned-heading` cards (`#640` / `#644`).
+- Decree 13 Evidence Privacy Copy, FAQ JSON-LD & DOS Claw Guidance: refreshes
+  `/bao-mat` (`#an-danh-sao-ke` & `#xu-ly-cuc-bo` clearly separating
+  browser-local Canvas 2D redaction from opt-in ephemeral server-RAM AI),
+  `/nghi-dinh-93` + `decree-93-checklist.ts` (criterion #9 & Article 19 +
+  Decree 13 FAQ), `/don-vi-to-chuc` (`#bo-cong-cu` balanced 6-item 3×2 subgrid &
+  `ORGANIZER_FAQS` `FAQPage` JSON-LD), and narrowly scoped DOS Claw
+  `guided-fallback.ts` guidance respecting `#264` editor isolation with negative
+  regression tests proving zero hijacking of `/kiem-tra-sao-ke`, `/kiem-tra-ai`,
+  `/tao-chien-dich`, or violation-report flows (`#641` / `#642`).
+
 ### Give v30 (2026-12-13)
 
 Changes on `dev` since Give v29 (`d9185932`, AI Campaign Writing Assistant &
@@ -3398,17 +3449,27 @@ Promoted with JOY's approval:
     FAQ JSON-LD, trust copy refresh & DOS Claw guidance (`#625` / #626), and
     release docs sync (#629).
 
+- **Give v30 (`#631`–`#633`, 100% App-only release):** Give `main` merged `dev`
+  through #638 (merge commit `314c1546`, zero new database migrations, verified
+  live on `https://give.vn`: `POST /api/campaigns/ai-preflight` `403` CSRF +
+  `401` unauth with `Cache-Control: no-store` & `nosniff`,
+  `/don-vi-to-chuc/opengraph-image` `200 image/png`, `/tao-chien-dich` `307`
+  auth redirect, and `200` SSR + `FAQPage` JSON-LD on `/don-vi-to-chuc`,
+  `/gioi-thieu`, `/nghi-dinh-93`, and `/du-toan`), deploying the pure Decree 93
+  scorer & authenticated `POST /api/campaigns/ai-preflight` (`#631` / #635),
+  `CampaignPreflightAssistant` UI on `/tao-chien-dich` & `/me/campaigns/[id]`
+  (`#632` / #636), `/don-vi-to-chuc` OG card, FAQ JSON-LD, cross-links & DOS
+  Claw guidance (`#633` / #634), and release docs sync (#637).
+
 ### Pending Production (on `dev` / Beta, 2026-12-13)
 
-- **Give v30 (`#631`–`#633`, AI Campaign Writing Assistant & Decree 93 + DOSafe
-  Pre-Flight on `/tao-chien-dich` & `/me/campaigns/[id]` — 100% App-only, zero
-  DB changes):** pure Decree 93/crowdfunding scorer & authenticated
-  `POST /api/campaigns/ai-preflight` combining live DOSafe (47 NAPAS banks) +
-  DOS Claw / Vercel AI Gateway with strict `dbAs` RLS, `#264` co-organizer
-  isolation & Decree 13 PII scrubbing (`#631` / `PR #635`), reusable
-  `CampaignPreflightAssistant` UI wired into `/tao-chien-dich` &
-  `/me/campaigns/[id]` with zero-network local scoring, opt-in deep check &
-  manual-edit-safe 1-tap Apply/Undo (`#632` / `PR #636`), and `/don-vi-to-chuc`
-  OG card, Decree 13 FAQ JSON-LD, cross-links & scoped DOS Claw guidance
-  (`#633` / `PR #634`) are staged on `dev` (`https://beta.give.vn`) awaiting
-  owner Production promotion approval.
+- **Give v31A (`#639`–`#641`, AI Disbursement Receipt Reader, `BigInt`
+  Reconciliation & Browser-Local Decree 13 PII Redaction Tool on
+  `/me/campaigns/[id]/disbursements` — 100% App-only, zero DB changes):** pure
+  reconciliation + Canvas 2D PII redaction engine & owner-only
+  `POST /api/campaigns/disbursement-ai-check` (`#639` / `PR #643`), interactive
+  `PiiRedactionModal` + `DisbursementEvidenceAiMasker` wired into
+  `/me/campaigns/[id]/disbursements` (`#640` / `PR #644`), and `/bao-mat`,
+  `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
+  `PR #642`) are staged on `dev` (`https://beta.give.vn`) awaiting owner
+  Production promotion approval.
