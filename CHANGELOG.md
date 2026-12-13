@@ -12,6 +12,48 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v29 (2026-12-13)
+
+Changes on `dev` since Give v28 (`721d6109`, Browser-Local Vietnamese Bank
+Statement PDF Verification on `/kiem-tra-sao-ke` — 100% App-only release, zero
+database schema changes, zero external network fetches, verified in Desktop
+1440×900 & Mobile 390×844 browsers with real 2-page Vietcombank & scanned PDFs):
+
+- Browser-Local PDF Statement Extraction Engine & 47-Bank Integration: adds
+  pinned `pdfjs-dist@6.5.438` loaded strictly via lazy dynamic `import()` on
+  `.pdf` files (`apps/web/src/lib/statement-checker/pdf-parser.ts`) using a
+  same-origin Next.js 16 Turbopack ESM Web Worker (zero CDN, zero `eval()`,
+  `isEvalSupported: false`, `useWorkerFetch: false`, `disableAutoFetch: true`,
+  `disableFontFace: true`, `enableXfa: false`) and a pure deterministic
+  geometry-to-grid reconstructor (`pdf-table-extractor.ts`) supporting Y-axis
+  line clustering, X-axis fragment merging, 1-line & unparenthesized 2-line
+  bilingual headers (VCB, BIDV, Techcombank, VietinBank, MB, Agribank),
+  multi-line wrapped descriptions (`MAX_CONTINUATION_LINES = 12`), split
+  date+time/doc-code rows, repeated page-2+ header/footer deduplication, 15 MB /
+  150-page / 5,000-row / 4096-bin / 400k-fragment DoS caps, `%PDF-` magic-bytes
+  validation, post-read byte-length enforcement, `PDF_ENCRYPTED`,
+  `PDF_SCANNED_NO_TEXT`, `ABORTED`, shared `extractLocalStatementGrid()`, and
+  headerless foreign-currency preamble enforcement (`#623` / `#627`).
+- `/kiem-tra-sao-ke` PDF Dropzone UX, Real-Time Page Progress + Cancel,
+  Diagnostics & Zero-Re-Parse Opt-In AI Column Mapping: upgrades
+  `StatementCheckerClient.tsx` to accept `.pdf` (15 MB · 150 pages) alongside
+  CSV/TSV/Excel `.xlsx` (5 MB) while preserving the v27 dropzone-first layout,
+  adds accessible `role="progressbar"` page-by-page extraction progress +
+  `AbortController` `Hủy` cancel button with zero error flash and staleness
+  guards, renders `PDF · X trang · xử lý cục bộ` metadata badges & 150-page
+  truncation callouts, displays honest diagnostic callouts for scanned PDFs
+  (`data-pdf-scanned-callout` with `/kiem-tra-ai` CTA) and password-protected
+  PDFs (`data-pdf-encrypted-callout`) without offering AI column mapping, and
+  reuses cached extracted grids for exotic PDFs with strictly `<= 8,192`-byte
+  UTF-8 PII-masked opt-in AI column mapping (`#624` / `#628`).
+- `/kiem-tra-sao-ke` PDF OG Card, Decree 13 FAQ JSON-LD, Trust Copy Refresh &
+  DOS Claw Guidance: refreshes `/kiem-tra-sao-ke` metadata, hero highlights, OG
+  card (`og-cards.ts`), and adds a 4-question Decree 13 & PDF FAQ Accordion
+  (`forceMount` + `FAQPage` JSON-LD); refreshes trust/partner copy across
+  `/bao-mat`, `/gioi-thieu`, `/don-vi-to-chuc`, `/nghi-dinh-93`,
+  `PartnerFaqAccordion`, and `decree-93-checklist`; and adds statement/bank-scoped
+  PDF guidance to DOS Claw `guided-fallback.ts` (`#625` / `#626`).
+
 ### Give v28 (2026-12-12)
 
 Changes on `dev` since Give v27 (`151ec16c`, `/kiem-tra-ai` Vision Screenshot
@@ -3284,15 +3326,28 @@ Promoted with JOY's approval:
   auto-selection with cross-bank banner refusal (`#609` / #611), and release
   docs sync (#613).
 
-### Pending Production (on `dev` / Beta, 2026-12-12)
+### On Production (2026-12-13)
 
-- **Give v28 (`#615`–`#617`, `/kiem-tra-ai` Vision Screenshot Scanner, 47-Bank
-  DOSafe & DOS Claw Audit & Shareable Decree 13 Verification Card — 100%
-  App-only, zero DB changes):** ephemeral RAM-only Vision Screenshot Scanner API
-  at `POST /api/ai-checker/scan-image` (`#615` / `PR #619`), 3-tab
-  `/kiem-tra-ai` paste/dropzone scanner + browser-local Square `1:1` & Story
-  `9:16` Decree 13 PII-masked Verification Card modal (`#616` / `PR #620`), and
-  OG card, Decree 13 image privacy FAQ, `/kiem-tra-sao-ke` cross-link & DOS Claw
-  guidance (`#617` / `PR #618`, verified in Desktop 1440×900 & Mobile 390×844
-  browsers) are staged on `dev` (`https://beta.give.vn`) and await Production
-  promotion.
+- **Give v28 (`#615`–`#617`, 100% App-only release):** Give `main` merged `dev`
+  through #622 (merge commit `721d6109`, zero new database migrations, verified
+  live on `https://give.vn/kiem-tra-ai`, `https://give.vn/kiem-tra-sao-ke`, and
+  `https://give.vn/api/ai-checker/scan-image` CSRF `403` + `no-store`, plus
+  Desktop 1440×900 & Mobile 390×844 visual verification), deploying ephemeral
+  RAM-only Vision Screenshot Scanner API `POST /api/ai-checker/scan-image`
+  (`#615` / #619), 3-tab `/kiem-tra-ai` paste/dropzone scanner + browser-local
+  Square `1:1` & Story `9:16` Decree 13 PII-masked Verification Card modal
+  (`#616` / #620), OG card, Decree 13 image privacy FAQ, `/kiem-tra-sao-ke`
+  cross-link & DOS Claw guidance (`#617` / #618), and release docs sync (#621).
+
+### Pending Production (on `dev` / Beta, 2026-12-13)
+
+- **Give v29 (`#623`–`#625`, Browser-Local Vietnamese Bank Statement PDF
+  Verification on `/kiem-tra-sao-ke` — 100% App-only, zero DB changes):** lazy
+  same-origin Web Worker `pdfjs-dist@6.5.438` engine + deterministic geometry
+  table reconstructor (`#623` / `PR #627`), PDF dropzone UX + real-time page
+  progress/cancel + scanned/encrypted diagnostics + zero-re-parse opt-in AI
+  column mapping (`#624` / `PR #628`), and PDF OG card, 4-question Decree 13 FAQ
+  JSON-LD, trust copy refresh & DOS Claw guidance (`#625` / `PR #626`, verified
+  with real 2-page Vietcombank & scanned PDFs in Desktop 1440×900 & Mobile
+  390×844 browsers with 0 network calls) are staged on `dev`
+  (`https://beta.give.vn`) and approved for Production promotion.
