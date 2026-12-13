@@ -225,7 +225,7 @@ export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
     explanation:
       "Công khai chi tiết kết quả phân phối, hóa đơn mua sắm, chứng từ chuyển khoản chi và biên bản giao nhận có xác nhận ngay sau khi kết thúc phân phối (chậm nhất theo mốc thời gian công khai của Điều 19).",
     giveAutomation:
-      "Give.vn gắn trực tiếp ảnh hóa đơn và biên bản bàn giao vào từng khoản chi đầu ra trên sao kê và tự động hiển thị tỷ lệ giải trình trên Thẻ điểm minh bạch.",
+      "Give.vn gắn trực tiếp ảnh hóa đơn và biên bản bàn giao vào từng khoản chi đầu ra trên sao kê, tích hợp công cụ che thông tin cá nhân theo Nghị định 13/2023 (CCCD/CMND, SĐT, địa chỉ, STK, mã QR) 100% cục bộ trên trình duyệt kèm xóa EXIF/GPS khi lưu WebP, tùy chọn AI đọc hóa đơn & đối chiếu số tiền chính xác trên RAM (chủ chiến dịch chủ động bấm, không tự ghi đè) và tự động hiển thị tỷ lệ giải trình trên Thẻ điểm minh bạch.",
     actionHint:
       "Tập hợp đầy đủ hóa đơn, ủy nhiệm chi, biên bản bàn giao có chữ ký xác nhận và công bố Báo cáo kết quả (Mẫu 2 bên dưới) đúng hạn sau khi hoàn tất phân phối.",
   },
@@ -276,6 +276,13 @@ export const DECREE_93_FAQS: readonly Decree93FaqItem[] = [
     question: "Give.vn tự động hóa những bước nào để giảm gánh nặng thủ tục Nghị định 93/2021?",
     answer:
       "Give.vn không giữ hộ tiền mà hỗ trợ hạ tầng minh bạch 0% phí nền tảng: khóa 1 tài khoản ngân hàng riêng đã xác minh cho từng chiến dịch, tạo mã VietQR kèm mã đối soát GV tự động cho mỗi lượt ủng hộ, nhập và đối soát sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng công cụ kiểm tra cục bộ PDF/CSV/Excel trên trình duyệt tại /kiem-tra-sao-ke, tự động ẩn SĐT/CCCD, gắn chứng từ giải ngân lên từng khoản chi và xuất trọn bộ Hồ sơ công khai thu chi chuẩn Nghị định 93/2021 để lưu trữ hoặc in ấn.",
+  },
+  {
+    id: "nd93-decree-13-evidence-redaction",
+    question:
+      "Làm sao công khai hóa đơn, biên nhận giải ngân theo Điều 19 mà không làm lộ CCCD, số điện thoại người thụ hưởng theo Nghị định 13/2023?",
+    answer:
+      "Trên trang giải ngân của chiến dịch (/me/campaigns/[id]/disbursements), Give.vn tích hợp sẵn công cụ che dữ liệu cá nhân chạy 100% cục bộ trên trình duyệt bằng Canvas 2D để chủ chiến dịch bôi đen hoặc làm mờ CCCD/CMND, số điện thoại, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR trước khi tải lên — kết hợp tự động xóa siêu dữ liệu EXIF/GPS khi lưu định dạng WebP. Ngoài ra, chủ chiến dịch có thể chủ động bấm tùy chọn AI đọc hóa đơn để đối chiếu số tiền bằng số nguyên chính xác (BigInt) và nhận cảnh báo vùng thông tin nhạy cảm cần che; ảnh chỉ đọc tạm trên bộ nhớ RAM, không lưu ảnh gốc, không ghi nhật ký PII và chỉ áp dụng gợi ý khi bạn chủ động xác nhận (có nút Hoàn tác).",
   },
 ] as const
 

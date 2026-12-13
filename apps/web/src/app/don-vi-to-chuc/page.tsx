@@ -11,6 +11,7 @@ import {
   CodeIcon,
   HeartIcon,
   LedgerIcon,
+  LockIcon,
   PrinterIcon,
   QrCodeIcon,
   ShieldIcon,
@@ -175,6 +176,18 @@ export default function ForOrganizersPage() {
             Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) cục bộ ngay khi soạn thảo, bật tùy chọn gợi ý viết bài và mốc
             giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) cùng
             kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS.
+          </ToolkitItem>
+
+          <ToolkitItem
+            icon={<LockIcon width={24} height={24} />}
+            title="Trợ lý đọc hóa đơn giải ngân & Che dữ liệu cá nhân Nghị định 13"
+            href="/bao-mat#xu-ly-cuc-bo"
+            linkLabel="Xem cam kết bảo vệ PII & xử lý cục bộ →"
+          >
+            Bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR 100% cục bộ bằng Canvas
+            2D trước khi tải chứng từ giải ngân (tự động xóa EXIF/GPS khi lưu WebP); kèm tùy chọn AI đọc hóa đơn trên
+            RAM đối chiếu số tiền chính xác (áp dụng chủ động, có Hoàn tác, không tự ghi đè, chỉ dành cho chủ chiến
+            dịch).
           </ToolkitItem>
 
           <ToolkitItem

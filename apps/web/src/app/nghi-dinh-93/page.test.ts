@@ -90,6 +90,9 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     }
     expect(jsonLd["@type"]).toBe("FAQPage")
     expect(jsonLd.mainEntity).toHaveLength(DECREE_93_FAQS.length)
+    expect(
+      jsonLd.mainEntity?.some((entry) => entry.name.includes("không làm lộ CCCD, số điện thoại người thụ hưởng"))
+    ).toBe(true)
 
     // Bottom conversion strip has strictly 1 .btn-primary (/tao-chien-dich) + canonical links
     const bottomSection = sections[sections.length - 1]
@@ -157,6 +160,10 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
         expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
       )
     }
+    // Pillar 3 highlights Decree 13/2023 redaction & opt-in AI receipt reconciliation (DOS/Give#641)
+    expect(pillars[2].textContent).toContain("Nghị định 13/2023")
+    expect(pillars[2].textContent).toContain("CCCD/SĐT")
+    expect(pillars[2].textContent).toContain("AI đối chiếu hóa đơn")
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {
