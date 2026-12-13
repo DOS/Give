@@ -11,11 +11,15 @@ function renderCheckerPage() {
   return { html, doc }
 }
 
-describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DOS/Give#617)", () => {
-  it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, 47 NAPAS banks coverage, and OpenGraph", () => {
+describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DOS/Give#617, DOS/Give#625)", () => {
+  it("exports Vietnamese metadata with /kiem-tra-sao-ke canonical, PDF + CSV/TSV/Excel, 47 NAPAS banks coverage, Decree 13, and OpenGraph", () => {
     expect(metadata.title).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
+    expect(metadata.description).toContain("PDF (gốc kỹ thuật số)")
+    expect(metadata.description).toContain("CSV, TSV và Excel (.xlsx)")
     expect(metadata.description).toContain("100% trên trình duyệt")
     expect(metadata.description).toContain("47 ngân hàng NAPAS")
+    expect(metadata.description).toContain("Nghị định 13/2023")
+    expect(metadata.description).toContain("0 tải lên máy chủ")
     for (const bank of [
       "MB Bank",
       "Vietcombank",
@@ -39,7 +43,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     })
   })
 
-  it("renders hero, privacy guarantee callout, dropzone-first checker, and bottom conversion strip", () => {
+  it("renders hero, feature badges, privacy guarantee callout, dropzone-first checker, cross-link, FAQ accordion + JSON-LD, and bottom conversion strip", () => {
     const { html, doc } = renderCheckerPage()
 
     // Single H1
@@ -47,8 +51,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
 
-    // Hero region has strictly 1 primary CTA (#kiem-tra-sao-ke) + quiet links
+    // Hero region has strictly 1 primary CTA (#kiem-tra-sao-ke) + quiet links + feature highlight badges
     const sections = [...doc.querySelectorAll("section")]
+    expect(sections).toHaveLength(4)
     const hero = sections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#kiem-tra-sao-ke"]')?.textContent?.trim()).toBe(
@@ -62,13 +67,24 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(heroPosterLink?.className).toContain("link")
     expect(heroPosterLink?.className).not.toContain("btn-primary")
 
-    // Prominent zero-upload privacy guarantee callout
+    const heroHighlights = hero.querySelector("[data-statement-checker-highlights]")
+    expect(heroHighlights).not.toBeNull()
+    expect(heroHighlights?.textContent).toContain("PDF gốc kỹ thuật số")
+    expect(heroHighlights?.textContent).toContain("47 ngân hàng NAPAS")
+    expect(heroHighlights?.textContent).toContain("0 tải lên máy chủ")
+    expect(heroHighlights?.textContent).toContain("Nghị định 13")
+    expect(heroHighlights?.textContent).toContain("BigInt")
+
+    // Prominent zero-upload privacy guarantee callout (Decree 13/2023 + PDF local processing)
     const privacyCallout = doc.querySelector("[data-privacy-guarantee]")
     expect(privacyCallout?.textContent).toContain("100% xử lý ngay trên trình duyệt")
+    expect(privacyCallout?.textContent).toContain("kể cả bộ đọc PDF")
     expect(privacyCallout?.textContent).toContain("KHÔNG bao giờ được tải lên máy chủ")
+    expect(privacyCallout?.textContent).toContain("Nghị định 13/2023")
 
     // Dropzone-first interactive workspace: dropzone precedes sample presets, zero Bước 1/Bước 2
-    expect(doc.querySelector("[data-statement-checker]")).not.toBeNull()
+    const checkerWorkspace = doc.querySelector("[data-statement-checker]")!
+    expect(checkerWorkspace).not.toBeNull()
     expect(html).not.toContain("Bước 1")
     expect(html).not.toContain("Bước 2")
     const dropzone = doc.querySelector("[data-dropzone]")!
@@ -99,17 +115,56 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(html).not.toContain("0900000123")
     expect(html).not.toContain("001200005678")
 
-    // Contextual cross-link banner to /kiem-tra-ai for visitors who only have screenshots
-    const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")
+    // Contextual cross-link banner to /kiem-tra-ai preserved cleanly below <StatementCheckerClient />
+    const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")!
     expect(aiCrosslink).not.toBeNull()
-    expect(aiCrosslink?.textContent).toContain("Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?")
-    expect(aiCrosslink?.textContent).toContain("47 ngân hàng")
-    expect(aiCrosslink?.textContent).toContain("RAM")
-    const aiCrosslinkAnchor = aiCrosslink?.querySelector('a[href="/kiem-tra-ai"]')
+    expect(checkerWorkspace.compareDocumentPosition(aiCrosslink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(aiCrosslink.textContent).toContain("Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?")
+    expect(aiCrosslink.textContent).toContain("47 ngân hàng")
+    expect(aiCrosslink.textContent).toContain("RAM")
+    const aiCrosslinkAnchor = aiCrosslink.querySelector('a[href="/kiem-tra-ai"]')
     expect(aiCrosslinkAnchor).not.toBeNull()
     expect(aiCrosslinkAnchor?.textContent?.trim()).toBe("Quét ảnh tại /kiem-tra-ai →")
     expect(aiCrosslinkAnchor?.className).toContain("btn-secondary")
     expect(aiCrosslinkAnchor?.className).not.toContain("btn-primary")
+
+    // Curated Decree 13 & PDF Verification FAQ Accordion (forceMount) + FAQPage JSON-LD
+    const faqSection = doc.querySelector("[data-statement-checker-faq]")!
+    expect(faqSection).not.toBeNull()
+    expect(aiCrosslink.compareDocumentPosition(faqSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(faqSection.querySelectorAll(".btn-primary")).toHaveLength(0)
+    const faqTriggers = faqSection.querySelectorAll('[data-slot="accordion-trigger"]')
+    expect(faqTriggers).toHaveLength(4)
+    expect(faqSection.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(faqSection.textContent).toContain("PDF sao kê gốc kỹ thuật số")
+    expect(faqSection.textContent).toContain("JPEG/PNG/WebP")
+    expect(faqSection.textContent).toContain("/kiem-tra-ai")
+    expect(faqSection.textContent).toContain("mật khẩu")
+    expect(faqSection.textContent).toContain("47 ngân hàng NAPAS")
+    expect(faqSection.textContent).toContain("BigInt")
+    expect(faqSection.textContent).toContain("tổng tối đa 15 dòng")
+    expect(faqSection.textContent).toContain("8 KB")
+
+    const jsonLdScripts = doc.querySelectorAll('script[type="application/ld+json"]')
+    expect(jsonLdScripts).toHaveLength(1)
+    const jsonLd = JSON.parse(jsonLdScripts[0].textContent ?? "{}") as {
+      "@context"?: string
+      "@type"?: string
+      mainEntity?: { "@type"?: string; name: string; acceptedAnswer?: { text: string } }[]
+    }
+    expect(jsonLd["@context"]).toBe("https://schema.org")
+    expect(jsonLd["@type"]).toBe("FAQPage")
+    expect(jsonLd.mainEntity).toHaveLength(4)
+    const combinedFaqLdText = jsonLd.mainEntity
+      ?.map((item) => `${item.name} ${item.acceptedAnswer?.text ?? ""}`)
+      .join(" ")
+    expect(combinedFaqLdText).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(combinedFaqLdText).toContain("JPEG/PNG/WebP")
+    expect(combinedFaqLdText).toContain("/kiem-tra-ai")
+    expect(combinedFaqLdText).toContain("mật khẩu")
+    expect(combinedFaqLdText).toContain("BigInt")
+    expect(combinedFaqLdText).toContain("tổng tối đa 15 dòng")
+    expect(combinedFaqLdText).toContain("8 KB")
 
     // Bottom conversion strip has strictly 1 primary CTA (/tao-chien-dich) + quiet links
     const bottomSection = sections[sections.length - 1]

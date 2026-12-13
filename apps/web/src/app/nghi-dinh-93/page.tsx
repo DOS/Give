@@ -106,7 +106,7 @@ export default function Decree93ChecklistPage() {
                 Tạo chiến dịch chuẩn Nghị định 93
               </ButtonLink>
               <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
-                Thử đọc &amp; đối soát sao kê 9 ngân hàng
+                Thử đọc &amp; đối soát sao kê PDF/CSV/Excel (47 ngân hàng)
               </Link>
               <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
                 Kiểm tra rủi ro AI &amp; DOSafe
@@ -227,7 +227,7 @@ export default function Decree93ChecklistPage() {
               Tạo chiến dịch miễn phí ngay
             </ButtonLink>
             <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
-              Thử kiểm tra sao kê cục bộ
+              Thử kiểm tra sao kê PDF/CSV/Excel cục bộ
             </Link>
             <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
               Kiểm tra rủi ro AI &amp; DOSafe

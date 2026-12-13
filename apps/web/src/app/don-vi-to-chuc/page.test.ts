@@ -70,8 +70,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(pillarsSection.textContent).toContain("0% phí nền tảng")
     expect(pillarsSection.textContent).toContain("VietQR")
     expect(pillarsSection.textContent).toContain("Nghị định 93")
-    expect(pillarsSection.textContent).toContain("9 ngân hàng")
+    expect(pillarsSection.textContent).toContain("47 ngân hàng NAPAS")
     expect(html).not.toContain("5 ngân hàng")
+    expect(html).not.toContain("từ 9 ngân hàng")
     for (const bank of [
       "MB Bank",
       "Vietcombank",
@@ -87,7 +88,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     }
     const checkerLink = pillarsSection.querySelector('a[href="/kiem-tra-sao-ke"]')
     expect(checkerLink).not.toBeNull()
-    expect(checkerLink?.textContent).toContain("9 ngân hàng")
+    expect(checkerLink?.textContent).toContain("PDF/CSV/Excel")
+    expect(checkerLink?.textContent).toContain("47 ngân hàng NAPAS")
     expect(checkerLink?.className).toContain("min-h-11")
     expect(checkerLink?.className).not.toContain("btn-primary")
     const decree93Link = pillarsSection.querySelector('a[href="/nghi-dinh-93"]')

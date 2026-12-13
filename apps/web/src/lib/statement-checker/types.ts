@@ -6,7 +6,9 @@
  * - Every file operation happens 100% locally in browser memory.
  */
 
-export const MAX_STATEMENT_FILE_BYTES = 5 * 1024 * 1024 // 5 MB
+export const MAX_STATEMENT_FILE_BYTES = 5 * 1024 * 1024 // 5 MB (CSV/TSV/XLSX)
+export const MAX_PDF_STATEMENT_FILE_BYTES = 15 * 1024 * 1024 // 15 MB (PDF)
+export const MAX_PDF_PAGES = 150
 export const MAX_PARSED_ROWS = 5_000
 export const MAX_DISPLAY_ROWS = 100
 
@@ -118,6 +120,23 @@ export interface StatementSummary {
   truncated: boolean
 }
 
+export interface PdfExtractionProgress {
+  currentPage: number
+  totalPages: number
+}
+
+export interface PdfDocumentMeta {
+  totalPages: number
+  processedPages: number
+  truncatedByPages: boolean
+}
+
+export interface LocalStatementGridResult {
+  grid: string[][]
+  truncatedByParser?: boolean
+  pdfMeta?: PdfDocumentMeta
+}
+
 export interface StatementCheckResult {
   sourceKind: StatementSourceKind
   sourceLabel: string
@@ -125,6 +144,7 @@ export interface StatementCheckResult {
   layout: DetectedBankLayout
   rows: ParsedStatementRow[]
   summary: StatementSummary
+  pdfMeta?: PdfDocumentMeta
 }
 
 export interface SampleBankPreset {
@@ -137,13 +157,20 @@ export interface SampleBankPreset {
   csv: string
 }
 
-export class StatementCheckerError extends Error {
-  readonly code: "FILE_TOO_LARGE" | "UNSUPPORTED_FORMAT" | "EMPTY_FILE" | "NO_HEADER_FOUND" | "PARSE_FAILED"
+export type StatementCheckerErrorCode =
+  | "FILE_TOO_LARGE"
+  | "UNSUPPORTED_FORMAT"
+  | "EMPTY_FILE"
+  | "NO_HEADER_FOUND"
+  | "PARSE_FAILED"
+  | "PDF_ENCRYPTED"
+  | "PDF_SCANNED_NO_TEXT"
+  | "ABORTED"
 
-  constructor(
-    code: "FILE_TOO_LARGE" | "UNSUPPORTED_FORMAT" | "EMPTY_FILE" | "NO_HEADER_FOUND" | "PARSE_FAILED",
-    message: string
-  ) {
+export class StatementCheckerError extends Error {
+  readonly code: StatementCheckerErrorCode
+
+  constructor(code: StatementCheckerErrorCode, message: string) {
     super(message)
     this.name = "StatementCheckerError"
     this.code = code

@@ -5,11 +5,15 @@ import { reconcileStatementGrid } from "./reconciliation-matcher"
 import { getSampleBankPreset } from "./samples"
 import {
   MAX_PARSED_ROWS,
+  MAX_PDF_STATEMENT_FILE_BYTES,
   MAX_STATEMENT_FILE_BYTES,
   StatementCheckerError,
   type ColumnMapping,
   type DetectedBankLayout,
+  type LocalStatementGridResult,
   type ParsedStatementRow,
+  type PdfDocumentMeta,
+  type PdfExtractionProgress,
   type SampleBankId,
   type StatementCheckResult,
   type StatementFilter,
@@ -20,6 +24,7 @@ import {
 export * from "./bank-detector"
 export * from "./column-inference"
 export * from "./csv-parser"
+export * from "./pdf-table-extractor"
 export * from "./privacy-masker"
 export * from "./reconciliation-matcher"
 export * from "./samples"
@@ -27,6 +32,7 @@ export * from "./types"
 
 const SUPPORTED_TEXT_EXTENSIONS = new Set([".csv", ".tsv", ".txt"])
 const SUPPORTED_XLSX_EXTENSIONS = new Set([".xlsx"])
+const SUPPORTED_PDF_EXTENSIONS = new Set([".pdf"])
 
 const FOREIGN_CURRENCY_PREAMBLE_REGEX =
   /\b(?:currency|loai tien|don vi tien te|tien te)\s+(?:usd|eur|gbp|jpy|sgd|aud|cad|chf|krw|cny|thb|hkd)\b/
@@ -67,7 +73,10 @@ function stringifySheetCell(cell: unknown): string {
 }
 
 function assertVndCurrency(grid: readonly (readonly string[])[], layout: DetectedBankLayout): void {
-  const preambleEnd = Math.max(0, layout.headerRowIndex)
+  const preambleEnd = Math.max(
+    0,
+    layout.headerRowIndex + (layout.headers.length === 0 && layout.headerRowIndex >= 0 ? 1 : 0)
+  )
   const preambleText = grid
     .slice(0, preambleEnd)
     .flatMap((row) => row)
@@ -194,7 +203,7 @@ export function extractAnonymizedPreview(grid: readonly (readonly string[])[], m
 }
 
 /**
- * Analyzes an already-parsed 2D string grid (from CSV or XLSX) 100% locally in memory.
+ * Analyzes an already-parsed 2D string grid (from CSV, XLSX, or PDF) 100% locally in memory.
  */
 export function analyzeStatementGrid(
   grid: readonly (readonly string[])[],
@@ -205,6 +214,7 @@ export function analyzeStatementGrid(
     truncatedByParser?: boolean
     maxRows?: number
     overrideLayout?: DetectedBankLayout
+    pdfMeta?: PdfDocumentMeta
   }
 ): StatementCheckResult {
   const layout = options.overrideLayout
@@ -232,6 +242,7 @@ export function analyzeStatementGrid(
     layout,
     rows,
     summary,
+    ...(options.pdfMeta ? { pdfMeta: options.pdfMeta } : {}),
   }
 }
 
@@ -268,20 +279,33 @@ export function analyzeSampleBank(bankId: SampleBankId): StatementCheckResult {
 }
 
 /**
- * Reads and reconciles a user's local `.csv`, `.tsv`, `.txt`, or `.xlsx` file
+ * Extracts a 2D statement grid from a local `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.pdf` file
  * 100% inside the browser — zero network requests, zero server uploads.
  *
- * `.xlsx` support dynamically imports `read-excel-file/browser` on demand so the
- * initial page JavaScript bundle pays 0 extra bytes.
+ * `.xlsx` (`read-excel-file/browser`) and `.pdf` (`./pdf-parser` / `pdfjs-dist`) are loaded
+ * strictly on demand via dynamic `import()` so initial page load pays 0 extra bytes.
  */
-export async function analyzeLocalStatementFile(
+export async function extractLocalStatementGrid(
   file: File,
-  options: { overrideLayout?: DetectedBankLayout } = {}
-): Promise<StatementCheckResult> {
-  if (file.size > MAX_STATEMENT_FILE_BYTES) {
+  options: {
+    signal?: AbortSignal
+    onProgress?: (progress: PdfExtractionProgress) => void
+  } = {}
+): Promise<LocalStatementGridResult> {
+  if (options.signal?.aborted) {
+    throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp sao kê.")
+  }
+
+  const ext = fileExtension(file.name)
+  const isPdf = SUPPORTED_PDF_EXTENSIONS.has(ext)
+  const maxBytes = isPdf ? MAX_PDF_STATEMENT_FILE_BYTES : MAX_STATEMENT_FILE_BYTES
+
+  if (file.size > maxBytes) {
     throw new StatementCheckerError(
       "FILE_TOO_LARGE",
-      "Tệp sao kê vượt quá giới hạn 5 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+      isPdf
+        ? "Tệp sao kê PDF vượt quá giới hạn 15 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+        : "Tệp sao kê vượt quá giới hạn 5 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
     )
   }
 
@@ -289,22 +313,42 @@ export async function analyzeLocalStatementFile(
     throw new StatementCheckerError("EMPTY_FILE", "Tệp sao kê trống (0 byte). Vui lòng chọn tệp có dữ liệu giao dịch.")
   }
 
-  const ext = fileExtension(file.name)
+  if (isPdf) {
+    const buffer = await file.arrayBuffer()
+    if (options.signal?.aborted) {
+      throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp PDF.")
+    }
+    if (buffer.byteLength === 0) {
+      throw new StatementCheckerError(
+        "EMPTY_FILE",
+        "Tệp sao kê trống (0 byte). Vui lòng chọn tệp có dữ liệu giao dịch."
+      )
+    }
+    if (buffer.byteLength > MAX_PDF_STATEMENT_FILE_BYTES) {
+      throw new StatementCheckerError(
+        "FILE_TOO_LARGE",
+        "Tệp sao kê PDF vượt quá giới hạn 15 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+      )
+    }
+    const bytes = new Uint8Array(buffer)
+    const { extractPdfStatementGrid } = await import("./pdf-parser")
+    return extractPdfStatementGrid(bytes, {
+      signal: options.signal,
+      onProgress: options.onProgress,
+    })
+  }
 
   if (SUPPORTED_XLSX_EXTENSIONS.has(ext)) {
     try {
       const { readSheet } = await import("read-excel-file/browser")
       const sheetRows = await readSheet(file)
+      if (options.signal?.aborted) {
+        throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp sao kê.")
+      }
       const cap = MAX_PARSED_ROWS + 40
       const truncatedByParser = sheetRows.length > cap
       const grid = sheetRows.slice(0, cap).map((row) => row.map(stringifySheetCell))
-      return analyzeStatementGrid(grid, {
-        sourceKind: "local_file",
-        sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
-        fileName: file.name,
-        truncatedByParser,
-        overrideLayout: options.overrideLayout,
-      })
+      return { grid, truncatedByParser }
     } catch (error) {
       if (error instanceof StatementCheckerError) throw error
       throw new StatementCheckerError(
@@ -323,19 +367,62 @@ export async function analyzeLocalStatementFile(
     }
     throw new StatementCheckerError(
       "UNSUPPORTED_FORMAT",
-      `Định dạng tệp "${ext}" chưa được hỗ trợ. Vui lòng chọn tệp sao kê .csv, .tsv, .txt hoặc .xlsx.`
+      `Định dạng tệp "${ext}" chưa được hỗ trợ. Vui lòng chọn tệp sao kê .csv, .tsv, .txt, .xlsx hoặc .pdf.`
     )
   }
 
   const buffer = await file.arrayBuffer()
+  if (options.signal?.aborted) {
+    throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp sao kê.")
+  }
+  if (buffer.byteLength === 0) {
+    throw new StatementCheckerError("EMPTY_FILE", "Tệp sao kê trống (0 byte). Vui lòng chọn tệp có dữ liệu giao dịch.")
+  }
+  if (buffer.byteLength > MAX_STATEMENT_FILE_BYTES) {
+    throw new StatementCheckerError(
+      "FILE_TOO_LARGE",
+      "Tệp sao kê vượt quá giới hạn 5 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+    )
+  }
   const bytes = new Uint8Array(buffer)
   const parsed = parseCsvBytes(bytes)
-  return analyzeStatementGrid(parsed.rows, {
+  return {
+    grid: parsed.rows,
+    truncatedByParser: parsed.truncated,
+  }
+}
+
+/**
+ * Reads and reconciles a user's local `.csv`, `.tsv`, `.txt`, `.xlsx`, or `.pdf` file
+ * 100% inside the browser — zero network requests, zero server uploads.
+ *
+ * `.xlsx` and `.pdf` parsers are dynamically imported on demand so the initial
+ * page JavaScript bundle pays 0 extra bytes.
+ */
+export async function analyzeLocalStatementFile(
+  file: File,
+  options: {
+    overrideLayout?: DetectedBankLayout
+    signal?: AbortSignal
+    onProgress?: (progress: PdfExtractionProgress) => void
+  } = {}
+): Promise<StatementCheckResult> {
+  const extracted = await extractLocalStatementGrid(file, {
+    signal: options.signal,
+    onProgress: options.onProgress,
+  })
+
+  if (options.signal?.aborted) {
+    throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp sao kê.")
+  }
+
+  return analyzeStatementGrid(extracted.grid, {
     sourceKind: "local_file",
     sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
     fileName: file.name,
-    truncatedByParser: parsed.truncated,
+    truncatedByParser: extracted.truncatedByParser,
     overrideLayout: options.overrideLayout,
+    pdfMeta: extracted.pdfMeta,
   })
 }
 

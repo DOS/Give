@@ -54,9 +54,73 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Xin chào, Give hỗ trợ những gì?",
     })
+    expect(defaultPublic).toContain("/kiem-tra-sao-ke")
+    expect(defaultPublic).toContain("PDF / CSV / Excel")
+    expect(defaultPublic).toContain("47 ngân hàng NAPAS")
+    expect(defaultPublic).toContain("Nghị định 13")
     expect(defaultPublic).toContain("/kiem-tra-ai")
     expect(defaultPublic).toContain("quét ảnh")
     expect(defaultPublic).toContain("RAM")
+  })
+
+  it("answers PDF & bank statement verification queries with /kiem-tra-sao-ke, 47 NAPAS banks, Decree 13 zero-upload, and /kiem-tra-ai for scans", () => {
+    const prompts = [
+      "Cách đọc sao kê PDF từ app ngân hàng trên Give?",
+      "sao ke pdf co bi tai len may chu khong?",
+      "Mình muốn kiểm tra sao kê ngân hàng miễn phí",
+      "huong dan doi soat sao ke ngan hang",
+      "Có đọc được file pdf sao kê không?",
+      "Tự kiểm toán sao kê thiện nguyện ở đâu?",
+    ]
+
+    for (const text of prompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).toContain("PDF gốc kỹ thuật số")
+      expect(answer, `Prompt: ${text}`).toContain("47 ngân hàng NAPAS")
+      expect(answer, `Prompt: ${text}`).toContain("0 tải lên máy chủ")
+      expect(answer, `Prompt: ${text}`).toContain("Nghị định 13/2023")
+      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("JPEG/PNG/WebP")
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).toContain("mật khẩu")
+    }
+
+    const combinedDecree93AndStatement = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Cách kiểm tra sao kê PDF ngân hàng và tuân thủ Nghị định 93?",
+    })
+    expect(combinedDecree93AndStatement).toContain("/kiem-tra-sao-ke")
+    expect(combinedDecree93AndStatement).toContain("/nghi-dinh-93")
+  })
+
+  it("does not hijack non-statement PDF export or screenshot scam queries with /kiem-tra-sao-ke", () => {
+    const decree93Pdf = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Làm sao xuất file PDF Hồ sơ Nghị định 93?",
+    })
+    expect(decree93Pdf).toContain("/nghi-dinh-93")
+    expect(decree93Pdf).not.toContain("/kiem-tra-sao-ke")
+
+    const csrPdf = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "In tệp PDF đề xuất CSR 1:1 ở đâu?",
+    })
+    expect(csrPdf).toContain("/de-xuat-csr")
+    expect(csrPdf).not.toContain("/kiem-tra-sao-ke")
+
+    const voucherPdf = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      text: "Tải file PDF chứng từ giải ngân ở đâu?",
+    })
+    expect(voucherPdf).not.toContain("/kiem-tra-sao-ke")
+
+    const screenshotScam = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Ảnh chụp màn hình bài kêu gọi Facebook này có phải lừa đảo không?",
+    })
+    expect(screenshotScam).toContain("/kiem-tra-ai")
+    expect(screenshotScam).not.toContain("/kiem-tra-sao-ke")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {

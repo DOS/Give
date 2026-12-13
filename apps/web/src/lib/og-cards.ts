@@ -778,13 +778,13 @@ export function buildDemoOgCardModel(): BrandOgCardModel {
 
 export function buildStatementCheckerOgCardModel(): BrandOgCardModel {
   return buildBrandOgCardModel({
-    eyebrow: "Kiểm thử sao kê · 100% trên trình duyệt",
+    eyebrow: "Kiểm tra sao kê PDF · 100% trên trình duyệt",
     headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
     subtitle:
-      "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
-    stats: ["0 tải lên máy chủ", "9 ngân hàng VN", "Khớp mã GV & số dư"],
+      "Hỗ trợ PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx) · 47 ngân hàng NAPAS · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+    stats: ["PDF · CSV · Excel (.xlsx)", "47 ngân hàng NAPAS", "0 tải lên máy chủ · NĐ 13"],
     footer: "give.vn/kiem-tra-sao-ke",
-    footerNote: "Give.vn · Minh bạch từng đồng",
+    footerNote: "Give.vn · 0 tải lên máy chủ · Minh bạch từng đồng",
   })
 }
 
