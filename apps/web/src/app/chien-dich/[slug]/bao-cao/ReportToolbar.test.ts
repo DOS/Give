@@ -58,7 +58,7 @@ describe("ReportToolbar (DOS/Give#648)", () => {
       const wrapper = container.querySelector("[data-report-toolbar]")
       expect(wrapper?.className).toContain("print:hidden")
 
-      const toolbar = container.querySelector('[role="toolbar"]')
+      const toolbar = container.querySelector('[role="group"][aria-label*="Công cụ"]')
       expect(toolbar).not.toBeNull()
 
       const printBtn = container.querySelector<HTMLButtonElement>('[data-report-action="print"]')!

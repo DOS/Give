@@ -1048,7 +1048,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <div
             role="note"
             data-dossier-decree13-privacy
-            className="mt-4 rounded-md border border-border bg-raised p-4 text-sm text-fg [print-color-adjust:exact]"
+            className="mt-4 rounded-md bg-raised p-4 text-sm text-fg [print-color-adjust:exact]"
           >
             <p className="font-semibold text-fg">Cam kết bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)</p>
             <p className="mt-1 max-w-[68ch] text-muted">{DECREE_93_PRIVACY_NOTICE}</p>

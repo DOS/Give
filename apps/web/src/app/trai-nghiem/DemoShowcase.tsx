@@ -1105,7 +1105,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                 {demoVerificationQr && (
                   <figure
                     data-demo-dossier-verification-qr
-                    className="flex flex-col items-start gap-4 rounded-md border border-border bg-surface p-4 [print-color-adjust:exact] sm:flex-row sm:items-center"
+                    className="flex flex-col items-start gap-4 rounded-md bg-surface p-4 [print-color-adjust:exact] sm:flex-row sm:items-center"
                   >
                     <svg
                       viewBox={`0 0 ${demoVerificationQr.size} ${demoVerificationQr.size}`}

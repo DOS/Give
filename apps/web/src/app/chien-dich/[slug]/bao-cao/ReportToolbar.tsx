@@ -33,9 +33,10 @@ const OBJECT_URL_REVOKE_MS = 1_000
  * - Imports client-safe modules ONLY (`@/lib/decree-93-report` + UI primitives;
  *   zero `@/server/*` or `@/lib/supabase` imports, passing `client-boundary.test.ts`).
  * - Consumes immutable SSR props so hydration never drifts.
- * - Follows `modern-web-guidance` `toolbar` & `copy-button`:
- *   - `role="toolbar"` container, explicit `type="button"`, >= 44px (`min-h-11`)
- *     tap targets, never disables the copy button during feedback.
+ * - Follows WAI-ARIA APG & `modern-web-guidance` `copy-button`:
+ *   - `role="group"` container for standard Tab navigation across mixed
+ *     buttons/links, explicit `type="button"`, >= 44px (`min-h-11`) tap
+ *     targets, never disables the copy button during feedback.
  *   - Polite live region (`role="status"`, `aria-live="polite"`) stays mounted
  *     outside the buttons and deduplicates repeated VoiceOver announcements.
  * - JSON summary export runs 100% browser-locally via `Blob` + `URL.createObjectURL`
@@ -165,7 +166,7 @@ export function ReportToolbar({
   return (
     <div className="space-y-2 print:hidden" data-report-toolbar>
       <div
-        role="toolbar"
+        role="group"
         aria-label="Công cụ xuất và đối chiếu báo cáo Nghị định 93"
         className="flex flex-wrap items-center gap-2"
       >
