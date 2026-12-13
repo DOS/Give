@@ -2108,3 +2108,43 @@ describe("EditCampaignPage supporters-only updates composer & badges (DOS/Give#3
     }
   })
 })
+
+describe("EditCampaignPage Decree 93 report header action (DOS/Give#648)", () => {
+  function setupStatus(status: CampaignStatus) {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow(status, "give") }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+  }
+
+  it.each(["live", "settling", "succeeded", "failed", "closed"] as const)(
+    "renders secondary 'Báo cáo NĐ 93 (PDF)' header link for public status '%s'",
+    async (status) => {
+      setupStatus(status)
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+      const link = doc.querySelector('a[href="/chien-dich/chien-dich-a/bao-cao"]')
+      expect(link).not.toBeNull()
+      expect(link?.textContent).toContain("Báo cáo NĐ 93 (PDF)")
+      expect(link?.className).toContain("btn-secondary")
+    }
+  )
+
+  it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
+    "omits Decree 93 report header link for non-public status '%s'",
+    async (status) => {
+      setupStatus(status)
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+      expect(doc.querySelector('a[href="/chien-dich/chien-dich-a/bao-cao"]')).toBeNull()
+      expect(doc.body.textContent).not.toContain("Báo cáo NĐ 93 (PDF)")
+    }
+  )
+})

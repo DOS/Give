@@ -260,6 +260,7 @@ describe("CampaignReportPage security & status gating (DOS/Give#417)", () => {
       await expect(CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toThrow("NEXT_NOT_FOUND")
       const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
       expect(meta.title).toBe("Không tìm thấy")
+      expect(meta.robots).toEqual({ index: false, follow: false })
       expect(state.dbServiceCalls).toBe(0)
     }
   )
@@ -286,6 +287,13 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
     expect(meta.title).toBe("Hồ sơ quyết toán: Xây trường Bản Mây")
     expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/bao-cao`)
+    expect(meta.openGraph).toMatchObject({
+      type: "article",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: "Hồ sơ quyết toán: Xây trường Bản Mây",
+    })
+    expect((meta.openGraph as { url?: string } | undefined)?.url).toContain(`/chien-dich/${SLUG}/bao-cao`)
 
     const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
@@ -321,11 +329,15 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(html).not.toContain("javascript:alert")
     expect(doc.querySelector("[data-dossier-impact-highlights]")?.textContent).toContain("Phòng học hoàn thiện")
 
-    // Honest non-audit disclaimer + CSV & statement verification links
+    // Honest non-audit disclaimer + CSV & statement verification links + browser-local toolbar
     expect(doc.querySelector("[data-dossier-disclaimer]")?.textContent).toContain("không phải đơn vị kiểm toán độc lập")
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke"]`)).not.toBeNull()
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export"]`)).not.toBeNull()
-    expect(html).toContain("In / Lưu hồ sơ PDF")
+    expect(html).toContain("In / Lưu báo cáo PDF (A4)")
+    expect(doc.querySelector("[data-report-toolbar]")).not.toBeNull()
+    expect(doc.querySelector("[data-verification-qr-card]")).not.toBeNull()
+    expect(doc.querySelector("[data-dossier-decree13-privacy]")?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(doc.querySelector("[data-dossier-print-footer]")?.textContent).toContain("Điều 19 Nghị định 93/2021/NĐ-CP")
   })
 
   it("never renders unpublished draft impact report summary or highlights", async () => {
@@ -660,5 +672,142 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
       expect(cls).toContain("[contain-intrinsic-size:auto_96px]")
       expect(cls).toContain("print:[content-visibility:visible]")
     }
+  })
+
+  it("applies A4 print pagination hygiene, zero .card clipping on multi-page sections, single header, dual vector QRs, and Article 19 footer (DOS/Give#648)", async () => {
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Root wrapper + route-scoped A4 print CSS
+    const root = doc.querySelector("[data-campaign-dossier]")
+    expect(root?.getAttribute("class")).toContain("decree93-report-root")
+    const printStyle = doc.querySelector("style[data-decree93-print-css]")?.textContent ?? ""
+    expect(printStyle).toContain("@page { size: A4 portrait;")
+    expect(printStyle).toContain(".decree93-section")
+
+    // Zero duplicate print-only letterhead; single H1
+    expect(doc.querySelector(".print-only")).toBeNull()
+    expect(doc.querySelectorAll("h1")).toHaveLength(1)
+
+    // Multi-page sections 1-5 never use .card (which forces break-inside: avoid in globals.css)
+    const sectionIds = [
+      "dossier-identity-heading",
+      "dossier-ledger-heading",
+      "dossier-account-changes-heading",
+      "dossier-allocation-heading",
+      "dossier-impact-heading",
+    ]
+    for (const id of sectionIds) {
+      const section = doc.querySelector(`section[aria-labelledby="${id}"]`)
+      expect(section).not.toBeNull()
+      const tokens = (section?.getAttribute("class") ?? "").split(/\s+/)
+      expect(tokens).not.toContain("card")
+      expect(tokens).toContain("decree93-section")
+    }
+
+    // Every table wrapper prevents print horizontal clipping
+    const tables = Array.from(doc.querySelectorAll("table"))
+    expect(tables.length).toBeGreaterThanOrEqual(3)
+    for (const table of tables) {
+      const wrapCls = table.parentElement?.getAttribute("class") ?? ""
+      expect(wrapCls).toContain("overflow-x-auto")
+      expect(wrapCls).toContain("print:overflow-visible")
+      expect(wrapCls).toContain("decree93-table-wrap")
+    }
+
+    // Dual crisp SSR SVG QRs (statement + report) with hardcoded high-contrast fills
+    const svgs = Array.from(doc.querySelectorAll('[data-verification-qr-card] svg[role="img"]'))
+    expect(svgs).toHaveLength(2)
+    for (const svg of svgs) {
+      expect(svg.getAttribute("shape-rendering")).toBe("crispEdges")
+      expect(svg.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+      expect(svg.querySelector('path[fill="#111318"]')).not.toBeNull()
+    }
+
+    // Print-only Article 19 signature footer
+    const printFooter = doc.querySelector("[data-dossier-print-footer]")
+    expect(printFooter).not.toBeNull()
+    const footerCls = printFooter?.getAttribute("class") ?? ""
+    expect(footerCls).toContain("hidden")
+    expect(footerCls).toContain("print:block")
+    expect(footerCls).toContain("decree93-keep-together")
+    expect(printFooter?.textContent).toContain("Đại diện đơn vị / cá nhân vận động")
+    expect(printFooter?.textContent).toContain("Người đối chiếu / tiếp nhận hồ sơ")
+  })
+
+  it("renders exact BigInt VND metrics above MAX_SAFE_INTEGER and enforces the 99% explained-ratio cap (DOS/Give#648)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return {
+          data: defaultTotals({
+            paid_amount: "9007199254740995",
+            disbursed_amount: "9007199254740995",
+            unexplained_out_amount: "1",
+            unexplained_out_count: 1,
+            refunded_amount: "0",
+          }),
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Exact BigInt formatting preserves ...995 and ...994 (no IEEE-754 float rounding to ...996)
+    expect(html).toContain("9.007.199.254.740.995")
+    expect(html).toContain("9.007.199.254.740.994")
+    expect(html).not.toContain("9.007.199.254.740.996")
+
+    // Headline Tỷ lệ chi đã giải trình (%) capped at 99% when any unexplained outflow exists
+    const ratioTile = doc.querySelector("[data-dossier-explained-ratio]")
+    expect(ratioTile?.textContent).toContain("Tỷ lệ chi đã giải trình (%)")
+    expect(ratioTile?.textContent).toContain("99%")
+    expect(ratioTile?.textContent).not.toContain("100%")
+  })
+
+  it("surfaces reconciliation, non-VND campaign, and excluded non-VND statement warnings explicitly (DOS/Give#648)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "public_campaigns") {
+        return {
+          data: defaultTotals({
+            asset: "USD",
+            paid_amount: 50_000_000,
+            disbursed_amount: 80_000_000, // exceeds paid_amount -> isReconciled === false
+            refunded_amount: 0,
+          }),
+        }
+      }
+      if (call.target === "public_statement") {
+        return {
+          data: [
+            {
+              id: "tx-usd-1",
+              direction: "out",
+              asset: "USD",
+              amount: 100,
+              explained: true,
+              category: "goods",
+              is_refund: false,
+              own_transfer_id: null,
+              own_transfer_label: null,
+              returned_by: null,
+              return_bank_fee: 0,
+              milestone_id: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-dossier-non-vnd-campaign-warning]")?.textContent).toContain("USD")
+    expect(doc.querySelector("[data-dossier-reconciliation-warning]")?.textContent).toContain("cần đối chiếu bổ sung")
+    expect(doc.querySelector("[data-dossier-excluded-non-vnd-warning]")?.textContent).toContain("1 giao dịch tiền ra")
   })
 })
