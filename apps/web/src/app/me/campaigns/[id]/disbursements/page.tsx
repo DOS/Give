@@ -14,11 +14,12 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import { CloseIcon, DownloadIcon, PrinterIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
+import { campaignReportHref } from "@/lib/campaign-dossier"
 import { getCampaignById, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
 import {
   computeDisbursementHealth,
@@ -195,14 +196,25 @@ export default async function DisbursementsPage({
         back={{ href: `/me/campaigns/${campaign.id}`, label: campaign.title }}
         title="Giải trình khoản chi"
         actions={
-          <a
-            href={fullExportHref}
-            download={fullExportFilename}
-            className={buttonClass({ variant: "secondary", size: "sm" })}
-          >
-            <DownloadIcon aria-hidden />
-            <span>Tải CSV kiểm toán</span>
-          </a>
+          <>
+            {isPublicStatus(campaign.status) && (
+              <Link
+                href={campaignReportHref(campaign.slug)}
+                className={buttonClass({ variant: "secondary", size: "sm" })}
+              >
+                <PrinterIcon aria-hidden />
+                <span>Xem / In báo cáo Nghị định 93 (PDF)</span>
+              </Link>
+            )}
+            <a
+              href={fullExportHref}
+              download={fullExportFilename}
+              className={buttonClass({ variant: "secondary", size: "sm" })}
+            >
+              <DownloadIcon aria-hidden />
+              <span>Tải CSV kiểm toán</span>
+            </a>
+          </>
         }
       >
         <p>

@@ -683,3 +683,27 @@ describe("disbursements page: PII redaction & opt-in AI receipt assistant (DOS/G
     expect(returnedSection).not.toContain("data-disbursement-ai-masker")
   })
 })
+
+describe("disbursements page: Decree 93 report entry point (DOS/Give#648)", () => {
+  it.each(["live", "settling", "succeeded", "failed", "closed"] as const)(
+    "renders Decree 93 PDF report link for public status '%s'",
+    async (status) => {
+      state.handler = handler({ campaignRow: { ...campaign, status } })
+      const html = await render()
+      expect(html).toContain('href="/chien-dich/quy-a/bao-cao"')
+      expect(html).toContain("Xem / In báo cáo Nghị định 93 (PDF)")
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  )
+
+  it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
+    "omits Decree 93 PDF report link for non-public status '%s'",
+    async (status) => {
+      state.handler = handler({ campaignRow: { ...campaign, status } })
+      const html = await render()
+      expect(html).not.toContain('href="/chien-dich/quy-a/bao-cao"')
+      expect(html).not.toContain("Xem / In báo cáo Nghị định 93 (PDF)")
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  )
+})

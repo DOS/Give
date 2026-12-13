@@ -64,7 +64,7 @@ export function TransparencySummaryBox({
             href={reportUrl}
             className="inline-flex min-h-9 items-center text-sm font-semibold text-primary hover:underline"
           >
-            Hồ sơ quyết toán &amp; tổng kết →
+            Xem / In báo cáo Nghị định 93 (PDF) →
           </Link>
           <Link
             href={statementUrl}

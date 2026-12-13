@@ -22,6 +22,7 @@ import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
 import { Separator } from "@/components/ui/Separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
+import { buildVerificationQrSvgData } from "@/lib/decree-93-report"
 import {
   countStatementRowsByFilter,
   DEMO_CAMPAIGN,
@@ -164,6 +165,8 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
 
   const { overview, bankAccount, fulfilledSponsorMatch, simulatorMatch, rewardTiers, milestones, dossier } = dataset
   const isBack = overview.type === "back"
+  const demoVerificationUrl = `https://give.vn/trai-nghiem?du-an=${encodeURIComponent(overview.slug)}`
+  const demoVerificationQr = useMemo(() => buildVerificationQrSvgData(demoVerificationUrl), [demoVerificationUrl])
 
   // Tab 1 (give): Interactive 1:1 CSR impact simulator state
   const [simInputText, setSimInputText] = useState<string>(() => formatInputDigits(DEMO_SIMULATOR_PRESETS[1]))
@@ -1099,10 +1102,53 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <p className="mt-1 max-w-[68ch] text-muted">{dossier.legalDisclaimer}</p>
                 </div>
 
+                {demoVerificationQr && (
+                  <figure
+                    data-demo-dossier-verification-qr
+                    className="flex flex-col items-start gap-4 rounded-md bg-surface p-4 [print-color-adjust:exact] sm:flex-row sm:items-center"
+                  >
+                    <svg
+                      viewBox={`0 0 ${demoVerificationQr.size} ${demoVerificationQr.size}`}
+                      width={112}
+                      height={112}
+                      shapeRendering="crispEdges"
+                      role="img"
+                      aria-label={`Mã QR minh họa đường dẫn xem trước trên Give.vn cho ${overview.title} — không phải mã chuyển tiền`}
+                      className="size-28 shrink-0 rounded border border-border"
+                    >
+                      <rect width={demoVerificationQr.size} height={demoVerificationQr.size} fill="#ffffff" />
+                      <path d={demoVerificationQr.path} fill="#111318" />
+                    </svg>
+                    <figcaption className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="warning">MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN</Badge>
+                      </div>
+                      <p className="text-sm font-semibold text-fg">Mã QR đối chiếu đường dẫn công khai (bản mẫu)</p>
+                      <p className="text-sm break-all text-muted" data-demo-dossier-verification-url>
+                        {demoVerificationQr.url}
+                      </p>
+                      <p className="text-sm text-muted">
+                        Chỉ mở trang trải nghiệm công khai trên Give.vn — không chứa thông tin ngân hàng và không phải
+                        mã VietQR chuyển khoản.
+                      </p>
+                    </figcaption>
+                  </figure>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 print:hidden">
-                  <Button variant="secondary" size="md" onClick={() => window.print()}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    data-demo-dossier-print
+                    onClick={() => {
+                      if (typeof window !== "undefined" && typeof window.print === "function") {
+                        window.print()
+                      }
+                    }}
+                  >
                     <PrinterIcon width={20} height={20} />
-                    <span>In / Lưu bản xem trước PDF</span>
+                    <span>In / Lưu bản xem trước PDF (A4)</span>
                   </Button>
                   <p className="text-sm text-muted">
                     Chiến dịch thật trên Give.vn xuất tự động bản in A4 &amp; tệp CSV sao kê trực tiếp từ dữ liệu ngân
