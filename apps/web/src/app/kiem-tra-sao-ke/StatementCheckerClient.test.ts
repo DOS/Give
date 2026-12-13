@@ -218,7 +218,9 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(container.textContent)).not.toContain("0900000999")
 
     // Unsupported format triggers accessible role="alert" error Callout
-    const badFile = new File(["%PDF-1.4"], "sao-ke.pdf", { type: "application/pdf" })
+    const badFile = new File(["PK\x03\x04"], "sao-ke.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    })
     const badDt = new DataTransfer()
     badDt.items.add(badFile)
 
@@ -231,7 +233,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
     const alertBox = container.querySelector('[data-checker-error][role="alert"]')
     expect(alertBox).not.toBeNull()
-    expect(normalizeText(alertBox?.textContent)).toContain(".pdf")
+    expect(normalizeText(alertBox?.textContent)).toContain(".docx")
   })
 
   it("displays detected NAPAS bank BIN and mathematical inference badge for cryptic non-top-9 bank CSV", async () => {
