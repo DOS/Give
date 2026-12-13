@@ -532,4 +532,93 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(reconciled.rows[1].rawDescription).not.toContain("Transaction Date")
     expect(reconciled.rows[2].rawDescription).toBe("Ủng hộ trang 2 đợt B")
   })
+
+  it("skips repeated page-2+ exotic headers without corrupting page 1's last row, while never dropping identical monetary rows with non-standard or absent dates", () => {
+    // (a) Multi-page exotic-header PDF: ColA/ColB/ColC/ColD repeated on page 2 is skipped cleanly
+    const exoticPage1: PdfPageText = {
+      pageNumber: 1,
+      width: 842,
+      height: 595,
+      items: [
+        frag("HDBANK CUSTOM EXPORT", 40, 565, 160),
+        frag("ColA", 40, 530, 32),
+        frag("ColB", 200, 530, 32),
+        frag("ColC", 320, 530, 32),
+        frag("ColD", 440, 530, 32),
+        frag("01/11/2026", 40, 500, 54),
+        frag("+1.000.000", 190, 500, 54),
+        frag("HDREF1", 320, 500, 42),
+        frag("Giao dich cuoi trang 1", 440, 500, 120),
+      ],
+    }
+
+    const exoticPage2: PdfPageText = {
+      pageNumber: 2,
+      width: 842,
+      height: 595,
+      items: [
+        frag("ColA", 40, 530, 32),
+        frag("ColB", 200, 530, 32),
+        frag("ColC", 320, 530, 32),
+        frag("ColD", 440, 530, 32),
+        frag("02/11/2026", 40, 500, 54),
+        frag("+2.000.000", 190, 500, 54),
+        frag("HDREF2", 320, 500, 42),
+        frag("Giao dich dau trang 2", 440, 500, 120),
+      ],
+    }
+
+    const exoticResult = extractPdfTableGrid([exoticPage1, exoticPage2])
+    // Preamble (1) + header (1) + 2 transactions = 4 rows; page 1's amount must NOT be merged with "ColB"
+    expect(exoticResult.grid).toHaveLength(4)
+    expect(exoticResult.grid[1]).toEqual(["ColA", "ColB", "ColC", "ColD"])
+    expect(exoticResult.grid[2]).toEqual(["01/11/2026", "+1.000.000", "HDREF1", "Giao dich cuoi trang 1"])
+    expect(exoticResult.grid[3]).toEqual(["02/11/2026", "+2.000.000", "HDREF2", "Giao dich dau trang 2"])
+
+    // (b1) Identical headerless monetary rows on page 1 & page 2 with non-standard date ("01 Nov 2026")
+    const nonStdDatePage1: PdfPageText = {
+      pageNumber: 1,
+      width: 842,
+      height: 595,
+      items: [frag("01 Nov 2026", 40, 510, 62), frag("500.000", 220, 510, 42), frag("UNG HO DINH KY", 380, 510, 96)],
+    }
+    const nonStdDatePage2: PdfPageText = {
+      pageNumber: 2,
+      width: 842,
+      height: 595,
+      items: [frag("01 Nov 2026", 40, 510, 62), frag("500.000", 220, 510, 42), frag("UNG HO DINH KY", 380, 510, 96)],
+    }
+
+    const nonStdResult = extractPdfTableGrid([nonStdDatePage1, nonStdDatePage2])
+    expect(nonStdResult.grid).toHaveLength(2)
+    expect(nonStdResult.grid[0]).toEqual(["01 Nov 2026", "500.000", "UNG HO DINH KY"])
+    expect(nonStdResult.grid[1]).toEqual(["01 Nov 2026", "500.000", "UNG HO DINH KY"])
+
+    // (b2) Identical headerless monetary rows on page 1 & page 2 with NO date column at all
+    const noDatePage1: PdfPageText = {
+      pageNumber: 1,
+      width: 842,
+      height: 595,
+      items: [
+        frag("TX-REPEAT", 40, 510, 58),
+        frag("1.000.000", 220, 510, 50),
+        frag("CHUYEN KHOAN UNG HO", 380, 510, 125),
+      ],
+    }
+    const noDatePage2: PdfPageText = {
+      pageNumber: 2,
+      width: 842,
+      height: 595,
+      items: [
+        frag("TX-REPEAT", 40, 510, 58),
+        frag("1.000.000", 220, 510, 50),
+        frag("CHUYEN KHOAN UNG HO", 380, 510, 125),
+      ],
+    }
+
+    const noDateResult = extractPdfTableGrid([noDatePage1, noDatePage2])
+    expect(noDateResult.grid).toHaveLength(2)
+    expect(noDateResult.grid[0]).toEqual(["TX-REPEAT", "1.000.000", "CHUYEN KHOAN UNG HO"])
+    expect(noDateResult.grid[1]).toEqual(["TX-REPEAT", "1.000.000", "CHUYEN KHOAN UNG HO"])
+  })
 })

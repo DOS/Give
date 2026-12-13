@@ -159,19 +159,34 @@ function sanitizeClientPreviewFilename(name: string): string | undefined {
 
 function serializeBoundedAiPreviewBody(filename: string | undefined, rows: string[][]): string {
   const encoder = new TextEncoder()
-  const build = (trimmedRows: string[][]) =>
+  const build = (name: string | undefined, trimmedRows: string[][]) =>
     JSON.stringify({
-      ...(filename ? { filename } : {}),
+      ...(name ? { filename: name } : {}),
       rows: trimmedRows,
     })
 
-  let serialized = build(rows)
+  let serialized = build(filename, rows)
   if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
     return serialized
   }
 
-  for (const cap of [80, 50, 32]) {
-    serialized = build(rows.map((row) => row.map((cell) => cell.slice(0, cap))))
+  let candidateRows = rows
+  for (const cap of [80, 50, 32, 20, 12, 8]) {
+    candidateRows = rows.map((row) => row.map((cell) => cell.slice(0, cap)))
+    serialized = build(filename, candidateRows)
+    if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
+      return serialized
+    }
+  }
+
+  serialized = build(undefined, candidateRows)
+  if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
+    return serialized
+  }
+
+  while (candidateRows.length > 2) {
+    candidateRows = candidateRows.slice(0, -1)
+    serialized = build(undefined, candidateRows)
     if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
       return serialized
     }
@@ -298,6 +313,7 @@ export function StatementCheckerClient() {
 
   useEffect(() => {
     return () => {
+      requestSeqRef.current += 1
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
     }
@@ -491,6 +507,8 @@ export function StatementCheckerClient() {
         messageVi?: string
       } | null
 
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
+
       if (!response.ok || !payload?.layout) {
         const fallbackMessage =
           response.status === 429
@@ -562,6 +580,7 @@ export function StatementCheckerClient() {
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
+    event.target.value = ""
     if (!file) return
     void processLocalFile(file)
   }
@@ -687,7 +706,7 @@ export function StatementCheckerClient() {
             {isParsing && (isReadingPdf || pdfProgress !== null) && (
               <div data-pdf-progress-panel className="space-y-3 rounded-md bg-surface p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-3">
                     <SpinnerIcon />
                     <div className="min-w-0">
                       <p className="font-semibold text-fg tabular-nums" data-pdf-progress-text>
@@ -736,7 +755,7 @@ export function StatementCheckerClient() {
                   Tệp PDF bạn chọn chỉ chứa hình ảnh trang in nên trình duyệt không thể đọc lớp văn bản để đối soát số
                   dư liên tục chính xác.
                 </p>
-                <p className="max-w-[68ch] text-sm text-muted">
+                <p className="max-w-[68ch] text-sm text-fg">
                   Bạn hãy tải tệp <strong className="font-semibold text-fg">PDF sao kê gốc kỹ thuật số</strong> hoặc{" "}
                   <strong className="font-semibold text-fg">Excel (.xlsx) / CSV</strong> trực tiếp từ ứng dụng hoặc
                   Internet Banking của ngân hàng rồi thả lại vào đây.
@@ -761,7 +780,7 @@ export function StatementCheckerClient() {
                   mã khách hàng). Vì Give xử lý 100% cục bộ và không gửi tệp lên máy chủ, công cụ không tự mở khóa mật
                   khẩu.
                 </p>
-                <p className="max-w-[68ch] text-sm text-muted">
+                <p className="max-w-[68ch] text-sm text-fg">
                   Hãy mở tệp PDF trên thiết bị cá nhân rồi lưu hoặc in lại thành bản{" "}
                   <strong className="font-semibold text-fg">PDF không mật khẩu</strong>, hoặc xuất bản{" "}
                   <strong className="font-semibold text-fg">PDF không khóa / Excel (.xlsx) / CSV</strong> từ ứng dụng

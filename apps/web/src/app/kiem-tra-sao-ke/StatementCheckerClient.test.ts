@@ -3,7 +3,12 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { makeReferenceCode, StatementCheckerError, type PdfExtractionProgress } from "@/lib/statement-checker"
+import {
+  makeReferenceCode,
+  MAX_PARSED_ROWS,
+  StatementCheckerError,
+  type PdfExtractionProgress,
+} from "@/lib/statement-checker"
 import { createEncryptedPdfStub, createScannedImageOnlyPdf, createVietnameseBankStatementPdf } from "@/test/pdf-file"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -997,6 +1002,201 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("HDBank")
     expect(normalizeText(container.querySelector("[data-ai-override-badge]")?.textContent)).toBe(
       "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
+    )
+  })
+
+  it("aborts in-flight PDF A when CSV B is dropped so stale PDF A never overwrites CSV B or flashes errors, and resets input.value for re-selecting the same file", async () => {
+    let stalePdfSignal: AbortSignal | undefined
+    let resolveStalePdf!: (value: unknown) => void
+    let callIdx = 0
+
+    extractGridOverride.impl = (file, options) => {
+      callIdx += 1
+      if (callIdx === 1) {
+        stalePdfSignal = options?.signal
+        return new Promise((resolve) => {
+          resolveStalePdf = resolve
+        })
+      }
+      return Promise.resolve({
+        grid: [
+          ["Ngày GD", "Số CT", "Ghi nợ", "Ghi có", "Số dư", "Nội dung chi tiết"],
+          ["01/11/2026", "CSV01", "0", "2.000.000", "12.000.000", "GV-DEMO-201 CSV B thắng cuộc"],
+        ],
+        truncatedByParser: false,
+      })
+    }
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    // Start in-flight PDF A
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], "slow-pdf-a.pdf", { type: "application/pdf" }))
+    expect(fileInput.value).toBe("")
+    expect(container.querySelector("[data-pdf-progress-panel]")).not.toBeNull()
+    expect(stalePdfSignal?.aborted).toBe(false)
+
+    // Drop CSV B while PDF A is still running -> PDF A is aborted and CSV B takes over cleanly
+    const csvB = new File(["dummy"], "fast-csv-b.csv", { type: "text/csv" })
+    await selectFile(fileInput, csvB)
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("fast-csv-b.csv"))
+    )
+
+    expect(stalePdfSignal?.aborted).toBe(true)
+    expect(fileInput.value).toBe("")
+    expect(container.querySelector("[data-pdf-progress-panel]")).toBeNull()
+
+    // Even if stale PDF A resolves later with different data, CSV B stays intact with zero error flash
+    await act(async () => {
+      resolveStalePdf({
+        grid: [
+          ["Ngày giao dịch", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung"],
+          ["09/11/2026", "0", "9.000.000", "9.000.000", "STALE PDF A SHOULD NEVER APPEAR"],
+        ],
+        pdfMeta: { totalPages: 3, processedPages: 3, truncatedByPages: false },
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector("[data-local-file-name]")?.textContent).toContain("fast-csv-b.csv")
+    expect(normalizeText(container.textContent)).toContain("CSV B thắng cuộc")
+    expect(normalizeText(container.textContent)).not.toContain("STALE PDF A")
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+
+    // Re-selecting the exact same filename triggers onChange again because input.value was reset to ""
+    await selectFile(fileInput, new File(["dummy-v2"], "fast-csv-b.csv", { type: "text/csv" }))
+    expect(callIdx).toBe(3)
+    expect(fileInput.value).toBe("")
+  })
+
+  it("ignores stale opt-in AI response.json() resolution after user switches to a sample bank", async () => {
+    let resolveJson!: (value: unknown) => void
+    const fetchMock = vi.fn(
+      async () =>
+        ({
+          ok: false,
+          status: 503,
+          json: () =>
+            new Promise((resolve) => {
+              resolveJson = resolve
+            }),
+        }) as unknown as Response
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const exoticFile = new File(["ColA,ColB,ColC\n01/11/2026,100000,NOTE"], "exotic-race.csv", { type: "text/csv" })
+    await selectFile(fileInput, exoticFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-map-trigger]")))
+
+    // Start opt-in AI call (stalls inside response.json())
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!.click()
+    })
+    await waitForCondition(() => Boolean(resolveJson))
+
+    // User switches to VCB sample bank while response.json() is still pending
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')!.click()
+    })
+    const liveBefore = normalizeText(container.querySelector("[data-checker-live]")?.textContent)
+    expect(liveBefore).toContain("Vietcombank")
+
+    // Now the stale response.json() resolves with an error payload — must NOT leak error or overwrite live announcement
+    await act(async () => {
+      resolveJson({ error: "ai_unavailable", messageVi: "LỖI CŨ KHÔNG ĐƯỢC HIỆN" })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+    expect(container.querySelector("[data-ai-mapper-error]")).toBeNull()
+    expect(normalizeText(container.querySelector("[data-checker-live]")?.textContent)).toBe(liveBefore)
+  })
+
+  it("strictly enforces <= 8,192 UTF-8 bytes when sending wide 15x16 Vietnamese previews to opt-in AI mapper", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "ai_unavailable",
+            messageVi: "Tạm ngưng.",
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    // 11 preamble rows (2 dense Vietnamese cells) + 4 tabular rows (16 dense Vietnamese cells) = 15 preview rows (> 15 KB raw UTF-8)
+    const denseVi = "ƯớcNguyệnThiệnNguyệnMiềnTrungỦngHộ".repeat(6)
+    const wideGrid: string[][] = [
+      ...Array.from({ length: 11 }, (_, r) => [`TiêuĐềPhụ${r + 1}${denseVi}`, denseVi]),
+      ...Array.from({ length: 4 }, (_, r) =>
+        Array.from({ length: 16 }, (_, c) => (r === 0 ? `CộtTiếngViệt${c + 1}${denseVi}` : denseVi))
+      ),
+    ]
+
+    extractGridOverride.impl = async () => ({
+      grid: wideGrid,
+      truncatedByParser: false,
+      pdfMeta: { totalPages: 1, processedPages: 1, truncatedByPages: false },
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const longName = `${"sao-ke-tieng-viet-rat-dai-".repeat(6)}.pdf`
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], longName, { type: "application/pdf" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-map-trigger]")))
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    const bodyText = String(init.body)
+    const byteLength = new TextEncoder().encode(bodyText).byteLength
+    expect(byteLength).toBeLessThanOrEqual(8192)
+
+    const parsed = JSON.parse(bodyText) as { rows: string[][] }
+    expect(parsed.rows.length).toBeGreaterThanOrEqual(2)
+    expect(parsed.rows.length).toBeLessThanOrEqual(15)
+  })
+
+  it("renders BOTH 150-page PDF truncation callout and 5,000-row cap callout when a PDF hits both limits", async () => {
+    const header = ["Ngày giao dịch", "Số bút toán", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung giao dịch"]
+    const dataRows = Array.from({ length: MAX_PARSED_ROWS }, (_, idx) => [
+      "01/11/2026",
+      `FT${idx + 1}`,
+      "0",
+      "1.000",
+      String((idx + 1) * 1000),
+      `Ủng hộ dòng ${idx + 1}`,
+    ])
+
+    extractGridOverride.impl = async () => ({
+      grid: [["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK"], header, ...dataRows],
+      truncatedByParser: true,
+      pdfMeta: {
+        totalPages: 220,
+        processedPages: 150,
+        truncatedByPages: true,
+      },
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], "saoke-lon-220trang.pdf", { type: "application/pdf" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-pdf-truncated-callout]")))
+
+    expect(container.querySelector("[data-pdf-truncated-callout]")).not.toBeNull()
+    expect(container.querySelector("[data-truncated-callout]")).not.toBeNull()
+    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
+      "PDF · 150/220 trang · xử lý cục bộ"
     )
   })
 })
