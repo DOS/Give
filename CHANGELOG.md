@@ -12,6 +12,56 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v31B (2026-12-13)
+
+Changes on `dev` since Give v31A (`b49c656f`, Decree 93 Financial Transparency
+Report — Printable A4 & Browser-Local PDF Export with Live Vector Verification
+QR on `/chien-dich/[slug]/bao-cao` — 100% App-only release, zero database schema
+changes, strict anonymous RLS, `#264` co-organizer isolation & Decree 13/2023
+PII protection):
+
+- Pure `BigInt` Decree 93 Report Aggregator, Vector Verification QR &
+  Public-Safe Loader: adds client-safe `apps/web/src/lib/decree-93-report.ts`
+  (exact `BigInt` VND accounting with non-tautological `isReconciled` checks
+  covering unclamped bounds, outflow balance, and malformed inputs; exact
+  `disbursementsExplainedPercent` capped at `99%` whenever any outgoing
+  transaction or VND remains unexplained; non-VND / multi-asset guard; hardened
+  origin/URL validation rejecting embedded credentials, control chars, and
+  oversized hostnames/URLs; deterministic `uqr` vector SVG QR descriptors;
+  zero-PII Decree 13 summary JSON exporter & `+07:00`-safe filename builder;
+  route-scoped `DECREE_93_A4_PRINT_CSS` unclipping multi-page tables) and
+  `server-only` `apps/web/src/server/decree-93-report/loader.ts` using strictly
+  anonymous `dbAs()` (zero `dbService()`, zero cookies/session, fail-closed on
+  invalid slugs & all 6 non-public statuses, zero private column selection,
+  stripping unpublished impact reports) (`#647` / `#650`).
+- Printable A4 Decree 93 Report Upgrade, Vector QR Card, Browser-Local Toolbar &
+  Entry Points: adds SSR-safe zero-JS `VerificationQrCard.tsx` (dual vector
+  `<svg shapeRendering="crispEdges">` QR codes with hardcoded `#ffffff`/`#111318`
+  dark-mode-safe contrast, `+07:00` snapshot timestamp & non-payment notice) and
+  screen-only `ReportToolbar.tsx` (`print:hidden`, `role="group"`, `window.print()`
+  A4 PDF, CSV download, browser-local JSON `Blob` download with deferred
+  `revokeObjectURL` cleanup & clipboard copy with `aria-live="polite"`),
+  upgrades `/chien-dich/[slug]/bao-cao/page.tsx` (removes `.card` clipping on
+  long sections, adds `overflow-x-auto print:overflow-visible decree93-table-wrap`
+  on all 5 table wrappers, renders `BigInt` VND metrics + `Tỷ lệ chi đã giải
+trình (%)`, Decree 13 privacy guarantee, print-only Article 19 archiving &
+  signature footer, `robots: noindex` on 404 & full `openGraph` on public
+  dossiers), and wires entry points across `TransparencySummaryBox`,
+  `/chien-dich/[slug]/sao-ke`, `/me/campaigns/[id]/disbursements` &
+  `/me/campaigns/[id]` (strictly gated on `isPublicStatus` preserving `#264`),
+  plus `/trai-nghiem` Tab 4 print preview & non-payment illustrative QR stamped
+  `MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN` (`#648` / `#652`).
+- Decree 93 A4/PDF & Live QR Discoverability, Privacy Copy & Scoped DOS Claw
+  Guidance: refreshes `/nghi-dinh-93` & `decree-93-checklist.ts`,
+  `/don-vi-to-chuc` & `PartnerFaqAccordion.tsx` (preserving 6-item 3×2 toolkit
+  grid & `FAQPage` JSON-LD counts), `/bao-mat` (documenting 100% browser-local
+  A4 PDF / zero-PII JSON generation with zero server PDF storage & public-URL-only
+  QR codes while preserving all v31A guarantees), and scoped DOS Claw
+  `guided-fallback.ts` guidance respecting `#264` `content_only` isolation and
+  hardening `che mờ` regex matching with negative regression tests proving zero
+  hijacking of statement-checker, scam-check, campaign-creation, disbursement
+  redaction, or violation-report intents (`#649` / `#651`).
+
 ### Give v31A (2026-12-13)
 
 Changes on `dev` since Give v30 (`314c1546`, AI Disbursement Receipt Reader,
@@ -3461,15 +3511,31 @@ Promoted with JOY's approval:
   (`#632` / #636), `/don-vi-to-chuc` OG card, FAQ JSON-LD, cross-links & DOS
   Claw guidance (`#633` / #634), and release docs sync (#637).
 
+- **Give v31A (`#639`–`#641`, 100% App-only release):** Give `main` merged
+  `dev` through #646 (merge commit `b49c656f`, zero new database migrations,
+  verified live on `https://give.vn`: `POST /api/campaigns/disbursement-ai-check`
+  `403` CSRF + `401` unauth with `Cache-Control: no-store` & `nosniff`,
+  `/me/campaigns/.../disbursements` `307` auth redirect, `/bao-mat` `200` with
+  `xu-ly-cuc-bo`/`Canvas 2D`/`RAM máy chủ`/`EXIF`, `/nghi-dinh-93` `200` with
+  6-question `FAQPage` JSON-LD, and `/don-vi-to-chuc` `200` with 8-question
+  `FAQPage` JSON-LD & `#bo-cong-cu`), deploying the pure disbursement receipt
+  reconciliation + Canvas 2D PII redaction engine & owner-only
+  `POST /api/campaigns/disbursement-ai-check` (`#639` / #643),
+  `PiiRedactionModal` + `DisbursementEvidenceAiMasker` UI on
+  `/me/campaigns/[id]/disbursements` (`#640` / #644), `/bao-mat`,
+  `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
+  #642), and release docs sync (#645).
+
 ### Pending Production (on `dev` / Beta, 2026-12-13)
 
-- **Give v31A (`#639`–`#641`, AI Disbursement Receipt Reader, `BigInt`
-  Reconciliation & Browser-Local Decree 13 PII Redaction Tool on
-  `/me/campaigns/[id]/disbursements` — 100% App-only, zero DB changes):** pure
-  reconciliation + Canvas 2D PII redaction engine & owner-only
-  `POST /api/campaigns/disbursement-ai-check` (`#639` / `PR #643`), interactive
-  `PiiRedactionModal` + `DisbursementEvidenceAiMasker` wired into
-  `/me/campaigns/[id]/disbursements` (`#640` / `PR #644`), and `/bao-mat`,
-  `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
-  `PR #642`) are staged on `dev` (`https://beta.give.vn`) awaiting owner
-  Production promotion approval.
+- **Give v31B (`#647`–`#649`, Decree 93 Financial Transparency Report —
+  Printable A4 & Browser-Local PDF Export with Live Vector Verification QR on
+  `/chien-dich/[slug]/bao-cao` — 100% App-only, zero DB changes):** pure
+  `BigInt` accounting engine, hardened vector verification QR builder &
+  strictly anonymous public loader (`#647` / `PR #650`), multi-page-safe A4
+  printable report upgrade, SSR `VerificationQrCard`, browser-local
+  `ReportToolbar`, public-gated entry points & `/trai-nghiem` non-payment
+  preview QR (`#648` / `PR #652`), and `/nghi-dinh-93`, `/don-vi-to-chuc`,
+  `/bao-mat` privacy copy & scoped DOS Claw guidance (`#649` / `PR #651`) are
+  staged on `dev` (`https://beta.give.vn`) awaiting owner Production promotion
+  approval.
