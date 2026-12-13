@@ -9,11 +9,10 @@ import { Callout } from "@/components/ui/Callout"
 import { CheckIcon, CloseIcon, DownloadIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import {
-  DATE_RECONCILIATION_STATUSES,
   DISBURSEMENT_AI_ALLOWED_MIMES,
   DISBURSEMENT_AI_DISCLAIMER_VI,
   DISBURSEMENT_AI_MAX_BYTES,
-  RECONCILIATION_STATUSES,
+  DisbursementAiCheckResponseSchema,
   type AmountReconciliationResult,
   type DateReconciliationResult,
   type DisbursementAiCheckResponse,
@@ -70,6 +69,8 @@ interface AiResultState {
   fileId: string
   fileName: string
   data: DisbursementAiCheckResponse
+  /** True when the organizer redacted and synced this file locally after the AI scan ran. */
+  redactedAfterCheck?: boolean
 }
 
 interface DomFieldValues {
@@ -94,8 +95,8 @@ const INTEGER_RE = /^-?\d+$/
 const YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/
 const ALLOWED_MIME_SET = new Set<string>(DISBURSEMENT_AI_ALLOWED_MIMES)
 
-function formatVndBigIntString(raw: string | null | undefined, options?: { signed?: boolean }): string {
-  if (!raw) return "—"
+function formatVndBigIntString(raw: unknown, options?: { signed?: boolean }): string {
+  if (typeof raw !== "string") return "—"
   const trimmed = raw.trim()
   if (!INTEGER_RE.test(trimmed)) return "—"
   try {
@@ -111,8 +112,8 @@ function formatVndBigIntString(raw: string | null | undefined, options?: { signe
   }
 }
 
-function formatYmdVi(ymd: string | null | undefined): string {
-  if (!ymd) return "—"
+function formatYmdVi(ymd: unknown): string {
+  if (typeof ymd !== "string") return "—"
   const match = YMD_RE.exec(ymd.trim())
   return match ? `${match[3]}/${match[2]}/${match[1]}` : ymd
 }
@@ -145,39 +146,9 @@ function parseRetryAfterSeconds(headerValue: string | null, bodySeconds?: unknow
   return null
 }
 
-function isValidAiCheckResponse(data: unknown): data is DisbursementAiCheckResponse {
-  if (!data || typeof data !== "object") return false
-  const record = data as Record<string, unknown>
-  if (record.ok !== true) return false
-
-  const rec = record.reconciliation as Record<string, unknown> | null | undefined
-  if (!rec || typeof rec !== "object" || typeof rec.status !== "string" || typeof rec.summaryVi !== "string") {
-    return false
-  }
-  if (!(RECONCILIATION_STATUSES as readonly string[]).includes(rec.status)) return false
-
-  const dateRec = record.dateReconciliation as Record<string, unknown> | null | undefined
-  if (
-    !dateRec ||
-    typeof dateRec !== "object" ||
-    typeof dateRec.status !== "string" ||
-    typeof dateRec.summaryVi !== "string"
-  ) {
-    return false
-  }
-  if (!(DATE_RECONCILIATION_STATUSES as readonly string[]).includes(dateRec.status)) return false
-
-  if (!Array.isArray(record.piiRisks)) return false
-  for (const risk of record.piiRisks) {
-    if (!risk || typeof risk !== "object") return false
-    const item = risk as Record<string, unknown>
-    if (typeof item.id !== "string" || typeof item.labelVi !== "string" || typeof item.adviceVi !== "string") {
-      return false
-    }
-  }
-
-  if (typeof record.summaryVi !== "string" || typeof record.disclaimerVi !== "string") return false
-  return true
+function parseValidAiCheckResponse(data: unknown): DisbursementAiCheckResponse | null {
+  const parsed = DisbursementAiCheckResponseSchema.safeParse(data)
+  return parsed.success ? parsed.data : null
 }
 
 function setDomFieldValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
@@ -212,13 +183,27 @@ function syncFilesToNativeInput(
         : typeof DataTransfer !== "undefined"
           ? new DataTransfer()
           : null
-    if (!dt) return false
+    if (!dt) {
+      if (files.length === 0) {
+        input.value = ""
+        return (input.files?.length ?? 0) === 0
+      }
+      return false
+    }
     for (const file of files) {
       dt.items.add(file)
     }
     input.files = dt.files
     return input.files !== null && input.files.length === files.length
   } catch {
+    if (files.length === 0) {
+      try {
+        input.value = ""
+        return (input.files?.length ?? 0) === 0
+      } catch {
+        return false
+      }
+    }
     return false
   }
 }
@@ -311,6 +296,7 @@ export function DisbursementEvidenceAiMasker({
   const isSyncingInputRef = useRef(false)
   const createdUrlsRef = useRef<Set<string>>(new Set())
   const modalReturnFocusRef = useRef<HTMLElement | null>(null)
+  const undoMapRef = useRef<Partial<Record<SuggestionFieldKey, FieldUndoEntry>>>({})
 
   const [queuedFiles, setQueuedFiles] = useState<QueuedEvidenceItem[]>([])
   const [editingFileId, setEditingFileId] = useState<string | null>(null)
@@ -321,6 +307,11 @@ export function DisbursementEvidenceAiMasker({
   const [domValues, setDomValues] = useState<DomFieldValues>(EMPTY_DOM_VALUES)
   const [undoMap, setUndoMap] = useState<Partial<Record<SuggestionFieldKey, FieldUndoEntry>>>({})
   const [statusAnnouncement, setStatusAnnouncement] = useState("")
+
+  const setUndoMapSynced = useCallback((next: Partial<Record<SuggestionFieldKey, FieldUndoEntry>>) => {
+    undoMapRef.current = next
+    setUndoMap(next)
+  }, [])
 
   const createTrackedObjectUrl = useCallback((blob: Blob): string => {
     const url = URL.createObjectURL(blob)
@@ -384,30 +375,56 @@ export function DisbursementEvidenceAiMasker({
     const doc = rootRef.current?.ownerDocument
     if (!doc) return
 
+    let active = true
     const fileInputEl = doc.getElementById(`${idPrefix}-evidence`)
     const fileInput = fileInputEl instanceof HTMLInputElement ? fileInputEl : null
     const parentForm = fileInput?.closest("form") ?? rootRef.current?.closest("form") ?? null
 
     const syncDomSnapshot = () => {
-      const live = readLiveDomValues()
-      setDomValues(live)
-      setUndoMap((prev) => {
-        let changed = false
-        const next: Partial<Record<SuggestionFieldKey, FieldUndoEntry>> = { ...prev }
-        const keys: SuggestionFieldKey[] = ["purpose", "category", "recipient", "milestone", "kind"]
-        for (const key of keys) {
-          const entry = next[key]
-          if (entry && live[key] !== entry.appliedValue) {
-            delete next[key]
-            changed = true
-          }
+      if (!active) return
+      let live = readLiveDomValues()
+
+      // Strict `explainSchema` refund invariant: if the organizer applied a milestone via AI and then
+      // switched into refund mode, auto-clear the AI-applied milestone while leaving manual choices intact.
+      if (mode === "explain" && (live.category === "refund" || live.refund.trim().length > 0)) {
+        const milestoneEntry = undoMapRef.current.milestone
+        const milestoneEl = getFieldElement("milestone")
+        if (
+          milestoneEntry &&
+          milestoneEl &&
+          milestoneEl.value === milestoneEntry.appliedValue &&
+          milestoneEl.value !== ""
+        ) {
+          const clearedUndo: Partial<Record<SuggestionFieldKey, FieldUndoEntry>> = { ...undoMapRef.current }
+          delete clearedUndo.milestone
+          undoMapRef.current = clearedUndo
+          setDomFieldValue(milestoneEl, "")
+          live = readLiveDomValues()
+          setStatusAnnouncement("Đã bỏ mốc mục tiêu đã áp dụng từ AI vì khoản hoàn tiền không thể gắn mốc.")
         }
-        return changed ? next : prev
-      })
+      }
+
+      setDomValues(live)
+      const currentUndo = undoMapRef.current
+      let changed = false
+      const next: Partial<Record<SuggestionFieldKey, FieldUndoEntry>> = { ...currentUndo }
+      const keys: SuggestionFieldKey[] = ["purpose", "category", "recipient", "milestone", "kind"]
+      for (const key of keys) {
+        const entry = next[key]
+        if (entry && live[key] !== entry.appliedValue) {
+          delete next[key]
+          changed = true
+        }
+      }
+      if (changed) {
+        setUndoMapSynced(next)
+      } else {
+        setUndoMap(currentUndo)
+      }
     }
 
-    const handleNativeFileChange = () => {
-      if (isSyncingInputRef.current) return
+    const hydrateFilesFromNativeInput = (announce: boolean) => {
+      if (!active || isSyncingInputRef.current) return
       abortInFlightAiCheck()
       revokeAllObjectUrls()
 
@@ -426,14 +443,20 @@ export function DisbursementEvidenceAiMasker({
       setCheckingFileId(null)
       setAiResult(null)
       setAiError(null)
-      setUndoMap({})
-      if (nextQueue.length > 0) {
-        setStatusAnnouncement(
-          `Đã chọn ${nextQueue.length} ảnh chứng từ. Bạn có thể che thông tin cá nhân trên trình duyệt hoặc bấm Đọc hóa đơn & đối chiếu AI.`
-        )
-      } else {
-        setStatusAnnouncement("Đã xóa danh sách ảnh chứng từ đã chọn.")
+      setUndoMapSynced({})
+      if (announce) {
+        if (nextQueue.length > 0) {
+          setStatusAnnouncement(
+            `Đã chọn ${nextQueue.length} ảnh chứng từ. Bạn có thể che thông tin cá nhân trên trình duyệt hoặc bấm Đọc hóa đơn & đối chiếu AI.`
+          )
+        } else {
+          setStatusAnnouncement("Đã xóa danh sách ảnh chứng từ đã chọn.")
+        }
       }
+    }
+
+    const handleNativeFileChange = () => {
+      hydrateFilesFromNativeInput(true)
     }
 
     const handleFormReset = () => {
@@ -445,9 +468,10 @@ export function DisbursementEvidenceAiMasker({
       setCheckingFileId(null)
       setAiResult(null)
       setAiError(null)
-      setUndoMap({})
+      setUndoMapSynced({})
       setStatusAnnouncement("")
       queueMicrotask(() => {
+        if (!active) return
         setDomValues(readLiveDomValues())
       })
     }
@@ -468,10 +492,15 @@ export function DisbursementEvidenceAiMasker({
     }
 
     queueMicrotask(() => {
+      if (!active) return
       setDomValues(readLiveDomValues())
+      if (fileInput?.files && fileInput.files.length > 0) {
+        hydrateFilesFromNativeInput(false)
+      }
     })
 
     return () => {
+      active = false
       fileInput?.removeEventListener("change", handleNativeFileChange)
       parentForm?.removeEventListener("reset", handleFormReset)
       for (const el of trackedElements) {
@@ -487,6 +516,7 @@ export function DisbursementEvidenceAiMasker({
     mode,
     readLiveDomValues,
     revokeAllObjectUrls,
+    setUndoMapSynced,
   ])
 
   // Abort any in-flight request & revoke every created object URL on unmount.
@@ -543,6 +573,12 @@ export function DisbursementEvidenceAiMasker({
         return
       }
 
+      if (checkingFileId === editingFileId) {
+        abortInFlightAiCheck()
+        setIsChecking(false)
+        setCheckingFileId(null)
+      }
+
       const previousItem = queuedFiles[targetIndex]
       const nextPreviewUrl = createTrackedObjectUrl(result.file)
       const nextItems = queuedFiles.map((item, idx) =>
@@ -566,12 +602,20 @@ export function DisbursementEvidenceAiMasker({
         const downloadUrl = createTrackedObjectUrl(result.file)
         nextItems[targetIndex] = {
           ...nextItems[targetIndex],
+          redacted: false,
           fallbackDownloadUrl: downloadUrl,
         }
         setStatusAnnouncement(
           "Đã tạo ảnh đã che trên trình duyệt nhưng trình duyệt không hỗ trợ tự động thay tệp tải lên. Hãy bấm Tải ảnh đã che xuống thiết bị rồi chọn lại."
         )
       } else {
+        if (aiResult?.fileId === editingFileId) {
+          setAiResult((prev) =>
+            prev && prev.fileId === editingFileId
+              ? { ...prev, fileName: result.file.name, redactedAfterCheck: true }
+              : prev
+          )
+        }
         setStatusAnnouncement(
           `Đã lưu bản đã che thông tin cá nhân (${result.file.name}) vào danh sách chứng từ tải lên.`
         )
@@ -580,7 +624,16 @@ export function DisbursementEvidenceAiMasker({
       setQueuedFiles(nextItems)
       setEditingFileId(null)
     },
-    [createTrackedObjectUrl, editingFileId, queuedFiles, revokeTrackedObjectUrl, syncQueueToNativeFileInput]
+    [
+      abortInFlightAiCheck,
+      aiResult?.fileId,
+      checkingFileId,
+      createTrackedObjectUrl,
+      editingFileId,
+      queuedFiles,
+      revokeTrackedObjectUrl,
+      syncQueueToNativeFileInput,
+    ]
   )
 
   const handleRemoveFile = useCallback(
@@ -589,9 +642,17 @@ export function DisbursementEvidenceAiMasker({
       if (!target) return
 
       const nextItems = queuedFiles.filter((item) => item.id !== fileId)
+      const synced = syncQueueToNativeFileInput(nextItems)
+      if (!synced) {
+        const msg =
+          "Trình duyệt không hỗ trợ tự động bỏ từng ảnh khỏi danh sách tải lên. Hãy chọn lại các ảnh muốn giữ trực tiếp ở ô chọn ảnh phía trên."
+        setAiError({ tone: "warning", messageVi: msg })
+        setStatusAnnouncement(msg)
+        return
+      }
+
       revokeTrackedObjectUrl(target.previewUrl)
       revokeTrackedObjectUrl(target.fallbackDownloadUrl)
-      syncQueueToNativeFileInput(nextItems)
 
       if (checkingFileId === fileId) {
         abortInFlightAiCheck()
@@ -601,7 +662,7 @@ export function DisbursementEvidenceAiMasker({
       if (aiResult?.fileId === fileId) {
         setAiResult(null)
         setAiError(null)
-        setUndoMap({})
+        setUndoMapSynced({})
       }
       if (editingFileId === fileId) {
         setEditingFileId(null)
@@ -617,6 +678,7 @@ export function DisbursementEvidenceAiMasker({
       editingFileId,
       queuedFiles,
       revokeTrackedObjectUrl,
+      setUndoMapSynced,
       syncQueueToNativeFileInput,
     ]
   )
@@ -736,7 +798,8 @@ export function DisbursementEvidenceAiMasker({
           return
         }
 
-        if (!isValidAiCheckResponse(parsedBody)) {
+        const validatedData = parseValidAiCheckResponse(parsedBody)
+        if (!validatedData) {
           const msg =
             "Phản hồi từ máy chủ kiểm tra chứng từ AI không đúng định dạng. Công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng."
           setAiError({ tone: "danger", messageVi: msg })
@@ -747,11 +810,12 @@ export function DisbursementEvidenceAiMasker({
         setAiResult({
           fileId: item.id,
           fileName: item.file.name,
-          data: parsedBody,
+          data: validatedData,
+          redactedAfterCheck: false,
         })
-        setUndoMap({})
+        setUndoMapSynced({})
         setStatusAnnouncement(
-          `Đã hoàn tất kiểm tra AI cho ảnh ${item.file.name}: ${amountStatusBadge(parsedBody.reconciliation.status).label}, phát hiện ${parsedBody.piiRisks.length} cảnh báo thông tin cá nhân.`
+          `Đã hoàn tất kiểm tra AI cho ảnh ${item.file.name}: ${amountStatusBadge(validatedData.reconciliation.status).label}, phát hiện ${validatedData.piiRisks.length} cảnh báo thông tin cá nhân.`
         )
       } catch (error: unknown) {
         if (requestId !== requestSeqRef.current || controller.signal.aborted) {
@@ -777,7 +841,7 @@ export function DisbursementEvidenceAiMasker({
         }
       }
     },
-    [campaignId, fetchImpl, transactionId]
+    [campaignId, fetchImpl, setUndoMapSynced, transactionId]
   )
 
   // Strict `explainSchema` refund invariant: never overwrite category="refund" or attach milestone on refunds.
@@ -822,19 +886,20 @@ export function DisbursementEvidenceAiMasker({
         if (!hasOption) return
       }
 
-      const existingUndo = undoMap[field]
+      const existingUndo = undoMapRef.current[field]
       const previousValue =
         existingUndo && targetEl.value === existingUndo.appliedValue ? existingUndo.previousValue : targetEl.value
 
+      const nextUndo: Partial<Record<SuggestionFieldKey, FieldUndoEntry>> = {
+        ...undoMapRef.current,
+        [field]: { previousValue, appliedValue: suggestedValue },
+      }
+      setUndoMapSynced(nextUndo)
       setDomFieldValue(targetEl, suggestedValue)
       setDomValues(readLiveDomValues())
-      setUndoMap((prev) => ({
-        ...prev,
-        [field]: { previousValue, appliedValue: suggestedValue },
-      }))
       setStatusAnnouncement(`Đã áp dụng gợi ý ${labelVi}. Bạn có thể bấm Hoàn tác hoặc tự chỉnh sửa bất kỳ lúc nào.`)
     },
-    [getFieldElement, mode, readLiveDomValues, undoMap]
+    [getFieldElement, mode, readLiveDomValues, setUndoMapSynced]
   )
 
   const undoFieldSuggestion = useCallback(
@@ -844,26 +909,31 @@ export function DisbursementEvidenceAiMasker({
       const targetEl = getFieldElement(field)
       if (!targetEl) return
 
+      if (mode === "explain" && field === "milestone") {
+        const liveCat = getFieldElement("category")?.value ?? ""
+        const liveRef = getFieldElement("refund")?.value ?? ""
+        if ((liveCat === "refund" || liveRef.trim().length > 0) && entry.previousValue.trim().length > 0) {
+          setStatusAnnouncement("Khoản hoàn tiền không thể gắn lại mốc mục tiêu.")
+          return
+        }
+      }
+
       // Manual-edit protection: never overwrite if the organizer modified the field after Apply.
       if (targetEl.value !== entry.appliedValue) {
-        setUndoMap((prev) => {
-          const next = { ...prev }
-          delete next[field]
-          return next
-        })
+        const nextUndo = { ...undoMapRef.current }
+        delete nextUndo[field]
+        setUndoMapSynced(nextUndo)
         return
       }
 
+      const nextUndo = { ...undoMapRef.current }
+      delete nextUndo[field]
+      setUndoMapSynced(nextUndo)
       setDomFieldValue(targetEl, entry.previousValue)
       setDomValues(readLiveDomValues())
-      setUndoMap((prev) => {
-        const next = { ...prev }
-        delete next[field]
-        return next
-      })
       setStatusAnnouncement(`Đã hoàn tác ${labelVi} về giá trị trước đó.`)
     },
-    [activeUndo, getFieldElement, readLiveDomValues]
+    [activeUndo, getFieldElement, mode, readLiveDomValues, setUndoMapSynced]
   )
 
   const suggestedMilestoneId = mode === "explain" ? (aiResult?.data.suggestedMilestoneId ?? null) : null
@@ -872,12 +942,23 @@ export function DisbursementEvidenceAiMasker({
     : null
 
   const editingAiHints =
-    editingItem && aiResult && aiResult.fileId === editingItem.id ? aiResult.data.piiRisks : undefined
+    editingItem && aiResult && aiResult.fileId === editingItem.id && !aiResult.redactedAfterCheck
+      ? aiResult.data.piiRisks
+      : undefined
 
   const amountBadge = aiResult ? amountStatusBadge(aiResult.data.reconciliation.status) : null
   const dateBadge = aiResult ? dateStatusBadge(aiResult.data.dateReconciliation.status) : null
   const hasHighPiiRisk = Boolean(aiResult?.data.piiRisks.some((item) => item.severity === "high"))
   const normalizedAsset = (txAsset ?? "VND").trim().toUpperCase() || "VND"
+  const hasSuggestionRows =
+    (mode === "explain" &&
+      Boolean(
+        aiResult?.data.suggestedPurposeVi ||
+        aiResult?.data.suggestedCategory ||
+        aiResult?.data.suggestedRecipientVi ||
+        matchedMilestone
+      )) ||
+    Boolean(aiResult?.data.suggestedEvidenceKind)
 
   const checkedQueueItem = aiResult ? (queuedFiles.find((item) => item.id === aiResult.fileId) ?? null) : null
 
@@ -899,9 +980,18 @@ export function DisbursementEvidenceAiMasker({
 
       {queuedFiles.length === 0 ? (
         <p className="text-sm text-muted" data-masker-empty-hint>
-          Sau khi chọn ảnh chứng từ phía trên, bạn có thể che kín số CCCD, số điện thoại, số tài khoản ngay trên trình
-          duyệt (không cần gửi lên máy chủ) hoặc bấm nút đọc hóa đơn bằng AI để đối chiếu số tiền{" "}
-          {normalizedAsset === "VND" ? "VNĐ" : normalizedAsset}.
+          {normalizedAsset === "VND" ? (
+            <>
+              Sau khi chọn ảnh chứng từ phía trên, bạn có thể che kín số CCCD, số điện thoại, số tài khoản ngay trên
+              trình duyệt (không cần gửi lên máy chủ) hoặc bấm nút đọc hóa đơn bằng AI để đối chiếu số tiền VNĐ.
+            </>
+          ) : (
+            <>
+              Sau khi chọn ảnh chứng từ phía trên, bạn có thể che kín số CCCD, số điện thoại, số tài khoản ngay trên
+              trình duyệt (không cần gửi lên máy chủ) hoặc bấm nút đọc hóa đơn bằng AI để đối chiếu ngày và phát hiện
+              thông tin cá nhân (giao dịch {normalizedAsset} không tự động đối chiếu số tiền VNĐ).
+            </>
+          )}
         </p>
       ) : (
         <div className="space-y-4" data-evidence-queue>
@@ -943,11 +1033,7 @@ export function DisbursementEvidenceAiMasker({
               const canRunAi = isSupportedAiImageFile(item.file)
               const isCheckingThis = isChecking && checkingFileId === item.id
               return (
-                <li
-                  key={item.id}
-                  data-queue-item={item.id}
-                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between"
-                >
+                <li key={item.id} data-queue-item={item.id} className="flex flex-col gap-3 py-3">
                   <div className="flex min-w-0 items-start gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -959,11 +1045,17 @@ export function DisbursementEvidenceAiMasker({
                       <p className="text-sm font-medium break-all text-fg">{item.file.name}</p>
                       <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
                         <span className="tabular-nums">{formatBytesVi(item.file.size)}</span>
-                        {item.redacted && (
-                          <Badge tone="brand" data-redacted-badge>
-                            Đã che cục bộ
-                            {item.appliedBoxes > 0 ? ` (${item.appliedBoxes} vùng)` : ""}
+                        {item.fallbackDownloadUrl ? (
+                          <Badge tone="warning" data-redacted-sync-warning>
+                            Chưa thay tệp tải lên
                           </Badge>
+                        ) : (
+                          item.redacted && (
+                            <Badge tone="brand" data-redacted-badge>
+                              Đã che cục bộ
+                              {item.appliedBoxes > 0 ? ` (${item.appliedBoxes} vùng)` : ""}
+                            </Badge>
+                          )
                         )}
                       </div>
                       {!canRunAi && (
@@ -994,7 +1086,7 @@ export function DisbursementEvidenceAiMasker({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       variant="secondary"
@@ -1065,6 +1157,9 @@ export function DisbursementEvidenceAiMasker({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-fg">
               Kết quả đối chiếu AI · <span className="font-normal break-all text-muted">{aiResult.fileName}</span>
+              {aiResult.redactedAfterCheck && (
+                <span className="ml-1 font-normal text-muted">(từ bản trước khi che)</span>
+              )}
             </p>
             <Badge tone="info">{confidenceLabelVi(aiResult.data.confidence)}</Badge>
           </div>
@@ -1138,18 +1233,44 @@ export function DisbursementEvidenceAiMasker({
 
           {/* Decree 13 PII Risk Warnings */}
           <div data-ai-pii-risks>
-            {aiResult.data.piiRisks.length > 0 ? (
+            {aiResult.redactedAfterCheck ? (
+              <Callout
+                tone="success"
+                title="Đã che thông tin cá nhân trên trình duyệt sau lần quét AI này"
+                data-ai-pii-redacted-notice
+              >
+                <p className="text-sm">
+                  Bản ảnh đã che cục bộ đang được gắn sẵn vào danh sách chứng từ tải lên. Bạn có thể mở lại công cụ che
+                  để chỉnh thêm hoặc bấm Đọc hóa đơn &amp; đối chiếu AI để kiểm tra lại bản đã che.
+                </p>
+                {checkedQueueItem && (
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="min-h-11"
+                      data-open-redaction-from-ai
+                      onClick={(event) => handleOpenRedaction(checkedQueueItem.id, event.currentTarget)}
+                    >
+                      <ShieldIcon width={16} height={16} aria-hidden />
+                      <span>Mở công cụ che để chỉnh thêm</span>
+                    </Button>
+                  </div>
+                )}
+              </Callout>
+            ) : aiResult.data.piiRisks.length > 0 ? (
               <Callout
                 tone={hasHighPiiRisk ? "danger" : "warning"}
                 title={
-                  refund
+                  refund || isRefundSelected
                     ? `Phát hiện ${aiResult.data.piiRisks.length} vùng có thông tin cá nhân trên ảnh hoàn tiền`
                     : `Phát hiện ${aiResult.data.piiRisks.length} thông tin cá nhân cần che (Nghị định 13/2023)`
                 }
               >
                 <ul className="space-y-2 text-sm">
                   {aiResult.data.piiRisks.map((risk) => (
-                    <li key={risk.id} className="space-y-0.5">
+                    <li key={risk.id} className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-fg">{risk.labelVi}</span>
                         <Badge tone={risk.severity === "high" ? "danger" : "warning"}>
@@ -1185,238 +1306,246 @@ export function DisbursementEvidenceAiMasker({
           </div>
 
           {/* Explicit Manual-Edit-Safe Suggestions */}
-          <div className="space-y-3 border-t border-border pt-4" data-ai-suggestions>
-            <p className="text-sm font-semibold text-fg">
-              {mode === "explain" ? "Gợi ý điền nhanh (chỉ áp dụng khi bạn bấm)" : "Gợi ý loại chứng từ"}
-            </p>
-
-            {mode === "explain" && isRefundSelected && (
-              <p className="text-sm text-warning" data-refund-guard-note>
-                Đang chọn khoản hoàn tiền cho người ủng hộ — trợ lý sẽ không thay đổi loại khoản chi hoặc gắn mốc mục
-                tiêu.
+          {(hasSuggestionRows || (mode === "explain" && isRefundSelected)) && (
+            <div className="space-y-3 border-t border-border pt-4" data-ai-suggestions>
+              <p className="text-sm font-semibold text-fg">
+                {mode === "explain" ? "Gợi ý điền nhanh (chỉ áp dụng khi bạn bấm)" : "Gợi ý loại chứng từ"}
               </p>
-            )}
 
-            <div className="divide-y divide-border">
-              {mode === "explain" && aiResult.data.suggestedPurposeVi && (
-                <div
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
-                  data-suggestion-row="purpose"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-fg">Mục đích chi</p>
-                    <p className="text-sm break-words text-muted">{aiResult.data.suggestedPurposeVi}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {activeUndo.purpose ? (
-                      <>
-                        <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
-                          Đã áp dụng
-                        </Badge>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="min-h-11"
-                          data-undo-field="purpose"
-                          onClick={() => undoFieldSuggestion("purpose", "Mục đích")}
-                        >
-                          Hoàn tác
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11"
-                        data-apply-field="purpose"
-                        onClick={() => applyFieldSuggestion("purpose", aiResult.data.suggestedPurposeVi!, "Mục đích")}
-                      >
-                        Áp dụng
-                      </Button>
-                    )}
-                  </div>
-                </div>
+              {mode === "explain" && isRefundSelected && (
+                <p className="text-sm text-warning" data-refund-guard-note>
+                  Đang chọn khoản hoàn tiền cho người ủng hộ — trợ lý sẽ không thay đổi loại khoản chi hoặc gắn mốc mục
+                  tiêu.
+                  {domValues.milestone !== "" &&
+                    " Bạn đang chọn một mốc mục tiêu thủ công; hãy chuyển “Gắn vào mốc mục tiêu” về “Không gắn mốc” trước khi gửi giải trình."}
+                </p>
               )}
 
-              {mode === "explain" && aiResult.data.suggestedCategory && (
-                <div
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
-                  data-suggestion-row="category"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-fg">Loại khoản chi</p>
-                    <p className="text-sm text-muted">{categoryLabelVi(aiResult.data.suggestedCategory)}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {activeUndo.category ? (
-                      <>
-                        <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
-                          Đã áp dụng
-                        </Badge>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="min-h-11"
-                          data-undo-field="category"
-                          onClick={() => undoFieldSuggestion("category", "Loại khoản chi")}
-                        >
-                          Hoàn tác
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11"
-                        data-apply-field="category"
-                        disabled={isRefundSelected}
-                        onClick={() =>
-                          applyFieldSuggestion("category", aiResult.data.suggestedCategory!, "Loại khoản chi")
-                        }
-                      >
-                        Áp dụng
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
+              {hasSuggestionRows && (
+                <div className="divide-y divide-border">
+                  {mode === "explain" && aiResult.data.suggestedPurposeVi && (
+                    <div
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+                      data-suggestion-row="purpose"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-medium text-fg">Mục đích chi</p>
+                        <p className="text-sm break-words text-muted">{aiResult.data.suggestedPurposeVi}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {activeUndo.purpose ? (
+                          <>
+                            <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
+                              Đã áp dụng
+                            </Badge>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11"
+                              data-undo-field="purpose"
+                              onClick={() => undoFieldSuggestion("purpose", "Mục đích")}
+                            >
+                              Hoàn tác
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11"
+                            data-apply-field="purpose"
+                            onClick={() =>
+                              applyFieldSuggestion("purpose", aiResult.data.suggestedPurposeVi!, "Mục đích")
+                            }
+                          >
+                            Áp dụng
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-              {mode === "explain" && aiResult.data.suggestedRecipientVi && (
-                <div
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
-                  data-suggestion-row="recipient"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-fg">Người nhận (công khai)</p>
-                    <p className="text-sm break-words text-muted">{aiResult.data.suggestedRecipientVi}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {activeUndo.recipient ? (
-                      <>
-                        <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
-                          Đã áp dụng
-                        </Badge>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="min-h-11"
-                          data-undo-field="recipient"
-                          onClick={() => undoFieldSuggestion("recipient", "Người nhận")}
-                        >
-                          Hoàn tác
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11"
-                        data-apply-field="recipient"
-                        onClick={() =>
-                          applyFieldSuggestion("recipient", aiResult.data.suggestedRecipientVi!, "Người nhận")
-                        }
-                      >
-                        Áp dụng
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
+                  {mode === "explain" && aiResult.data.suggestedCategory && (
+                    <div
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+                      data-suggestion-row="category"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-medium text-fg">Loại khoản chi</p>
+                        <p className="text-sm text-muted">{categoryLabelVi(aiResult.data.suggestedCategory)}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {activeUndo.category ? (
+                          <>
+                            <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
+                              Đã áp dụng
+                            </Badge>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11"
+                              data-undo-field="category"
+                              onClick={() => undoFieldSuggestion("category", "Loại khoản chi")}
+                            >
+                              Hoàn tác
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11"
+                            data-apply-field="category"
+                            disabled={isRefundSelected}
+                            onClick={() =>
+                              applyFieldSuggestion("category", aiResult.data.suggestedCategory!, "Loại khoản chi")
+                            }
+                          >
+                            Áp dụng
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-              {mode === "explain" && matchedMilestone && (
-                <div
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
-                  data-suggestion-row="milestone"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-fg">Mốc mục tiêu</p>
-                    <p className="text-sm break-words text-muted">{matchedMilestone.title}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {activeUndo.milestone ? (
-                      <>
-                        <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
-                          Đã áp dụng
-                        </Badge>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="min-h-11"
-                          data-undo-field="milestone"
-                          onClick={() => undoFieldSuggestion("milestone", "Mốc mục tiêu")}
-                        >
-                          Hoàn tác
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11"
-                        data-apply-field="milestone"
-                        disabled={isRefundSelected}
-                        onClick={() => applyFieldSuggestion("milestone", matchedMilestone.id, "Mốc mục tiêu")}
-                      >
-                        Áp dụng
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
+                  {mode === "explain" && aiResult.data.suggestedRecipientVi && (
+                    <div
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+                      data-suggestion-row="recipient"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-medium text-fg">Người nhận (công khai)</p>
+                        <p className="text-sm break-words text-muted">{aiResult.data.suggestedRecipientVi}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {activeUndo.recipient ? (
+                          <>
+                            <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
+                              Đã áp dụng
+                            </Badge>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11"
+                              data-undo-field="recipient"
+                              onClick={() => undoFieldSuggestion("recipient", "Người nhận")}
+                            >
+                              Hoàn tác
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11"
+                            data-apply-field="recipient"
+                            onClick={() =>
+                              applyFieldSuggestion("recipient", aiResult.data.suggestedRecipientVi!, "Người nhận")
+                            }
+                          >
+                            Áp dụng
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
-              {aiResult.data.suggestedEvidenceKind && (
-                <div
-                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
-                  data-suggestion-row="kind"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-fg">Loại chứng từ</p>
-                    <p className="text-sm text-muted">{evidenceKindLabelVi(aiResult.data.suggestedEvidenceKind)}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {activeUndo.kind ? (
-                      <>
-                        <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
-                          Đã áp dụng
-                        </Badge>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="min-h-11"
-                          data-undo-field="kind"
-                          onClick={() => undoFieldSuggestion("kind", "Loại chứng từ")}
-                        >
-                          Hoàn tác
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11"
-                        data-apply-field="kind"
-                        onClick={() =>
-                          applyFieldSuggestion("kind", aiResult.data.suggestedEvidenceKind!, "Loại chứng từ")
-                        }
-                      >
-                        {mode === "evidence_only" ? "Áp dụng loại chứng từ" : "Áp dụng"}
-                      </Button>
-                    )}
-                  </div>
+                  {mode === "explain" && matchedMilestone && (
+                    <div
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+                      data-suggestion-row="milestone"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-medium text-fg">Mốc mục tiêu</p>
+                        <p className="text-sm break-words text-muted">{matchedMilestone.title}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {activeUndo.milestone && !isRefundSelected ? (
+                          <>
+                            <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
+                              Đã áp dụng
+                            </Badge>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11"
+                              data-undo-field="milestone"
+                              onClick={() => undoFieldSuggestion("milestone", "Mốc mục tiêu")}
+                            >
+                              Hoàn tác
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11"
+                            data-apply-field="milestone"
+                            disabled={isRefundSelected}
+                            onClick={() => applyFieldSuggestion("milestone", matchedMilestone.id, "Mốc mục tiêu")}
+                          >
+                            Áp dụng
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {aiResult.data.suggestedEvidenceKind && (
+                    <div
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+                      data-suggestion-row="kind"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-medium text-fg">Loại chứng từ</p>
+                        <p className="text-sm text-muted">{evidenceKindLabelVi(aiResult.data.suggestedEvidenceKind)}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {activeUndo.kind ? (
+                          <>
+                            <Badge tone="brand" icon={<CheckIcon width={14} height={14} aria-hidden />}>
+                              Đã áp dụng
+                            </Badge>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11"
+                              data-undo-field="kind"
+                              onClick={() => undoFieldSuggestion("kind", "Loại chứng từ")}
+                            >
+                              Hoàn tác
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11"
+                            data-apply-field="kind"
+                            onClick={() =>
+                              applyFieldSuggestion("kind", aiResult.data.suggestedEvidenceKind!, "Loại chứng từ")
+                            }
+                          >
+                            {mode === "evidence_only" ? "Áp dụng loại chứng từ" : "Áp dụng"}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          </div>
+          )}
 
           <p className="text-sm text-muted" data-ai-disclaimer>
             {aiResult.data.disclaimerVi || DISBURSEMENT_AI_DISCLAIMER_VI}

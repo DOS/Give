@@ -179,6 +179,7 @@ function ExplainFormFixture({
   idPrefix = `tx-${TX_ID}`,
   mode = "explain",
   refund = false,
+  txAsset = "VND",
   fetchImpl,
   renderBlobImpl,
   dataTransferFactory,
@@ -186,6 +187,7 @@ function ExplainFormFixture({
   idPrefix?: string
   mode?: "explain" | "evidence_only"
   refund?: boolean
+  txAsset?: string
   fetchImpl?: typeof fetch
   renderBlobImpl?: typeof renderRedactedImageBlob
   dataTransferFactory?: (() => DataTransfer) | null
@@ -236,7 +238,7 @@ function ExplainFormFixture({
       idPrefix,
       campaignId: CAMPAIGN_ID,
       transactionId: TX_ID,
-      txAsset: "VND",
+      txAsset,
       milestones: mode === "explain" ? MILESTONES : undefined,
       mode,
       refund,
@@ -443,6 +445,9 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
     expect(downloadLink).not.toBeNull()
     expect(downloadLink?.textContent).toContain("Tải ảnh đã che xuống thiết bị")
     expect(downloadLink?.getAttribute("download")).toMatch(/-da-che\.webp$/)
+    // Truthful fallback badge: never shows green "Đã che cục bộ" when original unredacted file is still in native input
+    expect(container.querySelector("[data-redacted-sync-warning]")?.textContent).toContain("Chưa thay tệp tải lên")
+    expect(container.querySelector("[data-redacted-badge]")).toBeNull()
 
     // Unmount revokes all created URLs including fallback download URL
     act(() => {
@@ -845,6 +850,315 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
       })
       await flushUi()
     }
+  })
+
+  it("rejects malformed 200 payloads strictly via DisbursementAiCheckResponseSchema", async () => {
+    const base = makeAiSuccessResponse()
+    const malformedPayloads: Array<{ name: string; payload: unknown }> = [
+      {
+        name: "numeric txAmountVnd",
+        payload: { ...base, reconciliation: { ...base.reconciliation, txAmountVnd: 500000 } },
+      },
+      {
+        name: "numeric suggestedMilestoneId",
+        payload: { ...base, suggestedMilestoneId: 123 },
+      },
+      {
+        name: "object suggestedPurposeVi",
+        payload: { ...base, suggestedPurposeVi: { text: "Mua sách" } },
+      },
+      {
+        name: "refund suggestedCategory",
+        payload: { ...base, suggestedCategory: "refund" },
+      },
+    ]
+
+    for (const testCase of malformedPayloads) {
+      const fetchMock = vi.fn<typeof fetch>(async () => {
+        return new Response(JSON.stringify(testCase.payload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      })
+
+      act(() => {
+        root.render(createElement(ExplainFormFixture, { fetchImpl: fetchMock }))
+      })
+      await flushUi()
+
+      const fileInput = document.getElementById(`tx-${TX_ID}-evidence`) as HTMLInputElement
+      selectFilesOnInput(fileInput, [makeImageFile("malformed.jpg", 4096)])
+      await flushUi()
+
+      await act(async () => {
+        findButton(container, "Đọc hóa đơn & đối chiếu AI")!.click()
+        await Promise.resolve()
+      })
+      await flushUi()
+
+      expect(container.querySelector("[data-ai-result-panel]"), testCase.name).toBeNull()
+      expect(container.querySelector("[data-ai-error]")?.textContent, testCase.name).toContain("không đúng định dạng")
+
+      act(() => {
+        root.render(null)
+      })
+      await flushUi()
+    }
+  })
+
+  it("auto-clears AI-applied milestone on switching to refund, preserves manual milestone with reminder, and re-enables Apply when switching back to goods", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify(makeAiSuccessResponse()), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    })
+
+    act(() => {
+      root.render(createElement(ExplainFormFixture, { fetchImpl: fetchMock }))
+    })
+    await flushUi()
+
+    const categoryEl = document.getElementById(`tx-${TX_ID}-category`) as HTMLSelectElement
+    const milestoneEl = document.getElementById(`tx-${TX_ID}-milestone`) as HTMLSelectElement
+    const fileInput = document.getElementById(`tx-${TX_ID}-evidence`) as HTMLInputElement
+    selectFilesOnInput(fileInput, [makeImageFile("hoa-don-moc.jpg", 4096)])
+    await flushUi()
+
+    await act(async () => {
+      findButton(container, "Đọc hóa đơn & đối chiếu AI")!.click()
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    // (a) Apply milestone via AI -> switch category to "refund" auto-clears AI-applied milestone
+    act(() => {
+      findButton(container.querySelector('[data-suggestion-row="milestone"]')!, "Áp dụng")!.click()
+    })
+    await flushUi()
+    expect(milestoneEl.value).toBe(MILESTONE_1)
+
+    setControlValue(categoryEl, "refund")
+    await flushUi()
+    expect(milestoneEl.value).toBe("")
+    expect(container.querySelector("[data-masker-status]")?.textContent).toContain(
+      "Đã bỏ mốc mục tiêu đã áp dụng từ AI"
+    )
+    expect(findButton(container.querySelector('[data-suggestion-row="milestone"]')!, "Hoàn tác")).toBeNull()
+    expect(findButton(container.querySelector('[data-suggestion-row="milestone"]')!, "Áp dụng")!.disabled).toBe(true)
+
+    // (b) Switch "refund" -> "goods" re-enables category & milestone Apply
+    setControlValue(categoryEl, "goods")
+    await flushUi()
+    expect(findButton(container.querySelector('[data-suggestion-row="category"]')!, "Áp dụng")!.disabled).toBe(false)
+    expect(findButton(container.querySelector('[data-suggestion-row="milestone"]')!, "Áp dụng")!.disabled).toBe(false)
+
+    // (c) Manually selected milestone is NOT silently wiped on switching to refund; reminder shown instead
+    setControlValue(milestoneEl, MILESTONE_2)
+    await flushUi()
+    setControlValue(categoryEl, "refund")
+    await flushUi()
+    expect(milestoneEl.value).toBe(MILESTONE_2)
+    expect(container.querySelector("[data-refund-guard-note]")?.textContent).toContain("Không gắn mốc")
+  })
+
+  it("transitions PII danger callout to calm redacted confirmation, suppresses stale AI hints on reopen, and aborts in-flight AI check on save", async () => {
+    const renderedBlob = new Blob([new Uint8Array([7, 7, 7])], { type: "image/webp" })
+    const renderBlobImpl = vi.fn<typeof renderRedactedImageBlob>(async () => ({
+      blob: renderedBlob,
+      mimeType: "image/webp",
+      width: 800,
+      height: 400,
+      appliedBoxes: 1,
+    }))
+
+    let callCount = 0
+    const inFlight: { signal: AbortSignal | null } = { signal: null }
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      callCount += 1
+      if (callCount === 1) {
+        return Promise.resolve(
+          new Response(JSON.stringify(makeAiSuccessResponse()), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
+      }
+      inFlight.signal = init?.signal ?? null
+      return new Promise<Response>(() => {})
+    })
+
+    act(() => {
+      root.render(createElement(ExplainFormFixture, { fetchImpl: fetchMock, renderBlobImpl }))
+    })
+    await flushUi()
+
+    const fileInput = document.getElementById(`tx-${TX_ID}-evidence`) as HTMLInputElement
+    selectFilesOnInput(fileInput, [makeImageFile("cccd-goc.jpg", 4096)])
+    await flushUi()
+
+    await act(async () => {
+      findButton(container, "Đọc hóa đơn & đối chiếu AI")!.click()
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    // Start a second AI check (in-flight) and redact the same file -> saving must abort the in-flight check
+    act(() => {
+      findButton(container, "Đọc hóa đơn & đối chiếu AI")!.click()
+    })
+    await flushUi()
+    expect(inFlight.signal?.aborted).toBe(false)
+
+    act(() => {
+      findButton(container, "Mở công cụ che ngay")!.click()
+    })
+    await flushUi()
+
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement
+    mockCanvasAndDrag(dialog.querySelector<HTMLCanvasElement>("[data-pii-canvas]")!)
+    await flushUi()
+
+    await act(async () => {
+      findButton(dialog, "Lưu bản đã che vào chứng từ")!.click()
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    // In-flight AI check was aborted
+    expect(inFlight.signal?.aborted).toBe(true)
+
+    // Stale danger callout replaced with calm confirmation banner, header annotated, suggestions preserved
+    const panel = container.querySelector("[data-ai-result-panel]")!
+    expect(panel.textContent).toContain("(từ bản trước khi che)")
+    expect(panel.querySelector("[data-ai-pii-redacted-notice]")).not.toBeNull()
+    expect(panel.textContent).toContain("500.000 ₫")
+    expect(panel.querySelector('[data-suggestion-row="purpose"]')).not.toBeNull()
+
+    // Reopening modal on the already-redacted file passes editingAiHints = undefined (no stale hint button!)
+    act(() => {
+      findButton(panel, "Mở công cụ che để chỉnh thêm")!.click()
+    })
+    await flushUi()
+    const reopenedDialog = document.body.querySelector('[role="dialog"]') as HTMLElement
+    expect(reopenedDialog).not.toBeNull()
+    expect(findButton(reopenedDialog, "Áp dụng khung gợi ý che PII")).toBeNull()
+  })
+
+  it("handles DataTransfer removal fallback truthfully: keeps multi-file queue intact on failure, clears single file via input.value=''", async () => {
+    act(() => {
+      root.render(createElement(ExplainFormFixture, { dataTransferFactory: null }))
+    })
+    await flushUi()
+
+    const fileInput = document.getElementById(`tx-${TX_ID}-evidence`) as HTMLInputElement
+
+    // 2 files: removing 1 cannot sync without DataTransfer -> keeps both items, does not revoke URL, warns organizer
+    selectFilesOnInput(fileInput, [makeImageFile("a.jpg", 2048), makeImageFile("b.jpg", 2048)])
+    await flushUi()
+    expect(container.querySelectorAll("[data-queue-item]")).toHaveLength(2)
+    const urlsBeforeRemove = createdUrls.length
+
+    act(() => {
+      findButton(container, "Bỏ ảnh")!.click()
+    })
+    await flushUi()
+    expect(container.querySelectorAll("[data-queue-item]")).toHaveLength(2)
+    expect(revokedUrls).toHaveLength(0)
+    expect(createdUrls).toHaveLength(urlsBeforeRemove)
+    expect(container.querySelector("[data-ai-error]")?.textContent).toContain("chọn lại các ảnh muốn giữ")
+
+    // 1 file: removing the only file falls back to input.value = "" and succeeds cleanly
+    selectFilesOnInput(fileInput, [makeImageFile("only.jpg", 2048)])
+    await flushUi()
+    expect(container.querySelectorAll("[data-queue-item]")).toHaveLength(1)
+
+    act(() => {
+      findButton(container, "Bỏ ảnh")!.click()
+    })
+    await flushUi()
+    expect(container.querySelectorAll("[data-queue-item]")).toHaveLength(0)
+  })
+
+  it("renders non-VND empty copy for USD transactions, formats >MAX_SAFE_INTEGER BigInt VND strings, and hydrates pre-selected files on mount", async () => {
+    const hugeVnd = "9007199254740993"
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify(
+          makeAiSuccessResponse({
+            reconciliation: {
+              status: "exact_match",
+              txAmountVnd: hugeVnd,
+              receiptAmountVnd: hugeVnd,
+              diffVnd: "0",
+              absDiffVnd: "0",
+              summaryVi: "Khớp chính xác số tiền lớn.",
+            },
+            suggestedPurposeVi: null,
+            suggestedCategory: null,
+            suggestedRecipientVi: null,
+            suggestedMilestoneId: null,
+            suggestedEvidenceKind: null,
+          })
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    })
+
+    act(() => {
+      root.render(createElement(ExplainFormFixture, { txAsset: "USD", fetchImpl: fetchMock }))
+    })
+    await flushUi()
+
+    expect(container.querySelector("[data-masker-empty-hint]")?.textContent).toContain(
+      "giao dịch USD không tự động đối chiếu số tiền VNĐ"
+    )
+
+    const fileInput = document.getElementById(`tx-${TX_ID}-evidence`) as HTMLInputElement
+    selectFilesOnInput(fileInput, [makeImageFile("big-vnd.jpg", 4096)])
+    await flushUi()
+
+    await act(async () => {
+      findButton(container, "Đọc hóa đơn & đối chiếu AI")!.click()
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    // Exact BigInt formatting above Number.MAX_SAFE_INTEGER (no float precision loss to ...992!)
+    expect(container.textContent).toContain("9.007.199.254.740.993 ₫")
+    // Empty suggestions container is hidden when all suggestions are null and not in refund mode
+    expect(container.querySelector("[data-ai-suggestions]")).toBeNull()
+
+    // Verify pre-hydration files: unmount masker, pre-populate a native input, then mount masker
+    act(() => {
+      root.unmount()
+    })
+    const hostForm = document.createElement("form")
+    const preInput = document.createElement("input")
+    preInput.id = `tx-${TX_ID}-evidence`
+    preInput.type = "file"
+    const dt = new DataTransfer()
+    dt.items.add(makeImageFile("pre-hydrated.jpg", 2048))
+    preInput.files = dt.files
+    const mountPoint = document.createElement("div")
+    hostForm.append(preInput, mountPoint)
+    container.append(hostForm)
+
+    root = createRoot(mountPoint)
+    act(() => {
+      root.render(
+        createElement(DisbursementEvidenceAiMasker, {
+          idPrefix: `tx-${TX_ID}`,
+          campaignId: CAMPAIGN_ID,
+          transactionId: TX_ID,
+          mode: "explain",
+        })
+      )
+    })
+    await flushUi()
+
+    expect(mountPoint.querySelectorAll("[data-queue-item]")).toHaveLength(1)
+    expect(mountPoint.textContent).toContain("pre-hydrated.jpg")
   })
 
   it("enforces DESIGN.md semantic tokens, zero nested .card, zero .btn-primary, explicit type='button', and client-only boundary", async () => {

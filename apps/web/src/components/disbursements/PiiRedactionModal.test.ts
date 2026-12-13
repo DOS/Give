@@ -515,6 +515,154 @@ describe("PiiRedactionModal (DOS/Give#640)", () => {
     expect(dialog.querySelectorAll("[data-remove-box]")).toHaveLength(1)
   })
 
+  it("maps pointer coordinates accurately on a portrait 600x1200 receipt without letterboxing drift", async () => {
+    class PortraitImage {
+      naturalWidth = 600
+      naturalHeight = 1200
+      width = 600
+      height = 1200
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      private _src = ""
+      get src() {
+        return this._src
+      }
+      set src(value: string) {
+        this._src = value
+        queueMicrotask(() => {
+          this.onload?.()
+        })
+      }
+    }
+    globalThis.Image = PortraitImage as unknown as typeof Image
+
+    const capturedBoxes: RedactionBox[] = []
+    const renderBlobImpl = vi.fn<typeof renderRedactedImageBlob>(async (_file, boxes) => {
+      capturedBoxes.push(...boxes)
+      return {
+        blob: new Blob([new Uint8Array([1, 2, 3])], { type: "image/webp" }),
+        mimeType: "image/webp",
+        width: 600,
+        height: 1200,
+        appliedBoxes: boxes.length,
+      }
+    })
+    const onSave = vi.fn()
+
+    act(() => {
+      root.render(
+        createElement(ModalHarness, {
+          file: makeImageFile("hoa-don-doc.jpg"),
+          initialOpen: true,
+          renderBlobImpl,
+          onSave,
+        })
+      )
+    })
+    await flushUi()
+
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement
+    const canvas = dialog.querySelector<HTMLCanvasElement>("[data-pii-canvas]")!
+    const canvasClasses = canvas.className.split(/\s+/)
+    expect(canvasClasses).toContain("w-auto")
+    expect(canvasClasses).toContain("max-w-full")
+    expect(canvasClasses).not.toContain("w-full")
+    expect(canvasClasses).not.toContain("object-contain")
+    expect(canvas.width).toBe(600)
+    expect(canvas.height).toBe(1200)
+
+    // Simulate a wider container box (400x400) where the 1:2 portrait image occupies the centered 200x400 strip (x in [100..300]).
+    mockCanvasRect(canvas, { left: 0, top: 0, width: 400, height: 400 })
+    // Drag from (150, 100) to (250, 300) => x: (150-100)/200 = 0.25, w: 0.5, y: 100/400 = 0.25, h: 0.5
+    dragOnCanvas(canvas, { clientX: 150, clientY: 100 }, { clientX: 250, clientY: 300 })
+    await flushUi()
+
+    await act(async () => {
+      findButtonByText("Lưu bản đã che vào chứng từ")!.click()
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(capturedBoxes).toHaveLength(1)
+    expect(capturedBoxes[0].x).toBeCloseTo(0.25, 3)
+    expect(capturedBoxes[0].y).toBeCloseTo(0.25, 3)
+    expect(capturedBoxes[0].width).toBeCloseTo(0.5, 3)
+    expect(capturedBoxes[0].height).toBeCloseTo(0.5, 3)
+  })
+
+  it("ignores pointer drags before image loads and ignores late save completion after modal closes", async () => {
+    class DelayedImage {
+      naturalWidth = 800
+      naturalHeight = 600
+      width = 800
+      height = 600
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      src = ""
+    }
+    globalThis.Image = DelayedImage as unknown as typeof Image
+
+    let resolveRender: ((value: Awaited<ReturnType<typeof renderRedactedImageBlob>>) => void) | null = null
+    const renderBlobImpl = vi.fn<typeof renderRedactedImageBlob>(
+      () =>
+        new Promise((resolve) => {
+          resolveRender = resolve
+        })
+    )
+    const onSave = vi.fn()
+    const initialBoxes: RedactionBox[] = [
+      { id: "init-1", x: 0.1, y: 0.1, width: 0.2, height: 0.2, style: "solid", source: "manual" },
+    ]
+
+    act(() => {
+      root.render(
+        createElement(ModalHarness, {
+          file: makeImageFile(),
+          initialOpen: true,
+          initialBoxes,
+          renderBlobImpl,
+          onSave,
+        })
+      )
+    })
+    await flushUi()
+
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement
+    const canvas = dialog.querySelector<HTMLCanvasElement>("[data-pii-canvas]")!
+    mockCanvasRect(canvas, { left: 0, top: 0, width: 400, height: 300 })
+
+    // Pointer drag while image has NOT finished loading must be ignored (still only 1 initial box)
+    dragOnCanvas(canvas, { clientX: 50, clientY: 50 }, { clientX: 250, clientY: 200 })
+    await flushUi()
+    expect(dialog.querySelectorAll("[data-remove-box]")).toHaveLength(1)
+
+    // Start saving, then close the modal before render resolves
+    act(() => {
+      findButtonByText("Lưu bản đã che vào chứng từ")!.click()
+    })
+    await flushUi()
+
+    act(() => {
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    await flushUi()
+
+    await act(async () => {
+      resolveRender?.({
+        blob: new Blob([new Uint8Array([1, 2, 3])], { type: "image/webp" }),
+        mimeType: "image/webp",
+        width: 800,
+        height: 600,
+        appliedBoxes: 1,
+      })
+      await Promise.resolve()
+    })
+    await flushUi()
+
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it("enforces DESIGN.md semantic tokens and client-only boundary in source", () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const source = readFileSync(join(dir, "PiiRedactionModal.tsx"), "utf8")

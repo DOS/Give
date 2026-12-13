@@ -79,8 +79,30 @@ function pointerToNormalizedPoint(
   if (!Number.isFinite(rect.width) || !Number.isFinite(rect.height) || rect.width <= 0 || rect.height <= 0) {
     return null
   }
-  const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-  const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+
+  let contentLeft = rect.left
+  let contentTop = rect.top
+  let contentWidth = rect.width
+  let contentHeight = rect.height
+
+  // Defensively compute the aspect-fitted content rect if the CSS box aspect ratio
+  // differs from the intrinsic canvas backing dimensions.
+  if (canvas.width > 0 && canvas.height > 0) {
+    const intrinsicRatio = canvas.width / canvas.height
+    const boxRatio = rect.width / rect.height
+    if (Math.abs(intrinsicRatio - boxRatio) > 0.001) {
+      if (boxRatio > intrinsicRatio) {
+        contentWidth = rect.height * intrinsicRatio
+        contentLeft = rect.left + (rect.width - contentWidth) / 2
+      } else {
+        contentHeight = rect.width / intrinsicRatio
+        contentTop = rect.top + (rect.height - contentHeight) / 2
+      }
+    }
+  }
+
+  const x = Math.max(0, Math.min(1, (event.clientX - contentLeft) / contentWidth))
+  const y = Math.max(0, Math.min(1, (event.clientY - contentTop) / contentHeight))
   return { x, y }
 }
 
@@ -105,7 +127,15 @@ function PiiRedactionEditor({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const activeDragRef = useRef<ActiveDragState | null>(null)
+  const mountedRef = useRef(true)
   const boxSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const [boxes, setBoxes] = useState<RedactionBox[]>(() => (initialBoxes ? [...initialBoxes] : []))
   const [style, setStyle] = useState<RedactionStyle>("solid")
@@ -240,29 +270,33 @@ function PiiRedactionEditor({
     }
   }, [boxes, draftBox, imageDims.height, imageDims.width, loadedImage, selectedBoxId])
 
-  const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (event.pointerType === "mouse" && event.button !== 0) return
-    if (activeDragRef.current !== null) return
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const point = pointerToNormalizedPoint(event, canvas)
-    if (!point) return
+  const handlePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      if (!loadedImage) return
+      if (event.pointerType === "mouse" && event.button !== 0) return
+      if (activeDragRef.current !== null) return
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const point = pointerToNormalizedPoint(event, canvas)
+      if (!point) return
 
-    event.preventDefault()
-    try {
-      canvas.setPointerCapture?.(event.pointerId)
-    } catch {
-      // Synthetic pointer events in unit tests may not register an active pointer id.
-    }
+      event.preventDefault()
+      try {
+        canvas.setPointerCapture?.(event.pointerId)
+      } catch {
+        // Synthetic pointer events in unit tests may not register an active pointer id.
+      }
 
-    activeDragRef.current = {
-      pointerId: event.pointerId,
-      start: point,
-      current: point,
-    }
-    setDraftBox(null)
-    setSaveError(null)
-  }, [])
+      activeDragRef.current = {
+        pointerId: event.pointerId,
+        start: point,
+        current: point,
+      }
+      setDraftBox(null)
+      setSaveError(null)
+    },
+    [loadedImage]
+  )
 
   const handlePointerMove = useCallback((event: ReactPointerEvent<HTMLCanvasElement>) => {
     const drag = activeDragRef.current
@@ -393,6 +427,7 @@ function PiiRedactionEditor({
     try {
       const renderer = renderBlobImpl ?? renderRedactedImageBlob
       const rendered = await renderer(file, boxes)
+      if (!mountedRef.current) return
       const safeFilename = buildRedactedFilename(file.name, rendered.mimeType)
       const redactedFile = new File([rendered.blob], safeFilename, {
         type: rendered.mimeType,
@@ -405,6 +440,7 @@ function PiiRedactionEditor({
         height: rendered.height,
       })
     } catch (error) {
+      if (!mountedRef.current) return
       const message =
         error instanceof Error && error.message.trim().length > 0
           ? error.message
@@ -412,7 +448,9 @@ function PiiRedactionEditor({
       setSaveError(message)
       setStatusAnnouncement(message)
     } finally {
-      setIsSaving(false)
+      if (mountedRef.current) {
+        setIsSaving(false)
+      }
     }
   }, [boxes, file, isSaving, onSave, renderBlobImpl])
 
@@ -526,7 +564,7 @@ function PiiRedactionEditor({
             {boxes.length} / {MAX_REDACTION_BOXES} vùng che
           </span>
         </p>
-        <div className="overflow-hidden rounded border border-border bg-surface">
+        <div className="flex justify-center overflow-hidden rounded border border-border bg-surface">
           <canvas
             ref={canvasRef}
             data-pii-canvas
@@ -541,7 +579,7 @@ function PiiRedactionEditor({
               WebkitUserSelect: "none",
               userSelect: "none",
             }}
-            className="block max-h-[50vh] w-full cursor-crosshair touch-none object-contain select-none"
+            className="block h-auto max-h-[50vh] w-auto max-w-full cursor-crosshair touch-none select-none"
           />
         </div>
       </div>
