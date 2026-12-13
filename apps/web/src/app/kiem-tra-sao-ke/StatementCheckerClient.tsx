@@ -1,9 +1,9 @@
 "use client"
 
-import { useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react"
 
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
 import {
@@ -18,27 +18,33 @@ import {
   SparkIcon,
 } from "@/components/ui/icons"
 import { Input } from "@/components/ui/Input"
+import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
 import { Separator } from "@/components/ui/Separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { formatVnd } from "@/lib/format"
 import {
-  analyzeLocalStatementFile,
   analyzeSampleBank,
+  analyzeStatementGrid,
   countStatementRowsByFilter,
   extractAnonymizedPreview,
+  extractLocalStatementGrid,
   filterStatementRows,
   getSampleBankPreset,
   maskStatementDescription,
   MAX_DISPLAY_ROWS,
-  parseCsvBytes,
+  MAX_PARSED_ROWS,
+  MAX_PDF_PAGES,
   STATEMENT_FILTER_OPTIONS,
   STATEMENT_SAMPLE_PRESETS,
   StatementCheckerError,
   type DetectedBankLayout,
   type DetectionMethod,
+  type LocalStatementGridResult,
   type MatchStatus,
+  type PdfExtractionProgress,
   type SampleBankId,
+  type StatementCheckerErrorCode,
   type StatementCheckResult,
   type StatementFilter,
 } from "@/lib/statement-checker"
@@ -98,37 +104,40 @@ const AI_PREVIEW_SAMPLE_DATA_ROWS = 3
 const AI_PREVIEW_MAX_CELL_CHARS = 120
 const AI_PREVIEW_MAX_FILENAME_CHARS = 120
 const AI_PREVIEW_SCAN_ROWS = 60
+const AI_PREVIEW_MAX_BODY_BYTES = 8 * 1024
+
+interface CheckerErrorState {
+  code: StatementCheckerErrorCode | null
+  message: string
+}
+
+interface PendingAiSource {
+  file: File
+  extracted: LocalStatementGridResult
+}
+
+function isPdfFileName(fileName: string): boolean {
+  const dotIdx = fileName.lastIndexOf(".")
+  return dotIdx >= 0 && fileName.slice(dotIdx).toLowerCase() === ".pdf"
+}
+
+function isAbortError(error: unknown): boolean {
+  if (error instanceof StatementCheckerError && error.code === "ABORTED") return true
+  if (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") {
+    return true
+  }
+  if (error instanceof Error && error.name === "AbortError") return true
+  return false
+}
 
 function isEligibleForAiColumnMapping(error: unknown, file: File): boolean {
   if (!(error instanceof StatementCheckerError) || file.size === 0) return false
+  if (error.code === "PDF_SCANNED_NO_TEXT" || error.code === "PDF_ENCRYPTED") return false
   if (error.code === "NO_HEADER_FOUND") return true
   if (error.code === "EMPTY_FILE" && error.message.startsWith("Đã nhận diện cấu trúc cột")) {
     return true
   }
   return false
-}
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0")
-}
-
-function stringifyPreviewExcelCell(cell: unknown): string {
-  if (cell === null || cell === undefined) return ""
-  if (cell instanceof Date) {
-    if (!Number.isFinite(cell.getTime())) return ""
-    const dd = pad2(cell.getUTCDate())
-    const mm = pad2(cell.getUTCMonth() + 1)
-    const yyyy = cell.getUTCFullYear()
-    const hh = cell.getUTCHours()
-    const min = cell.getUTCMinutes()
-    if (hh === 0 && min === 0 && cell.getUTCSeconds() === 0) {
-      return `${dd}/${mm}/${yyyy}`
-    }
-    return `${dd}/${mm}/${yyyy} ${pad2(hh)}:${pad2(min)}`
-  }
-  if (typeof cell === "number") return Number.isFinite(cell) ? String(cell) : ""
-  if (typeof cell === "boolean") return cell ? "TRUE" : "FALSE"
-  return String(cell)
 }
 
 function scrubClientPreviewCell(cell: string, maxChars = AI_PREVIEW_MAX_CELL_CHARS): string {
@@ -148,19 +157,42 @@ function sanitizeClientPreviewFilename(name: string): string | undefined {
   return clean || undefined
 }
 
-async function readLocalPreviewGrid(file: File): Promise<string[][]> {
-  const dotIdx = file.name.lastIndexOf(".")
-  const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : ""
+function serializeBoundedAiPreviewBody(filename: string | undefined, rows: string[][]): string {
+  const encoder = new TextEncoder()
+  const build = (name: string | undefined, trimmedRows: string[][]) =>
+    JSON.stringify({
+      ...(name ? { filename: name } : {}),
+      rows: trimmedRows,
+    })
 
-  if (ext === ".xlsx") {
-    const { readSheet } = await import("read-excel-file/browser")
-    const sheetRows = await readSheet(file)
-    return sheetRows.slice(0, AI_PREVIEW_SCAN_ROWS).map((row) => row.map(stringifyPreviewExcelCell))
+  let serialized = build(filename, rows)
+  if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
+    return serialized
   }
 
-  const buffer = await file.arrayBuffer()
-  const parsed = parseCsvBytes(new Uint8Array(buffer), { maxRows: AI_PREVIEW_SCAN_ROWS })
-  return parsed.rows
+  let candidateRows = rows
+  for (const cap of [80, 50, 32, 20, 12, 8]) {
+    candidateRows = rows.map((row) => row.map((cell) => cell.slice(0, cap)))
+    serialized = build(filename, candidateRows)
+    if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
+      return serialized
+    }
+  }
+
+  serialized = build(undefined, candidateRows)
+  if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
+    return serialized
+  }
+
+  while (candidateRows.length > 2) {
+    candidateRows = candidateRows.slice(0, -1)
+    serialized = build(undefined, candidateRows)
+    if (encoder.encode(serialized).byteLength <= AI_PREVIEW_MAX_BODY_BYTES) {
+      return serialized
+    }
+  }
+
+  return serialized
 }
 
 /**
@@ -242,15 +274,17 @@ function SpinnerIcon() {
 
 /**
  * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`,
- * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#608).
+ * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#608, DOS/Give#624).
  *
  * Strict invariants:
  * - Dropzone-first UX: local file dropzone sits at the top (zero "Bước 1 / Bước 2" friction),
+ *   supporting digital bank PDFs (<= 15 MB, <= 150 pages) plus CSV, TSV, and Excel (.xlsx, <= 5 MB),
  *   with 9 instant 1-tap demo sample presets placed compactly below.
  * - Default flow makes ZERO network requests and zero server/Supabase imports.
  * - Optional, strictly opt-in AI column mapper is offered ONLY after a local column-detection
- *   error and sends ONLY a locally anonymized <= 15-row preview (<= 8 KB) to identify column
- *   positions; all VND reconciliation math still runs 100% locally in browser memory.
+ *   error (never for scanned/encrypted PDFs) and sends ONLY a locally anonymized <= 15-row
+ *   preview (<= 8 KB, never raw PDF bytes) to identify column positions; all VND reconciliation
+ *   math still runs 100% locally in browser memory.
  * - Auto-identifies all 47 Vietnamese NAPAS banks + deterministic BigInt mathematical column inference.
  * - Auto-masks phone numbers, CCCD IDs, and account numbers by default (toggleable).
  * - Adheres to DESIGN.md (zero nested bordered cards, semantic tokens only, `min-h-11`, `tabular-nums`).
@@ -259,6 +293,7 @@ export function StatementCheckerClient() {
   const uid = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const requestSeqRef = useRef(0)
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const [activeSampleId, setActiveSampleId] = useState<SampleBankId>("mb")
   const [result, setResult] = useState<StatementCheckResult>(() => analyzeSampleBank("mb"))
@@ -268,11 +303,28 @@ export function StatementCheckerClient() {
   const [pageIndex, setPageIndex] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
   const [isParsing, setIsParsing] = useState(false)
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [isReadingPdf, setIsReadingPdf] = useState(false)
+  const [pdfProgress, setPdfProgress] = useState<PdfExtractionProgress | null>(null)
+  const [errorState, setErrorState] = useState<CheckerErrorState | null>(null)
+  const [pendingSource, setPendingSource] = useState<PendingAiSource | null>(null)
   const [isAiMapping, setIsAiMapping] = useState(false)
   const [aiErrorMessage, setAiErrorMessage] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
+
+  useEffect(() => {
+    return () => {
+      requestSeqRef.current += 1
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = null
+    }
+  }, [])
+
+  function abortActiveRun() {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+      abortControllerRef.current = null
+    }
+  }
 
   const filterCounts = useMemo(() => countStatementRowsByFilter(result.rows), [result.rows])
   const filteredRows = useMemo(
@@ -303,14 +355,18 @@ export function StatementCheckerClient() {
 
   function selectSampleBank(bankId: SampleBankId) {
     requestSeqRef.current += 1
+    abortActiveRun()
     const next = analyzeSampleBank(bankId)
     setActiveSampleId(bankId)
     setResult(next)
     setActiveFilter("all")
     setSearchQuery("")
     setPageIndex(0)
-    setErrorMessage(null)
-    setPendingFile(null)
+    setIsParsing(false)
+    setIsReadingPdf(false)
+    setPdfProgress(null)
+    setErrorState(null)
+    setPendingSource(null)
     setIsAiMapping(false)
     setAiErrorMessage(null)
     if (fileInputRef.current) {
@@ -321,16 +377,56 @@ export function StatementCheckerClient() {
     )
   }
 
+  function handleCancelLocalRead() {
+    requestSeqRef.current += 1
+    abortActiveRun()
+    setIsParsing(false)
+    setIsReadingPdf(false)
+    setPdfProgress(null)
+    setErrorState(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ""
+    }
+    setAnnouncement("Đã hủy thao tác đọc tệp PDF cục bộ.")
+  }
+
   async function processLocalFile(file: File) {
+    abortActiveRun()
     const seq = ++requestSeqRef.current
-    setErrorMessage(null)
-    setPendingFile(null)
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
+    const pdfCandidate = isPdfFileName(file.name)
+    setErrorState(null)
+    setPendingSource(null)
     setIsAiMapping(false)
     setAiErrorMessage(null)
     setIsParsing(true)
+    setIsReadingPdf(pdfCandidate)
+    setPdfProgress(null)
+
+    let extracted: LocalStatementGridResult | null = null
     try {
-      const next = await analyzeLocalStatementFile(file)
-      if (requestSeqRef.current !== seq) return
+      extracted = await extractLocalStatementGrid(file, {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (requestSeqRef.current === seq && !controller.signal.aborted) {
+            setPdfProgress(progress)
+          }
+        },
+      })
+
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
+
+      const next = analyzeStatementGrid(extracted.grid, {
+        sourceKind: "local_file",
+        sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
+        fileName: file.name,
+        truncatedByParser: extracted.truncatedByParser,
+        pdfMeta: extracted.pdfMeta,
+      })
+
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
       setResult(next)
       setActiveFilter("all")
       setSearchQuery("")
@@ -339,59 +435,86 @@ export function StatementCheckerClient() {
         `Đã đọc cục bộ tệp ${file.name} (${detectionSummaryText(next.layout)}): ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
       )
     } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) {
+        if (requestSeqRef.current === seq) {
+          setErrorState(null)
+          setPendingSource(null)
+          setAnnouncement("Đã hủy thao tác đọc tệp PDF cục bộ.")
+        }
+        return
+      }
       if (requestSeqRef.current !== seq) return
+
+      const code = error instanceof StatementCheckerError ? error.code : null
       const message =
         error instanceof StatementCheckerError
           ? error.message
-          : "Không thể đọc tệp sao kê này. Vui lòng kiểm tra định dạng CSV, TSV hoặc XLSX hợp lệ."
-      setErrorMessage(message)
-      if (isEligibleForAiColumnMapping(error, file)) {
-        setPendingFile(file)
+          : "Không thể đọc tệp sao kê này. Vui lòng kiểm tra định dạng PDF, CSV, TSV hoặc XLSX hợp lệ."
+      setErrorState({ code, message })
+      if (extracted && isEligibleForAiColumnMapping(error, file)) {
+        setPendingSource({ file, extracted })
       }
       setAnnouncement(`Lỗi đọc tệp sao kê: ${message}`)
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
       if (requestSeqRef.current === seq) {
         setIsParsing(false)
+        setIsReadingPdf(false)
+        setPdfProgress(null)
       }
     }
   }
 
   async function handleOptInAiColumnMap() {
-    if (!pendingFile || isAiMapping) return
-    const targetFile = pendingFile
+    if (!pendingSource || isAiMapping) return
+    const { file: targetFile, extracted: cachedExtracted } = pendingSource
+    abortActiveRun()
     const seq = ++requestSeqRef.current
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
     setIsAiMapping(true)
     setAiErrorMessage(null)
 
     try {
-      const previewGrid = await readLocalPreviewGrid(targetFile)
-      if (requestSeqRef.current !== seq) return
+      const extracted =
+        cachedExtracted.grid.length > 0
+          ? cachedExtracted
+          : await extractLocalStatementGrid(targetFile, { signal: controller.signal })
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
 
-      const { rows: previewRows, originalRowIndices } = buildAnonymizedAiPreview(previewGrid)
+      const { rows: previewRows, originalRowIndices } = buildAnonymizedAiPreview(
+        extracted.grid.slice(0, AI_PREVIEW_SCAN_ROWS)
+      )
       const sanitizedFilename = sanitizeClientPreviewFilename(targetFile.name)
+      const serializedBody = serializeBoundedAiPreviewBody(sanitizedFilename, previewRows)
 
       const response = await fetch("/api/statement-checker/ai-map-columns", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          ...(sanitizedFilename ? { filename: sanitizedFilename } : {}),
-          rows: previewRows,
-        }),
+        signal: controller.signal,
+        body: serializedBody,
       })
 
-      if (requestSeqRef.current !== seq) return
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
 
       const payload = (await response.json().catch(() => null)) as {
         layout?: DetectedBankLayout
         messageVi?: string
       } | null
 
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
+
       if (!response.ok || !payload?.layout) {
-        const message =
-          payload?.messageVi ??
-          "Không thể kết nối dịch vụ AI nhận diện cột lúc này. Vui lòng thử lại sau hoặc xuất sao kê sang mẫu CSV/Excel chuẩn."
+        const fallbackMessage =
+          response.status === 429
+            ? "Bạn đã dùng quá giới hạn nhận diện cột bằng AI (5 lần mỗi 15 phút). Vui lòng chờ một lát rồi thử lại hoặc xuất sao kê sang mẫu CSV/Excel chuẩn."
+            : "Không thể kết nối dịch vụ AI nhận diện cột lúc này. Vui lòng thử lại sau hoặc xuất sao kê sang mẫu CSV/Excel chuẩn."
+        const message = payload?.messageVi ?? fallbackMessage
         setAiErrorMessage(message)
         setAnnouncement(`Chưa thể nhận diện cột bằng AI: ${message}`)
         return
@@ -407,11 +530,18 @@ export function StatementCheckerClient() {
       }
 
       try {
-        const next = await analyzeLocalStatementFile(targetFile, { overrideLayout })
-        if (requestSeqRef.current !== seq) return
+        const next = analyzeStatementGrid(extracted.grid, {
+          sourceKind: "local_file",
+          sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
+          fileName: targetFile.name,
+          truncatedByParser: extracted.truncatedByParser,
+          overrideLayout,
+          pdfMeta: extracted.pdfMeta,
+        })
+        if (requestSeqRef.current !== seq || controller.signal.aborted) return
         setResult(next)
-        setPendingFile(null)
-        setErrorMessage(null)
+        setPendingSource(null)
+        setErrorState(null)
         setAiErrorMessage(null)
         setActiveFilter("all")
         setSearchQuery("")
@@ -420,7 +550,7 @@ export function StatementCheckerClient() {
           `Đã nhận diện cột nhờ AI và đối soát cục bộ tệp ${targetFile.name}: ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
         )
       } catch (localError) {
-        if (requestSeqRef.current !== seq) return
+        if (requestSeqRef.current !== seq || controller.signal.aborted) return
         const localDetail =
           localError instanceof StatementCheckerError
             ? localError.message
@@ -430,6 +560,7 @@ export function StatementCheckerClient() {
         setAnnouncement(message)
       }
     } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) return
       if (requestSeqRef.current !== seq) return
       const message =
         error instanceof StatementCheckerError
@@ -438,6 +569,9 @@ export function StatementCheckerClient() {
       setAiErrorMessage(message)
       setAnnouncement(`Lỗi gọi AI nhận diện cột: ${message}`)
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
       if (requestSeqRef.current === seq) {
         setIsAiMapping(false)
       }
@@ -446,6 +580,7 @@ export function StatementCheckerClient() {
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
+    event.target.value = ""
     if (!file) return
     void processLocalFile(file)
   }
@@ -500,8 +635,8 @@ export function StatementCheckerClient() {
         <CardHeader>
           <CardTitle as="h3">Kiểm tra sao kê ngân hàng tự động</CardTitle>
           <CardDescription className="max-w-[68ch]">
-            Thả tệp sao kê thật từ máy tính của bạn vào khung bên dưới để tự động nhận diện ngân hàng và đối soát ngay
-            trong bộ nhớ trình duyệt — không cần chọn ngân hàng trước.
+            Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) từ máy tính của bạn vào khung bên dưới để
+            tự động nhận diện ngân hàng và đối soát ngay trong bộ nhớ trình duyệt — không cần chọn ngân hàng trước.
           </CardDescription>
         </CardHeader>
 
@@ -527,9 +662,9 @@ export function StatementCheckerClient() {
                 ref={fileInputRef}
                 id={fileInputId}
                 type="file"
-                accept=".csv,.tsv,.txt,.xlsx"
+                accept=".csv,.tsv,.txt,.xlsx,.pdf"
                 aria-describedby={fileHintId}
-                aria-invalid={errorMessage ? "true" : undefined}
+                aria-invalid={errorState ? "true" : undefined}
                 onChange={handleFileChange}
                 className="sr-only"
               />
@@ -539,17 +674,18 @@ export function StatementCheckerClient() {
                   <p className="font-semibold text-fg">
                     {isDragging
                       ? "Thả tệp sao kê vào đây để tự động nhận diện và đọc ngay trên trình duyệt"
-                      : "Kéo thả tệp sao kê (CSV, TSV hoặc Excel .xlsx) của bất kỳ ngân hàng Việt Nam nào vào đây"}
+                      : "Kéo thả tệp PDF sao kê ngân hàng (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) vào đây"}
                   </p>
                   <p id={fileHintId} className="text-sm text-muted">
-                    Tự động nhận diện ngân hàng (47 ngân hàng NAPAS) &amp; cấu trúc cột · Tối đa 5 MB · 5.000 dòng · Đọc
-                    100% trong bộ nhớ trình duyệt (0 tải lên máy chủ).
+                    Tự động nhận diện 47 ngân hàng NAPAS &amp; cấu trúc cột · PDF gốc kỹ thuật số (tối đa 15 MB · 150
+                    trang), CSV/TSV/Excel (.xlsx) (tối đa 5 MB · 5.000 dòng) · 100% cục bộ trên trình duyệt (0 tải lên
+                    máy chủ).
                   </p>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-3">
                   <label htmlFor={fileInputId} className="btn-primary cursor-pointer">
-                    {isParsing ? "Đang đọc tệp..." : "Chọn tệp từ máy"}
+                    {isParsing ? (isReadingPdf ? "Đang đọc PDF..." : "Đang đọc tệp...") : "Chọn tệp từ máy"}
                   </label>
 
                   {result.sourceKind === "local_file" && (
@@ -567,13 +703,99 @@ export function StatementCheckerClient() {
               )}
             </div>
 
-            {errorMessage && (
-              <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
-                <p className="text-sm text-fg">{errorMessage}</p>
+            {isParsing && (isReadingPdf || pdfProgress !== null) && (
+              <div data-pdf-progress-panel className="space-y-3 rounded-md bg-surface p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <SpinnerIcon />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-fg tabular-nums" data-pdf-progress-text>
+                        {pdfProgress
+                          ? `Đang đọc PDF cục bộ: trang ${pdfProgress.currentPage} / ${pdfProgress.totalPages}...`
+                          : "Đang mở tệp PDF cục bộ..."}
+                      </p>
+                      <p className="text-sm text-muted">
+                        Dữ liệu đang được tách bảng trực tiếp trong bộ nhớ trình duyệt (0 tải lên máy chủ).
+                      </p>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    className="min-h-11 shrink-0"
+                    data-pdf-cancel-btn
+                    onClick={handleCancelLocalRead}
+                  >
+                    Hủy
+                  </Button>
+                </div>
+
+                <Progress
+                  value={pdfProgress ? pdfProgress.currentPage : null}
+                  max={pdfProgress ? pdfProgress.totalPages : 100}
+                  size="md"
+                  track="border"
+                  tone="primary"
+                  aria-label="Tiến trình đọc sao kê PDF cục bộ"
+                  getValueLabel={(val, max) => `Trang ${val} / ${max}`}
+                />
+              </div>
+            )}
+
+            {errorState?.code === "PDF_SCANNED_NO_TEXT" && (
+              <Callout
+                tone="warning"
+                role="alert"
+                data-pdf-scanned-callout
+                title="Tệp PDF này là bản scan / ảnh chụp (không có lớp chữ kỹ thuật số)"
+              >
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Tệp PDF bạn chọn chỉ chứa hình ảnh trang in nên trình duyệt không thể đọc lớp văn bản để đối soát số
+                  dư liên tục chính xác.
+                </p>
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Bạn hãy tải tệp <strong className="font-semibold text-fg">PDF sao kê gốc kỹ thuật số</strong> hoặc{" "}
+                  <strong className="font-semibold text-fg">Excel (.xlsx) / CSV</strong> trực tiếp từ ứng dụng hoặc
+                  Internet Banking của ngân hàng rồi thả lại vào đây.
+                </p>
+                <div className="pt-1">
+                  <ButtonLink href="/kiem-tra-ai" variant="secondary" size="md" className="text-primary">
+                    Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra-ai
+                  </ButtonLink>
+                </div>
               </Callout>
             )}
 
-            {pendingFile && (
+            {errorState?.code === "PDF_ENCRYPTED" && (
+              <Callout
+                tone="danger"
+                role="alert"
+                data-pdf-encrypted-callout
+                title="Tệp PDF sao kê đang được bảo vệ bằng mật khẩu"
+              >
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Ngân hàng thường đặt mật khẩu mặc định cho tệp PDF sao kê gửi qua email (ví dụ: CCCD, ngày sinh hoặc
+                  mã khách hàng). Vì Give xử lý 100% cục bộ và không gửi tệp lên máy chủ, công cụ không tự mở khóa mật
+                  khẩu.
+                </p>
+                <p className="max-w-[68ch] text-sm text-fg">
+                  Hãy mở tệp PDF trên thiết bị cá nhân rồi lưu hoặc in lại thành bản{" "}
+                  <strong className="font-semibold text-fg">PDF không mật khẩu</strong>, hoặc xuất bản{" "}
+                  <strong className="font-semibold text-fg">PDF không khóa / Excel (.xlsx) / CSV</strong> từ ứng dụng
+                  ngân hàng rồi thử lại.
+                </p>
+              </Callout>
+            )}
+
+            {errorState && errorState.code !== "PDF_SCANNED_NO_TEXT" && errorState.code !== "PDF_ENCRYPTED" && (
+              <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
+                <p className="text-sm text-fg">{errorState.message}</p>
+              </Callout>
+            )}
+
+            {pendingSource && errorState?.code !== "PDF_SCANNED_NO_TEXT" && errorState?.code !== "PDF_ENCRYPTED" && (
               <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
                 <div className="flex items-start gap-2.5">
                   <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
@@ -582,9 +804,10 @@ export function StatementCheckerClient() {
                       Tệp có tên cột lạ? Nhờ AI hỗ trợ nhận diện vị trí cột (tùy chọn)
                     </p>
                     <p id={aiPrivacyHintId} className="max-w-[68ch] text-sm text-muted">
-                      Bấm nút bên dưới chỉ gửi phần tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 8
-                      KB) tới DOS Claw AI để xác định vị trí các cột. Toàn bộ phép toán đối soát số dư VND và lọc mã GV
-                      vẫn chạy 100% cục bộ trên trình duyệt của bạn.
+                      Bấm nút bên dưới chỉ gửi phần tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa
+                      15 dòng, ≤ 8 KB — tuyệt đối không tải lên tệp PDF/Excel/CSV gốc) tới DOS Claw AI để xác định vị
+                      trí các cột. Toàn bộ phép toán đối soát số dư VND và lọc mã GV vẫn chạy 100% cục bộ trên trình
+                      duyệt của bạn.
                     </p>
                   </div>
                 </div>
@@ -683,6 +906,16 @@ export function StatementCheckerClient() {
                 : `Nhận diện: ${result.layout.bankName}`}
             </Badge>
 
+            {result.pdfMeta && (
+              <Badge tone="info" data-pdf-meta-badge icon={<LedgerIcon width={14} height={14} />}>
+                <span className="tabular-nums">
+                  {result.pdfMeta.processedPages < result.pdfMeta.totalPages
+                    ? `PDF · ${result.pdfMeta.processedPages}/${result.pdfMeta.totalPages} trang · xử lý cục bộ`
+                    : `PDF · ${result.pdfMeta.processedPages} trang · xử lý cục bộ`}
+                </span>
+              </Badge>
+            )}
+
             {detectionMethod === "ai-override" && (
               <Badge tone="info" data-ai-override-badge icon={<SparkIcon width={14} height={14} />}>
                 AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ
@@ -779,13 +1012,29 @@ export function StatementCheckerClient() {
             </Callout>
           )}
 
-          {result.summary.truncated && (
-            <Callout tone="info" title="Giới hạn 5.000 dòng trên trình duyệt" data-truncated-callout>
-              <p className="text-sm text-fg">
-                Tệp sao kê dài hơn 5.000 giao dịch nên trình duyệt chỉ đọc 5.000 dòng đầu tiên để giữ tốc độ mượt mà.
+          {result.pdfMeta?.truncatedByPages && (
+            <Callout
+              tone="info"
+              title={`Giới hạn ${MAX_PDF_PAGES} trang PDF trên trình duyệt`}
+              data-pdf-truncated-callout
+            >
+              <p className="text-sm text-fg tabular-nums">
+                Tệp PDF này có tổng cộng {result.pdfMeta.totalPages} trang, nên trình duyệt chỉ đọc{" "}
+                {result.pdfMeta.processedPages} trang đầu tiên (tối đa {MAX_PDF_PAGES} trang) để giữ bộ nhớ nhanh và an
+                toàn. Nếu cần đối soát trọn năm, bạn có thể tách tệp PDF theo tháng/quý hoặc xuất sao kê CSV / Excel
+                (.xlsx) từ ngân hàng.
               </p>
             </Callout>
           )}
+
+          {result.summary.truncated &&
+            (!result.pdfMeta?.truncatedByPages || result.summary.totalRows >= MAX_PARSED_ROWS) && (
+              <Callout tone="info" title="Giới hạn 5.000 dòng trên trình duyệt" data-truncated-callout>
+                <p className="text-sm text-fg">
+                  Tệp sao kê dài hơn 5.000 giao dịch nên trình duyệt chỉ đọc 5.000 dòng đầu tiên để giữ tốc độ mượt mà.
+                </p>
+              </Callout>
+            )}
         </CardContent>
       </Card>
 

@@ -3,7 +3,41 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import {
+  makeReferenceCode,
+  MAX_PARSED_ROWS,
+  StatementCheckerError,
+  type PdfExtractionProgress,
+} from "@/lib/statement-checker"
+import { createEncryptedPdfStub, createScannedImageOnlyPdf, createVietnameseBankStatementPdf } from "@/test/pdf-file"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+const extractGridOverride = vi.hoisted(() => ({
+  impl: null as
+    | null
+    | ((
+        file: File,
+        options?: { signal?: AbortSignal; onProgress?: (progress: PdfExtractionProgress) => void }
+      ) => Promise<unknown>),
+  callCount: 0,
+}))
+
+vi.mock("@/lib/statement-checker", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/statement-checker")>()
+  return {
+    ...actual,
+    extractLocalStatementGrid: (
+      file: File,
+      options?: { signal?: AbortSignal; onProgress?: (progress: PdfExtractionProgress) => void }
+    ) => {
+      extractGridOverride.callCount += 1
+      if (extractGridOverride.impl) {
+        return extractGridOverride.impl(file, options) as ReturnType<typeof actual.extractLocalStatementGrid>
+      }
+      return actual.extractLocalStatementGrid(file, options)
+    },
+  }
+})
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
 
@@ -27,12 +61,38 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   restorePolyfills()
+  extractGridOverride.impl = null
+  extractGridOverride.callCount = 0
+  vi.unstubAllGlobals()
 })
 
 function renderChecker() {
   act(() => {
     root.render(createElement(StatementCheckerClient))
   })
+}
+
+async function selectFile(fileInput: HTMLInputElement, file: File) {
+  const dt = new DataTransfer()
+  dt.items.add(file)
+  await act(async () => {
+    Object.defineProperty(fileInput, "files", { value: dt.files, configurable: true })
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+async function waitForCondition(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
+  const start = Date.now()
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) {
+      throw new Error(`Timed out waiting for condition after ${timeoutMs}ms`)
+    }
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15))
+    })
+  }
 }
 
 function normalizeText(value: string | null | undefined): string {
@@ -59,6 +119,15 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(sampleStrip).not.toBeNull()
     expect(dropzone.compareDocumentPosition(sampleStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(dropzone.compareDocumentPosition(firstSampleBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Dropzone input accepts .pdf alongside CSV/TSV/TXT/XLSX and highlights PDF limits
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(fileInput.getAttribute("accept")).toBe(".csv,.tsv,.txt,.xlsx,.pdf")
+    expect(textOnLoad).toContain("PDF")
+    expect(textOnLoad).toContain("15 MB")
+    expect(textOnLoad).toContain("150 trang")
+    expect(textOnLoad).toContain("5 MB")
+    expect(textOnLoad).toContain("0 tải lên máy chủ")
 
     // Clear 47-bank auto-detection messaging & reassuring detection summary on preloaded MB Bank
     expect(textOnLoad).toContain("47 ngân hàng NAPAS")
@@ -551,5 +620,583 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     } finally {
       fetchSpy.mockRestore()
     }
+  })
+
+  it("reads a real synthetic multi-page Vietnamese bank PDF locally with 0 fetch calls, pdfMeta badge, continuous balance, and Decree 13 PII masking", async () => {
+    const fetchMock = vi.fn(() => {
+      throw new Error("Zero network requests allowed for local PDF parsing")
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    const gvCode = makeReferenceCode("4N8M2K")
+    const pdfBytes = createVietnameseBankStatementPdf({
+      preambleLines: ["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK", "SAO KÊ TÀI KHOẢN THANH TOÁN"],
+      columns: [
+        { label: "Ngày giao dịch", x: 36 },
+        { label: "Số bút toán", x: 130 },
+        { label: "Phát sinh nợ", x: 295, align: "right" },
+        { label: "Phát sinh có", x: 395, align: "right" },
+        { label: "Số dư", x: 505, align: "right" },
+        { label: "Nội dung giao dịch", x: 525 },
+      ],
+      rows: [
+        ["05/11/2026", "FT26309MB01", "0", "3.000.000", "13.000.000", `${gvCode} NGUYEN VAN A 0900000123 ủng hộ`],
+        ["06/11/2026", "FT26310MB02", "1.000.000", "0", "12.000.000", "Chi mua sách vở cho học sinh"],
+        ["07/11/2026", "FT26311MB03", "0", "500.000", "12.500.000", "Ủng hộ nước sạch miền Trung"],
+      ],
+      rowsPerPage: 2,
+    })
+
+    const pdfFile = new File([Buffer.from(pdfBytes)], "saoke-mbbank-2trang.pdf", { type: "application/pdf" })
+    await selectFile(fileInput, pdfFile)
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("saoke-mbbank-2trang.pdf"))
+    )
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-source-badge="local_file"]')).not.toBeNull()
+    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
+      "PDF · 2 trang · xử lý cục bộ"
+    )
+    expect(container.querySelector('[data-detected-bank="mb"]')).not.toBeNull()
+    expect(container.querySelector('[data-balance-status="continuous"]')).not.toBeNull()
+    expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(3)
+    expect(container.querySelector("[data-pdf-truncated-callout]")).toBeNull()
+
+    const renderedText = normalizeText(container.textContent)
+    expect(renderedText).toContain(gvCode)
+    expect(renderedText).toContain("09****123")
+    expect(renderedText).not.toContain("0900000123")
+
+    // Strict DESIGN.md & zero-storage invariants
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+    )
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("renders accessible page-by-page PDF progress bar and cancels cleanly with zero error flash", async () => {
+    let capturedOnProgress: ((p: PdfExtractionProgress) => void) | undefined
+    let capturedSignal: AbortSignal | undefined
+    let rejectPending: ((err: unknown) => void) | undefined
+
+    extractGridOverride.impl = (_file, options) => {
+      capturedOnProgress = options?.onProgress
+      capturedSignal = options?.signal
+      return new Promise((_resolve, reject) => {
+        rejectPending = reject
+        options?.signal?.addEventListener("abort", () => {
+          reject(new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp PDF."))
+        })
+      })
+    }
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const pdfFile = new File(["%PDF-1.4\n"], "sao-ke-12-trang.pdf", { type: "application/pdf" })
+
+    await selectFile(fileInput, pdfFile)
+
+    // Initial opening state before page 1 arrives
+    const progressPanel = container.querySelector("[data-pdf-progress-panel]")
+    expect(progressPanel).not.toBeNull()
+    expect(normalizeText(container.querySelector("[data-pdf-progress-text]")?.textContent)).toBe(
+      "Đang mở tệp PDF cục bộ..."
+    )
+    const initialBar = progressPanel?.querySelector<HTMLElement>('[role="progressbar"]')
+    expect(initialBar?.getAttribute("aria-label")).toBe("Tiến trình đọc sao kê PDF cục bộ")
+
+    // Emit page-by-page progress
+    act(() => {
+      capturedOnProgress?.({ currentPage: 4, totalPages: 12 })
+    })
+
+    const progressText = container.querySelector("[data-pdf-progress-text]")!
+    expect(progressText.className).toContain("tabular-nums")
+    expect(normalizeText(progressText.textContent)).toBe("Đang đọc PDF cục bộ: trang 4 / 12...")
+
+    const bar = container.querySelector<HTMLElement>('[data-pdf-progress-panel] [role="progressbar"]')!
+    expect(bar.getAttribute("aria-valuemin")).toBe("0")
+    expect(bar.getAttribute("aria-valuemax")).toBe("12")
+    expect(bar.getAttribute("aria-valuenow")).toBe("4")
+    expect(bar.getAttribute("aria-label")).toBe("Tiến trình đọc sao kê PDF cục bộ")
+
+    // Click Hủy -> aborts AbortSignal, clears progress panel, ZERO error callouts
+    const cancelBtn = container.querySelector<HTMLButtonElement>("[data-pdf-cancel-btn]")!
+    expect(cancelBtn).not.toBeNull()
+    expect(cancelBtn.type).toBe("button")
+    expect(cancelBtn.className).toContain("min-h-11")
+    expect(normalizeText(cancelBtn.textContent)).toBe("Hủy")
+
+    await act(async () => {
+      cancelBtn.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(rejectPending).toBeDefined()
+    expect(container.querySelector("[data-pdf-progress-panel]")).toBeNull()
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+    expect(container.querySelector("[data-pdf-scanned-callout]")).toBeNull()
+    expect(container.querySelector("[data-pdf-encrypted-callout]")).toBeNull()
+
+    // Starting a second PDF read and switching to a sample bank aborts the in-flight signal cleanly
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], "sao-ke-2.pdf", { type: "application/pdf" }))
+    const sampleSwitchSignal = capturedSignal
+    expect(sampleSwitchSignal?.aborted).toBe(false)
+    expect(container.querySelector("[data-pdf-progress-panel]")).not.toBeNull()
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')?.click()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(sampleSwitchSignal?.aborted).toBe(true)
+    expect(container.querySelector("[data-pdf-progress-panel]")).toBeNull()
+    expect(container.querySelector('[data-detected-bank="vcb"]')).not.toBeNull()
+
+    // Unmounting while a PDF extraction is in flight aborts cleanly
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], "sao-ke-3.pdf", { type: "application/pdf" }))
+    const unmountSignal = capturedSignal
+    expect(unmountSignal?.aborted).toBe(false)
+    act(() => {
+      root.unmount()
+    })
+    expect(unmountSignal?.aborted).toBe(true)
+  })
+
+  it("renders calm info callout and processed/total badge when PDF exceeds the 150-page browser cap", async () => {
+    extractGridOverride.impl = async () => ({
+      grid: [
+        ["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK"],
+        ["Ngày giao dịch", "Số bút toán", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung giao dịch"],
+        ["01/11/2026", "FT01", "0", "2.000.000", "12.000.000", "GV-DEMO-101 Ủng hộ đợt 1"],
+        ["02/11/2026", "FT02", "500.000", "0", "11.500.000", "Chi hỗ trợ khẩn cấp"],
+      ],
+      truncatedByParser: true,
+      pdfMeta: {
+        totalPages: 210,
+        processedPages: 150,
+        truncatedByPages: true,
+      },
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const pdfFile = new File(["%PDF-1.4\n"], "saoke-ca-nam-210trang.pdf", { type: "application/pdf" })
+
+    await selectFile(fileInput, pdfFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-pdf-truncated-callout]")))
+
+    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
+      "PDF · 150/210 trang · xử lý cục bộ"
+    )
+    const truncatedCallout = container.querySelector("[data-pdf-truncated-callout]")!
+    const calloutText = normalizeText(truncatedCallout.textContent)
+    expect(calloutText).toContain("150")
+    expect(calloutText).toContain("210")
+    expect(calloutText).toContain("CSV / Excel (.xlsx)")
+    // Should NOT falsely show the 5,000-row cap callout when only 2 rows were read
+    expect(container.querySelector("[data-truncated-callout]")).toBeNull()
+  })
+
+  it("renders dedicated warning callout with /kiem-tra-ai CTA for scanned PDFs and never shows opt-in AI column mapper", async () => {
+    const fetchMock = vi.fn(() => {
+      throw new Error("Zero network requests allowed for scanned PDFs")
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const scannedBytes = createScannedImageOnlyPdf(2)
+    const scannedFile = new File([Buffer.from(scannedBytes)], "sao-ke-scan.pdf", { type: "application/pdf" })
+
+    await selectFile(fileInput, scannedFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-pdf-scanned-callout]")))
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    const scannedCallout = container.querySelector('[data-pdf-scanned-callout][role="alert"]')!
+    expect(scannedCallout).not.toBeNull()
+    expect(normalizeText(scannedCallout.textContent)).toContain("scan")
+    expect(normalizeText(scannedCallout.textContent)).toContain("Excel (.xlsx)")
+
+    const aiImageLink = scannedCallout.querySelector<HTMLAnchorElement>('a[href="/kiem-tra-ai"]')!
+    expect(aiImageLink).not.toBeNull()
+    expect(normalizeText(aiImageLink.textContent)).toContain("Chụp ảnh trang (JPEG/PNG/WebP)")
+    expect(normalizeText(aiImageLink.textContent)).toContain("/kiem-tra-ai")
+    expect(aiImageLink.className).toContain("btn-secondary")
+    expect(aiImageLink.className).not.toContain("btn-primary")
+
+    // CRITICAL: never show generic error or opt-in AI column mapper for scanned PDFs
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+    expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+  })
+
+  it("renders dedicated callout for password-protected PDFs and never shows opt-in AI column mapper", async () => {
+    const fetchMock = vi.fn(() => {
+      throw new Error("Zero network requests allowed for encrypted PDFs")
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const encryptedBytes = createEncryptedPdfStub()
+    const encryptedFile = new File([Buffer.from(encryptedBytes)], "sao-ke-mat-khau.pdf", {
+      type: "application/pdf",
+    })
+
+    await selectFile(fileInput, encryptedFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-pdf-encrypted-callout]")))
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    const encryptedCallout = container.querySelector('[data-pdf-encrypted-callout][role="alert"]')!
+    expect(encryptedCallout).not.toBeNull()
+    expect(normalizeText(encryptedCallout.textContent)).toContain("mật khẩu")
+    expect(normalizeText(encryptedCallout.textContent)).toContain("Excel (.xlsx)")
+
+    // CRITICAL: never show generic error or opt-in AI column mapper for encrypted PDFs
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+    expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+  })
+
+  it("supports opt-in AI column mapping for exotic-header PDFs without re-parsing, sends only <= 15 PII-masked rows (never PDF bytes), preserves pdfMeta, and handles 429 cleanly", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: "rate_limited",
+            messageVi:
+              "Bạn đã dùng quá giới hạn nhận diện cột bằng AI (5 lần mỗi 15 phút). Vui lòng thử lại sau 60 giây.",
+          }),
+          { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provider: "dosclaw",
+            confidence: "high",
+            layout: {
+              bankId: "hdbank",
+              bankName: "HDBank",
+              bankBin: "970437",
+              detectionMethod: "ai-override",
+              confidence: "high",
+              headerRowIndex: 1,
+              columns: {
+                date: 0,
+                debit: null,
+                credit: null,
+                amount: 1,
+                balance: null,
+                ref: 2,
+                description: 3,
+                counterpartyName: null,
+                counterpartyAccount: null,
+              },
+              headers: ["ColA", "ColB", "ColC", "ColD"],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    const gvCode = makeReferenceCode("7K2P9V")
+    // 18 rows across 2 pages with unrecognized headers & no balance column -> NO_HEADER_FOUND
+    const rows = Array.from({ length: 18 }, (_, idx) => {
+      const day = String((idx % 28) + 1).padStart(2, "0")
+      const amount = idx % 6 === 0 ? "-500.000" : "+1.000.000"
+      const memo =
+        idx === 0
+          ? `${gvCode} NGUYEN A 0912345678 CCCD 079123456789 STK 19034567890123 donor@give.vn`
+          : `Giao dich ung ho dong ${idx + 1}`
+      return [`${day}/11/2026`, amount, `HDREF${idx + 1}`, memo]
+    })
+
+    const exoticPdfBytes = createVietnameseBankStatementPdf({
+      preambleLines: ["HDBANK CUSTOM EXPORT"],
+      columns: [
+        { label: "ColA", x: 36 },
+        { label: "ColB", x: 210, align: "right" },
+        { label: "ColC", x: 240 },
+        { label: "ColD", x: 350 },
+      ],
+      rows,
+      rowsPerPage: 9,
+      repeatBannerOnPages: false,
+    })
+
+    const exoticPdfFile = new File([Buffer.from(exoticPdfBytes)], "hdbank-exotic-0912345678.pdf", {
+      type: "application/pdf",
+    })
+    await selectFile(fileInput, exoticPdfFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-mapper-panel]")))
+
+    // Step 1: 0 network calls on initial PDF drop, parsed exactly once
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(extractGridOverride.callCount).toBe(1)
+
+    const triggerBtn = container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!
+    expect(triggerBtn).not.toBeNull()
+
+    // Step 2: Rate-limited (429) shows clear Vietnamese message
+    await act(async () => {
+      triggerBtn.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(normalizeText(container.querySelector("[data-ai-mapper-error]")?.textContent)).toContain("quá giới hạn")
+
+    // Step 3: User retries -> succeeds with 200, reconciles locally without re-parsing PDF, preserves pdfMeta!
+    await act(async () => {
+      triggerBtn.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // ZERO duplicate PDF parsing: extractLocalStatementGrid was still called ONLY once!
+    expect(extractGridOverride.callCount).toBe(1)
+
+    const [calledUrl, calledInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit]
+    expect(calledUrl).toBe("/api/statement-checker/ai-map-columns")
+    expect(calledInit.method).toBe("POST")
+    expect(calledInit.signal).toBeInstanceOf(AbortSignal)
+
+    const serializedSent = String(calledInit.body)
+    expect(new TextEncoder().encode(serializedSent).byteLength).toBeLessThanOrEqual(8 * 1024)
+    expect(serializedSent).not.toContain("%PDF-")
+    expect(serializedSent).not.toContain("0912345678")
+    expect(serializedSent).not.toContain("079123456789")
+    expect(serializedSent).not.toContain("19034567890123")
+    expect(serializedSent).not.toContain("donor@give.vn")
+    expect(serializedSent).toContain("09****678")
+
+    const sentBody = JSON.parse(serializedSent) as { filename?: string; rows: string[][] }
+    expect(sentBody.rows.length).toBeLessThanOrEqual(15)
+    expect(sentBody.rows.length).toBe(5)
+
+    // Full 18-row 2-page PDF reconciled locally with pdfMeta preserved!
+    expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+    expect(container.querySelectorAll("[data-statement-row]")).toHaveLength(18)
+    const firstRowDesc = normalizeText(container.querySelector("[data-row-description]")?.textContent)
+    expect(firstRowDesc).toContain(gvCode)
+    expect(firstRowDesc).toContain("09****678")
+    expect(firstRowDesc).not.toContain("0912345678")
+    expect(firstRowDesc).not.toContain("079123456789")
+    expect(firstRowDesc).not.toContain("19034567890123")
+    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
+      "PDF · 2 trang · xử lý cục bộ"
+    )
+    expect(normalizeText(container.querySelector('[data-detected-bank="hdbank"]')?.textContent)).toContain("HDBank")
+    expect(normalizeText(container.querySelector("[data-ai-override-badge]")?.textContent)).toBe(
+      "AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ"
+    )
+  })
+
+  it("aborts in-flight PDF A when CSV B is dropped so stale PDF A never overwrites CSV B or flashes errors, and resets input.value for re-selecting the same file", async () => {
+    let stalePdfSignal: AbortSignal | undefined
+    let resolveStalePdf!: (value: unknown) => void
+    let callIdx = 0
+
+    extractGridOverride.impl = (file, options) => {
+      callIdx += 1
+      if (callIdx === 1) {
+        stalePdfSignal = options?.signal
+        return new Promise((resolve) => {
+          resolveStalePdf = resolve
+        })
+      }
+      return Promise.resolve({
+        grid: [
+          ["Ngày GD", "Số CT", "Ghi nợ", "Ghi có", "Số dư", "Nội dung chi tiết"],
+          ["01/11/2026", "CSV01", "0", "2.000.000", "12.000.000", "GV-DEMO-201 CSV B thắng cuộc"],
+        ],
+        truncatedByParser: false,
+      })
+    }
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    // Start in-flight PDF A
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], "slow-pdf-a.pdf", { type: "application/pdf" }))
+    expect(fileInput.value).toBe("")
+    expect(container.querySelector("[data-pdf-progress-panel]")).not.toBeNull()
+    expect(stalePdfSignal?.aborted).toBe(false)
+
+    // Drop CSV B while PDF A is still running -> PDF A is aborted and CSV B takes over cleanly
+    const csvB = new File(["dummy"], "fast-csv-b.csv", { type: "text/csv" })
+    await selectFile(fileInput, csvB)
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("fast-csv-b.csv"))
+    )
+
+    expect(stalePdfSignal?.aborted).toBe(true)
+    expect(fileInput.value).toBe("")
+    expect(container.querySelector("[data-pdf-progress-panel]")).toBeNull()
+
+    // Even if stale PDF A resolves later with different data, CSV B stays intact with zero error flash
+    await act(async () => {
+      resolveStalePdf({
+        grid: [
+          ["Ngày giao dịch", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung"],
+          ["09/11/2026", "0", "9.000.000", "9.000.000", "STALE PDF A SHOULD NEVER APPEAR"],
+        ],
+        pdfMeta: { totalPages: 3, processedPages: 3, truncatedByPages: false },
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector("[data-local-file-name]")?.textContent).toContain("fast-csv-b.csv")
+    expect(normalizeText(container.textContent)).toContain("CSV B thắng cuộc")
+    expect(normalizeText(container.textContent)).not.toContain("STALE PDF A")
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+
+    // Re-selecting the exact same filename triggers onChange again because input.value was reset to ""
+    await selectFile(fileInput, new File(["dummy-v2"], "fast-csv-b.csv", { type: "text/csv" }))
+    expect(callIdx).toBe(3)
+    expect(fileInput.value).toBe("")
+  })
+
+  it("ignores stale opt-in AI response.json() resolution after user switches to a sample bank", async () => {
+    let resolveJson!: (value: unknown) => void
+    const fetchMock = vi.fn(
+      async () =>
+        ({
+          ok: false,
+          status: 503,
+          json: () =>
+            new Promise((resolve) => {
+              resolveJson = resolve
+            }),
+        }) as unknown as Response
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const exoticFile = new File(["ColA,ColB,ColC\n01/11/2026,100000,NOTE"], "exotic-race.csv", { type: "text/csv" })
+    await selectFile(fileInput, exoticFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-map-trigger]")))
+
+    // Start opt-in AI call (stalls inside response.json())
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!.click()
+    })
+    await waitForCondition(() => Boolean(resolveJson))
+
+    // User switches to VCB sample bank while response.json() is still pending
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')!.click()
+    })
+    const liveBefore = normalizeText(container.querySelector("[data-checker-live]")?.textContent)
+    expect(liveBefore).toContain("Vietcombank")
+
+    // Now the stale response.json() resolves with an error payload — must NOT leak error or overwrite live announcement
+    await act(async () => {
+      resolveJson({ error: "ai_unavailable", messageVi: "LỖI CŨ KHÔNG ĐƯỢC HIỆN" })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(container.querySelector("[data-ai-mapper-panel]")).toBeNull()
+    expect(container.querySelector("[data-ai-mapper-error]")).toBeNull()
+    expect(normalizeText(container.querySelector("[data-checker-live]")?.textContent)).toBe(liveBefore)
+  })
+
+  it("strictly enforces <= 8,192 UTF-8 bytes when sending wide 15x16 Vietnamese previews to opt-in AI mapper", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: "ai_unavailable",
+            messageVi: "Tạm ngưng.",
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    // 11 preamble rows (2 dense Vietnamese cells) + 4 tabular rows (16 dense Vietnamese cells) = 15 preview rows (> 15 KB raw UTF-8)
+    const denseVi = "ƯớcNguyệnThiệnNguyệnMiềnTrungỦngHộ".repeat(6)
+    const wideGrid: string[][] = [
+      ...Array.from({ length: 11 }, (_, r) => [`TiêuĐềPhụ${r + 1}${denseVi}`, denseVi]),
+      ...Array.from({ length: 4 }, (_, r) =>
+        Array.from({ length: 16 }, (_, c) => (r === 0 ? `CộtTiếngViệt${c + 1}${denseVi}` : denseVi))
+      ),
+    ]
+
+    extractGridOverride.impl = async () => ({
+      grid: wideGrid,
+      truncatedByParser: false,
+      pdfMeta: { totalPages: 1, processedPages: 1, truncatedByPages: false },
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const longName = `${"sao-ke-tieng-viet-rat-dai-".repeat(6)}.pdf`
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], longName, { type: "application/pdf" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-map-trigger]")))
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-ai-map-trigger]")!.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    const bodyText = String(init.body)
+    const byteLength = new TextEncoder().encode(bodyText).byteLength
+    expect(byteLength).toBeLessThanOrEqual(8192)
+
+    const parsed = JSON.parse(bodyText) as { rows: string[][] }
+    expect(parsed.rows.length).toBeGreaterThanOrEqual(2)
+    expect(parsed.rows.length).toBeLessThanOrEqual(15)
+  })
+
+  it("renders BOTH 150-page PDF truncation callout and 5,000-row cap callout when a PDF hits both limits", async () => {
+    const header = ["Ngày giao dịch", "Số bút toán", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung giao dịch"]
+    const dataRows = Array.from({ length: MAX_PARSED_ROWS }, (_, idx) => [
+      "01/11/2026",
+      `FT${idx + 1}`,
+      "0",
+      "1.000",
+      String((idx + 1) * 1000),
+      `Ủng hộ dòng ${idx + 1}`,
+    ])
+
+    extractGridOverride.impl = async () => ({
+      grid: [["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK"], header, ...dataRows],
+      truncatedByParser: true,
+      pdfMeta: {
+        totalPages: 220,
+        processedPages: 150,
+        truncatedByPages: true,
+      },
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File(["%PDF-1.4\n"], "saoke-lon-220trang.pdf", { type: "application/pdf" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-pdf-truncated-callout]")))
+
+    expect(container.querySelector("[data-pdf-truncated-callout]")).not.toBeNull()
+    expect(container.querySelector("[data-truncated-callout]")).not.toBeNull()
+    expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
+      "PDF · 150/220 trang · xử lý cục bộ"
+    )
   })
 })

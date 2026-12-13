@@ -419,6 +419,14 @@ function lineLooksLikeTransactionData(line: VisualLine): boolean {
   return hasDate && hasMoney
 }
 
+function lineHasDateOrMoney(line: VisualLine): boolean {
+  for (const seg of line.segments) {
+    if (isDateLikeCell(seg.text)) return true
+    if (parseStatementVnd(seg.text) !== null) return true
+  }
+  return false
+}
+
 function isBottomBoilerplateFooter(line: VisualLine): boolean {
   if (line.pageHeight <= 0) return false
   if (line.y > line.pageHeight * 0.08) return false
@@ -1391,6 +1399,18 @@ export function extractPdfTableGrid(
 
       const tableLines = cleanLines.slice(firstTableIdx)
       const firstPage = tableLines[0].pageNumber
+      const firstTableLine = tableLines[0]
+      let exoticHeaderNorm: string | null = null
+      if (
+        firstTableLine.segments.length >= 3 &&
+        !lineHasDateOrMoney(firstTableLine) &&
+        !isSummaryText(firstTableLine.fullText)
+      ) {
+        const candidateNorm = normalizeHeaderText(firstTableLine.fullText)
+        if (candidateNorm.length >= 6) {
+          exoticHeaderNorm = candidateNorm
+        }
+      }
       const splits = computeHeaderlessColumnSplits(tableLines)
       const emptyMoneySet = new Set<number>()
 
@@ -1401,6 +1421,14 @@ export function extractPdfTableGrid(
         if (line.pageNumber > firstPage) {
           const normFull = normalizeHeaderText(line.fullText)
           if (normFull.length >= 6 && !lineLooksLikeTransactionData(line) && preambleLineSet.has(normFull)) {
+            continue
+          }
+          if (
+            exoticHeaderNorm !== null &&
+            line.segments.length >= 3 &&
+            !lineHasDateOrMoney(line) &&
+            normFull === exoticHeaderNorm
+          ) {
             continue
           }
         }
