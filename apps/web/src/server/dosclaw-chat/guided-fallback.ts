@@ -291,7 +291,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
       normalized
     )
   const matchesRawDisbursementEvidenceRedaction =
-    /(?:(?:che|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii|anh chung tu|anh hoa don|hoa don|bien nhan)|giai trinh\s+khoan chi|doi chieu\s+(?:anh\s+)?(?:hoa don|chung tu)(?:\s+(?:giai ngan|khoan chi))?|doc\s+(?:anh\s+)?(?:hoa don|chung tu)\s+(?:giai ngan|khoan chi)|(?:nghi dinh 13|nd\s*13)\b.*(?:chung tu|hoa don|giai ngan|che anh|che pii|che thong tin|che cccd)|(?:chung tu|hoa don|giai ngan).*(?:nghi dinh 13|nd\s*13)\b|xoa\s+(?:exif|gps)\b.*(?:chung tu|hoa don|giai ngan|anh))/.test(
+    /(?:(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii|anh chung tu|anh hoa don|hoa don|bien nhan)|giai trinh\s+khoan chi|doi chieu\s+(?:anh\s+)?(?:hoa don|chung tu)(?:\s+(?:giai ngan|khoan chi))?|doc\s+(?:anh\s+)?(?:hoa don|chung tu)\s+(?:giai ngan|khoan chi)|(?:nghi dinh 13|nd\s*13)\b.*(?:chung tu|hoa don|giai ngan|che anh|che pii|che thong tin|che cccd)|(?:chung tu|hoa don|giai ngan).*(?:nghi dinh 13|nd\s*13)\b|xoa\s+(?:exif|gps)\b.*(?:chung tu|hoa don|giai ngan|anh))/.test(
       normalized
     )
   const matchesDisbursementEvidenceRedaction =

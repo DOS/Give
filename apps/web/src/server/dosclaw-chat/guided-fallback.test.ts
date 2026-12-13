@@ -420,14 +420,21 @@ describe("guided-fallback", () => {
     expect(campaignCreatePreflight).not.toContain("/chien-dich/[slug]/bao-cao")
 
     // Negative regression 4: Disbursement receipt AI & PII redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
-    const receiptRedaction = buildGuidedVietnameseResponse({
-      mode: "organizer",
-      scope: "owner",
-      text: "Làm sao che mờ CCCD/SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
-    })
-    expect(receiptRedaction).toContain("/me/campaigns/[id]/disbursements")
-    expect(receiptRedaction).toContain("Canvas 2D")
-    expect(receiptRedaction).not.toContain("/chien-dich/[slug]/bao-cao")
+    const redactionPrompts = [
+      "Làm sao che mờ CCCD/SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+      "che mờ CCCD hóa đơn giải ngân",
+      "Làm sao che mờ CCCD trên ảnh hóa đơn trước khi in báo cáo Nghị định 93?",
+    ]
+    for (const text of redactionPrompts) {
+      const receiptRedaction = buildGuidedVietnameseResponse({
+        mode: "organizer",
+        scope: "owner",
+        text,
+      })
+      expect(receiptRedaction, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
+      expect(receiptRedaction, `Prompt: ${text}`).toContain("Canvas 2D")
+      expect(receiptRedaction, `Prompt: ${text}`).not.toContain("/chien-dich/[slug]/bao-cao")
+    }
 
     // Negative regression 5: Violation reporting ("báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo") must NEVER match Decree 93 report intent
     const violationPrompts = [
