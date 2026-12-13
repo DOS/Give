@@ -630,7 +630,7 @@ function canBeSecondHeaderLine(line1: VisualLine, line2: VisualLine): boolean {
   return true
 }
 
-function mergeTwoHeaderLines(line1: VisualLine, line2: VisualLine): VisualSegment[] {
+function mergeTwoHeaderLines(line1: VisualLine, line2: VisualLine, separator: " " | " / " = " "): VisualSegment[] {
   const merged: VisualSegment[] = line1.segments.map((s) => ({ ...s }))
 
   for (const seg2 of line2.segments) {
@@ -658,7 +658,10 @@ function mergeTwoHeaderLines(line1: VisualLine, line2: VisualLine): VisualSegmen
 
     if (bestIdx >= 0) {
       const target = merged[bestIdx]
-      target.text = `${target.text} ${seg2.text}`.replace(/\s+/g, " ").trim()
+      target.text =
+        separator === " / "
+          ? `${target.text.trim()} / ${seg2.text.trim()}`.replace(/\s+/g, " ").trim()
+          : `${target.text} ${seg2.text}`.replace(/\s+/g, " ").trim()
       target.x = Math.min(target.x, seg2.x)
       target.endX = Math.max(target.endX, seg2.endX)
     } else {
@@ -707,28 +710,57 @@ function discoverHeader(lines: readonly VisualLine[]): HeaderCandidate | null {
 
       const nextLine = i + 1 < lines.length ? lines[i + 1] : null
       if (nextLine && canBeSecondHeaderLine(line, nextLine)) {
-        const mergedSegments = mergeTwoHeaderLines(line, nextLine)
-        const mergedCells = mergedSegments.map((s) => s.text)
-        const mergedMap = mapHeaderCells(mergedCells)
-        const mergedUsable = isUsableHeaderMapping(mergedMap.columns)
+        const spaceSegments = mergeTwoHeaderLines(line, nextLine, " ")
+        const spaceCells = spaceSegments.map((s) => s.text)
+        const spaceMap = mapHeaderCells(spaceCells)
+        const spaceUsable = isUsableHeaderMapping(spaceMap.columns)
 
-        if (mergedUsable) {
+        const slashSegments = mergeTwoHeaderLines(line, nextLine, " / ")
+        const slashCells = slashSegments.map((s) => s.text)
+        const slashMap = mapHeaderCells(slashCells)
+        const slashUsable = isUsableHeaderMapping(slashMap.columns)
+
+        const nextLineMap = mapHeaderCells(nextLine.segments.map((s) => s.text))
+        const nextLineHasHeaderSignal = isUsableHeaderMapping(nextLineMap.columns) || nextLineMap.matchedCount >= 2
+
+        let chosenSegments: VisualSegment[] | null = null
+        let chosenMap: ReturnType<typeof mapHeaderCells> | null = null
+
+        // Prefer space-joined merge when it already produces a usable header with at least as high a score
+        // (preserves wrapped Vietnamese headers like "Ngày giao" + "dịch" and parenthesized bilingual headers).
+        // Fall back to " / "-joined merge for unparenthesized bilingual 2-line headers
+        // (e.g. "Ngày giao dịch | Nợ | Có | Số dư | Nội dung" + "Transaction Date | Debit | Credit | Balance | Description")
+        // or when " / " produces a strictly higher-scoring header mapping.
+        const preferSlash =
+          slashUsable &&
+          (!spaceUsable || slashMap.score > spaceMap.score) &&
+          (!candidate || slashMap.score > candidate.score || nextLineHasHeaderSignal)
+
+        if (preferSlash) {
+          chosenSegments = slashSegments
+          chosenMap = slashMap
+        } else if (spaceUsable) {
+          chosenSegments = spaceSegments
+          chosenMap = spaceMap
+        }
+
+        if (chosenSegments && chosenMap) {
           // Adopt 2-line merged header when it improves score OR adds bilingual/wrapped clarification
           // onto an already-usable header line.
-          const improvesScore = !candidate || mergedMap.score > candidate.score
+          const improvesScore = !candidate || chosenMap.score > candidate.score
           const clarifiesHeader =
-            candidate !== null && mergedMap.score >= candidate.score && nextLine.segments.length >= 1
+            candidate !== null && chosenMap.score >= candidate.score && nextLine.segments.length >= 1
           if (improvesScore || clarifiesHeader) {
             candidate = {
               lineIndex: i,
               consumedLines: 2,
-              segments: mergedSegments,
-              columns: mergedMap.columns,
-              matchedCount: mergedMap.matchedCount,
-              score: mergedMap.score,
+              segments: chosenSegments,
+              columns: chosenMap.columns,
+              matchedCount: chosenMap.matchedCount,
+              score: chosenMap.score,
               line1Norm: normalizeHeaderText(line.fullText),
               line2Norm: normalizeHeaderText(nextLine.fullText),
-              mergedTokens: tokenizeNormalized(mergedCells.join(" ")),
+              mergedTokens: tokenizeNormalized(`${line.fullText} ${nextLine.fullText}`),
             }
           }
         }
@@ -1006,6 +1038,12 @@ function matchesRepeatedHeaderLine(line: VisualLine, header: HeaderCandidate): b
   if (header.line1Norm) {
     const l1Tokens = tokenizeNormalized(header.line1Norm)
     if (l1Tokens.size >= 3 && tokenOverlapRatio(lineTokens, l1Tokens) >= HEADER_REPEAT_MATCH_THRESHOLD) {
+      return true
+    }
+  }
+  if (header.line2Norm) {
+    const l2Tokens = tokenizeNormalized(header.line2Norm)
+    if (l2Tokens.size >= 3 && tokenOverlapRatio(lineTokens, l2Tokens) >= HEADER_REPEAT_MATCH_THRESHOLD) {
       return true
     }
   }

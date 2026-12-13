@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { createEncryptedPdfStub, createScannedImageOnlyPdf, createVietnameseBankStatementPdf } from "@/test/pdf-file"
+import {
+  buildSyntheticPdf,
+  createEncryptedPdfStub,
+  createScannedImageOnlyPdf,
+  createVietnameseBankStatementPdf,
+} from "@/test/pdf-file"
 import { xlsxFile } from "@/test/xlsx-file"
 
 import {
@@ -648,6 +653,46 @@ describe("browser-local PDF statement extraction (DOS/Give#623)", () => {
       analyzeLocalStatementFile(new File([Buffer.from(usdPdf)], "usd.pdf", { type: "application/pdf" }))
     ).rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" })
 
+    // 5b. Foreign currency headerless PDF with "Currency: USD" on the sole preamble row -> UNSUPPORTED_FORMAT
+    const headerlessUsdPdf = buildSyntheticPdf([
+      {
+        width: 842,
+        height: 595,
+        texts: [
+          { text: "VIETCOMBANK STATEMENT - Currency: USD", x: 36, y: 550, fontSize: 10 },
+          // Headerless rows with valid continuous balances so inferColumnsFromContent sets headerRowIndex=0, headers=[]
+          { text: "01/11/2026", x: 36, y: 510, fontSize: 9 },
+          { text: "0", x: 220, y: 510, fontSize: 9 },
+          { text: "2.000.000", x: 310, y: 510, fontSize: 9 },
+          { text: "12.000.000", x: 420, y: 510, fontSize: 9 },
+          { text: "Inbound wire transfer 1", x: 520, y: 510, fontSize: 9 },
+
+          { text: "02/11/2026", x: 36, y: 490, fontSize: 9 },
+          { text: "500.000", x: 220, y: 490, fontSize: 9 },
+          { text: "0", x: 310, y: 490, fontSize: 9 },
+          { text: "11.500.000", x: 420, y: 490, fontSize: 9 },
+          { text: "Outbound wire transfer 2", x: 520, y: 490, fontSize: 9 },
+
+          { text: "03/11/2026", x: 36, y: 470, fontSize: 9 },
+          { text: "0", x: 220, y: 470, fontSize: 9 },
+          { text: "1.000.000", x: 310, y: 470, fontSize: 9 },
+          { text: "12.500.000", x: 420, y: 470, fontSize: 9 },
+          { text: "Inbound wire transfer 3", x: 520, y: 470, fontSize: 9 },
+
+          { text: "04/11/2026", x: 36, y: 450, fontSize: 9 },
+          { text: "0", x: 220, y: 450, fontSize: 9 },
+          { text: "500.000", x: 310, y: 450, fontSize: 9 },
+          { text: "13.000.000", x: 420, y: 450, fontSize: 9 },
+          { text: "Inbound wire transfer 4", x: 520, y: 450, fontSize: 9 },
+        ],
+      },
+    ])
+    await expect(
+      analyzeLocalStatementFile(
+        new File([Buffer.from(headerlessUsdPdf)], "headerless-usd.pdf", { type: "application/pdf" })
+      )
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" })
+
     // 6. Pre-aborted AbortSignal -> ABORTED
     const validPdf = createVietnameseBankStatementPdf({
       preambleLines: ["MB BANK"],
@@ -685,5 +730,71 @@ describe("browser-local PDF statement extraction (DOS/Give#623)", () => {
     ).rejects.toMatchObject({ code: "ABORTED" })
 
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it("supports overrideLayout on PDF statements (AI-assisted / manual column mapping) while preserving pdfMeta", async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error("Zero network calls allowed")
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const validGv = makeReferenceCode("9Q3W7E")
+    const customPdf = createVietnameseBankStatementPdf({
+      preambleLines: ["SAO KÊ NGÂN HÀNG ĐẶC THÙ"],
+      columns: [
+        { label: "X1", x: 36 },
+        { label: "X2", x: 140 },
+        { label: "X3", x: 290, align: "right" },
+        { label: "X4", x: 390, align: "right" },
+        { label: "X5", x: 495, align: "right" },
+        { label: "X6", x: 520 },
+      ],
+      rows: [
+        ["10/11/2026", "REF01", "0", "2.500.000", "12.500.000", `${validGv} Ủng hộ đợt đặc biệt`],
+        ["11/11/2026", "REF02", "500.000", "0", "12.000.000", "Chi mua nhu yếu phẩm"],
+      ],
+    })
+
+    const file = new File([Buffer.from(customPdf)], "custom-layout.pdf", { type: "application/pdf" })
+    const raw = await extractLocalStatementGrid(file)
+    const headerRowIndex = raw.grid.findIndex((row) => row.includes("X1"))
+    expect(headerRowIndex).toBeGreaterThanOrEqual(0)
+
+    const overrideLayout: DetectedBankLayout = {
+      bankId: "generic",
+      bankName: "Sao kê ngân hàng (AI gợi ý)",
+      bankBin: null,
+      headerRowIndex,
+      headers: raw.grid[headerRowIndex],
+      columns: {
+        date: 0,
+        ref: 1,
+        debit: 2,
+        credit: 3,
+        amount: null,
+        balance: 4,
+        description: 5,
+        counterpartyName: null,
+        counterpartyAccount: null,
+      },
+      confidence: "medium",
+      detectionMethod: "ai-override",
+    }
+
+    const result = await analyzeLocalStatementFile(file, { overrideLayout })
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(result.layout.detectionMethod).toBe("ai-override")
+    expect(result.summary.totalRows).toBe(2)
+    expect(result.summary.totalInboundVnd).toBe(2_500_000)
+    expect(result.summary.totalOutboundVnd).toBe(500_000)
+    expect(result.summary.balanceStatus).toBe("continuous")
+    expect(result.summary.matchedGvCount).toBe(1)
+    expect(result.rows[0].primaryGvCode).toBe(validGv)
+    expect(result.pdfMeta).toEqual({
+      totalPages: 1,
+      processedPages: 1,
+      truncatedByPages: false,
+    })
   })
 })

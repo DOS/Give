@@ -447,4 +447,89 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     expect(result.grid).toHaveLength(3) // preamble + header + 1 merged row
     expect(result.grid[2][3]).toBe("Ủng hộ chiến dịch ngày 05/11/2026")
   })
+
+  it("merges unparenthesized 2-line bilingual Techcombank/BIDV headers and deduplicates page-2 English header line cleanly", () => {
+    const page1: PdfPageText = {
+      pageNumber: 1,
+      width: 842,
+      height: 595,
+      items: [
+        frag("NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM - TECHCOMBANK", 40, 565, 250),
+        // Line 1: Vietnamese column headers
+        frag("Ngày giao dịch", 40, 530, 68),
+        frag("Nợ", 220, 530, 18),
+        frag("Có", 320, 530, 18),
+        frag("Số dư", 420, 530, 32),
+        frag("Nội dung", 500, 530, 48),
+        // Line 2: Unparenthesized English translations directly underneath (no "/" or "()")
+        frag("Transaction Date", 40, 517, 74),
+        frag("Debit", 220, 517, 26),
+        frag("Credit", 320, 517, 28),
+        frag("Balance", 420, 517, 36),
+        frag("Description", 500, 517, 52),
+        // Page 1 transactions
+        frag("01/11/2026", 40, 490, 52),
+        frag("0", 232, 490, 6),
+        frag("5.000.000", 300, 490, 48),
+        frag("15.000.000", 405, 490, 52),
+        frag("Ủng hộ trang 1 đợt A", 500, 490, 105),
+
+        frag("02/11/2026", 40, 470, 52),
+        frag("1.000.000", 200, 470, 48),
+        frag("0", 342, 470, 6),
+        frag("14.000.000", 405, 470, 52),
+        frag("Chi vật tư cuối trang 1", 500, 470, 115),
+      ],
+    }
+
+    const page2: PdfPageText = {
+      pageNumber: 2,
+      width: 842,
+      height: 595,
+      items: [
+        frag("NGÂN HÀNG TMCP KỸ THƯƠNG VIỆT NAM - TECHCOMBANK", 40, 565, 250),
+        // Repeated unparenthesized 2-line bilingual header on page 2
+        frag("Ngày giao dịch", 40, 530, 68),
+        frag("Nợ", 220, 530, 18),
+        frag("Có", 320, 530, 18),
+        frag("Số dư", 420, 530, 32),
+        frag("Nội dung", 500, 530, 48),
+
+        frag("Transaction Date", 40, 517, 74),
+        frag("Debit", 220, 517, 26),
+        frag("Credit", 320, 517, 28),
+        frag("Balance", 420, 517, 36),
+        frag("Description", 500, 517, 52),
+        // Page 2 transaction
+        frag("03/11/2026", 40, 490, 52),
+        frag("0", 232, 490, 6),
+        frag("2.000.000", 300, 490, 48),
+        frag("16.000.000", 405, 490, 52),
+        frag("Ủng hộ trang 2 đợt B", 500, 490, 105),
+      ],
+    }
+
+    const result = extractPdfTableGrid([page1, page2])
+    // Preamble (1) + merged bilingual header (1) + 3 transactions (no leaked English header line!)
+    expect(result.grid).toHaveLength(5)
+    expect(result.grid[1]).toEqual([
+      "Ngày giao dịch / Transaction Date",
+      "Nợ / Debit",
+      "Có / Credit",
+      "Số dư / Balance",
+      "Nội dung / Description",
+    ])
+
+    const layout = detectBankLayout(result.grid)
+    expect(layout.bankId).toBe("tcb")
+    const reconciled = reconcileStatementGrid(result.grid, layout)
+
+    expect(reconciled.summary.totalRows).toBe(3)
+    expect(reconciled.summary.balanceStatus).toBe("continuous")
+    // Confirm page 1's last transaction was NOT corrupted by page 2's repeated English header line
+    expect(reconciled.rows[1].rawDescription).toBe("Chi vật tư cuối trang 1")
+    expect(reconciled.rows[1].rawDescription).not.toContain("Description")
+    expect(reconciled.rows[1].rawDescription).not.toContain("Transaction Date")
+    expect(reconciled.rows[2].rawDescription).toBe("Ủng hộ trang 2 đợt B")
+  })
 })

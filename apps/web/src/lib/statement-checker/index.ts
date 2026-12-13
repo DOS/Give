@@ -72,7 +72,10 @@ function stringifySheetCell(cell: unknown): string {
 }
 
 function assertVndCurrency(grid: readonly (readonly string[])[], layout: DetectedBankLayout): void {
-  const preambleEnd = Math.max(0, layout.headerRowIndex)
+  const preambleEnd = Math.max(
+    0,
+    layout.headerRowIndex + (layout.headers.length === 0 && layout.headerRowIndex >= 0 ? 1 : 0)
+  )
   const preambleText = grid
     .slice(0, preambleEnd)
     .flatMap((row) => row)
