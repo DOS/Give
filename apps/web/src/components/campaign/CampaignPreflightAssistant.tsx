@@ -604,7 +604,15 @@ export function CampaignPreflightAssistant({
       }
 
       const data = parsedBody as CampaignPreflightResponse | null
-      if (!data || !data.local || !data.screening || !data.coach) {
+      if (
+        !data ||
+        !data.local ||
+        !data.screening ||
+        !data.coach ||
+        !Array.isArray(data.screening.signals) ||
+        !Array.isArray(data.coach.suggestedMilestones) ||
+        !Array.isArray(data.coach.topFixesVi)
+      ) {
         const msg = "Phản hồi từ máy chủ kiểm tra AI không đúng định dạng. Vui lòng thử lại sau."
         setErrorState({ tone: "danger", messageVi: msg })
         setStatusAnnouncement(msg)
@@ -616,6 +624,7 @@ export function CampaignPreflightAssistant({
       setSummaryUndo(null)
       setStoryUndo(null)
       setMilestoneUndo(null)
+      setCopiedKey(null)
       setStatusAnnouncement(
         `Đã hoàn tất kiểm tra AI & DOSafe. Điểm sẵn sàng ${data.local.score}/100, mức rủi ro ${RISK_LEVEL_LABELS_VI[data.screening.riskLevel]}.`
       )
@@ -657,7 +666,7 @@ export function CampaignPreflightAssistant({
   ])
 
   const handleDosafeInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault()
       if (!isLoading) {
         void handleDeepCheck()
@@ -665,21 +674,32 @@ export function CampaignPreflightAssistant({
     }
   }
 
+  // Layer C: Derive active undo state from live draft so manual user edits after
+  // Apply clear "Đã áp dụng" / "Hoàn tác" and are never silently overwritten.
+  const activeTitleUndo = titleUndo && currentDraft.title === titleUndo.appliedValue ? titleUndo : null
+  const activeSummaryUndo =
+    summaryUndo && (currentDraft.summary ?? "") === summaryUndo.appliedValue ? summaryUndo : null
+  const activeStoryUndo = storyUndo && (currentDraft.story ?? "") === storyUndo.appliedValue ? storyUndo : null
+
   // Layer C: Explicit 1-tap Apply & Undo handlers
   const applyTitle = (suggested: string) => {
     const input = findTargetControl(resolvedTargets.titleId)
     if (!input) return
-    const previousValue = titleUndo ? titleUndo.previousValue : input.value
+    const previousValue = titleUndo && input.value === titleUndo.appliedValue ? titleUndo.previousValue : input.value
     setDomControlValue(input, suggested)
     setTitleUndo({ previousValue, appliedValue: suggested })
     setStatusAnnouncement("Đã áp dụng gợi ý tiêu đề vào ô Tiêu đề. Bạn có thể bấm Hoàn tác bất kỳ lúc nào.")
   }
 
   const undoTitle = () => {
-    if (!titleUndo) return
+    if (!activeTitleUndo) return
     const input = findTargetControl(resolvedTargets.titleId)
     if (!input) return
-    setDomControlValue(input, titleUndo.previousValue)
+    if (input.value !== activeTitleUndo.appliedValue) {
+      setTitleUndo(null)
+      return
+    }
+    setDomControlValue(input, activeTitleUndo.previousValue)
     setTitleUndo(null)
     setStatusAnnouncement("Đã hoàn tác ô Tiêu đề về nội dung trước đó.")
   }
@@ -687,17 +707,22 @@ export function CampaignPreflightAssistant({
   const applySummary = (suggested: string) => {
     const textarea = findTargetControl(resolvedTargets.summaryId)
     if (!textarea) return
-    const previousValue = summaryUndo ? summaryUndo.previousValue : textarea.value
+    const previousValue =
+      summaryUndo && textarea.value === summaryUndo.appliedValue ? summaryUndo.previousValue : textarea.value
     setDomControlValue(textarea, suggested)
     setSummaryUndo({ previousValue, appliedValue: suggested })
     setStatusAnnouncement("Đã áp dụng gợi ý tóm tắt vào ô Tóm tắt. Bạn có thể bấm Hoàn tác bất kỳ lúc nào.")
   }
 
   const undoSummary = () => {
-    if (!summaryUndo) return
+    if (!activeSummaryUndo) return
     const textarea = findTargetControl(resolvedTargets.summaryId)
     if (!textarea) return
-    setDomControlValue(textarea, summaryUndo.previousValue)
+    if (textarea.value !== activeSummaryUndo.appliedValue) {
+      setSummaryUndo(null)
+      return
+    }
+    setDomControlValue(textarea, activeSummaryUndo.previousValue)
     setSummaryUndo(null)
     setStatusAnnouncement("Đã hoàn tác ô Tóm tắt về nội dung trước đó.")
   }
@@ -705,7 +730,8 @@ export function CampaignPreflightAssistant({
   const applyStory = (suggested: string, mode: "append" | "replace") => {
     const textarea = findTargetControl(resolvedTargets.storyId)
     if (!textarea) return
-    const previousValue = storyUndo ? storyUndo.previousValue : textarea.value
+    const previousValue =
+      storyUndo && textarea.value === storyUndo.appliedValue ? storyUndo.previousValue : textarea.value
     const currentText = textarea.value
     const nextValue =
       mode === "append" && currentText.trim().length > 0 ? `${currentText.trimEnd()}\n\n${suggested}` : suggested
@@ -719,10 +745,14 @@ export function CampaignPreflightAssistant({
   }
 
   const undoStory = () => {
-    if (!storyUndo) return
+    if (!activeStoryUndo) return
     const textarea = findTargetControl(resolvedTargets.storyId)
     if (!textarea) return
-    setDomControlValue(textarea, storyUndo.previousValue)
+    if (textarea.value !== activeStoryUndo.appliedValue) {
+      setStoryUndo(null)
+      return
+    }
+    setDomControlValue(textarea, activeStoryUndo.previousValue)
     setStoryUndo(null)
     setStatusAnnouncement("Đã hoàn tác ô Câu chuyện về nội dung trước đó.")
   }
@@ -870,7 +900,7 @@ export function CampaignPreflightAssistant({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11 gap-2 px-2 text-sm"
+            className="min-h-11 justify-start gap-2 px-2 text-left text-sm"
             aria-expanded={checklistOpen}
             aria-controls={checklistId}
             data-preflight-checklist-toggle
@@ -905,7 +935,7 @@ export function CampaignPreflightAssistant({
             <Button
               type="button"
               variant="ghost"
-              className="min-h-11 gap-2 px-2 text-sm"
+              className="min-h-11 justify-start gap-2 px-2 text-left text-sm"
               aria-expanded={dosafeDrawerOpen}
               aria-controls={dosafeDrawerId}
               data-preflight-dosafe-toggle
@@ -1129,7 +1159,7 @@ export function CampaignPreflightAssistant({
                   <div className="space-y-2 border-t border-border pt-3" data-suggestion-block="title">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-fg">Tiêu đề gợi ý</p>
-                      {titleUndo && <Badge tone="brand">Đã áp dụng</Badge>}
+                      {activeTitleUndo && <Badge tone="brand">Đã áp dụng</Badge>}
                     </div>
                     <p className="max-w-[68ch] rounded bg-surface p-3 text-base break-words text-fg">
                       {response.coach.improvedTitle}
@@ -1144,7 +1174,7 @@ export function CampaignPreflightAssistant({
                       >
                         Áp dụng tiêu đề
                       </Button>
-                      {titleUndo && (
+                      {activeTitleUndo && (
                         <Button
                           type="button"
                           variant="ghost"
@@ -1164,7 +1194,7 @@ export function CampaignPreflightAssistant({
                   <div className="space-y-2 border-t border-border pt-3" data-suggestion-block="summary">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-fg">Tóm tắt gợi ý</p>
-                      {summaryUndo && <Badge tone="brand">Đã áp dụng</Badge>}
+                      {activeSummaryUndo && <Badge tone="brand">Đã áp dụng</Badge>}
                     </div>
                     <p className="max-w-[68ch] rounded bg-surface p-3 text-sm break-words text-fg">
                       {response.coach.improvedSummary}
@@ -1181,7 +1211,7 @@ export function CampaignPreflightAssistant({
                           >
                             Áp dụng tóm tắt
                           </Button>
-                          {summaryUndo && (
+                          {activeSummaryUndo && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -1220,7 +1250,7 @@ export function CampaignPreflightAssistant({
                   <div className="space-y-2 border-t border-border pt-3" data-suggestion-block="story">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-fg">Khung câu chuyện minh bạch (Markdown)</p>
-                      {storyUndo && <Badge tone="brand">Đã áp dụng</Badge>}
+                      {activeStoryUndo && <Badge tone="brand">Đã áp dụng</Badge>}
                     </div>
                     <pre className="max-h-60 overflow-auto rounded bg-surface p-3 font-mono text-sm break-words whitespace-pre-wrap text-fg">
                       {response.coach.polishedStoryOutline}
@@ -1246,7 +1276,7 @@ export function CampaignPreflightAssistant({
                           >
                             Thay thế câu chuyện
                           </Button>
-                          {storyUndo && (
+                          {activeStoryUndo && (
                             <Button
                               type="button"
                               variant="ghost"

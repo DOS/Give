@@ -631,6 +631,146 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
     expect(titleEl.value).toBe("Nội dung người dùng không được mất")
   })
 
+  it("clears applied/undo state on manual user edits and snapshots manual edits on re-apply without losing user text", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(makePreflightResponse()), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    )
+
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement(CampaignPreflightAssistant, {
+            surface: "editor",
+            campaignId: CAMPAIGN_ID,
+            campaignType: "give",
+            isOwner: true,
+            nowMs: FIXED_NOW_MS,
+            initialDraft: {
+              campaignType: "give",
+              title: "Tiêu đề gốc",
+              summary: "Tóm tắt gốc",
+              story: "Câu chuyện gốc của người tổ chức.",
+            },
+            fetchImpl: fetchMock,
+          }),
+          createElement("input", { id: "title", defaultValue: "Tiêu đề gốc" }),
+          createElement("textarea", { id: "summary", defaultValue: "Tóm tắt gốc" }),
+          createElement("textarea", { id: "story", defaultValue: "Câu chuyện gốc của người tổ chức." })
+        )
+      )
+    })
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-preflight-run]")!.click()
+    })
+    await flushAsync()
+
+    const titleEl = container.querySelector<HTMLInputElement>("#title")!
+    const storyEl = container.querySelector<HTMLTextAreaElement>("#story")!
+    const titleBlock = () => container.querySelector('[data-suggestion-block="title"]')!
+    const storyBlock = () => container.querySelector('[data-suggestion-block="story"]')!
+
+    // 1. Apply Title -> "Đã áp dụng" + "Hoàn tác" visible
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-apply-suggestion="title"]')!.click()
+    })
+    expect(titleBlock().textContent).toContain("Đã áp dụng")
+    expect(container.querySelector('[data-undo-suggestion="title"]')).not.toBeNull()
+
+    // User manually edits #title -> "Đã áp dụng" and "Hoàn tác" disappear immediately
+    act(() => {
+      setControlValue(titleEl, "Tiêu đề người dùng tự chỉnh sửa thêm")
+    })
+    expect(titleBlock().textContent).not.toContain("Đã áp dụng")
+    expect(container.querySelector('[data-undo-suggestion="title"]')).toBeNull()
+
+    // Subsequent Apply snapshots the manual edit, so Undo restores the manual edit (NOT "Tiêu đề gốc")
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-apply-suggestion="title"]')!.click()
+    })
+    expect(titleEl.value).toContain("Chung tay trao 50 suất học bổng")
+    expect(container.querySelector('[data-undo-suggestion="title"]')).not.toBeNull()
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-undo-suggestion="title"]')!.click()
+    })
+    expect(titleEl.value).toBe("Tiêu đề người dùng tự chỉnh sửa thêm")
+
+    // 2. Apply Story Append -> manual edit clears badge/undo -> Apply Replace -> Undo restores manual edit
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-apply-suggestion="story-append"]')!.click()
+    })
+    expect(storyBlock().textContent).toContain("Đã áp dụng")
+    expect(container.querySelector('[data-undo-suggestion="story"]')).not.toBeNull()
+
+    act(() => {
+      setControlValue(storyEl, "Câu chuyện người dùng vừa bổ sung thủ công")
+    })
+    expect(storyBlock().textContent).not.toContain("Đã áp dụng")
+    expect(container.querySelector('[data-undo-suggestion="story"]')).toBeNull()
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-apply-suggestion="story-replace"]')!.click()
+    })
+    expect(storyEl.value).toContain("## 1. Hoàn cảnh & đối tượng thụ hưởng")
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-undo-suggestion="story"]')!.click()
+    })
+    expect(storyEl.value).toBe("Câu chuyện người dùng vừa bổ sung thủ công")
+  })
+
+  it("ignores Enter during IME composition in DOSafe inputs and rejects malformed response arrays calmly", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          local: { score: 50, checks: [] },
+          screening: { riskLevel: "low", summaryVi: "ok", signals: null },
+          coach: { summaryVi: "ok", topFixesVi: [], suggestedMilestones: [] },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    )
+
+    act(() => {
+      root.render(
+        createElement(CampaignPreflightAssistant, {
+          surface: "create",
+          campaignType: "give",
+          initialDraft: { campaignType: "give", title: "Kiểm tra IME" },
+          fetchImpl: fetchMock,
+        })
+      )
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-preflight-dosafe-toggle]")!.click()
+    })
+    const phoneInput = container.querySelector<HTMLInputElement>('[data-preflight-dosafe-drawer] input[type="tel"]')!
+
+    // Enter while IME composing should NOT trigger deep check
+    await act(async () => {
+      const imeEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      Object.defineProperty(imeEnter, "isComposing", { value: true })
+      phoneInput.dispatchEvent(imeEnter)
+    })
+    await flushAsync()
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+
+    // Explicit click with malformed screening.signals -> calm format error
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-preflight-run]")!.click()
+    })
+    await flushAsync()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(container.querySelector("[data-preflight-error]")?.textContent).toContain("không đúng định dạng")
+  })
+
   it("complies with DESIGN.md semantic tokens, zero nested .card .card, zero conflicting DOM elements, and zero storage persistence", () => {
     const rawSource = readFileSync(resolve(__dirname, "CampaignPreflightAssistant.tsx"), "utf8")
     const source = rawSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")
