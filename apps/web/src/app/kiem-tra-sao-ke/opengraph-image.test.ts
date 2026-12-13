@@ -8,9 +8,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("StatementCheckerOpenGraphImage (/kiem-tra-sao-ke/opengraph-image, DOS/Give#529)", () => {
-  it("declares standard 1200x630 PNG route metadata", () => {
+describe("StatementCheckerOpenGraphImage (/kiem-tra-sao-ke/opengraph-image, DOS/Give#529, DOS/Give#625)", () => {
+  it("declares standard 1200x630 PNG route metadata highlighting PDF, CSV, Excel and 47 NAPAS banks", () => {
     expect(alt).toContain("sao kê")
+    expect(alt).toContain("PDF")
+    expect(alt).toContain("CSV")
+    expect(alt).toContain("Excel")
+    expect(alt).toContain("47 ngân hàng NAPAS")
     expect(alt).toContain("Give")
     expect(size).toEqual({ width: 1200, height: 630 })
     expect(contentType).toBe("image/png")

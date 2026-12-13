@@ -104,7 +104,8 @@ export default function PrivacyPage() {
               <p className="text-sm text-fg">
                 Các công cụ <strong className="font-semibold">Kiểm tra sao kê</strong> (/kiem-tra-sao-ke) và{" "}
                 <strong className="font-semibold">Hồ sơ Nghị định 93</strong> (/nghi-dinh-93) chạy 100% trên trình duyệt
-                của bạn. Tệp sao kê thử nghiệm không bao giờ được tải lên hay lưu trữ trên máy chủ Give.vn.
+                của bạn. Tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hay Excel (.xlsx) thử nghiệm không bao giờ được tải
+                lên hay lưu trữ trên máy chủ Give.vn.
               </p>
             </Callout>
           </div>
@@ -213,8 +214,9 @@ export default function PrivacyPage() {
             <ul className="list-disc space-y-3 pl-6">
               <li>
                 Trang <strong className="font-semibold">Kiểm tra sao kê</strong> (/kiem-tra-sao-ke) thực hiện toàn bộ
-                thao tác đọc CSV/Excel, nhận diện 9 ngân hàng (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank,
-                TPBank, VietinBank, Sacombank), ẩn danh SĐT/CCCD và kiểm tra tính liên tục của số dư{" "}
+                thao tác đọc PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx), tự động nhận diện 47 ngân hàng NAPAS (gồm
+                9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank,
+                Sacombank), ẩn danh SĐT/CCCD và kiểm tra tính liên tục của số dư{" "}
                 <strong className="font-semibold">100% trong bộ nhớ trình duyệt</strong> — 0 tải lên máy chủ.
               </li>
               <li>

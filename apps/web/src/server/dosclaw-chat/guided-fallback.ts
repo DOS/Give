@@ -71,6 +71,19 @@ function buildSanitizedCampaignHeader(
   return `> ${parts.join(" · ")}`
 }
 
+function buildStatementCheckerGuidance(): string {
+  return [
+    "### Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ trên trình duyệt",
+    "",
+    "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn SĐT/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục (`BigInt`) diễn ra ngay trong bộ nhớ trình duyệt, tuyệt đối không tải lên máy chủ.",
+    "2. **Tự động nhận diện 47 ngân hàng NAPAS:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác.",
+    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
+    "4. **Lưu ý tệp PDF đặt mật khẩu:** Nếu ngân hàng đặt mật khẩu cho tệp PDF, hãy mở khóa/lưu bản PDF không mật khẩu trên thiết bị cá nhân hoặc xuất định dạng Excel (`.xlsx`) / CSV từ ngân hàng trước khi đối soát.",
+    "",
+    "Mở công cụ đối soát cục bộ tại `/kiem-tra-sao-ke` hoặc quét ảnh tại `/kiem-tra-ai`.",
+  ].join("\n")
+}
+
 function buildDecree93Guidance(): string {
   return [
     "### Hướng dẫn tuân thủ Nghị định 93/2021/NĐ-CP",
@@ -167,6 +180,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "Give là nền tảng gây quỹ minh bạch theo **mô hình không giữ tiền (zero-custody)** — tiền quyên góp đi thẳng vào tài khoản chuyên biệt đã xác minh của chiến dịch.",
     "",
     "Bạn có thể hỏi mình về:",
+    "- **Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ** (47 ngân hàng NAPAS, 0 tải lên máy chủ theo Nghị định 13): `/kiem-tra-sao-ke`",
     "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20): `/nghi-dinh-93`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
     "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
@@ -191,10 +205,15 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     sections.push(campaignHeader)
   }
 
-  const matchesDecree93 =
-    /(nghi dinh 93|nd 93|nd93|93\/2021|dieu 17|dieu 18|dieu 19|dieu 20|90 ngay|sao ke|tai khoan chuyen biet|phap ly)/.test(
+  const matchesStatementChecker =
+    /(sao ke pdf|kiem tra sao ke|doi soat sao ke|sao ke ngan hang|kiem toan sao ke|doc sao ke|(?:file|tep)\s+pdf\b.*(?:sao ke|ngan hang)|(?:sao ke|ngan hang).*\bpdf\b)/.test(
       normalized
     )
+  const matchesExplicitDecree93 =
+    /(nghi dinh 93|nd 93|nd93|93\/2021|dieu 17|dieu 18|dieu 19|dieu 20|90 ngay|tai khoan chuyen biet|phap ly)/.test(
+      normalized
+    )
+  const matchesDecree93 = matchesExplicitDecree93 || (!matchesStatementChecker && /\bsao ke\b/.test(normalized))
   const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
   const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
   const matchesFraud =
@@ -207,6 +226,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   )
 
   const matchedBodies: string[] = []
+  if (matchesStatementChecker) matchedBodies.push(buildStatementCheckerGuidance())
   if (matchesDecree93) matchedBodies.push(buildDecree93Guidance())
   if (matchesBudget) matchedBodies.push(buildBudgetMilestonesGuidance())
   if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance())

@@ -387,31 +387,28 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     })
   })
 
-  it("builds the privacy-first 9-bank in-browser statement checker card model (DOS/Give#529, DOS/Give#595)", () => {
+  it("builds the privacy-first PDF/CSV/Excel 47-bank in-browser statement checker card model (DOS/Give#529, DOS/Give#595, DOS/Give#625)", () => {
     const model = buildStatementCheckerOgCardModel()
     expect(model).toEqual({
-      eyebrow: "Kiểm thử sao kê · 100% trên trình duyệt",
+      eyebrow: "Kiểm tra sao kê PDF · 100% trên trình duyệt",
       headline: "Thử đọc & đối soát sao kê ngân hàng trong 5 giây",
       subtitle:
-        "Hỗ trợ MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
-      stats: ["0 tải lên máy chủ", "9 ngân hàng VN", "Khớp mã GV & số dư"],
+        "Hỗ trợ PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx) · 47 ngân hàng NAPAS · Tự ẩn SĐT/CCCD · Khớp mã GV cục bộ",
+      stats: ["PDF · CSV · Excel (.xlsx)", "47 ngân hàng NAPAS", "0 tải lên máy chủ · NĐ 13"],
       footer: "give.vn/kiem-tra-sao-ke",
-      footerNote: "Give.vn · Minh bạch từng đồng",
+      footerNote: "Give.vn · 0 tải lên máy chủ · Minh bạch từng đồng",
     })
-    for (const bank of [
-      "MB Bank",
-      "Vietcombank",
-      "BIDV",
-      "ACB",
-      "Techcombank",
-      "VPBank",
-      "TPBank",
-      "VietinBank",
-      "Sacombank",
-    ]) {
-      expect(model.subtitle).toContain(bank)
-    }
+    expect(model.eyebrow).toContain("PDF")
+    expect(model.subtitle).toContain("PDF gốc kỹ thuật số")
+    expect(model.subtitle).toContain("47 ngân hàng NAPAS")
+    expect(model.stats).toContain("47 ngân hàng NAPAS")
+    expect(JSON.stringify(model)).not.toContain("9 ngân hàng VN")
+    expect(model.eyebrow).not.toContain("…")
+    expect(model.headline).not.toContain("…")
     expect(model.subtitle).not.toContain("…")
+    for (const stat of model.stats) {
+      expect(stat).not.toContain("…")
+    }
   })
 
   it("builds the Vietnamese Decree 93/2021 compliance checklist card model (DOS/Give#545)", () => {
