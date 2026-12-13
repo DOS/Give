@@ -21,7 +21,7 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền"
 const PAGE_DESCRIPTION =
-  "Tìm hiểu kiến trúc không giữ tiền (zero-custody) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo all-or-nothing), hỗ trợ sao kê 9 ngân hàng Việt Nam và Hồ sơ Nghị định 93/2021."
+  "Tìm hiểu kiến trúc không giữ tiền (zero-custody) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo all-or-nothing), hỗ trợ sao kê 47 ngân hàng NAPAS Việt Nam (CSV/Excel cho chiến dịch và PDF/CSV/Excel cục bộ trên trình duyệt) và Hồ sơ Nghị định 93/2021."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -55,9 +55,9 @@ const ARCHITECTURE_PILLARS = [
   {
     id: "auto-reconcile",
     icon: <LedgerIcon width={24} height={24} />,
-    title: "Đối soát sao kê 9 ngân hàng & Nghị định 93/2021",
+    title: "Đối soát sao kê 47 ngân hàng NAPAS & Nghị định 93/2021",
     description:
-      "Hỗ trợ đọc sao kê CSV/Excel tự động từ 9 ngân hàng phổ biến tại Việt Nam (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank), công khai chứng từ giải ngân và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
+      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank), công khai chứng từ giải ngân và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
   },
 ] as const
 
@@ -96,7 +96,7 @@ export const ABOUT_FAQS: readonly PartnerFaqItem[] = [
     id: "about-banks-decree-93",
     question: "Give hỗ trợ những ngân hàng nào và có đáp ứng Nghị định 93/2021 không?",
     answer:
-      "Trình đọc sao kê tự động của Give hiện hỗ trợ sẵn 9 ngân hàng phổ biến tại Việt Nam gồm MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank (CSV/Excel). Nền tảng thiết kế theo nguyên tắc mỗi chiến dịch một tài khoản riêng, tự động ẩn thông tin cá nhân nhạy cảm và cung cấp bộ công cụ lập Hồ sơ công khai thu chi tham chiếu Nghị định 93/2021/NĐ-CP.",
+      "Trình đọc sao kê tự động của Give hỗ trợ cả 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank): nhập sao kê chiến dịch bằng CSV/Excel (.xlsx), còn công cụ kiểm tra cục bộ trên trình duyệt tại /kiem-tra-sao-ke hỗ trợ cả PDF gốc kỹ thuật số, CSV, TSV và Excel (.xlsx). Nền tảng thiết kế theo nguyên tắc mỗi chiến dịch một tài khoản riêng, tự động ẩn thông tin cá nhân nhạy cảm và cung cấp bộ công cụ lập Hồ sơ công khai thu chi tham chiếu Nghị định 93/2021/NĐ-CP.",
   },
   {
     id: "about-dos-labs",
@@ -233,12 +233,13 @@ export default function AboutPage() {
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
         <h2 id="cong-cu-minh-bach-heading" className="text-h2">
-          Bộ công cụ minh bạch &amp; 9 ngân hàng hỗ trợ tự động
+          Bộ công cụ minh bạch &amp; 47 ngân hàng NAPAS hỗ trợ tự động
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Trình phân tích sao kê của Give hỗ trợ trực tiếp định dạng CSV/Excel của{" "}
-          <strong className="font-semibold text-fg">{SUPPORTED_BANKS.join(", ")}</strong>, đồng thời cung cấp bộ công cụ
-          miễn phí giúp cộng đồng và ban tổ chức tự kiểm tra bất cứ lúc nào.
+          Trình phân tích sao kê của Give nhận diện tự động 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt:{" "}
+          <strong className="font-semibold text-fg">{SUPPORTED_BANKS.join(", ")}</strong>) — hỗ trợ CSV/Excel (.xlsx)
+          khi nhập sao kê chiến dịch và PDF gốc kỹ thuật số, CSV, TSV, Excel (.xlsx) khi kiểm tra cục bộ trên trình
+          duyệt.
         </p>
 
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
@@ -254,12 +255,12 @@ export default function AboutPage() {
 
           <ExploreItem
             icon={<BankIcon width={24} height={24} />}
-            title="Công cụ thử đọc & đối soát sao kê"
+            title="Công cụ thử đọc & đối soát sao kê PDF / CSV / Excel"
             href="/kiem-tra-sao-ke"
             linkLabel="Thử kiểm tra sao kê (0 tải lên máy chủ) →"
           >
-            Chạy 100% trên trình duyệt với 9 mẫu sao kê ngân hàng Việt Nam hoặc tệp cục bộ của bạn — tự động ẩn SĐT,
-            CCCD và kiểm tra chuỗi số dư.
+            Chạy 100% trên trình duyệt với tệp PDF gốc kỹ thuật số, CSV, TSV, Excel (.xlsx) của 47 ngân hàng NAPAS hoặc
+            9 mẫu sao kê 1 chạm — tự động ẩn SĐT, CCCD và kiểm tra chuỗi số dư.
           </ExploreItem>
 
           <ExploreItem

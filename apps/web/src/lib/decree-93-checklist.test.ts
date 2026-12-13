@@ -184,8 +184,10 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
       ...DECREE_93_CRITERIA.map((c) => `${c.title} ${c.explanation} ${c.giveAutomation} ${c.actionHint}`),
       ...DECREE_93_FAQS.map((f) => `${f.question} ${f.answer}`),
     ].join(" ")
-    expect(allChecklistText).toContain("9 ngân hàng")
+    expect(allChecklistText).toContain("47 ngân hàng NAPAS")
+    expect(allChecklistText).toContain("/kiem-tra-sao-ke")
     expect(allChecklistText).not.toContain("5 ngân hàng")
+    expect(allChecklistText).not.toContain("9 ngân hàng lớn")
     for (const bank of [
       "MB Bank",
       "Vietcombank",

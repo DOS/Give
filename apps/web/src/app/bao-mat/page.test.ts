@@ -51,8 +51,10 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(text).toContain("0 tải lên máy chủ")
     expect(text).toContain("/kiem-tra-sao-ke")
     expect(text).toContain("/nghi-dinh-93")
-    expect(text).toContain("9 ngân hàng")
+    expect(text).toContain("PDF (gốc kỹ thuật số)")
+    expect(text).toContain("47 ngân hàng NAPAS")
     expect(text).not.toContain("5 ngân hàng")
+    expect(text).not.toContain("nhận diện 9 ngân hàng")
     for (const bank of [
       "MB Bank",
       "Vietcombank",
