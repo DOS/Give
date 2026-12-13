@@ -493,4 +493,41 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
     expect(deterministicResult.data.coach.provider).toBe("deterministic")
     expect(deterministicResult.data.coach.model).toBe("give-rules-v1")
   })
+
+  it("passes RLS-scoped dbAs(session.accessToken) into Give DB cross-check on surface=create without campaignId", async () => {
+    const mockDbClient = { __rlsCreateDb: true }
+    dbMocks.dbAs.mockReturnValue(mockDbClient)
+
+    const result = await runCampaignPreflight(
+      makeBaseRequest({
+        surface: "create",
+        phone: "0912345678",
+        bankBin: "970436",
+        accountNumber: "0011009999888",
+      }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, nowMs: FIXED_NOW_MS }
+    )
+
+    expect(result.ok).toBe(true)
+    expect(dbMocks.dbAs).toHaveBeenCalledWith(`jwt-token-for-${OWNER_USER_ID}`)
+    expect(dbMocks.runGiveDbCrossCheck).toHaveBeenCalledWith(expect.any(Object), mockDbClient)
+  })
+
+  it("returns 500 preflight_failed (not 403) when campaign authorization lookup throws a DB error", async () => {
+    dbMocks.getCampaignById.mockRejectedValue(new Error("connection reset"))
+
+    const result = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, nowMs: FIXED_NOW_MS }
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      status: 500,
+      error: "preflight_failed",
+      messageVi: expect.any(String),
+    })
+  })
 })

@@ -837,6 +837,8 @@ async function runPreflightScreeningLayers(
 // ---------------------------------------------------------------------------
 
 const FORBIDDEN_CAMPAIGN_MESSAGE_VI = "Bạn không có quyền chạy kiểm tra tiền kiểm AI cho chiến dịch này."
+const AUTHZ_CHECK_FAILED_MESSAGE_VI =
+  "Không thể xác minh quyền truy cập chiến dịch lúc này. Vui lòng thử lại sau ít phút."
 
 /**
  * Orchestrates the full authenticated Campaign Pre-Flight check:
@@ -866,9 +868,9 @@ export async function runCampaignPreflight(
     } catch {
       return {
         ok: false,
-        status: 403,
-        error: "forbidden",
-        messageVi: FORBIDDEN_CAMPAIGN_MESSAGE_VI,
+        status: 500,
+        error: "preflight_failed",
+        messageVi: AUTHZ_CHECK_FAILED_MESSAGE_VI,
       }
     }
 
@@ -889,9 +891,9 @@ export async function runCampaignPreflight(
       } catch {
         return {
           ok: false,
-          status: 403,
-          error: "forbidden",
-          messageVi: FORBIDDEN_CAMPAIGN_MESSAGE_VI,
+          status: 500,
+          error: "preflight_failed",
+          messageVi: AUTHZ_CHECK_FAILED_MESSAGE_VI,
         }
       }
 
@@ -1048,7 +1050,7 @@ export async function runCampaignPreflight(
 
   const localEval = evaluateCampaignPreflightLocal(localInput, { nowMs })
   const screening = await runPreflightScreeningLayers(screeningInput, scope, {
-    db: request.campaignId ? db : deps.db,
+    db,
     dosafeOptions: deps.dosafeOptions,
     nowMs,
   })
