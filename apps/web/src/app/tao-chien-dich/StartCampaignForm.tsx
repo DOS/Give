@@ -1,8 +1,9 @@
 "use client"
 
 import clsx from "clsx"
-import { useRef, useState, type KeyboardEvent } from "react"
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 
+import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import {
@@ -16,6 +17,14 @@ import type { CampaignType } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
 import { formatVnd } from "@/lib/format"
 
+const INITIAL_CREATE_DRAFT = {
+  campaignType: "give" as const,
+  title: "",
+  summary: "",
+  story: "",
+  goalAmountVnd: "",
+}
+
 /** A campaign type choice: a bordered option; the checked one takes the selected fill (DESIGN.md 6). */
 const TYPE_CHOICE =
   "flex cursor-pointer gap-3 rounded-md border border-border bg-raised p-4 transition-colors duration-150 hover:bg-surface has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:ring-1 has-[:checked]:ring-primary"
@@ -27,10 +36,14 @@ const TYPE_CHOICE =
  */
 export function StartCampaignForm({
   action,
+  fetchImpl,
 }: {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>
+  /** Optional fetch override for unit tests, forwarded to CampaignPreflightAssistant. */
+  fetchImpl?: typeof fetch
 }) {
   const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
+  const [selectedType, setSelectedType] = useState<CampaignType>("give")
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
   const giveRadioRef = useRef<HTMLInputElement>(null)
   const backRadioRef = useRef<HTMLInputElement>(null)
@@ -40,10 +53,21 @@ export function StartCampaignForm({
   const activeTemplate = selectedTemplate.id === "blank" ? null : selectedTemplate
   const suggestedGoal = activeTemplate?.suggestedGoal ?? null
 
+  const liveDraft = useMemo(() => {
+    const matched = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId) ?? CAMPAIGN_TEMPLATES[0]
+    const active = matched.id === "blank" ? null : matched
+    return {
+      campaignType: selectedType,
+      summary: active?.summary ?? "",
+      story: active?.story ?? "",
+    }
+  }, [selectedId, selectedType])
+
   function selectTemplate(template: CampaignTemplate) {
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
     setSelectedId(template.id)
+    setSelectedType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
     if (backRadioRef.current) backRadioRef.current.checked = template.type === "back"
@@ -52,16 +76,19 @@ export function StartCampaignForm({
     if (!goalInput) return
     if (template.suggestedGoal !== null) {
       goalInput.value = formatTemplateGoal(template.suggestedGoal)
+      goalInput.dispatchEvent(new Event("input", { bubbles: true }))
     } else if (
       previous?.suggestedGoal !== null &&
       previous?.suggestedGoal !== undefined &&
       goalInput.value === formatTemplateGoal(previous.suggestedGoal)
     ) {
       goalInput.value = ""
+      goalInput.dispatchEvent(new Event("input", { bubbles: true }))
     }
   }
 
   function handleTypeChange(nextType: CampaignType) {
+    setSelectedType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedId("blank")
       const goalInput = goalInputRef.current
@@ -71,6 +98,7 @@ export function StartCampaignForm({
         goalInput.value === formatTemplateGoal(activeTemplate.suggestedGoal)
       ) {
         goalInput.value = ""
+        goalInput.dispatchEvent(new Event("input", { bubbles: true }))
       }
     }
   }
@@ -262,6 +290,15 @@ export function StartCampaignForm({
           </p>
         )}
       </div>
+
+      <CampaignPreflightAssistant
+        surface="create"
+        campaignType={selectedType}
+        initialDraft={INITIAL_CREATE_DRAFT}
+        liveDraft={liveDraft}
+        fetchImpl={fetchImpl}
+        headingLevel="h3"
+      />
 
       <SubmitButton>Tạo bản nháp</SubmitButton>
     </ActionForm>

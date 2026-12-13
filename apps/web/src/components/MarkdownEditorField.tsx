@@ -80,6 +80,20 @@ export function MarkdownEditorField({
   }, [])
 
   useEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea || !showTabs || mode !== "preview") return
+    const handleSync = () => {
+      setPreviewText(textarea.value)
+    }
+    textarea.addEventListener("input", handleSync)
+    textarea.addEventListener("change", handleSync)
+    return () => {
+      textarea.removeEventListener("input", handleSync)
+      textarea.removeEventListener("change", handleSync)
+    }
+  }, [mode, showTabs])
+
+  useEffect(() => {
     if (!showTabs) return
     const hashTarget = `#${id}`
 
