@@ -4,6 +4,7 @@ import { detectBankLayout } from "./bank-detector"
 import {
   extractPdfTableGrid,
   MAX_CONTINUATION_LINES,
+  MAX_PDF_COLUMNS,
   type PdfPageText,
   type PdfTextFragment,
 } from "./pdf-table-extractor"
@@ -309,5 +310,141 @@ describe("statement-checker pdf-table-extractor (pure geometry)", () => {
     const capped = extractPdfTableGrid([{ pageNumber: 1, width: 842, height: 842, items: manyItems }], { maxRows: 5 })
     expect(capped.truncatedByRows).toBe(true)
     expect(capped.grid).toHaveLength(5)
+  })
+
+  it("clamps adversarial x=1e9 coordinates without OOM and caps headerless columns at MAX_PDF_COLUMNS", () => {
+    const adversarialHeadered: PdfPageText = {
+      pageNumber: 1,
+      width: 0,
+      height: 595,
+      items: [
+        frag("MB BANK - SAO KÊ", 40, 560),
+        frag("Ngày giao dịch", 40, 520, 70),
+        frag("Phát sinh nợ", 170, 520, 62),
+        frag("Phát sinh có", 270, 520, 62),
+        frag("Số dư", 370, 520, 32),
+        frag("Nội dung", 450, 520, 50),
+
+        frag("01/11/2026", 40, 495, 52),
+        frag("0", 220, 495, 6),
+        frag("2.000.000", 285, 495, 47),
+        frag("12.000.000", 365, 495, 52),
+        frag("Ủng hộ hợp lệ", 450, 495, 65),
+        frag("OUTLIER", 1e9, 495, 40),
+
+        frag("02/11/2026", 40, 475, 52),
+        frag("500.000", 195, 475, 36),
+        frag("0", 325, 475, 6),
+        frag("11.500.000", 365, 475, 52),
+        frag("Chi vật tư", 450, 475, 50),
+      ],
+    }
+
+    const res = extractPdfTableGrid([adversarialHeadered])
+    expect(res.isLikelyScanned).toBe(false)
+    expect(res.grid.length).toBeGreaterThanOrEqual(4)
+    expect(res.grid[2][2]).toBe("2.000.000")
+
+    // Adversarial headerless PDF with 40 wide columns + x = 1e9 outlier
+    const wideItems: PdfTextFragment[] = [frag("NO HEADER TABLE WITH MANY COLUMNS", 10, 800)]
+    for (let r = 0; r < 4; r += 1) {
+      const y = 760 - r * 18
+      for (let c = 0; c < 40; c += 1) {
+        wideItems.push(frag(`C${c}`, 10 + c * 60, y, 16))
+      }
+      wideItems.push(frag("FAR", 1e9, y, 20))
+    }
+    const wideRes = extractPdfTableGrid([{ pageNumber: 1, width: 2500, height: 842, items: wideItems }])
+    expect(wideRes.grid.length).toBeGreaterThanOrEqual(4)
+    for (const row of wideRes.grid) {
+      expect(row.length).toBeLessThanOrEqual(MAX_PDF_COLUMNS)
+    }
+  })
+
+  it("preserves page-2 first transaction row when page 2 repeats only line 1 of a 2-line header directly above it", () => {
+    const page1: PdfPageText = {
+      pageNumber: 1,
+      width: 842,
+      height: 595,
+      items: [
+        frag("VIETCOMBANK - SAO KÊ TÀI KHOẢN", 40, 560),
+        // 2-line header on page 1
+        frag("Ngày GD", 40, 525, 42),
+        frag("Số tiền", 215, 525, 36),
+        frag("Số tiền", 315, 525, 36),
+        frag("Số dư", 420, 525, 32),
+        frag("Nội dung chi tiết", 500, 525, 85),
+
+        frag("(Date)", 40, 513, 30),
+        frag("ghi nợ", 215, 513, 32),
+        frag("ghi có", 315, 513, 32),
+        frag("(VND)", 420, 513, 30),
+        frag("(Details)", 500, 513, 45),
+
+        // Page 1 tx
+        frag("01/11/2026", 40, 488, 52),
+        frag("0", 240, 488, 6),
+        frag("3.000.000", 310, 488, 48),
+        frag("13.000.000", 405, 488, 52),
+        frag("Ủng hộ đợt 1", 500, 488, 70),
+      ],
+    }
+
+    const page2: PdfPageText = {
+      pageNumber: 2,
+      width: 842,
+      height: 595,
+      items: [
+        // Page 2 repeats ONLY line 1 of the 2-line header
+        frag("Ngày GD", 40, 525, 42),
+        frag("Số tiền", 215, 525, 36),
+        frag("Số tiền", 315, 525, 36),
+        frag("Số dư", 420, 525, 32),
+        frag("Nội dung chi tiết", 500, 525, 85),
+
+        // Real transaction row immediately underneath (dy = 12 <= 20!)
+        frag("02/11/2026", 40, 513, 52),
+        frag("1.000.000", 214, 513, 48),
+        frag("0", 345, 513, 6),
+        frag("12.000.000", 405, 513, 52),
+        frag("CHI GIAI NGAN TRANG 2", 500, 513, 115),
+      ],
+    }
+
+    const result = extractPdfTableGrid([page1, page2])
+    const layout = detectBankLayout(result.grid)
+    const reconciled = reconcileStatementGrid(result.grid, layout)
+
+    expect(reconciled.summary.totalRows).toBe(2)
+    expect(reconciled.rows[1].dateText).toBe("02/11/2026")
+    expect(reconciled.rows[1].amountVnd).toBe(1_000_000)
+    expect(reconciled.rows[1].rawDescription).toBe("CHI GIAI NGAN TRANG 2")
+    expect(reconciled.summary.balanceStatus).toBe("continuous")
+  })
+
+  it("does not split continuation lines on dates inside description when header has no date column", () => {
+    const page: PdfPageText = {
+      pageNumber: 1,
+      width: 842,
+      height: 595,
+      items: [
+        frag("MB BANK - SAO KÊ RÚT GỌN", 40, 560),
+        frag("Phát sinh nợ", 100, 520, 62),
+        frag("Phát sinh có", 210, 520, 62),
+        frag("Số dư", 320, 520, 32),
+        frag("Nội dung giao dịch", 420, 520, 95),
+
+        frag("0", 145, 495, 6),
+        frag("2.000.000", 210, 495, 47),
+        frag("12.000.000", 315, 495, 52),
+        frag("Ủng hộ chiến dịch ngày", 420, 495, 115),
+        // Continuation line whose description cell happens to be a bare date string
+        frag("05/11/2026", 420, 482, 52),
+      ],
+    }
+
+    const result = extractPdfTableGrid([page])
+    expect(result.grid).toHaveLength(3) // preamble + header + 1 merged row
+    expect(result.grid[2][3]).toBe("Ủng hộ chiến dịch ngày 05/11/2026")
   })
 })

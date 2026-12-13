@@ -312,6 +312,18 @@ export async function extractLocalStatementGrid(
     if (options.signal?.aborted) {
       throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp PDF.")
     }
+    if (buffer.byteLength === 0) {
+      throw new StatementCheckerError(
+        "EMPTY_FILE",
+        "Tệp sao kê trống (0 byte). Vui lòng chọn tệp có dữ liệu giao dịch."
+      )
+    }
+    if (buffer.byteLength > MAX_PDF_STATEMENT_FILE_BYTES) {
+      throw new StatementCheckerError(
+        "FILE_TOO_LARGE",
+        "Tệp sao kê PDF vượt quá giới hạn 15 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+      )
+    }
     const bytes = new Uint8Array(buffer)
     const { extractPdfStatementGrid } = await import("./pdf-parser")
     return extractPdfStatementGrid(bytes, {
@@ -356,6 +368,15 @@ export async function extractLocalStatementGrid(
   const buffer = await file.arrayBuffer()
   if (options.signal?.aborted) {
     throw new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp sao kê.")
+  }
+  if (buffer.byteLength === 0) {
+    throw new StatementCheckerError("EMPTY_FILE", "Tệp sao kê trống (0 byte). Vui lòng chọn tệp có dữ liệu giao dịch.")
+  }
+  if (buffer.byteLength > MAX_STATEMENT_FILE_BYTES) {
+    throw new StatementCheckerError(
+      "FILE_TOO_LARGE",
+      "Tệp sao kê vượt quá giới hạn 5 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+    )
   }
   const bytes = new Uint8Array(buffer)
   const parsed = parseCsvBytes(bytes)

@@ -1,6 +1,16 @@
-import { extractPdfTableGrid, type PdfPageText, type PdfTextFragment } from "./pdf-table-extractor"
+import { isDateLikeCell } from "./column-inference"
 import {
+  extractPdfTableGrid,
+  MAX_FRAGMENTS_PER_PAGE,
+  MAX_TOTAL_FRAGMENTS,
+  type PdfPageText,
+  type PdfTextFragment,
+} from "./pdf-table-extractor"
+import { parseStatementVnd } from "./reconciliation-matcher"
+import {
+  MAX_PARSED_ROWS,
   MAX_PDF_PAGES,
+  MAX_PDF_STATEMENT_FILE_BYTES,
   StatementCheckerError,
   type LocalStatementGridResult,
   type PdfExtractionProgress,
@@ -24,6 +34,11 @@ const PDF_MAGIC_BYTES = [0x25, 0x50, 0x44, 0x46, 0x2d] as const // "%PDF-"
 const PDF_MAGIC_SCAN_LIMIT = 1024
 const IMAGE_OP_CHECK_PAGE_LIMIT = 3
 const LOW_TEXT_PAGE_CHAR_THRESHOLD = 40
+/**
+ * Conservative threshold of transaction-like visual lines before stopping page reads early
+ * (leaves generous headroom above `MAX_PARSED_ROWS + 80` for repeated headers, summaries, and wraps).
+ */
+const EARLY_STOP_TX_LINE_THRESHOLD = MAX_PARSED_ROWS + 500
 
 /**
  * Verifies the `%PDF-` magic header appears within the first 1,024 bytes of `bytes`
@@ -50,6 +65,39 @@ function isPasswordError(error: unknown): boolean {
 
 function abortError(): StatementCheckerError {
   return new StatementCheckerError("ABORTED", "Đã hủy thao tác đọc tệp PDF.")
+}
+
+function countTransactionLikeLines(fragments: readonly PdfTextFragment[]): number {
+  const buckets = new Map<number, { count: number; hasSignal: boolean }>()
+  for (const frag of fragments) {
+    const trimmed = frag.str.trim()
+    if (!trimmed) continue
+    const yBucket = Math.round(frag.y / 4)
+    let entry = buckets.get(yBucket)
+    if (!entry) {
+      entry = { count: 0, hasSignal: false }
+      buckets.set(yBucket, entry)
+    }
+    entry.count += 1
+    if (!entry.hasSignal) {
+      if (isDateLikeCell(trimmed)) {
+        entry.hasSignal = true
+      } else {
+        const vnd = parseStatementVnd(trimmed)
+        if (vnd !== null && vnd !== 0) {
+          entry.hasSignal = true
+        }
+      }
+    }
+  }
+
+  let txLines = 0
+  for (const entry of buckets.values()) {
+    if (entry.count >= 2 && entry.hasSignal) {
+      txLines += 1
+    }
+  }
+  return txLines
 }
 
 export interface ExtractPdfStatementOptions {
@@ -87,6 +135,17 @@ export async function extractPdfStatementGrid(
 
   if (signal?.aborted) {
     throw abortError()
+  }
+
+  if (bytes.byteLength === 0) {
+    throw new StatementCheckerError("EMPTY_FILE", "Tệp sao kê trống (0 byte). Vui lòng chọn tệp có dữ liệu giao dịch.")
+  }
+
+  if (bytes.byteLength > MAX_PDF_STATEMENT_FILE_BYTES) {
+    throw new StatementCheckerError(
+      "FILE_TOO_LARGE",
+      "Tệp sao kê PDF vượt quá giới hạn 15 MB để xử lý an toàn ngay trên trình duyệt. Vui lòng xuất khoảng thời gian ngắn hơn hoặc chia nhỏ tệp."
+    )
   }
 
   if (!hasPdfMagicBytes(bytes)) {
@@ -158,15 +217,24 @@ export async function extractPdfStatementGrid(
     }
 
     const totalPages = pdfDoc.numPages
-    const processedPages = Math.min(totalPages, MAX_PDF_PAGES)
+    const maxPagesToRead = Math.min(totalPages, MAX_PDF_PAGES)
     const truncatedByPages = totalPages > MAX_PDF_PAGES
-    const imageCheckLimit = Math.min(IMAGE_OP_CHECK_PAGE_LIMIT, processedPages)
+    const imageCheckLimit = Math.min(IMAGE_OP_CHECK_PAGE_LIMIT, maxPagesToRead)
 
     const pages: PdfPageText[] = []
+    let totalFragments = 0
+    let estimatedTxLines = 0
+    let stoppedEarlyByRows = false
+    let hitFragmentCap = false
 
-    for (let pageNumber = 1; pageNumber <= processedPages; pageNumber += 1) {
+    for (let pageNumber = 1; pageNumber <= maxPagesToRead; pageNumber += 1) {
       if (aborted || signal?.aborted) {
         throw abortError()
+      }
+
+      if (totalFragments >= MAX_TOTAL_FRAGMENTS) {
+        hitFragmentCap = true
+        break
       }
 
       const page = await pdfDoc.getPage(pageNumber)
@@ -182,6 +250,11 @@ export async function extractPdfStatementGrid(
         let pageChars = 0
 
         for (const rawItem of textContent.items) {
+          if (fragments.length >= MAX_FRAGMENTS_PER_PAGE || totalFragments >= MAX_TOTAL_FRAGMENTS) {
+            hitFragmentCap = true
+            break
+          }
+
           if (!("str" in rawItem)) continue
           const str = rawItem.str
           if (!str) continue
@@ -208,12 +281,16 @@ export async function extractPdfStatementGrid(
             height: computedHeight,
             hasEOL: Boolean(rawItem.hasEOL),
           })
+          totalFragments += 1
         }
 
         // Only inspect operator list on the first few sparse pages so normal digital PDFs pay 0 overhead.
         let hasImageOperators = false
         if (pageNumber <= imageCheckLimit && pageChars < LOW_TEXT_PAGE_CHAR_THRESHOLD) {
           const opList = await page.getOperatorList()
+          if (aborted || signal?.aborted) {
+            throw abortError()
+          }
           for (const fn of opList.fnArray) {
             if (imageOpSet.has(fn)) {
               hasImageOperators = true
@@ -230,10 +307,20 @@ export async function extractPdfStatementGrid(
           hasImageOperators,
         })
 
-        onProgress?.({ currentPage: pageNumber, totalPages: processedPages })
+        onProgress?.({ currentPage: pageNumber, totalPages: maxPagesToRead })
+
+        estimatedTxLines += countTransactionLikeLines(fragments)
+        if (estimatedTxLines >= EARLY_STOP_TX_LINE_THRESHOLD && pageNumber < maxPagesToRead) {
+          stoppedEarlyByRows = true
+          break
+        }
       } finally {
         page.cleanup()
       }
+    }
+
+    if (aborted || signal?.aborted) {
+      throw abortError()
     }
 
     const extracted = extractPdfTableGrid(pages, {
@@ -250,7 +337,8 @@ export async function extractPdfStatementGrid(
 
     return {
       grid: extracted.grid,
-      truncatedByParser: extracted.truncatedByRows || extracted.truncatedByPages,
+      truncatedByParser:
+        extracted.truncatedByRows || extracted.truncatedByPages || stoppedEarlyByRows || hitFragmentCap,
       pdfMeta: {
         totalPages: extracted.totalPages,
         processedPages: extracted.processedPages,

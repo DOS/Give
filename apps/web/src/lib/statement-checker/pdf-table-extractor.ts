@@ -15,8 +15,13 @@ import { MAX_PARSED_ROWS, type ColumnMapping } from "./types"
  */
 
 export const MAX_CONTINUATION_LINES = 12
+export const MAX_HISTOGRAM_BINS = 4096
+export const MAX_FRAGMENTS_PER_PAGE = 20_000
+export const MAX_TOTAL_FRAGMENTS = 400_000
+export const MAX_PDF_COLUMNS = 25
 const DEFAULT_MAX_EXTRACTED_ROWS = MAX_PARSED_ROWS + 80
 const MAX_PREAMBLE_ROWS = 18
+const MAX_HEADER_LINE_SEGMENTS = 30
 const VALLEY_SAMPLE_LINES = 40
 const HEADER_REPEAT_MATCH_THRESHOLD = 0.7
 
@@ -452,7 +457,10 @@ function isSummaryRow(cells: readonly string[], fullText: string, columns: Colum
  * Step (a): Clusters PDF text fragments on one page into top-to-bottom visual lines
  * and merges horizontally adjacent fragments into logical cell segments.
  */
-function buildPageVisualLines(page: PdfPageText): { lines: VisualLine[]; extractedChars: number } {
+function buildPageVisualLines(
+  page: PdfPageText,
+  maxFragmentsBudget: number
+): { lines: VisualLine[]; extractedChars: number; fragmentCount: number; hitFragmentCap: boolean } {
   const cleanItems: {
     raw: string
     trimmed: string
@@ -462,11 +470,18 @@ function buildPageVisualLines(page: PdfPageText): { lines: VisualLine[]; extract
     height: number
   }[] = []
 
+  const itemCap = Math.min(MAX_FRAGMENTS_PER_PAGE, Math.max(0, maxFragmentsBudget))
   let extractedChars = 0
+  let hitFragmentCap = false
   const positiveHeights: number[] = []
   const charWidths: number[] = []
 
   for (const item of page.items) {
+    if (cleanItems.length >= itemCap) {
+      hitFragmentCap = true
+      break
+    }
+
     const raw = cleanFragmentText(item.str)
     const trimmed = raw.trim()
     if (!trimmed) continue
@@ -495,7 +510,7 @@ function buildPageVisualLines(page: PdfPageText): { lines: VisualLine[]; extract
   }
 
   if (cleanItems.length === 0) {
-    return { lines: [], extractedChars }
+    return { lines: [], extractedChars, fragmentCount: 0, hitFragmentCap }
   }
 
   const medianHeight = median(positiveHeights, 10)
@@ -563,10 +578,19 @@ function buildPageVisualLines(page: PdfPageText): { lines: VisualLine[]; extract
     const nonEmptySegments = segments.filter((s) => s.text.length > 0)
     if (nonEmptySegments.length === 0) continue
 
+    let computedPageWidth = page.width > 0 ? page.width : 595
+    if (page.width <= 0) {
+      for (const seg of nonEmptySegments) {
+        if (Number.isFinite(seg.endX) && seg.endX > computedPageWidth) {
+          computedPageWidth = Math.min(seg.endX, MAX_HISTOGRAM_BINS)
+        }
+      }
+    }
+
     const fullText = nonEmptySegments.map((s) => s.text).join(" ")
     lines.push({
       pageNumber: page.pageNumber,
-      pageWidth: page.width > 0 ? page.width : Math.max(...nonEmptySegments.map((s) => s.endX), 595),
+      pageWidth: computedPageWidth,
       pageHeight: page.height > 0 ? page.height : 842,
       y: cluster.anchorY,
       medianHeight,
@@ -576,7 +600,7 @@ function buildPageVisualLines(page: PdfPageText): { lines: VisualLine[]; extract
     })
   }
 
-  return { lines, extractedChars }
+  return { lines, extractedChars, fragmentCount: cleanItems.length, hitFragmentCap }
 }
 
 interface HeaderCandidate {
@@ -593,6 +617,7 @@ interface HeaderCandidate {
 
 function canBeSecondHeaderLine(line1: VisualLine, line2: VisualLine): boolean {
   if (line1.pageNumber !== line2.pageNumber) return false
+  if (line2.segments.length === 0 || line2.segments.length > MAX_HEADER_LINE_SEGMENTS) return false
   const dy = line1.y - line2.y
   if (dy <= 0 || dy > Math.max(28, line1.medianHeight * 3.0)) return false
   if (isSummaryText(line2.fullText)) return false
@@ -660,7 +685,7 @@ function discoverHeader(lines: readonly VisualLine[]): HeaderCandidate | null {
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i]
       if (line.pageNumber !== targetPage) continue
-      if (line.segments.length < 2) continue
+      if (line.segments.length < 2 || line.segments.length > MAX_HEADER_LINE_SEGMENTS) continue
 
       const singleCells = line.segments.map((s) => s.text)
       const singleMap = mapHeaderCells(singleCells)
@@ -755,19 +780,25 @@ function computeRefinedColumnSplits(
 
   let maxX = 0
   for (const seg of headerSegments) {
-    if (seg.endX > maxX) maxX = seg.endX
+    if (Number.isFinite(seg.endX) && seg.endX > maxX) {
+      maxX = Math.min(seg.endX, MAX_HISTOGRAM_BINS)
+    }
   }
   for (const line of validSamples) {
     for (const seg of line.segments) {
-      if (seg.endX > maxX) maxX = seg.endX
+      if (Number.isFinite(seg.endX) && seg.endX > maxX) {
+        maxX = Math.min(seg.endX, MAX_HISTOGRAM_BINS)
+      }
     }
   }
-  const binsLen = Math.ceil(maxX) + 4
+  const binsLen = Math.min(MAX_HISTOGRAM_BINS, Math.ceil(maxX) + 4)
   if (binsLen <= 4) return initialSplits
 
   const occ = new Uint16Array(binsLen)
   for (const line of validSamples) {
     for (const seg of line.segments) {
+      if (!Number.isFinite(seg.x) || !Number.isFinite(seg.endX)) continue
+      if (seg.endX <= 0 || seg.x >= binsLen) continue
       const start = Math.max(0, Math.floor(seg.x + 0.5))
       const end = Math.min(binsLen - 1, Math.ceil(seg.endX - 0.5))
       for (let b = start; b <= end; b += 1) {
@@ -785,12 +816,13 @@ function computeRefinedColumnSplits(
     const cLeft = (left.x + left.endX) / 2
     const cRight = (right.x + right.endX) / 2
     const prevSplit = j > 0 ? refined[j - 1] : 0
+    const monotonicFallback = j > 0 ? Math.max(initialSplits[j], refined[j - 1] + 1) : initialSplits[j]
 
     const winStart = Math.max(Math.floor(prevSplit + 2), Math.floor(cLeft + 2), 0)
     const winEnd = Math.min(Math.ceil(cRight - 2), binsLen - 1)
 
     if (winEnd <= winStart) {
-      refined.push(initialSplits[j])
+      refined.push(monotonicFallback)
       continue
     }
 
@@ -800,7 +832,7 @@ function computeRefinedColumnSplits(
     }
 
     if (minOcc > maxAllowedOcc) {
-      refined.push(initialSplits[j])
+      refined.push(monotonicFallback)
       continue
     }
 
@@ -831,9 +863,10 @@ function computeRefinedColumnSplits(
     }
 
     if (bestStart >= 0 && bestEnd >= bestStart) {
-      refined.push((bestStart + bestEnd) / 2)
+      const valleyMid = (bestStart + bestEnd) / 2
+      refined.push(j > 0 ? Math.max(valleyMid, refined[j - 1] + 1) : valleyMid)
     } else {
-      refined.push(initialSplits[j])
+      refined.push(monotonicFallback)
     }
   }
 
@@ -853,16 +886,20 @@ function computeHeaderlessColumnSplits(lines: readonly VisualLine[]): number[] {
   for (const line of samples) {
     charWidths.push(line.medianCharWidth)
     for (const seg of line.segments) {
-      if (seg.endX > maxX) maxX = seg.endX
+      if (Number.isFinite(seg.endX) && seg.endX > maxX) {
+        maxX = Math.min(seg.endX, MAX_HISTOGRAM_BINS)
+      }
     }
   }
 
-  const binsLen = Math.ceil(maxX) + 4
+  const binsLen = Math.min(MAX_HISTOGRAM_BINS, Math.ceil(maxX) + 4)
   if (binsLen <= 4) return []
 
   const occ = new Uint16Array(binsLen)
   for (const line of samples) {
     for (const seg of line.segments) {
+      if (!Number.isFinite(seg.x) || !Number.isFinite(seg.endX)) continue
+      if (seg.endX <= 0 || seg.x >= binsLen) continue
       const start = Math.max(0, Math.floor(seg.x + 0.5))
       const end = Math.min(binsLen - 1, Math.ceil(seg.endX - 0.5))
       for (let b = start; b <= end; b += 1) {
@@ -885,21 +922,29 @@ function computeHeaderlessColumnSplits(lines: readonly VisualLine[]): number[] {
   const minValleyWidth = Math.max(4, Math.round(medCharWidth * 1.1))
   const valleyThreshold = Math.floor(samples.length * 0.05)
 
-  const splits: number[] = []
+  const valleys: { center: number; width: number }[] = []
   let runStart = -1
   for (let b = firstInk; b <= lastInk; b += 1) {
     if (occ[b] <= valleyThreshold) {
       if (runStart < 0) runStart = b
     } else if (runStart >= 0) {
       const runEnd = b - 1
-      if (runEnd - runStart + 1 >= minValleyWidth) {
-        splits.push((runStart + runEnd) / 2)
+      const width = runEnd - runStart + 1
+      if (width >= minValleyWidth) {
+        valleys.push({ center: (runStart + runEnd) / 2, width })
       }
       runStart = -1
     }
   }
 
-  return splits
+  const maxSplits = MAX_PDF_COLUMNS - 1
+  if (valleys.length > maxSplits) {
+    valleys.sort((a, b) => b.width - a.width || a.center - b.center)
+    valleys.length = maxSplits
+    valleys.sort((a, b) => a.center - b.center)
+  }
+
+  return valleys.map((v) => v.center)
 }
 
 function assignSegmentsToColumns(segments: readonly VisualSegment[], splits: readonly number[]): string[] {
@@ -914,24 +959,12 @@ function assignSegmentsToColumns(segments: readonly VisualSegment[], splits: rea
     for (let c = 0; c < numCols; c += 1) {
       const colLeft = c === 0 ? -Infinity : splits[c - 1]
       const colRight = c === numCols - 1 ? Infinity : splits[c]
-
-      if (segCenter >= colLeft && segCenter < colRight) {
-        // Fast path: check if entire segment or majority falls inside this column.
-        const overlapLeft = Math.max(seg.x, colLeft)
-        const overlapRight = Math.min(seg.endX, colRight)
-        const overlap = Math.max(0, overlapRight - overlapLeft)
-        if (overlap > bestOverlap) {
-          bestOverlap = overlap
-          bestCol = c
-        }
-      } else {
-        const overlapLeft = Math.max(seg.x, colLeft)
-        const overlapRight = Math.min(seg.endX, colRight)
-        const overlap = Math.max(0, overlapRight - overlapLeft)
-        if (overlap > bestOverlap) {
-          bestOverlap = overlap
-          bestCol = c
-        }
+      const overlapLeft = Math.max(seg.x, colLeft)
+      const overlapRight = Math.min(seg.endX, colRight)
+      const overlap = Math.max(0, overlapRight - overlapLeft)
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap
+        bestCol = c
       }
     }
 
@@ -959,13 +992,14 @@ function tokenOverlapRatio(aTokens: ReadonlySet<string>, bTokens: ReadonlySet<st
   return hits / denom
 }
 
-function matchesRepeatedHeaderLine(lineText: string, header: HeaderCandidate): boolean {
-  const norm = normalizeHeaderText(lineText)
+function matchesRepeatedHeaderLine(line: VisualLine, header: HeaderCandidate): boolean {
+  if (lineLooksLikeTransactionData(line)) return false
+  const norm = normalizeHeaderText(line.fullText)
   if (!norm) return false
   if (norm === header.line1Norm) return true
   if (header.line2Norm && norm === header.line2Norm) return true
 
-  const lineTokens = tokenizeNormalized(lineText)
+  const lineTokens = tokenizeNormalized(line.fullText)
   if (tokenOverlapRatio(lineTokens, header.mergedTokens) >= HEADER_REPEAT_MATCH_THRESHOLD) {
     return true
   }
@@ -980,9 +1014,8 @@ function matchesRepeatedHeaderLine(lineText: string, header: HeaderCandidate): b
 
 function matchesRepeatedTwoLineHeader(line1: VisualLine, line2: VisualLine, header: HeaderCandidate): boolean {
   if (!header.line2Norm) return false
-  if (line1.pageNumber !== line2.pageNumber) return false
-  const dy = line1.y - line2.y
-  if (dy <= 0 || dy > Math.max(28, line1.medianHeight * 3.0)) return false
+  if (lineLooksLikeTransactionData(line1)) return false
+  if (!canBeSecondHeaderLine(line1, line2)) return false
 
   const combinedTokens = tokenizeNormalized(`${line1.fullText} ${line2.fullText}`)
   return tokenOverlapRatio(combinedTokens, header.mergedTokens) >= HEADER_REPEAT_MATCH_THRESHOLD
@@ -1016,9 +1049,12 @@ function hasValidMoneyInRow(cells: readonly string[], moneyCols: readonly number
   return false
 }
 
-function rowStartsNewDate(cells: readonly string[], dateCol: number | null): boolean {
+function rowStartsNewDate(cells: readonly string[], dateCol: number | null, hasHeader: boolean): boolean {
   if (dateCol !== null) {
     return isDateLikeCell(cells[dateCol])
+  }
+  if (hasHeader) {
+    return false
   }
   return cells.some((cell) => isDateLikeCell(cell))
 }
@@ -1149,12 +1185,21 @@ export function extractPdfTableGrid(
 
   const allVisualLines: VisualLine[] = []
   let totalExtractedChars = 0
+  let totalFragments = 0
+  let truncatedByFragments = false
   let anyImageOperators = false
 
   for (const page of pages) {
     if (page.hasImageOperators) anyImageOperators = true
-    const { lines, extractedChars } = buildPageVisualLines(page)
+    const remainingBudget = MAX_TOTAL_FRAGMENTS - totalFragments
+    if (remainingBudget <= 0) {
+      truncatedByFragments = true
+      break
+    }
+    const { lines, extractedChars, fragmentCount, hitFragmentCap } = buildPageVisualLines(page, remainingBudget)
     totalExtractedChars += extractedChars
+    totalFragments += fragmentCount
+    if (hitFragmentCap) truncatedByFragments = true
     allVisualLines.push(...lines)
   }
 
@@ -1192,7 +1237,7 @@ export function extractPdfTableGrid(
 
   const header = discoverHeader(cleanLines)
   const grid: string[][] = []
-  let truncatedByRows = false
+  let truncatedByRows = truncatedByFragments
 
   if (header) {
     const headerPage = cleanLines[header.lineIndex].pageNumber
@@ -1220,8 +1265,8 @@ export function extractPdfTableGrid(
     // Refine column splits using whitespace valley projection on the first ~40 data lines.
     const valleySamples = bodyLines.filter(
       (line) =>
-        !matchesRepeatedHeaderLine(line.fullText, header) &&
-        !preambleLineSet.has(normalizeHeaderText(line.fullText)) &&
+        !matchesRepeatedHeaderLine(line, header) &&
+        !(!lineLooksLikeTransactionData(line) && preambleLineSet.has(normalizeHeaderText(line.fullText))) &&
         !isSummaryText(line.fullText)
     )
     const splits = computeRefinedColumnSplits(header.segments, valleySamples)
@@ -1241,11 +1286,11 @@ export function extractPdfTableGrid(
           i += 1
           continue
         }
-        if (matchesRepeatedHeaderLine(line.fullText, header)) {
+        if (matchesRepeatedHeaderLine(line, header)) {
           continue
         }
         const normFull = normalizeHeaderText(line.fullText)
-        if (normFull.length >= 6 && preambleLineSet.has(normFull)) {
+        if (normFull.length >= 6 && !lineLooksLikeTransactionData(line) && preambleLineSet.has(normFull)) {
           continue
         }
       }
@@ -1266,7 +1311,7 @@ export function extractPdfTableGrid(
       }
 
       const hasMoney = hasValidMoneyInRow(cells, moneyCols)
-      const startsNewDate = rowStartsNewDate(cells, header.columns.date)
+      const startsNewDate = rowStartsNewDate(cells, header.columns.date, true)
 
       if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
         mergeContinuationIntoRow(currentRow, cells, header.columns, moneyColSet)
@@ -1317,7 +1362,7 @@ export function extractPdfTableGrid(
       for (const line of tableLines) {
         if (line.pageNumber > firstPage) {
           const normFull = normalizeHeaderText(line.fullText)
-          if (normFull.length >= 6 && preambleLineSet.has(normFull)) {
+          if (normFull.length >= 6 && !lineLooksLikeTransactionData(line) && preambleLineSet.has(normFull)) {
             continue
           }
         }
@@ -1338,7 +1383,7 @@ export function extractPdfTableGrid(
         }
 
         const hasMoney = hasValidMoneyInRow(cells, null)
-        const startsNewDate = rowStartsNewDate(cells, null)
+        const startsNewDate = rowStartsNewDate(cells, null, false)
 
         if (currentRow !== null && !hasMoney && !startsNewDate && continuationCount < MAX_CONTINUATION_LINES) {
           mergeContinuationIntoRow(currentRow, cells, null, emptyMoneySet)

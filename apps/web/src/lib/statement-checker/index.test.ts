@@ -618,11 +618,16 @@ describe("browser-local PDF statement extraction (DOS/Give#623)", () => {
     const spoofedPdf = new File(["NOT A REAL PDF FILE CONTENT"], "fake.pdf", { type: "application/pdf" })
     await expect(analyzeLocalStatementFile(spoofedPdf)).rejects.toMatchObject({ code: "UNSUPPORTED_FORMAT" })
 
-    // 4. Oversized > 15 MB PDF -> FILE_TOO_LARGE
-    const hugePdf = new File([new Uint8Array(MAX_PDF_STATEMENT_FILE_BYTES + 1)], "huge.pdf", {
+    // 4. Oversized > 15 MB PDF -> FILE_TOO_LARGE (both via File and direct extractPdfStatementGrid)
+    const hugeBytes = new Uint8Array(MAX_PDF_STATEMENT_FILE_BYTES + 1)
+    const hugePdf = new File([hugeBytes], "huge.pdf", {
       type: "application/pdf",
     })
     await expect(analyzeLocalStatementFile(hugePdf)).rejects.toMatchObject({ code: "FILE_TOO_LARGE" })
+
+    const { extractPdfStatementGrid } = await import("./pdf-parser")
+    await expect(extractPdfStatementGrid(hugeBytes)).rejects.toMatchObject({ code: "FILE_TOO_LARGE" })
+    await expect(extractPdfStatementGrid(new Uint8Array(0))).rejects.toMatchObject({ code: "EMPTY_FILE" })
 
     // 5. Foreign currency PDF -> UNSUPPORTED_FORMAT
     const usdPdf = createVietnameseBankStatementPdf({
