@@ -1,6 +1,6 @@
 import { formatVndBigInt } from "./budget-planner"
 import type { CampaignDossierModel } from "./campaign-dossier"
-import { posterBaseOrigin, qrMatrixToSvgPath } from "./campaign-poster"
+import { qrMatrixToSvgPath } from "./campaign-poster"
 import type { CampaignStatus, CampaignType, OrganizerKind, VerificationStatus } from "./campaigns"
 import { csvFilenameSlug } from "./csv"
 import { SLUG_PATTERN } from "./slug"
@@ -34,8 +34,11 @@ export const DECREE_93_PRIVACY_NOTICE =
 
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const DECIMAL_UINT_RE = /^\d+$/
+const ISO_YMD_RE = /^\d{4}-\d{2}-\d{2}$/
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
+const MAX_HOSTNAME_LENGTH = 253
+const MAX_QR_URL_LENGTH = 2048
 
 export type BigIntLike = bigint | number | string | null | undefined
 
@@ -171,6 +174,21 @@ function minBigInt(a: bigint, b: bigint): bigint {
   return a < b ? a : b
 }
 
+function tryParseNonNegativeBigInt(value: unknown): bigint | null {
+  if (typeof value === "bigint") {
+    return value >= 0n ? value : null
+  }
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!DECIMAL_UINT_RE.test(trimmed)) return null
+    return BigInt(trimmed)
+  }
+  return null
+}
+
 /**
  * Strictly parses a non-negative integer into `BigInt`.
  * Accepts:
@@ -183,18 +201,12 @@ function minBigInt(a: bigint, b: bigint): bigint {
  * inputs by returning `0n`.
  */
 export function parseNonNegativeBigInt(value: unknown): bigint {
-  if (typeof value === "bigint") {
-    return value >= 0n ? value : 0n
-  }
-  if (typeof value === "number") {
-    return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : 0n
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim()
-    if (!DECIMAL_UINT_RE.test(trimmed)) return 0n
-    return BigInt(trimmed)
-  }
-  return 0n
+  return tryParseNonNegativeBigInt(value) ?? 0n
+}
+
+function isMalformedBigIntField(value: unknown): boolean {
+  if (value === null || value === undefined) return false
+  return tryParseNonNegativeBigInt(value) === null
 }
 
 function parseNonNegativeSafeCount(value: unknown): number {
@@ -217,17 +229,21 @@ export function computeDecree93LedgerBigInt(input: Decree93LedgerInput): Decree9
   const { totals, transparency = null, statementBreakdown = null } = input
 
   const paidVnd = parseNonNegativeBigInt(totals.paid_amount)
-  const otherInVnd = minBigInt(paidVnd, parseNonNegativeBigInt(totals.other_in_amount))
+  const rawOtherInVnd = parseNonNegativeBigInt(totals.other_in_amount)
+  const otherInVnd = minBigInt(paidVnd, rawOtherInVnd)
   const donationsInVnd = paidVnd - otherInVnd
 
-  const matchedIncomingVnd =
-    transparency !== null
-      ? minBigInt(donationsInVnd, parseNonNegativeBigInt(transparency.matched_incoming_total))
-      : null
+  const hasMatchedIncoming =
+    transparency !== null &&
+    transparency.matched_incoming_total !== null &&
+    transparency.matched_incoming_total !== undefined
+  const rawMatchedIncomingVnd = hasMatchedIncoming ? parseNonNegativeBigInt(transparency.matched_incoming_total) : null
+  const matchedIncomingVnd = rawMatchedIncomingVnd !== null ? minBigInt(donationsInVnd, rawMatchedIncomingVnd) : null
   const unmatchedIncomingVnd = matchedIncomingVnd !== null ? donationsInVnd - matchedIncomingVnd : null
 
   const disbursedVnd = parseNonNegativeBigInt(totals.disbursed_amount)
-  const unexplainedOutVnd = minBigInt(disbursedVnd, parseNonNegativeBigInt(totals.unexplained_out_amount))
+  const rawUnexplainedOutVnd = parseNonNegativeBigInt(totals.unexplained_out_amount)
+  const unexplainedOutVnd = minBigInt(disbursedVnd, rawUnexplainedOutVnd)
   const explainedOutVnd = disbursedVnd - unexplainedOutVnd
   const unexplainedOutCount = parseNonNegativeSafeCount(totals.unexplained_out_count)
 
@@ -235,7 +251,20 @@ export function computeDecree93LedgerBigInt(input: Decree93LedgerInput): Decree9
   const totalOutflowVnd = disbursedVnd + refundedVnd
   const remainingVnd = paidVnd > totalOutflowVnd ? paidVnd - totalOutflowVnd : 0n
 
+  const hasMalformedInput =
+    isMalformedBigIntField(totals.paid_amount) ||
+    isMalformedBigIntField(totals.other_in_amount) ||
+    isMalformedBigIntField(totals.disbursed_amount) ||
+    isMalformedBigIntField(totals.unexplained_out_amount) ||
+    isMalformedBigIntField(totals.refunded_amount) ||
+    (hasMatchedIncoming && isMalformedBigIntField(transparency.matched_incoming_total))
+
   const isReconciled =
+    !hasMalformedInput &&
+    rawOtherInVnd <= paidVnd &&
+    rawUnexplainedOutVnd <= disbursedVnd &&
+    (rawMatchedIncomingVnd === null || rawMatchedIncomingVnd <= donationsInVnd) &&
+    disbursedVnd + refundedVnd + remainingVnd === paidVnd &&
     donationsInVnd + otherInVnd === paidVnd &&
     explainedOutVnd + unexplainedOutVnd === disbursedVnd &&
     (matchedIncomingVnd === null || matchedIncomingVnd + (unmatchedIncomingVnd ?? 0n) + otherInVnd === paidVnd)
@@ -277,17 +306,24 @@ export function computeDecree93LedgerBigInt(input: Decree93LedgerInput): Decree9
 
 /**
  * Validates and normalizes an `http:` / `https:` origin via `URL.origin`
- * (stripping any username, password, path, query, or hash), falling back to
- * `https://give.vn` for invalid protocols or malformed inputs.
+ * (stripping any path, query, or hash), falling back to `https://give.vn` for
+ * invalid protocols, embedded userinfo credentials, control characters,
+ * oversized hostnames, or malformed inputs.
  */
 export function sanitizeDecree93Origin(origin?: string | null): string {
-  if (typeof origin !== "string") return DECREE_93_DEFAULT_ORIGIN
+  if (typeof origin !== "string" || CONTROL_CHAR_RE.test(origin)) return DECREE_93_DEFAULT_ORIGIN
   const trimmed = origin.trim()
-  if (trimmed === "" || CONTROL_CHAR_RE.test(trimmed)) return DECREE_93_DEFAULT_ORIGIN
-  const candidate = posterBaseOrigin(trimmed)
+  if (trimmed === "") return DECREE_93_DEFAULT_ORIGIN
   try {
-    const parsed = new URL(candidate)
-    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || !parsed.hostname || parsed.origin === "null") {
+    const parsed = new URL(trimmed)
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      !parsed.hostname ||
+      parsed.hostname.length > MAX_HOSTNAME_LENGTH ||
+      parsed.origin === "null"
+    ) {
       return DECREE_93_DEFAULT_ORIGIN
     }
     return parsed.origin
@@ -298,9 +334,9 @@ export function sanitizeDecree93Origin(origin?: string | null): string {
 
 /**
  * Validates a strict `http:` / `https:` URL (rejecting `javascript:`, `data:`,
- * embedded userinfo credentials, control characters, and malformed URLs) and
- * returns a deterministic vector SVG QR descriptor (`{ url, path, size }`), or
- * `null` when invalid.
+ * embedded userinfo credentials, control characters, oversized hostnames/URLs,
+ * and malformed URLs) and returns a deterministic vector SVG QR descriptor
+ * (`{ url, path, size }`), or `null` when invalid or unencodable.
  */
 export function buildVerificationQrSvgData(url: string): VerificationQrSvgData | null {
   if (typeof url !== "string" || CONTROL_CHAR_RE.test(url)) return null
@@ -316,17 +352,23 @@ export function buildVerificationQrSvgData(url: string): VerificationQrSvgData |
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null
   if (parsed.username !== "" || parsed.password !== "") return null
-  if (!parsed.hostname || parsed.origin === "null") return null
+  if (!parsed.hostname || parsed.hostname.length > MAX_HOSTNAME_LENGTH || parsed.origin === "null") return null
 
   const normalizedUrl = parsed.toString()
-  const matrix = encodeQrMatrix(normalizedUrl)
-  const path = qrMatrixToSvgPath(matrix)
-  if (!path || matrix.size <= 0) return null
+  if (normalizedUrl.length > MAX_QR_URL_LENGTH) return null
 
-  return {
-    url: normalizedUrl,
-    path,
-    size: matrix.size,
+  try {
+    const matrix = encodeQrMatrix(normalizedUrl)
+    const path = qrMatrixToSvgPath(matrix)
+    if (!path || matrix.size <= 0) return null
+
+    return {
+      url: normalizedUrl,
+      path,
+      size: matrix.size,
+    }
+  } catch {
+    return null
   }
 }
 
@@ -446,7 +488,10 @@ export function buildDecree93SummaryExportJson(
 function formatVietnamDateYmd(iso: string): string {
   const ms = Date.parse(iso)
   if (!Number.isFinite(ms)) return "unknown-date"
-  return new Date(ms + VIETNAM_OFFSET_MS).toISOString().slice(0, 10)
+  const shifted = new Date(ms + VIETNAM_OFFSET_MS)
+  if (!Number.isFinite(shifted.getTime())) return "unknown-date"
+  const ymd = shifted.toISOString().slice(0, 10)
+  return ISO_YMD_RE.test(ymd) ? ymd : "unknown-date"
 }
 
 /**
@@ -497,6 +542,10 @@ export const DECREE_93_A4_PRINT_CSS = [
   "    page-break-inside: auto;",
   "    overflow: visible !important;",
   "    content-visibility: visible !important;",
+  "  }",
+  "  .decree93-report-root .overflow-x-auto,",
+  "  .decree93-report-root .decree93-table-wrap {",
+  "    overflow: visible !important;",
   "  }",
   "}",
 ].join("\n")
