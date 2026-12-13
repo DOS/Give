@@ -5,6 +5,7 @@ import { notFound } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { AccountStatusBadge, StatusBadge, TypeBadge } from "@/components/badges"
+import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
 import {
   listStatusEventsByCampaign,
   StatusHistory,
@@ -397,6 +398,9 @@ export default async function EditCampaignPage({
     { id: "status", label: "Trạng thái" },
   ].filter((item): item is { id: string; label: string } => Boolean(item))
 
+  const now = new Date()
+  const nowMs = now.getTime()
+
   return (
     <MeDetail>
       {headerAndTabs}
@@ -414,7 +418,7 @@ export default async function EditCampaignPage({
           status={campaign.status}
           reviewNote={campaign.review_note}
           accountBlock={isOwner ? openingBlock(accounts) : null}
-          ended={campaign.ends_at !== null && new Date(campaign.ends_at) <= new Date()}
+          ended={campaign.ends_at !== null && new Date(campaign.ends_at) <= now}
           paymentsStopped={isOwner && Boolean(totals?.payments_stopped_at)}
           isEditor={isEditor}
         />
@@ -505,6 +509,33 @@ export default async function EditCampaignPage({
               )
             }
           >
+            {editable && (
+              <div className="mb-8 max-w-160">
+                <CampaignPreflightAssistant
+                  surface="editor"
+                  campaignId={campaign.id}
+                  campaignType={campaign.type}
+                  isOwner={isOwner}
+                  nowMs={nowMs}
+                  initialDraft={{
+                    campaignType: campaign.type,
+                    title: campaign.title,
+                    summary: campaign.summary ?? "",
+                    story: campaign.story ?? "",
+                    beneficiaryName: campaign.beneficiary_name ?? "",
+                    beneficiaryRelation: campaign.beneficiary_relation ?? "",
+                    goalAmountVnd: String(campaign.goal_amount),
+                    startsAt: toVietnamLocalInput(campaign.starts_at),
+                    endsAt: toVietnamLocalInput(campaign.ends_at),
+                    milestones: milestones.map((m) => ({
+                      title: m.title,
+                      targetAmountVnd: String(m.target_amount),
+                      description: m.description ?? undefined,
+                    })),
+                  }}
+                />
+              </div>
+            )}
             <ActionForm action={saveContent.bind(null, campaign.id)}>
               <fieldset disabled={!editable} className="max-w-160 space-y-8">
                 <div className="space-y-6">
