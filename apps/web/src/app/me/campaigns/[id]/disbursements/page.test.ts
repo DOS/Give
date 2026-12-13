@@ -630,3 +630,56 @@ describe("disbursements page: the organizer's own contributions (DOS/Give#199)",
     )
   })
 })
+
+describe("disbursements page: PII redaction & opt-in AI receipt assistant (DOS/Give#640)", () => {
+  it("mounts the progressive-enhancement masker on pending ExplainForm and explained addEvidence forms, never on returned cards", async () => {
+    state.handler = handler({
+      unexplained: [
+        { ...tx(PENDING, 100_000, "2026-11-01T02:00:00Z"), disbursements: null, own_out: null, returned: null },
+        { ...tx(RETURNED, 300_000, "2026-11-02T02:00:00Z"), disbursements: null, own_out: null, returned: link },
+      ],
+      explained: [
+        {
+          ...tx(EXPLAINED, 500_000, "2026-11-03T02:00:00Z"),
+          disbursement: {
+            purpose: "Mua sách",
+            category: "goods",
+            recipient: null,
+            is_refund: false,
+            refund_contribution_id: null,
+            milestone_id: null,
+            explained_at: "2026-11-04T02:00:00Z",
+            evidence: [],
+          },
+          returned: null,
+        },
+      ],
+      milestones: [{ id: MILESTONE_1, title: "Đợt 1", target_amount: 500_000, sort_order: 1 }],
+    })
+
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+
+    const pendingCard = card(html, PENDING)
+    expect(pendingCard).toContain('data-disbursement-ai-masker="true"')
+    expect(pendingCard).toContain('data-mode="explain"')
+    expect(pendingCard).toContain(`id="tx-${PENDING}-purpose"`)
+    expect(pendingCard).toContain(`id="tx-${PENDING}-category"`)
+    expect(pendingCard).toContain(`id="tx-${PENDING}-recipient"`)
+    expect(pendingCard).toContain(`id="tx-${PENDING}-milestone"`)
+    expect(pendingCard).toContain(`id="tx-${PENDING}-evidence"`)
+    expect(pendingCard).toContain(`id="tx-${PENDING}-kind"`)
+    expect(pendingCard.match(/Gửi giải trình/g)).toHaveLength(1)
+    expect(pendingCard.match(/btn-primary/g)).toHaveLength(1)
+
+    const explainedCard = card(html, EXPLAINED)
+    expect(explainedCard).toContain('data-disbursement-ai-masker="true"')
+    expect(explainedCard).toContain('data-mode="evidence_only"')
+    expect(explainedCard).toContain(`id="add-${EXPLAINED}-evidence"`)
+    expect(explainedCard).toContain(`id="add-${EXPLAINED}-kind"`)
+
+    const returnedSection = section(html, "returned-heading")
+    expect(returnedSection).not.toContain("<form")
+    expect(returnedSection).not.toContain("data-disbursement-ai-masker")
+  })
+})
