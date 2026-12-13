@@ -219,12 +219,13 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
   const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
   const matchesFraud =
-    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh)/.test(
+    /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh|kiem tra truoc khi (?:gui tien|chuyen tien|ung ho|dong gop))/.test(
       normalized
     )
-  const matchesCampaignPreflight = /(tao chien dich|viet chien dich|chuan bi chien dich|kiem tra truoc khi gui)/.test(
-    normalized
-  )
+  const matchesCampaignPreflight =
+    /(?:(?<!nguoi\s+)(?:tao|viet|chuan bi)\s+chien dich|kiem tra truoc khi gui\s+(?:duyet(?!\s+sao ke)|chien dich|ho so)|kiem tra\s+(?:chien dich|ho so)\s+truoc khi gui)/.test(
+      normalized
+    )
   const matchesOrganizerStory =
     /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
   const matchesAdminAudit = /(tham dinh|duyet chien dich|bao cao|kiem duyet|checklist|danh sach kiem tra)/.test(
@@ -248,7 +249,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     }
   } else {
     if (
-      (input.mode === "organizer" && matchesOrganizerStory && !matchesBudget) ||
+      (input.mode === "organizer" && matchesOrganizerStory && !matchesBudget && !matchesStatementChecker) ||
       (input.mode !== "admin" && matchesCampaignPreflight && !matchesStatementChecker)
     ) {
       matchedBodies.push(buildOrganizerGuidance(input.scope))

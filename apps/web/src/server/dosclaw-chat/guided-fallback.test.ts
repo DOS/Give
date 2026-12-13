@@ -171,6 +171,45 @@ describe("guided-fallback", () => {
     expect(donorScamQuery).toContain("/kiem-tra-ai")
     expect(donorScamQuery).not.toContain("/tao-chien-dich")
     expect(donorScamQuery).not.toContain("/me/campaigns/[id]")
+
+    const donorBeforeSendingMoney = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Mình muốn kiểm tra trước khi gửi tiền ủng hộ ở đâu?",
+    })
+    expect(donorBeforeSendingMoney).toContain("/kiem-tra-ai")
+    expect(donorBeforeSendingMoney).not.toContain("/tao-chien-dich")
+    expect(donorBeforeSendingMoney).not.toContain("/me/campaigns/[id]")
+
+    const donorBeforeSendingScam = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra trước khi gửi tiền ủng hộ bài kêu gọi này có lừa đảo không?",
+    })
+    expect(donorBeforeSendingScam).toContain("/kiem-tra-ai")
+    expect(donorBeforeSendingScam).not.toContain("/tao-chien-dich")
+    expect(donorBeforeSendingScam).not.toContain("/me/campaigns/[id]")
+
+    const donorAboutCreatorScam = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Người tạo chiến dịch này có lừa đảo không, kiểm tra DOSafe ở đâu?",
+    })
+    expect(donorAboutCreatorScam).toContain("/kiem-tra-ai")
+    expect(donorAboutCreatorScam).not.toContain("/tao-chien-dich")
+    expect(donorAboutCreatorScam).not.toContain("/me/campaigns/[id]")
+
+    const violationReportQuery = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra trước khi gửi báo cáo vi phạm chiến dịch",
+    })
+    expect(violationReportQuery).not.toContain("/tao-chien-dich")
+    expect(violationReportQuery).not.toContain("/me/campaigns/[id]")
+
+    const organizerPdfBeforeSubmit = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      text: "Kiểm tra trước khi gửi duyệt sao kê PDF ngân hàng ở đâu?",
+    })
+    expect(organizerPdfBeforeSubmit).toContain("/kiem-tra-sao-ke")
+    expect(organizerPdfBeforeSubmit).not.toContain("/tao-chien-dich")
+    expect(organizerPdfBeforeSubmit).not.toContain("/me/campaigns/[id]")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
