@@ -218,13 +218,14 @@ export default function Decree93ChecklistPage() {
             Tự động hóa minh bạch Nghị định 93 ngay từ ngày đầu phát động
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn: tiền đi thẳng về tài khoản ngân hàng riêng qua VietQR, đối
-            soát sao kê tự động và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021.
+            Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn — tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời
+            gian thực (0–100) ngay khi soạn thảo, kiểm tra chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải
+            ngân (áp dụng 1 chạm, không tự ghi đè), kèm tiền về thẳng tài khoản qua VietQR và đối soát sao kê tự động.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
-              Tạo chiến dịch miễn phí ngay
+              Tạo chiến dịch kèm Trợ lý AI &amp; kiểm tra NĐ 93
             </ButtonLink>
             <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
               Thử kiểm tra sao kê PDF/CSV/Excel cục bộ

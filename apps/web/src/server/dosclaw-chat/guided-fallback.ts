@@ -92,8 +92,9 @@ function buildDecree93Guidance(): string {
     "2. **Thời hạn tiếp nhận (tối đa 90 ngày):** Công bố rõ ngày bắt đầu và ngày kết thúc vận động (không vượt quá 90 ngày kể từ ngày phát động đối với vận động hỗ trợ thiên tai, dịch bệnh, sự cố; chỉ kéo dài khi có cam kết/thông báo minh bạch theo quy định).",
     "3. **Giải ngân & phối hợp địa phương (Điều 18–20):** Giải ngân đúng đối tượng thụ hưởng, phối hợp với UBND hoặc tổ chức tiếp nhận tại địa phương khi cần xác nhận, và lưu đầy đủ hóa đơn, biên bản bàn giao.",
     "4. **Công khai sao kê minh bạch:** Đăng tải sao kê đầu vào/đầu ra và chứng từ giải ngân để nhà hảo tâm đối chiếu trực tiếp.",
+    "5. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Khi soạn chiến dịch tại `/tao-chien-dich` hoặc chỉnh sửa tại `/me/campaigns/[id]`, Give chấm điểm sẵn sàng Nghị định 93 (0–100) cục bộ theo thời gian thực ngay khi gõ và hỗ trợ gợi ý 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13).",
     "",
-    "Xem chi tiết hướng dẫn thực hành tại: `/nghi-dinh-93`.",
+    "Xem chi tiết hướng dẫn thực hành tại `/nghi-dinh-93`, hoặc bắt đầu ngay tại `/tao-chien-dich`.",
   ].join("\n")
 }
 
@@ -150,7 +151,7 @@ function buildOrganizerGuidance(scope: OrganizerChatScope | undefined): string {
     "1. **Cấu trúc câu chuyện thuyết phục & minh bạch:** Nêu rõ hoàn cảnh/nhu cầu thực tế, đối tượng thụ hưởng cụ thể, cách sử dụng từng đồng quyên góp và mốc thời gian bàn giao.",
     "2. **Dự toán & mốc giải ngân:** Xây dựng bảng dự toán rõ hạng mục tại `/du-toan` và chia mốc giải ngân gắn với chứng từ kiểm chứng.",
     "3. **Chứng từ giải ngân & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán, biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`.",
-    "4. **Kiểm tra trước khi gửi duyệt:** Chạy kiểm tra AI & dấu hiệu minh bạch tại `/kiem-tra-ai` và sẵn sàng hồ sơ đối ứng doanh nghiệp tại `/de-xuat-csr` nếu phù hợp." +
+    "4. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Mở `/tao-chien-dich` hoặc trang chỉnh sửa `/me/campaigns/[id]` để xem thang điểm sẵn sàng Nghị định 93 (0–100) chạy cục bộ khi đang gõ, bật tùy chọn gợi ý viết bài và mốc giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) và kiểm tra chéo DOSafe (47 ngân hàng NAPAS) trước khi gửi duyệt; hoặc chuẩn bị đề xuất tài trợ tại `/de-xuat-csr`." +
       scopeNote,
   ].join("\n")
 }
@@ -180,6 +181,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "Give là nền tảng gây quỹ minh bạch theo **mô hình không giữ tiền (zero-custody)** — tiền quyên góp đi thẳng vào tài khoản chuyên biệt đã xác minh của chiến dịch.",
     "",
     "Bạn có thể hỏi mình về:",
+    "- **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe cho Người tổ chức** (chấm điểm sẵn sàng 0–100 cục bộ, gợi ý 1 chạm có nút Hoàn tác, không tự ghi đè, che ẩn PII theo Nghị định 13): `/tao-chien-dich` và `/me/campaigns/[id]`",
     "- **Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ** (47 ngân hàng NAPAS, 0 tải lên máy chủ theo Nghị định 13): `/kiem-tra-sao-ke`",
     "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20): `/nghi-dinh-93`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
@@ -220,7 +222,11 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     /(gian lan|lua dao|co do|dosafe|kiem tra ai|rui ro|canh bao|gia mao|minh bach|quet anh|anh chup|bien nhan|chup man hinh)/.test(
       normalized
     )
-  const matchesOrganizerStory = /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized)
+  const matchesCampaignPreflight = /(tao chien dich|viet chien dich|chuan bi chien dich|kiem tra truoc khi gui)/.test(
+    normalized
+  )
+  const matchesOrganizerStory =
+    /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
   const matchesAdminAudit = /(tham dinh|duyet chien dich|bao cao|kiem duyet|checklist|danh sach kiem tra)/.test(
     normalized
   )
@@ -233,7 +239,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
   if (matchesFraud) matchedBodies.push(buildFraudDosafeGuidance())
 
   if (matchedBodies.length === 0) {
-    if (input.mode === "admin" || matchesAdminAudit) {
+    if (input.mode === "admin" || (matchesAdminAudit && !matchesCampaignPreflight)) {
       matchedBodies.push(buildAdminChecklistGuidance())
     } else if (input.mode === "organizer" || matchesOrganizerStory) {
       matchedBodies.push(buildOrganizerGuidance(input.scope))
@@ -241,7 +247,10 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
       matchedBodies.push(buildDefaultModeGuidance(input.mode, input.scope))
     }
   } else {
-    if (input.mode === "organizer" && matchesOrganizerStory && !matchesBudget) {
+    if (
+      (input.mode === "organizer" && matchesOrganizerStory && !matchesBudget) ||
+      (input.mode !== "admin" && matchesCampaignPreflight && !matchesStatementChecker)
+    ) {
       matchedBodies.push(buildOrganizerGuidance(input.scope))
     } else if (input.mode === "admin" && matchesAdminAudit) {
       matchedBodies.push(buildAdminChecklistGuidance())

@@ -214,13 +214,15 @@ export default function BudgetPlannerPage() {
             Sẵn sàng mở chiến dịch minh bạch 0% phí trên Give.vn?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Sao chép bảng dự toán Markdown vừa lập, dán trực tiếp vào trang chiến dịch Give.vn để nhận tiền thẳng về tài
-            khoản ngân hàng riêng qua VietQR và công khai sao kê đối soát tự động.
+            Sao chép bảng dự toán Markdown vừa lập và dán trực tiếp vào trình tạo chiến dịch Give.vn — tích hợp sẵn
+            thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100), kiểm tra chéo DOSafe và Trợ lý AI gợi ý hoàn
+            thiện câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè), nhận tiền thẳng qua VietQR và công
+            khai sao kê tự động.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
-              Tạo chiến dịch miễn phí ngay
+              Tạo chiến dịch kèm Trợ lý AI &amp; kiểm tra NĐ 93
             </ButtonLink>
             <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
               Tự kiểm tra Nghị định 93/2021

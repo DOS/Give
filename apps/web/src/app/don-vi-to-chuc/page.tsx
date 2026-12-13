@@ -7,7 +7,16 @@ import { ORGANIZER_FAQS, PartnerFaqAccordion } from "@/components/partners/Partn
 import { PilotInquiryForm } from "@/components/partners/PilotInquiryForm"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { CodeIcon, HeartIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import {
+  CodeIcon,
+  HeartIcon,
+  LedgerIcon,
+  PrinterIcon,
+  QrCodeIcon,
+  ShieldIcon,
+  SparkIcon,
+  UsersIcon,
+} from "@/components/ui/icons"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
@@ -157,6 +166,17 @@ export default function ForOrganizersPage() {
         </p>
 
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
+          <ToolkitItem
+            icon={<SparkIcon width={24} height={24} />}
+            title="Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe"
+            href="/tao-chien-dich"
+            linkLabel="Mở trình tạo chiến dịch kèm Trợ lý AI →"
+          >
+            Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) cục bộ ngay khi soạn thảo, bật tùy chọn gợi ý viết bài và mốc
+            giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) cùng
+            kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS.
+          </ToolkitItem>
+
           <ToolkitItem
             icon={<UsersIcon width={24} height={24} />}
             title="Danh bạ Người tổ chức đã xác minh"

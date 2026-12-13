@@ -95,6 +95,10 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     const bottomSection = sections[sections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(bottomSection.textContent).toContain("thang điểm sẵn sàng Nghị định 93 theo thời gian thực")
+    expect(bottomSection.textContent).toContain("DOSafe")
+    expect(bottomSection.textContent).toContain("Trợ lý AI")
+    expect(bottomSection.textContent).toContain("mốc giải ngân")
     expect(bottomSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
     const bottomAiLink = bottomSection.querySelector('a[href="/kiem-tra-ai"]')
     expect(bottomAiLink).not.toBeNull()

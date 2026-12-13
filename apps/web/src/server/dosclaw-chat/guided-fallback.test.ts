@@ -16,6 +16,9 @@ describe("guided-fallback", () => {
     expect(answer).toContain("90 ngày")
     expect(answer).toContain("Điều 18–20")
     expect(answer).toContain("/nghi-dinh-93")
+    expect(answer).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
+    expect(answer).toContain("/tao-chien-dich")
+    expect(answer).toContain("/me/campaigns/[id]")
   })
 
   it("answers budget/milestone, CSR zero-custody, and fraud/DOSafe questions with real Give routes", () => {
@@ -54,6 +57,9 @@ describe("guided-fallback", () => {
       mode: "public",
       text: "Xin chào, Give hỗ trợ những gì?",
     })
+    expect(defaultPublic).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
+    expect(defaultPublic).toContain("/tao-chien-dich")
+    expect(defaultPublic).toContain("/me/campaigns/[id]")
     expect(defaultPublic).toContain("/kiem-tra-sao-ke")
     expect(defaultPublic).toContain("PDF / CSV / Excel")
     expect(defaultPublic).toContain("47 ngân hàng NAPAS")
@@ -121,6 +127,50 @@ describe("guided-fallback", () => {
     })
     expect(screenshotScam).toContain("/kiem-tra-ai")
     expect(screenshotScam).not.toContain("/kiem-tra-sao-ke")
+  })
+
+  it("directs campaign creation & pre-flight prep prompts to built-in AI & Decree 93 + DOSafe checker without hijacking PDF statement or donor scam queries (DOS/Give#633)", () => {
+    const preflightPrompts = [
+      "Mình muốn tạo chiến dịch mới trên Give thì cần chuẩn bị gì?",
+      "Hướng dẫn viết chiến dịch thiện nguyện thuyết phục",
+      "Cách chuẩn bị chiến dịch đúng quy định",
+      "Làm sao kiểm tra trước khi gửi duyệt chiến dịch?",
+    ]
+
+    for (const text of preflightPrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
+      expect(answer, `Prompt: ${text}`).toContain("/tao-chien-dich")
+      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]")
+      expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
+      expect(answer, `Prompt: ${text}`).toContain("Nghị định 13")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
+    }
+
+    // Negative regression: PDF statement queries must NEVER be hijacked by organizer pre-flight guidance
+    const pdfStatementQuery = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra sao kê PDF ngân hàng trước khi gửi báo cáo ở đâu?",
+    })
+    expect(pdfStatementQuery).toContain("/kiem-tra-sao-ke")
+    expect(pdfStatementQuery).not.toContain("/tao-chien-dich")
+    expect(pdfStatementQuery).not.toContain("/me/campaigns/[id]")
+
+    const organizerPdfQuery = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      text: "Đọc sao kê PDF MB Bank không tải lên máy chủ thế nào?",
+    })
+    expect(organizerPdfQuery).toContain("/kiem-tra-sao-ke")
+    expect(organizerPdfQuery).not.toContain("/tao-chien-dich")
+
+    // Negative regression: donor scam-check queries must NEVER be hijacked by organizer pre-flight guidance
+    const donorScamQuery = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Mình định ủng hộ bài kêu gọi này, kiểm tra lừa đảo và số tài khoản DOSafe ở đâu?",
+    })
+    expect(donorScamQuery).toContain("/kiem-tra-ai")
+    expect(donorScamQuery).not.toContain("/tao-chien-dich")
+    expect(donorScamQuery).not.toContain("/me/campaigns/[id]")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
