@@ -36,7 +36,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-80">
           {eyebrow && <div className="mb-3 flex flex-wrap items-center gap-2">{eyebrow}</div>}
-          <h1 className="text-h1-phone tracking-tight break-words sm:text-h1">{title}</h1>
+          <h1 className="text-h1-phone tracking-tight text-balance break-words sm:text-h1">{title}</h1>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       </div>

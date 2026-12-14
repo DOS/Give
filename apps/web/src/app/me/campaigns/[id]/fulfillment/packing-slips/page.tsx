@@ -8,6 +8,7 @@ import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { RefCode } from "@/components/ui/RefCode"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { requireSession } from "@/lib/auth/session"
 import { getCampaignById } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
@@ -287,44 +288,42 @@ export default async function PackingSlipsPage({
               </div>
             </div>
 
-            <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border text-muted">
-                    <th scope="col" className="py-2 pr-4 font-semibold">
-                      Phần thưởng
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold tabular-nums">
-                      Số phiếu
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold tabular-nums">
-                      Có địa chỉ
-                    </th>
+            <Table regionLabel="Bảng tổng hợp soạn hàng theo phần thưởng" scrollHint className="border-collapse">
+              <TableHeader className="bg-raised">
+                <TableRow className="hover:bg-raised">
+                  <TableHead className="px-0 py-2 pr-4 font-semibold">Phần thưởng</TableHead>
+                  <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                    Số phiếu
+                  </TableHead>
+                  <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                    Có địa chỉ
+                  </TableHead>
+                  {surveyPublished && (
+                    <TableHead numeric className="px-0 py-2 font-semibold">
+                      Đã trả lời khảo sát
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {batch.manifest.map((row) => (
+                  <TableRow key={row.tierId ?? "none"}>
+                    <TableCell className="px-0 py-2 pr-4 font-medium break-words">{row.tierTitle}</TableCell>
+                    <TableCell numeric className="px-0 py-2 pr-4 font-semibold">
+                      {COUNT.format(row.count)}
+                    </TableCell>
+                    <TableCell numeric className="px-0 py-2 pr-4">
+                      {COUNT.format(row.withAddressCount)} / {COUNT.format(row.count)}
+                    </TableCell>
                     {surveyPublished && (
-                      <th scope="col" className="py-2 text-right font-semibold tabular-nums">
-                        Đã trả lời khảo sát
-                      </th>
+                      <TableCell numeric className="px-0 py-2">
+                        {COUNT.format(row.surveyAnsweredCount)} / {COUNT.format(row.count)}
+                      </TableCell>
                     )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border text-fg">
-                  {batch.manifest.map((row) => (
-                    <tr key={row.tierId ?? "none"}>
-                      <td className="py-2 pr-4 font-medium break-words">{row.tierTitle}</td>
-                      <td className="py-2 pr-4 text-right font-semibold tabular-nums">{COUNT.format(row.count)}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums">
-                        {COUNT.format(row.withAddressCount)} / {COUNT.format(row.count)}
-                      </td>
-                      {surveyPublished && (
-                        <td className="py-2 text-right tabular-nums">
-                          {COUNT.format(row.surveyAnsweredCount)} / {COUNT.format(row.count)}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
 
             {(batch.missingAddressCount > 0 || batch.missingSurveyCount > 0) && (
               <p className="border-t border-border pt-3 text-sm text-warning tabular-nums print:text-fg">

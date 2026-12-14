@@ -166,11 +166,18 @@ describe("AmbassadorCertificatePage (/me/ambassadors/certificate, DOS/Give#443)"
     expect(html).toContain("Nghị định 93/2021/NĐ-CP")
     expect(html).toContain("không phải hóa đơn tài chính")
 
-    // Multi-page table safety: NO `.card` on table section and ALWAYS `overflow-x-auto print:overflow-visible`
+    // Multi-page table safety: NO `.card` on table section, ALWAYS `overflow-x-auto print:overflow-visible`, and accessible scroll region (DOS/Give#675)
     const tableSection = doc.querySelector("[data-ambassador-certificate-table]")!
     expect(tableSection).not.toBeNull()
     expect(tableSection.className).not.toContain("card")
     expect(tableSection.innerHTML).toContain("overflow-x-auto print:overflow-visible")
+    const tableContainer = tableSection.querySelector('[data-slot="table-container"]')!
+    expect(tableContainer).not.toBeNull()
+    expect(tableContainer.getAttribute("role")).toBe("region")
+    expect(tableContainer.getAttribute("tabindex")).toBe("0")
+    expect(tableContainer.getAttribute("aria-label")).toBe("Bảng chi tiết tác động đại sứ lan tỏa theo chiến dịch")
+    const numericHeaders = Array.from(tableSection.querySelectorAll("thead th.tabular-nums.text-right"))
+    expect(numericHeaders).toHaveLength(3)
 
     // Zero-matched campaign is omitted from verified certificate table
     expect(tableSection.textContent).toContain("Xây trường Bản Mây")

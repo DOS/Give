@@ -189,4 +189,20 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
       Object.defineProperty(window, "print", { value: originalPrint, configurable: true, writable: true })
     }
   })
+
+  it("gives every mobile item and milestone delete button a >= 44x44px touch target (DOS/Give#676)", () => {
+    renderPlanner()
+
+    const removeItemButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-remove-item]")]
+    expect(removeItemButtons.length).toBeGreaterThan(0)
+    for (const btn of removeItemButtons) {
+      expect(btn.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]))
+    }
+
+    const removeMilestoneButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-remove-milestone]")]
+    expect(removeMilestoneButtons.length).toBeGreaterThan(0)
+    for (const btn of removeMilestoneButtons) {
+      expect(btn.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]))
+    }
+  })
 })

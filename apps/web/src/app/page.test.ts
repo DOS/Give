@@ -586,4 +586,21 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(invalidDoc.querySelector('script[type="application/ld+json"]')).toBeNull()
     })
   })
+
+  describe("Typography text-balance (DESIGN.md 2.3, DOS/Give#678)", () => {
+    it("applies text-balance to the hero H1 and visible section H2 headings", async () => {
+      setupHome([{ n: 1 }, { n: 2 }])
+      const { doc } = await renderHome()
+
+      const h1 = doc.querySelector("h1")
+      expect(h1?.className.split(/\s+/)).toContain("text-balance")
+
+      const visibleSectionH2Ids = ["quan-tam-heading", "hai-cach-heading", "to-chuc-heading"]
+      for (const id of visibleSectionH2Ids) {
+        const heading = doc.getElementById(id)
+        expect(heading?.tagName).toBe("H2")
+        expect(heading?.className.split(/\s+/)).toContain("text-balance")
+      }
+    })
+  })
 })

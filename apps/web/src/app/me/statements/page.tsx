@@ -7,6 +7,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
 import { isStaff } from "@/lib/campaigns"
@@ -326,68 +327,57 @@ export default async function StatementsPage({
             }
           />
         ) : (
-          <div role="region" aria-label="Bảng các lần tải (cuộn ngang)" tabIndex={0} className="overflow-x-auto card">
-            <table className="w-full min-w-[44rem] text-left text-sm">
-              <thead className="border-b border-border bg-surface text-muted">
-                <tr>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Lần
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Tài khoản
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Khoảng thời gian
-                  </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium">
-                    Số dòng
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Tải lúc
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Trạng thái
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-fg">
-                {filteredBatches.map((batch) => {
-                  const left = waiting.get(batch.id) ?? 0
-                  return (
-                    <tr key={batch.id} className="align-top">
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/me/statements/${batch.id}`}
-                          className="inline-flex min-h-11 items-center link tabular-nums"
-                        >
-                          #{batch.batch_no}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        {allAccountLabels.get(batch.receiving_account_id) ?? "Tài khoản khác"}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {batch.period_from || batch.period_to
-                          ? `${formatDate(batch.period_from)} – ${formatDate(batch.period_to)}`
-                          : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{COUNT.format(batch.row_count)}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(batch.staged_at)}</td>
-                      <td className="px-4 py-3">
-                        {left > 0 ? (
-                          <Badge tone="warning">{COUNT.format(left)} dòng chờ nhân viên tài chính</Badge>
-                        ) : batch.imported_at ? (
-                          <Badge tone="brand">Đã nhập</Badge>
-                        ) : (
-                          <Badge>Đang xử lý</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <Table
+            regionLabel="Bảng các lần tải sao kê ngân hàng"
+            wrapperClassName="card"
+            scrollHint
+            className="min-w-[44rem]"
+          >
+            <TableHeader>
+              <TableRow className="hover:bg-surface">
+                <TableHead>Lần</TableHead>
+                <TableHead>Tài khoản</TableHead>
+                <TableHead>Khoảng thời gian</TableHead>
+                <TableHead numeric>Số dòng</TableHead>
+                <TableHead>Tải lúc</TableHead>
+                <TableHead>Trạng thái</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredBatches.map((batch) => {
+                const left = waiting.get(batch.id) ?? 0
+                return (
+                  <TableRow key={batch.id}>
+                    <TableCell>
+                      <Link
+                        href={`/me/statements/${batch.id}`}
+                        className="inline-flex min-h-11 items-center link tabular-nums"
+                      >
+                        #{batch.batch_no}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{allAccountLabels.get(batch.receiving_account_id) ?? "Tài khoản khác"}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {batch.period_from || batch.period_to
+                        ? `${formatDate(batch.period_from)} – ${formatDate(batch.period_to)}`
+                        : "—"}
+                    </TableCell>
+                    <TableCell numeric>{COUNT.format(batch.row_count)}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">{formatDateTime(batch.staged_at)}</TableCell>
+                    <TableCell>
+                      {left > 0 ? (
+                        <Badge tone="warning">{COUNT.format(left)} dòng chờ nhân viên tài chính</Badge>
+                      ) : batch.imported_at ? (
+                        <Badge tone="brand">Đã nhập</Badge>
+                      ) : (
+                        <Badge>Đang xử lý</Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
         )}
       </section>
     </MeDetail>

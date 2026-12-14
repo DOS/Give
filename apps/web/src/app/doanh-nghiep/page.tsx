@@ -72,7 +72,7 @@ export default function ForSponsorsPage() {
             <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
               Dành cho Doanh nghiệp · CSR 1:1
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Nhân đôi tác động CSR với chiến dịch tài trợ đối ứng 1:1 minh bạch sao kê
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
@@ -100,7 +100,7 @@ export default function ForSponsorsPage() {
         aria-labelledby="quy-trinh-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="quy-trinh-heading" className="text-h2">
+        <h2 id="quy-trinh-heading" className="text-h2 text-balance">
           Quy trình đối ứng 1:1 không qua trung gian giữ tiền
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -129,7 +129,7 @@ export default function ForSponsorsPage() {
       </section>
 
       <section id="quan-tri" aria-labelledby="quan-tri-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
-        <h2 id="quan-tri-heading" className="text-h2">
+        <h2 id="quan-tri-heading" className="text-h2 text-balance">
           Chuẩn quản trị minh bạch cho ngân sách CSR doanh nghiệp
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -192,7 +192,7 @@ export default function ForSponsorsPage() {
         className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24"
       >
         <div className="container-page py-16 lg:py-24">
-          <h2 id="dang-ky-heading" className="text-h2">
+          <h2 id="dang-ky-heading" className="text-h2 text-balance">
             Bắt đầu chương trình thí điểm đối ứng 1:1
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">

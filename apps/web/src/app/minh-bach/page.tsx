@@ -113,7 +113,7 @@ export default async function TransparencyPage() {
       <section className="border-b border-border">
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
           <div className="min-w-0">
-            <h1 className="max-w-[22ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="max-w-[22ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Give không giữ tiền. Mọi đồng vào và ra đều có sao kê.
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
@@ -137,7 +137,7 @@ export default async function TransparencyPage() {
       <OpenLedgerSection ledger={openLedger} />
 
       <section id="hai-cach" aria-labelledby="hai-cach-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
-        <h2 id="hai-cach-heading" className="text-h2">
+        <h2 id="hai-cach-heading" className="text-h2 text-balance">
           Hai hình thức gây quỹ, cùng một chuẩn minh bạch
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -210,7 +210,7 @@ export default async function TransparencyPage() {
       </section>
 
       <section id="co-che" aria-labelledby="co-che-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
-        <h2 id="co-che-heading" className="text-h2">
+        <h2 id="co-che-heading" className="text-h2 text-balance">
           Give minh bạch thế nào mà không giữ tiền?
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -259,7 +259,7 @@ export default async function TransparencyPage() {
         aria-labelledby="kiem-chung-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="kiem-chung-heading" className="text-h2">
+        <h2 id="kiem-chung-heading" className="text-h2 text-balance">
           Ai cũng có thể tự kiểm chứng độc lập
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -323,7 +323,7 @@ export default async function TransparencyPage() {
       </section>
 
       <section id="hoi-dap" aria-labelledby="hoi-dap-heading" className="container-page scroll-mt-24 py-16 lg:py-24">
-        <h2 id="hoi-dap-heading" className="text-h2">
+        <h2 id="hoi-dap-heading" className="text-h2 text-balance">
           Câu hỏi thường gặp về minh bạch
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -348,7 +348,7 @@ export default async function TransparencyPage() {
       <section aria-labelledby="san-sang-heading" className="border-t border-border bg-surface">
         <div className="container-page flex flex-col gap-6 py-16 md:flex-row md:items-center md:justify-between md:gap-8">
           <div className="min-w-0">
-            <h2 id="san-sang-heading" className="text-h2">
+            <h2 id="san-sang-heading" className="text-h2 text-balance">
               Gây quỹ minh bạch bắt đầu từ một tài khoản riêng
             </h2>
             <p className="mt-2 max-w-[68ch] text-muted">
@@ -432,7 +432,7 @@ function PlatformLedgerStrip({ stats }: { stats: PlatformStats | null }) {
           <ShieldIcon width={20} height={20} />
         </span>
         <div className="min-w-0">
-          <h2 id="platform-ledger-heading" className="text-h3">
+          <h2 id="platform-ledger-heading" className="text-h3 text-balance">
             Sổ cái công khai toàn nền tảng
           </h2>
           <p className="mt-1 max-w-[68ch] text-sm text-muted">{subtitle}</p>

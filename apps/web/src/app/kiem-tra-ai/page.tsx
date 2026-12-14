@@ -133,7 +133,7 @@ export default function PublicAiCheckerPage() {
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
               Give + DOSafe · Quét ảnh AI Vision &amp; Sàng lọc 4 lớp miễn phí
             </Badge>
-            <h1 className="mt-4 max-w-[28ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
+            <h1 className="mt-4 max-w-[28ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Trước khi chuyển tiền ủng hộ, bạn có thể dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển
               khoản hoặc nhập thông tin để rà soát 4 lớp tín hiệu: Số điện thoại · Tài khoản 47 ngân hàng NAPAS · Người
@@ -184,7 +184,7 @@ export default function PublicAiCheckerPage() {
         aria-labelledby="ai-checker-workspace-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="ai-checker-workspace-heading" className="text-h2">
+        <h2 id="ai-checker-workspace-heading" className="text-h2 text-balance">
           Công cụ sàng lọc tín hiệu rủi ro 4 lớp
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -203,7 +203,7 @@ export default function PublicAiCheckerPage() {
         aria-labelledby="ai-checker-pillars-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="ai-checker-pillars-heading" className="text-h2">
+        <h2 id="ai-checker-pillars-heading" className="text-h2 text-balance">
           4 lớp sàng lọc bảo vệ người ủng hộ thiện nguyện
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -233,7 +233,7 @@ export default function PublicAiCheckerPage() {
         aria-labelledby="ai-checker-faq-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="ai-checker-faq-heading" className="text-h2 text-fg">
+        <h2 id="ai-checker-faq-heading" className="text-h2 text-balance text-fg">
           Câu hỏi thường gặp về kiểm tra AI &amp; DOSafe
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -261,7 +261,7 @@ export default function PublicAiCheckerPage() {
         className="mt-16 border-t border-border bg-surface lg:mt-24"
       >
         <div className="container-page py-16 lg:py-24">
-          <h2 id="ai-checker-next-steps-heading" className="text-h2">
+          <h2 id="ai-checker-next-steps-heading" className="text-h2 text-balance">
             Ủng hộ an tâm hơn với sao kê đối chiếu công khai trên Give
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">

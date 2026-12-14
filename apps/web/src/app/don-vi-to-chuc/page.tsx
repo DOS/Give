@@ -87,7 +87,7 @@ export default function ForOrganizersPage() {
             <Badge tone="brand" icon={<HeartIcon width={14} height={14} />}>
               Dành cho Tổ chức &amp; Nhà vận động
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Gây quỹ 0% phí nền tảng — tiền về thẳng tài khoản, sao kê công khai từng giao dịch
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
@@ -111,7 +111,7 @@ export default function ForOrganizersPage() {
       </section>
 
       <section id="cam-ket" aria-labelledby="cam-ket-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
-        <h2 id="cam-ket-heading" className="text-h2">
+        <h2 id="cam-ket-heading" className="text-h2 text-balance">
           Ba cam kết cốt lõi cho ban tổ chức trên Give.vn
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -158,7 +158,7 @@ export default function ForOrganizersPage() {
         aria-labelledby="bo-cong-cu-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="bo-cong-cu-heading" className="text-h2">
+        <h2 id="bo-cong-cu-heading" className="text-h2 text-balance">
           Bộ công cụ minh bạch có sẵn cho mọi chiến dịch
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -255,7 +255,7 @@ export default function ForOrganizersPage() {
         className="mt-16 scroll-mt-24 border-t border-border bg-surface lg:mt-24"
       >
         <div className="container-page py-16 lg:py-24">
-          <h2 id="dang-ky-heading" className="text-h2">
+          <h2 id="dang-ky-heading" className="text-h2 text-balance">
             Đăng ký gói đồng hành xác minh cùng Give.vn
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">

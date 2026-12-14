@@ -166,6 +166,19 @@ describe("AdminAuditPage (/admin/audit, DOS/Give#421)", () => {
     expect(html).not.toContain("0912345678")
     expect(html).not.toContain("SECRET_MEMO_123")
     expect(html).not.toContain("9876543210")
+
+    // Summary disclosure satisfies >= 44px touch target and keyboard focus ring (DOS/Give#676)
+    const summary = doc.querySelector("details > summary")!
+    expect(summary).not.toBeNull()
+    expect(summary.textContent?.trim()).toBe("Xem trước / sau")
+    expect((summary.getAttribute("class") ?? "").split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "min-h-11",
+        "focus-visible:outline-2",
+        "focus-visible:outline-offset-2",
+        "focus-visible:outline-primary",
+      ])
+    )
   })
 
   it("shows validation callout and omits export link on malformed entity_id without querying audit_log", async () => {

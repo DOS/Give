@@ -115,7 +115,10 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
 
     // Gross receipt amount stays 60M, while goal progress counts only the 50M of donations.
     expect(rows[0]).toEqual(["Đã nhận", norm(formatVnd(60_000_000))])
-    expect(html).toContain(`Trong đó ${norm(formatVnd(10_000_000))} không phải tiền ủng hộ, đã được Give giải trình.`)
+    const otherInText = `Trong đó ${norm(formatVnd(10_000_000))} không phải tiền ủng hộ, đã được Give giải trình.`
+    expect(html).toContain(otherInText)
+    const otherInNote = Array.from(doc.querySelectorAll("p")).find((p) => p.textContent.trim() === otherInText)
+    expect(otherInNote?.className.split(/\s+/)).toContain("tabular-nums")
     expect(doc.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50")
     expect(html).toContain("50% mục tiêu")
   })

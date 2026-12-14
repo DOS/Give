@@ -96,7 +96,7 @@ export default function CsrProposalPage() {
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
               Đề xuất CSR 1:1 · 100% trên trình duyệt
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Dành cho ban tổ chức chiến dịch chuẩn bị hồ sơ mời doanh nghiệp đồng hành tài trợ đối ứng 1:1. Tự động
               tính bài toán tác động bằng số nguyên VNĐ chính xác, tích hợp sẵn cam kết không giữ tiền (zero-custody) và
@@ -131,7 +131,7 @@ export default function CsrProposalPage() {
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:pt-0"
       >
         <div className="print:hidden">
-          <h2 id="csr-workspace-heading" className="text-h2">
+          <h2 id="csr-workspace-heading" className="text-h2 text-balance">
             Trình tạo đề xuất tài trợ đối ứng CSR 1:1
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
@@ -151,7 +151,7 @@ export default function CsrProposalPage() {
         aria-labelledby="csr-pillars-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:hidden"
       >
-        <h2 id="csr-pillars-heading" className="text-h2">
+        <h2 id="csr-pillars-heading" className="text-h2 text-balance">
           3 nền tảng giúp đề xuất CSR 1:1 thuyết phục bộ phận tài chính &amp; kiểm toán
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -184,7 +184,7 @@ export default function CsrProposalPage() {
         aria-labelledby="csr-faq-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:hidden"
       >
-        <h2 id="csr-faq-heading" className="text-h2 text-fg">
+        <h2 id="csr-faq-heading" className="text-h2 text-balance text-fg">
           Câu hỏi thường gặp về đề xuất tài trợ đối ứng CSR 1:1
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -212,7 +212,7 @@ export default function CsrProposalPage() {
         className="mt-16 border-t border-border bg-surface lg:mt-24 print:hidden"
       >
         <div className="container-page py-16 lg:py-24">
-          <h2 id="csr-next-steps-heading" className="text-h2">
+          <h2 id="csr-next-steps-heading" className="text-h2 text-balance">
             Sẵn sàng mở chiến dịch minh bạch 0% phí và kích hoạt đối ứng 1:1?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">

@@ -270,11 +270,11 @@ export function AmbassadorKitCard({
 
             {/* Expandable Growth Kit preview (share templates + XSS-escaped iframe code) */}
             {(templates || kit.embedCode) && (
-              <details className="rounded-md bg-surface p-3 text-sm">
-                <summary className="cursor-pointer font-medium text-fg select-none">
+              <details className="rounded-md bg-surface px-3 py-1 text-sm">
+                <summary className="min-h-11 cursor-pointer rounded py-3 font-medium text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                   Xem mẫu chia sẻ Facebook / Zalo &amp; mã nhúng web
                 </summary>
-                <div className="mt-3 space-y-4">
+                <div className="mt-2 space-y-4 pb-2">
                   {templates && (
                     <>
                       <div className="min-w-0 space-y-1">
@@ -319,8 +319,8 @@ export function AmbassadorKitCard({
 
       {/* Inline display name & leaderboard opt-in profile editor */}
       {updateProfileAction && (
-        <details className="border-t border-border pt-4">
-          <summary className="cursor-pointer text-sm font-medium text-fg select-none">
+        <details className="border-t border-border pt-2">
+          <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             Chỉnh sửa tên hiển thị &amp; bảng xếp hạng lan tỏa
           </summary>
           <form action={formAction} className="mt-4 max-w-160 space-y-4">

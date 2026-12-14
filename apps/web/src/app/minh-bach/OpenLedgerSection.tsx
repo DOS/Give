@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { CodeIcon, DownloadIcon, HeartIcon, SparkIcon } from "@/components/ui/icons"
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { discoveryHref } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import {
@@ -133,85 +134,75 @@ export function OpenLedgerSection({ ledger }: { ledger: OpenTransparencyLedger |
               </p>
             ) : (
               <div className="mt-4 overflow-hidden card" data-open-ledger-categories>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full border-collapse text-left text-sm">
-                    <caption className="sr-only">
-                      Thống kê tiền ủng hộ đã vào tài khoản và tỷ lệ giải trình theo danh mục chiến dịch công khai
-                    </caption>
-                    <thead>
-                      <tr className="border-b border-border bg-surface text-muted">
-                        <th scope="col" className="px-4 py-3 font-medium">
-                          Danh mục
-                        </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium whitespace-nowrap">
-                          Chiến dịch
-                        </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium whitespace-nowrap">
-                          Tiền ủng hộ đã vào
-                        </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium whitespace-nowrap">
-                          Đã chi
-                        </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium whitespace-nowrap">
-                          Giải trình
-                        </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium whitespace-nowrap">
-                          Lượt đóng góp
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {ledger.byCategory.map((row) => {
-                        const isLinkable =
-                          row.key !== UNCATEGORIZED_KEY && SAFE_CATEGORY_SLUG_RE.test(row.key) && row.key.length <= 60
-                        const pctClass = explainedPercentClass(
-                          row.disbursementsExplainedPercent,
-                          row.unexplainedOutCount
-                        )
-                        return (
-                          <tr key={row.key} data-category-row={row.key}>
-                            <th scope="row" className="min-w-40 px-4 py-3 font-medium text-fg">
-                              {isLinkable ? (
-                                <Link href={discoveryHref({ category: row.key, status: "all" })} className="link">
-                                  {row.label}
-                                </Link>
-                              ) : (
-                                <span>{row.label}</span>
-                              )}
-                            </th>
-                            <td className="px-4 py-3 text-right whitespace-nowrap text-fg tabular-nums">
-                              <span>{formatCount(row.campaignCount)}</span>
-                              {row.liveCampaignCount > 0 && (
-                                <span className="ml-1.5 text-muted">
-                                  ({formatCount(row.liveCampaignCount)} đang chạy)
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-right font-semibold whitespace-nowrap text-fg tabular-nums">
-                              {formatVnd(row.verifiedInflowVnd)}
-                            </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap text-fg tabular-nums">
-                              {formatVnd(row.disbursedVnd)}
-                            </td>
-                            <td
-                              className={clsx(
-                                "px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums",
-                                pctClass
-                              )}
-                            >
-                              {row.disbursementsExplainedPercent !== null
-                                ? `${row.disbursementsExplainedPercent}%`
-                                : "—"}
-                            </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap text-fg tabular-nums">
-                              {formatCount(row.contributorsCount)}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <Table
+                  regionLabel="Bảng phân bổ sổ cái công khai theo danh mục"
+                  scrollHint
+                  className="min-w-full border-collapse"
+                >
+                  <TableCaption className="sr-only">
+                    Thống kê tiền ủng hộ đã vào tài khoản và tỷ lệ giải trình theo danh mục chiến dịch công khai
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow className="hover:bg-surface">
+                      <TableHead>Danh mục</TableHead>
+                      <TableHead numeric className="whitespace-nowrap">
+                        Chiến dịch
+                      </TableHead>
+                      <TableHead numeric className="whitespace-nowrap">
+                        Tiền ủng hộ đã vào
+                      </TableHead>
+                      <TableHead numeric className="whitespace-nowrap">
+                        Đã chi
+                      </TableHead>
+                      <TableHead numeric className="whitespace-nowrap">
+                        Giải trình
+                      </TableHead>
+                      <TableHead numeric className="whitespace-nowrap">
+                        Lượt đóng góp
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {ledger.byCategory.map((row) => {
+                      const isLinkable =
+                        row.key !== UNCATEGORIZED_KEY && SAFE_CATEGORY_SLUG_RE.test(row.key) && row.key.length <= 60
+                      const pctClass = explainedPercentClass(row.disbursementsExplainedPercent, row.unexplainedOutCount)
+                      return (
+                        <TableRow key={row.key} data-category-row={row.key}>
+                          <TableHead scope="row" className="min-w-40 align-top font-medium text-fg">
+                            {isLinkable ? (
+                              <Link href={discoveryHref({ category: row.key, status: "all" })} className="link">
+                                {row.label}
+                              </Link>
+                            ) : (
+                              <span>{row.label}</span>
+                            )}
+                          </TableHead>
+                          <TableCell numeric className="whitespace-nowrap">
+                            <span>{formatCount(row.campaignCount)}</span>
+                            {row.liveCampaignCount > 0 && (
+                              <span className="ml-1.5 text-muted">
+                                ({formatCount(row.liveCampaignCount)} đang chạy)
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell numeric className="font-semibold whitespace-nowrap">
+                            {formatVnd(row.verifiedInflowVnd)}
+                          </TableCell>
+                          <TableCell numeric className="whitespace-nowrap">
+                            {formatVnd(row.disbursedVnd)}
+                          </TableCell>
+                          <TableCell numeric className={clsx("font-semibold whitespace-nowrap", pctClass)}>
+                            {row.disbursementsExplainedPercent !== null ? `${row.disbursementsExplainedPercent}%` : "—"}
+                          </TableCell>
+                          <TableCell numeric className="whitespace-nowrap">
+                            {formatCount(row.contributorsCount)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
               </div>
             )}
           </div>

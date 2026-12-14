@@ -200,15 +200,19 @@ export default async function EmbedCampaignPage({
                     <span className={clsx("figure", options.compact ? "text-base" : "text-lg")}>
                       {formatVnd(raised)}
                     </span>{" "}
-                    <span className="text-sm text-muted">
+                    <span className="text-sm text-muted tabular-nums">
                       {isGive ? "đã nhận" : "đã cam kết"}
                       {showProgress && ` · ${percent}%`}
                     </span>
                   </p>
                 ) : (
-                  <p className="truncate text-sm font-semibold text-fg">Mục tiêu {formatVnd(campaign.goal_amount)}</p>
+                  <p className="truncate text-sm font-semibold text-fg tabular-nums">
+                    Mục tiêu {formatVnd(campaign.goal_amount)}
+                  </p>
                 )}
-                {metaParts.length > 0 && <p className="truncate text-sm text-muted">{metaParts.join(" · ")}</p>}
+                {metaParts.length > 0 && (
+                  <p className="truncate text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
+                )}
               </div>
               <a
                 href={outboundUrl}

@@ -82,7 +82,7 @@ export default function PrivacyPage() {
             <Badge tone="brand" icon={<LockIcon width={14} height={14} />}>
               Nghị định 13/2023/NĐ-CP · Phiên bản {POLICY_VERSION}
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Chính sách bảo mật &amp; Bảo vệ dữ liệu cá nhân
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
@@ -133,7 +133,7 @@ export default function PrivacyPage() {
           aria-labelledby="toi-thieu-hoa-du-lieu-heading"
           className="max-w-[68ch] scroll-mt-24"
         >
-          <h2 id="toi-thieu-hoa-du-lieu-heading" className="text-h2">
+          <h2 id="toi-thieu-hoa-du-lieu-heading" className="text-h2 text-balance">
             1. Nguyên tắc tối thiểu hóa dữ liệu &amp; phạm vi thu thập
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -168,7 +168,7 @@ export default function PrivacyPage() {
         </section>
 
         <section id="an-danh-sao-ke" aria-labelledby="an-danh-sao-ke-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="an-danh-sao-ke-heading" className="text-h2">
+          <h2 id="an-danh-sao-ke-heading" className="text-h2 text-balance">
             2. Tự động ẩn danh dữ liệu nhạy cảm trên sao kê (PII Masking)
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -251,7 +251,7 @@ export default function PrivacyPage() {
         </section>
 
         <section id="xu-ly-cuc-bo" aria-labelledby="xu-ly-cuc-bo-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="xu-ly-cuc-bo-heading" className="text-h2">
+          <h2 id="xu-ly-cuc-bo-heading" className="text-h2 text-balance">
             3. Cam kết xử lý cục bộ 0 tải lên máy chủ
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -354,7 +354,7 @@ export default function PrivacyPage() {
         </section>
 
         <section id="xac-thuc-luu-tru" aria-labelledby="xac-thuc-luu-tru-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="xac-thuc-luu-tru-heading" className="text-h2">
+          <h2 id="xac-thuc-luu-tru-heading" className="text-h2 text-balance">
             4. Xác thực DOS.Me OAuth 2.1 (PKCE) &amp; thời hạn lưu giữ kiểm toán
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -390,7 +390,7 @@ export default function PrivacyPage() {
           aria-labelledby="quyen-chu-the-du-lieu-heading"
           className="max-w-[68ch] scroll-mt-24"
         >
-          <h2 id="quyen-chu-the-du-lieu-heading" className="text-h2">
+          <h2 id="quyen-chu-the-du-lieu-heading" className="text-h2 text-balance">
             5. Quyền của chủ thể dữ liệu theo Điều 9 Nghị định 13/2023/NĐ-CP
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -445,7 +445,7 @@ export default function PrivacyPage() {
 
       <section aria-labelledby="bao-mat-lien-quan-heading" className="border-t border-border bg-surface">
         <div className="container-page py-12 lg:py-16">
-          <h2 id="bao-mat-lien-quan-heading" className="text-h3">
+          <h2 id="bao-mat-lien-quan-heading" className="text-h3 text-balance">
             Tài liệu và công cụ liên quan
           </h2>
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">

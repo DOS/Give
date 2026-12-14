@@ -168,6 +168,10 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(doc.body.textContent).toContain("45.000.000")
     expect(doc.body.textContent).toContain("100.000.000")
     expect(doc.body.textContent).toContain("18 người ủng hộ")
+    const percentSpan = [...doc.querySelectorAll("span")].find((el) => el.textContent.includes("45%"))
+    expect(percentSpan?.className.split(/\s+/)).toContain("tabular-nums")
+    const metaLine = [...doc.querySelectorAll("p")].find((el) => el.textContent.includes("Mục tiêu 100.000.000"))
+    expect(metaLine?.className.split(/\s+/)).toContain("tabular-nums")
 
     const links = [...doc.querySelectorAll("a")]
     expect(links).toHaveLength(1)
@@ -323,6 +327,10 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(noTotalsDoc.body.textContent).not.toContain("đã nhận")
     expect(noTotalsDoc.body.textContent?.match(/Mục tiêu/g)).toHaveLength(1)
     expect(noTotalsDoc.body.textContent).toContain("Mục tiêu 100.000.000")
+    const goalFallback = [...noTotalsDoc.querySelectorAll("p")].find((el) =>
+      el.textContent.includes("Mục tiêu 100.000.000")
+    )
+    expect(goalFallback?.className.split(/\s+/)).toContain("tabular-nums")
 
     // 2. Expired live campaign shows "Đã hết hạn" and "Xem chi tiết" instead of "Ủng hộ ngay"
     state.anonHandler = (call) => {

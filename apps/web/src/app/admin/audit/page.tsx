@@ -260,7 +260,7 @@ export default async function AdminAuditPage({
                       <p className="text-fg">{summary.changeSummary || "—"}</p>
                       {hasDetails && (
                         <details className="mt-2">
-                          <summary className="cursor-pointer text-sm font-medium text-primary hover:underline">
+                          <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium text-primary select-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                             Xem trước / sau
                           </summary>
                           <dl className="mt-2 space-y-2 border-t border-border pt-2 text-sm">

@@ -8,6 +8,7 @@ import { Markdown } from "@/components/Markdown"
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
 import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
   campaignReportHref,
@@ -407,135 +408,163 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           </dl>
 
           {/* Detailed VND accounting table */}
-          <div className="decree93-table-wrap mt-6 overflow-x-auto print:overflow-visible">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-muted">
-                  <th scope="col" className="py-2 pr-4 font-semibold">
-                    Khoản mục (VND)
-                  </th>
-                  <th scope="col" className="py-2 pr-4 font-semibold">
-                    Ghi chú đối chiếu
-                  </th>
-                  <th scope="col" className="py-2 text-right font-semibold">
-                    Số tiền
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border tabular-nums">
-                <tr>
-                  <th scope="row" className="py-3 pr-4 font-medium text-fg">
-                    Tiền ủng hộ / đóng góp thực nhận
-                  </th>
-                  <td className="py-3 pr-4 text-muted">
-                    {dossier.type === "back"
-                      ? `Tổng cam kết: ${formatVnd(ledger.pledgedVnd)} (${COUNT.format(ledger.backersCount)} người đồng hành)`
-                      : `${COUNT.format(ledger.supportersCount)} lượt ủng hộ đã ghi nhận`}
-                  </td>
-                  <td className="py-3 text-right font-semibold text-fg">
-                    {formatVndBigInt(bigIntLedger.donationsInVnd)}
-                  </td>
-                </tr>
+          <Table
+            regionLabel="Bảng tổng hợp thu chi tài khoản nhận (VND)"
+            wrapperClassName="decree93-table-wrap mt-6"
+            className="border-collapse"
+          >
+            <TableHeader className="bg-raised">
+              <TableRow className="hover:bg-raised">
+                <TableHead className="px-0 py-2 pr-4 font-semibold">Khoản mục (VND)</TableHead>
+                <TableHead className="px-0 py-2 pr-4 font-semibold">Ghi chú đối chiếu</TableHead>
+                <TableHead numeric className="px-0 py-2 font-semibold">
+                  Số tiền
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular-nums">
+              <TableRow>
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-medium text-fg">
+                  Tiền ủng hộ / đóng góp thực nhận
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  {dossier.type === "back"
+                    ? `Tổng cam kết: ${formatVnd(ledger.pledgedVnd)} (${COUNT.format(ledger.backersCount)} người đồng hành)`
+                    : `${COUNT.format(ledger.supportersCount)} lượt ủng hộ đã ghi nhận`}
+                </TableCell>
+                <TableCell numeric className="px-0 py-3 font-semibold">
+                  {formatVndBigInt(bigIntLedger.donationsInVnd)}
+                </TableCell>
+              </TableRow>
 
-                {bigIntLedger.matchedIncomingVnd !== null && bigIntLedger.unmatchedIncomingVnd !== null && (
-                  <>
-                    <tr>
-                      <th scope="row" className="py-2 pr-4 pl-4 font-normal text-muted">
-                        • Đã khớp mã ủng hộ / cam kết
-                      </th>
-                      <td className="py-2 pr-4 text-muted">Khớp tự động hoặc đối soát mã tham chiếu</td>
-                      <td className="py-2 text-right text-fg">{formatVndBigInt(bigIntLedger.matchedIncomingVnd)}</td>
-                    </tr>
-                    <tr>
-                      <th scope="row" className="py-2 pr-4 pl-4 font-normal text-muted">
-                        • Tiền vào chưa khớp mã
-                      </th>
-                      <td className="py-2 pr-4 text-muted">
-                        Chuyển khoản trực tiếp không kèm mã hoặc chờ đối soát
-                        {ledger.unexplainedInboundCount !== null && ledger.unexplainedInboundCount > 0
-                          ? ` (${COUNT.format(ledger.unexplainedInboundCount)} khoản chưa giải trình)`
-                          : ""}
-                      </td>
-                      <td className="py-2 text-right text-fg">{formatVndBigInt(bigIntLedger.unmatchedIncomingVnd)}</td>
-                    </tr>
-                  </>
-                )}
+              {bigIntLedger.matchedIncomingVnd !== null && bigIntLedger.unmatchedIncomingVnd !== null && (
+                <>
+                  <TableRow>
+                    <TableHead scope="row" className="px-0 py-2 pr-4 pl-4 align-top font-normal text-muted">
+                      • Đã khớp mã ủng hộ / cam kết
+                    </TableHead>
+                    <TableCell className="px-0 py-2 pr-4 text-muted">
+                      Khớp tự động hoặc đối soát mã tham chiếu
+                    </TableCell>
+                    <TableCell numeric className="px-0 py-2">
+                      {formatVndBigInt(bigIntLedger.matchedIncomingVnd)}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableHead scope="row" className="px-0 py-2 pr-4 pl-4 align-top font-normal text-muted">
+                      • Tiền vào chưa khớp mã
+                    </TableHead>
+                    <TableCell className="px-0 py-2 pr-4 text-muted">
+                      Chuyển khoản trực tiếp không kèm mã hoặc chờ đối soát
+                      {ledger.unexplainedInboundCount !== null && ledger.unexplainedInboundCount > 0
+                        ? ` (${COUNT.format(ledger.unexplainedInboundCount)} khoản chưa giải trình)`
+                        : ""}
+                    </TableCell>
+                    <TableCell numeric className="px-0 py-2">
+                      {formatVndBigInt(bigIntLedger.unmatchedIncomingVnd)}
+                    </TableCell>
+                  </TableRow>
+                </>
+              )}
 
-                <tr>
-                  <th scope="row" className="py-3 pr-4 font-medium text-fg">
-                    Khoản tiền vào không phải ủng hộ
-                  </th>
-                  <td className="py-3 pr-4 text-muted">
-                    Tiền nạp bù, lãi ngân hàng hoặc hoàn phí (không tính vào tiến độ mục tiêu)
-                  </td>
-                  <td className="py-3 text-right text-fg">{formatVndBigInt(bigIntLedger.otherInVnd)}</td>
-                </tr>
+              <TableRow>
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-medium text-fg">
+                  Khoản tiền vào không phải ủng hộ
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  Tiền nạp bù, lãi ngân hàng hoặc hoàn phí (không tính vào tiến độ mục tiêu)
+                </TableCell>
+                <TableCell numeric className="px-0 py-3">
+                  {formatVndBigInt(bigIntLedger.otherInVnd)}
+                </TableCell>
+              </TableRow>
 
-                <tr className="bg-surface/60 [print-color-adjust:exact]">
-                  <th scope="row" className="py-3 pr-4 font-semibold text-fg">
-                    Tổng tiền vào tài khoản nhận
-                  </th>
-                  <td className="py-3 pr-4 text-muted">Bằng tiền ủng hộ thực nhận + khoản vào không phải ủng hộ</td>
-                  <td className="py-3 text-right font-bold text-fg">{formatVndBigInt(bigIntLedger.paidVnd)}</td>
-                </tr>
+              <TableRow className="bg-surface/60 [print-color-adjust:exact]">
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-semibold text-fg">
+                  Tổng tiền vào tài khoản nhận
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  Bằng tiền ủng hộ thực nhận + khoản vào không phải ủng hộ
+                </TableCell>
+                <TableCell numeric className="px-0 py-3 font-bold">
+                  {formatVndBigInt(bigIntLedger.paidVnd)}
+                </TableCell>
+              </TableRow>
 
-                <tr>
-                  <th scope="row" className="py-3 pr-4 font-medium text-fg">
-                    Chi đã giải trình
-                  </th>
-                  <td className="py-3 pr-4 text-muted">
-                    {ledger.evidenceCount !== null
-                      ? `${COUNT.format(ledger.evidenceCount)} ảnh hóa đơn / biên nhận công khai`
-                      : "Có nội dung giải trình trên sao kê công khai"}
-                  </td>
-                  <td className="py-3 text-right text-fg">{formatVndBigInt(bigIntLedger.explainedOutVnd)}</td>
-                </tr>
+              <TableRow>
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-medium text-fg">
+                  Chi đã giải trình
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  {ledger.evidenceCount !== null
+                    ? `${COUNT.format(ledger.evidenceCount)} ảnh hóa đơn / biên nhận công khai`
+                    : "Có nội dung giải trình trên sao kê công khai"}
+                </TableCell>
+                <TableCell numeric className="px-0 py-3">
+                  {formatVndBigInt(bigIntLedger.explainedOutVnd)}
+                </TableCell>
+              </TableRow>
 
-                <tr>
-                  <th
-                    scope="row"
-                    className={clsx("py-3 pr-4 font-medium", hasUnexplainedOut ? "text-warning" : "text-fg")}
-                  >
-                    Chi chưa giải trình
-                  </th>
-                  <td className="py-3 pr-4 text-muted">
-                    {bigIntLedger.unexplainedOutCount > 0
-                      ? `${COUNT.format(bigIntLedger.unexplainedOutCount)} khoản tiền ra chưa có giải trình`
-                      : "0 khoản chưa giải trình"}
-                  </td>
-                  <td className={clsx("py-3 text-right font-semibold", hasUnexplainedOut ? "text-warning" : "text-fg")}>
-                    {formatVndBigInt(bigIntLedger.unexplainedOutVnd)}
-                  </td>
-                </tr>
+              <TableRow>
+                <TableHead
+                  scope="row"
+                  className={clsx(
+                    "px-0 py-3 pr-4 align-top font-medium",
+                    hasUnexplainedOut ? "text-warning" : "text-fg"
+                  )}
+                >
+                  Chi chưa giải trình
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  {bigIntLedger.unexplainedOutCount > 0
+                    ? `${COUNT.format(bigIntLedger.unexplainedOutCount)} khoản tiền ra chưa có giải trình`
+                    : "0 khoản chưa giải trình"}
+                </TableCell>
+                <TableCell
+                  numeric
+                  className={clsx("px-0 py-3 font-semibold", hasUnexplainedOut ? "text-warning" : "text-fg")}
+                >
+                  {formatVndBigInt(bigIntLedger.unexplainedOutVnd)}
+                </TableCell>
+              </TableRow>
 
-                <tr className="bg-surface/60 [print-color-adjust:exact]">
-                  <th scope="row" className="py-3 pr-4 font-semibold text-fg">
-                    Tổng đã giải ngân (ròng sau hoàn chuyển)
-                  </th>
-                  <td className="py-3 pr-4 text-muted">Gồm chi đã giải trình và chi chưa giải trình</td>
-                  <td className="py-3 text-right font-bold text-fg">{formatVndBigInt(bigIntLedger.disbursedVnd)}</td>
-                </tr>
+              <TableRow className="bg-surface/60 [print-color-adjust:exact]">
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-semibold text-fg">
+                  Tổng đã giải ngân (ròng sau hoàn chuyển)
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  Gồm chi đã giải trình và chi chưa giải trình
+                </TableCell>
+                <TableCell numeric className="px-0 py-3 font-bold">
+                  {formatVndBigInt(bigIntLedger.disbursedVnd)}
+                </TableCell>
+              </TableRow>
 
-                <tr>
-                  <th scope="row" className="py-3 pr-4 font-medium text-fg">
-                    Đã hoàn trả
-                  </th>
-                  <td className="py-3 pr-4 text-muted">Các khoản hoàn lại cho người ủng hộ / đồng hành</td>
-                  <td className="py-3 text-right text-fg">{formatVndBigInt(bigIntLedger.refundedVnd)}</td>
-                </tr>
+              <TableRow>
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-medium text-fg">
+                  Đã hoàn trả
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  Các khoản hoàn lại cho người ủng hộ / đồng hành
+                </TableCell>
+                <TableCell numeric className="px-0 py-3">
+                  {formatVndBigInt(bigIntLedger.refundedVnd)}
+                </TableCell>
+              </TableRow>
 
-                <tr className="bg-primary-soft/60 [print-color-adjust:exact]">
-                  <th scope="row" className="py-3 pr-4 font-semibold text-fg">
-                    Số dư còn lại trên sổ cái sao kê
-                  </th>
-                  <td className="py-3 pr-4 text-muted">max(0, Tổng tiền vào − Tổng đã giải ngân − Đã hoàn trả)</td>
-                  <td className="py-3 text-right font-bold text-primary">
-                    {formatVndBigInt(bigIntLedger.remainingVnd)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+              <TableRow className="bg-primary-soft/60 [print-color-adjust:exact]">
+                <TableHead scope="row" className="px-0 py-3 pr-4 align-top font-semibold text-fg">
+                  Số dư còn lại trên sổ cái sao kê
+                </TableHead>
+                <TableCell className="px-0 py-3 pr-4 text-muted">
+                  max(0, Tổng tiền vào − Tổng đã giải ngân − Đã hoàn trả)
+                </TableCell>
+                <TableCell numeric className="px-0 py-3 font-bold text-primary">
+                  {formatVndBigInt(bigIntLedger.remainingVnd)}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
 
           {/* 2.1. Corporate Sponsor Matching Disclosure (DOS/Give#490) */}
           {dossier.sponsorMatches.length > 0 && (
@@ -551,38 +580,43 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               {fulfilledSponsorMatches.length > 0 && (
                 <div data-dossier-sponsor-fulfilled className="space-y-3">
                   <h4 className="text-sm font-semibold text-fg">Đã đối soát sao kê ngân hàng</h4>
-                  <div className="decree93-table-wrap overflow-x-auto print:overflow-visible">
-                    <table className="w-full border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-border text-muted">
-                          <th scope="col" className="py-2 pr-4 font-semibold">
-                            Doanh nghiệp tài trợ
-                          </th>
-                          <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                            Hạn mức cam kết
-                          </th>
-                          <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                            Thực chuyển qua sao kê
-                          </th>
-                          <th scope="col" className="py-2 text-right font-semibold">
-                            Ngày ghi sổ
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border tabular-nums">
-                        {fulfilledSponsorMatches.map((match) => (
-                          <tr key={match.id}>
-                            <td className="py-3 pr-4 font-medium text-fg">{match.sponsorName}</td>
-                            <td className="py-3 pr-4 text-right text-muted">{formatVnd(match.matchCapVnd)}</td>
-                            <td className="py-3 pr-4 text-right font-semibold text-primary">
-                              {formatVnd(match.verifiedAmountVnd ?? 0)}
-                            </td>
-                            <td className="py-3 text-right text-muted">{match.transferDateText ?? "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table
+                    regionLabel="Bảng tài trợ đối ứng doanh nghiệp đã đối soát sao kê"
+                    wrapperClassName="decree93-table-wrap"
+                    scrollHint
+                    className="border-collapse"
+                  >
+                    <TableHeader className="bg-raised">
+                      <TableRow className="hover:bg-raised">
+                        <TableHead className="px-0 py-2 pr-4 font-semibold">Doanh nghiệp tài trợ</TableHead>
+                        <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                          Hạn mức cam kết
+                        </TableHead>
+                        <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                          Thực chuyển qua sao kê
+                        </TableHead>
+                        <TableHead numeric className="px-0 py-2 font-semibold">
+                          Ngày ghi sổ
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="tabular-nums">
+                      {fulfilledSponsorMatches.map((match) => (
+                        <TableRow key={match.id}>
+                          <TableCell className="px-0 py-3 pr-4 font-medium">{match.sponsorName}</TableCell>
+                          <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                            {formatVnd(match.matchCapVnd)}
+                          </TableCell>
+                          <TableCell numeric className="px-0 py-3 pr-4 font-semibold text-primary">
+                            {formatVnd(match.verifiedAmountVnd ?? 0)}
+                          </TableCell>
+                          <TableCell numeric className="px-0 py-3 text-muted">
+                            {match.transferDateText ?? "—"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                   <p
                     role="note"
                     data-dossier-sponsor-fulfilled-note
@@ -597,38 +631,39 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
               {openSponsorMatches.length > 0 && (
                 <div data-dossier-sponsor-open className="space-y-3">
                   <h4 className="text-sm font-semibold text-fg">Đang mở / chờ chuyển khoản</h4>
-                  <div className="decree93-table-wrap overflow-x-auto print:overflow-visible">
-                    <table className="w-full border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-border text-muted">
-                          <th scope="col" className="py-2 pr-4 font-semibold">
-                            Doanh nghiệp tài trợ
-                          </th>
-                          <th scope="col" className="py-2 pr-4 font-semibold">
-                            Trạng thái
-                          </th>
-                          <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                            Hạn mức cam kết
-                          </th>
-                          <th scope="col" className="py-2 text-right font-semibold">
-                            Cam kết đối ứng 1:1 tạm tính
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border tabular-nums">
-                        {openSponsorMatches.map((match) => (
-                          <tr key={match.id}>
-                            <td className="py-3 pr-4 font-medium text-fg">{match.sponsorName}</td>
-                            <td className="py-3 pr-4 text-muted">{match.statusLabel}</td>
-                            <td className="py-3 pr-4 text-right text-muted">{formatVnd(match.matchCapVnd)}</td>
-                            <td className="py-3 text-right font-semibold text-fg">
-                              {formatVnd(match.matchedCommitmentVnd)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <Table
+                    regionLabel="Bảng tài trợ đối ứng doanh nghiệp đang mở hoặc chờ chuyển khoản"
+                    wrapperClassName="decree93-table-wrap"
+                    scrollHint
+                    className="border-collapse"
+                  >
+                    <TableHeader className="bg-raised">
+                      <TableRow className="hover:bg-raised">
+                        <TableHead className="px-0 py-2 pr-4 font-semibold">Doanh nghiệp tài trợ</TableHead>
+                        <TableHead className="px-0 py-2 pr-4 font-semibold">Trạng thái</TableHead>
+                        <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                          Hạn mức cam kết
+                        </TableHead>
+                        <TableHead numeric className="px-0 py-2 font-semibold">
+                          Cam kết đối ứng 1:1 tạm tính
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="tabular-nums">
+                      {openSponsorMatches.map((match) => (
+                        <TableRow key={match.id}>
+                          <TableCell className="px-0 py-3 pr-4 font-medium">{match.sponsorName}</TableCell>
+                          <TableCell className="px-0 py-3 pr-4 text-muted">{match.statusLabel}</TableCell>
+                          <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                            {formatVnd(match.matchCapVnd)}
+                          </TableCell>
+                          <TableCell numeric className="px-0 py-3 font-semibold">
+                            {formatVnd(match.matchedCommitmentVnd)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                   <p
                     role="note"
                     data-dossier-sponsor-open-note
@@ -809,75 +844,83 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <div className="mt-6">
             <h3 className="text-h3">4.1. Theo danh mục chi</h3>
             {hasCategories ? (
-              <div className="decree93-table-wrap mt-3 overflow-x-auto print:overflow-visible">
-                <table className="w-full border-collapse text-left text-sm" data-dossier-categories>
-                  <thead>
-                    <tr className="border-b border-border text-muted">
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Danh mục chi
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Số khoản
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Số tiền (VND)
-                      </th>
-                      <th scope="col" className="py-2 text-right font-semibold">
-                        Tỷ trọng
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {dossier.categories.map((item) => {
-                      const filterHref =
-                        item.category !== null
-                          ? statementHref(dossier.slug, "out", 1, { category: item.category })
-                          : item.key === "unexplained"
-                            ? links.unexplainedStatementPath
-                            : null
-                      const pctText = formatShare(item.amountVnd, item.sharePercent)
-                      const widthPct = barWidth(item.amountVnd, item.sharePercent)
-                      return (
-                        <tr key={item.key}>
-                          <td className="py-3 pr-4">
-                            <div className="min-w-0">
-                              {filterHref ? (
-                                <Link
-                                  href={filterHref}
-                                  className={clsx(
-                                    "font-medium underline-offset-4 hover:underline print:no-underline",
-                                    item.tone === "warning" ? "text-warning" : "text-fg"
-                                  )}
-                                >
-                                  {item.label}
-                                </Link>
-                              ) : (
-                                <span
-                                  className={clsx("font-medium", item.tone === "warning" ? "text-warning" : "text-fg")}
-                                >
-                                  {item.label}
-                                </span>
-                              )}
-                              <div
-                                aria-hidden="true"
-                                className="mt-2 h-2 w-full max-w-60 overflow-hidden rounded bg-border [print-color-adjust:exact]"
+              <Table
+                regionLabel="Bảng phân bổ giải ngân theo danh mục chi"
+                wrapperClassName="decree93-table-wrap mt-3"
+                scrollHint
+                className="border-collapse"
+                data-dossier-categories
+              >
+                <TableHeader className="bg-raised">
+                  <TableRow className="hover:bg-raised">
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Danh mục chi</TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Số khoản
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Số tiền (VND)
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 font-semibold">
+                      Tỷ trọng
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="tabular-nums">
+                  {dossier.categories.map((item) => {
+                    const filterHref =
+                      item.category !== null
+                        ? statementHref(dossier.slug, "out", 1, { category: item.category })
+                        : item.key === "unexplained"
+                          ? links.unexplainedStatementPath
+                          : null
+                    const pctText = formatShare(item.amountVnd, item.sharePercent)
+                    const widthPct = barWidth(item.amountVnd, item.sharePercent)
+                    return (
+                      <TableRow key={item.key}>
+                        <TableCell className="px-0 py-3 pr-4">
+                          <div className="min-w-0">
+                            {filterHref ? (
+                              <Link
+                                href={filterHref}
+                                className={clsx(
+                                  "font-medium underline-offset-4 hover:underline print:no-underline",
+                                  item.tone === "warning" ? "text-warning" : "text-fg"
+                                )}
                               >
-                                <div
-                                  className={clsx("h-full rounded [print-color-adjust:exact]", barToneClass(item.tone))}
-                                  style={{ width: `${widthPct}%` }}
-                                />
-                              </div>
+                                {item.label}
+                              </Link>
+                            ) : (
+                              <span
+                                className={clsx("font-medium", item.tone === "warning" ? "text-warning" : "text-fg")}
+                              >
+                                {item.label}
+                              </span>
+                            )}
+                            <div
+                              aria-hidden="true"
+                              className="mt-2 h-2 w-full max-w-60 overflow-hidden rounded bg-border [print-color-adjust:exact]"
+                            >
+                              <div
+                                className={clsx("h-full rounded [print-color-adjust:exact]", barToneClass(item.tone))}
+                                style={{ width: `${widthPct}%` }}
+                              />
                             </div>
-                          </td>
-                          <td className="py-3 pr-4 text-right text-muted">{COUNT.format(item.transactionCount)}</td>
-                          <td className="py-3 pr-4 text-right font-semibold text-fg">{formatVnd(item.amountVnd)}</td>
-                          <td className="py-3 text-right text-muted">{pctText}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        </TableCell>
+                        <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                          {COUNT.format(item.transactionCount)}
+                        </TableCell>
+                        <TableCell numeric className="px-0 py-3 pr-4 font-semibold">
+                          {formatVnd(item.amountVnd)}
+                        </TableCell>
+                        <TableCell numeric className="px-0 py-3 text-muted">
+                          {pctText}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
             ) : (
               <p className="mt-2 text-sm text-muted">
                 {caveats.isBreakdownUnavailable
@@ -898,82 +941,88 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <div className="mt-6 border-t border-border pt-6">
             <h3 className="text-h3">4.2. Theo mốc mục tiêu &amp; chứng từ công khai</h3>
             {hasMilestones ? (
-              <div className="decree93-table-wrap mt-3 overflow-x-auto print:overflow-visible">
-                <table className="w-full border-collapse text-left text-sm" data-dossier-milestones>
-                  <thead>
-                    <tr className="border-b border-border text-muted">
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Mốc mục tiêu
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Mục tiêu
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Đã giải ngân
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Số khoản
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Chứng từ
-                      </th>
-                      <th scope="col" className="py-2 text-right font-semibold">
-                        Tỷ trọng
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {dossier.milestones.map((row) => (
-                      <tr key={row.milestoneId}>
-                        <td className="py-3 pr-4 font-medium text-fg">
-                          <Link
-                            href={statementHref(dossier.slug, "out", 1, { milestone: row.milestoneId })}
-                            className="underline-offset-4 hover:underline print:no-underline"
-                          >
-                            {row.title}
-                          </Link>
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">
-                          {row.targetAmountVnd > 0 ? formatVnd(row.targetAmountVnd) : "—"}
-                        </td>
-                        <td className="py-3 pr-4 text-right font-semibold text-fg">
-                          {row.disbursedVnd !== null ? formatVnd(row.disbursedVnd) : "—"}
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">
-                          {row.disbursementCount !== null ? COUNT.format(row.disbursementCount) : "—"}
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">
-                          {row.evidenceCount !== null ? `${COUNT.format(row.evidenceCount)} ảnh` : "—"}
-                        </td>
-                        <td className="py-3 text-right text-muted">
-                          {row.disbursedVnd !== null && row.sharePercent !== null
-                            ? formatShare(row.disbursedVnd, row.sharePercent)
-                            : "—"}
-                        </td>
-                      </tr>
-                    ))}
+              <Table
+                regionLabel="Bảng phân bổ giải ngân theo mốc mục tiêu và chứng từ công khai"
+                wrapperClassName="decree93-table-wrap mt-3"
+                scrollHint
+                className="border-collapse"
+                data-dossier-milestones
+              >
+                <TableHeader className="bg-raised">
+                  <TableRow className="hover:bg-raised">
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Mốc mục tiêu</TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Mục tiêu
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Đã giải ngân
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Số khoản
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Chứng từ
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 font-semibold">
+                      Tỷ trọng
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="tabular-nums">
+                  {dossier.milestones.map((row) => (
+                    <TableRow key={row.milestoneId}>
+                      <TableCell className="px-0 py-3 pr-4 font-medium">
+                        <Link
+                          href={statementHref(dossier.slug, "out", 1, { milestone: row.milestoneId })}
+                          className="underline-offset-4 hover:underline print:no-underline"
+                        >
+                          {row.title}
+                        </Link>
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        {row.targetAmountVnd > 0 ? formatVnd(row.targetAmountVnd) : "—"}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 font-semibold">
+                        {row.disbursedVnd !== null ? formatVnd(row.disbursedVnd) : "—"}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        {row.disbursementCount !== null ? COUNT.format(row.disbursementCount) : "—"}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        {row.evidenceCount !== null ? `${COUNT.format(row.evidenceCount)} ảnh` : "—"}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 text-muted">
+                        {row.disbursedVnd !== null && row.sharePercent !== null
+                          ? formatShare(row.disbursedVnd, row.sharePercent)
+                          : "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
 
-                    {dossier.unassignedMilestoneVnd !== null && dossier.unassignedMilestoneVnd > 0 && (
-                      <tr data-dossier-milestone-unassigned>
-                        <td className="py-3 pr-4 font-medium text-muted">Chưa gắn mốc mục tiêu</td>
-                        <td className="py-3 pr-4 text-right text-muted">—</td>
-                        <td className="py-3 pr-4 text-right font-semibold text-fg">
-                          {formatVnd(dossier.unassignedMilestoneVnd)}
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">
-                          {dossier.unassignedMilestoneCount !== null
-                            ? COUNT.format(dossier.unassignedMilestoneCount)
-                            : "—"}
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">—</td>
-                        <td className="py-3 text-right text-muted">
-                          {formatShare(dossier.unassignedMilestoneVnd, dossier.unassignedMilestoneSharePercent ?? 0)}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                  {dossier.unassignedMilestoneVnd !== null && dossier.unassignedMilestoneVnd > 0 && (
+                    <TableRow data-dossier-milestone-unassigned>
+                      <TableCell className="px-0 py-3 pr-4 font-medium text-muted">Chưa gắn mốc mục tiêu</TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        —
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 font-semibold">
+                        {formatVnd(dossier.unassignedMilestoneVnd)}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        {dossier.unassignedMilestoneCount !== null
+                          ? COUNT.format(dossier.unassignedMilestoneCount)
+                          : "—"}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        —
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 text-muted">
+                        {formatShare(dossier.unassignedMilestoneVnd, dossier.unassignedMilestoneSharePercent ?? 0)}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             ) : (
               <p className="mt-2 text-sm text-muted">Chiến dịch này không chia các mốc mục tiêu riêng biệt.</p>
             )}

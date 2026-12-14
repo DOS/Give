@@ -162,6 +162,21 @@ describe("AmbassadorsHubPage (/me/ambassadors, DOS/Give#443)", () => {
     // Inline profile editing inputs exist
     expect(doc.querySelectorAll('input[name="display_name"]').length).toBe(3)
     expect(doc.querySelectorAll('input[name="show_on_leaderboard"]').length).toBe(3)
+
+    // Summary disclosures satisfy >= 44px mobile touch targets and keyboard focus ring (DOS/Give#676)
+    const summaries = [...doc.querySelectorAll("details > summary")]
+    expect(summaries.length).toBeGreaterThanOrEqual(5)
+    for (const summary of summaries) {
+      const classes = (summary.getAttribute("class") ?? "").split(/\s+/)
+      expect(classes).toEqual(
+        expect.arrayContaining([
+          "min-h-11",
+          "focus-visible:outline-2",
+          "focus-visible:outline-offset-2",
+          "focus-visible:outline-primary",
+        ])
+      )
+    }
   })
 
   it("filters by status & type and provides clean 'Tất cả' reset pill clearing all filters", async () => {

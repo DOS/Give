@@ -6,6 +6,7 @@ import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { ChevronDownIcon, DownloadIcon, EyeIcon } from "@/components/ui/icons"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import {
   ANALYTICS_PERIODS,
@@ -363,44 +364,36 @@ function DailyRows({ rows, contributionLabel }: { rows: readonly AnalyticsDailyP
       </ol>
 
       {/* Tablet & desktop (>=640px): bank-statement-style tabular breakdown. */}
-      <div className="hidden overflow-hidden rounded-md border border-border sm:block">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border bg-surface text-muted">
-              <th scope="col" className="px-4 py-3 font-medium">
-                Ngày
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Lượt xem
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Chia sẻ
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                {contributionLabel}
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Số tiền
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border bg-raised">
-            {rows.map((row) => (
-              <tr key={row.date}>
-                <th scope="row" className="px-4 py-3 font-medium text-fg tabular-nums">
-                  {formatAnalyticsDate(row.date)}
-                </th>
-                <td className="px-4 py-3 text-right text-fg tabular-nums">{formatCount(row.views)}</td>
-                <td className="px-4 py-3 text-right text-fg tabular-nums">{formatCount(row.share_clicks)}</td>
-                <td className="px-4 py-3 text-right text-fg tabular-nums">{formatCount(row.contributions_count)}</td>
-                <td className="px-4 py-3 text-right font-semibold text-fg tabular-nums">
-                  {formatVnd(row.contributions_amount)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        regionLabel="Bảng chi tiết hiệu quả chiến dịch theo ngày"
+        wrapperClassName="hidden rounded-md border border-border sm:block"
+        className="border-collapse"
+      >
+        <TableHeader>
+          <TableRow className="hover:bg-surface">
+            <TableHead>Ngày</TableHead>
+            <TableHead numeric>Lượt xem</TableHead>
+            <TableHead numeric>Chia sẻ</TableHead>
+            <TableHead numeric>{contributionLabel}</TableHead>
+            <TableHead numeric>Số tiền</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="bg-raised">
+          {rows.map((row) => (
+            <TableRow key={row.date}>
+              <TableHead scope="row" className="align-top font-medium text-fg tabular-nums">
+                {formatAnalyticsDate(row.date)}
+              </TableHead>
+              <TableCell numeric>{formatCount(row.views)}</TableCell>
+              <TableCell numeric>{formatCount(row.share_clicks)}</TableCell>
+              <TableCell numeric>{formatCount(row.contributions_count)}</TableCell>
+              <TableCell numeric className="font-semibold">
+                {formatVnd(row.contributions_amount)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   )
 }

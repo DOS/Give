@@ -67,7 +67,7 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
           )}
         </dl>
         {isGive && totals && totals.other_in_amount > 0 && (
-          <p className="text-muted">
+          <p className="text-muted tabular-nums">
             Trong đó {formatVnd(totals.other_in_amount)} không phải tiền ủng hộ, đã được Give giải trình.
           </p>
         )}

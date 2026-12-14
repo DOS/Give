@@ -5,6 +5,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { Progress } from "@/components/ui/Progress"
 import {
   MIN_SPONSOR_MATCH_CAP_VND,
   SPONSOR_LOGO_URL_MAX,
@@ -170,16 +171,14 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
       </Facts>
 
       <div className="space-y-1">
-        <div
-          role="progressbar"
+        <Progress
+          value={accrualPercent}
+          max={100}
+          size="md"
+          track="surface"
+          tone="primary"
           aria-label={`Tiến độ đối ứng của ${match.sponsor_name}`}
-          aria-valuenow={accrualPercent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="h-2 w-full overflow-hidden rounded-full bg-surface"
-        >
-          <div className="h-full rounded-full bg-primary" style={{ width: `${accrualPercent}%` }} />
-        </div>
+        />
       </div>
 
       {match.status === "fulfilled" && (
@@ -258,7 +257,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
             )}
 
             <details className="rounded-md border border-border p-4">
-              <summary className="cursor-pointer font-medium text-fg">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center rounded font-medium text-fg transition-colors duration-150 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none">
                 Chỉnh sửa thông tin đợt tài trợ ({match.sponsor_name})
               </summary>
               <ActionForm action={upsertSponsorMatch} className="mt-4 space-y-4">
@@ -326,7 +325,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
                         id={`edit-starts-${match.id}`}
                         name="starts_at"
                         type="datetime-local"
-                        className="field"
+                        className="field tabular-nums"
                         required
                         defaultValue={toVietnamLocalInput(match.starts_at)}
                       />
@@ -336,7 +335,7 @@ export function SponsorMatchCard({ item }: { item: AdminSponsorMatchWorkbenchIte
                         id={`edit-ends-${match.id}`}
                         name="ends_at"
                         type="datetime-local"
-                        className="field"
+                        className="field tabular-nums"
                         defaultValue={toVietnamLocalInput(match.ends_at)}
                       />
                     </Field>
