@@ -4,10 +4,15 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { Button, buttonClass } from "@/components/ui/Button"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { CheckIcon, CodeIcon, DownloadIcon, LedgerIcon, LinkIcon, PrinterIcon } from "@/components/ui/icons"
 import { DECREE_93_SCHEMA_VERSION } from "@/lib/decree-93-report"
 
 export interface ReportToolbarProps {
+  /** Campaign slug used to link the complete Decree 93 `.zip` dossier download. */
+  slug: string
+  /** Optional suggested ASCII filename for the `.zip` dossier download. */
+  dossierZipFilename?: string
   /** Full canonical public report URL copied to clipboard. */
   canonicalReportUrl: string
   /** Relative or absolute link to the live campaign statement (`/chien-dich/[slug]/sao-ke`). */
@@ -43,6 +48,8 @@ const OBJECT_URL_REVOKE_MS = 1_000
  *   with guaranteed `URL.revokeObjectURL` cleanup (zero extra network requests).
  */
 export function ReportToolbar({
+  slug,
+  dossierZipFilename,
   canonicalReportUrl,
   statementUrl,
   csvDownloadUrl,
@@ -50,6 +57,7 @@ export function ReportToolbar({
   summaryExportJson,
   jsonFilename,
 }: ReportToolbarProps) {
+  const dossierZipUrl = `/chien-dich/${encodeURIComponent(slug)}/bao-cao/export`
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle")
   const [statusMessage, setStatusMessage] = useState("")
   const [statusTone, setStatusTone] = useState<"neutral" | "success" | "warning">("neutral")
@@ -181,6 +189,26 @@ export function ReportToolbar({
           <PrinterIcon aria-hidden />
           <span>In / Lưu báo cáo PDF (A4)</span>
         </Button>
+
+        <span className="inline-flex items-center gap-2 print:hidden">
+          <a
+            href={dossierZipUrl}
+            download={dossierZipFilename ?? true}
+            data-report-action="dossier-zip"
+            className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 print:hidden" })}
+          >
+            <DownloadIcon aria-hidden />
+            <span>Tải trọn bộ hồ sơ (.zip + SHA-256)</span>
+          </a>
+          <InfoTip
+            id="report-dossier-zip-info"
+            label="Giải thích gói hồ sơ Nghị định 93 (.zip) và mã kiểm chứng SHA-256"
+          >
+            Gói .zip gồm báo cáo JSON, Markdown, sao kê CSV, phân bổ giải ngân và tệp MANIFEST.txt chứa mã băm SHA-256.
+            Tự kiểm chứng nguyên vẹn cục bộ tại /minh-bach#kiem-chung-ho-so hoặc chạy lệnh shasum -a 256 -c
+            MANIFEST.txt.
+          </InfoTip>
+        </span>
 
         <a
           href={csvDownloadUrl}

@@ -17,6 +17,7 @@ import {
   type CampaignDossierModel,
 } from "@/lib/campaign-dossier"
 import { csvFilenameSlug } from "@/lib/csv"
+import { decree93DossierZipFilename } from "@/lib/decree-93-dossier-files"
 import { DECREE_93_PRIVACY_NOTICE, formatVndBigInt } from "@/lib/decree-93-report"
 import { formatVnd } from "@/lib/format"
 import { statementHref } from "@/lib/statement"
@@ -111,6 +112,7 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
 
   const { dossier, bigIntLedger, verificationQrs, summaryExportJson, exportFilename, printCss } = report
   const safeCsvSlug = csvFilenameSlug(dossier.slug, "sao-ke")
+  const dossierZipFilename = decree93DossierZipFilename(dossier.slug, dossier.generatedAtIso)
   const { ledger, caveats, links } = dossier
   const hasCategories = dossier.categories.length > 0
   const hasMilestones = dossier.milestones.length > 0
@@ -147,6 +149,8 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           <span>{dossier.title}</span>
         </Link>
         <ReportToolbar
+          slug={dossier.slug}
+          dossierZipFilename={dossierZipFilename}
           canonicalReportUrl={verificationQrs.report.url}
           statementUrl={links.statementPath}
           csvDownloadUrl={links.csvExportPath}
@@ -1110,6 +1114,9 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
             <a href={links.csvExportPath} download={`sao-ke-${safeCsvSlug}.csv`} className="link">
               Tải tệp CSV sao kê →
             </a>
+            <Link href="/minh-bach#kiem-chung-ho-so" className="link">
+              Kiểm chứng mã băm SHA-256 của gói hồ sơ (.zip) →
+            </Link>
           </div>
         </section>
 
