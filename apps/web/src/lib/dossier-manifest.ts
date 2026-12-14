@@ -117,12 +117,7 @@ export type DossierVerificationStatus = "valid" | "tampered" | "incomplete" | "i
 export type DossierFileVerificationStatus = "valid" | "tampered" | "missing" | "unexpected"
 
 export type DossierVerificationErrorCode =
-  | ZipErrorCode
-  | "missing_manifest"
-  | "invalid_manifest"
-  | "duplicate_file"
-  | "invalid_path"
-  | "web_crypto_unavailable"
+  ZipErrorCode | "missing_manifest" | "invalid_manifest" | "duplicate_file" | "invalid_path" | "web_crypto_unavailable"
 
 export interface DossierFileVerificationItem {
   name: string
