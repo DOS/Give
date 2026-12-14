@@ -347,7 +347,7 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       expect(dialogText).toContain(
         "Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác. Tổng số tiền đã thanh toán của chiến dịch không thay đổi."
       )
-      expect(dialog.querySelector("code")).not.toBeNull()
+      expect(dialog.querySelector('p span[translate="no"].font-mono')).not.toBeNull()
 
       const submitBtn = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
       await act(async () => {
