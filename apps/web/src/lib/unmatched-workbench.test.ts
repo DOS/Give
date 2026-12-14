@@ -993,7 +993,7 @@ describe("buildUnmatchedAuditCsv (zero-PII, UTF-8 BOM, DDE-safe)", () => {
     })
     const emptyHealth = computeUnmatchedHealth({ items: emptyItems })
     expect(emptyItems).toEqual([])
-    expect(emptyHealth.unmatchedCount).toBe(emptySmart.summary.totalTransactions)
+    expect(emptyHealth.unmatchedCount).toBe(emptySmart.summary.totalCount)
     expect(emptyHealth.suggestedReadyCount).toBe(emptySmart.summary.highConfidenceCount)
     expect(emptyHealth.blockedCount).toBe(emptySmart.summary.blockedCount)
     expect(emptyHealth.unmatchedAmountVnd).toBe(0)
