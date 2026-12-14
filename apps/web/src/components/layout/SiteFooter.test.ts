@@ -6,20 +6,35 @@ import { SiteFooter } from "./SiteFooter"
 
 const html = renderToStaticMarkup(createElement(SiteFooter))
 
+const LINK_ROW_RE = 'class="relative flex min-h-11 w-fit items-center sm:min-h-9"'
+const LINK_CLASS_RE = 'class="[^"]*min-h-11[^"]*sm:min-h-7[^"]*"'
+
 describe("SiteFooter", () => {
-  it("links Give's contact address under the brand line (DOS/Give#205)", () => {
+  it("links Give's contact address under the brand line with >= 44px mobile touch targets (DOS/Give#205, #676)", () => {
     const row = html.match(/<p class="([^"]*)"><a href="mailto:hi@give\.vn" class="([^"]*)">([^<]*)<\/a><\/p>/)
     expect(row).not.toBeNull()
     expect(row?.[3]).toBe("Liên hệ: hi@give.vn")
-    // The same 28px box in a 36px row as the sitemap links (DESIGN.md 6, Focus ring; 7).
-    expect(row?.[1].split(" ")).toEqual(expect.arrayContaining(["mt-1", "relative", "min-h-9", "w-fit"]))
-    expect(row?.[2].split(" ")).toEqual(expect.arrayContaining(["min-h-7", "text-muted", "before:absolute"]))
+    // >= 44px touch target on mobile, returning to 28px box in 36px row from sm: (DESIGN.md 6, Focus ring; 7).
+    expect(row?.[1].split(" ")).toEqual(expect.arrayContaining(["mt-1", "relative", "min-h-11", "sm:min-h-9", "w-fit"]))
+    expect(row?.[2].split(" ")).toEqual(
+      expect.arrayContaining(["min-h-11", "sm:min-h-7", "text-muted", "before:absolute"])
+    )
     expect(html.indexOf("Give không giữ tiền.")).toBeLessThan(html.indexOf("mailto:hi@give.vn"))
+  })
+
+  it("ensures every footer link has a >= 44px mobile touch target without bloating desktop height (DOS/Give#676)", () => {
+    const linkMatches = [...html.matchAll(/<a [^>]*class="([^"]*)"[^>]*>/g)]
+    expect(linkMatches.length).toBeGreaterThanOrEqual(20)
+    for (const match of linkMatches) {
+      const classes = match[1].split(/\s+/)
+      expect(classes).toContain("min-h-11")
+      expect(classes).toContain("sm:min-h-7")
+    }
   })
 
   it("keeps the sitemap links in the same rows", () => {
     expect(html).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/chien-dich">Khám phá chiến dịch<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/chien-dich">Khám phá chiến dịch<\\/a><\\/li>`)
     )
   })
 
@@ -27,7 +42,9 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/minh-bach">Cam kết minh bạch &amp; sổ cái<\/a><\/li>/
+      new RegExp(
+        `<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/minh-bach">Cam kết minh bạch &amp; sổ cái<\\/a><\\/li>`
+      )
     )
   })
 
@@ -38,13 +55,15 @@ describe("SiteFooter", () => {
     const gayQuyNav = html.match(/<nav aria-label="Gây quỹ"[^>]*>([\s\S]*?)<\/nav>/)
     expect(gayQuyNav).not.toBeNull()
     expect(gayQuyNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/don-vi-to-chuc">Dành cho tổ chức gây quỹ<\/a><\/li>/
+      new RegExp(
+        `<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/don-vi-to-chuc">Dành cho tổ chức gây quỹ<\\/a><\\/li>`
+      )
     )
 
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/doanh-nghiep">Tài trợ đối ứng CSR<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/doanh-nghiep">Tài trợ đối ứng CSR<\\/a><\\/li>`)
     )
   })
 
@@ -55,7 +74,9 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/trai-nghiem">Trải nghiệm thử \(Demo 60s\)<\/a><\/li>/
+      new RegExp(
+        `<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/trai-nghiem">Trải nghiệm thử \\(Demo 60s\\)<\\/a><\\/li>`
+      )
     )
   })
 
@@ -66,7 +87,7 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/nghi-dinh-93">Kiểm tra Nghị định 93<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/nghi-dinh-93">Kiểm tra Nghị định 93<\\/a><\\/li>`)
     )
 
     for (const [href, label] of [
@@ -78,7 +99,7 @@ describe("SiteFooter", () => {
       const escapedHref = href.replaceAll("/", "\\/")
       expect(html).toMatch(
         new RegExp(
-          `<li class="relative flex min-h-11 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="${escapedHref}">${label}<\\/a><\\/li>`
+          `<li class="relative flex min-h-11 w-fit items-center"><a ${LINK_CLASS_RE} href="${escapedHref}">${label}<\\/a><\\/li>`
         )
       )
     }
@@ -96,7 +117,7 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/kiem-tra-ai">Kiểm tra AI &amp; DOSafe<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/kiem-tra-ai">Kiểm tra AI &amp; DOSafe<\\/a><\\/li>`)
     )
 
     for (const legacyHref of ["/ai-check", "/scam-check", "/check"]) {
@@ -111,10 +132,10 @@ describe("SiteFooter", () => {
     const gayQuyNav = html.match(/<nav aria-label="Gây quỹ"[^>]*>([\s\S]*?)<\/nav>/)
     expect(gayQuyNav).not.toBeNull()
     expect(gayQuyNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/du-toan">Lập dự toán chiến dịch<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/du-toan">Lập dự toán chiến dịch<\\/a><\\/li>`)
     )
     expect(gayQuyNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/de-xuat-csr">Tạo đề xuất tài trợ CSR<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/de-xuat-csr">Tạo đề xuất tài trợ CSR<\\/a><\\/li>`)
     )
 
     for (const legacyHref of ["/budget-planner", "/budget", "/csr-proposal", "/sponsor-proposal"]) {
@@ -129,7 +150,7 @@ describe("SiteFooter", () => {
     const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
     expect(minhBachNav).not.toBeNull()
     expect(minhBachNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/tro-ly">Trợ lý AI DOS Claw<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/tro-ly">Trợ lý AI DOS Claw<\\/a><\\/li>`)
     )
 
     for (const legacyHref of ["/assistant", "/ai-assistant", "/chat"]) {
@@ -144,7 +165,7 @@ describe("SiteFooter", () => {
     const gayQuyNav = html.match(/<nav aria-label="Gây quỹ"[^>]*>([\s\S]*?)<\/nav>/)
     expect(gayQuyNav).not.toBeNull()
     expect(gayQuyNav?.[1]).toMatch(
-      /<li class="relative flex min-h-9 w-fit items-center"><a class="[^"]*min-h-7[^"]*" href="\/tao-poster-qr">Tạo Poster VietQR<\/a><\/li>/
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/tao-poster-qr">Tạo Poster VietQR<\\/a><\\/li>`)
     )
 
     for (const legacyHref of ["/qr-poster", "/poster-qr", "/vietqr-poster"]) {

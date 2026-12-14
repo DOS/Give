@@ -93,7 +93,7 @@ export function OrganizerEmbedDisclosure({
         className={buttonClass({
           variant: "secondary",
           size: "sm",
-          className: "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+          className: "min-h-11 cursor-pointer list-none sm:min-h-9 [&::-webkit-details-marker]:hidden",
         })}
       >
         <CodeIcon />
@@ -123,7 +123,7 @@ export function OrganizerEmbedDisclosure({
                     setStatus(null)
                   }}
                   className={clsx(
-                    "min-h-9 rounded px-2 py-1 text-sm font-semibold transition-colors duration-150 focus-visible:-outline-offset-2",
+                    "min-h-11 rounded px-2 py-1 text-sm font-semibold transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none sm:min-h-9",
                     active ? "bg-raised text-fg ring-1 ring-border ring-inset" : "text-muted hover:text-fg"
                   )}
                 >
@@ -149,7 +149,7 @@ export function OrganizerEmbedDisclosure({
                     setStatus(null)
                   }}
                   className={clsx(
-                    "min-h-9 rounded px-2 py-1 text-sm font-semibold transition-colors duration-150 focus-visible:-outline-offset-2",
+                    "min-h-11 rounded px-2 py-1 text-sm font-semibold transition-colors duration-150 focus-visible:-outline-offset-2 motion-reduce:transition-none sm:min-h-9",
                     active ? "bg-raised text-fg ring-1 ring-border ring-inset" : "text-muted hover:text-fg"
                   )}
                 >

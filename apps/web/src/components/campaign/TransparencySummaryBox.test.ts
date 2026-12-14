@@ -81,4 +81,18 @@ describe("TransparencySummaryBox (DOS/Give#314)", () => {
     )
     expect(html).not.toContain("#bao-cao-tong-ket")
   })
+
+  it("gives report, statement, and impact report links >= 44px mobile touch targets (DOS/Give#676)", () => {
+    const html = renderToStaticMarkup(
+      createElement(TransparencySummaryBox, {
+        slug: "xay-truong-ban-may",
+        summary: summaryFixture({ has_impact_report: true }),
+      })
+    )
+    const linkMatches = [...html.matchAll(/<a [^>]*class="([^"]*)"[^>]*>/g)]
+    expect(linkMatches).toHaveLength(3)
+    for (const match of linkMatches) {
+      expect(match[1].split(/\s+/)).toContain("min-h-11")
+    }
+  })
 })

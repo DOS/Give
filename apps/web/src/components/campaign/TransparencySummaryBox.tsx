@@ -55,20 +55,20 @@ export function TransparencySummaryBox({
           {showImpactReportLink && (
             <Link
               href="#bao-cao-tong-ket"
-              className="inline-flex min-h-9 items-center rounded bg-primary-soft px-3 py-1 text-sm font-semibold text-primary hover:underline"
+              className="inline-flex min-h-11 items-center rounded bg-primary-soft px-3 py-1 text-sm font-semibold text-primary hover:underline"
             >
               Đã có báo cáo tổng kết →
             </Link>
           )}
           <Link
             href={reportUrl}
-            className="inline-flex min-h-9 items-center text-sm font-semibold text-primary hover:underline"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
           >
             Xem / In báo cáo Nghị định 93 (PDF) →
           </Link>
           <Link
             href={statementUrl}
-            className="inline-flex min-h-9 items-center text-sm font-semibold text-primary hover:underline"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
           >
             Xem sao kê đầy đủ →
           </Link>
