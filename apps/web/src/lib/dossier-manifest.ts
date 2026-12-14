@@ -39,10 +39,10 @@ const SAMPLE_REPORT_FILENAME = "bao-cao-nd93-mau-xay-truong-ban-may-2026-12-14.j
 const SAMPLE_STATEMENT_FILENAME = "sao-ke-cong-khai-mau-xay-truong-ban-may-2026-12-14.csv"
 const SAMPLE_README_FILENAME = "README.txt"
 
-const WEB_CRYPTO_UNAVAILABLE_MESSAGE = "Trình duyệt không hỗ trợ Web Crypto API (crypto.subtle) để xác minh SHA-256."
+const WEB_CRYPTO_UNAVAILABLE_MESSAGE = "Trình duyệt không hỗ trợ Web Crypto API để xác minh SHA-256."
 
 export class WebCryptoUnavailableError extends Error {
-  readonly code = "web_crypto_unavailable" as const
+  readonly code: "web_crypto_unavailable" = "web_crypto_unavailable"
 
   constructor(message = WEB_CRYPTO_UNAVAILABLE_MESSAGE) {
     super(message)
@@ -256,10 +256,7 @@ export async function buildDossierManifest(
       throw new Error(`Tên tệp bị trùng lặp trong MANIFEST.txt: ${file.name}`)
     }
     seenNames.add(file.name)
-    normalizedInputs.push({
-      name: file.name,
-      bytes: toExactBytes(file.content),
-    })
+    normalizedInputs.push({ name: file.name, bytes: toExactBytes(file.content) })
   }
 
   normalizedInputs.sort((a, b) => compareCodeUnits(a.name, b.name))
@@ -267,11 +264,7 @@ export async function buildDossierManifest(
   const entries: DossierManifestEntry[] = []
   for (const item of normalizedInputs) {
     const hash = await sha256Hex(item.bytes)
-    entries.push({
-      name: item.name,
-      sha256: hash,
-      bytes: item.bytes.byteLength,
-    })
+    entries.push({ name: item.name, sha256: hash, bytes: item.bytes.byteLength })
   }
 
   const schemaVersion = sanitizeHeaderValue(metadata.schemaVersion ?? DOSSIER_MANIFEST_SCHEMA_VERSION)
@@ -296,11 +289,7 @@ export async function buildDossierManifest(
   const manifestText = `${allLines.join("\n")}\n`
   const manifestSha256 = await sha256Hex(manifestText)
 
-  return {
-    manifestText,
-    manifestSha256,
-    entries,
-  }
+  return { manifestText, manifestSha256, entries }
 }
 
 /**
@@ -332,11 +321,13 @@ export function parseDossierManifest(text: string): ParsedDossierManifest {
         const key = headerMatch[1].trim().toLowerCase()
         const value = headerMatch[2].trim()
         if (value !== "") {
+          const isCampaignKey = key === "campaign" || key === "campaign slug"
+          const isGeneratedAtKey = key === "generatedat" || key === "generated at"
           if (key === "schema" && schema === null) {
             schema = value
-          } else if ((key === "campaign" || key === "campaign slug") && campaignSlug === null) {
+          } else if (isCampaignKey && campaignSlug === null) {
             campaignSlug = value
-          } else if ((key === "generatedat" || key === "generated at") && generatedAtIso === null) {
+          } else if (isGeneratedAtKey && generatedAtIso === null) {
             generatedAtIso = value
           } else if (key === "origin" && origin === null) {
             origin = value
@@ -400,29 +391,17 @@ export function resolveSafeCampaignCrossCheckPaths(
   if (campaignSlug.length === 0 || campaignSlug.length > DECREE_93_MAX_SLUG_LENGTH) return null
   if (!SLUG_PATTERN.test(campaignSlug)) return null
 
-  return {
-    reportPath: `/chien-dich/${campaignSlug}/bao-cao`,
-    statementPath: `/chien-dich/${campaignSlug}/sao-ke`,
-  }
+  const reportPath = `/chien-dich/${campaignSlug}/bao-cao`
+  const statementPath = `/chien-dich/${campaignSlug}/sao-ke`
+  return { reportPath, statementPath }
 }
 
 function emptySummary(): DossierVerificationSummary {
-  return {
-    totalExpected: 0,
-    validCount: 0,
-    tamperedCount: 0,
-    missingCount: 0,
-    unexpectedCount: 0,
-  }
+  return { totalExpected: 0, validCount: 0, tamperedCount: 0, missingCount: 0, unexpectedCount: 0 }
 }
 
 function emptyMetadata(): DossierVerificationMetadata {
-  return {
-    schema: null,
-    campaignSlug: null,
-    generatedAtIso: null,
-    manifestSha256: null,
-  }
+  return { schema: null, campaignSlug: null, generatedAtIso: null, manifestSha256: null }
 }
 
 interface NormalizedLooseFileOk {
@@ -735,10 +714,10 @@ export async function verifyDossierZip(
     }
   }
 
-  const mapped: DossierFileInput[] = archive.entries.map((entry) => ({
-    name: entry.name,
-    bytes: entry.bytes,
-  }))
+  const mapped: DossierFileInput[] = []
+  for (const entry of archive.entries) {
+    mapped.push({ name: entry.name, bytes: entry.bytes })
+  }
   return verifyDossierFiles(mapped)
 }
 
@@ -859,8 +838,5 @@ export async function buildSampleDossierZip(mode: "valid" | "tampered"): Promise
   const zipBytes = buildZipStore(filesToPack, { modifiedAtIso: SAMPLE_GENERATED_AT_ISO })
   const filename = mode === "tampered" ? "ho-so-nd93-mau-bi-sua-doi.zip" : "ho-so-nd93-mau-hop-le.zip"
 
-  return {
-    filename,
-    bytes: zipBytes,
-  }
+  return { filename, bytes: zipBytes }
 }
