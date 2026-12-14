@@ -359,21 +359,16 @@ export function rankCandidatesForTransaction(
   const cap = normalizePositiveInt(maxResults, UNMATCHED_MAX_SUGGESTIONS_PER_TX)
   if (candidates.length === 0) return []
 
-  const result = buildSmartUnmatchedSuggestions(
-    [
-      {
-        id: tx.id ?? "__single__",
-        asset: tx.asset ?? "VND",
-        amount: tx.amount,
-        booked_at: tx.booked_at,
-        booked_date_only: tx.booked_date_only,
-        description: tx.description,
-        counterparty_name: tx.counterparty_name,
-      },
-    ],
-    candidates,
-    { maxSuggestionsPerTx: cap }
-  )
+  const singleTx = {
+    id: tx.id ?? "__single__",
+    asset: tx.asset ?? "VND",
+    amount: tx.amount,
+    booked_at: tx.booked_at,
+    booked_date_only: tx.booked_date_only,
+    description: tx.description,
+    counterparty_name: tx.counterparty_name,
+  }
+  const result = buildSmartUnmatchedSuggestions([singleTx], candidates, { maxSuggestionsPerTx: cap })
 
   const item = result.items[0]
   if (!item) return []
