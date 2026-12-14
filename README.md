@@ -48,20 +48,22 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#655`–`#657`, `PR #662`, `5b6ab42c`, 100% App-only) + Give v32A
   (`#663`–`#665`, `PR #670`, `6d127a0e`, 100% App-only) + Give v32B (`#671`,
   `PR #674`, `41d9d1ab`, 100% App-only) + Give v33 (`#675`–`#678`, `PR #684`,
-  `fe8fd6e8`, 100% App-only) + **Give v34 (`#686`–`#689`, `PR #695`, `71b8a53d`,
-  100% App-only)**.
+  `fe8fd6e8`, 100% App-only) + Give v34 (`#686`–`#689`, `PR #695`, `71b8a53d`,
+  100% App-only) + **Give v35 (`#696`–`#699`, `PR #705`, `3a8f3a81`, 100%
+  App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v35 (`#696`–`#699`, PRs
-  `#700`–`#703`, Site-Wide UI Declutter, Progressive Disclosure &
-  `InfoTip (i)/(?)` Standardization per `modern-web-guidance` — 100% App-only,
-  zero database changes, zero new npm dependencies)** — native `popover="auto"`
-  `InfoTip` primitive, `Field` integration, `InfoIcon`/`HelpCircleIcon` &
-  `DESIGN.md` Rule 4 (`#696` / `PR #700`), `/tao-poster-qr` flagship declutter
-  (`#697` / `PR #701`), `/kiem-tra-sao-ke`, `/du-toan` & `/nghi-dinh-93`
-  declutter (`#698` / `PR #702`), and `/de-xuat-csr`, `/kiem-tra-ai`,
-  `/tao-chien-dich` & `/me/campaigns/[id]/unmatched` declutter (`#699` /
-  `PR #703`). Give v35 is staged on Beta awaiting owner Production promotion
+  PR also gets a Vercel preview). Includes **Give v36 (`#706`–`#709`, PRs
+  `#710`–`#713`, 1-Click Decree 93 Audit Dossier `.zip` Archive + SHA-256
+  `MANIFEST.txt` & Browser-Local Verifier on `/minh-bach#kiem-chung-ho-so` —
+  100% App-only, zero database changes, zero new npm dependencies)** —
+  zero-dependency PKZIP `STORE`/`DEFLATE` + Web Crypto SHA-256 `MANIFEST.txt`
+  verifier core (`#706` / `PR #711`), zero-PII `BigInt` Decree 93 dossier
+  serializers & anonymous statement snapshot helper (`#707` / `PR #710`),
+  anonymous CDN-cacheable `GET /chien-dich/[slug]/bao-cao/export` + `proxy.ts`
+  OIDC exemption & 1-click download UI (`#708` / `PR #712`), and browser-local
+  `DossierIntegrityVerifier` on `/minh-bach#kiem-chung-ho-so` (`#709` /
+  `PR #713`). Give v36 is staged on Beta awaiting owner Production promotion
   approval.
 
 Shipped capabilities:
