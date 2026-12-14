@@ -39,13 +39,12 @@ const SAMPLE_REPORT_FILENAME = "bao-cao-nd93-mau-xay-truong-ban-may-2026-12-14.j
 const SAMPLE_STATEMENT_FILENAME = "sao-ke-cong-khai-mau-xay-truong-ban-may-2026-12-14.csv"
 const SAMPLE_README_FILENAME = "README.txt"
 
-const DEFAULT_WEB_CRYPTO_UNAVAILABLE_MESSAGE =
-  "Trình duyệt không hỗ trợ Web Crypto API (crypto.subtle). Vui lòng mở trang qua kết nối HTTPS hoặc trình duyệt hiện đại để xác minh SHA-256."
+const WEB_CRYPTO_UNAVAILABLE_MESSAGE = "Trình duyệt không hỗ trợ Web Crypto API (crypto.subtle) để xác minh SHA-256."
 
 export class WebCryptoUnavailableError extends Error {
   readonly code = "web_crypto_unavailable" as const
 
-  constructor(message = DEFAULT_WEB_CRYPTO_UNAVAILABLE_MESSAGE) {
+  constructor(message = WEB_CRYPTO_UNAVAILABLE_MESSAGE) {
     super(message)
     this.name = "WebCryptoUnavailableError"
   }
@@ -231,6 +230,11 @@ export async function sha256Hex(bytes: Uint8Array | string): Promise<string> {
   return hex
 }
 
+interface PreparedManifestFile {
+  name: string
+  bytes: Uint8Array<ArrayBuffer>
+}
+
 /**
  * Builds a deterministic GNU `sha256sum` / `shasum -a 256`-compatible
  * `MANIFEST.txt` covering all provided dossier files (excluding `MANIFEST.txt`
@@ -241,7 +245,7 @@ export async function buildDossierManifest(
   metadata: DossierManifestMetadata
 ): Promise<BuiltDossierManifest> {
   const seenNames = new Set<string>()
-  const normalizedInputs: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = []
+  const normalizedInputs: PreparedManifestFile[] = []
 
   for (const file of files) {
     if (file.name === DOSSIER_MANIFEST_FILENAME) continue
@@ -288,7 +292,8 @@ export async function buildDossierManifest(
   ]
 
   const entryLines = entries.map((entry) => `${entry.sha256}  ${entry.name}`)
-  const manifestText = `${[...headerLines, ...entryLines].join("\n")}\n`
+  const allLines = [...headerLines, ...entryLines]
+  const manifestText = `${allLines.join("\n")}\n`
   const manifestSha256 = await sha256Hex(manifestText)
 
   return {
@@ -420,9 +425,18 @@ function emptyMetadata(): DossierVerificationMetadata {
   }
 }
 
-type NormalizedLooseFileSet =
-  | { ok: true; files: DossierFileInput[] }
-  | { ok: false; code: "invalid_path" | "duplicate_file"; message: string }
+interface NormalizedLooseFileOk {
+  ok: true
+  files: DossierFileInput[]
+}
+
+interface NormalizedLooseFileErr {
+  ok: false
+  code: "invalid_path" | "duplicate_file"
+  message: string
+}
+
+type NormalizedLooseFileSet = NormalizedLooseFileOk | NormalizedLooseFileErr
 
 function failNormalize(code: "invalid_path" | "duplicate_file", message: string): NormalizedLooseFileSet {
   return { ok: false, code, message }
@@ -464,7 +478,14 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
     if (firstParts.length >= 2) {
       const rootDir = firstParts[0]
       const prefix = `${rootDir}/`
-      if (normalized.every((f) => f.name.startsWith(prefix) && f.name.length > prefix.length)) {
+      let allUnderRoot = true
+      for (const item of normalized) {
+        if (!item.name.startsWith(prefix) || item.name.length <= prefix.length) {
+          allUnderRoot = false
+          break
+        }
+      }
+      if (allUnderRoot) {
         for (const item of normalized) {
           item.name = item.name.slice(prefix.length)
         }
@@ -630,8 +651,12 @@ export async function verifyDossierFiles(files: readonly DossierFileInput[]): Pr
     }
   }
 
-  const allNames = [...fileMap.keys()]
-  const extraNames = allNames.filter((name) => name !== DOSSIER_MANIFEST_FILENAME && !expectedNames.has(name))
+  const extraNames: string[] = []
+  for (const name of fileMap.keys()) {
+    if (name !== DOSSIER_MANIFEST_FILENAME && !expectedNames.has(name)) {
+      extraNames.push(name)
+    }
+  }
   extraNames.sort(compareCodeUnits)
 
   for (const extraName of extraNames) {
@@ -710,7 +735,11 @@ export async function verifyDossierZip(
     }
   }
 
-  return verifyDossierFiles(archive.entries.map((entry) => ({ name: entry.name, bytes: entry.bytes })))
+  const mapped: DossierFileInput[] = archive.entries.map((entry) => ({
+    name: entry.name,
+    bytes: entry.bytes,
+  }))
+  return verifyDossierFiles(mapped)
 }
 
 function buildSampleReportJson(disbursedVnd: string): string {
@@ -765,17 +794,18 @@ function buildSampleReportJson(disbursedVnd: string): string {
 }
 
 function buildSampleStatementCsv(): string {
-  return [
+  const lines = [
     "tx_ref,occurred_at,direction,amount_vnd,asset,category,note_redacted",
     "TX-MAU-001,2026-10-05T03:15:00.000Z,in,50000000,VND,donation,Ung ho dot 1 (da an danh)",
     "TX-MAU-002,2026-10-18T07:40:00.000Z,in,100000000,VND,donation,Ung ho dot 2 (da an danh)",
     "TX-MAU-003,2026-11-10T09:00:00.000Z,out,120000000,VND,disbursement,Thanh toan vat lieu xay dung theo chung tu",
     "",
-  ].join("\n")
+  ]
+  return lines.join("\n")
 }
 
 function buildSampleReadmeText(): string {
-  return [
+  const lines = [
     "HO SO KIEM CHUNG MAU THEO NGHI DINH 93/2021/ND-CP (GIVE)",
     "========================================================",
     "",
@@ -788,7 +818,8 @@ function buildSampleReadmeText(): string {
     "",
     "Hoac keo tha truc tiep tep .zip vao trang /minh-bach tren Give.",
     "",
-  ].join("\n")
+  ]
+  return lines.join("\n")
 }
 
 /**
@@ -811,25 +842,25 @@ export async function buildSampleDossierZip(mode: "valid" | "tampered"): Promise
     { name: SAMPLE_README_FILENAME, content: readmeText },
   ]
 
-  const manifest = await buildDossierManifest(baseFiles, {
+  const manifestMeta: DossierManifestMetadata = {
     campaignSlug: SAMPLE_CAMPAIGN_SLUG,
     generatedAtIso: SAMPLE_GENERATED_AT_ISO,
     origin: DECREE_93_DEFAULT_ORIGIN,
-  })
+  }
+  const manifest = await buildDossierManifest(baseFiles, manifestMeta)
 
   const reportToPack = mode === "tampered" ? buildSampleReportJson("120000001") : validReportJson
-  const zipBytes = buildZipStore(
-    [
-      { name: SAMPLE_REPORT_FILENAME, content: reportToPack },
-      { name: SAMPLE_STATEMENT_FILENAME, content: statementCsv },
-      { name: SAMPLE_README_FILENAME, content: readmeText },
-      { name: DOSSIER_MANIFEST_FILENAME, content: manifest.manifestText },
-    ],
-    { modifiedAtIso: SAMPLE_GENERATED_AT_ISO }
-  )
+  const filesToPack: DossierManifestFileInput[] = [
+    { name: SAMPLE_REPORT_FILENAME, content: reportToPack },
+    { name: SAMPLE_STATEMENT_FILENAME, content: statementCsv },
+    { name: SAMPLE_README_FILENAME, content: readmeText },
+    { name: DOSSIER_MANIFEST_FILENAME, content: manifest.manifestText },
+  ]
+  const zipBytes = buildZipStore(filesToPack, { modifiedAtIso: SAMPLE_GENERATED_AT_ISO })
+  const filename = mode === "tampered" ? "ho-so-nd93-mau-bi-sua-doi.zip" : "ho-so-nd93-mau-hop-le.zip"
 
   return {
-    filename: mode === "tampered" ? "ho-so-nd93-mau-bi-sua-doi.zip" : "ho-so-nd93-mau-hop-le.zip",
+    filename,
     bytes: zipBytes,
   }
 }
