@@ -12,6 +12,52 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v34 (2026-12-14)
+
+Changes on `dev` since Give v33 (`fe8fd6e8`, Smart Unmatched Transaction
+Reconciliation Assistant on `/me/campaigns/[id]/unmatched` — 100% App-only
+release, zero database schema changes, 100% `BigInt` VND arithmetic, strict
+`dbAs` `#264` owner-only & `#199` self-review isolation, and Decree 13/2023 PII
+protection):
+
+- Pure Smart Unmatched Matching Engine & Decree 13 Memo Redactor: adds
+  `apps/web/src/lib/unmatched-assistant.ts` and unit tests with 100% `BigInt`
+  remaining-due/delta/near-amount arithmetic (zero floating-point drift),
+  upgraded `GV` code matching (Damerau-Levenshtein adjacent transpositions,
+  7-group OCR confusable normalization, separator bridging, bounded compact
+  glued-code extraction, and mod-31 single-char checksum repair), bounded 2–3
+  transaction `split_cluster` detection, 1-to-1 `candidateCollision` detection,
+  strict `batchEligible` gating (positive exact VND + strong code/identity
+  signal + unambiguous runner-up + non-colliding + non-blocked), Decree 13 memo
+  redaction (`redactUnmatchedMemo`), Vietnamese labels, and RSC/JSON-safe
+  serializers (`#686` / `#691`).
+- Paginated Match Candidate Loader & Owner-Verified Batch Match Server Action:
+  adds `apps/web/src/lib/unmatched-candidates.ts` (`PGRST103`-safe deterministic
+  `.range()` pagination up to 1,000 candidates over `dbAs` with `#93`
+  fail-closed refunds check and `#199` self-review/`guest_email` stripping) and
+  `apps/web/src/app/me/campaigns/[id]/unmatched/batch-actions.ts`
+  (`batchMatchTransactions`, max 20 pairs/batch, explicit `confirmed === "true"`
+  gate, `#264` owner-only check via `dbAs`, `#119`/`#148` mismatch & `#199`
+  per-pair re-verification, `try/catch` partial-failure resilient sequential
+  `match_transaction` RPC calls, `BigInt` VND totals & `paidUnchanged` check,
+  non-VND asset formatting, and single 5-path `revalidatePath`), leaving shared
+  `actions.ts` and `/admin/unmatched` untouched (`#687` / `#690`).
+- Smart Reconciliation Queue UI, 1-Click Radix Confirmation Modal & Decree 13
+  Masked Memos: adds `SmartReconcileQueue.tsx` (`Table.tsx` with `regionLabel`
+  & `tabular-nums`, 44px `Checkbox.tsx`, max-20 `BigInt` total batch Radix
+  `ModalDialog`, session-local dismiss/restore, zero auto-commit), upgrades
+  `UnmatchedWorkbenchCard.tsx` (Decree 13 masked memos sanitized at the RSC
+  boundary, `deltaVnd`/split-cluster/scoped 1-to-1 collision warnings, 1-click
+  2-column Radix `ModalDialog` quick-match replacing `window.confirm` while
+  keeping the manual fallback form), and wires `page.tsx` with single-pass
+  smart ranking and >1,000-candidate truncation notice (`#688` / `#693`).
+- Sync KPI Health Strip & Zero-PII Audit CSV Export: delegates
+  `rankCandidatesForTransaction` and `buildUnmatchedWorkbenchItems` in
+  `apps/web/src/lib/unmatched-workbench.ts` to `buildSmartUnmatchedSuggestions`
+  with 100% backward-compatible RSC-safe exports, exact KPI parity, and
+  defense-in-depth `exportMinimal: true` PII stripping in
+  `paginateUnmatchedBranch` (`#689` / `#692`).
+
 ### Give v33 (2026-12-14)
 
 Changes on `dev` since Give v32B (`41d9d1ab`, Site-Wide UI/UX, Mobile 390px,
@@ -3741,14 +3787,23 @@ Promoted with JOY's approval:
   `200` 60 KB), deploying authentic editorial cover photography and clean sample
   project UI (`#671` / #672) and release docs sync (#673).
 
+- **Give v33 (`#675`–`#678`, 100% App-only release):** Give `main` merged `dev`
+  through #684 (merge commit `fe8fd6e8`, zero new database migrations, verified
+  live on `https://give.vn`: `/`, `/du-toan`, `/nghi-dinh-93`, `/minh-bach` all
+  `200` with responsive `role="region"` tables, `44px` `min-h-11` mobile touch
+  targets, `text-balance` headings, and `tabular-nums` VND figures), deploying
+  site-wide UI/UX, mobile 390px, `DESIGN.md` & `modern-web-guidance`
+  standardization (`#675` / #682, `#676` / #680, `#677` / #679, `#678` / #681)
+  and release docs sync (#683).
+
 ### Pending Production (on `dev` / Beta, 2026-12-14)
 
-- **Give v33 (`#675`–`#678`, Site-Wide UI/UX, Mobile 390px, `DESIGN.md` &
-  `modern-web-guidance` Standardization — 100% App-only, zero DB changes):**
-  responsive data tables & accessible 390px scroll regions (`#675` / `PR #682`),
-  mobile 44px touch targets, summary disclosures & `:user-invalid` `.field` form
-  feedback (`#676` / `PR #680`), composited motion hygiene, `<Progress>`
-  primitives & `DESIGN.md` shape compliance (`#677` / `PR #679`), and typography
-  `text-balance` headings & VND `tabular-nums` alignment (`#678` / `PR #681`)
-  are staged on `dev` (`https://beta.give.vn`) awaiting owner Production
-  promotion approval.
+- **Give v34 (`#686`–`#689`, Smart Unmatched Transaction Reconciliation
+  Assistant on `/me/campaigns/[id]/unmatched` — 100% App-only, zero DB
+  changes):** pure `BigInt` smart matching engine & Decree 13 memo redactor
+  (`#686` / `PR #691`), paginated candidate loader (1,000 rows) & owner-verified
+  batch match server action (`#687` / `PR #690`), Smart Reconciliation Queue UI,
+  1-click Radix confirmation modal & Decree 13 masked memos (`#688` / `PR #693`),
+  and KPI health strip & zero-PII audit CSV sync (`#689` / `PR #692`) are staged
+  on `dev` (`https://beta.give.vn`) awaiting owner Production promotion
+  approval.

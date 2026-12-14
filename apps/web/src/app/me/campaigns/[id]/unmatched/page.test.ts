@@ -108,7 +108,16 @@ function handler({
   return (call) => {
     if (call.target === "rpc:managed_campaigns") return { data: campaignRow }
     if (call.target === "rpc:campaign_paid") return { data: breakdown }
-    if (call.target === "contributions") return { data: candidates }
+    if (call.target === "contributions") {
+      const range = op(call, "range") as [number, number] | undefined
+      if (range) {
+        if (range[0] >= candidates.length) {
+          return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        }
+        return { data: candidates.slice(range[0], range[1] + 1) }
+      }
+      return { data: candidates }
+    }
     if (call.target === "transaction_matches") return { data: matches }
     if (call.target === "bank_transactions") {
       const select = String(op(call, "select")?.[0] ?? "")
@@ -239,16 +248,22 @@ describe("unmatched page: KPI strip, smart candidate ranking, #199/#119/#148/#19
     expect(html).toContain(`href="/me/campaigns/${CAMPAIGN}/unmatched/export"`)
     expect(html).toContain("Tải CSV kiểm toán")
 
-    // Suggested card shows transparent Vietnamese reason pills and explicit no-auto-match wording
+    // Smart Reconciliation Queue (Give v34 Phase 3) is rendered above transaction cards
+    expect(html).toContain('data-smart-reconcile-queue="true"')
+    expect(html).toContain("Hàng đợi khớp nhanh thông minh")
+    expect(html).toContain("Hàng đợi gợi ý khớp nhanh giao dịch chưa khớp")
+
+    // Suggested card shows transparent Vietnamese smart reason badges and 1-click Radix quick-match trigger
     const suggestedCard = txCard(html, TX_SUGGESTED)
     expect(suggestedCard).toContain("Gợi ý lượt ủng hộ phù hợp")
     expect(suggestedCard).toContain("không tự động khớp")
     expect(suggestedCard).toContain("GVA7K3M9P")
-    expect(suggestedCard).toContain("Trùng mã ủng hộ trong nội dung")
-    expect(suggestedCard).toContain("Đúng số tiền chờ khớp")
-    expect(suggestedCard).toContain("Trùng tên người chuyển")
-    expect(suggestedCard).toContain("Gần ngày tạo lượt ủng hộ")
-    expect(suggestedCard).toContain("Chọn gợi ý")
+    expect(suggestedCard).toContain("Trùng mã ủng hộ GV")
+    expect(suggestedCard).toContain("Khớp chính xác số tiền chờ nhận")
+    expect(suggestedCard).toContain("Trùng tên người ủng hộ")
+    expect(suggestedCard).toContain("Gần thời điểm tạo lượt ủng hộ")
+    expect(suggestedCard).toContain("Khớp chính xác (0 ₫)")
+    expect(suggestedCard).toContain("Khớp nhanh…")
 
     // #119/#148 blocked card hides match form and suggestions, shows contact notice
     const blockedCard = txCard(html, TX_BLOCKED)
@@ -364,5 +379,84 @@ describe("unmatched page: KPI strip, smart candidate ranking, #199/#119/#148/#19
     expect(unmatchedSec).toContain(
       "Đang hiện 100 / 5.000+ giao dịch. Tải CSV kiểm toán để xem tối đa 5.000 dòng gần nhất."
     )
+  })
+
+  it("masks Vietnamese phone and CCCD numbers under Decree 13 across SmartReconcileQueue and transaction cards (DOS/Give#688)", async () => {
+    state.handler = handler({
+      open: [
+        makeUnmatchedRow(TX_SUGGESTED, 200_000, {
+          description: "UNG HO GVA7K3M9P SDT 0912345678 CCCD 079095001234",
+          counterparty_name: "NGUYEN VAN AN",
+          booked_at: "2026-11-10T04:00:00.000Z",
+        }),
+      ],
+      candidates: [makeCandidateRow()],
+    })
+
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(html).not.toContain("0912345678")
+    expect(html).not.toContain("079095001234")
+    expect(html).toContain("GVA7K3M9P")
+    expect(html).toContain("Đã ẩn thông tin nhạy cảm theo NĐ13")
+  })
+
+  it("renders candidate truncation callout when campaign has more than 1,000 open match candidates (DOS/Give#688)", async () => {
+    const totalCandidates = 1_001
+    const base = handler({
+      open: [makeUnmatchedRow(TX_SUGGESTED, 200_000)],
+    })
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        const [from, to] = op(call, "range") as [number, number]
+        if (from >= totalCandidates) return { error: { code: "PGRST103", message: "Range not satisfiable" } }
+        const count = Math.min(to - from + 1, totalCandidates - from)
+        return {
+          data: Array.from({ length: count }, (_, idx) => {
+            const n = from + idx + 1
+            return makeCandidateRow({
+              id: `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`,
+              reference_code: `GV${String(n).padStart(7, "2")}`,
+              public_name: `Người ủng hộ ${n}`,
+              guest_email: null,
+            })
+          }),
+        }
+      }
+      return base(call)
+    }
+
+    const html = await render()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(html).toContain('data-candidates-truncated="true"')
+    expect(html).toContain("Đang đối chiếu với 1.000 lượt ủng hộ mới nhất")
+  })
+
+  it("aligns KPI strip, ?filter=suggested, and ?q search with smart engine high-confidence suggestions (DOS/Give#688)", async () => {
+    // Near-amount (-5.000 VND bank fee) + exact counterparty name + close date scores 78 (high)
+    // in buildSmartUnmatchedSuggestions while legacy exact-amount-only ranking scored 50 (medium).
+    state.handler = handler({
+      open: [
+        makeUnmatchedRow(TX_SUGGESTED, 195_000, {
+          description: "UNG HO CHIEN DICH",
+          counterparty_name: "NGUYEN VAN AN",
+          booked_at: "2026-11-10T04:00:00.000Z",
+        }),
+      ],
+      candidates: [makeCandidateRow({ intended_amount: 200_000 })],
+    })
+
+    const suggestedHtml = await render({ filter: "suggested" })
+    const strip = section(suggestedHtml, "reconciliation-health-heading")
+    expect(strip).toContain("1 khoản")
+    expect(strip).toContain("Đang lọc gợi ý cao (bỏ lọc)")
+    const unmatchedSec = section(suggestedHtml, "unmatched-heading")
+    expect(unmatchedSec).toContain(TX_SUGGESTED)
+    expect(unmatchedSec).toContain("Độ tin cậy cao")
+    expect(unmatchedSec).toContain("Gần đúng số tiền (lệch nhỏ)")
+
+    // Searching by the smart-suggested GV reference code finds the transaction too
+    const searchHtml = await render({ q: "GVA7K3M9P" })
+    expect(section(searchHtml, "unmatched-heading")).toContain(TX_SUGGESTED)
   })
 })

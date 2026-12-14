@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { makeReferenceCode } from "@/lib/statement-checker/reconciliation-matcher"
 import { UNMATCHED_AUDIT_CSV_HEADERS, UNMATCHED_WORKBENCH_MAX_ROWS } from "@/lib/unmatched-workbench"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
@@ -346,5 +347,149 @@ describe("GET /me/campaigns/[id]/unmatched/export (DOS/Give#419)", () => {
     expectPrivateHeaders(failed)
     expect(await failed.text()).toBe("")
     log.mockRestore()
+  })
+
+  it("enforces exportMinimal zero-PII stripping and ranks non-PII exact/near amount and blocked rows", async () => {
+    const validCodeExact = makeReferenceCode("7K2M9Q")
+    const validCodeNear = makeReferenceCode("4P8N3R")
+    const validCodeMemoOnly = makeReferenceCode("9D3W7T")
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaign }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            {
+              id: "c-exact",
+              kind: "donation",
+              reference_code: validCodeExact,
+              intended_amount: 500_000,
+              received_amount: 0,
+              status: "awaiting_transfer",
+              public_name: "LEAKED_EXACT_DONOR",
+              guest_name: "LEAKED_EXACT_GUEST",
+              is_anonymous: false,
+              created_at: "2026-11-10T03:00:00.000Z",
+              contributor_user_id: null,
+              guest_email: "exact-secret@example.vn",
+              refunds: [],
+            },
+            {
+              id: "c-near",
+              kind: "donation",
+              reference_code: validCodeNear,
+              intended_amount: 400_000,
+              received_amount: 0,
+              status: "awaiting_transfer",
+              public_name: "LEAKED_NEAR_DONOR",
+              guest_name: null,
+              is_anonymous: false,
+              created_at: "2026-11-10T03:30:00.000Z",
+              contributor_user_id: null,
+              guest_email: "near-secret@example.vn",
+              refunds: [],
+            },
+            {
+              id: "c-memo-only",
+              kind: "donation",
+              reference_code: validCodeMemoOnly,
+              intended_amount: 950_000,
+              received_amount: 0,
+              status: "awaiting_transfer",
+              public_name: "LEAKED_MEMO_DONOR",
+              guest_name: null,
+              is_anonymous: false,
+              created_at: "2026-11-10T03:00:00.000Z",
+              contributor_user_id: null,
+              guest_email: "memo-secret@example.vn",
+              refunds: [],
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (select.includes("inbound_explanation_returns!inner")) return { data: [] }
+        return {
+          data: [
+            // Even if a non-projecting mock/payload injects raw PII fields, exportMinimal must strip them before ranking.
+            makeUnmatchedRow("tx-exact", 500_000, {
+              description: `UNG HO ${validCodeMemoOnly} SDT 0901234567 CCCD 001203045678`,
+              counterparty_name: "LEAKED_MEMO_DONOR",
+              counterparty_account_masked: "****4321",
+            }),
+            makeUnmatchedRow("tx-near", 390_000, {
+              description: "CK LEAKED_RAW_MEMO SDT 0987654321 CCCD 079200012345",
+              counterparty_name: "LEAKED_CP_NEAR",
+              counterparty_account_masked: "****8765",
+            }),
+            makeUnmatchedRow("tx-memo-stripped", 150_000, {
+              description: `UNG HO ${validCodeMemoOnly}`,
+              counterparty_name: "LEAKED_MEMO_DONOR",
+              counterparty_account_masked: "****1111",
+            }),
+            makeUnmatchedRow("tx-blocked", 500_000, {
+              description: `UNG HO ${validCodeExact}`,
+              counterparty_name: "LEAKED_CP_BLOCKED",
+              account: { owner_user_id: EDITOR },
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const res = await GET(makeRequest(), { params: Promise.resolve({ id: CAMPAIGN }) })
+    expect(res.status).toBe(200)
+    expectPrivateHeaders(res)
+    expect(state.dbServiceCalls).toBe(0)
+
+    // SQL-layer minimization must remain intact
+    for (const call of state.calls.filter((c) => c.target === "bank_transactions")) {
+      const sel = String(op(call, "select")?.[0] ?? "")
+      expect(sel).not.toContain("counterparty_name")
+      expect(sel).not.toContain("counterparty_account_masked")
+      expect(sel).not.toContain("description")
+      expect(sel).not.toContain("account_number")
+      expect(sel).not.toContain("reason")
+    }
+
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    const lines = body.slice(1).split("\r\n")
+    expect(lines).toHaveLength(5)
+
+    // exact_amount (50) + date_close (15) = 65 -> high (memo/name pointing to c-memo-only was stripped!)
+    const exactLine = lines.find((l) => l.startsWith("tx-exact,"))!
+    expect(exactLine).toContain(`,Không,1,${validCodeExact},Gợi ý khớp cao`)
+    // near_amount (28, -10k <= 20k & 2.5% <= 5%) + date_close (15) = 43 -> medium
+    const nearLine = lines.find((l) => l.startsWith("tx-near,"))!
+    expect(nearLine).toContain(`,Không,1,${validCodeNear},Khả năng trung bình`)
+    // Raw memo/name stripped by exportMinimal -> no amount match -> 0 suggestions
+    const strippedLine = lines.find((l) => l.startsWith("tx-memo-stripped,"))!
+    expect(strippedLine).toContain(",Không,0,,")
+    // #119/#148 owner mismatch -> blocked with 0 suggestions
+    const blockedLine = lines.find((l) => l.startsWith("tx-blocked,"))!
+    expect(blockedLine).toContain(",Có,0,,")
+
+    // Strict zero-PII assertions: no donor names, emails, phones, CCCD, masked accounts, or raw memos
+    expect(body).not.toContain("LEAKED_EXACT_DONOR")
+    expect(body).not.toContain("LEAKED_EXACT_GUEST")
+    expect(body).not.toContain("exact-secret@example.vn")
+    expect(body).not.toContain("LEAKED_NEAR_DONOR")
+    expect(body).not.toContain("near-secret@example.vn")
+    expect(body).not.toContain("LEAKED_MEMO_DONOR")
+    expect(body).not.toContain("memo-secret@example.vn")
+    expect(body).not.toContain("LEAKED_CP_NEAR")
+    expect(body).not.toContain("LEAKED_CP_BLOCKED")
+    expect(body).not.toContain("LEAKED_RAW_MEMO")
+    expect(body).not.toContain("****4321")
+    expect(body).not.toContain("****8765")
+    expect(body).not.toContain("****1111")
+    expect(body).not.toContain("0901234567")
+    expect(body).not.toContain("001203045678")
+    expect(body).not.toContain("0987654321")
+    expect(body).not.toContain("079200012345")
+    expect(body).not.toContain(validCodeMemoOnly)
+    expect(body).not.toContain("UNG HO")
   })
 })
