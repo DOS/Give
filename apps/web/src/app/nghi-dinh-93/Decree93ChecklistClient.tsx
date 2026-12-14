@@ -286,11 +286,11 @@ export function Decree93ChecklistClient() {
                       data-criterion-row={criterion.id}
                       data-checked={isChecked ? "true" : "false"}
                       className={cn(
-                        "flex min-w-0 items-start gap-4 p-4 transition-colors duration-150 sm:px-6 sm:py-5",
-                        isChecked && "bg-primary-soft"
+                        "relative flex min-h-11 min-w-0 items-start gap-4 p-4 transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary focus-within:ring-inset motion-reduce:transition-none sm:px-6 sm:py-5",
+                        isChecked ? "bg-primary-soft" : "hover:bg-surface"
                       )}
                     >
-                      <div className="pt-2.5">
+                      <div className="relative z-10 pt-2.5">
                         <Checkbox
                           id={checkboxId}
                           checked={isChecked}
@@ -305,7 +305,7 @@ export function Decree93ChecklistClient() {
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <label
                             htmlFor={checkboxId}
-                            className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-fg"
+                            className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-fg before:absolute before:inset-0 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                           >
                             <span>
                               {criterion.order}. {criterion.title}

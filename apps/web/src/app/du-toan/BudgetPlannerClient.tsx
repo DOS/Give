@@ -563,7 +563,7 @@ export function BudgetPlannerClient() {
                         onClick={() => handleRemoveItem(item.id, item.label)}
                         aria-label={`Xóa hạng mục ${item.label || `#${index + 1}`}`}
                         data-remove-item={item.id}
-                        className="min-h-11 text-danger hover:bg-danger-soft print:hidden"
+                        className="min-h-11 min-w-11 text-danger hover:bg-danger-soft print:hidden"
                       >
                         <CloseIcon width={16} height={16} />
                         <span className="sr-only sm:not-sr-only">Xóa</span>
@@ -719,7 +719,7 @@ export function BudgetPlannerClient() {
                         onClick={() => handleRemoveMilestone(milestone.id, milestone.title)}
                         aria-label={`Xóa đợt giải ngân ${milestone.title || `#${index + 1}`}`}
                         data-remove-milestone={milestone.id}
-                        className="min-h-11 text-danger hover:bg-danger-soft print:hidden"
+                        className="min-h-11 min-w-11 text-danger hover:bg-danger-soft print:hidden"
                       >
                         <CloseIcon width={16} height={16} />
                         <span className="sr-only sm:not-sr-only">Xóa</span>

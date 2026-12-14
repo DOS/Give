@@ -145,4 +145,20 @@ describe("EmbedWidgetDisclosure (DOS/Give#335)", () => {
     })
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it("ensures size and theme toggle buttons meet >= 44px mobile touch targets (DOS/Give#676)", () => {
+    renderDisclosure({
+      slug: "xay-truong",
+      title: "Xây trường",
+      origin: "https://give.vn",
+    })
+
+    const toggleButtons = [...container.querySelectorAll<HTMLButtonElement>('div[role="group"] button')]
+    expect(toggleButtons).toHaveLength(5)
+    for (const btn of toggleButtons) {
+      expect(btn.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["min-h-11", "sm:min-h-9", "motion-reduce:transition-none"])
+      )
+    }
+  })
 })

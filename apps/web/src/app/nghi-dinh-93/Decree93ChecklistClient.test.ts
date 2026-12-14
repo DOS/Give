@@ -184,4 +184,34 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       Object.defineProperty(window, "print", { value: originalPrint, configurable: true, writable: true })
     }
   })
+
+  it("ensures every checklist row exposes a >= 44px clickable label touch target and focus-within ring (DOS/Give#676)", () => {
+    renderChecklist()
+
+    const rows = [...container.querySelectorAll<HTMLElement>("[data-criterion-row]")]
+    expect(rows).toHaveLength(10)
+
+    for (const row of rows) {
+      const rowClasses = row.className.split(/\s+/)
+      expect(rowClasses).toEqual(
+        expect.arrayContaining(["relative", "min-h-11", "focus-within:ring-2", "focus-within:ring-primary"])
+      )
+
+      const label = row.querySelector("label")!
+      expect(label).not.toBeNull()
+      const labelClasses = label.className.split(/\s+/)
+      expect(labelClasses).toEqual(
+        expect.arrayContaining(["min-h-11", "before:absolute", "before:inset-0", "focus-visible:outline-primary"])
+      )
+    }
+
+    // Clicking the stretched label toggles the associated checkbox cleanly.
+    const firstRow = rows[0]!
+    const firstLabel = firstRow.querySelector("label")!
+    act(() => {
+      firstLabel.click()
+    })
+    expect(firstRow.getAttribute("data-checked")).toBe("true")
+    expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")
+  })
 })

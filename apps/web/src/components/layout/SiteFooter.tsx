@@ -3,9 +3,9 @@ import Link from "next/link"
 import { discoveryHref } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 
-const LINK_ROW = "relative flex min-h-9 w-fit items-center"
+const LINK_ROW = "relative flex min-h-11 w-fit items-center sm:min-h-9"
 const LINK =
-  "inline-flex min-h-7 items-center text-muted transition-colors duration-150 before:absolute before:inset-0 before:content-[''] hover:text-fg hover:underline"
+  "inline-flex min-h-11 items-center text-muted transition-colors duration-150 before:absolute before:inset-0 before:content-[''] hover:text-fg hover:underline sm:min-h-7"
 
 const LEGAL_LINKS: readonly { href: string; label: string }[] = [
   { href: "/gioi-thieu", label: "Giới thiệu" },
@@ -59,11 +59,12 @@ const SECTIONS: { title: string; links: { href: string; label: string }[] }[] = 
  * help and legal pages join it when they are written. Under the brand line,
  * "Liên hệ" is the one way to reach Give staff (DOS/Give#205).
  *
- * Each link is a 28px box centred in its 36px row, and the whole row is its
- * hit area (`before`, on the list item), so one-line links sit where they
- * did and their focus ring, 4px outside the box, stays 4px clear of the next
- * link. A link that wraps fills its row, so its ring reaches the next link's
- * box but stays clear of its text (DESIGN.md 6, Focus ring).
+ * On phones (< 640px) each link and row keeps a >= 44px touch target
+ * (`min-h-11`); from 640px each link returns to a 28px box (`sm:min-h-7`)
+ * centred in its 36px row (`sm:min-h-9`) with the whole row as its hit area
+ * (`before`, on the list item), so desktop height stays compact and the focus
+ * ring, 4px outside the box, stays 4px clear of the next link (DESIGN.md 6,
+ * Focus ring).
  */
 export function SiteFooter() {
   return (

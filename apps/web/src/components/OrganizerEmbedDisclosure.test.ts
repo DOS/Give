@@ -130,4 +130,23 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
     })
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it("ensures summary disclosure and size/theme toggle buttons meet >= 44px mobile touch targets (DOS/Give#676)", () => {
+    renderDisclosure({
+      handle: "quy-ban-may",
+      displayName: "Quỹ Bản Mây",
+      origin: "https://give.vn",
+    })
+
+    const summary = container.querySelector("summary")!
+    expect(summary.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "sm:min-h-9"]))
+
+    const toggleButtons = [...container.querySelectorAll<HTMLButtonElement>('div[role="group"] button')]
+    expect(toggleButtons).toHaveLength(5)
+    for (const btn of toggleButtons) {
+      expect(btn.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["min-h-11", "sm:min-h-9", "motion-reduce:transition-none"])
+      )
+    }
+  })
 })

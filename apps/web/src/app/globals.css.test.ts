@@ -30,4 +30,23 @@ describe("globals.css modern-web-guidance Baseline typography & scrollbar stabil
     expect(copyMatch).not.toBeNull()
     expect(copyMatch![1]).toContain("text-wrap: pretty;")
   })
+
+  it("equips @utility field with :user-invalid, aria-invalid danger states and motion-reduce parity (DOS/Give#676)", () => {
+    const fieldMatch = css.match(/@utility\s+field\s*\{([\s\S]*?)\}/)
+    expect(fieldMatch).not.toBeNull()
+    const body = fieldMatch![1]
+
+    expect(body).toContain("min-h-11")
+    expect(body).toContain("transition-colors")
+    expect(body).toContain("duration-150")
+    expect(body).toContain("aria-invalid:border-danger")
+    expect(body).toContain("aria-invalid:focus:border-danger")
+    expect(body).toContain("aria-invalid:focus:ring-danger")
+    expect(body).toContain("user-invalid:border-danger")
+    expect(body).toContain("user-invalid:focus:border-danger")
+    expect(body).toContain("user-invalid:focus:ring-danger")
+    expect(body).toContain("motion-reduce:transition-none")
+    // Never apply premature :invalid styling (validate-input-after-interaction).
+    expect(body).not.toMatch(/(?<![a-z-])invalid:/)
+  })
 })
