@@ -191,7 +191,11 @@ function formatLedgerAmount(amount: bigint, ledger: Decree93LedgerBigInt): strin
 }
 
 function formatLedgerCell(amount: bigint, ledger: Decree93LedgerBigInt): string {
-  return escapeMarkdownCell(formatLedgerAmount(amount, ledger))
+  if (ledger.isNonVndCampaign) {
+    const safeAsset = escapeMarkdownCell(ledger.asset) || "ASSET"
+    return `${formatVndBigInt(amount, { withSymbol: false })} ${safeAsset}`
+  }
+  return formatVndBigInt(amount)
 }
 
 function formatCount(value: number): string {

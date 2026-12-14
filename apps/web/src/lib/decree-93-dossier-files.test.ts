@@ -657,7 +657,7 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     expect(countUnescapedPipes(ledgerPaidRow!)).toBe(4)
 
     const impactMd = findFile(files, DECREE_93_DOSSIER_FILES.IMPACT_REPORT_MARKDOWN)
-    const highlightRow = impactMd.split("\n").find((line) => line.startsWith("| Chỉ số"))
+    const highlightRow = impactMd.split("\n").find((line) => line.startsWith("| Chỉ số \\|"))
     expect(highlightRow).toBeDefined()
     expect(highlightRow).toContain("Chỉ số \\| 1 \\\\\\| A Tiếp")
     expect(highlightRow).toContain("100 \\| 200 \\\\\\| X Y")
