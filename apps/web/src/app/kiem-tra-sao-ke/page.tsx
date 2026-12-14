@@ -5,8 +5,8 @@ import type { ReactNode } from "react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { Callout } from "@/components/ui/Callout"
 import { BankIcon, ImageIcon, LedgerIcon, LockIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
@@ -37,22 +37,22 @@ const HERO_FEATURE_BADGES: readonly {
   {
     id: "pdf-csv-excel",
     icon: <LedgerIcon width={16} height={16} />,
-    label: "Đọc PDF gốc kỹ thuật số, CSV, TSV & Excel (.xlsx)",
+    label: "PDF gốc kỹ thuật số, CSV & Excel",
   },
   {
     id: "napas-47-banks",
     icon: <BankIcon width={16} height={16} />,
-    label: "Tự động nhận diện 47 ngân hàng NAPAS",
+    label: "47 ngân hàng NAPAS",
   },
   {
     id: "decree-13-zero-upload",
     icon: <LockIcon width={16} height={16} />,
-    label: "100% cục bộ · 0 tải lên máy chủ (Nghị định 13)",
+    label: "0 tải lên máy chủ (Nghị định 13)",
   },
   {
     id: "pii-masking-bigint",
     icon: <ShieldIcon width={16} height={16} />,
-    label: "Tự ẩn SĐT/CCCD · Khớp mã GV & số dư BigInt",
+    label: "Tự ẩn SĐT/CCCD · BigInt",
   },
 ]
 
@@ -114,13 +114,16 @@ export default function StatementCheckerPage() {
               Công cụ kiểm tra sao kê · PDF / CSV / Excel · 47 ngân hàng NAPAS
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Kéo thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) của bất kỳ ngân hàng nào trong 47
-              ngân hàng NAPAS tại Việt Nam — với 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank,
-              VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột tự động bằng toán học cho mọi định dạng
-              khác. Công cụ tự động che thông tin cá nhân nhạy cảm (SĐT, CCCD, số tài khoản đối ứng), khớp mã ủng hộ GV
-              và kiểm tra tính liên tục của chuỗi số dư chỉ trong vài giây.
-            </p>
+            <div className="mt-4 flex items-start gap-2 sm:mt-6">
+              <p className="max-w-[68ch] text-muted">
+                Kéo thả sao kê PDF gốc, CSV, TSV hoặc Excel (.xlsx) của 47 ngân hàng NAPAS để tự ẩn SĐT/CCCD, khớp mã GV
+                và kiểm tra chuỗi số dư liên tục.
+              </p>
+              <InfoTip label="Danh sách 9 ngân hàng Việt Nam hỗ trợ nhận diện tự động" className="mt-0.5 shrink-0">
+                Hỗ trợ 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank,
+                VietinBank, Sacombank) cùng suy luận cấu trúc cột tự động bằng toán học cho toàn bộ 47 ngân hàng NAPAS.
+              </InfoTip>
+            </div>
 
             <ul
               aria-label="Tính năng nổi bật của công cụ kiểm tra sao kê"
@@ -153,19 +156,24 @@ export default function StatementCheckerPage() {
               </Link>
             </div>
 
-            <Callout
-              tone="success"
-              title="Cam kết quyền riêng tư tuyệt đối — 0 tải lên máy chủ (Nghị định 13/2023)"
+            <div
               data-privacy-guarantee
-              className="mt-8"
+              className="mt-6 flex items-center gap-2.5 rounded-md bg-primary-soft px-4 py-3 text-sm text-fg"
             >
-              <p className="max-w-[68ch] text-sm text-fg">
+              <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+              <span className="min-w-0">
+                <strong className="font-semibold text-primary">100% xử lý ngay trên trình duyệt</strong> · 0 tải lên máy
+                chủ theo Nghị định 13/2023.
+              </span>
+              <InfoTip
+                label="Chi tiết cam kết bảo mật Nghị định 13/2023 và xử lý cục bộ trên trình duyệt"
+                className="shrink-0"
+              >
                 100% xử lý ngay trên trình duyệt — kể cả bộ đọc PDF, tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hay
-                Excel (.xlsx) của bạn KHÔNG bao giờ được tải lên máy chủ hay lưu trữ ở bất kỳ đâu. Toàn bộ việc phân
-                tích, ẩn thông tin cá nhân và đối soát mã GV diễn ra cục bộ trong bộ nhớ thiết bị của bạn theo Nghị định
+                Excel (.xlsx) của bạn KHÔNG bao giờ được tải lên máy chủ hay lưu trữ ở bất kỳ đâu theo Nghị định
                 13/2023/NĐ-CP.
-              </p>
-            </Callout>
+              </InfoTip>
+            </div>
           </div>
         </div>
       </section>
@@ -176,12 +184,17 @@ export default function StatementCheckerPage() {
         aria-labelledby="statement-checker-workspace-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="statement-checker-workspace-heading" className="text-h2 text-balance">
-          Trình đọc &amp; đối soát sao kê trực tiếp trên trình duyệt
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="statement-checker-workspace-heading" className="text-h2 text-balance">
+            Trình đọc &amp; đối soát sao kê trên trình duyệt
+          </h2>
+          <InfoTip label="Giải thích cách đọc tệp sao kê và 9 bộ sao kê mẫu" variant="help">
+            Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) từ bất kỳ ngân hàng Việt Nam nào vào khung
+            bên dưới để tự động nhận diện — hoặc xem nhanh với 9 bộ sao kê mẫu 1 chạm.
+          </InfoTip>
+        </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) từ bất kỳ ngân hàng Việt Nam nào vào khung
-          bên dưới để tự động nhận diện — hoặc xem nhanh với 9 bộ sao kê mẫu 1 chạm.
+          Thả tệp PDF, CSV, TSV hoặc Excel (.xlsx) bên dưới, hoặc xem nhanh với 9 bộ sao kê mẫu 1 chạm.
         </p>
 
         <div className="mt-6">
@@ -203,8 +216,8 @@ export default function StatementCheckerPage() {
                 Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?
               </h3>
               <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                Dán hoặc thả ảnh trực tiếp vào công cụ AI + DOSafe để tự động trích xuất SĐT, số tài khoản (47 ngân
-                hàng) và cảnh báo rủi ro — ảnh chỉ đọc tạm trên RAM.
+                Dán ảnh vào AI + DOSafe để trích xuất SĐT, số tài khoản (47 ngân hàng) và cảnh báo rủi ro — ảnh chỉ đọc
+                tạm trên RAM.
               </p>
             </div>
           </div>
@@ -225,8 +238,7 @@ export default function StatementCheckerPage() {
           Câu hỏi thường gặp về đối soát sao kê PDF &amp; Nghị định 13
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp về cam kết 0 tải lên máy chủ theo Nghị định 13/2023, sự khác biệt giữa PDF gốc kỹ thuật số với bản
-          scan, cách xử lý PDF đặt mật khẩu và tùy chọn AI ghép cột tự nguyện.
+          Giải đáp nhanh về cam kết 0 tải lên máy chủ theo Nghị định 13/2023, PDF gốc và tùy chọn AI ghép cột.
         </p>
 
         <Accordion type="multiple" className="mt-6 card">
@@ -253,8 +265,7 @@ export default function StatementCheckerPage() {
             Sẵn sàng tự động hóa sao kê minh bạch cho chiến dịch thật?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Tạo chiến dịch miễn phí trên Give.vn để gắn tài khoản ngân hàng riêng, tự động khớp mã ủng hộ GV và công
-            khai sổ cái chuẩn Nghị định 93/2021 cho cộng đồng và nhà tài trợ.
+            Gắn tài khoản riêng, tự động khớp mã GV và công khai sổ cái chuẩn Nghị định 93/2021 miễn phí trên Give.vn.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">

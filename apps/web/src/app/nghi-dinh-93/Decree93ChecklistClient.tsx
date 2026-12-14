@@ -9,6 +9,7 @@ import { Callout } from "@/components/ui/Callout"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { CheckIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
@@ -286,7 +287,7 @@ export function Decree93ChecklistClient() {
                       data-criterion-row={criterion.id}
                       data-checked={isChecked ? "true" : "false"}
                       className={cn(
-                        "relative flex min-h-11 min-w-0 items-start gap-4 p-4 transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary focus-within:ring-inset motion-reduce:transition-none sm:px-6 sm:py-5",
+                        "relative flex min-h-11 min-w-0 items-start gap-4 px-4 py-3 transition-colors duration-150 focus-within:ring-2 focus-within:ring-primary focus-within:ring-inset motion-reduce:transition-none sm:px-6 sm:py-4",
                         isChecked ? "bg-primary-soft" : "hover:bg-surface"
                       )}
                     >
@@ -301,8 +302,8 @@ export function Decree93ChecklistClient() {
                         />
                       </div>
 
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                           <label
                             htmlFor={checkboxId}
                             className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-fg before:absolute before:inset-0 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -312,16 +313,19 @@ export function Decree93ChecklistClient() {
                             </span>
                           </label>
                           <Badge tone={isChecked ? "brand" : "neutral"}>{criterion.articleRef}</Badge>
+                          <InfoTip
+                            id={descId}
+                            variant="help"
+                            label={`Chi tiết tiêu chí ${criterion.order} và cách Give.vn tự động hóa`}
+                            className="relative z-10 shrink-0"
+                          >
+                            <span className="block">{criterion.explanation}</span>
+                            <span className="mt-2 block border-t border-border pt-2">
+                              <strong className="font-semibold text-primary">Give.vn tự động hóa: </strong>
+                              {criterion.giveAutomation}
+                            </span>
+                          </InfoTip>
                         </div>
-
-                        <p id={descId} className="max-w-[68ch] text-sm text-muted">
-                          {criterion.explanation}
-                        </p>
-
-                        <p className="max-w-[68ch] text-sm text-fg">
-                          <span className="font-semibold text-primary">Give.vn tự động hóa: </span>
-                          {criterion.giveAutomation}
-                        </p>
                       </div>
                     </div>
                   )
@@ -368,13 +372,16 @@ export function Decree93ChecklistClient() {
       {/* Interactive Notice Templates Customizer (Article 17 & Article 19) */}
       <div id="bieu-mau-cong-khai" className="min-w-0 scroll-mt-24 space-y-6" data-templates-section>
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-primary">
+          <div className="flex flex-wrap items-center gap-2 text-primary">
             <LedgerIcon width={20} height={20} />
             <h3 className="text-h3 text-fg">Biểu mẫu công khai Nghị định 93/2021 (Điều 17 &amp; Điều 19)</h3>
+            <InfoTip label="Cách tạo và in biểu mẫu công khai Điều 17 và Điều 19 cục bộ">
+              Điền thông tin đợt vận động ngay trên trình duyệt (không gửi đi đâu) để tạo sẵn bản thông báo văn bản
+              thuần, sao chép một chạm hoặc in thành PDF gửi UBND cấp xã và công bố cộng đồng.
+            </InfoTip>
           </div>
-          <p className="mt-2 max-w-[68ch] text-sm text-muted">
-            Điền nhanh thông tin đợt vận động của bạn (hoàn toàn trên trình duyệt, không gửi đi đâu) để tạo sẵn bản
-            thông báo văn bản thuần, sao chép một chạm hoặc in thành PDF gửi UBND cấp xã và công bố cộng đồng.
+          <p className="mt-1 max-w-[68ch] text-sm text-muted">
+            Điền thông tin bên dưới để tạo sẵn Mẫu 1 (Điều 17) và Mẫu 2 (Điều 19) ngay trên trình duyệt.
           </p>
         </div>
 
@@ -538,16 +545,17 @@ export function Decree93ChecklistClient() {
         </ClientTabs>
       </div>
 
-      {/* Explicit calm legal disclaimer callout */}
-      <Callout tone="neutral" title={DECREE_93_LEGAL_DISCLAIMER_TITLE} data-legal-disclaimer>
-        <p className="max-w-[68ch] text-sm text-fg">{DECREE_93_LEGAL_DISCLAIMER}</p>
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
-          <span>
-            100% xử lý cục bộ trên trình duyệt — dữ liệu bạn nhập và đánh dấu không bao giờ được gửi lên máy chủ.
-          </span>
-        </p>
-      </Callout>
+      {/* Explicit calm legal disclaimer strip */}
+      <div data-legal-disclaimer className="flex items-center gap-2.5 rounded-md bg-surface px-4 py-3 text-sm text-fg">
+        <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+        <span className="min-w-0">
+          <strong className="font-semibold text-fg">{DECREE_93_LEGAL_DISCLAIMER_TITLE}</strong> · 100% xử lý cục bộ,
+          không gửi dữ liệu lên máy chủ.
+        </span>
+        <InfoTip label="Chi tiết lưu ý pháp lý Nghị định 93/2021 và quyền riêng tư" className="shrink-0">
+          {DECREE_93_LEGAL_DISCLAIMER}
+        </InfoTip>
+      </div>
     </div>
   )
 }

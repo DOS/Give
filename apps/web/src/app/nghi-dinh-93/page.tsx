@@ -6,6 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
@@ -35,6 +36,8 @@ const PRACTICAL_PILLARS: readonly {
   article: string
   title: string
   description: string
+  details?: string
+  detailsLabel?: string
   href: string
   linkLabel: string
 }[] = [
@@ -44,7 +47,7 @@ const PRACTICAL_PILLARS: readonly {
     article: "Điều 17 NĐ 93/2021",
     title: "Tài khoản ngân hàng riêng & giới hạn 90 ngày",
     description:
-      "Mỗi đợt vận động mở 1 tài khoản riêng tách biệt hoàn toàn với tài khoản cá nhân, gửi thông báo tới UBND cấp xã trước khi kêu gọi và khóa nhận thêm khi hết thời hạn tối đa 90 ngày.",
+      "Mở 1 tài khoản riêng cho mỗi đợt, gửi thông báo tới UBND cấp xã trước khi kêu gọi và khóa nhận sau tối đa 90 ngày.",
     href: "/don-vi-to-chuc",
     linkLabel: "Xem quy trình 0% phí cho ban tổ chức →",
   },
@@ -54,7 +57,7 @@ const PRACTICAL_PILLARS: readonly {
     article: "Điều 18 NĐ 93/2021",
     title: "Phối hợp chính quyền & UBMTTQ địa phương thụ hưởng",
     description:
-      "Thống nhất phạm vi, đối tượng, mức hỗ trợ và lịch bàn giao với UBND hoặc UBMTTQ nơi thụ hưởng để tránh trùng lặp và có biên bản xác nhận hợp lệ sau giải ngân.",
+      "Thống nhất phạm vi, đối tượng và lịch bàn giao với UBND hoặc UBMTTQ địa phương để có biên bản xác nhận hợp lệ.",
     href: "/trai-nghiem",
     linkLabel: "Xem chiến dịch mẫu 60 giây →",
   },
@@ -64,7 +67,10 @@ const PRACTICAL_PILLARS: readonly {
     article: "Điều 19 & Điều 20 NĐ 93/2021",
     title: "Công khai sao kê, chứng từ & Báo cáo A4/PDF có mã QR đối chiếu",
     description:
-      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, bản tin cập nhật tài chính công khai (được bộ quét PII cục bộ tại /me/campaigns/[id] bảo vệ SĐT/CCCD/mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ), hóa đơn mua sắm và biên bản giao nhận đã che CCCD/SĐT theo Nghị định 13/2023 (bằng công cụ cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn), soạn báo cáo tổng kết tác động và tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán chính xác bằng BigInt, quét & che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023), đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
+      "Công khai sao kê đầu vào – đầu ra, chứng từ đã che CCCD/SĐT theo Nghị định 13/2023 và xuất Báo cáo A4/PDF kèm mã QR đối chiếu.",
+    detailsLabel: "Chi tiết công cụ công khai sao kê, báo cáo tác động và xuất PDF A4 trên Give.vn",
+    details:
+      "Bản tin cập nhật tài chính tại /me/campaigns/[id] có bộ quét PII cục bộ bảo vệ SĐT/CCCD/mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ; hóa đơn và biên bản giao nhận che CCCD/SĐT cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn; soạn báo cáo tổng kết tác động và tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán chính xác bằng BigInt, quét & che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023); đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
     href: "/minh-bach",
     linkLabel: "Xem sổ cái minh bạch trực tiếp →",
   },
@@ -95,11 +101,16 @@ export default function Decree93ChecklistPage() {
               Nghị định 93/2021/NĐ-CP · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Tự chấm điểm mức độ sẵn sàng hồ sơ thiện nguyện qua 10 tiêu chí thực hành (Trước vận động · Trong vận động
-              · Giải ngân &amp; Công khai sao kê), nhận ngay danh sách việc cần bổ sung và tạo sẵn Mẫu 1 (Điều 17) cùng
-              Mẫu 2 (Điều 19) để sao chép hoặc in PDF miễn phí.
-            </p>
+            <div className="mt-4 flex items-start gap-2 sm:mt-6">
+              <p className="max-w-[68ch] text-muted">
+                Tự chấm điểm 10 tiêu chí Nghị định 93/2021 và tạo sẵn Mẫu 1 (Điều 17), Mẫu 2 (Điều 19) để sao chép hoặc
+                in PDF miễn phí.
+              </p>
+              <InfoTip label="Chi tiết bộ công cụ tự rà soát Nghị định 93/2021" className="mt-0.5 shrink-0">
+                Bao phủ 3 giai đoạn (Trước vận động · Trong vận động · Giải ngân &amp; Công khai sao kê), tự tổng hợp
+                việc cần bổ sung ngay trên trình duyệt — không cần đăng nhập hay gửi dữ liệu lên máy chủ.
+              </InfoTip>
+            </div>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6 print:hidden">
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
@@ -108,17 +119,8 @@ export default function Decree93ChecklistPage() {
               <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
                 Thử đọc &amp; đối soát sao kê PDF/CSV/Excel (47 ngân hàng)
               </Link>
-              <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
-                Kiểm tra rủi ro AI &amp; DOSafe
-              </Link>
               <Link href="/du-toan" className="inline-flex min-h-11 items-center justify-center link">
                 Lập dự toán chiến dịch
-              </Link>
-              <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-                Hỏi Trợ lý AI DOS Claw
-              </Link>
-              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
-                Tạo Poster VietQR minh bạch
               </Link>
             </div>
           </div>
@@ -135,8 +137,7 @@ export default function Decree93ChecklistPage() {
           Bảng tự rà soát 10 tiêu chí Nghị định 93/2021/NĐ-CP
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Đánh dấu các bước ban vận động của bạn đã chuẩn bị. Điểm số, nhóm rủi ro và kế hoạch ưu tiên sẽ tự động cập
-          nhật ngay trên thiết bị của bạn mà không cần đăng nhập hay gửi dữ liệu lên máy chủ.
+          Đánh dấu các bước đã chuẩn bị — điểm số và kế hoạch ưu tiên cập nhật ngay trên thiết bị của bạn.
         </p>
 
         <div className="mt-6">
@@ -154,8 +155,7 @@ export default function Decree93ChecklistPage() {
           Tóm tắt thực hành 3 trục cốt lõi của Nghị định 93/2021
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Ba nguyên tắc xuyên suốt giúp cá nhân và tổ chức vận động bảo vệ uy tín trước cộng đồng, nhà tài trợ doanh
-          nghiệp và cơ quan quản lý.
+          Ba nguyên tắc cốt lõi giúp cá nhân và tổ chức vận động minh bạch trước cộng đồng và cơ quan quản lý.
         </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
@@ -168,7 +168,14 @@ export default function Decree93ChecklistPage() {
                 <Badge tone="neutral">{pillar.article}</Badge>
               </div>
               <h3 className="mt-4 text-h3 text-fg">{pillar.title}</h3>
-              <p className="mt-2 max-w-[68ch] text-sm text-muted">{pillar.description}</p>
+              <div className="mt-2 flex items-start gap-1.5">
+                <p className="max-w-[68ch] text-sm text-muted">{pillar.description}</p>
+                {pillar.details && pillar.detailsLabel && (
+                  <InfoTip label={pillar.detailsLabel} className="mt-0.5 shrink-0">
+                    {pillar.details}
+                  </InfoTip>
+                )}
+              </div>
               <Link
                 href={pillar.href}
                 className="mt-3 inline-flex min-h-11 items-center justify-self-start text-sm link print:hidden"
@@ -190,8 +197,7 @@ export default function Decree93ChecklistPage() {
           Câu hỏi thường gặp về Nghị định 93/2021/NĐ-CP
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp nhanh các thắc mắc phổ biến của cá nhân, câu lạc bộ thiện nguyện và tổ chức xã hội khi mở đợt vận
-          động và công khai sao kê.
+          Giải đáp nhanh các thắc mắc thường gặp khi mở đợt vận động và công khai sao kê.
         </p>
 
         <Accordion type="multiple" className="mt-6 card">
@@ -217,16 +223,21 @@ export default function Decree93ChecklistPage() {
           <h2 id="nd93-next-steps-heading" className="text-h2">
             Tự động hóa minh bạch Nghị định 93 ngay từ ngày đầu phát động
           </h2>
-          <p className="mt-2 max-w-[68ch] text-muted">
-            Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn — tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời
-            gian thực (0–100) ngay khi soạn thảo, kiểm tra chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải
-            ngân (áp dụng 1 chạm, không tự ghi đè), tiền về thẳng tài khoản qua VietQR, đăng bản tin cập nhật tiến độ
-            tại /me/campaigns/[id] có bộ quét &amp; che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023 (giữ nguyên số tiền
-            VNĐ, nhắc đặt Công khai với cập nhật tài chính), soạn báo cáo tổng kết tác động &amp; tóm tắt tri ân tại
-            /me/campaigns/[id]#impact-report (đối soát số dư quyết toán bằng BigInt, che ẩn PII cục bộ), đối soát sao kê
-            tự động và in / xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao
-            kèm mã QR đối chiếu trực tiếp về /sao-ke.
-          </p>
+          <div className="mt-2 flex items-start gap-2">
+            <p className="max-w-[68ch] text-muted">
+              Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn — nhận tiền thẳng qua VietQR, đối soát sao kê tự động và
+              xuất Báo cáo A4/PDF kèm mã QR đối chiếu.
+            </p>
+            <InfoTip label="Chi tiết quy trình tự động hóa Nghị định 93 trên Give.vn" className="mt-0.5 shrink-0">
+              Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100) ngay khi soạn thảo, kiểm tra
+              chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè); đăng
+              bản tin cập nhật tiến độ tại /me/campaigns/[id] có bộ quét &amp; che ẩn PII 1 chạm cục bộ theo Nghị định
+              13/2023 (giữ nguyên số tiền VNĐ, nhắc đặt Công khai với cập nhật tài chính); soạn báo cáo tổng kết tác
+              động &amp; tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán bằng BigInt); in
+              / xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR
+              đối chiếu trực tiếp về /sao-ke.
+            </InfoTip>
+          </div>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">

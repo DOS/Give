@@ -46,19 +46,7 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
     expect(hero.querySelector('.btn-primary[href="/tao-chien-dich"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/minh-bach"]')).not.toBeNull()
-    expect(hero.querySelector('a[href="/kiem-tra-ai"]')).not.toBeNull()
-    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
-    expect(heroAssistantLink).not.toBeNull()
-    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
-    expect(heroAssistantLink?.className).toContain("min-h-11")
-    expect(heroAssistantLink?.className).toContain("link")
-    expect(heroAssistantLink?.className).not.toContain("btn-primary")
-    const heroPosterLink = hero.querySelector('a[href="/tao-poster-qr"]')
-    expect(heroPosterLink).not.toBeNull()
-    expect(heroPosterLink?.textContent).toContain("Poster VietQR")
-    expect(heroPosterLink?.className).toContain("min-h-11")
-    expect(heroPosterLink?.className).toContain("link")
-    expect(heroPosterLink?.className).not.toContain("btn-primary")
+    expect(hero.querySelectorAll("a[href]").length).toBeLessThanOrEqual(3)
 
     const bottomSection = sections[sections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
@@ -120,13 +108,26 @@ describe("BudgetPlannerPage (/du-toan, DOS/Give#551)", () => {
       )
     }
 
-    // Strict semantic tokens only: zero raw Tailwind palette classes
+    // Strict semantic tokens only: zero raw Tailwind palette classes and zero rounded-full pills
     expect(html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
     )
+    expect(html).not.toContain("rounded-full")
 
     // Zero nested bordered cards
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // Progressive disclosure via native InfoTip popovers with descriptive aria-labels (DOS/Give#698)
+    const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
+    const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
+    expect(infoPopovers.length).toBeGreaterThanOrEqual(7)
+    expect(infoTriggers).toHaveLength(infoPopovers.length)
+    for (const trigger of infoTriggers) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
+    expect(doc.querySelector('[data-privacy-notice] [data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

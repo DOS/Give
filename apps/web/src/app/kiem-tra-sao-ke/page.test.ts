@@ -188,10 +188,32 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     }
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
 
-    // Strict semantic tokens only: zero raw Tailwind palette classes
+    // Strict semantic tokens only: zero raw Tailwind palette classes and zero rounded-full pills
     expect(html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
     )
+    expect(html).not.toContain("rounded-full")
+
+    // Progressive disclosure via native InfoTip popovers with descriptive aria-labels (DOS/Give#698)
+    const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
+    const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
+    expect(infoPopovers.length).toBeGreaterThanOrEqual(5)
+    expect(infoTriggers).toHaveLength(infoPopovers.length)
+    for (const trigger of infoTriggers) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
+    expect(
+      hero.querySelector(
+        '[data-slot="infotip-trigger"][aria-label="Danh sách 9 ngân hàng Việt Nam hỗ trợ nhận diện tự động"]'
+      )
+    ).not.toBeNull()
+    expect(
+      privacyCallout?.querySelector(
+        '[data-slot="infotip-trigger"][aria-label="Chi tiết cam kết bảo mật Nghị định 13/2023 và xử lý cục bộ trên trình duyệt"]'
+      )
+    ).not.toBeNull()
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

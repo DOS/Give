@@ -213,5 +213,21 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     })
     expect(firstRow.getAttribute("data-checked")).toBe("true")
     expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")
+
+    // Every criterion row mounts a native InfoTip popover whose trigger sits above the stretched label (DOS/Give#698).
+    for (const row of rows) {
+      const tipTrigger = row.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
+      const tipPopover = row.querySelector<HTMLDivElement>('[data-slot="infotip-popover"][popover="auto"]')
+      expect(tipTrigger).not.toBeNull()
+      expect(tipPopover).not.toBeNull()
+      expect((tipTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+      expect(tipPopover?.textContent).toContain("Give.vn tự động hóa:")
+    }
+    const firstTipTrigger = firstRow.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    act(() => {
+      firstTipTrigger.click()
+    })
+    expect(firstRow.getAttribute("data-checked")).toBe("true")
+    expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")
   })
 })
