@@ -349,11 +349,10 @@ describe("GET /me/campaigns/[id]/unmatched/export (DOS/Give#419)", () => {
     log.mockRestore()
   })
 
-  it("recognizes OCR-corrupted and transposed GV codes in bank memos for top CSV suggestion while keeping strict zero-PII", async () => {
-    const validCodeOcr = makeReferenceCode("7K2M9Q")
-    const validCodeSwap = makeReferenceCode("4P8N3R")
-    const ocrCorrupt = validCodeOcr.replace("Q", "O")
-    const transposed = validCodeSwap.slice(0, 6) + validCodeSwap[7] + validCodeSwap[6] + validCodeSwap[8]
+  it("enforces exportMinimal zero-PII stripping and ranks non-PII exact/near amount and blocked rows", async () => {
+    const validCodeExact = makeReferenceCode("7K2M9Q")
+    const validCodeNear = makeReferenceCode("4P8N3R")
+    const validCodeMemoOnly = makeReferenceCode("9D3W7T")
 
     state.handler = (call) => {
       if (call.target === "rpc:managed_campaigns") return { data: campaign }
@@ -361,33 +360,48 @@ describe("GET /me/campaigns/[id]/unmatched/export (DOS/Give#419)", () => {
         return {
           data: [
             {
-              id: "c-ocr",
+              id: "c-exact",
               kind: "donation",
-              reference_code: validCodeOcr,
-              intended_amount: 850_000,
+              reference_code: validCodeExact,
+              intended_amount: 500_000,
               received_amount: 0,
               status: "awaiting_transfer",
-              public_name: "LEAKED_OCR_DONOR",
-              guest_name: "LEAKED_OCR_GUEST",
+              public_name: "LEAKED_EXACT_DONOR",
+              guest_name: "LEAKED_EXACT_GUEST",
               is_anonymous: false,
               created_at: "2026-11-10T03:00:00.000Z",
               contributor_user_id: null,
-              guest_email: "ocr-secret@example.vn",
+              guest_email: "exact-secret@example.vn",
               refunds: [],
             },
             {
-              id: "c-swap",
+              id: "c-near",
               kind: "donation",
-              reference_code: validCodeSwap,
-              intended_amount: 750_000,
+              reference_code: validCodeNear,
+              intended_amount: 400_000,
               received_amount: 0,
               status: "awaiting_transfer",
-              public_name: "LEAKED_SWAP_DONOR",
+              public_name: "LEAKED_NEAR_DONOR",
+              guest_name: null,
+              is_anonymous: false,
+              created_at: "2026-11-10T03:30:00.000Z",
+              contributor_user_id: null,
+              guest_email: "near-secret@example.vn",
+              refunds: [],
+            },
+            {
+              id: "c-memo-only",
+              kind: "donation",
+              reference_code: validCodeMemoOnly,
+              intended_amount: 950_000,
+              received_amount: 0,
+              status: "awaiting_transfer",
+              public_name: "LEAKED_MEMO_DONOR",
               guest_name: null,
               is_anonymous: false,
               created_at: "2026-11-10T03:00:00.000Z",
               contributor_user_id: null,
-              guest_email: "swap-secret@example.vn",
+              guest_email: "memo-secret@example.vn",
               refunds: [],
             },
           ],
@@ -398,18 +412,24 @@ describe("GET /me/campaigns/[id]/unmatched/export (DOS/Give#419)", () => {
         if (select.includes("inbound_explanation_returns!inner")) return { data: [] }
         return {
           data: [
-            makeUnmatchedRow("tx-ocr", 150_000, {
-              description: `UNG HO ${ocrCorrupt} SDT 0901234567 CCCD 001203045678`,
-              counterparty_name: "LEAKED_CP_OCR",
+            // Even if a non-projecting mock/payload injects raw PII fields, exportMinimal must strip them before ranking.
+            makeUnmatchedRow("tx-exact", 500_000, {
+              description: `UNG HO ${validCodeMemoOnly} SDT 0901234567 CCCD 001203045678`,
+              counterparty_name: "LEAKED_MEMO_DONOR",
               counterparty_account_masked: "****4321",
             }),
-            makeUnmatchedRow("tx-swap", 160_000, {
-              description: `CK ${transposed} SDT 0987654321 CCCD 079200012345`,
-              counterparty_name: "LEAKED_CP_SWAP",
+            makeUnmatchedRow("tx-near", 390_000, {
+              description: "CK LEAKED_RAW_MEMO SDT 0987654321 CCCD 079200012345",
+              counterparty_name: "LEAKED_CP_NEAR",
               counterparty_account_masked: "****8765",
             }),
-            makeUnmatchedRow("tx-blocked-ocr", 150_000, {
-              description: `UNG HO ${validCodeOcr}`,
+            makeUnmatchedRow("tx-memo-stripped", 150_000, {
+              description: `UNG HO ${validCodeMemoOnly}`,
+              counterparty_name: "LEAKED_MEMO_DONOR",
+              counterparty_account_masked: "****1111",
+            }),
+            makeUnmatchedRow("tx-blocked", 500_000, {
+              description: `UNG HO ${validCodeExact}`,
               counterparty_name: "LEAKED_CP_BLOCKED",
               account: { owner_user_id: EDITOR },
             }),
@@ -436,32 +456,40 @@ describe("GET /me/campaigns/[id]/unmatched/export (DOS/Give#419)", () => {
 
     const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
     const lines = body.slice(1).split("\r\n")
-    expect(lines).toHaveLength(4)
+    expect(lines).toHaveLength(5)
 
-    const ocrLine = lines.find((l) => l.startsWith("tx-ocr,"))!
-    expect(ocrLine).toContain(`,Không,1,${validCodeOcr},Gợi ý khớp cao`)
-    const swapLine = lines.find((l) => l.startsWith("tx-swap,"))!
-    expect(swapLine).toContain(`,Không,1,${validCodeSwap},Gợi ý khớp cao`)
-    const blockedLine = lines.find((l) => l.startsWith("tx-blocked-ocr,"))!
+    // exact_amount (50) + date_close (15) = 65 -> high (memo/name pointing to c-memo-only was stripped!)
+    const exactLine = lines.find((l) => l.startsWith("tx-exact,"))!
+    expect(exactLine).toContain(`,Không,1,${validCodeExact},Gợi ý khớp cao`)
+    // near_amount (28, -10k <= 20k & 2.5% <= 5%) + date_close (15) = 43 -> medium
+    const nearLine = lines.find((l) => l.startsWith("tx-near,"))!
+    expect(nearLine).toContain(`,Không,1,${validCodeNear},Khả năng trung bình`)
+    // Raw memo/name stripped by exportMinimal -> no amount match -> 0 suggestions
+    const strippedLine = lines.find((l) => l.startsWith("tx-memo-stripped,"))!
+    expect(strippedLine).toContain(",Không,0,,")
+    // #119/#148 owner mismatch -> blocked with 0 suggestions
+    const blockedLine = lines.find((l) => l.startsWith("tx-blocked,"))!
     expect(blockedLine).toContain(",Có,0,,")
 
-    // Strict zero-PII assertions: no donor names, emails, phones, CCCD, raw memos, or corrupted tokens
-    expect(body).not.toContain("LEAKED_OCR_DONOR")
-    expect(body).not.toContain("LEAKED_OCR_GUEST")
-    expect(body).not.toContain("ocr-secret@example.vn")
-    expect(body).not.toContain("LEAKED_SWAP_DONOR")
-    expect(body).not.toContain("swap-secret@example.vn")
-    expect(body).not.toContain("LEAKED_CP_OCR")
-    expect(body).not.toContain("LEAKED_CP_SWAP")
+    // Strict zero-PII assertions: no donor names, emails, phones, CCCD, masked accounts, or raw memos
+    expect(body).not.toContain("LEAKED_EXACT_DONOR")
+    expect(body).not.toContain("LEAKED_EXACT_GUEST")
+    expect(body).not.toContain("exact-secret@example.vn")
+    expect(body).not.toContain("LEAKED_NEAR_DONOR")
+    expect(body).not.toContain("near-secret@example.vn")
+    expect(body).not.toContain("LEAKED_MEMO_DONOR")
+    expect(body).not.toContain("memo-secret@example.vn")
+    expect(body).not.toContain("LEAKED_CP_NEAR")
     expect(body).not.toContain("LEAKED_CP_BLOCKED")
+    expect(body).not.toContain("LEAKED_RAW_MEMO")
     expect(body).not.toContain("****4321")
     expect(body).not.toContain("****8765")
+    expect(body).not.toContain("****1111")
     expect(body).not.toContain("0901234567")
     expect(body).not.toContain("001203045678")
     expect(body).not.toContain("0987654321")
     expect(body).not.toContain("079200012345")
-    expect(body).not.toContain(ocrCorrupt)
-    expect(body).not.toContain(transposed)
+    expect(body).not.toContain(validCodeMemoOnly)
     expect(body).not.toContain("UNG HO")
   })
 })

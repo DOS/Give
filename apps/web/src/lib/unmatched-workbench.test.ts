@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { Db } from "./campaigns"
 import type { MatchCandidate, PaidBreakdown, UnmatchedRow } from "./reconciliation"
 import { makeReferenceCode } from "./statement-checker/reconciliation-matcher"
-import { buildSmartUnmatchedSuggestions, SMART_MATCH_REASONS } from "./unmatched-assistant"
+import { buildSmartUnmatchedSuggestions, SMART_MATCH_REASON_LABELS, SMART_MATCH_REASONS } from "./unmatched-assistant"
 import {
   anonymizeCandidatesForExport,
   buildUnmatchedAuditCsv,
@@ -649,6 +649,42 @@ describe("listUnmatchedPaginated (bounded, PGRST103-safe, zero-PII export mode)"
     expect(capped.isTruncated).toBe(true)
     expect(capped.transactions).toHaveLength(4)
   })
+
+  it("forces PII fields to null under exportMinimal even if an upstream payload returns them", async () => {
+    const leakyRow = {
+      id: "leaky-1",
+      campaign_id: CAMPAIGN,
+      receiving_account_id: ACCOUNT,
+      provider_tx_id: "FT-LEAKY-1",
+      asset: "VND",
+      amount: 300_000,
+      booked_at: "2026-11-10T04:00:00.000Z",
+      booked_date_only: false,
+      description: `UNG HO ${VALID_CODE_A} SDT 0901234567`,
+      counterparty_name: "NGUYEN VAN LEAK",
+      counterparty_account_masked: "****9999",
+      source: "statement_import",
+      after_close: false,
+      account: { owner_user_id: OWNER },
+      binding: { receiving_account_id: ACCOUNT },
+    }
+    const db = fakeDb((call) => {
+      const select = String(op(call, "select")?.[0] ?? "")
+      if (select.includes("inbound_explanation_returns!inner")) return { data: [] }
+      return { data: [leakyRow] }
+    }) as unknown as Db
+
+    const minimal = await listUnmatchedPaginated(db, CAMPAIGN, { exportMinimal: true })
+    expect(minimal.transactions).toHaveLength(1)
+    expect(minimal.transactions[0].description).toBeNull()
+    expect(minimal.transactions[0].counterparty_name).toBeNull()
+    expect(minimal.transactions[0].counterparty_account_masked).toBeNull()
+
+    const full = await listUnmatchedPaginated(db, CAMPAIGN, { exportMinimal: false })
+    expect(full.transactions[0].description).toBe(leakyRow.description)
+    expect(full.transactions[0].counterparty_name).toBe(leakyRow.counterparty_name)
+    expect(full.transactions[0].counterparty_account_masked).toBe(leakyRow.counterparty_account_masked)
+  })
 })
 
 describe("buildUnmatchedAuditCsv (zero-PII, UTF-8 BOM, DDE-safe)", () => {
@@ -775,5 +811,191 @@ describe("buildUnmatchedAuditCsv (zero-PII, UTF-8 BOM, DDE-safe)", () => {
     expect(built.csv).not.toContain(ocrCorrupt)
     expect(built.csv).not.toContain(transposed)
     expect(built.csv).not.toContain("UNG HO")
+  })
+
+  it("handles all-null minimal rows, near_amount, 3-tx split clusters, collisions, non-VND, and empty batches", () => {
+    expect(CANDIDATE_REASON_LABELS.near_amount).toBe(SMART_MATCH_REASON_LABELS.near_amount)
+    expect(CANDIDATE_REASON_LABELS.split_cluster).toBe(SMART_MATCH_REASON_LABELS.split_cluster)
+
+    // 1. All-null description/counterparty/masked + anonymizeCandidatesForExport: exact_amount & near_amount
+    const anonCandidates = anonymizeCandidatesForExport([
+      makeCandidate({
+        id: "cand-min-exact",
+        reference_code: VALID_CODE_A,
+        intended_amount: 500_000,
+        created_at: "2026-11-10T03:00:00.000Z",
+        public_name: "SENSITIVE_EXACT_NAME",
+        guest_name: "SENSITIVE_EXACT_GUEST",
+      }),
+      makeCandidate({
+        id: "cand-min-near",
+        reference_code: VALID_CODE_B,
+        intended_amount: 400_000,
+        created_at: "2026-11-10T03:00:00.000Z",
+        public_name: "SENSITIVE_NEAR_NAME",
+      }),
+    ])
+    const txNullExact = makeTx({
+      id: "tx-null-exact",
+      amount: 500_000,
+      booked_at: "2026-11-10T04:00:00.000Z",
+      description: null,
+      counterparty_name: null,
+      counterparty_account_masked: null,
+    })
+    const txNullNear = makeTx({
+      id: "tx-null-near",
+      amount: 390_000,
+      booked_at: "2026-11-10T04:00:00.000Z",
+      description: null,
+      counterparty_name: null,
+      counterparty_account_masked: null,
+    })
+    const minimalItems = buildUnmatchedWorkbenchItems({
+      transactions: [txNullExact, txNullNear],
+      candidates: anonCandidates,
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    expect(minimalItems[0].suggestions[0]).toMatchObject({
+      score: 65,
+      confidence: "high",
+      exactAmount: true,
+      reasons: ["exact_amount", "date_close"],
+    })
+    expect(minimalItems[1].suggestions[0]).toMatchObject({
+      score: 43,
+      confidence: "medium",
+      exactAmount: false,
+      reasons: ["near_amount", "date_close"],
+    })
+
+    // 2. 3-tx split_cluster parity with buildSmartUnmatchedSuggestions
+    const split3Candidate = makeCandidate({
+      id: "cand-split-3",
+      reference_code: VALID_CODE_A,
+      intended_amount: 1_000_000,
+      public_name: "Tran Thi Split",
+      created_at: "2026-11-10T01:00:00.000Z",
+    })
+    const split3Txs = [
+      makeTx({
+        id: "tx-sp3-1",
+        amount: 300_000,
+        booked_at: "2026-11-10T02:00:00.000Z",
+        counterparty_name: "TRAN THI SPLIT",
+        description: null,
+      }),
+      makeTx({
+        id: "tx-sp3-2",
+        amount: 350_000,
+        booked_at: "2026-11-10T03:00:00.000Z",
+        counterparty_name: "TRAN THI SPLIT",
+        description: null,
+      }),
+      makeTx({
+        id: "tx-sp3-3",
+        amount: 350_000,
+        booked_at: "2026-11-10T04:00:00.000Z",
+        counterparty_name: "TRAN THI SPLIT",
+        description: null,
+      }),
+    ]
+    const split3Smart = buildSmartUnmatchedSuggestions(split3Txs, [split3Candidate], {
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    const split3Items = buildUnmatchedWorkbenchItems({
+      transactions: split3Txs,
+      candidates: [split3Candidate],
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    const split3Health = computeUnmatchedHealth({ items: split3Items })
+    expect(split3Smart.summary.splitClusterCount).toBe(3)
+    expect(split3Health.suggestedReadyCount).toBe(split3Smart.summary.highConfidenceCount)
+    expect(split3Health.suggestedReadyCount).toBe(3)
+    for (const item of split3Items) {
+      expect(item.suggestions[0]?.reasons).toContain("split_cluster")
+    }
+
+    // 3. 1-to-1 collision KPI parity (both remain high confidence in KPI strip while batchEligible is 0)
+    const collisionCand = makeCandidate({
+      id: "cand-collision",
+      reference_code: VALID_CODE_B,
+      intended_amount: 500_000,
+      created_at: "2026-11-10T02:00:00.000Z",
+    })
+    const collisionTxs = [
+      makeTx({ id: "tx-col-1", amount: 500_000, description: `CK ${VALID_CODE_B}` }),
+      makeTx({ id: "tx-col-2", amount: 500_000, description: `CK ${VALID_CODE_B}` }),
+    ]
+    const collisionSmart = buildSmartUnmatchedSuggestions(collisionTxs, [collisionCand], {
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    const collisionItems = buildUnmatchedWorkbenchItems({
+      transactions: collisionTxs,
+      candidates: [collisionCand],
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    const collisionHealth = computeUnmatchedHealth({ items: collisionItems })
+    expect(collisionSmart.summary.collisionCount).toBe(2)
+    expect(collisionSmart.summary.batchEligibleCount).toBe(0)
+    expect(collisionHealth.suggestedReadyCount).toBe(collisionSmart.summary.highConfidenceCount)
+    expect(collisionHealth.suggestedReadyCount).toBe(2)
+
+    // 4. Non-VND asset (USD): never false-matches VND amount; code match keeps exactAmount=false and VND totals=0
+    const usdNoCode = makeTx({
+      id: "tx-usd-plain",
+      asset: "USD",
+      amount: 500_000,
+      description: null,
+      counterparty_name: null,
+    })
+    const usdWithCode = makeTx({
+      id: "tx-usd-code",
+      asset: "USD",
+      amount: 25,
+      description: `DONATE ${VALID_CODE_A}`,
+      counterparty_name: null,
+    })
+    const usdItems = buildUnmatchedWorkbenchItems({
+      transactions: [usdNoCode, usdWithCode],
+      candidates: anonCandidates,
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    expect(usdItems[0].suggestions).toEqual([])
+    expect(usdItems[1].suggestions[0]).toMatchObject({
+      confidence: "high",
+      exactAmount: false,
+      reasons: ["exact_code", "date_close"],
+    })
+    const usdHealth = computeUnmatchedHealth({ items: usdItems })
+    expect(usdHealth.unmatchedCount).toBe(2)
+    expect(usdHealth.unmatchedAmountVnd).toBe(0)
+    expect(usdHealth.suggestedReadyCount).toBe(1)
+    expect(usdHealth.suggestedReadyAmountVnd).toBe(0)
+    const usdCsv = buildUnmatchedAuditCsv({ items: usdItems })
+    const usdCodeRow = usdCsv.csv.slice(1).split("\r\n")[2]
+    expect(usdCodeRow).toContain(",USD,,")
+    expect(usdCodeRow).toContain(`,${VALID_CODE_A},${CANDIDATE_CONFIDENCE_LABELS.high}`)
+
+    // 5. Empty batch parity
+    const emptySmart = buildSmartUnmatchedSuggestions([], anonCandidates, { organizerId: OWNER, viewerId: OWNER })
+    const emptyItems = buildUnmatchedWorkbenchItems({
+      transactions: [],
+      candidates: anonCandidates,
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    const emptyHealth = computeUnmatchedHealth({ items: emptyItems })
+    expect(emptyItems).toEqual([])
+    expect(emptyHealth.unmatchedCount).toBe(emptySmart.summary.totalTransactions)
+    expect(emptyHealth.suggestedReadyCount).toBe(emptySmart.summary.highConfidenceCount)
+    expect(emptyHealth.blockedCount).toBe(emptySmart.summary.blockedCount)
+    expect(emptyHealth.unmatchedAmountVnd).toBe(0)
   })
 })

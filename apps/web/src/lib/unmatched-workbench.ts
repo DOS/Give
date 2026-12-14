@@ -571,12 +571,14 @@ async function paginateUnmatchedBranch(
     explanationEmbed,
     neverExplained,
     columns,
+    exportMinimal,
     pageSize,
     maxRows,
   }: {
     explanationEmbed: string
     neverExplained: boolean
     columns: string
+    exportMinimal: boolean
     pageSize: number
     maxRows: number
   }
@@ -638,9 +640,9 @@ async function paginateUnmatchedBranch(
         amount: safeNonNegativeAmount(tx.amount),
         booked_at: tx.booked_at,
         booked_date_only: Boolean(tx.booked_date_only),
-        description: tx.description ?? null,
-        counterparty_name: tx.counterparty_name ?? null,
-        counterparty_account_masked: tx.counterparty_account_masked ?? null,
+        description: exportMinimal ? null : (tx.description ?? null),
+        counterparty_name: exportMinimal ? null : (tx.counterparty_name ?? null),
+        counterparty_account_masked: exportMinimal ? null : (tx.counterparty_account_masked ?? null),
         source: tx.source,
         after_close: Boolean(tx.after_close),
         account_owner_id: one(account)?.owner_user_id ?? null,
@@ -696,13 +698,15 @@ export async function listUnmatchedPaginated(
 ): Promise<PaginatedUnmatchedResult> {
   const pageSize = normalizePositiveInt(options.pageSize, UNMATCHED_WORKBENCH_PAGE_SIZE, UNMATCHED_WORKBENCH_PAGE_SIZE)
   const maxRows = normalizePositiveInt(options.maxRows, UNMATCHED_WORKBENCH_MAX_ROWS)
-  const columns = options.exportMinimal ? EXPORT_UNMATCHED_COLUMNS : WORKBENCH_UNMATCHED_COLUMNS
+  const exportMinimal = Boolean(options.exportMinimal)
+  const columns = exportMinimal ? EXPORT_UNMATCHED_COLUMNS : WORKBENCH_UNMATCHED_COLUMNS
 
   const [open, returned] = await Promise.all([
     paginateUnmatchedBranch(db, campaignId, {
       explanationEmbed: "inbound_explanations(bank_transaction_id)",
       neverExplained: true,
       columns,
+      exportMinimal,
       pageSize,
       maxRows,
     }),
@@ -711,6 +715,7 @@ export async function listUnmatchedPaginated(
         "explanation:inbound_explanations!inner(kind, returned:inbound_explanation_returns!inner(returned_at))",
       neverExplained: false,
       columns,
+      exportMinimal,
       pageSize,
       maxRows,
     }),
@@ -780,8 +785,11 @@ function unmatchedStatusLabel(item: UnmatchedWorkbenchItem): string {
 
 /**
  * Strips donor display names from candidates before running ranking on the
- * zero-PII export path so only amount (`waitsFor`), opaque `GV...` reference
- * codes, and booking-date proximity are evaluated.
+ * zero-PII export path. Combined with `listUnmatchedPaginated(..., { exportMinimal: true })`
+ * (which strips `description`, `counterparty_name`, and `counterparty_account_masked`),
+ * the export path evaluates only non-PII signals (`exact_amount` / `near_amount` +
+ * booking-date proximity) and emits only opaque `GV...` reference codes as suggestion
+ * identifiers.
  */
 export function anonymizeCandidatesForExport(candidates: readonly MatchCandidate[]): MatchCandidate[] {
   return candidates.map((c) => ({
