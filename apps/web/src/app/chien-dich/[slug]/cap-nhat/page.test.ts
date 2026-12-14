@@ -12,6 +12,10 @@
  * - `BreadcrumbList` + `CollectionPage` JSON-LD via `safeJsonLd()` and `siteOrigin()`.
  * - Next.js 16 `error.tsx` (`{ error, retry }`) and `not-found.tsx`.
  */
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -319,6 +323,29 @@ describe("/chien-dich/[slug]/cap-nhat — Public campaign rendering, SEO & priva
     const collectionStr = JSON.stringify(jsonLd[1])
     expect(collectionStr).toContain("Hoàn tất vận chuyển vật liệu lên điểm trường")
     expect(collectionStr).not.toContain("Báo cáo hiện trường dành riêng cho người ủng hộ")
+
+    // DOS/Give#677: MilestoneExecutionTracker step markers & CampaignUpdatesTimeline node markers comply with DESIGN.md Section 5 (4px radius, zero rounded-full / transition-[width])
+    const milestoneStepBadge = doc.querySelector('[data-milestone-item="m-1"] span[aria-hidden="true"]')
+    expect(milestoneStepBadge).not.toBeNull()
+    expect(milestoneStepBadge?.className).toContain("rounded")
+    expect(milestoneStepBadge?.className).not.toContain("rounded-full")
+
+    const timelineNodeMarker = doc.querySelector('[data-update-item="upd-public-1"] > span[aria-hidden="true"]')
+    expect(timelineNodeMarker).not.toBeNull()
+    expect(timelineNodeMarker?.className).toContain("sm:rounded")
+    expect(timelineNodeMarker?.className).not.toContain("rounded-full")
+
+    expect(html).not.toContain("rounded-full")
+    expect(html).not.toContain("transition-[width]")
+  })
+
+  it("keeps MilestoneExecutionTracker.tsx and CampaignUpdatesTimeline.tsx free of rounded-full pills and transition-[width] (DOS/Give#677)", () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    for (const file of ["MilestoneExecutionTracker.tsx", "CampaignUpdatesTimeline.tsx"]) {
+      const src = readFileSync(resolve(dir, file), "utf8")
+      expect(src).not.toMatch(/\brounded-full\b/)
+      expect(src).not.toContain("transition-[width]")
+    }
   })
 
   it("renders unlocked supporter update for signed-in verified supporter while keeping JSON-LD strictly public", async () => {

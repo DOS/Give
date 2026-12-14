@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -281,5 +285,36 @@ describe("AdminMatchesPage (/admin/matches, DOS/Give#491)", () => {
     expect(html).toContain("70.000.000 ₫") // openCommittedCapVnd: 50M + 20M
     expect(html).toContain("45.000.000 ₫") // openAccruedCommitmentVnd: 40M + 5M
     expect(html).toContain("30.000.000 ₫") // totalVerifiedVnd
+
+    // DOS/Give#677: Progress primitive, normalized disclosure summary, tabular figures & zero rounded-full/transition-[width]
+    const pendingBar = cards[0]?.querySelector('[data-slot="progress"][role="progressbar"]')
+    expect(pendingBar).not.toBeNull()
+    expect(pendingBar?.getAttribute("aria-label")).toBe("Tiến độ đối ứng của Công ty Ánh Dương")
+    expect(pendingBar?.getAttribute("aria-valuenow")).toBe("80")
+    expect(pendingBar?.getAttribute("aria-valuemin")).toBe("0")
+    expect(pendingBar?.getAttribute("aria-valuemax")).toBe("100")
+    expect(pendingBar?.className).toContain("rounded")
+    expect(pendingBar?.className).not.toContain("rounded-full")
+    const pendingIndicator = pendingBar?.querySelector('[data-slot="progress-indicator"]')
+    expect(pendingIndicator?.className).toContain("motion-reduce:transition-none")
+    expect(pendingIndicator?.className).not.toContain("rounded-full")
+
+    const editSummary = cards[0]?.querySelector("details > summary")
+    expect(editSummary).not.toBeNull()
+    expect(editSummary?.className).toContain("min-h-11")
+    expect(editSummary?.className).toContain("focus-visible:outline-2")
+    expect(editSummary?.className).toContain("focus-visible:outline-primary")
+    expect(editSummary?.className).toContain("motion-reduce:transition-none")
+
+    expect(html).not.toContain("rounded-full")
+    expect(html).not.toContain("transition-[width]")
+  })
+
+  it("keeps SponsorMatchCard.tsx free of rounded-full pills and layout transition-[width] (DOS/Give#677)", () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const src = readFileSync(resolve(dir, "SponsorMatchCard.tsx"), "utf8")
+    expect(src).not.toMatch(/\brounded-full\b/)
+    expect(src).not.toContain("transition-[width]")
+    expect(src).toContain('from "@/components/ui/Progress"')
   })
 })

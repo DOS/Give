@@ -12,6 +12,7 @@ import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon, DownloadIcon, PrinterIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
+import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
@@ -549,19 +550,14 @@ function FulfillmentHealthStrip({
         <p className="text-sm text-muted tabular-nums">Tổng {COUNT.format(health.totalPaid)} lượt đã thanh toán đủ</p>
       </div>
 
-      <div
-        role="progressbar"
+      <Progress
+        value={health.deliveredPct}
+        max={100}
+        size="md"
+        track="surface"
+        tone="primary"
         aria-label="Tỷ lệ giao quà hoàn tất"
-        aria-valuenow={health.deliveredPct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="h-2 w-full overflow-hidden rounded bg-surface"
-      >
-        <div
-          className="h-full bg-primary transition-[width] duration-150"
-          style={{ width: `${health.deliveredPct}%` }}
-        />
-      </div>
+      />
 
       <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
         <div data-kpi="delivered">
