@@ -212,6 +212,20 @@ export default function PrivacyPage() {
                 <strong className="font-semibold">/bao-cao</strong>) — tuyệt đối không phải mã QR chuyển khoản hay
                 VietQR thanh toán.
               </li>
+              <li>
+                <strong className="font-semibold">
+                  Bảo vệ dữ liệu cá nhân trong bản tin cập nhật chiến dịch (/me/campaigns/[id]#updates):
+                </strong>{" "}
+                Trước khi đăng công khai tiến độ chiến dịch, bộ quét PII theo Nghị định 13/2023 và nút tự động che ẩn 1
+                chạm chạy <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> (0 cuộc gọi mạng khi
+                gõ hoặc che ẩn) giúp phát hiện và che SĐT, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân
+                trong bản nháp trong khi vẫn giữ nguyên các con số tiền VNĐ. Nếu chủ chiến dịch hoặc đồng tổ chức biên
+                tập viên chủ động bấm tùy chọn <strong className="font-semibold">Trợ lý biên tập AI</strong> (
+                <strong className="font-semibold">POST /api/campaigns/update-ai-check</strong>), hệ thống lọc bỏ toàn bộ
+                PII trước khi gọi mô hình AI, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không đọc tài khoản
+                ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký
+                PII.
+              </li>
             </ul>
             <p className="text-sm text-muted">
               Lưu ý minh bạch: Chế độ ẩn danh trên Give.vn áp dụng cho toàn bộ trang web và tệp xuất từ Give.vn. Nếu
@@ -271,6 +285,25 @@ export default function PrivacyPage() {
                 <strong className="font-semibold">RAM máy chủ</strong> (không lưu ảnh gốc, không ghi nhật ký PII) để đối
                 chiếu số tiền bằng số nguyên chính xác (BigInt) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định
                 13/2023 — mọi gợi ý áp dụng chủ động, có Hoàn tác, không tự ghi đè.
+              </li>
+              <li>
+                <strong className="font-semibold">
+                  Bộ quét PII &amp; tự động che ẩn 1 chạm cho bản tin cập nhật chiến dịch tại /me/campaigns/[id]#updates
+                  (100% cục bộ trên trình duyệt):
+                </strong>{" "}
+                Quét bản nháp theo Nghị định 13/2023 và tự động che ẩn 1 chạm SĐT, CCCD/CMND, số tài khoản, email, mã
+                bệnh nhân trong khi giữ nguyên các con số tiền VNĐ — thực thi{" "}
+                <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> với{" "}
+                <strong className="font-semibold">0 cuộc gọi mạng</strong> khi đang gõ hoặc bấm che ẩn.
+              </li>
+              <li>
+                <strong className="font-semibold">
+                  Ngoại lệ tùy chọn — Trợ lý biên tập AI cho bản tin cập nhật (POST /api/campaigns/update-ai-check):
+                </strong>{" "}
+                Hoàn toàn tắt mặc định và chỉ chạy khi chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm; hệ
+                thống lọc bỏ PII trước khi gọi mô hình AI, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không
+                đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và
+                không ghi nhật ký PII — mọi gợi ý áp dụng chủ động, có Hoàn tác, không tự ghi đè.
               </li>
             </ul>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
