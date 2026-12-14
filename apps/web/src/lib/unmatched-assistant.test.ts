@@ -9,6 +9,7 @@ import {
   formatBigIntVnd,
   formatSignedDeltaVnd,
   isNearAmountVnd,
+  MAX_GV_TOKENS_PER_MEMO,
   normalizeOcrConfusables,
   redactUnmatchedMemo,
   repairSingleCharChecksum,
@@ -535,6 +536,255 @@ describe("unmatched-assistant 1-to-1 collision detection & strict batchEligible 
     expect(result.summary.blockedCount).toBe(1)
     expect(result.summary.collisionCount).toBe(2)
   })
+
+  it("blocks batchEligible for non-VND, zero, and negative txs with exact_code against settled candidates", () => {
+    const settledDonation = makeCandidate({
+      id: "cand-settled-donation",
+      kind: "donation",
+      status: "received",
+      reference_code: VALID_CODE_A,
+      intended_amount: 500_000,
+      received_amount: 500_000,
+      refunded_amount: 0,
+      public_name: null,
+    })
+    const settledPledge = makeCandidate({
+      id: "cand-settled-pledge",
+      kind: "pledge",
+      status: "paid",
+      reference_code: VALID_CODE_B,
+      intended_amount: 300_000,
+      received_amount: 300_000,
+      refunded_amount: 0,
+      public_name: null,
+    })
+
+    const txUsdc = makeTx({
+      id: "tx-usdc-exact",
+      asset: "USDC",
+      amount: 500_000,
+      description: `UNG HO ${VALID_CODE_A}`,
+      counterparty_name: null,
+    })
+    const txZero = makeTx({
+      id: "tx-zero-exact",
+      asset: "VND",
+      amount: 0,
+      description: `UNG HO ${VALID_CODE_B}`,
+      counterparty_name: null,
+    })
+    const txNegative: SmartUnmatchedTransactionInput = {
+      ...makeTx({
+        id: "tx-neg-exact",
+        asset: "VND",
+        description: `UNG HO ${VALID_CODE_A}`,
+        counterparty_name: null,
+      }),
+      amount: -50_000,
+    }
+
+    const resUsdc = buildSmartUnmatchedSuggestions([txUsdc], [settledDonation])
+    expect(resUsdc.items[0].txAmountVnd).toBeNull()
+    expect(resUsdc.items[0].topSuggestion?.reasons).toContain("exact_code")
+    expect(resUsdc.items[0].topSuggestion?.remainingDueVnd).toBe(0n)
+    expect(resUsdc.items[0].topSuggestion?.exactAmount).toBe(false)
+    expect(resUsdc.items[0].batchEligible).toBe(false)
+
+    const resZero = buildSmartUnmatchedSuggestions([txZero], [settledPledge])
+    expect(resZero.items[0].txAmountVnd).toBeNull()
+    expect(resZero.items[0].topSuggestion?.reasons).toContain("exact_code")
+    expect(resZero.items[0].topSuggestion?.remainingDueVnd).toBe(0n)
+    expect(resZero.items[0].batchEligible).toBe(false)
+
+    const resNeg = buildSmartUnmatchedSuggestions([txNegative], [settledDonation])
+    expect(resNeg.items[0].txAmountVnd).toBeNull()
+    expect(resNeg.items[0].topSuggestion?.reasons).toContain("exact_code")
+    expect(resNeg.items[0].batchEligible).toBe(false)
+  })
+
+  it("rejects exact_amount + date_close alone from batchEligible without code or name identity", () => {
+    const anonCand = makeCandidate({
+      id: "cand-anon-close",
+      reference_code: makeReferenceCode("6N4P8R"),
+      intended_amount: 250_000,
+      public_name: null,
+      created_at: "2026-11-10T01:00:00.000Z",
+    })
+    const tx = makeTx({
+      id: "tx-amt-date-only",
+      amount: 250_000,
+      booked_at: "2026-11-10T04:00:00.000Z",
+      description: "CHUYEN TIEN",
+      counterparty_name: "KHACH LA",
+    })
+
+    const res = buildSmartUnmatchedSuggestions([tx], [anonCand])
+    expect(res.items[0].topConfidence).toBe("high")
+    expect(res.items[0].topSuggestion?.exactAmount).toBe(true)
+    expect(res.items[0].topSuggestion?.reasons).toEqual(["exact_amount", "date_close"])
+    expect(res.items[0].batchEligible).toBe(false)
+    expect(res.batchEligibleTransactionIds).toEqual([])
+  })
+
+  it("rejects 1-to-many tied or ambiguous high-confidence exact-amount candidates from batchEligible", () => {
+    const cand1 = makeCandidate({
+      id: "cand-tie-1",
+      reference_code: VALID_CODE_A,
+      intended_amount: 350_000,
+      public_name: "Tran Van Nam",
+      created_at: "2026-11-10T01:00:00.000Z",
+    })
+    const cand2 = makeCandidate({
+      id: "cand-tie-2",
+      reference_code: VALID_CODE_B,
+      intended_amount: 350_000,
+      public_name: "Tran Van Nam",
+      created_at: "2026-11-10T01:00:00.000Z",
+    })
+    const tx = makeTx({
+      id: "tx-tied",
+      amount: 350_000,
+      booked_at: "2026-11-10T04:00:00.000Z",
+      description: "UNG HO",
+      counterparty_name: "TRAN VAN NAM",
+    })
+
+    const res = buildSmartUnmatchedSuggestions([tx], [cand1, cand2])
+    expect(res.items[0].suggestions).toHaveLength(2)
+    expect(res.items[0].suggestions[0].score).toBe(res.items[0].suggestions[1].score)
+    expect(res.items[0].topConfidence).toBe("high")
+    expect(res.items[0].batchEligible).toBe(false)
+
+    // Must remain ineligible even when maxSuggestionsPerTx is capped to 1
+    const resCap1 = buildSmartUnmatchedSuggestions([tx], [cand1, cand2], { maxSuggestionsPerTx: 1 })
+    expect(resCap1.items[0].suggestions).toHaveLength(1)
+    expect(resCap1.items[0].batchEligible).toBe(false)
+
+    // Untied high-confidence exact-amount runner-up without exact_code is also ambiguous
+    const candSlightlyOlder = makeCandidate({
+      id: "cand-tie-3",
+      reference_code: makeReferenceCode("4P8N3R"),
+      intended_amount: 350_000,
+      public_name: "Tran Van Nam",
+      created_at: "2026-11-05T01:00:00.000Z",
+    })
+    const resAmbiguous = buildSmartUnmatchedSuggestions([tx], [cand1, candSlightlyOlder])
+    expect(resAmbiguous.items[0].suggestions[0].score).toBeGreaterThan(resAmbiguous.items[0].suggestions[1].score)
+    expect(resAmbiguous.items[0].suggestions[1].confidence).toBe("high")
+    expect(resAmbiguous.items[0].suggestions[1].exactAmount).toBe(true)
+    expect(resAmbiguous.items[0].batchEligible).toBe(false)
+  })
+
+  it("excludes blocked txs and >30-day pairs from split_cluster, and hardens direction/prototype/bounds", () => {
+    // 1. Blocked tx excluded from split_cluster
+    const candSplit = makeCandidate({
+      id: "cand-split-guard",
+      reference_code: makeReferenceCode("3M8K4P"),
+      intended_amount: 500_000,
+      public_name: "Le Thi Hoa",
+      created_at: "2026-11-10T00:00:00.000Z",
+    })
+    const txPartOk = makeTx({
+      id: "tx-part-ok",
+      amount: 200_000,
+      booked_at: "2026-11-10T02:00:00.000Z",
+      description: "UNG HO",
+      counterparty_name: "LE THI HOA",
+    })
+    const txPartBlocked = makeTx({
+      id: "tx-part-blocked",
+      amount: 300_000,
+      booked_at: "2026-11-10T03:00:00.000Z",
+      description: "UNG HO",
+      counterparty_name: "LE THI HOA",
+      account_owner_id: OTHER,
+    })
+    const blockedRes = buildSmartUnmatchedSuggestions([txPartOk, txPartBlocked], [candSplit], {
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    expect(blockedRes.items[0].topSuggestion?.reasons).not.toContain("split_cluster")
+    expect(blockedRes.items[0].topSuggestion?.splitCluster).toBeNull()
+    expect(blockedRes.summary.splitClusterCount).toBe(0)
+
+    // 2. Pair booked > 30 days apart rejected as split_cluster
+    const txEarly = makeTx({
+      id: "tx-span-1",
+      amount: 200_000,
+      booked_at: "2026-10-01T00:00:00.000Z",
+      description: "UNG HO",
+      counterparty_name: "LE THI HOA",
+    })
+    const txLate = makeTx({
+      id: "tx-span-2",
+      amount: 300_000,
+      booked_at: "2026-11-01T00:00:01.000Z",
+      description: "UNG HO",
+      counterparty_name: "LE THI HOA",
+    })
+    const spanRes = buildSmartUnmatchedSuggestions([txEarly, txLate], [candSplit])
+    expect(spanRes.items[0].topSuggestion?.splitCluster).toBeNull()
+    expect(spanRes.items[1].topSuggestion?.splitCluster).toBeNull()
+    expect(spanRes.summary.splitClusterCount).toBe(0)
+
+    // 3. Negative candidate amounts return 0n remaining due
+    expect(
+      computeRemainingDueVnd({
+        kind: "donation",
+        status: "pending",
+        intended_amount: -100_000,
+        received_amount: 0,
+        refunded_amount: 0,
+      })
+    ).toBe(0n)
+    expect(
+      computeRemainingDueVnd({
+        kind: "pledge",
+        status: "payment_due",
+        intended_amount: 500_000,
+        received_amount: -10_000,
+        refunded_amount: 0,
+      })
+    ).toBe(0n)
+    expect(
+      computeRemainingDueVnd({
+        kind: "pledge",
+        status: "payment_due",
+        intended_amount: 500_000,
+        received_amount: 0,
+        refunded_amount: -10_000,
+      })
+    ).toBe(0n)
+
+    // 4. Non-inbound direction is automatically blocked
+    const txOutbound: SmartUnmatchedTransactionInput = {
+      ...makeTx({ id: "tx-out", amount: 500_000, description: candSplit.reference_code }),
+      direction: "out",
+    }
+    const outRes = buildSmartUnmatchedSuggestions([txOutbound], [candSplit])
+    expect(outRes.items[0].matchBlocked).not.toBeNull()
+    expect(outRes.items[0].suggestions).toEqual([])
+    expect(outRes.items[0].batchEligible).toBe(false)
+
+    // 5. Plain blockedByTxId object ignores inherited Object.prototype keys
+    const txProtoId = makeTx({ id: "toString", amount: 500_000, description: candSplit.reference_code })
+    const protoRes = buildSmartUnmatchedSuggestions([txProtoId], [candSplit], { blockedByTxId: {} })
+    expect(protoRes.items[0].matchBlocked).toBeNull()
+    expect(protoRes.items[0].batchEligible).toBe(true)
+
+    // 6. Adversarial multi-KB memo with > MAX_GV_TOKENS_PER_MEMO fake GV tokens stays fast & finds exact code
+    expect(MAX_GV_TOKENS_PER_MEMO).toBe(64)
+    const noisyPrefix = Array.from({ length: 120 }, (_, i) => `GV234567${String(i % 10)}`).join(" ")
+    const txAdversarial = makeTx({
+      id: "tx-large-memo",
+      amount: 500_000,
+      description: `${noisyPrefix} ${candSplit.reference_code}`,
+      counterparty_name: null,
+    })
+    const advRes = buildSmartUnmatchedSuggestions([txAdversarial], [candSplit])
+    expect(advRes.items[0].topSuggestion?.reasons).toContain("exact_code")
+    expect(advRes.items[0].batchEligible).toBe(true)
+  })
 })
 
 describe("unmatched-assistant Decree 13 memo redaction, RSC serialization & Vietnamese labels", () => {
@@ -556,6 +806,25 @@ describe("unmatched-assistant Decree 13 memo redaction, RSC serialization & Viet
 
     expect(redactUnmatchedMemo(null)).toEqual({ maskedDescription: "", piiRedactions: 0, hasRedactions: false })
     expect(redactUnmatchedMemo("")).toEqual({ maskedDescription: "", piiRedactions: 0, hasRedactions: false })
+    expect(redactUnmatchedMemo("UNG HO XAY TRUONG CHO EM")).toEqual({
+      maskedDescription: "UNG HO XAY TRUONG CHO EM",
+      piiRedactions: 0,
+      hasRedactions: false,
+    })
+
+    const intlPhone = redactUnmatchedMemo("UNG HO +84 912 345 678")
+    expect(intlPhone).toEqual({
+      maskedDescription: "UNG HO 09****678",
+      piiRedactions: 1,
+      hasRedactions: true,
+    })
+
+    const cmnd9 = redactUnmatchedMemo("UNG HO CMND 123456789")
+    expect(cmnd9).toEqual({
+      maskedDescription: "UNG HO CMND 12****789",
+      piiRedactions: 1,
+      hasRedactions: true,
+    })
   })
 
   it("serializes batch results cleanly for Next.js RSC -> Client props with zero BigInt values", () => {
@@ -587,6 +856,48 @@ describe("unmatched-assistant Decree 13 memo redaction, RSC serialization & Viet
     expect(parsed.summary.batchEligibleAmountVndStr).toBe("9007199254740995")
     expect(parsed.summary.piiRedactedMemoCount).toBe(1)
     expect(toBigIntVnd(parsed.summary.batchEligibleAmountVndStr)).toBe(9007199254740995n)
+  })
+
+  it("serializes non-null splitCluster and candidateCollision with zero BigInt values left", () => {
+    const cand = makeCandidate({
+      id: "cand-rsc-split",
+      reference_code: VALID_CODE_B,
+      intended_amount: 500_000,
+      public_name: "Pham Thi Lan",
+      created_at: "2026-11-10T00:00:00.000Z",
+    })
+    const tx1 = makeTx({
+      id: "tx-rsc-split-1",
+      amount: 150_000,
+      booked_at: "2026-11-10T02:00:00.000Z",
+      description: "UNG HO DOT 1",
+      counterparty_name: "PHAM THI LAN",
+    })
+    const tx2 = makeTx({
+      id: "tx-rsc-split-2",
+      amount: 350_000,
+      booked_at: "2026-11-10T03:00:00.000Z",
+      description: "UNG HO DOT 2",
+      counterparty_name: "PHAM THI LAN",
+    })
+
+    const batch = buildSmartUnmatchedSuggestions([tx1, tx2], [cand])
+    const serialized = serializeSmartUnmatchedBatch(batch)
+    const parsed = JSON.parse(JSON.stringify(serialized)) as ReturnType<typeof serializeSmartUnmatchedBatch>
+
+    expect(parsed.collisions).toHaveLength(1)
+    expect(parsed.collisions[0].conflictingTransactionIds).toEqual(["tx-rsc-split-1", "tx-rsc-split-2"])
+
+    const item1 = parsed.items.find((i) => i.transactionId === "tx-rsc-split-1")!
+    expect(item1.candidateCollision?.conflictingTransactionIds).toEqual(["tx-rsc-split-2"])
+    expect(item1.topSuggestion?.splitCluster).toEqual({
+      transactionIds: ["tx-rsc-split-1", "tx-rsc-split-2"],
+      peerTransactionIds: ["tx-rsc-split-2"],
+      clusterTotalVndStr: "500000",
+      clusterSize: 2,
+      basis: "counterparty_name",
+    })
+    expect(item1.batchEligible).toBe(false)
   })
 
   it("exports non-empty Vietnamese labels for every match reason and confidence tier", () => {

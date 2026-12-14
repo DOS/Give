@@ -17,11 +17,14 @@ import { codeCheckChar, GIVE_CODE_ALPHABET, isValidReferenceCode } from "./state
  */
 
 export const SMART_UNMATCHED_MAX_SUGGESTIONS_PER_TX = 3
+export const MAX_GV_TOKENS_PER_MEMO = 64
 export const NEAR_AMOUNT_ABS_TOLERANCE_VND = 20_000n
 export const NEAR_AMOUNT_BPS_TOLERANCE = 500n
 export const BPS_DENOMINATOR = 10_000n
 export const MAX_SPLIT_GROUP_TXS = 20
 export const MAX_SPLIT_CLUSTER_SPAN_MS = 30 * 24 * 3_600_000
+
+const NON_INBOUND_BLOCK_NOTICE = "Giao dịch không phải tiền vào, không thể khớp ủng hộ."
 
 const GIVE_CODE_ALPHABET_SET = new Set(GIVE_CODE_ALPHABET)
 
@@ -82,6 +85,8 @@ export type MoneyAmountInput = bigint | number | string
 
 export interface SmartUnmatchedTransactionInput {
   id: string
+  /** Optional transfer direction; when provided and not `"in"`, the row is blocked from matching. */
+  direction?: string | null
   asset?: string | null
   amount: MoneyAmountInput
   booked_at: string
@@ -148,9 +153,13 @@ export interface SmartMatchSuggestion<TCandidate extends SmartMatchCandidateInpu
 export interface CandidateCollision {
   contributionId: string
   referenceCode: string
-  /** All non-blocked transaction IDs sharing this top candidate (sorted). */
+  /** All non-blocked transaction IDs sharing this top candidate (sorted by UTF-16 code units). */
   transactionIds: string[]
-  /** Other conflicting transaction IDs excluding the current transaction (sorted). */
+  /**
+   * Conflicting transaction IDs (sorted by UTF-16 code units).
+   * On per-item `SmartUnmatchedItem.candidateCollision`, excludes the current transaction;
+   * on batch-level `SmartUnmatchedBatchResult.collisions`, includes all colliding transaction IDs.
+   */
   conflictingTransactionIds: string[]
 }
 
@@ -339,6 +348,7 @@ export function computeRemainingDueVnd(candidate: DueCandidate): bigint {
   const received = tryToBigIntVnd(candidate.received_amount)
   const refunded = tryToBigIntVnd(candidate.refunded_amount)
   if (intended === null || received === null || refunded === null) return 0n
+  if (intended < 0n || received < 0n || refunded < 0n) return 0n
 
   if (candidate.kind === "pledge") {
     if (candidate.status !== "payment_due" && candidate.status !== "partially_paid") return 0n
@@ -551,6 +561,14 @@ function parseMemoHints(description: string | null | undefined): ParsedMemoHints
   const nineCharSet = new Set<string>()
   const alnumWords = new Set<string>()
 
+  const addGvToken = (token: string, allowNineChar = true) => {
+    if (gvSet.size >= MAX_GV_TOKENS_PER_MEMO) return
+    gvSet.add(token)
+    if (allowNineChar && token.length === 9 && token.startsWith("GV")) {
+      nineCharSet.add(token)
+    }
+  }
+
   const tokens: { text: string; start: number; end: number }[] = []
   for (const m of upper.matchAll(/[A-Z0-9]+/g)) {
     const text = m[0]
@@ -558,43 +576,42 @@ function parseMemoHints(description: string | null | undefined): ParsedMemoHints
     tokens.push({ text, start, end: start + text.length })
     alnumWords.add(text)
     if ((text.startsWith("GV") || text.startsWith("GU")) && text.length >= 6 && text.length <= 11) {
-      gvSet.add(text)
-      if (text.length === 9 && text.startsWith("GV")) nineCharSet.add(text)
+      addGvToken(text)
     }
   }
 
   // Bridge bank separators (spaces, dots, underscores, colons, slashes, hyphens)
   // including "G V ...", "GV:A7K3/M9P", "GV_A7K3_M9P", "GV-A7K3-M9P".
-  for (let i = 0; i < tokens.length; i += 1) {
+  for (let i = 0; i < tokens.length && gvSet.size < MAX_GV_TOKENS_PER_MEMO; i += 1) {
     const first = tokens[i]
     const startsGvLike = first.text.startsWith("GV") || first.text.startsWith("GU") || first.text === "G"
     if (!startsGvLike) continue
     let combined = first.text
-    for (let j = i + 1; j < tokens.length && combined.length < 11; j += 1) {
+    for (let j = i + 1; j < tokens.length && combined.length < 11 && gvSet.size < MAX_GV_TOKENS_PER_MEMO; j += 1) {
       const sep = upper.slice(tokens[j - 1].end, tokens[j].start)
       if (!/^[\s._:/-]+$/.test(sep)) break
       combined += tokens[j].text
       if ((combined.startsWith("GV") || combined.startsWith("GU")) && combined.length >= 6 && combined.length <= 11) {
-        gvSet.add(combined)
-        if (combined.length === 9 && combined.startsWith("GV")) nineCharSet.add(combined)
+        addGvToken(combined)
       }
     }
   }
 
   // Extract embedded/glued GV (and digit-bearing GU) slices from the compact stream
-  // (e.g. "UNGHOGVA7K3M9X", "MBVCB123GV7K2M9O3TKS").
-  for (let i = 0; i + 6 <= compact.length; i += 1) {
+  // (e.g. "UNGHOGVA7K3M9X", "MBVCB123GV7K2M9O3TKS"), bounded by MAX_GV_TOKENS_PER_MEMO.
+  for (let i = 0; i + 6 <= compact.length && gvSet.size < MAX_GV_TOKENS_PER_MEMO; i += 1) {
     if (compact[i] !== "G") continue
     const nextChar = compact[i + 1]
     if (nextChar !== "V" && nextChar !== "U") continue
 
-    for (const len of [8, 9, 10]) {
+    const sliceLengths = nextChar === "V" ? [9, 8, 10, 6, 7] : [9, 8, 10]
+    for (const len of sliceLengths) {
+      if (gvSet.size >= MAX_GV_TOKENS_PER_MEMO) break
       if (i + len > compact.length) continue
       const slice = compact.slice(i, i + len)
       // Avoid noisy Vietnamese "GU" substrings like "NGUYEN" unless a digit is present.
       if (nextChar === "U" && !/\d/.test(slice.slice(2))) continue
-      gvSet.add(slice)
-      if (len === 9 && nextChar === "V") nineCharSet.add(slice)
+      addGvToken(slice, len === 9 && nextChar === "V")
     }
   }
 
@@ -778,16 +795,29 @@ function normalizePositiveInt(value: number | undefined, fallback: number): numb
   return Math.max(1, Math.trunc(value))
 }
 
+function compareCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 function isReadonlyStringMap(value: BlockedByTxMap): value is ReadonlyMap<string, string | null> {
   return value instanceof Map
+}
+
+function lookupBlockedNotice(blocked: BlockedByTxMap, txId: string): string | null {
+  if (isReadonlyStringMap(blocked)) return blocked.get(txId) ?? null
+  if (!Object.hasOwn(blocked, txId)) return null
+  return blocked[txId] ?? null
 }
 
 function resolveBlockedNotice(tx: TxIn, options: BuildSmartSuggestionsOptions): string | null {
   if (tx.matchBlocked) return tx.matchBlocked
   const blocked = options.blockedByTxId
   if (blocked) {
-    const explicit = isReadonlyStringMap(blocked) ? blocked.get(tx.id) : blocked[tx.id]
+    const explicit = lookupBlockedNotice(blocked, tx.id)
     if (explicit) return explicit
+  }
+  if (tx.direction !== undefined && tx.direction !== null && tx.direction.trim().toLowerCase() !== "in") {
+    return NON_INBOUND_BLOCK_NOTICE
   }
   if (options.organizerId && options.viewerId && tx.receiving_account_id !== undefined) {
     const notice = ownerMismatchNotice(
@@ -836,7 +866,12 @@ function isBetterClusterPick(next: CandidateClusterPick, current: CandidateClust
   }
   if (next.spanMs !== current.spanMs) return next.spanMs < current.spanMs
   if (next.avgDateDiffMs !== current.avgDateDiffMs) return next.avgDateDiffMs < current.avgDateDiffMs
-  return next.key.localeCompare(current.key) < 0
+  return compareCodeUnits(next.key, current.key) < 0
+}
+
+function dateDistanceMs(bookedMs: number, createdMs: number): number {
+  if (!Number.isFinite(bookedMs) || !Number.isFinite(createdMs)) return Number.MAX_SAFE_INTEGER
+  return Math.abs(bookedMs - createdMs)
 }
 
 interface SplitTimingStats {
@@ -885,10 +920,10 @@ function findSplitClustersForGroup<TTx extends SmartUnmatchedTransactionInput>(
   const partials = group
     .filter((item) => item.txAmountVnd !== null && item.txAmountVnd > 0n && item.txAmountVnd < remainingDueVnd)
     .sort((a, b) => {
-      const aDiff = Number.isFinite(a.bookedMs) && Number.isFinite(createdMs) ? Math.abs(a.bookedMs - createdMs) : 0
-      const bDiff = Number.isFinite(b.bookedMs) && Number.isFinite(createdMs) ? Math.abs(b.bookedMs - createdMs) : 0
+      const aDiff = dateDistanceMs(a.bookedMs, createdMs)
+      const bDiff = dateDistanceMs(b.bookedMs, createdMs)
       if (aDiff !== bDiff) return aDiff - bDiff
-      return a.tx.id.localeCompare(b.tx.id)
+      return compareCodeUnits(a.tx.id, b.tx.id)
     })
     .slice(0, MAX_SPLIT_GROUP_TXS)
 
@@ -905,7 +940,7 @@ function findSplitClustersForGroup<TTx extends SmartUnmatchedTransactionInput>(
     const timing = computeSpanAndAvgDiff(bookedList, createdMs)
     if (!timing.withinSpan) return
 
-    const sortedIds = members.map((m) => m.tx.id).sort()
+    const sortedIds = members.map((m) => m.tx.id).sort(compareCodeUnits)
     const key = sortedIds.join(",")
 
     for (const member of members) {
@@ -971,29 +1006,36 @@ function findSplitClustersForGroup<TTx extends SmartUnmatchedTransactionInput>(
 // ---------------------------------------------------------------------------
 
 function isBatchEligibleSuggestion(
+  txAmountVnd: bigint | null,
   suggestion: SmartMatchSuggestion | null,
+  runnerUp: SmartMatchSuggestion | null,
   matchBlocked: string | null,
   candidateCollision: CandidateCollision | null
 ): boolean {
   if (matchBlocked !== null) return false
   if (candidateCollision !== null) return false
+  if (txAmountVnd === null || txAmountVnd <= 0n) return false
   if (suggestion === null) return false
   if (suggestion.confidence !== "high") return false
+  if (!suggestion.exactAmount) return false
+  if (suggestion.remainingDueVnd <= 0n) return false
   if (suggestion.deltaVnd !== 0n) return false
   if (suggestion.splitCluster !== null) return false
 
   const hasExactCode = suggestion.reasons.includes("exact_code")
-  if (hasExactCode) return true
-
-  const hasExactAmount = suggestion.reasons.includes("exact_amount")
-  if (!hasExactAmount) return false
-
-  return (
+  const hasStrongIdentity =
+    hasExactCode ||
     suggestion.reasons.includes("checksum_repaired_code") ||
     suggestion.reasons.includes("ocr_code_hint") ||
-    suggestion.reasons.includes("name_match") ||
-    suggestion.reasons.includes("date_close")
-  )
+    suggestion.reasons.includes("name_match")
+  if (!hasStrongIdentity) return false
+
+  if (runnerUp !== null && runnerUp.score === suggestion.score) return false
+  if (!hasExactCode && runnerUp !== null && runnerUp.confidence === "high" && runnerUp.exactAmount) {
+    return false
+  }
+
+  return true
 }
 
 /**
@@ -1100,6 +1142,7 @@ export function buildSmartUnmatchedSuggestions<T extends TxIn = UnmatchedRow, C 
   }
 
   // Rank candidates per transaction
+  const runnerUpByTxId = new Map<string, SmartMatchSuggestion<C> | null>()
   const draftItems: SmartUnmatchedItem<T, C>[] = preparedTxs.map((ptx) => {
     if (ptx.matchBlocked !== null || preparedCandidates.length === 0) {
       return {
@@ -1217,9 +1260,10 @@ export function buildSmartUnmatchedSuggestions<T extends TxIn = UnmatchedRow, C 
       if (aExactCode !== bExactCode) return aExactCode ? -1 : 1
       if (a.exactAmount !== b.exactAmount) return a.exactAmount ? -1 : 1
       if (a.timeDiffMs !== b.timeDiffMs) return a.timeDiffMs - b.timeDiffMs
-      return a.contributionId.localeCompare(b.contributionId)
+      return compareCodeUnits(a.contributionId, b.contributionId)
     })
 
+    runnerUpByTxId.set(ptx.tx.id, ranked[1] ?? null)
     const capped = ranked.slice(0, cap)
     const topSuggestion = capped[0] ?? null
 
@@ -1258,13 +1302,13 @@ export function buildSmartUnmatchedSuggestions<T extends TxIn = UnmatchedRow, C 
     if (entry.txIds.length >= 2) {
       collisionsByContribution.set(contributionId, {
         referenceCode: entry.referenceCode,
-        sortedTxIds: [...entry.txIds].sort(),
+        sortedTxIds: [...entry.txIds].sort(compareCodeUnits),
       })
     }
   }
 
   const collisions: CandidateCollision[] = [...collisionsByContribution.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareCodeUnits(a, b))
     .map(([contributionId, info]) => ({
       contributionId,
       referenceCode: info.referenceCode,
@@ -1306,7 +1350,14 @@ export function buildSmartUnmatchedSuggestions<T extends TxIn = UnmatchedRow, C 
       }
     }
 
-    const batchEligible = isBatchEligibleSuggestion(item.topSuggestion, item.matchBlocked, candidateCollision)
+    const runnerUp = runnerUpByTxId.get(item.transactionId) ?? null
+    const batchEligible = isBatchEligibleSuggestion(
+      item.txAmountVnd,
+      item.topSuggestion,
+      runnerUp,
+      item.matchBlocked,
+      candidateCollision
+    )
 
     if (item.topConfidence === "high") highConfidenceCount += 1
     else if (item.topConfidence === "medium") mediumConfidenceCount += 1
