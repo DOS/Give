@@ -312,10 +312,9 @@ function classifyNameMatchReason(
     return "memo_name_match"
   }
   if (candTokens.length >= 2) {
-    const bestOverlap = Math.max(
-      countMatchedTokens(counterpartyWords, candTokens),
-      countMatchedTokens(descWords, candTokens)
-    )
+    const overlapCounterparty = countMatchedTokens(counterpartyWords, candTokens)
+    const overlapDesc = countMatchedTokens(descWords, candTokens)
+    const bestOverlap = Math.max(overlapCounterparty, overlapDesc)
     if (bestOverlap >= 2 && bestOverlap * 2 >= candTokens.length) {
       return "name_tokens_match"
     }
@@ -328,9 +327,10 @@ function mapSmartSuggestion(
   tx: Pick<UnmatchedRow, "counterparty_name" | "description">,
   suggestion: SmartMatchSuggestion<MatchCandidate>
 ): RankedCandidate {
-  const reasons: CandidateMatchReason[] = suggestion.reasons.map((reason) =>
-    reason === "name_match" ? classifyNameMatchReason(tx, suggestion.candidate) : reason
-  )
+  const reasons: CandidateMatchReason[] = suggestion.reasons.map((reason) => {
+    if (reason === "name_match") return classifyNameMatchReason(tx, suggestion.candidate)
+    return reason
+  })
   return {
     candidate: suggestion.candidate,
     score: suggestion.score,
@@ -342,8 +342,8 @@ function mapSmartSuggestion(
   }
 }
 
-type RankableTransactionFields = "amount" | "booked_at" | "booked_date_only" | "description" | "counterparty_name"
-type RankableTransaction = Pick<UnmatchedRow, RankableTransactionFields> & Partial<Pick<UnmatchedRow, "id" | "asset">>
+type RankableTxFields = "amount" | "booked_at" | "booked_date_only" | "description" | "counterparty_name"
+type RankableTransaction = Pick<UnmatchedRow, RankableTxFields> & Partial<Pick<UnmatchedRow, "id" | "asset">>
 
 /**
  * Deterministically ranks match candidates for one unmatched incoming bank
