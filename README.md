@@ -46,19 +46,22 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only) + Give v31B
   (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only) + Give v31C
   (`#655`–`#657`, `PR #662`, `5b6ab42c`, 100% App-only) + Give v32A
-  (`#663`–`#665`, `PR #670`, `6d127a0e`, 100% App-only) + **Give v32B (`#671`,
-  `PR #674`, `41d9d1ab`, 100% App-only)**.
+  (`#663`–`#665`, `PR #670`, `6d127a0e`, 100% App-only) + Give v32B (`#671`,
+  `PR #674`, `41d9d1ab`, 100% App-only) + **Give v33 (`#675`–`#678`, `PR #684`,
+  `fe8fd6e8`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v33 (`#675`–`#678`, PRs
-  `#679`–`#682`, Site-Wide UI/UX, Mobile 390px, `DESIGN.md` &
-  `modern-web-guidance` Standardization — 100% App-only, zero database
-  changes)** — responsive accessible 390px data tables (`#675` / `PR #682`),
-  mobile 44px touch targets & `:user-invalid` `.field` form feedback (`#676` /
-  `PR #680`), composited motion hygiene, `<Progress>` primitives & 4px/6px shape
-  compliance (`#677` / `PR #679`), and `text-balance` headings & VND
-  `tabular-nums` alignment (`#678` / `PR #681`). Give v33 is staged on Beta
-  awaiting owner Production promotion approval.
+  PR also gets a Vercel preview). Includes **Give v34 (`#686`–`#689`, PRs
+  `#690`–`#693`, Smart Unmatched Transaction Reconciliation Assistant on
+  `/me/campaigns/[id]/unmatched` — 100% App-only, zero database changes)** —
+  pure `BigInt` smart matching engine (OCR/Damerau-Levenshtein/mod-31 checksum
+  repair, 2–3 tx split clusters, 1-to-1 collision detection & Decree 13 memo
+  redaction, `#686` / `PR #691`), `PGRST103`-safe 1,000-row paginated candidate
+  loader & owner-verified batch match action (`#687` / `PR #690`), Smart
+  Reconciliation Queue UI, 1-click Radix confirmation modal & Decree 13 masked
+  memos (`#688` / `PR #693`), and KPI health strip & zero-PII audit CSV sync
+  (`#689` / `PR #692`). Give v34 is staged on Beta awaiting owner Production
+  promotion approval.
 
 Shipped capabilities:
 
