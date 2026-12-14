@@ -43,20 +43,21 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#615`–`#617`, `PR #622`, `721d6109`, 100% App-only) + Give v29
   (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only) + Give v30
   (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only) + Give v31A
-  (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only) + **Give v31B
-  (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only)**.
+  (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only) + Give v31B
+  (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only) + **Give v31C
+  (`#655`–`#657`, `PR #662`, `5b6ab42c`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v31C (`#655`–`#657`, PRs
-  `#658`–`#660`, Campaign Update AI Coach & Pre-Publish Decree 13 PII Guard on
-  `/me/campaigns/[id]` — 100% App-only, zero database changes)** — pure
-  browser-local Decree 13 PII detector/VND-safe auto-masker, 0–100 transparency
-  scorer & `POST /api/campaigns/update-ai-check` (`PR #659`),
-  `CampaignUpdateAssistant` UI wired into `<Panel id="updates">` preserving all
-  `#updates` DOM contracts & `#264` co-organizer isolation (`PR #660`), and
-  `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw guidance
-  (`PR #658`). Give v31C is staged on Beta awaiting owner Production promotion
-  approval.
+  PR also gets a Vercel preview). Includes **Give v32A (`#663`–`#665`, PRs
+  `#666`–`#668`, Closing Impact Report AI Coach, Browser-Local Decree 13 PII
+  Guard & `BigInt` Ledger Reconciliation on `/me/campaigns/[id]#impact-report`
+  — 100% App-only, zero database changes)** — pure `BigInt` reconciliation,
+  Decree 13 PII guard, 0–100 readiness scorer, shareable thank-you summary &
+  `POST /api/campaigns/impact-report-ai-check` (`PR #667`),
+  `ClosingImpactAssistant` UI wired into `ImpactReportSection` preserving all
+  DOM contracts & `#264` isolation (`PR #668`), and `/bao-mat`, `/nghi-dinh-93`,
+  `/don-vi-to-chuc` & scoped DOS Claw routing (`PR #666`). Give v32A is staged
+  on Beta awaiting owner Production promotion approval.
 
 Shipped capabilities:
 
@@ -518,14 +519,25 @@ Shipped capabilities:
   non-payment preview QR (`#648` / `PR #652`), and `/nghi-dinh-93`,
   `/don-vi-to-chuc`, `/bao-mat` privacy copy & scoped DOS Claw guidance (`#649`
   / `PR #651`).
-- **Give v31C (`#655`–`#657`, on Beta / `dev`, Campaign Update AI Coach &
-  Pre-Publish Decree 13 PII Guard on `/me/campaigns/[id]`, 100% App-only, zero
-  DB changes):** pure browser-local Decree 13 PII detector/VND-safe auto-masker,
-  0–100 transparency scorer & `POST /api/campaigns/update-ai-check` (`#655` /
-  `PR #659`), `CampaignUpdateAssistant` UI wired into `<Panel id="updates">`
-  preserving all `#updates` DOM contracts & `#264` co-organizer isolation
-  (`#656` / `PR #660`), and `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` &
-  scoped DOS Claw guidance (`#657` / `PR #658`).
+- **Give v31C (`#655`–`#657`, on Production via `PR #662`, Campaign Update AI
+  Coach & Pre-Publish Decree 13 PII Guard on `/me/campaigns/[id]`, 100%
+  App-only, zero DB changes):** pure browser-local Decree 13 PII
+  detector/VND-safe auto-masker, 0–100 transparency scorer &
+  `POST /api/campaigns/update-ai-check` (`#655` / `PR #659`),
+  `CampaignUpdateAssistant` UI wired into `<Panel id="updates">` preserving all
+  `#updates` DOM contracts & `#264` co-organizer isolation (`#656` / `PR #660`),
+  and `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw guidance
+  (`#657` / `PR #658`).
+- **Give v32A (`#663`–`#665`, on Beta / `dev`, Closing Impact Report AI Coach,
+  Browser-Local Decree 13 PII Guard & `BigInt` Ledger Reconciliation on
+  `/me/campaigns/[id]#impact-report`, 100% App-only, zero DB changes):** pure
+  `BigInt` closing reconciliation, Decree 13 PII detector/auto-masker across
+  `summary` + `highlights`, 0–100 readiness scorer, shareable thank-you summary
+  formatter & `POST /api/campaigns/impact-report-ai-check` (`#663` / `PR #667`),
+  `ClosingImpactAssistant` UI wired into `ImpactReportSection` with strict
+  `#264` isolation & Vietnamese IME guard (`#664` / `PR #668`), and `/bao-mat`,
+  `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw routing (`#665` /
+  `PR #666`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).

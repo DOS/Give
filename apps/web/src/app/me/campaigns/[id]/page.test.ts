@@ -2252,3 +2252,138 @@ describe("EditCampaignPage CampaignUpdateAssistant wiring (DOS/Give#656)", () =>
     }
   )
 })
+
+describe("EditCampaignPage ClosingImpactAssistant wiring & #264 isolation (DOS/Give#664)", () => {
+  function setupForImpactReport(
+    status: CampaignStatus,
+    options?: {
+      organizerId?: string
+      isEditor?: boolean
+      withExistingReport?: boolean
+      paymentsStoppedNote?: string | null
+    }
+  ) {
+    const organizerId = options?.organizerId ?? USER
+    const isEditor = options?.isEditor ?? false
+    const withExistingReport = options?.withExistingReport ?? false
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow(status, "give"), organizer_id: organizerId } }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: isEditor ? [{ campaign_id: CAMPAIGN, role: "editor" }] : [] }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            ...publicTotals(),
+            asset: "VND",
+            paid_amount: 50_000_000,
+            other_in_amount: 0,
+            disbursed_amount: 45_000_000,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            refunded_amount: 2_000_000,
+            payments_stopped_at: options?.paymentsStoppedNote ? "2026-11-20T00:00:00.000Z" : null,
+            payments_stopped_note: options?.paymentsStoppedNote ?? null,
+          },
+        }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return {
+          data: withExistingReport
+            ? {
+                campaign_id: CAMPAIGN,
+                summary: "Báo cáo tổng kết chiến dịch.",
+                highlights: [{ label: "Phòng học", value: "3 phòng" }],
+                published_at: status === "suspended" ? "2026-11-20T08:00:00.000Z" : null,
+                created_at: "2026-11-20T08:00:00.000Z",
+                updated_at: "2026-11-20T09:00:00.000Z",
+              }
+            : null,
+        }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_1,
+              campaign_id: CAMPAIGN,
+              sort_order: 0,
+              title: "Hoàn thành 3 phòng học",
+              target_amount: 45_000_000,
+              description: "Đợt cuối",
+              unlock_note: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+  }
+
+  it.each(["closed", "succeeded", "settling"] as const)(
+    "mounts ClosingImpactAssistant with owner BigInt reconciliation strip on '%s' without leaking payments_stopped_note",
+    async (status) => {
+      const secretNote = "NOI-DUNG-TAM-DUNG-THANH-TOAN-NOI-BO"
+      setupForImpactReport(status, { paymentsStoppedNote: secretNote })
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+      const assistant = doc.querySelector("#impact-report [data-closing-impact-assistant]")
+      expect(assistant).not.toBeNull()
+      expect(assistant?.getAttribute("data-impact-assistant-scope")).toBe("owner")
+      expect(assistant?.querySelector("[data-impact-editor-badge]")).toBeNull()
+      expect(assistant?.querySelector("[data-impact-reconciliation-strip]")).not.toBeNull()
+      expect(assistant?.querySelector("[data-impact-rec-paid]")?.textContent).toBe("50.000.000\u00a0₫")
+      expect(assistant?.querySelector("[data-impact-rec-disbursed]")?.textContent).toBe("45.000.000\u00a0₫")
+      expect(assistant?.querySelector("[data-impact-rec-refunded]")?.textContent).toBe("2.000.000\u00a0₫")
+      expect(assistant?.querySelector("[data-impact-rec-remaining]")?.textContent).toBe("3.000.000\u00a0₫")
+      expect(assistant?.querySelector("[data-impact-rec-explained]")?.textContent).toBe("100%")
+      expect(assistant?.textContent).not.toContain(secretNote)
+
+      // DOM & DESIGN.md contracts preserved
+      expect(assistant?.querySelectorAll('button[type="submit"]')).toHaveLength(0)
+      expect(assistant?.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(assistant?.querySelectorAll("textarea")).toHaveLength(0)
+      expect(assistant?.querySelectorAll(".card")).toHaveLength(0)
+      expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+      expect(doc.querySelector("#impact-report textarea#impact-summary")).not.toBeNull()
+    }
+  )
+
+  it("mounts ClosingImpactAssistant in strict #264 content_only mode for accepted co-organizer editor with ZERO public_campaigns or money queries", async () => {
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    setupForImpactReport("closed", { organizerId: OTHER_OWNER, isEditor: true })
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const assistant = doc.querySelector("#impact-report [data-closing-impact-assistant]")
+    expect(assistant).not.toBeNull()
+    expect(assistant?.getAttribute("data-impact-assistant-scope")).toBe("content_only")
+    expect(assistant?.querySelector("[data-impact-editor-badge]")?.textContent).toBe("Đồng tổ chức")
+    expect(assistant?.querySelector("[data-impact-editor-notice]")?.textContent).toContain("người tổ chức chính")
+    expect(assistant?.querySelector("[data-impact-reconciliation-strip]")).toBeNull()
+    expect(assistant?.textContent).not.toContain("50.000.000")
+
+    // Strict #264 query isolation: editor NEVER queries public_campaigns, receiving_accounts, or service-role RPCs
+    expect(state.calls.some((c) => c.target === "public_campaigns")).toBe(false)
+    expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("completely hides ClosingImpactAssistant on read-only/locked status ('suspended') with an existing report", async () => {
+    setupForImpactReport("suspended", { withExistingReport: true })
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    expect(doc.querySelector("#impact-report")).not.toBeNull()
+    expect(doc.querySelector("#impact-report")?.textContent).toContain("chế độ chỉ đọc")
+    expect(doc.querySelector("#impact-report [data-closing-impact-assistant]")).toBeNull()
+  })
+})

@@ -109,6 +109,10 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomSection.textContent).toContain("/me/campaigns/[id]")
     expect(bottomSection.textContent).toContain("che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023")
     expect(bottomSection.textContent).toContain("Công khai")
+    expect(bottomSection.textContent).toContain("/me/campaigns/[id]#impact-report")
+    expect(bottomSection.textContent).toContain("báo cáo tổng kết tác động")
+    expect(bottomSection.textContent).toContain("tóm tắt tri ân")
+    expect(bottomSection.textContent).toContain("BigInt")
     const bottomPreviewLink = bottomSection.querySelector('a[href="/trai-nghiem"]')
     expect(bottomPreviewLink).not.toBeNull()
     expect(bottomPreviewLink?.textContent).toContain("Báo cáo A4/PDF")
@@ -185,6 +189,10 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(pillars[2].textContent).toContain("/me/campaigns/[id]")
     expect(pillars[2].textContent).toContain("mã bệnh nhân")
     expect(pillars[2].textContent).toContain("giữ nguyên số tiền VNĐ")
+    expect(pillars[2].textContent).toContain("/me/campaigns/[id]#impact-report")
+    expect(pillars[2].textContent).toContain("báo cáo tổng kết tác động")
+    expect(pillars[2].textContent).toContain("tóm tắt tri ân")
+    expect(pillars[2].textContent).toContain("BigInt")
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

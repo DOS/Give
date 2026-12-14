@@ -147,6 +147,11 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(toolkitSection.textContent).toContain("100% cục bộ trên trình duyệt")
     expect(toolkitSection.textContent).toContain("giữ nguyên số tiền VNĐ")
     expect(toolkitSection.textContent).toContain("Trợ lý biên tập AI")
+    expect(toolkitSection.textContent).toContain("/me/campaigns/[id]#impact-report")
+    expect(toolkitSection.textContent).toContain("báo cáo tổng kết tác động")
+    expect(toolkitSection.textContent).toContain("Trợ lý AI báo cáo tổng kết")
+    expect(toolkitSection.textContent).toContain("không tự động đăng")
+    expect(toolkitSection.textContent).toContain("tóm tắt tri ân")
     const receiptPrivacyLink = toolkitSection.querySelector('a[href="/bao-mat#xu-ly-cuc-bo"]')
     expect(receiptPrivacyLink).not.toBeNull()
     expect(receiptPrivacyLink?.className).toContain("min-h-11")
@@ -221,6 +226,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("100% cục bộ trên trình duyệt")
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("POST /api/campaigns/update-ai-check")
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("đồng tổ chức biên tập viên")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("/me/campaigns/[id]#impact-report")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("POST /api/campaigns/impact-report-ai-check")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("không tự ghi đè hay tự động đăng")
     expect(
       parsed.mainEntity.some((entry: { name: string }) =>
         entry.name.includes("đối chiếu hóa đơn giải ngân và che CCCD/SĐT")
