@@ -388,8 +388,8 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     expect(reportMd).toContain("2026-12-13T17:00:00+07:00")
     expect(reportMd).toContain("Công ty Ánh Dương")
     expect(reportMd).toContain("Tập đoàn Sao Mai")
-    expect(reportMd).toContain("****1234")
-    expect(reportMd).toContain("****5678")
+    expect(reportMd).toContain("••••1234")
+    expect(reportMd).toContain("••••5678")
     expect(reportMd).toContain("2 dòng giao dịch ra không phải VND")
     expect(reportMd).toContain(DOSSIER_DECREE_REFERENCE)
     expect(reportMd).toContain(CAMPAIGN_DOSSIER_DISCLAIMER)
@@ -562,7 +562,7 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     const lines = csv.slice(1).split("\r\n")
     expect(lines[0]).toBe(DECREE_93_ALLOCATION_CSV_HEADERS.join(","))
     expect(csv).toContain("'=SUM(A1:A9)")
-    expect(csv).toContain("'  @cmd|'/C calc'!A0")
+    expect(csv).toContain("'@cmd|'/C calc'!A0")
     expect(csv).toContain('"\'+HYPERLINK(""https://evil.example"")"')
 
     // Case 2: breakdown === null && transparency === null -> milestoneSource === "none"
