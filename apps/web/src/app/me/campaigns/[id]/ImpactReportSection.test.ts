@@ -207,3 +207,201 @@ describe("ImpactReportSection (DOS/Give#314)", () => {
     }
   })
 })
+
+describe("ImpactReportSection ClosingImpactAssistant integration (DOS/Give#664)", () => {
+  it("hides ClosingImpactAssistant completely on read-only/locked statuses and mounts it on editable statuses", () => {
+    const readOnlyHtml = renderToStaticMarkup(
+      createElement(ImpactReportSection, {
+        campaignId: CAMPAIGN,
+        campaignTitle: "Xây phòng học",
+        campaignSlug: "xay-phong-hoc",
+        campaignType: "give",
+        campaignStatus: "suspended",
+        isOwner: true,
+        ledgerSnapshot: {
+          asset: "VND",
+          paidVnd: "50000000",
+          otherInVnd: "0",
+          disbursedVnd: "45000000",
+          unexplainedOutVnd: "0",
+          unexplainedOutCount: 0,
+          refundedVnd: "0",
+        },
+        action: noopAction,
+        report: {
+          campaign_id: CAMPAIGN,
+          summary: "Báo cáo đã khóa",
+          highlights: [],
+          published_at: "2026-11-20T08:00:00Z",
+          created_at: "2026-11-20T08:00:00Z",
+          updated_at: "2026-11-20T08:00:00Z",
+        },
+      })
+    )
+    expect(readOnlyHtml).not.toContain("data-closing-impact-assistant")
+    expect(readOnlyHtml).not.toContain("data-impact-reconciliation-strip")
+
+    const editableOwnerHtml = renderToStaticMarkup(
+      createElement(ImpactReportSection, {
+        campaignId: CAMPAIGN,
+        campaignTitle: "Xây phòng học",
+        campaignSlug: "xay-phong-hoc",
+        campaignType: "give",
+        campaignStatus: "closed",
+        isOwner: true,
+        ledgerSnapshot: {
+          asset: "VND",
+          paidVnd: "50000000",
+          otherInVnd: "0",
+          disbursedVnd: "45000000",
+          unexplainedOutVnd: "0",
+          unexplainedOutCount: 0,
+          refundedVnd: "0",
+        },
+        action: noopAction,
+        report: null,
+      })
+    )
+    expect(editableOwnerHtml).toContain("data-closing-impact-assistant")
+    expect(editableOwnerHtml).toContain('data-impact-assistant-scope="owner"')
+    expect(editableOwnerHtml).toContain("50.000.000\u00a0₫")
+
+    const editableEditorHtml = renderToStaticMarkup(
+      createElement(ImpactReportSection, {
+        campaignId: CAMPAIGN,
+        campaignTitle: "Xây phòng học",
+        campaignSlug: "xay-phong-hoc",
+        campaignType: "give",
+        campaignStatus: "closed",
+        isOwner: false,
+        ledgerSnapshot: null,
+        action: noopAction,
+        report: null,
+      })
+    )
+    expect(editableEditorHtml).toContain("data-closing-impact-assistant")
+    expect(editableEditorHtml).toContain('data-impact-assistant-scope="content_only"')
+    expect(editableEditorHtml).not.toContain("data-impact-reconciliation-strip")
+  })
+
+  it("keeps PII auto-masking, Markdown preview, IME composition guard, and lastSyncedRef server revalidation sync in lockstep", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    const renderWithReport = (report: {
+      summary: string
+      highlights: Array<{ label: string; value: string }>
+      updated_at: string
+    }) => {
+      act(() => {
+        root.render(
+          createElement(ImpactReportSection, {
+            campaignId: CAMPAIGN,
+            campaignTitle: "Xây phòng học",
+            campaignSlug: "xay-phong-hoc",
+            campaignType: "give",
+            campaignStatus: "closed",
+            isOwner: true,
+            ledgerSnapshot: {
+              asset: "VND",
+              paidVnd: "50000000",
+              otherInVnd: "0",
+              disbursedVnd: "45000000",
+              unexplainedOutVnd: "0",
+              unexplainedOutCount: 0,
+              refundedVnd: "0",
+            },
+            action: noopAction,
+            report: {
+              campaign_id: CAMPAIGN,
+              summary: report.summary,
+              highlights: report.highlights,
+              published_at: null,
+              created_at: "2026-11-20T08:00:00Z",
+              updated_at: report.updated_at,
+            },
+          })
+        )
+      })
+    }
+
+    try {
+      renderWithReport({
+        summary: "Báo cáo tổng kết sạch sẽ ban đầu.",
+        highlights: [{ label: "Liên hệ", value: "0987654321" }],
+        updated_at: "2026-11-20T09:00:00Z",
+      })
+
+      const textarea = container.querySelector<HTMLTextAreaElement>("textarea#impact-summary")!
+      expect(textarea).not.toBeNull()
+
+      // Switch highlight to clean, then verify IME composition guard on textarea#impact-summary
+      const setNativeVal = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+        Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value)
+        el.dispatchEvent(new Event("input", { bubbles: true }))
+      }
+
+      const highlightValInput = container.querySelector<HTMLInputElement>('input[name="highlight_value"]')!
+      await act(async () => {
+        setNativeVal(highlightValInput, "120 em")
+      })
+      expect(container.querySelector("[data-impact-pii-banner]")).toBeNull()
+
+      // Start Vietnamese IME composition and type a phone number -> deferred until compositionend
+      await act(async () => {
+        textarea.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
+        setNativeVal(textarea, "Liên hệ 0912345678 để nhận 15.000.000 đ.")
+      })
+      expect(container.querySelector("[data-impact-pii-banner]")).toBeNull()
+
+      await act(async () => {
+        textarea.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }))
+      })
+      expect(container.querySelector("[data-impact-pii-banner]")).not.toBeNull()
+
+      // Also put PII into highlight_value, switch to Markdown Preview, then click 1-click PII mask
+      await act(async () => {
+        setNativeVal(highlightValInput, "0987654321")
+      })
+      const previewBtn = [...container.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Xem trước Markdown")
+      )!
+      await act(async () => {
+        previewBtn.click()
+      })
+      expect(container.querySelector("textarea")).toBeNull()
+      expect(container.querySelector<HTMLInputElement>('input[type="hidden"][name="summary"]')?.value).toContain(
+        "0912345678"
+      )
+
+      // 1-click PII mask updates BOTH preview hidden input & rendered Markdown AND highlight input!
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>("[data-impact-mask-pii]")!.click()
+      })
+      const hiddenSummary = container.querySelector<HTMLInputElement>('input[type="hidden"][name="summary"]')!
+      expect(hiddenSummary.value).toContain("****5678")
+      expect(hiddenSummary.value).toContain("15.000.000 đ")
+      expect(hiddenSummary.value).not.toContain("0912345678")
+      expect(highlightValInput.value).toContain("****4321")
+      expect(highlightValInput.value).not.toContain("0987654321")
+
+      // Server revalidation sync (updated_at changes) still updates controlled fields cleanly!
+      renderWithReport({
+        summary: "Bản đã lưu từ máy chủ sau revalidation.",
+        highlights: [{ label: "Học sinh", value: "150 em" }],
+        updated_at: "2026-11-20T10:00:00Z",
+      })
+      expect(container.querySelector<HTMLInputElement>('input[type="hidden"][name="summary"]')?.value).toBe(
+        "Bản đã lưu từ máy chủ sau revalidation."
+      )
+      expect(container.querySelector<HTMLInputElement>('input[name="highlight_value"]')?.value).toBe("150 em")
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+    }
+  })
+})

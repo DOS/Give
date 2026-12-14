@@ -79,6 +79,11 @@ import {
   type Milestone,
   organizerCanCancel,
 } from "@/lib/campaigns"
+import {
+  buildClosingImpactLedgerSnapshot,
+  type ClosingImpactLedgerSnapshot,
+  type ClosingImpactMilestoneRef,
+} from "@/lib/closing-impact-assistant"
 import { VIA_CONTACT_EMAIL } from "@/lib/contact"
 import { formatDate, formatDateTime, formatVnd, toVietnamLocalInput } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
@@ -386,6 +391,25 @@ export default async function EditCampaignPage({
   const showMoney = isOwner && (Boolean(totals) || !editable)
   const showFulfillment = isOwner && !isGive && canUpdateFulfillment(campaign)
   const showImpactReport = canEditImpactReport(campaign.status) || impactReport !== null
+  // Owner-only whitelisted public aggregate snapshot for ClosingImpactAssistant (DOS/Give#664);
+  // NEVER built for `#264` co-organizer editors and NEVER carries payments_stopped_* or account fields.
+  const closingImpactLedgerSnapshot: ClosingImpactLedgerSnapshot | null =
+    isOwner && totals
+      ? buildClosingImpactLedgerSnapshot({
+          asset: totals.asset,
+          paid_amount: totals.paid_amount,
+          other_in_amount: totals.other_in_amount,
+          disbursed_amount: totals.disbursed_amount,
+          unexplained_out_amount: totals.unexplained_out_amount,
+          unexplained_out_count: totals.unexplained_out_count,
+          refunded_amount: totals.refunded_amount,
+        })
+      : null
+  const closingImpactMilestones: ClosingImpactMilestoneRef[] = milestones.map((m) => ({
+    title: m.title,
+    targetAmountVnd: String(m.target_amount),
+    description: m.description ?? null,
+  }))
   const toc = [
     readiness && { id: "readiness", label: "Sẵn sàng gửi duyệt" },
     editable && { id: "ai-precheck", label: "AI tự kiểm tra" },
@@ -1176,7 +1200,15 @@ export default async function EditCampaignPage({
               description="Tổng kết kết quả thực hiện sau khi chiến dịch kết thúc để hiển thị công khai trên trang chiến dịch và hồ sơ người tổ chức."
             >
               <ImpactReportSection
+                campaignId={campaign.id}
+                campaignTitle={campaign.title}
+                campaignSlug={campaign.slug}
+                campaignType={campaign.type}
                 campaignStatus={campaign.status}
+                isOwner={isOwner}
+                ledgerSnapshot={closingImpactLedgerSnapshot}
+                milestones={closingImpactMilestones}
+                origin={siteOrigin()}
                 report={impactReport}
                 action={saveImpactReport.bind(null, campaign.id)}
               />
