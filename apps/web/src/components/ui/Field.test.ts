@@ -105,3 +105,89 @@ describe("Field accessible error announcement (DOS/Give#503)", () => {
     expect(errorEl.textContent).toContain("Số tiền tối thiểu là 10.000 ₫.")
   })
 })
+
+describe("Field InfoTip integration (DOS/Give#696)", () => {
+  it("keeps rendered markup identical when info is omitted", () => {
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(
+      createElement(
+        Field,
+        {
+          htmlFor: "campaign-title",
+          label: "Tên chiến dịch",
+        } as ComponentProps<typeof Field>,
+        createElement(Input, { id: "campaign-title" })
+      )
+    )
+
+    const field = doc.querySelector('[data-slot="field"]')!
+    expect(field.firstElementChild?.tagName).toBe("LABEL")
+    expect(field.querySelector('[data-slot="infotip"]')).toBeNull()
+    expect(doc.getElementById("campaign-title")?.hasAttribute("aria-describedby")).toBe(false)
+  })
+
+  it("renders inline InfoTip beside Label and wires aria-describedby with default id and label", () => {
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(
+      createElement(
+        Field,
+        {
+          htmlFor: "donor-note",
+          label: "Lời nhắn",
+          hint: "Tối đa 200 ký tự.",
+          hintId: "donor-note-hint",
+          info: "Lời nhắn hiển thị công khai trên trang chiến dịch.",
+        } as ComponentProps<typeof Field>,
+        createElement(Input, {
+          id: "donor-note",
+          "aria-describedby": "donor-note-hint",
+        })
+      )
+    )
+
+    const label = doc.querySelector('label[data-slot="label"]')!
+    expect(label.getAttribute("for")).toBe("donor-note")
+    expect(label.className).toContain("mb-0")
+
+    const trigger = doc.querySelector('[data-slot="infotip-trigger"]')!
+    expect(trigger.getAttribute("aria-label")).toBe("Giải thích thêm về Lời nhắn")
+    expect(trigger.getAttribute("popovertarget")).toBe("donor-note-info")
+
+    const popover = doc.getElementById("donor-note-info")!
+    expect(popover).not.toBeNull()
+    expect(popover.getAttribute("role")).toBe("tooltip")
+    expect(popover.textContent).toBe("Lời nhắn hiển thị công khai trên trang chiến dịch.")
+
+    const input = doc.getElementById("donor-note")!
+    expect(input.getAttribute("aria-describedby")).toBe("donor-note-hint donor-note-info")
+    expect(input.hasAttribute("aria-invalid")).toBe(false)
+  })
+
+  it("supports custom infoId, infoLabel, infoVariant='help', and coexists with error wiring", () => {
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(
+      createElement(
+        Field,
+        {
+          htmlFor: "tax-id",
+          label: "Mã số thuế",
+          info: "Chỉ dùng cho biên nhận doanh nghiệp.",
+          infoLabel: "Vì sao cần mã số thuế",
+          infoVariant: "help",
+          infoId: "custom-tax-info",
+          error: "Mã số thuế không hợp lệ.",
+        } as ComponentProps<typeof Field>,
+        createElement(Input, { id: "tax-id" })
+      )
+    )
+
+    const trigger = doc.querySelector('[data-slot="infotip-trigger"]')!
+    expect(trigger.getAttribute("aria-label")).toBe("Vì sao cần mã số thuế")
+    expect(trigger.getAttribute("popovertarget")).toBe("custom-tax-info")
+    expect(trigger.innerHTML).toContain("M9.5 9.5a2.5")
+
+    const input = doc.getElementById("tax-id")!
+    expect(input.getAttribute("aria-invalid")).toBe("true")
+    expect(input.getAttribute("aria-describedby")).toBe("custom-tax-info tax-id-error")
+  })
+})

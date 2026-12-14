@@ -1,6 +1,7 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react"
 
 import { AlertCircleIcon } from "@/components/ui/icons"
+import { InfoTip, type InfoTipVariant } from "@/components/ui/InfoTip"
 import { Label } from "@/components/ui/Label"
 import { cn } from "@/lib/utils"
 
@@ -19,16 +20,19 @@ function mergeDescribedBy(existing: string | undefined, extraIds: Array<string |
 }
 
 /**
- * A labelled form field: the Radix Label above, the control, an optional hint,
- * and an optional accessible error message (DESIGN.md 6 & modern-web-guidance
+ * A labelled form field: the Radix Label above, an optional inline `InfoTip`
+ * for progressive disclosure (DESIGN.md 6), the control, an optional hint, and
+ * an optional accessible error message (DESIGN.md 6 & modern-web-guidance
  * `accessible-error-announcement`).
  *
  * Pass the control as children with the same `id` as `htmlFor`. To associate a
  * hint, pass `hintId` and include it in the control's `aria-describedby`
- * alongside any existing description ids. When `error` is present and the
- * direct child matches `id === htmlFor`, `Field` automatically marks it
- * `aria-invalid` and appends the error id to `aria-describedby` only while the
- * error is active.
+ * alongside any existing description ids. When `info` is provided, `Field`
+ * renders an inline `<InfoTip>` beside the label and appends its popover id to
+ * `aria-describedby` when the direct child matches `id === htmlFor`. When
+ * `error` is present and the direct child matches `id === htmlFor`, `Field`
+ * automatically marks it `aria-invalid` and appends the error id to
+ * `aria-describedby` only while the error is active.
  */
 export function Field({
   htmlFor,
@@ -37,6 +41,10 @@ export function Field({
   hintId,
   error,
   errorId,
+  info,
+  infoLabel,
+  infoVariant,
+  infoId,
   className,
   children,
 }: {
@@ -46,24 +54,45 @@ export function Field({
   hintId?: string
   error?: string | null
   errorId?: string
+  info?: ReactNode
+  infoLabel?: string
+  infoVariant?: InfoTipVariant
+  infoId?: string
   className?: string
   children: ReactNode
 }) {
   const hasError = Boolean(error)
+  const hasInfo = info !== undefined && info !== null && info !== false
   const resolvedErrorId = hasError ? (errorId ?? `${htmlFor}-error`) : undefined
+  const resolvedInfoId = hasInfo ? (infoId ?? `${htmlFor}-info`) : undefined
 
   let control = children
-  if (hasError && isValidElement<FieldControlProps>(children) && children.props.id === htmlFor) {
-    const describedBy = mergeDescribedBy(children.props["aria-describedby"], [hintId, resolvedErrorId])
+  if ((hasError || hasInfo) && isValidElement<FieldControlProps>(children) && children.props.id === htmlFor) {
+    const extraIds = hasError ? [hintId, resolvedInfoId, resolvedErrorId] : [resolvedInfoId]
+    const describedBy = mergeDescribedBy(children.props["aria-describedby"], extraIds)
     control = cloneElement(children as ReactElement<FieldControlProps>, {
-      "aria-invalid": children.props["aria-invalid"] ?? true,
+      ...(hasError ? { "aria-invalid": children.props["aria-invalid"] ?? true } : {}),
       ...(describedBy ? { "aria-describedby": describedBy } : {}),
     })
   }
 
+  const labelText = typeof label === "string" ? label : "trường này"
+  const resolvedInfoLabel = infoLabel ?? `Giải thích thêm về ${labelText}`
+
   return (
     <div data-slot="field" className={cn(className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
+      {hasInfo ? (
+        <div className="mb-2 flex items-center gap-1.5">
+          <Label htmlFor={htmlFor} className="mb-0">
+            {label}
+          </Label>
+          <InfoTip id={resolvedInfoId} label={resolvedInfoLabel} variant={infoVariant}>
+            {info}
+          </InfoTip>
+        </div>
+      ) : (
+        <Label htmlFor={htmlFor}>{label}</Label>
+      )}
       {control}
       {hint && (
         <p id={hintId} className="hint">

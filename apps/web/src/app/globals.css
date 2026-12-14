@@ -366,6 +366,56 @@
   @apply relative before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-[''];
 }
 
+/*
+ * Section 6, InfoTip ((i) / (?)): native Popover API toggletip with
+ * progressive CSS Anchor Positioning strictly gated behind `@supports`.
+ * Never set `inset: auto; margin: 0;` outside `@supports`: browsers lacking
+ * CSS Anchor Positioning keep safe native placement until JS clamps the open
+ * panel near its trigger via `getBoundingClientRect()`.
+ */
+.infotip-popover {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.infotip-popover:popover-open,
+.infotip-popover[data-open="true"] {
+  opacity: 1;
+}
+
+@starting-style {
+  .infotip-popover:popover-open {
+    opacity: 0;
+  }
+}
+
+@supports not selector(:popover-open) {
+  .infotip-popover:not([data-open="true"]) {
+    display: none;
+  }
+}
+
+@supports (position-area: block-end) {
+  .infotip-trigger {
+    anchor-name: var(--infotip-anchor);
+  }
+
+  .infotip-popover {
+    position-anchor: var(--infotip-anchor);
+    inset: auto;
+    margin: 0;
+    margin-block-start: 0.375rem;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .infotip-popover {
+    transition: none;
+  }
+}
+
 @media print {
   :root {
     color-scheme: light;
@@ -399,6 +449,8 @@
   [data-site-footer],
   body > footer,
   nav,
+  .infotip-trigger,
+  .infotip-popover,
   .print\:hidden {
     display: none !important;
   }
