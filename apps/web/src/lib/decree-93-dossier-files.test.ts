@@ -183,6 +183,7 @@ function sponsorMatchesFixture(): PublicCampaignSponsorMatch[] {
       matched_commitment_vnd: 30_000_000,
       remaining_cap_vnd: 0,
       verified_amount_vnd: 30_000_000,
+      eligible_at_fulfillment_vnd: 30_000_000,
       fulfilled_at: "2026-11-05T03:00:00.000Z",
       settlement_booked_at: "2026-11-05T03:00:00.000Z",
     },
@@ -203,6 +204,7 @@ function sponsorMatchesFixture(): PublicCampaignSponsorMatch[] {
       matched_commitment_vnd: 8_000_000,
       remaining_cap_vnd: 12_000_000,
       verified_amount_vnd: null,
+      eligible_at_fulfillment_vnd: null,
       fulfilled_at: null,
       settlement_booked_at: null,
     },
@@ -475,7 +477,6 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
 
   it("surfaces non-VND campaign caveats cleanly without mislabeling non-VND amounts as VND", () => {
     const dossier = buildDossierFixture({
-      campaign: campaignFixture({ asset: "USDT" }),
       totals: totalsFixture({ asset: "USDT", paid_amount: 5_000, disbursed_amount: 2_000, other_in_amount: 0 }),
     })
     const bigIntLedger = computeDecree93LedgerBigInt({
