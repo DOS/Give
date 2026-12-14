@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { makeReferenceCode } from "@/lib/statement-checker/reconciliation-matcher"
 import { UNMATCHED_AUDIT_CSV_HEADERS, UNMATCHED_WORKBENCH_MAX_ROWS } from "@/lib/unmatched-workbench"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
@@ -346,5 +347,121 @@ describe("GET /me/campaigns/[id]/unmatched/export (DOS/Give#419)", () => {
     expectPrivateHeaders(failed)
     expect(await failed.text()).toBe("")
     log.mockRestore()
+  })
+
+  it("recognizes OCR-corrupted and transposed GV codes in bank memos for top CSV suggestion while keeping strict zero-PII", async () => {
+    const validCodeOcr = makeReferenceCode("7K2M9Q")
+    const validCodeSwap = makeReferenceCode("4P8N3R")
+    const ocrCorrupt = validCodeOcr.replace("Q", "O")
+    const transposed = validCodeSwap.slice(0, 6) + validCodeSwap[7] + validCodeSwap[6] + validCodeSwap[8]
+
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaign }
+      if (call.target === "contributions") {
+        return {
+          data: [
+            {
+              id: "c-ocr",
+              kind: "donation",
+              reference_code: validCodeOcr,
+              intended_amount: 850_000,
+              received_amount: 0,
+              status: "awaiting_transfer",
+              public_name: "LEAKED_OCR_DONOR",
+              guest_name: "LEAKED_OCR_GUEST",
+              is_anonymous: false,
+              created_at: "2026-11-10T03:00:00.000Z",
+              contributor_user_id: null,
+              guest_email: "ocr-secret@example.vn",
+              refunds: [],
+            },
+            {
+              id: "c-swap",
+              kind: "donation",
+              reference_code: validCodeSwap,
+              intended_amount: 750_000,
+              received_amount: 0,
+              status: "awaiting_transfer",
+              public_name: "LEAKED_SWAP_DONOR",
+              guest_name: null,
+              is_anonymous: false,
+              created_at: "2026-11-10T03:00:00.000Z",
+              contributor_user_id: null,
+              guest_email: "swap-secret@example.vn",
+              refunds: [],
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") {
+        const select = String(op(call, "select")?.[0] ?? "")
+        if (select.includes("inbound_explanation_returns!inner")) return { data: [] }
+        return {
+          data: [
+            makeUnmatchedRow("tx-ocr", 150_000, {
+              description: `UNG HO ${ocrCorrupt} SDT 0901234567 CCCD 001203045678`,
+              counterparty_name: "LEAKED_CP_OCR",
+              counterparty_account_masked: "****4321",
+            }),
+            makeUnmatchedRow("tx-swap", 160_000, {
+              description: `CK ${transposed} SDT 0987654321 CCCD 079200012345`,
+              counterparty_name: "LEAKED_CP_SWAP",
+              counterparty_account_masked: "****8765",
+            }),
+            makeUnmatchedRow("tx-blocked-ocr", 150_000, {
+              description: `UNG HO ${validCodeOcr}`,
+              counterparty_name: "LEAKED_CP_BLOCKED",
+              account: { owner_user_id: EDITOR },
+            }),
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const res = await GET(makeRequest(), { params: Promise.resolve({ id: CAMPAIGN }) })
+    expect(res.status).toBe(200)
+    expectPrivateHeaders(res)
+    expect(state.dbServiceCalls).toBe(0)
+
+    // SQL-layer minimization must remain intact
+    for (const call of state.calls.filter((c) => c.target === "bank_transactions")) {
+      const sel = String(op(call, "select")?.[0] ?? "")
+      expect(sel).not.toContain("counterparty_name")
+      expect(sel).not.toContain("counterparty_account_masked")
+      expect(sel).not.toContain("description")
+      expect(sel).not.toContain("account_number")
+      expect(sel).not.toContain("reason")
+    }
+
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(await res.arrayBuffer()))
+    const lines = body.slice(1).split("\r\n")
+    expect(lines).toHaveLength(4)
+
+    const ocrLine = lines.find((l) => l.startsWith("tx-ocr,"))!
+    expect(ocrLine).toContain(`,Không,1,${validCodeOcr},Gợi ý khớp cao`)
+    const swapLine = lines.find((l) => l.startsWith("tx-swap,"))!
+    expect(swapLine).toContain(`,Không,1,${validCodeSwap},Gợi ý khớp cao`)
+    const blockedLine = lines.find((l) => l.startsWith("tx-blocked-ocr,"))!
+    expect(blockedLine).toContain(",Có,0,,")
+
+    // Strict zero-PII assertions: no donor names, emails, phones, CCCD, raw memos, or corrupted tokens
+    expect(body).not.toContain("LEAKED_OCR_DONOR")
+    expect(body).not.toContain("LEAKED_OCR_GUEST")
+    expect(body).not.toContain("ocr-secret@example.vn")
+    expect(body).not.toContain("LEAKED_SWAP_DONOR")
+    expect(body).not.toContain("swap-secret@example.vn")
+    expect(body).not.toContain("LEAKED_CP_OCR")
+    expect(body).not.toContain("LEAKED_CP_SWAP")
+    expect(body).not.toContain("LEAKED_CP_BLOCKED")
+    expect(body).not.toContain("****4321")
+    expect(body).not.toContain("****8765")
+    expect(body).not.toContain("0901234567")
+    expect(body).not.toContain("001203045678")
+    expect(body).not.toContain("0987654321")
+    expect(body).not.toContain("079200012345")
+    expect(body).not.toContain(ocrCorrupt)
+    expect(body).not.toContain(transposed)
+    expect(body).not.toContain("UNG HO")
   })
 })

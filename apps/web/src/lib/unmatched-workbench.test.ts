@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest"
 
 import type { Db } from "./campaigns"
 import type { MatchCandidate, PaidBreakdown, UnmatchedRow } from "./reconciliation"
+import { makeReferenceCode } from "./statement-checker/reconciliation-matcher"
+import { buildSmartUnmatchedSuggestions, SMART_MATCH_REASONS } from "./unmatched-assistant"
 import {
   anonymizeCandidatesForExport,
   buildUnmatchedAuditCsv,
   buildUnmatchedWorkbenchItems,
   CANDIDATE_CONFIDENCE_LABELS,
+  CANDIDATE_REASON_LABELS,
   computeUnmatchedHealth,
   countActiveUnmatchedFilters,
   filterAndSortUnmatchedItems,
@@ -26,6 +29,9 @@ const OWNER = "11111111-1111-4111-8111-111111111111"
 const OTHER = "99999999-9999-4999-8999-999999999999"
 const CAMPAIGN = "22222222-2222-4222-8222-222222222222"
 const ACCOUNT = "33333333-3333-4333-8333-333333333333"
+
+const VALID_CODE_A = makeReferenceCode("7K2M9Q")
+const VALID_CODE_B = makeReferenceCode("8S26UV")
 
 function makeTx(overrides: Partial<UnmatchedRow> = {}): UnmatchedRow {
   return {
@@ -143,7 +149,7 @@ describe("rankCandidatesForTransaction (deterministic ranking, no auto-match)", 
     expect(direct).toHaveLength(1)
     expect(direct[0].confidence).toBe("high")
     expect(direct[0].reasons).toEqual(["exact_code", "exact_amount", "counterparty_name_match", "date_close"])
-    expect(direct[0].score).toBe(60 + 50 + 35 + 15)
+    expect(direct[0].score).toBe(65 + 50 + 35 + 15)
 
     // Spaced code followed by short word "OK" still matches exact_code
     const spaced = rankCandidatesForTransaction(
@@ -168,17 +174,17 @@ describe("rankCandidatesForTransaction (deterministic ranking, no auto-match)", 
     expect(smashed[0].reasons).toContain("exact_code")
   })
 
-  it("detects typo, truncated prefix, and missing-GV suffix hints as code_hint", () => {
+  it("detects typo, truncated prefix, and missing-GV suffix hints as ocr_code_hint", () => {
     const cand = makeCandidate({ reference_code: "GVA7K3M9P", public_name: null, intended_amount: 500_000 })
 
-    // 1-char typo
+    // 1-char typo (40 ocr_code_hint + 10 partial_amount + 15 date_close = 65 -> high)
     const typo = rankCandidatesForTransaction(
       makeTx({ description: "FT123 GVA7K3M9X UNG HO", counterparty_name: null, amount: 200_000 }),
       [cand]
     )
     expect(typo).toHaveLength(1)
-    expect(typo[0].reasons).toContain("code_hint")
-    expect(typo[0].confidence).toBe("high") // 40 + 15 = 55
+    expect(typo[0].reasons).toContain("ocr_code_hint")
+    expect(typo[0].confidence).toBe("high")
 
     // Bank-truncated prefix (GV + 4 chars) followed by words
     const truncated = rankCandidatesForTransaction(
@@ -186,7 +192,7 @@ describe("rankCandidatesForTransaction (deterministic ranking, no auto-match)", 
       [cand]
     )
     expect(truncated).toHaveLength(1)
-    expect(truncated[0].reasons).toContain("code_hint")
+    expect(truncated[0].reasons).toContain("ocr_code_hint")
 
     // Donor omitted GV prefix but wrote the 7-char suffix
     const omittedPrefix = rankCandidatesForTransaction(
@@ -194,7 +200,70 @@ describe("rankCandidatesForTransaction (deterministic ranking, no auto-match)", 
       [cand]
     )
     expect(omittedPrefix).toHaveLength(1)
-    expect(omittedPrefix[0].reasons).toContain("code_hint")
+    expect(omittedPrefix[0].reasons).toContain("ocr_code_hint")
+  })
+
+  it("recognizes OCR confusables (0/O, 1/I/L), adjacent transpositions, and mod-31 checksum repairs via smart engine", () => {
+    const candA = makeCandidate({
+      id: "cand-valid-a",
+      reference_code: VALID_CODE_A,
+      intended_amount: 200_000,
+      public_name: null,
+    })
+    const candB = makeCandidate({
+      id: "cand-valid-b",
+      reference_code: VALID_CODE_B,
+      intended_amount: 350_000,
+      public_name: null,
+    })
+
+    // 0/O and 1/I/L OCR confusables repaired via mod-31 checksum even when amount differs
+    for (const corrupted of [
+      VALID_CODE_A.replace("Q", "O"),
+      VALID_CODE_A.replace("Q", "0"),
+      VALID_CODE_A.replace("7", "1"),
+      VALID_CODE_A.replace("7", "I"),
+      VALID_CODE_A.replace("7", "L"),
+    ]) {
+      const ranked = rankCandidatesForTransaction(
+        makeTx({ description: `UNG HO ${corrupted} CAM ON`, counterparty_name: null, amount: 250_000 }),
+        [candA]
+      )
+      expect(ranked).toHaveLength(1)
+      expect(ranked[0].candidate.reference_code).toBe(VALID_CODE_A)
+      expect(ranked[0].reasons).toContain("checksum_repaired_code")
+      expect(ranked[0].repairedFromToken).toBe(corrupted)
+      expect(ranked[0].confidence).toBe("high")
+    }
+
+    // Adjacent transposition repaired via mod-31 checksum
+    const transposedA = VALID_CODE_A.slice(0, 6) + VALID_CODE_A[7] + VALID_CODE_A[6] + VALID_CODE_A[8]
+    const transposedRanked = rankCandidatesForTransaction(
+      makeTx({ description: `CK ${transposedA} UNG HO`, counterparty_name: null, amount: 250_000 }),
+      [candA]
+    )
+    expect(transposedRanked).toHaveLength(1)
+    expect(transposedRanked[0].candidate.reference_code).toBe(VALID_CODE_A)
+    expect(transposedRanked[0].reasons).toContain("checksum_repaired_code")
+    expect(transposedRanked[0].repairedFromToken).toBe(transposedA)
+    expect(transposedRanked[0].confidence).toBe("high")
+
+    // Multi-character OCR confusable substitution (8->B, S->5, 2->Z, 6->G, U->V, V->U)
+    const ocrHeavyB = `GVB5ZGVU${VALID_CODE_B[8]}`
+    const ocrRanked = rankCandidatesForTransaction(
+      makeTx({ description: `FT99 ${ocrHeavyB} UNG HO`, counterparty_name: null, amount: 350_000 }),
+      [candB]
+    )
+    expect(ocrRanked).toHaveLength(1)
+    expect(ocrRanked[0].candidate.reference_code).toBe(VALID_CODE_B)
+    expect(ocrRanked[0].reasons).toContain("ocr_code_hint")
+    expect(ocrRanked[0].reasons).toContain("exact_amount")
+    expect(ocrRanked[0].confidence).toBe("high")
+
+    // Every Smart Engine reason has a non-empty Vietnamese label in CANDIDATE_REASON_LABELS
+    for (const reason of SMART_MATCH_REASONS) {
+      expect(CANDIDATE_REASON_LABELS[reason].length).toBeGreaterThan(0)
+    }
   })
 
   it("respects waitsFor net amount rules for donations and pledges", () => {
@@ -243,22 +312,22 @@ describe("rankCandidatesForTransaction (deterministic ranking, no auto-match)", 
       created_at: "2026-10-01T00:00:00.000Z", // far date
     })
 
-    // Exact counterparty name match with đ -> D folding
+    // Exact counterparty name match with đ -> D folding (+ partial_amount since 200k < 999k)
     const cp = rankCandidatesForTransaction(makeTx({ counterparty_name: "DO THI MINH CHAU", description: null }), [
       cand,
     ])
-    expect(cp[0].reasons).toEqual(["counterparty_name_match"])
+    expect(cp[0].reasons).toEqual(["counterparty_name_match", "partial_amount"])
 
     // Name in transfer memo
     const memo = rankCandidatesForTransaction(
       makeTx({ counterparty_name: null, description: "CHUYEN TIEN TU DO THI MINH CHAU UNG HO" }),
       [cand]
     )
-    expect(memo[0].reasons).toEqual(["memo_name_match"])
+    expect(memo[0].reasons).toEqual(["memo_name_match", "partial_amount"])
 
     // Partial >=2 tokens & >=50% overlap (2/4 tokens)
     const partial = rankCandidatesForTransaction(makeTx({ counterparty_name: "DO CHAU", description: null }), [cand])
-    expect(partial[0].reasons).toEqual(["name_tokens_match"])
+    expect(partial[0].reasons).toEqual(["name_tokens_match", "partial_amount"])
 
     // Single common surname alone MUST NOT match
     const singleSurname = rankCandidatesForTransaction(
@@ -410,6 +479,104 @@ describe("buildUnmatchedWorkbenchItems, filtering, sorting & health KPIs", () =>
       filterAndSortUnmatchedItems(items, { filter: "all", q: "", sort: "amount_desc" }).map((i) => i.tx.id)
     ).toEqual(["tx-ac", "tx-blk", "tx-s", "tx-ret"])
   })
+
+  it("keeps KPI health counts in 100% parity with buildSmartUnmatchedSuggestions (OCR repair, split clusters, #119/#148 blocks) and stays JSON/RSC-safe", () => {
+    const candOcr = makeCandidate({
+      id: "cand-ocr",
+      reference_code: VALID_CODE_A,
+      intended_amount: 200_000,
+      public_name: null,
+    })
+    const candSplit = makeCandidate({
+      id: "cand-split",
+      reference_code: VALID_CODE_B,
+      intended_amount: 1_000_000,
+      public_name: "Nguyễn Văn An",
+    })
+    const candMedium = makeCandidate({
+      id: "cand-far",
+      reference_code: makeReferenceCode("4P8N3R"),
+      intended_amount: 450_000,
+      public_name: null,
+      created_at: "2026-09-01T00:00:00.000Z",
+    })
+
+    const transactions: UnmatchedRow[] = [
+      makeTx({
+        id: "tx-ocr",
+        amount: 250_000,
+        description: `UNG HO ${VALID_CODE_A.replace("Q", "O")}`,
+        counterparty_name: "TRAN VAN HAI",
+      }),
+      makeTx({
+        id: "tx-split-1",
+        amount: 400_000,
+        booked_at: "2026-11-10T03:00:00.000Z",
+        description: "UNG HO DOT 1",
+        counterparty_name: "NGUYEN VAN AN",
+      }),
+      makeTx({
+        id: "tx-split-2",
+        amount: 600_000,
+        booked_at: "2026-11-10T05:00:00.000Z",
+        description: "UNG HO DOT 2",
+        counterparty_name: "NGUYEN VAN AN",
+      }),
+      makeTx({
+        id: "tx-medium",
+        amount: 450_000,
+        description: "CHUYEN TIEN",
+        counterparty_name: "KHACH HANG",
+      }),
+      makeTx({
+        id: "tx-blocked",
+        amount: 200_000,
+        description: `UNG HO ${VALID_CODE_A}`,
+        counterparty_name: "NGUYEN VAN AN",
+        account_owner_id: OTHER,
+      }),
+    ]
+    const candidates = [candOcr, candSplit, candMedium]
+
+    const items = buildUnmatchedWorkbenchItems({
+      transactions,
+      candidates,
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+    const health = computeUnmatchedHealth({ items })
+    const smart = buildSmartUnmatchedSuggestions(transactions, candidates, {
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+
+    // Exact KPI parity with Smart Engine summary
+    expect(health.suggestedReadyCount).toBe(smart.summary.highConfidenceCount)
+    expect(health.suggestedReadyCount).toBe(3)
+    expect(health.suggestedReadyAmountVnd).toBe(250_000 + 400_000 + 600_000)
+    expect(health.blockedCount).toBe(smart.summary.blockedCount)
+    expect(health.blockedCount).toBe(1)
+
+    // Per-transaction ranking, confidence, and #119/#148 block parity
+    for (let i = 0; i < items.length; i += 1) {
+      expect(items[i].tx.id).toBe(smart.items[i].transactionId)
+      expect(items[i].matchBlocked).toBe(smart.items[i].matchBlocked)
+      expect(items[i].topConfidence).toBe(smart.items[i].topConfidence)
+      expect(items[i].suggestions.map((s) => s.candidate.id)).toEqual(
+        smart.items[i].suggestions.map((s) => s.contributionId)
+      )
+    }
+
+    expect(items[0].suggestions[0].reasons).toContain("checksum_repaired_code")
+    expect(items[1].suggestions[0].reasons).toContain("split_cluster")
+    expect(items[2].suggestions[0].reasons).toContain("split_cluster")
+    expect(items[3].topConfidence).toBe("medium")
+    expect(items[4].matchBlocked).toContain("hi@give.vn")
+    expect(items[4].suggestions).toEqual([])
+
+    // RSC serialization safety: RankedCandidate / UnmatchedWorkbenchItem must contain zero BigInt values
+    expect(() => JSON.stringify(items)).not.toThrow()
+  })
 })
 
 describe("listUnmatchedPaginated (bounded, PGRST103-safe, zero-PII export mode)", () => {
@@ -554,5 +721,59 @@ describe("buildUnmatchedAuditCsv (zero-PII, UTF-8 BOM, DDE-safe)", () => {
     expect(capped.truncated).toBe(true)
     expect(capped.rowCount).toBe(1)
     expect(capped.csv.slice(1).split("\r\n")).toHaveLength(2)
+  })
+
+  it("surfaces OCR-repaired and transposed GV codes in audit CSV while keeping zero PII after anonymizeCandidatesForExport", () => {
+    const rawCandidate = makeCandidate({
+      id: "cand-csv-smart",
+      reference_code: VALID_CODE_A,
+      intended_amount: 900_000,
+      public_name: "SENSITIVE_DONOR_PUBLIC_NAME",
+      guest_name: "SENSITIVE_GUEST_NAME",
+    })
+    const anon = anonymizeCandidatesForExport([rawCandidate])
+    expect(anon[0].public_name).toBeNull()
+    expect(anon[0].guest_name).toBeNull()
+
+    const ocrCorrupt = VALID_CODE_A.replace("Q", "0")
+    const transposed = VALID_CODE_A.slice(0, 6) + VALID_CODE_A[7] + VALID_CODE_A[6] + VALID_CODE_A[8]
+
+    const txOcr = makeTx({
+      id: "tx-csv-ocr",
+      amount: 250_000,
+      counterparty_name: "SENSITIVE_CP_OCR",
+      description: `UNG HO ${ocrCorrupt} SDT 0901234567 CCCD 001203045678`,
+    })
+    const txTransposed = makeTx({
+      id: "tx-csv-swap",
+      amount: 260_000,
+      counterparty_name: "SENSITIVE_CP_SWAP",
+      description: `CK ${transposed} EMAIL donor-secret@example.vn`,
+    })
+
+    const items = buildUnmatchedWorkbenchItems({
+      transactions: [txOcr, txTransposed],
+      candidates: anon,
+      organizerId: OWNER,
+      viewerId: OWNER,
+    })
+
+    const built = buildUnmatchedAuditCsv({ items })
+    const lines = built.csv.slice(1).split("\r\n")
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain(`,${VALID_CODE_A},${CANDIDATE_CONFIDENCE_LABELS.high}`)
+    expect(lines[2]).toContain(`,${VALID_CODE_A},${CANDIDATE_CONFIDENCE_LABELS.high}`)
+
+    // Strict zero-PII assertions
+    expect(built.csv).not.toContain("SENSITIVE_DONOR_PUBLIC_NAME")
+    expect(built.csv).not.toContain("SENSITIVE_GUEST_NAME")
+    expect(built.csv).not.toContain("SENSITIVE_CP_OCR")
+    expect(built.csv).not.toContain("SENSITIVE_CP_SWAP")
+    expect(built.csv).not.toContain("0901234567")
+    expect(built.csv).not.toContain("001203045678")
+    expect(built.csv).not.toContain("donor-secret@example.vn")
+    expect(built.csv).not.toContain(ocrCorrupt)
+    expect(built.csv).not.toContain(transposed)
+    expect(built.csv).not.toContain("UNG HO")
   })
 })

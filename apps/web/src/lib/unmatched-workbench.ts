@@ -2,15 +2,14 @@ import type { Db } from "./campaigns"
 import { buildCsv, csvFilenameSlug, type CsvCell } from "./csv"
 import { formatDate, formatDateTime } from "./format"
 import { normalizePersonName } from "./receiving-accounts"
-import {
-  ownerMismatchNotice,
-  transactionSourceLabel,
-  waitsFor,
-  type MatchCandidate,
-  type PaidBreakdown,
-  type UnmatchedRow,
-} from "./reconciliation"
+import { transactionSourceLabel, type MatchCandidate, type PaidBreakdown, type UnmatchedRow } from "./reconciliation"
 import { inboundExplanationLabel } from "./statement"
+import {
+  buildSmartUnmatchedSuggestions,
+  SMART_MATCH_REASON_LABELS,
+  type SmartMatchReason,
+  type SmartMatchSuggestion,
+} from "./unmatched-assistant"
 
 /**
  * Organizer Unmatched Reconciliation Workbench 2.0 data, Reconciliation Health
@@ -64,18 +63,16 @@ export interface UnmatchedWorkbenchFilters {
 }
 
 export type CandidateMatchReason =
-  | "exact_code"
+  | SmartMatchReason
   | "code_hint"
-  | "exact_amount"
   | "counterparty_name_match"
   | "memo_name_match"
   | "name_tokens_match"
-  | "date_close"
-  | "date_week"
 
 export type CandidateConfidence = "high" | "medium" | "low"
 
 export const CANDIDATE_REASON_LABELS: Record<CandidateMatchReason, string> = {
+  ...SMART_MATCH_REASON_LABELS,
   exact_code: "Trùng mã ủng hộ trong nội dung",
   code_hint: "Gần khớp mã ủng hộ",
   exact_amount: "Đúng số tiền chờ khớp",
@@ -99,6 +96,7 @@ export interface RankedCandidate {
   reasons: CandidateMatchReason[]
   exactAmount: boolean
   timeDiffMs: number
+  repairedFromToken?: string | null
 }
 
 export interface UnmatchedWorkbenchItem {
@@ -129,17 +127,6 @@ const WORKBENCH_UNMATCHED_EMBEDS =
   "returned_transfers!bank_transaction_id(bank_transaction_id), " +
   "account:receiving_accounts!receiving_account_id(owner_user_id), " +
   "binding:account_bindings!binding_id(receiving_account_id)"
-
-const SCORE_EXACT_CODE = 60
-const SCORE_CODE_HINT = 40
-const SCORE_EXACT_AMOUNT = 50
-const SCORE_COUNTERPARTY_NAME = 35
-const SCORE_MEMO_NAME = 25
-const SCORE_NAME_TOKENS = 20
-const SCORE_DATE_CLOSE = 15
-const SCORE_DATE_WEEK = 8
-const HIGH_CONFIDENCE_THRESHOLD = 55
-const MEDIUM_CONFIDENCE_THRESHOLD = 40
 
 type ReturnRef = { returned_at: string }
 type ExplanationEmbed = { kind: string; returned?: ReturnRef | ReturnRef[] | null }
@@ -275,130 +262,8 @@ export function unmatchedExportFilename(
 }
 
 // ---------------------------------------------------------------------------
-// Deterministic Candidate Ranking (No Auto-Matching)
+// Deterministic Candidate Ranking (Delegated to Smart Unmatched Engine)
 // ---------------------------------------------------------------------------
-
-/** Fold Vietnamese accents and uppercase while preserving alphanumeric characters. */
-function foldUpper(input: string): string {
-  return input
-    .replace(/[đĐ]/g, "D")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase()
-}
-
-/**
- * Bounded Levenshtein distance for short reference-code suffixes (7 chars).
- * Returns a value > `maxDist` immediately when the length delta exceeds it.
- */
-function boundedLevenshtein(a: string, b: string, maxDist: number): number {
-  if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1
-  if (a === b) return 0
-  const m = a.length
-  const n = b.length
-  let prev = new Array<number>(n + 1)
-  let curr = new Array<number>(n + 1)
-  for (let j = 0; j <= n; j += 1) prev[j] = j
-  for (let i = 1; i <= m; i += 1) {
-    curr[0] = i
-    let rowMin = curr[0]
-    for (let j = 1; j <= n; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
-      if (curr[j] < rowMin) rowMin = curr[j]
-    }
-    if (rowMin > maxDist) return maxDist + 1
-    ;[prev, curr] = [curr, prev]
-  }
-  return prev[n]
-}
-
-interface ParsedDescriptionHints {
-  upper: string
-  gvTokens: string[]
-  alnumWords: Set<string>
-  normalized: string
-}
-
-function parseDescriptionHints(description: string | null | undefined): ParsedDescriptionHints {
-  if (!description) {
-    return { upper: "", gvTokens: [], alnumWords: new Set(), normalized: "" }
-  }
-  const upper = foldUpper(description)
-  const gvSet = new Set<string>()
-  const alnumWords = new Set<string>()
-
-  // Tokenize preserving separator types so spaced/dashed/dotted codes like
-  // "GV A7K3 M9P OK" yield "GVA7K3", "GVA7K3M9P", and "GVA7K3M9POK" without
-  // greedy over-consumption hiding the 9-character code.
-  const tokenRegex = /[A-Z0-9]+/g
-  const tokens: { text: string; start: number; end: number }[] = []
-  for (const m of upper.matchAll(tokenRegex)) {
-    const text = m[0]
-    const start = m.index ?? 0
-    tokens.push({ text, start, end: start + text.length })
-    alnumWords.add(text)
-    if (text.startsWith("GV") && text.length >= 6 && text.length <= 11) {
-      gvSet.add(text)
-    }
-  }
-
-  for (let i = 0; i < tokens.length; i += 1) {
-    const first = tokens[i]
-    if (!first.text.startsWith("GV")) continue
-    let combined = first.text
-    for (let j = i + 1; j < tokens.length && combined.length < 11; j += 1) {
-      const sep = upper.slice(tokens[j - 1].end, tokens[j].start)
-      if (!/^[\s.-]+$/.test(sep)) break
-      combined += tokens[j].text
-      if (combined.length >= 6 && combined.length <= 11) {
-        gvSet.add(combined)
-      }
-    }
-  }
-
-  return {
-    upper,
-    gvTokens: [...gvSet],
-    alnumWords,
-    normalized: normalizePersonName(description),
-  }
-}
-
-function matchCodeSignal(hints: ParsedDescriptionHints, referenceCode: string): "exact_code" | "code_hint" | null {
-  const code = referenceCode.trim().toUpperCase()
-  if (code.length < 6 || !code.startsWith("GV")) return null
-  const suffix = code.slice(2)
-
-  for (const token of hints.gvTokens) {
-    if (token === code) return "exact_code"
-  }
-  // Real Give codes (GV + 7 chars) concatenated by banks without spaces (e.g. "UNGHOGVA7K3M9P")
-  if (code.length >= 9 && hints.upper.includes(code)) {
-    return "exact_code"
-  }
-
-  for (const token of hints.gvTokens) {
-    // Bank-truncated prefix (at least "GV" + 4 suffix chars)
-    if (token.length >= 6 && token.length < code.length && code.startsWith(token)) {
-      return "code_hint"
-    }
-    // 1–2 char typo / transposition / omission / extra char in the suffix
-    if (token.length >= 7 && token.length <= 10) {
-      const tokenSuffix = token.slice(2)
-      if (boundedLevenshtein(tokenSuffix, suffix, 2) <= 2) {
-        return "code_hint"
-      }
-    }
-  }
-
-  // Donor omitted "GV" prefix but typed the exact 7-character suffix as a word
-  if (suffix.length >= 6 && hints.alnumWords.has(suffix)) {
-    return "code_hint"
-  }
-
-  return null
-}
 
 function containsWholePhrase(haystack: string, phrase: string): boolean {
   return haystack !== "" && phrase !== "" && ` ${haystack} `.includes(` ${phrase} `)
@@ -412,23 +277,29 @@ function countMatchedTokens(haystackWords: ReadonlySet<string>, candidateTokens:
   return matched
 }
 
-function matchNameSignal(
-  counterpartyNorm: string,
-  counterpartyWords: ReadonlySet<string>,
-  descNorm: string,
-  descWords: ReadonlySet<string>,
+/**
+ * Preserves granular legacy workbench name-match labels (`counterparty_name_match`,
+ * `memo_name_match`, `name_tokens_match`) when mapping the Smart Engine's `name_match`
+ * reason onto `RankedCandidate`.
+ */
+function classifyNameMatchReason(
+  tx: Pick<UnmatchedRow, "counterparty_name" | "description">,
   candidate: Pick<MatchCandidate, "public_name" | "guest_name">
-): "counterparty_name_match" | "memo_name_match" | "name_tokens_match" | null {
+): "counterparty_name_match" | "memo_name_match" | "name_tokens_match" | "name_match" {
   const rawName = candidate.public_name ?? candidate.guest_name
-  if (!rawName) return null
+  if (!rawName) return "name_match"
 
   const candNorm = normalizePersonName(rawName)
-  if (candNorm.length < 4) return null
+  if (candNorm.length < 4) return "name_match"
 
   const candTokens = [...new Set(candNorm.split(" ").filter((t) => t.length >= 2))]
-  if (candTokens.length === 0) return null
+  if (candTokens.length === 0) return "name_match"
 
-  // Single-word name requires at least 5 characters so short words cannot false-match.
+  const counterpartyNorm = normalizePersonName(tx.counterparty_name)
+  const counterpartyWords = new Set(counterpartyNorm ? counterpartyNorm.split(" ") : [])
+  const descNorm = normalizePersonName(tx.description)
+  const descWords = new Set(descNorm ? descNorm.split(" ") : [])
+
   const eligibleFullPhrase = candTokens.length >= 2 || candNorm.length >= 5
   const counterpartyMatchesAll =
     candTokens.length >= 2 && countMatchedTokens(counterpartyWords, candTokens) === candTokens.length
@@ -440,145 +311,80 @@ function matchNameSignal(
   if (eligibleFullPhrase && (containsWholePhrase(descNorm, candNorm) || descMatchesAll)) {
     return "memo_name_match"
   }
-
-  // Partial overlap requires at least 2 distinct tokens and >= 50% of the candidate's tokens
-  // so common Vietnamese family names (e.g. "NGUYEN" alone) never produce a false match.
   if (candTokens.length >= 2) {
-    const overlapCounterparty = countMatchedTokens(counterpartyWords, candTokens)
-    const overlapDesc = countMatchedTokens(descWords, candTokens)
-    const bestOverlap = Math.max(overlapCounterparty, overlapDesc)
-    if (bestOverlap >= 2 && bestOverlap / candTokens.length >= 0.5) {
+    const bestOverlap = Math.max(
+      countMatchedTokens(counterpartyWords, candTokens),
+      countMatchedTokens(descWords, candTokens)
+    )
+    if (bestOverlap >= 2 && bestOverlap * 2 >= candTokens.length) {
       return "name_tokens_match"
     }
   }
 
-  return null
+  return "name_match"
 }
 
-function matchDateSignal(
-  bookedMs: number,
-  createdMs: number
-): { reason: "date_close" | "date_week" | null; score: number; absDiffMs: number } {
-  if (!Number.isFinite(bookedMs) || !Number.isFinite(createdMs)) {
-    return { reason: null, score: 0, absDiffMs: Number.MAX_SAFE_INTEGER }
+function mapSmartSuggestion(
+  tx: Pick<UnmatchedRow, "counterparty_name" | "description">,
+  suggestion: SmartMatchSuggestion<MatchCandidate>
+): RankedCandidate {
+  const reasons: CandidateMatchReason[] = suggestion.reasons.map((reason) =>
+    reason === "name_match" ? classifyNameMatchReason(tx, suggestion.candidate) : reason
+  )
+  return {
+    candidate: suggestion.candidate,
+    score: suggestion.score,
+    confidence: suggestion.confidence,
+    reasons,
+    exactAmount: suggestion.exactAmount,
+    timeDiffMs: suggestion.timeDiffMs,
+    repairedFromToken: suggestion.repairedFromToken,
   }
-  const diffHours = (bookedMs - createdMs) / 3_600_000
-  const absDiffMs = Math.abs(bookedMs - createdMs)
-  // Allow -24h..+72h to cover booked_date_only UTC/VN midnight offsets and standard transfer lag.
-  if (diffHours >= -24 && diffHours <= 72) {
-    return { reason: "date_close", score: SCORE_DATE_CLOSE, absDiffMs }
-  }
-  if (diffHours >= -48 && diffHours <= 168) {
-    return { reason: "date_week", score: SCORE_DATE_WEEK, absDiffMs }
-  }
-  return { reason: null, score: 0, absDiffMs }
-}
-
-function classifyConfidence(score: number): CandidateConfidence {
-  if (score >= HIGH_CONFIDENCE_THRESHOLD) return "high"
-  if (score >= MEDIUM_CONFIDENCE_THRESHOLD) return "medium"
-  return "low"
 }
 
 /**
  * Deterministically ranks match candidates for one unmatched incoming bank
- * transfer. Pure, explainable, and strictly read-only (manual organizer
- * confirmation remains mandatory).
- *
- * A candidate is returned only if it has at least one substantive signal
- * (exact remaining `waitsFor` amount, exact/typo `GV...` code hint, or
- * Vietnamese accent-folded name/memo overlap); date proximity alone boosts
- * ranking but never creates a spurious suggestion.
+ * transfer by delegating to the Give v34 Smart Unmatched Engine
+ * (`buildSmartUnmatchedSuggestions`). Pure, explainable, and strictly read-only
+ * (manual organizer confirmation remains mandatory).
  */
 export function rankCandidatesForTransaction(
-  tx: Pick<UnmatchedRow, "amount" | "booked_at" | "booked_date_only" | "description" | "counterparty_name">,
+  tx: Pick<UnmatchedRow, "amount" | "booked_at" | "booked_date_only" | "description" | "counterparty_name"> &
+    Partial<Pick<UnmatchedRow, "id" | "asset">>,
   candidates: readonly MatchCandidate[],
   { maxResults = UNMATCHED_MAX_SUGGESTIONS_PER_TX }: { maxResults?: number } = {}
 ): RankedCandidate[] {
   const cap = normalizePositiveInt(maxResults, UNMATCHED_MAX_SUGGESTIONS_PER_TX)
   if (candidates.length === 0) return []
 
-  const descHints = parseDescriptionHints(tx.description)
-  const counterpartyNorm = normalizePersonName(tx.counterparty_name)
-  const counterpartyWords = new Set(counterpartyNorm ? counterpartyNorm.split(" ") : [])
-  const descWords = new Set(descHints.normalized ? descHints.normalized.split(" ") : [])
-  const bookedMs = Date.parse(tx.booked_at)
+  const result = buildSmartUnmatchedSuggestions(
+    [
+      {
+        id: tx.id ?? "__single__",
+        asset: tx.asset ?? "VND",
+        amount: tx.amount,
+        booked_at: tx.booked_at,
+        booked_date_only: tx.booked_date_only,
+        description: tx.description,
+        counterparty_name: tx.counterparty_name,
+      },
+    ],
+    candidates,
+    { maxSuggestionsPerTx: cap }
+  )
 
-  const ranked: RankedCandidate[] = []
-
-  for (const candidate of candidates) {
-    const reasons: CandidateMatchReason[] = []
-    let score = 0
-    let hasSubstantiveSignal = false
-
-    const codeSignal = matchCodeSignal(descHints, candidate.reference_code)
-    if (codeSignal === "exact_code") {
-      reasons.push("exact_code")
-      score += SCORE_EXACT_CODE
-      hasSubstantiveSignal = true
-    } else if (codeSignal === "code_hint") {
-      reasons.push("code_hint")
-      score += SCORE_CODE_HINT
-      hasSubstantiveSignal = true
-    }
-
-    const exactAmount = waitsFor(candidate, tx.amount)
-    if (exactAmount) {
-      reasons.push("exact_amount")
-      score += SCORE_EXACT_AMOUNT
-      hasSubstantiveSignal = true
-    }
-
-    const nameSignal = matchNameSignal(counterpartyNorm, counterpartyWords, descHints.normalized, descWords, candidate)
-    if (nameSignal === "counterparty_name_match") {
-      reasons.push("counterparty_name_match")
-      score += SCORE_COUNTERPARTY_NAME
-      hasSubstantiveSignal = true
-    } else if (nameSignal === "memo_name_match") {
-      reasons.push("memo_name_match")
-      score += SCORE_MEMO_NAME
-      hasSubstantiveSignal = true
-    } else if (nameSignal === "name_tokens_match") {
-      reasons.push("name_tokens_match")
-      score += SCORE_NAME_TOKENS
-      hasSubstantiveSignal = true
-    }
-
-    if (!hasSubstantiveSignal) continue
-
-    const createdMs = Date.parse(candidate.created_at)
-    const dateSignal = matchDateSignal(bookedMs, createdMs)
-    if (dateSignal.reason) {
-      reasons.push(dateSignal.reason)
-      score += dateSignal.score
-    }
-
-    ranked.push({
-      candidate,
-      score,
-      confidence: classifyConfidence(score),
-      reasons,
-      exactAmount,
-      timeDiffMs: dateSignal.absDiffMs,
-    })
-  }
-
-  ranked.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score
-    if (a.exactAmount !== b.exactAmount) return a.exactAmount ? -1 : 1
-    if (a.timeDiffMs !== b.timeDiffMs) return a.timeDiffMs - b.timeDiffMs
-    const createdDiff = Date.parse(b.candidate.created_at) - Date.parse(a.candidate.created_at)
-    if (Number.isFinite(createdDiff) && createdDiff !== 0) return createdDiff
-    return a.candidate.id.localeCompare(b.candidate.id)
-  })
-
-  return ranked.slice(0, cap)
+  const item = result.items[0]
+  if (!item) return []
+  return item.suggestions.map((suggestion) => mapSmartSuggestion(tx, suggestion))
 }
 
 /**
  * Enriches unmatched transactions with owner-mismatch status (`#119`/`#148`)
- * and deterministic ranked suggestions. Blocked transactions never receive
- * actionable match suggestions.
+ * and deterministic ranked suggestions from the Give v34 Smart Unmatched Engine
+ * (`buildSmartUnmatchedSuggestions`). Evaluates the full batch in one pass so
+ * split-cluster detection, KPI health counts, and zero-PII audit CSV exports
+ * stay 100% consistent with the Smart Reconciliation Assistant UI. Blocked
+ * transactions never receive actionable match suggestions.
  */
 export function buildUnmatchedWorkbenchItems({
   transactions,
@@ -591,16 +397,20 @@ export function buildUnmatchedWorkbenchItems({
   organizerId: string
   viewerId: string
 }): UnmatchedWorkbenchItem[] {
-  return transactions.map((tx) => {
-    const matchBlocked = ownerMismatchNotice(tx, organizerId, viewerId)
-    const suggestions = matchBlocked ? [] : rankCandidatesForTransaction(tx, candidates)
-    return {
-      tx,
-      matchBlocked,
-      suggestions,
-      topConfidence: suggestions[0]?.confidence ?? null,
-    }
+  if (transactions.length === 0) return []
+
+  const result = buildSmartUnmatchedSuggestions(transactions, candidates, {
+    organizerId,
+    viewerId,
+    maxSuggestionsPerTx: UNMATCHED_MAX_SUGGESTIONS_PER_TX,
   })
+
+  return result.items.map((item) => ({
+    tx: item.tx,
+    matchBlocked: item.matchBlocked,
+    suggestions: item.suggestions.map((suggestion) => mapSmartSuggestion(item.tx, suggestion)),
+    topConfidence: item.topConfidence,
+  }))
 }
 
 // ---------------------------------------------------------------------------
