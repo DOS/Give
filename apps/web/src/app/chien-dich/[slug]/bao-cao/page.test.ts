@@ -329,10 +329,17 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(html).not.toContain("javascript:alert")
     expect(doc.querySelector("[data-dossier-impact-highlights]")?.textContent).toContain("Phòng học hoàn thiện")
 
-    // Honest non-audit disclaimer + CSV & statement verification links + browser-local toolbar
+    // Honest non-audit disclaimer + CSV, dossier ZIP & statement verification links + browser-local toolbar
     expect(doc.querySelector("[data-dossier-disclaimer]")?.textContent).toContain("không phải đơn vị kiểm toán độc lập")
+    expect(doc.querySelector('[data-dossier-disclaimer] a[href="/minh-bach#kiem-chung-ho-so"]')).not.toBeNull()
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke"]`)).not.toBeNull()
     expect(doc.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke/export"]`)).not.toBeNull()
+    const zipAction = doc.querySelector('[data-report-action="dossier-zip"]')
+    expect(zipAction).not.toBeNull()
+    expect(zipAction?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/bao-cao/export`)
+    expect(zipAction?.getAttribute("download")).toMatch(new RegExp(`^ho-so-nd93-${SLUG}-\\d{4}-\\d{2}-\\d{2}\\.zip$`))
+    expect(zipAction?.textContent).toContain("Tải trọn bộ hồ sơ (.zip + SHA-256)")
+    expect(doc.querySelector('[data-report-toolbar] [data-slot="infotip-trigger"]')).not.toBeNull()
     expect(html).toContain("In / Lưu báo cáo PDF (A4)")
     expect(doc.querySelector("[data-report-toolbar]")).not.toBeNull()
     expect(doc.querySelector("[data-verification-qr-card]")).not.toBeNull()

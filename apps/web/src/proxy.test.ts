@@ -315,6 +315,8 @@ describe("proxy session refresh", () => {
       "/u/quy-ban-may/ledger.csv",
       "/chien-dich/xay-truong-ban-may/opengraph-image",
       "/chien-dich/xay-truong-ban-may/sao-ke/export",
+      "/chien-dich/xay-truong-ban-may/bao-cao/export",
+      "/chien-dich/xay-truong-ban-may/bao-cao/export/",
     ]) {
       const response = await proxy(
         new NextRequest(`https://give.example${publicPath}`, {
@@ -376,6 +378,9 @@ describe("proxy session refresh", () => {
       "/Tao-Poster-Qr/opengraph-image",
       "/u/quy-ban-may/opengraph-image/extra",
       "/chien-dich/xay-truong-ban-may/sao-ke/export/extra",
+      "/chien-dich/xay-truong-ban-may/bao-cao",
+      "/chien-dich/xay-truong-ban-may/bao-cao/export/extra",
+      "/chien-dich/Xay-Truong-Ban-May/bao-cao/export",
       "/opengraph-image-other",
     ]) {
       fetchMock.mockResolvedValueOnce(
@@ -671,6 +676,34 @@ describe("proxy matcher exclusions", () => {
       "https://give.example/u/a/b/ledger.csv",
       "https://give.example/me/ledger.csv",
       "https://give.example/admin/ledger.csv",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
+    }
+  })
+
+  it("excludes ONLY exact lowercase /chien-dich/[slug]/bao-cao/export routes while keeping /bao-cao and spoofed paths matched (DOS/Give#708)", async () => {
+    ;(globalThis as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage ??= AsyncLocalStorage
+    const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server")
+
+    for (const excludedUrl of [
+      "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export",
+      "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export/",
+      "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export?v=1",
+    ]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: excludedUrl }), `expected excluded: ${excludedUrl}`).toBe(
+        false
+      )
+    }
+
+    for (const matchedUrl of [
+      "https://give.example/chien-dich/xay-truong-ban-may/bao-cao",
+      "https://give.example/chien-dich/Xay-Truong-Ban-May/bao-cao/export",
+      "https://give.example/chien-dich/xay-truong-ban-may/BAO-CAO/export",
+      "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export/extra",
+      "https://give.example/chien-dich/xay-truong-ban-may/bao-cao/export-other",
+      "https://give.example/chien-dich/a/b/bao-cao/export",
+      "https://give.example/me/bao-cao/export",
+      "https://give.example/admin/bao-cao/export",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, url: matchedUrl }), `expected matched: ${matchedUrl}`).toBe(true)
     }
