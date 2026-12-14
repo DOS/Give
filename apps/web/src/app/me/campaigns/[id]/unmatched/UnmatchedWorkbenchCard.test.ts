@@ -349,7 +349,7 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     expect(card.innerHTML).toContain("mailto:hi@give.vn")
   })
 
-  it("gates modal 1-to-1 collision callout to the colliding suggestion only and clears stale errors on re-open", async () => {
+  it("gates modal 1-to-1 collision callout to colliding suggestion and clears stale errors", async () => {
     const runnerUp = makeSuggestion({
       contributionId: CAND_2_ID,
       referenceCode: "GV3K4M5N6",
@@ -388,9 +388,8 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     })
 
     // 1. Open modal for non-colliding runner-up #2 -> no collision warning inside modal
-    const runnerUpQuickBtn = container
-      .querySelector<HTMLElement>('[data-suggestion="GV3K4M5N6"]')!
-      .querySelector<HTMLButtonElement>("button:last-of-type")!
+    const runnerUpRow = container.querySelector<HTMLElement>('[data-suggestion="GV3K4M5N6"]')!
+    const runnerUpQuickBtn = runnerUpRow.querySelector<HTMLButtonElement>("button:last-of-type")!
     act(() => {
       runnerUpQuickBtn.click()
     })
@@ -419,14 +418,12 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     expect(normalizedText(dialog)).not.toContain("Giao dịch vừa được xử lý ở phiên khác.")
 
     // Close runner-up modal and open colliding top suggestion #1 -> collision warning MUST show
+    const closeBtn = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Hủy")!
     act(() => {
-      Array.from(dialog.querySelectorAll("button"))
-        .find((b) => b.textContent?.trim() === "Hủy")!
-        .click()
+      closeBtn.click()
     })
-    const topQuickBtn = container
-      .querySelector<HTMLElement>('[data-suggestion="GVA7K3M9P"]')!
-      .querySelector<HTMLButtonElement>("button:last-of-type")!
+    const topRow = container.querySelector<HTMLElement>('[data-suggestion="GVA7K3M9P"]')!
+    const topQuickBtn = topRow.querySelector<HTMLButtonElement>("button:last-of-type")!
     act(() => {
       topQuickBtn.click()
     })
