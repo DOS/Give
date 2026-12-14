@@ -452,4 +452,142 @@ describe("batchMatchTransactions (DOS/Give#687)", () => {
     expect(state.serviceCalls).toHaveLength(3)
     expect(revalidatePath).toHaveBeenCalledTimes(5)
   })
+
+  it("recovers when dbService().rpc throws a transport error and still revalidates matched rows", async () => {
+    state.serviceHandler = (call) => {
+      const args = op(call, "args")?.[0] as { p_bank_transaction_id: string }
+      if (args.p_bank_transaction_id === TX_1) {
+        throw new Error("socket hang up")
+      }
+      return { data: { outcome: "matched" } }
+    }
+
+    const result = await batchMatchTransactions(
+      CAMPAIGN,
+      null,
+      makeForm([
+        { bankTransactionId: TX_1, contributionId: CONTRIB_1 },
+        { bankTransactionId: TX_2, contributionId: CONTRIB_2 },
+      ])
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      matchedCount: 1,
+      failedCount: 1,
+      totalMatchedVnd: "300000",
+    })
+    expect(result?.outcomes[0]).toMatchObject({
+      bankTransactionId: TX_1,
+      status: "failed",
+      referenceCode: "GV7K2M9Q1",
+    })
+    expect(result?.outcomes[0].message).not.toContain("socket hang up")
+    expect(result?.outcomes[1]).toMatchObject({
+      bankTransactionId: TX_2,
+      status: "matched",
+      referenceCode: "GV7K2M9Q2",
+      amountVnd: "300000",
+    })
+    expect(revalidatePath).toHaveBeenCalledTimes(5)
+  })
+
+  it("handles non-VND assets without emitting a false 0 VND summary or amountVnd", async () => {
+    state.txById[TX_1] = makeTxRow(TX_1, { asset: "usdt", amount: "500" })
+
+    const nonVndOnly = await batchMatchTransactions(
+      CAMPAIGN,
+      null,
+      makeForm([{ bankTransactionId: TX_1, contributionId: CONTRIB_1 }])
+    )
+
+    expect(nonVndOnly).toMatchObject({
+      ok: true,
+      matchedCount: 1,
+      totalMatchedVnd: "0",
+    })
+    expect(nonVndOnly?.outcomes[0].message).toContain("500 USDT")
+    expect(nonVndOnly?.outcomes[0]).not.toHaveProperty("amountVnd")
+    expect(nonVndOnly?.message).toContain("Đã khớp 1/1 giao dịch.")
+    expect(nonVndOnly?.message).not.toContain("tổng 0")
+  })
+
+  it("handles mid-batch PGRST301 expiry while preserving earlier committed matches", async () => {
+    state.txById[TX_2] = { error: { code: "PGRST301", message: "JWT expired" } }
+
+    const result = await batchMatchTransactions(
+      CAMPAIGN,
+      null,
+      makeForm([
+        { bankTransactionId: TX_1, contributionId: CONTRIB_1 },
+        { bankTransactionId: TX_2, contributionId: CONTRIB_2 },
+        { bankTransactionId: TX_3, contributionId: CONTRIB_3 },
+      ])
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      matchedCount: 1,
+      failedCount: 1,
+      totalMatchedVnd: "200000",
+    })
+    expect(result?.outcomes).toHaveLength(2)
+    expect(result?.outcomes.map((o) => o.status)).toEqual(["matched", "failed"])
+    expect(result?.message).toContain("Phiên đăng nhập đã hết giữa chừng")
+    expect(state.serviceCalls).toHaveLength(1)
+    expect(revalidatePath).toHaveBeenCalledTimes(5)
+  })
+
+  it("handles missing paidBreakdown, malformed/zero amounts, and uppercase UUID normalization", async () => {
+    // 1. paidBefore === null & paidAfter error still succeed cleanly with paidUnchanged: null
+    state.ledger = [{ data: null }, { error: { code: "57014", message: "timeout" } }]
+    const noBreakdown = await batchMatchTransactions(
+      CAMPAIGN,
+      null,
+      makeForm([{ bankTransactionId: TX_1.toUpperCase(), contributionId: CONTRIB_1.toUpperCase() }])
+    )
+    expect(noBreakdown).toMatchObject({
+      ok: true,
+      matchedCount: 1,
+      paidUnchanged: null,
+      totalMatchedVnd: "200000",
+    })
+    expect(noBreakdown?.outcomes[0].bankTransactionId).toBe(TX_1)
+    expect(noBreakdown?.outcomes[0].contributionId).toBe(CONTRIB_1)
+    expect(revalidatePath).toHaveBeenCalledTimes(5)
+
+    // 2. Malformed / zero amounts and case-insensitive already_matched check
+    vi.mocked(revalidatePath).mockClear()
+    state.serviceCalls.length = 0
+    state.ledger = [{ data: BEFORE }]
+    state.txById[TX_1] = makeTxRow(TX_1, { amount: "0" })
+    state.txById[TX_2] = makeTxRow(TX_2, { amount: "12.34" })
+    state.txById[TX_3] = makeTxRow(TX_3, { amount: null })
+    state.txById[TX_4] = makeTxRow(TX_4, { transaction_matches: { contribution_id: CONTRIB_4.toUpperCase() } })
+
+    const invalidAmounts = await batchMatchTransactions(
+      CAMPAIGN,
+      null,
+      makeForm([
+        { bankTransactionId: TX_1, contributionId: CONTRIB_1 },
+        { bankTransactionId: TX_2, contributionId: CONTRIB_2 },
+        { bankTransactionId: TX_3, contributionId: CONTRIB_3 },
+        { bankTransactionId: TX_4, contributionId: CONTRIB_4.toUpperCase() },
+      ])
+    )
+
+    expect(invalidAmounts).toMatchObject({
+      ok: false,
+      matchedCount: 0,
+      alreadyMatchedCount: 1,
+      skippedCount: 3,
+      paidUnchanged: true,
+    })
+    expect(invalidAmounts?.outcomes[0].message).toContain("Số tiền giao dịch không hợp lệ")
+    expect(invalidAmounts?.outcomes[1].message).toContain("Số tiền giao dịch không hợp lệ")
+    expect(invalidAmounts?.outcomes[2].message).toContain("Số tiền giao dịch không hợp lệ")
+    expect(invalidAmounts?.outcomes[3].message).toContain("khớp với lượt ủng hộ này từ trước")
+    expect(state.serviceCalls).toHaveLength(0)
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
 })

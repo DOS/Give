@@ -242,7 +242,7 @@ function parseBatchPairs(
 
     seenTxIds.add(txKey)
     seenContributionIds.add(contributionKey)
-    pairs.push({ bankTransactionId, contributionId })
+    pairs.push({ bankTransactionId: txKey, contributionId: contributionKey })
   }
 
   return { ok: true, pairs }
@@ -306,10 +306,11 @@ function buildSummaryMessage({
   const detailText = details.length > 0 ? ` (${details.join(", ")})` : ""
 
   if (matchedCount > 0) {
+    const vndPart = totalMatchedVndBigInt > 0n ? `, tổng ${vndBigIntFormat.format(totalMatchedVndBigInt)}` : ""
     const expiryNote = sessionExpired
       ? " Phiên đăng nhập đã hết giữa chừng, hãy đăng nhập lại cho các giao dịch còn lại."
       : ""
-    return `Đã khớp ${matchedCount}/${totalPairs} giao dịch, tổng ${vndBigIntFormat.format(totalMatchedVndBigInt)}${detailText}.${paidAfterMatch(paidBefore, paidAfter)}${expiryNote}`
+    return `Đã khớp ${matchedCount}/${totalPairs} giao dịch${vndPart}${detailText}.${paidAfterMatch(paidBefore, paidAfter)}${expiryNote}`
   }
 
   return `Chưa khớp được giao dịch nào trong ${totalPairs} cặp đã chọn${detailText}.`
@@ -430,7 +431,7 @@ export async function batchMatchTransactions(
         contributionId,
         status: "already_matched",
         message:
-          tx.matched_to === contributionId
+          tx.matched_to.toLowerCase() === contributionId
             ? "Giao dịch đã được khớp với lượt ủng hộ này từ trước."
             : MATCH_MESSAGES.GIVE_TRANSACTION_ALREADY_MATCHED,
       })
@@ -474,7 +475,7 @@ export async function batchMatchTransactions(
       continue
     }
 
-    if (tx.amountBigInt === null) {
+    if (tx.amountBigInt === null || tx.amountBigInt <= 0n) {
       skippedCount += 1
       outcomes.push({
         bankTransactionId,
@@ -538,23 +539,37 @@ export async function batchMatchTransactions(
       continue
     }
 
-    const { error } = await dbService()
-      .rpc("match_transaction", {
-        p_bank_transaction_id: tx.id,
-        p_contribution_id: contribution.id,
-        p_actor_id: session.user.id,
+    let rpcError: DbErrorLike | null = null
+    try {
+      const { error } = await dbService()
+        .rpc("match_transaction", {
+          p_bank_transaction_id: tx.id,
+          p_contribution_id: contribution.id,
+          p_actor_id: session.user.id,
+        })
+        .single()
+      rpcError = error
+    } catch (error) {
+      failedCount += 1
+      outcomes.push({
+        bankTransactionId,
+        contributionId,
+        status: "failed",
+        message: dbErrorMessage(error as DbErrorLike, MATCH_MESSAGES),
+        referenceCode: contribution.reference_code,
       })
-      .single()
+      continue
+    }
 
-    if (error) {
-      const code = giveErrorCode(error)
+    if (rpcError) {
+      const code = giveErrorCode(rpcError)
       if (code === "GIVE_TRANSACTION_ALREADY_MATCHED") {
         alreadyMatchedCount += 1
         outcomes.push({
           bankTransactionId,
           contributionId,
           status: "already_matched",
-          message: dbErrorMessage(error, MATCH_MESSAGES),
+          message: dbErrorMessage(rpcError, MATCH_MESSAGES),
           referenceCode: contribution.reference_code,
         })
       } else {
@@ -563,7 +578,7 @@ export async function batchMatchTransactions(
           bankTransactionId,
           contributionId,
           status: "failed",
-          message: dbErrorMessage(error, MATCH_MESSAGES),
+          message: dbErrorMessage(rpcError, MATCH_MESSAGES),
           referenceCode: contribution.reference_code,
         })
       }
@@ -571,16 +586,20 @@ export async function batchMatchTransactions(
     }
 
     matchedCount += 1
-    if (isVndAsset(tx.asset)) {
+    const isVnd = isVndAsset(tx.asset)
+    if (isVnd) {
       totalMatchedVndBigInt += tx.amountBigInt
     }
+    const formattedAmount = isVnd
+      ? vndBigIntFormat.format(tx.amountBigInt)
+      : `${tx.amountBigInt.toString()} ${tx.asset?.trim().toUpperCase() ?? ""}`.trim()
     outcomes.push({
       bankTransactionId,
       contributionId,
       status: "matched",
-      message: `Đã khớp giao dịch ${vndBigIntFormat.format(tx.amountBigInt)} với lượt ủng hộ ${contribution.reference_code}.`,
+      message: `Đã khớp giao dịch ${formattedAmount} với lượt ủng hộ ${contribution.reference_code}.`,
       referenceCode: contribution.reference_code,
-      amountVnd: tx.amountBigInt.toString(),
+      ...(isVnd ? { amountVnd: tx.amountBigInt.toString() } : {}),
     })
   }
 
@@ -601,8 +620,7 @@ export async function batchMatchTransactions(
     paidAfter = paidBefore
   }
 
-  const paidUnchanged =
-    matchedCount > 0 ? computePaidUnchanged(paidBefore, paidAfter) : paidBefore !== null ? true : null
+  const paidUnchanged = computePaidUnchanged(paidBefore, paidAfter)
 
   return {
     ok: matchedCount > 0,

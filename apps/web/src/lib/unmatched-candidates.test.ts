@@ -188,4 +188,37 @@ describe("listMatchCandidatesPaginated (DOS/Give#687)", () => {
     const expired = fakeDb(() => ({ error: { code: "PGRST301", message: "JWT expired" } })) as unknown as Db
     await expect(listMatchCandidatesPaginated(expired, CAMPAIGN, VIEWER)).rejects.toMatchObject({ code: "PGRST301" })
   })
+
+  it("handles empty campaigns and trailing #199 own contributions during lookahead accurately", async () => {
+    const emptyCalls: Call[] = []
+    const emptyPgrst = await listMatchCandidatesPaginated(makeRangeDb([], emptyCalls, true), CAMPAIGN, VIEWER)
+    expect(emptyPgrst).toEqual({ candidates: [], truncated: false })
+    expect(emptyCalls).toHaveLength(1)
+
+    const emptyData = await listMatchCandidatesPaginated(makeRangeDb([], [], false), CAMPAIGN, VIEWER)
+    expect(emptyData).toEqual({ candidates: [], truncated: false })
+
+    // Trailing own contribution at index maxRows must NOT trigger a false truncated=true
+    const trailingOwn = [
+      makeRawRow(1),
+      makeRawRow(2),
+      makeRawRow(3),
+      makeRawRow(4, { id: "trailing-own", contributor_user_id: ORGANIZER }),
+    ]
+    const notTruncated = await listMatchCandidatesPaginated(makeRangeDb(trailingOwn), CAMPAIGN, VIEWER, {
+      pageSize: 2,
+      maxRows: 3,
+    })
+    expect(notTruncated.candidates.map((c) => c.id)).toEqual(["cand-0001", "cand-0002", "cand-0003"])
+    expect(notTruncated.truncated).toBe(false)
+
+    // Eligible row after trailing own contribution MUST trigger truncated=true
+    const eligibleAfterOwn = [...trailingOwn, makeRawRow(5)]
+    const truncated = await listMatchCandidatesPaginated(makeRangeDb(eligibleAfterOwn), CAMPAIGN, VIEWER, {
+      pageSize: 2,
+      maxRows: 3,
+    })
+    expect(truncated.candidates.map((c) => c.id)).toEqual(["cand-0001", "cand-0002", "cand-0003"])
+    expect(truncated.truncated).toBe(true)
+  })
 })
