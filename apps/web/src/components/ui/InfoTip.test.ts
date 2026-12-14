@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { InfoTip } from "./InfoTip"
+import { InfoTip, type InfoTipProps } from "./InfoTip"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -16,6 +16,10 @@ declare global {
 
 const RAW_PALETTE_CLASS =
   /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d+)?\b/
+
+function tip(props: Omit<InfoTipProps, "children">, content: string) {
+  return createElement(InfoTip, props as InfoTipProps, content)
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -78,12 +82,14 @@ afterEach(() => {
 describe("InfoTip SSR & design tokens (DOS/Give#696)", () => {
   it("renders native popover toggletip markup with semantic tokens, 44px hit area, and deterministic id", () => {
     const html = renderToStaticMarkup(
-      createElement(InfoTip, {
-        id: "fee-info",
-        label: "Giải thích về phí nền tảng",
-        className: "ml-1",
-        children: "Give không thu phí nền tảng.",
-      })
+      tip(
+        {
+          id: "fee-info",
+          label: "Giải thích về phí nền tảng",
+          className: "ml-1",
+        },
+        "Give không thu phí nền tảng."
+      )
     )
 
     const parsed = document.createElement("div")
@@ -133,12 +139,8 @@ describe("InfoTip SSR & design tokens (DOS/Give#696)", () => {
   })
 
   it("switches icon geometry between info (default) and help variants", () => {
-    const infoHtml = renderToStaticMarkup(
-      createElement(InfoTip, { label: "Thông tin thêm", children: "Nội dung thông tin." })
-    )
-    const helpHtml = renderToStaticMarkup(
-      createElement(InfoTip, { label: "Cách hoạt động", variant: "help", children: "Nội dung hướng dẫn." })
-    )
+    const infoHtml = renderToStaticMarkup(tip({ label: "Thông tin thêm" }, "Nội dung thông tin."))
+    const helpHtml = renderToStaticMarkup(tip({ label: "Cách hoạt động", variant: "help" }, "Nội dung hướng dẫn."))
 
     expect(infoHtml).toContain('d="M12 16v-4M12 8h.01"')
     expect(helpHtml).toContain('d="M9.5 9.5a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.1-2.4 3.2M12 16.5h.01"')
@@ -151,13 +153,7 @@ describe("InfoTip interactive behavior & progressive fallbacks", () => {
     setAnchorSupport(false)
 
     act(() => {
-      root.render(
-        createElement(InfoTip, {
-          id: "fallback-tip",
-          label: "Mã đối chiếu",
-          children: "Dùng để đối chiếu sao kê.",
-        })
-      )
+      root.render(tip({ id: "fallback-tip", label: "Mã đối chiếu" }, "Dùng để đối chiếu sao kê."))
     })
 
     const trigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
@@ -230,13 +226,7 @@ describe("InfoTip interactive behavior & progressive fallbacks", () => {
     setAnchorSupport(true)
 
     act(() => {
-      root.render(
-        createElement(InfoTip, {
-          id: "native-tip",
-          label: "Tiến độ gây quỹ",
-          children: "Tính trên số đã đối chiếu.",
-        })
-      )
+      root.render(tip({ id: "native-tip", label: "Tiến độ gây quỹ" }, "Tính trên số đã đối chiếu."))
     })
 
     const trigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
