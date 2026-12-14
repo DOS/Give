@@ -24,6 +24,7 @@ import {
   SparkIcon,
   UsersIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { Textarea } from "@/components/ui/Textarea"
@@ -559,11 +560,11 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
               <SparkIcon width={20} height={20} className="shrink-0 text-primary" />
               <h3 className="text-h3 text-fg">Trải nghiệm nhanh với 2 hồ sơ mẫu giả lập</h3>
               <Badge tone="brand">Không trừ lượt kiểm tra</Badge>
+              <InfoTip label="Giải thích về 2 hồ sơ mẫu giả lập">
+                Bấm 1 chạm để xem báo cáo sàng lọc 4 lớp đầy đủ trên dữ liệu giả lập hoàn toàn (không liên quan người
+                hay tài khoản thật).
+              </InfoTip>
             </div>
-            <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Bấm 1 chạm để xem báo cáo sàng lọc 4 lớp đầy đủ trên dữ liệu giả lập hoàn toàn (không liên quan người hay
-              tài khoản thật).
-            </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -602,14 +603,14 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
       {/* Main Interactive Checker Form inside a single outer card (zero nested bordered cards) */}
       <div className="card p-4 sm:p-6">
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <h3 id={formHeadingId} className="text-h3 text-fg">
             Quét ảnh hoặc nhập thông tin cần kiểm tra
           </h3>
-          <p className="mt-1 max-w-[68ch] text-sm text-muted">
+          <InfoTip label="Hướng dẫn chọn chế độ kiểm tra độ tin cậy">
             Dán nhanh ảnh chụp màn hình Facebook/Zalo, biên nhận chuyển khoản, kiểm tra chiến dịch trên Give.vn hoặc
             nhập số điện thoại, số tài khoản ngân hàng.
-          </p>
+          </InfoTip>
         </div>
 
         <form action={formAction} aria-labelledby={formHeadingId} className="mt-6 space-y-6" data-checker-form>
@@ -656,6 +657,8 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                   label="Đường dẫn hoặc mã chiến dịch trên Give.vn"
                   hint="Ví dụ: https://give.vn/chien-dich/hoc-bong-vung-cao hoặc hoc-bong-vung-cao"
                   hintId={campaignHintId}
+                  info="Give sẽ đọc dữ liệu công khai của chiến dịch (tình trạng xác minh người tổ chức, lịch sử cập nhật sao kê, mục tiêu và các mốc giải ngân) rồi chạy đủ 4 lớp sàng lọc tự động."
+                  infoLabel="Giải thích dữ liệu đối chiếu cho chiến dịch trên Give.vn"
                   error={fieldErrors?.campaignQuery}
                 >
                   <Input
@@ -670,20 +673,23 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                     placeholder="https://give.vn/chien-dich/ten-chien-dich"
                     value={campaignQuery}
                     onChange={(event) => setCampaignQuery(event.target.value)}
-                    aria-describedby={campaignHintId}
                     aria-invalid={Boolean(fieldErrors?.campaignQuery)}
                   />
                 </Field>
-                <p className="max-w-[68ch] text-sm text-muted">
-                  Give sẽ đọc dữ liệu công khai của chiến dịch (tình trạng xác minh người tổ chức, lịch sử cập nhật sao
-                  kê, mục tiêu và các mốc giải ngân) rồi chạy đủ 4 lớp sàng lọc tự động.
-                </p>
               </div>
             </ClientTabsContent>
 
-            {/* Tab 2: Ad-hoc Phone, Bank Account, Organizer & Fundraising Post */}
+            {/* Tab 3: Ad-hoc Phone, Bank Account, Organizer & Fundraising Post */}
             <ClientTabsContent value="manual" data-checker-panel="manual">
               <div className="space-y-8">
+                <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                  <span>Mọi trường đều tùy chọn — chỉ cần điền ít nhất 1 thông tin bạn muốn kiểm tra.</span>
+                  <InfoTip variant="help" label="Hướng dẫn điền thông tin kiểm tra thủ công">
+                    Càng cung cấp nhiều dữ liệu (SĐT, ngân hàng, số tài khoản, người kêu gọi hoặc bài đăng), báo cáo 4
+                    lớp từ Give và DOSafe càng chi tiết. Dữ liệu không được lưu trữ.
+                  </InfoTip>
+                </div>
+
                 <fieldset className="min-w-0 space-y-4">
                   <legend className="text-base font-semibold text-fg">
                     1. Số điện thoại &amp; tài khoản nhận tiền
@@ -692,7 +698,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                   <div className="grid gap-6 sm:grid-cols-2">
                     <Field
                       htmlFor={phoneId}
-                      label="Số điện thoại liên hệ (không bắt buộc)"
+                      label="Số điện thoại liên hệ"
                       error={fieldErrors?.phone}
                       className="min-w-0"
                     >
@@ -713,7 +719,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                     <Field
                       htmlFor={bankBinId}
-                      label="Ngân hàng nhận tiền (không bắt buộc)"
+                      label="Ngân hàng nhận tiền"
                       error={fieldErrors?.bankBin}
                       className="min-w-0"
                     >
@@ -736,7 +742,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                     <Field
                       htmlFor={accountNumberId}
-                      label="Số tài khoản ngân hàng (không bắt buộc)"
+                      label="Số tài khoản ngân hàng"
                       error={fieldErrors?.accountNumber}
                       className="min-w-0"
                     >
@@ -761,7 +767,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                     <Field
                       htmlFor={accountNameId}
-                      label="Tên chủ tài khoản hiển thị (không bắt buộc)"
+                      label="Tên chủ tài khoản hiển thị"
                       error={fieldErrors?.accountName}
                       className="min-w-0"
                     >
@@ -789,7 +795,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                   <div className="grid gap-6 sm:grid-cols-2">
                     <Field
                       htmlFor={organizerNameId}
-                      label="Tên người / nhóm kêu gọi (không bắt buộc)"
+                      label="Tên người / nhóm kêu gọi"
                       error={fieldErrors?.organizerName}
                       className="min-w-0"
                     >
@@ -809,7 +815,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                     <Field
                       htmlFor={socialUrlId}
-                      label="Liên kết Facebook / TikTok / trang cá nhân (không bắt buộc)"
+                      label="Liên kết Facebook / TikTok / trang cá nhân"
                       error={fieldErrors?.socialUrl}
                       className="min-w-0"
                     >
@@ -832,7 +838,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                     <Field
                       htmlFor={campaignTitleId}
-                      label="Tiêu đề bài kêu gọi (không bắt buộc)"
+                      label="Tiêu đề bài kêu gọi"
                       error={fieldErrors?.campaignTitle}
                       className="min-w-0"
                     >
@@ -852,7 +858,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                     <Field
                       htmlFor={goalAmountId}
-                      label="Mục tiêu kêu gọi dự kiến (VNĐ, không bắt buộc)"
+                      label="Mục tiêu kêu gọi dự kiến (VNĐ)"
                       error={fieldErrors?.goalAmountVnd}
                       className="min-w-0"
                     >
@@ -875,9 +881,11 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
 
                   <Field
                     htmlFor={campaignStoryId}
-                    label="Nội dung bài đăng kêu gọi ủng hộ (không bắt buộc)"
-                    hint="Dán nguyên văn bài viết để AI và bộ quy tắc kiểm tra dấu hiệu ép chuyển gấp, dụ gửi ví cá nhân hoặc thiếu thông tin công khai theo Nghị định 93."
-                    hintId={campaignStoryHintId}
+                    label="Nội dung bài đăng kêu gọi ủng hộ"
+                    info="Dán nguyên văn bài viết để AI và bộ quy tắc kiểm tra dấu hiệu ép chuyển gấp, dụ gửi ví cá nhân hoặc thiếu thông tin công khai theo Nghị định 93."
+                    infoId={campaignStoryHintId}
+                    infoLabel="Giải thích cách AI phân tích nội dung bài đăng"
+                    infoVariant="help"
                     error={fieldErrors?.campaignStory}
                   >
                     <Textarea
@@ -888,7 +896,6 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
                       placeholder="Dán nội dung bài đăng kêu gọi từ thiện bạn muốn kiểm tra..."
                       value={manualValues.campaignStory}
                       onChange={(event) => updateManualField("campaignStory", event.target.value)}
-                      aria-describedby={campaignStoryHintId}
                       aria-invalid={Boolean(fieldErrors?.campaignStory)}
                     />
                   </Field>
@@ -1209,18 +1216,21 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
       </div>
 
       {/* Calm Legal & Decree 13/2023 Privacy Callout */}
-      <Callout
-        tone="neutral"
-        title="Lưu ý pháp lý & Quyền riêng tư (Nghị định 13/2023 & Nghị định 93/2021)"
-        data-legal-disclaimer
-      >
-        <p className="max-w-[68ch] text-sm text-fg">{report?.disclaimerVi ?? SCREENING_DISCLAIMER_VI}</p>
-        <p className="max-w-[68ch] text-sm text-muted">
-          Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP: Give không lưu trữ số điện thoại, số tài khoản hay nội
-          dung bài viết bạn gửi vào cơ sở dữ liệu hoặc nhật ký máy chủ; các thực thể định danh luôn được che ẩn dạng{" "}
-          <span className="tabular-nums">****XXXX</span> khi hiển thị.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
+      <Callout tone="neutral" data-legal-disclaimer>
+        <div className="flex flex-wrap items-center gap-1.5 text-sm text-fg">
+          <span className="font-semibold">
+            Kết quả chỉ mang tính tham khảo, không lưu dữ liệu cá nhân theo Nghị định 13/2023.
+          </span>
+          <InfoTip label="Xem đầy đủ lưu ý pháp lý và bảo vệ dữ liệu cá nhân Nghị định 13/2023">
+            <span className="block">{report?.disclaimerVi ?? SCREENING_DISCLAIMER_VI}</span>
+            <span className="mt-2 block text-muted">
+              Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP: Give không lưu trữ số điện thoại, số tài khoản hay
+              nội dung bài viết bạn gửi vào cơ sở dữ liệu hoặc nhật ký máy chủ; các thực thể định danh luôn được che ẩn
+              dạng <span className="tabular-nums">****XXXX</span> khi hiển thị.
+            </span>
+          </InfoTip>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
           <Link
             href="/lien-he#bao-cao-vi-pham"
             className="inline-flex min-h-11 items-center text-sm link font-semibold"
@@ -1228,7 +1238,7 @@ export function AiCheckerClient({ action }: AiCheckerClientProps) {
             Báo cáo dấu hiệu lừa đảo / vi phạm
           </Link>
           <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center text-sm link font-semibold">
-            Tự kiểm tra tuân thủ Nghị định 93/2021
+            Tự kiểm tra Nghị định 93/2021
           </Link>
           <Link href="/bao-mat" className="inline-flex min-h-11 items-center text-sm link font-semibold">
             Chính sách bảo mật dữ liệu

@@ -105,14 +105,17 @@ describe("StartPage (DOS/Give#208)", () => {
     doc.body.innerHTML = html
     expect(doc.querySelector("fieldset")?.getAttribute("aria-describedby")).toBeNull()
     expect(doc.querySelector("#legal_name")?.getAttribute("aria-describedby")).toBe("legal_name_hint")
+    expect(doc.querySelector("#legal_name_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(doc.querySelector("#legal_name_hint")?.textContent).toBe(
       "Không công khai. Phải khớp tên chủ tài khoản nhận tiền."
     )
     expect(doc.querySelector("#display_name")?.getAttribute("aria-describedby")).toBe("display_name_hint")
+    expect(doc.querySelector("#display_name_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(doc.querySelector("#display_name_hint")?.textContent).toBe("Hiện trên trang chiến dịch.")
     const phone = doc.querySelector("#phone")
     expect(phone?.getAttribute("maxlength")).toBe("20")
     expect(phone?.getAttribute("aria-describedby")).toBe("phone_hint")
+    expect(doc.querySelector("#phone_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(doc.querySelector("#phone_hint")?.textContent).toBe(
       "Không công khai. Kiểm duyệt viên dùng để liên hệ khi cần."
     )
@@ -171,6 +174,7 @@ describe("StartPage (DOS/Give#208)", () => {
       doc.body.innerHTML = html
       const fieldsets = doc.querySelectorAll("fieldset")
       expect(fieldsets[0]?.getAttribute("aria-describedby")).toBe("campaign_type_hint")
+      expect(doc.querySelector("#campaign_type_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
       expect(doc.querySelector("#campaign_type_hint")?.textContent).toBe("Không đổi được loại sau khi gửi duyệt.")
       expect(fieldsets[1]?.getAttribute("aria-describedby")).toBe(warns ? "organizer_reverify_hint" : null)
       expect(doc.querySelector("#legal_name")?.getAttribute("aria-describedby")).toBe(

@@ -34,7 +34,7 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toContain("Nghị định 93/2021")
 
-    // Hero region: strictly 1 .btn-primary -> /tao-chien-dich + quiet links -> /kiem-tra-sao-ke, /kiem-tra-ai
+    // Hero region: strictly 1 .btn-primary -> /tao-chien-dich + focused quiet links -> /kiem-tra-sao-ke, /du-toan
     const sections = [...doc.querySelectorAll("section")]
     const hero = sections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
@@ -45,30 +45,13 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(heroCheckerLink?.textContent).toContain("47 ngân hàng")
     expect(html).not.toContain("5 ngân hàng")
     expect(html).not.toContain("9 ngân hàng")
-    const heroAiLink = hero.querySelector('a[href="/kiem-tra-ai"]')
-    expect(heroAiLink).not.toBeNull()
-    expect(heroAiLink?.textContent).toContain("Kiểm tra rủi ro AI & DOSafe")
-    expect(heroAiLink?.className).toContain("min-h-11")
-    expect(heroAiLink?.className).toContain("link")
-    expect(heroAiLink?.className).not.toContain("btn-primary")
     const heroBudgetLink = hero.querySelector('a[href="/du-toan"]')
     expect(heroBudgetLink).not.toBeNull()
     expect(heroBudgetLink?.textContent).toContain("Lập dự toán chiến dịch")
     expect(heroBudgetLink?.className).toContain("min-h-11")
     expect(heroBudgetLink?.className).toContain("link")
     expect(heroBudgetLink?.className).not.toContain("btn-primary")
-    const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
-    expect(heroAssistantLink).not.toBeNull()
-    expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
-    expect(heroAssistantLink?.className).toContain("min-h-11")
-    expect(heroAssistantLink?.className).toContain("link")
-    expect(heroAssistantLink?.className).not.toContain("btn-primary")
-    const heroPosterLink = hero.querySelector('a[href="/tao-poster-qr"]')
-    expect(heroPosterLink).not.toBeNull()
-    expect(heroPosterLink?.textContent).toContain("Poster VietQR")
-    expect(heroPosterLink?.className).toContain("min-h-11")
-    expect(heroPosterLink?.className).toContain("link")
-    expect(heroPosterLink?.className).not.toContain("btn-primary")
+    expect(hero.querySelectorAll("a[href]").length).toBeLessThanOrEqual(3)
 
     // Interactive workspace mounted with all 10 criteria, templates, and legal disclaimer
     expect(doc.querySelector("[data-decree93-tool]")).not.toBeNull()
@@ -161,10 +144,11 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
       )
     }
 
-    // Strict semantic tokens only: zero raw Tailwind palette classes
+    // Strict semantic tokens only: zero raw Tailwind palette classes and zero rounded-full pills
     expect(html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
     )
+    expect(html).not.toContain("rounded-full")
 
     // Zero nested bordered cards
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
@@ -193,6 +177,20 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(pillars[2].textContent).toContain("báo cáo tổng kết tác động")
     expect(pillars[2].textContent).toContain("tóm tắt tri ân")
     expect(pillars[2].textContent).toContain("BigInt")
+
+    // Progressive disclosure via native InfoTip popovers and native <details> disclosures (DOS/Give#698)
+    const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
+    const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
+    expect(infoPopovers.length).toBeGreaterThanOrEqual(13)
+    expect(infoTriggers).toHaveLength(infoPopovers.length)
+    for (const trigger of infoTriggers) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
+    expect(pillars[2].querySelector("details > summary")).not.toBeNull()
+    expect(bottomSection.querySelector("details > summary")).not.toBeNull()
+    expect(doc.querySelector('[data-legal-disclaimer] [data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

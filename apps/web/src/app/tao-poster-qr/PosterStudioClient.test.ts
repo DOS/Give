@@ -73,6 +73,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     expect(source).not.toMatch(/\bsessionStorage\b/)
     expect(source).not.toMatch(/\bfetch\b/)
     expect(source).not.toMatch(/\bdangerouslySetInnerHTML\b/)
+    expect(source).not.toContain("rounded-full")
     expect(source).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
     )
@@ -380,6 +381,60 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     } finally {
       HTMLCanvasElement.prototype.getContext = origGetContext
       HTMLCanvasElement.prototype.toBlob = origToBlob
+    }
+  })
+
+  it("wires InfoTip progressive disclosure across privacy bar, form fields, checkbox, preview footer, and captions (DOS/Give#697)", () => {
+    renderStudio()
+
+    // Compact privacy bar keeps Decree 13/2023 full details inside a native popover="auto" InfoTip
+    const privacyNotice = container.querySelector("[data-privacy-notice]")!
+    const privacyTrigger = privacyNotice.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    expect(privacyTrigger).not.toBeNull()
+    const privacyPopoverId = privacyTrigger.getAttribute("popovertarget")
+    expect(privacyPopoverId).toBe("poster-privacy-details")
+    const privacyPopover = container.querySelector<HTMLElement>(`#${privacyPopoverId}`)!
+    expect(privacyPopover.getAttribute("popover")).toBe("auto")
+    expect(privacyPopover.getAttribute("role")).toBe("tooltip")
+    expect(privacyPopover.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+
+    // Default form eliminates static verbose .hint blocks and wires Field info popovers via aria-describedby
+    const form = container.querySelector("[data-poster-form]")!
+    expect(form.querySelectorAll("p.hint")).toHaveLength(0)
+
+    for (const controlId of [
+      "poster-bank-bin",
+      "poster-account-number",
+      "poster-account-holder",
+      "poster-campaign-title",
+      "poster-transfer-note",
+      "poster-target-vnd",
+      "poster-preset-vnd",
+      "poster-deadline-date",
+      "poster-beneficiary-note",
+    ]) {
+      const control = container.querySelector<HTMLElement>(`#${controlId}`)!
+      const infoId = `${controlId}-info`
+      expect(control.getAttribute("aria-describedby") ?? "").toContain(infoId)
+      const popover = container.querySelector<HTMLElement>(`#${infoId}`)!
+      expect(popover).not.toBeNull()
+      expect(popover.getAttribute("popover")).toBe("auto")
+      expect(popover.getAttribute("role")).toBe("tooltip")
+    }
+
+    // Every InfoTip trigger inside the studio has a descriptive aria-label, valid popover="auto" target, and print:hidden
+    const allTriggers = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))
+    expect(allTriggers.length).toBeGreaterThanOrEqual(15)
+    for (const trigger of allTriggers) {
+      const label = (trigger.getAttribute("aria-label") ?? "").trim()
+      expect(label.length).toBeGreaterThanOrEqual(8)
+      expect(label).not.toMatch(/^[?i]$/i)
+      expect(trigger.className).toContain("print:hidden")
+      const targetId = trigger.getAttribute("popovertarget")!
+      const popover = container.querySelector<HTMLElement>(`#${targetId}`)!
+      expect(popover).not.toBeNull()
+      expect(popover.getAttribute("popover")).toBe("auto")
+      expect(popover.className).toContain("print:hidden")
     }
   })
 })

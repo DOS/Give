@@ -84,7 +84,7 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
       expect(html).toContain(item.acceptedAnswer?.text ?? "")
     }
 
-    // Strict semantic tokens & zero nested .card .card
+    // Strict semantic tokens, zero rounded-full pills & zero nested .card .card
     const pageSource = readFileSync(resolve(__dirname, "page.tsx"), "utf8")
     expect(pageSource).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
@@ -92,7 +92,44 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
     expect(html).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
     )
+    expect(pageSource).not.toContain("rounded-full")
+    expect(html).not.toContain("rounded-full")
     expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+  })
+
+  it("declutters Hero and uses accessible InfoTip progressive disclosure across Studio intro and Trust Pillars (DOS/Give#697)", () => {
+    const { doc } = renderPosterStudioPage()
+
+    // Hero stays focused: 1 primary CTA to #studio-poster-qr, zero duplicate cross-links from bottom strip
+    const topSections = [...doc.body.children].filter((el) => el.tagName === "SECTION")
+    const heroSection = topSections[0]
+    expect(heroSection.querySelector('.btn-primary[href="#studio-poster-qr"]')).not.toBeNull()
+    for (const duplicateHref of ["/kiem-tra-sao-ke", "/nghi-dinh-93", "/tao-chien-dich", "/tro-ly"]) {
+      expect(heroSection.querySelector(`a[href="${duplicateHref}"]`)).toBeNull()
+    }
+
+    // Studio intro & 3 Trust Pillars expose InfoTip toggletips with valid popover="auto" targets & descriptive aria-labels
+    expect(doc.querySelector('[data-slot="infotip-trigger"][popovertarget="poster-studio-intro-info"]')).not.toBeNull()
+    const pillarsSection = doc.querySelector("#nguyen-tac-minh-bach-poster")!
+    const pillarTriggers = pillarsSection.querySelectorAll('[data-slot="infotip-trigger"]')
+    expect(pillarTriggers).toHaveLength(3)
+
+    const allTriggers = Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))
+    expect(allTriggers.length).toBeGreaterThanOrEqual(15)
+    for (const trigger of allTriggers) {
+      const targetId = trigger.getAttribute("popovertarget")
+      expect(targetId).toBeTruthy()
+      const label = (trigger.getAttribute("aria-label") ?? "").trim()
+      expect(label.length).toBeGreaterThanOrEqual(8)
+      expect(label).not.toMatch(/^[?i]$/i)
+      expect(trigger.hasAttribute("aria-haspopup")).toBe(false)
+
+      const popover = doc.getElementById(targetId!)
+      expect(popover).not.toBeNull()
+      expect(popover?.getAttribute("popover")).toBe("auto")
+      expect(popover?.getAttribute("role")).toBe("tooltip")
+      expect(popover?.textContent?.trim().length).toBeGreaterThan(0)
+    }
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

@@ -44,6 +44,11 @@ before; this rule exists so that never happens again.
   exclusively with Give's semantic tokens (`--color-*: initial` in
   `apps/web/src/app/globals.css`; never raw Tailwind palette classes). Follow
   [DESIGN.md](DESIGN.md) for all visual rules.
+- **Progressive Disclosure:** Keep forms and screens scannable with zero text
+  walls. Move supplemental field rationale, legal/privacy notes, and "why / how
+  it works" copy into `<InfoTip>` or `<Field info={...}>` instead of inline
+  multi-sentence helper paragraphs, following [DESIGN.md](DESIGN.md) (Rule 4
+  and Section 6 `InfoTip`).
 
 ## Other rules
 

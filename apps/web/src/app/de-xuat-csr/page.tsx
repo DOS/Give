@@ -6,6 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { CSR_PROPOSAL_FAQS } from "@/lib/csr-proposal"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
@@ -97,11 +98,15 @@ export default function CsrProposalPage() {
               Đề xuất CSR 1:1 · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Dành cho ban tổ chức chiến dịch chuẩn bị hồ sơ mời doanh nghiệp đồng hành tài trợ đối ứng 1:1. Tự động
-              tính bài toán tác động bằng số nguyên VNĐ chính xác, tích hợp sẵn cam kết không giữ tiền (zero-custody) và
-              đối soát sao kê chuẩn Nghị định 93/2021 để sao chép gửi Zalo/Email hoặc in PDF 1 trang A4 ngay lập tức.
-            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:mt-6">
+              <p className="max-w-[68ch] text-muted">
+                Soạn nhanh hồ sơ mời doanh nghiệp tài trợ đối ứng 1:1 kèm bài toán VNĐ và bản in A4 miễn phí.
+              </p>
+              <InfoTip label="Giải thích phạm vi và tính bảo mật của trình tạo đề xuất CSR">
+                Công cụ chạy 100% trên trình duyệt với số nguyên VNĐ chính xác, tích hợp sẵn cam kết không giữ tiền
+                (zero-custody) và chuẩn sao kê Nghị định 93/2021 để sao chép gửi Zalo/Email hoặc in PDF 1 trang A4.
+              </InfoTip>
+            </div>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
               <ButtonLink href="#soan-de-xuat" size="lg" className="max-sm:w-full">
@@ -109,12 +114,6 @@ export default function CsrProposalPage() {
               </ButtonLink>
               <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center justify-center link">
                 Xem trang Doanh nghiệp tài trợ 1:1
-              </Link>
-              <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
-                Xem sổ cái minh bạch
-              </Link>
-              <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
-                Tự rà soát Nghị định 93/2021
               </Link>
               <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
                 Hỏi Trợ lý AI DOS Claw
@@ -135,8 +134,7 @@ export default function CsrProposalPage() {
             Trình tạo đề xuất tài trợ đối ứng CSR 1:1
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Chọn kịch bản lĩnh vực CSR, điều chỉnh mục tiêu cộng đồng và trần ngân sách doanh nghiệp — bản xem trước A4
-            cùng tin nhắn ngỏ lời Zalo/Email sẽ cập nhật tức thì hoàn toàn trên thiết bị của bạn.
+            Chọn kịch bản lĩnh vực, nhập mục tiêu cộng đồng và trần ngân sách để xem trước bản A4 tức thì.
           </p>
         </div>
 
@@ -155,8 +153,7 @@ export default function CsrProposalPage() {
           3 nền tảng giúp đề xuất CSR 1:1 thuyết phục bộ phận tài chính &amp; kiểm toán
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Mỗi bản đề xuất xuất từ Give.vn đều chuẩn hóa rõ bài toán ngân sách, luồng tiền không trung gian và bộ chứng
-          từ giải trình sau chiến dịch.
+          Chuẩn hóa bài toán ngân sách, luồng tiền không trung gian và bộ chứng từ giải trình sau chiến dịch.
         </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
@@ -188,8 +185,7 @@ export default function CsrProposalPage() {
           Câu hỏi thường gặp về đề xuất tài trợ đối ứng CSR 1:1
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp nhanh về cơ chế đối ứng 1:1, nguyên tắc không giữ tiền trung gian, chứng từ Nghị định 93/2021 và
-          quyền riêng tư dữ liệu trên trình duyệt.
+          Giải đáp nhanh về đối ứng 1:1, nguyên tắc không giữ tiền, Nghị định 93/2021 và quyền riêng tư.
         </p>
 
         <Accordion type="multiple" className="mt-6 card">

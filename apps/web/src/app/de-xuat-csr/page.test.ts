@@ -41,19 +41,18 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
-    // Hero region links
+    // Hero region links (primary CTA + focused secondary links; remaining routes live in pillars & bottom strip)
     const hero = topSections[0]
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#soan-de-xuat"]')).not.toBeNull()
     expect(hero.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
-    expect(hero.querySelector('a[href="/minh-bach"]')).not.toBeNull()
-    expect(hero.querySelector('a[href="/nghi-dinh-93"]')).not.toBeNull()
     const heroAssistantLink = hero.querySelector('a[href="/tro-ly"]')
     expect(heroAssistantLink).not.toBeNull()
     expect(heroAssistantLink?.textContent).toContain("Trợ lý AI DOS Claw")
     expect(heroAssistantLink?.className).toContain("min-h-11")
     expect(heroAssistantLink?.className).toContain("link")
     expect(heroAssistantLink?.className).not.toContain("btn-primary")
+    expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
 
     // Interactive workspace mounted with 3 presets, live A4 preview, zero-custody, privacy, and non-binding notice
     expect(doc.querySelector("[data-csr-proposal-tool]")).not.toBeNull()

@@ -87,6 +87,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     expect(doc.querySelector("[data-legal-disclaimer]")).not.toBeNull()
     expect(doc.querySelector('a[href="/lien-he#bao-cao-vi-pham"]')).not.toBeNull()
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
+    expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
 
     // FAQ accordion keeps all answers (including Decree 13 RAM-only image privacy FAQ) in SSR HTML & emits valid FAQPage JSON-LD
     expect(AI_CHECKER_FAQS).toHaveLength(4)

@@ -6,6 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { BUDGET_PLANNER_FAQS } from "@/lib/budget-planner"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
@@ -94,11 +95,16 @@ export default function BudgetPlannerPage() {
               Dự toán minh bạch · 100% trên trình duyệt
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Lập bảng dự toán chi tiết theo từng hạng mục VND, tự động kiểm tra tỷ lệ dự phòng ≤ 15%, chia lộ trình
-              giải ngân gắn chứng từ đối chiếu và xuất ngay bản tóm tắt để dán lên Zalo, Facebook, trang chiến dịch
-              Give.vn hoặc in PDF A4 miễn phí.
-            </p>
+            <div className="mt-4 flex items-start gap-2 sm:mt-6">
+              <p className="max-w-[68ch] text-muted">
+                Lập bảng dự toán VND chính xác, kiểm tra dự phòng ≤ 15% và chia lộ trình giải ngân kèm chứng từ đối
+                chiếu.
+              </p>
+              <InfoTip label="Chi tiết tính năng công cụ lập dự toán Give" className="mt-0.5 shrink-0">
+                Tính toán bằng số nguyên VND ngay trên trình duyệt, xuất nhanh bản tóm tắt dán Zalo, Facebook, Markdown
+                cho trang chiến dịch Give.vn hoặc in PDF A4 miễn phí.
+              </InfoTip>
+            </div>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6 print:hidden">
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
@@ -109,15 +115,6 @@ export default function BudgetPlannerPage() {
               </Link>
               <Link href="/minh-bach" className="inline-flex min-h-11 items-center justify-center link">
                 Xem sổ cái minh bạch
-              </Link>
-              <Link href="/kiem-tra-ai" className="inline-flex min-h-11 items-center justify-center link">
-                Kiểm tra rủi ro AI &amp; DOSafe
-              </Link>
-              <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-                Hỏi Trợ lý AI DOS Claw
-              </Link>
-              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
-                Tạo Poster VietQR minh bạch
               </Link>
             </div>
           </div>
@@ -134,8 +131,7 @@ export default function BudgetPlannerPage() {
           Bảng tính dự toán &amp; lộ trình giải ngân trực tiếp
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Bắt đầu từ 1 trong 4 mẫu chiến dịch thực tế hoặc tự thêm hạng mục mới. Mọi thay đổi được tính toán tức thì
-          bằng số nguyên VND chính xác ngay trên trình duyệt của bạn.
+          Chọn 1 trong 4 mẫu chiến dịch hoặc tự thêm hạng mục — mọi phép tính dùng số nguyên VND ngay trên trình duyệt.
         </p>
 
         <div className="mt-6">
@@ -153,8 +149,7 @@ export default function BudgetPlannerPage() {
           3 nguyên tắc giúp bảng dự toán thuyết phục người ủng hộ
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Một bảng dự toán rõ ràng ngay từ đầu giúp giảm câu hỏi lặp lại, rút ngắn thời gian đạt mục tiêu và bảo vệ uy
-          tín ban tổ chức khi đối soát cuối kỳ.
+          Dự toán rõ ràng ngay từ đầu giúp giảm câu hỏi lặp lại và bảo vệ uy tín khi đối soát cuối kỳ.
         </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
@@ -186,8 +181,7 @@ export default function BudgetPlannerPage() {
           Câu hỏi thường gặp về lập dự toán &amp; giải ngân minh bạch
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp nhanh về cách đặt tỷ lệ dự phòng, chia đợt giải ngân và cách lưu trữ bản nháp hoàn toàn cục bộ trên
-          thiết bị của bạn.
+          Giải đáp nhanh về tỷ lệ dự phòng, chia đợt giải ngân và cách lưu bản nháp cục bộ.
         </p>
 
         <Accordion type="multiple" className="mt-6 card">
@@ -213,12 +207,16 @@ export default function BudgetPlannerPage() {
           <h2 id="du-toan-next-steps-heading" className="text-h2">
             Sẵn sàng mở chiến dịch minh bạch 0% phí trên Give.vn?
           </h2>
-          <p className="mt-2 max-w-[68ch] text-muted">
-            Sao chép bảng dự toán Markdown vừa lập và dán trực tiếp vào trình tạo chiến dịch Give.vn — tích hợp sẵn
-            thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100), kiểm tra chéo DOSafe và Trợ lý AI gợi ý hoàn
-            thiện câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè), nhận tiền thẳng qua VietQR và công
-            khai sao kê tự động.
-          </p>
+          <div className="mt-2 flex items-start gap-2">
+            <p className="max-w-[68ch] text-muted">
+              Dán bảng dự toán Markdown vào trình tạo chiến dịch Give.vn để nhận tiền qua VietQR và công khai sao kê tự
+              động.
+            </p>
+            <InfoTip label="Chi tiết công cụ tích hợp khi tạo chiến dịch trên Give.vn" className="mt-0.5 shrink-0">
+              Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100), kiểm tra chéo DOSafe và Trợ lý
+              AI gợi ý hoàn thiện câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè).
+            </InfoTip>
+          </div>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">

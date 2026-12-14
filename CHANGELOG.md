@@ -12,6 +12,52 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v35 (2026-12-14)
+
+Changes on `dev` since Give v34 (`71b8a53d`, Site-Wide UI Declutter, Progressive
+Disclosure & `InfoTip (i)/(?)` Standardization per `modern-web-guidance` — 100%
+App-only release, zero database schema changes, zero new npm dependencies):
+
+- `InfoTip ((i)/(?))` Popover Primitive, `Field` Integration, Icons &
+  Progressive-Disclosure Rules: adds `InfoIcon` and `HelpCircleIcon` to
+  `apps/web/src/components/ui/icons.tsx`, introduces `"use client"`
+  `apps/web/src/components/ui/InfoTip.tsx` using native `popover="auto"` +
+  `popoverTarget` (`role="tooltip"`, `aria-expanded` synced via `onToggle`,
+  compact `size-5` trigger with 44×44px invisible `::before` hit area, strictly
+  `@supports (position-area: block-end)`-gated CSS Anchor Positioning with
+  viewport-clamped JS fallback, `@supports not selector(:popover-open)` fallback
+  gating, `prefers-reduced-motion`, and `@media print` hiding in `globals.css`),
+  wires optional `info`/`infoLabel`/`infoVariant`/`infoId` + `aria-describedby`
+  into `Field.tsx` with 100% backwards-compatible default DOM, and codifies Rule
+  4 (Progressive disclosure, zero text walls) in `DESIGN.md` and `AGENTS.md`
+  (`#696` / `#700`).
+- Flagship `/tao-poster-qr` Studio Declutter: eliminates 6× repeated Decree 13
+  / Zero-Custody walls down to a 1-line compact `[data-privacy-notice]` bar +
+  `<InfoTip>`, removes 4 duplicate Hero navigation links, slims the 4 preset
+  cards into compact chips, converts all 9 static form field hints into inline
+  `<Field info=...>` `(i)`/`(?)` triggers (0 static `.hint` paragraphs on
+  default mount while keeping live `/25 ký tự` & Decree 93 warnings inline),
+  and tightens preview footer, caption tabs, and Trust Pillars (`#697` /
+  `#701`).
+- Core Public Tools Declutter (`/kiem-tra-sao-ke`, `/du-toan`,
+  `/nghi-dinh-93`): slims Hero framing and compresses `/kiem-tra-sao-ke`
+  `[data-privacy-guarantee]` and 9-bank enumeration into 1-line bars +
+  `<InfoTip>`; compacts `/du-toan` preset chips and privacy/section notices;
+  breaks up `/nghi-dinh-93` 92-word Pillar 3 and 104-word bottom strip using
+  native `<details>` + 44px `<summary>` controls (preserving the 4-track CSS
+  subgrid) and separates concise 1-sentence checklist `<InfoTip>` explanations
+  from `<details>` `"Cách Give.vn tự động hóa"` disclosures (`#698` / `#702`).
+- Remaining Tools & Forms Declutter (`/de-xuat-csr`, `/kiem-tra-ai`,
+  `/tao-chien-dich`, `/me/campaigns/[id]/unmatched`): compacts CSR sector
+  preset chips and moves ratio rationales & legal/privacy prose into `<InfoTip>`
+  with valid sibling HTML nesting; removes repetitive `"(không bắt buộc)"`
+  suffixes and trims `/kiem-tra-ai` form/banner walls; compacts `/tao-chien-dich`
+  helper bar, template cards, and 7 static field hints into `<Field info=...>`
+  preserving `aria-describedby` and uncontrolled pre-hydration edits; replaces
+  the 6-line `PageHeader` wall on `/me/campaigns/[id]/unmatched` with 1 crisp
+  sentence + `<InfoTip variant="help">` and removes the duplicate audit-log
+  subtitle (`#699` / `#703`).
+
 ### Give v34 (2026-12-14)
 
 Changes on `dev` since Give v33 (`fe8fd6e8`, Smart Unmatched Transaction
@@ -3796,14 +3842,22 @@ Promoted with JOY's approval:
   standardization (`#675` / #682, `#676` / #680, `#677` / #679, `#678` / #681)
   and release docs sync (#683).
 
+- **Give v34 (`#686`–`#689`, 100% App-only release):** Give `main` merged `dev`
+  through #695 (merge commit `71b8a53d`, zero new database migrations, verified
+  live on `https://give.vn`: `/` `200`, `/minh-bach` `200`,
+  `/me/campaigns/.../unmatched` `307 -> /auth/login`,
+  `/me/campaigns/.../unmatched/export` `401`), deploying the Smart Unmatched
+  Transaction Reconciliation Assistant (`#686` / #691, `#687` / #690, `#688` /
+  #693, `#689` / #692) and release docs sync (#694).
+
 ### Pending Production (on `dev` / Beta, 2026-12-14)
 
-- **Give v34 (`#686`–`#689`, Smart Unmatched Transaction Reconciliation
-  Assistant on `/me/campaigns/[id]/unmatched` — 100% App-only, zero DB
-  changes):** pure `BigInt` smart matching engine & Decree 13 memo redactor
-  (`#686` / `PR #691`), paginated candidate loader (1,000 rows) & owner-verified
-  batch match server action (`#687` / `PR #690`), Smart Reconciliation Queue UI,
-  1-click Radix confirmation modal & Decree 13 masked memos (`#688` / `PR #693`),
-  and KPI health strip & zero-PII audit CSV sync (`#689` / `PR #692`) are staged
-  on `dev` (`https://beta.give.vn`) awaiting owner Production promotion
-  approval.
+- **Give v35 (`#696`–`#699`, Site-Wide UI Declutter, Progressive Disclosure &
+  `InfoTip (i)/(?)` Standardization — 100% App-only, zero DB changes, zero new
+  dependencies):** `InfoTip` native popover primitive, `Field` integration,
+  icons & `DESIGN.md` Rule 4 (`#696` / `PR #700`), `/tao-poster-qr` flagship
+  declutter (`#697` / `PR #701`), `/kiem-tra-sao-ke`, `/du-toan` &
+  `/nghi-dinh-93` declutter (`#698` / `PR #702`), and `/de-xuat-csr`,
+  `/kiem-tra-ai`, `/tao-chien-dich` & `/me/campaigns/[id]/unmatched` declutter
+  (`#699` / `PR #703`) are staged on `dev` (`https://beta.give.vn`) awaiting
+  owner Production promotion approval.
