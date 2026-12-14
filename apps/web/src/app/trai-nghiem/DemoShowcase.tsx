@@ -255,7 +255,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                 <CardHeader>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="accent" icon={<SparkIcon width={14} height={14} />}>
-                      {rewardTiers.length} gói quà tri ân · Minh họa
+                      {rewardTiers.length} gói quà tri ân
                     </Badge>
                     <Badge tone="neutral">Chỉ chuyển tiền khi đạt mục tiêu</Badge>
                   </div>
@@ -267,7 +267,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                 </CardHeader>
 
                 <CardContent className="space-y-4">
-                  <div role="group" aria-label="Danh sách gói quà tri ân mẫu" className="space-y-3">
+                  <div role="group" aria-label="Danh sách gói quà tri ân" className="space-y-3">
                     {rewardTiers.map((tier) => {
                       const active = selectedTier?.id === tier.id
                       return (
@@ -307,8 +307,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     >
                       <p className="font-semibold text-accent">Đang chọn xem thử: {selectedTier.title}</p>
                       <p className="mt-1 tabular-nums">
-                        Mức cam kết minh họa:{" "}
-                        <strong className="font-semibold">{formatVnd(selectedTier.amountVnd)}</strong> ·{" "}
+                        Mức cam kết: <strong className="font-semibold">{formatVnd(selectedTier.amountVnd)}</strong> ·{" "}
                         {selectedTier.deliveryLabel} (không phát sinh thanh toán thật).
                       </p>
                     </div>
@@ -375,8 +374,8 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     <div className="rounded-md bg-surface p-4 text-sm text-fg">
                       <p className="font-semibold text-fg">Chiến dịch 100% từ cộng đồng — sẵn sàng bật CSR 1:1</p>
                       <p className="mt-1 text-muted">
-                        Chiến dịch mẫu này hiện vận hành hoàn toàn bằng sao kê tự động từ đóng góp cộng đồng. Bạn vẫn có
-                        thể thử công cụ mô phỏng bên dưới để xem tác động nếu có doanh nghiệp tham gia đối ứng 1:1.
+                        Chiến dịch này hiện vận hành hoàn toàn bằng sao kê tự động từ đóng góp cộng đồng. Bạn vẫn có thể
+                        thử công cụ mô phỏng bên dưới để xem tác động nếu có doanh nghiệp tham gia đối ứng 1:1.
                       </p>
                     </div>
                   )}
@@ -579,12 +578,8 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
           <div className="space-y-6" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-h3 text-fg">
-                  Sao kê đối soát tức thì ({dataset.statementRows.length} giao dịch minh họa)
-                </h3>
-                <p className="text-sm text-muted tabular-nums">
-                  Cập nhật mẫu: {formatDateTime(overview.lastStatementAt)}
-                </p>
+                <h3 className="text-h3 text-fg">Sao kê đối soát tức thì ({dataset.statementRows.length} giao dịch)</h3>
+                <p className="text-sm text-muted tabular-nums">Cập nhật: {formatDateTime(overview.lastStatementAt)}</p>
               </div>
 
               <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -639,7 +634,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted tabular-nums">
                 <p data-demo-stmt-count>
                   Đang hiển thị <strong className="font-semibold text-fg">{filteredRows.length}</strong> /{" "}
-                  {dataset.statementRows.length} giao dịch minh họa
+                  {dataset.statementRows.length} giao dịch
                 </p>
                 {hasActiveStatementFilter && (
                   <Button
@@ -657,7 +652,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
               </div>
 
               <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-stmt-live>
-                Tìm thấy {filteredRows.length} trên {dataset.statementRows.length} giao dịch sao kê minh họa.
+                Tìm thấy {filteredRows.length} trên {dataset.statementRows.length} giao dịch sao kê.
               </div>
             </div>
 
@@ -668,7 +663,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <h4 className="mt-4 text-h3 text-fg">Không tìm thấy giao dịch phù hợp</h4>
                   <p className="mt-2 max-w-[46ch] text-sm text-muted">
                     Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ xem tất cả {dataset.statementRows.length} giao dịch
-                    sao kê minh họa.
+                    sao kê.
                   </p>
                   <Button
                     variant="secondary"
@@ -683,10 +678,9 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   </Button>
                 </div>
               ) : (
-                <Table regionLabel={`Bảng sao kê đối soát minh họa ${overview.shortTitle}`}>
+                <Table regionLabel={`Bảng sao kê đối soát ${overview.shortTitle}`}>
                   <TableCaption className="sr-only">
-                    Sao kê đối soát minh họa gồm tiền vào cộng đồng, tài trợ đối ứng 1:1, giải ngân và giao dịch cần đối
-                    soát
+                    Sao kê đối soát gồm tiền vào cộng đồng, tài trợ đối ứng 1:1, giải ngân và giao dịch cần đối soát
                   </TableCaption>
                   <TableHeader>
                     <TableRow className="hover:bg-surface">
@@ -784,7 +778,6 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <Badge tone={isBack ? "accent" : "brand"}>
                     {milestones.length} mốc {isBack ? "sản xuất & bàn giao" : "công trình"}
                   </Badge>
-                  <Badge tone="warning">Chứng từ minh họa</Badge>
                 </div>
                 <CardTitle as="h3">Phân bổ giải ngân theo mốc &amp; chứng từ hóa đơn</CardTitle>
                 <CardDescription className="max-w-[68ch]">
@@ -841,7 +834,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                             onClick={() => toggleMilestoneProof(ms.id)}
                             className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-border motion-reduce:transition-none"
                           >
-                            <span>{isOpen ? "Thu gọn chứng từ minh họa" : "Xem chứng từ minh họa"}</span>
+                            <span>{isOpen ? "Thu gọn chứng từ" : "Xem chứng từ"}</span>
                             <ChevronDownIcon
                               width={16}
                               height={16}
@@ -870,7 +863,6 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-2">
-                                <Badge tone="warning">Chứng từ minh họa</Badge>
                                 <span className="font-semibold text-fg tabular-nums">
                                   Mã chứng từ: {ms.proof.voucherCode}
                                 </span>
@@ -921,9 +913,8 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <Badge tone={isBack ? "accent" : "brand"} icon={<BankIcon width={14} height={14} />}>
                     {dossier.decreeReference}
                   </Badge>
-                  <Badge tone="warning">Bản xem trước minh họa</Badge>
                 </div>
-                <span className="text-sm text-muted tabular-nums">Mã hồ sơ mẫu: {dossier.dossierCode}</span>
+                <span className="text-sm text-muted tabular-nums">Mã hồ sơ: {dossier.dossierCode}</span>
               </div>
               <CardTitle as="h3">
                 {isBack
@@ -944,7 +935,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                 </h4>
                 <dl className="grid gap-4 rounded-md bg-surface p-4 text-sm sm:grid-cols-2">
                   <div className="min-w-0">
-                    <dt className="text-muted">Tên {isBack ? "dự án" : "chiến dịch"} (mẫu)</dt>
+                    <dt className="text-muted">Tên {isBack ? "dự án" : "chiến dịch"}</dt>
                     <dd className="mt-1 font-semibold text-fg">{overview.shortTitle}</dd>
                   </div>
                   <div className="min-w-0">
@@ -978,9 +969,9 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   2. Tổng hợp thu – chi đối soát trên sao kê
                 </h4>
 
-                <Table regionLabel={`Bảng tổng hợp thu chi đối soát minh họa ${overview.shortTitle}`}>
+                <Table regionLabel={`Bảng tổng hợp thu chi đối soát ${overview.shortTitle}`}>
                   <TableCaption className="sr-only">
-                    Bảng tổng hợp nguồn thu cộng đồng, tài trợ đối ứng 1:1, giải ngân và tồn quỹ minh họa
+                    Bảng tổng hợp nguồn thu cộng đồng, tài trợ đối ứng 1:1, giải ngân và tồn quỹ
                   </TableCaption>
                   <TableHeader>
                     <TableRow className="hover:bg-surface">

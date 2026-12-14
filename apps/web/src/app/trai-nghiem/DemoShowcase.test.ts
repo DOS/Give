@@ -156,13 +156,14 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520)", () => {
     const ms2Panel = container.querySelector('[data-demo-proof-panel="ms-2"]')!
     expect(ms2Panel).not.toBeNull()
     expect(normalizeText(ms2Panel.textContent)).toContain("CT-DEMO-02")
-    expect(normalizeText(ms2Panel.textContent)).toContain("Chứng từ minh họa")
+    expect(ms2Panel.querySelector('[data-tone="warning"]')).toBeNull()
 
     // Tab 4: Decree 93/2021 Dossier
     activateTab(3)
     const dossier = container.querySelector("[data-demo-tab-dossier]")!
     expect(dossier).not.toBeNull()
     const dossierText = normalizeText(dossier.textContent)
+    expect(dossierText).not.toContain("Bản xem trước minh họa")
     expect(dossierText).toContain("Nghị định 93/2021/NĐ-CP")
     expect(dossierText).toContain("Mục 2.1")
     expect(dossierText).toContain("180.000.000 ₫")

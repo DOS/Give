@@ -11,21 +11,26 @@ import { cn } from "@/lib/utils"
 
 /**
  * Sample campaign card matching `CampaignCard.tsx` (DESIGN.md 6) for the 0-DB
- * fallback showcases on `/` and `/chien-dich` (DOS/Give#536).
+ * fallback showcases on `/` and `/chien-dich` (DOS/Give#536 & #671).
  *
  * - Single-destination stretched-link `<article>` (modern-web-guidance `card`).
- * - Crisp local semantic-token SVG cover via `SampleProjectCover`.
- * - Clearly badged `"Mẫu minh họa"` and routes to `/trai-nghiem?du-an=<slug>` so
- *   visitors can explore interactively with zero real-money transfer risk.
+ * - Authentic local editorial photography via `SampleProjectCover`.
+ * - Each project's title carries `(Dự án mẫu)` directly and routes to
+ *   `/trai-nghiem?du-an=<slug>` with zero real-money transfer risk.
  */
 export function SampleCampaignCard({
   dataset,
   headingLevel = 3,
+  priority,
+  sizes,
   id,
   className,
 }: {
   dataset: DemoCampaignDataset
   headingLevel?: 2 | 3
+  /** Loads the cover eagerly (above the fold). */
+  priority?: boolean
+  sizes?: string
   id?: string
   className?: string
 }) {
@@ -51,11 +56,16 @@ export function SampleCampaignCard({
         className
       )}
     >
-      <SampleProjectCover slug={overview.slug} className="rounded-t-md" />
+      <SampleProjectCover
+        slug={overview.slug}
+        alt={overview.shortTitle}
+        priority={priority}
+        sizes={sizes}
+        className="rounded-t-md"
+      />
       <div className="flex min-w-0 flex-col gap-2 px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={overview.type} />
-          <Badge tone="warning">Mẫu minh họa</Badge>
           {overview.hasSponsorMatch && <Badge tone="brand">CSR 1:1</Badge>}
         </div>
         <Heading className="line-clamp-2 text-h3 break-words">
@@ -74,12 +84,12 @@ export function SampleCampaignCard({
             className="shrink-0 text-primary"
             role="img"
             aria-hidden={false}
-            aria-label="Tổ chức mẫu minh họa"
+            aria-label="Tổ chức đã xác minh"
           />
         </p>
       </div>
       <div className="flex flex-col justify-center px-4 pt-3">
-        <ProgressBar percent={percent} size="sm" label={`Tiến độ dự án mẫu ${overview.shortTitle}: ${percent}%`} />
+        <ProgressBar percent={percent} size="sm" label={`Tiến độ ${overview.shortTitle}: ${percent}%`} />
       </div>
       <div className="px-4 pt-3">
         <p className="tabular-nums">

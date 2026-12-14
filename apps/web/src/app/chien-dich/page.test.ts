@@ -454,22 +454,36 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
       expect(exact.html).not.toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
     })
 
-    it("renders the 6-project sample showcase fallback (filtered by type or matching query) with clear non-payment notice when zero live campaigns exist (DOS/Give#536)", async () => {
+    it("renders the 6-project sample showcase fallback cleanly (filtered by type or matching query) with real covers and zero warning banners when zero live campaigns exist (DOS/Give#536 & #671)", async () => {
       setupDiscovery({ shown: 0, total: 0 })
 
       for (const params of [{}, { sort: "newest" }, { category: "khong-ton-tai" }]) {
         const { html, doc } = await renderDiscovery(params)
         expect(doc.querySelector("[data-discovery-sample-showcase]")).toBeTruthy()
-        expect(doc.querySelector("[data-discovery-sample-notice]")?.textContent).toContain(
-          "Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật"
-        )
+        expect(doc.querySelector("[data-discovery-sample-notice]")).toBeNull()
+        expect(html).not.toContain("Mẫu minh họa")
+        expect(html).not.toContain("Dữ liệu mẫu minh họa")
         const sampleGrid = doc.querySelector("[data-discovery-sample-grid]")
         const sampleCards = Array.from(doc.querySelectorAll("[data-sample-card]"))
         expect(sampleCards).toHaveLength(6)
         expect(sampleCards.every((c) => c.parentElement === sampleGrid)).toBe(true)
         expect(sampleCards.every((c) => c.className.split(/\s+/).includes("grid-rows-subgrid"))).toBe(true)
         expect(sampleCards.every((c) => c.querySelector('a[href^="/trai-nghiem?du-an="]') !== null)).toBe(true)
-        expect(html).toContain("6 dự án mẫu minh họa")
+        expect(sampleCards.every((c) => c.querySelector("h3 a")?.textContent.trim().endsWith("(Dự án mẫu)"))).toBe(true)
+        sampleCards.forEach((card, index) => {
+          const slug = card.getAttribute("data-sample-card")!
+          const img = card.querySelector(`[data-sample-cover="${slug}"] img`)
+          expect(img).toBeTruthy()
+          expect(decodeURIComponent(img!.getAttribute("src") ?? "")).toContain(`/images/demo/${slug}.jpg`)
+          if (index < 3) {
+            expect(img!.getAttribute("fetchpriority")).toBe("high")
+            expect(img!.getAttribute("loading")).not.toBe("lazy")
+          } else {
+            expect(img!.getAttribute("loading")).toBe("lazy")
+            expect(img!.getAttribute("fetchpriority")).toBeNull()
+          }
+        })
+        expect(html).toContain("6 dự án")
         expect(html).not.toContain("Không có chiến dịch nào khớp bộ lọc")
         expect(html).not.toContain("Đang xem")
         expect(html).not.toContain("Xem thêm")
@@ -478,20 +492,20 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
       // Type filter narrows the 0-DB sample showcase to 4 give or 2 back projects
       const giveOnly = await renderDiscovery({ type: "give" })
       expect(giveOnly.doc.querySelectorAll("[data-sample-card]")).toHaveLength(4)
-      expect(giveOnly.html).toContain("4 dự án mẫu minh họa")
+      expect(giveOnly.html).toContain("4 dự án")
 
       const backOnly = await renderDiscovery({ type: "back" })
       expect(backOnly.doc.querySelectorAll("[data-sample-card]")).toHaveLength(2)
-      expect(backOnly.html).toContain("2 dự án mẫu minh họa")
+      expect(backOnly.html).toContain("2 dự án")
 
-      // Search query matching sample titles/summaries shows matching samples with clear notice + reset link
+      // Search query matching sample titles/summaries shows matching samples with active filter reset link
       const matchingQuery = await renderDiscovery({ q: "boardgame" })
       const matchedCards = Array.from(matchingQuery.doc.querySelectorAll("[data-sample-card]"))
       expect(matchedCards.map((c) => c.getAttribute("data-sample-card"))).toEqual(["ky-su-dai-viet"])
-      expect(matchingQuery.html).toContain("Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật")
-      expect(
-        matchingQuery.doc.querySelector('[data-discovery-sample-notice] a[href="/chien-dich"]')?.textContent.trim()
-      ).toBe("Xoá bộ lọc")
+      expect(matchingQuery.doc.querySelector("[data-discovery-sample-notice]")).toBeNull()
+      expect(matchingQuery.doc.querySelector('a[aria-label="Bỏ tìm “boardgame”"]')?.getAttribute("href")).toBe(
+        "/chien-dich"
+      )
     })
 
     it("renders filtered EmptyState ('Không có chiến dịch nào khớp bộ lọc') with quiet /trai-nghiem link when shown === 0 under non-matching filters", async () => {
@@ -513,7 +527,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         expect(resetLink?.getAttribute("href")).toBe("/chien-dich")
         expect(resetLink?.className).toContain("btn-secondary")
         const demoLink = doc.querySelector('a[href="/trai-nghiem"]')
-        expect(demoLink?.textContent.trim()).toBe("Xem 6 dự án mẫu minh họa →")
+        expect(demoLink?.textContent.trim()).toBe("Xem trang trải nghiệm →")
         expect(demoLink?.className).toContain("min-h-11")
         expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
         expect(html).not.toContain("Đang xem")

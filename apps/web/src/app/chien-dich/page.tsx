@@ -5,7 +5,6 @@ import Link from "next/link"
 import { CampaignCard } from "@/components/CampaignCard"
 import { SampleCampaignCard } from "@/components/demo/SampleCampaignCard"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
-import { Callout } from "@/components/ui/Callout"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "@/components/ui/icons"
@@ -28,7 +27,7 @@ import {
   parseDiscoveryFilters,
   type CampaignType,
 } from "@/lib/campaigns"
-import { DEMO_SAMPLE_SAFE_NOTICE, filterSampleCampaigns } from "@/lib/demo-campaign"
+import { filterSampleCampaigns } from "@/lib/demo-campaign"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
@@ -187,9 +186,7 @@ export default async function CampaignsPage({
     shown === 0 && !category && filters.status === DEFAULT_DISCOVERY.status && !isDiscoveryHighlightSort(filters.sort)
   const sampleFallback = canShowSamples ? filterSampleCampaigns({ type: filters.type, q: filters.q }) : []
   const countText =
-    sampleFallback.length > 0
-      ? `${COUNT.format(sampleFallback.length)} dự án mẫu minh họa`
-      : `${COUNT.format(total)} chiến dịch`
+    sampleFallback.length > 0 ? `${COUNT.format(sampleFallback.length)} dự án` : `${COUNT.format(total)} chiến dịch`
 
   return (
     <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
@@ -349,26 +346,14 @@ export default async function CampaignsPage({
           </div>
         ) : sampleFallback.length > 0 ? (
           <div data-discovery-sample-showcase className="space-y-6">
-            <Callout tone="warning" title={DEMO_SAMPLE_SAFE_NOTICE} data-discovery-sample-notice>
-              <p className="max-w-[68ch] text-sm text-fg">
-                Hiện chưa có chiến dịch thật nào đang mở gây quỹ phù hợp. Bạn có thể bấm vào từng dự án mẫu bên dưới để
-                trải nghiệm đầy đủ sao kê tự động, tài trợ đối ứng CSR 1:1 và gói quà tri ân — không nhận chuyển khoản
-                thật.
-              </p>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
-                <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center text-sm link">
-                  Tạo chiến dịch của bạn →
-                </Link>
-                {hasFilter && (
-                  <Link href="/chien-dich" className="inline-flex min-h-11 items-center text-sm link">
-                    Xoá bộ lọc
-                  </Link>
-                )}
-              </div>
-            </Callout>
             <div data-discovery-sample-grid className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-              {sampleFallback.map((dataset) => (
-                <SampleCampaignCard key={dataset.overview.slug} dataset={dataset} />
+              {sampleFallback.map((dataset, index) => (
+                <SampleCampaignCard
+                  key={dataset.overview.slug}
+                  dataset={dataset}
+                  priority={index < 3}
+                  sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
+                />
               ))}
             </div>
           </div>
@@ -382,7 +367,7 @@ export default async function CampaignsPage({
                   Xoá bộ lọc
                 </Link>
                 <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center link">
-                  Xem 6 dự án mẫu minh họa →
+                  Xem trang trải nghiệm →
                 </Link>
               </div>
             }
