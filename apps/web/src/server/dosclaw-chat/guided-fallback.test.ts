@@ -599,6 +599,134 @@ describe("guided-fallback", () => {
     expect(organizerDescEdit).not.toContain("update-ai-check")
   })
 
+  it("routes Closing Impact Report Coach & Decree 13 PII guard queries cleanly with #264 content_only isolation and zero collisions across all existing intents (DOS/Give#665)", () => {
+    const positivePrompts = [
+      "viết báo cáo tổng kết tác động chiến dịch",
+      "hướng dẫn làm tổng kết tác động cuối chiến dịch",
+      "viết báo cáo cuối chiến dịch cho người ủng hộ",
+      "quyết toán cuối đợt theo Điều 20 Nghị định 93 cần làm gì?",
+      "cách viết tóm tắt tri ân nhà hảo tâm cuối chiến dịch",
+      "cách che SĐT CCCD trong báo cáo tổng kết tác động theo Nghị định 13",
+      "kiểm tra lộ PII trước khi đăng báo cáo tổng kết chiến dịch",
+      "Trợ lý AI tại #impact-report hoạt động thế nào?",
+    ]
+
+    for (const text of positivePrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]#impact-report")
+      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
+      expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
+      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("100% cục bộ trên trình duyệt")
+      expect(answer, `Prompt: ${text}`).toContain("0 cuộc gọi mạng")
+      expect(answer, `Prompt: ${text}`).toContain("mã bệnh nhân")
+      expect(answer, `Prompt: ${text}`).toContain("ngày tháng")
+      expect(answer, `Prompt: ${text}`).toContain("@give.vn")
+      expect(answer, `Prompt: ${text}`).toContain("POST /api/campaigns/impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain("DOS Claw / AI Gateway")
+      expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
+      expect(answer, `Prompt: ${text}`).toContain("tuyệt đối không tự ghi đè hay tự động đăng công khai")
+      expect(answer, `Prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
+      expect(answer, `Prompt: ${text}`).not.toContain("/disbursements")
+      expect(answer, `Prompt: ${text}`).not.toContain("content_only")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+    }
+
+    // #264 content_only isolation: co-organizer editor asking about closing impact report gets full #impact-report guidance, NEVER /disbursements or raw "content_only" enum
+    for (const text of [
+      "viết báo cáo tổng kết tác động",
+      "soạn tóm tắt tri ân cuối chiến dịch",
+      "kiểm tra lộ PII trong báo cáo tổng kết chiến dịch",
+    ]) {
+      const editorAnswer = buildGuidedVietnameseResponse({
+        mode: "organizer",
+        scope: "content_only",
+        text,
+      })
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/me/campaigns/[id]#impact-report")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/bao-mat")
+      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("/disbursements")
+      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("content_only")
+    }
+
+    // Non-collision 1 (v31A): Disbursement receipt redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
+    for (const text of [
+      "che mờ CCCD hóa đơn giải ngân",
+      "Làm sao che mờ CCCD trên ảnh hóa đơn trước khi viết báo cáo tổng kết?",
+      "che mờ CCCD trên chứng từ giải ngân trước khi quyết toán cuối đợt",
+    ]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
+      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
+      expect(answer, `Prompt: ${text}`).toContain("Canvas 2D")
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+
+    // Non-collision 2 (v31B): Printable A4/PDF Decree 93 dossier (/chien-dich/[slug]/bao-cao) must NEVER be hijacked
+    for (const text of [
+      "in báo cáo Nghị định 93",
+      "xuất PDF báo cáo thu chi",
+      "Làm sao in báo cáo tổng kết thu chi nộp cơ quan?",
+      "Cách in báo cáo Nghị định 93 và tổng kết thu chi nộp cơ quan?",
+      "mã QR đối chiếu trên báo cáo",
+    ]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).toContain("window.print()")
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+
+    // Non-collision 3 (v31C): Campaign progress update (/me/campaigns/[id]#updates) must NEVER be hijacked
+    for (const text of [
+      "soạn bài cập nhật chiến dịch",
+      "đăng bản tin cập nhật cho người ủng hộ",
+      "Bản tin cập nhật báo cáo tiến độ cho người ủng hộ viết thế nào?",
+      "cách che SĐT CCCD trong bài cập nhật chiến dịch",
+    ]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("#updates")
+      expect(answer, `Prompt: ${text}`).toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+
+    // Non-collision 4 (v30): Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
+    for (const text of ["tạo chiến dịch mới", "trợ lý viết chiến dịch", "kiểm tra trước khi gửi duyệt chiến dịch"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/tao-chien-dich")
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+
+    // Non-collision 5: Statement checker (/kiem-tra-sao-ke), AI scam check (/kiem-tra-ai), and violation reports must NEVER be hijacked
+    for (const text of ["kiểm tra sao kê PDF ngân hàng trước khi làm báo cáo tổng kết", "đối soát sao kê ngân hàng"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+
+    for (const text of ["Báo cáo tổng kết này có phải lừa đảo giả mạo không?", "kiểm tra STK DOSafe"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+
+    for (const text of ["báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo chiến dịch"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
+      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+    }
+  })
+
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
     const orgAnswer = buildGuidedVietnameseResponse({
       mode: "organizer",
