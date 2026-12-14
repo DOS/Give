@@ -342,6 +342,9 @@ function mapSmartSuggestion(
   }
 }
 
+type RankableTransactionFields = "amount" | "booked_at" | "booked_date_only" | "description" | "counterparty_name"
+type RankableTransaction = Pick<UnmatchedRow, RankableTransactionFields> & Partial<Pick<UnmatchedRow, "id" | "asset">>
+
 /**
  * Deterministically ranks match candidates for one unmatched incoming bank
  * transfer by delegating to the Give v34 Smart Unmatched Engine
@@ -349,8 +352,7 @@ function mapSmartSuggestion(
  * (manual organizer confirmation remains mandatory).
  */
 export function rankCandidatesForTransaction(
-  tx: Pick<UnmatchedRow, "amount" | "booked_at" | "booked_date_only" | "description" | "counterparty_name"> &
-    Partial<Pick<UnmatchedRow, "id" | "asset">>,
+  tx: RankableTransaction,
   candidates: readonly MatchCandidate[],
   { maxResults = UNMATCHED_MAX_SUGGESTIONS_PER_TX }: { maxResults?: number } = {}
 ): RankedCandidate[] {
