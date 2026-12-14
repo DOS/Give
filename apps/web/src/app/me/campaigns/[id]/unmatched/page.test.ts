@@ -431,4 +431,32 @@ describe("unmatched page: KPI strip, smart candidate ranking, #199/#119/#148/#19
     expect(html).toContain('data-candidates-truncated="true"')
     expect(html).toContain("Đang đối chiếu với 1.000 lượt ủng hộ mới nhất")
   })
+
+  it("aligns KPI strip, ?filter=suggested, and ?q search with smart engine high-confidence suggestions (DOS/Give#688)", async () => {
+    // Near-amount (-5.000 VND bank fee) + exact counterparty name + close date scores 78 (high)
+    // in buildSmartUnmatchedSuggestions while legacy exact-amount-only ranking scored 50 (medium).
+    state.handler = handler({
+      open: [
+        makeUnmatchedRow(TX_SUGGESTED, 195_000, {
+          description: "UNG HO CHIEN DICH",
+          counterparty_name: "NGUYEN VAN AN",
+          booked_at: "2026-11-10T04:00:00.000Z",
+        }),
+      ],
+      candidates: [makeCandidateRow({ intended_amount: 200_000 })],
+    })
+
+    const suggestedHtml = await render({ filter: "suggested" })
+    const strip = section(suggestedHtml, "reconciliation-health-heading")
+    expect(strip).toContain("1 khoản")
+    expect(strip).toContain("Đang lọc gợi ý cao (bỏ lọc)")
+    const unmatchedSec = section(suggestedHtml, "unmatched-heading")
+    expect(unmatchedSec).toContain(TX_SUGGESTED)
+    expect(unmatchedSec).toContain("Độ tin cậy cao")
+    expect(unmatchedSec).toContain("Gần đúng số tiền (lệch nhỏ)")
+
+    // Searching by the smart-suggested GV reference code finds the transaction too
+    const searchHtml = await render({ q: "GVA7K3M9P" })
+    expect(section(searchHtml, "unmatched-heading")).toContain(TX_SUGGESTED)
+  })
 })

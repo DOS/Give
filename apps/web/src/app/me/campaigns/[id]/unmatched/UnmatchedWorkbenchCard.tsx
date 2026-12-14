@@ -115,6 +115,7 @@ export function UnmatchedWorkbenchCard({
         })
         if (result.ok) {
           setConfirmingSuggestion(null)
+          setLastAttemptedContributionId(null)
         }
       }
       return result
@@ -164,6 +165,7 @@ export function UnmatchedWorkbenchCard({
     })
     if (confirmingSuggestion?.contributionId === contributionId) {
       setConfirmingSuggestion(null)
+      setLastAttemptedContributionId(null)
     }
   }
 
@@ -274,7 +276,7 @@ export function UnmatchedWorkbenchCard({
               <button
                 type="button"
                 onClick={handleRestoreSuggestions}
-                className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11" })}
+                className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11 tabular-nums" })}
               >
                 Khôi phục gợi ý đã ẩn ({dismissedCount})
               </button>
@@ -334,6 +336,7 @@ export function UnmatchedWorkbenchCard({
                           type="button"
                           onClick={(event) => {
                             triggerRef.current = event.currentTarget
+                            setLastAttemptedContributionId(null)
                             setConfirmingSuggestion(suggestion)
                           }}
                           className={buttonClass({ variant: "secondary", className: "min-h-11" })}
@@ -459,7 +462,10 @@ export function UnmatchedWorkbenchCard({
       <ModalDialog
         open={confirmingSuggestion !== null}
         onClose={() => {
-          if (!quickMatchPending) setConfirmingSuggestion(null)
+          if (!quickMatchPending) {
+            setConfirmingSuggestion(null)
+            setLastAttemptedContributionId(null)
+          }
         }}
         titleId={modalTitleId}
         title="Xác nhận khớp giao dịch nhanh"
@@ -488,7 +494,7 @@ export function UnmatchedWorkbenchCard({
                     <dd className="break-words text-fg">{tx.counterparty_name ?? "—"}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Nội dung (đã che PII)</dt>
+                    <dt className="text-muted">Nội dung chuyển khoản</dt>
                     <dd className="text-fg">
                       {redactedMemo.maskedDescription ? <MachineId>{redactedMemo.maskedDescription}</MachineId> : "—"}
                     </dd>
@@ -521,7 +527,7 @@ export function UnmatchedWorkbenchCard({
                     <dd className="font-semibold text-fg tabular-nums">{confirmingSuggestion.formattedDeltaVnd}</dd>
                   </div>
                 </dl>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   {confirmingSuggestion.reasons.map((reason) => (
                     <Badge key={reason} tone="info">
                       {SMART_MATCH_REASON_LABELS[reason]}
@@ -531,8 +537,8 @@ export function UnmatchedWorkbenchCard({
               </div>
             </div>
 
-            {candidateCollision && (
-              <Callout tone="warning">
+            {candidateCollision && candidateCollision.contributionId === confirmingSuggestion.contributionId && (
+              <Callout tone="warning" data-modal-collision-warning="true">
                 <p className="text-sm">
                   Cảnh báo xung đột 1-1: mã <RefCode>{candidateCollision.referenceCode}</RefCode> đang trùng gợi ý với{" "}
                   <span className="tabular-nums">{candidateCollision.conflictingTransactionIds.length}</span> giao dịch
@@ -564,7 +570,10 @@ export function UnmatchedWorkbenchCard({
               <input type="hidden" name="contribution_id" value={confirmingSuggestion.contributionId} />
               <button
                 type="button"
-                onClick={() => setConfirmingSuggestion(null)}
+                onClick={() => {
+                  setConfirmingSuggestion(null)
+                  setLastAttemptedContributionId(null)
+                }}
                 disabled={quickMatchPending}
                 className={buttonClass({ variant: "secondary" })}
               >

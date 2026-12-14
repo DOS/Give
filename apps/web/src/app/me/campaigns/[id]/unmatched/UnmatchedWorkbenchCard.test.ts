@@ -250,6 +250,8 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
       expect(dialogText).toContain("Xác nhận khớp giao dịch nhanh")
       expect(dialogText).toContain("Giao dịch ngân hàng")
       expect(dialogText).toContain("Lượt ủng hộ gợi ý")
+      expect(dialogText).toContain("Nội dung chuyển khoản")
+      expect(dialogText).not.toContain("Nội dung (đã che PII)")
       expect(dialogText).toContain("GVA7K3M9P")
       expect(dialogText).toContain("Nguyễn Văn An")
       expect(dialogText).toContain("+200.000 ₫")
@@ -345,5 +347,91 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
     expect(card.querySelector("form")).toBeNull()
     expect(normalizedText(card)).toContain("Không thể khớp")
     expect(card.innerHTML).toContain("mailto:hi@give.vn")
+  })
+
+  it("gates modal 1-to-1 collision callout to the colliding suggestion only and clears stale errors on re-open", async () => {
+    const runnerUp = makeSuggestion({
+      contributionId: CAND_2_ID,
+      referenceCode: "GV3K4M5N6",
+      candidateName: "Trần Thị Bình",
+      confidence: "medium",
+      score: 50,
+      reasons: ["exact_amount"],
+    })
+    const smartItem = makeSmartItem({
+      suggestions: [makeSuggestion(), runnerUp],
+      batchEligible: false,
+      candidateCollision: {
+        contributionId: CAND_1_ID,
+        referenceCode: "GVA7K3M9P",
+        transactionIds: [TX_ID, "44444444-4444-4444-8444-444444444499"],
+        conflictingTransactionIds: ["44444444-4444-4444-8444-444444444499"],
+      },
+    })
+    const actionSpy = vi.fn(
+      async (): Promise<ActionResult> => ({ ok: false, message: "Giao dịch vừa được xử lý ở phiên khác." })
+    )
+
+    act(() => {
+      root.render(
+        createElement(
+          "ul",
+          null,
+          createElement(UnmatchedWorkbenchCard, {
+            tx: makeTx(),
+            candidates: [makeCandidate(), makeCandidate({ id: CAND_2_ID, reference_code: "GV3K4M5N6" })],
+            smartItem,
+            action: actionSpy,
+          })
+        )
+      )
+    })
+
+    // 1. Open modal for non-colliding runner-up #2 -> no collision warning inside modal
+    const runnerUpQuickBtn = container
+      .querySelector<HTMLElement>('[data-suggestion="GV3K4M5N6"]')!
+      .querySelector<HTMLButtonElement>("button:last-of-type")!
+    act(() => {
+      runnerUpQuickBtn.click()
+    })
+    let dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.querySelector('[data-modal-collision-warning="true"]')).toBeNull()
+    expect(normalizedText(dialog)).not.toContain("Cảnh báo xung đột 1-1")
+
+    // Trigger a failure inside modal, then close and re-open -> stale error must be cleared
+    await act(async () => {
+      dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    })
+    await flushAsync()
+    expect(normalizedText(dialog)).toContain("Giao dịch vừa được xử lý ở phiên khác.")
+
+    const cancelBtn = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Hủy")!
+    act(() => {
+      cancelBtn.click()
+    })
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+
+    act(() => {
+      runnerUpQuickBtn.click()
+    })
+    dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(normalizedText(dialog)).not.toContain("Giao dịch vừa được xử lý ở phiên khác.")
+
+    // Close runner-up modal and open colliding top suggestion #1 -> collision warning MUST show
+    act(() => {
+      Array.from(dialog.querySelectorAll("button"))
+        .find((b) => b.textContent?.trim() === "Hủy")!
+        .click()
+    })
+    const topQuickBtn = container
+      .querySelector<HTMLElement>('[data-suggestion="GVA7K3M9P"]')!
+      .querySelector<HTMLButtonElement>("button:last-of-type")!
+    act(() => {
+      topQuickBtn.click()
+    })
+    dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog.querySelector('[data-modal-collision-warning="true"]')).not.toBeNull()
+    expect(normalizedText(dialog)).toContain("Cảnh báo xung đột 1-1")
   })
 })

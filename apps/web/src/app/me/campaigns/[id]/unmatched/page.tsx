@@ -23,10 +23,10 @@ import {
   redactUnmatchedMemo,
   serializeSmartUnmatchedBatch,
   type SerializedSmartUnmatchedItem,
+  type SmartMatchReason,
 } from "@/lib/unmatched-assistant"
 import { listMatchCandidatesPaginated, MATCH_CANDIDATES_MAX_ROWS } from "@/lib/unmatched-candidates"
 import {
-  buildUnmatchedWorkbenchItems,
   computeUnmatchedHealth,
   countActiveUnmatchedFilters,
   filterAndSortUnmatchedItems,
@@ -42,8 +42,10 @@ import {
   unmatchedExportFilename,
   unmatchedExportHref,
   unmatchedWorkbenchHref,
+  type CandidateMatchReason,
   type UnmatchedHealthSummary,
   type UnmatchedWorkbenchFilters,
+  type UnmatchedWorkbenchItem,
 } from "@/lib/unmatched-workbench"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -57,6 +59,26 @@ import { UnmatchedWorkbenchCard } from "./UnmatchedWorkbenchCard"
 export const metadata: Metadata = { title: "Giao dịch chưa khớp", robots: { index: false } }
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+
+function mapSmartReasonToCandidateReason(reason: SmartMatchReason): CandidateMatchReason | null {
+  switch (reason) {
+    case "exact_code":
+      return "exact_code"
+    case "checksum_repaired_code":
+    case "ocr_code_hint":
+      return "code_hint"
+    case "exact_amount":
+      return "exact_amount"
+    case "name_match":
+      return "counterparty_name_match"
+    case "date_close":
+      return "date_close"
+    case "date_week":
+      return "date_week"
+    default:
+      return null
+  }
+}
 
 /**
  * Organizer Unmatched Reconciliation Workbench 2.0 (DOS/Give#419):
@@ -108,22 +130,33 @@ export default async function UnmatchedPage({
 
   const { transactions: unmatched, isTruncated } = unmatchedResult
   const { candidates, truncated: candidatesTruncated } = candidateResult
-  const items = buildUnmatchedWorkbenchItems({
-    transactions: unmatched,
-    candidates,
+  const smartResult = buildSmartUnmatchedSuggestions(unmatched, candidates, {
     organizerId: campaign.organizer_id,
     viewerId: session.user.id,
   })
-
-  const smartBatch = serializeSmartUnmatchedBatch(
-    buildSmartUnmatchedSuggestions(unmatched, candidates, {
-      organizerId: campaign.organizer_id,
-      viewerId: session.user.id,
-    })
-  )
+  const smartBatch = serializeSmartUnmatchedBatch(smartResult)
   const smartByTxId = new Map<string, SerializedSmartUnmatchedItem>(
     smartBatch.items.map((smartItem) => [smartItem.transactionId, smartItem])
   )
+  const batchEligibleItems = smartBatch.items.filter(
+    (smartItem) => smartItem.batchEligible && smartItem.matchBlocked === null
+  )
+
+  const items: UnmatchedWorkbenchItem[] = smartResult.items.map((smartItem) => ({
+    tx: smartItem.tx,
+    matchBlocked: smartItem.matchBlocked,
+    topConfidence: smartItem.topConfidence,
+    suggestions: smartItem.suggestions.map((suggestion) => ({
+      candidate: suggestion.candidate,
+      score: suggestion.score,
+      confidence: suggestion.confidence,
+      reasons: suggestion.reasons
+        .map(mapSmartReasonToCandidateReason)
+        .filter((reason): reason is CandidateMatchReason => reason !== null),
+      exactAmount: suggestion.exactAmount,
+      timeDiffMs: suggestion.timeDiffMs,
+    })),
+  }))
 
   const health = computeUnmatchedHealth({
     items,
@@ -190,7 +223,7 @@ export default async function UnmatchedPage({
 
           <SmartReconcileQueue
             campaignId={campaign.id}
-            items={smartBatch.items}
+            items={batchEligibleItems}
             batchCollisionCount={smartBatch.summary.collisionCount}
             splitClusterCount={smartBatch.summary.splitClusterCount}
             action={batchMatchTransactions.bind(null, campaign.id)}

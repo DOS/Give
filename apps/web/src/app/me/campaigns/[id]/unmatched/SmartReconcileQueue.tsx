@@ -83,12 +83,14 @@ export function SmartReconcileQueue({
         const settledIds = new Set(
           result.outcomes
             .filter((o) => o.status === "matched" || o.status === "already_matched")
-            .map((o) => o.bankTransactionId)
+            .map((o) => o.bankTransactionId.toLowerCase())
         )
         if (settledIds.size > 0) {
           setSelectedIds((prev) => {
-            const next = new Set(prev)
-            for (const id of settledIds) next.delete(id)
+            const next = new Set<string>()
+            for (const id of prev) {
+              if (!settledIds.has(id.toLowerCase())) next.add(id)
+            }
             return next
           })
         }
@@ -152,7 +154,7 @@ export function SmartReconcileQueue({
     batchCollisionCount ?? items.filter((item) => item.candidateCollision !== null && item.matchBlocked === null).length
   const resolvedSplitClusterCount =
     splitClusterCount ??
-    items.filter((item) => item.matchBlocked === null && item.topSuggestion?.splitCluster !== null).length
+    items.filter((item) => item.matchBlocked === null && Boolean(item.topSuggestion?.splitCluster)).length
 
   if (
     allEligibleRows.length === 0 &&
@@ -284,7 +286,7 @@ export function SmartReconcileQueue({
                       <RefCode>{outcome.referenceCode}</RefCode>:{" "}
                     </>
                   ) : null}
-                  <span>{outcome.message}</span>
+                  <ContactText text={outcome.message} />
                 </li>
               ))}
             </ul>
@@ -320,7 +322,7 @@ export function SmartReconcileQueue({
                     type="button"
                     onClick={handleSelectAll}
                     disabled={allSelectableSelected || pending}
-                    className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}
+                    className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11 tabular-nums" })}
                   >
                     Chọn tất cả ({maxSelectableCount})
                   </button>
@@ -339,7 +341,7 @@ export function SmartReconcileQueue({
                   type="button"
                   onClick={handleRestoreDismissed}
                   disabled={pending}
-                  className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11" })}
+                  className={buttonClass({ variant: "ghost", size: "sm", className: "min-h-11 tabular-nums" })}
                 >
                   Khôi phục {COUNT.format(dismissedCount)} gợi ý đã ẩn
                 </button>
@@ -357,7 +359,7 @@ export function SmartReconcileQueue({
                   type="button"
                   disabled={selectedRows.length === 0 || pending}
                   onClick={() => setConfirmOpen(true)}
-                  className={buttonClass({ variant: "primary" })}
+                  className={buttonClass({ variant: "primary", className: "tabular-nums" })}
                 >
                   Xác nhận khớp hàng loạt ({selectedRows.length})…
                 </button>
@@ -429,7 +431,7 @@ export function SmartReconcileQueue({
                         />
                       </TableCell>
                       <TableCell className="min-w-48">
-                        <div className="space-y-1.5">
+                        <div className="space-y-2">
                           <p className="text-fg">
                             {row.redactedMemo.maskedDescription ? (
                               <MachineId>{row.redactedMemo.maskedDescription}</MachineId>
@@ -456,7 +458,7 @@ export function SmartReconcileQueue({
                             <Badge tone="brand">{SMART_CONFIDENCE_LABELS[suggestion.confidence]}</Badge>
                           </div>
                           <p className="text-sm break-words text-fg">{name}</p>
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
                             {suggestion.reasons.map((reason) => (
                               <Badge key={reason} tone="info">
                                 {SMART_MATCH_REASON_LABELS[reason]}
@@ -513,13 +515,15 @@ export function SmartReconcileQueue({
                   key={row.transactionId}
                   className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3"
                 >
-                  <div className="min-w-0 space-y-0.5">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <RefCode>{suggestion.referenceCode}</RefCode>
                       <span className="text-sm break-words text-fg">{name}</span>
                     </div>
                     {row.redactedMemo.maskedDescription && (
-                      <p className="text-sm break-words text-muted">{row.redactedMemo.maskedDescription}</p>
+                      <p className="text-sm text-muted">
+                        <MachineId className="text-muted">{row.redactedMemo.maskedDescription}</MachineId>
+                      </p>
                     )}
                   </div>
                   <span className="font-semibold text-primary tabular-nums">+{formatBigIntVnd(amountBigInt)}</span>
@@ -529,7 +533,7 @@ export function SmartReconcileQueue({
           </ul>
 
           <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-md bg-surface p-4">
-            <span className="text-sm font-medium text-fg">
+            <span className="text-sm font-medium text-fg tabular-nums">
               Tổng số tiền khớp ({COUNT.format(selectedRows.length)} giao dịch)
             </span>
             <span className="text-h3 font-bold text-primary tabular-nums" data-batch-confirm-total="true">
@@ -564,7 +568,7 @@ export function SmartReconcileQueue({
             <button
               type="submit"
               disabled={pending || selectedRows.length === 0}
-              className={buttonClass({ variant: "primary" })}
+              className={buttonClass({ variant: "primary", className: "tabular-nums" })}
             >
               {pending ? "Đang khớp…" : `Xác nhận khớp (${selectedRows.length})`}
             </button>

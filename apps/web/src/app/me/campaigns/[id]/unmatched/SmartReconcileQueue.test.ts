@@ -119,6 +119,25 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
     expect(container.innerHTML).toBe("")
   })
 
+  it("renders nothing when an item has topSuggestion: null and splitClusterCount is omitted", () => {
+    const noSuggestion = makeItem(1, {
+      batchEligible: false,
+      topSuggestion: null,
+      suggestions: [],
+      topConfidence: null,
+    })
+    act(() => {
+      root.render(
+        createElement(SmartReconcileQueue, {
+          campaignId: CAMPAIGN_ID,
+          items: [noSuggestion],
+          action: vi.fn(async () => null),
+        })
+      )
+    })
+    expect(container.innerHTML).toBe("")
+  })
+
   it("filters only batchEligible rows into Table, surfaces collision/split alerts, masks PII, and uses semantic tokens", () => {
     const eligible = makeItem(1, { txAmountVndStr: "350000" })
     const blocked = makeItem(2, { batchEligible: true, matchBlocked: "Tài khoản nhận không khớp" })
@@ -279,7 +298,7 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
         paidUnchanged: true,
         outcomes: [
           {
-            bankTransactionId: item1.transactionId,
+            bankTransactionId: item1.transactionId.toUpperCase(),
             contributionId: item1.topSuggestion!.contributionId,
             status: "matched",
             message: "Đã khớp 250.000 ₫ với GV2222221.",
@@ -290,7 +309,7 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
             bankTransactionId: item2.transactionId,
             contributionId: item2.topSuggestion!.contributionId,
             status: "skipped",
-            message: "Lượt ủng hộ không còn chờ nhận tiền.",
+            message: "Lượt ủng hộ không còn chờ nhận tiền. Liên hệ hi@give.vn nếu cần hỗ trợ.",
             referenceCode: "GV2222222",
           },
         ],
@@ -328,6 +347,7 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       expect(dialogText).toContain(
         "Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác. Tổng số tiền đã thanh toán của chiến dịch không thay đổi."
       )
+      expect(dialog.querySelector("code")).not.toBeNull()
 
       const submitBtn = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
       await act(async () => {
@@ -339,6 +359,9 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       expect(actionSpy).toHaveBeenCalledTimes(1)
       expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
+      // Settled item1 (even with uppercase UUID in outcome) is deselected while skipped item2 remains selected
+      expect(normalizedText(container.querySelector('[data-selected-summary="true"]')!)).toContain("Đã chọn 1/20")
+
       const feedback = container.querySelector<HTMLElement>('[data-batch-feedback="true"]')!
       expect(feedback).not.toBeNull()
       const feedbackText = normalizedText(feedback)
@@ -347,6 +370,7 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       expect(feedbackText).toContain("250.000 ₫")
       expect(feedbackText).toContain("Tổng số tiền đã thanh toán của chiến dịch không thay đổi.")
       expect(feedbackText).toContain("Lượt ủng hộ không còn chờ nhận tiền.")
+      expect(feedback.innerHTML).toContain("mailto:hi@give.vn")
     } finally {
       window.confirm = originalConfirm
     }
