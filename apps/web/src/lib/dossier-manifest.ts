@@ -424,15 +424,19 @@ type NormalizedLooseFileSet =
   | { ok: true; files: DossierFileInput[] }
   | { ok: false; code: "invalid_path" | "duplicate_file"; message: string }
 
+function failNormalize(code: "invalid_path" | "duplicate_file", message: string): NormalizedLooseFileSet {
+  return { ok: false, code, message }
+}
+
 function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLooseFileSet {
   const normalized: DossierFileInput[] = []
 
   for (const file of files) {
     if (typeof file.name !== "string" || file.name.length === 0 || hasControlChar(file.name)) {
-      return { ok: false, code: "invalid_path", message: "Tên tệp không hợp lệ hoặc chứa ký tự điều khiển." }
+      return failNormalize("invalid_path", "Tên tệp không hợp lệ hoặc chứa ký tự điều khiển.")
     }
     if (file.name.startsWith("/") || file.name.startsWith("\\") || DRIVE_LETTER_RE.test(file.name)) {
-      return { ok: false, code: "invalid_path", message: "Đường dẫn tệp không được chứa ký tự gốc hoặc ổ đĩa." }
+      return failNormalize("invalid_path", "Đường dẫn tệp không được chứa ký tự gốc hoặc ổ đĩa.")
     }
 
     const slashPath = file.name.replaceAll("\\", "/")
@@ -440,7 +444,7 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
     const segments = slashPath.split("/")
     for (const seg of segments) {
       if (seg === "..") {
-        return { ok: false, code: "invalid_path", message: "Phát hiện đường dẫn không an toàn ('..') trong tên tệp." }
+        return failNormalize("invalid_path", "Phát hiện đường dẫn không an toàn ('..') trong tên tệp.")
       }
     }
 
@@ -449,7 +453,7 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
     if (basename === ".DS_Store" || basename.toLowerCase() === "thumbs.db") continue
 
     if (!isSafeRelativeManifestPath(slashPath)) {
-      return { ok: false, code: "invalid_path", message: `Đường dẫn tệp không hợp lệ: ${slashPath}` }
+      return failNormalize("invalid_path", `Đường dẫn tệp không hợp lệ: ${slashPath}`)
     }
 
     normalized.push({ name: slashPath, bytes: file.bytes })
@@ -471,10 +475,10 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
   const seen = new Set<string>()
   for (const item of normalized) {
     if (!isSafeRelativeManifestPath(item.name)) {
-      return { ok: false, code: "invalid_path", message: `Đường dẫn tệp không hợp lệ: ${item.name}` }
+      return failNormalize("invalid_path", `Đường dẫn tệp không hợp lệ: ${item.name}`)
     }
     if (seen.has(item.name)) {
-      return { ok: false, code: "duplicate_file", message: `Phát hiện tệp trùng tên trong hồ sơ: ${item.name}` }
+      return failNormalize("duplicate_file", `Phát hiện tệp trùng tên trong hồ sơ: ${item.name}`)
     }
     seen.add(item.name)
   }
@@ -540,10 +544,10 @@ export async function verifyDossierFiles(files: readonly DossierFileInput[]): Pr
   try {
     manifestSha256 = await sha256Hex(manifestBytes)
   } catch (error) {
-    const message =
-      error instanceof WebCryptoUnavailableError
-        ? error.message
-        : "Không thể tính mã băm SHA-256 trên trình duyệt hiện tại."
+    let message = "Không thể tính mã băm SHA-256 trên trình duyệt hiện tại."
+    if (error instanceof WebCryptoUnavailableError) {
+      message = error.message
+    }
     return {
       status: "invalid_manifest",
       errorCode: "web_crypto_unavailable",
@@ -566,10 +570,10 @@ export async function verifyDossierFiles(files: readonly DossierFileInput[]): Pr
   const crossCheckPaths = resolveSafeCampaignCrossCheckPaths(parsed.campaignSlug)
 
   if (!parsed.ok) {
-    const reasonMsg =
-      parsed.malformedLines.length > 0
-        ? `Tệp MANIFEST.txt chứa ${parsed.malformedLines.length} dòng sai định dạng hoặc đường dẫn không hợp lệ.`
-        : "Tệp MANIFEST.txt không chứa danh sách mã băm SHA-256 nào."
+    let reasonMsg = "Tệp MANIFEST.txt không chứa danh sách mã băm SHA-256 nào."
+    if (parsed.malformedLines.length > 0) {
+      reasonMsg = `MANIFEST.txt chứa ${parsed.malformedLines.length} dòng sai định dạng hoặc không hợp lệ.`
+    }
     return {
       status: "invalid_manifest",
       errorCode: "invalid_manifest",
@@ -626,9 +630,9 @@ export async function verifyDossierFiles(files: readonly DossierFileInput[]): Pr
     }
   }
 
-  const extraNames = [...fileMap.keys()]
-    .filter((name) => name !== DOSSIER_MANIFEST_FILENAME && !expectedNames.has(name))
-    .sort(compareCodeUnits)
+  const allNames = [...fileMap.keys()]
+  const extraNames = allNames.filter((name) => name !== DOSSIER_MANIFEST_FILENAME && !expectedNames.has(name))
+  extraNames.sort(compareCodeUnits)
 
   for (const extraName of extraNames) {
     const payload = fileMap.get(extraName)
@@ -658,19 +662,19 @@ export async function verifyDossierFiles(files: readonly DossierFileInput[]): Pr
 
   if (tamperedCount > 0) {
     status = "tampered"
-    message = `Phát hiện ${tamperedCount} tệp đã bị thay đổi nội dung so với mã băm SHA-256 trong MANIFEST.txt.`
+    message = `Phát hiện ${tamperedCount} tệp đã bị thay đổi nội dung so với MANIFEST.txt.`
   } else if (missingCount > 0 && unexpectedCount > 0) {
     status = "incomplete"
     message = `Thiếu ${missingCount} tệp và có ${unexpectedCount} tệp lạ không nằm trong MANIFEST.txt.`
   } else if (missingCount > 0) {
     status = "incomplete"
-    message = `Hồ sơ chưa đầy đủ: thiếu ${missingCount}/${totalExpected} tệp được liệt kê trong MANIFEST.txt.`
+    message = `Hồ sơ chưa đầy đủ: thiếu ${missingCount}/${totalExpected} tệp trong MANIFEST.txt.`
   } else if (unexpectedCount > 0) {
     status = "incomplete"
-    message = `Phát hiện ${unexpectedCount} tệp lạ không nằm trong MANIFEST.txt (các tệp còn lại khớp mã băm).`
+    message = `Phát hiện ${unexpectedCount} tệp lạ không nằm trong MANIFEST.txt.`
   } else {
     status = "valid"
-    message = `Hồ sơ nguyên vẹn: tất cả ${validCount}/${totalExpected} tệp đều khớp mã băm SHA-256 trong MANIFEST.txt.`
+    message = `Hồ sơ nguyên vẹn: tất cả ${validCount}/${totalExpected} tệp đều khớp mã băm SHA-256.`
   }
 
   return {
