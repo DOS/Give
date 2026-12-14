@@ -3,6 +3,7 @@ import Link from "next/link"
 
 import { VerificationBadge } from "@/components/badges"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { Field } from "@/components/ui/Field"
 import { requireSession } from "@/lib/auth/session"
 import { getOrganizer, type Organizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
@@ -23,18 +24,25 @@ export default async function StartPage() {
           <h1 className="text-h1-phone tracking-tight sm:text-h1">Tạo chiến dịch</h1>
           <p className="mt-3 max-w-[68ch] text-fg">
             {organizer
-              ? "Chọn mẫu gợi ý hoặc bắt đầu bằng loại chiến dịch, tiêu đề và mục tiêu. Bạn có thể chỉnh sửa câu chuyện, danh mục và ảnh bìa ở bước sau."
-              : "Trước tiên, cho chúng tôi biết ai đứng ra gây quỹ. Tên pháp lý cần khớp với tên chủ tài khoản nhận tiền."}
+              ? "Chọn mẫu gợi ý hoặc nhập loại chiến dịch, tiêu đề và mục tiêu — bạn có thể chỉnh sửa chi tiết ở bước sau."
+              : "Khai báo thông tin người đứng ra gây quỹ trước khi tạo chiến dịch."}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span className="text-muted">Công cụ hỗ trợ:</span>
             <Link href="/du-toan" className="inline-flex min-h-11 items-center link">
-              Chưa có bảng dự toán? Lập dự toán &amp; lộ trình giải ngân miễn phí →
+              Lập dự toán
             </Link>
+            <span aria-hidden className="text-border">
+              ·
+            </span>
             <Link href="/tro-ly" className="inline-flex min-h-11 items-center link">
-              Cần giải đáp Nghị định 93? Hỏi Trợ lý AI DOS Claw →
+              Hỏi Trợ lý AI DOS Claw
             </Link>
+            <span aria-hidden className="text-border">
+              ·
+            </span>
             <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
-              Cần áp phích quyên góp? Tạo Poster VietQR minh bạch →
+              Tạo Poster VietQR
             </Link>
           </div>
         </div>
@@ -102,10 +110,14 @@ function OrganizerForm({ organizer }: { organizer: Organizer | null }) {
           </label>
         </div>
       </fieldset>
-      <div>
-        <label htmlFor="legal_name" className="label">
-          Họ tên hoặc tên tổ chức theo giấy tờ
-        </label>
+      <Field
+        htmlFor="legal_name"
+        label="Họ tên hoặc tên tổ chức theo giấy tờ"
+        info="Không công khai. Phải khớp tên chủ tài khoản nhận tiền."
+        infoId="legal_name_hint"
+        infoLabel="Giải thích yêu cầu về họ tên hoặc tên tổ chức theo giấy tờ"
+        infoVariant="help"
+      >
         <input
           id="legal_name"
           name="legal_name"
@@ -116,14 +128,14 @@ function OrganizerForm({ organizer }: { organizer: Organizer | null }) {
           maxLength={120}
           aria-describedby={warnsReverify ? "legal_name_hint organizer_reverify_hint" : "legal_name_hint"}
         />
-        <p id="legal_name_hint" className="hint">
-          Không công khai. Phải khớp tên chủ tài khoản nhận tiền.
-        </p>
-      </div>
-      <div>
-        <label htmlFor="display_name" className="label">
-          Tên hiển thị
-        </label>
+      </Field>
+      <Field
+        htmlFor="display_name"
+        label="Tên hiển thị"
+        info="Hiện trên trang chiến dịch."
+        infoId="display_name_hint"
+        infoLabel="Giải thích nơi hiển thị tên người tổ chức"
+      >
         <input
           id="display_name"
           name="display_name"
@@ -134,14 +146,15 @@ function OrganizerForm({ organizer }: { organizer: Organizer | null }) {
           maxLength={80}
           aria-describedby={warnsReverify ? "display_name_hint organizer_reverify_hint" : "display_name_hint"}
         />
-        <p id="display_name_hint" className="hint">
-          Hiện trên trang chiến dịch.
-        </p>
-      </div>
-      <div>
-        <label htmlFor="phone" className="label">
-          Số điện thoại (không bắt buộc)
-        </label>
+      </Field>
+      <Field
+        htmlFor="phone"
+        label="Số điện thoại (không bắt buộc)"
+        info="Không công khai. Kiểm duyệt viên dùng để liên hệ khi cần."
+        infoId="phone_hint"
+        infoLabel="Giải thích mục đích sử dụng số điện thoại người tổ chức"
+        infoVariant="help"
+      >
         <input
           id="phone"
           name="phone"
@@ -151,10 +164,7 @@ function OrganizerForm({ organizer }: { organizer: Organizer | null }) {
           aria-describedby="phone_hint"
           defaultValue={organizer?.phone ?? ""}
         />
-        <p id="phone_hint" className="hint">
-          Không công khai. Kiểm duyệt viên dùng để liên hệ khi cần.
-        </p>
-      </div>
+      </Field>
       {warnsReverify && (
         <p id="organizer_reverify_hint" className="text-sm text-warning">
           Đổi tên hoặc loại hồ sơ sẽ cần xác minh lại.

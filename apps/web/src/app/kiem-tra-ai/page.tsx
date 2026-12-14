@@ -7,6 +7,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, ImageIcon, LedgerIcon, LockIcon, ShareIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { AiCheckerClient } from "./AiCheckerClient"
@@ -134,12 +135,16 @@ export default function PublicAiCheckerPage() {
               Give + DOSafe · Quét ảnh AI Vision &amp; Sàng lọc 4 lớp miễn phí
             </Badge>
             <h1 className="mt-4 max-w-[28ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Trước khi chuyển tiền ủng hộ, bạn có thể dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển
-              khoản hoặc nhập thông tin để rà soát 4 lớp tín hiệu: Số điện thoại · Tài khoản 47 ngân hàng NAPAS · Người
-              gây quỹ · Nội dung theo Nghị định 93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023 và cho phép tạo
-              thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo, Facebook.
-            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-1.5 sm:mt-6">
+              <p className="max-w-[68ch] text-muted">
+                Quét ảnh bài kêu gọi hoặc tra cứu SĐT, tài khoản ngân hàng qua 4 lớp sàng lọc trước khi ủng hộ.
+              </p>
+              <InfoTip label="Giải thích cơ chế 4 lớp sàng lọc và quyền riêng tư Nghị định 13">
+                Công cụ đối chiếu SĐT, 47 ngân hàng NAPAS qua DOSafe, hồ sơ người tổ chức và nội dung theo Nghị định
+                93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023 và cho phép tạo thẻ kết quả ẩn danh chia sẻ
+                nhanh lên Zalo, Facebook.
+              </InfoTip>
+            </div>
 
             <ul
               aria-label="Tính năng nổi bật của công cụ kiểm tra AI và DOSafe"
@@ -184,12 +189,17 @@ export default function PublicAiCheckerPage() {
         aria-labelledby="ai-checker-workspace-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="ai-checker-workspace-heading" className="text-h2 text-balance">
-          Công cụ sàng lọc tín hiệu rủi ro 4 lớp
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="ai-checker-workspace-heading" className="text-h2 text-balance">
+            Công cụ sàng lọc tín hiệu rủi ro 4 lớp
+          </h2>
+          <InfoTip label="Giải thích các đầu vào hỗ trợ kiểm tra">
+            Bạn có thể dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản, đường dẫn chiến dịch
+            Give.vn hoặc nhập thủ công SĐT, số tài khoản ngân hàng để xem phân tích tức thì.
+          </InfoTip>
+        </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Dán hoặc thả ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản, đường dẫn chiến dịch trên Give.vn
-          hoặc nhập số điện thoại, số tài khoản ngân hàng để xem phân tích tức thì.
+          Quét ảnh, kiểm tra chiến dịch Give.vn hoặc nhập SĐT/STK để nhận báo cáo sàng lọc tức thì.
         </p>
 
         <div className="mt-6">
@@ -207,8 +217,7 @@ export default function PublicAiCheckerPage() {
           4 lớp sàng lọc bảo vệ người ủng hộ thiện nguyện
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Mỗi lượt kiểm tra kết hợp quy tắc minh bạch của Give, tín hiệu cảnh báo chống lừa đảo từ DOSafe và phân tích
-          ngữ cảnh bằng AI mà không bao giờ tự động phán quyết thay con người.
+          Kết hợp quy tắc minh bạch Give, cảnh báo DOSafe và phân tích ngữ cảnh AI hỗ trợ người ủng hộ tự kiểm chứng.
         </p>
 
         <ul className="mt-6 grid gap-6 sm:grid-cols-2">
@@ -237,8 +246,7 @@ export default function PublicAiCheckerPage() {
           Câu hỏi thường gặp về kiểm tra AI &amp; DOSafe
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp về cách hoạt động, quyền riêng tư theo Nghị định 13/2023 và quy trình báo cáo khi phát hiện dấu hiệu
-          giả mạo kêu gọi thiện nguyện.
+          Giải đáp về cách hoạt động, quyền riêng tư Nghị định 13/2023 và quy trình báo cáo vi phạm.
         </p>
 
         <Accordion type="multiple" className="mt-6 card">

@@ -9,6 +9,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
@@ -192,12 +193,18 @@ export default async function UnmatchedPage({
           </a>
         }
       >
-        Tiền đã vào tài khoản nhận nhưng nội dung chuyển khoản không có mã ủng hộ hợp lệ. Nếu bạn biết khoản này của
-        lượt ủng hộ nào (người ủng hộ báo lại, hoặc đúng tên và số tiền), hãy khớp tay. Khớp tay chỉ chuyển khoản tiền
-        từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;: tổng đã thanh toán không đổi. Mọi lần khớp tay được ghi vào
-        nhật ký kiểm toán. Không ai khớp tay tiền vào lượt ủng hộ của chính mình ({OWN_CONTRIBUTION_SCOPE}), nên các
-        lượt đó không có trong danh sách: khoản tiền cho lượt ủng hộ của bạn tự khớp khi nội dung chuyển khoản có đúng
-        mã ủng hộ; nếu không, nhân viên tài chính của Give sẽ khớp giúp.
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>
+            Tiền đã vào tài khoản nhận nhưng thiếu mã ủng hộ hợp lệ — đối soát thủ công để gắn đúng lượt ủng hộ.
+          </span>
+          <InfoTip variant="help" label="Giải thích cách đối soát thủ công và bảo toàn tổng thu">
+            Nếu bạn biết khoản này của lượt ủng hộ nào (người ủng hộ báo lại, hoặc đúng tên và số tiền), hãy khớp tay.
+            Khớp tay chỉ chuyển khoản tiền từ &quot;chưa khớp&quot; sang &quot;đã khớp&quot;: tổng đã thanh toán không
+            đổi. Mọi lần khớp tay được ghi vào nhật ký kiểm toán. Không ai khớp tay tiền vào lượt ủng hộ của chính mình
+            ({OWN_CONTRIBUTION_SCOPE}), nên các lượt đó không có trong danh sách: khoản tiền cho lượt ủng hộ của bạn tự
+            khớp khi nội dung chuyển khoản có đúng mã ủng hộ; nếu không, nhân viên tài chính của Give sẽ khớp giúp.
+          </InfoTip>
+        </div>
       </PageHeader>
 
       <UnmatchedHealthStrip campaignId={campaign.id} health={health} filters={filters} />
@@ -460,14 +467,9 @@ function UnmatchedHealthStrip({
       data-health-strip
       className="min-w-0 space-y-4 card p-4 sm:p-6"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="reconciliation-health-heading" className="text-h3 text-fg">
-          Tình trạng đối soát tiền vào
-        </h2>
-        <p className="text-sm text-muted">
-          Mọi lần khớp tay cần người tổ chức xác nhận và được lưu vào nhật ký kiểm toán
-        </p>
-      </div>
+      <h2 id="reconciliation-health-heading" className="text-h3 text-fg">
+        Tình trạng đối soát tiền vào
+      </h2>
 
       <dl className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
         <div data-kpi="unmatched-total">
