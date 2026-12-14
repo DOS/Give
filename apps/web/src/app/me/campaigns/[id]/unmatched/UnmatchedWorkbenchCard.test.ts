@@ -368,9 +368,9 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
         conflictingTransactionIds: ["44444444-4444-4444-8444-444444444499"],
       },
     })
-    const actionSpy = vi.fn(
-      async (): Promise<ActionResult> => ({ ok: false, message: "Giao dịch vừa được xử lý ở phiên khác." })
-    )
+    const actionSpy = vi.fn(async (): Promise<ActionResult> => {
+      return { ok: false, message: "Giao dịch vừa được xử lý ở phiên khác." }
+    })
 
     act(() => {
       root.render(
