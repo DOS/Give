@@ -12,6 +12,61 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v32A (2026-12-14)
+
+Changes on `dev` since Give v31C (`5b6ab42c`, Closing Impact Report AI Coach,
+Browser-Local Decree 13/2023 PII Guard & `BigInt` Ledger Reconciliation on
+`/me/campaigns/[id]#impact-report` — 100% App-only release, zero database
+schema changes, strict `dbAs` `#264` isolation & exact `BigInt` VND arithmetic):
+
+- Pure `BigInt` Closing Impact Report Reconciliation, Decree 13 PII Guard &
+  Opt-In AI Coach API (`POST /api/campaigns/impact-report-ai-check`): adds
+  client-safe `apps/web/src/lib/closing-impact-assistant.ts` (reusing
+  `computeDecree93LedgerBigInt` / `formatVndBigInt` for exact integer VND math
+  with `99%` unexplained-outgoing cap & explicit non-VND guard, decimal-string
+  JSON serialization, ReDoS-safe Decree 13 PII detection & VND/date/URL/
+  `@give.vn`-safe auto-masking across `summary` and every `highlights[i]`
+  label/value, 0–100 5-check closing readiness scorer with honest `#264`
+  `content_only` scope, PII-safe `formatShareableThankYouSummary` with
+  canonical `/chien-dich/[slug]` & `/chien-dich/[slug]/bao-cao` links, and
+  zero-fabrication deterministic fallback, verified under
+  `client-boundary.test.ts`), plus `server-only`
+  `apps/web/src/server/closing-impact-ai/impact-coach.ts` and
+  `apps/web/src/app/api/campaigns/impact-report-ai-check/route.ts` enforcing
+  same-origin CSRF (`403`), auth (`401`), `application/json` + 16 KiB streaming
+  cap (`415`/`413`), Zod validation (`400`), split read-only pre-check +
+  post-authz HMAC-SHA256 rate limiting (`10 req / 15 min`, `429` +
+  `Retry-After`), strict `dbAs` authz before status lock check (`403` vs
+  `400 CAMPAIGN_LOCKED`), 7-column whitelisted owner public ledger query with
+  zero `public_campaigns`/money queries for `#264` editors, pre/post-LLM PII
+  scrubbing across 3 tiers (`dosclaw` → `ai-gateway` → `deterministic`), and
+  `Cache-Control: no-store` + `X-Content-Type-Options: nosniff` (`#663` /
+  `#667`).
+- `ClosingImpactAssistant` Browser-Local PII Guard, `BigInt` Reconciliation &
+  AI Coach UI on `/me/campaigns/[id]#impact-report`: adds
+  `apps/web/src/components/campaign/ClosingImpactAssistant.tsx` and integrates
+  it into `ImpactReportSection.tsx` & `/me/campaigns/[id]/page.tsx` strictly
+  when `canEditImpactReport(campaign.status)` (`closed`/`succeeded`/`settling`),
+  providing zero-network browser-local Decree 13 PII warnings & 1-click masking
+  preserving oversized tails beyond `20_000`/`120` chars + per-field
+  manual-edit-safe Undo across `summary` and individual highlight rows, dual
+  Vietnamese Telex/VNI IME composition guard, owner-only verified `BigInt`
+  closing reconciliation strip & `/chien-dich/[slug]/bao-cao` link while
+  keeping `totals` strictly `isOwner`-gated (`#264` `content_only` defense in
+  depth), explicit opt-in AI Coach (`AbortController`, monotonic
+  `requestSeqRef`, `safeParse`, independent Apply/Undo), and 1-click Shareable
+  Thank-You Summary copy with safe fallback & `aria-live="polite"` while
+  upholding all `ImpactReportSection` DOM contracts & `DESIGN.md` semantic
+  tokens (`#664` / `#668`).
+- Closing Impact Report AI Privacy Truthfulness, Decree 93 Legal Hub & Scoped
+  DOS Claw Routing: updates `/bao-mat` (`#an-danh-sao-ke` & `#xu-ly-cuc-bo`),
+  `/nghi-dinh-93` + `decree-93-checklist.ts` (preserving 10-item 3/3/4
+  checklist & 6-question `FAQPage` JSON-LD), `/don-vi-to-chuc` +
+  `PartnerFaqAccordion.tsx` (preserving 8-question `FAQPage` JSON-LD & 6
+  toolkit items), and scoped DOS Claw `guided-fallback.ts`
+  `matchesClosingImpactReportCoach` intent routing with non-collision tests
+  across v30/v31A/v31B/v31C and `#264` isolation (`#665` / `#666`).
+
 ### Give v31C (2026-12-14)
 
 Changes on `dev` since Give v31B (`fd7c0940`, Campaign Update AI Coach &
@@ -3589,14 +3644,29 @@ Promoted with JOY's approval:
   `/nghi-dinh-93`, `/don-vi-to-chuc`, `/bao-mat` & scoped DOS Claw guidance
   (`#649` / #651), and release docs sync (#653).
 
+### On Production (2026-12-14)
+
+- **Give v31C (`#655`–`#657`, 100% App-only release):** Give `main` merged
+  `dev` through #662 (merge commit `5b6ab42c`, zero new database migrations,
+  verified live on `https://give.vn`: `POST /api/campaigns/update-ai-check`
+  `403 FORBIDDEN_ORIGIN` + `401 UNAUTHORIZED` with `Cache-Control: no-store` &
+  `X-Content-Type-Options: nosniff`, `/bao-mat` `200` with v31C + v31A local
+  privacy guarantees, `/nghi-dinh-93` `200` 6-question `FAQPage` JSON-LD,
+  `/don-vi-to-chuc` `200` 8-question `FAQPage` JSON-LD), deploying the pure
+  Decree 13 update PII guard, scorer & AI Coach API (`#655` / #659),
+  `CampaignUpdateAssistant` UI on `/me/campaigns/[id]#updates` (`#656` / #660),
+  `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw guidance
+  (`#657` / #658), and release docs sync (#661).
+
 ### Pending Production (on `dev` / Beta, 2026-12-14)
 
-- **Give v31C (`#655`–`#657`, Campaign Update AI Coach & Pre-Publish Decree 13
-  PII Guard on `/me/campaigns/[id]` — 100% App-only, zero DB changes):** pure
-  browser-local Decree 13 PII detector/VND-safe auto-masker, 0–100 transparency
-  scorer & `POST /api/campaigns/update-ai-check` (`#655` / `PR #659`),
-  `CampaignUpdateAssistant` UI wired into `<Panel id="updates">` on
-  `/me/campaigns/[id]` (`#656` / `PR #660`), and `/bao-mat`, `/nghi-dinh-93`,
-  `/don-vi-to-chuc` & scoped DOS Claw guidance (`#657` / `PR #658`) are staged
-  on `dev` (`https://beta.give.vn`) awaiting owner Production promotion
-  approval.
+- **Give v32A (`#663`–`#665`, Closing Impact Report AI Coach, Browser-Local
+  Decree 13 PII Guard & `BigInt` Ledger Reconciliation on
+  `/me/campaigns/[id]#impact-report` — 100% App-only, zero DB changes):** pure
+  `BigInt` reconciliation, Decree 13 PII guard, 0–100 scorer, thank-you summary
+  formatter & `POST /api/campaigns/impact-report-ai-check` (`#663` /
+  `PR #667`), `ClosingImpactAssistant` UI integrated into `ImpactReportSection`
+  with strict `#264` isolation (`#664` / `PR #668`), and `/bao-mat`,
+  `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw routing (`#665` /
+  `PR #666`) are staged on `dev` (`https://beta.give.vn`) awaiting owner
+  Production promotion approval.
