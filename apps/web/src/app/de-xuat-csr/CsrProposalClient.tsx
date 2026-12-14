@@ -226,8 +226,7 @@ export function CsrProposalClient() {
                   2. Tùy chỉnh đề xuất
                 </h3>
                 <InfoTip label="Giải thích cơ chế tính toán VNĐ cục bộ">
-                  Mọi con số được tính tức thì bằng số nguyên VNĐ chính xác ngay trên trình duyệt, không gửi về máy
-                  chủ.
+                  Mọi con số được tính tức thì bằng số nguyên VNĐ chính xác ngay trên trình duyệt, không gửi về máy chủ.
                 </InfoTip>
               </div>
               <Button variant="ghost" size="sm" onClick={handleResetAll} data-reset-proposal className="min-h-11">
@@ -510,9 +509,7 @@ export function CsrProposalClient() {
               >
                 <LockIcon width={16} height={16} className="shrink-0 text-primary" />
                 <span className="min-w-0">Chỉ lưu tạm trong phiên (không ghi vào localStorage).</span>
-                <InfoTip label="Chi tiết bảo vệ dữ liệu doanh nghiệp và đầu mối liên hệ">
-                  {CSR_PRIVACY_NOTICE}
-                </InfoTip>
+                <InfoTip label="Chi tiết bảo vệ dữ liệu doanh nghiệp và đầu mối liên hệ">{CSR_PRIVACY_NOTICE}</InfoTip>
               </div>
 
               <div className="min-w-0">
