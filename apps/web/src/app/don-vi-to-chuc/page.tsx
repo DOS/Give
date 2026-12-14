@@ -175,9 +175,12 @@ export default function ForOrganizersPage() {
           >
             Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) cục bộ ngay khi soạn thảo, bật tùy chọn gợi ý viết bài và mốc
             giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) cùng
-            kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS. Khi đăng bản tin cập nhật tại /me/campaigns/[id] (#updates), cả
-            chủ chiến dịch và đồng tổ chức biên tập viên đều được hỗ trợ bộ quét PII &amp; tự động che ẩn 1 chạm chạy
-            100% cục bộ trên trình duyệt (giữ nguyên số tiền VNĐ) cùng tùy chọn Trợ lý biên tập AI.
+            kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS. Khi đăng bản tin cập nhật tại /me/campaigns/[id] (#updates)
+            hoặc soạn báo cáo tổng kết tác động tại /me/campaigns/[id]#impact-report, cả chủ chiến dịch và đồng tổ chức
+            biên tập viên đều được hỗ trợ bộ quét PII &amp; tự động che ẩn 1 chạm chạy 100% cục bộ trên trình duyệt (giữ
+            nguyên số tiền VNĐ, ngày tháng và @give.vn) cùng tùy chọn Trợ lý biên tập AI &amp; Trợ lý AI báo cáo tổng
+            kết (áp dụng 1 chạm có Hoàn tác, không tự động đăng, tách biệt hoàn toàn dữ liệu ngân hàng và SĐT chủ chiến
+            dịch).
           </ToolkitItem>
 
           <ToolkitItem
@@ -218,8 +221,9 @@ export default function ForOrganizersPage() {
             href="/me/campaigns"
             linkLabel="Mở bảng điều khiển chiến dịch →"
           >
-            Theo dõi tiến độ gây quỹ, đối soát tổng thu–chi bằng số nguyên chính xác (BigInt) và in hoặc xuất Báo cáo
-            minh bạch chuẩn khổ A4/PDF theo Nghị định 93/2021/NĐ-CP trực tiếp trên trình duyệt tại
+            Theo dõi tiến độ gây quỹ, đối soát tổng thu–chi và số dư quyết toán cuối đợt bằng số nguyên chính xác
+            (BigInt), soạn báo cáo tổng kết tác động kèm tóm tắt tri ân tại /me/campaigns/[id]#impact-report và in hoặc
+            xuất Báo cáo minh bạch chuẩn khổ A4/PDF theo Nghị định 93/2021/NĐ-CP trực tiếp trên trình duyệt tại
             /chien-dich/[slug]/bao-cao (không tạo hay lưu tệp PDF trên máy chủ) — gắn sẵn mã QR vector trỏ về sổ cái
             công khai /sao-ke để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu, đồng thời loại bỏ
             PII theo Nghị định 13/2023.

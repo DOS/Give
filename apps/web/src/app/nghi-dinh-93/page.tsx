@@ -64,7 +64,7 @@ const PRACTICAL_PILLARS: readonly {
     article: "Điều 19 & Điều 20 NĐ 93/2021",
     title: "Công khai sao kê, chứng từ & Báo cáo A4/PDF có mã QR đối chiếu",
     description:
-      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, bản tin cập nhật tài chính công khai (được bộ quét PII cục bộ tại /me/campaigns/[id] bảo vệ SĐT/CCCD/mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ), hóa đơn mua sắm và biên bản giao nhận đã che CCCD/SĐT theo Nghị định 13/2023 (bằng công cụ cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn), đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
+      "Công bố nguyên vẹn sao kê ngân hàng đầu vào – đầu ra, bản tin cập nhật tài chính công khai (được bộ quét PII cục bộ tại /me/campaigns/[id] bảo vệ SĐT/CCCD/mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ), hóa đơn mua sắm và biên bản giao nhận đã che CCCD/SĐT theo Nghị định 13/2023 (bằng công cụ cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn), soạn báo cáo tổng kết tác động và tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán chính xác bằng BigInt, quét & che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023), đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
     href: "/minh-bach",
     linkLabel: "Xem sổ cái minh bạch trực tiếp →",
   },
@@ -222,8 +222,10 @@ export default function Decree93ChecklistPage() {
             gian thực (0–100) ngay khi soạn thảo, kiểm tra chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải
             ngân (áp dụng 1 chạm, không tự ghi đè), tiền về thẳng tài khoản qua VietQR, đăng bản tin cập nhật tiến độ
             tại /me/campaigns/[id] có bộ quét &amp; che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023 (giữ nguyên số tiền
-            VNĐ, nhắc đặt Công khai với cập nhật tài chính), đối soát sao kê tự động và in / xuất Báo cáo minh bạch khổ
-            A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke.
+            VNĐ, nhắc đặt Công khai với cập nhật tài chính), soạn báo cáo tổng kết tác động &amp; tóm tắt tri ân tại
+            /me/campaigns/[id]#impact-report (đối soát số dư quyết toán bằng BigInt, che ẩn PII cục bộ), đối soát sao kê
+            tự động và in / xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao
+            kèm mã QR đối chiếu trực tiếp về /sao-ke.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">

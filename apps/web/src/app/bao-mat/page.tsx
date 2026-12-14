@@ -226,6 +226,21 @@ export default function PrivacyPage() {
                 ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký
                 PII.
               </li>
+              <li>
+                <strong className="font-semibold">
+                  Bảo vệ dữ liệu cá nhân trong báo cáo tổng kết tác động (/me/campaigns/[id]#impact-report):
+                </strong>{" "}
+                Khi soạn báo cáo tổng kết cuối chiến dịch và tóm tắt tri ân, bộ quét PII theo Nghị định 13/2023 và nút
+                tự động che ẩn 1 chạm chạy <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> (0
+                cuộc gọi mạng khi gõ hoặc che ẩn) giúp phát hiện và che SĐT, CCCD/CMND, số tài khoản ngân hàng, email và
+                mã bệnh nhân trong khi vẫn giữ nguyên các con số tiền VNĐ, ngày tháng và liên kết{" "}
+                <strong className="font-semibold">@give.vn</strong>. Nếu chủ chiến dịch hoặc đồng tổ chức biên tập viên
+                chủ động bấm tùy chọn <strong className="font-semibold">Trợ lý AI báo cáo tổng kết</strong> (
+                <strong className="font-semibold">POST /api/campaigns/impact-report-ai-check</strong>), hệ thống lọc bỏ
+                toàn bộ PII trước khi gọi DOS Claw / AI Gateway, tuyệt đối không đọc tài khoản ngân hàng hay số điện
+                thoại cá nhân, không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp, không ghi nhật ký PII và không bao
+                giờ tự động đăng công khai.
+              </li>
             </ul>
             <p className="text-sm text-muted">
               Lưu ý minh bạch: Chế độ ẩn danh trên Give.vn áp dụng cho toàn bộ trang web và tệp xuất từ Give.vn. Nếu
@@ -304,6 +319,27 @@ export default function PrivacyPage() {
                 thống lọc bỏ PII trước khi gọi mô hình AI, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không
                 đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và
                 không ghi nhật ký PII — mọi gợi ý áp dụng chủ động, có Hoàn tác, không tự ghi đè.
+              </li>
+              <li>
+                <strong className="font-semibold">
+                  Bộ quét PII &amp; tự động che ẩn 1 chạm cho báo cáo tổng kết tác động tại
+                  /me/campaigns/[id]#impact-report (100% cục bộ trên trình duyệt):
+                </strong>{" "}
+                Quét bản nháp báo cáo tổng kết và tóm tắt tri ân theo Nghị định 13/2023 và tự động che ẩn 1 chạm SĐT,
+                CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân trong khi vẫn giữ nguyên các con số tiền VNĐ,
+                ngày tháng và liên kết <strong className="font-semibold">@give.vn</strong> — thực thi{" "}
+                <strong className="font-semibold">100% cục bộ trên trình duyệt</strong> với{" "}
+                <strong className="font-semibold">0 cuộc gọi mạng</strong> khi đang gõ hoặc bấm che ẩn.
+              </li>
+              <li>
+                <strong className="font-semibold">
+                  Ngoại lệ tùy chọn — Trợ lý AI báo cáo tổng kết tác động (POST /api/campaigns/impact-report-ai-check):
+                </strong>{" "}
+                Hoàn toàn tắt mặc định và chỉ chạy khi chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm nút
+                Trợ lý AI; hệ thống lọc bỏ toàn bộ PII trước khi gọi DOS Claw / AI Gateway, tuyệt đối không đọc tài
+                khoản ngân hàng hay số điện thoại cá nhân, không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp, không
+                ghi nhật ký PII và tuyệt đối không tự động đăng công khai — mọi gợi ý áp dụng chủ động 1 chạm, luôn có
+                Hoàn tác và không tự ghi đè.
               </li>
             </ul>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2">
