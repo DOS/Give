@@ -133,16 +133,14 @@ describe("dossier-manifest", () => {
   it("verifies valid, tampered, missing, unexpected, and invalid-manifest file sets and ZIPs", async () => {
     const reportContent = '{"paidVnd":"100000000"}\n'
     const statementContent = "tx,amount\nTX1,100000000\n"
-    const built = await buildDossierManifest(
-      [
-        { name: "report.json", content: reportContent },
-        { name: "statement.csv", content: statementContent },
-      ],
-      {
-        campaignSlug: "cuu-tro-mien-trung",
-        generatedAtIso: "2026-12-14T10:00:00.000Z",
-      }
-    )
+    const manifestInputs = [
+      { name: "report.json", content: reportContent },
+      { name: "statement.csv", content: statementContent },
+    ]
+    const built = await buildDossierManifest(manifestInputs, {
+      campaignSlug: "cuu-tro-mien-trung",
+      generatedAtIso: "2026-12-14T10:00:00.000Z",
+    })
 
     // 1. Valid loose files inside a single dragged folder with OS junk
     const validLoose = await verifyDossierFiles([

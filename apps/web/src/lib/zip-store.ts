@@ -448,14 +448,15 @@ function locateEocd(bytes: Uint8Array, view: DataView): number {
   return -1
 }
 
+type InflateDeflateResult =
+  | { ok: true; bytes: Uint8Array<ArrayBuffer> }
+  | { ok: false; code: "entry_too_large" | "total_too_large" | "decompress_failed" }
+
 async function inflateDeflateRawBounded(
   compressed: Uint8Array,
   maxEntryBytes: number,
   remainingTotalBytes: number
-): Promise<
-  | { ok: true; bytes: Uint8Array<ArrayBuffer> }
-  | { ok: false; code: "entry_too_large" | "total_too_large" | "decompress_failed" }
-> {
+): Promise<InflateDeflateResult> {
   const ds = new DecompressionStream("deflate-raw")
   const writer = ds.writable.getWriter()
   const reader = ds.readable.getReader()

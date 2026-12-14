@@ -244,33 +244,24 @@ describe("zip-store", () => {
       expect(() => buildZipStore([{ name: badName, content: "x" }])).toThrow(ZipStoreError)
     }
 
-    expect(() =>
-      buildZipStore([
-        { name: "dup.txt", content: "1" },
-        { name: "dup.txt", content: "2" },
-      ])
-    ).toThrow(ZipStoreError)
+    const dupEntries = [
+      { name: "dup.txt", content: "1" },
+      { name: "dup.txt", content: "2" },
+    ]
+    expect(() => buildZipStore(dupEntries)).toThrow(ZipStoreError)
 
-    expect(() =>
-      buildZipStore(
-        [
-          { name: "1.txt", content: "a" },
-          { name: "2.txt", content: "b" },
-        ],
-        { maxEntries: 1 }
-      )
-    ).toThrow(ZipStoreError)
+    const pairEntries = [
+      { name: "1.txt", content: "a" },
+      { name: "2.txt", content: "b" },
+    ]
+    expect(() => buildZipStore(pairEntries, { maxEntries: 1 })).toThrow(ZipStoreError)
 
     expect(() => buildZipStore([{ name: "big.txt", content: "12345" }], { maxEntryBytes: 4 })).toThrow(ZipStoreError)
-    expect(() =>
-      buildZipStore(
-        [
-          { name: "1.txt", content: "123" },
-          { name: "2.txt", content: "456" },
-        ],
-        { maxTotalUncompressedBytes: 5 }
-      )
-    ).toThrow(ZipStoreError)
+    const twoChunks = [
+      { name: "1.txt", content: "123" },
+      { name: "2.txt", content: "456" },
+    ]
+    expect(() => buildZipStore(twoChunks, { maxTotalUncompressedBytes: 5 })).toThrow(ZipStoreError)
   })
 
   it("reads real DEFLATE (method 8) archives including data-descriptor flag bit 3 and ZIP comments", async () => {

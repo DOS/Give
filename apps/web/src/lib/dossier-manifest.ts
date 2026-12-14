@@ -410,11 +410,11 @@ function emptyMetadata(): DossierVerificationMetadata {
   }
 }
 
-function normalizeLooseFileSet(
-  files: readonly { name: string; bytes: Uint8Array }[]
-):
+type NormalizedLooseFileSet =
   | { ok: true; files: { name: string; bytes: Uint8Array }[] }
-  | { ok: false; code: "invalid_path" | "duplicate_file"; message: string } {
+  | { ok: false; code: "invalid_path" | "duplicate_file"; message: string }
+
+function normalizeLooseFileSet(files: readonly { name: string; bytes: Uint8Array }[]): NormalizedLooseFileSet {
   const normalized: { name: string; bytes: Uint8Array }[] = []
 
   for (const file of files) {
