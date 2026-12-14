@@ -135,4 +135,53 @@ describe("Table (shadcn/ui + modern-web-guidance responsive-table)", () => {
     expect(thead.className).toContain("z-10")
     expect(thead.className).toContain("bg-surface")
   })
+
+  it("supports print:overflow-visible, pure-CSS scroll-edge cues, and optional mobile scrollHint (DOS/Give#675)", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        Table,
+        { regionLabel: "Bảng đối soát", scrollHint: true },
+        createElement(
+          TableHeader,
+          null,
+          createElement(TableRow, null, createElement(TableHead, { numeric: true }, "Số tiền"))
+        ),
+        createElement(
+          TableBody,
+          null,
+          createElement(TableRow, null, createElement(TableCell, { numeric: true }, "100.000 ₫"))
+        )
+      )
+    )
+
+    const doc = parseHtml(html)
+    const wrapper = doc.querySelector<HTMLElement>('[data-slot="table-container"]')!
+    expect(wrapper.getAttribute("data-scroll-cue")).toBe("true")
+    expect(wrapper.className).toContain("min-w-0")
+    expect(wrapper.className).toContain("overflow-x-auto print:overflow-visible")
+    expect(wrapper.className).toContain("print:[background-image:none]")
+
+    const hint = doc.querySelector<HTMLElement>('[data-slot="table-scroll-hint"]')!
+    expect(hint).not.toBeNull()
+    expect(hint.getAttribute("aria-hidden")).toBe("true")
+    expect(hint.className).toContain("md:hidden")
+    expect(hint.className).toContain("print:hidden")
+    expect(hint.className).toContain("sticky")
+    expect(hint.textContent).toContain("Kéo ngang để xem đầy đủ")
+
+    const table = doc.querySelector("table")!
+    expect(table.parentElement).toBe(wrapper)
+
+    const customHintHtml = renderToStaticMarkup(
+      createElement(Table, { regionLabel: "Bảng", scrollHint: "Vuốt ngang xem cột" }, createElement(TableBody, null))
+    )
+    const customDoc = parseHtml(customHintHtml)
+    expect(customDoc.querySelector('[data-slot="table-scroll-hint"]')?.textContent).toContain("Vuốt ngang xem cột")
+
+    const noHintHtml = renderToStaticMarkup(
+      createElement(Table, { regionLabel: "Bảng" }, createElement(TableBody, null))
+    )
+    const noHintDoc = parseHtml(noHintHtml)
+    expect(noHintDoc.querySelector('[data-slot="table-scroll-hint"]')).toBeNull()
+  })
 })

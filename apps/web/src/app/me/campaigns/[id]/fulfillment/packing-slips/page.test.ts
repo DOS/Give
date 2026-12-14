@@ -297,9 +297,13 @@ describe("PackingSlipsPage (DOS/Give#420)", () => {
       expect(html).toContain("Không chụp màn hình, đăng công khai hoặc chia sẻ")
       expect(html).toContain("In / Lưu phiếu đóng gói (A4 PDF)")
 
-      // Shipping Manifest summary
+      // Shipping Manifest summary & accessible Table region (DOS/Give#675)
       expect(html).toContain("data-shipping-manifest")
       expect(html).toContain("overflow-x-auto print:overflow-visible")
+      expect(html).toContain('role="region"')
+      expect(html).toContain('tabindex="0"')
+      expect(html).toContain('aria-label="Bảng tổng hợp soạn hàng theo phần thưởng"')
+      expect(html).toContain('data-slot="table-container"')
       expect(html).toContain("Bảng tổng hợp soạn hàng (A4)")
       expect(html.indexOf("Bản sớm")).toBeLessThan(html.indexOf("Bản đặc biệt"))
       expect(html).toContain("1 phiếu cần vận chuyển nhưng chưa có địa chỉ.")

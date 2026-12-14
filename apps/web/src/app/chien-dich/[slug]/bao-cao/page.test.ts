@@ -705,14 +705,21 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
       expect(tokens).toContain("decree93-section")
     }
 
-    // Every table wrapper prevents print horizontal clipping
+    // Every table wrapper prevents print horizontal clipping and exposes an accessible scroll region (DOS/Give#675)
     const tables = Array.from(doc.querySelectorAll("table"))
     expect(tables.length).toBeGreaterThanOrEqual(3)
     for (const table of tables) {
-      const wrapCls = table.parentElement?.getAttribute("class") ?? ""
+      const wrap = table.parentElement
+      expect(wrap?.getAttribute("data-slot")).toBe("table-container")
+      expect(wrap?.getAttribute("role")).toBe("region")
+      expect(wrap?.getAttribute("tabindex")).toBe("0")
+      expect(wrap?.getAttribute("aria-label")).toBeTruthy()
+      const wrapCls = wrap?.getAttribute("class") ?? ""
       expect(wrapCls).toContain("overflow-x-auto")
       expect(wrapCls).toContain("print:overflow-visible")
       expect(wrapCls).toContain("decree93-table-wrap")
+      const numericCells = Array.from(table.querySelectorAll("td.tabular-nums, th.tabular-nums"))
+      expect(numericCells.length).toBeGreaterThan(0)
     }
 
     // Dual crisp SSR SVG QRs (statement + report) with hardcoded high-contrast fills
