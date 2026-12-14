@@ -35,6 +35,14 @@ const MAX_ENTRY_MB = Math.round(ZIP_MAX_ENTRY_BYTES / (1024 * 1024))
 const MAX_TOTAL_MB = Math.round(ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES / (1024 * 1024))
 const MAX_MALFORMED_LINE_DISPLAY_CHARS = 120
 
+const PRIVACY_INFOTIP_TEXT = `Mọi tệp chỉ được đọc và băm SHA-256 trực tiếp trong bộ nhớ trình duyệt theo Nghị định 13/2023 (0 gửi dữ liệu ra ngoài). Hỗ trợ gói .zip tối đa ${MAX_ARCHIVE_MB} MB hoặc tối đa ${ZIP_MAX_ENTRIES} tệp rời (tổng ≤ ${MAX_TOTAL_MB} MB), tự bỏ qua tệp hệ thống như .DS_Store và __MACOSX.`
+
+const SAMPLE_DEMO_INFOTIP_TEXT =
+  "Hai gói .zip minh họa không chứa dữ liệu cá nhân (zero-PII), được tạo trực tiếp trên trình duyệt. Bản bị sửa chỉ đổi duy nhất 1 chữ số trong tổng giải ngân (120000000 → 120000001) sau khi lập MANIFEST.txt để bạn thấy SHA-256 phát hiện sai lệch ngay lập tức."
+
+const CRYPTO_SCOPE_INFOTIP_TEXT =
+  "SHA-256 chứng minh từng byte tệp trong hồ sơ giữ nguyên như thời điểm xuất MANIFEST.txt, nhưng không thay thế việc xem số dư hoặc giao dịch mới phát sinh. Hãy đối chiếu trực tuyến trên trang Báo cáo và Sao kê công khai của chiến dịch trên Give."
+
 interface VerificationRunState {
   sourceLabel: string
   isSample: boolean
@@ -87,6 +95,14 @@ const MALFORMED_REASON_LABELS: Record<ParsedDossierManifestIssue["reason"], stri
   invalid_path: "Đường dẫn tệp không an toàn",
   duplicate_path: "Tên tệp bị lặp trong MANIFEST.txt",
   self_reference: "MANIFEST.txt không được tự tham chiếu chính nó",
+}
+
+function formatVerificationSummaryVi(summary: DossierVerificationResult["summary"]): string {
+  const parts = [`${summary.validCount}/${summary.totalExpected} tệp hợp lệ`]
+  if (summary.tamperedCount > 0) parts.push(`${summary.tamperedCount} bị sửa`)
+  if (summary.missingCount > 0) parts.push(`${summary.missingCount} thiếu`)
+  if (summary.unexpectedCount > 0) parts.push(`${summary.unexpectedCount} tệp lạ`)
+  return parts.join(" · ")
 }
 
 function isZipFileName(name: string): boolean {
@@ -145,7 +161,7 @@ export function validateBrowserFilesBeforeRead(files: readonly File[]): BrowserF
   if (files.length > ZIP_MAX_ENTRIES) {
     return {
       ok: false,
-      message: `Số lượng tệp đã chọn (${files.length}) vượt quá giới hạn ${ZIP_MAX_ENTRIES} tệp để bảo vệ bộ nhớ trình duyệt.`,
+      message: `Số tệp (${files.length}) vượt quá giới hạn ${ZIP_MAX_ENTRIES} tệp để bảo vệ bộ nhớ trình duyệt.`,
     }
   }
 
@@ -396,9 +412,7 @@ export function DossierIntegrityVerifier() {
                   <LockIcon width={16} height={16} className="shrink-0 text-primary" />
                   <span>100% cục bộ bằng Web Crypto · 0 tải lên máy chủ</span>
                   <InfoTip label="Chi tiết bảo mật Nghị định 13 và giới hạn kiểm chứng cục bộ">
-                    Mọi tệp chỉ được đọc và băm SHA-256 trực tiếp trong bộ nhớ trình duyệt theo Nghị định 13/2023 (0 gửi
-                    dữ liệu ra ngoài). Hỗ trợ gói .zip tối đa {MAX_ARCHIVE_MB} MB hoặc tối đa {ZIP_MAX_ENTRIES} tệp rời
-                    (tổng ≤ {MAX_TOTAL_MB} MB), tự bỏ qua tệp hệ thống như .DS_Store và __MACOSX.
+                    {PRIVACY_INFOTIP_TEXT}
                   </InfoTip>
                 </div>
               </div>
@@ -425,9 +439,7 @@ export function DossierIntegrityVerifier() {
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span className="font-medium text-fg">Hoặc dùng thử ngay với hồ sơ mẫu:</span>
             <InfoTip label="Giải thích hai hồ sơ mẫu kiểm chứng SHA-256" variant="help">
-              Hai gói .zip minh họa không chứa dữ liệu cá nhân (zero-PII), được tạo trực tiếp trên trình duyệt. Bản bị
-              sửa chỉ đổi duy nhất 1 chữ số trong tổng giải ngân (120000000 → 120000001) sau khi lập MANIFEST.txt để bạn
-              thấy SHA-256 phát hiện sai lệch ngay lập tức.
+              {SAMPLE_DEMO_INFOTIP_TEXT}
             </InfoTip>
           </div>
 
@@ -487,11 +499,7 @@ export function DossierIntegrityVerifier() {
                 <Badge tone={statusMeta.badgeTone} data-dossier-status-badge={result.status}>
                   {statusMeta.badgeLabel}
                 </Badge>
-                <InfoTip label="Phạm vi xác minh của mã băm SHA-256">
-                  SHA-256 chứng minh từng byte tệp trong hồ sơ giữ nguyên như thời điểm xuất MANIFEST.txt, nhưng không
-                  thay thế việc xem số dư hoặc giao dịch mới phát sinh. Hãy đối chiếu trực tuyến trên trang Báo cáo và
-                  Sao kê công khai của chiến dịch trên Give.
-                </InfoTip>
+                <InfoTip label="Phạm vi xác minh của mã băm SHA-256">{CRYPTO_SCOPE_INFOTIP_TEXT}</InfoTip>
               </span>
             }
             data-dossier-result
@@ -537,10 +545,7 @@ export function DossierIntegrityVerifier() {
               <div className="min-w-0">
                 <dt className="text-sm font-medium text-muted">Tổng hợp kiểm chứng</dt>
                 <dd className="mt-1 text-sm font-semibold text-fg tabular-nums" data-dossier-summary>
-                  {result.summary.validCount}/{result.summary.totalExpected} tệp hợp lệ
-                  {result.summary.tamperedCount > 0 ? ` · ${result.summary.tamperedCount} bị sửa` : ""}
-                  {result.summary.missingCount > 0 ? ` · ${result.summary.missingCount} thiếu` : ""}
-                  {result.summary.unexpectedCount > 0 ? ` · ${result.summary.unexpectedCount} tệp lạ` : ""}
+                  {formatVerificationSummaryVi(result.summary)}
                 </dd>
               </div>
 
@@ -630,8 +635,7 @@ export function DossierIntegrityVerifier() {
                 className="min-w-full border-collapse"
               >
                 <TableCaption className="sr-only">
-                  Chi tiết tên tệp, dung lượng, trạng thái toàn vẹn và mã băm SHA-256 của từng tệp trong hồ sơ Nghị định
-                  93
+                  Chi tiết tên tệp, dung lượng, trạng thái và mã băm SHA-256 của từng tệp trong hồ sơ Nghị định 93
                 </TableCaption>
                 <TableHeader>
                   <TableRow className="hover:bg-surface">
