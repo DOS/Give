@@ -340,7 +340,7 @@ export default async function TransparencyPage() {
           </InfoTip>
         </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Kéo thả tệp .zip hồ sơ hoặc thư mục kèm MANIFEST.txt để tự kiểm chứng mã băm SHA-256 ngay trên trình duyệt —
+          Kéo thả tệp .zip hồ sơ hoặc các tệp kèm MANIFEST.txt để tự kiểm chứng mã băm SHA-256 ngay trên trình duyệt —
           không cần tài khoản và không gửi tệp lên máy chủ.
         </p>
 

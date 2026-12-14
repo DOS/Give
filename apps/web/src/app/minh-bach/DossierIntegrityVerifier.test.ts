@@ -41,10 +41,12 @@ const RAW_TAILWIND_PALETTE_RE =
 let container: HTMLDivElement
 let root: Root
 let restorePolyfills: () => void
+let originalClipboardDescriptor: PropertyDescriptor | undefined
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   restorePolyfills = installRadixDomPolyfills()
+  originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
   if (!globalThis.crypto?.subtle) {
     vi.stubGlobal("crypto", webcrypto)
   }
@@ -56,6 +58,11 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  if (originalClipboardDescriptor) {
+    Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "clipboard")
+  }
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   restorePolyfills()
@@ -178,7 +185,9 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
   it("renders accessible dropzone, 1-click demo buttons, InfoTips, and zero <details>", () => {
     renderVerifier()
 
-    expect(container.querySelector("[data-dossier-dropzone]")).not.toBeNull()
+    const dropzone = container.querySelector<HTMLDivElement>("[data-dossier-dropzone]")!
+    expect(dropzone).not.toBeNull()
+    expect(dropzone.className).not.toContain("focus-within:outline-")
     expect(container.querySelector('[data-dossier-live][aria-live="polite"]')).not.toBeNull()
 
     const fileInput = container.querySelector<HTMLInputElement>("[data-dossier-input]")!
@@ -190,6 +199,7 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
     const validDemoBtn = container.querySelector<HTMLButtonElement>('[data-dossier-demo="valid"]')!
     const tamperedDemoBtn = container.querySelector<HTMLButtonElement>('[data-dossier-demo="tampered"]')!
     expect(pickBtn.className).toContain("min-h-11")
+    expect(normalizeText(pickBtn.textContent)).toBe("Chọn tệp .zip hoặc các tệp hồ sơ")
     expect(validDemoBtn.className).toContain("min-h-11")
     expect(tamperedDemoBtn.className).toContain("min-h-11")
     expect(normalizeText(validDemoBtn.textContent)).toBe("Thử hồ sơ mẫu hợp lệ")
@@ -228,7 +238,14 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
       () => container.querySelector('[data-dossier-result][data-verification-status="valid"]') !== null
     )
 
-    expect(normalizeText(container.querySelector("[data-dossier-result]")?.textContent)).toContain("Hồ sơ nguyên vẹn")
+    const validCallout = container.querySelector<HTMLDivElement>("[data-dossier-result]")!
+    expect(normalizeText(validCallout.textContent)).toContain("Hồ sơ nguyên vẹn")
+    // Valid HTML5 DOM nesting (no <div> inside <p>), sole polite announcer, no same-tint Badge inside Callout
+    expect(container.querySelector("p div")).toBeNull()
+    expect(validCallout.getAttribute("role")).toBeNull()
+    expect(validCallout.getAttribute("aria-live")).toBeNull()
+    expect(container.querySelector('[data-dossier-result] [data-slot="badge"]')).toBeNull()
+    expect(normalizeText(container.querySelector("[data-dossier-live]")?.textContent)).toContain("Hồ sơ nguyên vẹn")
     expect(normalizeText(container.querySelector("[data-dossier-summary]")?.textContent)).toContain("3/3 tệp hợp lệ")
     expect(normalizeText(container.querySelector("[data-dossier-campaign-slug]")?.textContent)).toBe(
       "mau-xay-truong-ban-may"
@@ -395,5 +412,99 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
 
     await waitForCondition(() => container.querySelector('[data-dossier-error][role="alert"]') !== null)
     expect(normalizeText(container.querySelector("[data-dossier-error]")?.textContent)).toContain("0 byte")
+    expect(normalizeText(container.querySelector("[data-dossier-live]")?.textContent)).toBe("")
+  })
+
+  it("announces clipboard failure fallback and handles arrayBuffer errors plus stale async cancellation", async () => {
+    const writeTextReject = vi.fn<(text: string) => Promise<void>>(async () => {
+      throw new Error("Permission denied")
+    })
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextReject },
+      configurable: true,
+    })
+
+    renderVerifier()
+
+    // 1. Run valid sample demo, then trigger rejected clipboard write
+    const validBtn = container.querySelector<HTMLButtonElement>('[data-dossier-demo="valid"]')!
+    act(() => {
+      validBtn.click()
+    })
+    await waitForCondition(
+      () => container.querySelector('[data-dossier-result][data-verification-status="valid"]') !== null
+    )
+
+    const copyBtn = container.querySelector<HTMLButtonElement>("[data-dossier-copy-hash]")!
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(writeTextReject).toHaveBeenCalledTimes(1)
+    expect(normalizeText(copyBtn.textContent)).toBe("Sao chép mã băm")
+    expect(normalizeText(container.querySelector("[data-dossier-live]")?.textContent)).toContain("thủ công")
+
+    // Missing clipboard API also announces a polite fallback
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true })
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(normalizeText(container.querySelector("[data-dossier-live]")?.textContent)).toContain("không hỗ trợ")
+
+    // 2. Rejected file.arrayBuffer() shows role="alert" error cleanly with no duplicate live text
+    const unreadableZip = new File(["placeholder"], "broken.zip", { type: "application/zip" })
+    Object.defineProperty(unreadableZip, "arrayBuffer", {
+      value: () => Promise.reject(new Error("Read failed")),
+      configurable: true,
+    })
+    const fileInput = container.querySelector<HTMLInputElement>("[data-dossier-input]")!
+    Object.defineProperty(fileInput, "files", { value: [unreadableZip], configurable: true })
+    act(() => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await waitForCondition(() => container.querySelector('[data-dossier-error][role="alert"]') !== null)
+    expect(normalizeText(container.querySelector("[data-dossier-error]")?.textContent)).toContain(
+      "Không thể đọc tệp từ trình duyệt"
+    )
+    expect(normalizeText(container.querySelector("[data-dossier-live]")?.textContent)).toBe("")
+
+    // 3. Stale async verification run never overwrites a newer selection
+    let resolveSlowBuffer!: (buf: ArrayBuffer) => void
+    const slowBufferPromise = new Promise<ArrayBuffer>((resolve) => {
+      resolveSlowBuffer = resolve
+    })
+    const slowZip = new File(["placeholder"], "stale-invalid.zip", { type: "application/zip" })
+    Object.defineProperty(slowZip, "arrayBuffer", {
+      value: () => slowBufferPromise,
+      configurable: true,
+    })
+    Object.defineProperty(fileInput, "files", { value: [slowZip], configurable: true })
+    act(() => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await waitForCondition(() => container.querySelector<HTMLButtonElement>("[data-dossier-pick]")?.disabled === true)
+
+    // Supersede the in-flight slowZip with a fresh valid loose dossier
+    const fastManifest = await buildDossierManifest([{ name: "ok.txt", content: "fresh\n" }], {
+      campaignSlug: "chien-dich-moi",
+      generatedAtIso: "2026-12-14T10:00:00.000Z",
+    })
+    const fastManifestFile = new File([fastManifest.manifestText], DOSSIER_MANIFEST_FILENAME, { type: "text/plain" })
+    const fastDataFile = new File(["fresh\n"], "ok.txt", { type: "text/plain" })
+    Object.defineProperty(fileInput, "files", { value: [fastManifestFile, fastDataFile], configurable: true })
+    act(() => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+    await waitForCondition(
+      () => container.querySelector('[data-dossier-result][data-verification-status="valid"]') !== null
+    )
+    expect(normalizeText(container.querySelector("[data-dossier-campaign-slug]")?.textContent)).toBe("chien-dich-moi")
+
+    // Now resolve the stale slowZip with invalid ZIP bytes — result must remain the newer valid dossier!
+    await act(async () => {
+      resolveSlowBuffer(new Uint8Array([0x00, 0x01, 0x02, 0x03]).buffer)
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+    expect(container.querySelector('[data-dossier-result][data-verification-status="valid"]')).not.toBeNull()
+    expect(normalizeText(container.querySelector("[data-dossier-campaign-slug]")?.textContent)).toBe("chien-dich-moi")
   })
 })

@@ -51,36 +51,14 @@ interface VerificationRunState {
 
 interface StatusPresentation {
   title: string
-  badgeLabel: string
-  badgeTone: BadgeTone
   calloutTone: CalloutTone
 }
 
 const STATUS_PRESENTATION: Record<DossierVerificationStatus, StatusPresentation> = {
-  valid: {
-    title: "Hồ sơ nguyên vẹn",
-    badgeLabel: "Nguyên vẹn",
-    badgeTone: "brand",
-    calloutTone: "success",
-  },
-  tampered: {
-    title: "Phát hiện chỉnh sửa",
-    badgeLabel: "Bị chỉnh sửa",
-    badgeTone: "danger",
-    calloutTone: "danger",
-  },
-  incomplete: {
-    title: "Hồ sơ chưa đầy đủ",
-    badgeLabel: "Chưa đầy đủ",
-    badgeTone: "warning",
-    calloutTone: "warning",
-  },
-  invalid_manifest: {
-    title: "Không thể xác minh hồ sơ",
-    badgeLabel: "Không hợp lệ",
-    badgeTone: "danger",
-    calloutTone: "danger",
-  },
+  valid: { title: "Hồ sơ nguyên vẹn", calloutTone: "success" },
+  tampered: { title: "Phát hiện chỉnh sửa", calloutTone: "danger" },
+  incomplete: { title: "Hồ sơ chưa đầy đủ", calloutTone: "warning" },
+  invalid_manifest: { title: "Không thể xác minh hồ sơ", calloutTone: "danger" },
 }
 
 const FILE_STATUS_META: Record<DossierFileVerificationStatus, { label: string; tone: BadgeTone }> = {
@@ -237,7 +215,7 @@ export function DossierIntegrityVerifier() {
       setRunState(null)
       setCopiedManifestHash(false)
       setClientError(validation.message)
-      setAnnouncement(validation.message)
+      setAnnouncement("")
       return
     }
 
@@ -279,7 +257,7 @@ export function DossierIntegrityVerifier() {
         "Không thể đọc tệp từ trình duyệt. Vui lòng kiểm tra quyền truy cập tệp hoặc chọn lại gói hồ sơ."
       setRunState(null)
       setClientError(fallbackMessage)
-      setAnnouncement(fallbackMessage)
+      setAnnouncement("")
     } finally {
       if (runIdRef.current === currentRunId) {
         setVerifying(false)
@@ -315,7 +293,7 @@ export function DossierIntegrityVerifier() {
       const fallbackMessage = "Trình duyệt hiện tại không thể chạy Web Crypto SHA-256 cho hồ sơ mẫu."
       setRunState(null)
       setClientError(fallbackMessage)
-      setAnnouncement(fallbackMessage)
+      setAnnouncement("")
     } finally {
       if (runIdRef.current === currentRunId) {
         setVerifying(false)
@@ -324,13 +302,21 @@ export function DossierIntegrityVerifier() {
   }
 
   async function handleCopyManifestHash(hash: string) {
-    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) return
+    const copyRunId = runIdRef.current
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+      setCopiedManifestHash(false)
+      setAnnouncement("Trình duyệt không hỗ trợ tự động sao chép. Vui lòng chọn và sao chép mã băm SHA-256 thủ công.")
+      return
+    }
     try {
       await navigator.clipboard.writeText(hash)
+      if (runIdRef.current !== copyRunId) return
       setCopiedManifestHash(true)
       setAnnouncement("Đã sao chép mã băm SHA-256 của MANIFEST.txt.")
     } catch {
+      if (runIdRef.current !== copyRunId) return
       setCopiedManifestHash(false)
+      setAnnouncement("Không thể sao chép tự động. Vui lòng chọn và sao chép mã băm SHA-256 thủ công.")
     }
   }
 
@@ -384,7 +370,7 @@ export function DossierIntegrityVerifier() {
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           className={cn(
-            "min-w-0 rounded-md border border-dashed p-6 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none",
+            "min-w-0 rounded-md border border-dashed p-6 transition-colors duration-150 motion-reduce:transition-none",
             isDragging ? "border-primary bg-primary-soft" : "border-border bg-surface"
           )}
         >
@@ -433,7 +419,7 @@ export function DossierIntegrityVerifier() {
                 className="min-h-11 max-sm:w-full"
                 data-dossier-pick
               >
-                {verifying ? "Đang tính mã băm SHA-256..." : "Chọn tệp .zip hoặc thư mục hồ sơ"}
+                {verifying ? "Đang tính mã băm SHA-256..." : "Chọn tệp .zip hoặc các tệp hồ sơ"}
               </Button>
             </div>
           </div>
@@ -494,22 +480,11 @@ export function DossierIntegrityVerifier() {
       {/* Verification Result Region */}
       {result && statusMeta && (
         <div className="min-w-0 space-y-4" data-dossier-result-panel>
-          <Callout
-            tone={statusMeta.calloutTone}
-            role="status"
-            aria-live="polite"
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                <span>{statusMeta.title}</span>
-                <Badge tone={statusMeta.badgeTone} data-dossier-status-badge={result.status}>
-                  {statusMeta.badgeLabel}
-                </Badge>
-                <InfoTip label="Phạm vi xác minh của mã băm SHA-256">{CRYPTO_SCOPE_INFOTIP_TEXT}</InfoTip>
-              </span>
-            }
-            data-dossier-result
-            data-verification-status={result.status}
-          >
+          <Callout tone={statusMeta.calloutTone} data-dossier-result data-verification-status={result.status}>
+            <div className="flex flex-wrap items-center gap-2 font-semibold">
+              <span>{statusMeta.title}</span>
+              <InfoTip label="Phạm vi xác minh của mã băm SHA-256">{CRYPTO_SCOPE_INFOTIP_TEXT}</InfoTip>
+            </div>
             <p className="max-w-[68ch] text-sm text-fg" data-dossier-result-message>
               {result.message}
             </p>
