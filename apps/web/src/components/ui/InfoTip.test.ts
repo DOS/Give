@@ -275,7 +275,7 @@ describe("globals.css InfoTip CSS Anchor Positioning & print guards", () => {
     expect(supportsBlock).toContain("inset: auto;")
     expect(supportsBlock).toContain("margin: 0;")
     expect(supportsBlock).toContain("position-area: block-end span-inline-end;")
-    expect(supportsBlock).toContain("position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;")
+    expect(supportsBlock).toMatch(/position-try-fallbacks:\s*flip-block,\s*flip-inline,\s*flip-block flip-inline;/)
 
     // Ensure `.infotip-popover` outside `@supports` does NOT unconditionally set `inset: auto` or `margin: 0`.
     const withoutSupports = css.replace(/@supports \(position-area: block-end\) \{[\s\S]*?\n\}/, "")
