@@ -44,20 +44,19 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only) + Give v30
   (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only) + Give v31A
   (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only) + Give v31B
-  (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only) + **Give v31C
-  (`#655`–`#657`, `PR #662`, `5b6ab42c`, 100% App-only)**.
+  (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only) + Give v31C
+  (`#655`–`#657`, `PR #662`, `5b6ab42c`, 100% App-only) + **Give v32A
+  (`#663`–`#665`, `PR #670`, `6d127a0e`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v32A (`#663`–`#665`, PRs
-  `#666`–`#668`, Closing Impact Report AI Coach, Browser-Local Decree 13 PII
-  Guard & `BigInt` Ledger Reconciliation on `/me/campaigns/[id]#impact-report`
-  — 100% App-only, zero database changes)** — pure `BigInt` reconciliation,
-  Decree 13 PII guard, 0–100 readiness scorer, shareable thank-you summary &
-  `POST /api/campaigns/impact-report-ai-check` (`PR #667`),
-  `ClosingImpactAssistant` UI wired into `ImpactReportSection` preserving all
-  DOM contracts & `#264` isolation (`PR #668`), and `/bao-mat`, `/nghi-dinh-93`,
-  `/don-vi-to-chuc` & scoped DOS Claw routing (`PR #666`). Give v32A is staged
-  on Beta awaiting owner Production promotion approval.
+  PR also gets a Vercel preview). Includes **Give v32B (`#671`, `PR #672`,
+  Sample Project UI Cleanup & Real Editorial Cover Photography — 100% App-only,
+  zero database changes)** — clean `(Dự án mẫu)` titles across all 6 sample
+  projects, removal of `"Mẫu minh họa"` warning badges and yellow sample
+  disclaimer banners across `/`, `/chien-dich`, and `/trai-nghiem`, and 6
+  authentic Vietnamese editorial cover images served via `next/image` from
+  `/images/demo/*.jpg` while preserving non-payment QR safety invariants. Give
+  v32B is staged on Beta awaiting owner Production promotion approval.
 
 Shipped capabilities:
 

@@ -230,20 +230,23 @@ describe("HomePage (/, DOS/Give#233)", () => {
       // Hero right column renders SampleFeaturedReceipt for nuoc-sach-ban-may (never an empty void).
       const sampleReceipt = hero.querySelector("[data-sample-featured-receipt]")
       expect(sampleReceipt).toBeTruthy()
-      expect(sampleReceipt!.textContent).toContain("Dữ liệu mẫu minh họa")
-      expect(sampleReceipt!.textContent).toContain("Không nhận chuyển khoản thật")
-      expect(sampleReceipt!.textContent).toContain("Nước sạch Vùng cao Bản Mây")
+      expect(sampleReceipt!.textContent).toContain("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
+      expect(sampleReceipt!.textContent).toContain("Sao kê công khai · Đối ứng CSR 1:1")
+      expect(sampleReceipt!.textContent).not.toContain("Dữ liệu mẫu minh họa")
+      expect(sampleReceipt!.textContent).not.toContain("Không nhận chuyển khoản thật")
       expect(sampleReceipt!.querySelector('a[href="/trai-nghiem?du-an=nuoc-sach-ban-may"]')).toBeTruthy()
 
       // SampleShowcaseStrip replaces cold EmptyState and displays all 6 sample projects with filter tabs.
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
       expect(html).not.toContain("Chưa có chiến dịch nào đang gây quỹ")
+      expect(html).not.toContain("Mẫu minh họa")
+      expect(html).not.toContain("Dữ liệu mẫu minh họa")
       const sampleStrip = doc.querySelector("[data-sample-showcase-strip]")
       expect(sampleStrip).toBeTruthy()
-      expect(sampleStrip!.querySelector("#du-an-mau-heading")?.textContent.trim()).toBe("Dự án mẫu minh họa trên Give")
-      expect(sampleStrip!.querySelector("[data-sample-showcase-notice]")?.textContent).toContain(
-        "Dữ liệu mẫu minh họa — Không nhận chuyển khoản thật"
+      expect(sampleStrip!.querySelector("#du-an-mau-heading")?.textContent.trim()).toBe(
+        "Khám phá các chiến dịch trên Give"
       )
+      expect(sampleStrip!.querySelector("[data-sample-showcase-notice]")).toBeNull()
       const filterTabs = Array.from(sampleStrip!.querySelectorAll('[role="tab"]')).map((t) => t.textContent.trim())
       expect(filterTabs).toEqual(["Tất cả (6)", "Từ thiện (4)", "Dự án sáng tạo (2)"])
       const sampleCards = Array.from(sampleStrip!.querySelectorAll("[data-sample-card]"))
@@ -256,6 +259,13 @@ describe("HomePage (/, DOS/Give#233)", () => {
         "/trai-nghiem?du-an=ky-su-dai-viet",
         "/trai-nghiem?du-an=lang-gom-cham",
       ])
+      for (const card of sampleCards) {
+        const slug = card.getAttribute("data-sample-card")!
+        expect(card.querySelector("h3 a")?.textContent.trim().endsWith("(Dự án mẫu)")).toBe(true)
+        const img = card.querySelector(`[data-sample-cover="${slug}"] img`)
+        expect(img).toBeTruthy()
+        expect(decodeURIComponent(img!.getAttribute("src") ?? "")).toContain(`/images/demo/${slug}.jpg`)
+      }
 
       // Strict semantic tokens & financial safety on 0-DB homepage
       expect(html).not.toMatch(

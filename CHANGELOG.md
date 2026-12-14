@@ -12,6 +12,27 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v32B (2026-12-14)
+
+Changes on `dev` since Give v32A (`6d127a0e`, Sample Project UI Cleanup &
+Authentic Editorial Cover Photography — 100% App-only release, zero database
+schema changes):
+
+- Clean Sample Project UI (`(Dự án mẫu)` in Titles Only) & Real Editorial Cover
+  Photography: replaces the 6 inline cartoon SVG covers in
+  `SampleProjectCover.tsx` with 6 authentic Vietnamese editorial photographs in
+  `apps/web/public/images/demo/*.jpg` served via `next/image` (`fill`,
+  responsive `sizes`, `priority` / `fetchPriority="high"` for above-the-fold
+  LCP, lazy loading below the fold, and `{ pathname: "/images/demo/**", search: "" }`
+  in `apps/web/next.config.ts`); appends `(Dự án mẫu)` cleanly to the end of all
+  6 sample projects' `title` and `shortTitle` while stripping `"Chiến dịch mẫu:"`
+  / `"Dự án mẫu:"` prefixes, `(Tổ chức mẫu)` / `(Nhóm sáng tạo mẫu)` /
+  `(Địa danh minh họa)` / `(Minh họa)` metadata clutter, `"Mẫu minh họa"`
+  warning badges, and yellow disclaimer callouts across `/`, `/chien-dich`, and
+  `/trai-nghiem`; preserves 5-track `grid-rows-subgrid` horizontal progress-bar
+  alignment and the non-scannable QR / simulated transfer safety invariants
+  (`DEMO-93-GIVE-2026`, `MÃ MINH HỌA — KHÔNG CHUYỂN TIỀN`) (`#671` / `#672`).
+
 ### Give v32A (2026-12-14)
 
 Changes on `dev` since Give v31C (`5b6ab42c`, Closing Impact Report AI Coach,
@@ -3658,15 +3679,23 @@ Promoted with JOY's approval:
   `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw guidance
   (`#657` / #658), and release docs sync (#661).
 
+- **Give v32A (`#663`–`#665`, 100% App-only release):** Give `main` merged
+  `dev` through #670 (merge commit `6d127a0e`, zero new database migrations,
+  verified live on `https://give.vn`: `POST /api/campaigns/impact-report-ai-check`
+  `403 FORBIDDEN_ORIGIN` + `401 UNAUTHORIZED` with `Cache-Control: no-store` &
+  `X-Content-Type-Options: nosniff`, `/bao-mat` `200`, `/nghi-dinh-93` `200`
+  6-question `FAQPage` JSON-LD, `/don-vi-to-chuc` `200` 8-question `FAQPage`
+  JSON-LD), deploying pure `BigInt` closing reconciliation, Decree 13 PII guard
+  & AI Coach API (`#663` / #667), `ClosingImpactAssistant` UI on
+  `/me/campaigns/[id]#impact-report` (`#664` / #668), `/bao-mat`, `/nghi-dinh-93`,
+  `/don-vi-to-chuc` & scoped DOS Claw routing (`#665` / #666), and release docs
+  sync (#669).
+
 ### Pending Production (on `dev` / Beta, 2026-12-14)
 
-- **Give v32A (`#663`–`#665`, Closing Impact Report AI Coach, Browser-Local
-  Decree 13 PII Guard & `BigInt` Ledger Reconciliation on
-  `/me/campaigns/[id]#impact-report` — 100% App-only, zero DB changes):** pure
-  `BigInt` reconciliation, Decree 13 PII guard, 0–100 scorer, thank-you summary
-  formatter & `POST /api/campaigns/impact-report-ai-check` (`#663` /
-  `PR #667`), `ClosingImpactAssistant` UI integrated into `ImpactReportSection`
-  with strict `#264` isolation (`#664` / `PR #668`), and `/bao-mat`,
-  `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw routing (`#665` /
-  `PR #666`) are staged on `dev` (`https://beta.give.vn`) awaiting owner
-  Production promotion approval.
+- **Give v32B (`#671`, Sample Project UI Cleanup & Authentic Editorial Cover
+  Photography — 100% App-only, zero DB changes):** clean `(Dự án mẫu)` titles,
+  removal of `"Mẫu minh họa"` badges and yellow sample disclaimer banners across
+  `/`, `/chien-dich`, and `/trai-nghiem`, and 6 real local editorial cover photos
+  served via `next/image` (`#671` / `PR #672`) are staged on `dev`
+  (`https://beta.give.vn`) awaiting owner Production promotion approval.

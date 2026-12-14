@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { describe, expect, it } from "vitest"
+
+import { SAMPLE_PROJECT_COVERS } from "@/components/demo/SampleProjectCover"
 
 import {
   countStatementRowsByFilter,
@@ -20,6 +22,7 @@ import {
 } from "./demo-campaign"
 
 const MODULE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), "demo-campaign.ts")
+const DEMO_IMAGES_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../public/images/demo")
 
 describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () => {
   it("exports 6 sample projects (4 give + 2 back) with DEMO_CAMPAIGN as project #1", () => {
@@ -35,6 +38,29 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     ])
     expect(SAMPLE_CAMPAIGNS.filter((c) => c.overview.type === "give")).toHaveLength(4)
     expect(SAMPLE_CAMPAIGNS.filter((c) => c.overview.type === "back")).toHaveLength(2)
+  })
+
+  it("places (Dự án mẫu) cleanly at the end of every project title without UI/organizer clutter and maps every slug to a real local cover photo (DOS/Give#671)", () => {
+    for (const dataset of SAMPLE_CAMPAIGNS) {
+      const { slug, title, shortTitle, organizerName, organizerKindLabel, locationLabel } = dataset.overview
+
+      expect(title.endsWith("(Dự án mẫu)"), `${slug}:title`).toBe(true)
+      expect(shortTitle.endsWith("(Dự án mẫu)"), `${slug}:shortTitle`).toBe(true)
+      expect(title, `${slug}:title`).not.toMatch(/^(?:Chiến dịch mẫu|Dự án mẫu):/)
+      expect(shortTitle, `${slug}:shortTitle`).not.toMatch(/^(?:Chiến dịch mẫu|Dự án mẫu):/)
+
+      for (const field of [organizerName, organizerKindLabel, locationLabel]) {
+        expect(field, slug).not.toContain("(Tổ chức mẫu)")
+        expect(field, slug).not.toContain("(Nhóm sáng tạo mẫu)")
+        expect(field, slug).not.toContain("(Địa danh minh họa)")
+        expect(field, slug).not.toContain("(Minh họa)")
+      }
+
+      const cover = SAMPLE_PROJECT_COVERS[slug]
+      expect(cover.src, slug).toBe(`/images/demo/${slug}.jpg`)
+      expect(cover.alt.trim().length, slug).toBeGreaterThan(10)
+      expect(existsSync(resolve(DEMO_IMAGES_DIR, `${slug}.jpg`)), `${slug}.jpg`).toBe(true)
+    }
   })
 
   it("reconciles every integer VND figure to the exact dong across all 6 sample projects", () => {

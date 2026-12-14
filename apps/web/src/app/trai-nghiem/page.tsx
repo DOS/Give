@@ -6,27 +6,19 @@ import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { Callout } from "@/components/ui/Callout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
-import { CheckBadgeIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Separator } from "@/components/ui/Separator"
-import {
-  DEMO_DISCLAIMER_BODY,
-  DEMO_DISCLAIMER_TITLE,
-  demoCampaignHref,
-  getDemoCampaignBySlug,
-  SAMPLE_CAMPAIGNS,
-  type DemoProjectSlug,
-} from "@/lib/demo-campaign"
+import { demoCampaignHref, getDemoCampaignBySlug, SAMPLE_CAMPAIGNS, type DemoProjectSlug } from "@/lib/demo-campaign"
 import { formatDateTime, formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { DemoShowcase } from "./DemoShowcase"
 
-const PAGE_TITLE = "Trải nghiệm 60 giây · Chiến dịch mẫu Nước sạch Vùng cao Bản Mây"
+const PAGE_TITLE = "Trải nghiệm 60 giây · Nước sạch Vùng cao Bản Mây (Dự án mẫu)"
 const PAGE_DESCRIPTION =
-  "Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây với dữ liệu minh họa: mô phỏng tài trợ đối ứng CSR 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và mẫu Hồ sơ Nghị định 93/2021."
+  "Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: mô phỏng tài trợ đối ứng CSR 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -53,11 +45,12 @@ const SWITCHER_LABELS: Readonly<Record<DemoProjectSlug, string>> = {
 
 /**
  * Interactive 60-Second Multi-Project Showcase Demo page (`/trai-nghiem?du-an=<slug>`,
- * DOS/Give#520 & #536).
+ * DOS/Give#520, #536 & #671).
  *
  * Strict invariants:
  * - Zero database queries (100% pure in-memory illustrative datasets).
- * - Unmistakable top & bottom demo non-payment Callout disclosures.
+ * - Each project title carries `(Dự án mẫu)` directly, while the QR/account preview
+ *   strictly preserves non-payment safety (fake bank account & non-scannable QR).
  * - Single `container-page`, semantic tokens only, zero nested bordered cards,
  *   1 primary CTA per screen region, sequential heading hierarchy (`h1` -> `h2` -> `h3` -> `h4`).
  */
@@ -82,9 +75,9 @@ export default async function DemoPage({
         <div className="container-page pt-8 pb-16 sm:pt-12 lg:pt-16 lg:pb-24">
           {/* 6-Project Switcher bar */}
           <div className="pb-6">
-            <p className="text-sm font-medium text-muted">Chọn dự án mẫu để trải nghiệm (4 từ thiện · 2 sáng tạo):</p>
+            <p className="text-sm font-medium text-muted">Chọn dự án để xem (4 từ thiện · 2 sáng tạo):</p>
             <ScrollRow ringRoom wrapClassName="mt-2 -my-1" className="gap-2 py-1">
-              <nav aria-label="Chọn dự án mẫu minh họa" data-demo-project-switcher className="flex items-center gap-2">
+              <nav aria-label="Chọn dự án để xem" data-demo-project-switcher className="flex items-center gap-2">
                 {SAMPLE_CAMPAIGNS.map((project) => {
                   const active = project.overview.slug === overview.slug
                   const isProjectBack = project.overview.type === "back"
@@ -119,9 +112,6 @@ export default async function DemoPage({
             <div className="col-span-full min-w-0 lg:col-span-8">
               <div className="flex flex-wrap items-center gap-2">
                 <TypeBadge type={overview.type} />
-                <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
-                  Trải nghiệm 60 giây · Dữ liệu minh họa
-                </Badge>
               </div>
               <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{overview.title}</h1>
               <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">{overview.summary}</p>
@@ -140,21 +130,22 @@ export default async function DemoPage({
 
             <div className="col-span-full min-w-0 lg:col-span-4 lg:col-start-9">
               <div className="overflow-hidden rounded-md border border-border bg-raised">
-                <SampleProjectCover slug={overview.slug} />
+                <SampleProjectCover
+                  slug={overview.slug}
+                  alt={overview.title}
+                  priority
+                  sizes="(min-width: 1024px) 1024px, 100vw"
+                />
               </div>
             </div>
           </div>
-
-          <Callout tone="warning" title={DEMO_DISCLAIMER_TITLE} data-demo-top-disclaimer className="mt-8">
-            <p className="max-w-[68ch] text-sm text-fg">{DEMO_DISCLAIMER_BODY}</p>
-          </Callout>
         </div>
       </section>
 
       {/* Campaign progress snapshot */}
       <section aria-labelledby="demo-snapshot-heading" className="container-page pt-16 lg:pt-24">
         <h2 id="demo-snapshot-heading" className="text-h2">
-          Tổng quan tiến độ &amp; dòng tiền minh họa
+          Tổng quan tiến độ &amp; dòng tiền
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
           Toàn bộ số liệu bên dưới khớp chính xác từng đồng giữa tổng nguồn lực, {statementRows.length} giao dịch sao
@@ -172,7 +163,7 @@ export default async function DemoPage({
                 <Badge tone="neutral">{overview.periodLabel}</Badge>
               </div>
               <span className="text-sm text-muted tabular-nums">
-                Cập nhật mẫu: {formatDateTime(overview.lastStatementAt)}
+                Cập nhật: {formatDateTime(overview.lastStatementAt)}
               </span>
             </div>
             <CardTitle as="h3">{overview.organizerName}</CardTitle>
@@ -199,7 +190,7 @@ export default async function DemoPage({
 
               <ProgressBar
                 percent={goalPct}
-                label={`Tiến độ nguồn lực dự án mẫu ${overview.shortTitle}: ${goalPct}%`}
+                label={`Tiến độ nguồn lực ${overview.shortTitle}: ${goalPct}%`}
                 size="md"
               />
             </div>
@@ -278,7 +269,7 @@ export default async function DemoPage({
         <p className="mt-2 max-w-[68ch] text-muted">
           {isGive
             ? "Chuyển qua từng thẻ bên dưới để thử tính đối ứng 1:1, lọc sao kê ngân hàng theo thời gian thực, kiểm tra chứng từ theo mốc và xem cấu trúc Hồ sơ Nghị định 93/2021."
-            : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân mẫu, lọc sao kê minh bạch, kiểm tra chứng từ sản xuất theo mốc và xem báo cáo minh bạch dự án."}
+            : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, lọc sao kê minh bạch, kiểm tra chứng từ sản xuất theo mốc và xem báo cáo minh bạch dự án."}
         </p>
 
         <div className="mt-6">
@@ -314,10 +305,6 @@ export default async function DemoPage({
               Xem gói dành cho Tổ chức
             </Link>
           </div>
-
-          <Callout tone="warning" title={DEMO_DISCLAIMER_TITLE} data-demo-bottom-disclaimer className="mt-8">
-            <p className="max-w-[68ch] text-sm text-fg">{DEMO_DISCLAIMER_BODY}</p>
-          </Callout>
         </div>
       </section>
     </>

@@ -12,7 +12,10 @@ const nextConfig: NextConfig = {
     // (src/lib/cover-urls.ts) are rendered unoptimized. Public evidence
     // (/media/public/evidence/) is never optimized: the optimizer's cache
     // would keep serving an image after staff hide it (DOS/Give#58).
-    localPatterns: [{ pathname: "/media/public/campaigns/**", search: "" }],
+    localPatterns: [
+      { pathname: "/media/public/campaigns/**", search: "" },
+      { pathname: "/images/demo/**", search: "" },
+    ],
     // Match the route's own cache time, so a cover stops being served soon
     // after its campaign is suspended or cancelled.
     minimumCacheTTL: 300,

@@ -3,7 +3,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { DEMO_SAMPLE_SAFE_NOTICE, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
+import { SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { SampleShowcaseStrip } from "./SampleShowcaseStrip"
@@ -44,11 +44,14 @@ function selectTab(value: "all" | "give" | "back") {
   })
 }
 
-describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536)", () => {
-  it("renders all 6 sample projects by default with non-payment notice, local SVG covers, and /trai-nghiem?du-an= links", () => {
+describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536 & #671)", () => {
+  it("renders all 6 sample projects cleanly with real local photography covers, (Dự án mẫu) titles, zero warning banners/badges, and /trai-nghiem?du-an= links", () => {
     renderStrip()
 
-    expect(container.querySelector("[data-sample-showcase-notice]")?.textContent).toContain(DEMO_SAMPLE_SAFE_NOTICE)
+    expect(container.querySelector("#du-an-mau-heading")?.textContent?.trim()).toBe("Khám phá các chiến dịch trên Give")
+    expect(container.querySelector("[data-sample-showcase-notice]")).toBeNull()
+    expect(container.textContent).not.toContain("Mẫu minh họa")
+    expect(container.textContent).not.toContain("Dữ liệu mẫu minh họa")
 
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     expect(tabs.map((t) => t.textContent?.trim())).toEqual(["Tất cả (6)", "Từ thiện (4)", "Dự án sáng tạo (2)"])
@@ -60,10 +63,18 @@ describe("SampleShowcaseStrip interactive filter tabs (DOS/Give#536)", () => {
 
     for (const card of cards) {
       const slug = card.getAttribute("data-sample-card")!
-      expect(card.querySelector(`a[href="/trai-nghiem?du-an=${slug}"]`)).not.toBeNull()
-      expect(card.querySelector(`[data-sample-cover="${slug}"] svg[aria-hidden="true"]`)).not.toBeNull()
-      // Zero external <img> tags inside sample cards
-      expect(card.querySelector("img")).toBeNull()
+      const titleLink = card.querySelector(`a[href="/trai-nghiem?du-an=${slug}"]`)
+      expect(titleLink).not.toBeNull()
+      expect(titleLink?.textContent?.trim().endsWith("(Dự án mẫu)")).toBe(true)
+
+      const coverEl = card.querySelector(`[data-sample-cover="${slug}"]`)
+      expect(coverEl).not.toBeNull()
+      expect(coverEl?.querySelector("svg")).toBeNull()
+      const img = coverEl?.querySelector("img")
+      expect(img).not.toBeNull()
+      expect(decodeURIComponent(img?.getAttribute("src") ?? "")).toContain(`/images/demo/${slug}.jpg`)
+      expect(img?.getAttribute("loading")).toBe("lazy")
+      expect(img?.getAttribute("fetchpriority")).toBeNull()
 
       // DOS/Give#601: direct subgrid child of parent grid with 5 tracks (Cover, Header, ProgressBar, Figures, Meta)
       const parentClasses = card.parentElement?.className.split(/\s+/) ?? []
