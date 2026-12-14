@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ImageIcon, LockIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   IMAGE_SCAN_ALLOWED_MIME_TYPES,
   IMAGE_SCAN_MAX_BYTES,
@@ -470,17 +471,15 @@ export function ImageDropzoneScanner({
                 </p>
                 <Badge tone="brand">Tự động quét ngay</Badge>
               </div>
-              <p className="max-w-[68ch] text-sm text-muted">
-                Hỗ trợ ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản hoặc ảnh sao kê (JPEG, PNG, WebP · tối
-                đa 4,5 MB).
-              </p>
-              <p className="flex items-start gap-2 pt-1 text-sm text-fg" data-decree-13-banner>
-                <LockIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
-                <span>
-                  Ảnh chỉ đọc tạm trên RAM để trích xuất, không lưu trữ trên máy chủ · Tự động tra cứu DOSafe (47 ngân
-                  hàng) &amp; AI
-                </span>
-              </p>
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted" data-decree-13-banner>
+                <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+                <span>JPEG, PNG, WebP (≤ 4,5 MB) · Ảnh chỉ đọc tạm trên RAM, không lưu máy chủ</span>
+                <InfoTip label="Chi tiết định dạng ảnh và bảo mật RAM theo Nghị định 13">
+                  Hỗ trợ ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản hoặc ảnh sao kê. Ảnh chỉ đọc tạm
+                  trên bộ nhớ RAM để AI trích xuất và tự động tra cứu DOSafe (47 ngân hàng NAPAS), không lưu xuống đĩa
+                  hay máy chủ theo Nghị định 13/2023.
+                </InfoTip>
+              </div>
             </div>
           </div>
 

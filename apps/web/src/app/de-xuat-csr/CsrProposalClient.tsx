@@ -7,7 +7,9 @@ import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
+import { Field } from "@/components/ui/Field"
 import { LedgerIcon, LockIcon, PrinterIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
@@ -20,7 +22,6 @@ import {
   clampDurationDays,
   COMMUNITY_TARGET_QUICK_PRESETS,
   CSR_NON_BINDING_DISCLAIMER,
-  CSR_NON_BINDING_DISCLAIMER_TITLE,
   CSR_PRIVACY_NOTICE,
   CSR_RATIO_OPTIONS,
   CSR_SECTOR_PRESETS,
@@ -172,13 +173,16 @@ export function CsrProposalClient() {
       </p>
 
       {/* Step 1: 3 Vietnamese CSR Sector Presets (hidden in print) */}
-      <div className="min-w-0 space-y-4 print:hidden">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+      <div className="min-w-0 space-y-3 print:hidden">
+        <div className="flex flex-wrap items-center gap-1.5">
           <h3 className="text-h3 text-fg">1. Chọn kịch bản lĩnh vực CSR mẫu</h3>
-          <span className="text-sm text-muted">Tải nhanh thông số chuẩn 1:1 — tùy chỉnh tự do bên dưới</span>
+          <InfoTip label="Giải thích cách dùng các kịch bản lĩnh vực CSR mẫu">
+            Tải nhanh thông số chuẩn 1:1 theo từng lĩnh vực CSR Việt Nam — bạn có thể tùy chỉnh tự do mọi con số bên
+            dưới.
+          </InfoTip>
         </div>
 
-        <div role="group" aria-label="Chọn lĩnh vực CSR mẫu" className="grid gap-4 md:grid-cols-3">
+        <div role="group" aria-label="Chọn lĩnh vực CSR mẫu" className="grid gap-3 md:grid-cols-3">
           {CSR_SECTOR_PRESETS.map((sector) => {
             const active = form.sectorId === sector.id
             return (
@@ -189,21 +193,15 @@ export function CsrProposalClient() {
                 data-sector-preset={sector.id}
                 onClick={() => handleSelectSector(sector.id)}
                 className={cn(
-                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-2 rounded-md border p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-1 rounded border px-3.5 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none",
                   active
                     ? "border-primary bg-primary-soft text-fg"
                     : "border-border bg-surface text-fg hover:border-muted"
                 )}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className={cn("text-base font-semibold", active ? "text-primary" : "text-fg")}>
-                    {sector.label}
-                  </span>
-                  {active && <Badge tone="brand">Đang chọn</Badge>}
-                </div>
-                <p className="text-sm text-muted">{sector.description}</p>
-                <span className="text-sm font-medium text-fg tabular-nums">
-                  Mẫu {sector.defaultRatioId}: {formatBigIntVnd(sector.defaultCommunityTargetVnd)} +{" "}
+                <span className={cn("text-sm font-semibold", active ? "text-primary" : "text-fg")}>{sector.label}</span>
+                <span className="text-sm text-muted tabular-nums">
+                  {sector.defaultRatioId} · {formatBigIntVnd(sector.defaultCommunityTargetVnd)} +{" "}
                   {formatBigIntVnd(sector.defaultMaxSponsorMatchVnd)}
                 </span>
               </button>
@@ -222,14 +220,14 @@ export function CsrProposalClient() {
             className="space-y-6 card p-4 sm:p-6"
             data-csr-form
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <h3 id="csr-form-heading" className="text-h3 text-fg">
                   2. Tùy chỉnh đề xuất
                 </h3>
-                <p className="mt-1 text-sm text-muted">
-                  Mọi con số tính tức thì bằng số nguyên VNĐ chính xác ngay trên trình duyệt.
-                </p>
+                <InfoTip label="Giải thích cơ chế tính toán VNĐ cục bộ">
+                  Mọi con số được tính tức thì bằng số nguyên VNĐ chính xác ngay trên trình duyệt, không gửi về máy chủ.
+                </InfoTip>
               </div>
               <Button variant="ghost" size="sm" onClick={handleResetAll} data-reset-proposal className="min-h-11">
                 Đặt lại
@@ -296,32 +294,31 @@ export function CsrProposalClient() {
                     const checked = form.ratioId === option.id
                     const radioId = `csr-ratio-${option.id.replace(":", "-")}`
                     return (
-                      <label
+                      <div
                         key={option.id}
-                        htmlFor={radioId}
                         data-ratio-option={option.id}
                         className={cn(
-                          "flex min-h-11 cursor-pointer items-start gap-3 rounded border p-3 transition-colors duration-150 motion-reduce:transition-none",
+                          "flex min-h-11 items-center justify-between gap-2 rounded border px-3 py-2 transition-colors duration-150 motion-reduce:transition-none",
                           checked ? "border-primary bg-primary-soft" : "border-border bg-surface hover:border-muted"
                         )}
                       >
-                        <input
-                          id={radioId}
-                          type="radio"
-                          name="csr_ratio"
-                          value={option.id}
-                          checked={checked}
-                          onChange={() => handleRatioChange(option.id)}
-                          className="mt-1 size-4 shrink-0 accent-primary"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2">
+                        <label htmlFor={radioId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                          <input
+                            id={radioId}
+                            type="radio"
+                            name="csr_ratio"
+                            value={option.id}
+                            checked={checked}
+                            onChange={() => handleRatioChange(option.id)}
+                            className="size-4 shrink-0 accent-primary"
+                          />
+                          <span className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-fg">{option.label}</span>
                             <Badge tone={option.recommended ? "brand" : "neutral"}>{option.badge}</Badge>
                           </span>
-                          <span className="mt-1 block text-sm text-muted">{option.rationale}</span>
-                        </span>
-                      </label>
+                        </label>
+                        <InfoTip label={`Giải thích tỷ lệ đối ứng ${option.id}`}>{option.rationale}</InfoTip>
+                      </div>
                     )
                   })}
                 </div>
@@ -379,8 +376,14 @@ export function CsrProposalClient() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <Label htmlFor="csr-duration-days">Thời gian vận động (ngày)</Label>
+                <Field
+                  htmlFor="csr-duration-days"
+                  label="Thời gian vận động (ngày)"
+                  info={`Giới hạn từ ${MIN_CAMPAIGN_DURATION_DAYS} đến ${MAX_CAMPAIGN_DURATION_DAYS} ngày (chuẩn Nghị định 93/2021).`}
+                  infoId="csr-duration-hint"
+                  infoLabel="Giải thích giới hạn thời gian vận động theo Nghị định 93"
+                  className="min-w-0"
+                >
                   <Input
                     id="csr-duration-days"
                     name="duration_days"
@@ -399,12 +402,8 @@ export function CsrProposalClient() {
                         }))
                       }
                     }}
-                    aria-describedby="csr-duration-hint"
                   />
-                  <p id="csr-duration-hint" className="mt-1.5 text-sm text-muted">
-                    {MIN_CAMPAIGN_DURATION_DAYS}–{MAX_CAMPAIGN_DURATION_DAYS} ngày (chuẩn NĐ 93).
-                  </p>
-                </div>
+                </Field>
 
                 <div className="min-w-0">
                   <p id="csr-avg-gift-label" className="mb-2 text-sm font-medium text-fg">
@@ -503,9 +502,14 @@ export function CsrProposalClient() {
                 Doanh nghiệp mục tiêu &amp; Đầu mối liên hệ (chỉ trong phiên)
               </legend>
 
-              <div className="flex items-start gap-2 rounded-md bg-surface p-3 text-sm text-muted" role="note">
-                <LockIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
-                <p data-privacy-notice>{CSR_PRIVACY_NOTICE}</p>
+              <div
+                className="flex items-center gap-2 rounded-md bg-surface px-3 py-2 text-sm text-muted"
+                role="note"
+                data-privacy-notice
+              >
+                <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+                <span className="min-w-0">Chỉ lưu tạm trong phiên (không ghi vào localStorage).</span>
+                <InfoTip label="Chi tiết bảo vệ dữ liệu doanh nghiệp và đầu mối liên hệ">{CSR_PRIVACY_NOTICE}</InfoTip>
               </div>
 
               <div className="min-w-0">
@@ -642,10 +646,15 @@ export function CsrProposalClient() {
 
             {/* Financial Math Breakdown (exact BigInt VND, tabular-nums) */}
             <section aria-labelledby="a4-math-heading" className="space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h4 id="a4-math-heading" className="text-h3 text-fg">
-                  Cấu trúc tài trợ đối ứng ({math.ratioLabel}) &amp; Tác động dự kiến
-                </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <h4 id="a4-math-heading" className="text-h3 text-fg">
+                    Cấu trúc tài trợ đối ứng ({math.ratioLabel}) &amp; Tác động dự kiến
+                  </h4>
+                  <InfoTip label="Giải thích cơ sở khoa học của tỷ lệ đối ứng đang chọn">
+                    {ratioOption.rationale}
+                  </InfoTip>
+                </div>
                 <span className="text-sm font-semibold text-primary tabular-nums" data-preview-multiplier>
                   Hệ số tác động: {math.effectiveMultiplierLabel}
                 </span>
@@ -703,7 +712,6 @@ export function CsrProposalClient() {
                   tone="primary"
                   aria-label={`Tỷ trọng nguồn lực: ${math.communitySharePercent}% cộng đồng và ${math.sponsorSharePercent}% doanh nghiệp đối ứng`}
                 />
-                <p className="max-w-[68ch] text-sm text-muted">{ratioOption.rationale}</p>
               </div>
             </section>
 
@@ -767,8 +775,15 @@ export function CsrProposalClient() {
             </section>
 
             {/* Calm Non-Binding Disclaimer inside A4 sheet (also prints cleanly) */}
-            <Callout tone="neutral" title={CSR_NON_BINDING_DISCLAIMER_TITLE} data-non-binding-disclaimer>
-              <p className="max-w-[68ch] text-sm text-fg">{CSR_NON_BINDING_DISCLAIMER}</p>
+            <Callout tone="neutral" data-non-binding-disclaimer>
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-fg">
+                <span className="font-semibold">Lưu ý pháp lý:</span>
+                <span className="text-muted">Tài liệu tham khảo, KHÔNG phải hợp đồng cam kết pháp lý ràng buộc.</span>
+                <InfoTip label="Xem đầy đủ lưu ý pháp lý về đề xuất không ràng buộc">
+                  {CSR_NON_BINDING_DISCLAIMER}
+                </InfoTip>
+              </div>
+              <p className="hidden max-w-[68ch] text-sm text-fg print:block">{CSR_NON_BINDING_DISCLAIMER}</p>
             </Callout>
           </article>
 
@@ -793,10 +808,13 @@ export function CsrProposalClient() {
               >
                 <div className="card p-4 sm:p-6">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-muted">
-                      Ngắn gọn, đầy đủ số liệu đối ứng và cam kết không giữ tiền — sẵn sàng dán trực tiếp vào Zalo hoặc
-                      Email.
-                    </p>
+                    <div className="flex items-center gap-1.5 text-sm text-muted">
+                      <span>Mẫu lời ngỏ Zalo / Email</span>
+                      <InfoTip label="Giải thích nội dung mẫu lời ngỏ Zalo và Email">
+                        Ngắn gọn, đầy đủ số liệu đối ứng và cam kết không giữ tiền — sẵn sàng dán trực tiếp vào Zalo
+                        hoặc Email.
+                      </InfoTip>
+                    </div>
                     <CopyButton value={outreachPitch} label="Sao chép lời ngỏ" name="lời ngỏ Zalo và Email" />
                   </div>
                   <pre
@@ -816,10 +834,13 @@ export function CsrProposalClient() {
               >
                 <div className="card p-4 sm:p-6">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-muted">
-                      Đầy đủ cấu trúc 1 trang A4 chuẩn Markdown — dùng để gửi tệp đính kèm hoặc đưa vào hồ sơ mời tài
-                      trợ.
-                    </p>
+                    <div className="flex items-center gap-1.5 text-sm text-muted">
+                      <span>Văn bản A4 chuẩn Markdown</span>
+                      <InfoTip label="Giải thích nội dung văn bản đề xuất A4 Markdown">
+                        Đầy đủ cấu trúc 1 trang A4 chuẩn Markdown — dùng để gửi tệp đính kèm hoặc đưa vào hồ sơ mời tài
+                        trợ.
+                      </InfoTip>
+                    </div>
                     <CopyButton value={a4ProposalText} label="Sao chép toàn bộ A4" name="toàn bộ văn bản đề xuất A4" />
                   </div>
                   <pre

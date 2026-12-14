@@ -5,7 +5,9 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 
 import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   CAMPAIGN_TEMPLATES,
   formatTemplateGoal,
@@ -127,14 +129,21 @@ export function StartCampaignForm({
       <input type="hidden" name="template_id" value={selectedId} />
 
       <div className="noscript:hidden">
-        <div id="template_picker_label" className="label">
-          Mẫu khởi tạo
+        <div className="mb-2 flex items-center gap-1.5">
+          <div id="template_picker_label" className="text-sm font-medium text-fg">
+            Mẫu khởi tạo
+          </div>
+          <InfoTip id="template_hint" variant="help" label="Giải thích cách hoạt động của mẫu khởi tạo chiến dịch">
+            {activeTemplate
+              ? "Bản nháp sẽ được điền sẵn danh mục gợi ý, tóm tắt, khung câu chuyện và 3 câu hỏi thường gặp để bạn chỉnh sửa."
+              : "Chọn một mẫu để gợi ý nhanh loại chiến dịch, mục tiêu và khung nội dung, hoặc tự tạo từ đầu."}
+          </InfoTip>
         </div>
         <div
           role="radiogroup"
           aria-labelledby="template_picker_label"
           aria-describedby="template_hint"
-          className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0"
+          className="grid gap-2.5 sm:grid-cols-2 [&>*]:min-w-0"
         >
           {CAMPAIGN_TEMPLATES.map((template, index) => {
             const selected = selectedId === template.id
@@ -158,18 +167,15 @@ export function StartCampaignForm({
                 onClick={() => selectTemplate(template)}
                 onKeyDown={(event) => handleTemplateKeyDown(event, index)}
                 className={clsx(
-                  "flex min-h-11 w-full cursor-pointer flex-col items-start gap-1 rounded-md border p-4 text-left transition-colors duration-150",
+                  "flex min-h-11 w-full cursor-pointer flex-col items-start gap-1 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150",
                   isBlank && "sm:col-span-2",
                   selected
                     ? "border-primary bg-primary-soft ring-1 ring-primary"
                     : "border-border bg-raised hover:bg-surface"
                 )}
               >
-                <span
-                  id={metaId}
-                  className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm"
-                >
-                  <span className="inline-flex items-center gap-2 font-medium text-muted">
+                <span className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <span className="inline-flex min-w-0 items-center gap-2">
                     {isBlank ? (
                       <LedgerIcon width={16} height={16} className="shrink-0 text-muted" />
                     ) : template.type === "give" ? (
@@ -177,33 +183,39 @@ export function StartCampaignForm({
                     ) : (
                       <SparkIcon width={16} height={16} className="shrink-0 text-accent" />
                     )}
-                    <span>
-                      {isBlank ? "Bắt đầu trống" : template.type === "give" ? "Từ thiện" : "Dự án có quà tặng"}
+                    <span id={nameId} className="text-sm font-semibold break-words text-fg">
+                      {template.name}
                     </span>
                   </span>
-                  {template.suggestedGoal !== null && (
-                    <span className="text-muted tabular-nums">Gợi ý {formatVnd(template.suggestedGoal)}</span>
-                  )}
+                  <span id={metaId} className="text-sm text-muted tabular-nums">
+                    {isBlank
+                      ? "Bắt đầu trống"
+                      : template.suggestedGoal !== null
+                        ? `${template.type === "give" ? "Từ thiện" : "Dự án"} · ${formatVnd(template.suggestedGoal)}`
+                        : template.type === "give"
+                          ? "Từ thiện"
+                          : "Dự án có quà tặng"}
+                  </span>
                 </span>
-                <span id={nameId} className="font-semibold break-words text-fg">
-                  {template.name}
-                </span>
-                <span id={descId} className="text-sm break-words text-fg">
+                <span id={descId} className="line-clamp-1 text-sm text-muted">
                   {template.tagline}
                 </span>
               </button>
             )
           })}
         </div>
-        <p id="template_hint" className="hint">
-          {activeTemplate
-            ? "Bản nháp sẽ được điền sẵn danh mục gợi ý, tóm tắt, khung câu chuyện và 3 câu hỏi thường gặp để bạn chỉnh sửa."
-            : "Chọn một mẫu để gợi ý nhanh loại chiến dịch, mục tiêu và khung nội dung, hoặc tự tạo từ đầu."}
-        </p>
       </div>
 
       <fieldset aria-describedby="campaign_type_hint">
-        <legend className="label">Loại chiến dịch</legend>
+        <legend className="sr-only">Loại chiến dịch</legend>
+        <div className="mb-2 flex items-center gap-1.5">
+          <span aria-hidden="true" className="text-sm font-medium text-fg">
+            Loại chiến dịch
+          </span>
+          <InfoTip id="campaign_type_hint" label="Lưu ý về việc thay đổi loại chiến dịch sau khi gửi duyệt">
+            Không đổi được loại sau khi gửi duyệt.
+          </InfoTip>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
           <label className={TYPE_CHOICE}>
             <input
@@ -243,15 +255,19 @@ export function StartCampaignForm({
             </span>
           </label>
         </div>
-        <p id="campaign_type_hint" className="hint">
-          Không đổi được loại sau khi gửi duyệt.
-        </p>
       </fieldset>
 
-      <div>
-        <label htmlFor="title" className="label">
-          Tiêu đề
-        </label>
+      <Field
+        htmlFor="title"
+        label="Tiêu đề"
+        info={
+          activeTemplate
+            ? `Gợi ý theo mẫu ${activeTemplate.name}. Bạn có thể tự đặt tiêu đề riêng (5–120 ký tự).`
+            : undefined
+        }
+        infoId="title_hint"
+        infoLabel="Giải thích gợi ý tiêu đề theo mẫu"
+      >
         <input
           id="title"
           name="title"
@@ -260,19 +276,20 @@ export function StartCampaignForm({
           minLength={5}
           maxLength={120}
           placeholder={activeTemplate ? activeTemplate.titlePlaceholder : undefined}
-          aria-describedby={activeTemplate ? "title_hint" : undefined}
         />
-        {activeTemplate && (
-          <p id="title_hint" className="hint">
-            Gợi ý theo mẫu {activeTemplate.name}. Bạn có thể tự đặt tiêu đề riêng (5–120 ký tự).
-          </p>
-        )}
-      </div>
+      </Field>
 
-      <div>
-        <label htmlFor="goal_amount" className="label">
-          Mục tiêu (₫)
-        </label>
+      <Field
+        htmlFor="goal_amount"
+        label="Mục tiêu (₫)"
+        info={
+          suggestedGoal !== null
+            ? `Mục tiêu gợi ý cho mẫu này (${formatVnd(suggestedGoal)}). Bạn có thể sửa lại bất kỳ mức nào từ 10.000 ₫.`
+            : undefined
+        }
+        infoId="goal_amount_hint"
+        infoLabel="Giải thích mục tiêu gợi ý theo mẫu"
+      >
         <input
           ref={goalInputRef}
           id="goal_amount"
@@ -281,15 +298,9 @@ export function StartCampaignForm({
           inputMode="numeric"
           defaultValue=""
           placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
-          aria-describedby={suggestedGoal !== null ? "goal_amount_hint" : undefined}
           required
         />
-        {suggestedGoal !== null && (
-          <p id="goal_amount_hint" className="hint">
-            Mục tiêu gợi ý cho mẫu này ({formatVnd(suggestedGoal)}). Bạn có thể sửa lại bất kỳ mức nào từ 10.000 ₫.
-          </p>
-        )}
-      </div>
+      </Field>
 
       <CampaignPreflightAssistant
         surface="create"

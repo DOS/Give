@@ -74,6 +74,7 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     expect(radiogroup).toBeTruthy()
     expect(radiogroup?.getAttribute("aria-labelledby")).toBe("template_picker_label")
     expect(radiogroup?.getAttribute("aria-describedby")).toBe("template_hint")
+    expect(container.querySelector("#template_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
 
     const buttons = container.querySelectorAll('button[role="radio"]')
     expect(buttons).toHaveLength(CAMPAIGN_TEMPLATES.length)
@@ -107,8 +108,10 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     expect(titleInput().value).toBe("Dự án thư viện cho em")
     expect(titleInput().placeholder).toBe(getCampaignTemplate("creative_product")!.titlePlaceholder)
     expect(titleInput().getAttribute("aria-describedby")).toBe("title_hint")
+    expect(container.querySelector("#title_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(container.querySelector("#title_hint")?.textContent).toContain("Sản phẩm & Dự án sáng tạo")
     expect(goalInput().getAttribute("aria-describedby")).toBe("goal_amount_hint")
+    expect(container.querySelector("#goal_amount_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
 
     const parsed = newCampaignSchema.safeParse({
       type: typeRadio("back").checked ? "back" : "give",
