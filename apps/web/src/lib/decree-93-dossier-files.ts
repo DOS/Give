@@ -134,7 +134,7 @@ function sanitizeMultilineText(value: string | null | undefined): string {
 }
 
 function escapeMarkdownCell(value: string): string {
-  return sanitizeInlineText(value).replaceAll("|", "\\|")
+  return sanitizeInlineText(value).replaceAll("\\", "\\\\").replaceAll("|", "\\|")
 }
 
 function sanitizeHttpUrl(url: string | undefined, fallback: string): string {
@@ -173,7 +173,9 @@ function normalizeStatementExportMeta(meta: Decree93StatementExportMeta): Decree
 }
 
 function honestExplainedPercent(ledger: Decree93LedgerBigInt): number | null {
-  if (ledger.disbursementsExplainedPercent === null) return null
+  if (ledger.disbursementsExplainedPercent === null || !Number.isFinite(ledger.disbursementsExplainedPercent)) {
+    return null
+  }
   const clamped = Math.min(100, Math.max(0, Math.trunc(ledger.disbursementsExplainedPercent)))
   if (ledger.unexplainedOutCount > 0 || ledger.unexplainedOutVnd > 0n) {
     return Math.min(99, clamped)
@@ -186,6 +188,10 @@ function formatLedgerAmount(amount: bigint, ledger: Decree93LedgerBigInt): strin
     return `${formatVndBigInt(amount, { withSymbol: false })} ${sanitizeInlineText(ledger.asset) || "ASSET"}`
   }
   return formatVndBigInt(amount)
+}
+
+function formatLedgerCell(amount: bigint, ledger: Decree93LedgerBigInt): string {
+  return escapeMarkdownCell(formatLedgerAmount(amount, ledger))
 }
 
 function formatCount(value: number): string {
@@ -286,7 +292,7 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
   return lines
 }
 
-function renderMilestoneTableSection(dossier: CampaignDossierModel): string[] {
+function renderMilestoneTableSection(dossier: CampaignDossierModel, bigIntLedger: Decree93LedgerBigInt): string[] {
   const lines: string[] = ["## 6. Phân bổ giải ngân theo mốc mục tiêu", ""]
   if (dossier.milestoneSource === "none") {
     lines.push("> Lưu ý: Chưa có dữ liệu phân bổ giải ngân theo mốc tại thời điểm xuất hồ sơ (không giả lập số 0).", "")
@@ -304,14 +310,24 @@ function renderMilestoneTableSection(dossier: CampaignDossierModel): string[] {
     return lines
   }
 
+  const assetHeader = escapeMarkdownCell(sanitizeInlineText(bigIntLedger.asset) || "ASSET")
+  const targetHeader = bigIntLedger.isNonVndCampaign ? `Mục tiêu (${assetHeader})` : "Mục tiêu (VND)"
+  const useNonVndDisbursed = bigIntLedger.isNonVndCampaign && dossier.milestoneSource === "rollup"
+  const disbursedHeader = useNonVndDisbursed ? `Đã giải ngân (${assetHeader})` : "Đã giải ngân (VND)"
+
   lines.push(
-    "| Mốc mục tiêu | Mục tiêu (VND) | Đã giải ngân (VND) | Số giao dịch | Chứng từ | Tỷ trọng (%) | Tiến độ mốc (%) |"
+    `| Mốc mục tiêu | ${targetHeader} | ${disbursedHeader} | Số giao dịch | Chứng từ | Tỷ trọng (%) | Tiến độ mốc (%) |`
   )
   lines.push("| --- | --- | --- | --- | --- | --- | --- |")
 
   for (const row of dossier.milestones) {
-    const targetText = formatVndBigInt(parseNonNegativeBigInt(row.targetAmountVnd))
-    const disbursedText = row.disbursedVnd !== null ? formatVndBigInt(parseNonNegativeBigInt(row.disbursedVnd)) : "—"
+    const targetText = formatLedgerCell(parseNonNegativeBigInt(row.targetAmountVnd), bigIntLedger)
+    const disbursedText =
+      row.disbursedVnd !== null
+        ? useNonVndDisbursed
+          ? formatLedgerCell(parseNonNegativeBigInt(row.disbursedVnd), bigIntLedger)
+          : formatVndBigInt(parseNonNegativeBigInt(row.disbursedVnd))
+        : "—"
     const txText = row.disbursementCount !== null ? formatCount(row.disbursementCount) : "—"
     const evidenceText = row.evidenceCount !== null ? formatCount(row.evidenceCount) : "—"
     const shareText = row.sharePercent !== null ? `${row.sharePercent}%` : "—"
@@ -322,12 +338,13 @@ function renderMilestoneTableSection(dossier: CampaignDossierModel): string[] {
   }
 
   if (dossier.unassignedMilestoneVnd !== null && dossier.unassignedMilestoneVnd > 0) {
+    const unassignedAmount = useNonVndDisbursed
+      ? formatLedgerCell(parseNonNegativeBigInt(dossier.unassignedMilestoneVnd), bigIntLedger)
+      : formatVndBigInt(parseNonNegativeBigInt(dossier.unassignedMilestoneVnd))
     const unassignedTx = dossier.unassignedMilestoneCount !== null ? formatCount(dossier.unassignedMilestoneCount) : "—"
     const unassignedShare =
       dossier.unassignedMilestoneSharePercent !== null ? `${dossier.unassignedMilestoneSharePercent}%` : "—"
-    lines.push(
-      `| Chưa gắn mốc mục tiêu | — | ${formatVndBigInt(parseNonNegativeBigInt(dossier.unassignedMilestoneVnd))} | ${unassignedTx} | — | ${unassignedShare} | — |`
-    )
+    lines.push(`| Chưa gắn mốc mục tiêu | — | ${unassignedAmount} | ${unassignedTx} | — | ${unassignedShare} | — |`)
   }
 
   lines.push("")
@@ -450,22 +467,22 @@ function buildReportMarkdownContent(
   lines.push(
     "| Chỉ tiêu | Giá trị | Ghi chú |",
     "| --- | --- | --- |",
-    `| Mục tiêu chiến dịch | ${formatLedgerAmount(goalAmountBigInt, bigIntLedger)} | Tiến độ mục tiêu: ${dossier.ledger.goalProgressPercent}% |`,
-    `| Tổng tiền đã nhận vào tài khoản | ${formatLedgerAmount(bigIntLedger.paidVnd, bigIntLedger)} | Bao gồm tiền ủng hộ và khoản vào khác |`,
-    `| — Tiền ủng hộ / đóng góp | ${formatLedgerAmount(bigIntLedger.donationsInVnd, bigIntLedger)} | ${formatCount(dossier.ledger.supportersCount)} lượt ủng hộ |`,
-    `| — Đã khớp lượt ủng hộ | ${bigIntLedger.matchedIncomingVnd !== null ? formatLedgerAmount(bigIntLedger.matchedIncomingVnd, bigIntLedger) : "Chưa có dữ liệu"} | Theo bảng tổng hợp minh bạch |`,
-    `| — Chưa khớp lượt ủng hộ | ${bigIntLedger.unmatchedIncomingVnd !== null ? formatLedgerAmount(bigIntLedger.unmatchedIncomingVnd, bigIntLedger) : "Chưa có dữ liệu"} | Tiền vào chưa gắn mã giao dịch ủng hộ |`,
-    `| — Khoản vào khác không phải ủng hộ | ${formatLedgerAmount(bigIntLedger.otherInVnd, bigIntLedger)} | Nạp thêm, hoàn phí, lãi ngân hàng, tài trợ đối ứng |`,
-    `| Tổng đã chi / giải ngân | ${formatLedgerAmount(bigIntLedger.disbursedVnd, bigIntLedger)} | ${disbursedShareNote} |`,
-    `| — Đã giải trình chi | ${formatLedgerAmount(bigIntLedger.explainedOutVnd, bigIntLedger)} | ${explainedNote} |`,
-    `| — Chưa giải trình chi | ${formatLedgerAmount(bigIntLedger.unexplainedOutVnd, bigIntLedger)} | ${formatCount(bigIntLedger.unexplainedOutCount)} giao dịch chưa giải trình |`,
-    `| Tổng đã hoàn tiền | ${formatLedgerAmount(bigIntLedger.refundedVnd, bigIntLedger)} | Tiền hoàn trả người ủng hộ / đồng hành |`,
-    `| Số dư còn lại trên sổ cái | ${formatLedgerAmount(bigIntLedger.remainingVnd, bigIntLedger)} | Tổng nhận − Đã chi − Đã hoàn (không âm) |`
+    `| Mục tiêu chiến dịch | ${formatLedgerCell(goalAmountBigInt, bigIntLedger)} | Tiến độ mục tiêu: ${dossier.ledger.goalProgressPercent}% |`,
+    `| Tổng tiền đã nhận vào tài khoản | ${formatLedgerCell(bigIntLedger.paidVnd, bigIntLedger)} | Bao gồm tiền ủng hộ và khoản vào khác |`,
+    `| — Tiền ủng hộ / đóng góp | ${formatLedgerCell(bigIntLedger.donationsInVnd, bigIntLedger)} | ${formatCount(dossier.ledger.supportersCount)} lượt ủng hộ |`,
+    `| — Đã khớp lượt ủng hộ | ${bigIntLedger.matchedIncomingVnd !== null ? formatLedgerCell(bigIntLedger.matchedIncomingVnd, bigIntLedger) : "Chưa có dữ liệu"} | Theo bảng tổng hợp minh bạch |`,
+    `| — Chưa khớp lượt ủng hộ | ${bigIntLedger.unmatchedIncomingVnd !== null ? formatLedgerCell(bigIntLedger.unmatchedIncomingVnd, bigIntLedger) : "Chưa có dữ liệu"} | Tiền vào chưa gắn mã giao dịch ủng hộ |`,
+    `| — Khoản vào khác không phải ủng hộ | ${formatLedgerCell(bigIntLedger.otherInVnd, bigIntLedger)} | Nạp thêm, hoàn phí, lãi ngân hàng, tài trợ đối ứng |`,
+    `| Tổng đã chi / giải ngân | ${formatLedgerCell(bigIntLedger.disbursedVnd, bigIntLedger)} | ${disbursedShareNote} |`,
+    `| — Đã giải trình chi | ${formatLedgerCell(bigIntLedger.explainedOutVnd, bigIntLedger)} | ${explainedNote} |`,
+    `| — Chưa giải trình chi | ${formatLedgerCell(bigIntLedger.unexplainedOutVnd, bigIntLedger)} | ${formatCount(bigIntLedger.unexplainedOutCount)} giao dịch chưa giải trình |`,
+    `| Tổng đã hoàn tiền | ${formatLedgerCell(bigIntLedger.refundedVnd, bigIntLedger)} | Tiền hoàn trả người ủng hộ / đồng hành |`,
+    `| Số dư còn lại trên sổ cái | ${formatLedgerCell(bigIntLedger.remainingVnd, bigIntLedger)} | Tổng nhận − Đã chi − Đã hoàn (không âm) |`
   )
 
   if (dossier.ledger.ownTransferVnd > 0) {
     lines.push(
-      `| Chuyển nội bộ giữa tài khoản chiến dịch | ${formatLedgerAmount(parseNonNegativeBigInt(dossier.ledger.ownTransferVnd), bigIntLedger)} | Đã loại trừ khỏi tổng thu và tổng chi |`
+      `| Chuyển nội bộ giữa tài khoản chiến dịch | ${formatLedgerCell(parseNonNegativeBigInt(dossier.ledger.ownTransferVnd), bigIntLedger)} | Đã loại trừ khỏi tổng thu và tổng chi |`
     )
   }
   if (dossier.ledger.evidenceCount !== null) {
@@ -475,11 +492,11 @@ function buildReportMarkdownContent(
   }
   if (dossier.type === "back") {
     lines.push(
-      `| Tổng cam kết ủng hộ (Back) | ${formatLedgerAmount(parseNonNegativeBigInt(dossier.ledger.pledgedVnd), bigIntLedger)} | ${formatCount(dossier.ledger.backersCount)} người đồng hành |`
+      `| Tổng cam kết ủng hộ (Back) | ${formatLedgerCell(parseNonNegativeBigInt(dossier.ledger.pledgedVnd), bigIntLedger)} | ${formatCount(dossier.ledger.backersCount)} người đồng hành |`
     )
     if (dossier.ledger.refundOwedVnd > 0) {
       lines.push(
-        `| Số tiền còn phải hoàn trả | ${formatLedgerAmount(parseNonNegativeBigInt(dossier.ledger.refundOwedVnd), bigIntLedger)} | Đang chờ hoàn tất hoàn tiền |`
+        `| Số tiền còn phải hoàn trả | ${formatLedgerCell(parseNonNegativeBigInt(dossier.ledger.refundOwedVnd), bigIntLedger)} | Đang chờ hoàn tất hoàn tiền |`
       )
     }
   }
@@ -528,7 +545,7 @@ function buildReportMarkdownContent(
     lines.push("")
   }
 
-  lines.push(...renderMilestoneTableSection(dossier))
+  lines.push(...renderMilestoneTableSection(dossier, bigIntLedger))
 
   if (hasPublishedImpactReport(dossier.impactReport)) {
     const impact = dossier.impactReport
@@ -564,8 +581,17 @@ function buildReportMarkdownContent(
   return lines.join("\n")
 }
 
-function buildMilestoneNote(row: DossierMilestoneRow, isTruncatedBreakdown: boolean): string {
-  const parts: string[] = [`Mục tiêu: ${formatVndBigInt(parseNonNegativeBigInt(row.targetAmountVnd))}`]
+function buildMilestoneNote(
+  row: DossierMilestoneRow,
+  bigIntLedger: Decree93LedgerBigInt,
+  milestoneSource: CampaignDossierModel["milestoneSource"],
+  isTruncatedBreakdown: boolean
+): string {
+  const targetAmountText = formatLedgerAmount(parseNonNegativeBigInt(row.targetAmountVnd), bigIntLedger)
+  const parts: string[] = [`Mục tiêu: ${targetAmountText}`]
+  if (bigIntLedger.isNonVndCampaign && milestoneSource === "rollup") {
+    parts.push(`Đơn vị: ${sanitizeInlineText(bigIntLedger.asset) || "ASSET"}`)
+  }
   if (row.targetPercent !== null) {
     parts.push(`Đạt ${row.targetPercent}% mục tiêu`)
   }
@@ -595,14 +621,11 @@ function buildAllocationCsvContent(
       "Không tải được dữ liệu phân bổ chi tại thời điểm xuất hồ sơ.",
     ])
   } else if (dossier.categories.length === 0) {
-    rows.push([
-      "Danh mục chi",
-      "Chưa có khoản chi",
-      0,
-      0,
-      0,
-      "Chưa phát sinh khoản chi hợp lệ nào trên sao kê công khai.",
-    ])
+    const emptyCategoryNote =
+      bigIntLedger.isNonVndCampaign || bigIntLedger.excludedNonVndCount > 0
+        ? "Chưa phát sinh khoản chi VND hợp lệ nào trên sao kê công khai."
+        : "Chưa phát sinh khoản chi hợp lệ nào trên sao kê công khai."
+    rows.push(["Danh mục chi", "Chưa có khoản chi", 0, 0, 0, emptyCategoryNote])
   } else {
     const truncatedSuffix = dossier.caveats.isBreakdownTruncated
       ? `Dữ liệu quét cắt giới hạn (${formatCount(dossier.breakdownScannedRows ?? 0)}/${formatCount(dossier.breakdownMaxRows ?? 0)} dòng chi)`
@@ -656,7 +679,7 @@ function buildAllocationCsvContent(
         "",
         "",
         "",
-        `Mục tiêu: ${formatVndBigInt(parseNonNegativeBigInt(milestone.targetAmountVnd))} · Chưa có dữ liệu phân bổ giải ngân tại thời điểm xuất.`,
+        `Mục tiêu: ${formatLedgerAmount(parseNonNegativeBigInt(milestone.targetAmountVnd), bigIntLedger)} · Chưa có dữ liệu phân bổ giải ngân tại thời điểm xuất.`,
       ])
     }
   } else {
@@ -668,17 +691,21 @@ function buildAllocationCsvContent(
         milestone.disbursedVnd ?? "",
         milestone.disbursementCount ?? "",
         milestone.sharePercent ?? "",
-        buildMilestoneNote(milestone, isTruncatedBreakdown),
+        buildMilestoneNote(milestone, bigIntLedger, dossier.milestoneSource, isTruncatedBreakdown),
       ])
     }
     if (dossier.unassignedMilestoneVnd !== null && dossier.unassignedMilestoneVnd > 0) {
+      const unassignedPrefix =
+        bigIntLedger.isNonVndCampaign && dossier.milestoneSource === "rollup"
+          ? `Đơn vị: ${sanitizeInlineText(bigIntLedger.asset) || "ASSET"} · `
+          : ""
       rows.push([
         "Mốc mục tiêu",
         "Chưa gắn mốc mục tiêu",
         dossier.unassignedMilestoneVnd,
         dossier.unassignedMilestoneCount ?? "",
         dossier.unassignedMilestoneSharePercent ?? "",
-        "Bao gồm khoản chi chưa gắn mốc, khoản chưa giải trình hoặc phí ngân hàng.",
+        `${unassignedPrefix}Bao gồm khoản chi chưa gắn mốc, khoản chưa giải trình hoặc phí ngân hàng.`,
       ])
     }
   }

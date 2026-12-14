@@ -413,7 +413,7 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     expect(readme).toContain(DECREE_93_DOSSIER_FILES.IMPACT_REPORT_MARKDOWN)
   })
 
-  it("clamps disbursementsExplainedPercent to <= 99 defensively even if a caller passes a malformed 100%", () => {
+  it("clamps disbursementsExplainedPercent to <= 99 defensively and guards non-finite values as null", () => {
     const dossier = buildDossierFixture()
     const forgedLedger: Decree93LedgerBigInt = {
       ...computeDecree93LedgerBigInt({
@@ -439,6 +439,25 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     const parsed = JSON.parse(findFile(files, DECREE_93_DOSSIER_FILES.SUMMARY_JSON))
     expect(parsed.accountingVnd.disbursementsExplainedPercent).toBe(99)
     expect(findFile(files, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)).toContain("99% tổng đã chi")
+
+    for (const badPercent of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const nonFiniteLedger: Decree93LedgerBigInt = {
+        ...forgedLedger,
+        disbursementsExplainedPercent: badPercent,
+      }
+      const nonFiniteFiles = buildDecree93DossierFiles({
+        dossier,
+        bigIntLedger: nonFiniteLedger,
+        reportUrl: REPORT_URL,
+        statementUrl: STATEMENT_URL,
+        statementExport: { exportedRowCount: 10, maxRows: 5000, truncated: false },
+      })
+      const nonFiniteJson = JSON.parse(findFile(nonFiniteFiles, DECREE_93_DOSSIER_FILES.SUMMARY_JSON))
+      expect(nonFiniteJson.accountingVnd.disbursementsExplainedPercent).toBeNull()
+      const nonFiniteMd = findFile(nonFiniteFiles, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)
+      expect(nonFiniteMd).not.toContain("NaN%")
+      expect(nonFiniteMd).not.toContain("Infinity%")
+    }
   })
 
   it("omits 05-bao-cao-tong-ket.md and impact section when dossier.impactReport is null (never leaks unpublished drafts)", () => {
@@ -475,17 +494,46 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     }
   })
 
-  it("surfaces non-VND campaign caveats cleanly without mislabeling non-VND amounts as VND", () => {
-    const dossier = buildDossierFixture({
-      totals: totalsFixture({ asset: "USDT", paid_amount: 5_000, disbursed_amount: 2_000, other_in_amount: 0 }),
+  it("surfaces non-VND caveats without mislabeling non-VND milestones or empty VND categories", () => {
+    const nonVndMilestones: Milestone[] = [
+      {
+        id: MILESTONE_1,
+        campaign_id: CAMPAIGN_ID,
+        title: "Mốc USDT 1",
+        description: null,
+        target_amount: 3_000,
+        unlock_note: null,
+        sort_order: 1,
+      },
+    ]
+    // Breakdown is null so dossier uses SQL rollup (`milestoneSource === "rollup"`)
+    const rollupDossier = buildDossierFixture({
+      totals: totalsFixture({ asset: "USDT", paid_amount: 5_000, disbursed_amount: 2_500, other_in_amount: 0 }),
+      milestones: nonVndMilestones,
+      transparency: transparencyFixture({
+        milestone_rollups: [
+          {
+            milestone_id: MILESTONE_1,
+            title: "Mốc USDT 1",
+            target_amount: 3_000,
+            sort_order: 1,
+            disbursed_total: 2_000,
+            disbursement_count: 2,
+            evidence_count: 3,
+          },
+        ],
+      }),
+      breakdown: null,
     })
+    expect(rollupDossier.milestoneSource).toBe("rollup")
+
     const bigIntLedger = computeDecree93LedgerBigInt({
-      totals: { asset: "USDT", paid_amount: 5_000, disbursed_amount: 2_000 },
+      totals: { asset: "USDT", paid_amount: 5_000, disbursed_amount: 2_500 },
       statementBreakdown: { excludedNonVndCount: 3 },
     })
 
     const files = buildDecree93DossierFiles({
-      dossier,
+      dossier: rollupDossier,
       bigIntLedger,
       reportUrl: REPORT_URL,
       statementUrl: STATEMENT_URL,
@@ -499,11 +547,122 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
 
     const reportMd = findFile(files, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)
     expect(reportMd).toContain("5.000 USDT")
-    expect(reportMd).toContain("2.000 USDT")
+    expect(reportMd).toContain("2.500 USDT")
     expect(reportMd).toContain("không phải VND")
+    const milestoneSection = reportMd.split("## 6. Phân bổ giải ngân theo mốc mục tiêu")[1].split("## 7.")[0]
+    expect(milestoneSection).toContain("Mục tiêu (USDT)")
+    expect(milestoneSection).toContain("Đã giải ngân (USDT)")
+    expect(milestoneSection).toContain("3.000 USDT")
+    expect(milestoneSection).toContain("2.000 USDT")
+    expect(milestoneSection).toContain("500 USDT")
+    expect(milestoneSection).not.toContain("₫")
 
     const allocationCsv = findFile(files, DECREE_93_DOSSIER_FILES.ALLOCATION_CSV)
     expect(allocationCsv).toContain("Tài sản phi VND (USDT)")
+    const csvLines = allocationCsv.slice(1).split("\r\n")
+    const milestoneCsvLines = csvLines.filter((line) => line.startsWith("Mốc mục tiêu,"))
+    expect(milestoneCsvLines).toHaveLength(2)
+    expect(milestoneCsvLines[0]).toContain("Mục tiêu: 3.000 USDT · Đơn vị: USDT")
+    expect(milestoneCsvLines[1]).toContain("Đơn vị: USDT · Bao gồm khoản chi chưa gắn mốc")
+    for (const line of milestoneCsvLines) {
+      expect(line).not.toContain("₫")
+    }
+
+    // Non-VND campaign with empty VND breakdown (0 VND rows, non-VND rows skipped) uses VND-specific empty copy
+    const emptyVndBreakdownDossier = buildDossierFixture({
+      totals: totalsFixture({ asset: "USDT", paid_amount: 5_000, disbursed_amount: 2_500, other_in_amount: 0 }),
+      milestones: nonVndMilestones,
+      transparency: null,
+      breakdown: computeStatementBreakdown(
+        [{ id: "usdt-1", direction: "out", asset: "USDT", amount: 2_500, explained: true }],
+        nonVndMilestones
+      ),
+    })
+    const emptyVndFiles = buildDecree93DossierFiles({
+      dossier: emptyVndBreakdownDossier,
+      bigIntLedger,
+      reportUrl: REPORT_URL,
+      statementUrl: STATEMENT_URL,
+      statementExport: { exportedRowCount: 1, maxRows: 5000, truncated: false },
+    })
+    const emptyVndCsv = findFile(emptyVndFiles, DECREE_93_DOSSIER_FILES.ALLOCATION_CSV)
+    expect(emptyVndCsv).toContain("Chưa phát sinh khoản chi VND hợp lệ nào trên sao kê công khai.")
+  })
+
+  it("escapes backslashes before pipes and collapses CRLF in Markdown table cells across 02 and 05", () => {
+    const hostileDossier = buildDossierFixture({
+      milestones: [
+        {
+          id: MILESTONE_1,
+          campaign_id: CAMPAIGN_ID,
+          title: "Mốc A | B \\| C\r\nDòng 2",
+          description: null,
+          target_amount: 50_000_000,
+          unlock_note: null,
+          sort_order: 1,
+        },
+      ],
+      impactReport: impactReportFixture({
+        highlights: [
+          {
+            label: "Chỉ số | 1 \\| A\r\nTiếp",
+            value: "100 | 200 \\| X\r\nY",
+          },
+        ],
+      }),
+    })
+    const weirdAssetLedger: Decree93LedgerBigInt = {
+      ...computeDecree93LedgerBigInt({
+        totals: { asset: "US|D\\T", paid_amount: 1_000, disbursed_amount: 500 },
+      }),
+      isNonVndCampaign: true,
+    }
+
+    const files = buildDecree93DossierFiles({
+      dossier: hostileDossier,
+      bigIntLedger: weirdAssetLedger,
+      reportUrl: REPORT_URL,
+      statementUrl: STATEMENT_URL,
+      statementExport: { exportedRowCount: 1, maxRows: 5000, truncated: false },
+    })
+
+    const countUnescapedPipes = (line: string): number => {
+      let count = 0
+      let escaped = false
+      for (const ch of line) {
+        if (escaped) {
+          escaped = false
+          continue
+        }
+        if (ch === "\\") {
+          escaped = true
+          continue
+        }
+        if (ch === "|") count += 1
+      }
+      return count
+    }
+
+    const reportMd = findFile(files, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)
+    const milestoneRow = reportMd.split("\n").find((line) => line.startsWith("| Mốc A"))
+    expect(milestoneRow).toBeDefined()
+    expect(milestoneRow).toContain("Mốc A \\| B \\\\\\| C Dòng 2")
+    // 7 columns -> exactly 8 unescaped pipe delimiters on a single line
+    expect(countUnescapedPipes(milestoneRow!)).toBe(8)
+
+    const ledgerPaidRow = reportMd.split("\n").find((line) => line.startsWith("| Tổng tiền đã nhận vào tài khoản |"))
+    expect(ledgerPaidRow).toBeDefined()
+    expect(ledgerPaidRow).toContain("1.000 US\\|D\\\\T")
+    // 3 columns -> exactly 4 unescaped pipe delimiters
+    expect(countUnescapedPipes(ledgerPaidRow!)).toBe(4)
+
+    const impactMd = findFile(files, DECREE_93_DOSSIER_FILES.IMPACT_REPORT_MARKDOWN)
+    const highlightRow = impactMd.split("\n").find((line) => line.startsWith("| Chỉ số"))
+    expect(highlightRow).toBeDefined()
+    expect(highlightRow).toContain("Chỉ số \\| 1 \\\\\\| A Tiếp")
+    expect(highlightRow).toContain("100 \\| 200 \\\\\\| X Y")
+    // 2 columns -> exactly 3 unescaped pipe delimiters on a single line
+    expect(countUnescapedPipes(highlightRow!)).toBe(3)
   })
 
   it("neutralizes spreadsheet formula injection in 04-phan-bo-giai-ngan.csv and handles milestoneSource === 'none' honestly", () => {

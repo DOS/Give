@@ -5,7 +5,13 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import type { Db } from "@/lib/campaigns"
-import { STATEMENT_CSV_HEADERS, type StatementCursor, type StatementRow } from "@/lib/statement"
+import {
+  STATEMENT_CSV_HEADERS,
+  STATEMENT_EXPORT_BATCH_SIZE,
+  STATEMENT_EXPORT_MAX_ROWS,
+  type StatementCursor,
+  type StatementRow,
+} from "@/lib/statement"
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
 import { loadPublicStatementCsvSnapshot } from "./statement-snapshot"
@@ -247,6 +253,86 @@ describe("loadPublicStatementCsvSnapshot (DOS/Give#707)", () => {
     expect(snapshot.truncated).toBe(false)
     expect(snapshot.csv).toContain("Tiền chiến dịch đã chuyển đi quay về")
     expect(snapshot.csv.slice(1).split("\r\n")).toHaveLength(106)
+  })
+
+  it("returns header-only CSV with exportedRowCount = 0 and truncated = false for an empty campaign", async () => {
+    const db = fakeDb((call) => {
+      if (call.target === "public_statement") return { data: [] }
+      return undefined
+    }) as unknown as Db
+
+    const snapshot = await loadPublicStatementCsvSnapshot(db, CAMPAIGN_ID)
+
+    expect(snapshot.exportedRowCount).toBe(0)
+    expect(snapshot.maxRows).toBe(STATEMENT_EXPORT_MAX_ROWS)
+    expect(snapshot.truncated).toBe(false)
+    expect(snapshot.csv).toBe(`\uFEFF${STATEMENT_CSV_HEADERS.join(",")}`)
+  })
+
+  it("deduplicates overlapping IDs across pages while continuing pagination to completion", async () => {
+    const all = makeSortedRows(7)
+    let page = 0
+    const db = fakeDb((call) => {
+      if (call.target === "public_statement") {
+        page += 1
+        // Batch size = 4 -> listStatementKeyset requests limit = 5 (4 + 1 lookahead)
+        if (page === 1) return { data: [all[0], all[1], all[2], all[3], all[4]] }
+        // Page 2 overlaps with all[2], all[3] from page 1 plus new all[4], all[5] + lookahead all[6]
+        if (page === 2) return { data: [all[2], all[3], all[4], all[5], all[6]] }
+        // Page 3 overlaps with all[5] plus final row all[6] (no more rows)
+        return { data: [all[5], all[6]] }
+      }
+      return undefined
+    }) as unknown as Db
+
+    const snapshot = await loadPublicStatementCsvSnapshot(db, CAMPAIGN_ID, { maxRows: 20, batchSize: 4 })
+
+    expect(page).toBe(3)
+    expect(snapshot.exportedRowCount).toBe(7)
+    expect(snapshot.truncated).toBe(false)
+    const dataLines = snapshot.csv.slice(1).split("\r\n").slice(1)
+    expect(dataLines).toHaveLength(7)
+    const amounts = dataLines.map((line) => line.split(",")[3])
+    expect(amounts).toEqual(["1000", "1001", "1002", "1003", "1004", "1005", "1006"])
+  })
+
+  it("clamps invalid, non-positive, NaN, and oversized maxRows/batchSize options safely", async () => {
+    const dataset = makeSortedRows(3)
+
+    const zeroCalls: Call[] = []
+    const zeroDb = fakeDb((call) => {
+      if (call.target === "public_statement") return { data: queryStatementDataset(dataset, call) }
+      return undefined
+    }, zeroCalls) as unknown as Db
+    const zero = await loadPublicStatementCsvSnapshot(zeroDb, CAMPAIGN_ID, { maxRows: 0, batchSize: -5 })
+    expect(zero.maxRows).toBe(1)
+    expect(zero.exportedRowCount).toBe(1)
+    expect(zero.truncated).toBe(true)
+    // batchSize clamped to 1 -> listStatementKeyset requests limit = 1 + 1 = 2
+    expect(op(zeroCalls[0], "limit")).toEqual([2])
+
+    const nanCalls: Call[] = []
+    const nanDb = fakeDb((call) => {
+      if (call.target === "public_statement") return { data: queryStatementDataset(dataset, call) }
+      return undefined
+    }, nanCalls) as unknown as Db
+    const nanOptions = { maxRows: Number.NaN, batchSize: Number.NaN }
+    const nan = await loadPublicStatementCsvSnapshot(nanDb, CAMPAIGN_ID, nanOptions)
+    expect(nan.maxRows).toBe(STATEMENT_EXPORT_MAX_ROWS)
+    expect(nan.exportedRowCount).toBe(3)
+    expect(nan.truncated).toBe(false)
+    expect(op(nanCalls[0], "limit")).toEqual([STATEMENT_EXPORT_BATCH_SIZE + 1])
+
+    const hugeCalls: Call[] = []
+    const hugeDb = fakeDb((call) => {
+      if (call.target === "public_statement") return { data: queryStatementDataset(dataset, call) }
+      return undefined
+    }, hugeCalls) as unknown as Db
+    const huge = await loadPublicStatementCsvSnapshot(hugeDb, CAMPAIGN_ID, { maxRows: 99_999, batchSize: 99_999 })
+    expect(huge.maxRows).toBe(STATEMENT_EXPORT_MAX_ROWS)
+    expect(huge.exportedRowCount).toBe(3)
+    expect(huge.truncated).toBe(false)
+    expect(op(hugeCalls[0], "limit")).toEqual([STATEMENT_EXPORT_BATCH_SIZE + 1])
   })
 
   it("propagates listStatementKeyset DB errors so callers fail closed instead of emitting fake empty CSVs", async () => {
