@@ -12,6 +12,7 @@ import {
   CampaignUpdateAiErrorResponseSchema,
   CampaignUpdateAiResponseSchema,
   UPDATE_ASSISTANT_AI_MAX_BODY_CHARS,
+  UPDATE_ASSISTANT_MAX_BODY_SCAN_CHARS,
   UPDATE_ASSISTANT_MAX_TITLE_SCAN_CHARS,
   evaluateCampaignUpdateLocal,
   redactUpdateDraftPii,
@@ -289,12 +290,24 @@ export function CampaignUpdateAssistant({
       isComposingRef.current = true
     }
 
+    const clearPiiMaskUndoForField = (field: "title" | "body") => {
+      setPiiMaskUndo((prev) => {
+        if (!prev) return null
+        const titleRedacted = prev.previousTitle !== prev.appliedTitle
+        const bodyRedacted = prev.previousBody !== prev.appliedBody
+        if ((field === "title" && titleRedacted) || (field === "body" && bodyRedacted)) {
+          return null
+        }
+        return prev
+      })
+    }
+
     const handleCompositionEnd = (field: "title" | "body") => {
       isComposingRef.current = false
       const next = readDraftFromDom()
       setDraft(next)
       if (!isApplyingRef.current) {
-        setPiiMaskUndo(null)
+        clearPiiMaskUndoForField(field)
         if (field === "title") setTitleUndo(null)
         if (field === "body") setBodyUndo(null)
       }
@@ -308,7 +321,7 @@ export function CampaignUpdateAssistant({
       const next = readDraftFromDom()
       setDraft(next)
       if (!isApplyingRef.current) {
-        setPiiMaskUndo(null)
+        clearPiiMaskUndoForField(field)
         if (field === "title") setTitleUndo(null)
         if (field === "body") setBodyUndo(null)
       }
@@ -418,7 +431,9 @@ export function CampaignUpdateAssistant({
   // Derive active Undo snapshots defensively against live draft so manual user
   // edits can never be overwritten.
   const activePiiMaskUndo =
-    piiMaskUndo && draft.title === piiMaskUndo.appliedTitle && draft.body === piiMaskUndo.appliedBody
+    piiMaskUndo &&
+    (piiMaskUndo.previousTitle === piiMaskUndo.appliedTitle || draft.title === piiMaskUndo.appliedTitle) &&
+    (piiMaskUndo.previousBody === piiMaskUndo.appliedBody || draft.body === piiMaskUndo.appliedBody)
       ? piiMaskUndo
       : null
   const activeTitleUndo = titleUndo && draft.title === titleUndo.appliedValue ? titleUndo : null
@@ -434,31 +449,40 @@ export function CampaignUpdateAssistant({
     const currentBody = bodyEl?.value ?? draft.body
 
     const redacted = redactUpdateDraftPii({ title: currentTitle, body: currentBody })
-    if (!redacted.changed) {
+    const nextTitle = redacted.title + currentTitle.slice(UPDATE_ASSISTANT_MAX_TITLE_SCAN_CHARS)
+    const nextBody = redacted.body + currentBody.slice(UPDATE_ASSISTANT_MAX_BODY_SCAN_CHARS)
+
+    if (!redacted.changed || (nextTitle === currentTitle && nextBody === currentBody)) {
       setStatusAnnouncement("Không có dữ liệu cá nhân nào có thể che tự động trong bản nháp hiện tại.")
       return
     }
 
-    const previousTitle = activePiiMaskUndo ? activePiiMaskUndo.previousTitle : currentTitle
-    const previousBody = activePiiMaskUndo ? activePiiMaskUndo.previousBody : currentBody
+    const previousTitle =
+      activePiiMaskUndo && activePiiMaskUndo.previousTitle !== activePiiMaskUndo.appliedTitle
+        ? activePiiMaskUndo.previousTitle
+        : currentTitle
+    const previousBody =
+      activePiiMaskUndo && activePiiMaskUndo.previousBody !== activePiiMaskUndo.appliedBody
+        ? activePiiMaskUndo.previousBody
+        : currentBody
 
     runProgrammaticDomWrite(() => {
-      if (titleEl && redacted.title !== currentTitle) {
-        setNativeControlValue(titleEl, redacted.title)
+      if (titleEl && nextTitle !== currentTitle) {
+        setNativeControlValue(titleEl, nextTitle)
       }
-      if (bodyEl && redacted.body !== currentBody) {
-        setNativeControlValue(bodyEl, redacted.body)
+      if (bodyEl && nextBody !== currentBody) {
+        setNativeControlValue(bodyEl, nextBody)
       }
     })
 
     setDraft(readDraftFromDom())
-    setTitleUndo(null)
-    setBodyUndo(null)
+    if (nextTitle !== currentTitle) setTitleUndo(null)
+    if (nextBody !== currentBody) setBodyUndo(null)
     setPiiMaskUndo({
       previousTitle,
-      appliedTitle: redacted.title,
+      appliedTitle: nextTitle,
       previousBody,
-      appliedBody: redacted.body,
+      appliedBody: nextBody,
       redactedCount: redacted.redactedCount,
     })
     setStatusAnnouncement(
@@ -471,16 +495,21 @@ export function CampaignUpdateAssistant({
     const { titleEl, bodyEl } = getControls()
     const currentTitle = titleEl?.value ?? draft.title
     const currentBody = bodyEl?.value ?? draft.body
-    if (currentTitle !== activePiiMaskUndo.appliedTitle || currentBody !== activePiiMaskUndo.appliedBody) {
+    const titleRedacted = activePiiMaskUndo.previousTitle !== activePiiMaskUndo.appliedTitle
+    const bodyRedacted = activePiiMaskUndo.previousBody !== activePiiMaskUndo.appliedBody
+    if (
+      (titleRedacted && currentTitle !== activePiiMaskUndo.appliedTitle) ||
+      (bodyRedacted && currentBody !== activePiiMaskUndo.appliedBody)
+    ) {
       setPiiMaskUndo(null)
       return
     }
 
     runProgrammaticDomWrite(() => {
-      if (titleEl && currentTitle !== activePiiMaskUndo.previousTitle) {
+      if (titleRedacted && titleEl && currentTitle !== activePiiMaskUndo.previousTitle) {
         setNativeControlValue(titleEl, activePiiMaskUndo.previousTitle)
       }
-      if (bodyEl && currentBody !== activePiiMaskUndo.previousBody) {
+      if (bodyRedacted && bodyEl && currentBody !== activePiiMaskUndo.previousBody) {
         setNativeControlValue(bodyEl, activePiiMaskUndo.previousBody)
       }
     })
@@ -643,7 +672,7 @@ export function CampaignUpdateAssistant({
       setNativeControlValue(titleEl, suggested)
     })
     setDraft(readDraftFromDom())
-    setPiiMaskUndo(null)
+    setPiiMaskUndo((prev) => (prev && prev.previousTitle !== prev.appliedTitle ? null : prev))
     setTitleUndo({ previousValue, appliedValue: suggested })
     setStatusAnnouncement("Đã áp dụng tiêu đề gợi ý vào ô Tiêu đề. Bạn có thể bấm Hoàn tác bất kỳ lúc nào.")
   }
@@ -673,7 +702,7 @@ export function CampaignUpdateAssistant({
       setNativeControlValue(bodyEl, suggested)
     })
     setDraft(readDraftFromDom())
-    setPiiMaskUndo(null)
+    setPiiMaskUndo((prev) => (prev && prev.previousBody !== prev.appliedBody ? null : prev))
     setBodyUndo({ previousValue, appliedValue: suggested })
     setStatusAnnouncement("Đã áp dụng nội dung gợi ý vào ô Nội dung. Bạn có thể bấm Hoàn tác bất kỳ lúc nào.")
   }

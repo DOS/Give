@@ -562,4 +562,62 @@ describe("CampaignUpdateAssistant (DOS/Give#656)", () => {
     expect(assistant.querySelector("[data-update-ai-error]")?.textContent).toContain("không đúng định dạng")
     expect(assistant.querySelector('[aria-live="polite"]')?.textContent).toContain("không đúng định dạng")
   })
+
+  it("preserves PII mask Undo when editing an untouched field and preserves unscanned tail on oversized inputs", async () => {
+    const fetchSpy = vi.fn<typeof fetch>()
+    const { container, root, element } = createHarness({ fetchImpl: fetchSpy })
+    cleanups.push(() => {
+      act(() => root.unmount())
+      container.remove()
+    })
+
+    await act(async () => {
+      root.render(element)
+    })
+
+    const assistant = container.querySelector<HTMLElement>(`#${CAMPAIGN_UPDATE_ASSISTANT_SECTION_ID}`)!
+    const titleEl = container.querySelector<HTMLInputElement>("#update_title")!
+    const bodyEl = container.querySelector<HTMLTextAreaElement>("#update_body")!
+
+    // Only body has PII; title is clean
+    await act(async () => {
+      setInputAndFire(titleEl, "Báo cáo đợt 1")
+      setInputAndFire(bodyEl, "Liên hệ 0912345678 để nhận 50 phần quà ngày 13/12/2026.")
+    })
+
+    await act(async () => {
+      assistant.querySelector<HTMLButtonElement>("[data-update-mask-pii]")!.click()
+    })
+    expect(bodyEl.value).toContain("****5678")
+    expect(assistant.querySelector("[data-update-undo-pii]")).not.toBeNull()
+
+    // Editing untouched title MUST NOT wipe body's PII mask Undo
+    await act(async () => {
+      setInputAndFire(titleEl, "Báo cáo đợt 1 (bổ sung tiêu đề)")
+    })
+    const undoBtn = assistant.querySelector<HTMLButtonElement>("[data-update-undo-pii]")!
+    expect(undoBtn).not.toBeNull()
+
+    // Clicking Undo restores body ONLY and keeps the organizer's edited title intact
+    await act(async () => {
+      undoBtn.click()
+    })
+    expect(bodyEl.value).toContain("0912345678")
+    expect(titleEl.value).toBe("Báo cáo đợt 1 (bổ sung tiêu đề)")
+
+    // Oversized >240-char title: masking PII inside first 240 chars preserves unscanned tail
+    const oversizedTail = "DUOI-KHONG-BI-CAT-2026"
+    const oversizedTitle = `Liên hệ 0987654321 ${"a".repeat(235)} ${oversizedTail}`
+    await act(async () => {
+      setInputAndFire(titleEl, oversizedTitle)
+      setInputAndFire(bodyEl, "Nội dung sạch.")
+    })
+    await act(async () => {
+      assistant.querySelector<HTMLButtonElement>("[data-update-mask-pii]")!.click()
+    })
+    expect(titleEl.value).toContain("****4321")
+    expect(titleEl.value).not.toContain("0987654321")
+    expect(titleEl.value.endsWith(oversizedTail)).toBe(true)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
 })
