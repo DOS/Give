@@ -6,6 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, LedgerIcon, LockIcon, QrCodeIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { PosterStudioClient } from "./PosterStudioClient"
@@ -38,39 +39,47 @@ const POSTER_TRUST_PILLARS: readonly {
   readonly icon: ReactNode
   readonly badge: string
   readonly title: string
-  readonly description: string
+  readonly summary: string
+  readonly detailLabel: string
+  readonly detail: string
   readonly href: string
   readonly linkLabel: string
 }[] = [
   {
     id: "zero-custody",
     icon: <BankIcon width={24} height={24} />,
-    badge: "Không giữ tiền · Zero-Custody",
-    title: "Tiền chuyển thẳng vào tài khoản chiến dịch, không qua trung gian",
-    description:
-      "Mã VietQR trỏ trực tiếp tới số tài khoản ngân hàng do người gây quỹ khai báo. Give.vn không thu hộ, không giữ tiền và gắn rõ lưu ý đối chiếu sao kê độc lập trên mọi poster.",
+    badge: "Zero-Custody",
+    title: "Tiền chuyển thẳng tài khoản nhận",
+    summary: "Give.vn không thu hộ và không giữ tiền.",
+    detailLabel: "Chi tiết nguyên tắc không giữ tiền Zero-Custody",
+    detail:
+      "Mã VietQR trỏ trực tiếp tới số tài khoản ngân hàng do người gây quỹ khai báo. Give.vn không thu hộ, không giữ tiền và gắn sẵn lưu ý đối chiếu sao kê độc lập trên mọi poster.",
     href: "/tao-chien-dich",
-    linkLabel: "Mở chiến dịch có xác minh sao kê trên Give →",
+    linkLabel: "Mở chiến dịch có sao kê trên Give →",
   },
   {
     id: "decree-93-standard",
     icon: <LedgerIcon width={24} height={24} />,
-    badge: "Chuẩn Nghị định 93/2021",
-    title: "Nhắc hạn 90 ngày, tài khoản riêng và nội dung chuyển khoản chuẩn",
-    description:
+    badge: "Nghị định 93/2021",
+    title: "Nhắc hạn 90 ngày & chuẩn sao kê",
+    summary: "Tự kiểm tra hạn tiếp nhận và chuẩn hóa nội dung chuyển khoản.",
+    detailLabel: "Chi tiết kiểm tra theo Nghị định 93/2021",
+    detail:
       "Tự động cảnh báo nếu thời hạn tiếp nhận vượt quá 90 ngày (Điều 7), nhắc tách tài khoản ngân hàng riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản ASCII ≤ 25 ký tự để lọc sao kê nhanh.",
     href: "/nghi-dinh-93",
-    linkLabel: "Rà soát đầy đủ Nghị định 93/2021 →",
+    linkLabel: "Rà soát Nghị định 93/2021 →",
   },
   {
     id: "decree-13-browser-local",
     icon: <LockIcon width={24} height={24} />,
-    badge: "Nghị định 13/2023 · 100% cục bộ",
-    title: "Xử lý hoàn toàn trong bộ nhớ tạm trình duyệt, không gửi máy chủ",
-    description:
-      "Toàn bộ số tài khoản, tên chủ tài khoản, mã QR và tệp ảnh PNG/SVG được kết xuất ngay trên máy của bạn mà không truyền qua mạng hay lưu lại khi đóng trang.",
+    badge: "Nghị định 13/2023",
+    title: "Xử lý 100% cục bộ trình duyệt",
+    summary: "Không gửi máy chủ và tự xóa sạch khi đóng trang.",
+    detailLabel: "Chi tiết xử lý cục bộ theo Nghị định 13/2023",
+    detail:
+      "Toàn bộ số tài khoản, tên chủ tài khoản, mã QR và tệp ảnh PNG/SVG được kết xuất hoàn toàn trong bộ nhớ tạm (RAM) trên máy của bạn, không truyền qua mạng hay lưu lại khi đóng trang.",
     href: "/kiem-tra-sao-ke",
-    linkLabel: "Dùng công cụ kiểm tra sao kê cục bộ →",
+    linkLabel: "Kiểm tra sao kê cục bộ →",
   },
 ]
 
@@ -130,34 +139,20 @@ export default function VietQrPosterStudioPage() {
 
       {/* Editorial Hero (hidden in print so A4 printout contains only the clean poster) */}
       <section className="border-b border-border print:hidden">
-        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
+        <div className="container-page py-12 sm:py-16">
           <div className="min-w-0">
             <Badge tone="brand" icon={<QrCodeIcon width={14} height={14} />}>
               VietQR EMVCo · 100% cục bộ trình duyệt
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
-            <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Tạo poster kêu gọi quyên góp gắn mã VietQR chuẩn 47 ngân hàng NAPAS247, dải thông tin minh bạch theo Nghị
-              định 93/2021 và bộ bài đăng Facebook/Zalo đồng bộ. Mọi thao tác diễn ra hoàn toàn trong bộ nhớ tạm trình
-              duyệt theo Nghị định 13/2023 — không cần đăng nhập, không thu hộ, miễn phí 100%.
+            <p className="mt-3 max-w-[68ch] text-muted">
+              Tạo poster VietQR chuẩn 47 ngân hàng, tải ảnh PNG/SVG sắc nét và bộ bài đăng Facebook/Zalo miễn phí.
             </p>
 
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
+            <div className="mt-6">
               <ButtonLink href="#studio-poster-qr" size="lg" className="max-sm:w-full">
                 Tạo Poster VietQR ngay
               </ButtonLink>
-              <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
-                Kiểm tra sao kê ngân hàng
-              </Link>
-              <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center justify-center link">
-                Tự rà soát Nghị định 93/2021
-              </Link>
-              <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center justify-center link">
-                Mở chiến dịch minh bạch trên Give
-              </Link>
-              <Link href="/tro-ly" className="inline-flex min-h-11 items-center justify-center link">
-                Hỏi Trợ lý AI DOS Claw
-              </Link>
             </div>
           </div>
         </div>
@@ -169,14 +164,14 @@ export default function VietQrPosterStudioPage() {
         aria-labelledby="poster-studio-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:pt-0"
       >
-        <div className="print:hidden">
+        <div className="flex items-center gap-2 print:hidden">
           <h2 id="poster-studio-heading" className="text-h2">
-            Studio tạo Poster VietQR minh bạch
+            Studio tạo Poster VietQR
           </h2>
-          <p className="mt-2 max-w-[68ch] text-muted">
-            Chọn nhanh một kịch bản mẫu hoặc nhập số tài khoản riêng của chiến dịch — bản xem trước poster, file ảnh PNG
-            1080px, SVG vector và bài đăng Facebook/Zalo sẽ cập nhật tức thì trên thiết bị của bạn.
-          </p>
+          <InfoTip id="poster-studio-intro-info" label="Cách hoạt động của Studio tạo Poster VietQR" variant="help">
+            Chọn nhanh kịch bản mẫu hoặc nhập số tài khoản riêng của chiến dịch. Bản xem trước poster, ảnh PNG 1080px,
+            tệp SVG vector và bài đăng Facebook/Zalo đều cập nhật tức thì trên thiết bị của bạn.
+          </InfoTip>
         </div>
 
         <div className="mt-6 print:mt-0">
@@ -191,12 +186,8 @@ export default function VietQrPosterStudioPage() {
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:hidden"
       >
         <h2 id="poster-pillars-heading" className="text-h2">
-          3 nguyên tắc an toàn &amp; minh bạch của Studio Poster VietQR
+          3 nguyên tắc an toàn &amp; minh bạch
         </h2>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Thiết kế dành riêng cho người gây quỹ cộng đồng tại Việt Nam: đúng chuẩn chuyển khoản ngân hàng, rõ trách
-          nhiệm minh bạch và tôn trọng tối đa quyền riêng tư dữ liệu.
-        </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
           {POSTER_TRUST_PILLARS.map((pillar) => (
@@ -207,8 +198,13 @@ export default function VietQrPosterStudioPage() {
                 </span>
                 <Badge tone="neutral">{pillar.badge}</Badge>
               </div>
-              <h3 className="mt-4 text-h3 text-fg">{pillar.title}</h3>
-              <p className="mt-2 max-w-[68ch] text-sm text-muted">{pillar.description}</p>
+              <div className="mt-4 flex items-center gap-1.5">
+                <h3 className="text-h3 text-fg">{pillar.title}</h3>
+                <InfoTip id={`poster-pillar-${pillar.id}-info`} label={pillar.detailLabel} className="shrink-0">
+                  {pillar.detail}
+                </InfoTip>
+              </div>
+              <p className="mt-2 text-sm text-muted">{pillar.summary}</p>
               <Link href={pillar.href} className="mt-3 inline-flex min-h-11 items-center text-sm link">
                 {pillar.linkLabel}
               </Link>
@@ -224,11 +220,10 @@ export default function VietQrPosterStudioPage() {
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:hidden"
       >
         <h2 id="poster-faq-heading" className="text-h2 text-fg">
-          Câu hỏi thường gặp về tạo Poster VietQR minh bạch
+          Câu hỏi thường gặp
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Giải đáp về chuẩn mã VietQR 47 ngân hàng, nguyên tắc không giữ tiền, bảo mật dữ liệu theo Nghị định 13/2023 và
-          quy định thời hạn 90 ngày theo Nghị định 93/2021.
+          Giải đáp nhanh về mã VietQR, nguyên tắc không giữ tiền và chuẩn Nghị định 93/2021.
         </p>
 
         <Accordion type="multiple" className="mt-6 card">
@@ -255,8 +250,7 @@ export default function VietQrPosterStudioPage() {
             Muốn công khai sao kê đối chiếu tự động cho chiến dịch?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Tạo trang chiến dịch miễn phí 0% phí trên Give.vn để gắn tài khoản ngân hàng đã xác minh, công khai sao kê
-            đầu vào – đầu ra và chia sẻ liên kết minh bạch lâu dài cùng cộng đồng.
+            Mở trang chiến dịch 0% phí trên Give.vn để xác minh tài khoản và công khai sao kê minh bạch lâu dài.
           </p>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
