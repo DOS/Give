@@ -154,17 +154,19 @@ export interface CandidateCollision {
   conflictingTransactionIds: string[]
 }
 
-export interface SmartUnmatchedItem<
-  TTx extends SmartUnmatchedTransactionInput = SmartUnmatchedTransactionInput,
-  TCandidate extends SmartMatchCandidateInput = SmartMatchCandidateInput
-> {
+type TxIn = SmartUnmatchedTransactionInput
+type CandIn = SmartMatchCandidateInput
+type DueCandidate = Pick<CandIn, "kind" | "status" | "intended_amount" | "received_amount" | "refunded_amount">
+type BlockedByTxMap = ReadonlyMap<string, string | null> | Record<string, string | null>
+
+export interface SmartUnmatchedItem<T extends TxIn = TxIn, C extends CandIn = CandIn> {
   transactionId: string
-  tx: TTx
+  tx: T
   txAmountVnd: bigint | null
   matchBlocked: string | null
   redactedMemo: RedactedMemo
-  suggestions: SmartMatchSuggestion<TCandidate>[]
-  topSuggestion: SmartMatchSuggestion<TCandidate> | null
+  suggestions: SmartMatchSuggestion<C>[]
+  topSuggestion: SmartMatchSuggestion<C> | null
   topConfidence: SmartConfidence | null
   candidateCollision: CandidateCollision | null
   batchEligible: boolean
@@ -184,11 +186,8 @@ export interface SmartUnmatchedBatchSummary {
   piiRedactedMemoCount: number
 }
 
-export interface SmartUnmatchedBatchResult<
-  TTx extends SmartUnmatchedTransactionInput = SmartUnmatchedTransactionInput,
-  TCandidate extends SmartMatchCandidateInput = SmartMatchCandidateInput
-> {
-  items: SmartUnmatchedItem<TTx, TCandidate>[]
+export interface SmartUnmatchedBatchResult<T extends TxIn = TxIn, C extends CandIn = CandIn> {
+  items: SmartUnmatchedItem<T, C>[]
   collisions: CandidateCollision[]
   batchEligibleTransactionIds: string[]
   summary: SmartUnmatchedBatchSummary
@@ -335,12 +334,7 @@ export function formatSignedDeltaVnd(deltaVnd: bigint): string {
  *   A settled `paid` pledge returns `0n` (a later partial refund is compensation, not due again).
  * - Donations: `intended - received` while `refunded === 0n` (a refunded gift is never owed back), else `0n`.
  */
-export function computeRemainingDueVnd(
-  candidate: Pick<
-    SmartMatchCandidateInput,
-    "kind" | "status" | "intended_amount" | "received_amount" | "refunded_amount"
-  >
-): bigint {
+export function computeRemainingDueVnd(candidate: DueCandidate): bigint {
   const intended = tryToBigIntVnd(candidate.intended_amount)
   const received = tryToBigIntVnd(candidate.received_amount)
   const refunded = tryToBigIntVnd(candidate.refunded_amount)
@@ -784,21 +778,15 @@ function normalizePositiveInt(value: number | undefined, fallback: number): numb
   return Math.max(1, Math.trunc(value))
 }
 
-function isReadonlyStringMap(
-  value: ReadonlyMap<string, string | null> | Record<string, string | null>
-): value is ReadonlyMap<string, string | null> {
+function isReadonlyStringMap(value: BlockedByTxMap): value is ReadonlyMap<string, string | null> {
   return value instanceof Map
 }
 
-function resolveBlockedNotice(
-  tx: SmartUnmatchedTransactionInput,
-  options: BuildSmartSuggestionsOptions
-): string | null {
+function resolveBlockedNotice(tx: TxIn, options: BuildSmartSuggestionsOptions): string | null {
   if (tx.matchBlocked) return tx.matchBlocked
-  if (options.blockedByTxId) {
-    const explicit = isReadonlyStringMap(options.blockedByTxId)
-      ? options.blockedByTxId.get(tx.id)
-      : options.blockedByTxId[tx.id]
+  const blocked = options.blockedByTxId
+  if (blocked) {
+    const explicit = isReadonlyStringMap(blocked) ? blocked.get(tx.id) : blocked[tx.id]
     if (explicit) return explicit
   }
   if (options.organizerId && options.viewerId && tx.receiving_account_id !== undefined) {
@@ -1017,17 +1005,14 @@ function isBatchEligibleSuggestion(
  * - 1-to-1 top-candidate collision detection across the batch
  * - Strict `batchEligible` gating (blocked, colliding, non-exact-delta, and < high-confidence items are never eligible)
  */
-export function buildSmartUnmatchedSuggestions<
-  TTx extends SmartUnmatchedTransactionInput = UnmatchedRow,
-  TCandidate extends SmartMatchCandidateInput = MatchCandidate
->(
-  transactions: readonly TTx[],
-  candidates: readonly TCandidate[],
+export function buildSmartUnmatchedSuggestions<T extends TxIn = UnmatchedRow, C extends CandIn = MatchCandidate>(
+  transactions: readonly T[],
+  candidates: readonly C[],
   options: BuildSmartSuggestionsOptions = {}
-): SmartUnmatchedBatchResult<TTx, TCandidate> {
+): SmartUnmatchedBatchResult<T, C> {
   const cap = normalizePositiveInt(options.maxSuggestionsPerTx, SMART_UNMATCHED_MAX_SUGGESTIONS_PER_TX)
 
-  const preparedTxs: PreparedTx<TTx>[] = transactions.map((tx) => {
+  const preparedTxs: PreparedTx<T>[] = transactions.map((tx) => {
     const vndEligible = isVndOrUnspecifiedAsset(tx.asset)
     const parsedAmount = vndEligible ? tryToBigIntVnd(tx.amount) : null
     const txAmountVnd = parsedAmount !== null && parsedAmount > 0n ? parsedAmount : null
@@ -1059,8 +1044,8 @@ export function buildSmartUnmatchedSuggestions<
   // Precompute code matches & counterparty groups for split-cluster detection
   const repairCache = new Map<string, string[]>()
   const codeMatchesByTx = new Map<string, Map<string, CodeMatchResult>>()
-  const codeHintGroupByCandidate = new Map<string, PreparedTx<TTx>[]>()
-  const counterpartyGroups = new Map<string, PreparedTx<TTx>[]>()
+  const codeHintGroupByCandidate = new Map<string, PreparedTx<T>[]>()
+  const counterpartyGroups = new Map<string, PreparedTx<T>[]>()
 
   for (const ptx of preparedTxs) {
     if (ptx.matchBlocked !== null) continue
@@ -1115,7 +1100,7 @@ export function buildSmartUnmatchedSuggestions<
   }
 
   // Rank candidates per transaction
-  const draftItems: SmartUnmatchedItem<TTx, TCandidate>[] = preparedTxs.map((ptx) => {
+  const draftItems: SmartUnmatchedItem<T, C>[] = preparedTxs.map((ptx) => {
     if (ptx.matchBlocked !== null || preparedCandidates.length === 0) {
       return {
         transactionId: ptx.tx.id,
@@ -1133,7 +1118,7 @@ export function buildSmartUnmatchedSuggestions<
 
     const txCodeMatches = codeMatchesByTx.get(ptx.tx.id)
     const txSplitClusters = splitClustersByTxAndCandidate.get(ptx.tx.id)
-    const ranked: SmartMatchSuggestion<TCandidate>[] = []
+    const ranked: SmartMatchSuggestion<C>[] = []
 
     for (const pc of preparedCandidates) {
       const reasons: SmartMatchReason[] = []
@@ -1299,7 +1284,7 @@ export function buildSmartUnmatchedSuggestions<
   let piiRedactedMemoCount = 0
   const batchEligibleTransactionIds: string[] = []
 
-  const items: SmartUnmatchedItem<TTx, TCandidate>[] = draftItems.map((item) => {
+  const items: SmartUnmatchedItem<T, C>[] = draftItems.map((item) => {
     if (item.redactedMemo.hasRedactions) piiRedactedMemoCount += 1
 
     if (item.matchBlocked !== null) {
