@@ -93,7 +93,7 @@ function buildDecree93ReportGuidance(): string {
     "3. **Mã QR vector đối chiếu trực tiếp:** Mỗi bản in đều gắn mã QR vector trỏ trực tiếp về sổ cái công khai (`/chien-dich/[slug]/sao-ke`) và đường dẫn báo cáo chính tắc (`/chien-dich/[slug]/bao-cao`) để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu số liệu trực tuyến bất kỳ lúc nào (chỉ chứa liên kết đối chiếu công khai trên Give.vn, tuyệt đối không phải mã QR chuyển khoản / VietQR thanh toán).",
     "4. **Đối soát VNĐ chính xác (`BigInt`) & loại bỏ PII theo Nghị định 13/2023:** Tổng hợp số liệu bằng số nguyên chính xác (`BigInt`: tổng thực nhận, tổng đã giải ngân, tổng hoàn trả, số dư còn lại; tỷ lệ giải trình khoản chi tối đa 99% nếu vẫn còn giao dịch chi chưa giải trình) và tuyệt đối loại bỏ số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ cùng thông tin liên hệ riêng của ban tổ chức.",
     "",
-    "Xem thêm hướng dẫn thực hành tại `/nghi-dinh-93`, cam kết bảo vệ dữ liệu tại `/bao-mat`, hoặc xem thử bản mẫu tại `/trai-nghiem`.",
+    "Xem thêm hướng dẫn thực hành tại `/nghi-dinh-93`, kiểm chứng toàn vẹn hồ sơ SHA-256 cục bộ tại `/minh-bach#kiem-chung-ho-so`, cam kết bảo vệ dữ liệu tại `/bao-mat`, hoặc xem thử bản mẫu tại `/trai-nghiem`.",
   ].join("\n")
 }
 
@@ -269,7 +269,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ bằng `window.print()`, không lưu PDF trên máy chủ, đối soát `BigInt`, loại bỏ PII theo Nghị định 13): `/chien-dich/[slug]/bao-cao` và `/trai-nghiem`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
     "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
-    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ đọc tạm trên RAM): `/kiem-tra-ai` và `/minh-bach`",
+    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ đọc tạm trên RAM), hoặc **kiểm chứng toàn vẹn hồ sơ Nghị định 93 (.zip + SHA-256) cục bộ**: `/kiem-tra-ai` và `/minh-bach#kiem-chung-ho-so`",
   ].join("\n")
 }
 
