@@ -397,22 +397,33 @@ export function redactUnmatchedMemo(description: string | null | undefined): Red
 // Upgraded GV Reference Code Fuzzy, OCR & Mod-31 Checksum Repair Engine
 // ---------------------------------------------------------------------------
 
-const OCR_CONFUSABLE_MAP: Record<string, string> = {
-  "0": "O",
-  O: "O",
-  "1": "1",
-  I: "1",
-  L: "1",
-  "8": "8",
-  B: "8",
-  "5": "5",
-  S: "5",
-  "2": "2",
-  Z: "2",
-  "6": "6",
-  G: "6",
-  U: "V",
-  V: "V",
+function foldOcrChar(ch: string): string {
+  switch (ch) {
+    case "0":
+    case "O":
+      return "O"
+    case "1":
+    case "I":
+    case "L":
+      return "1"
+    case "8":
+    case "B":
+      return "8"
+    case "5":
+    case "S":
+      return "5"
+    case "2":
+    case "Z":
+      return "2"
+    case "6":
+    case "G":
+      return "6"
+    case "U":
+    case "V":
+      return "V"
+    default:
+      return ch
+  }
 }
 
 /** Folds common bank/OCR confusable characters (`0/O`, `1/I/L`, `8/B`, `5/S`, `2/Z`, `6/G`, `U/V`). */
@@ -420,8 +431,7 @@ export function normalizeOcrConfusables(input: string): string {
   const upper = input.toUpperCase()
   let out = ""
   for (let i = 0; i < upper.length; i += 1) {
-    const ch = upper[i]
-    out += OCR_CONFUSABLE_MAP[ch] ?? ch
+    out += foldOcrChar(upper[i])
   }
   return out
 }
@@ -774,14 +784,21 @@ function normalizePositiveInt(value: number | undefined, fallback: number): numb
   return Math.max(1, Math.trunc(value))
 }
 
+function isReadonlyStringMap(
+  value: ReadonlyMap<string, string | null> | Record<string, string | null>
+): value is ReadonlyMap<string, string | null> {
+  return value instanceof Map
+}
+
 function resolveBlockedNotice(
   tx: SmartUnmatchedTransactionInput,
   options: BuildSmartSuggestionsOptions
 ): string | null {
   if (tx.matchBlocked) return tx.matchBlocked
   if (options.blockedByTxId) {
-    const explicit =
-      options.blockedByTxId instanceof Map ? options.blockedByTxId.get(tx.id) : options.blockedByTxId[tx.id]
+    const explicit = isReadonlyStringMap(options.blockedByTxId)
+      ? options.blockedByTxId.get(tx.id)
+      : options.blockedByTxId[tx.id]
     if (explicit) return explicit
   }
   if (options.organizerId && options.viewerId && tx.receiving_account_id !== undefined) {
@@ -896,10 +913,8 @@ function findSplitClustersForGroup<TTx extends SmartUnmatchedTransactionInput>(
   if (groupSum < remainingDueVnd) return
 
   const recordCluster = (members: readonly PreparedTx<TTx>[], size: 2 | 3) => {
-    const timing = computeSpanAndAvgDiff(
-      members.map((m) => m.bookedMs),
-      createdMs
-    )
+    const bookedList = members.map((m) => m.bookedMs)
+    const timing = computeSpanAndAvgDiff(bookedList, createdMs)
     if (!timing.withinSpan) return
 
     const sortedIds = members.map((m) => m.tx.id).sort()
@@ -1354,9 +1369,7 @@ export function buildSmartUnmatchedSuggestions<
 // ---------------------------------------------------------------------------
 
 /** Serializes a `SmartMatchSuggestion` into a plain JSON/RSC-safe DTO with stringified BigInt amounts. */
-export function serializeSmartSuggestion<TCandidate extends SmartMatchCandidateInput>(
-  suggestion: SmartMatchSuggestion<TCandidate>
-): SerializedSmartMatchSuggestion {
+export function serializeSmartSuggestion(suggestion: SmartMatchSuggestion): SerializedSmartMatchSuggestion {
   const intended = tryToBigIntVnd(suggestion.candidate.intended_amount) ?? 0n
   const received = tryToBigIntVnd(suggestion.candidate.received_amount) ?? 0n
   const refunded = tryToBigIntVnd(suggestion.candidate.refunded_amount) ?? 0n
@@ -1394,10 +1407,7 @@ export function serializeSmartSuggestion<TCandidate extends SmartMatchCandidateI
 }
 
 /** Serializes a `SmartUnmatchedItem` into a plain JSON/RSC-safe DTO. */
-export function serializeSmartUnmatchedItem<
-  TTx extends SmartUnmatchedTransactionInput,
-  TCandidate extends SmartMatchCandidateInput
->(item: SmartUnmatchedItem<TTx, TCandidate>): SerializedSmartUnmatchedItem {
+export function serializeSmartUnmatchedItem(item: SmartUnmatchedItem): SerializedSmartUnmatchedItem {
   const serializedSuggestions = item.suggestions.map(serializeSmartSuggestion)
   return {
     transactionId: item.transactionId,
@@ -1420,10 +1430,7 @@ export function serializeSmartUnmatchedItem<
 }
 
 /** Serializes an entire `SmartUnmatchedBatchResult` for safe Next.js RSC -> Client Component props. */
-export function serializeSmartUnmatchedBatch<
-  TTx extends SmartUnmatchedTransactionInput,
-  TCandidate extends SmartMatchCandidateInput
->(result: SmartUnmatchedBatchResult<TTx, TCandidate>): SerializedSmartUnmatchedBatchResult {
+export function serializeSmartUnmatchedBatch(result: SmartUnmatchedBatchResult): SerializedSmartUnmatchedBatchResult {
   return {
     items: result.items.map(serializeSmartUnmatchedItem),
     collisions: result.collisions.map((c) => ({
