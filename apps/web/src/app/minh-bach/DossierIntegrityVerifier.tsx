@@ -137,8 +137,7 @@ export function resolveFileEntryPath(file: File): string {
 }
 
 export type BrowserFileSelectionValidation =
-  | { ok: true; mode: "zip" | "loose"; sourceLabel: string }
-  | { ok: false; message: string }
+  { ok: true; mode: "zip" | "loose"; sourceLabel: string } | { ok: false; message: string }
 
 /**
  * Enforces memory-safety caps BEFORE allocating `ArrayBuffer` copies from
