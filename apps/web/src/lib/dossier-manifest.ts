@@ -56,6 +56,16 @@ export interface DossierManifestFileInput {
   content: string | Uint8Array
 }
 
+export interface DossierFileInput {
+  name: string
+  bytes: Uint8Array
+}
+
+export interface SampleDossierZip {
+  filename: string
+  bytes: Uint8Array<ArrayBuffer>
+}
+
 export interface DossierManifestMetadata {
   campaignSlug: string
   generatedAtIso: string
@@ -411,11 +421,11 @@ function emptyMetadata(): DossierVerificationMetadata {
 }
 
 type NormalizedLooseFileSet =
-  | { ok: true; files: { name: string; bytes: Uint8Array }[] }
+  | { ok: true; files: DossierFileInput[] }
   | { ok: false; code: "invalid_path" | "duplicate_file"; message: string }
 
-function normalizeLooseFileSet(files: readonly { name: string; bytes: Uint8Array }[]): NormalizedLooseFileSet {
-  const normalized: { name: string; bytes: Uint8Array }[] = []
+function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLooseFileSet {
+  const normalized: DossierFileInput[] = []
 
   for (const file of files) {
     if (typeof file.name !== "string" || file.name.length === 0 || hasControlChar(file.name)) {
@@ -476,9 +486,7 @@ function normalizeLooseFileSet(files: readonly { name: string; bytes: Uint8Array
  * Verifies a loose set of dossier files (including `MANIFEST.txt`) completely
  * locally using Web Crypto SHA-256.
  */
-export async function verifyDossierFiles(
-  files: readonly { name: string; bytes: Uint8Array }[]
-): Promise<DossierVerificationResult> {
+export async function verifyDossierFiles(files: readonly DossierFileInput[]): Promise<DossierVerificationResult> {
   const normalizedResult = normalizeLooseFileSet(files)
   if (!normalizedResult.ok) {
     return {
@@ -788,9 +796,7 @@ function buildSampleReadmeText(): string {
  *   `120000001`) AFTER generating `MANIFEST.txt` so the verifier immediately
  *   demonstrates tamper detection.
  */
-export async function buildSampleDossierZip(
-  mode: "valid" | "tampered"
-): Promise<{ filename: string; bytes: Uint8Array<ArrayBuffer> }> {
+export async function buildSampleDossierZip(mode: "valid" | "tampered"): Promise<SampleDossierZip> {
   const validReportJson = buildSampleReportJson("120000000")
   const statementCsv = buildSampleStatementCsv()
   const readmeText = buildSampleReadmeText()
