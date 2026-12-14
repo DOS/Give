@@ -209,67 +209,73 @@ describe("UnmatchedWorkbenchCard (DOS/Give#688)", () => {
   })
 
   it("opens 2-column Radix ModalDialog on 'Khớp nhanh…' and submits directly to matchTransaction without window.confirm", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false)
+    const originalConfirm = window.confirm
+    const confirmSpy = vi.fn(() => false)
+    window.confirm = confirmSpy
     const actionSpy = vi.fn(async (_prev: ActionResult, formData: FormData): Promise<ActionResult> => {
       expect(formData.get("contribution_id")).toBe(CAND_1_ID)
       expect(formData.get("reference_code")).toBeNull()
       return { ok: true, message: "Đã khớp giao dịch 200.000 ₫ với lượt ủng hộ GVA7K3M9P." }
     })
 
-    act(() => {
-      root.render(
-        createElement(
-          "ul",
-          null,
-          createElement(UnmatchedWorkbenchCard, {
-            tx: makeTx(),
-            candidates: [makeCandidate()],
-            smartItem: makeSmartItem(),
-            action: actionSpy,
-          })
+    try {
+      act(() => {
+        root.render(
+          createElement(
+            "ul",
+            null,
+            createElement(UnmatchedWorkbenchCard, {
+              tx: makeTx(),
+              candidates: [makeCandidate()],
+              smartItem: makeSmartItem(),
+              action: actionSpy,
+            })
+          )
         )
+      })
+
+      const quickBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Khớp nhanh…")
+      )!
+      expect(quickBtn).toBeDefined()
+
+      act(() => {
+        quickBtn.click()
+      })
+
+      const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+      expect(dialog).not.toBeNull()
+      const dialogText = normalizedText(dialog)
+
+      expect(dialogText).toContain("Xác nhận khớp giao dịch nhanh")
+      expect(dialogText).toContain("Giao dịch ngân hàng")
+      expect(dialogText).toContain("Lượt ủng hộ gợi ý")
+      expect(dialogText).toContain("GVA7K3M9P")
+      expect(dialogText).toContain("Nguyễn Văn An")
+      expect(dialogText).toContain("+200.000 ₫")
+      expect(dialogText).toContain("0 ₫")
+      expect(dialogText).toContain("Trùng mã ủng hộ GV")
+      expect(dialogText).toContain("Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác.")
+      // Decree 13: raw PII must NEVER appear inside the modal either
+      expect(dialogText).toContain("[SĐT đã ẩn]")
+      expect(dialogText).not.toContain("0912345678")
+      expect(dialogText).not.toContain("079095001234")
+
+      const confirmBtn = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      await act(async () => {
+        confirmBtn.click()
+      })
+      await flushAsync()
+
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(actionSpy).toHaveBeenCalledTimes(1)
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      expect(normalizedText(container.querySelector('[data-quick-match-feedback="true"]')!)).toContain(
+        "Đã khớp giao dịch 200.000 ₫ với lượt ủng hộ GVA7K3M9P."
       )
-    })
-
-    const quickBtn = Array.from(container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Khớp nhanh…")
-    )!
-    expect(quickBtn).toBeDefined()
-
-    act(() => {
-      quickBtn.click()
-    })
-
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
-    expect(dialog).not.toBeNull()
-    const dialogText = normalizedText(dialog)
-
-    expect(dialogText).toContain("Xác nhận khớp giao dịch nhanh")
-    expect(dialogText).toContain("Giao dịch ngân hàng")
-    expect(dialogText).toContain("Lượt ủng hộ gợi ý")
-    expect(dialogText).toContain("GVA7K3M9P")
-    expect(dialogText).toContain("Nguyễn Văn An")
-    expect(dialogText).toContain("+200.000 ₫")
-    expect(dialogText).toContain("0 ₫")
-    expect(dialogText).toContain("Trùng mã ủng hộ GV")
-    expect(dialogText).toContain("Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác.")
-    // Decree 13: raw PII must NEVER appear inside the modal either
-    expect(dialogText).toContain("[SĐT đã ẩn]")
-    expect(dialogText).not.toContain("0912345678")
-    expect(dialogText).not.toContain("079095001234")
-
-    const confirmBtn = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
-    await act(async () => {
-      confirmBtn.click()
-    })
-    await flushAsync()
-
-    expect(confirmSpy).not.toHaveBeenCalled()
-    expect(actionSpy).toHaveBeenCalledTimes(1)
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-    expect(normalizedText(container.querySelector('[data-quick-match-feedback="true"]')!)).toContain(
-      "Đã khớp giao dịch 200.000 ₫ với lượt ủng hộ GVA7K3M9P."
-    )
+    } finally {
+      window.confirm = originalConfirm
+    }
   })
 
   it("supports session-local suggestion dismissal and restoration without DB writes", () => {

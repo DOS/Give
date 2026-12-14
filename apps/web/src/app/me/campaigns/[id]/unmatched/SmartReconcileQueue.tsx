@@ -20,7 +20,7 @@ import {
 } from "@/lib/unmatched-assistant"
 import { MAX_BATCH_MATCH_SIZE } from "@/lib/unmatched-candidates"
 
-import { batchMatchTransactions, type BatchMatchState } from "./batch-actions"
+import type { BatchMatchState } from "./batch-actions"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
@@ -34,8 +34,8 @@ export interface SmartReconcileQueueProps {
   batchCollisionCount?: number
   /** Number of unmatched transactions belonging to detected split-payment clusters. */
   splitClusterCount?: number
-  /** Optional server action override (defaults to `batchMatchTransactions.bind(null, campaignId)`). */
-  action?: (prevState: BatchMatchState, formData: FormData) => Promise<BatchMatchState>
+  /** Bound server action (`batchMatchTransactions.bind(null, campaignId)`). */
+  action: (prevState: BatchMatchState, formData: FormData) => Promise<BatchMatchState>
 }
 
 function donorDisplayName(name: string | null, isAnonymous: boolean): string {
@@ -75,11 +75,9 @@ export function SmartReconcileQueue({
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const resolvedAction = useMemo(() => action ?? batchMatchTransactions.bind(null, campaignId), [action, campaignId])
-
   const wrappedAction = useCallback(
     async (prevState: BatchMatchState, formData: FormData): Promise<BatchMatchState> => {
-      const result = await resolvedAction(prevState, formData)
+      const result = await action(prevState, formData)
       if (result) {
         setConfirmOpen(false)
         const settledIds = new Set(
@@ -101,7 +99,7 @@ export function SmartReconcileQueue({
       }
       return result
     },
-    [resolvedAction]
+    [action]
   )
 
   const [actionState, formAction, pending] = useActionState<BatchMatchState, FormData>(wrappedAction, null)
@@ -228,6 +226,7 @@ export function SmartReconcileQueue({
     <section
       aria-labelledby={headingId}
       data-smart-reconcile-queue="true"
+      data-campaign-id={campaignId}
       className="min-w-0 space-y-6 card p-4 sm:p-6"
     >
       <div className="space-y-2">

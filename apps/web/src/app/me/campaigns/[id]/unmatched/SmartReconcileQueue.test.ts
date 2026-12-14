@@ -9,12 +9,7 @@ import { MAX_BATCH_MATCH_SIZE } from "@/lib/unmatched-candidates"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import type { BatchMatchState } from "./batch-actions"
-
-vi.mock("./batch-actions", () => ({
-  batchMatchTransactions: vi.fn(),
-}))
-
-const { SmartReconcileQueue } = await import("./SmartReconcileQueue")
+import { SmartReconcileQueue } from "./SmartReconcileQueue"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -113,7 +108,13 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
   it("renders nothing when there are no batch-eligible items and no collision or split alerts", () => {
     const ineligible = makeItem(1, { batchEligible: false, topConfidence: "medium" })
     act(() => {
-      root.render(createElement(SmartReconcileQueue, { campaignId: CAMPAIGN_ID, items: [ineligible] }))
+      root.render(
+        createElement(SmartReconcileQueue, {
+          campaignId: CAMPAIGN_ID,
+          items: [ineligible],
+          action: vi.fn(async () => null),
+        })
+      )
     })
     expect(container.innerHTML).toBe("")
   })
@@ -138,6 +139,7 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
           items: [eligible, blocked, colliding],
           batchCollisionCount: 2,
           splitClusterCount: 1,
+          action: vi.fn(async () => null),
         })
       )
     })
@@ -179,7 +181,9 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
     )
 
     act(() => {
-      root.render(createElement(SmartReconcileQueue, { campaignId: CAMPAIGN_ID, items }))
+      root.render(
+        createElement(SmartReconcileQueue, { campaignId: CAMPAIGN_ID, items, action: vi.fn(async () => null) })
+      )
     })
 
     const selectAllBtn = Array.from(container.querySelectorAll("button")).find((b) =>
@@ -248,7 +252,9 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
   })
 
   it("opens Radix ModalDialog, submits confirmed='true' + JSON pairs without window.confirm, and renders post-action feedback", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false)
+    const originalConfirm = window.confirm
+    const confirmSpy = vi.fn(() => false)
+    window.confirm = confirmSpy
     const item1 = makeItem(1, { txAmountVndStr: "250000" })
     const item2 = makeItem(2, { txAmountVndStr: "150000" })
 
@@ -291,54 +297,58 @@ describe("SmartReconcileQueue (DOS/Give#688)", () => {
       }
     })
 
-    act(() => {
-      root.render(
-        createElement(SmartReconcileQueue, { campaignId: CAMPAIGN_ID, items: [item1, item2], action: actionSpy })
+    try {
+      act(() => {
+        root.render(
+          createElement(SmartReconcileQueue, { campaignId: CAMPAIGN_ID, items: [item1, item2], action: actionSpy })
+        )
+      })
+
+      const selectAllBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Chọn tất cả (2)")
+      )!
+      act(() => {
+        selectAllBtn.click()
+      })
+
+      const openModalBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Xác nhận khớp hàng loạt (2)…")
+      )!
+      act(() => {
+        openModalBtn.click()
+      })
+
+      const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+      expect(dialog).not.toBeNull()
+      const dialogText = normalizedText(dialog)
+      expect(dialogText).toContain("Xác nhận khớp hàng loạt (2 giao dịch)")
+      expect(dialogText).toContain("GV2222221")
+      expect(dialogText).toContain("GV2222222")
+      expect(dialogText).toContain("400.000 ₫")
+      expect(dialogText).toContain(
+        "Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác. Tổng số tiền đã thanh toán của chiến dịch không thay đổi."
       )
-    })
 
-    const selectAllBtn = Array.from(container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Chọn tất cả (2)")
-    )!
-    act(() => {
-      selectAllBtn.click()
-    })
+      const submitBtn = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      await act(async () => {
+        submitBtn.click()
+      })
+      await flushAsync()
 
-    const openModalBtn = Array.from(container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Xác nhận khớp hàng loạt (2)…")
-    )!
-    act(() => {
-      openModalBtn.click()
-    })
+      expect(confirmSpy).not.toHaveBeenCalled()
+      expect(actionSpy).toHaveBeenCalledTimes(1)
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
-    expect(dialog).not.toBeNull()
-    const dialogText = normalizedText(dialog)
-    expect(dialogText).toContain("Xác nhận khớp hàng loạt (2 giao dịch)")
-    expect(dialogText).toContain("GV2222221")
-    expect(dialogText).toContain("GV2222222")
-    expect(dialogText).toContain("400.000 ₫")
-    expect(dialogText).toContain(
-      "Thao tác này ghi nhận nhật ký kiểm toán và không thể hoàn tác. Tổng số tiền đã thanh toán của chiến dịch không thay đổi."
-    )
-
-    const submitBtn = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
-    await act(async () => {
-      submitBtn.click()
-    })
-    await flushAsync()
-
-    expect(confirmSpy).not.toHaveBeenCalled()
-    expect(actionSpy).toHaveBeenCalledTimes(1)
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
-
-    const feedback = container.querySelector<HTMLElement>('[data-batch-feedback="true"]')!
-    expect(feedback).not.toBeNull()
-    const feedbackText = normalizedText(feedback)
-    expect(feedbackText).toContain("Đã khớp: 1")
-    expect(feedbackText).toContain("Bỏ qua: 1")
-    expect(feedbackText).toContain("250.000 ₫")
-    expect(feedbackText).toContain("Tổng số tiền đã thanh toán của chiến dịch không thay đổi.")
-    expect(feedbackText).toContain("Lượt ủng hộ không còn chờ nhận tiền.")
+      const feedback = container.querySelector<HTMLElement>('[data-batch-feedback="true"]')!
+      expect(feedback).not.toBeNull()
+      const feedbackText = normalizedText(feedback)
+      expect(feedbackText).toContain("Đã khớp: 1")
+      expect(feedbackText).toContain("Bỏ qua: 1")
+      expect(feedbackText).toContain("250.000 ₫")
+      expect(feedbackText).toContain("Tổng số tiền đã thanh toán của chiến dịch không thay đổi.")
+      expect(feedbackText).toContain("Lượt ủng hộ không còn chờ nhận tiền.")
+    } finally {
+      window.confirm = originalConfirm
+    }
   })
 })
