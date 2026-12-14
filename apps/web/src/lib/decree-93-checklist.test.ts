@@ -215,13 +215,33 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(automationFaq?.answer).toContain("QR")
     expect(automationFaq?.answer).toContain("/sao-ke")
 
-    // Item #9 (disbursement-vouchers-disclosure) & new Decree 13 evidence redaction FAQ (DOS/Give#641)
+    // Item #5 (receipt-ledger-recording) & #9 (disbursement-vouchers-disclosure) + FAQs include campaign update PII guard & public financial-update reminder (DOS/Give#657)
+    const ledgerCriterion = DECREE_93_CRITERIA.find((c) => c.id === "receipt-ledger-recording")
+    expect(ledgerCriterion?.order).toBe(5)
+    expect(ledgerCriterion?.giveAutomation).toContain("/me/campaigns/[id]")
+    expect(ledgerCriterion?.giveAutomation).toContain("#updates")
+    expect(ledgerCriterion?.giveAutomation).toContain("Nghị định 13/2023")
+    expect(ledgerCriterion?.giveAutomation).toContain("100% cục bộ trên trình duyệt")
+    expect(ledgerCriterion?.giveAutomation).toContain("mã bệnh nhân")
+    expect(ledgerCriterion?.giveAutomation).toContain("giữ nguyên các con số tiền VNĐ")
+    expect(ledgerCriterion?.giveAutomation).toContain("Công khai")
+
+    // Item #9 (disbursement-vouchers-disclosure) & new Decree 13 evidence redaction FAQ (DOS/Give#641, #657)
     const voucherCriterion = DECREE_93_CRITERIA.find((c) => c.id === "disbursement-vouchers-disclosure")
     expect(voucherCriterion?.order).toBe(9)
     expect(voucherCriterion?.giveAutomation).toContain("Nghị định 13/2023")
     expect(voucherCriterion?.giveAutomation).toContain("100% cục bộ trên trình duyệt")
     expect(voucherCriterion?.giveAutomation).toContain("EXIF/GPS")
     expect(voucherCriterion?.giveAutomation).toContain("RAM")
+    expect(voucherCriterion?.giveAutomation).toContain("/me/campaigns/[id]")
+    expect(voucherCriterion?.giveAutomation).toContain("mã bệnh nhân")
+    expect(voucherCriterion?.giveAutomation).toContain("giữ nguyên số tiền VNĐ")
+
+    expect(automationFaq?.answer).toContain("/me/campaigns/[id]")
+    expect(automationFaq?.answer).toContain("#updates")
+    expect(automationFaq?.answer).toContain("mã bệnh nhân")
+    expect(automationFaq?.answer).toContain("Công khai")
+    expect(automationFaq?.answer).toContain("Trợ lý biên tập AI")
 
     const decree13Faq = DECREE_93_FAQS.find((f) => f.id === "nd93-decree-13-evidence-redaction")
     expect(decree13Faq?.question).toBe(
@@ -234,6 +254,11 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(decree13Faq?.answer).toContain("BigInt")
     expect(decree13Faq?.answer).toContain("RAM")
     expect(decree13Faq?.answer).toContain("Hoàn tác")
+    expect(decree13Faq?.answer).toContain("/me/campaigns/[id]")
+    expect(decree13Faq?.answer).toContain("#updates")
+    expect(decree13Faq?.answer).toContain("đồng tổ chức biên tập viên")
+    expect(decree13Faq?.answer).toContain("mã bệnh nhân")
+    expect(decree13Faq?.answer).toContain("Công khai")
 
     const allChecklistText = [
       ...DECREE_93_CRITERIA.map((c) => `${c.title} ${c.explanation} ${c.giveAutomation} ${c.actionHint}`),

@@ -2148,3 +2148,107 @@ describe("EditCampaignPage Decree 93 report header action (DOS/Give#648)", () =>
     }
   )
 })
+
+describe("EditCampaignPage CampaignUpdateAssistant wiring (DOS/Give#656)", () => {
+  function setupForUpdates(status: CampaignStatus, organizerId = USER, isEditor = false, withExistingUpdate = false) {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow(status, "give"), organizer_id: organizerId } }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: isEditor ? [{ campaign_id: CAMPAIGN, role: "editor" }] : [] }
+      }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_1,
+              campaign_id: CAMPAIGN,
+              sort_order: 0,
+              title: "Mua vật liệu",
+              target_amount: 3_000_000,
+              description: "Đợt đầu",
+              unlock_note: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_updates") {
+        return {
+          data: withExistingUpdate
+            ? [
+                {
+                  id: UPDATE_PUBLISHED,
+                  campaign_id: CAMPAIGN,
+                  title: "Đã trao đợt 1",
+                  body: "50 phần quà đã tới tay học sinh.",
+                  visibility: "public" as const,
+                  published_at: "2026-11-16T10:30:00.000Z",
+                  created_at: "2026-11-16T10:00:00.000Z",
+                },
+              ]
+            : [],
+        }
+      }
+      if (call.target === "reward_tiers") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+  }
+
+  it.each(["draft", "in_review", "live"] as const)(
+    "mounts CampaignUpdateAssistant above ActionForm in #updates for owner on '%s' while preserving all DOM contracts",
+    async (status) => {
+      setupForUpdates(status, USER, false)
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+      const assistant = doc.querySelector("#updates [data-campaign-update-assistant]")
+      expect(assistant).not.toBeNull()
+      expect(assistant?.getAttribute("data-update-can-publish")).toBe(String(status === "live"))
+      expect(assistant?.querySelector("[data-update-editor-badge]")).toBeNull()
+
+      // ActionForm remains direct child of #updates > div and sits after assistant
+      const directForm = doc.querySelector("#updates > div > form")
+      expect(directForm).not.toBeNull()
+      expect(assistant?.querySelectorAll('button[type="submit"]')).toHaveLength(0)
+      expect(assistant?.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(assistant?.querySelectorAll("ol")).toHaveLength(0)
+      expect(assistant?.querySelectorAll("details")).toHaveLength(0)
+      expect(assistant?.querySelectorAll("fieldset")).toHaveLength(0)
+      expect(assistant?.querySelectorAll(".card")).toHaveLength(0)
+      expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+
+      if (status !== "live") {
+        expect(doc.querySelector("#updates")?.textContent).not.toContain("Đăng công khai")
+      }
+    }
+  )
+
+  it("mounts CampaignUpdateAssistant for accepted #264 co-organizer editor with Đồng tổ chức badge", async () => {
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    setupForUpdates("live", OTHER_OWNER, true)
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const assistant = doc.querySelector("#updates [data-campaign-update-assistant]")
+    expect(assistant).not.toBeNull()
+    expect(assistant?.querySelector("[data-update-editor-badge]")?.textContent).toBe("Đồng tổ chức")
+    expect(doc.querySelector("#updates > div > form")).not.toBeNull()
+  })
+
+  it.each(["suspended", "cancelled"] as const)(
+    "does NOT render CampaignUpdateAssistant when !canUpdate on '%s'",
+    async (status) => {
+      setupForUpdates(status, USER, false, true)
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+      expect(doc.querySelector("#updates")).not.toBeNull()
+      expect(doc.querySelector("#updates [data-campaign-update-assistant]")).toBeNull()
+    }
+  )
+})

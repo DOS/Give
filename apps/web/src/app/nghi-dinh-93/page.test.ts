@@ -106,6 +106,9 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomSection.textContent).toContain("A4/PDF")
     expect(bottomSection.textContent).toContain("mã QR đối chiếu")
     expect(bottomSection.textContent).toContain("/sao-ke")
+    expect(bottomSection.textContent).toContain("/me/campaigns/[id]")
+    expect(bottomSection.textContent).toContain("che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023")
+    expect(bottomSection.textContent).toContain("Công khai")
     const bottomPreviewLink = bottomSection.querySelector('a[href="/trai-nghiem"]')
     expect(bottomPreviewLink).not.toBeNull()
     expect(bottomPreviewLink?.textContent).toContain("Báo cáo A4/PDF")
@@ -179,6 +182,9 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(pillars[2].textContent).toContain("mã QR đối chiếu")
     expect(pillars[2].textContent).toContain("/sao-ke")
     expect(pillars[2].textContent).toContain("không tạo hay lưu tệp PDF trên máy chủ")
+    expect(pillars[2].textContent).toContain("/me/campaigns/[id]")
+    expect(pillars[2].textContent).toContain("mã bệnh nhân")
+    expect(pillars[2].textContent).toContain("giữ nguyên số tiền VNĐ")
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy without skipped levels", () => {

@@ -142,6 +142,11 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(toolkitSection.textContent).toContain("Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
     expect(toolkitSection.textContent).toContain("Hoàn tác")
     expect(toolkitSection.textContent).toContain("Nghị định 13")
+    expect(toolkitSection.textContent).toContain("/me/campaigns/[id] (#updates)")
+    expect(toolkitSection.textContent).toContain("đồng tổ chức biên tập viên")
+    expect(toolkitSection.textContent).toContain("100% cục bộ trên trình duyệt")
+    expect(toolkitSection.textContent).toContain("giữ nguyên số tiền VNĐ")
+    expect(toolkitSection.textContent).toContain("Trợ lý biên tập AI")
     const receiptPrivacyLink = toolkitSection.querySelector('a[href="/bao-mat#xu-ly-cuc-bo"]')
     expect(receiptPrivacyLink).not.toBeNull()
     expect(receiptPrivacyLink?.className).toContain("min-h-11")
@@ -208,6 +213,14 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       true
     )
     expect(parsed.mainEntity.some((entry: { name: string }) => entry.name.includes("tự ghi đè nội dung"))).toBe(true)
+    const aiControlEntry = parsed.mainEntity.find((entry: { name: string }) =>
+      entry.name.includes("tự ghi đè nội dung")
+    ) as { acceptedAnswer?: { text?: string } } | undefined
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("/me/campaigns/[id]")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("#updates")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("100% cục bộ trên trình duyệt")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("POST /api/campaigns/update-ai-check")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("đồng tổ chức biên tập viên")
     expect(
       parsed.mainEntity.some((entry: { name: string }) =>
         entry.name.includes("đối chiếu hóa đơn giải ngân và che CCCD/SĐT")

@@ -152,6 +152,19 @@ function buildFraudDosafeGuidance(): string {
   ].join("\n")
 }
 
+function buildCampaignUpdateCoachGuidance(): string {
+  return [
+    "### Soạn bản tin cập nhật chiến dịch, Bảo vệ PII Nghị định 13 & Trợ lý biên tập AI",
+    "",
+    "1. **Mở cho cả chủ chiến dịch và đồng tổ chức biên tập viên (`/me/campaigns/[id]#updates`):** Cả **chủ chiến dịch** lẫn **đồng tổ chức biên tập viên đã chấp nhận lời mời** đều có thể soạn và đăng bản tin cập nhật tiến độ cho người ủng hộ ngay tại mục cập nhật `/me/campaigns/[id]` (`#updates`).",
+    "2. **Quét PII & tự động che ẩn 1 chạm 100% cục bộ trên trình duyệt (Nghị định 13/2023):** Ngay khi đang soạn bản nháp, Give quét và hỗ trợ nút tự động che ẩn 1 chạm SĐT, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân **100% cục bộ trên trình duyệt** (0 cuộc gọi mạng khi gõ hoặc bấm che ẩn) **trước khi đăng vĩnh viễn**, đồng thời vẫn **giữ nguyên các con số tiền VNĐ** để bảo đảm minh bạch tài chính.",
+    "3. **Tùy chọn Trợ lý biên tập AI 1 chạm (`POST /api/campaigns/update-ai-check`):** Tính năng hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Hệ thống lọc bỏ toàn bộ PII trước khi gọi mô hình AI, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký PII — mọi gợi ý biên tập chỉ áp dụng khi bạn bấm chọn 1 chạm, có nút **Hoàn tác** và tuyệt đối không tự ghi đè.",
+    "4. **Nhắc minh bạch Nghị định 93 với bản tin tài chính/giải ngân:** Với chiến dịch thiện nguyện, các bản tin cập nhật về thu chi, giải ngân hoặc tiến độ sử dụng quỹ nên được đăng ở chế độ **Công khai** để nhà hảo tâm và cộng đồng dễ dàng đối chiếu theo Nghị định 93/2021/NĐ-CP.",
+    "",
+    "Xem thêm cam kết bảo vệ dữ liệu tại `/bao-mat` và quy chuẩn công khai tại `/nghi-dinh-93`.",
+  ].join("\n")
+}
+
 function buildDisbursementEvidenceRedactionGuidance(mode: ChatMode, scope?: OrganizerChatScope): string {
   if (mode === "organizer" && scope === "content_only") {
     return [
@@ -290,21 +303,39 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     /\b(?:bao cao\s+(?:vi pham|lua dao|gian lan|sai pham|chien dich\s+(?:lua dao|vi pham|gian lan|gia mao))|to cao|khieu nai)\b/.test(
       normalized
     )
+  const matchesReceiptImageContext =
+    /(?:anh\s+(?:hoa don|chung tu|bien nhan)|(?:hoa don|chung tu|bien nhan)\s+(?:giai ngan|khoan chi)|(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii)\s+(?:tren|cua|o)\s+(?:anh\s+)?(?:hoa don|chung tu|bien nhan)|(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:hoa don|chung tu|bien nhan)|xoa\s+(?:exif|gps)|canvas\s*2d)/.test(
+      normalized
+    )
+  const matchesRawDecree93Report =
+    /(?:(?:in|xuat|tai)\s+(?:(?:file|tep|ban)\s+)?(?:pdf(?:\s+(?:kho\s+)?a4)?|(?:kho\s+)?a4(?:\/pdf)?)\s+(?:(?:bao cao|ho so)\s+)?(?:(?:cong khai|minh bach|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|minh bach|cong khai)|(?:in|xuat|tai)\s+(?:bao cao|ho so)\s+(?:(?:cong khai|minh bach|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|(?:kho\s+)?a4(?:\/pdf)?|pdf)|bao cao\s+(?:(?:minh bach|cong khai|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|(?:kho\s+)?a4(?:\/pdf)?)|bao cao\s+minh bach\b|(?:tong ket|bao cao)\s+thu chi(?:\s+(?:nop|gui)\s+co quan)?|(?:ma\s+)?qr\s+(?:doi chieu|kiem chung|xac thuc)\s+(?:tren\s+)?bao cao|(?:quet|kiem tra)\s+(?:ma\s+)?qr\s+(?:tren\s+)?bao cao|\/bao-cao\b)/.test(
+      normalized
+    )
+  const matchesRawCampaignUpdateCoach =
+    !matchesReceiptImageContext &&
+    /(?:(?:soan|viet|dang|chuan bi|kiem tra|ra soat|sua|chinh sua)\s+(?:bai|ban tin|tin|thong bao)\s+cap nhat\b|(?:soan|viet|dang|chuan bi|kiem tra|ra soat|sua|chinh sua)\s+cap nhat\s+(?:tien do|giai ngan|tai chinh|cho nguoi ung ho)\b|(?:soan|viet)\s+cap nhat\s+chien dich\b|(?:bai|ban tin)\s+cap nhat(?:\s+(?:chien dich|tien do|giai ngan|tai chinh|cho nguoi ung ho))?|cap nhat\s+(?:tien do|chien dich)\b.*(?:cho nguoi ung ho|cong khai|pii|lo thong tin|thong tin ca nhan|du lieu ca nhan|nghi dinh 13|nd\s*13|che(?:\s+mo|\s+an)?\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|an\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|tro ly\s+(?:bien tap|ai)|ai\s+bien tap|truoc khi dang)|(?:lo thong tin|thong tin ca nhan|du lieu ca nhan|pii|nghi dinh 13|nd\s*13|che(?:\s+mo|\s+an)?\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|an\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|tro ly\s+(?:bien tap|ai)|ai\s+bien tap).*(?:(?:bai|ban tin)\s+cap nhat|dang\s+cap nhat\s+(?:tien do|chien dich|giai ngan|tai chinh|cho nguoi ung ho)\b|cap nhat\s+(?:tien do|chien dich)|#updates)|#updates\b|update-ai-check\b)/.test(
+      normalized
+    )
+  const matchesCampaignUpdateCoach =
+    matchesRawCampaignUpdateCoach &&
+    !matchesStatementChecker &&
+    !matchesScamOrDonorTrustCheck &&
+    !matchesCampaignPreflight &&
+    !matchesViolationReport &&
+    !matchesRawDecree93Report &&
+    !(input.mode === "public" && /(tham dinh|duyet chien dich|kiem duyet)/.test(normalized))
   const matchesRawDisbursementEvidenceRedaction =
     /(?:(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii|anh chung tu|anh hoa don|hoa don|bien nhan)|giai trinh\s+khoan chi|doi chieu\s+(?:anh\s+)?(?:hoa don|chung tu)(?:\s+(?:giai ngan|khoan chi))?|doc\s+(?:anh\s+)?(?:hoa don|chung tu)\s+(?:giai ngan|khoan chi)|(?:nghi dinh 13|nd\s*13)\b.*(?:chung tu|hoa don|giai ngan|che anh|che pii|che thong tin|che cccd)|(?:chung tu|hoa don|giai ngan).*(?:nghi dinh 13|nd\s*13)\b|xoa\s+(?:exif|gps)\b.*(?:chung tu|hoa don|giai ngan|anh))/.test(
       normalized
     )
   const matchesDisbursementEvidenceRedaction =
     matchesRawDisbursementEvidenceRedaction &&
+    !matchesCampaignUpdateCoach &&
     !matchesStatementChecker &&
     !matchesScamOrDonorTrustCheck &&
     !matchesCampaignPreflight &&
     !matchesViolationReport &&
     !(input.mode === "public" && matchesAdminAudit)
-  const matchesRawDecree93Report =
-    /(?:(?:in|xuat|tai)\s+(?:(?:file|tep|ban)\s+)?(?:pdf(?:\s+(?:kho\s+)?a4)?|(?:kho\s+)?a4(?:\/pdf)?)\s+(?:(?:bao cao|ho so)\s+)?(?:(?:cong khai|minh bach|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|minh bach|cong khai)|(?:in|xuat|tai)\s+(?:bao cao|ho so)\s+(?:(?:cong khai|minh bach|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|(?:kho\s+)?a4(?:\/pdf)?|pdf)|bao cao\s+(?:(?:minh bach|cong khai|tong ket)\s+)?(?:nghi dinh 93|nd\s*93|93\/2021|thu chi|(?:kho\s+)?a4(?:\/pdf)?)|bao cao\s+minh bach\b|(?:tong ket|bao cao)\s+thu chi(?:\s+(?:nop|gui)\s+co quan)?|(?:ma\s+)?qr\s+(?:doi chieu|kiem chung|xac thuc)\s+(?:tren\s+)?bao cao|(?:quet|kiem tra)\s+(?:ma\s+)?qr\s+(?:tren\s+)?bao cao|\/bao-cao\b)/.test(
-      normalized
-    )
   const matchesDecree93Report =
     matchesRawDecree93Report &&
     !matchesStatementChecker &&
@@ -312,17 +343,22 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     !matchesCampaignPreflight &&
     !matchesDisbursementEvidenceRedaction &&
     !matchesViolationReport
-  const matchesFraud = matchesScamOrDonorTrustCheck || (!matchesDecree93Report && /\bminh bach\b/.test(normalized))
+  const matchesFraud =
+    matchesScamOrDonorTrustCheck ||
+    (!matchesDecree93Report && !matchesCampaignUpdateCoach && /\bminh bach\b/.test(normalized))
   const matchesOrganizerStory =
     /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
 
   const matchedBodies: string[] = []
   if (matchesStatementChecker) matchedBodies.push(buildStatementCheckerGuidance())
+  if (matchesCampaignUpdateCoach) matchedBodies.push(buildCampaignUpdateCoachGuidance())
   if (matchesDisbursementEvidenceRedaction) {
     matchedBodies.push(buildDisbursementEvidenceRedactionGuidance(input.mode, input.scope))
   }
   if (matchesDecree93Report) matchedBodies.push(buildDecree93ReportGuidance())
-  if (matchesDecree93 && !matchesDecree93Report) matchedBodies.push(buildDecree93Guidance())
+  if (matchesDecree93 && !matchesDecree93Report && !matchesCampaignUpdateCoach) {
+    matchedBodies.push(buildDecree93Guidance())
+  }
   if (matchesBudget) matchedBodies.push(buildBudgetMilestonesGuidance())
   if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance())
   if (matchesFraud) matchedBodies.push(buildFraudDosafeGuidance())
@@ -341,6 +377,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
         matchesOrganizerStory &&
         !matchesBudget &&
         !matchesStatementChecker &&
+        !matchesCampaignUpdateCoach &&
         !matchesDisbursementEvidenceRedaction &&
         !matchesDecree93Report) ||
       (input.mode !== "admin" && matchesCampaignPreflight && !matchesStatementChecker)

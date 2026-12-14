@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import { AccountStatusBadge, StatusBadge, TypeBadge } from "@/components/badges"
 import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
+import { CampaignUpdateAssistant } from "@/components/campaign/CampaignUpdateAssistant"
 import {
   listStatusEventsByCampaign,
   StatusHistory,
@@ -1033,6 +1034,21 @@ export default async function EditCampaignPage({
                     : "Bạn có thể soạn sẵn bản nháp cập nhật; cập nhật chỉ đăng công khai được sau khi chiến dịch được duyệt và một khi đã đăng sẽ không thể sửa hay xóa."
               }
             >
+              {canUpdate && (
+                <div className="mb-6 max-w-160">
+                  <CampaignUpdateAssistant
+                    campaignId={campaign.id}
+                    campaignType={campaign.type}
+                    canPublish={canPublish}
+                    isOwner={isOwner}
+                    milestones={milestones.map((m) => ({
+                      title: m.title,
+                      targetAmountVnd: String(m.target_amount),
+                      description: m.description ?? undefined,
+                    }))}
+                  />
+                </div>
+              )}
               {canUpdate && (
                 <ActionForm action={postUpdate.bind(null, campaign.id)} resetOnSuccess className="max-w-160 space-y-6">
                   <UpdateFields

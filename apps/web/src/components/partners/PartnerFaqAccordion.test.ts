@@ -109,6 +109,17 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     expect(organizerDecree93Faq?.answer).toContain("/sao-ke")
     expect(organizerDecree93Faq?.answer).toContain("/bao-cao")
     expect(organizerDecree93Faq?.answer).toContain("Nghị định 13/2023/NĐ-CP")
+
+    const aiControlFaq = ORGANIZER_FAQS.find((i) => i.id === "organizer-ai-control-privacy")
+    expect(aiControlFaq?.answer).toContain("/me/campaigns/[id]")
+    expect(aiControlFaq?.answer).toContain("#updates")
+    expect(aiControlFaq?.answer).toContain("100% cục bộ trên trình duyệt")
+    expect(aiControlFaq?.answer).toContain("không gọi mạng")
+    expect(aiControlFaq?.answer).toContain("mã bệnh nhân")
+    expect(aiControlFaq?.answer).toContain("giữ nguyên các con số tiền VNĐ")
+    expect(aiControlFaq?.answer).toContain("POST /api/campaigns/update-ai-check")
+    expect(aiControlFaq?.answer).toContain("đồng tổ chức biên tập viên")
+    expect(aiControlFaq?.answer).toContain("không ghi nhật ký PII")
   })
 
   it("renders nothing when items is empty", () => {
