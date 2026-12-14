@@ -12,6 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v31C (2026-12-14)
+
+Changes on `dev` since Give v31B (`fd7c0940`, Campaign Update AI Coach &
+Pre-Publish Decree 13/2023 PII Guard on `/me/campaigns/[id]` — 100% App-only
+release, zero database schema changes, strict `dbAs` `#264` `content_only`
+isolation & browser-local Decree 13 PII masking):
+
+- Pure Decree 13 Update PII Guard, Transparency Scorer & Opt-In AI Coach API
+  (`POST /api/campaigns/update-ai-check`): adds client-safe
+  `apps/web/src/lib/campaign-update-assistant.ts` (ReDoS-safe browser-local
+  detector & VND/date/URL/`@give.vn`-safe auto-masker for VN phones,
+  CCCD/CMND, bank accounts, personal emails, beneficiary sensitive IDs, and
+  off-platform solicitation warnings; deterministic 0–100 5-check progress
+  update transparency scorer with Decree 93 Art. 19 visibility honesty nudge
+  and `<= 79` high-risk PII cap; shared Zod v4 request/response schemas and
+  zero-fabrication Vietnamese fallback coach, clean under
+  `client-boundary.test.ts`), plus `server-only`
+  `apps/web/src/server/campaign-update-ai/update-coach.ts` and
+  `apps/web/src/app/api/campaigns/update-ai-check/route.ts` enforcing
+  same-origin CSRF (`403`), auth (`401`), strict `application/json` + 16 KiB
+  streaming body cap (`415`/`413`), Zod validation (`400`), split read-only
+  pre-check + post-authz per-user HMAC-SHA256 rate limiting (`10 req / 15 min`,
+  `429` + `Retry-After`), strict `dbAs` `content_only` `#264` isolation (zero
+  `dbService()`, zero financial/organizer/donor queries), XML-isolated prompt
+  envelopes, URL/VND/date/Markdown-safe pre-LLM & post-LLM cross-newline PII
+  scrubbing across all 3 tiers (`dosclaw`, `ai-gateway`, `deterministic`), and
+  `Cache-Control: no-store` + `X-Content-Type-Options: nosniff` (`#655` /
+  `#659`).
+- `CampaignUpdateAssistant` Browser-Local PII Masker & Opt-In AI Coach UI on
+  `/me/campaigns/[id]`: adds `apps/web/src/components/campaign/CampaignUpdateAssistant.tsx`
+  and mounts it inside `<Panel id="updates">` right above `<ActionForm>` for
+  owners & accepted `#264` co-organizer editors across `draft`/`in_review`/
+  `live` (hidden on `suspended`/`cancelled`), providing zero-network instant
+  Decree 13 masked-only warnings, 1-click browser-local PII masking syncing
+  `MarkdownEditorField` Preview tab + per-field manual-edit-safe Undo +
+  oversized tail preservation, Vietnamese Telex/VNI IME composition guard,
+  `ActionForm` reset cleanup, Decree 93 Art. 19 visibility nudge, collapsible
+  `button[aria-expanded]` 5-item checklist, and explicit opt-in AI coaching
+  (`AbortController`, monotonic `requestSeqRef`, `safeParse`, `401`/`403`/
+  `413`/`429 Retry-After` handling, independent title/body/visibility
+  Apply/Undo) while upholding every `#updates` DOM contract & `DESIGN.md` token
+  rule (`#656` / `#660`).
+- Campaign Update PII Guard Privacy Truthfulness, Discoverability & Scoped DOS
+  Claw Guidance: updates `/bao-mat`, `/nghi-dinh-93` +
+  `decree-93-checklist.ts`, `/don-vi-to-chuc` + `PartnerFaqAccordion.tsx`
+  (preserving 6-question `/nghi-dinh-93` & 8-question `/don-vi-to-chuc`
+  `FAQPage` JSON-LD counts and v31A/v31B guarantees), and scoped DOS Claw
+  `guided-fallback.ts` intent routing with negative regression tests confirming
+  zero hijacking of Decree 93, disbursement redaction, statement-checker,
+  scam-check, or admin audit queries (`#657` / `#658`).
+
 ### Give v31B (2026-12-13)
 
 Changes on `dev` since Give v31A (`b49c656f`, Decree 93 Financial Transparency
@@ -3526,16 +3577,26 @@ Promoted with JOY's approval:
   `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
   #642), and release docs sync (#645).
 
-### Pending Production (on `dev` / Beta, 2026-12-13)
+- **Give v31B (`#647`–`#649`, 100% App-only release):** Give `main` merged
+  `dev` through #654 (merge commit `fd7c0940`, zero new database migrations,
+  verified live on `https://give.vn`: `/chien-dich/[slug]/bao-cao` `200` with
+  live vector SVG QR & non-payment notice, `/trai-nghiem` `200`, `/bao-mat`
+  `200`, `/nghi-dinh-93` `200` 6-question `FAQPage` JSON-LD, `/don-vi-to-chuc`
+  `200` 8-question `FAQPage` JSON-LD), deploying the pure `BigInt` Decree 93
+  accounting engine, vector QR builder & anonymous public loader (`#647` /
+  #650), printable A4 report upgrade, `VerificationQrCard`, `ReportToolbar`,
+  public-gated entry points & `/trai-nghiem` preview QR (`#648` / #652),
+  `/nghi-dinh-93`, `/don-vi-to-chuc`, `/bao-mat` & scoped DOS Claw guidance
+  (`#649` / #651), and release docs sync (#653).
 
-- **Give v31B (`#647`–`#649`, Decree 93 Financial Transparency Report —
-  Printable A4 & Browser-Local PDF Export with Live Vector Verification QR on
-  `/chien-dich/[slug]/bao-cao` — 100% App-only, zero DB changes):** pure
-  `BigInt` accounting engine, hardened vector verification QR builder &
-  strictly anonymous public loader (`#647` / `PR #650`), multi-page-safe A4
-  printable report upgrade, SSR `VerificationQrCard`, browser-local
-  `ReportToolbar`, public-gated entry points & `/trai-nghiem` non-payment
-  preview QR (`#648` / `PR #652`), and `/nghi-dinh-93`, `/don-vi-to-chuc`,
-  `/bao-mat` privacy copy & scoped DOS Claw guidance (`#649` / `PR #651`) are
-  staged on `dev` (`https://beta.give.vn`) awaiting owner Production promotion
+### Pending Production (on `dev` / Beta, 2026-12-14)
+
+- **Give v31C (`#655`–`#657`, Campaign Update AI Coach & Pre-Publish Decree 13
+  PII Guard on `/me/campaigns/[id]` — 100% App-only, zero DB changes):** pure
+  browser-local Decree 13 PII detector/VND-safe auto-masker, 0–100 transparency
+  scorer & `POST /api/campaigns/update-ai-check` (`#655` / `PR #659`),
+  `CampaignUpdateAssistant` UI wired into `<Panel id="updates">` on
+  `/me/campaigns/[id]` (`#656` / `PR #660`), and `/bao-mat`, `/nghi-dinh-93`,
+  `/don-vi-to-chuc` & scoped DOS Claw guidance (`#657` / `PR #658`) are staged
+  on `dev` (`https://beta.give.vn`) awaiting owner Production promotion
   approval.

@@ -42,20 +42,20 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#607`–`#609`, `PR #614`, `151ec16c`, 100% App-only) + Give v28
   (`#615`–`#617`, `PR #622`, `721d6109`, 100% App-only) + Give v29
   (`#623`–`#625`, `PR #630`, `d9185932`, 100% App-only) + Give v30
-  (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only) + **Give v31A
-  (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only)**.
+  (`#631`–`#633`, `PR #638`, `314c1546`, 100% App-only) + Give v31A
+  (`#639`–`#641`, `PR #646`, `b49c656f`, 100% App-only) + **Give v31B
+  (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v31B (`#647`–`#649`, PRs
-  `#650`–`#652`, Decree 93 Financial Transparency Report — Printable A4 &
-  Browser-Local PDF Export with Live Vector Verification QR on
-  `/chien-dich/[slug]/bao-cao` — 100% App-only, zero database changes)** — pure
-  `BigInt` VND accounting engine, vector verification QR builder & strictly
-  anonymous public loader (`PR #650`), multi-page-safe A4 printable report
-  upgrade, SSR `VerificationQrCard`, browser-local `ReportToolbar`, entry points
-  & `/trai-nghiem` preview QR (`PR #652`), and `/nghi-dinh-93`,
-  `/don-vi-to-chuc`, `/bao-mat` privacy copy & scoped DOS Claw guidance
-  (`PR #651`). Give v31B is staged on Beta awaiting owner Production promotion
+  PR also gets a Vercel preview). Includes **Give v31C (`#655`–`#657`, PRs
+  `#658`–`#660`, Campaign Update AI Coach & Pre-Publish Decree 13 PII Guard on
+  `/me/campaigns/[id]` — 100% App-only, zero database changes)** — pure
+  browser-local Decree 13 PII detector/VND-safe auto-masker, 0–100 transparency
+  scorer & `POST /api/campaigns/update-ai-check` (`PR #659`),
+  `CampaignUpdateAssistant` UI wired into `<Panel id="updates">` preserving all
+  `#updates` DOM contracts & `#264` co-organizer isolation (`PR #660`), and
+  `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` & scoped DOS Claw guidance
+  (`PR #658`). Give v31C is staged on Beta awaiting owner Production promotion
   approval.
 
 Shipped capabilities:
@@ -508,15 +508,24 @@ Shipped capabilities:
   `/me/campaigns/[id]/disbursements` (`#640` / `PR #644`), and `/bao-mat`,
   `/nghi-dinh-93`, `/don-vi-to-chuc` FAQ JSON-LD & DOS Claw guidance (`#641` /
   `PR #642`).
-- **Give v31B (`#647`–`#649`, on Beta / `dev`, Decree 93 Financial Transparency
-  Report — Printable A4 & Browser-Local PDF Export with Live Vector Verification
-  QR on `/chien-dich/[slug]/bao-cao`, 100% App-only, zero DB changes):** pure
-  `BigInt` accounting engine, hardened vector verification QR builder &
-  strictly anonymous public loader (`#647` / `PR #650`), multi-page-safe A4
-  printable report upgrade, SSR `VerificationQrCard`, browser-local
-  `ReportToolbar`, public-gated entry points & `/trai-nghiem` non-payment
-  preview QR (`#648` / `PR #652`), and `/nghi-dinh-93`, `/don-vi-to-chuc`,
-  `/bao-mat` privacy copy & scoped DOS Claw guidance (`#649` / `PR #651`).
+- **Give v31B (`#647`–`#649`, on Production via `PR #654`, Decree 93 Financial
+  Transparency Report — Printable A4 & Browser-Local PDF Export with Live Vector
+  Verification QR on `/chien-dich/[slug]/bao-cao`, 100% App-only, zero DB
+  changes):** pure `BigInt` accounting engine, hardened vector verification QR
+  builder & strictly anonymous public loader (`#647` / `PR #650`),
+  multi-page-safe A4 printable report upgrade, SSR `VerificationQrCard`,
+  browser-local `ReportToolbar`, public-gated entry points & `/trai-nghiem`
+  non-payment preview QR (`#648` / `PR #652`), and `/nghi-dinh-93`,
+  `/don-vi-to-chuc`, `/bao-mat` privacy copy & scoped DOS Claw guidance (`#649`
+  / `PR #651`).
+- **Give v31C (`#655`–`#657`, on Beta / `dev`, Campaign Update AI Coach &
+  Pre-Publish Decree 13 PII Guard on `/me/campaigns/[id]`, 100% App-only, zero
+  DB changes):** pure browser-local Decree 13 PII detector/VND-safe auto-masker,
+  0–100 transparency scorer & `POST /api/campaigns/update-ai-check` (`#655` /
+  `PR #659`), `CampaignUpdateAssistant` UI wired into `<Panel id="updates">`
+  preserving all `#updates` DOM contracts & `#264` co-organizer isolation
+  (`#656` / `PR #660`), and `/bao-mat`, `/nghi-dinh-93`, `/don-vi-to-chuc` &
+  scoped DOS Claw guidance (`#657` / `PR #658`).
 
 Full release history and Production promotions are tracked in
 [CHANGELOG.md](CHANGELOG.md).
