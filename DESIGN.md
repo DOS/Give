@@ -14,11 +14,12 @@ It replaces the visual parts of `docs/Design-Principles.md` (2025). The owner's 
 
 Give is a place where strangers send money to strangers. Every screen has to feel **calm, trustworthy and precise**, like a bank statement designed by a good editor. The quality bar is GoFundMe for clarity and Kickstarter for project pages.
 
-Three rules beat everything else:
+Four rules beat everything else:
 
 1. **One idea per section.** A section has one heading, one short paragraph at most, and one primary action.
 2. **Fewer boxes.** Use white space and alignment to group things, not borders. A border or a card has to earn its place. Nested boxes (a card inside a card, a bordered chip inside a card) are not allowed.
 3. **Everything sits on the grid.** Every left edge on a page lines up with the container edge or a grid column. Nothing is "about right".
+4. **Progressive disclosure, zero text walls.** Keep primary screens scannable: show only the short action-critical text inline, and move supplemental explanations, legal/privacy notes, and "why / how it works" context behind an `InfoTip` (`(i)` / `(?)`) or a native `<details>` disclosure.
 
 ## 2. Layout
 
@@ -174,6 +175,20 @@ Each component lives in `apps/web/src/components/ui` and is built on `shadcn/ui`
 - The label is 14px, weight 500, and sits 8px above the input.
 - Helper text and errors go 8px below the input, in 14px.
 
+### InfoTip ((i) / (?))
+
+A compact progressive-disclosure toggletip for supplemental context beside field labels, section headings, or inline terms.
+
+- **When to use what:**
+  - **Inline text / `hint`:** action-critical format examples, validation constraints, or errors a person must read before acting (one short line at most).
+  - **`(i)` (`variant="info"`):** supplemental context, definitions, privacy/legal clarifications, or fee/policy explanations (2–4 short sentences max).
+  - **`(?)` (`variant="help"`):** "why we ask for this" or "how this works" guidance beside a field or workflow control.
+  - **`<details>` / `Accordion`:** longer structured guidance, multi-step checklists, or reference tables that exceed a short popover.
+- **Visible framing budgets:** page headers get at most one short subtitle line; section intros get at most one short paragraph; form fields keep at most one concise `hint` line and move extra rationale into `<Field info={...}>`.
+- **Trigger:** visually 20px (`size-5`) with a 16px `InfoIcon` or `HelpCircleIcon`, 4px radius, `text-muted` (hover `bg-surface text-fg`), and a 44×44px invisible touch hit area (`::before` centered `size-11`, matching `Tag`). Always requires an explicit `label` (`aria-label`) describing what it explains—never bare `"?"` or `"i"`.
+- **Popover surface & positioning:** native `popover="auto"` + `popoverTarget` (`role="tooltip"`, placed immediately after the trigger in DOM order; never sets `aria-haspopup` and never steals focus on open). Uses `bg-raised`, `text-fg`, 1px `border`, 6px radius (`rounded-md`), `shadow-float`, `max-w-[min(20rem,calc(100vw-2rem))]`, 150ms opacity transition (`prefers-reduced-motion` turns it off), and is hidden in print (`print:hidden`).
+- **Browser fallback:** CSS Anchor Positioning (`position-area: block-end span-inline-end` with `position-try-fallbacks`) is strictly gated inside `@supports (position-area: block-end)`. Browsers without Anchor Positioning keep safe native placement until JS clamps the open panel near the trigger via `getBoundingClientRect()`; pre-Popover browsers fall back to React state + `Escape` / outside-click dismissal with zero polyfill bundles.
+
 ### Tag (category)
 
 A tag is **not** a button-sized box.
@@ -286,6 +301,8 @@ These are taken from the 2026-11 owner review:
 - A wall of filter chips wrapping onto 3 lines. Use one row plus a dropdown.
 - A page body that starts at a different left edge than the header. Use one container (2.1).
 - Relying on the browser to invent a dark theme. Design both themes (4).
+- Multi-sentence helper paragraphs, legal disclaimers, or "how it works" walls printed inline above or below form fields. Keep one short action-critical line inline and move supplemental context into `<InfoTip>` or `<Field info={...}>` (Rule 4 and 6.InfoTip).
+- Hover-only tooltips for essential explanations on mobile, or icon-only `(i)` / `(?)` buttons with a bare `"?"` or `"i"` accessible name. Use click/tap-toggled `<InfoTip>` with a descriptive `label`.
 
 ## 12. Definition of done for any UI PR
 
