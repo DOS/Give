@@ -102,7 +102,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           {/* Eight columns from 1024px (the receipt card keeps 9 to 12), so the headline's second line, about
               560px at 48px, fits from 1024px; the 18ch and 52ch measures still cap the headline and paragraph. */}
           <div className="col-span-full min-w-0 lg:col-span-8">
-            <h1 className="max-w-[18ch] text-display-phone tracking-tight sm:text-display">
+            <h1 className="max-w-[18ch] text-display-phone tracking-tight text-balance sm:text-display">
               Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
             </h1>
             <p className="mt-4 max-w-[52ch] text-lg text-muted sm:mt-6">
@@ -188,7 +188,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         aria-labelledby="hai-cach-heading"
         className="container-page scroll-mt-20 pt-16 lg:pt-24"
       >
-        <h2 id="hai-cach-heading" className="text-h2">
+        <h2 id="hai-cach-heading" className="text-h2 text-balance">
           Hai cách gây quỹ trên Give
         </h2>
         <div className="mt-6 grid gap-4 sm:gap-6 md:grid-cols-2">
@@ -243,7 +243,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <section aria-labelledby="to-chuc-heading" className="border-t border-border bg-surface">
         <div className="container-page flex flex-col gap-6 py-16 md:flex-row md:items-center md:justify-between md:gap-8">
           <div className="min-w-0">
-            <h2 id="to-chuc-heading" className="text-h2">
+            <h2 id="to-chuc-heading" className="text-h2 text-balance">
               Bạn có một việc cần gây quỹ?
             </h2>
             <p className="mt-2 max-w-[68ch] text-muted">
@@ -297,7 +297,7 @@ function CampaignStrip({
           tall as the heading and the cards sit 24px below it; below 375px the wrapped link sits 8px
           under the heading and the cards 24px below the link. */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-        <h2 id={id} className="text-h2">
+        <h2 id={id} className="text-h2 text-balance">
           {title}
         </h2>
         <Link

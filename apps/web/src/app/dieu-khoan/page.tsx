@@ -79,7 +79,7 @@ export default function TermsPage() {
             <Badge tone="info" icon={<LedgerIcon width={14} height={14} />}>
               Văn bản pháp lý · Phiên bản {TERMS_VERSION}
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Điều khoản sử dụng nền tảng Give.vn
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
@@ -122,7 +122,7 @@ export default function TermsPage() {
 
       <article className="container-page space-y-16 pt-12 pb-16 lg:space-y-24 lg:pt-16 lg:pb-24">
         <section id="vai-tro-phap-ly" aria-labelledby="vai-tro-phap-ly-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="vai-tro-phap-ly-heading" className="text-h2">
+          <h2 id="vai-tro-phap-ly-heading" className="text-h2 text-balance">
             1. Vai trò pháp lý của Give (nền tảng công nghệ không giữ tiền)
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -147,7 +147,7 @@ export default function TermsPage() {
         </section>
 
         <section id="don-vi-to-chuc" aria-labelledby="don-vi-to-chuc-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="don-vi-to-chuc-heading" className="text-h2">
+          <h2 id="don-vi-to-chuc-heading" className="text-h2 text-balance">
             2. Quyền và nghĩa vụ của Đơn vị tổ chức chiến dịch
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -190,7 +190,7 @@ export default function TermsPage() {
         </section>
 
         <section id="nguoi-ung-ho" aria-labelledby="nguoi-ung-ho-heading" className="max-w-[68ch] scroll-mt-24">
-          <h2 id="nguoi-ung-ho-heading" className="text-h2">
+          <h2 id="nguoi-ung-ho-heading" className="text-h2 text-balance">
             3. Quyền và lưu ý của Người ủng hộ / Người đồng hành
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -237,7 +237,7 @@ export default function TermsPage() {
           aria-labelledby="kiem-duyet-gian-lan-heading"
           className="max-w-[68ch] scroll-mt-24"
         >
-          <h2 id="kiem-duyet-gian-lan-heading" className="text-h2">
+          <h2 id="kiem-duyet-gian-lan-heading" className="text-h2 text-balance">
             4. Kiểm duyệt, phòng chống gian lận và tạm dừng chiến dịch
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -277,7 +277,7 @@ export default function TermsPage() {
           aria-labelledby="trach-nhiem-tranh-chap-heading"
           className="max-w-[68ch] scroll-mt-24"
         >
-          <h2 id="trach-nhiem-tranh-chap-heading" className="text-h2">
+          <h2 id="trach-nhiem-tranh-chap-heading" className="text-h2 text-balance">
             5. Giới hạn trách nhiệm và giải quyết tranh chấp
           </h2>
           <div className="mt-4 space-y-4 text-fg">
@@ -315,7 +315,7 @@ export default function TermsPage() {
 
       <section aria-labelledby="dieu-khoan-lien-quan-heading" className="border-t border-border bg-surface">
         <div className="container-page py-12 lg:py-16">
-          <h2 id="dieu-khoan-lien-quan-heading" className="text-h3">
+          <h2 id="dieu-khoan-lien-quan-heading" className="text-h3 text-balance">
             Tài liệu và trang liên quan
           </h2>
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">

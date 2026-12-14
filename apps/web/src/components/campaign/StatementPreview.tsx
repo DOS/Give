@@ -38,7 +38,7 @@ function RowNote({ row }: { row: StatementRow }) {
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
         <Badge>Không phải tiền ủng hộ</Badge>
-        <span className="text-sm text-muted">Ngân hàng giữ {formatVnd(fee)} phí</span>
+        <span className="text-sm text-muted tabular-nums">Ngân hàng giữ {formatVnd(fee)} phí</span>
       </span>
     )
   }
@@ -105,7 +105,7 @@ export function StatementPreview({
           />
         )}
         {!isBack && totals.other_in_amount > 0 && (
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted tabular-nums">
             Trong đó {formatVnd(totals.other_in_amount)} không phải tiền ủng hộ (người tổ chức nạp thêm, ngân hàng hoàn
             phí hoặc trả lãi), đã được Give giải trình trên sao kê.
           </p>
@@ -113,7 +113,7 @@ export function StatementPreview({
         {totals.own_transfer_amount > 0 && <OwnTransferNote amount={totals.own_transfer_amount} />}
         {totals.unexplained_out_count > 0 && (
           <Callout tone="warning">
-            <p>
+            <p className="tabular-nums">
               {totals.unexplained_out_count} khoản chi, tổng {formatVnd(totals.unexplained_out_amount)}, chưa được người
               tổ chức giải trình.
             </p>
