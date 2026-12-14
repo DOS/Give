@@ -12,6 +12,48 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v33 (2026-12-14)
+
+Changes on `dev` since Give v32B (`41d9d1ab`, Site-Wide UI/UX, Mobile 390px,
+`DESIGN.md` & `modern-web-guidance` Standardization — 100% App-only release,
+zero database schema changes):
+
+- Responsive Data Tables & Accessible 390px Scroll Regions: upgrades
+  `apps/web/src/components/ui/Table.tsx` with `print:overflow-visible`,
+  semantic-token pure-CSS scroll-edge cues (`print:[background-image:none]`),
+  and optional mobile `scrollHint` (`md:hidden print:hidden`), and migrates all
+  remaining raw `<table>` elements onto `@/components/ui/Table` (`role="region"`,
+  `tabIndex={0}`, Vietnamese `regionLabel`, right-aligned `numeric`
+  `tabular-nums` columns) across `/chien-dich/[slug]/bao-cao` (all 5 Decree 93
+  tables), `/me/statements`, `/me/statements/[batchId]`,
+  `OpenLedgerSection.tsx`, `/me/contributions/report`,
+  `/me/ambassadors/certificate`, `/me/campaigns/[id]/fulfillment/packing-slips`,
+  and `AnalyticsTab.tsx` while preserving all A4 `@media print` contracts
+  (`#675` / `#682`).
+- Mobile 44px Touch Targets, Summary Disclosures & `:user-invalid` Form
+  Feedback: upgrades `@utility field` in `apps/web/src/app/globals.css` with
+  `:user-invalid`, `[aria-invalid="true"]` danger border/ring, and
+  `motion-reduce:transition-none` matching `FIELD_CONTROL_CLASS`; raises mobile
+  touch targets to `>= 44px` (`min-h-11` / `min-w-11`) across `SiteFooter`,
+  `/du-toan` `BudgetPlannerClient`, `/nghi-dinh-93` `Decree93ChecklistClient`
+  (stretched clickable label row with safe `z-10` checkbox layering),
+  `TransparencySummaryBox`, `EmbedWidgetDisclosure`,
+  `OrganizerEmbedDisclosure`, `AmbassadorKitCard`, and `/admin/audit`
+  `<summary>` disclosures with `focus-visible` outlines (`#676` / `#680`).
+- Composited Motion Hygiene, Progress Primitives & `DESIGN.md` Shape
+  Compliance: removes `rounded-full` pills and layout-animating
+  `transition-[width]` across `SponsorMatchCard`, `/me/campaigns/[id]/fulfillment`,
+  `DonorImpactCard`, `MilestoneExecutionTracker`, and `CampaignUpdatesTimeline`,
+  standardizing on Give's accessible 4px `<Progress>` primitive, `rounded`
+  markers, and `motion-reduce:transition-none` (`#677` / `#679`).
+- Typography `text-balance` Headings & VND `tabular-nums` Alignment: applies
+  `text-balance` to short display/section headings in `PageHeader`, `/`,
+  `/chien-dich/[slug]`, `/gioi-thieu`, `/bao-mat`, `/dieu-khoan`,
+  `/doanh-nghiep`, `/de-xuat-csr`, `/don-vi-to-chuc`, `/kiem-tra-ai`,
+  `/kiem-tra-sao-ke`, and `/minh-bach`, and adds `tabular-nums` to VND/percent
+  figures in `/embed/[slug]`, `StatementPreview`, and `FeaturedReceipt` (`#678`
+  / `#681`).
+
 ### Give v32B (2026-12-14)
 
 Changes on `dev` since Give v32A (`6d127a0e`, Sample Project UI Cleanup &
@@ -3691,11 +3733,22 @@ Promoted with JOY's approval:
   `/don-vi-to-chuc` & scoped DOS Claw routing (`#665` / #666), and release docs
   sync (#669).
 
+- **Give v32B (`#671`, 100% App-only release):** Give `main` merged `dev`
+  through #674 (merge commit `41d9d1ab`, zero new database migrations, verified
+  live on `https://give.vn`: `/`, `/chien-dich`, `/trai-nghiem` all `200` with
+  zero `"Mẫu minh họa"` badges or yellow sample disclaimers, `(Dự án mẫu)`
+  cleanly in all 6 titles, 6/6 `/images/demo/*.jpg` `200`, and `/_next/image`
+  `200` 60 KB), deploying authentic editorial cover photography and clean sample
+  project UI (`#671` / #672) and release docs sync (#673).
+
 ### Pending Production (on `dev` / Beta, 2026-12-14)
 
-- **Give v32B (`#671`, Sample Project UI Cleanup & Authentic Editorial Cover
-  Photography — 100% App-only, zero DB changes):** clean `(Dự án mẫu)` titles,
-  removal of `"Mẫu minh họa"` badges and yellow sample disclaimer banners across
-  `/`, `/chien-dich`, and `/trai-nghiem`, and 6 real local editorial cover photos
-  served via `next/image` (`#671` / `PR #672`) are staged on `dev`
-  (`https://beta.give.vn`) awaiting owner Production promotion approval.
+- **Give v33 (`#675`–`#678`, Site-Wide UI/UX, Mobile 390px, `DESIGN.md` &
+  `modern-web-guidance` Standardization — 100% App-only, zero DB changes):**
+  responsive data tables & accessible 390px scroll regions (`#675` / `PR #682`),
+  mobile 44px touch targets, summary disclosures & `:user-invalid` `.field` form
+  feedback (`#676` / `PR #680`), composited motion hygiene, `<Progress>`
+  primitives & `DESIGN.md` shape compliance (`#677` / `PR #679`), and typography
+  `text-balance` headings & VND `tabular-nums` alignment (`#678` / `PR #681`)
+  are staged on `dev` (`https://beta.give.vn`) awaiting owner Production
+  promotion approval.
