@@ -63,11 +63,7 @@ export interface UnmatchedWorkbenchFilters {
 }
 
 export type CandidateMatchReason =
-  | SmartMatchReason
-  | "code_hint"
-  | "counterparty_name_match"
-  | "memo_name_match"
-  | "name_tokens_match"
+  SmartMatchReason | "code_hint" | "counterparty_name_match" | "memo_name_match" | "name_tokens_match"
 
 export type CandidateConfidence = "high" | "medium" | "low"
 
