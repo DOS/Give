@@ -105,6 +105,11 @@ function formatVerificationSummaryVi(summary: DossierVerificationResult["summary
   return parts.join(" · ")
 }
 
+function formatMalformedLinePreview(rawLine: string): string {
+  if (rawLine.length <= MAX_MALFORMED_LINE_DISPLAY_CHARS) return rawLine
+  return `${rawLine.slice(0, MAX_MALFORMED_LINE_DISPLAY_CHARS)}…`
+}
+
 function isZipFileName(name: string): boolean {
   return name.trim().toLowerCase().endsWith(".zip")
 }
@@ -362,6 +367,7 @@ export function DossierIntegrityVerifier() {
 
   const result = runState?.result ?? null
   const statusMeta = result ? STATUS_PRESENTATION[result.status] : null
+  const manifestSha256 = result?.metadata.manifestSha256 ?? null
 
   return (
     <div data-dossier-verifier className="min-w-0 space-y-6">
@@ -509,9 +515,10 @@ export function DossierIntegrityVerifier() {
               {result.message}
             </p>
             <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <p className="text-sm text-muted">
-                Nguồn kiểm tra: <strong className="font-semibold text-fg">{runState?.sourceLabel}</strong>
-                {runState?.isSample ? " · Hồ sơ mẫu minh họa tạo trực tiếp trên trình duyệt" : ""}
+              <p className="flex flex-wrap items-baseline gap-x-1 text-sm text-muted">
+                <span>Nguồn kiểm tra:</span>
+                <strong className="font-semibold text-fg">{runState?.sourceLabel}</strong>
+                {runState?.isSample && <span>· Hồ sơ mẫu minh họa tạo trực tiếp trên trình duyệt</span>}
               </p>
               <Button
                 type="button"
@@ -552,15 +559,15 @@ export function DossierIntegrityVerifier() {
               <div className="min-w-0">
                 <dt className="text-sm font-medium text-muted">SHA-256 của MANIFEST.txt</dt>
                 <dd className="mt-1 space-y-2">
-                  {result.metadata.manifestSha256 ? (
+                  {manifestSha256 ? (
                     <>
                       <span className="block" data-dossier-manifest-hash>
-                        <MachineId className="block break-all text-fg">{result.metadata.manifestSha256}</MachineId>
+                        <MachineId className="block break-all text-fg">{manifestSha256}</MachineId>
                       </span>
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() => void handleCopyManifestHash(result.metadata.manifestSha256!)}
+                        onClick={() => void handleCopyManifestHash(manifestSha256)}
                         className="px-2 text-sm text-primary"
                         data-dossier-copy-hash
                       >
@@ -616,10 +623,7 @@ export function DossierIntegrityVerifier() {
                   <li key={`${issue.lineNumber}-${issue.reason}`} className="min-w-0 break-words">
                     <span className="font-semibold tabular-nums">Dòng {issue.lineNumber}:</span>{" "}
                     <span>{MALFORMED_REASON_LABELS[issue.reason]}</span>{" "}
-                    <span className="text-muted">
-                      ({issue.rawLine.slice(0, MAX_MALFORMED_LINE_DISPLAY_CHARS)}
-                      {issue.rawLine.length > MAX_MALFORMED_LINE_DISPLAY_CHARS ? "…" : ""})
-                    </span>
+                    <span className="text-muted">({formatMalformedLinePreview(issue.rawLine)})</span>
                   </li>
                 ))}
               </ul>
