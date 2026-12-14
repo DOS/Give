@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { OrganizerAvatar } from "@/components/OrganizerAvatar"
 import { CheckIcon } from "@/components/ui/icons"
+import { Progress } from "@/components/ui/Progress"
 import type { DonorImpactSummary, FollowedOrganizer } from "@/lib/follows"
 import { formatVnd } from "@/lib/format"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
@@ -90,9 +91,15 @@ export function DonorImpactCard({
                       {formatVnd(item.total_vnd)} <span className="font-normal text-muted">· {share}%</span>
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded bg-surface" aria-hidden>
-                    <div className="h-full rounded bg-primary" style={{ width: `${widthPercent}%` }} />
-                  </div>
+                  <Progress
+                    value={widthPercent}
+                    max={100}
+                    size="md"
+                    track="surface"
+                    tone="primary"
+                    aria-label={`Phân bổ đóng góp danh mục ${item.category_name}`}
+                    aria-valuetext={`${share}%`}
+                  />
                 </li>
               )
             })}
@@ -108,7 +115,7 @@ export function DonorImpactCard({
               <li key={organizer.handle}>
                 <Link
                   href={organizerProfileHref(organizer.handle)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded border border-border bg-bg px-3 py-1.5 text-sm font-medium text-fg transition-colors hover:border-muted hover:bg-surface"
+                  className="inline-flex min-h-10 items-center gap-2 rounded border border-border bg-bg px-3 py-1.5 text-sm font-medium text-fg transition-colors duration-150 hover:border-muted hover:bg-surface motion-reduce:transition-none"
                 >
                   <OrganizerAvatar displayName={organizer.display_name} avatarUrl={organizer.avatar_url} size="md" />
                   <span className="max-w-44 truncate">{organizer.display_name}</span>

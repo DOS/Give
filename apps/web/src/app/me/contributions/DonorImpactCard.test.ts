@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { Window } from "happy-dom"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -76,5 +80,28 @@ describe("DonorImpactCard (/me/contributions, DOS/Give#315)", () => {
     const followingLink = win.document.querySelector('a[href="/me/following"]')
     expect(followingLink?.textContent).toBe("Đang theo dõi")
     expect(followingLink?.className).toContain("hit-area")
+
+    // DOS/Give#677: category breakdown uses accessible <Progress> with 4px radius & composited motion
+    const bars = Array.from(win.document.querySelectorAll('[data-slot="progress"][role="progressbar"]'))
+    expect(bars).toHaveLength(2)
+    expect(bars[0]?.getAttribute("aria-label")).toBe("Phân bổ đóng góp danh mục Y tế")
+    expect(bars[0]?.getAttribute("aria-valuetext")).toBe("60%")
+    expect(bars[0]?.className).toContain("rounded")
+    expect(bars[0]?.className).not.toContain("rounded-full")
+    expect(bars[0]?.querySelector('[data-slot="progress-indicator"]')?.className).toContain(
+      "motion-reduce:transition-none"
+    )
+    expect(bars[1]?.getAttribute("aria-label")).toBe("Phân bổ đóng góp danh mục Công nghệ")
+    expect(bars[1]?.getAttribute("aria-valuetext")).toBe("40%")
+    expect(html).not.toContain("rounded-full")
+    expect(html).not.toContain("transition-[width]")
+  })
+
+  it("keeps DonorImpactCard.tsx free of rounded-full pills and layout transition-[width] (DOS/Give#677)", () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const src = readFileSync(resolve(dir, "DonorImpactCard.tsx"), "utf8")
+    expect(src).not.toMatch(/\brounded-full\b/)
+    expect(src).not.toContain("transition-[width]")
+    expect(src).toContain('from "@/components/ui/Progress"')
   })
 })

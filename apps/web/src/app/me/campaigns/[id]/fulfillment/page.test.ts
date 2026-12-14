@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -560,7 +564,13 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       // Campaign-wide KPI strip (100 total paid pledges: 45% delivered, 75% survey response rate)
       expect(html).toContain("data-fulfillment-health")
       expect(html).toContain("Tổng 100 lượt đã thanh toán đủ")
+      expect(html).toContain('data-slot="progress"')
+      expect(html).toContain('role="progressbar"')
+      expect(html).toContain('aria-label="Tỷ lệ giao quà hoàn tất"')
       expect(html).toContain('aria-valuenow="45"')
+      expect(html).toContain("motion-reduce:transition-none")
+      expect(html).not.toContain("transition-[width]")
+      expect(html).not.toContain("rounded-full")
       expect(html).toContain("45 / 100 lượt đã giao")
       expect(html).toContain("75%")
       expect(html).toContain("75 đã trả lời · 25 chưa trả lời")
@@ -622,6 +632,14 @@ describe("FulfillmentPage (DOS/Give#217)", () => {
       const html = await renderPage(CAMPAIGN, { q: "GVBK" })
       expect(html).toContain("5000+ lượt ủng hộ khớp bộ lọc")
       expect(html).toContain("Trang 1 / 10+ (5000+ lượt ủng hộ)")
+    })
+
+    it("uses Progress primitive with zero transition-[width] or rounded-full regressions in page.tsx (DOS/Give#677)", () => {
+      const dir = dirname(fileURLToPath(import.meta.url))
+      const src = readFileSync(resolve(dir, "page.tsx"), "utf8")
+      expect(src).not.toContain("transition-[width]")
+      expect(src).not.toMatch(/\brounded-full\b/)
+      expect(src).toContain('from "@/components/ui/Progress"')
     })
   })
 })

@@ -176,11 +176,11 @@ export function CampaignUpdatesTimeline({
                   data-update-item={update.id}
                   data-update-visibility={update.visibility}
                   data-update-locked={update.locked ? "true" : "false"}
-                  className="relative scroll-mt-24 card p-4 transition-colors target:border-primary target:ring-2 target:ring-primary/20 sm:p-6"
+                  className="relative scroll-mt-24 card p-4 transition-colors duration-150 target:border-primary target:ring-2 target:ring-primary/20 motion-reduce:transition-none sm:p-6"
                 >
                   <span
                     aria-hidden
-                    className="hidden sm:absolute sm:top-7 sm:-left-[31px] sm:inline-flex sm:size-3 sm:rounded-full sm:border-2 sm:border-bg sm:bg-primary"
+                    className="hidden sm:absolute sm:top-7 sm:-left-[31px] sm:inline-flex sm:size-3 sm:rounded sm:border-2 sm:border-bg sm:bg-primary"
                   />
 
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">

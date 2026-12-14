@@ -125,14 +125,14 @@ export function MilestoneExecutionTracker({
                 data-milestone-item={milestone.id}
                 data-milestone-state={milestone.executionState}
                 className={clsx(
-                  "rounded-md border p-4 transition-colors",
+                  "rounded-md border p-4 transition-colors duration-150 motion-reduce:transition-none",
                   isComplete ? "border-primary/40 bg-primary-soft/20" : "border-border bg-bg"
                 )}
               >
                 <div className="flex items-start gap-3">
                   <span
                     className={clsx(
-                      "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                      "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded text-xs font-bold tabular-nums",
                       isComplete ? "bg-primary text-primary-fg" : "bg-surface text-muted ring-1 ring-border"
                     )}
                     aria-hidden
