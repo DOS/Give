@@ -304,7 +304,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
       normalized
     )
   const matchesReceiptImageContext =
-    /(?:anh\s+(?:hoa don|chung tu|bien nhan)|(?:hoa don|chung tu|bien nhan)\s+(?:giai ngan|khoan chi)|xoa\s+(?:exif|gps)|canvas\s*2d)/.test(
+    /(?:anh\s+(?:hoa don|chung tu|bien nhan)|(?:hoa don|chung tu|bien nhan)\s+(?:giai ngan|khoan chi)|(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii)\s+(?:tren|cua|o)\s+(?:anh\s+)?(?:hoa don|chung tu|bien nhan)|(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:hoa don|chung tu|bien nhan)|xoa\s+(?:exif|gps)|canvas\s*2d)/.test(
       normalized
     )
   const matchesRawDecree93Report =
@@ -313,7 +313,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     )
   const matchesRawCampaignUpdateCoach =
     !matchesReceiptImageContext &&
-    /(?:(?:soan|viet|dang|chuan bi|kiem tra|ra soat|sua|chinh sua)\s+(?:(?:bai|ban tin|tin|thong bao)\s+)?cap nhat(?:\s+(?:chien dich|tien do|giai ngan|tai chinh|cho nguoi ung ho))?|(?:bai|ban tin)\s+cap nhat(?:\s+(?:chien dich|tien do|giai ngan|tai chinh|cho nguoi ung ho))?|cap nhat\s+(?:tien do|chien dich)\b.*(?:cho nguoi ung ho|cong khai|pii|lo thong tin|thong tin ca nhan|du lieu ca nhan|nghi dinh 13|nd\s*13|che(?:\s+mo|\s+an)?\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|an\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|tro ly\s+(?:bien tap|ai)|ai\s+bien tap|truoc khi dang)|(?:lo thong tin|thong tin ca nhan|du lieu ca nhan|pii|nghi dinh 13|nd\s*13|che(?:\s+mo|\s+an)?\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|an\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|tro ly\s+(?:bien tap|ai)|ai\s+bien tap).*(?:(?:bai|ban tin)\s+cap nhat|dang\s+cap nhat|cap nhat\s+(?:tien do|chien dich)|#updates)|#updates\b|update-ai-check\b)/.test(
+    /(?:(?:soan|viet|dang|chuan bi|kiem tra|ra soat|sua|chinh sua)\s+(?:bai|ban tin|tin|thong bao)\s+cap nhat\b|(?:soan|viet|dang|chuan bi|kiem tra|ra soat|sua|chinh sua)\s+cap nhat\s+(?:tien do|giai ngan|tai chinh|cho nguoi ung ho)\b|(?:soan|viet)\s+cap nhat\s+chien dich\b|(?:bai|ban tin)\s+cap nhat(?:\s+(?:chien dich|tien do|giai ngan|tai chinh|cho nguoi ung ho))?|cap nhat\s+(?:tien do|chien dich)\b.*(?:cho nguoi ung ho|cong khai|pii|lo thong tin|thong tin ca nhan|du lieu ca nhan|nghi dinh 13|nd\s*13|che(?:\s+mo|\s+an)?\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|an\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|tro ly\s+(?:bien tap|ai)|ai\s+bien tap|truoc khi dang)|(?:lo thong tin|thong tin ca nhan|du lieu ca nhan|pii|nghi dinh 13|nd\s*13|che(?:\s+mo|\s+an)?\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|an\s+(?:sdt|so dien thoai|cccd|cmnd|stk|thong tin|du lieu|pii)|tro ly\s+(?:bien tap|ai)|ai\s+bien tap).*(?:(?:bai|ban tin)\s+cap nhat|dang\s+cap nhat\s+(?:tien do|chien dich|giai ngan|tai chinh|cho nguoi ung ho)\b|cap nhat\s+(?:tien do|chien dich)|#updates)|#updates\b|update-ai-check\b)/.test(
       normalized
     )
   const matchesCampaignUpdateCoach =
@@ -323,7 +323,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     !matchesCampaignPreflight &&
     !matchesViolationReport &&
     !matchesRawDecree93Report &&
-    !(input.mode === "public" && matchesAdminAudit)
+    !(input.mode === "public" && /(tham dinh|duyet chien dich|kiem duyet)/.test(normalized))
   const matchesRawDisbursementEvidenceRedaction =
     /(?:(?:che(?:\s+mo)?|an|lam mo|boi den)\s+(?:cccd|cmnd|sdt|so dien thoai|thong tin ca nhan|du lieu ca nhan|pii|anh chung tu|anh hoa don|hoa don|bien nhan)|giai trinh\s+khoan chi|doi chieu\s+(?:anh\s+)?(?:hoa don|chung tu)(?:\s+(?:giai ngan|khoan chi))?|doc\s+(?:anh\s+)?(?:hoa don|chung tu)\s+(?:giai ngan|khoan chi)|(?:nghi dinh 13|nd\s*13)\b.*(?:chung tu|hoa don|giai ngan|che anh|che pii|che thong tin|che cccd)|(?:chung tu|hoa don|giai ngan).*(?:nghi dinh 13|nd\s*13)\b|xoa\s+(?:exif|gps)\b.*(?:chung tu|hoa don|giai ngan|anh))/.test(
       normalized

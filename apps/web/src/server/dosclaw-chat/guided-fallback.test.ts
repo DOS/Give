@@ -457,6 +457,8 @@ describe("guided-fallback", () => {
       "đăng bản tin cập nhật cho người ủng hộ",
       "cách che SĐT CCCD trong bài cập nhật chiến dịch",
       "Bản tin cập nhật giải ngân chiến dịch có cần đặt Công khai theo Nghị định 93 không?",
+      "Bản tin cập nhật báo cáo tiến độ cho người ủng hộ viết thế nào?",
+      "Có checklist kiểm tra lộ PII trước khi đăng bài cập nhật chiến dịch không?",
     ]
 
     for (const text of positivePrompts) {
@@ -532,6 +534,9 @@ describe("guided-fallback", () => {
     for (const text of [
       "che mờ CCCD hóa đơn giải ngân",
       "Làm sao che mờ CCCD trên ảnh hóa đơn trước khi in báo cáo Nghị định 93?",
+      "Làm sao che mờ CCCD trên hóa đơn trước khi đăng cập nhật tiến độ?",
+      "che mờ CCCD trên chứng từ trước khi đăng cập nhật giải ngân",
+      "Mình đang cập nhật chứng từ và muốn che CCCD theo Nghị định 13",
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
       expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
@@ -555,6 +560,43 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).not.toContain("#updates")
       expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
     }
+
+    // Negative regression 7: Bare "đang cập nhật" / "sửa cập nhật" / "cập nhật sao kê" must NEVER hijack Decree 93, Statement Checker, Budget, or Organizer guidance
+    for (const text of [
+      "Mình đang cập nhật sao kê cho chiến dịch thì cần làm gì?",
+      "Đang cập nhật hồ sơ Nghị định 93 (Điều 17)",
+      "kiểm tra cập nhật sao kê",
+    ]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+
+    const statementBankUpdate = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "cập nhật sao kê ngân hàng",
+    })
+    expect(statementBankUpdate).toContain("/kiem-tra-sao-ke")
+    expect(statementBankUpdate).not.toContain("#updates")
+    expect(statementBankUpdate).not.toContain("update-ai-check")
+
+    const budgetMilestoneUpdate = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "owner",
+      text: "sửa cập nhật mốc giải ngân",
+    })
+    expect(budgetMilestoneUpdate).toContain("/du-toan")
+    expect(budgetMilestoneUpdate).not.toContain("#updates")
+    expect(budgetMilestoneUpdate).not.toContain("update-ai-check")
+
+    const organizerDescEdit = buildGuidedVietnameseResponse({
+      mode: "organizer",
+      scope: "owner",
+      text: "chỉnh sửa cập nhật nội dung mô tả chiến dịch",
+    })
+    expect(organizerDescEdit).not.toContain("#updates")
+    expect(organizerDescEdit).not.toContain("update-ai-check")
   })
 
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
