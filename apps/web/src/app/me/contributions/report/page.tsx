@@ -7,6 +7,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { DownloadIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import {
   annualGivingReportHref,
   buildAnnualGivingReport,
@@ -373,76 +374,75 @@ export default async function AnnualGivingReportPage({
                 dịch / dự án đang ở trạng thái công khai hợp lệ.
               </p>
 
-              <div className="mt-4 overflow-x-auto print:overflow-visible">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-muted">
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Chiến dịch / Dự án
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Loại
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Số lượt
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Đã xác nhận (VND)
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                        Tỷ trọng
-                      </th>
-                      <th scope="col" className="py-2 font-semibold">
-                        Sao kê đối chiếu
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {report.campaigns.map((group) => (
-                      <tr key={group.campaignId}>
-                        <td className="py-3 pr-4">
-                          <div className="min-w-0">
-                            {group.campaignPath ? (
-                              <Link
-                                href={group.campaignPath}
-                                className="font-semibold break-words text-fg underline-offset-4 hover:text-primary hover:underline print:no-underline"
-                              >
-                                {group.title}
-                              </Link>
-                            ) : (
-                              <span className="font-semibold break-words text-fg">{group.title}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 pr-4 whitespace-nowrap">
-                          <Badge tone={group.type === "back" ? "accent" : "brand"}>{group.typeLabel}</Badge>
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">{COUNT.format(group.confirmedCount)}</td>
-                        <td className="py-3 pr-4 text-right font-semibold text-fg">
-                          {formatVnd(group.confirmedTotalVnd)}
-                        </td>
-                        <td className="py-3 pr-4 text-right text-muted">
-                          {formatShare(group.confirmedTotalVnd, group.sharePercent)}
-                        </td>
-                        <td className="py-3">
-                          {group.statementPath ? (
-                            <div className="min-w-0">
-                              <Link href={group.statementPath} className="link print:hidden">
-                                Xem sao kê
-                              </Link>
-                              <span className="hidden text-sm break-all text-muted print:inline">
-                                {group.statementUrl ?? group.statementPath}
-                              </span>
-                            </div>
+              <Table
+                regionLabel="Bảng tổng hợp ủng hộ đã xác nhận theo chiến dịch và dự án"
+                wrapperClassName="mt-4"
+                scrollHint
+                className="border-collapse"
+              >
+                <TableHeader className="bg-raised">
+                  <TableRow className="hover:bg-raised">
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Chiến dịch / Dự án</TableHead>
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Loại</TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Số lượt
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Đã xác nhận (VND)
+                    </TableHead>
+                    <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                      Tỷ trọng
+                    </TableHead>
+                    <TableHead className="px-0 py-2 font-semibold">Sao kê đối chiếu</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="tabular-nums">
+                  {report.campaigns.map((group) => (
+                    <TableRow key={group.campaignId}>
+                      <TableCell className="px-0 py-3 pr-4">
+                        <div className="min-w-0">
+                          {group.campaignPath ? (
+                            <Link
+                              href={group.campaignPath}
+                              className="font-semibold break-words text-fg underline-offset-4 hover:text-primary hover:underline print:no-underline"
+                            >
+                              {group.title}
+                            </Link>
                           ) : (
-                            <span className="text-muted">Không công khai</span>
+                            <span className="font-semibold break-words text-fg">{group.title}</span>
                           )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
+                        <Badge tone={group.type === "back" ? "accent" : "brand"}>{group.typeLabel}</Badge>
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        {COUNT.format(group.confirmedCount)}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 font-semibold">
+                        {formatVnd(group.confirmedTotalVnd)}
+                      </TableCell>
+                      <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                        {formatShare(group.confirmedTotalVnd, group.sharePercent)}
+                      </TableCell>
+                      <TableCell className="px-0 py-3">
+                        {group.statementPath ? (
+                          <div className="min-w-0">
+                            <Link href={group.statementPath} className="link print:hidden">
+                              Xem sao kê
+                            </Link>
+                            <span className="hidden text-sm break-all text-muted print:inline">
+                              {group.statementUrl ?? group.statementPath}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-muted">Không công khai</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </section>
 
             {/* Section 3: Chronological Confirmed GV… Appendix (multi-page safe: NO `.card` class) */}
@@ -459,63 +459,56 @@ export default async function AnnualGivingReportPage({
                 dùng để đối chiếu trực tiếp trên sao kê công khai của chiến dịch tương ứng.
               </p>
 
-              <div className="mt-4 overflow-x-auto print:overflow-visible">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-muted">
-                      <th scope="col" className="py-2 pr-3 font-semibold">
-                        #
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Thời gian (VN)
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Mã đối chiếu
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Chiến dịch / Dự án
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold">
-                        Trạng thái
-                      </th>
-                      <th scope="col" className="py-2 text-right font-semibold">
-                        Thực nhận (VND)
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {report.appendix.map((entry, idx) => (
-                      <tr key={entry.id}>
-                        <td className="py-3 pr-3 text-muted">{COUNT.format(idx + 1)}</td>
-                        <td className="py-3 pr-4 whitespace-nowrap text-fg">{entry.createdAtText}</td>
-                        <td className="py-3 pr-4 whitespace-nowrap">
-                          <RefCode>{entry.referenceCode}</RefCode>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <div className="min-w-0">
-                            <span className="font-medium break-words text-fg">{entry.campaignTitle}</span>
-                            <span className="ml-2 text-muted">({entry.typeLabel})</span>
-                          </div>
-                        </td>
-                        <td className="py-3 pr-4 whitespace-nowrap text-fg">{entry.statusLabel}</td>
-                        <td className="py-3 text-right font-semibold whitespace-nowrap text-fg">
-                          {formatVnd(entry.receivedAmountVnd)}
-                        </td>
-                      </tr>
-                    ))}
+              <Table
+                regionLabel="Phụ lục chi tiết các lượt ủng hộ đã xác nhận"
+                wrapperClassName="mt-4"
+                scrollHint
+                className="border-collapse"
+              >
+                <TableHeader className="bg-raised">
+                  <TableRow className="hover:bg-raised">
+                    <TableHead className="px-0 py-2 pr-3 font-semibold">#</TableHead>
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Thời gian (VN)</TableHead>
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Mã đối chiếu</TableHead>
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Chiến dịch / Dự án</TableHead>
+                    <TableHead className="px-0 py-2 pr-4 font-semibold">Trạng thái</TableHead>
+                    <TableHead numeric className="px-0 py-2 font-semibold">
+                      Thực nhận (VND)
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="tabular-nums">
+                  {report.appendix.map((entry, idx) => (
+                    <TableRow key={entry.id}>
+                      <TableCell className="px-0 py-3 pr-3 text-muted tabular-nums">{COUNT.format(idx + 1)}</TableCell>
+                      <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">{entry.createdAtText}</TableCell>
+                      <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
+                        <RefCode>{entry.referenceCode}</RefCode>
+                      </TableCell>
+                      <TableCell className="px-0 py-3 pr-4">
+                        <div className="min-w-0">
+                          <span className="font-medium break-words text-fg">{entry.campaignTitle}</span>
+                          <span className="ml-2 text-muted">({entry.typeLabel})</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">{entry.statusLabel}</TableCell>
+                      <TableCell numeric className="px-0 py-3 font-semibold whitespace-nowrap">
+                        {formatVnd(entry.receivedAmountVnd)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
 
-                    <tr className="bg-surface/60 [print-color-adjust:exact]">
-                      <th scope="row" colSpan={5} className="py-3 pr-4 font-semibold text-fg">
-                        Tổng cộng thực nhận đã xác nhận năm {report.year} ({COUNT.format(report.totalConfirmedCount)}{" "}
-                        lượt)
-                      </th>
-                      <td className="py-3 text-right font-bold whitespace-nowrap text-primary">
-                        {formatVnd(report.totalConfirmedVnd)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                  <TableRow className="bg-surface/60 [print-color-adjust:exact]">
+                    <TableHead scope="row" colSpan={5} className="px-0 py-3 pr-4 font-semibold text-fg">
+                      Tổng cộng thực nhận đã xác nhận năm {report.year} ({COUNT.format(report.totalConfirmedCount)}{" "}
+                      lượt)
+                    </TableHead>
+                    <TableCell numeric className="px-0 py-3 font-bold whitespace-nowrap text-primary">
+                      {formatVnd(report.totalConfirmedVnd)}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
             </section>
           </>
         )}

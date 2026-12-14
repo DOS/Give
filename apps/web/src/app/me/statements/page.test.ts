@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     dailyLimitVnd: number
   } | null,
   accounts: [] as unknown[],
+  batches: [] as unknown[],
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -35,7 +36,7 @@ vi.mock("@/lib/campaigns", async (original) => ({
 vi.mock("@/lib/statement-import", async (original) => ({
   ...(await original<typeof import("@/lib/statement-import")>()),
   listUploadAccounts: vi.fn(async () => state.accounts),
-  listBatches: vi.fn(async () => []),
+  listBatches: vi.fn(async () => state.batches),
   countWaitingRows: vi.fn(async () => new Map()),
   accountLabels: vi.fn(async () => new Map()),
   getReviewSettings: vi.fn(async () => state.settings),
@@ -63,6 +64,7 @@ async function text(): Promise<string> {
 beforeEach(() => {
   state.settings = { thresholdVnd: 20000000, dailyLimitVnd: 100000000 }
   state.accounts = [account(VIEWER)]
+  state.batches = []
 })
 
 describe("StatementsPage finance review notice (DOS/Give#57)", () => {
@@ -117,5 +119,40 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(parserSelect).not.toBeNull()
     const optionValues = [...parserSelect!.querySelectorAll("option")].map((o) => o.getAttribute("value"))
     expect(optionValues).toEqual(["tcb-business", "universal-vn"])
+  })
+
+  it("renders recent statement batches inside an accessible responsive Table with tabular-nums counts (DOS/Give#675)", async () => {
+    state.batches = [
+      {
+        id: "cccccccc-0000-4000-8000-000000000001",
+        receiving_account_id: "bbbbbbbb-0000-4000-8000-000000000001",
+        batch_no: 7,
+        parser: "tcb-business",
+        period_from: "2026-11-01",
+        period_to: "2026-11-30",
+        row_count: 142,
+        staged_at: "2026-12-01T08:00:00.000Z",
+        imported_at: "2026-12-01T08:01:00.000Z",
+      },
+    ]
+
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+    const container = doc.querySelector<HTMLElement>('[data-slot="table-container"]')!
+    expect(container).not.toBeNull()
+    expect(container.getAttribute("role")).toBe("region")
+    expect(container.getAttribute("tabindex")).toBe("0")
+    expect(container.getAttribute("aria-label")).toBe("Bảng các lần tải sao kê ngân hàng")
+    expect(container.className).toContain("overflow-x-auto")
+    expect(container.className).toContain("print:overflow-visible")
+    expect(container.querySelector('[data-slot="table-scroll-hint"]')).not.toBeNull()
+
+    const countHeader = doc.querySelectorAll('thead th[data-slot="table-head"]')[3]!
+    expect(countHeader.className).toContain("text-right")
+    expect(countHeader.className).toContain("tabular-nums")
+    const countCell = doc.querySelectorAll('tbody td[data-slot="table-cell"]')[3]!
+    expect(countCell.className).toContain("text-right")
+    expect(countCell.className).toContain("tabular-nums")
+    expect(countCell.textContent).toBe("142")
   })
 })

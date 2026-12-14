@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckBadgeIcon, DownloadIcon, HeartIcon, LockIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import {
   ambassadorHubExportFilename,
   ambassadorHubExportHref,
@@ -284,95 +285,94 @@ export default async function AmbassadorCertificatePage() {
               khai chỉ hiển thị đối với các chiến dịch ở trạng thái công khai hợp lệ.
             </p>
 
-            <div className="mt-4 overflow-x-auto print:overflow-visible">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border text-muted">
-                    <th scope="col" className="py-2 pr-4 font-semibold">
-                      Chiến dịch / Dự án
-                    </th>
-                    <th scope="col" className="py-2 pr-4 font-semibold">
-                      Loại
-                    </th>
-                    <th scope="col" className="py-2 pr-4 font-semibold">
-                      Tên đại sứ
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                      Lượt đối soát
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                      Tổng lan tỏa (VND)
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                      Tỷ trọng
-                    </th>
-                    <th scope="col" className="py-2 font-semibold">
-                      Sao kê đối chiếu
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border tabular-nums">
-                  {cert.verifiedRows.map((row) => (
-                    <tr key={`${row.campaignId}-${row.refCode}`}>
-                      <td className="py-3 pr-4">
-                        <div className="min-w-0">
-                          {row.campaignPath ? (
-                            <Link
-                              href={row.campaignPath}
-                              className="font-semibold break-words text-fg underline-offset-4 hover:text-primary hover:underline print:no-underline"
-                            >
-                              {row.campaignTitle}
-                            </Link>
-                          ) : (
-                            <span className="font-semibold break-words text-fg">{row.campaignTitle}</span>
-                          )}
-                          <p className="text-sm text-muted">{row.campaignStatusLabel}</p>
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        <Badge tone={row.campaignType === "back" ? "accent" : "brand"}>{row.campaignTypeLabel}</Badge>
-                      </td>
-                      <td className="py-3 pr-4 break-words text-fg">{row.displayName}</td>
-                      <td className="py-3 pr-4 text-right text-muted">{formatAmbassadorCount(row.matchedCount)}</td>
-                      <td className="py-3 pr-4 text-right font-semibold whitespace-nowrap text-fg">
-                        {formatAmbassadorVnd(row.matchedTotalVnd)}
-                      </td>
-                      <td className="py-3 pr-4 text-right text-muted">
-                        {formatAmbassadorSharePercent(row.matchedTotalVnd, row.sharePercent)}
-                      </td>
-                      <td className="py-3">
-                        {row.statementPath ? (
-                          <div className="min-w-0">
-                            <Link href={row.statementPath} className="link print:hidden">
-                              Xem sao kê
-                            </Link>
-                            <span className="hidden text-sm break-all text-muted print:inline">
-                              {row.statementUrl ?? row.statementPath}
-                            </span>
-                          </div>
+            <Table
+              regionLabel="Bảng chi tiết tác động đại sứ lan tỏa theo chiến dịch"
+              wrapperClassName="mt-4"
+              scrollHint
+              className="border-collapse"
+            >
+              <TableHeader className="bg-raised">
+                <TableRow className="hover:bg-raised">
+                  <TableHead className="px-0 py-2 pr-4 font-semibold">Chiến dịch / Dự án</TableHead>
+                  <TableHead className="px-0 py-2 pr-4 font-semibold">Loại</TableHead>
+                  <TableHead className="px-0 py-2 pr-4 font-semibold">Tên đại sứ</TableHead>
+                  <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                    Lượt đối soát
+                  </TableHead>
+                  <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                    Tổng lan tỏa (VND)
+                  </TableHead>
+                  <TableHead numeric className="px-0 py-2 pr-4 font-semibold">
+                    Tỷ trọng
+                  </TableHead>
+                  <TableHead className="px-0 py-2 font-semibold">Sao kê đối chiếu</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="tabular-nums">
+                {cert.verifiedRows.map((row) => (
+                  <TableRow key={`${row.campaignId}-${row.refCode}`}>
+                    <TableCell className="px-0 py-3 pr-4">
+                      <div className="min-w-0">
+                        {row.campaignPath ? (
+                          <Link
+                            href={row.campaignPath}
+                            className="font-semibold break-words text-fg underline-offset-4 hover:text-primary hover:underline print:no-underline"
+                          >
+                            {row.campaignTitle}
+                          </Link>
                         ) : (
-                          <span className="text-muted">Không công khai</span>
+                          <span className="font-semibold break-words text-fg">{row.campaignTitle}</span>
                         )}
-                      </td>
-                    </tr>
-                  ))}
+                        <p className="text-sm text-muted">{row.campaignStatusLabel}</p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-0 py-3 pr-4 whitespace-nowrap">
+                      <Badge tone={row.campaignType === "back" ? "accent" : "brand"}>{row.campaignTypeLabel}</Badge>
+                    </TableCell>
+                    <TableCell className="px-0 py-3 pr-4 break-words">{row.displayName}</TableCell>
+                    <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                      {formatAmbassadorCount(row.matchedCount)}
+                    </TableCell>
+                    <TableCell numeric className="px-0 py-3 pr-4 font-semibold whitespace-nowrap">
+                      {formatAmbassadorVnd(row.matchedTotalVnd)}
+                    </TableCell>
+                    <TableCell numeric className="px-0 py-3 pr-4 text-muted">
+                      {formatAmbassadorSharePercent(row.matchedTotalVnd, row.sharePercent)}
+                    </TableCell>
+                    <TableCell className="px-0 py-3">
+                      {row.statementPath ? (
+                        <div className="min-w-0">
+                          <Link href={row.statementPath} className="link print:hidden">
+                            Xem sao kê
+                          </Link>
+                          <span className="hidden text-sm break-all text-muted print:inline">
+                            {row.statementUrl ?? row.statementPath}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-muted">Không công khai</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
 
-                  <tr className="bg-surface/60 [print-color-adjust:exact]">
-                    <th scope="row" colSpan={3} className="py-3 pr-4 font-semibold text-fg">
-                      Tổng cộng đã đối soát ({formatAmbassadorCount(cert.verifiedRows.length)} chiến dịch)
-                    </th>
-                    <td className="py-3 pr-4 text-right font-semibold text-fg">
-                      {formatAmbassadorCount(cert.summary.totalMatchedCount)}
-                    </td>
-                    <td className="py-3 pr-4 text-right font-bold whitespace-nowrap text-primary">
-                      {formatAmbassadorVnd(cert.summary.totalMatchedVnd)}
-                    </td>
-                    <td className="py-3 pr-4 text-right font-semibold text-muted">100%</td>
-                    <td className="py-3 text-muted">—</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+                <TableRow className="bg-surface/60 [print-color-adjust:exact]">
+                  <TableHead scope="row" colSpan={3} className="px-0 py-3 pr-4 font-semibold text-fg">
+                    Tổng cộng đã đối soát ({formatAmbassadorCount(cert.verifiedRows.length)} chiến dịch)
+                  </TableHead>
+                  <TableCell numeric className="px-0 py-3 pr-4 font-semibold">
+                    {formatAmbassadorCount(cert.summary.totalMatchedCount)}
+                  </TableCell>
+                  <TableCell numeric className="px-0 py-3 pr-4 font-bold whitespace-nowrap text-primary">
+                    {formatAmbassadorVnd(cert.summary.totalMatchedVnd)}
+                  </TableCell>
+                  <TableCell numeric className="px-0 py-3 pr-4 font-semibold text-muted">
+                    100%
+                  </TableCell>
+                  <TableCell className="px-0 py-3 text-muted">—</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </section>
 
           {/* Decree 93 Non-Tax-Receipt & Transparency Disclaimer */}

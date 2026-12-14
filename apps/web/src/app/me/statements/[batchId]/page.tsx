@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon, DownloadIcon } from "@/components/ui/icons"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { MachineId } from "@/components/ui/RefCode"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { TagLink } from "@/components/ui/Tag"
 import { requireSession } from "@/lib/auth/session"
 import { isStaff } from "@/lib/campaigns"
@@ -317,75 +318,65 @@ export default async function BatchPage({
             }
           />
         ) : (
-          <div
-            role="region"
-            aria-label="Bảng các dòng sao kê (cuộn ngang)"
-            tabIndex={0}
-            className="overflow-x-auto card"
+          <Table
+            regionLabel="Bảng chi tiết các dòng giao dịch sao kê"
+            wrapperClassName="card"
+            scrollHint
+            className="min-w-[56rem]"
           >
-            <table className="w-full min-w-[56rem] text-left text-sm">
-              <thead className="border-b border-border bg-surface text-muted">
-                <tr>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Dòng
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Ngày
-                  </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium">
-                    Số tiền
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Nội dung
-                  </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium">
-                    Số dư sau
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Trạng thái
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-fg">
-                {pageResult.rows.map((row) => (
-                  <tr key={row.id} className="align-top">
-                    <td className="px-4 py-3 text-muted tabular-nums">{row.row_no}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
-                    </td>
-                    <td
-                      className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${row.direction === "in" ? "text-primary" : "text-fg"}`}
-                    >
-                      {signedAmount(row.direction, row.amount)}
-                    </td>
-                    <td className="max-w-xs px-4 py-3 break-words">
-                      {row.description ?? "—"}
-                      {row.counterparty_name && <div className="text-sm text-muted">{row.counterparty_name}</div>}
-                      {row.provider_tx_id && (
-                        <div className="text-muted">
-                          <MachineId>{row.provider_tx_id}</MachineId>
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
-                      {row.balance_after === null ? "—" : formatVnd(row.balance_after)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={ROW_TONES[row.status]}>{rowStatusLabel(row.status)}</Badge>
-                      {row.ambiguous_reason && (
-                        <div className="mt-1 text-sm text-fg">{ambiguousReasonLabel(row.ambiguous_reason)}</div>
-                      )}
-                      {row.resolution && (
-                        <div className="mt-1 text-sm text-fg">
-                          {resolutionLabel(row.resolution)}, {formatDateTime(row.resolved_at)}: {row.resolution_note}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            <TableHeader>
+              <TableRow className="hover:bg-surface">
+                <TableHead>Dòng</TableHead>
+                <TableHead>Ngày</TableHead>
+                <TableHead numeric>Số tiền</TableHead>
+                <TableHead>Nội dung</TableHead>
+                <TableHead numeric>Số dư sau</TableHead>
+                <TableHead>Trạng thái</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {pageResult.rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="text-muted tabular-nums">{row.row_no}</TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
+                  </TableCell>
+                  <TableCell
+                    numeric
+                    className={clsx(
+                      "font-semibold whitespace-nowrap",
+                      row.direction === "in" ? "text-primary" : "text-fg"
+                    )}
+                  >
+                    {signedAmount(row.direction, row.amount)}
+                  </TableCell>
+                  <TableCell className="max-w-xs break-words">
+                    {row.description ?? "—"}
+                    {row.counterparty_name && <div className="text-sm text-muted">{row.counterparty_name}</div>}
+                    {row.provider_tx_id && (
+                      <div className="text-muted">
+                        <MachineId>{row.provider_tx_id}</MachineId>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell numeric className="whitespace-nowrap">
+                    {row.balance_after === null ? "—" : formatVnd(row.balance_after)}
+                  </TableCell>
+                  <TableCell>
+                    <Badge tone={ROW_TONES[row.status]}>{rowStatusLabel(row.status)}</Badge>
+                    {row.ambiguous_reason && (
+                      <div className="mt-1 text-sm text-fg">{ambiguousReasonLabel(row.ambiguous_reason)}</div>
+                    )}
+                    {row.resolution && (
+                      <div className="mt-1 text-sm text-fg">
+                        {resolutionLabel(row.resolution)}, {formatDateTime(row.resolved_at)}: {row.resolution_note}
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
 
         {(hasPrev || hasNext) && (

@@ -93,6 +93,16 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     const chart = doc.querySelector('[role="img"]')
     expect(chart?.getAttribute("aria-label")).toContain("150 lượt xem")
     expect(chart?.getAttribute("aria-label")).toContain("22/11/2026")
+    const tableContainer = doc.querySelector('[data-slot="table-container"]')!
+    expect(tableContainer).not.toBeNull()
+    expect(tableContainer.getAttribute("role")).toBe("region")
+    expect(tableContainer.getAttribute("tabindex")).toBe("0")
+    expect(tableContainer.getAttribute("aria-label")).toBe("Bảng chi tiết hiệu quả chiến dịch theo ngày")
+    expect(tableContainer.className).toContain("hidden")
+    expect(tableContainer.className).toContain("sm:block")
+    const numericHeaders = [...tableContainer.querySelectorAll("thead th.tabular-nums.text-right")]
+    expect(numericHeaders).toHaveLength(4)
+
     const tableRows = [...doc.querySelectorAll("tbody tr")]
     expect(tableRows).toHaveLength(2)
     expect(tableRows[0].textContent).toContain("22/11/2026")

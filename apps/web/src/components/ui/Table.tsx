@@ -19,14 +19,24 @@ export interface TableProps extends ComponentProps<"table"> {
   regionLabel?: string
   /** References an existing caption or heading ID to name the scrollable region. */
   regionLabelledBy?: string
+  /**
+   * Optional subtle mobile horizontal-scroll cue bar rendered inside the scroll
+   * container (`md:hidden print:hidden`, `aria-hidden="true"`). Pass `true` for
+   * the default Vietnamese hint or a custom string.
+   */
+  scrollHint?: boolean | string
 }
+
+const DEFAULT_SCROLL_HINT = "Kéo ngang để xem đầy đủ"
 
 /**
  * Semantic responsive data table (DESIGN.md 4, 5 & 6; modern-web-guidance
  * `responsive-table` & `accessibility`).
  *
- * Wraps `<table>` in an `overflow-x-auto overscroll-x-contain` container. When
- * named via `regionLabel` or `regionLabelledBy`, the wrapper receives
+ * Wraps `<table>` in an `overflow-x-auto print:overflow-visible` container with
+ * `overscroll-x-contain` and subtle pure-CSS horizontal scroll-edge shadows
+ * using Give semantic tokens (invisible when the table fits, stripped in print).
+ * When named via `regionLabel` or `regionLabelledBy`, the wrapper receives
  * `role="region"`, `tabIndex={0}`, and an inset focus ring so keyboard users
  * can scroll wide tables without pushing the page sideways.
  */
@@ -36,23 +46,43 @@ export function Table({
   stickyHeader = false,
   regionLabel,
   regionLabelledBy,
+  scrollHint = false,
   ...props
 }: TableProps) {
   const isNamedRegion = Boolean(regionLabel || regionLabelledBy)
+  const scrollHintText =
+    scrollHint === true ? DEFAULT_SCROLL_HINT : typeof scrollHint === "string" && scrollHint.trim() ? scrollHint : null
 
   return (
     <div
       data-slot="table-container"
+      data-scroll-cue="true"
       role={isNamedRegion ? "region" : undefined}
       aria-label={regionLabel}
       aria-labelledby={regionLabelledBy}
       tabIndex={isNamedRegion ? 0 : undefined}
       className={cn(
-        "relative w-full overflow-x-auto overscroll-x-contain",
+        "relative w-full min-w-0 overscroll-x-contain",
+        // Keep `overflow-x-auto print:overflow-visible` contiguous so printable
+        // A4 dossiers/certificates never clip horizontally in @media print.
+        "overflow-x-auto print:overflow-visible",
+        // Pure-CSS scroll-edge shadows (Baseline Widely Available): local covers
+        // hide the scroll shadows whenever the table fits without overflowing.
+        "[background-image:linear-gradient(to_right,var(--surface-raised)_30%,transparent),linear-gradient(to_left,var(--surface-raised)_30%,transparent),linear-gradient(to_right,var(--border),transparent),linear-gradient(to_left,var(--border),transparent)] [background-size:24px_100%,24px_100%,12px_100%,12px_100%] [background-attachment:local,local,scroll,scroll] [background-position:left_center,right_center,left_center,right_center] [background-repeat:no-repeat] print:[background-image:none]",
         isNamedRegion && "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
         wrapperClassName
       )}
     >
+      {scrollHintText && (
+        <p
+          data-slot="table-scroll-hint"
+          aria-hidden="true"
+          className="sticky left-0 flex items-center justify-end gap-1 border-b border-border bg-surface px-4 py-1.5 text-sm text-muted md:hidden print:hidden"
+        >
+          <span>{scrollHintText}</span>
+          <span aria-hidden="true">→</span>
+        </p>
+      )}
       <table
         data-slot="table"
         data-sticky-header={stickyHeader ? "true" : undefined}
