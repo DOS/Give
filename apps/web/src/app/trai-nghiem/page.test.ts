@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { DEMO_BANK_ACCOUNT, DEMO_DISCLAIMER_TITLE, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
+import { DEMO_BANK_ACCOUNT, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 
 import DemoPage, { metadata } from "./page"
 
@@ -27,7 +27,7 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
     })
   })
 
-  it("renders default nuoc-sach-ban-may with 6-project switcher, hero cover, top & bottom disclaimers, progress snapshot, 4-tab showcase, and bottom conversion links", async () => {
+  it("renders default nuoc-sach-ban-may with 6-project switcher, real photo hero cover, clean UI without disclaimer callouts, progress snapshot, 4-tab showcase, and bottom conversion links", async () => {
     const { html, doc } = await renderDemoPage()
 
     // 6-project switcher bar
@@ -38,13 +38,20 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
     expect(switcherItems.map((el) => el.getAttribute("data-demo-switcher-item"))).toEqual([...SAMPLE_CAMPAIGN_SLUGS])
     expect(switcherItems[0].getAttribute("aria-current")).toBe("page")
 
-    // Local SVG cover artwork in Hero
-    expect(doc.querySelector('[data-sample-cover="nuoc-sach-ban-may"] svg[aria-hidden="true"]')).not.toBeNull()
+    // Real local editorial photography cover in Hero (LCP priority, no cartoon SVG)
+    const heroCover = doc.querySelector('[data-sample-cover="nuoc-sach-ban-may"]')
+    expect(heroCover).not.toBeNull()
+    expect(heroCover?.querySelector("svg")).toBeNull()
+    const heroImg = heroCover?.querySelector("img")
+    expect(heroImg).not.toBeNull()
+    expect(decodeURIComponent(heroImg?.getAttribute("src") ?? "")).toContain("/images/demo/nuoc-sach-ban-may.jpg")
+    expect(heroImg?.getAttribute("fetchpriority")).toBe("high")
+    expect(heroImg?.getAttribute("loading")).not.toBe("lazy")
 
-    // Single H1
+    // Single H1 with clean (Dự án mẫu) suffix
     const h1s = doc.querySelectorAll("h1")
     expect(h1s).toHaveLength(1)
-    expect(h1s[0].textContent).toContain("Nước sạch Vùng cao Bản Mây")
+    expect(h1s[0].textContent).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
 
     // Hero has strictly 1 primary CTA (#trai-nghiem) and quiet links (/kiem-tra-sao-ke, /doanh-nghiep)
     const sections = [...doc.querySelectorAll("section")]
@@ -57,13 +64,11 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
     expect(heroCheckerLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="/doanh-nghiep"]')?.textContent?.trim()).toBe("Tài trợ đối ứng CSR")
 
-    // Unmistakable top & bottom demo disclaimers
-    const topDisclaimer = doc.querySelector("[data-demo-top-disclaimer]")
-    const bottomDisclaimer = doc.querySelector("[data-demo-bottom-disclaimer]")
-    expect(topDisclaimer?.textContent).toContain(DEMO_DISCLAIMER_TITLE)
-    expect(topDisclaimer?.textContent).toContain("không chuyển tiền")
-    expect(bottomDisclaimer?.textContent).toContain(DEMO_DISCLAIMER_TITLE)
-    expect(bottomDisclaimer?.textContent).toContain("không chuyển tiền")
+    // Zero top/bottom yellow disclaimer Callouts and zero redundant "Dữ liệu minh họa" hero badge (DOS/Give#671)
+    expect(doc.querySelector("[data-demo-top-disclaimer]")).toBeNull()
+    expect(doc.querySelector("[data-demo-bottom-disclaimer]")).toBeNull()
+    expect(html).not.toContain("Trải nghiệm 60 giây · Dữ liệu minh họa")
+    expect(html).not.toContain("Mẫu minh họa")
 
     // Progress snapshot displays reconciled VND totals
     const snapshot = doc.querySelector("[data-demo-progress-snapshot]")!
@@ -105,9 +110,15 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
   it("opens directly to a selected back creative project via ?du-an=ky-su-dai-viet with 3 reward tiers", async () => {
     const { html, doc } = await renderDemoPage({ "du-an": "ky-su-dai-viet" })
 
-    expect(doc.querySelector("h1")?.textContent).toContain("Kỳ Sử Đại Việt")
+    expect(doc.querySelector("h1")?.textContent).toBe(
+      "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác thời Trần (Dự án mẫu)"
+    )
     expect(doc.querySelector('[data-demo-switcher-item="ky-su-dai-viet"]')?.getAttribute("aria-current")).toBe("page")
-    expect(doc.querySelector('[data-sample-cover="ky-su-dai-viet"] svg[aria-hidden="true"]')).not.toBeNull()
+    const backCover = doc.querySelector('[data-sample-cover="ky-su-dai-viet"]')
+    expect(backCover?.querySelector("svg")).toBeNull()
+    expect(decodeURIComponent(backCover?.querySelector("img")?.getAttribute("src") ?? "")).toContain(
+      "/images/demo/ky-su-dai-viet.jpg"
+    )
     expect(doc.querySelector("[data-demo-tab-overview-rewards]")).not.toBeNull()
     expect(doc.querySelectorAll("[data-demo-reward-tier]")).toHaveLength(3)
     expect(html).toContain("138.000.000 ₫")
