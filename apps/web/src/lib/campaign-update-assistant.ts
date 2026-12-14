@@ -253,6 +253,13 @@ const GROUPED_THOUSANDS_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/
 const CALENDAR_DATE_OR_TIME_RE =
   /^(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?)$/
 
+/** Matches strings that start with a calendar date (`dd.mm.yyyy`, `dd-mm-yyyy`, `yyyy-mm-dd`, `yyyy.mm.dd`). */
+const DATE_PREFIX_RE =
+  /^(?:(?:0?[1-9]|[12]\d|3[01])[.-](?:0?[1-9]|1[0-2])[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-](?:0?[1-9]|1[0-2])[.-](?:0?[1-9]|[12]\d|3[01]))(?:$|[ .-])/
+
+/** Matches a `:mm` time continuation immediately following a numeric match (e.g. `14` in `14:30`). */
+const TIME_CONTINUATION_AFTER_RE = /^:\d{2}(?![A-Za-z0-9])/
+
 const BENEFICIARY_ID_LABEL_ALT = [
   "s[ốo][ \\t]+h[ồo][ \\t]+s[ơo][ \\t]+b[ệe]nh[ \\t]+[áa]n",
   "h[ồo][ \\t]+s[ơo][ \\t]+b[ệe]nh[ \\t]+[áa]n",
@@ -262,17 +269,17 @@ const BENEFICIARY_ID_LABEL_ALT = [
 ].join("|")
 
 const BENEFICIARY_SENSITIVE_ID_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])((?:${BENEFICIARY_ID_LABEL_ALT})(?:[ \\t]+s[ốo])?[ \\t]{0,2}(?:[:#-][ \\t]{0,2})?)([A-Za-z0-9][A-Za-z0-9._/-]{1,23}(?:[ \\t]\\d{2,6}){0,3})(?![A-Za-z0-9])`,
+  `(?<![\\p{L}\\p{N}])((?:${BENEFICIARY_ID_LABEL_ALT})(?:[ \\t]+s[ốo])?[ \\t]{0,2}(?:[:#-][ \\t]{0,2})?)([A-Za-z0-9](?:[A-Za-z0-9._/-]{0,22}[A-Za-z0-9])?(?:[ \\t]\\d{2,6}){0,3})(?![A-Za-z0-9])`,
   "giu"
 )
 
 const LABELED_CCCD_CMND_RE =
   /(?<![\p{L}\p{N}])((?:cccd|cmnd|c[ăa]n[ \t]+c[ươu][ớo]c(?:[ \t]+c[ôo]ng[ \t]+d[âa]n)?|ch[ứu]ng[ \t]+minh(?:[ \t]+nh[âa]n[ \t]+d[âa]n|[ \t]+th[ưu])?)(?:[ \t]+s[ốo])?[ \t]{0,2}(?:[:#-][ \t]{0,2})?)(\d(?:[ .-]?\d){8,11})(?![A-Za-z0-9])/giu
 
-const STANDALONE_CCCD_RE = /(?<![A-Za-z0-9+])0(?:[ .-]?\d){11}(?![A-Za-z0-9])/g
+const STANDALONE_CCCD_RE = /(?<![A-Za-z0-9+])(?<!\d[.,])0(?:[ .-]?\d){11}(?![A-Za-z0-9])/g
 
 const EMAIL_RE =
-  /(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]{1,64})@([A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,16})(?![A-Za-z0-9.-])/g
+  /(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]{1,64})@([A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,16})(?![A-Za-z0-9-])(?!\.[A-Za-z0-9])/g
 
 const BANK_NAME_ALT = [
   "vietcombank",
@@ -317,10 +324,10 @@ const BANK_ACCOUNT_SUFFIX_RE = new RegExp(
   "giu"
 )
 
-const VN_PHONE_RE = /(?<![A-Za-z0-9+])(?:\+84|84|0)[ .-]?(?:3|5|7|8|9)(?:[ .-]?\d){8}(?![A-Za-z0-9])/g
+const VN_PHONE_RE = /(?<![A-Za-z0-9+])(?<!\d[.,])(?:\+84|84|0)[ .-]?(?:3|5|7|8|9)(?:[ .-]?\d){8}(?![A-Za-z0-9])/g
 
 const OFF_PLATFORM_SOLICITATION_PATTERNS: readonly RegExp[] = [
-  /chuy[ểe]n[ \t]+(?:kho[ảa]n[ \t]+)?(?:th[ẳa]ng|tr[ựu]c[ \t]+ti[ếe]p)(?:[ \t]+v[àa]o(?:[ \t]+(?:stk|s[ốo][ \t]+t[àa]i[ \t]+kho[ảa]n|t[àa]i[ \t]+kho[ảa]n))?)?/giu,
+  /chuy[ểe]n[ \t]+(?:kho[ảa]n|ti[ềe]n)[ \t]+(?:th[ẳa]ng|tr[ựu]c[ \t]+ti[ếe]p)(?:[ \t]+v[àa]o(?:[ \t]+(?:stk|s[ốo][ \t]+t[àa]i[ \t]+kho[ảa]n|t[àa]i[ \t]+kho[ảa]n|v[íi]))?)?|chuy[ểe]n[ \t]+(?:th[ẳa]ng|tr[ựu]c[ \t]+ti[ếe]p)[ \t]+v[àa]o[ \t]+(?:stk|s[ốo][ \t]+t[àa]i[ \t]+kho[ảa]n|t[àa]i[ \t]+kho[ảa]n|v[íi])/giu,
   /(?:inbox|ib|nh[ắa]n[ \t]+tin)[ \t]+(?:đ[ểe][ \t]+)?(?:nh[ậa]n|l[ấa]y)[ \t]+(?:stk|s[ốo][ \t]+t[àa]i[ \t]+kho[ảa]n)/giu,
   /(?<![\p{L}\p{N}])(?:momo|zalopay|zalo[ \t]+pay|vnpay[ \t]+c[áa][ \t]+nh[âa]n)(?![\p{L}\p{N}])/giu,
   /(?:t[àa]i[ \t]+kho[ảa]n|stk)[ \t]+c[áa][ \t]+nh[âa]n/giu,
@@ -358,6 +365,11 @@ function isGroupedThousands(raw: string): boolean {
 
 function isCalendarDateOrTime(raw: string): boolean {
   return CALENDAR_DATE_OR_TIME_RE.test(raw.trim())
+}
+
+function isDatePrefixOrTimeBoundary(raw: string, source: string, endOffset: number): boolean {
+  if (TIME_CONTINUATION_AFTER_RE.test(source.slice(endOffset))) return true
+  return DATE_PREFIX_RE.test(raw.trim())
 }
 
 function hasVndSuffixAfter(chunk: string, endOffset: number): boolean {
@@ -409,11 +421,11 @@ function processNonUrlChunk(chunk: string, acc: FieldAccumulator): string {
     }
   )
 
-  // 2a. Labeled CCCD / CMND (9 or 12 digits)
+  // 2. Labeled CCCD / CMND (9 or 12 digits, including dot-formatted 9-digit CMND)
   text = text.replace(
     LABELED_CCCD_CMND_RE,
     (full: string, prefix: string, rawDigits: string, offset: number, source: string) => {
-      if (isCalendarDateOrTime(rawDigits) || isGroupedThousands(rawDigits)) return full
+      if (isCalendarDateOrTime(rawDigits)) return full
       if (hasVndSuffixAfter(source, offset + full.length)) return full
       const digitsOnly = rawDigits.replace(/\D/g, "")
       if (digitsOnly.length !== 9 && digitsOnly.length !== 12) return full
@@ -421,16 +433,6 @@ function processNonUrlChunk(chunk: string, acc: FieldAccumulator): string {
       return `${prefix}[đã che CCCD/CMND]`
     }
   )
-
-  // 2b. Standalone 12-digit CCCD starting with `0`
-  text = text.replace(STANDALONE_CCCD_RE, (match: string, offset: number, source: string) => {
-    if (isCalendarDateOrTime(match) || isGroupedThousands(match)) return match
-    if (hasVndSuffixAfter(source, offset + match.length)) return match
-    const digitsOnly = match.replace(/\D/g, "")
-    if (digitsOnly.length !== 12) return match
-    recordMatch(acc, "cccd_cmnd", "[đã che CCCD/CMND]")
-    return "[đã che CCCD/CMND]"
-  })
 
   // 3. Email addresses (explicitly whitelisting `@give.vn`)
   if (text.includes("@")) {
@@ -443,12 +445,15 @@ function processNonUrlChunk(chunk: string, acc: FieldAccumulator): string {
     })
   }
 
-  // 4a. Bank accounts with leading bank/STK context (8–19 digits, preserving prefix)
+  // 4a. Bank accounts with leading bank/STK context (BEFORE standalone CCCD so
+  //     12-digit 0-prefixed bank accounts like MBBank/VCB classify as bank_account)
   text = text.replace(
     BANK_ACCOUNT_PREFIX_RE,
     (full: string, prefix: string, rawNum: string, offset: number, source: string) => {
+      const endOffset = offset + full.length
       if (isCalendarDateOrTime(rawNum) || isGroupedThousands(rawNum)) return full
-      if (hasVndSuffixAfter(source, offset + full.length)) return full
+      if (isDatePrefixOrTimeBoundary(rawNum, source, endOffset)) return full
+      if (hasVndSuffixAfter(source, endOffset)) return full
       const digitsOnly = rawNum.replace(/\D/g, "")
       if (digitsOnly.length < 8 || digitsOnly.length > 19) return full
       const masked = maskLast4(digitsOnly)
@@ -457,20 +462,39 @@ function processNonUrlChunk(chunk: string, acc: FieldAccumulator): string {
     }
   )
 
-  // 4b. Bank accounts with trailing bank name context (e.g. `19036512345678 (Techcombank)`)
-  text = text.replace(BANK_ACCOUNT_SUFFIX_RE, (full: string, rawNum: string, suffix: string) => {
-    if (isCalendarDateOrTime(rawNum) || isGroupedThousands(rawNum)) return full
-    const digitsOnly = rawNum.replace(/\D/g, "")
-    if (digitsOnly.length < 8 || digitsOnly.length > 19) return full
-    const masked = maskLast4(digitsOnly)
-    recordMatch(acc, "bank_account", masked)
-    return `${masked}${suffix}`
+  // 4b. Bank accounts with trailing bank name context (e.g. `012345678901 (MBBank)`)
+  text = text.replace(
+    BANK_ACCOUNT_SUFFIX_RE,
+    (full: string, rawNum: string, suffix: string, offset: number, source: string) => {
+      const endOffset = offset + rawNum.length
+      if (isCalendarDateOrTime(rawNum) || isGroupedThousands(rawNum)) return full
+      if (isDatePrefixOrTimeBoundary(rawNum, source, endOffset)) return full
+      const digitsOnly = rawNum.replace(/\D/g, "")
+      if (digitsOnly.length < 8 || digitsOnly.length > 19) return full
+      const masked = maskLast4(digitsOnly)
+      recordMatch(acc, "bank_account", masked)
+      return `${masked}${suffix}`
+    }
+  )
+
+  // 5. Standalone 12-digit CCCD starting with `0` (runs AFTER bank accounts)
+  text = text.replace(STANDALONE_CCCD_RE, (match: string, offset: number, source: string) => {
+    const endOffset = offset + match.length
+    if (isCalendarDateOrTime(match) || isGroupedThousands(match)) return match
+    if (isDatePrefixOrTimeBoundary(match, source, endOffset)) return match
+    if (hasVndSuffixAfter(source, endOffset)) return match
+    const digitsOnly = match.replace(/\D/g, "")
+    if (digitsOnly.length !== 12) return match
+    recordMatch(acc, "cccd_cmnd", "[đã che CCCD/CMND]")
+    return "[đã che CCCD/CMND]"
   })
 
-  // 5. Vietnamese mobile phone numbers (03/05/07/08/09, +84, 84) -> ****XXXX
+  // 6. Vietnamese mobile phone numbers (03/05/07/08/09, +84, 84) -> ****XXXX
   text = text.replace(VN_PHONE_RE, (match: string, offset: number, source: string) => {
+    const endOffset = offset + match.length
     if (isCalendarDateOrTime(match) || isGroupedThousands(match)) return match
-    if (hasVndSuffixAfter(source, offset + match.length)) return match
+    if (isDatePrefixOrTimeBoundary(match, source, endOffset)) return match
+    if (hasVndSuffixAfter(source, endOffset)) return match
     const digitsOnly = match.replace(/\D/g, "")
     if (digitsOnly.length !== 10 && digitsOnly.length !== 11) return match
     const masked = maskLast4(digitsOnly)
@@ -860,11 +884,14 @@ export function evaluateCampaignUpdateLocal(input: CampaignUpdateLocalInput): Ca
   if (matchedMilestone || totalStepCues >= 2) {
     const pts = 20
     totalPoints += pts
+    const safeMatchedMilestone = matchedMilestone
+      ? redactUpdateTextPii(matchedMilestone, 120).replace(/\s+/g, " ").trim().slice(0, 120)
+      : null
     checks.push({
       id: "milestone_or_next_step",
       labelVi: "Gắn mốc tiến độ & bước tiếp theo",
-      detailVi: matchedMilestone
-        ? `Bài viết đã gắn trực tiếp với mốc "${matchedMilestone}" và nêu rõ hướng triển khai tiếp theo.`
+      detailVi: safeMatchedMilestone
+        ? `Bài viết đã gắn trực tiếp với mốc "${safeMatchedMilestone}" và nêu rõ hướng triển khai tiếp theo.`
         : "Bài viết đã nêu rõ mốc thời gian hoặc kế hoạch hành động tiếp theo cho người ủng hộ.",
       status: "pass",
       points: pts,

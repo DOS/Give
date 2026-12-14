@@ -41,9 +41,7 @@ import {
   hasAiGatewayCredentials,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
-  redactPiiForLlm,
 } from "@/server/ai-screening"
-import { scrubReturnedTextPii } from "@/server/campaign-preflight/preflight-service"
 import { isSessionRejected } from "@/server/contributions"
 
 // ---------------------------------------------------------------------------
@@ -238,15 +236,124 @@ export function _resetCampaignUpdateAiRateLimitForTests(): void {
 // ---------------------------------------------------------------------------
 
 const XML_TAG_RE = /<\/?[a-zA-Z!|][^>]*>/g
-const VND_SUFFIX_AFTER_RE = /^[\s\u00a0]*(?:vn[dđ]|đ[ồo]ng|dong|₫|đ)(?![\p{L}\p{N}])/iu
+const URL_SPLIT_RE = /(https?:\/\/[^\s<>)\]"'`]+)/gi
 
-// Cross-whitespace/newline PII catchers (preserve Markdown newlines while closing split-line bypasses)
-const CROSS_WS_LABELED_CCCD_RE =
-  /(?<![\p{L}\p{N}])((?:cccd|cmnd|c[ăa]n\s+c[ươu][ớo]c(?:\s+c[ôo]ng\s+d[âa]n)?|ch[ứu]ng\s+minh(?:\s+nh[âa]n\s+d[âa]n)?)\s*[:#-]?\s*)(\d(?:[\s.-]{0,3}\d){8,11})(?![A-Za-z0-9])/giu
-const CROSS_WS_STANDALONE_CCCD_RE = /(?<![A-Za-z0-9+])0(?:[\s.-]{0,3}\d){11}(?![A-Za-z0-9])/g
-const CROSS_WS_VN_PHONE_RE =
-  /(?<![A-Za-z0-9+])(?:\+84|84|0)[\s.-]{0,3}(?:3|5|7|8|9)(?:[\s.-]{0,3}\d){8}(?![A-Za-z0-9])/g
-const CROSS_WS_LEADING_ZERO_ID_RE = /(?<![A-Za-z0-9+])0(?:[\s.-]{0,3}\d){8,18}(?![A-Za-z0-9])/g
+const VND_SUFFIX_AFTER_RE = /^[ \t\u00a0]*(?:vn[dđ]|đ[ồo]ng|dong|₫|đ|tri[ệe]u|t[ỷy]|ngh[ìi]n|ng[àa]n)(?![\p{L}\p{N}])/iu
+const GROUPED_THOUSANDS_RE = /^[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/
+const CALENDAR_DATE_OR_TIME_RE =
+  /^(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?)$/
+const DATE_PREFIX_RE =
+  /^(?:(?:0?[1-9]|[12]\d|3[01])[.-](?:0?[1-9]|1[0-2])[.-](?:19|20)\d{2}|(?:19|20)\d{2}[.-](?:0?[1-9]|1[0-2])[.-](?:0?[1-9]|[12]\d|3[01]))(?:$|[ .\n-])/
+const TIME_CONTINUATION_AFTER_RE = /^:\d{2}(?![A-Za-z0-9])/
+
+// Strictly bounded separators for cross-line PII detection (zero unbounded `\s*` quantifiers).
+// `CROSS_LINE_NUM_SEP` allows single space/dot/dash OR 1–2 newlines (with optional single leading space),
+// so it NEVER bridges across Markdown bullet markers (`\n- `, `\n* `, `\n+ `).
+const CROSS_LINE_LABEL_SEP = "(?: ?[:#-](?:\\n{1,2} ?| ?)|\\n{1,2} ?| )"
+const CROSS_LINE_NUM_SEP = "(?:[ .-]|\\n{1,2} ?)"
+
+const CROSS_LINE_BENEFICIARY_LABEL_ALT = [
+  "s[ốo] h[ồo] s[ơo] b[ệe]nh [áa]n",
+  "h[ồo] s[ơo] b[ệe]nh [áa]n",
+  "m[ãa] b[ệe]nh nh[âa]n",
+  "m[ãa] h[ọo]c sinh",
+  "m[ãa] sinh vi[êe]n",
+  "s[ốo] bhyt",
+  "th[ẻe] bhyt",
+  "m[ãa] bhyt",
+  "m[ãa] b[ảa]o hi[ểe]m y t[ếe]",
+].join("|")
+
+const CROSS_LINE_CCCD_LABEL_ALT =
+  "cccd|cmnd|c[ăa]n c[ươu][ớo]c(?: c[ôo]ng d[âa]n)?|ch[ứu]ng minh(?: nh[âa]n d[âa]n| th[ưu])?"
+
+const CROSS_LINE_BANK_NAME_ALT = [
+  "vietcombank",
+  "techcombank",
+  "vietinbank",
+  "sacombank",
+  "agribank",
+  "mbbank",
+  "mb bank",
+  "vpbank",
+  "tpbank",
+  "hdbank",
+  "seabank",
+  "eximbank",
+  "lpbank",
+  "nam a bank",
+  "bac a bank",
+  "abbank",
+  "ncb",
+  "pvcombank",
+  "shinhan",
+  "bidv",
+  "vcb",
+  "tcb",
+  "acb",
+  "ocb",
+  "vib",
+  "shb",
+  "msb",
+  "mb",
+].join("|")
+
+const CROSS_LINE_BENEFICIARY_ID_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])((?:${CROSS_LINE_BENEFICIARY_LABEL_ALT})(?: s[ốo])?${CROSS_LINE_LABEL_SEP})([A-Za-z0-9](?:[A-Za-z0-9._/-]{0,22}[A-Za-z0-9])?(?: \\d{2,6}){0,3})(?![A-Za-z0-9])`,
+  "giu"
+)
+
+const CROSS_LINE_LABELED_CCCD_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])((?:${CROSS_LINE_CCCD_LABEL_ALT})(?: s[ốo])?${CROSS_LINE_LABEL_SEP})(\\d(?:${CROSS_LINE_NUM_SEP}?\\d){8,11})(?![A-Za-z0-9])`,
+  "giu"
+)
+
+const CROSS_LINE_LABELED_BANK_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])((?:(?:s[ốo] t[àa]i kho[ảa]n|t[àa]i kho[ảa]n|stk|ng[âa]n h[àa]ng)(?: (?:ng[âa]n h[àa]ng )?(?:${CROSS_LINE_BANK_NAME_ALT}))?|(?:${CROSS_LINE_BANK_NAME_ALT})(?: (?:s[ốo]|stk))?)${CROSS_LINE_LABEL_SEP})(\\d(?:${CROSS_LINE_NUM_SEP}?\\d){7,18})(?![A-Za-z0-9])`,
+  "giu"
+)
+
+const CROSS_LINE_BANK_SUFFIX_RE = new RegExp(
+  `(?<![A-Za-z0-9+])(?<!\\d[.,])(\\d(?:${CROSS_LINE_NUM_SEP}?\\d){7,18})((?: ?\\( ?| (?:ng[âa]n h[àa]ng )?)(?:${CROSS_LINE_BANK_NAME_ALT})(?: ?\\))?)(?![\\p{L}\\p{N}])`,
+  "giu"
+)
+
+const CROSS_LINE_STANDALONE_CCCD_RE = new RegExp(
+  `(?<![A-Za-z0-9+])(?<!\\d[.,])0(?:${CROSS_LINE_NUM_SEP}?\\d){11}(?![A-Za-z0-9])`,
+  "g"
+)
+
+const CROSS_LINE_VN_PHONE_RE = new RegExp(
+  `(?<![A-Za-z0-9+])(?<!\\d[.,])(?:\\+84|84|0)${CROSS_LINE_NUM_SEP}?(?:3|5|7|8|9)(?:${CROSS_LINE_NUM_SEP}?\\d){8}(?![A-Za-z0-9])`,
+  "g"
+)
+
+const CROSS_LINE_LEADING_ZERO_ID_RE = new RegExp(
+  `(?<![A-Za-z0-9+])(?<!\\d[.,])0(?:${CROSS_LINE_NUM_SEP}?\\d){8,18}(?![A-Za-z0-9])`,
+  "g"
+)
+
+// Catches bare 10–19 digit account/ID numbers deliberately split across newlines
+// (e.g. `1903\n6512\n3456\n78`), without ever touching same-line numbers, dots, or Markdown bullets.
+const CROSS_NEWLINE_BARE_SEP = "(?:[ -]|\\n{1,2} ?)"
+const CROSS_LINE_SPLIT_BARE_ACCOUNT_RE = new RegExp(
+  `(?<![A-Za-z0-9+])(?<!\\d[.,])\\d(?:${CROSS_NEWLINE_BARE_SEP}?\\d){9,18}(?![A-Za-z0-9])(?![.,]\\d)`,
+  "g"
+)
+
+function isDatePrefixOrTimeBoundary(raw: string, source: string, endOffset: number): boolean {
+  if (TIME_CONTINUATION_AFTER_RE.test(source.slice(endOffset))) return true
+  return DATE_PREFIX_RE.test(raw.trim())
+}
+
+function isProtectedNumeric(raw: string, source: string, endOffset: number): boolean {
+  const trimmed = raw.trim()
+  if (CALENDAR_DATE_OR_TIME_RE.test(trimmed)) return true
+  if (GROUPED_THOUSANDS_RE.test(trimmed)) return true
+  if (isDatePrefixOrTimeBoundary(trimmed, source, endOffset)) return true
+  if (VND_SUFFIX_AFTER_RE.test(source.slice(endOffset))) return true
+  return false
+}
 
 export function stripControlChars(raw: string, preserveNewlines = false): string {
   let out = ""
@@ -278,49 +385,160 @@ export function neutralizeXmlTags(text: string): string {
   return text.replace(XML_TAG_RE, "[redacted-tag]").replace(/[<>]/g, "")
 }
 
-function scrubCrossWhitespacePii(text: string): string {
-  let out = text
-  out = out.replace(CROSS_WS_LABELED_CCCD_RE, (full, prefix: string, rawDigits: string) => {
-    const digits = rawDigits.replace(/\D/g, "")
-    if (digits.length !== 9 && digits.length !== 12) return full
-    return `${prefix}[đã che CCCD/CMND]`
-  })
-  out = out.replace(CROSS_WS_STANDALONE_CCCD_RE, (match, offset: number, source: string) => {
-    if (VND_SUFFIX_AFTER_RE.test(source.slice(offset + match.length))) return match
+function scrubCrossLinePiiChunk(chunk: string): string {
+  let out = chunk
+
+  // 1. Beneficiary sensitive IDs (patient / BHYT / student / medical record)
+  out = out.replace(
+    CROSS_LINE_BENEFICIARY_ID_RE,
+    (full: string, prefix: string, rawId: string, offset: number, source: string) => {
+      if (CALENDAR_DATE_OR_TIME_RE.test(rawId.trim())) return full
+      if (VND_SUFFIX_AFTER_RE.test(source.slice(offset + full.length))) return full
+      const digits = rawId.replace(/\D/g, "")
+      if (digits.length < 3) return full
+      return `${prefix}[đã che mã định danh]`
+    }
+  )
+
+  // 2. Labeled CCCD / CMND (9 or 12 digits, including dot-formatted 9-digit CMND)
+  out = out.replace(
+    CROSS_LINE_LABELED_CCCD_RE,
+    (full: string, prefix: string, rawDigits: string, offset: number, source: string) => {
+      const endOffset = offset + full.length
+      if (CALENDAR_DATE_OR_TIME_RE.test(rawDigits.trim())) return full
+      if (VND_SUFFIX_AFTER_RE.test(source.slice(endOffset))) return full
+      const digits = rawDigits.replace(/\D/g, "")
+      if (digits.length !== 9 && digits.length !== 12) return full
+      return `${prefix}[đã che CCCD/CMND]`
+    }
+  )
+
+  // 3a. Labeled bank accounts (runs BEFORE standalone CCCD so 12-digit 0-prefixed bank accounts keep bank masking)
+  out = out.replace(
+    CROSS_LINE_LABELED_BANK_RE,
+    (full: string, prefix: string, rawNum: string, offset: number, source: string) => {
+      const endOffset = offset + full.length
+      if (isProtectedNumeric(rawNum, source, endOffset)) return full
+      const digits = rawNum.replace(/\D/g, "")
+      if (digits.length < 8 || digits.length > 19) return full
+      return `${prefix}${maskBankAccountForDisplay(digits)}`
+    }
+  )
+
+  // 3b. Bank accounts with trailing bank name (runs BEFORE standalone CCCD)
+  out = out.replace(
+    CROSS_LINE_BANK_SUFFIX_RE,
+    (full: string, rawNum: string, suffix: string, offset: number, source: string) => {
+      const endOffset = offset + rawNum.length
+      if (isProtectedNumeric(rawNum, source, endOffset)) return full
+      const digits = rawNum.replace(/\D/g, "")
+      if (digits.length < 8 || digits.length > 19) return full
+      return `${maskBankAccountForDisplay(digits)}${suffix}`
+    }
+  )
+
+  // 4. Standalone 12-digit CCCD starting with `0`
+  out = out.replace(CROSS_LINE_STANDALONE_CCCD_RE, (match: string, offset: number, source: string) => {
+    const endOffset = offset + match.length
+    if (isProtectedNumeric(match, source, endOffset)) return match
+    const digits = match.replace(/\D/g, "")
+    if (digits.length !== 12) return match
     return "[đã che CCCD/CMND]"
   })
-  out = out.replace(CROSS_WS_VN_PHONE_RE, (match, offset: number, source: string) => {
-    if (VND_SUFFIX_AFTER_RE.test(source.slice(offset + match.length))) return match
+
+  // 5. Vietnamese mobile phone numbers (03/05/07/08/09, +84, 84)
+  out = out.replace(CROSS_LINE_VN_PHONE_RE, (match: string, offset: number, source: string) => {
+    const endOffset = offset + match.length
+    if (isProtectedNumeric(match, source, endOffset)) return match
+    const digits = match.replace(/\D/g, "")
+    if (digits.length !== 10 && digits.length !== 11) return match
     return maskPhoneForDisplay(match)
   })
-  out = out.replace(CROSS_WS_LEADING_ZERO_ID_RE, (match) => {
+
+  // 6. Residual leading-zero 9–19 digit numeric IDs (VND/date-safe)
+  out = out.replace(CROSS_LINE_LEADING_ZERO_ID_RE, (match: string, offset: number, source: string) => {
+    const endOffset = offset + match.length
+    if (isProtectedNumeric(match, source, endOffset)) return match
     const digits = match.replace(/\D/g, "")
     return digits.length === 12 ? "[đã che CCCD/CMND]" : maskBankAccountForDisplay(digits)
   })
+
+  // 7. Bare 10–19 digit numbers explicitly split across newlines (e.g. `1903\n6512\n3456\n78`)
+  out = out.replace(CROSS_LINE_SPLIT_BARE_ACCOUNT_RE, (match: string, offset: number, source: string) => {
+    if (!match.includes("\n")) return match
+    const endOffset = offset + match.length
+    if (isProtectedNumeric(match, source, endOffset)) return match
+    const digits = match.replace(/\D/g, "")
+    if (digits.length < 10 || digits.length > 19) return match
+    return digits.length === 12 && digits.startsWith("0") ? "[đã che CCCD/CMND]" : maskBankAccountForDisplay(digits)
+  })
+
   return out
+}
+
+function scrubNonUrlSegments(text: string): string {
+  const segments = text.split(URL_SPLIT_RE)
+  return segments.map((segment, index) => (index % 2 === 1 ? segment : scrubCrossLinePiiChunk(segment))).join("")
+}
+
+/**
+ * Shared URL-safe, VND-safe, date-safe, `@give.vn`-safe, Markdown-bullet-safe
+ * Decree 13 PII scrubber used for both pre-LLM prompt sanitization and post-LLM
+ * output scrubbing.
+ */
+function scrubUpdateTextSafe(raw: string, maxChars: number, multiline: boolean): string {
+  const cleanChars = stripControlChars(raw, multiline)
+
+  if (!multiline) {
+    // Collapse whitespace BEFORE neutralizing XML & scrubbing so multi-space/CRLF-split
+    // PII (`STK Vietcombank: 1903  6512  3456  78`, `079    094    012    345`) is caught.
+    const collapsed = cleanChars.replace(/\s+/g, " ").trim()
+    if (!collapsed) return ""
+    const tagSafe = neutralizeXmlTags(collapsed)
+    const crossSafe = scrubNonUrlSegments(tagSafe)
+    const updateSafe = redactUpdateTextPii(crossSafe, maxChars * 2)
+    return neutralizeXmlTags(updateSafe).replace(/\s+/g, " ").trim().slice(0, maxChars).trim()
+  }
+
+  // Normalize horizontal spaces per line BEFORE scrubbing while preserving Markdown newlines.
+  const normalized = cleanChars
+    .replace(/[ \t]+/g, " ")
+    .replace(/ \n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+  if (!normalized) return ""
+
+  const tagSafe = neutralizeXmlTags(normalized)
+  const crossSafe = scrubNonUrlSegments(tagSafe)
+  const updateSafe = redactUpdateTextPii(crossSafe, maxChars * 2)
+  let final = neutralizeXmlTags(updateSafe)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+
+  // Collapsed defense-in-depth verification using our VND/date/URL/@give.vn-safe
+  // scanner: only collapses & scrubs if genuine cross-line PII still escaped.
+  const collapsed = final.replace(/\s+/g, " ")
+  const collapsedPiiScan = scanUpdateDraftPii({ title: "", body: collapsed })
+  if (collapsedPiiScan.redactableMatches > 0) {
+    final = neutralizeXmlTags(redactUpdateTextPii(scrubNonUrlSegments(collapsed), maxChars * 2))
+      .replace(/\s+/g, " ")
+      .trim()
+  }
+
+  return final.slice(0, maxChars).trim()
 }
 
 /**
  * Pre-LLM sanitization for `<untrusted_campaign_context>` and `<untrusted_update_draft>`:
- * strips control chars, runs both `redactUpdateDraftPii` and `redactPiiForLlm`,
- * catches cross-whitespace PII, and neutralizes all XML tags.
+ * strips control chars, normalizes horizontal whitespace, neutralizes XML tags,
+ * and scrubs Decree 13 PII while preserving URLs, VND amounts, dates, `@give.vn`,
+ * and Markdown bullets.
  */
 export function sanitizeUpdateTextForLlm(raw: string | null | undefined, maxChars: number, multiline = false): string {
   if (!raw) return ""
   const bounded = raw.slice(0, maxChars)
-  const cleanChars = stripControlChars(bounded, multiline)
-  const tagSafe = neutralizeXmlTags(cleanChars)
-  const crossWsSafe = scrubCrossWhitespacePii(tagSafe)
-  const updateRedacted = redactUpdateTextPii(crossWsSafe, maxChars)
-  const llmRedacted = redactPiiForLlm(updateRedacted)
-  const finalTagSafe = neutralizeXmlTags(llmRedacted)
-  return multiline
-    ? finalTagSafe
-        .replace(/[ \t]+\n/g, "\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim()
-        .slice(0, maxChars)
-    : finalTagSafe.replace(/\s+/g, " ").trim().slice(0, maxChars).trim()
+  return scrubUpdateTextSafe(bounded, maxChars, multiline)
 }
 
 /**
@@ -330,48 +548,18 @@ export function sanitizeUpdateTextForLlm(raw: string | null | undefined, maxChar
  */
 export function scrubCoachSingleLineOutput(raw: string | null | undefined, maxChars: number): string | null {
   if (!raw) return null
-  const collapsed = stripControlChars(raw, false).replace(/\s+/g, " ").trim()
-  if (!collapsed) return null
-  const tagSafe = neutralizeXmlTags(collapsed)
-  const crossWsSafe = scrubCrossWhitespacePii(tagSafe)
-  const updateScrubbed = redactUpdateTextPii(crossWsSafe, maxChars * 2)
-  const preflightScrubbed = scrubReturnedTextPii(updateScrubbed)
-  const final = neutralizeXmlTags(preflightScrubbed).replace(/\s+/g, " ").trim().slice(0, maxChars).trim()
+  const final = scrubUpdateTextSafe(raw, maxChars, false)
   return final.length > 0 ? final : null
 }
 
 /**
  * Post-LLM Decree 13 PII scrubber for Markdown `polishedBody`.
- * Preserves Markdown newlines while STILL catching whitespace-split and
- * newline-split PII via cross-whitespace scrubbing + collapsed verification.
+ * Preserves Markdown newlines, bullets, URLs, VND amounts, dates, and `@give.vn`
+ * while catching multi-space and cross-newline PII.
  */
 export function scrubCoachMarkdownOutput(raw: string | null | undefined, maxChars: number): string | null {
   if (!raw) return null
-  const clean = stripControlChars(raw, true)
-  if (!clean.trim()) return null
-
-  const tagSafe = neutralizeXmlTags(clean)
-  const crossWsSafe = scrubCrossWhitespacePii(tagSafe)
-  const updateScrubbed = redactUpdateTextPii(crossWsSafe, maxChars * 2)
-  const preflightScrubbed = scrubReturnedTextPii(updateScrubbed)
-  let final = neutralizeXmlTags(preflightScrubbed)
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim()
-
-  // Collapsed defense-in-depth verification: if any PII still survives when
-  // newlines/spaces are collapsed (e.g. a bank account split across lines),
-  // scrub the collapsed string so zero unmasked PII can ever leave the server.
-  const collapsed = final.replace(/\s+/g, " ")
-  const collapsedPiiScan = scanUpdateDraftPii({ title: "", body: collapsed })
-  const collapsedPreflight = scrubReturnedTextPii(collapsed)
-  if (collapsedPiiScan.redactableMatches > 0 || collapsedPreflight !== collapsed) {
-    final = neutralizeXmlTags(redactUpdateTextPii(collapsedPreflight, maxChars * 2))
-      .replace(/\s+/g, " ")
-      .trim()
-  }
-
-  final = final.slice(0, maxChars).trim()
+  const final = scrubUpdateTextSafe(raw, maxChars, true)
   return final.length > 0 ? final : null
 }
 
@@ -430,8 +618,11 @@ export function buildCampaignUpdateCoachPrompt(params: {
     .map((m, idx) => {
       const safeTitle = sanitizeUpdateTextForLlm(m.title, 120, false)
       const safeDesc = sanitizeUpdateTextForLlm(m.description, 160, false)
-      const amountLabel =
-        m.targetAmountVnd !== undefined && m.targetAmountVnd !== null ? String(m.targetAmountVnd) : "chưa nêu"
+      const rawAmount =
+        m.targetAmountVnd !== undefined && m.targetAmountVnd !== null
+          ? sanitizeUpdateTextForLlm(String(m.targetAmountVnd), 40, false)
+          : ""
+      const amountLabel = rawAmount || "chưa nêu"
       return safeDesc
         ? `- Mốc ${idx + 1}: ${safeTitle} (ngân sách: ${amountLabel} VNĐ) — ${safeDesc}`
         : `- Mốc ${idx + 1}: ${safeTitle} (ngân sách: ${amountLabel} VNĐ)`
@@ -454,16 +645,20 @@ export function buildCampaignUpdateCoachPrompt(params: {
   )
 
   const localSummary = localEval.checks
-    .map((c) => `- [${c.status.toUpperCase()}] (${c.points}/${c.maxPoints}) ${c.labelVi}: ${c.detailVi}`)
+    .map((c) => {
+      const safeLabel = sanitizeUpdateTextForLlm(c.labelVi, 120, false)
+      const safeDetail = sanitizeUpdateTextForLlm(c.detailVi, 400, false)
+      return `- [${c.status.toUpperCase()}] (${c.points}/${c.maxPoints}) ${safeLabel}: ${safeDetail}`
+    })
     .join("\n")
 
   const piiSummary =
     localEval.pii.findings.length > 0
       ? localEval.pii.findings
-          .map(
-            (f) =>
-              `- [${f.severity.toUpperCase()}][${f.field}] ${f.labelVi} (${f.count} vị trí đã che trước khi gửi AI)`
-          )
+          .map((f) => {
+            const safeFindingLabel = sanitizeUpdateTextForLlm(f.labelVi, 120, false)
+            return `- [${f.severity.toUpperCase()}][${f.field}] ${safeFindingLabel} (${f.count} vị trí đã che trước khi gửi AI)`
+          })
           .join("\n")
       : "- Không phát hiện dữ liệu cá nhân nhạy cảm."
 
@@ -559,7 +754,7 @@ export function resolveCampaignUpdateCoachModel(
 }
 
 function formatScrubbedCoachOutput(
-  provider: "dosclaw" | "ai-gateway",
+  provider: CampaignUpdateCoachSuggestions["provider"],
   model: string,
   raw: CampaignUpdateCoachModelOutput,
   localEval: CampaignUpdateLocalResult
@@ -593,6 +788,14 @@ function formatScrubbedCoachOutput(
   }
 }
 
+function buildScrubbedDeterministicFallback(
+  localInput: CampaignUpdateLocalInput & { tone: CampaignUpdateTone },
+  localEval: CampaignUpdateLocalResult
+): CampaignUpdateCoachSuggestions {
+  const fallback = buildDeterministicUpdateCoachFallback(localInput, localEval)
+  return formatScrubbedCoachOutput(fallback.provider, fallback.model, fallback, localEval)
+}
+
 async function runCoachProviderChain(params: {
   campaign: Pick<CampaignWithRefs, "title" | "summary" | "type" | "status">
   milestones: readonly CampaignUpdateMilestoneRef[]
@@ -603,7 +806,7 @@ async function runCoachProviderChain(params: {
   const { campaign, milestones, localInput, localEval, deps } = params
 
   if (deps.skipExternalCalls) {
-    return buildDeterministicUpdateCoachFallback(localInput, localEval)
+    return buildScrubbedDeterministicFallback(localInput, localEval)
   }
 
   const env = deps.env ?? process.env
@@ -611,7 +814,7 @@ async function runCoachProviderChain(params: {
   const hasGateway = hasAiGatewayCredentials(env)
 
   if (!dosClawConfig && !hasGateway) {
-    return buildDeterministicUpdateCoachFallback(localInput, localEval)
+    return buildScrubbedDeterministicFallback(localInput, localEval)
   }
 
   const prompt = buildCampaignUpdateCoachPrompt({
@@ -674,8 +877,8 @@ async function runCoachProviderChain(params: {
     }
   }
 
-  // 3. Deterministic Vietnamese fallback
-  return buildDeterministicUpdateCoachFallback(localInput, localEval)
+  // 3. Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
+  return buildScrubbedDeterministicFallback(localInput, localEval)
 }
 
 // ---------------------------------------------------------------------------

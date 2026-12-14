@@ -9,6 +9,7 @@ import {
   CAMPAIGN_UPDATE_AI_DISCLAIMER_VI,
   CampaignUpdateAiResponseSchema,
   CampaignUpdateCoachSuggestionsSchema,
+  CampaignUpdateLocalResultSchema,
   evaluateCampaignUpdateLocal,
   redactUpdateDraftPii,
   scanUpdateDraftPii,
@@ -65,6 +66,27 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       const redacted = redactUpdateDraftPii({ title, body })
       expect(redacted.changed).toBe(false)
       expect(redacted.body).toBe(body)
+    })
+
+    it("never false-positives or corrupts date+time timestamps, date ranges, bank date headers, or 1-trillion dot-grouped numbers", () => {
+      const cases = [
+        "Ngày 09.12.2026 14:30",
+        "Ngày 09.12.2026 14.30",
+        "Giai đoạn 01.12.2026-15.12.2026",
+        "05.12.2026-15.12.2026",
+        "Sao kê Vietcombank 13.12.2026 14:30",
+        "Tổng quy mô 1.000.000.000.000 (chưa VAT)",
+      ]
+
+      for (const line of cases) {
+        const scan = scanUpdateDraftPii({ title: line, body: line })
+        expect(scan.findings, `unexpected finding for: ${line}`).toEqual([])
+        expect(scan.totalMatches, `unexpected match for: ${line}`).toBe(0)
+        const redacted = redactUpdateDraftPii({ title: line, body: line })
+        expect(redacted.changed, `unexpected redaction for: ${line}`).toBe(false)
+        expect(redacted.title).toBe(line)
+        expect(redacted.body).toBe(line)
+      }
     })
 
     it("never flags or corrupts http(s) URLs and Markdown links, while still masking visible link text and mailto emails", () => {
@@ -133,6 +155,7 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       const body = [
         "CCCD: 079 094 012 345",
         "CMND: 024123456",
+        "CMND: 215.123.456",
         "Căn cước công dân số 001098012345",
         "Chứng minh nhân dân: 215-123-456",
         "Mã công dân đứng tên: 079094099888",
@@ -141,7 +164,7 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       const scan = scanUpdateDraftPii({ title: "Hồ sơ", body })
       expect(scan.hasHighSeverityPii).toBe(true)
       const finding = scan.findings.find((f) => f.kind === "cccd_cmnd")
-      expect(finding?.count).toBe(5)
+      expect(finding?.count).toBe(6)
       expect(finding?.maskedSamples).toEqual(["[đã che CCCD/CMND]"])
 
       const redacted = redactUpdateDraftPii({ title: "Hồ sơ", body })
@@ -150,7 +173,20 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       expect(redacted.body).toContain("Căn cước công dân số [đã che CCCD/CMND]")
       expect(redacted.body).toContain("Chứng minh nhân dân: [đã che CCCD/CMND]")
       expect(redacted.body).toContain("Mã công dân đứng tên: [đã che CCCD/CMND]")
-      expect(redacted.body).not.toMatch(/079 094|024123456|001098012345|215-123-456|079094099888/)
+      expect(redacted.body).not.toMatch(/079 094|024123456|215\.123\.456|001098012345|215-123-456|079094099888/)
+    })
+
+    it("classifies 12-digit 0-prefixed bank accounts as bank_account rather than standalone cccd_cmnd", () => {
+      const body = ["MBBank: 012345678901", "STK VCB: 001100123456", "012345678901 (MBBank)"].join("\n")
+
+      const scan = scanUpdateDraftPii({ title: "Thông tin", body })
+      expect(scan.findings.find((f) => f.kind === "cccd_cmnd")).toBeUndefined()
+      const bankFinding = scan.findings.find((f) => f.kind === "bank_account")
+      expect(bankFinding?.count).toBe(3)
+      expect(bankFinding?.maskedSamples).toEqual(expect.arrayContaining(["****8901", "****3456"]))
+
+      const redacted = redactUpdateDraftPii({ title: "Thông tin", body })
+      expect(redacted.body).toBe(["MBBank: ****8901", "STK VCB: ****3456", "****8901 (MBBank)"].join("\n"))
     })
 
     it("detects and masks 8–19 digit bank accounts with bank/STK context while preserving bank prefix", () => {
@@ -191,10 +227,26 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       expect(redacted.redactedCount).toBe(0)
       expect(redacted.body).toBe(body)
       expect(redacted.hasOffPlatformSolicitation).toBe(true)
+
+      // Charity physical gift delivery prose must NOT trigger off-platform solicitation
+      const charityDelivery = "Nhóm đã chuyển trực tiếp 50 phần quà tới Trường Tiểu học xã Mường Nhé."
+      const deliveryScan = scanUpdateDraftPii({ title: "Cập nhật", body: charityDelivery })
+      expect(deliveryScan.hasOffPlatformSolicitation).toBe(false)
+      expect(deliveryScan.findings).toEqual([])
+
+      // Explicit direct payment or wallet solicitation IS still flagged
+      expect(
+        scanUpdateDraftPii({ title: "Cập nhật", body: "Vui lòng chuyển thẳng vào STK bên dưới." })
+          .hasOffPlatformSolicitation
+      ).toBe(true)
+      expect(
+        scanUpdateDraftPii({ title: "Cập nhật", body: "Có thể chuyển khoản trực tiếp để ủng hộ." })
+          .hasOffPlatformSolicitation
+      ).toBe(true)
     })
 
-    it("detects and masks personal emails (medium severity) while whitelisting @give.vn", () => {
-      const body = "Liên hệ nguyenvana@gmail.com hoặc ketoan@congty.vn; hỗ trợ chính thức hi@give.vn."
+    it("detects and masks personal emails (including end-of-sentence and spoofed @give.vn subdomains) while whitelisting @give.vn", () => {
+      const body = "Liên hệ nguyenvana@gmail.com. Hoặc hi@give.vn.evil.com. Còn hỗ trợ chính thức là hi@give.vn."
 
       const scan = scanUpdateDraftPii({ title: "Cập nhật", body })
       expect(scan.hasHighSeverityPii).toBe(false)
@@ -204,13 +256,14 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       expect(finding?.maskedSamples).toEqual(["[đã che email]"])
 
       const redacted = redactUpdateDraftPii({ title: "Cập nhật", body })
-      expect(redacted.body).toBe("Liên hệ [đã che email] hoặc [đã che email]; hỗ trợ chính thức hi@give.vn.")
+      expect(redacted.body).toBe("Liên hệ [đã che email]. Hoặc [đã che email]. Còn hỗ trợ chính thức là hi@give.vn.")
     })
 
-    it("detects and masks labeled beneficiary sensitive IDs (medical, BHYT, student IDs)", () => {
+    it("detects and masks labeled beneficiary sensitive IDs while preserving trailing periods and skipping date values", () => {
       const body = [
-        "Mã bệnh nhân: BN-2026-0091 tại Bệnh viện Nhi Đồng 1.",
+        "Mã bệnh nhân: BN-2026-8891.",
         "Số hồ sơ bệnh án: 2026/001234.",
+        "Đã kiểm tra hồ sơ bệnh án: 13/12/2026.",
         "Mã thẻ BHYT: GD4791234567890.",
         "Mã học sinh: HS-0412 lớp 5A.",
       ].join("\n")
@@ -222,11 +275,12 @@ describe("Decree 13/2023 PII detector & 1-click VND-safe auto-masker", () => {
       expect(finding?.maskedSamples).toEqual(["[đã che mã định danh]"])
 
       const redacted = redactUpdateDraftPii({ title: "Cập nhật điều trị", body })
-      expect(redacted.body).toContain("Mã bệnh nhân: [đã che mã định danh]")
-      expect(redacted.body).toContain("Số hồ sơ bệnh án: [đã che mã định danh]")
-      expect(redacted.body).toContain("Mã thẻ BHYT: [đã che mã định danh]")
-      expect(redacted.body).toContain("Mã học sinh: [đã che mã định danh]")
-      expect(redacted.body).not.toMatch(/BN-2026-0091|2026\/001234|GD4791234567890|HS-0412/)
+      expect(redacted.body).toContain("Mã bệnh nhân: [đã che mã định danh].")
+      expect(redacted.body).toContain("Số hồ sơ bệnh án: [đã che mã định danh].")
+      expect(redacted.body).toContain("Đã kiểm tra hồ sơ bệnh án: 13/12/2026.")
+      expect(redacted.body).toContain("Mã thẻ BHYT: [đã che mã định danh].")
+      expect(redacted.body).toContain("Mã học sinh: [đã che mã định danh] lớp 5A.")
+      expect(redacted.body).not.toMatch(/BN-2026-8891|2026\/001234|GD4791234567890|HS-0412/)
     })
 
     it("is idempotent after 1-click redaction", () => {
@@ -393,6 +447,31 @@ describe("evaluateCampaignUpdateLocal (0–100 transparency scorer & visibility 
     })
     expect(backCampaign.visibilityHonestyNudgeVi).toBeNull()
     expect(backCampaign.recommendedVisibility).toBe("backers")
+  })
+
+  it("redacts and bounds long or PII-bearing matchedMilestone titles inside checks[3].detailVi", () => {
+    const longMilestone =
+      "Mốc học bổng xã Mường Nhé liên hệ 0912345678 và CCCD 079094012345 " +
+      "chi tiết bổ sung rất dài để vượt ngưỡng 400 ký tự của schema kiểm tra ".repeat(6)
+
+    const result = evaluateCampaignUpdateLocal({
+      title: "Hoàn thành trao học bổng xã Mường Nhé đợt 1",
+      body: [
+        "## Kết quả triển khai ngày 13/12/2026",
+        "- Đã giải ngân 15.000.000 đ trao 50 phần quà học bổng xã Mường Nhé.",
+        "- Dự kiến tuần tới tiếp tục đợt 2 theo tiến độ.",
+      ].join("\n"),
+      visibility: "public",
+      campaignType: "give",
+      milestones: [{ title: longMilestone, targetAmountVnd: 15_000_000 }],
+    })
+
+    const milestoneCheck = result.checks.find((c) => c.id === "milestone_or_next_step")
+    expect(milestoneCheck?.status).toBe("pass")
+    expect(milestoneCheck?.detailVi.length).toBeLessThanOrEqual(400)
+    expect(milestoneCheck?.detailVi).not.toContain("0912345678")
+    expect(milestoneCheck?.detailVi).not.toContain("079094012345")
+    expect(CampaignUpdateLocalResultSchema.safeParse(result).success).toBe(true)
   })
 })
 
