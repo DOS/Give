@@ -12,6 +12,70 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v36 (2026-12-14)
+
+Changes on `dev` since Give v35 (`3a8f3a81`, 1-Click Decree 93 Audit Dossier
+`.zip` Archive + SHA-256 `MANIFEST.txt` & Browser-Local Integrity Verifier on
+`/minh-bach#kiem-chung-ho-so` — 100% App-only release, zero database schema
+changes, zero new npm dependencies, strict anonymous CDN boundary, and Give v35
+`InfoTip (i)/(?)` compliance):
+
+- Zero-Dependency PKZIP `STORE`/`DEFLATE` Engine & Web Crypto SHA-256
+  `MANIFEST.txt` Verifier Core: adds client-safe `apps/web/src/lib/zip-store.ts`
+  (IEEE 802.3 `crc32`, deterministic PKZIP Method 0 `STORE` writer with UTF-8
+  flag bit 11, UTC DOS timestamps, and PKZIP cap clamps; hardened `STORE` +
+  streaming `DecompressionStream("deflate-raw")` reader with 50 MB archive /
+  50 MB entry / 100 MB cumulative / 100-entry ZIP-bomb aborts, byte-for-byte
+  LFH-vs-CD filename polyglot validation, Unix symlink/encryption/ZIP64/
+  multi-disk/traversal/duplicate rejections, OS junk filtering, and 1-level
+  common root directory unwrap) and `apps/web/src/lib/dossier-manifest.ts`
+  (Web Crypto `sha256Hex`, GNU `sha256sum`/`shasum -a 256`-compatible
+  `buildDossierManifest` & strict `parseDossierManifest`, anti-phishing
+  `resolveSafeCampaignCrossCheckPaths` validating `SLUG_PATTERN` & `<= 80` chars
+  while ignoring arbitrary manifest URLs, `verifyDossierFiles`/`verifyDossierZip`,
+  and deterministic zero-PII `buildSampleDossierZip("valid" | "tampered")`)
+  (`#706` / `#711`).
+- Zero-PII `BigInt` Decree 93 Dossier Serializers & Anonymous Public Statement
+  Snapshot Helper: adds client-safe
+  `apps/web/src/lib/decree-93-dossier-files.ts` (deterministic builders for
+  `01-tom-tat-nghi-dinh-93.json`, `02-bao-cao-minh-bach.md`,
+  `04-phan-bo-giai-ngan.csv`, conditional published `05-bao-cao-tong-ket.md`,
+  and `README.txt` with exact `BigInt` VND/non-VND formatting, strict `<= 99%`
+  honesty cap + non-finite guard, GFM backslash-before-pipe table escaping,
+  UTF-8 BOM + CSV DDE formula neutralization, zero-PII whitelisting, and `+07:00`
+  ZIP filenames) and `server-only`
+  `apps/web/src/server/decree-93-report/statement-snapshot.ts` (strictly
+  anonymous `dbAs()` bounded keyset-paginated `public_statement` CSV snapshot
+  with cursor stagnation guard, cross-page deduplication, 100-row returned-pair
+  chunking, and fail-closed DB error propagation) (`#707` / `#710`).
+- Anonymous Decree 93 Dossier `.zip` Route (`/chien-dich/[slug]/bao-cao/export`),
+  CDN `Set-Cookie` Proxy Exemption & 1-Click Download UI: adds
+  `apps/web/src/app/chien-dich/[slug]/bao-cao/export/route.ts` (strictly
+  anonymous `dbAs()` atomic snapshot, fail-closed `404`/`503` with
+  `Cache-Control: no-store`, `Content-Type: application/zip`, CDN
+  `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`,
+  `X-Dossier-Manifest-Sha256`, conditional `X-Statement-Truncated: true`, and
+  zero `Set-Cookie`), exempts exact lowercase `/chien-dich/[a-z0-9-]+/bao-cao/export`
+  from OIDC token refresh in `apps/web/src/proxy.ts`, wires 1-click
+  `Tải trọn bộ hồ sơ (.zip + SHA-256)` + compact `<InfoTip>` into
+  `ReportToolbar.tsx` and Section 6 `/minh-bach#kiem-chung-ho-so` link on
+  `/chien-dich/[slug]/bao-cao/page.tsx`, and adds public-status organizer
+  quick-download `Tải hồ sơ NĐ 93 (.zip)` on `/me/campaigns/[id]/page.tsx`
+  (`#708` / `#712`).
+- Browser-Local SHA-256 Dossier Integrity Verifier on
+  `/minh-bach#kiem-chung-ho-so`: adds `"use client"`
+  `apps/web/src/app/minh-bach/DossierIntegrityVerifier.tsx` (100% browser-local
+  Web Crypto verification for `.zip` archives and loose dossier files with
+  pre-read memory/count guards, monotonic run-ID race protection, 1-click valid
+  & 1-character tampered sample demos, copyable `MANIFEST.txt` SHA-256 digest
+  with Vietnamese fallback, anti-phishing `crossCheckPaths`-only links,
+  accessible `@/components/ui/Table` per-file digest breakdown, Give v35
+  `<InfoTip>` disclosures, semantic Give tokens only, valid HTML5 DOM nesting,
+  and zero `<details>`), mounts it in `<section id="kiem-chung-ho-so">` right
+  after `#kiem-chung` on `/minh-bach/page.tsx` preserving all existing FAQ/step
+  invariants, and cross-links `/minh-bach#kiem-chung-ho-so` from
+  `decree-93-checklist.ts` and `guided-fallback.ts` (`#709` / `#713`).
+
 ### Give v35 (2026-12-14)
 
 Changes on `dev` since Give v34 (`71b8a53d`, Site-Wide UI Declutter, Progressive
@@ -3850,14 +3914,27 @@ Promoted with JOY's approval:
   Transaction Reconciliation Assistant (`#686` / #691, `#687` / #690, `#688` /
   #693, `#689` / #692) and release docs sync (#694).
 
+- **Give v35 (`#696`–`#699`, 100% App-only release):** Give `main` merged `dev`
+  through #705 (merge commit `3a8f3a81`, zero new database migrations, zero new
+  npm dependencies, verified live on `https://give.vn`: `/` `200`,
+  `/tao-poster-qr` `200` with 23 native `InfoTip` popovers, `/kiem-tra-sao-ke`
+  `200` with 7 `InfoTip`, `/du-toan` `200` with 8 `InfoTip`, `/nghi-dinh-93`
+  `200` with 13 `InfoTip`, `/de-xuat-csr` `200` with 12 `InfoTip`,
+  `/kiem-tra-ai` `200` with 6 `InfoTip`, `/tao-chien-dich` `307` auth redirect —
+  69 live native `InfoTip` popovers), deploying site-wide UI declutter,
+  progressive disclosure, and `InfoTip (i)/(?)` standardization (`#696` / #700,
+  `#697` / #701, `#698` / #702, `#699` / #703) and release docs sync (#704).
+
 ### Pending Production (on `dev` / Beta, 2026-12-14)
 
-- **Give v35 (`#696`–`#699`, Site-Wide UI Declutter, Progressive Disclosure &
-  `InfoTip (i)/(?)` Standardization — 100% App-only, zero DB changes, zero new
-  dependencies):** `InfoTip` native popover primitive, `Field` integration,
-  icons & `DESIGN.md` Rule 4 (`#696` / `PR #700`), `/tao-poster-qr` flagship
-  declutter (`#697` / `PR #701`), `/kiem-tra-sao-ke`, `/du-toan` &
-  `/nghi-dinh-93` declutter (`#698` / `PR #702`), and `/de-xuat-csr`,
-  `/kiem-tra-ai`, `/tao-chien-dich` & `/me/campaigns/[id]/unmatched` declutter
-  (`#699` / `PR #703`) are staged on `dev` (`https://beta.give.vn`) awaiting
-  owner Production promotion approval.
+- **Give v36 (`#706`–`#709`, 1-Click Decree 93 Audit Dossier `.zip` Archive +
+  SHA-256 `MANIFEST.txt` & Browser-Local Verifier on `/minh-bach#kiem-chung-ho-so`
+  — 100% App-only, zero DB changes, zero new npm dependencies):** zero-dependency
+  PKZIP `STORE`/`DEFLATE` + Web Crypto SHA-256 `MANIFEST.txt` core (`#706` /
+  `PR #711`), zero-PII `BigInt` Decree 93 dossier serializers & anonymous public
+  statement snapshot helper (`#707` / `PR #710`), anonymous CDN-cacheable
+  `GET /chien-dich/[slug]/bao-cao/export` + `proxy.ts` OIDC exemption & 1-click
+  download UI (`#708` / `PR #712`), and browser-local SHA-256
+  `DossierIntegrityVerifier` on `/minh-bach#kiem-chung-ho-so` (`#709` /
+  `PR #713`) are staged on `dev` (`https://beta.give.vn`) awaiting owner
+  Production promotion approval.
