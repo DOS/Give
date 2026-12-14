@@ -178,18 +178,18 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(pillars[2].textContent).toContain("tóm tắt tri ân")
     expect(pillars[2].textContent).toContain("BigInt")
 
-    // Progressive disclosure via native InfoTip popovers with descriptive aria-labels (DOS/Give#698)
+    // Progressive disclosure via native InfoTip popovers and native <details> disclosures (DOS/Give#698)
     const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
     const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
-    expect(infoPopovers.length).toBeGreaterThanOrEqual(14)
+    expect(infoPopovers.length).toBeGreaterThanOrEqual(13)
     expect(infoTriggers).toHaveLength(infoPopovers.length)
     for (const trigger of infoTriggers) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
     }
-    expect(pillars[2].querySelector('[data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
-    expect(bottomSection.querySelector('[data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
+    expect(pillars[2].querySelector("details > summary")).not.toBeNull()
+    expect(bottomSection.querySelector("details > summary")).not.toBeNull()
     expect(doc.querySelector('[data-legal-disclaimer] [data-slot="infotip-popover"][popover="auto"]')).not.toBeNull()
   })
 

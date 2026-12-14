@@ -214,18 +214,25 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(firstRow.getAttribute("data-checked")).toBe("true")
     expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")
 
-    // Every criterion row mounts a native InfoTip popover whose trigger sits above the stretched label (DOS/Give#698).
+    // Every criterion row mounts a concise InfoTip popover + native <details> disclosure above the stretched label (DOS/Give#698).
     for (const row of rows) {
       const tipTrigger = row.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
       const tipPopover = row.querySelector<HTMLDivElement>('[data-slot="infotip-popover"][popover="auto"]')
+      const automationDetails = row.querySelector<HTMLDetailsElement>("details[data-criterion-automation]")
+      const automationSummary = automationDetails?.querySelector("summary")
       expect(tipTrigger).not.toBeNull()
       expect(tipPopover).not.toBeNull()
       expect((tipTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
-      expect(tipPopover?.textContent).toContain("Give.vn tự động hóa:")
+      expect((tipPopover?.textContent ?? "").length).toBeLessThan(320)
+      expect(automationDetails).not.toBeNull()
+      expect(normalizeText(automationSummary?.textContent)).toBe("Cách Give.vn tự động hóa")
+      expect((automationDetails?.textContent ?? "").length).toBeGreaterThan(40)
     }
     const firstTipTrigger = firstRow.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    const firstSummary = firstRow.querySelector<HTMLElement>("details[data-criterion-automation] summary")!
     act(() => {
       firstTipTrigger.click()
+      firstSummary.click()
     })
     expect(firstRow.getAttribute("data-checked")).toBe("true")
     expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")

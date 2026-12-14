@@ -37,7 +37,7 @@ const PRACTICAL_PILLARS: readonly {
   title: string
   description: string
   details?: string
-  detailsLabel?: string
+  detailsSummary?: string
   href: string
   linkLabel: string
 }[] = [
@@ -68,7 +68,7 @@ const PRACTICAL_PILLARS: readonly {
     title: "Công khai sao kê, chứng từ & Báo cáo A4/PDF có mã QR đối chiếu",
     description:
       "Công khai sao kê đầu vào – đầu ra, chứng từ đã che CCCD/SĐT theo Nghị định 13/2023 và xuất Báo cáo A4/PDF kèm mã QR đối chiếu.",
-    detailsLabel: "Chi tiết công cụ công khai sao kê, báo cáo tác động và xuất PDF A4 trên Give.vn",
+    detailsSummary: "Xem chi tiết quy trình",
     details:
       "Bản tin cập nhật tài chính tại /me/campaigns/[id] có bộ quét PII cục bộ bảo vệ SĐT/CCCD/mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ; hóa đơn và biên bản giao nhận che CCCD/SĐT cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn; soạn báo cáo tổng kết tác động và tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán chính xác bằng BigInt, quét & che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023); đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
     href: "/minh-bach",
@@ -168,12 +168,15 @@ export default function Decree93ChecklistPage() {
                 <Badge tone="neutral">{pillar.article}</Badge>
               </div>
               <h3 className="mt-4 text-h3 text-fg">{pillar.title}</h3>
-              <div className="mt-2 flex items-start gap-1.5">
+              <div className="mt-2">
                 <p className="max-w-[68ch] text-sm text-muted">{pillar.description}</p>
-                {pillar.details && pillar.detailsLabel && (
-                  <InfoTip label={pillar.detailsLabel} className="mt-0.5 shrink-0">
-                    {pillar.details}
-                  </InfoTip>
+                {pillar.details && pillar.detailsSummary && (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer py-2.5 text-sm leading-6 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                      {pillar.detailsSummary}
+                    </summary>
+                    <p className="mt-1 max-w-[68ch] text-sm text-muted">{pillar.details}</p>
+                  </details>
                 )}
               </div>
               <Link
@@ -223,12 +226,15 @@ export default function Decree93ChecklistPage() {
           <h2 id="nd93-next-steps-heading" className="text-h2">
             Tự động hóa minh bạch Nghị định 93 ngay từ ngày đầu phát động
           </h2>
-          <div className="mt-2 flex items-start gap-2">
-            <p className="max-w-[68ch] text-muted">
-              Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn — nhận tiền thẳng qua VietQR, đối soát sao kê tự động và
-              xuất Báo cáo A4/PDF kèm mã QR đối chiếu.
-            </p>
-            <InfoTip label="Chi tiết quy trình tự động hóa Nghị định 93 trên Give.vn" className="mt-0.5 shrink-0">
+          <p className="mt-2 max-w-[68ch] text-muted">
+            Khởi tạo chiến dịch 0% phí nền tảng trên Give.vn — nhận tiền thẳng qua VietQR, đối soát sao kê tự động và
+            xuất Báo cáo A4/PDF kèm mã QR đối chiếu.
+          </p>
+          <details className="mt-1">
+            <summary className="cursor-pointer py-2.5 text-sm leading-6 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              Xem chi tiết bộ công cụ tự động hóa
+            </summary>
+            <p className="mt-1 max-w-[68ch] text-sm text-muted">
               Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100) ngay khi soạn thảo, kiểm tra
               chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè); đăng
               bản tin cập nhật tiến độ tại /me/campaigns/[id] có bộ quét &amp; che ẩn PII 1 chạm cục bộ theo Nghị định
@@ -236,8 +242,8 @@ export default function Decree93ChecklistPage() {
               động &amp; tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán bằng BigInt); in
               / xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR
               đối chiếu trực tiếp về /sao-ke.
-            </InfoTip>
-          </div>
+            </p>
+          </details>
 
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">

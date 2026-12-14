@@ -316,16 +316,19 @@ export function Decree93ChecklistClient() {
                           <InfoTip
                             id={descId}
                             variant="help"
-                            label={`Chi tiết tiêu chí ${criterion.order} và cách Give.vn tự động hóa`}
+                            label={`Giải thích tiêu chí ${criterion.order} theo Nghị định 93/2021`}
                             className="relative z-10 shrink-0"
                           >
-                            <span className="block">{criterion.explanation}</span>
-                            <span className="mt-2 block border-t border-border pt-2">
-                              <strong className="font-semibold text-primary">Give.vn tự động hóa: </strong>
-                              {criterion.giveAutomation}
-                            </span>
+                            {criterion.explanation}
                           </InfoTip>
                         </div>
+
+                        <details className="relative z-10 mt-1" data-criterion-automation={criterion.id}>
+                          <summary className="cursor-pointer py-2.5 text-sm leading-6 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                            Cách Give.vn tự động hóa
+                          </summary>
+                          <p className="mt-1 max-w-[68ch] text-sm text-fg">{criterion.giveAutomation}</p>
+                        </details>
                       </div>
                     </div>
                   )

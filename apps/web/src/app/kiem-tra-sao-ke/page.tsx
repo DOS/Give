@@ -188,9 +188,9 @@ export default function StatementCheckerPage() {
           <h2 id="statement-checker-workspace-heading" className="text-h2 text-balance">
             Trình đọc &amp; đối soát sao kê trên trình duyệt
           </h2>
-          <InfoTip label="Giải thích cách đọc tệp sao kê và 9 bộ sao kê mẫu" variant="help">
-            Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) từ bất kỳ ngân hàng Việt Nam nào vào khung
-            bên dưới để tự động nhận diện — hoặc xem nhanh với 9 bộ sao kê mẫu 1 chạm.
+          <InfoTip label="Cách tự động nhận diện định dạng sao kê và kiểm tra số dư" variant="help">
+            Hệ thống đối khớp trước theo 9 mẫu chuẩn ngân hàng phổ biến, sau đó tự suy luận cấu trúc cột bằng toán học
+            cho các ngân hàng NAPAS còn lại và kiểm chứng chuỗi số dư liên tục bằng số nguyên BigInt.
           </InfoTip>
         </div>
         <p className="mt-2 max-w-[68ch] text-muted">
