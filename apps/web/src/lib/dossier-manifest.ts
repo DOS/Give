@@ -42,7 +42,7 @@ const SAMPLE_README_FILENAME = "README.txt"
 const WEB_CRYPTO_UNAVAILABLE_MESSAGE = "Trình duyệt không hỗ trợ Web Crypto API để xác minh SHA-256."
 
 export class WebCryptoUnavailableError extends Error {
-  readonly code: "web_crypto_unavailable" = "web_crypto_unavailable"
+  readonly code = "web_crypto_unavailable" as const
 
   constructor(message = WEB_CRYPTO_UNAVAILABLE_MESSAGE) {
     super(message)
