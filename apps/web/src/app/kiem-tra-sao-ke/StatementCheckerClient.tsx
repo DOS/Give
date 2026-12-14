@@ -17,6 +17,7 @@ import {
   ShieldIcon,
   SparkIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
@@ -633,19 +634,30 @@ export function StatementCheckerClient() {
       {/* Dropzone-first primary input card (local zero-upload file dropzone on top, sample strip below) */}
       <Card data-statement-input-card>
         <CardHeader>
-          <CardTitle as="h3">Kiểm tra sao kê ngân hàng tự động</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle as="h3">Kiểm tra sao kê ngân hàng tự động</CardTitle>
+            <InfoTip label="Cách tự động nhận diện ngân hàng và đối soát cục bộ" variant="help">
+              Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) — không cần chọn ngân hàng trước. Công
+              cụ tự nhận diện 47 ngân hàng NAPAS và đối soát số dư ngay trong bộ nhớ trình duyệt.
+            </InfoTip>
+          </div>
           <CardDescription className="max-w-[68ch]">
-            Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) từ máy tính của bạn vào khung bên dưới để
-            tự động nhận diện ngân hàng và đối soát ngay trong bộ nhớ trình duyệt — không cần chọn ngân hàng trước.
+            Tự động nhận diện 47 ngân hàng NAPAS ngay trên trình duyệt — không cần chọn ngân hàng trước.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-6">
           {/* Primary action: Local zero-upload file dropzone */}
           <div className="space-y-3">
-            <label htmlFor={fileInputId} className="label mb-0">
-              Kiểm tra tệp sao kê từ máy bạn (0 tải lên máy chủ)
-            </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label htmlFor={fileInputId} className="label mb-0">
+                Kiểm tra tệp sao kê từ máy bạn (0 tải lên máy chủ)
+              </label>
+              <InfoTip label="Giới hạn dung lượng và định dạng tệp sao kê">
+                PDF gốc kỹ thuật số: tối đa 15 MB · 150 trang. CSV, TSV, Excel (.xlsx): tối đa 5 MB · 5.000 dòng. 100%
+                cục bộ trên trình duyệt (0 tải lên máy chủ).
+              </InfoTip>
+            </div>
 
             <div
               data-dropzone
@@ -674,12 +686,10 @@ export function StatementCheckerClient() {
                   <p className="font-semibold text-fg">
                     {isDragging
                       ? "Thả tệp sao kê vào đây để tự động nhận diện và đọc ngay trên trình duyệt"
-                      : "Kéo thả tệp PDF sao kê ngân hàng (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) vào đây"}
+                      : "Kéo thả tệp PDF sao kê gốc, CSV, TSV hoặc Excel (.xlsx) vào đây"}
                   </p>
                   <p id={fileHintId} className="text-sm text-muted">
-                    Tự động nhận diện 47 ngân hàng NAPAS &amp; cấu trúc cột · PDF gốc kỹ thuật số (tối đa 15 MB · 150
-                    trang), CSV/TSV/Excel (.xlsx) (tối đa 5 MB · 5.000 dòng) · 100% cục bộ trên trình duyệt (0 tải lên
-                    máy chủ).
+                    Tự nhận diện 47 ngân hàng NAPAS · PDF gốc, CSV, TSV, Excel (.xlsx) · 0 tải lên máy chủ.
                   </p>
                 </div>
 
@@ -800,14 +810,22 @@ export function StatementCheckerClient() {
                 <div className="flex items-start gap-2.5">
                   <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
                   <div className="min-w-0 space-y-1">
-                    <p className="font-semibold text-fg">
-                      Tệp có tên cột lạ? Nhờ AI hỗ trợ nhận diện vị trí cột (tùy chọn)
-                    </p>
-                    <p id={aiPrivacyHintId} className="max-w-[68ch] text-sm text-muted">
-                      Bấm nút bên dưới chỉ gửi phần tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa
-                      15 dòng, ≤ 8 KB — tuyệt đối không tải lên tệp PDF/Excel/CSV gốc) tới DOS Claw AI để xác định vị
-                      trí các cột. Toàn bộ phép toán đối soát số dư VND và lọc mã GV vẫn chạy 100% cục bộ trên trình
-                      duyệt của bạn.
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="font-semibold text-fg">
+                        Tệp có tên cột lạ? Nhờ DOS Claw AI nhận diện vị trí cột (tùy chọn)
+                      </p>
+                      <InfoTip
+                        id={aiPrivacyHintId}
+                        variant="help"
+                        label="Chi tiết dữ liệu ẩn danh gửi cho DOS Claw AI khi nhận diện cột"
+                      >
+                        Chỉ gửi tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 15 dòng, ≤ 8 KB —
+                        tuyệt đối không tải lên tệp PDF/Excel/CSV gốc) tới DOS Claw AI. Toàn bộ phép toán đối soát số dư
+                        VND và lọc mã GV vẫn chạy 100% cục bộ trên trình duyệt.
+                      </InfoTip>
+                    </div>
+                    <p className="max-w-[68ch] text-sm text-muted">
+                      Chỉ gửi 3 dòng mẫu đã ẩn PII (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục bộ.
                     </p>
                   </div>
                 </div>
@@ -876,11 +894,14 @@ export function StatementCheckerClient() {
               })}
             </div>
             {result.sourceKind === "sample" && (
-              <p className="text-sm text-muted">
-                Đang xem mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> (tài khoản giả
-                lập <span className="font-semibold text-fg tabular-nums">{activePreset.accountLabel}</span> ·{" "}
-                <span className="tabular-nums">{activePreset.periodLabel}</span>). {activePreset.description}
-              </p>
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                <span>
+                  Mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> · TK giả lập{" "}
+                  <span className="font-semibold text-fg tabular-nums">{activePreset.accountLabel}</span> ·{" "}
+                  <span className="tabular-nums">{activePreset.periodLabel}</span>
+                </span>
+                <InfoTip label="Mô tả chi tiết bộ sao kê mẫu đang xem">{activePreset.description}</InfoTip>
+              </div>
             )}
           </div>
         </CardContent>
@@ -989,16 +1010,20 @@ export function StatementCheckerClient() {
           </dl>
 
           {result.summary.piiRedactedItemsCount > 0 && (
-            <p className="flex items-start gap-2 text-sm text-muted" data-pii-summary>
-              <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
-              <span>
-                Tự động nhận diện{" "}
+            <div className="flex items-center gap-2 text-sm text-muted" data-pii-summary>
+              <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+              <span className="min-w-0">
+                Tự ẩn{" "}
                 <strong className="font-semibold text-fg tabular-nums">{result.summary.piiRedactedItemsCount}</strong>{" "}
-                mục dữ liệu cá nhân (SĐT, CCCD, số tài khoản đối ứng) trên{" "}
+                mục SĐT/CCCD/STK trên{" "}
                 <strong className="font-semibold text-fg tabular-nums">{result.summary.piiRedactedRowsCount}</strong>{" "}
-                giao dịch để che bảo vệ quyền riêng tư khi công khai sao kê.
+                giao dịch.
               </span>
-            </p>
+              <InfoTip label="Chi tiết bảo vệ dữ liệu cá nhân theo Nghị định 13/2023" className="shrink-0">
+                Tự động nhận diện SĐT, CCCD và số tài khoản đối ứng để che ẩn khi công khai sao kê theo Nghị định
+                13/2023/NĐ-CP. Bạn có thể bật hoặc tắt hiển thị nguyên văn ngay trên thiết bị của mình.
+              </InfoTip>
+            </div>
           )}
 
           {result.summary.balanceStatus === "discrepancy" && (

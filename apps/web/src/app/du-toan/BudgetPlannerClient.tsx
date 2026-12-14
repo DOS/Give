@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { CheckIcon, CloseIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
@@ -296,18 +297,16 @@ export function BudgetPlannerClient() {
       </p>
 
       {/* Preset Picker (hidden in print so paper printout stays clean) */}
-      <div className="min-w-0 space-y-4 print:hidden" data-preset-picker>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-          <div className="min-w-0">
-            <h3 className="text-h3 text-fg">Chọn nhanh 1 trong 4 mẫu dự toán phổ biến</h3>
-            <p className="mt-1 max-w-[68ch] text-sm text-muted">
-              Mỗi mẫu đi kèm cơ cấu hạng mục chuẩn, dự phòng trong ngưỡng ≤ 15% và lộ trình giải ngân 3 đợt. Bạn có thể
-              chỉnh sửa tự do mọi con số.
-            </p>
-          </div>
+      <div className="min-w-0 space-y-3 print:hidden" data-preset-picker>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-h3 text-fg">Chọn nhanh 1 trong 4 mẫu dự toán</h3>
+          <InfoTip label="Giải thích 4 mẫu dự toán phổ biến" variant="help">
+            Mỗi mẫu đi kèm cơ cấu hạng mục chuẩn, dự phòng trong ngưỡng ≤ 15% và lộ trình giải ngân 3 đợt. Bạn có thể
+            chỉnh sửa tự do mọi con số.
+          </InfoTip>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {BUDGET_PLANNER_PRESETS.map((preset) => {
             const isSelected = draft.presetId === preset.id
             return (
@@ -318,20 +317,17 @@ export function BudgetPlannerClient() {
                 data-preset-button={preset.id}
                 onClick={() => handleSelectPreset(preset.id)}
                 className={cn(
-                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-2 rounded-md border p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                  "flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none",
                   isSelected
                     ? "border-primary bg-primary-soft text-fg"
                     : "border-border bg-raised text-fg hover:bg-surface"
                 )}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <Badge tone={preset.campaignType === "creative" ? "accent" : isSelected ? "brand" : "neutral"}>
-                    {preset.badgeLabel}
-                  </Badge>
-                  {isSelected && <CheckIcon width={16} height={16} className="shrink-0 text-primary" />}
+                <div className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-fg">{preset.shortName}</span>
+                  <span className="mt-0.5 block text-sm text-muted">{preset.badgeLabel}</span>
                 </div>
-                <span className="text-base font-semibold text-fg">{preset.name}</span>
-                <span className="text-sm text-muted">{preset.summary}</span>
+                {isSelected && <CheckIcon width={16} height={16} className="shrink-0 text-primary" />}
               </button>
             )
           })}
@@ -373,7 +369,13 @@ export function BudgetPlannerClient() {
             className={cn("min-w-0 rounded-md p-4", evaluation.isContingencyHigh ? "bg-warning-soft" : "bg-surface")}
             data-contingency-total
           >
-            <p className="text-sm text-muted">Dự phòng phát sinh (khuyến nghị ≤ 15%)</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm text-muted">Dự phòng phát sinh</p>
+              <InfoTip label="Giải thích ngưỡng dự phòng khuyến nghị 15%">
+                Khuyến nghị giữ khoản dự phòng phát sinh ≤ 15% tổng dự toán để phần lớn đóng góp đi trực tiếp tới người
+                thụ hưởng.
+              </InfoTip>
+            </div>
             <p
               className={cn(
                 "mt-1 text-lg font-semibold tabular-nums",
@@ -488,12 +490,12 @@ export function BudgetPlannerClient() {
 
       {/* Campaign Basic Context (Non-PII) */}
       <div className="min-w-0 space-y-4">
-        <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-h3 text-fg">1. Thông tin chiến dịch &amp; Bảng hạng mục chi tiết</h3>
-          <p className="mt-1 max-w-[68ch] text-sm text-muted">
+          <InfoTip label="Quy tắc tính số nguyên VND và không nhập dữ liệu cá nhân" variant="help">
             Mọi phép tính dùng số nguyên VND chính xác tuyệt đối (không làm tròn sai số). Không nhập số tài khoản cá
             nhân, số điện thoại hay CCCD vào bản nháp này.
-          </p>
+          </InfoTip>
         </div>
 
         <div className="card p-4 sm:p-6">
@@ -676,12 +678,12 @@ export function BudgetPlannerClient() {
 
       {/* Disbursement Milestones Section */}
       <div className="min-w-0 space-y-4">
-        <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-h3 text-fg">2. Lộ trình giải ngân theo đợt &amp; Chứng từ đối chiếu</h3>
-          <p className="mt-1 max-w-[68ch] text-sm text-muted">
+          <InfoTip label="Cách phân bổ lộ trình giải ngân và gắn chứng từ đối chiếu" variant="help">
             Chia tổng dự toán thành các đợt giải ngân cụ thể (theo % hoặc số tiền VND cố định) gắn sẵn loại chứng từ sẽ
             công khai sau mỗi đợt.
-          </p>
+          </InfoTip>
         </div>
 
         <div className="divide-y divide-border card" data-budget-milestones>
@@ -848,15 +850,13 @@ export function BudgetPlannerClient() {
 
       {/* Export Previews (Plain Text for Zalo/Facebook & Markdown for Give) */}
       <div id="xuat-ban-tom-tat" className="min-w-0 scroll-mt-24 space-y-4" data-export-section>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-primary">
-            <LedgerIcon width={20} height={20} />
-            <h3 className="text-h3 text-fg">3. Bản tóm tắt sẵn sàng công khai (Zalo, Facebook &amp; Give.vn)</h3>
-          </div>
-          <p className="mt-1 max-w-[68ch] text-sm text-muted">
+        <div className="flex flex-wrap items-center gap-2 text-primary">
+          <LedgerIcon width={20} height={20} />
+          <h3 className="text-h3 text-fg">3. Bản tóm tắt sẵn sàng công khai (Zalo, Facebook &amp; Give.vn)</h3>
+          <InfoTip label="Chi tiết định dạng xuất bản bản tóm tắt dự toán">
             Văn bản được làm sạch tự động (không chứa mã HTML), giữ đúng định dạng số tiền VND để dán trực tiếp lên mạng
             xã hội, mô tả chiến dịch hoặc in ra giấy A4.
-          </p>
+          </InfoTip>
         </div>
 
         <ClientTabs defaultValue="plain">
@@ -946,21 +946,19 @@ export function BudgetPlannerClient() {
       </div>
 
       {/* Calm browser-local privacy notice */}
-      <Callout
-        tone="neutral"
-        title="100% xử lý cục bộ trên trình duyệt — Không lưu dữ liệu cá nhân"
-        data-privacy-notice
-      >
-        <p className="max-w-[68ch] text-sm text-fg">
+      <div data-privacy-notice className="flex items-center gap-2.5 rounded-md bg-surface px-4 py-3 text-sm text-fg">
+        <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+        <span className="min-w-0">
+          <strong className="font-semibold text-fg">100% xử lý cục bộ trên trình duyệt</strong> · Không lưu dữ liệu cá
+          nhân.
+        </span>
+        <InfoTip label="Chi tiết quyền riêng tư và lưu bản nháp dự toán trên trình duyệt" className="shrink-0">
           Mọi phép tính dự toán và định dạng xuất bản đều chạy trực tiếp trên thiết bị của bạn, không gửi yêu cầu mạng
-          và không tải lên máy chủ. Bản nháp dự toán chỉ lưu tạm trên trình duyệt này và có thể xóa bất cứ lúc nào bằng
-          nút &ldquo;Đặt lại dự toán&rdquo;.
-        </p>
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
-          <span>Khuyến nghị: không nhập số tài khoản ngân hàng cá nhân, SĐT hay số CCCD vào bản nháp công khai.</span>
-        </p>
-      </Callout>
+          và không tải lên máy chủ. Bản nháp chỉ lưu tạm trên trình duyệt này (xóa bất cứ lúc nào bằng nút &ldquo;Đặt
+          lại dự toán&rdquo;). Khuyến nghị không nhập số tài khoản ngân hàng cá nhân, SĐT hay số CCCD vào bản nháp công
+          khai.
+        </InfoTip>
+      </div>
     </div>
   )
 }
