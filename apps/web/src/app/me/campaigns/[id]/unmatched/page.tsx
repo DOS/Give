@@ -16,10 +16,17 @@ import { getCampaignById } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { OWN_CONTRIBUTION_SCOPE } from "@/lib/own-contribution"
-import { listManualMatches, listMatchCandidates, paidBreakdown } from "@/lib/reconciliation"
+import { listManualMatches, paidBreakdown } from "@/lib/reconciliation"
 import { dbAs } from "@/lib/supabase"
 import {
-  buildUnmatchedWorkbenchItems,
+  buildSmartUnmatchedSuggestions,
+  redactUnmatchedMemo,
+  serializeSmartUnmatchedBatch,
+  type SerializedSmartUnmatchedItem,
+  type SmartMatchReason,
+} from "@/lib/unmatched-assistant"
+import { listMatchCandidatesPaginated, MATCH_CANDIDATES_MAX_ROWS } from "@/lib/unmatched-candidates"
+import {
   computeUnmatchedHealth,
   countActiveUnmatchedFilters,
   filterAndSortUnmatchedItems,
@@ -35,19 +42,43 @@ import {
   unmatchedExportFilename,
   unmatchedExportHref,
   unmatchedWorkbenchHref,
+  type CandidateMatchReason,
   type UnmatchedHealthSummary,
   type UnmatchedWorkbenchFilters,
+  type UnmatchedWorkbenchItem,
 } from "@/lib/unmatched-workbench"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MeDetail } from "../../../_components/MePage"
 
 import { matchTransaction } from "./actions"
+import { batchMatchTransactions } from "./batch-actions"
+import { SmartReconcileQueue } from "./SmartReconcileQueue"
 import { UnmatchedWorkbenchCard } from "./UnmatchedWorkbenchCard"
 
 export const metadata: Metadata = { title: "Giao dịch chưa khớp", robots: { index: false } }
 
 const COUNT = new Intl.NumberFormat("vi-VN")
+
+function mapSmartReasonToCandidateReason(reason: SmartMatchReason): CandidateMatchReason | null {
+  switch (reason) {
+    case "exact_code":
+      return "exact_code"
+    case "checksum_repaired_code":
+    case "ocr_code_hint":
+      return "code_hint"
+    case "exact_amount":
+      return "exact_amount"
+    case "name_match":
+      return "counterparty_name_match"
+    case "date_close":
+      return "date_close"
+    case "date_week":
+      return "date_week"
+    default:
+      return null
+  }
+}
 
 /**
  * Organizer Unmatched Reconciliation Workbench 2.0 (DOS/Give#419):
@@ -84,13 +115,13 @@ export default async function UnmatchedPage({
   let unmatchedResult
   let breakdown
   let matches
-  let candidates
+  let candidateResult
   try {
-    ;[unmatchedResult, breakdown, matches, candidates] = await Promise.all([
+    ;[unmatchedResult, breakdown, matches, candidateResult] = await Promise.all([
       listUnmatchedPaginated(db, campaign.id),
       paidBreakdown(db, campaign.id),
       listManualMatches(db, { campaignId: campaign.id }),
-      listMatchCandidates(db, campaign.id, session.user),
+      listMatchCandidatesPaginated(db, campaign.id, session.user),
     ])
   } catch (error) {
     if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
@@ -98,12 +129,34 @@ export default async function UnmatchedPage({
   }
 
   const { transactions: unmatched, isTruncated } = unmatchedResult
-  const items = buildUnmatchedWorkbenchItems({
-    transactions: unmatched,
-    candidates,
+  const { candidates, truncated: candidatesTruncated } = candidateResult
+  const smartResult = buildSmartUnmatchedSuggestions(unmatched, candidates, {
     organizerId: campaign.organizer_id,
     viewerId: session.user.id,
   })
+  const smartBatch = serializeSmartUnmatchedBatch(smartResult)
+  const smartByTxId = new Map<string, SerializedSmartUnmatchedItem>(
+    smartBatch.items.map((smartItem) => [smartItem.transactionId, smartItem])
+  )
+  const batchEligibleItems = smartBatch.items.filter(
+    (smartItem) => smartItem.batchEligible && smartItem.matchBlocked === null
+  )
+
+  const items: UnmatchedWorkbenchItem[] = smartResult.items.map((smartItem) => ({
+    tx: smartItem.tx,
+    matchBlocked: smartItem.matchBlocked,
+    topConfidence: smartItem.topConfidence,
+    suggestions: smartItem.suggestions.map((suggestion) => ({
+      candidate: suggestion.candidate,
+      score: suggestion.score,
+      confidence: suggestion.confidence,
+      reasons: suggestion.reasons
+        .map(mapSmartReasonToCandidateReason)
+        .filter((reason): reason is CandidateMatchReason => reason !== null),
+      exactAmount: suggestion.exactAmount,
+      timeDiffMs: suggestion.timeDiffMs,
+    })),
+  }))
 
   const health = computeUnmatchedHealth({
     items,
@@ -153,6 +206,28 @@ export default async function UnmatchedPage({
       <div className="lg:grid lg:grid-cols-12 lg:gap-x-6">
         <div className="min-w-0 space-y-12 lg:col-span-8">
           {breakdown && <PaidBreakdownCard breakdown={breakdown} />}
+
+          {candidatesTruncated && (
+            <Callout
+              tone="warning"
+              data-candidates-truncated="true"
+              title={`Đang đối chiếu với ${COUNT.format(MATCH_CANDIDATES_MAX_ROWS)} lượt ủng hộ mới nhất`}
+            >
+              <p className="tabular-nums">
+                Chiến dịch có hơn {COUNT.format(MATCH_CANDIDATES_MAX_ROWS)} lượt ủng hộ đang mở. Danh sách gợi ý thông
+                minh và ô chọn chỉ tải tối đa {COUNT.format(MATCH_CANDIDATES_MAX_ROWS)} lượt mới nhất; với các lượt cũ
+                hơn, bạn vẫn có thể nhập trực tiếp mã GV vào biểu mẫu thủ công bên dưới.
+              </p>
+            </Callout>
+          )}
+
+          <SmartReconcileQueue
+            campaignId={campaign.id}
+            items={batchEligibleItems}
+            batchCollisionCount={smartBatch.summary.collisionCount}
+            splitClusterCount={smartBatch.summary.splitClusterCount}
+            action={batchMatchTransactions.bind(null, campaign.id)}
+          />
 
           <section aria-labelledby="unmatched-heading">
             <h2 id="unmatched-heading" className="mb-6 flex flex-wrap items-center gap-3 text-h2">
@@ -315,17 +390,35 @@ export default async function UnmatchedPage({
               </EmptyState>
             ) : (
               <ul className="space-y-4">
-                {visibleItems.map((item) => (
-                  <UnmatchedWorkbenchCard
-                    key={item.tx.id}
-                    tx={item.tx}
-                    candidates={candidates}
-                    suggestions={item.suggestions}
-                    action={matchTransaction.bind(null, item.tx.id)}
-                    matchBlocked={item.matchBlocked}
-                    returnedExplanation={item.tx.returned_explanation}
-                  />
-                ))}
+                {visibleItems.map((item) => {
+                  const smartItem: SerializedSmartUnmatchedItem = smartByTxId.get(item.tx.id) ?? {
+                    transactionId: item.tx.id,
+                    txAmountVndStr: Number.isSafeInteger(item.tx.amount) ? String(item.tx.amount) : null,
+                    matchBlocked: item.matchBlocked,
+                    redactedMemo: redactUnmatchedMemo(item.tx.description),
+                    suggestions: [],
+                    topSuggestion: null,
+                    topConfidence: null,
+                    candidateCollision: null,
+                    batchEligible: false,
+                  }
+                  const sanitizedTx = {
+                    ...item.tx,
+                    description: smartItem.redactedMemo.maskedDescription || null,
+                  }
+
+                  return (
+                    <UnmatchedWorkbenchCard
+                      key={item.tx.id}
+                      tx={sanitizedTx}
+                      candidates={candidates}
+                      smartItem={smartItem}
+                      action={matchTransaction.bind(null, item.tx.id)}
+                      matchBlocked={item.matchBlocked}
+                      returnedExplanation={item.tx.returned_explanation}
+                    />
+                  )
+                })}
               </ul>
             )}
           </section>
