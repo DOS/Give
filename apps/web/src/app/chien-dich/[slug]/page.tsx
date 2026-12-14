@@ -807,7 +807,9 @@ export default async function CampaignPage({
                   !preview && campaign.status !== "live" && <StatusBadge status={campaign.status} />
                 )}
               </div>
-              <h1 className="mt-3 text-h1-phone tracking-tight break-words sm:text-h1">{campaign.title}</h1>
+              <h1 className="mt-3 text-h1-phone tracking-tight text-balance break-words sm:text-h1">
+                {campaign.title}
+              </h1>
               {(organizer || (isGive && campaign.beneficiary_name)) && (
                 <div className="mt-4 flex items-start gap-3 text-sm">
                   {organizer && organizerInitial && (

@@ -128,7 +128,7 @@ export default function AboutPage() {
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
               Giới thiệu Give · DOS Labs Vietnam
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">
               Nền tảng gây quỹ minh bạch không giữ tiền tại Việt Nam
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
@@ -156,7 +156,7 @@ export default function AboutPage() {
         aria-labelledby="kien-truc-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="kien-truc-heading" className="text-h2">
+        <h2 id="kien-truc-heading" className="text-h2 text-balance">
           Kiến trúc không giữ tiền và 0% phí nền tảng
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -182,7 +182,7 @@ export default function AboutPage() {
         aria-labelledby="hai-hinh-thuc-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="hai-hinh-thuc-heading" className="text-h2">
+        <h2 id="hai-hinh-thuc-heading" className="text-h2 text-balance">
           Hai hình thức gây quỹ rõ ràng trên cùng một nền tảng
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -232,7 +232,7 @@ export default function AboutPage() {
         aria-labelledby="cong-cu-minh-bach-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="cong-cu-minh-bach-heading" className="text-h2">
+        <h2 id="cong-cu-minh-bach-heading" className="text-h2 text-balance">
           Bộ công cụ minh bạch &amp; 47 ngân hàng NAPAS hỗ trợ tự động
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -308,7 +308,7 @@ export default function AboutPage() {
 
       <section id="dos-labs" aria-labelledby="dos-labs-heading" className="container-page scroll-mt-24 pt-16 lg:pt-24">
         <div className="rounded-md bg-surface p-6 lg:p-8">
-          <h2 id="dos-labs-heading" className="text-h2">
+          <h2 id="dos-labs-heading" className="text-h2 text-balance">
             Về DOS Labs Vietnam
           </h2>
           <p className="mt-4 max-w-[68ch] text-fg">
@@ -345,7 +345,7 @@ export default function AboutPage() {
 
       <section aria-labelledby="gioi-thieu-cta-heading" className="mt-16 border-t border-border bg-surface lg:mt-24">
         <div className="container-page py-16 lg:py-24">
-          <h2 id="gioi-thieu-cta-heading" className="text-h2">
+          <h2 id="gioi-thieu-cta-heading" className="text-h2 text-balance">
             Sẵn sàng bắt đầu một chiến dịch minh bạch?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">

@@ -113,7 +113,7 @@ export default function StatementCheckerPage() {
             <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
               Công cụ kiểm tra sao kê · PDF / CSV / Excel · 47 ngân hàng NAPAS
             </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
+            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Kéo thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) của bất kỳ ngân hàng nào trong 47
               ngân hàng NAPAS tại Việt Nam — với 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank,
@@ -176,7 +176,7 @@ export default function StatementCheckerPage() {
         aria-labelledby="statement-checker-workspace-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="statement-checker-workspace-heading" className="text-h2">
+        <h2 id="statement-checker-workspace-heading" className="text-h2 text-balance">
           Trình đọc &amp; đối soát sao kê trực tiếp trên trình duyệt
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -221,7 +221,7 @@ export default function StatementCheckerPage() {
         data-statement-checker-faq
         className="container-page scroll-mt-24 pt-16 lg:pt-24 print:hidden"
       >
-        <h2 id="statement-checker-faq-heading" className="text-h2 text-fg">
+        <h2 id="statement-checker-faq-heading" className="text-h2 text-balance text-fg">
           Câu hỏi thường gặp về đối soát sao kê PDF &amp; Nghị định 13
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
@@ -249,7 +249,7 @@ export default function StatementCheckerPage() {
         className="mt-16 border-t border-border bg-surface lg:mt-24 print:hidden"
       >
         <div className="container-page py-16 lg:py-24">
-          <h2 id="statement-checker-next-steps-heading" className="text-h2">
+          <h2 id="statement-checker-next-steps-heading" className="text-h2 text-balance">
             Sẵn sàng tự động hóa sao kê minh bạch cho chiến dịch thật?
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">

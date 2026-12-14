@@ -152,6 +152,7 @@ describe("StatementPreview: a bank fee on a returned refund (DOS/Give#195)", () 
     const fee = `Ngân hàng giữ ${formatVnd(11_000)} phí`
     // Twice: once in the desktop table, once in the phone list; never on the transfer out.
     expect(html.split(fee).length - 1).toBe(2)
+    expect(html).toContain(`tabular-nums">${fee}</span>`)
     expect(html).not.toContain(formatVnd(22_000))
     expect(html).toContain("Bị ngân hàng trả lại")
   })
@@ -247,7 +248,11 @@ describe("StatementPreview: summary blocks, row states, and refund badge tone (D
 
     expect(html).toContain('aria-label="Số liệu sao kê"')
     expect(html).toContain(`Trong đó ${formatVnd(250_000)} không phải tiền ủng hộ`)
+    expect(html).toMatch(new RegExp(`<p class="[^"]*\\btabular-nums\\b[^"]*">Trong đó ${formatVnd(250_000)}`))
     expect(html).toContain(`2 khoản chi, tổng ${formatVnd(1_200_000)}, chưa được người tổ chức giải trình.`)
+    expect(html).toMatch(
+      new RegExp(`<p class="[^"]*\\btabular-nums\\b[^"]*">2 khoản chi, tổng ${formatVnd(1_200_000)}`)
+    )
     expect(html).not.toContain("Chưa có giao dịch nào trong sao kê.")
     expect(html).not.toContain("<table")
     expect(html).not.toContain('aria-label="Giao dịch mới nhất"')
