@@ -55,10 +55,34 @@ function createToggleEvent(newState: "open" | "closed"): Event {
   return event
 }
 
+function makeRect(top: number, left: number, width: number, height: number): DOMRect {
+  return {
+    top,
+    bottom: top + height,
+    left,
+    right: left + width,
+    width,
+    height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  }
+}
+
+let originalInnerWidth: number
+let originalInnerHeight: number
+
+function setViewport(width: number, height: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width })
+  Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: height })
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   originalPopoverDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "popover")
   originalCss = globalThis.CSS
+  originalInnerWidth = window.innerWidth
+  originalInnerHeight = window.innerHeight
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -77,6 +101,7 @@ afterEach(() => {
     writable: true,
     value: originalCss,
   })
+  setViewport(originalInnerWidth, originalInnerHeight)
 })
 
 describe("InfoTip SSR & design tokens (DOS/Give#696)", () => {
@@ -251,10 +276,86 @@ describe("InfoTip interactive behavior & progressive fallbacks", () => {
     })
     expect(trigger.getAttribute("aria-expanded")).toBe("false")
   })
+
+  it("applies JS fallback positioning on native toggle when Anchor Positioning is absent and clears on close", () => {
+    setPopoverApiSupport(true)
+    setAnchorSupport(false)
+    setViewport(375, 600)
+
+    act(() => {
+      root.render(tip({ id: "mid-tier-tip", label: "Giải thích tiến độ" }, "Đối chiếu theo sao kê ngân hàng."))
+    })
+
+    const trigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    const popover = container.querySelector<HTMLDivElement>('[data-slot="infotip-popover"]')!
+
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(makeRect(80, 40, 20, 20))
+    vi.spyOn(popover, "getBoundingClientRect").mockReturnValue(makeRect(0, 0, 240, 80))
+
+    act(() => {
+      popover.dispatchEvent(createToggleEvent("open"))
+    })
+    expect(trigger.getAttribute("aria-expanded")).toBe("true")
+    expect(popover.style.position).toBe("fixed")
+    expect(popover.style.inset).toBe("auto")
+    expect(popover.style.margin).toBe("0px")
+    expect(popover.style.top).toBe("106px")
+    expect(popover.style.left).toBe("40px")
+
+    act(() => {
+      popover.dispatchEvent(createToggleEvent("closed"))
+    })
+    expect(trigger.getAttribute("aria-expanded")).toBe("false")
+    expect(popover.style.position).toBe("")
+    expect(popover.style.inset).toBe("")
+    expect(popover.style.margin).toBe("")
+    expect(popover.style.top).toBe("")
+    expect(popover.style.left).toBe("")
+  })
+
+  it("clamps JS fallback coordinates at right edge, flips above trigger, and bounds off-screen triggers", () => {
+    setPopoverApiSupport(true)
+    setAnchorSupport(false)
+    setViewport(375, 600)
+
+    act(() => {
+      root.render(tip({ id: "clamp-tip", label: "Giải thích vị trí" }, "Nội dung xem nhanh."))
+    })
+
+    const trigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    const popover = container.querySelector<HTMLDivElement>('[data-slot="infotip-popover"]')!
+
+    const triggerRectSpy = vi.spyOn(trigger, "getBoundingClientRect")
+    vi.spyOn(popover, "getBoundingClientRect").mockReturnValue(makeRect(0, 0, 240, 80))
+
+    // 1. Right-edge clamp (375 - 240 - 12 = 123) + flip above trigger (540 - 80 - 6 = 454).
+    triggerRectSpy.mockReturnValue(makeRect(540, 340, 20, 20))
+    act(() => {
+      popover.dispatchEvent(createToggleEvent("open"))
+    })
+    expect(popover.style.left).toBe("123px")
+    expect(popover.style.top).toBe("454px")
+
+    // 2. Scrolled off top of viewport clamps top to 12px margin.
+    triggerRectSpy.mockReturnValue(makeRect(-100, 4, 20, 20))
+    act(() => {
+      window.dispatchEvent(new Event("scroll"))
+    })
+    expect(popover.style.left).toBe("12px")
+    expect(popover.style.top).toBe("12px")
+
+    // 3. Scrolled off bottom of viewport clamps top to viewportHeight - height - margin (600 - 80 - 12 = 508).
+    triggerRectSpy.mockReturnValue(makeRect(720, 50, 20, 20))
+    act(() => {
+      window.dispatchEvent(new Event("resize"))
+    })
+    expect(popover.style.left).toBe("50px")
+    expect(popover.style.top).toBe("508px")
+  })
 })
 
 describe("globals.css InfoTip CSS Anchor Positioning & print guards", () => {
-  it("gates Anchor Positioning inset/margin strictly inside @supports (position-area: block-end)", () => {
+  it("gates Anchor Positioning and pre-Popover fallback strictly behind @supports rules", () => {
     const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../app/globals.css")
     const css = readFileSync(cssPath, "utf8")
 
@@ -273,6 +374,16 @@ describe("globals.css InfoTip CSS Anchor Positioning & print guards", () => {
     expect(basePopoverBlock).toBeDefined()
     expect(basePopoverBlock).not.toContain("inset: auto")
     expect(basePopoverBlock).not.toContain("margin: 0")
+
+    // Ensure `[data-open="true"]` fallback is gated inside `@supports not selector(:popover-open)`.
+    const fallbackSupportsBlock = css.match(/@supports not selector\(:popover-open\) \{[\s\S]*?\n\}/)?.[0]
+    expect(fallbackSupportsBlock).toBeDefined()
+    expect(fallbackSupportsBlock).toContain('.infotip-popover[data-open="true"]')
+    expect(fallbackSupportsBlock).toContain("display: block;")
+    expect(fallbackSupportsBlock).toContain("opacity: 1;")
+
+    const withoutFallbackSupports = css.replace(/@supports not selector\(:popover-open\) \{[\s\S]*?\n\}/, "")
+    expect(withoutFallbackSupports).not.toContain('.infotip-popover[data-open="true"]')
 
     // Print hides both trigger and popover; reduced-motion disables transition.
     expect(css).toContain(".infotip-trigger,\n  .infotip-popover,")

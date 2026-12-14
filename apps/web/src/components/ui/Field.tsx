@@ -62,14 +62,14 @@ export function Field({
   children: ReactNode
 }) {
   const hasError = Boolean(error)
-  const hasInfo = info !== undefined && info !== null && info !== false
+  const hasInfo =
+    typeof info === "string" ? info.trim().length > 0 : info !== undefined && info !== null && info !== false
   const resolvedErrorId = hasError ? (errorId ?? `${htmlFor}-error`) : undefined
   const resolvedInfoId = hasInfo ? (infoId ?? `${htmlFor}-info`) : undefined
 
   let control = children
   if ((hasError || hasInfo) && isValidElement<FieldControlProps>(children) && children.props.id === htmlFor) {
-    const extraIds = hasError ? [hintId, resolvedInfoId, resolvedErrorId] : [resolvedInfoId]
-    const describedBy = mergeDescribedBy(children.props["aria-describedby"], extraIds)
+    const describedBy = mergeDescribedBy(children.props["aria-describedby"], [hintId, resolvedInfoId, resolvedErrorId])
     control = cloneElement(children as ReactElement<FieldControlProps>, {
       ...(hasError ? { "aria-invalid": children.props["aria-invalid"] ?? true } : {}),
       ...(describedBy ? { "aria-describedby": describedBy } : {}),

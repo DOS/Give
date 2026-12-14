@@ -384,9 +384,13 @@
   opacity: 1;
 }
 
-.infotip-popover[data-open="true"] {
-  display: block;
-  opacity: 1;
+/* Fallback for pre-Popover browsers only (Prettier would otherwise space `selector(:popover-open)`). */
+/* prettier-ignore */
+@supports not selector(:popover-open) {
+  .infotip-popover[data-open="true"] {
+    display: block;
+    opacity: 1;
+  }
 }
 
 @starting-style {

@@ -190,4 +190,43 @@ describe("Field InfoTip integration (DOS/Give#696)", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true")
     expect(input.getAttribute("aria-describedby")).toBe("custom-tax-info tax-id-error")
   })
+
+  it("treats empty or whitespace-only info strings as omitted and wires hintId consistently when info is set", () => {
+    for (const blankInfo of ["", "   "]) {
+      const doc = new Window().document
+      doc.body.innerHTML = renderToStaticMarkup(
+        createElement(
+          Field,
+          {
+            htmlFor: "blank-info-field",
+            label: "Ghi chú",
+            info: blankInfo,
+          } as ComponentProps<typeof Field>,
+          createElement(Input, { id: "blank-info-field" })
+        )
+      )
+
+      const field = doc.querySelector('[data-slot="field"]')!
+      expect(field.firstElementChild?.tagName).toBe("LABEL")
+      expect(field.querySelector('[data-slot="infotip"]')).toBeNull()
+      expect(doc.getElementById("blank-info-field")?.hasAttribute("aria-describedby")).toBe(false)
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(
+      createElement(
+        Field,
+        {
+          htmlFor: "bank-note",
+          label: "Nội dung chuyển khoản",
+          hint: "Nhập đúng mã GV để đối chiếu tự động.",
+          hintId: "bank-note-hint",
+          info: "Mã giúp hệ thống khớp giao dịch với chiến dịch.",
+        } as ComponentProps<typeof Field>,
+        createElement(Input, { id: "bank-note" })
+      )
+    )
+
+    expect(doc.getElementById("bank-note")?.getAttribute("aria-describedby")).toBe("bank-note-hint bank-note-info")
+  })
 })

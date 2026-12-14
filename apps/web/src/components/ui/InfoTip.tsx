@@ -94,12 +94,14 @@ export function InfoTip({ label, children, variant = "info", id, className }: In
       const maxLeft = Math.max(margin, viewportWidth - popoverRect.width - margin)
       const left = Math.min(Math.max(margin, triggerRect.left), maxLeft)
 
+      const maxTop = Math.max(margin, viewportHeight - popoverRect.height - margin)
       const spaceBelow = viewportHeight - triggerRect.bottom - gap - margin
       const spaceAbove = triggerRect.top - gap - margin
-      const top =
+      const rawTop =
         popoverRect.height <= spaceBelow || spaceBelow >= spaceAbove
-          ? Math.min(triggerRect.bottom + gap, Math.max(margin, viewportHeight - popoverRect.height - margin))
-          : Math.max(margin, triggerRect.top - popoverRect.height - gap)
+          ? triggerRect.bottom + gap
+          : triggerRect.top - popoverRect.height - gap
+      const top = Math.min(Math.max(margin, rawTop), maxTop)
 
       popover.style.left = `${Math.round(left)}px`
       popover.style.top = `${Math.round(top)}px`
