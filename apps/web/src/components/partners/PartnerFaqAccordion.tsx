@@ -92,7 +92,7 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
     id: "organizer-ai-control-privacy",
     question: "Trợ lý AI có tự ghi đè nội dung chiến dịch hoặc làm lộ thông tin cá nhân không?",
     answer:
-      "Không bao giờ. Ban tổ chức giữ 100% quyền chủ động: mọi gợi ý viết bài và mốc giải ngân chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút Hoàn tác và tuyệt đối không tự ghi đè văn bản gốc. Hệ thống tự động che ẩn SĐT, CCCD, email và số tài khoản theo Nghị định 13/2023 trước khi gửi AI; đồng thời đồng tổ chức biên tập viên luôn bị tách biệt hoàn toàn với SĐT và tài khoản ngân hàng của chủ chiến dịch.",
+      "Không bao giờ. Ban tổ chức giữ 100% quyền chủ động: mọi gợi ý viết bài, mốc giải ngân và bản tin cập nhật chiến dịch chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút Hoàn tác và tuyệt đối không tự ghi đè văn bản gốc. Tại /me/campaigns/[id] (#updates), cả chủ chiến dịch lẫn đồng tổ chức biên tập viên đều có bộ quét PII theo Nghị định 13/2023 và nút tự động che ẩn 1 chạm chạy 100% cục bộ trên trình duyệt (không gọi mạng khi gõ hoặc che ẩn, bảo vệ SĐT, CCCD, số tài khoản, email và mã bệnh nhân trong khi giữ nguyên các con số tiền VNĐ). Khi bạn chủ động bấm tùy chọn Trợ lý biên tập AI (POST /api/campaigns/update-ai-check), hệ thống tự động che ẩn SĐT, CCCD, email và số tài khoản theo Nghị định 13/2023 trước khi gửi AI, chỉ đọc nội dung và các mốc của chiến dịch, không lưu trữ và không ghi nhật ký PII; đồng thời đồng tổ chức biên tập viên luôn bị tách biệt hoàn toàn với SĐT và tài khoản ngân hàng của chủ chiến dịch.",
   },
   {
     id: "organizer-disbursement-evidence-redaction",

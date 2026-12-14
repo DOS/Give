@@ -175,7 +175,9 @@ export default function ForOrganizersPage() {
           >
             Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) cục bộ ngay khi soạn thảo, bật tùy chọn gợi ý viết bài và mốc
             giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) cùng
-            kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS.
+            kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS. Khi đăng bản tin cập nhật tại /me/campaigns/[id] (#updates), cả
+            chủ chiến dịch và đồng tổ chức biên tập viên đều được hỗ trợ bộ quét PII &amp; tự động che ẩn 1 chạm chạy
+            100% cục bộ trên trình duyệt (giữ nguyên số tiền VNĐ) cùng tùy chọn Trợ lý biên tập AI.
           </ToolkitItem>
 
           <ToolkitItem

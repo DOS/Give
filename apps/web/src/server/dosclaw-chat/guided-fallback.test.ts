@@ -450,6 +450,113 @@ describe("guided-fallback", () => {
     }
   })
 
+  it("routes campaign update drafting & pre-publish Decree 13 PII guard queries cleanly with #264 content_only isolation and zero hijacking of all 6 existing intents (DOS/Give#657)", () => {
+    const positivePrompts = [
+      "soạn bài cập nhật chiến dịch",
+      "kiểm tra lộ thông tin trước khi đăng cập nhật tiến độ",
+      "đăng bản tin cập nhật cho người ủng hộ",
+      "cách che SĐT CCCD trong bài cập nhật chiến dịch",
+      "Bản tin cập nhật giải ngân chiến dịch có cần đặt Công khai theo Nghị định 93 không?",
+    ]
+
+    for (const text of positivePrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]")
+      expect(answer, `Prompt: ${text}`).toContain("#updates")
+      expect(answer, `Prompt: ${text}`).toContain("chủ chiến dịch")
+      expect(answer, `Prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
+      expect(answer, `Prompt: ${text}`).toContain("100% cục bộ trên trình duyệt")
+      expect(answer, `Prompt: ${text}`).toContain("mã bệnh nhân")
+      expect(answer, `Prompt: ${text}`).toContain("giữ nguyên các con số tiền VNĐ")
+      expect(answer, `Prompt: ${text}`).toContain("POST /api/campaigns/update-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
+      expect(answer, `Prompt: ${text}`).toContain("Công khai")
+      expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
+      expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
+      expect(answer, `Prompt: ${text}`).not.toContain("/disbursements")
+      expect(answer, `Prompt: ${text}`).not.toContain("content_only")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
+      expect(answer, `Prompt: ${text}`).not.toContain("/chien-dich/[slug]/bao-cao")
+    }
+
+    // #264 content_only isolation: co-organizer editor asking about campaign updates gets full #updates guidance, NEVER /disbursements or raw "content_only" enum
+    for (const text of [
+      "soạn bài cập nhật chiến dịch",
+      "cách che SĐT CCCD trong bài cập nhật chiến dịch",
+      "đăng bản tin cập nhật cho người ủng hộ",
+    ]) {
+      const editorAnswer = buildGuidedVietnameseResponse({
+        mode: "organizer",
+        scope: "content_only",
+        text,
+      })
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/me/campaigns/[id]")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("#updates")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("Công khai")
+      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("/disbursements")
+      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("content_only")
+    }
+
+    // Negative regression 1: Statement checker (/kiem-tra-sao-ke) must NEVER be hijacked
+    for (const text of [
+      "kiểm tra sao kê PDF ngân hàng",
+      "đối soát sao kê",
+      "kiểm tra sao kê PDF ngân hàng trước khi đăng cập nhật chiến dịch",
+    ]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+
+    // Negative regression 2: AI scam/screenshot check (/kiem-tra-ai) must NEVER be hijacked
+    for (const text of ["kiểm tra lừa đảo", "check ảnh chụp chuyển khoản", "kiểm tra STK DOSafe"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+
+    // Negative regression 3: Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
+    for (const text of ["tạo chiến dịch mới", "trợ lý viết chiến dịch"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/tao-chien-dich")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+
+    // Negative regression 4: Disbursement receipt AI & PII redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
+    for (const text of [
+      "che mờ CCCD hóa đơn giải ngân",
+      "Làm sao che mờ CCCD trên ảnh hóa đơn trước khi in báo cáo Nghị định 93?",
+    ]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
+      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
+      expect(answer, `Prompt: ${text}`).toContain("Canvas 2D")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+
+    // Negative regression 5: Decree 93 A4/PDF report & live QR (/chien-dich/[slug]/bao-cao) must NEVER be hijacked
+    for (const text of ["in báo cáo Nghị định 93", "xuất PDF báo cáo thu chi", "mã QR đối chiếu trên báo cáo"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).toContain("window.print()")
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+
+    // Negative regression 6: Violation reporting must NEVER be hijacked
+    for (const text of ["báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo chiến dịch"]) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+    }
+  })
+
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
     const orgAnswer = buildGuidedVietnameseResponse({
       mode: "organizer",
