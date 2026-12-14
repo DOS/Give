@@ -16,6 +16,7 @@ const UTF8_DECODER = new TextDecoder()
 
 interface RawZipSpecEntry {
   name: string | Uint8Array
+  lfhName?: string | Uint8Array
   compressedData: Uint8Array
   uncompressedSize: number
   crc: number
@@ -26,6 +27,8 @@ interface RawZipSpecEntry {
   lfhCrc?: number
   lfhCompSize?: number
   lfhUncompSize?: number
+  versionMadeBy?: number
+  externalAttrs?: number
   cdDiskStart?: number
   cdExtra?: Uint8Array
   lfhExtra?: Uint8Array
@@ -47,6 +50,10 @@ function buildCustomRawZip(entries: readonly RawZipSpecEntry[], options: RawZipO
 
   for (const entry of entries) {
     const nameBytes = typeof entry.name === "string" ? UTF8_ENCODER.encode(entry.name) : entry.name
+    let lfhNameBytes = nameBytes
+    if (entry.lfhName !== undefined) {
+      lfhNameBytes = typeof entry.lfhName === "string" ? UTF8_ENCODER.encode(entry.lfhName) : entry.lfhName
+    }
     const flags = entry.flags ?? 0x0800
     const lfhFlags = entry.lfhFlags ?? flags
     const lfhMethod = entry.lfhMethod ?? entry.method
@@ -54,7 +61,7 @@ function buildCustomRawZip(entries: readonly RawZipSpecEntry[], options: RawZipO
     const cdExtra = entry.cdExtra ?? new Uint8Array(0)
     const hasDataDescriptor = (lfhFlags & 0x0008) !== 0
 
-    const lfh = new Uint8Array(30 + nameBytes.byteLength + lfhExtra.byteLength + entry.compressedData.byteLength)
+    const lfh = new Uint8Array(30 + lfhNameBytes.byteLength + lfhExtra.byteLength + entry.compressedData.byteLength)
     const lfhView = new DataView(lfh.buffer)
     lfhView.setUint32(0, 0x04034b50, true)
     lfhView.setUint16(4, 20, true)
@@ -65,16 +72,16 @@ function buildCustomRawZip(entries: readonly RawZipSpecEntry[], options: RawZipO
     lfhView.setUint32(14, entry.lfhCrc ?? (hasDataDescriptor ? 0 : entry.crc), true)
     lfhView.setUint32(18, entry.lfhCompSize ?? (hasDataDescriptor ? 0 : entry.compressedData.byteLength), true)
     lfhView.setUint32(22, entry.lfhUncompSize ?? (hasDataDescriptor ? 0 : entry.uncompressedSize), true)
-    lfhView.setUint16(26, nameBytes.byteLength, true)
+    lfhView.setUint16(26, lfhNameBytes.byteLength, true)
     lfhView.setUint16(28, lfhExtra.byteLength, true)
-    lfh.set(nameBytes, 30)
-    lfh.set(lfhExtra, 30 + nameBytes.byteLength)
-    lfh.set(entry.compressedData, 30 + nameBytes.byteLength + lfhExtra.byteLength)
+    lfh.set(lfhNameBytes, 30)
+    lfh.set(lfhExtra, 30 + lfhNameBytes.byteLength)
+    lfh.set(entry.compressedData, 30 + lfhNameBytes.byteLength + lfhExtra.byteLength)
 
     const cd = new Uint8Array(46 + nameBytes.byteLength + cdExtra.byteLength)
     const cdView = new DataView(cd.buffer)
     cdView.setUint32(0, 0x02014b50, true)
-    cdView.setUint16(4, 20, true)
+    cdView.setUint16(4, entry.versionMadeBy ?? 20, true)
     cdView.setUint16(6, 20, true)
     cdView.setUint16(8, flags, true)
     cdView.setUint16(10, entry.method, true)
@@ -88,7 +95,7 @@ function buildCustomRawZip(entries: readonly RawZipSpecEntry[], options: RawZipO
     cdView.setUint16(32, 0, true)
     cdView.setUint16(34, entry.cdDiskStart ?? 0, true)
     cdView.setUint16(36, 0, true)
-    cdView.setUint32(38, 0, true)
+    cdView.setUint32(38, entry.externalAttrs ?? 0, true)
     cdView.setUint32(42, offset, true)
     cd.set(nameBytes, 46)
     cd.set(cdExtra, 46 + nameBytes.byteLength)
@@ -542,6 +549,120 @@ describe("zip-store", () => {
       }
     } finally {
       vi.stubGlobal("DecompressionStream", originalDecompressionStream)
+    }
+  })
+
+  it("rejects Local File Header vs Central Directory filename mismatches", async () => {
+    const payload = UTF8_ENCODER.encode('{"paidVnd":"1000"}')
+    const sameLengthMismatch = buildCustomRawZip([
+      {
+        name: "bao-cao.json",
+        lfhName: "bao-ca0.json",
+        compressedData: payload,
+        uncompressedSize: payload.byteLength,
+        crc: crc32(payload),
+        method: 0,
+      },
+    ])
+    const resSameLen = await readZipArchive(sameLengthMismatch)
+    expect(resSameLen.ok).toBe(false)
+    if (!resSameLen.ok) expect(resSameLen.code).toBe("invalid_archive")
+
+    const diffLengthMismatch = buildCustomRawZip([
+      {
+        name: "bao-cao.json",
+        lfhName: "other.json",
+        compressedData: payload,
+        uncompressedSize: payload.byteLength,
+        crc: crc32(payload),
+        method: 0,
+      },
+    ])
+    const resDiffLen = await readZipArchive(diffLengthMismatch)
+    expect(resDiffLen.ok).toBe(false)
+    if (!resDiffLen.ok) expect(resDiffLen.code).toBe("invalid_archive")
+  })
+
+  it("returns deflate_unavailable when DecompressionStream throws TypeError for deflate-raw", async () => {
+    const raw = UTF8_ENCODER.encode("hello deflate-raw error")
+    const compressed = await compressDeflateRaw(raw)
+    const zip = buildCustomRawZip([
+      {
+        name: "hello.txt",
+        compressedData: compressed,
+        uncompressedSize: raw.byteLength,
+        crc: crc32(raw),
+        method: 8,
+      },
+    ])
+
+    const originalDecompressionStream = globalThis.DecompressionStream
+    class ThrowingDecompressionStream {
+      constructor() {
+        throw new TypeError("Unsupported compression format: deflate-raw")
+      }
+    }
+    vi.stubGlobal("DecompressionStream", ThrowingDecompressionStream)
+    try {
+      const res = await readZipArchive(zip)
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.code).toBe("deflate_unavailable")
+    } finally {
+      vi.stubGlobal("DecompressionStream", originalDecompressionStream)
+    }
+  })
+
+  it("rejects Unix symlink entries while accepting regular Unix files", async () => {
+    const targetBytes = UTF8_ENCODER.encode("/etc/passwd")
+    const symlinkZip = buildCustomRawZip([
+      {
+        name: "link.txt",
+        compressedData: targetBytes,
+        uncompressedSize: targetBytes.byteLength,
+        crc: crc32(targetBytes),
+        method: 0,
+        versionMadeBy: (3 << 8) | 20,
+        externalAttrs: 0xa1ff0000,
+      },
+    ])
+    const symlinkRes = await readZipArchive(symlinkZip)
+    expect(symlinkRes.ok).toBe(false)
+    if (!symlinkRes.ok) expect(symlinkRes.code).toBe("invalid_path")
+
+    const regularBytes = UTF8_ENCODER.encode("safe regular file")
+    const regularZip = buildCustomRawZip([
+      {
+        name: "regular.txt",
+        compressedData: regularBytes,
+        uncompressedSize: regularBytes.byteLength,
+        crc: crc32(regularBytes),
+        method: 0,
+        versionMadeBy: (3 << 8) | 20,
+        externalAttrs: 0x81a40000,
+      },
+    ])
+    const regularRes = await readZipArchive(regularZip)
+    expect(regularRes.ok).toBe(true)
+    if (regularRes.ok) {
+      expect(regularRes.entries).toHaveLength(1)
+      expect(UTF8_DECODER.decode(regularRes.entries[0].bytes)).toBe("safe regular file")
+    }
+  })
+
+  it("reads a valid archive from a Uint8Array subarray with non-zero byteOffset", async () => {
+    const zip = buildZipStore([{ name: "report.json", content: '{"ok":true}' }])
+    const padded = new Uint8Array(zip.byteLength + 13)
+    padded.fill(0xaa)
+    padded.set(zip, 5)
+    const sliceView = padded.subarray(5, 5 + zip.byteLength)
+    expect(sliceView.byteOffset).toBe(5)
+
+    const res = await readZipArchive(sliceView)
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.entries).toHaveLength(1)
+      expect(res.entries[0].name).toBe("report.json")
+      expect(UTF8_DECODER.decode(res.entries[0].bytes)).toBe('{"ok":true}')
     }
   })
 })

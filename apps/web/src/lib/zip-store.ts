@@ -45,6 +45,14 @@ const LFH_FIXED_BYTES = 30
 const CDFH_FIXED_BYTES = 46
 const DEFLATE_FEED_CHUNK_BYTES = 16 * 1024
 const EXTRA_ZIP64_HEADER_ID = 0x0001
+const PKZIP_MAX_CLASSIC_ENTRIES = 0xfffe
+const PKZIP_MAX_CLASSIC_BYTES = 0xfffffffe
+const VERSION_MADE_BY_UNIX = 3
+const UNIX_FILE_TYPE_MASK = 0xf000
+const UNIX_FILE_TYPE_SYMLINK = 0xa000
+
+const DEFLATE_UNAVAILABLE_MESSAGE =
+  "Trình duyệt không hỗ trợ DecompressionStream để giải nén tệp ZIP nén DEFLATE. Vui lòng cập nhật trình duyệt hoặc giải nén thư mục rồi chọn trực tiếp các tệp."
 
 const DRIVE_LETTER_RE = /^[A-Za-z]:/
 
@@ -284,6 +292,14 @@ function hasZip64ExtraField(bytes: Uint8Array, extraStart: number, extraLen: num
   return false
 }
 
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  for (let i = 0; i < a.byteLength; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
 function toExactUint8Array(content: string | Uint8Array): Uint8Array<ArrayBuffer> {
   if (typeof content === "string") {
     const encoded = UTF8_ENCODER.encode(content)
@@ -304,9 +320,12 @@ function toExactUint8Array(content: string | Uint8Array): Uint8Array<ArrayBuffer
  * produce byte-for-byte identical `.zip` archives.
  */
 export function buildZipStore(entries: readonly ZipWriteEntry[], options?: ZipWriteOptions): Uint8Array<ArrayBuffer> {
-  const maxArchiveBytes = resolveCap(options?.maxArchiveBytes, ZIP_MAX_ARCHIVE_BYTES)
-  const maxEntries = resolveCap(options?.maxEntries, ZIP_MAX_ENTRIES)
-  const maxEntryBytes = resolveCap(options?.maxEntryBytes, ZIP_MAX_ENTRY_BYTES)
+  const rawMaxArchiveBytes = resolveCap(options?.maxArchiveBytes, ZIP_MAX_ARCHIVE_BYTES)
+  const maxArchiveBytes = Math.min(rawMaxArchiveBytes, PKZIP_MAX_CLASSIC_BYTES)
+  const rawMaxEntries = resolveCap(options?.maxEntries, ZIP_MAX_ENTRIES)
+  const maxEntries = Math.min(rawMaxEntries, PKZIP_MAX_CLASSIC_ENTRIES)
+  const rawMaxEntryBytes = resolveCap(options?.maxEntryBytes, ZIP_MAX_ENTRY_BYTES)
+  const maxEntryBytes = Math.min(rawMaxEntryBytes, PKZIP_MAX_CLASSIC_BYTES)
   const maxTotalUncompressedBytes = resolveCap(options?.maxTotalUncompressedBytes, ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES)
 
   if (entries.length > maxEntries) {
@@ -448,16 +467,31 @@ function locateEocd(bytes: Uint8Array, view: DataView): number {
   return -1
 }
 
-type InflateDeflateResult =
-  | { ok: true; bytes: Uint8Array<ArrayBuffer> }
-  | { ok: false; code: "entry_too_large" | "total_too_large" | "decompress_failed" }
+type InflateDeflateErrorCode = "entry_too_large" | "total_too_large" | "decompress_failed" | "deflate_unavailable"
+
+interface InflateDeflateOk {
+  ok: true
+  bytes: Uint8Array<ArrayBuffer>
+}
+
+interface InflateDeflateErr {
+  ok: false
+  code: InflateDeflateErrorCode
+}
+
+type InflateDeflateResult = InflateDeflateOk | InflateDeflateErr
 
 async function inflateDeflateRawBounded(
   compressed: Uint8Array,
   maxEntryBytes: number,
   remainingTotalBytes: number
 ): Promise<InflateDeflateResult> {
-  const ds = new DecompressionStream("deflate-raw")
+  let ds: DecompressionStream
+  try {
+    ds = new DecompressionStream("deflate-raw")
+  } catch {
+    return { ok: false, code: "deflate_unavailable" }
+  }
   const writer = ds.writable.getWriter()
   const reader = ds.readable.getReader()
 
@@ -620,6 +654,7 @@ export async function readZipArchive(bytes: Uint8Array, options?: ZipReadOptions
       return failRead("invalid_archive", "Chữ ký danh mục tệp ZIP không hợp lệ.")
     }
 
+    const versionMadeBy = view.getUint16(pos + 4, true)
     const flags = view.getUint16(pos + 8, true)
     const compressionMethod = view.getUint16(pos + 10, true)
     const expectedCrc32 = view.getUint32(pos + 16, true)
@@ -629,6 +664,7 @@ export async function readZipArchive(bytes: Uint8Array, options?: ZipReadOptions
     const extraLen = view.getUint16(pos + 30, true)
     const commentLen = view.getUint16(pos + 32, true)
     const diskStart = view.getUint16(pos + 34, true)
+    const externalAttrs = view.getUint32(pos + 38, true)
     const localHeaderOffset = view.getUint32(pos + 42, true)
 
     const nextPos = pos + CDFH_FIXED_BYTES + nameLen + extraLen + commentLen
@@ -650,11 +686,18 @@ export async function readZipArchive(bytes: Uint8Array, options?: ZipReadOptions
       return failRead("multidisk_unsupported", "Không hỗ trợ tệp ZIP chia nhiều phần (multi-disk).")
     }
 
+    const cdNameBytes = bytes.subarray(pos + CDFH_FIXED_BYTES, pos + CDFH_FIXED_BYTES + nameLen)
     let rawName: string
     try {
-      rawName = UTF8_FATAL_DECODER.decode(bytes.subarray(pos + CDFH_FIXED_BYTES, pos + CDFH_FIXED_BYTES + nameLen))
+      rawName = UTF8_FATAL_DECODER.decode(cdNameBytes)
     } catch {
       return failRead("invalid_path", "Tên tệp trong ZIP không phải chuỗi UTF-8 hợp lệ.")
+    }
+
+    const hostOs = versionMadeBy >>> 8
+    const unixMode = externalAttrs >>> 16
+    if (hostOs === VERSION_MADE_BY_UNIX && (unixMode & UNIX_FILE_TYPE_MASK) === UNIX_FILE_TYPE_SYMLINK) {
+      return failRead("invalid_path", `Không hỗ trợ liên kết tượng trưng (symlink) trong tệp ZIP: ${rawName}`)
     }
 
     const inspected = inspectRawReadPath(rawName)
@@ -721,6 +764,15 @@ export async function readZipArchive(bytes: Uint8Array, options?: ZipReadOptions
     const dataEnd = dataStart + compressedSize
     if (dataStart > cdOffset || dataEnd > cdOffset) {
       return failRead("invalid_archive", `Dữ liệu của tệp "${inspected.normalized}" vượt quá ranh giới tệp ZIP.`)
+    }
+
+    const lfhNameStart = localHeaderOffset + LFH_FIXED_BYTES
+    const lfhNameBytes = bytes.subarray(lfhNameStart, lfhNameStart + lfhNameLen)
+    if (lfhNameLen !== nameLen || !bytesEqual(lfhNameBytes, cdNameBytes)) {
+      return failRead(
+        "invalid_archive",
+        `Tên tệp trong tiêu đề cục bộ không khớp danh mục trung tâm cho "${inspected.normalized}".`
+      )
     }
 
     if (hasZip64ExtraField(bytes, localHeaderOffset + LFH_FIXED_BYTES + lfhNameLen, lfhExtraLen)) {
@@ -813,14 +865,14 @@ export async function readZipArchive(bytes: Uint8Array, options?: ZipReadOptions
       entryData.set(compressedSlice)
     } else {
       if (typeof DecompressionStream !== "function") {
-        return failRead(
-          "deflate_unavailable",
-          "Trình duyệt không hỗ trợ DecompressionStream để giải nén tệp ZIP nén DEFLATE. Vui lòng cập nhật trình duyệt hoặc giải nén thư mục rồi chọn trực tiếp các tệp."
-        )
+        return failRead("deflate_unavailable", DEFLATE_UNAVAILABLE_MESSAGE)
       }
 
       const inflated = await inflateDeflateRawBounded(compressedSlice, maxEntryBytes, remainingTotalBytes)
       if (!inflated.ok) {
+        if (inflated.code === "deflate_unavailable") {
+          return failRead("deflate_unavailable", DEFLATE_UNAVAILABLE_MESSAGE)
+        }
         if (inflated.code === "entry_too_large") {
           return failRead("entry_too_large", `Tệp "${entry.name}" có dung lượng giải nén vượt quá giới hạn an toàn.`)
         }

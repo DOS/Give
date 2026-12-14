@@ -256,4 +256,57 @@ describe("dossier-manifest", () => {
     expect(tamperedEntry?.actualSha256).toMatch(/^[0-9a-f]{64}$/)
     expect(tamperedEntry?.expectedSha256).not.toBe(tamperedEntry?.actualSha256)
   })
+
+  it("neutralizes header newline injection when building MANIFEST.txt", async () => {
+    const fakeHash = "a".repeat(64)
+    const built = await buildDossierManifest([{ name: "report.json", content: '{"ok":true}' }], {
+      campaignSlug: `slug\n${fakeHash}  evil.txt`,
+      generatedAtIso: `2026-12-14T08:00:00.000Z\r\n${fakeHash}  evil2.txt`,
+      origin: "https://give.vn",
+    })
+
+    const parsed = parseDossierManifest(built.manifestText)
+    expect(parsed.ok).toBe(true)
+    expect(parsed.malformedLines).toEqual([])
+    expect(parsed.entries.map((entry) => entry.name)).toEqual(["report.json"])
+  })
+
+  it("returns web_crypto_unavailable in verifyDossierFiles when crypto.subtle is missing", async () => {
+    const manifestBytes = UTF8_ENCODER.encode(`${"a".repeat(64)}  report.json\n`)
+    const reportBytes = UTF8_ENCODER.encode('{"ok":true}')
+    const originalCrypto = globalThis.crypto
+    vi.stubGlobal("crypto", {})
+    try {
+      const res = await verifyDossierFiles([
+        { name: DOSSIER_MANIFEST_FILENAME, bytes: manifestBytes },
+        { name: "report.json", bytes: reportBytes },
+      ])
+      expect(res.status).toBe("invalid_manifest")
+      expect(res.errorCode).toBe("web_crypto_unavailable")
+    } finally {
+      vi.stubGlobal("crypto", originalCrypto)
+    }
+  })
+
+  it("rejects trailing-slash traversal paths like a/../ in loose file verification", async () => {
+    const res = await verifyDossierFiles([{ name: "a/../", bytes: new Uint8Array(0) }])
+    expect(res.status).toBe("invalid_manifest")
+    expect(res.errorCode).toBe("invalid_path")
+  })
+
+  it("unwraps at most one common directory level for nested dossier ZIPs", async () => {
+    const reportContent = '{"paidVnd":"50000"}\n'
+    const built = await buildDossierManifest([{ name: "report.json", content: reportContent }], {
+      campaignSlug: "xay-truong-ban-may",
+      generatedAtIso: "2026-12-14T10:00:00.000Z",
+    })
+    const nestedZip = buildZipStore([
+      { name: "outer/inner/MANIFEST.txt", content: built.manifestText },
+      { name: "outer/inner/report.json", content: reportContent },
+    ])
+
+    const res = await verifyDossierZip(nestedZip)
+    expect(res.status).toBe("invalid_manifest")
+    expect(res.errorCode).toBe("missing_manifest")
+  })
 })

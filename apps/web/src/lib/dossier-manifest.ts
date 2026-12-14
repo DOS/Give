@@ -416,7 +416,7 @@ function failNormalize(code: "invalid_path" | "duplicate_file", message: string)
   return { ok: false, code, message }
 }
 
-function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLooseFileSet {
+function normalizeLooseFileSet(files: readonly DossierFileInput[], skipRootUnwrap = false): NormalizedLooseFileSet {
   const normalized: DossierFileInput[] = []
 
   for (const file of files) {
@@ -428,13 +428,13 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
     }
 
     const slashPath = file.name.replaceAll("\\", "/")
-    if (slashPath.endsWith("/")) continue
     const segments = slashPath.split("/")
     for (const seg of segments) {
       if (seg === "..") {
         return failNormalize("invalid_path", "Phát hiện đường dẫn không an toàn ('..') trong tên tệp.")
       }
     }
+    if (slashPath.endsWith("/")) continue
 
     if (segments[0] === "__MACOSX") continue
     const basename = segments[segments.length - 1]
@@ -447,7 +447,7 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
     normalized.push({ name: slashPath, bytes: file.bytes })
   }
 
-  if (normalized.length > 0) {
+  if (!skipRootUnwrap && normalized.length > 0) {
     const firstParts = normalized[0].name.split("/")
     if (firstParts.length >= 2) {
       const rootDir = firstParts[0]
@@ -481,12 +481,11 @@ function normalizeLooseFileSet(files: readonly DossierFileInput[]): NormalizedLo
   return { ok: true, files: normalized }
 }
 
-/**
- * Verifies a loose set of dossier files (including `MANIFEST.txt`) completely
- * locally using Web Crypto SHA-256.
- */
-export async function verifyDossierFiles(files: readonly DossierFileInput[]): Promise<DossierVerificationResult> {
-  const normalizedResult = normalizeLooseFileSet(files)
+async function verifyDossierFilesInternal(
+  files: readonly DossierFileInput[],
+  skipRootUnwrap: boolean
+): Promise<DossierVerificationResult> {
+  const normalizedResult = normalizeLooseFileSet(files, skipRootUnwrap)
   if (!normalizedResult.ok) {
     return {
       status: "invalid_manifest",
@@ -688,6 +687,14 @@ export async function verifyDossierFiles(files: readonly DossierFileInput[]): Pr
 }
 
 /**
+ * Verifies a loose set of dossier files (including `MANIFEST.txt`) completely
+ * locally using Web Crypto SHA-256.
+ */
+export async function verifyDossierFiles(files: readonly DossierFileInput[]): Promise<DossierVerificationResult> {
+  return verifyDossierFilesInternal(files, false)
+}
+
+/**
  * Reads a `.zip` Decree 93 audit dossier archive with full ZIP-bomb/path safety
  * guards and verifies all files against its embedded `MANIFEST.txt`.
  */
@@ -713,7 +720,7 @@ export async function verifyDossierZip(
   for (const entry of archive.entries) {
     mapped.push({ name: entry.name, bytes: entry.bytes })
   }
-  return verifyDossierFiles(mapped)
+  return verifyDossierFilesInternal(mapped, true)
 }
 
 function buildSampleReportJson(disbursedVnd: string): string {
