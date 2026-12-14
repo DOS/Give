@@ -1,0 +1,282 @@
+import { NextRequest } from "next/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
+
+const mocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  runCampaignUpdateAiCoach: vi.fn(),
+}))
+
+vi.mock("@/lib/auth/session", () => ({
+  getSession: mocks.getSession,
+}))
+
+vi.mock("@/server/campaign-update-ai/update-coach", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/campaign-update-ai/update-coach")>()
+  return {
+    ...actual,
+    runCampaignUpdateAiCoach: mocks.runCampaignUpdateAiCoach,
+  }
+})
+
+import {
+  CAMPAIGN_UPDATE_AI_DISCLAIMER_VI,
+  CampaignUpdateAiErrorResponseSchema,
+  CampaignUpdateAiResponseSchema,
+  evaluateCampaignUpdateLocal,
+  type CampaignUpdateAiResponse,
+} from "@/lib/campaign-update-assistant"
+
+const {
+  _resetCampaignUpdateAiRateLimitForTests,
+  CAMPAIGN_UPDATE_AI_MAX_BODY_BYTES,
+  CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
+  consumeCampaignUpdateAiRateLimit,
+  getCampaignUpdateAiRateLimitBucketCountForTest,
+} = await import("@/server/campaign-update-ai/update-coach")
+const { POST } = await import("./route")
+
+const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111"
+const USER_ID = "22222222-2222-4222-8222-222222222222"
+
+const TEST_SESSION = {
+  user: { id: USER_ID, email: "owner@example.com", name: "Owner" },
+  accessToken: "jwt-access-token",
+}
+
+const VALID_PAYLOAD = {
+  campaignId: CAMPAIGN_ID,
+  title: "Cập nhật tiến độ đợt 1 ngày 13/12/2026",
+  body: "## Tiến độ đợt 1\n- Đã chi 15.000.000 đ mua 50 phần quà.\n- Dự kiến tuần tới tiếp tục đợt 2.",
+  visibility: "public" as const,
+  tone: "milestone" as const,
+}
+
+function makeSampleSuccess(): CampaignUpdateAiResponse {
+  const local = evaluateCampaignUpdateLocal({
+    title: VALID_PAYLOAD.title,
+    body: VALID_PAYLOAD.body,
+    visibility: VALID_PAYLOAD.visibility,
+    campaignType: "give",
+    canPublish: true,
+  })
+  return {
+    ok: true,
+    scope: "content_only",
+    local,
+    coach: {
+      provider: "dosclaw",
+      model: "dosclaw:give_update_coach_v1",
+      coachSummaryVi: "Bản cập nhật rõ ràng và tuân thủ bảo vệ dữ liệu cá nhân.",
+      polishedTitle: null,
+      polishedBody: null,
+      recommendedVisibility: "public",
+      topTipsVi: ["Kiểm tra lại ảnh đính kèm trước khi đăng."],
+    },
+    disclaimerVi: CAMPAIGN_UPDATE_AI_DISCLAIMER_VI,
+    checkedAt: "2026-12-14T01:00:00.000Z",
+  }
+}
+
+function makeJsonRequest(
+  body: string | ReadableStream<Uint8Array>,
+  options: {
+    origin?: string | null
+    contentType?: string | null
+    secFetchSite?: string
+    contentLength?: string
+  } = {}
+): NextRequest {
+  const headers = new Headers()
+  if (options.origin !== null) {
+    headers.set("origin", options.origin ?? "https://give.vn")
+  }
+  if (options.contentType !== null) {
+    headers.set("content-type", options.contentType ?? "application/json")
+  }
+  if (options.secFetchSite) {
+    headers.set("sec-fetch-site", options.secFetchSite)
+  }
+  if (options.contentLength) {
+    headers.set("content-length", options.contentLength)
+  }
+
+  return new NextRequest("https://give.vn/api/campaigns/update-ai-check", {
+    method: "POST",
+    headers,
+    body,
+    ...(typeof body !== "string" ? { duplex: "half" } : {}),
+  })
+}
+
+function expectSecurityHeaders(response: Response): void {
+  expect(response.headers.get("cache-control")).toBe("no-store")
+  expect(response.headers.get("x-content-type-options")).toBe("nosniff")
+}
+
+beforeEach(() => {
+  _resetCampaignUpdateAiRateLimitForTests()
+  vi.clearAllMocks()
+  mocks.getSession.mockResolvedValue(TEST_SESSION)
+  mocks.runCampaignUpdateAiCoach.mockResolvedValue({
+    ok: true,
+    data: makeSampleSuccess(),
+  })
+})
+
+describe("POST /api/campaigns/update-ai-check HTTP matrix & security headers", () => {
+  it("returns 403 FORBIDDEN_ORIGIN on cross-origin or missing origin requests", async () => {
+    const crossOrigin = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD), { origin: "https://evil.example" }))
+    expect(crossOrigin.status).toBe(403)
+    expectSecurityHeaders(crossOrigin)
+    const crossBody = CampaignUpdateAiErrorResponseSchema.parse(await crossOrigin.json())
+    expect(crossBody.code).toBe("FORBIDDEN_ORIGIN")
+
+    const missingOrigin = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD), { origin: null }))
+    expect(missingOrigin.status).toBe(403)
+    expectSecurityHeaders(missingOrigin)
+    expect(mocks.getSession).not.toHaveBeenCalled()
+  })
+
+  it("returns 401 UNAUTHORIZED when unauthenticated", async () => {
+    mocks.getSession.mockResolvedValue(null)
+
+    const res = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(res.status).toBe(401)
+    expectSecurityHeaders(res)
+    const body = CampaignUpdateAiErrorResponseSchema.parse(await res.json())
+    expect(body.code).toBe("UNAUTHORIZED")
+    expect(mocks.runCampaignUpdateAiCoach).not.toHaveBeenCalled()
+  })
+
+  it("returns 415 UNSUPPORTED_MEDIA_TYPE for non-JSON Content-Type", async () => {
+    const res = await POST(makeJsonRequest("hello", { contentType: "text/plain" }))
+    expect(res.status).toBe(415)
+    expectSecurityHeaders(res)
+    const body = CampaignUpdateAiErrorResponseSchema.parse(await res.json())
+    expect(body.code).toBe("UNSUPPORTED_MEDIA_TYPE")
+  })
+
+  it("returns 413 PAYLOAD_TOO_LARGE for bodies exceeding 16 KiB (both Content-Length and chunked stream)", async () => {
+    const oversized = JSON.stringify({
+      ...VALID_PAYLOAD,
+      body: "a".repeat(CAMPAIGN_UPDATE_AI_MAX_BODY_BYTES + 100),
+    })
+
+    const declaredRes = await POST(makeJsonRequest(oversized, { contentLength: String(oversized.length) }))
+    expect(declaredRes.status).toBe(413)
+    expectSecurityHeaders(declaredRes)
+    expect(CampaignUpdateAiErrorResponseSchema.parse(await declaredRes.json()).code).toBe("PAYLOAD_TOO_LARGE")
+
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const bytes = encoder.encode(oversized)
+        controller.enqueue(bytes.subarray(0, 8192))
+        controller.enqueue(bytes.subarray(8192))
+        controller.close()
+      },
+    })
+    const chunkedRes = await POST(makeJsonRequest(stream))
+    expect(chunkedRes.status).toBe(413)
+    expectSecurityHeaders(chunkedRes)
+    expect(CampaignUpdateAiErrorResponseSchema.parse(await chunkedRes.json()).code).toBe("PAYLOAD_TOO_LARGE")
+  })
+
+  it("returns 400 INVALID_INPUT on malformed JSON or Zod schema violation", async () => {
+    const badJsonRes = await POST(makeJsonRequest("{not valid json"))
+    expect(badJsonRes.status).toBe(400)
+    expectSecurityHeaders(badJsonRes)
+    expect(CampaignUpdateAiErrorResponseSchema.parse(await badJsonRes.json()).code).toBe("INVALID_INPUT")
+
+    const badUuidRes = await POST(makeJsonRequest(JSON.stringify({ ...VALID_PAYLOAD, campaignId: "not-a-uuid" })))
+    expect(badUuidRes.status).toBe(400)
+    expectSecurityHeaders(badUuidRes)
+    expect(CampaignUpdateAiErrorResponseSchema.parse(await badUuidRes.json()).code).toBe("INVALID_INPUT")
+
+    const badBodyLenRes = await POST(makeJsonRequest(JSON.stringify({ ...VALID_PAYLOAD, body: "x".repeat(12_001) })))
+    expect(badBodyLenRes.status).toBe(400)
+    expectSecurityHeaders(badBodyLenRes)
+
+    const badVisibilityRes = await POST(makeJsonRequest(JSON.stringify({ ...VALID_PAYLOAD, visibility: "private" })))
+    expect(badVisibilityRes.status).toBe(400)
+    expectSecurityHeaders(badVisibilityRes)
+
+    const badToneRes = await POST(makeJsonRequest(JSON.stringify({ ...VALID_PAYLOAD, tone: "aggressive" })))
+    expect(badToneRes.status).toBe(400)
+    expectSecurityHeaders(badToneRes)
+    expect(mocks.runCampaignUpdateAiCoach).not.toHaveBeenCalled()
+  })
+
+  it("returns 429 RATE_LIMITED with Retry-After on read-only pre-check without calling coach service", async () => {
+    const now = Date.now()
+    for (let i = 0; i < CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS; i += 1) {
+      consumeCampaignUpdateAiRateLimit(USER_ID, now)
+    }
+
+    const res = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(res.status).toBe(429)
+    expectSecurityHeaders(res)
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0)
+    const body = CampaignUpdateAiErrorResponseSchema.parse(await res.json())
+    expect(body.code).toBe("RATE_LIMITED")
+    expect(body.retryAfterSeconds).toBeGreaterThan(0)
+    expect(mocks.runCampaignUpdateAiCoach).not.toHaveBeenCalled()
+  })
+
+  it("does NOT allocate any rate-limit bucket during route pre-check before service runs", async () => {
+    mocks.runCampaignUpdateAiCoach.mockResolvedValue({
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      error: "Không có quyền.",
+    })
+
+    const res = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(res.status).toBe(403)
+    expectSecurityHeaders(res)
+    expect(getCampaignUpdateAiRateLimitBucketCountForTest()).toBe(0)
+  })
+
+  it("forwards service error codes (400 CAMPAIGN_LOCKED, 429 + Retry-After, 500 on throw) with security headers", async () => {
+    mocks.runCampaignUpdateAiCoach.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      code: "CAMPAIGN_LOCKED",
+      error: "Chiến dịch đã bị hủy.",
+    })
+    const lockedRes = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(lockedRes.status).toBe(400)
+    expectSecurityHeaders(lockedRes)
+    expect(CampaignUpdateAiErrorResponseSchema.parse(await lockedRes.json()).code).toBe("CAMPAIGN_LOCKED")
+
+    mocks.runCampaignUpdateAiCoach.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      code: "RATE_LIMITED",
+      error: "Vượt giới hạn.",
+      retryAfterSeconds: 42,
+    })
+    const limitedRes = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(limitedRes.status).toBe(429)
+    expectSecurityHeaders(limitedRes)
+    expect(limitedRes.headers.get("retry-after")).toBe("42")
+
+    mocks.runCampaignUpdateAiCoach.mockRejectedValueOnce(new Error("boom"))
+    const errRes = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(errRes.status).toBe(500)
+    expectSecurityHeaders(errRes)
+    expect(CampaignUpdateAiErrorResponseSchema.parse(await errRes.json()).code).toBe("INTERNAL_ERROR")
+  })
+
+  it("returns 200 with validated CampaignUpdateAiResponse and security headers on happy path", async () => {
+    const res = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(res.status).toBe(200)
+    expectSecurityHeaders(res)
+
+    const parsed = CampaignUpdateAiResponseSchema.safeParse(await res.json())
+    expect(parsed.success).toBe(true)
+    expect(mocks.runCampaignUpdateAiCoach).toHaveBeenCalledWith(VALID_PAYLOAD, TEST_SESSION)
+  })
+})
