@@ -9,6 +9,7 @@ import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
 import {
   AlertCircleIcon,
+  CheckIcon,
   DownloadIcon,
   ImageIcon,
   LockIcon,
@@ -16,6 +17,7 @@ import {
   QrCodeIcon,
   ShieldIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Separator } from "@/components/ui/Separator"
 import { toast } from "@/components/ui/Toast"
@@ -74,29 +76,37 @@ type CaptionTabId = "facebook" | "zalo" | "short"
 const CAPTION_TABS: readonly {
   readonly id: CaptionTabId
   readonly label: string
+  readonly shortLabel: string
   readonly description: string
+  readonly infoLabel: string
   readonly copyLabel: string
   readonly copyName: string
 }[] = [
   {
     id: "facebook",
     label: "Facebook (Chuẩn NĐ 93)",
+    shortLabel: "Bài đăng đầy đủ chuẩn Nghị định 93/2021",
     description:
       "Đầy đủ mục tiêu vận động, hạn tiếp nhận, nguyên tắc tài khoản riêng Nghị định 93/2021 và cam kết không giữ tiền.",
+    infoLabel: "Cấu trúc bài đăng Facebook chuẩn Nghị định 93",
     copyLabel: "Sao chép bài Facebook",
     copyName: "bài đăng Facebook chuẩn Nghị định 93",
   },
   {
     id: "zalo",
     label: "Zalo (Gọn dễ đọc)",
+    shortLabel: "Bố cục ngắn gọn cho nhóm Zalo",
     description: "Bố cục từng dòng ngắn gọn, dễ quét mắt khi gửi vào nhóm Zalo hoặc tin nhắn cá nhân.",
+    infoLabel: "Cấu trúc tin nhắn Zalo đi kèm poster",
     copyLabel: "Sao chép tin Zalo",
     copyName: "tin nhắn Zalo",
   },
   {
     id: "short",
     label: "Tin nhắn ngắn",
+    shortLabel: "Một dòng cho SMS hoặc bình luận",
     description: "Một dòng súc tích cho SMS, bình luận hoặc chú thích nhanh dưới ảnh poster.",
+    infoLabel: "Cấu trúc tin nhắn ngắn đi kèm poster",
     copyLabel: "Sao chép tin nhắn ngắn",
     copyName: "tin nhắn ngắn",
   },
@@ -179,6 +189,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
   }, [model])
 
   const normalizedAccountPreview = useMemo(() => normalizeAccountNumber(form.accountNumber), [form.accountNumber])
+  const hasNormalizedAccountDiff = Boolean(normalizedAccountPreview) && normalizedAccountPreview !== form.accountNumber
   const asciiNotePreview = useMemo(
     () => normalizeTransferNoteAscii(form.transferNote ?? "", MAX_TRANSFER_NOTE_ASCII_LENGTH),
     [form.transferNote]
@@ -296,66 +307,74 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
       : "Vui lòng nhập đầy đủ ngân hàng, số tài khoản, chủ tài khoản và tiêu đề chiến dịch để tạo Poster VietQR.")
 
   return (
-    <div data-poster-studio className="space-y-8 print:space-y-0">
+    <div data-poster-studio className="space-y-6 print:space-y-0">
       {/* Centralized polite live region for screen-reader announcements */}
       <p className="sr-only" aria-live="polite" aria-atomic="true" data-poster-live-region>
         {liveAnnouncement}
       </p>
 
-      {/* Decree 13/2023 RAM-only privacy banner + one-tap wipe button (hidden in print) */}
+      {/* Decree 13/2023 RAM-only compact privacy bar + one-tap wipe button (hidden in print) */}
       <div
         role="note"
         data-privacy-notice
-        className="flex flex-col gap-4 rounded-md bg-primary-soft p-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-primary-soft px-4 py-3 print:hidden"
       >
-        <div className="flex min-w-0 items-start gap-3">
-          <LockIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
-          <div className="min-w-0 space-y-1">
-            <p className="font-semibold text-fg">
-              100% xử lý cục bộ trong bộ nhớ tạm (RAM) — Chuẩn Nghị định 13/2023/NĐ-CP
-            </p>
-            <p className="max-w-[68ch] text-sm text-fg">
-              Số tài khoản, tên chủ tài khoản, mã VietQR và tệp ảnh PNG/SVG được tạo trực tiếp trên thiết bị của bạn.
-              Give.vn không gửi dữ liệu lên máy chủ, không lưu lại trên trình duyệt sau khi đóng trang và không thu hộ /
-              không giữ tiền.
-            </p>
-          </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+          <span className="text-sm font-medium text-fg">
+            Xử lý cục bộ trên trình duyệt — không gửi dữ liệu lên máy chủ
+          </span>
+          <InfoTip
+            id="poster-privacy-details"
+            label="Chi tiết bảo mật Nghị định 13/2023 và nguyên tắc không lưu dữ liệu"
+          >
+            100% xử lý trong bộ nhớ tạm (RAM) theo Nghị định 13/2023/NĐ-CP. Số tài khoản, tên chủ tài khoản, mã VietQR
+            và tệp ảnh PNG/SVG được tạo trực tiếp trên thiết bị của bạn; Give.vn không gửi máy chủ, không lưu lại khi
+            đóng trang và không thu hộ / không giữ tiền.
+          </InfoTip>
         </div>
-        <Button variant="secondary" onClick={handleClearAll} data-clear-all className="shrink-0 max-sm:w-full">
-          Xóa sạch thông tin
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleClearAll}
+          data-clear-all
+          className="shrink-0 max-sm:w-full"
+        >
+          Xóa trắng
         </Button>
       </div>
 
       {/* Demo placeholder safety warning whenever a synthetic placeholder account is active */}
       {isDemoPlaceholder && (
-        <Callout
-          tone="warning"
+        <div
           role="status"
           data-demo-warning
-          title="Đang dùng số tài khoản mẫu minh họa — KHÔNG CHUYỂN TIỀN"
-          className="print:hidden"
+          className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft px-4 py-3 text-sm text-fg print:hidden"
         >
-          <p className="max-w-[68ch] text-sm text-fg">
-            Mã QR hiện tại đang mang dấu đỏ &ldquo;{DEMO_WATERMARK_TEXT}&rdquo; để tránh chuyển nhầm. Hãy thay ô{" "}
-            <strong>Số tài khoản nhận</strong> và <strong>Chủ tài khoản</strong> bằng thông tin tài khoản riêng của
-            chiến dịch trước khi tải ảnh và chia sẻ công khai.
-          </p>
-        </Callout>
+          <AlertCircleIcon width={16} height={16} className="shrink-0 text-warning" />
+          <span className="font-semibold">Đang dùng tài khoản mẫu — KHÔNG CHUYỂN TIỀN.</span>
+          <span className="text-muted">Thay bằng số tài khoản thật trước khi chia sẻ.</span>
+          <InfoTip id="poster-demo-warning-info" label="Giải thích dấu mẫu minh họa trên poster" variant="help">
+            Mã QR hiện tại gắn dấu đỏ &ldquo;{DEMO_WATERMARK_TEXT}&rdquo; để tránh chuyển nhầm. Khi bạn nhập số tài
+            khoản thật vào ô Số tài khoản nhận và Tên chủ tài khoản, dấu cảnh báo sẽ tự động biến mất.
+          </InfoTip>
+        </div>
       )}
 
-      {/* Step 1: 4 Vietnamese quick-start preset chips (hidden in print) */}
-      <div className="min-w-0 space-y-4 print:hidden">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-          <h3 className="text-h3 text-fg">1. Chọn mẫu chiến dịch xem nhanh (4 kịch bản Việt Nam)</h3>
-          <span className="text-sm text-muted">
-            Mọi mẫu đều dùng tài khoản giả định an toàn — bạn chỉ cần thay thông tin nhận tiền
-          </span>
+      {/* Step 1: 4 Vietnamese quick-start compact preset chips (hidden in print) */}
+      <div className="min-w-0 space-y-3 print:hidden">
+        <div className="flex items-center gap-2">
+          <h3 className="text-h3 text-fg">1. Mẫu xem nhanh</h3>
+          <InfoTip id="poster-presets-info" label="Thông tin về 4 kịch bản mẫu xem nhanh" variant="help">
+            Chọn nhanh 1 trong 4 kịch bản gây quỹ phổ biến tại Việt Nam. Mọi mẫu đều dùng tài khoản giả định an toàn —
+            chỉ cần thay bằng thông tin nhận tiền thật của chiến dịch.
+          </InfoTip>
         </div>
 
         <div
           role="group"
           aria-label="Chọn mẫu poster VietQR nhanh"
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
           {VIETQR_POSTER_PRESETS.map((preset) => {
             const active = activePresetId === preset.id
@@ -365,22 +384,22 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                 type="button"
                 aria-pressed={active}
                 data-poster-preset={preset.id}
+                title={preset.description}
                 onClick={() => handleSelectPreset(preset.id)}
                 className={cn(
-                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-2 rounded-md border p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                  "flex min-h-11 min-w-0 cursor-pointer flex-col items-start gap-1.5 rounded border px-3 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none",
                   active
                     ? "border-primary bg-primary-soft text-fg"
                     : "border-border bg-surface text-fg hover:border-muted"
                 )}
               >
-                <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                  <Badge tone={active ? "brand" : "neutral"}>{preset.badge}</Badge>
-                  {active && <span className="text-xs font-semibold text-primary">Đang dùng</span>}
-                </div>
-                <span className={cn("text-base font-semibold", active ? "text-primary" : "text-fg")}>
-                  {preset.label}
+                <span className="flex w-full items-center justify-between gap-2">
+                  <span className={cn("text-sm font-semibold", active ? "text-primary" : "text-fg")}>
+                    {preset.label}
+                  </span>
+                  {active && <CheckIcon width={16} height={16} className="shrink-0 text-primary" />}
                 </span>
-                <p className="text-sm text-muted">{preset.description}</p>
+                <Badge tone={active ? "brand" : "neutral"}>{preset.badge}</Badge>
               </button>
             )
           })}
@@ -398,13 +417,13 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
             data-poster-form
             noValidate
           >
-            <div className="min-w-0">
+            <div className="flex items-center gap-2">
               <h3 id="poster-form-heading" className="text-h3 text-fg">
                 2. Thông tin tài khoản &amp; chiến dịch
               </h3>
-              <p className="mt-1 text-sm text-muted">
-                Mã VietQR chuẩn EMVCo / NAPAS247 và bản xem trước cập nhật tức thì khi bạn nhập.
-              </p>
+              <InfoTip id="poster-form-info" label="Cách cập nhật xem trước poster" variant="help">
+                Mã VietQR chuẩn EMVCo / NAPAS247 và bản xem trước poster cập nhật tức thì ngay khi bạn nhập thông tin.
+              </InfoTip>
             </div>
 
             {/* Fieldset A: Receiving Bank Account */}
@@ -413,9 +432,9 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
               <Field
                 htmlFor="poster-bank-bin"
-                label="Ngân hàng nhận (47 ngân hàng NAPAS247)"
-                hint="Chọn đúng ngân hàng phát hành tài khoản nhận để ứng dụng ngân hàng quét VietQR chính xác."
-                hintId="poster-bank-bin-hint"
+                label="Ngân hàng nhận"
+                info="Hỗ trợ đầy đủ 47 ngân hàng thuộc hệ thống NAPAS247. Chọn đúng ngân hàng phát hành tài khoản nhận để ứng dụng ngân hàng quét VietQR chính xác."
+                infoLabel="Giải thích chọn ngân hàng nhận VietQR"
                 error={bankError?.message}
               >
                 <select
@@ -423,7 +442,6 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   name="bank_bin"
                   value={form.bankBin}
                   onChange={(event) => updateField("bankBin", event.target.value)}
-                  aria-describedby="poster-bank-bin-hint"
                   className={cn(FIELD_CONTROL_CLASS, "cursor-pointer")}
                 >
                   {BANKS.map((bank) => (
@@ -437,12 +455,11 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-account-number"
                 label="Số tài khoản nhận"
-                hint={
-                  normalizedAccountPreview && normalizedAccountPreview !== form.accountNumber
-                    ? `Chuẩn hóa nhúng vào VietQR: ${normalizedAccountPreview}`
-                    : "Nhập 6–20 ký tự chữ số hoặc chữ cái không dấu (khoảng trắng và dấu gạch sẽ tự bỏ)."
-                }
-                hintId="poster-account-number-hint"
+                info="Nhập 6–20 ký tự chữ số hoặc chữ cái không dấu. Khoảng trắng và dấu gạch ngang sẽ tự động được bỏ khi nhúng vào mã VietQR."
+                infoLabel="Định dạng số tài khoản nhận VietQR"
+                infoVariant="help"
+                hint={hasNormalizedAccountDiff ? `Chuẩn hóa nhúng vào VietQR: ${normalizedAccountPreview}` : undefined}
+                hintId={hasNormalizedAccountDiff ? "poster-account-number-hint" : undefined}
                 error={accountError?.message}
               >
                 <Input
@@ -459,7 +476,6 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   value={form.accountNumber}
                   onChange={(event) => updateField("accountNumber", event.target.value)}
                   placeholder="VD: 1029384756"
-                  aria-describedby="poster-account-number-hint"
                 />
               </Field>
 
@@ -472,8 +488,8 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-account-holder"
                 label="Tên chủ tài khoản"
-                hint="Hiển thị in hoa trên poster để người ủng hộ đối chiếu trước khi bấm chuyển tiền."
-                hintId="poster-account-holder-hint"
+                info="Hiển thị in hoa trên poster để người ủng hộ đối chiếu đúng tên người nhận trước khi bấm chuyển tiền."
+                infoLabel="Giải thích tên chủ tài khoản trên poster"
                 error={holderError?.message}
               >
                 <Input
@@ -486,7 +502,6 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   value={form.accountHolderName}
                   onChange={(event) => updateField("accountHolderName", event.target.value)}
                   placeholder="VD: NGUYEN VAN AN"
-                  aria-describedby="poster-account-holder-hint"
                 />
               </Field>
             </fieldset>
@@ -500,8 +515,8 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-campaign-title"
                 label="Tiêu đề chiến dịch"
-                hint="Nêu ngắn gọn mục đích gây quỹ và người thụ hưởng (tối đa 140 ký tự)."
-                hintId="poster-campaign-title-hint"
+                info="Nêu ngắn gọn mục đích gây quỹ và người thụ hưởng (tối đa 140 ký tự) để hiển thị rõ trên poster và bài đăng."
+                infoLabel="Hướng dẫn viết tiêu đề chiến dịch"
                 error={titleError?.message}
               >
                 <Input
@@ -513,15 +528,10 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   value={form.campaignTitle}
                   onChange={(event) => updateField("campaignTitle", event.target.value)}
                   placeholder="VD: Hỗ trợ viện phí phẫu thuật cho bé Minh An"
-                  aria-describedby="poster-campaign-title-hint"
                 />
               </Field>
 
-              <Field
-                htmlFor="poster-organizer-name"
-                label="Đơn vị / Người phát động (tùy chọn)"
-                hintId="poster-organizer-name-hint"
-              >
+              <Field htmlFor="poster-organizer-name" label="Đơn vị / Người phát động (tùy chọn)">
                 <Input
                   id="poster-organizer-name"
                   name="organizer_name"
@@ -536,9 +546,10 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
               <Field
                 htmlFor="poster-transfer-note"
-                label="Nội dung chuyển khoản (tự chuẩn hóa ASCII ≤ 25 ký tự)"
-                hint="Dùng nội dung ngắn gọn, nhất quán để lọc sao kê ngân hàng nhanh chóng."
-                hintId="poster-transfer-note-hint"
+                label="Nội dung chuyển khoản"
+                info="Tự động bỏ dấu tiếng Việt và rút gọn tối đa 25 ký tự ASCII để mọi ứng dụng ngân hàng đọc ổn định và giúp bạn lọc sao kê nhanh."
+                infoLabel="Vì sao nội dung chuyển khoản giới hạn 25 ký tự không dấu"
+                infoVariant="help"
               >
                 <Input
                   id="poster-transfer-note"
@@ -549,7 +560,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   value={form.transferNote ?? ""}
                   onChange={(event) => updateField("transferNote", event.target.value)}
                   placeholder="VD: Ung ho vien phi Minh An"
-                  aria-describedby="poster-transfer-note-hint poster-transfer-note-preview"
+                  aria-describedby="poster-transfer-note-preview"
                 />
               </Field>
 
@@ -567,7 +578,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                 <p className="mt-1 font-mono text-base font-semibold break-all text-fg">
                   {asciiNotePreview || "(Không đặt sẵn — người ủng hộ tự ghi)"}
                 </p>
-                {transferNoteInfo && <p className="mt-1 text-xs text-muted">{transferNoteInfo.message}</p>}
+                {transferNoteInfo && <p className="mt-1 text-sm text-muted">{transferNoteInfo.message}</p>}
               </div>
             </fieldset>
 
@@ -579,9 +590,9 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
               <Field
                 htmlFor="poster-target-vnd"
-                label="Mục tiêu vận động bằng VNĐ (tùy chọn)"
-                hint="Số nguyên dương tính bằng đồng (VD: 80.000.000). Để trống nếu vận động theo nhu cầu thực tế."
-                hintId="poster-target-vnd-hint"
+                label="Mục tiêu vận động (VNĐ, tùy chọn)"
+                info="Nhập số nguyên dương tính bằng đồng (VD: 80.000.000). Có thể để trống nếu vận động theo nhu cầu thực tế."
+                infoLabel="Hướng dẫn nhập mục tiêu vận động"
                 error={targetError?.message}
               >
                 <Input
@@ -593,16 +604,16 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   value={form.targetAmountVnd ?? ""}
                   onChange={(event) => updateField("targetAmountVnd", event.target.value)}
                   placeholder="VD: 80.000.000"
-                  aria-describedby="poster-target-vnd-hint"
                 />
               </Field>
 
               <div className="space-y-2">
                 <Field
                   htmlFor="poster-preset-vnd"
-                  label="Số tiền gợi ý điền sẵn trong VietQR (tùy chọn)"
-                  hint="Để trống để tạo VietQR tĩnh (người gửi tự nhập số tiền), hoặc chọn mức gợi ý bên dưới."
-                  hintId="poster-preset-vnd-hint"
+                  label="Số tiền gợi ý trong VietQR (tùy chọn)"
+                  info="Để trống để tạo VietQR tĩnh (người gửi tự nhập số tiền), hoặc chọn mức gợi ý bên dưới để tạo VietQR động."
+                  infoLabel="Phân biệt VietQR tĩnh và VietQR động"
+                  infoVariant="help"
                   error={presetError?.message}
                 >
                   <Input
@@ -614,7 +625,6 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                     value={form.presetAmountVnd ?? ""}
                     onChange={(event) => updateField("presetAmountVnd", event.target.value)}
                     placeholder="VD: 200.000 (hoặc để trống)"
-                    aria-describedby="poster-preset-vnd-hint"
                   />
                 </Field>
 
@@ -660,9 +670,10 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
               <Field
                 htmlFor="poster-deadline-date"
-                label="Hạn kết thúc tiếp nhận (Nghị định 93/2021 — Điều 7)"
-                hint="Thời gian tiếp nhận khuyến nghị không quá 90 ngày kể từ ngày phát động."
-                hintId="poster-deadline-date-hint"
+                label="Hạn kết thúc tiếp nhận"
+                info="Theo Điều 7 Nghị định 93/2021/NĐ-CP, thời gian tiếp nhận đóng góp không quá 90 ngày kể từ ngày phát động. Studio sẽ tự động cảnh báo nếu vượt mốc này."
+                infoLabel="Quy định hạn tiếp nhận 90 ngày theo Nghị định 93/2021"
+                infoVariant="help"
                 error={deadlineError?.message}
               >
                 <Input
@@ -671,7 +682,6 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   type="date"
                   value={form.deadlineDate ?? ""}
                   onChange={(event) => updateField("deadlineDate", event.target.value)}
-                  aria-describedby="poster-deadline-date-hint"
                 />
               </Field>
 
@@ -689,9 +699,9 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
               <Field
                 htmlFor="poster-beneficiary-note"
-                label="Ghi chú minh bạch &amp; đối chiếu chứng từ (tùy chọn)"
-                hint="In ở dải minh bạch trên poster (VD: Công khai hóa đơn viện phí & sao kê hằng tuần)."
-                hintId="poster-beneficiary-note-hint"
+                label="Ghi chú minh bạch (tùy chọn)"
+                info="In ở dải minh bạch trên poster (VD: Công khai hóa đơn viện phí & sao kê hằng tuần)."
+                infoLabel="Vị trí hiển thị ghi chú minh bạch trên poster"
               >
                 <Input
                   id="poster-beneficiary-note"
@@ -701,31 +711,34 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   value={form.beneficiaryNote ?? ""}
                   onChange={(event) => updateField("beneficiaryNote", event.target.value)}
                   placeholder="VD: Công khai sao kê hằng tuần và biên lai giải ngân"
-                  aria-describedby="poster-beneficiary-note-hint"
                 />
               </Field>
 
               <div className="space-y-2">
-                <label
-                  htmlFor="poster-dedicated-account"
-                  className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md bg-surface p-3"
-                >
-                  <input
-                    id="poster-dedicated-account"
-                    name="dedicated_account_declared"
-                    type="checkbox"
-                    checked={form.dedicatedAccountDeclared !== false}
-                    onChange={(event) => updateField("dedicatedAccountDeclared", event.target.checked)}
-                    className="mt-1 size-4 shrink-0 accent-primary"
-                  />
-                  <span className="min-w-0 text-sm text-fg">
-                    <span className="font-medium">Cam kết dùng tài khoản ngân hàng riêng cho đợt vận động</span>
-                    <span className="mt-0.5 block text-muted">
-                      Theo Điều 17 Nghị định 93/2021/NĐ-CP để tách bạch hoàn toàn dòng tiền từ thiện và chi tiêu cá
-                      nhân.
-                    </span>
-                  </span>
-                </label>
+                <div className="flex min-h-11 items-center justify-between gap-2 rounded-md bg-surface px-3 py-2">
+                  <label
+                    htmlFor="poster-dedicated-account"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm font-medium text-fg"
+                  >
+                    <input
+                      id="poster-dedicated-account"
+                      name="dedicated_account_declared"
+                      type="checkbox"
+                      checked={form.dedicatedAccountDeclared !== false}
+                      onChange={(event) => updateField("dedicatedAccountDeclared", event.target.checked)}
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    <span className="min-w-0">Dùng tài khoản ngân hàng riêng cho đợt vận động</span>
+                  </label>
+                  <InfoTip
+                    id="poster-dedicated-account-info"
+                    label="Quy định tài khoản riêng theo Điều 17 Nghị định 93/2021"
+                    variant="help"
+                  >
+                    Theo Điều 17 Nghị định 93/2021/NĐ-CP, người vận động cần mở tài khoản riêng cho mỗi đợt để tách bạch
+                    hoàn toàn dòng tiền từ thiện và chi tiêu cá nhân.
+                  </InfoTip>
+                </div>
 
                 {dedicatedAccountReminder && (
                   <Callout
@@ -748,10 +761,9 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
           <div className="space-y-5 card p-4 sm:p-6 print:border-0 print:p-0">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
               <div className="min-w-0">
-                <h3 className="text-h3 text-fg">3. Xem trước Poster &amp; tải xuống</h3>
+                <h3 className="text-h3 text-fg">3. Xem trước &amp; tải xuống</h3>
                 <p className="mt-1 text-sm text-muted tabular-nums">
-                  Độ phân giải xuất: {formatSpec.width} × {formatSpec.height}px ·{" "}
-                  {model?.isDynamicQr ? "VietQR động (có sẵn số tiền)" : "VietQR tĩnh (tự nhập số tiền)"}
+                  {formatSpec.width} × {formatSpec.height}px · {model?.isDynamicQr ? "VietQR động" : "VietQR tĩnh"}
                 </p>
               </div>
               <Badge
@@ -885,8 +897,8 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                     className="mx-auto block h-auto w-full rounded border border-border print:max-h-[265mm] print:w-auto print:border-0"
                   />
                 </div>
-                <figcaption className="mt-3 text-center text-xs text-muted print:hidden">
-                  Mã VietQR EMVCo chuẩn NAPAS247 · Quét thử bằng ứng dụng ngân hàng trước khi đăng tải.
+                <figcaption className="mt-3 text-center text-sm text-muted print:hidden">
+                  Quét thử bằng ứng dụng ngân hàng trước khi phát hành.
                 </figcaption>
               </figure>
             ) : (
@@ -903,12 +915,13 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               </div>
             )}
 
-            <div className="flex items-start gap-2 rounded-md bg-surface p-3 text-xs text-muted print:hidden">
-              <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
-              <p>
+            <div className="flex items-center gap-2 text-sm text-muted print:hidden">
+              <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
+              <span>Poster gắn sẵn lưu ý minh bạch không thu hộ.</span>
+              <InfoTip id="poster-shield-disclaimer-info" label="Chi tiết lưu ý minh bạch in sẵn trên poster">
                 Mọi poster xuất ra đều gắn sẵn ghi chú minh bạch: Give.vn không thu hộ / không giữ tiền và không xác
                 minh tài khoản ngoài nền tảng — người ủng hộ tự đối chiếu sao kê độc lập với người gây quỹ.
-              </p>
+              </InfoTip>
             </div>
           </div>
 
@@ -918,13 +931,14 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
             data-caption-kit
             className="space-y-4 card p-4 sm:p-6 print:hidden"
           >
-            <div className="min-w-0">
+            <div className="flex items-center gap-2">
               <h3 id="poster-captions-heading" className="text-h3 text-fg">
-                4. Bộ bài đăng đi kèm Poster (Facebook · Zalo · Tin nhắn ngắn)
+                4. Bộ bài đăng đi kèm
               </h3>
-              <p className="mt-1 text-sm text-muted">
-                Văn bản thuần đồng bộ sẵn số tài khoản, nội dung chuyển khoản không dấu và thông tin Nghị định 93/2021.
-              </p>
+              <InfoTip id="poster-captions-info" label="Thông tin về bộ bài đăng đi kèm poster" variant="help">
+                Văn bản thuần đồng bộ sẵn số tài khoản, nội dung chuyển khoản không dấu và thông tin minh bạch theo Nghị
+                định 93/2021 cho Facebook, Zalo và tin nhắn ngắn.
+              </InfoTip>
             </div>
 
             <div className="border-b border-border">
@@ -977,7 +991,12 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
                   className="space-y-4"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-muted">{tab.description}</p>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="text-sm text-muted">{tab.shortLabel}</span>
+                      <InfoTip id={`caption-tab-${tab.id}-info`} label={tab.infoLabel}>
+                        {tab.description}
+                      </InfoTip>
+                    </div>
                     {text && <CopyButton value={text} label={tab.copyLabel} name={tab.copyName} />}
                   </div>
 
