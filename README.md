@@ -47,21 +47,22 @@ is in [docs/Give-Technical-Design.md](docs/Give-Technical-Design.md).
   (`#647`–`#649`, `PR #654`, `fd7c0940`, 100% App-only) + Give v31C
   (`#655`–`#657`, `PR #662`, `5b6ab42c`, 100% App-only) + Give v32A
   (`#663`–`#665`, `PR #670`, `6d127a0e`, 100% App-only) + Give v32B (`#671`,
-  `PR #674`, `41d9d1ab`, 100% App-only) + **Give v33 (`#675`–`#678`, `PR #684`,
-  `fe8fd6e8`, 100% App-only)**.
+  `PR #674`, `41d9d1ab`, 100% App-only) + Give v33 (`#675`–`#678`, `PR #684`,
+  `fe8fd6e8`, 100% App-only) + **Give v34 (`#686`–`#689`, `PR #695`, `71b8a53d`,
+  100% App-only)**.
 - **Beta (`dev` -> https://beta.give.vn):** integration branch targeting the
   shared DOS Supabase Beta project behind Vercel Deployment Protection SSO (each
-  PR also gets a Vercel preview). Includes **Give v34 (`#686`–`#689`, PRs
-  `#690`–`#693`, Smart Unmatched Transaction Reconciliation Assistant on
-  `/me/campaigns/[id]/unmatched` — 100% App-only, zero database changes)** —
-  pure `BigInt` smart matching engine (OCR/Damerau-Levenshtein/mod-31 checksum
-  repair, 2–3 tx split clusters, 1-to-1 collision detection & Decree 13 memo
-  redaction, `#686` / `PR #691`), `PGRST103`-safe 1,000-row paginated candidate
-  loader & owner-verified batch match action (`#687` / `PR #690`), Smart
-  Reconciliation Queue UI, 1-click Radix confirmation modal & Decree 13 masked
-  memos (`#688` / `PR #693`), and KPI health strip & zero-PII audit CSV sync
-  (`#689` / `PR #692`). Give v34 is staged on Beta awaiting owner Production
-  promotion approval.
+  PR also gets a Vercel preview). Includes **Give v35 (`#696`–`#699`, PRs
+  `#700`–`#703`, Site-Wide UI Declutter, Progressive Disclosure &
+  `InfoTip (i)/(?)` Standardization per `modern-web-guidance` — 100% App-only,
+  zero database changes, zero new npm dependencies)** — native `popover="auto"`
+  `InfoTip` primitive, `Field` integration, `InfoIcon`/`HelpCircleIcon` &
+  `DESIGN.md` Rule 4 (`#696` / `PR #700`), `/tao-poster-qr` flagship declutter
+  (`#697` / `PR #701`), `/kiem-tra-sao-ke`, `/du-toan` & `/nghi-dinh-93`
+  declutter (`#698` / `PR #702`), and `/de-xuat-csr`, `/kiem-tra-ai`,
+  `/tao-chien-dich` & `/me/campaigns/[id]/unmatched` declutter (`#699` /
+  `PR #703`). Give v35 is staged on Beta awaiting owner Production promotion
+  approval.
 
 Shipped capabilities:
 
