@@ -1,7 +1,9 @@
+import { generateKeyPairSync } from "node:crypto"
+
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { StatementAiSummaryInput } from "@/lib/statement-ai-summary"
-import { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS } from "@/server/ai-screening/dosclaw-client"
+import { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS, type DosClawConfig } from "@/server/ai-screening/dosclaw-client"
 import { resetDefaultInMemoryAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
 
 import {
@@ -12,6 +14,18 @@ import {
   STATEMENT_SUMMARY_DAILY_CAP_DEFAULT,
   STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS,
 } from "./statement-summary-service"
+
+const { privateKey: TEST_P256_KEY } = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+const TEST_P256_PEM = TEST_P256_KEY.export({ type: "pkcs8", format: "pem" }).toString()
+
+const SAMPLE_DOSCLAW_CONFIG: DosClawConfig = {
+  baseUrl: "https://api.dos.ai",
+  appId: "app_give_test",
+  keyId: "key_give_test",
+  privateKey: TEST_P256_KEY,
+  grantId: "grt_give_test",
+  agentId: "agt_give_screener",
+}
 
 const SAMPLE_LOCAL_INPUT: StatementAiSummaryInput = {
   mode: "local_checker",
@@ -30,6 +44,15 @@ const SAMPLE_LOCAL_INPUT: StatementAiSummaryInput = {
   piiRedactedRowsCount: 2,
 }
 
+const SAMPLE_HEADLINE_VI =
+  "Sao kê Vietcombank (10 giao dịch) khớp số dư liên tục 100%, tổng thu 50.000.000 ₫ và tổng chi 10.000.000 ₫."
+const SAMPLE_DIGEST_VI =
+  "Tổng thu 50.000.000 ₫ (45.000.000 ₫ khớp mã GV, 5.000.000 ₫ chưa mã). Tổng chi 10.000.000 ₫ qua 1 giao dịch."
+const SAMPLE_DECREE_NOTE_VI =
+  "Tuân thủ Nghị định 93/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP: chỉ phân tích số liệu tổng hợp, 0 byte dữ liệu cá nhân."
+const SAMPLE_SHARE_VI =
+  "[Give.vn · Tóm tắt sao kê Vietcombank] 10 GD · Thu 50.000.000 ₫ · Chi 10.000.000 ₫ · Khớp số dư liên tục 100%. Xem tại https://give.vn/kiem-tra-sao-ke"
+
 describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic fallback)", () => {
   beforeEach(() => {
     resetDefaultInMemoryAiRateLimitStoreForTests()
@@ -39,8 +62,12 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
     expect(isDosClawConfigured({})).toBe(false)
     expect(
       isDosClawConfigured({
-        DOSCLAW_URL: "https://dosclaw.internal",
-        DOSCLAW_API_KEY: "secret-key",
+        DOSCLAW_API_BASE_URL: "https://api.dos.ai",
+        DOSCLAW_APP_ID: "app_give_test",
+        DOSCLAW_KEY_ID: "key_give_test",
+        DOSCLAW_PRIVATE_KEY_PEM: TEST_P256_PEM,
+        DOSCLAW_GRANT_ID: "grt_give_test",
+        DOSCLAW_AGENT_ID: "agt_give_screener",
       })
     ).toBe(true)
   })
@@ -61,32 +88,24 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
 
   it("invokes DOS Claw buffered turn with 60s timeout and zero-PII aggregate JSON when configured", async () => {
     const invokeSpy = vi.fn().mockResolvedValue({
-      ok: true,
+      status: "ok",
+      sessionId: "ses_test_738",
       text: JSON.stringify({
-        headlineVi:
-          "Sao kê Vietcombank (10 giao dịch) khớp số dư liên tục 100%, tổng thu 50.000.000 ₫ và tổng chi 10.000.000 ₫.",
-        inflowOutflowDigestVi:
-          "Tổng thu 50.000.000 ₫ (45.000.000 ₫ khớp mã GV, 5.000.000 ₫ chưa mã). Tổng chi 10.000.000 ₫ qua 1 giao dịch.",
+        headlineVi: SAMPLE_HEADLINE_VI,
+        inflowOutflowDigestVi: SAMPLE_DIGEST_VI,
         transparencyHighlightsVi: [
           "Khớp 8 giao dịch mã tham chiếu GV đạt 90% tổng tiền vào.",
           "Số dư lũy kế liên tục 100% qua toàn bộ 10 dòng.",
           "Đã che tự động 3 thông tin cá nhân trên 2 dòng sao kê.",
         ],
         watchoutsVi: ["Có 1 giao dịch tiền vào (5.000.000 ₫) chưa ghi mã GV cần đối chiếu thủ công."],
-        decree93NoteVi:
-          "Tuân thủ Nghị định 93/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP: chỉ phân tích số liệu tổng hợp, 0 byte dữ liệu cá nhân.",
-        shareableSummaryVi:
-          "[Give.vn · Tóm tắt sao kê Vietcombank] 10 GD · Thu 50.000.000 ₫ · Chi 10.000.000 ₫ · Khớp số dư liên tục 100%. Xem tại https://give.vn/kiem-tra-sao-ke",
+        decree93NoteVi: SAMPLE_DECREE_NOTE_VI,
+        shareableSummaryVi: SAMPLE_SHARE_VI,
       }),
-      events: [],
     })
 
     const result = await generateStatementAiSummary(SAMPLE_LOCAL_INPUT, {
-      dosClawConfig: {
-        baseUrl: "https://dosclaw.internal",
-        apiKey: "secret-key",
-        agentName: "give-screener",
-      },
+      dosClawConfig: SAMPLE_DOSCLAW_CONFIG,
       invokeDosClaw: invokeSpy,
     })
 
@@ -111,28 +130,20 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
 
     // 1. Timeout / agent_unavailable -> falls back to deterministic
     const timeoutResult = await generateStatementAiSummary(SAMPLE_LOCAL_INPUT, {
-      dosClawConfig: {
-        baseUrl: "https://dosclaw.internal",
-        apiKey: "secret-key",
-        agentName: "give-screener",
-      },
+      dosClawConfig: SAMPLE_DOSCLAW_CONFIG,
       invokeDosClaw: vi.fn().mockResolvedValue({
-        ok: false,
-        reason: "timeout",
-        detail: "DOS Claw turn timed out after 60000ms",
+        status: "timeout",
+        errorCode: "turn_timeout",
       }),
     })
     expect(timeoutResult.provider).toBe("deterministic")
 
     // 2. Malformed JSON -> falls back to deterministic
     const malformedResult = await generateStatementAiSummary(SAMPLE_LOCAL_INPUT, {
-      dosClawConfig: {
-        baseUrl: "https://dosclaw.internal",
-        apiKey: "secret-key",
-        agentName: "give-screener",
-      },
+      dosClawConfig: SAMPLE_DOSCLAW_CONFIG,
       invokeDosClaw: vi.fn().mockResolvedValue({
-        ok: true,
+        status: "ok",
+        sessionId: "ses_test_malformed",
         text: "Xin lỗi, tôi không thể phân tích được.",
       }),
     })
@@ -142,7 +153,6 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
   it("enforces durable rate limits (10 requests / 15m per IP and 300 / day global)", async () => {
     const baseOptions = {
       nowMs: 1_700_000_000_000,
-      hmacSecretOverride: "test-hmac-secret-statement-summary-738",
     }
 
     for (let i = 0; i < STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS; i += 1) {
@@ -153,7 +163,7 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
     const eleventh = await checkStatementSummaryRateLimit("203.0.113.55", baseOptions)
     expect(eleventh.allowed).toBe(false)
     if (!eleventh.allowed) {
-      expect(eleventh.reason).toBe("client_rate_limited")
+      expect(eleventh.scope).toBe("client")
       expect(eleventh.retryAfterSeconds).toBeGreaterThan(0)
     }
 
@@ -162,16 +172,17 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
       ...baseOptions,
       dailyCapOverride: STATEMENT_SUMMARY_DAILY_CAP_DEFAULT,
       store: {
-        kind: "memory",
-        incrementWindow: async ({ scope }) => ({
-          count: scope === "global" ? STATEMENT_SUMMARY_DAILY_CAP_DEFAULT + 1 : 1,
+        consume: async () => ({
+          allowed: false,
+          scope: "global",
+          remaining: 0,
           retryAfterSeconds: 3600,
         }),
       },
     })
     expect(capBlocked.allowed).toBe(false)
     if (!capBlocked.allowed) {
-      expect(capBlocked.reason).toBe("global_daily_cap_exceeded")
+      expect(capBlocked.scope).toBe("global")
     }
   })
 })

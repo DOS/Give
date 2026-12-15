@@ -71,8 +71,9 @@ describe("POST /api/statement-checker/ai-summary", () => {
     mockDeriveStatementSummaryClientKey.mockReturnValue("203.0.113.10")
     mockCheckStatementSummaryRateLimit.mockResolvedValue({
       allowed: true,
-      remainingClient: 9,
-      remainingGlobal: 299,
+      scope: "ok",
+      remaining: 9,
+      retryAfterSeconds: 0,
     })
     mockDbAs.mockReturnValue({ fakeDb: true })
   })
@@ -120,7 +121,8 @@ describe("POST /api/statement-checker/ai-summary", () => {
   it("returns 429 with Retry-After when rate limit is exceeded", async () => {
     mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
       allowed: false,
-      reason: "client_rate_limited",
+      scope: "client",
+      remaining: 0,
       retryAfterSeconds: 180,
     })
 

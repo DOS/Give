@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto"
+
 import {
   buildDeterministicStatementAiSummary,
   sanitizeStatementAiSummaryInput,
@@ -27,28 +29,29 @@ export const STATEMENT_SUMMARY_DAILY_CAP_DEFAULT = 300
 export const STATEMENT_SUMMARY_DAILY_CAP_ENV_KEY = "GIVE_AI_DAILY_CAP_STATEMENT_SUMMARY"
 
 /**
- * Checks whether DOS Claw self-hosted runtime is configured (`DOSCLAW_URL` + `DOSCLAW_API_KEY`).
+ * Checks whether DOS Claw self-hosted runtime is configured (`DOSCLAW_*`).
  * When unset (e.g. Production when self-hosted agent is disabled), the service uses the $0 deterministic engine.
  */
-export function isDosClawConfigured(env: Record<string, string | undefined> = process.env): boolean {
+export function isDosClawConfigured(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return parseDosClawConfig(env) !== null
 }
 
 /**
- * Derives the raw client IP for HMAC-keyed durable rate limiting.
+ * Derives an HMAC-keyed client identifier from request headers for durable rate limiting.
  */
 export function deriveStatementSummaryClientKey(
-  headers: Headers,
+  headers: Pick<Headers, "get">,
   secretOverride?: string,
-  env: Record<string, string | undefined> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env
 ): string {
-  resolveAiRateLimitHmacSecret(secretOverride, env)
-  return extractAiRateLimitClientIp(headers)
+  const normalizedIp = extractAiRateLimitClientIp(headers)
+  const secret = resolveAiRateLimitHmacSecret(env, secretOverride)
+  return createHmac("sha256", secret).update(`give:statement-ai-summary-rate:ip:${normalizedIp}`).digest("base64url")
 }
 
 /**
  * Enforces durable rate limits (`10 requests / 15m` per IP + `300 / UTC day` global)
- * using the `statement_summary` endpoint bucket in Upstash Redis / Supabase RPC / memory fallback.
+ * using the `statement_summary` endpoint bucket in Supabase RPC / memory fallback.
  */
 export async function checkStatementSummaryRateLimit(
   clientKey: string,
@@ -57,13 +60,13 @@ export async function checkStatementSummaryRateLimit(
     store?: AiRateLimitStore
     dailyCapOverride?: number
     includeGlobalCap?: boolean
-    hmacSecretOverride?: string
-    env?: Record<string, string | undefined>
+    env?: Readonly<Record<string, string | undefined>>
   }
 ): Promise<AiRateLimitDecision> {
   const env = options?.env ?? process.env
   const envCap = resolveAiDailyCap(STATEMENT_SUMMARY_DAILY_CAP_ENV_KEY, STATEMENT_SUMMARY_DAILY_CAP_DEFAULT, env)
-  const globalDailyCap = options?.dailyCapOverride ?? envCap
+  const resolvedDailyCap = options?.dailyCapOverride ?? envCap
+  const globalDailyCap = options?.includeGlobalCap === false ? null : resolvedDailyCap
 
   return consumeAiRateLimit({
     endpoint: "statement_summary",
@@ -71,11 +74,9 @@ export async function checkStatementSummaryRateLimit(
     clientLimit: STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS,
     clientWindowSeconds: STATEMENT_SUMMARY_RATE_LIMIT_WINDOW_SECONDS,
     globalDailyCap,
-    includeGlobalCap: options?.includeGlobalCap ?? true,
     failClosedOnStoreError: true,
     nowMs: options?.nowMs,
     store: options?.store,
-    hmacSecretOverride: options?.hmacSecretOverride,
     env,
   })
 }
@@ -132,7 +133,7 @@ function scrubOutputString(raw: string, maxLength: number): string {
 
 export interface StatementSummaryServiceDeps {
   dosClawConfig?: DosClawConfig | null
-  env?: Record<string, string | undefined>
+  env?: Readonly<Record<string, string | undefined>>
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
 }
 
@@ -165,7 +166,7 @@ export async function generateStatementAiSummary(
       timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
     })
 
-    if (!turnResult.ok || !turnResult.text) {
+    if (turnResult.status !== "ok" || !turnResult.text) {
       return deterministicFallback
     }
 

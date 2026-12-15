@@ -122,7 +122,7 @@ export async function POST(request: Request) {
     const crossOriginRateLimit = await checkStatementSummaryRateLimit(clientKey, {
       includeGlobalCap: false,
     })
-    if (!crossOriginRateLimit.allowed && crossOriginRateLimit.reason === "store_unavailable") {
+    if (!crossOriginRateLimit.allowed && crossOriginRateLimit.scope === "store_unavailable") {
       return NextResponse.json(
         {
           error: "rate_limit_store_unavailable",
@@ -201,7 +201,7 @@ export async function POST(request: Request) {
   }
 
   const rateLimit = await checkStatementSummaryRateLimit(clientKey)
-  if (!rateLimit.allowed && rateLimit.reason === "store_unavailable") {
+  if (!rateLimit.allowed && rateLimit.scope === "store_unavailable") {
     return NextResponse.json(
       {
         error: "rate_limit_store_unavailable",
@@ -213,13 +213,13 @@ export async function POST(request: Request) {
 
   if (!rateLimit.allowed) {
     const messageVi =
-      rateLimit.reason === "global_daily_cap_exceeded"
+      rateLimit.scope === "global"
         ? "Hệ thống tóm tắt sao kê bằng AI đã đạt hạn mức toàn sàn trong ngày. Vui lòng thử lại sau."
         : `Bạn đã dùng quá giới hạn tóm tắt sao kê bằng AI (${STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS} lần mỗi 15 phút). Vui lòng thử lại sau ${rateLimit.retryAfterSeconds} giây.`
     return NextResponse.json(
       {
         error: "rate_limited",
-        reason: rateLimit.reason,
+        scope: rateLimit.scope,
         retryAfterSeconds: rateLimit.retryAfterSeconds,
         messageVi,
       },

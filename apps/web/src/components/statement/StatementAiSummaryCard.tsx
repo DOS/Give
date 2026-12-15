@@ -32,6 +32,15 @@ function SpinnerIcon() {
 const PRIVACY_INFOTIP_VI =
   "Bản tóm tắt chỉ tổng hợp số giao dịch, tổng thu/chi VND và trạng thái đối soát số dư theo Nghị định 93/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP. Tuyệt đối không gửi họ tên, số tài khoản, số điện thoại, nội dung chuyển khoản hay tệp sao kê."
 
+interface SummaryRunState {
+  requestKey: string
+  status: "idle" | "loading" | "ready" | "error"
+  summary: StatementAiSummaryOutput | null
+  errorVi: string | null
+  copied: boolean
+  liveMessage: string
+}
+
 export interface StatementAiSummaryCardProps {
   request: StatementAiSummaryApiRequest
   headingLevel?: "h2" | "h3"
@@ -42,11 +51,21 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
   const headingId = useId()
   const requestKey = JSON.stringify(request)
 
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle")
-  const [summary, setSummary] = useState<StatementAiSummaryOutput | null>(null)
-  const [errorVi, setErrorVi] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [liveMessage, setLiveMessage] = useState("")
+  const [runState, setRunState] = useState<SummaryRunState>(() => ({
+    requestKey,
+    status: "idle",
+    summary: null,
+    errorVi: null,
+    copied: false,
+    liveMessage: "",
+  }))
+
+  const activeRun = runState.requestKey === requestKey ? runState : null
+  const status = activeRun?.status ?? "idle"
+  const summary = activeRun?.summary ?? null
+  const errorVi = activeRun?.errorVi ?? null
+  const copied = activeRun?.copied ?? false
+  const liveMessage = activeRun?.liveMessage ?? ""
 
   const abortRef = useRef<AbortController | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -60,11 +79,6 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
       clearTimeout(copyTimerRef.current)
       copyTimerRef.current = null
     }
-    setStatus("idle")
-    setSummary(null)
-    setErrorVi(null)
-    setCopied(false)
-    setLiveMessage("")
   }, [requestKey])
 
   useEffect(() => {
@@ -82,10 +96,14 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
     abortRef.current = controller
     const initiatedKey = requestKey
 
-    setStatus("loading")
-    setErrorVi(null)
-    setCopied(false)
-    setLiveMessage("Đang tổng hợp số liệu sao kê...")
+    setRunState({
+      requestKey: initiatedKey,
+      status: "loading",
+      summary: null,
+      errorVi: null,
+      copied: false,
+      liveMessage: "Đang tổng hợp số liệu sao kê...",
+    })
 
     try {
       const response = await fetch("/api/statement-checker/ai-summary", {
@@ -107,15 +125,26 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
       if (!response.ok || !payload?.summary) {
         const fallbackMsg = "Không thể tải bản tóm tắt sao kê lúc này. Vui lòng thử lại sau ít phút."
         const message = payload?.messageVi ?? fallbackMsg
-        setStatus("error")
-        setErrorVi(message)
-        setLiveMessage(message)
+        setRunState({
+          requestKey: initiatedKey,
+          status: "error",
+          summary: null,
+          errorVi: message,
+          copied: false,
+          liveMessage: message,
+        })
         return
       }
 
-      setSummary(payload.summary)
-      setStatus("ready")
-      setLiveMessage(`Đã tạo bản tóm tắt sao kê: ${payload.summary.headlineVi}`)
+      const nextSummary = payload.summary
+      setRunState({
+        requestKey: initiatedKey,
+        status: "ready",
+        summary: nextSummary,
+        errorVi: null,
+        copied: false,
+        liveMessage: `Đã tạo bản tóm tắt sao kê: ${nextSummary.headlineVi}`,
+      })
     } catch (err) {
       if (
         controller.signal.aborted ||
@@ -125,28 +154,44 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
         return
       }
       const fallbackError = "Không thể kết nối máy chủ để tạo tóm tắt sao kê. Vui lòng kiểm tra mạng và thử lại."
-      setStatus("error")
-      setErrorVi(fallbackError)
-      setLiveMessage(fallbackError)
+      setRunState({
+        requestKey: initiatedKey,
+        status: "error",
+        summary: null,
+        errorVi: fallbackError,
+        copied: false,
+        liveMessage: fallbackError,
+      })
     }
   }
 
   async function handleCopySummary() {
     if (!summary) return
+    const currentKey = requestKey
     try {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(summary.shareableSummaryVi)
       }
-      setCopied(true)
-      setLiveMessage("Đã sao chép bản tóm tắt sao kê vào bộ nhớ tạm.")
+      const copiedMsg = "Đã sao chép bản tóm tắt sao kê vào bộ nhớ tạm."
+      setRunState((prev) => {
+        if (prev.requestKey !== currentKey) return prev
+        return { ...prev, copied: true, liveMessage: copiedMsg }
+      })
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current)
       }
       copyTimerRef.current = setTimeout(() => {
-        setCopied(false)
+        setRunState((prev) => {
+          if (prev.requestKey !== currentKey) return prev
+          return { ...prev, copied: false }
+        })
       }, 2500)
     } catch {
-      setLiveMessage("Trình duyệt không cho phép sao chép tự động.")
+      const copyErrorMsg = "Trình duyệt không cho phép sao chép tự động."
+      setRunState((prev) => {
+        if (prev.requestKey !== currentKey) return prev
+        return { ...prev, liveMessage: copyErrorMsg }
+      })
     }
   }
 
