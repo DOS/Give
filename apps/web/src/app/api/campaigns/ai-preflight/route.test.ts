@@ -69,6 +69,14 @@ const SAMPLE_SUCCESS_DATA = {
     improvedSummary: null,
     polishedStoryOutline: null,
     suggestedMilestones: [],
+    suggestedFaqs: [
+      {
+        question: "Tiền ủng hộ được tiếp nhận qua tài khoản nào?",
+        answer: "Tiếp nhận duy nhất qua tài khoản chuyên biệt đã xác minh trên Give.",
+      },
+    ],
+    decree93DisclosureSnippetVi:
+      "## Cam kết minh bạch & sao kê theo Nghị định 93/2021/NĐ-CP\n- Công khai sao kê đầu vào – đầu ra và chứng từ giải ngân.",
     topFixesVi: [],
   },
   disclaimerVi: "Lưu ý tham khảo.",
@@ -185,7 +193,17 @@ describe("POST /api/campaigns/ai-preflight (Give v30 Phase 1, DOS/Give#631)", ()
 
     const badUuid = await POST(makePost({ ...VALID_PAYLOAD, surface: "editor", campaignId: "invalid-id" }))
     expect(badUuid.status).toBe(400)
+
+    const badFaqCountNegative = await POST(makePost({ ...VALID_PAYLOAD, surface: "editor", faqCount: -1 }))
+    expect(badFaqCountNegative.status).toBe(400)
+
+    const badFaqCountFloat = await POST(makePost({ ...VALID_PAYLOAD, surface: "editor", faqCount: 1.5 }))
+    expect(badFaqCountFloat.status).toBe(400)
     expect(mocks.runCampaignPreflight).not.toHaveBeenCalled()
+
+    const clampedFaqRes = await POST(makePost({ ...VALID_PAYLOAD, surface: "editor", faqCount: 250 }))
+    expect(clampedFaqRes.status).toBe(200)
+    expect(mocks.runCampaignPreflight).toHaveBeenCalledWith(expect.objectContaining({ faqCount: 100 }), TEST_SESSION)
   })
 
   it("rate limits the 9th request within 15 minutes with 429 and Retry-After even when rotating IP headers, without burning quota on 401/403", async () => {

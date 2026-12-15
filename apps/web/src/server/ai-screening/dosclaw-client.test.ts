@@ -6,11 +6,13 @@ import {
   clearDosClawTokenCache,
   createDosClawSession,
   DEFAULT_DOSCLAW_API_BASE_URL,
+  diagnoseDosClawReadiness,
   DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_JWT_CLIENT_ASSERTION_TYPE,
   DOSCLAW_MAX_HISTORY_MESSAGES,
   DOSCLAW_MAX_MESSAGE_BYTES,
+  DOSCLAW_MIN_SESSION_SECRET_LENGTH,
   DOSCLAW_STREAM_TIMEOUT_MS,
   DOSCLAW_TOKEN_REFRESH_SKEW_MS,
   encodeDosClawPathSegment,
@@ -23,6 +25,7 @@ import {
   resolveDosClawBaseUrl,
   streamDosClawTurn,
   type DosClawConfig,
+  type DosClawReadinessReport,
   type DosClawStreamEvent,
 } from "./dosclaw-client"
 
@@ -185,6 +188,215 @@ describe("dosclaw-client", () => {
       expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_PRIVATE_KEY_PEM: "not-a-pem" }))).toBeNull()
       expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_PRIVATE_KEY_PEM: TEST_P384_PRIVATE_PEM }))).toBeNull()
       expect(parseDosClawConfig(makeValidEnv({ DOSCLAW_PRIVATE_KEY_PEM: TEST_RSA_PRIVATE_PEM }))).toBeNull()
+    })
+  })
+
+  describe("diagnoseDosClawReadiness", () => {
+    const VALID_SESSION_SECRET = "give_prod_session_secret_at_least_32_characters_long_2026"
+
+    it("reports ready=true and mode=dosclaw for valid Production and Beta configurations", () => {
+      expect(DOSCLAW_MIN_SESSION_SECRET_LENGTH).toBe(32)
+
+      const prodReport: DosClawReadinessReport = diagnoseDosClawReadiness(
+        makeValidEnv({
+          DOSCLAW_API_BASE_URL: "https://api.dos.ai",
+          GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+        })
+      )
+      expect(prodReport).toEqual({
+        mode: "dosclaw",
+        ready: true,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
+
+      const escapedPem = TEST_P256_PRIVATE_PEM.replaceAll("\n", "\\n")
+      const betaReport = diagnoseDosClawReadiness(
+        makeValidEnv({
+          DOSCLAW_API_BASE_URL: "https://beta-api.dos.ai",
+          DOSCLAW_PRIVATE_KEY_PEM: escapedPem,
+          DOSCLAW_SUB_ORG: "org_give_beta",
+          GIVE_ASSISTANT_SESSION_SECRET: "x".repeat(32),
+        })
+      )
+      expect(betaReport).toEqual({
+        mode: "dosclaw",
+        ready: true,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
+    })
+
+    it("reports missing vars and deterministic_fallback when DOSCLAW_* or session secret are unset", () => {
+      const emptyReport = diagnoseDosClawReadiness({})
+      expect(emptyReport).toEqual({
+        mode: "deterministic_fallback",
+        ready: false,
+        sessionSecretReady: false,
+        missing: [
+          "DOSCLAW_API_BASE_URL",
+          "DOSCLAW_APP_ID",
+          "DOSCLAW_KEY_ID",
+          "DOSCLAW_PRIVATE_KEY_PEM",
+          "DOSCLAW_GRANT_ID",
+          "DOSCLAW_AGENT_ID",
+          "GIVE_ASSISTANT_SESSION_SECRET",
+        ],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
+
+      const preCutoverProdReport = diagnoseDosClawReadiness({
+        GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+      })
+      expect(preCutoverProdReport).toEqual({
+        mode: "deterministic_fallback",
+        ready: false,
+        sessionSecretReady: true,
+        missing: [
+          "DOSCLAW_API_BASE_URL",
+          "DOSCLAW_APP_ID",
+          "DOSCLAW_KEY_ID",
+          "DOSCLAW_PRIVATE_KEY_PEM",
+          "DOSCLAW_GRANT_ID",
+          "DOSCLAW_AGENT_ID",
+        ],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
+    })
+
+    it("classifies non-HTTPS or disallowed host, malformed PEM, bad agentId, and short secret as invalid", () => {
+      const httpHostReport = diagnoseDosClawReadiness(
+        makeValidEnv({
+          DOSCLAW_API_BASE_URL: "http://api.dos.ai",
+          GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+        })
+      )
+      expect(httpHostReport).toEqual({
+        mode: "deterministic_fallback",
+        ready: false,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: ["DOSCLAW_API_BASE_URL"],
+        zeroAiGatewaySpend: true,
+      })
+
+      const disallowedHostReport = diagnoseDosClawReadiness(
+        makeValidEnv({
+          DOSCLAW_API_BASE_URL: "https://api.evil-example.com",
+          GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+        })
+      )
+      expect(disallowedHostReport.invalid).toEqual(["DOSCLAW_API_BASE_URL"])
+      expect(disallowedHostReport.ready).toBe(false)
+
+      for (const badPem of [
+        "not-a-pem-at-all",
+        "-----BEGIN PRIVATE KEY-----\ncorrupted_base64_payload\n-----END PRIVATE KEY-----",
+        TEST_P384_PRIVATE_PEM,
+        TEST_RSA_PRIVATE_PEM,
+      ]) {
+        const pemReport = diagnoseDosClawReadiness(
+          makeValidEnv({
+            DOSCLAW_PRIVATE_KEY_PEM: badPem,
+            GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET,
+          })
+        )
+        expect(pemReport.invalid).toEqual(["DOSCLAW_PRIVATE_KEY_PEM"])
+        expect(pemReport.ready).toBe(false)
+        expect(pemReport.mode).toBe("deterministic_fallback")
+      }
+
+      const shortSecretReport = diagnoseDosClawReadiness(
+        makeValidEnv({
+          GIVE_ASSISTANT_SESSION_SECRET: "short_secret_31_chars_123456789",
+        })
+      )
+      expect(shortSecretReport).toEqual({
+        mode: "deterministic_fallback",
+        ready: false,
+        sessionSecretReady: false,
+        missing: [],
+        invalid: ["GIVE_ASSISTANT_SESSION_SECRET"],
+        zeroAiGatewaySpend: true,
+      })
+
+      const multiInvalidReport = diagnoseDosClawReadiness({
+        DOSCLAW_API_BASE_URL: "https://169.254.169.254",
+        DOSCLAW_APP_ID: "bad\napp",
+        DOSCLAW_KEY_ID: "bad\x00key",
+        DOSCLAW_PRIVATE_KEY_PEM: "malformed-key-material",
+        DOSCLAW_GRANT_ID: "bad\rgrant",
+        DOSCLAW_AGENT_ID: "../traversal-agent",
+        DOSCLAW_SUB_ORG: "bad\nsuborg",
+        GIVE_ASSISTANT_SESSION_SECRET: "too-short",
+      })
+      expect(multiInvalidReport).toEqual({
+        mode: "deterministic_fallback",
+        ready: false,
+        sessionSecretReady: false,
+        missing: [],
+        invalid: [
+          "DOSCLAW_API_BASE_URL",
+          "DOSCLAW_APP_ID",
+          "DOSCLAW_KEY_ID",
+          "DOSCLAW_PRIVATE_KEY_PEM",
+          "DOSCLAW_GRANT_ID",
+          "DOSCLAW_AGENT_ID",
+          "DOSCLAW_SUB_ORG",
+          "GIVE_ASSISTANT_SESSION_SECRET",
+        ],
+        zeroAiGatewaySpend: true,
+      })
+    })
+
+    it("never leaks any raw env value, PEM content, or secret substring into JSON.stringify(report)", () => {
+      const canaries = [
+        "CANARY_SECRET_SESSION_TOKEN_VALUE_998877665544332211",
+        "CANARY_PRIVATE_KEY_PAYLOAD_MARKER_ABCDEF123456",
+        "CANARY_APP_ID_VALUE",
+        "CANARY_KEY_ID_VALUE",
+        "CANARY_GRANT_ID_VALUE",
+        "CANARY_AGENT_ID_VALUE",
+      ]
+
+      const validReportJson = JSON.stringify(
+        diagnoseDosClawReadiness({
+          DOSCLAW_API_BASE_URL: "https://api.dos.ai",
+          DOSCLAW_APP_ID: canaries[2],
+          DOSCLAW_KEY_ID: canaries[3],
+          DOSCLAW_PRIVATE_KEY_PEM: TEST_P256_PRIVATE_PEM,
+          DOSCLAW_GRANT_ID: canaries[4],
+          DOSCLAW_AGENT_ID: canaries[5],
+          GIVE_ASSISTANT_SESSION_SECRET: canaries[0],
+        })
+      )
+      const invalidReportJson = JSON.stringify(
+        diagnoseDosClawReadiness({
+          DOSCLAW_API_BASE_URL: "http://api.dos.ai",
+          DOSCLAW_APP_ID: canaries[2],
+          DOSCLAW_KEY_ID: canaries[3],
+          DOSCLAW_PRIVATE_KEY_PEM: `-----BEGIN PRIVATE KEY-----\n${canaries[1]}\n-----END PRIVATE KEY-----`,
+          DOSCLAW_GRANT_ID: canaries[4],
+          DOSCLAW_AGENT_ID: `../${canaries[5]}`,
+          GIVE_ASSISTANT_SESSION_SECRET: canaries[0].slice(0, 20),
+        })
+      )
+
+      const pemBodyLine =
+        TEST_P256_PRIVATE_PEM.split("\n")
+          .map((line) => line.trim())
+          .find((line) => line.length > 0 && !line.startsWith("-----")) ?? "MIGHAgEAMBMGByqGSM49"
+
+      for (const secretSubstring of [...canaries, canaries[0].slice(0, 20), pemBodyLine, "BEGIN PRIVATE KEY"]) {
+        expect(validReportJson).not.toContain(secretSubstring)
+        expect(invalidReportJson).not.toContain(secretSubstring)
+      }
     })
   })
 

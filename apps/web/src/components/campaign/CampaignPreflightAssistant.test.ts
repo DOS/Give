@@ -109,6 +109,29 @@ function makePreflightResponse(overrides?: Partial<CampaignPreflightResponse>): 
           description: "Hoàn tất bàn giao và đăng toàn bộ sao kê công khai.",
         },
       ],
+      suggestedFaqs: [
+        {
+          question: "Tiền ủng hộ cho chiến dịch được tiếp nhận qua tài khoản nào?",
+          answer:
+            "Toàn bộ khoản đóng góp được tiếp nhận duy nhất qua tài khoản ngân hàng chuyên biệt đã xác minh trên Give theo Điều 17 Nghị định 93/2021/NĐ-CP.",
+        },
+        {
+          question: "Khi nào ban tổ chức công khai sao kê ngân hàng và biên bản bàn giao?",
+          answer:
+            "Sau từng đợt giải ngân, ban tổ chức đăng tải đầy đủ sao kê đầu vào – đầu ra, hóa đơn mua sắm và biên bản bàn giao có xác nhận của địa phương.",
+        },
+        {
+          question: "Nếu kinh phí quyên góp còn dư thì xử lý như thế nào?",
+          answer:
+            "Trường hợp còn kinh phí dư, ban tổ chức thống nhất với đơn vị phối hợp/địa phương để mở rộng hỗ trợ cùng nhóm thụ hưởng theo Nghị định 93/2021/NĐ-CP.",
+        },
+      ],
+      decree93DisclosureSnippetVi: [
+        "## Cam kết minh bạch & sao kê theo Nghị định 93/2021/NĐ-CP",
+        "- **Tài khoản tiếp nhận chuyên biệt (Điều 17 NĐ 93/2021):** Tiếp nhận duy nhất qua tài khoản chuyên biệt đã xác minh trên Give, đối soát VietQR tự động.",
+        "- **Công khai sao kê, hóa đơn & biên bản bàn giao (Điều 19 NĐ 93/2021):** Đăng tải đầy đủ sao kê đầu vào – đầu ra, hóa đơn và biên bản bàn giao sau mỗi đợt giải ngân.",
+        "- **Thời hạn tiếp nhận & xử lý kinh phí dư (Điều 17–19 NĐ 93/2021):** Tiếp nhận tối đa 90 ngày; kinh phí dư được mở rộng hỗ trợ cùng nhóm thụ hưởng có xác nhận địa phương.",
+      ].join("\n"),
       topFixesVi: [
         "Bổ sung tên đơn vị phối hợp tại địa phương theo Điều 18 NĐ 93/2021.",
         "Chia mục tiêu 100.000.000 ₫ thành 3 mốc giải ngân cụ thể.",
@@ -314,10 +337,135 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
     })
     expect(titleEl.value).toBe("Góp sách cho điểm trường")
 
-    // Create surface shows copy buttons for summary, story, and milestones (since those fields live in step 2)
+    // Create surface shows copy buttons for summary, story, decree93 disclosure, milestones, and faqs (since those fields live in step 2)
     expect(section.querySelector('[data-copy-suggestion="summary"]')).not.toBeNull()
     expect(section.querySelector('[data-copy-suggestion="story"]')).not.toBeNull()
+    expect(section.querySelector('[data-copy-suggestion="decree93-disclosure"]')).not.toBeNull()
     expect(section.querySelector('[data-copy-suggestion="milestones"]')).not.toBeNull()
+    expect(section.querySelector('[data-copy-suggestion="faqs"]')).not.toBeNull()
+  })
+
+  it("evaluates faq_coverage on editor surface when faqCount is passed, and supports 1-tap FAQ prefill + 1-tap non-destructive Decree 93 disclosure append with Undo", async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+      return makeJsonResponse(makePreflightResponse())
+    })
+
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement(CampaignPreflightAssistant, {
+            surface: "editor",
+            campaignId: CAMPAIGN_ID,
+            campaignType: "give",
+            isOwner: true,
+            faqCount: 0,
+            nowMs: FIXED_NOW_MS,
+            initialDraft: {
+              campaignType: "give",
+              title: "Hỗ trợ học bổng học sinh xã Minh Họa",
+              summary: "Trao 50 suất học bổng có xác nhận nhà trường và UBND xã.",
+              story: "Câu chuyện ban đầu của người tổ chức.",
+              goalAmountVnd: "100000000",
+            },
+            fetchImpl: fetchMock,
+          }),
+          createElement(MarkdownEditorField, {
+            id: "story",
+            name: "story",
+            label: "Câu chuyện",
+            defaultValue: "Câu chuyện ban đầu của người tổ chức.",
+          }),
+          createElement(
+            "section",
+            { id: "faqs" },
+            createElement(
+              "details",
+              { id: "faq-details" },
+              createElement("summary", null, "Thêm câu hỏi thường gặp"),
+              createElement("input", { id: "new_faq_question", defaultValue: "" }),
+              createElement("textarea", { id: "new_faq_answer", defaultValue: "" })
+            )
+          )
+        )
+      )
+    })
+
+    // 1. Verify faq_coverage check is included in the local checklist when faqCount=0 is provided
+    const checklistToggle = container.querySelector<HTMLButtonElement>("[data-preflight-checklist-toggle]")!
+    act(() => checklistToggle.click())
+    const faqCheckEl = container.querySelector('[data-check-id="faq_coverage"]')
+    expect(faqCheckEl).not.toBeNull()
+    expect(faqCheckEl?.getAttribute("data-check-status")).toBe("warn")
+
+    // Trigger deep check and confirm faqCount=0 is sent in request payload
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-preflight-run]")!.click()
+    })
+    await flushAsync()
+    expect(capturedBody).toMatchObject({
+      surface: "editor",
+      campaignId: CAMPAIGN_ID,
+      faqCount: 0,
+    })
+
+    // 2. 1-tap Decree 93 transparency disclosure append (non-destructive, deduplicated, with Undo)
+    const storyEl = container.querySelector<HTMLTextAreaElement>("#story")!
+    const applyDecreeBtn = container.querySelector<HTMLButtonElement>('[data-apply-suggestion="decree93-disclosure"]')!
+    expect(applyDecreeBtn.textContent).toContain("Chèn cam kết minh bạch NĐ 93 vào cuối câu chuyện")
+
+    act(() => {
+      applyDecreeBtn.click()
+    })
+    expect(storyEl.value).toContain("Câu chuyện ban đầu của người tổ chức.")
+    expect(storyEl.value).toContain("## Cam kết minh bạch & sao kê theo Nghị định 93/2021/NĐ-CP")
+    expect(storyEl.value).toContain("Điều 17 NĐ 93/2021")
+    expect(storyEl.value).toContain("Điều 19 NĐ 93/2021")
+
+    const afterFirstAppend = storyEl.value
+    // Clicking a second time does NOT duplicate the Decree 93 commitment block
+    act(() => {
+      applyDecreeBtn.click()
+    })
+    expect(storyEl.value).toBe(afterFirstAppend)
+
+    // 1-tap Undo restores the exact original story
+    const undoDecreeBtn = container.querySelector<HTMLButtonElement>('[data-undo-suggestion="decree93-disclosure"]')!
+    act(() => {
+      undoDecreeBtn.click()
+    })
+    expect(storyEl.value).toBe("Câu chuyện ban đầu của người tổ chức.")
+
+    // 3. 1-tap FAQ prefill into #new_faq_question & #new_faq_answer (opens parent <details>, scrolls, and supports Undo)
+    const faqDetails = container.querySelector<HTMLDetailsElement>("#faq-details")!
+    const faqQuestionEl = container.querySelector<HTMLInputElement>("#new_faq_question")!
+    const faqAnswerEl = container.querySelector<HTMLTextAreaElement>("#new_faq_answer")!
+    const scrollSpy = vi.fn()
+    faqQuestionEl.scrollIntoView = scrollSpy
+    expect(faqDetails.open).toBe(false)
+
+    const applyFaq0Btn = container.querySelector<HTMLButtonElement>('[data-apply-faq="0"]')!
+    expect(applyFaq0Btn.textContent).toContain("Điền vào biểu mẫu FAQ")
+    act(() => {
+      applyFaq0Btn.click()
+    })
+
+    expect(faqDetails.open).toBe(true)
+    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    expect(faqQuestionEl.value).toBe("Tiền ủng hộ cho chiến dịch được tiếp nhận qua tài khoản nào?")
+    expect(faqAnswerEl.value).toContain("Điều 17 Nghị định 93/2021/NĐ-CP")
+    expect(container.querySelector('a[href="#faqs"]')?.textContent).toContain("Tới mục Câu hỏi thường gặp")
+
+    // Undo restores previous empty values
+    const undoFaqBtn = container.querySelector<HTMLButtonElement>('[data-undo-suggestion="faq"]')!
+    act(() => {
+      undoFaqBtn.click()
+    })
+    expect(faqQuestionEl.value).toBe("")
+    expect(faqAnswerEl.value).toBe("")
   })
 
   it("supports explicit 1-tap Apply & Undo on editor surface for title, summary, story (syncing MarkdownEditorField preview), and milestones", async () => {

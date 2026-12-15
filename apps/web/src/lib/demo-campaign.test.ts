@@ -60,6 +60,11 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
       expect(cover.src, slug).toBe(`/images/demo/${slug}.jpg`)
       expect(cover.alt.trim().length, slug).toBeGreaterThan(10)
       expect(existsSync(resolve(DEMO_IMAGES_DIR, `${slug}.jpg`)), `${slug}.jpg`).toBe(true)
+
+      expect(
+        dataset.overview.daysRemainingLabel.trim().toLocaleLowerCase("vi-VN"),
+        `${slug}:daysRemainingLabel!=badgeHighlight`
+      ).not.toBe(dataset.overview.badgeHighlight.trim().toLocaleLowerCase("vi-VN"))
     }
   })
 

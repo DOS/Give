@@ -163,6 +163,15 @@ describe("AiPrecheckCard (DOS/Give#557)", () => {
     // Owner gets #receiving-account jump link for bank issues, and does NOT see co-editor scope banner
     expect(container.querySelector('a[href="#receiving-account"]')).not.toBeNull()
     expect(container.textContent).not.toContain("Phạm vi kiểm tra của đồng tổ chức")
+    // Bridges top #ai-precheck to #campaign-preflight-assistant when Decree 93 / content gaps exist (#739)
+    const coachLink = container.querySelector<HTMLAnchorElement>(
+      'a[href="#campaign-preflight-assistant"][data-ai-precheck-coach-link]'
+    )
+    expect(coachLink).not.toBeNull()
+    expect(coachLink?.textContent).toContain("Mở Trợ lý AI gợi ý cột mốc, FAQ & cam kết NĐ 93 (1 chạm)")
+    expect(coachLink?.className).toContain("btn-secondary")
+    expect(coachLink?.className).not.toContain("btn-primary")
+    expect(container.querySelector('[data-slot="infotip-popover"]')).not.toBeNull()
     // Tabular numerals present on score
     expect(container.querySelector(".tabular-nums")).not.toBeNull()
     // Flags sorted ahead of warnings

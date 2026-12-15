@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildDeterministicDecree93DisclosureSnippet,
+  buildDeterministicFaqDrafts,
   buildDeterministicMilestoneDrafts,
   buildDeterministicPreflightFallback,
+  DECREE93_DISCLOSURE_HEADING_VI,
   evaluateCampaignPreflightLocal,
   parsePreflightVndBigInt,
   type CampaignPreflightInput,
@@ -212,6 +215,31 @@ describe("evaluateCampaignPreflightLocal", () => {
     })
     expect(longSummary.checks.find((c) => c.id === "story_depth")?.status).toBe("warn")
   })
+
+  it("evaluates faq_coverage on editor surface when faqCount is provided (warns on 0, passes on >0, omitted on create)", () => {
+    const zeroFaqEditor = evaluateCampaignPreflightLocal(makeStrongGiveDraft({ surface: "editor", faqCount: 0 }), {
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(zeroFaqEditor.checks).toHaveLength(8)
+    const zeroFaqCheck = zeroFaqEditor.checks.find((c) => c.id === "faq_coverage")
+    expect(zeroFaqCheck?.status).toBe("warn")
+    expect(zeroFaqCheck?.articleRef).toContain("Điều 17–19")
+    expect(zeroFaqEditor.score).toBe(96)
+
+    const withFaqEditor = evaluateCampaignPreflightLocal(makeStrongGiveDraft({ surface: "editor", faqCount: 3 }), {
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(withFaqEditor.checks).toHaveLength(8)
+    const passFaqCheck = withFaqEditor.checks.find((c) => c.id === "faq_coverage")
+    expect(passFaqCheck?.status).toBe("pass")
+    expect(passFaqCheck?.detailVi).toContain("3 câu hỏi thường gặp")
+    expect(withFaqEditor.score).toBe(100)
+
+    const createWithFaqCount = evaluateCampaignPreflightLocal(makeStrongBackDraft({ surface: "create", faqCount: 0 }), {
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(createWithFaqCount.checks.find((c) => c.id === "faq_coverage")).toBeUndefined()
+  })
 })
 
 describe("buildDeterministicMilestoneDrafts", () => {
@@ -263,8 +291,39 @@ describe("buildDeterministicPreflightFallback", () => {
     expect(coach.polishedStoryOutline).toContain("[điền")
     expect(coach.topFixesVi.length).toBeGreaterThan(0)
     expect(coach.suggestedMilestones).toHaveLength(3)
+    expect(coach.suggestedFaqs).toHaveLength(3)
+    expect(coach.suggestedFaqs[0].question).toContain("tài khoản")
+    expect(coach.suggestedFaqs[1].answer).toContain("Nghị định 93")
+    expect(coach.decree93DisclosureSnippetVi).toContain(DECREE93_DISCLOSURE_HEADING_VI)
+    expect(coach.decree93DisclosureSnippetVi).toContain("Điều 17")
+    expect(coach.decree93DisclosureSnippetVi).toContain("Điều 19")
+    expect(coach.decree93DisclosureSnippetVi).toContain("kinh phí dư")
 
     const sum = coach.suggestedMilestones.reduce((acc, m) => acc + BigInt(m.targetAmountVnd), 0n)
     expect(sum).toBe(120_000_001n)
+  })
+
+  it("builds tailored FAQ drafts and disclosure snippet for both give and back campaigns within field limits", () => {
+    const giveFaqs = buildDeterministicFaqDrafts(makeStrongGiveDraft())
+    expect(giveFaqs).toHaveLength(3)
+    for (const faq of giveFaqs) {
+      expect(faq.question.length).toBeLessThanOrEqual(200)
+      expect(faq.answer.length).toBeLessThanOrEqual(2000)
+    }
+    expect(giveFaqs[0].answer).toContain("150.000.000 ₫")
+    expect(giveFaqs[1].answer).toContain("50 học sinh Trường Tiểu học Nậm Pồ")
+
+    const backFaqs = buildDeterministicFaqDrafts(makeStrongBackDraft())
+    expect(backFaqs).toHaveLength(3)
+    expect(backFaqs[0].question).toContain("phần thưởng")
+    expect(backFaqs[2].answer).toContain("48 giờ")
+
+    const giveSnippet = buildDeterministicDecree93DisclosureSnippet(makeStrongGiveDraft())
+    expect(giveSnippet).toContain(DECREE93_DISCLOSURE_HEADING_VI)
+    expect(giveSnippet).toContain("50 học sinh Trường Tiểu học Nậm Pồ")
+
+    const backSnippet = buildDeterministicDecree93DisclosureSnippet(makeStrongBackDraft())
+    expect(backSnippet).toContain("60 ngày")
+    expect(backSnippet).toContain("VietQR")
   })
 })
