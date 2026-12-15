@@ -9,6 +9,9 @@ import { StatementAiSummaryCard } from "./StatementAiSummaryCard"
 const RAW_TAILWIND_PALETTE =
   /\b(?:bg|text|border|ring)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
 
+const SAMPLE_SHAREABLE_VI =
+  "[Give.vn · Tóm tắt sao kê Bếp ăn vùng cao] Thu 85.000.000 ₫ · Chi 40.000.000 ₫ · Dư 45.000.000 ₫. Xem tại https://give.vn/chien-dich/bep-an-vung-cao/sao-ke"
+
 describe("StatementAiSummaryCard", () => {
   let container: HTMLDivElement
   let root: Root
@@ -59,16 +62,14 @@ describe("StatementAiSummaryCard", () => {
         JSON.stringify({
           summary: {
             headlineVi: "Chiến dịch Bếp ăn vùng cao đã tiếp nhận 85.000.000 ₫, giải ngân 40.000.000 ₫.",
-            inflowOutflowDigestVi:
-              "Tổng thu 85.000.000 ₫ từ 128 người ủng hộ. Tổng chi 40.000.000 ₫. Số dư còn lại 45.000.000 ₫.",
+            inflowOutflowDigestVi: "Tổng thu 85.000.000 ₫ từ 128 người ủng hộ. Tổng chi 40.000.000 ₫. Dư 45.000.000 ₫.",
             transparencyHighlightsVi: [
               "Đã giải trình chứng từ 38.000.000 ₫ / 40.000.000 ₫ (95% tổng tiền ra).",
               "Hạng mục chi chính: Mua hàng hóa & vật tư 38.000.000 ₫ (95%).",
             ],
             watchoutsVi: ["Còn 1 khoản tiền ra (2.000.000 ₫) đang chờ bổ sung chứng từ giải ngân."],
             decree93NoteVi: "Tuân thủ Nghị định 93/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP (0 byte PII).",
-            shareableSummaryVi:
-              "[Give.vn · Tóm tắt sao kê Bếp ăn vùng cao] Thu 85.000.000 ₫ · Chi 40.000.000 ₫ · Dư 45.000.000 ₫. Xem tại https://give.vn/chien-dich/bep-an-vung-cao/sao-ke",
+            shareableSummaryVi: SAMPLE_SHAREABLE_VI,
             provider: "dosclaw",
           },
         }),
@@ -103,9 +104,8 @@ describe("StatementAiSummaryCard", () => {
       slug: "bep-an-vung-cao",
     })
 
-    expect(container.querySelector('[data-ai-summary-provider="dosclaw"]')?.textContent).toContain(
-      "Give AI · DOS Claw"
-    )
+    const providerBadge = container.querySelector('[data-ai-summary-provider="dosclaw"]')
+    expect(providerBadge?.textContent).toContain("Give AI · DOS Claw")
     expect(container.querySelector("[data-ai-summary-headline]")?.textContent).toContain("85.000.000 ₫")
     expect(container.querySelectorAll("[data-ai-summary-highlights] li")).toHaveLength(2)
     expect(container.querySelector("[data-ai-summary-watchouts]")?.textContent).toContain("2.000.000 ₫")
@@ -116,20 +116,18 @@ describe("StatementAiSummaryCard", () => {
       copyBtn.click()
     })
 
-    expect(writeTextMock).toHaveBeenCalledWith(
-      "[Give.vn · Tóm tắt sao kê Bếp ăn vùng cao] Thu 85.000.000 ₫ · Chi 40.000.000 ₫ · Dư 45.000.000 ₫. Xem tại https://give.vn/chien-dich/bep-an-vung-cao/sao-ke"
-    )
+    expect(writeTextMock).toHaveBeenCalledWith(SAMPLE_SHAREABLE_VI)
     expect(copyBtn.textContent).toContain("Đã sao chép tóm tắt")
     expect(container.querySelector("[data-ai-summary-live]")?.textContent).toContain("Đã sao chép")
   })
 
   it("displays Vietnamese rate-limit or server error banner cleanly and resets when request prop changes", async () => {
+    const rateLimitMsg = "Bạn đã dùng quá giới hạn tóm tắt sao kê bằng AI (10 lần mỗi 15 phút). Thử lại sau 60 giây."
     const fetchMock = vi.fn().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           error: "rate_limited",
-          messageVi:
-            "Bạn đã dùng quá giới hạn tóm tắt sao kê bằng AI (10 lần mỗi 15 phút). Vui lòng thử lại sau 60 giây.",
+          messageVi: rateLimitMsg,
         }),
         { status: 429, headers: { "Content-Type": "application/json" } }
       )

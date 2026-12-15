@@ -5,17 +5,32 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Card, CardTitle } from "@/components/ui/Card"
-import {
-  AlertTriangleIcon,
-  CheckCircle2Icon,
-  CheckIcon,
-  CopyIcon,
-  SparklesIcon,
-  SpinnerIcon,
-} from "@/components/ui/icons"
+import { AlertCircleIcon, CheckBadgeIcon, CheckIcon, LinkIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import type { StatementAiSummaryApiRequest, StatementAiSummaryOutput } from "@/lib/statement-ai-summary"
 import { cn } from "@/lib/utils"
+
+function SpinnerIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={18}
+      height={18}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0 animate-spin motion-reduce:animate-none"
+    >
+      <circle cx="12" cy="12" r="9" className="opacity-25" />
+      <path d="M21 12a9 9 0 0 0-9-9" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const PRIVACY_INFOTIP_VI =
+  "Bản tóm tắt chỉ tổng hợp số giao dịch, tổng thu/chi VND và trạng thái đối soát số dư theo Nghị định 93/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP. Tuyệt đối không gửi họ tên, số tài khoản, số điện thoại, nội dung chuyển khoản hay tệp sao kê."
 
 export interface StatementAiSummaryCardProps {
   request: StatementAiSummaryApiRequest
@@ -90,8 +105,8 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
       }
 
       if (!response.ok || !payload?.summary) {
-        const message =
-          payload?.messageVi ?? "Không thể tải bản tóm tắt sao kê lúc này. Vui lòng thử lại sau ít phút."
+        const fallbackMsg = "Không thể tải bản tóm tắt sao kê lúc này. Vui lòng thử lại sau ít phút."
+        const message = payload?.messageVi ?? fallbackMsg
         setStatus("error")
         setErrorVi(message)
         setLiveMessage(message)
@@ -153,11 +168,7 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
             <Badge tone="brand" data-ai-summary-privacy-badge>
               0 byte thông tin cá nhân
             </Badge>
-            <InfoTip label="Tìm hiểu cơ chế bảo mật tóm tắt sao kê">
-              Bản tóm tắt chỉ tổng hợp tổng số giao dịch, tổng thu/chi VND và trạng thái đối soát số dư theo Nghị định
-              93/2021/NĐ-CP và Nghị định 13/2023/NĐ-CP. Tuyệt đối không gửi họ tên, số tài khoản, số điện thoại, nội
-              dung chuyển khoản hay tệp sao kê.
-            </InfoTip>
+            <InfoTip label="Tìm hiểu cơ chế bảo mật tóm tắt sao kê">{PRIVACY_INFOTIP_VI}</InfoTip>
           </div>
           <p className="text-sm text-muted">
             Tổng hợp nhanh dòng tiền thu/chi, tỷ lệ chứng từ đối soát và các điểm cần lưu ý chỉ với 1 chạm.
@@ -175,12 +186,12 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
         >
           {isLoading ? (
             <>
-              <SpinnerIcon className="size-4 shrink-0 animate-spin text-primary" />
+              <SpinnerIcon />
               <span>Đang tổng hợp sao kê...</span>
             </>
           ) : (
             <>
-              <SparklesIcon className="size-4 shrink-0 text-primary" />
+              <SparkIcon width={16} height={16} className="shrink-0 text-primary" />
               <span>Tóm tắt sao kê bằng AI (1 chạm)</span>
             </>
           )}
@@ -224,12 +235,12 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
             >
               {copied ? (
                 <>
-                  <CheckIcon className="size-4 shrink-0 text-accent" />
+                  <CheckIcon width={16} height={16} className="shrink-0 text-accent" />
                   <span>Đã sao chép tóm tắt</span>
                 </>
               ) : (
                 <>
-                  <CopyIcon className="size-4 shrink-0 text-muted" />
+                  <LinkIcon width={16} height={16} className="shrink-0 text-muted" />
                   <span>Sao chép tóm tắt</span>
                 </>
               )}
@@ -250,7 +261,7 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
             <ul data-ai-summary-highlights className="space-y-1.5 text-sm text-fg tabular-nums">
               {summary.transparencyHighlightsVi.map((item) => (
                 <li key={item} className="flex items-start gap-2">
-                  <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-accent" />
+                  <CheckBadgeIcon width={16} height={16} className="mt-0.5 shrink-0 text-accent" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -263,7 +274,7 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
               className="space-y-1.5 rounded border border-warning bg-warning-soft p-3 text-sm text-fg tabular-nums"
             >
               <p className="flex items-center gap-1.5 text-xs font-semibold text-warning">
-                <AlertTriangleIcon className="size-4 shrink-0" />
+                <AlertCircleIcon width={16} height={16} className="shrink-0" />
                 <span>Điểm cần lưu ý đối soát</span>
               </p>
               <ul className="list-disc space-y-1 pl-5 text-sm text-fg">

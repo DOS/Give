@@ -9,7 +9,7 @@ import {
   StatementAiSummaryApiRequestSchema,
 } from "@/lib/statement-ai-summary"
 import { fetchStatementBreakdown } from "@/lib/statement-breakdown"
-import { dbAs } from "@/lib/supabase-anon"
+import { dbAs } from "@/lib/supabase"
 import {
   checkStatementSummaryRateLimit,
   deriveStatementSummaryClientKey,
@@ -234,7 +234,7 @@ export async function POST(request: Request) {
   }
 
   if (parsedRequest.data.mode === "public_campaign") {
-    const db = await dbAs()
+    const db = dbAs()
     const campaign = await getCampaignBySlug(db, parsedRequest.data.slug)
     if (!campaign || !isPublicStatus(campaign.status)) {
       return NextResponse.json(

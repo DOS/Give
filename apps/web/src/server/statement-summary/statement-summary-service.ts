@@ -5,7 +5,7 @@ import {
   type StatementAiSummaryInput,
   type StatementAiSummaryOutput,
 } from "@/lib/statement-ai-summary"
-import { maskStatementDescription } from "@/lib/statement"
+import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import {
   DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   invokeDosClawBufferedTurn,
@@ -62,9 +62,8 @@ export async function checkStatementSummaryRateLimit(
   }
 ): Promise<AiRateLimitDecision> {
   const env = options?.env ?? process.env
-  const globalDailyCap =
-    options?.dailyCapOverride ??
-    resolveAiDailyCap(STATEMENT_SUMMARY_DAILY_CAP_ENV_KEY, STATEMENT_SUMMARY_DAILY_CAP_DEFAULT, env)
+  const envCap = resolveAiDailyCap(STATEMENT_SUMMARY_DAILY_CAP_ENV_KEY, STATEMENT_SUMMARY_DAILY_CAP_DEFAULT, env)
+  const globalDailyCap = options?.dailyCapOverride ?? envCap
 
   return consumeAiRateLimit({
     endpoint: "statement_summary",
@@ -124,12 +123,11 @@ function scrubOutputString(raw: string, maxLength: number): string {
   const withoutControls = raw
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .replace(/[<>]/g, "")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]")
     .trim()
-  return maskStatementDescription(withoutControls)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLength)
-    .trim()
+  const { masked } = maskStatementDescription(withoutControls)
+  const normalized = masked.replace(/\s+/g, " ").trim()
+  return normalized.slice(0, maxLength).trim()
 }
 
 export interface StatementSummaryServiceDeps {
@@ -152,8 +150,8 @@ export async function generateStatementAiSummary(
   const sanitizedInput = sanitizeStatementAiSummaryInput(input)
   const deterministicFallback = buildDeterministicStatementAiSummary(sanitizedInput)
 
-  const dosClawConfig =
-    deps?.dosClawConfig !== undefined ? deps.dosClawConfig : parseDosClawConfig(deps?.env ?? process.env)
+  const env = deps?.env ?? process.env
+  const dosClawConfig = deps?.dosClawConfig !== undefined ? deps.dosClawConfig : parseDosClawConfig(env)
 
   if (!dosClawConfig) {
     return deterministicFallback

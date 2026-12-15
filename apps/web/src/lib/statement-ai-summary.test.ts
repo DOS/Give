@@ -15,27 +15,24 @@ import { analyzeSampleBank } from "./statement-checker"
 
 describe("statement-ai-summary (zero-PII model & deterministic formatter)", () => {
   it("rejects payloads containing forbidden PII or row-level keys", () => {
-    expect(
-      findForbiddenStatementSummaryKey({
-        mode: "local_checker",
-        bankName: "VCB",
-        rows: [["01/11/2026", "100000"]],
-      })
-    ).toBe("rows")
+    const foundRowKey = findForbiddenStatementSummaryKey({
+      mode: "local_checker",
+      bankName: "VCB",
+      rows: [["01/11/2026", "100000"]],
+    })
+    expect(foundRowKey).toBe("rows")
 
-    expect(
-      findForbiddenStatementSummaryKey({
-        mode: "local_checker",
-        nested: { donorName: "Nguyen Van A" },
-      })
-    ).toBe("donorName")
+    const foundDonorKey = findForbiddenStatementSummaryKey({
+      mode: "local_checker",
+      nested: { donorName: "Nguyen Van A" },
+    })
+    expect(foundDonorKey).toBe("donorName")
 
-    expect(
-      findForbiddenStatementSummaryKey({
-        mode: "public_campaign",
-        slug: "xay-truong-vung-cao",
-      })
-    ).toBeNull()
+    const foundSafeKey = findForbiddenStatementSummaryKey({
+      mode: "public_campaign",
+      slug: "xay-truong-vung-cao",
+    })
+    expect(foundSafeKey).toBeNull()
 
     const strictParse = LocalCheckerAiSummaryInputSchema.safeParse({
       mode: "local_checker",
@@ -58,28 +55,25 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
   })
 
   it("validates public_campaign API request strictly by slug and rejects spoofed totals", () => {
-    expect(
-      PublicCampaignAiSummaryRequestSchema.safeParse({
-        mode: "public_campaign",
-        slug: "xay-truong-ban-xa-2026",
-      }).success
-    ).toBe(true)
+    const validReq = PublicCampaignAiSummaryRequestSchema.safeParse({
+      mode: "public_campaign",
+      slug: "xay-truong-ban-xa-2026",
+    })
+    expect(validReq.success).toBe(true)
 
-    expect(
-      PublicCampaignAiSummaryRequestSchema.safeParse({
-        mode: "public_campaign",
-        slug: "INVALID_SLUG!",
-      }).success
-    ).toBe(false)
+    const invalidReq = PublicCampaignAiSummaryRequestSchema.safeParse({
+      mode: "public_campaign",
+      slug: "INVALID_SLUG!",
+    })
+    expect(invalidReq.success).toBe(false)
 
     // Attempt to spoof paidAmountVnd on the client request must be rejected by .strict()
-    expect(
-      StatementAiSummaryApiRequestSchema.safeParse({
-        mode: "public_campaign",
-        slug: "xay-truong-ban-xa-2026",
-        paidAmountVnd: 999_999_999,
-      }).success
-    ).toBe(false)
+    const spoofedReq = StatementAiSummaryApiRequestSchema.safeParse({
+      mode: "public_campaign",
+      slug: "xay-truong-ban-xa-2026",
+      paidAmountVnd: 999_999_999,
+    })
+    expect(spoofedReq.success).toBe(false)
   })
 
   it("sanitizes labels by masking phone numbers, CCCD, accounts, emails, and stripping XML/control chars", () => {
@@ -114,23 +108,30 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
   it("formats deterministic Vietnamese summary for public_campaign with breakdown and watchouts", () => {
     const campaignInput = buildPublicCampaignAiSummaryInput({
       campaign: {
-        slug: " bếp-ăn-vùng-cao ",
+        slug: "bep-an-vung-cao",
         title: "Bếp ăn vùng cao 2026 0912345678",
         type: "give",
-        goal_amount_vnd: 100_000_000,
+        goal_amount: 100_000_000,
       },
       totals: {
         campaign_id: "camp-1",
-        paid_amount_vnd: 85_000_000,
-        pledged_amount_vnd: 5_000_000,
-        disbursed_amount_vnd: 40_000_000,
-        refunded_amount_vnd: 0,
-        remaining_amount_vnd: 45_000_000,
-        unexplained_out_amount_vnd: 2_000_000,
+        type: "give",
+        asset: "VND",
+        goal_amount: 100_000_000,
+        paid_amount: 85_000_000,
+        pledged_amount: 5_000_000,
+        disbursable_amount: 85_000_000,
+        disbursed_amount: 40_000_000,
+        refunded_amount: 0,
+        unexplained_out_amount: 2_000_000,
         unexplained_out_count: 1,
         supporters_count: 128,
-        other_in_amount_vnd: 500_000,
-        own_transfer_amount_vnd: 0,
+        other_in_amount: 500_000,
+        refund_owed_amount: 0,
+        backers_count: 0,
+        payments_stopped_at: null,
+        payments_stopped_note: null,
+        own_transfer_amount: 0,
       },
       breakdown: {
         totalDisbursedVnd: 40_000_000,
@@ -138,15 +139,17 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
         unexplainedVnd: 2_000_000,
         unexplainedCount: 1,
         returnedBankFeeVnd: 11_000,
+        returnedBankFeeCount: 1,
         totalTransactionCount: 5,
         categories: [
           {
+            key: "goods",
             category: "goods",
             label: "Mua hàng hóa & vật tư",
-            description: "Gạo, muối, dầu ăn",
             amountVnd: 38_000_000,
             transactionCount: 4,
             sharePercent: 95,
+            tone: "primary",
           },
         ],
         milestones: [
@@ -155,7 +158,6 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
             sortOrder: 1,
             title: "Đợt 1: Mua lương thực học kỳ 1",
             targetAmountVnd: 40_000_000,
-            status: "completed",
             amountVnd: 38_000_000,
             transactionCount: 4,
             sharePercent: 95,
@@ -164,15 +166,13 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
         ],
         unassignedMilestoneVnd: 0,
         unassignedMilestoneCount: 0,
+        excludedNonVndCount: 0,
         isTruncated: false,
+        maxRows: 5000,
       },
     })
 
-    // Replace slug with valid slug for strict validation
-    const validInput = sanitizeStatementAiSummaryInput({
-      ...campaignInput,
-      slug: "bep-an-vung-cao",
-    })
+    const validInput = sanitizeStatementAiSummaryInput(campaignInput)
     const summary = buildDeterministicStatementAiSummary(validInput)
 
     expect(summary.provider).toBe("deterministic")
@@ -182,8 +182,10 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
     expect(summary.headlineVi).toContain("40.000.000")
     expect(summary.headlineVi).toContain("2.000.000")
     expect(summary.inflowOutflowDigestVi).toContain("85% mục tiêu")
-    expect(summary.transparencyHighlightsVi.some((item) => item.includes("Mua hàng hóa & vật tư"))).toBe(true)
-    expect(summary.transparencyHighlightsVi.some((item) => item.includes("Đợt 1: Mua lương thực"))).toBe(true)
+    const hasCategory = summary.transparencyHighlightsVi.some((item) => item.includes("Mua hàng hóa & vật tư"))
+    const hasMilestone = summary.transparencyHighlightsVi.some((item) => item.includes("Đợt 1: Mua lương thực"))
+    expect(hasCategory).toBe(true)
+    expect(hasMilestone).toBe(true)
     expect(summary.watchoutsVi.some((item) => item.includes("2.000.000"))).toBe(true)
     expect(summary.watchoutsVi.some((item) => item.includes("500.000"))).toBe(true)
     expect(summary.decree93NoteVi).toContain("Nghị định 93/2021/NĐ-CP")
@@ -212,10 +214,9 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
     expect(continuousSummary.provider).toBe("deterministic")
     expect(continuousSummary.headlineVi).toContain("MB Bank")
     expect(continuousSummary.headlineVi).toContain("khớp số dư liên tục 100%")
-    expect(
-      continuousSummary.transparencyHighlightsVi.some((item) => item.includes("Đã tự động che 4 thông tin"))
-    ).toBe(true)
-    expect(continuousSummary.watchoutsVi).toHaveLength(2) // unmatched inbound + outbound verification
+    const hasRedacted = continuousSummary.transparencyHighlightsVi.some((item) => item.includes("che 4 thông tin"))
+    expect(hasRedacted).toBe(true)
+    expect(continuousSummary.watchoutsVi).toHaveLength(2)
 
     const discrepancySummary = buildDeterministicStatementAiSummary({
       mode: "local_checker",

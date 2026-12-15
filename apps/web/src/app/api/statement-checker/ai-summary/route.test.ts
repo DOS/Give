@@ -8,7 +8,7 @@ const mockGenerateStatementAiSummary = vi.fn()
 const mockCheckStatementSummaryRateLimit = vi.fn()
 const mockDeriveStatementSummaryClientKey = vi.fn()
 
-vi.mock("@/lib/supabase-anon", () => ({
+vi.mock("@/lib/supabase", () => ({
   dbAs: (...args: unknown[]) => mockDbAs(...args),
 }))
 
@@ -74,7 +74,7 @@ describe("POST /api/statement-checker/ai-summary", () => {
       remainingClient: 9,
       remainingGlobal: 299,
     })
-    mockDbAs.mockResolvedValue({ fakeDb: true })
+    mockDbAs.mockReturnValue({ fakeDb: true })
   })
 
   it("exports maxDuration = 90 for DOS Claw cold-start resilience", () => {
@@ -143,7 +143,7 @@ describe("POST /api/statement-checker/ai-summary", () => {
       title: "Chiến dịch nháp",
       type: "give",
       status: "draft",
-      goal_amount_vnd: 50_000_000,
+      goal_amount: 50_000_000,
     })
 
     const notFoundRes = await POST(
@@ -161,20 +161,27 @@ describe("POST /api/statement-checker/ai-summary", () => {
       title: "Bếp ăn vùng cao",
       type: "give",
       status: "active",
-      goal_amount_vnd: 100_000_000,
+      goal_amount: 100_000_000,
     })
     mockGetMoneyTotals.mockResolvedValueOnce({
       campaign_id: "camp-active",
-      paid_amount_vnd: 80_000_000,
-      pledged_amount_vnd: 0,
-      disbursed_amount_vnd: 30_000_000,
-      refunded_amount_vnd: 0,
-      remaining_amount_vnd: 50_000_000,
-      unexplained_out_amount_vnd: 0,
+      type: "give",
+      asset: "VND",
+      goal_amount: 100_000_000,
+      paid_amount: 80_000_000,
+      pledged_amount: 0,
+      disbursable_amount: 80_000_000,
+      disbursed_amount: 30_000_000,
+      refunded_amount: 0,
+      unexplained_out_amount: 0,
       unexplained_out_count: 0,
       supporters_count: 95,
-      other_in_amount_vnd: 0,
-      own_transfer_amount_vnd: 0,
+      other_in_amount: 0,
+      refund_owed_amount: 0,
+      backers_count: 0,
+      payments_stopped_at: null,
+      payments_stopped_note: null,
+      own_transfer_amount: 0,
     })
     mockFetchStatementBreakdown.mockResolvedValueOnce(null)
     mockGenerateStatementAiSummary.mockResolvedValueOnce({

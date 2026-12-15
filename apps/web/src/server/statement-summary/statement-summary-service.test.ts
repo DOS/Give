@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { StatementAiSummaryInput } from "@/lib/statement-ai-summary"
 import { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS } from "@/server/ai-screening/dosclaw-client"
-import { resetAiRateLimitMemoryStoreForTests } from "@/server/rate-limit/ai-rate-limit"
+import { resetDefaultInMemoryAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
 
 import {
   buildStatementSummaryPromptMessage,
@@ -32,7 +32,7 @@ const SAMPLE_LOCAL_INPUT: StatementAiSummaryInput = {
 
 describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic fallback)", () => {
   beforeEach(() => {
-    resetAiRateLimitMemoryStoreForTests()
+    resetDefaultInMemoryAiRateLimitStoreForTests()
   })
 
   it("detects DOS Claw configuration accurately", () => {

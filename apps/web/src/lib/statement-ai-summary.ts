@@ -2,8 +2,9 @@ import { z } from "zod"
 
 import type { PublicCampaign } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
-import { maskStatementDescription, type MoneyTotals } from "@/lib/statement"
+import { remainingAmount, type MoneyTotals } from "@/lib/statement"
 import type { DisbursementBreakdown } from "@/lib/statement-breakdown"
+import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import type { BalanceStatus, StatementCheckResult } from "@/lib/statement-checker/types"
 
 /**
@@ -89,13 +90,12 @@ export function sanitizeStatementSummaryLabel(raw: string, maxLength = 80, fallb
   const withoutControls = raw
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .replace(/[<>`]/g, " ")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]")
     .trim()
-  const masked = maskStatementDescription(withoutControls)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLength)
-    .trim()
-  return masked.length > 0 ? masked : fallback
+  const { masked } = maskStatementDescription(withoutControls)
+  const normalized = masked.replace(/\s+/g, " ").trim()
+  const clipped = normalized.slice(0, maxLength).trim()
+  return clipped.length > 0 ? clipped : fallback
 }
 
 export const StatementBalanceStatusSchema = z.enum([
@@ -266,24 +266,60 @@ function clampSignedInt(value: number, maxAbs: number): number {
 export function buildLocalCheckerAiSummaryInput(
   result: Pick<StatementCheckResult, "layout" | "summary">
 ): LocalCheckerAiSummaryInput {
-  const discrepancyCount = Array.isArray(result.summary.balanceDiscrepancies)
-    ? result.summary.balanceDiscrepancies.length
-    : 0
+  const s = result.summary
+  const rawDiscrepancyCount = Array.isArray(s.balanceDiscrepancies) ? s.balanceDiscrepancies.length : 0
   return {
     mode: "local_checker",
     bankName: sanitizeStatementSummaryLabel(result.layout.bankName, 60, "Ngân hàng"),
-    totalRows: clampNonNegativeInt(result.summary.totalRows, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    totalInboundVnd: clampNonNegativeInt(result.summary.totalInboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    matchedGvCount: clampNonNegativeInt(result.summary.matchedGvCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    matchedGvVnd: clampNonNegativeInt(result.summary.matchedGvVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    unmatchedInboundCount: clampNonNegativeInt(result.summary.unmatchedInboundCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    unmatchedInboundVnd: clampNonNegativeInt(result.summary.unmatchedInboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    outboundCount: clampNonNegativeInt(result.summary.outboundCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    totalOutboundVnd: clampNonNegativeInt(result.summary.totalOutboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    balanceStatus: result.summary.balanceStatus,
-    discrepancyCount: clampNonNegativeInt(discrepancyCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    piiRedactedItemsCount: clampNonNegativeInt(result.summary.piiRedactedItemsCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    piiRedactedRowsCount: clampNonNegativeInt(result.summary.piiRedactedRowsCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    totalRows: clampNonNegativeInt(s.totalRows, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    totalInboundVnd: clampNonNegativeInt(s.totalInboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    matchedGvCount: clampNonNegativeInt(s.matchedGvCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    matchedGvVnd: clampNonNegativeInt(s.matchedGvVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    unmatchedInboundCount: clampNonNegativeInt(s.unmatchedInboundCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    unmatchedInboundVnd: clampNonNegativeInt(s.unmatchedInboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    outboundCount: clampNonNegativeInt(s.outboundCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    totalOutboundVnd: clampNonNegativeInt(s.totalOutboundVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    balanceStatus: s.balanceStatus,
+    discrepancyCount: clampNonNegativeInt(rawDiscrepancyCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    piiRedactedItemsCount: clampNonNegativeInt(s.piiRedactedItemsCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    piiRedactedRowsCount: clampNonNegativeInt(s.piiRedactedRowsCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+  }
+}
+
+export interface PublicCampaignAiSummaryBuildParams {
+  campaign: Pick<PublicCampaign, "slug" | "title" | "type" | "goal_amount">
+  totals: MoneyTotals
+  breakdown: DisbursementBreakdown | null
+}
+
+function sanitizeBreakdownSummary(b: DisbursementBreakdown) {
+  return {
+    totalDisbursedVnd: clampNonNegativeInt(b.totalDisbursedVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    explainedVnd: clampNonNegativeInt(b.explainedVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    unexplainedVnd: clampNonNegativeInt(b.unexplainedVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    unexplainedCount: clampNonNegativeInt(b.unexplainedCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    returnedBankFeeVnd: clampNonNegativeInt(b.returnedBankFeeVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    totalTransactionCount: clampNonNegativeInt(b.totalTransactionCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    categories: b.categories
+      .filter((item) => item.amountVnd > 0)
+      .slice(0, 10)
+      .map((item) => ({
+        label: sanitizeStatementSummaryLabel(item.label, 60, "Hạng mục giải ngân"),
+        amountVnd: clampNonNegativeInt(item.amountVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+        transactionCount: clampNonNegativeInt(item.transactionCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+        sharePercent: clampNonNegativeInt(item.sharePercent, 100),
+      })),
+    milestones: b.milestones.slice(0, 20).map((ms) => ({
+      title: sanitizeStatementSummaryLabel(ms.title, 100, "Cột mốc giải ngân"),
+      targetAmountVnd: clampNonNegativeInt(ms.targetAmountVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+      amountVnd: clampNonNegativeInt(ms.amountVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+      transactionCount: clampNonNegativeInt(ms.transactionCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+      sharePercent: clampNonNegativeInt(ms.sharePercent, 100),
+      targetPercent: ms.targetPercent === null ? null : clampNonNegativeInt(ms.targetPercent, 10_000),
+    })),
+    unassignedMilestoneVnd: clampNonNegativeInt(b.unassignedMilestoneVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    unassignedMilestoneCount: clampNonNegativeInt(b.unassignedMilestoneCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    isTruncated: Boolean(b.isTruncated),
   }
 }
 
@@ -291,69 +327,29 @@ export function buildLocalCheckerAiSummaryInput(
  * Builds a sanitized zero-PII `PublicCampaignAiSummaryInput` from server-fetched
  * `PublicCampaign`, `MoneyTotals`, and `DisbursementBreakdown | null`.
  */
-export function buildPublicCampaignAiSummaryInput({
-  campaign,
-  totals,
-  breakdown,
-}: {
-  campaign: Pick<PublicCampaign, "slug" | "title" | "type" | "goal_amount_vnd">
-  totals: MoneyTotals
-  breakdown: DisbursementBreakdown | null
-}): PublicCampaignAiSummaryInput {
-  const sanitizedBreakdown = breakdown
-    ? {
-        totalDisbursedVnd: clampNonNegativeInt(breakdown.totalDisbursedVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-        explainedVnd: clampNonNegativeInt(breakdown.explainedVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-        unexplainedVnd: clampNonNegativeInt(breakdown.unexplainedVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-        unexplainedCount: clampNonNegativeInt(breakdown.unexplainedCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-        returnedBankFeeVnd: clampNonNegativeInt(breakdown.returnedBankFeeVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-        totalTransactionCount: clampNonNegativeInt(breakdown.totalTransactionCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-        categories: breakdown.categories
-          .filter((item) => item.amountVnd > 0)
-          .slice(0, 10)
-          .map((item) => ({
-            label: sanitizeStatementSummaryLabel(item.label, 60, "Hạng mục giải ngân"),
-            amountVnd: clampNonNegativeInt(item.amountVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-            transactionCount: clampNonNegativeInt(item.transactionCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-            sharePercent: clampNonNegativeInt(item.sharePercent, 100),
-          })),
-        milestones: breakdown.milestones.slice(0, 20).map((milestone) => ({
-          title: sanitizeStatementSummaryLabel(milestone.title, 100, "Cột mốc giải ngân"),
-          targetAmountVnd: clampNonNegativeInt(milestone.targetAmountVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-          amountVnd: clampNonNegativeInt(milestone.amountVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-          transactionCount: clampNonNegativeInt(milestone.transactionCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-          sharePercent: clampNonNegativeInt(milestone.sharePercent, 100),
-          targetPercent:
-            milestone.targetPercent === null ? null : clampNonNegativeInt(milestone.targetPercent, 10_000),
-        })),
-        unassignedMilestoneVnd: clampNonNegativeInt(
-          breakdown.unassignedMilestoneVnd,
-          STATEMENT_AI_SUMMARY_MAX_SAFE_VND
-        ),
-        unassignedMilestoneCount: clampNonNegativeInt(
-          breakdown.unassignedMilestoneCount,
-          STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT
-        ),
-        isTruncated: Boolean(breakdown.isTruncated),
-      }
-    : null
+export function buildPublicCampaignAiSummaryInput(
+  params: PublicCampaignAiSummaryBuildParams
+): PublicCampaignAiSummaryInput {
+  const { campaign, totals, breakdown } = params
+  const sanitizedBreakdown = breakdown ? sanitizeBreakdownSummary(breakdown) : null
+  const remainingVnd = remainingAmount(totals)
 
   return {
     mode: "public_campaign",
     slug: campaign.slug.trim().toLowerCase(),
     campaignTitle: sanitizeStatementSummaryLabel(campaign.title, 120, "Chiến dịch"),
     campaignType: campaign.type === "back" ? "back" : "give",
-    goalAmountVnd: clampNonNegativeInt(campaign.goal_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    paidAmountVnd: clampNonNegativeInt(totals.paid_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    pledgedAmountVnd: clampNonNegativeInt(totals.pledged_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    disbursedAmountVnd: clampNonNegativeInt(totals.disbursed_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    refundedAmountVnd: clampNonNegativeInt(totals.refunded_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    remainingAmountVnd: clampSignedInt(totals.remaining_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    unexplainedOutAmountVnd: clampNonNegativeInt(totals.unexplained_out_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    goalAmountVnd: clampNonNegativeInt(campaign.goal_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    paidAmountVnd: clampNonNegativeInt(totals.paid_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    pledgedAmountVnd: clampNonNegativeInt(totals.pledged_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    disbursedAmountVnd: clampNonNegativeInt(totals.disbursed_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    refundedAmountVnd: clampNonNegativeInt(totals.refunded_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    remainingAmountVnd: clampSignedInt(remainingVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    unexplainedOutAmountVnd: clampNonNegativeInt(totals.unexplained_out_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     unexplainedOutCount: clampNonNegativeInt(totals.unexplained_out_count, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
     supportersCount: clampNonNegativeInt(totals.supporters_count, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    otherInAmountVnd: clampNonNegativeInt(totals.other_in_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
-    ownTransferAmountVnd: clampNonNegativeInt(totals.own_transfer_amount_vnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    otherInAmountVnd: clampNonNegativeInt(totals.other_in_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
+    ownTransferAmountVnd: clampNonNegativeInt(totals.own_transfer_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     breakdown: sanitizedBreakdown,
   }
 }
@@ -370,22 +366,28 @@ export function sanitizeStatementAiSummaryInput(input: StatementAiSummaryInput):
       bankName: sanitizeStatementSummaryLabel(parsed.bankName, 60, "Ngân hàng"),
     }
   }
+  if (!parsed.breakdown) {
+    return {
+      ...parsed,
+      campaignTitle: sanitizeStatementSummaryLabel(parsed.campaignTitle, 120, "Chiến dịch"),
+      breakdown: null,
+    }
+  }
+
   return {
     ...parsed,
     campaignTitle: sanitizeStatementSummaryLabel(parsed.campaignTitle, 120, "Chiến dịch"),
-    breakdown: parsed.breakdown
-      ? {
-          ...parsed.breakdown,
-          categories: parsed.breakdown.categories.map((cat) => ({
-            ...cat,
-            label: sanitizeStatementSummaryLabel(cat.label, 60, "Hạng mục giải ngân"),
-          })),
-          milestones: parsed.breakdown.milestones.map((ms) => ({
-            ...ms,
-            title: sanitizeStatementSummaryLabel(ms.title, 100, "Cột mốc giải ngân"),
-          })),
-        }
-      : null,
+    breakdown: {
+      ...parsed.breakdown,
+      categories: parsed.breakdown.categories.map((cat) => ({
+        ...cat,
+        label: sanitizeStatementSummaryLabel(cat.label, 60, "Hạng mục giải ngân"),
+      })),
+      milestones: parsed.breakdown.milestones.map((ms) => ({
+        ...ms,
+        title: sanitizeStatementSummaryLabel(ms.title, 100, "Cột mốc giải ngân"),
+      })),
+    },
   }
 }
 
@@ -413,16 +415,13 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
   const unexplainedVnd = input.breakdown ? input.breakdown.unexplainedVnd : input.unexplainedOutAmountVnd
   const unexplainedCount = input.breakdown ? input.breakdown.unexplainedCount : input.unexplainedOutCount
   const totalDisbursedNum = input.breakdown ? input.breakdown.totalDisbursedVnd : input.disbursedAmountVnd
-  const explainedNum = input.breakdown
-    ? input.breakdown.explainedVnd
-    : Math.max(0, input.disbursedAmountVnd - input.unexplainedOutAmountVnd)
+  const fallbackExplained = Math.max(0, input.disbursedAmountVnd - input.unexplainedOutAmountVnd)
+  const explainedNum = input.breakdown ? input.breakdown.explainedVnd : fallbackExplained
 
-  const explainedPercent =
-    totalDisbursedNum > 0
-      ? unexplainedVnd === 0
-        ? 100
-        : Math.min(99, Math.round((explainedNum / totalDisbursedNum) * 100))
-      : 100
+  let explainedPercent = 100
+  if (totalDisbursedNum > 0 && unexplainedVnd > 0) {
+    explainedPercent = Math.min(99, Math.round((explainedNum / totalDisbursedNum) * 100))
+  }
 
   let headlineVi: string
   if (unexplainedVnd > 0) {
@@ -437,15 +436,15 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
   const refundSuffix = input.refundedAmountVnd > 0 ? ` · Hoàn trả: ${formatVnd(input.refundedAmountVnd)}` : ""
   const inflowOutflowDigestVi = `Tổng thu đã thanh toán: ${paidVnd}${goalSuffix} từ ${supportersFormatted} người ủng hộ. Tổng chi giải ngân: ${disbursedVnd}${refundSuffix}. Số dư còn lại tại tài khoản chuyên biệt: ${remainingVnd}.`
 
+  const pledgedVnd = formatVnd(input.pledgedAmountVnd)
+  const pledgedSuffix = input.pledgedAmountVnd > 0 ? ` (còn ${pledgedVnd} cam kết chờ chuyển khoản)` : ""
   const transparencyHighlightsVi: string[] = [
-    `Tiếp nhận ${paidVnd} từ ${supportersFormatted} người ủng hộ${input.pledgedAmountVnd > 0 ? ` (còn ${formatVnd(input.pledgedAmountVnd)} cam kết chờ chuyển khoản)` : ""}.`,
+    `Tiếp nhận ${paidVnd} từ ${supportersFormatted} người ủng hộ${pledgedSuffix}.`,
   ]
 
   if (totalDisbursedNum > 0) {
-    const txCountText =
-      input.breakdown && input.breakdown.totalTransactionCount > 0
-        ? ` qua ${input.breakdown.totalTransactionCount.toLocaleString("vi-VN")} giao dịch chi`
-        : ""
+    const txCount = input.breakdown?.totalTransactionCount ?? 0
+    const txCountText = txCount > 0 ? ` qua ${txCount.toLocaleString("vi-VN")} giao dịch chi` : ""
     transparencyHighlightsVi.push(
       `Đã giải trình chứng từ ${formatVnd(explainedNum)} / ${formatVnd(totalDisbursedNum)} (${explainedPercent}% tổng tiền ra)${txCountText}.`
     )
@@ -467,18 +466,16 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
   if (activeMilestones.length > 0) {
     const milestoneSummary = activeMilestones
       .slice(0, 2)
-      .map(
-        (ms) =>
-          `${ms.title} (${formatVnd(ms.amountVnd)}${ms.targetPercent !== null ? ` · đạt ${ms.targetPercent}% dự toán` : ""})`
-      )
+      .map((ms) => {
+        const pctSuffix = ms.targetPercent !== null ? ` · đạt ${ms.targetPercent}% dự toán` : ""
+        return `${ms.title} (${formatVnd(ms.amountVnd)}${pctSuffix})`
+      })
       .join("; ")
     transparencyHighlightsVi.push(`Tiến độ giải ngân theo cột mốc: ${milestoneSummary}.`)
   }
 
-  const feeBonus =
-    input.breakdown && input.breakdown.returnedBankFeeVnd > 0
-      ? ` (đã cộng ${formatVnd(input.breakdown.returnedBankFeeVnd)} hoàn phí ngân hàng)`
-      : ""
+  const feeVnd = input.breakdown?.returnedBankFeeVnd ?? 0
+  const feeBonus = feeVnd > 0 ? ` (đã cộng ${formatVnd(feeVnd)} hoàn phí ngân hàng)` : ""
   transparencyHighlightsVi.push(`Số dư khả dụng trên tài khoản chuyên biệt: ${remainingVnd}${feeBonus}.`)
 
   const watchoutsVi: string[] = []
@@ -511,10 +508,8 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
   const decree93NoteVi =
     "Sao kê tuân thủ nguyên tắc tài khoản từ thiện riêng biệt theo Nghị định 93/2021/NĐ-CP và ẩn danh thông tin cá nhân người ủng hộ theo Nghị định 13/2023/NĐ-CP. Bản tóm tắt chỉ tổng hợp số liệu VND, không truy cập dữ liệu cá nhân."
 
-  const statusTag =
-    unexplainedVnd > 0
-      ? `Chờ giải trình: ${formatVnd(unexplainedVnd)} (${unexplainedCount.toLocaleString("vi-VN")} GD)`
-      : "100% khoản chi có đối soát"
+  const unexplainedTag = `Chờ giải trình: ${formatVnd(unexplainedVnd)} (${unexplainedCount.toLocaleString("vi-VN")} GD)`
+  const statusTag = unexplainedVnd > 0 ? unexplainedTag : "100% khoản chi có đối soát"
   const shareableSummaryVi = `[Give.vn · Tóm tắt sao kê "${input.campaignTitle}"] Thu: ${paidVnd} (${supportersFormatted} người ủng hộ) · Chi giải ngân: ${disbursedVnd} · Số dư còn lại: ${remainingVnd} · ${statusTag}. Xem trực tiếp tại https://give.vn/chien-dich/${input.slug}/sao-ke`
 
   return {
@@ -535,7 +530,8 @@ function buildLocalCheckerDeterministicSummary(input: LocalCheckerAiSummaryInput
   const unmatchedInboundVnd = formatVnd(input.unmatchedInboundVnd)
   const totalOutboundVnd = formatVnd(input.totalOutboundVnd)
   const totalInboundCount = input.matchedGvCount + input.unmatchedInboundCount
-  const matchedRatePercent = input.totalInboundVnd > 0 ? Math.round((input.matchedGvVnd / input.totalInboundVnd) * 100) : 0
+  const matchedRatio = input.totalInboundVnd > 0 ? input.matchedGvVnd / input.totalInboundVnd : 0
+  const matchedRatePercent = Math.round(matchedRatio * 100)
   const balanceLabel = formatBalanceStatusLabelVi(input.balanceStatus, input.discrepancyCount)
 
   let headlineVi: string
@@ -549,9 +545,10 @@ function buildLocalCheckerDeterministicSummary(input: LocalCheckerAiSummaryInput
 
   const inflowOutflowDigestVi = `Tổng tiền vào (Ghi có): ${totalInboundVnd} qua ${totalInboundCount.toLocaleString("vi-VN")} giao dịch (khớp mã GV: ${matchedGvVnd} · chưa có mã GV: ${unmatchedInboundVnd}). Tổng tiền ra (Ghi nợ): ${totalOutboundVnd} qua ${input.outboundCount.toLocaleString("vi-VN")} giao dịch. Trạng thái số dư: ${balanceLabel}.`
 
+  const matchedPctSuffix = input.totalInboundVnd > 0 ? ` (${matchedRatePercent}% tổng tiền vào)` : ""
   const transparencyHighlightsVi: string[] = [
     `Đối soát ${totalRowsFormatted} dòng giao dịch ngân hàng ${input.bankName}: ${totalInboundCount.toLocaleString("vi-VN")} giao dịch tiền vào và ${input.outboundCount.toLocaleString("vi-VN")} giao dịch tiền ra.`,
-    `Khớp mã tham chiếu Give (GV): ${input.matchedGvCount.toLocaleString("vi-VN")} giao dịch với tổng số tiền ${matchedGvVnd}${input.totalInboundVnd > 0 ? ` (${matchedRatePercent}% tổng tiền vào)` : ""}.`,
+    `Khớp mã tham chiếu Give (GV): ${input.matchedGvCount.toLocaleString("vi-VN")} giao dịch với tổng số tiền ${matchedGvVnd}${matchedPctSuffix}.`,
   ]
 
   switch (input.balanceStatus) {
