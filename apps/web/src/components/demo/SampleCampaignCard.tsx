@@ -40,11 +40,21 @@ export function SampleCampaignCard({
   const href = demoCampaignHref(overview.slug)
   const Heading = headingLevel === 2 ? "h2" : "h3"
 
-  const metaParts = [
+  const rawMetaParts = [
     `${overview.supportersCount} ${isGive ? "người ủng hộ" : "người đồng hành"}`,
     overview.daysRemainingLabel,
     overview.badgeHighlight,
   ]
+  const seenMetaKeys = new Set<string>()
+  const metaParts: string[] = []
+  for (const part of rawMetaParts) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const key = trimmed.toLocaleLowerCase("vi-VN")
+    if (seenMetaKeys.has(key)) continue
+    seenMetaKeys.add(key)
+    metaParts.push(trimmed)
+  }
 
   return (
     <article
