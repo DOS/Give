@@ -1131,7 +1131,7 @@ const ANH_SANG_CAMPAIGN: DemoCampaignDataset = {
     summary:
       "Hoàn thành khám sàng lọc cho 600 em nhỏ và phẫu thuật mắt miễn phí cho 24 trẻ em vùng sâu; đã giải ngân 100% và công bố Hồ sơ tổng kết Nghị định 93.",
     badgeHighlight: "Đã tổng kết NĐ93",
-    daysRemainingLabel: "Đã tổng kết NĐ93",
+    daysRemainingLabel: "Đã kết thúc",
     hasSponsorMatch: false,
     hasDecree93Dossier: true,
     organizerName: "Quỹ Y Tế Cộng Đồng",
