@@ -177,6 +177,17 @@ export default function PrivacyPage() {
                 công việc, số điện thoại (nếu cung cấp) và nội dung trao đổi khi bạn chủ động gửi biểu mẫu đăng ký hoặc
                 email tới đội ngũ Give.
               </li>
+              <li>
+                <strong className="font-semibold">Đo lường lưu lượng công khai (Google Analytics 4):</strong> Chỉ kích
+                hoạt tùy chọn trên môi trường vận hành chính thức (give.vn) khi cấu hình NEXT_PUBLIC_GA_MEASUREMENT_ID
+                và hoàn toàn tắt trên môi trường thử nghiệm hoặc cục bộ. Hệ thống luôn bật ẩn danh địa chỉ IP
+                (anonymize_ip), tắt hoàn toàn Google Signals cùng cá nhân hóa quảng cáo
+                (allow_ad_personalization_signals: false), tự động loại bỏ chuỗi truy vấn URL (query string), không bao
+                giờ tải trên các đường dẫn nhạy cảm hay tiện ích nhúng (/embed/*, /donations/*, /invites/*, /auth/*,
+                /admin/*, /me/*) và tuyệt đối không nhận danh tính cá nhân người ủng hộ (PII), số tài khoản ngân hàng
+                hay nội dung chuyển khoản; bạn có thể từ chối bất kỳ lúc nào qua trình duyệt hoặc tiện ích Google
+                Analytics Opt-out Browser Add-on.
+              </li>
             </ul>
           </div>
         </section>

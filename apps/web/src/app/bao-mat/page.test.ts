@@ -53,6 +53,19 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(text).toContain("Nghị định 13/2023/NĐ-CP")
     expect(text).toContain("tối thiểu hóa dữ liệu")
 
+    // Production-only, privacy-hardened Google Analytics 4 disclosure (DOS/Give#744).
+    const minimizationSection = doc.getElementById("toi-thieu-hoa-du-lieu")
+    expect(minimizationSection?.textContent).toContain("Google Analytics 4")
+    expect(minimizationSection?.textContent).toContain("NEXT_PUBLIC_GA_MEASUREMENT_ID")
+    expect(minimizationSection?.textContent).toContain("anonymize_ip")
+    expect(minimizationSection?.textContent).toContain("Google Signals")
+    expect(minimizationSection?.textContent).toContain("allow_ad_personalization_signals: false")
+    expect(minimizationSection?.textContent).toContain("query string")
+    for (const suppressedRoute of ["/embed/*", "/donations/*", "/invites/*", "/auth/*", "/admin/*", "/me/*"]) {
+      expect(minimizationSection?.textContent).toContain(suppressedRoute)
+    }
+    expect(minimizationSection?.textContent).toContain("Google Analytics Opt-out Browser Add-on")
+
     // PII masking & anonymous donation guarantee.
     expect(text).toContain("PII Masking")
     expect(text).toContain("****XXXX")
