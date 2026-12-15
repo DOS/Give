@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { NextResponse, type NextRequest } from "next/server"
 
 import { getCampaignBySlug, isPublicStatus } from "@/lib/campaigns"
 import { getMoneyTotals } from "@/lib/statement"
@@ -10,6 +10,7 @@ import {
 } from "@/lib/statement-ai-summary"
 import { fetchStatementBreakdown } from "@/lib/statement-breakdown"
 import { dbAs } from "@/lib/supabase"
+import { isSameOriginRequest, readBoundedJsonBody } from "@/server/dosclaw-chat"
 import {
   checkStatementSummaryRateLimit,
   deriveStatementSummaryClientKey,
@@ -25,86 +26,20 @@ const NO_STORE_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
 }
 
-function normalizeOriginHost(rawOriginOrHost: string | null): string | null {
-  if (!rawOriginOrHost) return null
-  try {
-    const parsed = rawOriginOrHost.includes("://") ? new URL(rawOriginOrHost) : new URL(`https://${rawOriginOrHost}`)
-    return parsed.host.toLowerCase()
-  } catch {
-    return null
+function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
+  if (status === 413 || error === "payload_too_large") {
+    return "Dữ liệu gửi lên vượt quá giới hạn 4 KB cho phép."
   }
+  if (status === 415 || error === "unsupported_media_type") {
+    return "Định dạng yêu cầu không hợp lệ (cần Content-Type: application/json)."
+  }
+  if (error === "invalid_json" || error === "invalid_body") {
+    return "Dữ liệu yêu cầu không đúng định dạng JSON."
+  }
+  return "Dữ liệu tổng hợp sao kê không hợp lệ."
 }
 
-function isSameOriginRequest(request: Request): boolean {
-  const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase()
-  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
-    return false
-  }
-
-  const originHeader = request.headers.get("origin")
-  const hostHeader = request.headers.get("x-forwarded-host") ?? request.headers.get("host")
-  if (!originHeader || !hostHeader) {
-    return false
-  }
-
-  const originHost = normalizeOriginHost(originHeader)
-  const expectedHost = normalizeOriginHost(hostHeader.split(",")[0]?.trim() ?? null)
-  return Boolean(originHost && expectedHost && originHost === expectedHost)
-}
-
-async function readBoundedJsonBody(
-  request: Request,
-  maxBytes: number
-): Promise<{ ok: true; data: unknown } | { ok: false; reason: "payload_too_large" | "invalid_json" }> {
-  const contentLengthHeader = request.headers.get("content-length")
-  if (contentLengthHeader) {
-    const declaredLength = Number(contentLengthHeader)
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      return { ok: false, reason: "payload_too_large" }
-    }
-  }
-
-  if (!request.body) {
-    return { ok: false, reason: "invalid_json" }
-  }
-
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let totalBytes = 0
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) {
-        totalBytes += value.byteLength
-        if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => undefined)
-          return { ok: false, reason: "payload_too_large" }
-        }
-        chunks.push(value)
-      }
-    }
-  } finally {
-    reader.releaseLock()
-  }
-
-  const merged = new Uint8Array(totalBytes)
-  let offset = 0
-  for (const chunk of chunks) {
-    merged.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-
-  try {
-    const rawText = new TextDecoder().decode(merged)
-    return { ok: true, data: JSON.parse(rawText) }
-  } catch {
-    return { ok: false, reason: "invalid_json" }
-  }
-}
-
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   let clientKey: string
   try {
     clientKey = deriveStatementSummaryClientKey(request.headers)
@@ -158,21 +93,12 @@ export async function POST(request: Request) {
 
   const bodyResult = await readBoundedJsonBody(request, STATEMENT_AI_SUMMARY_MAX_BODY_BYTES)
   if (!bodyResult.ok) {
-    if (bodyResult.reason === "payload_too_large") {
-      return NextResponse.json(
-        {
-          error: "payload_too_large",
-          messageVi: "Dữ liệu gửi lên vượt quá giới hạn 4 KB cho phép.",
-        },
-        { status: 413, headers: NO_STORE_HEADERS }
-      )
-    }
     return NextResponse.json(
       {
-        error: "invalid_json",
-        messageVi: "Dữ liệu yêu cầu không đúng định dạng JSON.",
+        error: bodyResult.error,
+        messageVi: bodyErrorMessageVi(bodyResult.error, bodyResult.status),
       },
-      { status: 400, headers: NO_STORE_HEADERS }
+      { status: bodyResult.status, headers: NO_STORE_HEADERS }
     )
   }
 
@@ -234,22 +160,35 @@ export async function POST(request: Request) {
   }
 
   if (parsedRequest.data.mode === "public_campaign") {
-    const db = dbAs()
-    const campaign = await getCampaignBySlug(db, parsedRequest.data.slug)
-    if (!campaign || !isPublicStatus(campaign.status)) {
+    let campaign
+    let totals
+    let breakdown
+    try {
+      const db = dbAs()
+      campaign = await getCampaignBySlug(db, parsedRequest.data.slug)
+      if (!campaign || !isPublicStatus(campaign.status)) {
+        return NextResponse.json(
+          {
+            error: "campaign_not_found",
+            messageVi: "Không tìm thấy chiến dịch công khai này.",
+          },
+          { status: 404, headers: NO_STORE_HEADERS }
+        )
+      }
+
+      ;[totals, breakdown] = await Promise.all([
+        getMoneyTotals(db, campaign.id),
+        fetchStatementBreakdown(db, campaign.id).catch(() => null),
+      ])
+    } catch {
       return NextResponse.json(
         {
-          error: "campaign_not_found",
-          messageVi: "Không tìm thấy chiến dịch công khai này.",
+          error: "statement_lookup_unavailable",
+          messageVi: "Hệ thống sao kê tạm thời gián đoạn. Vui lòng thử lại sau ít phút.",
         },
-        { status: 404, headers: NO_STORE_HEADERS }
+        { status: 503, headers: NO_STORE_HEADERS }
       )
     }
-
-    const [totals, breakdown] = await Promise.all([
-      getMoneyTotals(db, campaign.id),
-      fetchStatementBreakdown(db, campaign.id).catch(() => null),
-    ])
 
     if (!totals) {
       return NextResponse.json(

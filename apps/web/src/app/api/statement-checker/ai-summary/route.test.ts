@@ -1,4 +1,7 @@
+import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
 
 const mockDbAs = vi.fn()
 const mockGetCampaignBySlug = vi.fn()
@@ -50,9 +53,9 @@ vi.mock("@/server/statement-summary/statement-summary-service", async () => {
 
 import { maxDuration, POST } from "./route"
 
-function createSameOriginRequest(body: unknown, extraHeaders?: Record<string, string>): Request {
+function createSameOriginRequest(body: unknown, extraHeaders?: Record<string, string>): NextRequest {
   const raw = typeof body === "string" ? body : JSON.stringify(body)
-  return new Request("https://give.vn/api/statement-checker/ai-summary", {
+  return new NextRequest("https://give.vn/api/statement-checker/ai-summary", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -89,12 +92,13 @@ describe("POST /api/statement-checker/ai-summary", () => {
   })
 
   it("rejects cross-origin or missing-origin requests with 403 and charges per-IP rate limit without global cap", async () => {
-    const req = new Request("https://give.vn/api/statement-checker/ai-summary", {
+    const req = new NextRequest("https://give.vn/api/statement-checker/ai-summary", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin: "https://evil.example",
         host: "give.vn",
+        "sec-fetch-site": "cross-site",
       },
       body: JSON.stringify({ mode: "public_campaign", slug: "xay-truong" }),
     })
@@ -106,7 +110,11 @@ describe("POST /api/statement-checker/ai-summary", () => {
     })
   })
 
-  it("rejects oversize (> 4 KB) payloads with 413 and forbidden PII keys with 400", async () => {
+  it("rejects non-JSON Content-Type with 415, oversize (> 4 KB) payloads with 413, and forbidden PII keys with 400", async () => {
+    const textReq = createSameOriginRequest("plain text", { "content-type": "text/plain" })
+    const textRes = await POST(textReq)
+    expect(textRes.status).toBe(415)
+
     const largeReq = createSameOriginRequest("x".repeat(5000))
     const largeRes = await POST(largeReq)
     expect(largeRes.status).toBe(413)
@@ -143,7 +151,7 @@ describe("POST /api/statement-checker/ai-summary", () => {
     expect(mockGenerateStatementAiSummary).not.toHaveBeenCalled()
   })
 
-  it("fetches campaign, money totals, and breakdown directly on the server for mode=public_campaign and returns 404 for non-public or missing campaigns", async () => {
+  it("fetches campaign, money totals, and breakdown directly on the server for mode=public_campaign, returns 404 for non-public, and 503 on DB error", async () => {
     // 1. Draft / non-public campaign -> 404
     mockGetCampaignBySlug.mockResolvedValueOnce({
       id: "camp-draft",
@@ -162,7 +170,17 @@ describe("POST /api/statement-checker/ai-summary", () => {
     )
     expect(notFoundRes.status).toBe(404)
 
-    // 2. Live public campaign -> fetches server totals & breakdown and summarizes
+    // 2. Transient Supabase/PostgREST error -> 503
+    mockGetCampaignBySlug.mockRejectedValueOnce(new Error("PostgREST timeout"))
+    const dbErrRes = await POST(
+      createSameOriginRequest({
+        mode: "public_campaign",
+        slug: "bep-an-vung-cao",
+      })
+    )
+    expect(dbErrRes.status).toBe(503)
+
+    // 3. Live public campaign -> fetches server totals & breakdown and summarizes
     mockGetCampaignBySlug.mockResolvedValueOnce({
       id: "camp-live",
       slug: "bep-an-vung-cao",

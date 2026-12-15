@@ -2,6 +2,8 @@ import { generateKeyPairSync } from "node:crypto"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("server-only", () => ({}))
+
 import type { StatementAiSummaryInput } from "@/lib/statement-ai-summary"
 import { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS, type DosClawConfig } from "@/server/ai-screening/dosclaw-client"
 import { resetDefaultInMemoryAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
@@ -9,6 +11,7 @@ import { resetDefaultInMemoryAiRateLimitStoreForTests } from "@/server/rate-limi
 import {
   buildStatementSummaryPromptMessage,
   checkStatementSummaryRateLimit,
+  DOSCLAW_MAX_SUMMARY_OUTPUT_CHARS,
   generateStatementAiSummary,
   isDosClawConfigured,
   STATEMENT_SUMMARY_DAILY_CAP_DEFAULT,
@@ -119,7 +122,7 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
     expect(result.transparencyHighlightsVi).toHaveLength(3)
   })
 
-  it("scrubs accidental phone/CCCD/HTML from DOS Claw output and falls back gracefully on timeout or malformed JSON", async () => {
+  it("scrubs accidental phone/CCCD/HTML from DOS Claw output and falls back gracefully on timeout, >16KB output, or malformed JSON", async () => {
     const promptWithDirtyBank = buildStatementSummaryPromptMessage({
       ...SAMPLE_LOCAL_INPUT,
       bankName: "VCB 0912345678 <script>",
@@ -148,6 +151,17 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
       }),
     })
     expect(malformedResult.provider).toBe("deterministic")
+
+    // 3. Output > 16 KB -> falls back to deterministic without regex/JSON parse
+    const oversizedResult = await generateStatementAiSummary(SAMPLE_LOCAL_INPUT, {
+      dosClawConfig: SAMPLE_DOSCLAW_CONFIG,
+      invokeDosClaw: vi.fn().mockResolvedValue({
+        status: "ok",
+        sessionId: "ses_test_oversized",
+        text: "x".repeat(DOSCLAW_MAX_SUMMARY_OUTPUT_CHARS + 100),
+      }),
+    })
+    expect(oversizedResult.provider).toBe("deterministic")
   })
 
   it("enforces durable rate limits (10 requests / 15m per IP and 300 / day global)", async () => {

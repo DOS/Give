@@ -1,3 +1,5 @@
+import "server-only"
+
 import { createHmac } from "node:crypto"
 
 import {
@@ -10,6 +12,7 @@ import {
 import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
 import {
   DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
+  DOSCLAW_MAX_MESSAGE_BYTES,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
   type DosClawConfig,
@@ -27,6 +30,7 @@ export const STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS = 10
 export const STATEMENT_SUMMARY_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const STATEMENT_SUMMARY_DAILY_CAP_DEFAULT = 300
 export const STATEMENT_SUMMARY_DAILY_CAP_ENV_KEY = "GIVE_AI_DAILY_CAP_STATEMENT_SUMMARY"
+export const DOSCLAW_MAX_SUMMARY_OUTPUT_CHARS = 16 * 1024
 
 /**
  * Checks whether DOS Claw self-hosted runtime is configured (`DOSCLAW_*`).
@@ -110,6 +114,9 @@ export function buildStatementSummaryPromptMessage(rawInput: StatementAiSummaryI
 }
 
 function extractJsonObject(rawText: string): unknown {
+  if (rawText.length > DOSCLAW_MAX_SUMMARY_OUTPUT_CHARS) {
+    throw new Error("DOS Claw response exceeds 16 KB output limit")
+  }
   const trimmed = rawText.trim()
   const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
   const candidate = fencedMatch ? fencedMatch[1]!.trim() : trimmed
@@ -161,13 +168,16 @@ export async function generateStatementAiSummary(
 
   const invoke = deps?.invokeDosClaw ?? invokeDosClawBufferedTurn
   const message = buildStatementSummaryPromptMessage(sanitizedInput)
+  if (Buffer.byteLength(message, "utf8") > DOSCLAW_MAX_MESSAGE_BYTES) {
+    return deterministicFallback
+  }
 
   try {
     const turnResult = await invoke(dosClawConfig, message, {
       timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
     })
 
-    if (turnResult.status !== "ok" || !turnResult.text) {
+    if (turnResult.status !== "ok" || !turnResult.text || turnResult.text.length > DOSCLAW_MAX_SUMMARY_OUTPUT_CHARS) {
       return deterministicFallback
     }
 

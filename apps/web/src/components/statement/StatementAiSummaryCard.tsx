@@ -248,17 +248,13 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
       </p>
 
       {errorVi ? (
-        <div
-          role="alert"
-          data-ai-summary-error
-          className="rounded border border-warning bg-warning-soft px-3 py-2.5 text-sm text-fg"
-        >
+        <div role="alert" data-ai-summary-error className="rounded-md bg-warning-soft p-3 text-sm text-fg">
           {errorVi}
         </div>
       ) : null}
 
       {summary ? (
-        <div data-ai-summary-result className="space-y-4 rounded-md border border-border bg-surface p-4">
+        <div data-ai-summary-result className="space-y-4 border-t border-border pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {summary.provider === "dosclaw" ? (
               <Badge tone="brand" data-ai-summary-provider="dosclaw">
@@ -280,7 +276,7 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
             >
               {copied ? (
                 <>
-                  <CheckIcon width={16} height={16} className="shrink-0 text-accent" />
+                  <CheckIcon width={16} height={16} className="shrink-0 text-primary" />
                   <span>Đã sao chép tóm tắt</span>
                 </>
               ) : (
@@ -302,11 +298,11 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wider text-muted uppercase">Điểm sáng minh bạch</p>
+            <p className="text-sm font-semibold text-fg">Điểm sáng minh bạch</p>
             <ul data-ai-summary-highlights className="space-y-1.5 text-sm text-fg tabular-nums">
               {summary.transparencyHighlightsVi.map((item) => (
                 <li key={item} className="flex items-start gap-2">
-                  <CheckBadgeIcon width={16} height={16} className="mt-0.5 shrink-0 text-accent" />
+                  <CheckBadgeIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -316,9 +312,9 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
           {summary.watchoutsVi.length > 0 ? (
             <div
               data-ai-summary-watchouts
-              className="space-y-1.5 rounded border border-warning bg-warning-soft p-3 text-sm text-fg tabular-nums"
+              className="space-y-1.5 rounded-md bg-warning-soft p-3 text-sm text-fg tabular-nums"
             >
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-warning">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-warning">
                 <AlertCircleIcon width={16} height={16} className="shrink-0" />
                 <span>Điểm cần lưu ý đối soát</span>
               </p>
@@ -330,7 +326,7 @@ export function StatementAiSummaryCard({ request, headingLevel = "h2", className
             </div>
           ) : null}
 
-          <p data-ai-summary-decree93 className="border-t border-border pt-3 text-xs text-muted">
+          <p data-ai-summary-decree93 className="border-t border-border pt-3 text-sm text-muted">
             {summary.decree93NoteVi}
           </p>
         </div>

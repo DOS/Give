@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import type { PublicCampaign } from "@/lib/campaigns"
-import { formatVnd } from "@/lib/format"
+import { formatVnd, progressPercent } from "@/lib/format"
 import { remainingAmount, type MoneyTotals } from "@/lib/statement"
 import type { DisbursementBreakdown } from "@/lib/statement-breakdown"
 import { maskStatementDescription } from "@/lib/statement-checker/privacy-masker"
@@ -333,12 +333,14 @@ export function buildPublicCampaignAiSummaryInput(
   const { campaign, totals, breakdown } = params
   const sanitizedBreakdown = breakdown ? sanitizeBreakdownSummary(breakdown) : null
   const remainingVnd = remainingAmount(totals)
+  const isBack = campaign.type === "back"
+  const rawSupportersCount = isBack ? totals.backers_count : totals.supporters_count
 
   return {
     mode: "public_campaign",
     slug: campaign.slug.trim().toLowerCase(),
     campaignTitle: sanitizeStatementSummaryLabel(campaign.title, 120, "Chiến dịch"),
-    campaignType: campaign.type === "back" ? "back" : "give",
+    campaignType: isBack ? "back" : "give",
     goalAmountVnd: clampNonNegativeInt(campaign.goal_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     paidAmountVnd: clampNonNegativeInt(totals.paid_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     pledgedAmountVnd: clampNonNegativeInt(totals.pledged_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
@@ -347,7 +349,7 @@ export function buildPublicCampaignAiSummaryInput(
     remainingAmountVnd: clampSignedInt(remainingVnd, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     unexplainedOutAmountVnd: clampNonNegativeInt(totals.unexplained_out_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     unexplainedOutCount: clampNonNegativeInt(totals.unexplained_out_count, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
-    supportersCount: clampNonNegativeInt(totals.supporters_count, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
+    supportersCount: clampNonNegativeInt(rawSupportersCount, STATEMENT_AI_SUMMARY_MAX_SAFE_COUNT),
     otherInAmountVnd: clampNonNegativeInt(totals.other_in_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     ownTransferAmountVnd: clampNonNegativeInt(totals.own_transfer_amount, STATEMENT_AI_SUMMARY_MAX_SAFE_VND),
     breakdown: sanitizedBreakdown,
@@ -407,16 +409,18 @@ function formatBalanceStatusLabelVi(status: BalanceStatus, discrepancyCount: num
 function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryInput): StatementAiSummaryOutput {
   const paidVnd = formatVnd(input.paidAmountVnd)
   const goalVnd = formatVnd(input.goalAmountVnd)
-  const goalPercent = input.goalAmountVnd > 0 ? Math.round((input.paidAmountVnd / input.goalAmountVnd) * 100) : null
+  const giveRaisedVnd = Math.max(0, input.paidAmountVnd - input.otherInAmountVnd)
+  const raisedForGoalVnd = input.campaignType === "back" ? input.pledgedAmountVnd : giveRaisedVnd
+  const goalPercent = input.goalAmountVnd > 0 ? progressPercent(raisedForGoalVnd, input.goalAmountVnd) : null
   const disbursedVnd = formatVnd(input.disbursedAmountVnd)
   const remainingVnd = formatVnd(input.remainingAmountVnd)
   const supportersFormatted = input.supportersCount.toLocaleString("vi-VN")
 
-  const unexplainedVnd = input.breakdown ? input.breakdown.unexplainedVnd : input.unexplainedOutAmountVnd
-  const unexplainedCount = input.breakdown ? input.breakdown.unexplainedCount : input.unexplainedOutCount
-  const totalDisbursedNum = input.breakdown ? input.breakdown.totalDisbursedVnd : input.disbursedAmountVnd
-  const fallbackExplained = Math.max(0, input.disbursedAmountVnd - input.unexplainedOutAmountVnd)
-  const explainedNum = input.breakdown ? input.breakdown.explainedVnd : fallbackExplained
+  // Authoritative campaign-wide spending figures always come from MoneyTotals (never truncated breakdown)
+  const totalDisbursedNum = input.disbursedAmountVnd
+  const unexplainedVnd = input.unexplainedOutAmountVnd
+  const unexplainedCount = input.unexplainedOutCount
+  const explainedNum = Math.max(0, input.disbursedAmountVnd - input.unexplainedOutAmountVnd)
 
   let explainedPercent = 100
   if (totalDisbursedNum > 0 && unexplainedVnd > 0) {
@@ -443,7 +447,8 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
   ]
 
   if (totalDisbursedNum > 0) {
-    const txCount = input.breakdown?.totalTransactionCount ?? 0
+    const rawTxCount = input.breakdown?.totalTransactionCount ?? 0
+    const txCount = input.breakdown?.isTruncated ? 0 : rawTxCount
     const txCountText = txCount > 0 ? ` qua ${txCount.toLocaleString("vi-VN")} giao dịch chi` : ""
     transparencyHighlightsVi.push(
       `Đã giải trình chứng từ ${formatVnd(explainedNum)} / ${formatVnd(totalDisbursedNum)} (${explainedPercent}% tổng tiền ra)${txCountText}.`
@@ -484,14 +489,19 @@ function buildPublicCampaignDeterministicSummary(input: PublicCampaignAiSummaryI
       `Còn ${unexplainedCount.toLocaleString("vi-VN")} khoản tiền ra (${formatVnd(unexplainedVnd)}) chưa gắn yêu cầu giải ngân được duyệt hoặc đang chờ chứng từ.`
     )
   }
+  if (input.breakdown?.isTruncated) {
+    watchoutsVi.push(
+      "Phân bổ danh mục và cột mốc chỉ tổng hợp từ 5.000 khoản tiền ra gần nhất; các con số tổng thu, tổng chi và số dư vẫn tính trên toàn bộ sao kê chiến dịch."
+    )
+  }
   if (input.otherInAmountVnd > 0) {
     watchoutsVi.push(
-      `Có ${formatVnd(input.otherInAmountVnd)} tiền vào ngoài luồng mã tham chiếu (chuyển khoản thiếu mã hoặc lãi không kỳ hạn).`
+      `Trong tổng đã nhận có ${formatVnd(input.otherInAmountVnd)} được xác nhận không phải tiền ủng hộ (người tổ chức nạp thêm, ngân hàng hoàn phí/điều chỉnh hoặc trả lãi).`
     )
   }
   if (input.ownTransferAmountVnd > 0) {
     watchoutsVi.push(
-      `Ghi nhận ${formatVnd(input.ownTransferAmountVnd)} giao dịch tự chuyển/nộp từ chủ tài khoản vào quỹ.`
+      `Không tính ${formatVnd(input.ownTransferAmountVnd)} chuyển từ tài khoản cũ sang tài khoản mới của chiến dịch sau khi đổi tài khoản (không cộng vào tổng đã nhận hay tổng đã chi).`
     )
   }
   if (

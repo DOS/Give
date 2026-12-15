@@ -183,16 +183,83 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
     expect(summary.headlineVi).toContain("85.000.000")
     expect(summary.headlineVi).toContain("40.000.000")
     expect(summary.headlineVi).toContain("2.000.000")
-    expect(summary.inflowOutflowDigestVi).toContain("85% mục tiêu")
+    // paid_amount (85M) - other_in_amount (500k) = 84.5M -> Math.floor(84.5M / 100M * 100) = 84%
+    expect(summary.inflowOutflowDigestVi).toContain("84% mục tiêu")
     const hasCategory = summary.transparencyHighlightsVi.some((item) => item.includes("Mua hàng hóa & vật tư"))
     const hasMilestone = summary.transparencyHighlightsVi.some((item) => item.includes("Đợt 1: Mua lương thực"))
     expect(hasCategory).toBe(true)
     expect(hasMilestone).toBe(true)
     expect(summary.watchoutsVi.some((item) => item.includes("2.000.000"))).toBe(true)
     expect(summary.watchoutsVi.some((item) => item.includes("500.000"))).toBe(true)
+    expect(summary.watchoutsVi.some((item) => item.includes("không phải tiền ủng hộ"))).toBe(true)
     expect(summary.decree93NoteVi).toContain("Nghị định 93/2021/NĐ-CP")
     expect(summary.decree93NoteVi).toContain("Nghị định 13/2023/NĐ-CP")
     expect(summary.shareableSummaryVi).toContain("https://give.vn/chien-dich/bep-an-vung-cao/sao-ke")
+  })
+
+  it("uses authoritative MoneyTotals when breakdown is truncated, floors goal percent at 99%, and uses backers_count for back campaigns", () => {
+    const backCampaignInput = buildPublicCampaignAiSummaryInput({
+      campaign: {
+        slug: "du-an-sach-khoa-hoc",
+        title: "Dự án sách khoa học",
+        type: "back",
+        goal_amount: 100_000_000,
+      },
+      totals: {
+        campaign_id: "camp-back-1",
+        type: "back",
+        asset: "VND",
+        goal_amount: 100_000_000,
+        paid_amount: 120_000_000,
+        pledged_amount: 99_600_000,
+        disbursable_amount: 120_000_000,
+        disbursed_amount: 90_000_000,
+        refunded_amount: 0,
+        unexplained_out_amount: 10_000_000,
+        unexplained_out_count: 3,
+        supporters_count: 0,
+        other_in_amount: 0,
+        refund_owed_amount: 0,
+        backers_count: 245,
+        payments_stopped_at: null,
+        payments_stopped_note: null,
+        own_transfer_amount: 15_000_000,
+      },
+      breakdown: {
+        // Truncated 5,000-row breakdown has smaller partial numbers than authoritative MoneyTotals
+        totalDisbursedVnd: 50_000_000,
+        explainedVnd: 50_000_000,
+        unexplainedVnd: 0,
+        unexplainedCount: 0,
+        returnedBankFeeVnd: 0,
+        returnedBankFeeCount: 0,
+        totalTransactionCount: 5000,
+        categories: [],
+        milestones: [],
+        unassignedMilestoneVnd: 0,
+        unassignedMilestoneCount: 0,
+        unassignedMilestoneSharePercent: 0,
+        excludedNonVndCount: 0,
+        scannedRowCount: 5000,
+        isTruncated: true,
+        maxRows: 5000,
+      },
+    })
+
+    expect(backCampaignInput.supportersCount).toBe(245)
+    const summary = buildDeterministicStatementAiSummary(backCampaignInput)
+
+    // Authoritative MoneyTotals (90M disbursed, 10M unexplained across 3 rows, 80M explained) must win over truncated breakdown
+    expect(summary.headlineVi).toContain("90.000.000")
+    expect(summary.headlineVi).toContain("10.000.000")
+    expect(summary.inflowOutflowDigestVi).toContain("245 người ủng hộ")
+    // 99.6M / 100M floors to 99%, never rounds up to 100%
+    expect(summary.inflowOutflowDigestVi).toContain("99% mục tiêu")
+    const highlightsText = summary.transparencyHighlightsVi.join(" ")
+    const watchoutsText = summary.watchoutsVi.join(" ")
+    expect(highlightsText).toContain("80.000.000 ₫ / 90.000.000 ₫")
+    expect(watchoutsText).toContain("5.000 khoản tiền ra gần nhất")
+    expect(watchoutsText).toContain("chuyển từ tài khoản cũ sang tài khoản mới")
   })
 
   it("formats deterministic Vietnamese summary for local_checker across continuous and discrepancy states", () => {

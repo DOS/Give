@@ -45,6 +45,7 @@ describe("StatementAiSummaryCard", () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(html).not.toMatch(RAW_TAILWIND_PALETTE)
     expect(html).not.toContain("rounded-full")
+    expect(html).not.toContain("text-accent")
     expect(html).toContain("Tóm tắt sao kê bằng AI (1 chạm)")
     expect(html).toContain("0 byte thông tin cá nhân")
   })
@@ -110,6 +111,8 @@ describe("StatementAiSummaryCard", () => {
     expect(container.querySelectorAll("[data-ai-summary-highlights] li")).toHaveLength(2)
     expect(container.querySelector("[data-ai-summary-watchouts]")?.textContent).toContain("2.000.000 ₫")
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(container.innerHTML).not.toContain("text-accent")
+    expect(container.innerHTML).not.toContain("border-warning")
 
     const copyBtn = container.querySelector<HTMLButtonElement>("[data-ai-summary-copy]")!
     await act(async () => {
