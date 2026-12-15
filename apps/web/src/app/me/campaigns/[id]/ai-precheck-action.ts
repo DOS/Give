@@ -72,7 +72,7 @@ export async function runOrganizerAiPrecheckAction(campaignId: string): Promise<
   }
 
   const clientKey = deriveScreeningRateLimitKey("organizer", { userId: session.user.id })
-  const rateLimit = checkScreeningRateLimit("organizer", clientKey)
+  const rateLimit = await checkScreeningRateLimit("organizer", clientKey)
   if (!rateLimit.allowed) {
     const retryMinutes = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds / 60))
     return {

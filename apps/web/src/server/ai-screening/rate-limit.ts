@@ -3,7 +3,16 @@ import "server-only"
 import { createHmac, randomBytes } from "node:crypto"
 
 import type { ScreeningSurface } from "@/lib/ai-screening/types"
-import { clientAddress } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  consumeAiRateLimit,
+  extractAiRateLimitClientIp,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 export const SCREENING_RATE_LIMIT_MAX_BUCKETS = 10_000
 
@@ -18,13 +27,15 @@ export const SCREENING_RATE_LIMIT_POLICIES: Readonly<Record<ScreeningSurface, Sc
   admin: { limit: 60, windowMs: 60 * 60 * 1000 }, // 60 / hour
 }
 
+const SURFACE_ENDPOINT_SLUGS: Readonly<Record<ScreeningSurface, string>> = {
+  public: "public_screening",
+  organizer: "organizer_screening",
+  admin: "admin_screening",
+}
+
 // Fallback secret for local/test runs where GIVE_RATE_LIMIT_SECRET is unset.
 // Rotates on cold start and is never persisted or logged.
 const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-
-// Sliding-window timestamps (ms) per hashed bucket key. Insertion order tracks
-// recency because active keys are deleted and re-inserted on updates.
-const buckets = new Map<string, { timestamps: number[]; windowMs: number }>()
 
 function resolveSecret(override?: string): string | Buffer {
   const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
@@ -33,29 +44,6 @@ function resolveSecret(override?: string): string | Buffer {
 
 function hmacKey(surface: ScreeningSurface, rawIdentity: string, secret: string | Buffer): string {
   return createHmac("sha256", secret).update(`give:ai-screening-rate:${surface}:${rawIdentity}`).digest("base64url")
-}
-
-function pruneExpiredBuckets(now: number): void {
-  for (const [key, entry] of buckets) {
-    const cutoff = now - entry.windowMs
-    const latest = entry.timestamps[entry.timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      buckets.delete(key)
-    }
-  }
-}
-
-function ensureCapacity(now: number): void {
-  if (buckets.size < SCREENING_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (buckets.size < SCREENING_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = buckets.size - SCREENING_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of buckets.keys()) {
-    buckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
 }
 
 /**
@@ -77,60 +65,83 @@ export function deriveScreeningRateLimitKey(
     return hmacKey(surface, `user:${options.userId.trim()}`, secret)
   }
 
-  const headers = options.headers
-  let normalizedIp: string | null = null
-  if (headers) {
-    const vercelFirst = headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? null
-    normalizedIp =
-      (vercelFirst ? clientAddress({ get: (name) => (name === "x-real-ip" ? vercelFirst : null) }) : null) ??
-      clientAddress(headers)
-  }
-  return hmacKey(surface, `ip:${normalizedIp ?? "unknown"}`, secret)
+  const normalizedIp = options.headers ? extractAiRateLimitClientIp(options.headers) : "unknown"
+  return hmacKey(surface, `ip:${normalizedIp}`, secret)
+}
+
+export interface ScreeningRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
 }
 
 export type ScreeningRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
 
 /**
- * Sliding-window rate limit for AI screening endpoints, bounded to
- * `SCREENING_RATE_LIMIT_MAX_BUCKETS` (10,000) in process memory.
+ * Durable cross-instance rate limit for AI screening surfaces backed by
+ * `consumeAiRateLimit`. The anonymous `public` surface enforces both per-IP
+ * (6 / 15 min) and global daily caps (`GIVE_AI_DAILY_CAP_PUBLIC_SCREENING`)
+ * and fails closed if the durable store is unavailable in deployed environments.
  */
-export function checkScreeningRateLimit(
+export async function checkScreeningRateLimit(
   surface: ScreeningSurface,
   clientKey: string,
-  now = Date.now()
-): ScreeningRateLimitResult {
+  nowOrOptions?: number | ScreeningRateLimitCheckOptions
+): Promise<ScreeningRateLimitResult> {
+  const options: ScreeningRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
   const policy = SCREENING_RATE_LIMIT_POLICIES[surface]
-  const bucketKey = `${surface}:${clientKey}`
-  const cutoff = now - policy.windowMs
-  const existing = buckets.get(bucketKey)
-  const active = existing ? existing.timestamps.filter((timestamp) => timestamp > cutoff) : []
+  const windowSeconds = Math.max(1, Math.round(policy.windowMs / 1000))
+  const isPublic = surface === "public"
 
-  if (active.length >= policy.limit) {
-    buckets.delete(bucketKey)
-    buckets.set(bucketKey, { timestamps: active, windowMs: policy.windowMs })
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + policy.windowMs - now) / 1000))
-    return { allowed: false, retryAfterSeconds, limit: policy.limit }
+  const globalDailyCap =
+    isPublic && options.includeGlobalCap !== false
+      ? resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.publicScreening, AI_DAILY_CAP_DEFAULTS.publicScreening, env)
+      : null
+
+  const decision = await consumeAiRateLimit({
+    endpoint: SURFACE_ENDPOINT_SLUGS[surface],
+    clientKey,
+    clientLimit: policy.limit,
+    clientWindowSeconds: windowSeconds,
+    globalDailyCap,
+    failClosedOnStoreError: isPublic,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
+    return {
+      allowed: false,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
+      limit: policy.limit,
+    }
   }
 
-  if (existing) {
-    buckets.delete(bucketKey)
-  } else {
-    ensureCapacity(now)
+  return {
+    allowed: true,
+    remaining: decision.remaining,
+    limit: policy.limit,
   }
-
-  active.push(now)
-  buckets.set(bucketKey, { timestamps: active, windowMs: policy.windowMs })
-  return { allowed: true, remaining: policy.limit - active.length, limit: policy.limit }
 }
 
-/** Returns the current in-memory bucket count (for tests). */
+/** Returns the current in-memory fallback bucket count (for tests). */
 export function getScreeningRateLimitBucketCountForTest(): number {
-  return buckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears the local/test in-memory rate-limit store (for tests). */
 export function resetScreeningRateLimitForTest(): void {
-  buckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }

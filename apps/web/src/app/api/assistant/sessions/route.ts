@@ -2,9 +2,11 @@ import type { NextRequest } from "next/server"
 
 import { isChatMode } from "@/lib/dosclaw-chat/types"
 import { isUuid } from "@/lib/ids"
+import { deriveScreeningRateLimitKey } from "@/server/ai-screening/rate-limit"
 import {
   assistantErrorResponse,
   assistantJsonResponse,
+  checkAssistantPublicSessionRateLimit,
   createAssistantSession,
   isSameOriginRequest,
   readBoundedJsonBody,
@@ -23,6 +25,15 @@ const MAX_BODY_BYTES = 4 * 1024 // 4 KiB
  */
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
+    const actorHash = deriveScreeningRateLimitKey("public", { headers: request.headers })
+    const originCheckLimit = await checkAssistantPublicSessionRateLimit(actorHash, { includeGlobalCap: false })
+    if (!originCheckLimit.allowed && originCheckLimit.scope === "client") {
+      return assistantErrorResponse("rate_limited", 429, {
+        retryAfterSeconds: originCheckLimit.retryAfterSeconds,
+        messageVi:
+          "Bạn đã tạo quá nhiều phiên trợ lý trong thời gian ngắn (tối đa 10 phiên mỗi 15 phút). Vui lòng thử lại sau ít phút.",
+      })
+    }
     return assistantErrorResponse("forbidden", 403, {
       messageVi: "Yêu cầu không hợp lệ do khác nguồn gốc (origin).",
     })

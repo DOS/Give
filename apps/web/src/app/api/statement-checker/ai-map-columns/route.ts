@@ -48,7 +48,22 @@ function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
  * - Zero logging of raw rows, filenames, or PII; `Cache-Control: no-store`
  */
 export async function POST(request: NextRequest) {
+  const clientKey = deriveAiColumnMapperClientKey(request.headers)
+
   if (!isSameOriginRequest(request)) {
+    const originCheckLimit = await checkAiColumnMapperRateLimit(clientKey, { includeGlobalCap: false })
+    if (!originCheckLimit.allowed && originCheckLimit.scope === "client") {
+      const retryAfterSeconds = Math.max(1, Math.ceil(originCheckLimit.retryAfterSeconds))
+      return jsonResponse(
+        {
+          error: "rate_limited",
+          messageVi: `Bạn đã dùng quá giới hạn nhận diện cột bằng AI (5 lần mỗi 15 phút). Vui lòng thử lại sau ${retryAfterSeconds} giây, hoặc chọn cột thủ công.`,
+          retryAfterSeconds,
+        },
+        429,
+        { "Retry-After": String(retryAfterSeconds) }
+      )
+    }
     return jsonResponse(
       {
         error: "forbidden",
@@ -81,14 +96,29 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const clientKey = deriveAiColumnMapperClientKey(request.headers)
-  const limit = checkAiColumnMapperRateLimit(clientKey)
+  const limit = await checkAiColumnMapperRateLimit(clientKey)
   if (!limit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(limit.retryAfterSeconds))
+    if (limit.scope === "store_unavailable") {
+      return jsonResponse(
+        {
+          error: "ai_unavailable",
+          messageVi:
+            "Dịch vụ AI hỗ trợ nhận diện cột tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Bạn vẫn có thể chọn cột thủ công trực tiếp trên trình duyệt.",
+          retryAfterSeconds,
+        },
+        503,
+        { "Retry-After": String(retryAfterSeconds) }
+      )
+    }
+    const messageVi =
+      limit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức nhận diện cột bằng AI trong ngày để bảo đảm dịch vụ ổn định. Bạn vẫn có thể chọn cột thủ công hoặc xuất sao kê định dạng CSV/Excel chuẩn để đối chiếu ngay."
+        : `Bạn đã dùng quá giới hạn nhận diện cột bằng AI (5 lần mỗi 15 phút). Vui lòng thử lại sau ${retryAfterSeconds} giây, hoặc chọn cột thủ công.`
     return jsonResponse(
       {
         error: "rate_limited",
-        messageVi: `Bạn đã dùng quá giới hạn nhận diện cột bằng AI (5 lần mỗi 15 phút). Vui lòng thử lại sau ${retryAfterSeconds} giây.`,
+        messageVi,
         retryAfterSeconds,
       },
       429,

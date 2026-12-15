@@ -244,17 +244,32 @@ export async function runPublicAiCheckAction(
     }
   }
 
-  // 4. Rate limit real live checks (6 / 15m per HMAC-hashed client IP)
+  // 4. Durable cross-instance rate limit (6 / 15m per IP + global daily cap)
   const requestHeaders = await headers()
   const clientKey = deriveScreeningRateLimitKey("public", { headers: requestHeaders })
-  const rateLimit = checkScreeningRateLimit("public", clientKey)
+  const rateLimit = await checkScreeningRateLimit("public", clientKey)
   if (!rateLimit.allowed) {
+    if (rateLimit.scope === "store_unavailable") {
+      return {
+        ok: false,
+        status: "error",
+        retryAfterSeconds: rateLimit.retryAfterSeconds,
+        limit: rateLimit.limit,
+        message:
+          "Hệ thống kiểm soát lưu lượng AI đang tạm gián đoạn. Vui lòng thử lại sau ít phút, hoặc bấm xem thử 2 hồ sơ mẫu giả lập mà không giới hạn lượt.",
+        submittedAt: Date.now(),
+      }
+    }
+    const message =
+      rateLimit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức kiểm tra AI trực tiếp trong ngày để bảo đảm dịch vụ ổn định. Vui lòng thử lại vào ngày mai, hoặc bấm xem thử 2 hồ sơ mẫu giả lập mà không giới hạn lượt."
+        : `Bạn đã sử dụng hết ${rateLimit.limit} lượt kiểm tra trực tiếp trong 15 phút qua. Vui lòng thử lại sau ${formatRetryAfterVi(rateLimit.retryAfterSeconds)}, hoặc bấm xem thử 2 hồ sơ mẫu giả lập mà không giới hạn lượt.`
     return {
       ok: false,
       status: "rate_limited",
       retryAfterSeconds: rateLimit.retryAfterSeconds,
       limit: rateLimit.limit,
-      message: `Bạn đã sử dụng hết ${rateLimit.limit} lượt kiểm tra trực tiếp trong 15 phút qua. Vui lòng thử lại sau ${formatRetryAfterVi(rateLimit.retryAfterSeconds)}, hoặc bấm xem thử 2 hồ sơ mẫu giả lập mà không giới hạn lượt.`,
+      message,
       submittedAt: Date.now(),
     }
   }

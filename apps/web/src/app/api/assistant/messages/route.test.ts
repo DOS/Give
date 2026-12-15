@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -12,6 +12,8 @@ vi.mock("@/lib/admin-queues", () => ({
 }))
 
 const { ASSISTANT_RATE_LIMIT_POLICIES, resetAssistantChatStateForTest } = await import("@/server/dosclaw-chat")
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const { POST: createSessionPOST } = await import("../sessions/route")
 const { POST: sendMessagePOST } = await import("./route")
 
@@ -38,7 +40,14 @@ async function mintPublicToken(ip = "203.0.113.42"): Promise<string> {
 }
 
 beforeEach(() => {
+  setAiRateLimitStoreForTests(null)
   resetAssistantChatStateForTest()
+})
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe("POST /api/assistant/messages", () => {
@@ -138,5 +147,67 @@ describe("POST /api/assistant/messages", () => {
     expect(limitedRes.status).toBe(429)
     expect(Number(limitedRes.headers.get("retry-after"))).toBeGreaterThan(0)
     expect(limitedRes.headers.get("cache-control")).toBe("no-store")
+  })
+
+  it("enforces global daily message cap across distinct IPs & shared cross-instance store with 429 and Vietnamese copy", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.publicChatMessages, "2")
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    setAiRateLimitStoreForTests(sharedStore)
+
+    const token1 = await mintPublicToken("203.0.113.101")
+    const token2 = await mintPublicToken("203.0.113.102")
+    const token3 = await mintPublicToken("203.0.113.103")
+
+    const r1 = await sendMessagePOST(
+      new NextRequest("https://beta.give.vn/api/assistant/messages", {
+        method: "POST",
+        headers: makeHeaders({ "x-real-ip": "203.0.113.101" }),
+        body: JSON.stringify({ sessionToken: token1, text: "Câu hỏi 1" }),
+      })
+    )
+    expect(r1.status).toBe(200)
+    await r1.text()
+
+    const r2 = await sendMessagePOST(
+      new NextRequest("https://beta.give.vn/api/assistant/messages", {
+        method: "POST",
+        headers: makeHeaders({ "x-real-ip": "203.0.113.102" }),
+        body: JSON.stringify({ sessionToken: token2, text: "Câu hỏi 2" }),
+      })
+    )
+    expect(r2.status).toBe(200)
+    await r2.text()
+
+    const r3 = await sendMessagePOST(
+      new NextRequest("https://beta.give.vn/api/assistant/messages", {
+        method: "POST",
+        headers: makeHeaders({ "x-real-ip": "203.0.113.103" }),
+        body: JSON.stringify({ sessionToken: token3, text: "Câu hỏi 3" }),
+      })
+    )
+    expect(r3.status).toBe(429)
+    expect(Number(r3.headers.get("retry-after"))).toBeGreaterThan(0)
+    const body = (await r3.json()) as { error: string; messageVi: string }
+    expect(body.error).toBe("rate_limited")
+    expect(body.messageVi).toContain("hạn mức câu hỏi trong ngày")
+  })
+
+  it("fails closed with 503 in VERCEL_ENV=production when durable store is unavailable", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const sessionToken = await mintPublicToken("203.0.113.190")
+
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
+
+    const res = await sendMessagePOST(
+      new NextRequest("https://beta.give.vn/api/assistant/messages", {
+        method: "POST",
+        headers: makeHeaders({ "x-real-ip": "203.0.113.190" }),
+        body: JSON.stringify({ sessionToken, text: "Câu hỏi khi store lỗi" }),
+      })
+    )
+    expect(res.status).toBe(503)
+    expect(Number(res.headers.get("retry-after"))).toBe(60)
+    expect(errorSpy).toHaveBeenCalled()
   })
 })

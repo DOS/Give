@@ -29,6 +29,14 @@ import {
   type DosClawConfig,
 } from "@/server/ai-screening/dosclaw-client"
 import { deriveScreeningRateLimitKey } from "@/server/ai-screening/rate-limit"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  consumeAiRateLimit,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 import { streamGuidedVietnameseFallback, type SanitizedCampaignContext } from "./guided-fallback"
 import {
@@ -49,74 +57,139 @@ export interface AssistantRateLimitPolicy {
   windowMs: number
 }
 
+export const ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY: AssistantRateLimitPolicy = {
+  limit: 10,
+  windowMs: 15 * 60 * 1000, // 10 public sessions / 15 min per IP hash
+}
+
 export const ASSISTANT_RATE_LIMIT_POLICIES: Readonly<Record<ChatMode, AssistantRateLimitPolicy>> = {
   public: { limit: 15, windowMs: 15 * 60 * 1000 }, // 15 turns / 15 min per IP hash
   organizer: { limit: 30, windowMs: 60 * 60 * 1000 }, // 30 turns / hour per user
   admin: { limit: 60, windowMs: 60 * 60 * 1000 }, // 60 turns / hour per staff user
 }
 
-export type AssistantRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
-
-const rateLimitBuckets = new Map<string, { timestamps: number[]; windowMs: number }>()
-const primedDosClawSessions = new Set<string>()
-
-function pruneRateLimitBuckets(now: number): void {
-  for (const [key, entry] of rateLimitBuckets) {
-    const cutoff = now - entry.windowMs
-    const latest = entry.timestamps[entry.timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
+const MODE_MESSAGE_ENDPOINT_SLUGS: Readonly<Record<ChatMode, string>> = {
+  public: "public_chat_msg",
+  organizer: "organizer_chat_msg",
+  admin: "admin_chat_msg",
 }
 
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < ASSISTANT_RATE_LIMIT_MAX_BUCKETS) return
-  pruneRateLimitBuckets(now)
-  if (rateLimitBuckets.size < ASSISTANT_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - ASSISTANT_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
+export interface AssistantRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
+export type AssistantRateLimitResult =
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
+
+const primedDosClawSessions = new Set<string>()
+
+/**
+ * Durable cross-instance rate limit for anonymous public assistant session
+ * creation: 10 sessions / 15 min per client IP + global daily cap
+ * (`GIVE_AI_DAILY_CAP_PUBLIC_CHAT_SESSIONS`), failing closed on store error.
+ */
+export async function checkAssistantPublicSessionRateLimit(
+  actorHash: string,
+  nowOrOptions?: number | AssistantRateLimitCheckOptions
+): Promise<AssistantRateLimitResult> {
+  const options: AssistantRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const windowSeconds = Math.max(1, Math.round(ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.windowMs / 1000))
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.publicChatSessions, AI_DAILY_CAP_DEFAULTS.publicChatSessions, env)
+
+  const decision = await consumeAiRateLimit({
+    endpoint: "public_chat_sess",
+    clientKey: actorHash,
+    clientLimit: ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.limit,
+    clientWindowSeconds: windowSeconds,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
+    return {
+      allowed: false,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
+      limit: ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.limit,
+    }
+  }
+
+  return {
+    allowed: true,
+    remaining: decision.remaining,
+    limit: ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.limit,
   }
 }
 
 /**
- * Sliding-window rate limit for Give Assistant Chat turns, bounded to
- * `ASSISTANT_RATE_LIMIT_MAX_BUCKETS` (10,000) in process memory.
+ * Durable cross-instance rate limit for Give Assistant Chat turns.
+ * Public mode enforces both per-IP (15 / 15 min) and global daily caps
+ * (`GIVE_AI_DAILY_CAP_PUBLIC_CHAT_MESSAGES`) and fails closed in deployed envs.
  */
-export function checkAssistantRateLimit(mode: ChatMode, actorHash: string, now = Date.now()): AssistantRateLimitResult {
+export async function checkAssistantRateLimit(
+  mode: ChatMode,
+  actorHash: string,
+  nowOrOptions?: number | AssistantRateLimitCheckOptions
+): Promise<AssistantRateLimitResult> {
+  const options: AssistantRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
   const policy = ASSISTANT_RATE_LIMIT_POLICIES[mode]
-  const bucketKey = `${mode}:${actorHash}`
-  const cutoff = now - policy.windowMs
-  const existing = rateLimitBuckets.get(bucketKey)
-  const active = existing ? existing.timestamps.filter((ts) => ts > cutoff) : []
+  const windowSeconds = Math.max(1, Math.round(policy.windowMs / 1000))
+  const isPublic = mode === "public"
+  const globalDailyCap =
+    isPublic && options.includeGlobalCap !== false
+      ? resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.publicChatMessages, AI_DAILY_CAP_DEFAULTS.publicChatMessages, env)
+      : null
 
-  if (active.length >= policy.limit) {
-    rateLimitBuckets.delete(bucketKey)
-    rateLimitBuckets.set(bucketKey, { timestamps: active, windowMs: policy.windowMs })
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + policy.windowMs - now) / 1000))
-    return { allowed: false, retryAfterSeconds, limit: policy.limit }
+  const decision = await consumeAiRateLimit({
+    endpoint: MODE_MESSAGE_ENDPOINT_SLUGS[mode],
+    clientKey: actorHash,
+    clientLimit: policy.limit,
+    clientWindowSeconds: windowSeconds,
+    globalDailyCap,
+    failClosedOnStoreError: isPublic,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
+    return {
+      allowed: false,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
+      limit: policy.limit,
+    }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(bucketKey)
-  } else {
-    ensureRateLimitCapacity(now)
+  return {
+    allowed: true,
+    remaining: decision.remaining,
+    limit: policy.limit,
   }
-
-  active.push(now)
-  rateLimitBuckets.set(bucketKey, { timestamps: active, windowMs: policy.windowMs })
-  return { allowed: true, remaining: policy.limit - active.length, limit: policy.limit }
 }
 
-/** Resets in-memory assistant rate-limit buckets and primed session cache (for tests). */
+/** Resets local/test in-memory rate-limit state and primed session cache (for tests). */
 export function resetAssistantChatStateForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
   primedDosClawSessions.clear()
 }
 
@@ -155,6 +228,7 @@ export interface ChatServiceDeps {
   getDosClawSessionEventsImpl?: typeof getDosClawSessionEvents
   interruptDosClawRunImpl?: typeof interruptDosClawRun
   tokenSecretOverride?: string
+  rateLimitStore?: AiRateLimitStore
 }
 
 interface AuthorizedActor {
@@ -566,6 +640,37 @@ export async function createAssistantSession(
   if (!authResult.ok) return authResult
 
   const { actor } = authResult
+
+  if (actor.mode === "public") {
+    const sessionLimit = await checkAssistantPublicSessionRateLimit(actor.actorHash, {
+      nowMs: now(),
+      env,
+      store: deps.rateLimitStore,
+    })
+    if (!sessionLimit.allowed) {
+      if (sessionLimit.scope === "store_unavailable") {
+        return {
+          ok: false,
+          status: 503,
+          error: "rate_limit_unavailable",
+          retryAfterSeconds: sessionLimit.retryAfterSeconds,
+          messageVi:
+            "Hệ thống trợ lý AI tạm thời gián đoạn do bộ kiểm soát lưu lượng chưa sẵn sàng. Vui lòng thử lại sau ít phút.",
+        }
+      }
+      return {
+        ok: false,
+        status: 429,
+        error: "rate_limited",
+        retryAfterSeconds: sessionLimit.retryAfterSeconds,
+        messageVi:
+          sessionLimit.scope === "global"
+            ? "Hệ thống trợ lý AI công khai đã đạt hạn mức tạo phiên trong ngày. Vui lòng thử lại vào ngày mai hoặc tham khảo hướng dẫn tại /nghi-dinh-93."
+            : "Bạn đã tạo quá nhiều phiên trợ lý trong thời gian ngắn (tối đa 10 phiên mỗi 15 phút). Vui lòng thử lại sau ít phút.",
+      }
+    }
+  }
+
   const parseConfigFn = deps.parseDosClawConfigImpl ?? parseDosClawConfig
   const dosClawConfig = parseConfigFn(env)
 
@@ -678,14 +783,31 @@ export async function prepareAssistantTurn(
   )
   if (!auth.ok) return auth
 
-  const rateLimit = checkAssistantRateLimit(auth.claims.mode, auth.actor.actorHash, now())
+  const rateLimit = await checkAssistantRateLimit(auth.claims.mode, auth.actor.actorHash, {
+    nowMs: now(),
+    env: deps.env,
+    store: deps.rateLimitStore,
+  })
   if (!rateLimit.allowed) {
+    if (rateLimit.scope === "store_unavailable") {
+      return {
+        ok: false,
+        status: 503,
+        error: "rate_limit_unavailable",
+        retryAfterSeconds: rateLimit.retryAfterSeconds,
+        messageVi:
+          "Hệ thống trợ lý AI tạm thời gián đoạn do bộ kiểm soát lưu lượng chưa sẵn sàng. Vui lòng thử lại sau ít phút.",
+      }
+    }
     return {
       ok: false,
       status: 429,
       error: "rate_limited",
       retryAfterSeconds: rateLimit.retryAfterSeconds,
-      messageVi: "Bạn đã gửi quá nhiều câu hỏi trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
+      messageVi:
+        rateLimit.scope === "global"
+          ? "Hệ thống trợ lý AI công khai đã đạt hạn mức câu hỏi trong ngày để bảo đảm ổn định. Vui lòng thử lại vào ngày mai."
+          : "Bạn đã gửi quá nhiều câu hỏi trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
     }
   }
 

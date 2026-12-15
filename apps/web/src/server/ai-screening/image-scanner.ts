@@ -24,7 +24,17 @@ import {
 } from "@/lib/ai-screening/types"
 import { bankByBin } from "@/lib/banks"
 import { identifyBankFromText, normalizeHeaderText } from "@/lib/statement-checker/bank-detector"
-import { clientAddress } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  AI_DAILY_WINDOW_SECONDS,
+  consumeAiRateLimit,
+  extractAiRateLimitClientIp,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 import { hasAiGatewayCredentials } from "./ai-auditor"
 import { extractVnPhonesFromText, normalizeVnPhone } from "./phone-layer"
@@ -476,6 +486,7 @@ export interface ImageScannerDeps {
   generateTextImpl?: typeof generateText
   runTrustScreeningImpl?: typeof runTrustScreening
   screeningOptions?: ScreeningEngineOptions
+  rateLimitStore?: AiRateLimitStore
 }
 
 export type ScanProofImageResult = ImageScanResponse | ImageScanErrorResponse
@@ -580,7 +591,30 @@ export async function scanProofImageAndScreen(
   }
 
   const runTrustScreeningFn = deps.runTrustScreeningImpl ?? runTrustScreening
-  const screeningOptions: ScreeningEngineOptions = deps.screeningOptions ?? {}
+  const baseScreeningOptions: ScreeningEngineOptions = deps.screeningOptions ?? {}
+
+  // Prevent 2-AI-call amplification: account for the chained Layer 4 AI audit
+  // against the shared `public_screening` global daily cap. When exhausted (or
+  // store unavailable in deployed envs), degrade cleanly to deterministic rules
+  // + Give DB + DOSafe by passing `skipAiAudit: true`.
+  const publicScreeningCap = resolveAiDailyCap(
+    AI_DAILY_CAP_ENV_KEYS.publicScreening,
+    AI_DAILY_CAP_DEFAULTS.publicScreening,
+    env
+  )
+  const auditBudget = await consumeAiRateLimit({
+    endpoint: "public_screening",
+    clientKey: "image_scan_chain",
+    clientLimit: publicScreeningCap,
+    clientWindowSeconds: AI_DAILY_WINDOW_SECONDS,
+    globalDailyCap: publicScreeningCap,
+    failClosedOnStoreError: true,
+    env,
+    store: deps.rateLimitStore,
+  })
+  const screeningOptions: ScreeningEngineOptions = auditBudget.allowed
+    ? baseScreeningOptions
+    : { ...baseScreeningOptions, skipAiAudit: true }
 
   try {
     const report = await runTrustScreeningFn(screeningInput, screeningOptions)
@@ -600,39 +634,16 @@ export async function scanProofImageAndScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Dedicated per-IP HMAC-SHA256 sliding-window rate limiter (5 req / 15 min)
+// Dedicated durable per-IP + global daily rate limiter (5 req / 15 min)
 // Namespace: "ai-checker-image-scan" (isolated from text AI screening checks)
 // ---------------------------------------------------------------------------
 
 const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
+const IMAGE_SCANNER_RATE_LIMIT_WINDOW_SECONDS = Math.max(1, Math.round(IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS / 1000))
 
 function resolveRateLimitSecret(override?: string): string | Buffer {
   const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
   return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < IMAGE_SCANNER_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < IMAGE_SCANNER_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - IMAGE_SCANNER_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
 }
 
 /**
@@ -641,60 +652,80 @@ function ensureRateLimitCapacity(now: number): void {
  * dedicated namespace (`ai-checker-image-scan`) so raw IPs are never stored.
  */
 export function deriveImageScanClientKey(headers: Pick<Headers, "get">, secretOverride?: string): string {
-  const vercelFirst = headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? null
-  const normalizedIp =
-    (vercelFirst ? clientAddress({ get: (name) => (name === "x-real-ip" ? vercelFirst : null) }) : null) ??
-    clientAddress(headers)
+  const normalizedIp = extractAiRateLimitClientIp(headers)
   const secret = resolveRateLimitSecret(secretOverride)
   return createHmac("sha256", secret)
-    .update(`give:${IMAGE_SCANNER_RATE_LIMIT_NAMESPACE}:ip:${normalizedIp ?? "unknown"}`)
+    .update(`give:${IMAGE_SCANNER_RATE_LIMIT_NAMESPACE}:ip:${normalizedIp}`)
     .digest("base64url")
 }
 
+export interface ImageScanRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
 export type ImageScanRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
 
 /**
- * Enforces 5 image scans per 15 minutes per client IP in bounded ephemeral RAM.
+ * Enforces durable cross-instance image scan rate limits: 5 requests / 15 min
+ * per client IP plus global daily cap (`GIVE_AI_DAILY_CAP_IMAGE_SCAN`), failing
+ * closed in deployed environments if the durable store is unavailable.
  */
-export function checkImageScanRateLimit(clientKey: string, now = Date.now()): ImageScanRateLimitResult {
-  const cutoff = now - IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((timestamp) => timestamp > cutoff) : []
+export async function checkImageScanRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | ImageScanRateLimitCheckOptions
+): Promise<ImageScanRateLimitResult> {
+  const options: ImageScanRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.imageScan, AI_DAILY_CAP_DEFAULTS.imageScan, env)
 
-  if (active.length >= IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS - now) / 1000))
+  const decision = await consumeAiRateLimit({
+    endpoint: "image_scan",
+    clientKey,
+    clientLimit: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: IMAGE_SCANNER_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(now)
-  }
-
-  active.push(now)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Returns the current in-memory bucket count (for tests). */
+/** Returns the current in-memory fallback bucket count (for tests). */
 export function getImageScanRateLimitBucketCountForTest(): number {
-  return rateLimitBuckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears the local/test in-memory rate-limit store (for tests). */
 export function resetImageScanRateLimitForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }

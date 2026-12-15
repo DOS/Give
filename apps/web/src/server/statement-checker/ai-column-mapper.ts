@@ -15,7 +15,15 @@ import {
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
 } from "@/server/ai-screening/dosclaw-client"
-import { clientAddress } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  consumeAiRateLimit,
+  extractAiRateLimitClientIp,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 export const AI_MAPPER_MIN_ROWS = 2
 export const AI_MAPPER_MAX_ROWS = 15
@@ -616,38 +624,15 @@ export async function mapStatementColumnsWithAi(
 }
 
 // ---------------------------------------------------------------------------
-// Per-IP HMAC-SHA256 sliding-window rate limiter (5 requests / 15 minutes)
+// Durable cross-instance per-IP + global daily rate limiter (5 req / 15 min)
 // ---------------------------------------------------------------------------
 
 const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
+const AI_MAPPER_RATE_LIMIT_WINDOW_SECONDS = Math.max(1, Math.round(AI_MAPPER_RATE_LIMIT_WINDOW_MS / 1000))
 
 function resolveRateLimitSecret(override?: string): string | Buffer {
   const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
   return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - AI_MAPPER_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < AI_MAPPER_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < AI_MAPPER_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - AI_MAPPER_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
 }
 
 /**
@@ -656,55 +641,74 @@ function ensureRateLimitCapacity(now: number): void {
  * IP addresses are never stored or logged.
  */
 export function deriveAiColumnMapperClientKey(headers: Pick<Headers, "get">, secretOverride?: string): string {
-  const vercelFirst = headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? null
-  const normalizedIp =
-    (vercelFirst ? clientAddress({ get: (name) => (name === "x-real-ip" ? vercelFirst : null) }) : null) ??
-    clientAddress(headers)
+  const normalizedIp = extractAiRateLimitClientIp(headers)
   const secret = resolveRateLimitSecret(secretOverride)
-  return createHmac("sha256", secret)
-    .update(`give:statement-ai-map-rate:ip:${normalizedIp ?? "unknown"}`)
-    .digest("base64url")
+  return createHmac("sha256", secret).update(`give:statement-ai-map-rate:ip:${normalizedIp}`).digest("base64url")
+}
+
+export interface AiColumnMapperRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
 }
 
 export type AiColumnMapperRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
 
 /**
- * Enforces 5 requests per 15 minutes per client IP in bounded ephemeral RAM.
+ * Enforces durable cross-instance rate limits for AI column mapping:
+ * 5 requests / 15 minutes per client IP plus global daily cap
+ * (`GIVE_AI_DAILY_CAP_COLUMN_MAP`), failing closed in deployed environments
+ * if the durable store is unavailable.
  */
-export function checkAiColumnMapperRateLimit(clientKey: string, now = Date.now()): AiColumnMapperRateLimitResult {
-  const cutoff = now - AI_MAPPER_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((timestamp) => timestamp > cutoff) : []
+export async function checkAiColumnMapperRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | AiColumnMapperRateLimitCheckOptions
+): Promise<AiColumnMapperRateLimitResult> {
+  const options: AiColumnMapperRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.columnMap, AI_DAILY_CAP_DEFAULTS.columnMap, env)
 
-  if (active.length >= AI_MAPPER_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + AI_MAPPER_RATE_LIMIT_WINDOW_MS - now) / 1000))
+  const decision = await consumeAiRateLimit({
+    endpoint: "column_map",
+    clientKey,
+    clientLimit: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: AI_MAPPER_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(now)
-  }
-
-  active.push(now)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears the local/test in-memory rate-limit store (for tests). */
 export function resetAiColumnMapperRateLimitForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }
