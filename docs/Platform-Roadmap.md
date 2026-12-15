@@ -9,10 +9,10 @@
 
 **Give v39A (`#730`–`#732`, `PR #737`, commit `c8acd655`)** — cùng chuỗi phát hành liên tục từ **Give v1 → Give v38.1 (`#727`, `PR #729`, commit `23b15f80`)** — đang phục vụ trực tiếp trên Production (`https://give.vn`, `2026-12-15`), và **Give v39B (`#738`–`#740`)** đang triển khai trên nhánh `dev` (`https://beta.give.vn`):
 
-| Môi trường                       | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                          | Ghi chú                                                                                                                                                           |
-| -------------------------------- | ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Môi trường                       | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                           | Ghi chú                                                                                                                                                           |
+| -------------------------------- | ------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Production**                   | `main` | `https://give.vn`      | Give v1–v38 + **Give v38.1 (`#727`, `PR #728`/`#729`, `23b15f80`)** + **Give v39A (`#730`–`#732`, `PR #733`–`#735`, `PR #737`, `c8acd655`)**   | Trực tiếp trên Vercel (`metados/give`, `give-rb6snoe62-metados.vercel.app`) và Supabase Production (`$0` Vercel AI Gateway); xem [CHANGELOG.md](../CHANGELOG.md). |
-| **Beta**                         | `dev`  | `https://beta.give.vn` | **Give v39B (`#738`–`#740`)** trên nền **Give v39A (`cfa7682c`)**                                                                               | Sau Vercel Deployment Protection SSO; kết nối nhánh Supabase Beta và DOS Claw `Give AI Beta` (`https://beta-api.dos.ai`).                                         |
+| **Beta**                         | `dev`  | `https://beta.give.vn` | **Give v39B (`#738`–`#740`)** trên nền **Give v39A (`cfa7682c`)**                                                                                | Sau Vercel Deployment Protection SSO; kết nối nhánh Supabase Beta và DOS Claw `Give AI Beta` (`https://beta-api.dos.ai`).                                         |
 | **Đang triển khai / Cổng ngoài** | —      | —                      | Give v39B (`#738`–`#740`), cutover DOS Claw Production (`DOS/DOS.AI#7053`, mục 4), và các cổng ngoài (`#17`, `#254`, `#23`–`#29`, `#57`; mục 5) | Theo dõi trực tiếp trên GitHub Project Board.                                                                                                                     |
 
 Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-Technical-Design.md) và [AGENTS.md](../AGENTS.md)):
@@ -68,18 +68,18 @@ Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-
 
 Trên môi trường Beta (`https://beta.give.vn`), Give đã kết nối trực tiếp với **DOS Claw (`Give AI Beta`)** tại `https://beta-api.dos.ai`. Trên Production (`https://give.vn`), Give đang chạy ở chế độ **`deterministic_fallback`** (`$0` Vercel AI Gateway spend) cho tới khi cổng Production `https://api.dos.ai` hoàn tất triển khai **`DOS/DOS.AI#7053`**. Quy trình bật DOS Claw trên Production gồm 4 bước kiểm tra:
 
-1. **Xác nhận cổng `DOS/DOS.AI#7053` trên `https://api.dos.ai`:**
-   - Đảm bảo `DOS/DOS.AI#7053` đã được phát hành lên Production `https://api.dos.ai` (`/v1/apps/oauth/token` và `/v1/apps/agents/{agentId}/sessions`) và bộ định danh ứng dụng ES256 (P-256) của Give Production đã được cấp quyền.
-2. **Cấu hình biến môi trường Production trên Vercel (`metados/give`):**
-   - `DOSCLAW_API_BASE_URL=https://api.dos.ai` (bắt buộc giao thức `https:` và tên miền khớp danh sách trắng `*.dos.ai`).
-   - `DOSCLAW_APP_ID`, `DOSCLAW_KEY_ID`, `DOSCLAW_GRANT_ID`, `DOSCLAW_AGENT_ID` (chuỗi định danh hợp lệ, không chứa ký tự điều khiển ASCII hoặc ký tự điều hướng đường dẫn).
-   - `DOSCLAW_PRIVATE_KEY_PEM` (khóa riêng EC P-256 định dạng PKCS#8 / SEC1 PEM, hỗ trợ chuỗi một dòng có `\n` được escape).
-   - `GIVE_ASSISTANT_SESSION_SECRET` (đã cấu hình trên Production ở `#723`; bắt buộc độ dài `>= 32` ký tự để xác thực token phiên HMAC-SHA256 đồng nhất giữa các phân vùng Serverless Lambda).
-3. **Chạy chẩn đoán không lộ bí mật (`diagnoseDosClawReadiness`):**
-   - Gọi hàm thuần `diagnoseDosClawReadiness(env)` trong `apps/web/src/server/ai-screening/dosclaw-client.ts` (`#740`). Hàm kiểm tra cấu trúc cả 6 biến `DOSCLAW_*` và `GIVE_ASSISTANT_SESSION_SECRET` mà **tuyệt đối không bao giờ trả về, ghi log hay phản hồi bất kỳ giá trị biến môi trường, khóa PEM hay chuỗi bí mật nào**.
-   - Xác nhận báo cáo trả về khớp hoàn toàn: `{ mode: "dosclaw", ready: true, sessionSecretReady: true, missing: [], invalid: [], zeroAiGatewaySpend: true }`.
-4. **Bảo toàn bất biến `$0` Vercel AI Gateway (`zeroAiGatewaySpend: true`):**
-   - Kiểm tra cả trước, trong và sau khi cutover: không cấu hình hay kích hoạt lại nhánh dự phòng Vercel AI Gateway (`VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY`). Nếu một lượt gọi DOS Claw gặp `503 agent_starting`, `agent_unavailable` hoặc hết thời gian chờ, hệ thống tự động chuyển về bộ xử lý tất định tiếng Việt (`deterministic_fallback`) với chi phí AI Gateway bằng **`$0`**.
+- **Bước 1 — Xác nhận cổng `DOS/DOS.AI#7053` trên `https://api.dos.ai`:**
+  - Đảm bảo `DOS/DOS.AI#7053` đã được phát hành lên Production `https://api.dos.ai` (`/v1/apps/oauth/token` và `/v1/apps/agents/{agentId}/sessions`) và bộ định danh ứng dụng ES256 (P-256) của Give Production đã được cấp quyền.
+- **Bước 2 — Cấu hình biến môi trường Production trên Vercel (`metados/give`):**
+  - `DOSCLAW_API_BASE_URL=https://api.dos.ai` (bắt buộc giao thức `https:` và tên miền khớp danh sách trắng `*.dos.ai`).
+  - `DOSCLAW_APP_ID`, `DOSCLAW_KEY_ID`, `DOSCLAW_GRANT_ID`, `DOSCLAW_AGENT_ID` (chuỗi định danh hợp lệ, không chứa ký tự điều khiển ASCII hoặc ký tự điều hướng đường dẫn).
+  - `DOSCLAW_PRIVATE_KEY_PEM` (khóa riêng EC P-256 định dạng PKCS#8 / SEC1 PEM, hỗ trợ chuỗi một dòng có `\n` được escape).
+  - `GIVE_ASSISTANT_SESSION_SECRET` (đã cấu hình trên Production ở `#723`; bắt buộc độ dài `>= 32` ký tự để xác thực token phiên HMAC-SHA256 đồng nhất giữa các phân vùng Serverless Lambda).
+- **Bước 3 — Chạy chẩn đoán không lộ bí mật (`diagnoseDosClawReadiness`):**
+  - Gọi hàm thuần `diagnoseDosClawReadiness(env)` trong `apps/web/src/server/ai-screening/dosclaw-client.ts` (`#740`). Hàm kiểm tra cấu trúc cả 6 biến `DOSCLAW_*` và `GIVE_ASSISTANT_SESSION_SECRET` mà **tuyệt đối không bao giờ trả về, ghi log hay phản hồi bất kỳ giá trị biến môi trường, khóa PEM hay chuỗi bí mật nào**.
+  - Xác nhận báo cáo trả về khớp hoàn toàn: `{ mode: "dosclaw", ready: true, sessionSecretReady: true, missing: [], invalid: [], zeroAiGatewaySpend: true }`.
+- **Bước 4 — Bảo toàn bất biến `$0` Vercel AI Gateway (`zeroAiGatewaySpend: true`):**
+  - Kiểm tra cả trước, trong và sau khi cutover: không cấu hình hay kích hoạt lại nhánh dự phòng Vercel AI Gateway (`VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY`). Nếu một lượt gọi DOS Claw gặp `503 agent_starting`, `agent_unavailable` hoặc hết thời gian chờ, hệ thống tự động chuyển về bộ xử lý tất định tiếng Việt (`deterministic_fallback`) với chi phí AI Gateway bằng **`$0`**.
 
 ---
 
