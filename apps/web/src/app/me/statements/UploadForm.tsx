@@ -203,8 +203,8 @@ export function UploadForm({
         if (pending) return
         const data = new FormData(event.currentTarget)
         const formFile = data.get("file")
-        const file = formFile instanceof File && formFile.size > 0 ? formFile : selectedFile
-        if (file && (!(formFile instanceof File) || formFile.size === 0)) {
+        const file = selectedFile ?? (formFile instanceof File && formFile.size > 0 ? formFile : null)
+        if (file) {
           data.set("file", file)
         }
         const large = file instanceof File && file.size > maxBytes
@@ -223,7 +223,10 @@ export function UploadForm({
           className="field"
           required
           value={accountId}
-          onChange={(event) => setAccountId(event.target.value)}
+          onChange={(event) => {
+            setAccountId(event.target.value)
+            setManualOverrideOpen(false)
+          }}
         >
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
@@ -240,7 +243,7 @@ export function UploadForm({
         </Callout>
       ) : (
         <>
-          {!manualOverrideOpen ? (
+          {!(manualOverrideOpen && parsers.length > 1) ? (
             <div className="space-y-1.5" data-parser-mode="auto">
               <input type="hidden" name="parser" value={AUTO_PARSER_NAME} />
               <div className="flex flex-wrap items-center justify-between gap-2">

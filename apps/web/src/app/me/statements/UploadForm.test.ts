@@ -98,7 +98,7 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
       root.render(
         createElement(UploadForm, {
           action: async () => null,
-          accounts: [VCB_ACCOUNT],
+          accounts: [VCB_ACCOUNT, AGRIBANK_ACCOUNT],
           maxBytes: 4 * 1024 * 1024,
         })
       )
@@ -124,6 +124,16 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     act(() => {
       closeBtn.click()
     })
+    expect(container.querySelector("select#parser")).toBeNull()
+    expect(container.querySelector<HTMLInputElement>('input[type="hidden"][name="parser"]')?.value).toBe("auto")
+
+    // Re-opening manual override on VCB and switching to Agribank (single parser) resets to auto mode.
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-parser-override-toggle]")!.click()
+    })
+    expect(container.querySelector("select#parser")).not.toBeNull()
+    const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
+    setSelectValue(accountSelect, AGRIBANK_ACCOUNT.id)
     expect(container.querySelector("select#parser")).toBeNull()
     expect(container.querySelector<HTMLInputElement>('input[type="hidden"][name="parser"]')?.value).toBe("auto")
   })
@@ -183,7 +193,17 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     })
 
     const preset = getSampleBankPreset("mb")
+    const staleFile = new File(["col_a,col_b\n1,2"], "stale-picker.csv", { type: "text/csv" })
     const sampleFile = new File([preset.csv], "mb-saoke.csv", { type: "text/csv" })
+    const fileInput = container.querySelector<HTMLInputElement>("input#file")!
+    // Simulate a browser where <input type="file">.files still holds a previously picked file.
+    Object.defineProperty(fileInput, "files", {
+      configurable: true,
+      get: () => [staleFile] as unknown as FileList,
+      set: () => {
+        throw new Error("read-only FileList")
+      },
+    })
     const dropzone = container.querySelector<HTMLElement>("[data-dropzone]")!
 
     act(() => {
