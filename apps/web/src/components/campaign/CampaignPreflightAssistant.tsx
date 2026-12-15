@@ -261,6 +261,13 @@ function buildCopyFaqsText(faqs: readonly SuggestedFaq[]): string {
   return faqs.map((faq, idx) => `${idx + 1}. Hỏi: ${faq.question}\n   Đáp: ${faq.answer}`).join("\n\n")
 }
 
+function hasDecree93Disclosure(storyText: string, snippet: string): boolean {
+  const trimmed = snippet.trim()
+  if (!trimmed) return false
+  if (storyText.includes(trimmed)) return true
+  return trimmed.startsWith(DECREE93_DISCLOSURE_HEADING_VI) && storyText.includes(DECREE93_DISCLOSURE_HEADING_VI)
+}
+
 /**
  * Calm, opt-in AI Campaign Pre-Flight & Decree 93/2021 + DOSafe Assistant
  * (`DOS/Give#632`), reusable on both `/tao-chien-dich` (`surface="create"`) and
@@ -535,6 +542,10 @@ export function CampaignPreflightAssistant({
 
     const rawStory = freshDom.story ?? liveDraft?.story ?? initialDraft.story
     const rawGoal = freshDom.goalAmountVnd ?? liveDraft?.goalAmountVnd ?? initialDraft.goalAmountVnd
+    const boundedFaqCount =
+      typeof effectiveFaqCount === "number" && Number.isFinite(effectiveFaqCount)
+        ? Math.max(0, Math.trunc(effectiveFaqCount))
+        : undefined
 
     const payload: CampaignPreflightRequest = {
       surface,
@@ -556,9 +567,7 @@ export function CampaignPreflightAssistant({
         (freshDom.startsAt ?? liveDraft?.startsAt ?? initialDraft.startsAt ?? "")?.trim().slice(0, 64) || undefined,
       endsAt: (freshDom.endsAt ?? liveDraft?.endsAt ?? initialDraft.endsAt ?? "")?.trim().slice(0, 64) || undefined,
       ...(boundedMilestones && boundedMilestones.length > 0 ? { milestones: boundedMilestones } : {}),
-      ...(typeof effectiveFaqCount === "number" && Number.isFinite(effectiveFaqCount)
-        ? { faqCount: Math.max(0, Math.trunc(effectiveFaqCount)) }
-        : {}),
+      ...(boundedFaqCount !== undefined ? { faqCount: boundedFaqCount } : {}),
     }
 
     // Optional DOSafe financial/phone check inputs apply ONLY on `surface="create"` for owners.
@@ -840,11 +849,7 @@ export function CampaignPreflightAssistant({
     if (!trimmedSnippet) return
 
     const currentText = textarea.value
-    if (
-      currentText.includes(trimmedSnippet) ||
-      (trimmedSnippet.startsWith(DECREE93_DISCLOSURE_HEADING_VI) &&
-        currentText.includes(DECREE93_DISCLOSURE_HEADING_VI))
-    ) {
+    if (hasDecree93Disclosure(currentText, trimmedSnippet)) {
       setStatusAnnouncement("Đoạn cam kết minh bạch Nghị định 93 đã có sẵn trong ô Câu chuyện.")
       return
     }
@@ -890,8 +895,8 @@ export function CampaignPreflightAssistant({
 
     const targetEl = questionEl ?? answerEl
     const parentDetails = targetEl?.closest("details")
-    if (parentDetails && "open" in parentDetails) {
-      ;(parentDetails as HTMLDetailsElement).open = true
+    if (parentDetails) {
+      parentDetails.open = true
     }
     const doc = rootRef.current?.ownerDocument
     const scrollTarget = targetEl ?? doc?.getElementById("faqs") ?? null
@@ -947,12 +952,7 @@ export function CampaignPreflightAssistant({
     response && typeof response.coach.decree93DisclosureSnippetVi === "string"
       ? response.coach.decree93DisclosureSnippetVi.trim()
       : ""
-  const currentStoryText = currentDraft.story ?? ""
-  const isDecree93InStory =
-    Boolean(decree93Snippet) &&
-    (currentStoryText.includes(decree93Snippet) ||
-      (decree93Snippet.startsWith(DECREE93_DISCLOSURE_HEADING_VI) &&
-        currentStoryText.includes(DECREE93_DISCLOSURE_HEADING_VI)))
+  const isDecree93InStory = hasDecree93Disclosure(currentDraft.story ?? "", decree93Snippet)
 
   return (
     <section
@@ -1457,9 +1457,7 @@ export function CampaignPreflightAssistant({
                           Cam kết minh bạch Nghị định 93/2021 (chèn 1 chạm)
                         </p>
                         <InfoTip label="Giải thích đoạn cam kết minh bạch Nghị định 93">
-                          Đoạn cam kết tóm tắt Điều 17–19 Nghị định 93/2021/NĐ-CP về tài khoản chuyên biệt, công khai
-                          sao kê – chứng từ, thời hạn phân phối và xử lý kinh phí dư. Thao tác chỉ nối thêm vào cuối
-                          câu chuyện, tuyệt đối không ghi đè nội dung bạn đang viết.
+                          Tóm tắt Điều 17–19 NĐ 93/2021/NĐ-CP; chỉ nối vào cuối câu chuyện, không ghi đè bản nháp.
                         </InfoTip>
                       </div>
                       {activeDecree93Undo ? (
@@ -1620,8 +1618,7 @@ export function CampaignPreflightAssistant({
                           Gợi ý câu hỏi thường gặp (FAQ) ({suggestedFaqs.length} câu)
                         </p>
                         <InfoTip label="Giải thích cách điền nhanh câu hỏi thường gặp">
-                          Bấm &ldquo;Điền vào biểu mẫu FAQ&rdquo; để điền sẵn câu hỏi và câu trả lời vào mục Câu hỏi
-                          thường gặp bên dưới, sau đó kiểm tra và bấm &ldquo;Thêm câu hỏi&rdquo;.
+                          Điền sẵn câu hỏi và câu trả lời vào biểu mẫu bên dưới để bạn kiểm tra trước khi bấm Thêm.
                         </InfoTip>
                       </div>
                     </div>
