@@ -3,10 +3,12 @@ import { Be_Vietnam_Pro } from "next/font/google"
 import { headers } from "next/headers"
 import type { ReactNode } from "react"
 
+import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics"
 import { RingBoxScroll } from "@/components/layout/RingBoxScroll"
 import { SiteFooter } from "@/components/layout/SiteFooter"
 import { SiteHeader } from "@/components/layout/SiteHeader"
 import { Toaster } from "@/components/ui/Toaster"
+import { resolveGaMeasurementId } from "@/lib/analytics/ga4"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession, type Session } from "@/lib/auth/session"
 import { EMBED_HEADER } from "@/lib/embed"
@@ -59,6 +61,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   const session = await getSession()
   const unread = session ? await unreadNotices(session) : null
+  const gaMeasurementId = resolveGaMeasurementId(process.env)
 
   return (
     <html lang="vi" className={font.variable}>
@@ -70,6 +73,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteFooter />
         <RingBoxScroll />
         <Toaster />
+        {gaMeasurementId ? <GoogleAnalytics measurementId={gaMeasurementId} /> : null}
       </body>
     </html>
   )
