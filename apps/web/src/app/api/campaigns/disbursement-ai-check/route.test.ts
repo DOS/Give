@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -26,6 +26,8 @@ import {
   type DisbursementAiCheckResponse,
 } from "@/lib/disbursement-receipt"
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const {
   consumeDisbursementAiRateLimit,
   deriveDisbursementAiRateLimitKey,
@@ -153,6 +155,12 @@ function expectSecurityHeaders(res: Response) {
   expect(res.headers.get("cache-control")).toBe("no-store")
   expect(res.headers.get("x-content-type-options")).toBe("nosniff")
 }
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   resetDisbursementAiRateLimitForTest()
@@ -323,7 +331,7 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
     // Simulate verified owner quota consumption inside `runDisbursementReceiptAiCheck`
     mocks.runDisbursementReceiptAiCheck.mockImplementation(async (_input, session) => {
       const key = deriveDisbursementAiRateLimitKey({ userId: session.user.id })
-      const rl = consumeDisbursementAiRateLimit(key)
+      const rl = await consumeDisbursementAiRateLimit(key)
       if (!rl.allowed) {
         return {
           ok: false,
@@ -420,6 +428,22 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
       arrayBufferSpy.mockRestore()
     }
 
+    // Service-side 503 with retryAfterSeconds propagates Retry-After header + retryAfterSeconds
+    mocks.runDisbursementReceiptAiCheck.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      code: "AI_UNAVAILABLE",
+      error: "Hệ thống kiểm soát lưu lượng tạm gián đoạn.",
+      retryAfterSeconds: 60,
+    })
+    const service503 = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(service503.status).toBe(503)
+    expectSecurityHeaders(service503)
+    expect(service503.headers.get("retry-after")).toBe("60")
+    const body503 = (await service503.json()) as DisbursementAiCheckErrorResponse
+    expect(body503.code).toBe("AI_UNAVAILABLE")
+    expect(body503.retryAfterSeconds).toBe(60)
+
     // Unexpected throw -> 500 without leaking raw exception details
     mocks.runDisbursementReceiptAiCheck.mockRejectedValueOnce(new Error("Secret 0912345678 stack"))
     const crashed = await POST(buildMultipartRequest(VALID_PNG_BYTES))
@@ -428,5 +452,47 @@ describe("POST /api/campaigns/disbursement-ai-check (Give v31A Phase 1, DOS/Give
     const text = await crashed.text()
     expect(text).not.toContain("0912345678")
     expect(text).not.toContain("Secret")
+  })
+
+  it("enforces shared cross-instance global daily cap on dry-run pre-check with 429 and Retry-After", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    setAiRateLimitStoreForTests(sharedStore)
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "shared-secret")
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.receiptReader, "2")
+
+    const keyA = deriveDisbursementAiRateLimitKey({ userId: TEST_SESSION.user.id })
+    const keyB = deriveDisbursementAiRateLimitKey({ userId: "99999999-9999-4999-8999-999999999999" })
+    expect((await consumeDisbursementAiRateLimit(keyA)).allowed).toBe(true)
+    expect((await consumeDisbursementAiRateLimit(keyB)).allowed).toBe(true)
+
+    const capped = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(capped.status).toBe(429)
+    expectSecurityHeaders(capped)
+    const retryAfter = Number(capped.headers.get("retry-after"))
+    expect(Number.isInteger(retryAfter) && retryAfter >= 1).toBe(true)
+    const body = (await capped.json()) as DisbursementAiCheckErrorResponse
+    expect(body.code).toBe("RATE_LIMITED")
+    expect(body.error).toContain("hạn mức")
+    expect(body.retryAfterSeconds).toBe(retryAfter)
+    expect(mocks.runDisbursementReceiptAiCheck).not.toHaveBeenCalled()
+  })
+
+  it("fails closed with 503 AI_UNAVAILABLE and Retry-After in production when durable store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const failingStore = { consume: vi.fn().mockRejectedValue(new Error("store outage")) }
+    setAiRateLimitStoreForTests(failingStore)
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-secret")
+
+    const res = await POST(buildMultipartRequest(VALID_PNG_BYTES))
+    expect(res.status).toBe(503)
+    expectSecurityHeaders(res)
+    expect(res.headers.get("retry-after")).toBe("60")
+    const body = (await res.json()) as DisbursementAiCheckErrorResponse
+    expect(body.code).toBe("AI_UNAVAILABLE")
+    expect(body.retryAfterSeconds).toBe(60)
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(mocks.runDisbursementReceiptAiCheck).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })

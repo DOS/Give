@@ -58,6 +58,17 @@ describe("server/rate-limit/ai-rate-limit (DOS/Give#685)", () => {
   it("parses and clamps env-overridable daily caps safely", () => {
     expect(resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.imageScan, AI_DAILY_CAP_DEFAULTS.imageScan, {})).toBe(150)
     expect(
+      resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.campaignPreflight, AI_DAILY_CAP_DEFAULTS.campaignPreflight, {})
+    ).toBe(300)
+    expect(resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.receiptReader, AI_DAILY_CAP_DEFAULTS.receiptReader, {})).toBe(300)
+    expect(resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.updateCoach, AI_DAILY_CAP_DEFAULTS.updateCoach, {})).toBe(400)
+    expect(resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.impactCoach, AI_DAILY_CAP_DEFAULTS.impactCoach, {})).toBe(200)
+    expect(
+      resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.campaignPreflight, AI_DAILY_CAP_DEFAULTS.campaignPreflight, {
+        [AI_DAILY_CAP_ENV_KEYS.campaignPreflight]: "75",
+      })
+    ).toBe(75)
+    expect(
       resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.imageScan, 150, {
         [AI_DAILY_CAP_ENV_KEYS.imageScan]: "42",
       })

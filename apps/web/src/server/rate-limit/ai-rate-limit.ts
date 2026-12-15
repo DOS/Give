@@ -16,13 +16,17 @@ export const AI_STORE_UNAVAILABLE_RETRY_AFTER_SECONDS = 60
 export const AI_DAILY_CAP_MIN = 1
 export const AI_DAILY_CAP_MAX = 100_000
 
-/** Default global daily AI call caps per anonymous endpoint (env-overridable). */
+/** Default global daily AI call caps per AI endpoint (env-overridable). */
 export const AI_DAILY_CAP_DEFAULTS = {
   imageScan: 150,
   columnMap: 200,
   publicScreening: 300,
   publicChatSessions: 200,
   publicChatMessages: 500,
+  campaignPreflight: 300,
+  receiptReader: 300,
+  updateCoach: 400,
+  impactCoach: 200,
 } as const
 
 /** Environment variable names overriding each endpoint's global daily AI cap. */
@@ -32,6 +36,10 @@ export const AI_DAILY_CAP_ENV_KEYS = {
   publicScreening: "GIVE_AI_DAILY_CAP_PUBLIC_SCREENING",
   publicChatSessions: "GIVE_AI_DAILY_CAP_PUBLIC_CHAT_SESSIONS",
   publicChatMessages: "GIVE_AI_DAILY_CAP_PUBLIC_CHAT_MESSAGES",
+  campaignPreflight: "GIVE_AI_DAILY_CAP_CAMPAIGN_PREFLIGHT",
+  receiptReader: "GIVE_AI_DAILY_CAP_RECEIPT_READER",
+  updateCoach: "GIVE_AI_DAILY_CAP_UPDATE_COACH",
+  impactCoach: "GIVE_AI_DAILY_CAP_IMPACT_COACH",
 } as const
 
 export type AiRateLimitScope = "ok" | "client" | "global" | "store_unavailable"

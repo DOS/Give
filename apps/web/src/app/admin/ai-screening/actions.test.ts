@@ -111,10 +111,11 @@ const runTrustScreeningMock = vi.hoisted(() =>
 )
 
 const checkScreeningRateLimitMock = vi.hoisted(() =>
-  vi.fn(() => {
+  vi.fn(async () => {
     if (!state.rateAllowed) {
       return {
         allowed: false as const,
+        scope: "client" as const,
         retryAfterSeconds: state.rateRetryAfterSeconds || 1200,
         limit: state.rateLimit,
       }

@@ -587,10 +587,12 @@ export function CampaignPreflightAssistant({
         }
         if (res.status === 429) {
           const retryAfter = parseRetryAfterSeconds(res.headers.get("Retry-After"), errorBody?.retryAfterSeconds)
-          const msg = retryAfter
-            ? `Bạn đã đạt giới hạn kiểm tra AI tạm thời. Vui lòng thử lại sau ${retryAfter} giây (bản nháp của bạn vẫn được giữ nguyên).`
-            : errorBody?.messageVi ||
-              "Bạn đã đạt giới hạn kiểm tra AI (8 lần mỗi 15 phút). Vui lòng thử lại sau ít phút."
+          const serverMsg = errorBody?.messageVi?.trim()
+          const msg =
+            serverMsg ||
+            (retryAfter
+              ? `Bạn đã đạt giới hạn kiểm tra AI tạm thời. Vui lòng thử lại sau ${retryAfter} giây (bản nháp của bạn vẫn được giữ nguyên).`
+              : "Bạn đã đạt giới hạn kiểm tra AI (8 lần mỗi 15 phút). Vui lòng thử lại sau ít phút.")
           setErrorState({ tone: "warning", messageVi: msg })
           setStatusAnnouncement(msg)
           return

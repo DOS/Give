@@ -117,6 +117,31 @@ describe("ai-screening/rate-limit", () => {
     expect(errorSpy).toHaveBeenCalled()
   })
 
+  it("shares durable rate-limit state across instances for organizer and admin surfaces", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    const env = { GIVE_RATE_LIMIT_SECRET: "shared-screening-secret" }
+    const orgKey = deriveScreeningRateLimitKey("organizer", { userId: "org-user-1", env })
+    const adminKey = deriveScreeningRateLimitKey("admin", { userId: "admin-user-1", env })
+
+    for (let i = 0; i < SCREENING_RATE_LIMIT_POLICIES.organizer.limit; i += 1) {
+      expect((await checkScreeningRateLimit("organizer", orgKey, { env, store: sharedStore })).allowed).toBe(true)
+    }
+    const orgBlocked = await checkScreeningRateLimit("organizer", orgKey, { env, store: sharedStore })
+    expect(orgBlocked.allowed).toBe(false)
+    if (!orgBlocked.allowed) {
+      expect(orgBlocked.scope).toBe("client")
+      expect(orgBlocked.retryAfterSeconds).toBeGreaterThan(0)
+    }
+
+    // Admin surface uses its own isolated durable bucket on the same shared store
+    const adminRes = await checkScreeningRateLimit("admin", adminKey, { env, store: sharedStore })
+    expect(adminRes).toEqual({
+      allowed: true,
+      remaining: SCREENING_RATE_LIMIT_POLICIES.admin.limit - 1,
+      limit: SCREENING_RATE_LIMIT_POLICIES.admin.limit,
+    })
+  })
+
   it("caps in-memory buckets at SCREENING_RATE_LIMIT_MAX_BUCKETS", async () => {
     const now = 1_700_000_000_000
     for (let i = 0; i < SCREENING_RATE_LIMIT_MAX_BUCKETS + 25; i += 1) {

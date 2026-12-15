@@ -486,14 +486,28 @@ describe("ClosingImpactAssistant (DOS/Give#664)", () => {
           headers: { "Content-Type": "application/json" },
         })
       )
-      // 6th call: 429 with Retry-After header
+      // 6th call: 429 without server message falls back to Retry-After header
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: false, code: "RATE_LIMITED", error: "Quá giới hạn." }), {
+        new Response(JSON.stringify({}), {
           status: 429,
           headers: { "Content-Type": "application/json", "Retry-After": "42" },
         })
       )
-      // 7th call: malformed 200 JSON schema
+      // 7th call: 429 global daily cap prefers server Vietnamese message over raw seconds
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: false,
+            code: "RATE_LIMITED",
+            error: "Hệ thống đã đạt hạn mức kiểm tra báo cáo tác động AI trong ngày. Vui lòng thử lại vào ngày mai.",
+          }),
+          {
+            status: 429,
+            headers: { "Content-Type": "application/json", "Retry-After": "43200" },
+          }
+        )
+      )
+      // 8th call: malformed 200 JSON schema
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ ok: true, scope: "invalid_scope" }), {
           status: 200,
@@ -606,6 +620,13 @@ describe("ClosingImpactAssistant (DOS/Give#664)", () => {
       runBtn.click()
     })
     expect(assistant.querySelector("[data-impact-ai-error]")?.textContent).toContain("42 giây")
+
+    await act(async () => {
+      runBtn.click()
+    })
+    const dailyCapError = assistant.querySelector("[data-impact-ai-error]")?.textContent ?? ""
+    expect(dailyCapError).toContain("hạn mức")
+    expect(dailyCapError).not.toContain("43200 giây")
 
     await act(async () => {
       runBtn.click()

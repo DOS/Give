@@ -773,10 +773,12 @@ export function DisbursementEvidenceAiMasker({
           }
           if (res.status === 429) {
             const retryAfter = parseRetryAfterSeconds(res.headers.get("Retry-After"), errorBody?.retryAfterSeconds)
-            const msg = retryAfter
-              ? `Bạn đã đạt giới hạn lượt kiểm tra chứng từ bằng AI tạm thời. Vui lòng thử lại sau ${retryAfter} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`
-              : serverError ||
-                "Bạn đã đạt giới hạn lượt kiểm tra chứng từ bằng AI. Vui lòng thử lại sau ít phút; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng."
+            const serverMsg = serverError && serverError !== "rate_limited" ? serverError : ""
+            const msg =
+              serverMsg ||
+              (retryAfter
+                ? `Bạn đã đạt giới hạn lượt kiểm tra chứng từ bằng AI tạm thời. Vui lòng thử lại sau ${retryAfter} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`
+                : "Bạn đã đạt giới hạn lượt kiểm tra chứng từ bằng AI. Vui lòng thử lại sau ít phút; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.")
             setAiError({ tone: "warning", messageVi: msg })
             setStatusAnnouncement(msg)
             return

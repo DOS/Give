@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -39,6 +39,8 @@ import {
 } from "@/lib/campaign-update-assistant"
 import type { CampaignWithRefs, Db, Milestone } from "@/lib/campaigns"
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const {
   _resetCampaignUpdateAiRateLimitForTests,
   buildCampaignUpdateCoachPrompt,
@@ -150,6 +152,12 @@ function makeRequest(overrides: Partial<CampaignUpdateAiRequest> = {}): Campaign
     ...overrides,
   }
 }
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   _resetCampaignUpdateAiRateLimitForTests()
@@ -279,41 +287,125 @@ describe("update-coach authorization (#264 co-organizer safe & locked statuses)"
   })
 })
 
-describe("split HMAC sliding-window rate limiter & eviction protection", () => {
-  it("read-only isCampaignUpdateAiRateLimited never allocates buckets", () => {
+describe("durable HMAC rate limiter, dry-run pre-check, global daily cap & fail-closed store", () => {
+  it("read-only isCampaignUpdateAiRateLimited never allocates buckets", async () => {
     for (let i = 0; i < 50; i += 1) {
-      const check = isCampaignUpdateAiRateLimited(`forged-user-${i}`, FIXED_NOW_MS)
+      const check = await isCampaignUpdateAiRateLimited(`forged-user-${i}`, FIXED_NOW_MS)
       expect(check.allowed).toBe(true)
     }
     expect(getCampaignUpdateAiRateLimitBucketCountForTest()).toBe(0)
   })
 
-  it("enforces 10 req / 15 min via consumeCampaignUpdateAiRateLimit and resets after window", () => {
+  it("enforces 10 req / 15 min via consumeCampaignUpdateAiRateLimit and resets after window", async () => {
     const key1 = deriveCampaignUpdateAiRateLimitKey({ userId: OWNER_ID, secretOverride: "test-secret" })
     expect(key1).not.toContain(OWNER_ID)
 
     for (let i = 0; i < CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS; i += 1) {
-      const res = consumeCampaignUpdateAiRateLimit(OWNER_ID, FIXED_NOW_MS + i * 1_000)
+      const res = await consumeCampaignUpdateAiRateLimit(OWNER_ID, FIXED_NOW_MS + i * 1_000)
       expect(res.allowed).toBe(true)
     }
 
     // Read-only check now reports rate limited
-    const preCheck = isCampaignUpdateAiRateLimited(OWNER_ID, FIXED_NOW_MS + 15_000)
+    const preCheck = await isCampaignUpdateAiRateLimited(OWNER_ID, FIXED_NOW_MS + 15_000)
     expect(preCheck.allowed).toBe(false)
     if (!preCheck.allowed) {
+      expect(preCheck.scope).toBe("client")
       expect(preCheck.retryAfterSeconds).toBeGreaterThan(0)
     }
 
     // Mutating consume also rejects 11th request
-    const eleventh = consumeCampaignUpdateAiRateLimit(OWNER_ID, FIXED_NOW_MS + 15_000)
+    const eleventh = await consumeCampaignUpdateAiRateLimit(OWNER_ID, FIXED_NOW_MS + 15_000)
     expect(eleventh.allowed).toBe(false)
 
     // After 15 minutes, allowed again
-    const afterWindow = consumeCampaignUpdateAiRateLimit(
+    const afterWindow = await consumeCampaignUpdateAiRateLimit(
       OWNER_ID,
       FIXED_NOW_MS + CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS + 10_000
     )
     expect(afterWindow.allowed).toBe(true)
+  })
+
+  it("shares durable quota across instances and enforces global daily cap in service", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.updateCoach]: "2",
+    }
+
+    const preCheck = await isCampaignUpdateAiRateLimited(OWNER_ID, {
+      nowMs: FIXED_NOW_MS,
+      env,
+      store: sharedStore,
+    })
+    expect(preCheck.allowed).toBe(true)
+    expect(sharedStore.size()).toBe(0)
+
+    for (let i = 0; i < 2; i += 1) {
+      const ok = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
+        skipExternalCalls: true,
+        env,
+        rateLimitStore: sharedStore,
+        nowMs: FIXED_NOW_MS + i * 1_000,
+      })
+      expect(ok.ok).toBe(true)
+    }
+
+    const dryRunCapped = await isCampaignUpdateAiRateLimited(EDITOR_ID, {
+      nowMs: FIXED_NOW_MS + 3_000,
+      env,
+      store: sharedStore,
+    })
+    expect(dryRunCapped).toMatchObject({ allowed: false, scope: "global" })
+
+    const blocked = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
+      skipExternalCalls: true,
+      env,
+      rateLimitStore: sharedStore,
+      nowMs: FIXED_NOW_MS + 4_000,
+    })
+    expect(blocked).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED" })
+    if (!blocked.ok) {
+      expect(blocked.error).toContain("hạn mức")
+      expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("fails closed with 503 AI_UNAVAILABLE in production when durable store throws", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("store outage")),
+    }
+
+    const dryRun = await isCampaignUpdateAiRateLimited(OWNER_ID, {
+      nowMs: FIXED_NOW_MS,
+      env: prodEnv,
+      store: failingStore,
+    })
+    expect(dryRun).toEqual({
+      allowed: false,
+      scope: "store_unavailable",
+      retryAfterSeconds: 60,
+      limit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
+    })
+
+    const res = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
+      skipExternalCalls: true,
+      env: prodEnv,
+      rateLimitStore: failingStore,
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(res).toMatchObject({
+      ok: false,
+      status: 503,
+      code: "AI_UNAVAILABLE",
+      retryAfterSeconds: 60,
+    })
+    expect(failingStore.consume).toHaveBeenCalledTimes(2)
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })
 

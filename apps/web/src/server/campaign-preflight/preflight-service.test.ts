@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -50,6 +50,8 @@ vi.mock("@/server/ai-screening", async (importOriginal) => {
   }
 })
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const { emptyDbCrossCheckResult } = await import("@/server/ai-screening/db-crosscheck")
 const {
   buildCampaignCoachPrompt,
@@ -59,6 +61,8 @@ const {
   CampaignPreflightRequestSchema,
   checkCampaignPreflightRateLimit,
   deriveCampaignPreflightRateLimitKey,
+  getCampaignPreflightRateLimitBucketCountForTest,
+  isCampaignPreflightRateLimited,
   parseDosClawCoachOutput,
   reconcileCoachMilestones,
   resetCampaignPreflightRateLimitForTest,
@@ -114,10 +118,17 @@ function makeBaseRequest(overrides: Record<string, unknown> = {}) {
   })
 }
 
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
 beforeEach(() => {
   resetCampaignPreflightRateLimitForTest()
   vi.clearAllMocks()
   dbMocks.dbAs.mockReturnValue({ __mockDb: true })
+  dbMocks.getOrganizer.mockResolvedValue(null)
   dbMocks.runGiveDbCrossCheck.mockResolvedValue(emptyDbCrossCheckResult(false))
   dbMocks.listMilestones.mockResolvedValue([])
 })
@@ -160,8 +171,8 @@ describe("CampaignPreflightRequestSchema", () => {
   })
 })
 
-describe("Campaign pre-flight HMAC rate limiter (8 req / 15 min)", () => {
-  it("enforces 8 requests per 15 minutes per userId and recovers after window expiry", () => {
+describe("Campaign pre-flight durable HMAC rate limiter (8 req / 15 min + global daily cap)", () => {
+  it("enforces 8 requests per 15 minutes per userId and recovers after window expiry", async () => {
     const key = deriveCampaignPreflightRateLimitKey({
       userId: OWNER_USER_ID,
       secretOverride: "test-secret-key",
@@ -182,19 +193,212 @@ describe("Campaign pre-flight HMAC rate limiter (8 req / 15 min)", () => {
 
     const t0 = 1_700_000_000_000
     for (let i = 0; i < CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS; i += 1) {
-      const res = checkCampaignPreflightRateLimit(key, t0 + i * 1_000)
+      const res = await checkCampaignPreflightRateLimit(key, t0 + i * 1_000)
       expect(res.allowed).toBe(true)
     }
 
-    const blocked = checkCampaignPreflightRateLimit(key, t0 + 10_000)
+    const blocked = await checkCampaignPreflightRateLimit(key, t0 + 10_000)
     expect(blocked.allowed).toBe(false)
     if (!blocked.allowed) {
+      expect(blocked.scope).toBe("client")
       expect(blocked.retryAfterSeconds).toBeGreaterThan(0)
       expect(blocked.limit).toBe(8)
     }
 
-    const afterWindow = checkCampaignPreflightRateLimit(key, t0 + CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS + 1_000)
+    const afterWindow = await checkCampaignPreflightRateLimit(key, t0 + CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS + 1_000)
     expect(afterWindow.allowed).toBe(true)
+  })
+
+  it("shares quota across simulated serverless instances via shared store and enforces global daily cap", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.campaignPreflight]: "3",
+    }
+    const userA = deriveCampaignPreflightRateLimitKey({ userId: OWNER_USER_ID, env })
+    const userB = deriveCampaignPreflightRateLimitKey({ userId: EDITOR_USER_ID, env })
+    const t0 = Date.parse("2026-12-15T01:00:00.000Z")
+
+    expect((await checkCampaignPreflightRateLimit(userA, { nowMs: t0, env, store: sharedStore })).allowed).toBe(true)
+    expect((await checkCampaignPreflightRateLimit(userA, { nowMs: t0 + 1_000, env, store: sharedStore })).allowed).toBe(
+      true
+    )
+    expect((await checkCampaignPreflightRateLimit(userB, { nowMs: t0 + 2_000, env, store: sharedStore })).allowed).toBe(
+      true
+    )
+
+    const capped = await checkCampaignPreflightRateLimit(userB, { nowMs: t0 + 3_000, env, store: sharedStore })
+    expect(capped).toMatchObject({
+      allowed: false,
+      scope: "global",
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    })
+    if (!capped.allowed) {
+      expect(capped.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("fails closed with store_unavailable in production when durable store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("rpc timeout")),
+    }
+    const key = deriveCampaignPreflightRateLimitKey({ userId: OWNER_USER_ID, env: prodEnv })
+
+    const decision = await checkCampaignPreflightRateLimit(key, {
+      nowMs: FIXED_NOW_MS,
+      env: prodEnv,
+      store: failingStore,
+    })
+
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(decision).toEqual({
+      allowed: false,
+      scope: "store_unavailable",
+      retryAfterSeconds: 60,
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    })
+    expect(consoleErrorSpy).toHaveBeenCalled()
+  })
+
+  it("read-only isCampaignPreflightRateLimited creates 0 buckets and never burns quota before authz", async () => {
+    const key = deriveCampaignPreflightRateLimitKey({
+      userId: OWNER_USER_ID,
+      secretOverride: "test-secret-key",
+    })
+    const t0 = Date.parse("2026-12-15T01:00:00.000Z")
+
+    for (let i = 0; i < 15; i += 1) {
+      const check = await isCampaignPreflightRateLimited(key, t0 + i * 1_000)
+      expect(check).toEqual({
+        allowed: true,
+        remaining: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+        limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+      })
+    }
+    expect(getCampaignPreflightRateLimitBucketCountForTest()).toBe(0)
+
+    for (let i = 0; i < CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS; i += 1) {
+      expect((await checkCampaignPreflightRateLimit(key, t0 + i * 1_000)).allowed).toBe(true)
+    }
+
+    const dryRunBlocked = await isCampaignPreflightRateLimited(key, t0 + 10_000)
+    expect(dryRunBlocked).toMatchObject({
+      allowed: false,
+      scope: "client",
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    })
+  })
+
+  it("rejects forged/expired JWT (401, with & without campaignId) and unauthorized campaignId (403) with 0 quota burned", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.campaignPreflight]: "1",
+    }
+
+    // 1. Forged JWT without campaignId (`surface: "create"`) -> 401 unauthorized, 0 buckets
+    dbMocks.getOrganizer.mockRejectedValueOnce({ code: "PGRST301", message: "JWT forged" })
+    const forgedCreate = await runCampaignPreflight(
+      makeBaseRequest({ surface: "create" }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forgedCreate).toMatchObject({ ok: false, status: 401, error: "unauthorized" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 2. Expired JWT with campaignId on getCampaignById -> 401 unauthorized, 0 buckets
+    dbMocks.getCampaignById.mockRejectedValueOnce({ code: "PGRST303", message: "JWT expired" })
+    const forgedEditor = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forgedEditor).toMatchObject({ ok: false, status: 401, error: "unauthorized" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 3. Expired JWT with campaignId on getMyCampaignRole -> 401 unauthorized, 0 buckets
+    dbMocks.getCampaignById.mockResolvedValueOnce({
+      id: TEST_CAMPAIGN_ID,
+      slug: "hoc-bong",
+      organizer_id: OWNER_USER_ID,
+      type: "give",
+    })
+    dbMocks.getMyCampaignRole.mockRejectedValueOnce({ code: "PGRST301", message: "JWT rejected" })
+    const forgedRole = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(STRANGER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forgedRole).toMatchObject({ ok: false, status: 401, error: "unauthorized" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 4. Unauthorized campaignId (403 forbidden) -> 0 buckets burned
+    dbMocks.getCampaignById.mockResolvedValueOnce({
+      id: TEST_CAMPAIGN_ID,
+      slug: "hoc-bong",
+      organizer_id: OWNER_USER_ID,
+      type: "give",
+    })
+    dbMocks.getMyCampaignRole.mockResolvedValueOnce(null)
+    const forbidden = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(STRANGER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forbidden).toMatchObject({ ok: false, status: 403, error: "forbidden" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 5. Verified owner still has the 1 global daily slot intact -> succeeds, then 2nd call hits global 429
+    const firstAllowed = await runCampaignPreflight(
+      makeBaseRequest({ surface: "create" }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(firstAllowed.ok).toBe(true)
+
+    const secondCapped = await runCampaignPreflight(
+      makeBaseRequest({ surface: "create" }),
+      makeSession(EDITOR_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS + 1_000 }
+    )
+    expect(secondCapped).toMatchObject({ ok: false, status: 429, error: "rate_limited" })
+    if (!secondCapped.ok) {
+      expect(secondCapped.messageVi).toContain("hạn mức")
+      expect(secondCapped.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("returns 503 ai_unavailable with retryAfterSeconds in production when durable store fails inside service", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("supabase rpc outage")),
+    }
+
+    const res = await runCampaignPreflight(makeBaseRequest({ surface: "create" }), makeSession(OWNER_USER_ID), {
+      skipExternalCalls: true,
+      env: prodEnv,
+      rateLimitStore: failingStore,
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(res).toMatchObject({
+      ok: false,
+      status: 503,
+      error: "ai_unavailable",
+      retryAfterSeconds: 60,
+    })
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })
 

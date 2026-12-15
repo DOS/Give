@@ -767,6 +767,7 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
       name: string
       handler: () => Promise<Response>
       expectedText: string
+      unexpectedText?: string
     }> = [
       {
         name: "429 Retry-After",
@@ -776,6 +777,23 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
             headers: { "Content-Type": "application/json", "Retry-After": "45" },
           }),
         expectedText: "45 giây",
+      },
+      {
+        name: "429 global daily cap",
+        handler: async () =>
+          new Response(
+            JSON.stringify({
+              ok: false,
+              code: "RATE_LIMITED",
+              error: "Hệ thống đã đạt hạn mức đọc hóa đơn AI trong ngày. Vui lòng thử lại vào ngày mai.",
+            }),
+            {
+              status: 429,
+              headers: { "Content-Type": "application/json", "Retry-After": "43200" },
+            }
+          ),
+        expectedText: "hạn mức",
+        unexpectedText: "43200 giây",
       },
       {
         name: "401 unauthorized",
@@ -838,6 +856,9 @@ describe("DisbursementEvidenceAiMasker (DOS/Give#640)", () => {
       await flushUi()
 
       expect(container.textContent, scenario.name).toContain(scenario.expectedText)
+      if (scenario.unexpectedText) {
+        expect(container.textContent, scenario.name).not.toContain(scenario.unexpectedText)
+      }
       // User form input is preserved
       expect(purposeEl.value, scenario.name).toBe("Nội dung người tổ chức đã nhập")
       // Local PII redaction remains enabled & clickable even after AI error

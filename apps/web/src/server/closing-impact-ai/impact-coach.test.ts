@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -44,6 +44,8 @@ import {
 } from "@/lib/closing-impact-assistant"
 import { formatVndBigInt } from "@/lib/decree-93-report"
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const {
   _resetClosingImpactAiRateLimitForTests,
   buildClosingImpactCoachPrompt,
@@ -186,6 +188,12 @@ function makeRequest(overrides: Partial<ClosingImpactAiRequest> = {}): ClosingIm
     ...overrides,
   }
 }
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   _resetClosingImpactAiRateLimitForTests()
@@ -339,10 +347,10 @@ describe("impact-coach authorization (#264 owner vs editor vs viewer/outsider & 
   })
 })
 
-describe("split HMAC sliding-window rate limiter", () => {
-  it("read-only pre-check never allocates buckets and consume enforces 10/15m sliding window", () => {
+describe("durable HMAC rate limiter, dry-run pre-check, global daily cap & fail-closed store", () => {
+  it("read-only pre-check never allocates buckets and consume enforces 10/15m window", async () => {
     for (let i = 0; i < 30; i += 1) {
-      expect(isClosingImpactAiRateLimited(`forged-${i}`, FIXED_NOW_MS).allowed).toBe(true)
+      expect((await isClosingImpactAiRateLimited(`forged-${i}`, FIXED_NOW_MS)).allowed).toBe(true)
     }
     expect(getClosingImpactAiRateLimitBucketCountForTest()).toBe(0)
 
@@ -350,15 +358,104 @@ describe("split HMAC sliding-window rate limiter", () => {
     expect(hmacKey).not.toContain(OWNER_ID)
 
     for (let i = 0; i < CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS; i += 1) {
-      expect(consumeClosingImpactAiRateLimit(OWNER_ID, FIXED_NOW_MS + i * 1_000).allowed).toBe(true)
+      expect((await consumeClosingImpactAiRateLimit(OWNER_ID, FIXED_NOW_MS + i * 1_000)).allowed).toBe(true)
     }
-    expect(isClosingImpactAiRateLimited(OWNER_ID, FIXED_NOW_MS + 12_000).allowed).toBe(false)
-    expect(consumeClosingImpactAiRateLimit(OWNER_ID, FIXED_NOW_MS + 12_000).allowed).toBe(false)
+    const dryRunBlocked = await isClosingImpactAiRateLimited(OWNER_ID, FIXED_NOW_MS + 12_000)
+    expect(dryRunBlocked.allowed).toBe(false)
+    if (!dryRunBlocked.allowed) {
+      expect(dryRunBlocked.scope).toBe("client")
+    }
+    expect((await consumeClosingImpactAiRateLimit(OWNER_ID, FIXED_NOW_MS + 12_000)).allowed).toBe(false)
 
     // Allowed again after 15-minute window passes
-    expect(
-      consumeClosingImpactAiRateLimit(OWNER_ID, FIXED_NOW_MS + CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS + 10_000).allowed
-    ).toBe(true)
+    const afterWindow = await consumeClosingImpactAiRateLimit(
+      OWNER_ID,
+      FIXED_NOW_MS + CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS + 10_000
+    )
+    expect(afterWindow.allowed).toBe(true)
+  })
+
+  it("shares durable quota across instances and enforces global daily cap in service", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.impactCoach]: "2",
+    }
+
+    const preCheck = await isClosingImpactAiRateLimited(OWNER_ID, {
+      nowMs: FIXED_NOW_MS,
+      env,
+      store: sharedStore,
+    })
+    expect(preCheck.allowed).toBe(true)
+    expect(sharedStore.size()).toBe(0)
+
+    for (let i = 0; i < 2; i += 1) {
+      const ok = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
+        skipExternalCalls: true,
+        env,
+        rateLimitStore: sharedStore,
+        nowMs: FIXED_NOW_MS + i * 1_000,
+      })
+      expect(ok.ok).toBe(true)
+    }
+
+    const dryRunCapped = await isClosingImpactAiRateLimited(EDITOR_ID, {
+      nowMs: FIXED_NOW_MS + 3_000,
+      env,
+      store: sharedStore,
+    })
+    expect(dryRunCapped).toMatchObject({ allowed: false, scope: "global" })
+
+    const blocked = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
+      skipExternalCalls: true,
+      env,
+      rateLimitStore: sharedStore,
+      nowMs: FIXED_NOW_MS + 4_000,
+    })
+    expect(blocked).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED" })
+    if (!blocked.ok) {
+      expect(blocked.error).toContain("hạn mức")
+      expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("fails closed with 503 AI_UNAVAILABLE in production when durable store throws", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("store outage")),
+    }
+
+    const dryRun = await isClosingImpactAiRateLimited(OWNER_ID, {
+      nowMs: FIXED_NOW_MS,
+      env: prodEnv,
+      store: failingStore,
+    })
+    expect(dryRun).toEqual({
+      allowed: false,
+      scope: "store_unavailable",
+      retryAfterSeconds: 60,
+      limit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
+    })
+
+    const res = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
+      skipExternalCalls: true,
+      env: prodEnv,
+      rateLimitStore: failingStore,
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(res).toMatchObject({
+      ok: false,
+      status: 503,
+      code: "AI_UNAVAILABLE",
+      retryAfterSeconds: 60,
+    })
+    expect(failingStore.consume).toHaveBeenCalledTimes(2)
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })
 

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -35,6 +35,8 @@ import type { Session } from "@/lib/auth/session"
 import type { CampaignWithRefs, Db, Milestone } from "@/lib/campaigns"
 import type { OutgoingWithState } from "@/lib/statement"
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const {
   buildDisbursementVisionUserPrompt,
   checkDisbursementAiRateLimit,
@@ -111,6 +113,12 @@ const SAMPLE_MILESTONES: Milestone[] = [
 ]
 
 const VALID_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   resetDisbursementAiRateLimitForTest()
@@ -480,7 +488,7 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
 
     const t0 = 1_700_000_000_000
     // Read-only pre-check must NEVER create or mutate a bucket
-    expect(isDisbursementAiRateLimited(userA, t0)).toEqual({
+    expect(await isDisbursementAiRateLimited(userA, t0)).toEqual({
       allowed: true,
       remaining: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
       limit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
@@ -488,29 +496,31 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
     expect(getDisbursementAiRateLimitBucketCountForTest()).toBe(0)
 
     for (let i = 0; i < DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS; i += 1) {
-      const check = consumeDisbursementAiRateLimit(userA, t0 + i * 1_000)
+      const check = await consumeDisbursementAiRateLimit(userA, t0 + i * 1_000)
       expect(check.allowed).toBe(true)
     }
 
     // Read-only check now observes exhausted state without mutating
-    const readOnlyLimited = isDisbursementAiRateLimited(userA, t0 + 11_000)
+    const readOnlyLimited = await isDisbursementAiRateLimited(userA, t0 + 11_000)
     expect(readOnlyLimited.allowed).toBe(false)
     if (!readOnlyLimited.allowed) {
+      expect(readOnlyLimited.scope).toBe("client")
       expect(readOnlyLimited.retryAfterSeconds).toBeGreaterThanOrEqual(1)
     }
 
-    const eleventh = checkDisbursementAiRateLimit(userA, t0 + 11_000)
+    const eleventh = await checkDisbursementAiRateLimit(userA, t0 + 11_000)
     expect(eleventh.allowed).toBe(false)
     if (!eleventh.allowed) {
+      expect(eleventh.scope).toBe("client")
       expect(eleventh.retryAfterSeconds).toBeGreaterThanOrEqual(1)
     }
 
-    // Separate user still allowed
-    expect(consumeDisbursementAiRateLimit(userB, t0 + 11_000).allowed).toBe(true)
-    expect(getDisbursementAiRateLimitBucketCountForTest()).toBe(2)
+    // Separate user still allowed (2 user buckets + 1 global daily bucket = 3)
+    expect((await consumeDisbursementAiRateLimit(userB, t0 + 11_000)).allowed).toBe(true)
+    expect(getDisbursementAiRateLimitBucketCountForTest()).toBe(3)
 
     // After 15 minutes + 1ms, user A is allowed again
-    expect(consumeDisbursementAiRateLimit(userA, t0 + 15 * 60 * 1000 + 1).allowed).toBe(true)
+    expect((await consumeDisbursementAiRateLimit(userA, t0 + 15 * 60 * 1000 + 1)).allowed).toBe(true)
 
     // Reset and verify service-level rate limit: forged 401 & co-editor 403 create ZERO buckets,
     // while verified owner hits 429 + retryAfterSeconds >= 1 on 11th request.
@@ -578,5 +588,105 @@ describe("receipt-reader (Give v31A Phase 1, DOS/Give#639)", () => {
       expect(limitedRes.retryAfterSeconds).toBeGreaterThanOrEqual(1)
     }
     expect(mocks.generateText).toHaveBeenCalledTimes(DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS)
+  })
+
+  it("shares durable rate-limit state across instances and enforces global daily cap", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      AI_GATEWAY_API_KEY: "test-key",
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.receiptReader]: "2",
+    }
+    const t0 = Date.parse("2026-12-15T01:00:00.000Z")
+    mocks.generateText.mockResolvedValue({
+      output: {
+        receiptAmountVnd: "15000000",
+        receiptDateIso: "2026-12-10",
+        piiRisks: [],
+        suggestedCategory: "beneficiary",
+        suggestedEvidenceKind: "invoice",
+        suggestedMilestoneIndex: 1,
+        suggestedPurposeVi: "Chi đợt 1",
+        suggestedRecipientVi: "Bệnh viện",
+        summaryVi: "Tóm tắt",
+        confidence: "high",
+      },
+    })
+
+    // Dry-run pre-check consumes zero quota
+    const ownerKey = deriveDisbursementAiRateLimitKey({ userId: OWNER_ID, env })
+    expect((await isDisbursementAiRateLimited(ownerKey, { nowMs: t0, env, store: sharedStore })).allowed).toBe(true)
+    expect(sharedStore.size()).toBe(0)
+
+    for (let i = 0; i < 2; i += 1) {
+      const ok = await runDisbursementReceiptAiCheck(
+        { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+        OWNER_SESSION,
+        { db: FAKE_DB, env, generateTextImpl: mocks.generateText, rateLimitStore: sharedStore, nowMs: t0 + i * 1_000 }
+      )
+      expect(ok.ok).toBe(true)
+    }
+
+    // Read-only pre-check from another user observes global cap without mutating
+    const otherKey = deriveDisbursementAiRateLimitKey({ userId: CO_EDITOR_ID, env })
+    const dryRunCapped = await isDisbursementAiRateLimited(otherKey, {
+      nowMs: t0 + 3_000,
+      env,
+      store: sharedStore,
+    })
+    expect(dryRunCapped).toMatchObject({ allowed: false, scope: "global" })
+
+    const blocked = await runDisbursementReceiptAiCheck(
+      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+      OWNER_SESSION,
+      { db: FAKE_DB, env, generateTextImpl: mocks.generateText, rateLimitStore: sharedStore, nowMs: t0 + 4_000 }
+    )
+    expect(blocked).toMatchObject({ ok: false, status: 429, code: "RATE_LIMITED" })
+    if (!blocked.ok) {
+      expect(blocked.error).toContain("hạn mức")
+      expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+    expect(mocks.generateText).toHaveBeenCalledTimes(2)
+  })
+
+  it("fails closed with 503 AI_UNAVAILABLE in production when durable rate-limit store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+      AI_GATEWAY_API_KEY: "test-key",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("supabase rpc down")),
+    }
+    const t0 = Date.parse("2026-12-15T01:00:00.000Z")
+
+    const prodKey = deriveDisbursementAiRateLimitKey({ userId: OWNER_ID, env: prodEnv })
+    const dryRun = await isDisbursementAiRateLimited(prodKey, {
+      nowMs: t0,
+      env: prodEnv,
+      store: failingStore,
+    })
+    expect(dryRun).toEqual({
+      allowed: false,
+      scope: "store_unavailable",
+      retryAfterSeconds: 60,
+      limit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
+    })
+
+    const res = await runDisbursementReceiptAiCheck(
+      { campaignId: CAMPAIGN_ID, transactionId: TX_ID, bytes: VALID_PNG_BYTES, mimeType: "image/png" },
+      OWNER_SESSION,
+      { db: FAKE_DB, env: prodEnv, generateTextImpl: mocks.generateText, rateLimitStore: failingStore, nowMs: t0 }
+    )
+    expect(res).toMatchObject({
+      ok: false,
+      status: 503,
+      code: "AI_UNAVAILABLE",
+      retryAfterSeconds: 60,
+    })
+    expect(failingStore.consume).toHaveBeenCalledTimes(2)
+    expect(mocks.generateText).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })
