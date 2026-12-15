@@ -17,6 +17,8 @@ const PAGE_TITLE = "Kiểm tra độ tin cậy & quét ảnh kêu gọi thiện 
 const PAGE_DESCRIPTION =
   "Công cụ cộng đồng miễn phí quét ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản (AI Vision) và sàng lọc 4 lớp rủi ro thiện nguyện qua DOSafe (SĐT & 47 ngân hàng NAPAS) theo Nghị định 93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
 
+export const maxDuration = 90
+
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
