@@ -4,7 +4,20 @@ import type { ReactNode } from "react"
 import { CopyButton } from "@/components/CopyButton"
 import { SaveQrButton } from "@/components/SaveQrButton"
 import { RefCode } from "@/components/ui/RefCode"
+import { bankLabel } from "@/lib/banks"
 import { formatVnd } from "@/lib/format"
+
+/**
+ * Formats a NAPAS bank BIN for donor transfer instructions: shows the
+ * human-readable bank short name alongside the BIN when recognized
+ * (e.g. "MBBank (BIN 970422)"), and falls back cleanly to the raw BIN
+ * (or "—" when blank) for unknown codes.
+ */
+export function formatTransferBankLabel(bankBin: string): string {
+  const normalizedBin = bankBin.trim()
+  const label = bankLabel(normalizedBin || null)
+  return normalizedBin && label !== normalizedBin ? `${label} (BIN ${normalizedBin})` : label
+}
 
 function Row({
   label,
@@ -86,7 +99,7 @@ export function TransferDetails({
         </div>
         <div className="min-w-0">
           <dl className="divide-y divide-border">
-            <Row label="Mã ngân hàng (BIN)" value={bankBin} />
+            <Row label="Ngân hàng" value={formatTransferBankLabel(bankBin)} />
             <Row label="Số tài khoản" value={accountNumber} copy={accountNumber} copyName="số tài khoản" />
             <Row label="Chủ tài khoản" value={accountName} />
             <Row label="Số tiền" value={formatVnd(amount)} copy={String(amount)} copyName="số tiền" />

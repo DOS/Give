@@ -12,6 +12,64 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v38 (2026-12-15)
+
+Changes on `dev` since Give v37A (`85f84ae2`, Public `README.md` Visual Overhaul
+& Live DOS Claw `Give AI Beta` Timeout / Knowledge Tuning — 100% App & Docs
+release, zero database schema changes, zero new npm dependencies):
+
+- Public `README.md` Visual Overhaul & GitHub Repository Info Refresh: revamps
+  `README.md` into a concise visual product showcase featuring a dark-emerald
+  Hero Banner (`docs/assets/banner.jpg`) and 4 live `https://give.vn`
+  screenshots (`docs/assets/home-hero.jpg`, `docs/assets/campaigns-grid.jpg`,
+  `docs/assets/statement-checker.jpg`, `docs/assets/ai-trust-checker.jpg`),
+  shields.io status/stack badges, a Mermaid zero-custody architecture diagram,
+  Quick Start, and collapsible env/docs references linking full release history
+  to `CHANGELOG.md`, paired with a GitHub repository description/topics/homepage
+  update (`#722` / `#725`, `e6313d3f`).
+- Live DOS Claw (`Give AI Beta`) 60s Buffered Timeout, `maxDuration = 90`,
+  Vietnamese Knowledge Primer & Cross-Lambda Session Secret: raises the buffered
+  DOS Claw turn timeout to 60s (`DOSCLAW_BUFFERED_TURN_TIMEOUT_MS`), exports
+  `maxDuration = 90` across all 7 AI API routes and 3 AI Server-Action pages
+  (`/kiem-tra-ai`, `/me/campaigns/[id]`, `/admin/ai-screening`), adds factual
+  Vietnamese `GIVE_KNOWLEDGE_PRIMER_VI` grounding in
+  `apps/web/src/server/dosclaw-chat/chat-service.ts`, and configures/documents
+  cross-Lambda `GIVE_ASSISTANT_SESSION_SECRET` and `DOSCLAW_*` env vars in
+  `apps/web/.env.example` (`#723` / `#724`, `7d404ce0`).
+
+### Give v37A (2026-12-15)
+
+Changes on `dev` since Give v36 (`f1eb6adc`, Durable Cross-Instance AI Rate
+Limiting, Global Daily Caps, 4 Vercel Edge WAF `429` Rules & `$0` Vercel AI
+Gateway Spend):
+
+- Shared Durable Cross-Instance AI Rate Limiter, Global Daily Caps & Public AI
+  Hardening: adds `apps/web/src/server/rate-limit/ai-rate-limit.ts` backed by
+  paired `DOS/DOS.Me#2739` / PR `#2740` migration
+  `20270112020000_give_ai_rate_limit_rpc.sql` (atomic
+  `give.consume_ai_rate_limit` RPC and HMAC-hashed `give.rate_limit_counters`),
+  unifies HMAC secret resolution with fail-closed `503` in Production/Preview,
+  hardens all 4 anonymous AI entry points (`/api/ai-checker/scan-image`,
+  `/api/statement-checker/ai-map-columns`, `/kiem-tra-ai`,
+  `/api/assistant/sessions` & `/api/assistant/messages`) with per-client probe
+  throttling that does not burn the global daily cap, and pairs with 4 Vercel
+  Edge Firewall WAF `429` rate-limit rules on `metados/give` (`#685` / `#717`,
+  `0924d6b1`).
+- Authenticated Organizer & Staff AI Endpoints Migration to Shared Durable
+  Limiter & Daily Caps: migrates all 4 authenticated AI endpoints
+  (`/api/campaigns/ai-preflight`, `/api/campaigns/disbursement-ai-check`,
+  `/api/campaigns/update-ai-check`, `/api/campaigns/impact-report-ai-check`) and
+  admin/precheck actions onto the shared durable limiter with two-phase `dryRun`
+  and PostgREST JWT verification before quota consumption, env-backed daily
+  caps, and server-provided Vietnamese `429`/`503` message propagation across
+  all 4 assistant UIs (`#716` / `#719`, `7670e055`).
+- Zero Vercel AI Gateway Spend (`$0` Vercel AI Gateway): removes automatic
+  Vercel AI Gateway (`VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY`) fallback across
+  all 7 AI modules (`ai-auditor.ts`, `image-scanner.ts`, `screening-engine.ts`,
+  `preflight-service.ts`, `update-coach.ts`, `impact-coach.ts`,
+  `receipt-reader.ts`, `ai-column-mapper.ts`), routing strictly through DOS Claw
+  or deterministic local fallback (`#718` / `#720`, `ea5ed0f5`).
+
 ### Give v36 (2026-12-14)
 
 Changes on `dev` since Give v35 (`3a8f3a81`, 1-Click Decree 93 Audit Dossier
@@ -3925,16 +3983,46 @@ Promoted with JOY's approval:
   progressive disclosure, and `InfoTip (i)/(?)` standardization (`#696` / #700,
   `#697` / #701, `#698` / #702, `#699` / #703) and release docs sync (#704).
 
-### Pending Production (on `dev` / Beta, 2026-12-14)
+- **Give v36 (`#706`–`#709`, 100% App-only release):** Give `main` merged `dev`
+  through #715 (merge commit `f1eb6adc`, zero new database migrations, zero new
+  npm dependencies, verified live on `https://give.vn`), deploying the 1-Click
+  Decree 93 Audit Dossier `.zip` Archive + SHA-256 `MANIFEST.txt` &
+  Browser-Local Integrity Verifier on `/minh-bach#kiem-chung-ho-so`:
+  zero-dependency PKZIP `STORE`/`DEFLATE` + Web Crypto SHA-256 `MANIFEST.txt`
+  core (`#706` / #711), zero-PII `BigInt` Decree 93 dossier serializers &
+  anonymous public statement snapshot helper (`#707` / #710), anonymous
+  CDN-cacheable `GET /chien-dich/[slug]/bao-cao/export` + `proxy.ts` OIDC
+  exemption & 1-click download UI (`#708` / #712), browser-local SHA-256
+  `DossierIntegrityVerifier` on `/minh-bach#kiem-chung-ho-so` (`#709` / #713),
+  and release docs sync (#714).
 
-- **Give v36 (`#706`–`#709`, 1-Click Decree 93 Audit Dossier `.zip` Archive +
-  SHA-256 `MANIFEST.txt` & Browser-Local Verifier on `/minh-bach#kiem-chung-ho-so`
-  — 100% App-only, zero DB changes, zero new npm dependencies):** zero-dependency
-  PKZIP `STORE`/`DEFLATE` + Web Crypto SHA-256 `MANIFEST.txt` core (`#706` /
-  `PR #711`), zero-PII `BigInt` Decree 93 dossier serializers & anonymous public
-  statement snapshot helper (`#707` / `PR #710`), anonymous CDN-cacheable
-  `GET /chien-dich/[slug]/bao-cao/export` + `proxy.ts` OIDC exemption & 1-click
-  download UI (`#708` / `PR #712`), and browser-local SHA-256
-  `DossierIntegrityVerifier` on `/minh-bach#kiem-chung-ho-so` (`#709` /
-  `PR #713`) are staged on `dev` (`https://beta.give.vn`) awaiting owner
-  Production promotion approval.
+### On Production (2026-12-15)
+
+- **Give v37A (`#685`, `#716`, `#718`):** Database via DOS/DOS.Me#2754 (merge
+  commit `823130244`) applied `20270112020000_give_ai_rate_limit_rpc.sql`
+  (`DOS/DOS.Me#2739` / PR `#2740`, atomic `give.consume_ai_rate_limit` RPC and
+  HMAC-hashed `give.rate_limit_counters`), paired with 4 live Vercel Edge WAF
+  `429` rules on `metados/give`. Then Give `main` merged `dev` through #721
+  (merge commit `85f84ae2`, verified live on `https://give.vn`), deploying the
+  shared durable cross-instance AI rate limiter, global daily caps & public AI
+  hardening (`#685` / #717, `0924d6b1`), authenticated organizer/staff AI
+  endpoint migration (`#716` / #719, `7670e055`), and full removal of Vercel AI
+  Gateway (`VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY`) fallback across all 7 AI
+  modules for `$0` Vercel AI Gateway spend (`#718` / #720, `ea5ed0f5`).
+
+- **Give v38 (`#722`, `#723`, 100% App & Docs release):** Give `main` merged
+  `dev` through #726 (merge commit `eacd3d12`, zero new database migrations,
+  verified live on `https://beta.give.vn` & `https://give.vn` with live Beta DOS
+  Claw `Give AI Beta` and `$0` Vercel AI Gateway spend), deploying the public
+  `README.md` visual overhaul with Hero Banner & 4 live `give.vn` screenshots in
+  `docs/assets/` + GitHub repo info update (`#722` / #725, `e6313d3f`), and DOS
+  Claw 60s buffered timeout + `maxDuration = 90` + Vietnamese
+  `GIVE_KNOWLEDGE_PRIMER_VI` + cross-Lambda `GIVE_ASSISTANT_SESSION_SECRET`
+  (`#723` / #724, `7d404ce0`).
+
+### Pending Production (on `dev` / Beta, 2026-12-15)
+
+- **Transfer instructions bank name & changelog sync (`#727`, `#17`, 100% App &
+  Docs):** displays human-readable Vietnamese bank name via `bankLabel(bankBin)`
+  alongside BIN in `TransferDetails.tsx` with safe fallback for unknown BINs and
+  syncs `CHANGELOG.md` through Give v38 on Production.
