@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react"
 
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -73,6 +74,28 @@ function balanceBadgeMeta(result: StatementCheckResult): { label: string; tone: 
     case "insufficient_rows":
       return { label: "Không có cột số dư", tone: "neutral" }
   }
+}
+
+/**
+ * Builds a strictly PII-free Vietnamese summary of the in-browser statement
+ * reconciliation result for social sharing (Zalo, native share).
+ *
+ * Includes ONLY:
+ * - Detected bank label (`layout.bankName`)
+ * - Total transaction count (`summary.totalRows`)
+ * - Matched GV code count (`summary.matchedGvCount`)
+ * - Balance continuity status (`balanceBadgeMeta(result).label`)
+ * - Canonical tool URL (`https://give.vn/kiem-tra-sao-ke`)
+ *
+ * NEVER includes account numbers, counterparty/donor names, transaction
+ * descriptions, reference codes, or local filenames (DOS/Give#731).
+ */
+export function buildStatementCheckerShareSummary(result: StatementCheckResult): string {
+  const bankLabel = maskStatementDescription(result.layout.bankName || "Ngân hàng").masked.trim() || "Ngân hàng"
+  const totalRows = Math.max(0, Math.trunc(result.summary.totalRows))
+  const matchedGvCount = Math.max(0, Math.trunc(result.summary.matchedGvCount))
+  const continuityLabel = balanceBadgeMeta(result).label
+  return `Đã đối soát cục bộ sao kê ${bankLabel}: ${totalRows} giao dịch · ${matchedGvCount} giao dịch khớp mã GV · ${continuityLabel} — Kiểm tra độc lập 100% trên trình duyệt tại https://give.vn/kiem-tra-sao-ke`
 }
 
 function resolveDetectionMethod(layout: DetectedBankLayout): DetectionMethod {
@@ -1060,6 +1083,22 @@ export function StatementCheckerClient() {
                 </p>
               </Callout>
             )}
+
+          <div
+            data-statement-result-share
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
+          >
+            <p className="text-xs text-muted">
+              Chia sẻ tóm tắt kết quả đối soát (chỉ gồm tên ngân hàng, số giao dịch và trạng thái khớp số dư — 0 thông
+              tin cá nhân):
+            </p>
+            <ShareButtons
+              path="/kiem-tra-sao-ke"
+              title={`Kết quả đối soát sao kê ${result.layout.bankName} trên Give`}
+              origin="https://give.vn"
+              shareText={buildStatementCheckerShareSummary(result)}
+            />
+          </div>
         </CardContent>
       </Card>
 

@@ -82,6 +82,13 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(privacyCallout?.textContent).toContain("KHÔNG bao giờ được tải lên máy chủ")
     expect(privacyCallout?.textContent).toContain("Nghị định 13/2023")
 
+    // Hero social share bar (Zalo, Facebook, Copy Link, Native Share; DOS/Give#731)
+    const heroShareBar = hero.querySelector("[data-statement-checker-share]")
+    expect(heroShareBar).not.toBeNull()
+    expect(heroShareBar?.querySelector('[data-share-action="zalo"]')).not.toBeNull()
+    expect(heroShareBar?.querySelector('[data-share-action="facebook"]')).not.toBeNull()
+    expect(heroShareBar?.querySelector('[data-share-action="copy"]')).not.toBeNull()
+
     // Dropzone-first interactive workspace: dropzone precedes sample presets, zero Bước 1/Bước 2
     const checkerWorkspace = doc.querySelector("[data-statement-checker]")!
     expect(checkerWorkspace).not.toBeNull()
@@ -93,6 +100,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(doc.querySelector('[data-source-badge="sample"]')?.textContent).toContain("Dữ liệu mẫu minh họa")
     expect(doc.querySelector('[data-detected-bank="mb"]')?.textContent).toContain("MB Bank")
     expect(doc.querySelector('[data-balance-status="continuous"]')?.textContent).toContain("Khớp số dư liên tục")
+    expect(checkerWorkspace.querySelector("[data-statement-result-share]")).not.toBeNull()
     expect(html).toContain("47 ngân hàng NAPAS")
     expect(html).toContain("9 bộ sao kê mẫu")
     for (const bank of [

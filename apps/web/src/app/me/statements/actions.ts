@@ -9,6 +9,7 @@ import { importSummary, isUploadCode, MAX_UPLOAD_BYTES, uploadErrorMessage } fro
 import { dbAs, dbService } from "@/lib/supabase"
 import { importStatementFile, isAccessRefusal, StatementImportError } from "@/server/channels/statement-import"
 import { statementParsers } from "@/server/statement-parsers"
+import { AUTO_PARSER_NAME } from "@/server/statement-parsers/registry"
 
 /**
  * Statement upload (design section 5.2) by the account's owner or by
@@ -19,8 +20,8 @@ import { statementParsers } from "@/server/statement-parsers"
  * wait for finance staff at /admin/statements.
  */
 
-/** What the upload form shows: the summary, and the batch to open. */
-export type UploadResult = (NonNullable<ActionResult> & { batchId?: string }) | null
+/** What the upload form shows: the summary, the resolved parser, and the batch to open. */
+export type UploadResult = (NonNullable<ActionResult> & { batchId?: string; parser?: string }) | null
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
 
@@ -32,10 +33,9 @@ export async function uploadStatement(_state: UploadResult, form: FormData): Pro
   const session = await getSession()
   if (!session) return failed(SIGNED_OUT)
   const accountId = String(form.get("account_id") ?? "")
-  const parser = String(form.get("parser") ?? "")
+  const parser = String(form.get("parser") ?? "").trim() || AUTO_PARSER_NAME
   const file = form.get("file")
   if (!isUuid(accountId)) return failed("Chọn tài khoản nhận của sao kê.")
-  if (!parser) return failed(uploadErrorMessage("STATEMENT_PARSER_UNKNOWN"))
   if (!(file instanceof File) || file.size === 0) return failed("Chọn file sao kê.")
   if (file.size > MAX_UPLOAD_BYTES) return failed(uploadErrorMessage("STATEMENT_FILE_INVALID"))
 
@@ -68,6 +68,7 @@ export async function uploadStatement(_state: UploadResult, form: FormData): Pro
         ok: true,
         message: `${again}Đã nhập sao kê${split ? ` (chia thành ${result.parts} phần theo ngày)` : ""}: ${importSummary(result)}.`,
         batchId: result.importBatchId,
+        parser: result.parser,
       }
     case "refused": {
       const reason = uploadErrorMessage(result.code, result.row)
@@ -102,6 +103,7 @@ export async function uploadStatement(_state: UploadResult, form: FormData): Pro
       return {
         ok: true,
         message: `${again}Đã nhận file${progress}, Give đang xử lý tiếp. Hãy tải lại trang sau vài phút để xem kết quả.${reason}`,
+        parser: result.parser,
       }
     }
     case "parked":

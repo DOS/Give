@@ -38,7 +38,7 @@ vi.mock("@/lib/supabase", () => ({
 }))
 vi.mock("./actions", () => ({ reportEvidence: vi.fn(async () => null) }))
 
-const { default: StatementPage } = await import("./page")
+const { default: StatementPage, generateMetadata } = await import("./page")
 
 function campaignFixture(status: CampaignStatus = "live", extra: Partial<PublicCampaign> = {}): PublicCampaign {
   return {
@@ -119,6 +119,30 @@ afterEach(() => {
 })
 
 describe("StatementPage export controls & print masthead (DOS/Give#336)", () => {
+  it("exports generateMetadata with campaign OpenGraph and Twitter large image cards (DOS/Give#731)", async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.title).toBe("Sao kê: Xây trường Bản Mây")
+    expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/sao-ke`)
+    expect(meta.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: `/chien-dich/${SLUG}/sao-ke`,
+      images: [
+        {
+          url: `/chien-dich/${SLUG}/opengraph-image`,
+          width: 1200,
+          height: 630,
+          alt: "Xây trường Bản Mây",
+        },
+      ],
+    })
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: [`/chien-dich/${SLUG}/opengraph-image`],
+    })
+  })
+
   it("renders CSV download link and print button inside a print:hidden bar and includes a print-only masthead", async () => {
     const html = renderToStaticMarkup(
       await StatementPage({

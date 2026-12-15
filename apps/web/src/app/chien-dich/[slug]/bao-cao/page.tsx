@@ -89,6 +89,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const title = `${prefix}: ${dossier.title}`
   const description =
     "Hồ sơ minh bạch tài chính và quyết toán công khai theo tinh thần Nghị định 93/2021/NĐ-CP: tổng hợp thu chi VND, lịch sử đổi tài khoản nhận, phân bổ giải ngân và báo cáo tổng kết."
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(dossier.slug)}/opengraph-image`
   return {
     title,
     description,
@@ -102,6 +103,20 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       url: verificationQrs.report.url,
       title,
       description,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: dossier.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

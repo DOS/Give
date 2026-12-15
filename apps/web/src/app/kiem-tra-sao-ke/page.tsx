@@ -2,11 +2,13 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import type { ReactNode } from "react"
 
+import { ShareButtons } from "@/components/ShareButtons"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { BankIcon, ImageIcon, LedgerIcon, LockIcon, ShieldIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { siteOrigin } from "@/lib/auth/origin"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
@@ -101,6 +103,7 @@ const STATEMENT_CHECKER_FAQS: readonly {
  */
 export default function StatementCheckerPage() {
   const faqJsonLd = buildFaqPageJsonLd(STATEMENT_CHECKER_FAQS)
+  const origin = siteOrigin()
 
   return (
     <>
@@ -173,6 +176,21 @@ export default function StatementCheckerPage() {
                 Excel (.xlsx) của bạn KHÔNG bao giờ được tải lên máy chủ hay lưu trữ ở bất kỳ đâu theo Nghị định
                 13/2023/NĐ-CP.
               </InfoTip>
+            </div>
+
+            <div
+              data-statement-checker-share
+              className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
+            >
+              <p className="text-xs font-medium text-muted">
+                Chia sẻ công cụ kiểm tra sao kê (47 ngân hàng NAPAS · 0 tải tệp lên máy chủ):
+              </p>
+              <ShareButtons
+                path="/kiem-tra-sao-ke"
+                title={PAGE_TITLE}
+                origin={origin}
+                shareText="Công cụ đọc & đối soát sao kê ngân hàng (PDF gốc, CSV, Excel) của 47 ngân hàng NAPAS 100% cục bộ trên trình duyệt — 0 tải tệp lên máy chủ."
+              />
             </div>
           </div>
         </div>

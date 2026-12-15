@@ -756,6 +756,7 @@ export function buildUpdatesHubMetadata(campaign: PublicCampaign | null): Metada
   }
 
   const canonicalPath = campaignUpdatesHref(campaign.slug)
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/opengraph-image`
   const title = `Hành trình & Cập nhật: ${campaign.title}`
   const description = updatesHubMetaDescription(campaign)
 
@@ -772,6 +773,20 @@ export function buildUpdatesHubMetadata(campaign: PublicCampaign | null): Metada
       title: `${title} · Give`,
       description,
       url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: campaign.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} · Give`,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

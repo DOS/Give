@@ -13,8 +13,13 @@ import {
   type InboundEvent,
   type InboundProcessor,
 } from "@/server/inbound"
-import { statementParsers, type ParserRegistry } from "@/server/statement-parsers"
-import { PARSER_NAME } from "@/server/statement-parsers/registry"
+import {
+  statementParsers,
+  type ParsedStatement,
+  type ParserRegistry,
+  type StatementParser,
+} from "@/server/statement-parsers"
+import { AUTO_PARSER_NAME, PARSER_NAME } from "@/server/statement-parsers/registry"
 
 import { StatementImportError } from "./errors"
 import { jsonbTextBytes, MAX_ROWS, normalizeStatement, type StagedStatement } from "./normalize"
@@ -189,8 +194,8 @@ export interface StatementUpload {
   receivingAccountId: string
   /** The signed-in user whose token `user` carries. */
   actorId: string
-  /** Name of the parser the uploader picked. */
-  parser: string
+  /** Name of the parser the uploader picked, or `"auto"` / omitted for automatic bank resolution. */
+  parser?: string
   file: Uint8Array
 }
 
@@ -345,19 +350,39 @@ export async function importStatementFile(
   if (!account) throw new StatementImportError("STATEMENT_ACCOUNT_NOT_FOUND")
   if (account.channel !== "statement_import") throw new StatementImportError("STATEMENT_CHANNEL_NOT_SUPPORTED")
 
-  const parser = parsers.get(upload.parser)
-  if (!parser) throw new StatementImportError("STATEMENT_PARSER_UNKNOWN")
-  if (!account.bank_bin || !parser.bankBins.includes(account.bank_bin)) {
-    throw new StatementImportError("STATEMENT_PARSER_WRONG_BANK")
+  const requestedParser = (upload.parser ?? "").trim()
+  const isAuto = requestedParser === "" || requestedParser === AUTO_PARSER_NAME
+  let candidates: StatementParser[]
+  if (isAuto) {
+    if (!account.bank_bin) throw new StatementImportError("STATEMENT_PARSER_WRONG_BANK")
+    candidates = parsers.forBank(account.bank_bin)
+    if (candidates.length === 0) throw new StatementImportError("STATEMENT_PARSER_UNKNOWN")
+  } else {
+    const explicit = parsers.get(requestedParser)
+    if (!explicit) throw new StatementImportError("STATEMENT_PARSER_UNKNOWN")
+    if (!account.bank_bin || !explicit.bankBins.includes(account.bank_bin)) {
+      throw new StatementImportError("STATEMENT_PARSER_WRONG_BANK")
+    }
+    candidates = [explicit]
   }
 
-  let statement
-  try {
-    statement = await parser.parse(upload.file, { bankBin: account.bank_bin })
-  } catch (err) {
-    if (err instanceof StatementImportError) throw err
-    throw new StatementImportError("STATEMENT_PARSE_FAILED")
+  let parser: StatementParser | undefined
+  let statement: ParsedStatement | undefined
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i]
+    try {
+      statement = await candidate.parse(upload.file, { bankBin: account.bank_bin })
+      parser = candidate
+      break
+    } catch (err) {
+      const importErr = err instanceof StatementImportError ? err : new StatementImportError("STATEMENT_PARSE_FAILED")
+      if (importErr.code !== "STATEMENT_PARSE_FAILED" || i === candidates.length - 1) {
+        throw importErr
+      }
+    }
   }
+  if (!parser || !statement) throw new StatementImportError("STATEMENT_PARSE_FAILED")
+
   const staged = normalizeStatement(parser, statement, now)
   const parts = splitStatement(
     staged,

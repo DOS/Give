@@ -77,6 +77,18 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/to-chuc",
+      images: [
+        {
+          url: "/to-chuc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Người tổ chức minh bạch · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/to-chuc/opengraph-image"],
     })
   })
 

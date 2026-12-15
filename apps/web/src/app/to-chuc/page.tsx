@@ -50,6 +50,20 @@ export const metadata: Metadata = {
     title: `${DIRECTORY_TITLE} · Give`,
     description: DIRECTORY_DESCRIPTION,
     url: "/to-chuc",
+    images: [
+      {
+        url: "/to-chuc/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${DIRECTORY_TITLE} · Give`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${DIRECTORY_TITLE} · Give`,
+    description: DIRECTORY_DESCRIPTION,
+    images: ["/to-chuc/opengraph-image"],
   },
 }
 

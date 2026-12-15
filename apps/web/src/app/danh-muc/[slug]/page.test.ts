@@ -251,6 +251,18 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/danh-muc/giao-duc",
+      images: [
+        {
+          url: "/danh-muc/giao-duc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Giáo dục · Give",
+        },
+      ],
+    })
+    expect(validMeta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/danh-muc/giao-duc/opengraph-image"],
     })
 
     // Unknown/inactive slug returns safe generic metadata without leaking the unknown slug

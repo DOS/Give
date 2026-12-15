@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildCampaignReadinessStages,
   evaluateCampaignReadiness,
   MAX_BACK_DURATION_DAYS,
   MIN_STORY_LENGTH,
@@ -400,5 +401,96 @@ describe("evaluateCampaignReadiness (DOS/Give#360)", () => {
 
     expect(result.isReadyToSubmit).toBe(true)
     expect(result.items.find((i) => i.id === "receiving_account")).toBeUndefined()
+  })
+
+  it("derives the 4 macro launch stages across profile, VietQR account, content, and submit transitions (DOS/Give#732)", () => {
+    // 1. Organizer profile unverified -> Stage 1 is current, Stage 2 is upcoming, Stage 3 is complete, Stage 4 is upcoming
+    const unverifiedProfile = evaluateCampaignReadiness({
+      campaign: validCampaign(),
+      isOwner: true,
+      accounts: {
+        bound: { verification_status: "verified" },
+        boundUnusable: "Hồ sơ người tổ chức chưa được xác minh (hoặc cần xác minh lại sau khi đổi thông tin).",
+        submitBlocked: "Chưa gửi duyệt được...",
+      },
+      now: NOW,
+    })
+    expect(unverifiedProfile.stages.map((s) => ({ id: s.id, passed: s.passed, status: s.status }))).toEqual([
+      { id: "profile_verification", passed: false, status: "current" },
+      { id: "vietqr_account", passed: false, status: "upcoming" },
+      { id: "content_milestones", passed: true, status: "complete" },
+      { id: "submit_review", passed: false, status: "upcoming" },
+    ])
+
+    // 2. Organizer profile ready, no VietQR account bound, content incomplete -> Stage 1 complete, Stage 2 current, Stage 3 upcoming, Stage 4 upcoming
+    const unboundAndIncomplete = evaluateCampaignReadiness({
+      campaign: validCampaign({ category_id: null, story: "Ngắn" }),
+      isOwner: true,
+      accounts: { bound: null, boundUnusable: null, submitBlocked: "Chưa gửi duyệt được..." },
+      now: NOW,
+    })
+    expect(
+      unboundAndIncomplete.stages.map((s) => ({ id: s.id, passed: s.passed, status: s.status, href: s.href }))
+    ).toEqual([
+      { id: "profile_verification", passed: true, status: "complete", href: "#receiving-account" },
+      { id: "vietqr_account", passed: false, status: "current", href: "#receiving-account" },
+      { id: "content_milestones", passed: false, status: "upcoming", href: "#category_id" },
+      { id: "submit_review", passed: false, status: "upcoming", href: "#status" },
+    ])
+
+    // 3. VietQR account bound, content still missing -> Stage 1 & 2 complete, Stage 3 current, Stage 4 upcoming
+    const missingContentOnly = evaluateCampaignReadiness({
+      campaign: validCampaign({ story: "Ngắn", ends_at: null }),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      now: NOW,
+    })
+    expect(
+      missingContentOnly.stages.map((s) => ({ id: s.id, passed: s.passed, status: s.status, href: s.href }))
+    ).toEqual([
+      { id: "profile_verification", passed: true, status: "complete", href: "#receiving-account" },
+      { id: "vietqr_account", passed: true, status: "complete", href: "#receiving-account" },
+      { id: "content_milestones", passed: false, status: "current", href: "#story" },
+      { id: "submit_review", passed: false, status: "upcoming", href: "#status" },
+    ])
+    expect(missingContentOnly.stages[2].detail).toContain("Còn thiếu 2 mục nội dung bắt buộc.")
+
+    // 4. All required checks pass on draft -> Stages 1..3 complete, Stage 4 current & ready to submit
+    const readyDraft = evaluateCampaignReadiness({
+      campaign: validCampaign(),
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      now: NOW,
+    })
+    expect(readyDraft.stages.map((s) => ({ id: s.id, passed: s.passed, status: s.status, href: s.href }))).toEqual([
+      { id: "profile_verification", passed: true, status: "complete", href: "#receiving-account" },
+      { id: "vietqr_account", passed: true, status: "complete", href: "#receiving-account" },
+      { id: "content_milestones", passed: true, status: "complete", href: "#content" },
+      { id: "submit_review", passed: true, status: "current", href: "#status" },
+    ])
+
+    // 5. Submitted campaign status marks Stage 4 complete
+    const submittedStages = buildCampaignReadinessStages({
+      items: readyDraft.items,
+      isOwner: true,
+      accounts: USABLE_ACCOUNTS,
+      campaignStatus: "in_review",
+    })
+    expect(submittedStages[3]).toMatchObject({
+      id: "submit_review",
+      passed: true,
+      status: "complete",
+      detail: "Đã gửi kiểm duyệt.",
+    })
+
+    // 6. Co-organizer editor stages never point to owner-only #receiving-account or #status
+    const editorReady = evaluateCampaignReadiness({
+      campaign: validCampaign(),
+      isOwner: false,
+      accounts: null,
+      now: NOW,
+    })
+    expect(editorReady.stages.every((s) => s.href === "#content")).toBe(true)
+    expect(editorReady.stages.map((s) => s.status)).toEqual(["complete", "complete", "complete", "current"])
   })
 })

@@ -67,18 +67,34 @@ export async function generateMetadata({ params }: { params: Promise<{ handle: s
     }
   }
   const canonicalPath = organizerReportHref(profile.handle)
+  const ogImageUrl = `/u/${profile.handle}/opengraph-image`
+  const title = `Hồ sơ minh bạch: ${profile.display_name}`
   const description = `Hồ sơ minh bạch danh mục công khai của ${profile.display_name} (@${profile.handle}) trên Give theo tinh thần ${ORGANIZER_DOSSIER_DECREE_REFERENCE}: tổng hợp thu chi VND, tỷ lệ giải trình và liên kết sao kê từng chiến dịch.`
   return {
-    title: `Hồ sơ minh bạch: ${profile.display_name}`,
+    title,
     description,
     alternates: { canonical: canonicalPath },
     openGraph: {
       type: "profile",
       siteName: "Give",
       locale: "vi_VN",
-      title: `Hồ sơ minh bạch: ${profile.display_name}`,
+      title,
       description,
       url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

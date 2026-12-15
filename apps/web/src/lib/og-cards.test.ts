@@ -6,10 +6,14 @@ import {
   buildAiCheckerOgCardModel,
   buildAssistantOgCardModel,
   buildBudgetPlannerOgCardModel,
+  buildCampaignDiscoveryOgCardModel,
+  buildCategoriesIndexOgCardModel,
+  buildCategoryHubOgCardModel,
   buildCsrProposalOgCardModel,
   buildDecree93OgCardModel,
   buildDemoOgCardModel,
   buildHomeOgCardModel,
+  buildOrganizerDirectoryOgCardModel,
   buildOrganizerLandingOgCardModel,
   buildOrganizerOgCardModel,
   buildPosterStudioOgCardModel,
@@ -545,6 +549,44 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.subtitle).toContain("100% cục bộ")
     expect(model.stats).toContain("Chuẩn NĐ 93/2021")
     expect(model.footer).toBe("give.vn/tao-poster-qr")
+  })
+
+  it("builds the discovery, categories index, category hub (with fallback), and organizer directory OG card models without truncation (DOS/Give#731)", () => {
+    const discovery = buildCampaignDiscoveryOgCardModel()
+    expect(discovery.footer).toBe("give.vn/chien-dich")
+    expect(discovery.headline).toContain("Khám phá chiến dịch")
+    expect(JSON.stringify(discovery)).not.toContain("…")
+
+    const categoriesIndex = buildCategoriesIndexOgCardModel()
+    expect(categoriesIndex.footer).toBe("give.vn/danh-muc")
+    expect(categoriesIndex.eyebrow).toContain("Danh mục gây quỹ")
+    expect(JSON.stringify(categoriesIndex)).not.toContain("…")
+
+    const categoryHub = buildCategoryHubOgCardModel({
+      slug: "giao-duc",
+      name: "Giáo dục",
+      description: "Hỗ trợ học bổng và xây dựng điểm trường vùng cao minh bạch từng đồng.",
+      applies_to: "give",
+    })
+    expect(categoryHub.footer).toBe("give.vn/danh-muc/giao-duc")
+    expect(categoryHub.headline).toContain("Giáo dục")
+    expect(categoryHub.eyebrow).toContain("Từ thiện")
+    expect(JSON.stringify(categoryHub)).not.toContain("…")
+
+    // Safe fallback when category is null or slug is malformed
+    expect(buildCategoryHubOgCardModel(null)).toEqual(categoriesIndex)
+    const malformedSlugHub = buildCategoryHubOgCardModel({
+      slug: "../bad-slug",
+      name: "Y tế",
+      applies_to: "both",
+    })
+    expect(malformedSlugHub.footer).toBe("give.vn/danh-muc")
+    expect(JSON.stringify(malformedSlugHub)).not.toContain("bad-slug")
+
+    const organizerDirectory = buildOrganizerDirectoryOgCardModel()
+    expect(organizerDirectory.footer).toBe("give.vn/to-chuc")
+    expect(organizerDirectory.headline).toContain("Người tổ chức minh bạch")
+    expect(JSON.stringify(organizerDirectory)).not.toContain("…")
   })
 
   it("renders a valid PNG with public cache headers and sanitizes emoji/non-Latin inputs with zero outbound fetches", async () => {

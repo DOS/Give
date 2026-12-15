@@ -87,6 +87,7 @@ describe("uploadStatement", () => {
       ok: true,
       message: "Đã nhập sao kê: 2 giao dịch được ghi, 0 dòng trùng đã bỏ qua, 1 dòng chờ nhân viên tài chính xem.",
       batchId: BATCH,
+      parser: "test-csv",
     })
     // The account is read with the uploader's token, so RLS decides who may upload.
     expect(state.userCalls.map((c) => c.target)).toEqual(["receiving_accounts"])
@@ -106,8 +107,23 @@ describe("uploadStatement", () => {
       message:
         "Đã nhập sao kê (chia thành 5 phần theo ngày): 10 giao dịch được ghi, 0 dòng trùng đã bỏ qua, 5 dòng chờ nhân viên tài chính xem.",
       batchId: BATCH,
+      parser: "test-csv",
     })
     expect(state.serviceCalls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(5)
+  })
+
+  it("auto-detects the bank parser when parser is 'auto' or empty (DOS/Give#730)", async () => {
+    const autoResult = await upload({ parser: "auto" })
+    expect(autoResult).toEqual({
+      ok: true,
+      message: "Đã nhập sao kê: 2 giao dịch được ghi, 0 dòng trùng đã bỏ qua, 1 dòng chờ nhân viên tài chính xem.",
+      batchId: BATCH,
+      parser: "test-csv",
+    })
+
+    const emptyParserResult = await upload({ parser: "" })
+    expect(emptyParserResult?.ok).toBe(true)
+    expect(emptyParserResult?.parser).toBe("test-csv")
   })
 
   it("names the part and the file row of a large file the database refuses", async () => {

@@ -1,18 +1,26 @@
 "use client"
 
 import Link from "next/link"
-import { startTransition, useActionState, useState } from "react"
+import { startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react"
 
 import { ContactText } from "@/components/ContactText"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
-
-import { fileInputClass } from "../_components/Panel"
+import { InfoTip } from "@/components/ui/InfoTip"
+import {
+  analyzeStatementGrid,
+  extractLocalStatementGrid,
+  StatementCheckerError,
+  type StatementCheckResult,
+} from "@/lib/statement-checker"
+import { cn } from "@/lib/utils"
 
 import type { UploadResult } from "./actions"
 
+const AUTO_PARSER_NAME = "auto"
 const UNIVERSAL_PARSER_NAME = "universal-vn"
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 export interface UploadChoice {
   id: string
@@ -21,12 +29,35 @@ export interface UploadChoice {
   parsers: { name: string; label: string }[]
 }
 
+type PreflightState =
+  | { status: "loading"; fileName: string }
+  | { status: "ready"; fileName: string; result: StatementCheckResult }
+  | { status: "warning"; fileName: string; message: string }
+
+function isPdfFile(file: File): boolean {
+  const lower = file.name.toLowerCase()
+  return lower.endsWith(".pdf") || file.type === "application/pdf"
+}
+
+function resolvedParserLabel(parserName: string, parsers: readonly { name: string; label: string }[]): string {
+  const matched = parsers.find((p) => p.name === parserName)
+  if (matched && parserName !== UNIVERSAL_PARSER_NAME) return matched.label
+  if (parserName === UNIVERSAL_PARSER_NAME) return "Chuẩn chung 47 ngân hàng VN"
+  return matched?.label ?? parserName
+}
+
 /**
- * Account and format pickers plus the file input. All 47 Vietnamese NAPAS banks
- * are supported: 38 banks auto-select `universal-vn` seamlessly without a
- * redundant dropdown, while the 9 banks with dedicated parsers auto-select
- * their dedicated parser and offer `universal-vn` as a clean fallback if the
- * bank updates its export template.
+ * Organizer statement upload form (DOS/Give#609, DOS/Give#730).
+ *
+ * - Auto-detect (`parser="auto"`) is the zero-friction default across all 47
+ *   Vietnamese NAPAS banks (dedicated bank parser prioritized first on the
+ *   server, falling back to `universal-vn` only on unrecognized headers).
+ * - Accessible drag-and-drop + click dropzone (`accept=".csv,.xlsx"`, max 5 MB
+ *   indicator) styled strictly with `DESIGN.md` semantic tokens.
+ * - Advisory in-memory client-side preflight (`extractLocalStatementGrid` +
+ *   `analyzeStatementGrid`) renders an inline preview strip with detected bank,
+ *   row count, running-balance continuity, and `GV…` match count without ever
+ *   blocking valid server-side uploads.
  */
 export function UploadForm({
   action,
@@ -40,18 +71,126 @@ export function UploadForm({
 }) {
   const [state, formAction, pending] = useActionState(action, null)
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "")
+  const [manualOverrideOpen, setManualOverrideOpen] = useState(false)
   const [selectedParsers, setSelectedParsers] = useState<Record<string, string>>({})
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const [tooLarge, setTooLarge] = useState(false)
+  const [preflight, setPreflight] = useState<PreflightState | null>(null)
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const preflightSeqRef = useRef(0)
+  const abortControllerRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => {
+      preflightSeqRef.current += 1
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = null
+    }
+  }, [])
 
   const parsers = accounts.find((a) => a.id === accountId)?.parsers ?? []
   const defaultParser = parsers[0]?.name ?? ""
-  const activeParserName =
+  const activeManualParser =
     selectedParsers[accountId] && parsers.some((p) => p.name === selectedParsers[accountId])
       ? selectedParsers[accountId]
       : defaultParser
-  const activeParser = parsers.find((p) => p.name === activeParserName) ?? parsers[0] ?? null
-  const isSingleParser = parsers.length === 1 && activeParser !== null
-  const isUniversalActive = activeParser?.name === UNIVERSAL_PARSER_NAME
+  const dedicatedParser = parsers.find((p) => p.name !== UNIVERSAL_PARSER_NAME) ?? null
+
+  async function runPreflight(file: File) {
+    abortControllerRef.current?.abort()
+    const seq = ++preflightSeqRef.current
+
+    if (isPdfFile(file)) {
+      abortControllerRef.current = null
+      setPreflight({
+        status: "warning",
+        fileName: file.name,
+        message:
+          "Nhập sao kê chiến dịch chỉ nhận file CSV hoặc Excel (.xlsx) xuất từ ngân hàng. Với file PDF, bạn có thể kiểm tra đối soát cục bộ trước.",
+      })
+      return
+    }
+
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+    setPreflight({ status: "loading", fileName: file.name })
+
+    try {
+      const extracted = await extractLocalStatementGrid(file, { signal: controller.signal })
+      if (preflightSeqRef.current !== seq || controller.signal.aborted) return
+
+      const checkResult = analyzeStatementGrid(extracted.grid, {
+        sourceKind: "local_file",
+        sourceLabel: file.name,
+        fileName: file.name,
+        truncatedByParser: extracted.truncatedByParser,
+      })
+      if (preflightSeqRef.current !== seq || controller.signal.aborted) return
+
+      setPreflight({ status: "ready", fileName: file.name, result: checkResult })
+    } catch (error) {
+      if (preflightSeqRef.current !== seq || controller.signal.aborted) return
+      const message =
+        error instanceof StatementCheckerError
+          ? error.message
+          : "Chưa nhận diện trước được cấu trúc cột trên trình duyệt. Bạn vẫn có thể bấm «Tải lên và nhập» để máy chủ xử lý."
+      setPreflight({ status: "warning", fileName: file.name, message })
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null
+      }
+    }
+  }
+
+  function handleFileSelected(file: File | null) {
+    if (!file) return
+    setSelectedFile(file)
+    const large = file.size > maxBytes
+    setTooLarge(large)
+    if (large) {
+      preflightSeqRef.current += 1
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = null
+      setPreflight(null)
+      return
+    }
+    void runPreflight(file)
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null
+    handleFileSelected(file)
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    if (!isDragging) setIsDragging(true)
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsDragging(false)
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setIsDragging(false)
+    const files = event.dataTransfer?.files
+    const file = files?.[0] ?? null
+    if (!file) return
+    if (fileInputRef.current && files) {
+      try {
+        fileInputRef.current.files = files
+      } catch {
+        // Fallback: `selectedFile` state supplies the dropped file on form submit.
+      }
+    }
+    handleFileSelected(file)
+  }
 
   return (
     <form
@@ -63,7 +202,11 @@ export function UploadForm({
         event.preventDefault()
         if (pending) return
         const data = new FormData(event.currentTarget)
-        const file = data.get("file")
+        const formFile = data.get("file")
+        const file = selectedFile ?? (formFile instanceof File && formFile.size > 0 ? formFile : null)
+        if (file) {
+          data.set("file", file)
+        }
         const large = file instanceof File && file.size > maxBytes
         setTooLarge(large)
         if (large) return
@@ -80,7 +223,10 @@ export function UploadForm({
           className="field"
           required
           value={accountId}
-          onChange={(event) => setAccountId(event.target.value)}
+          onChange={(event) => {
+            setAccountId(event.target.value)
+            setManualOverrideOpen(false)
+          }}
         >
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
@@ -97,31 +243,58 @@ export function UploadForm({
         </Callout>
       ) : (
         <>
-          {isSingleParser ? (
-            <div className="space-y-2" data-parser-mode="auto-single">
-              <input type="hidden" name="parser" value={activeParser.name} />
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-fg">Định dạng sao kê</span>
-                <Badge tone="brand">{isUniversalActive ? "Tự động nhận diện" : activeParser.label}</Badge>
+          {!(manualOverrideOpen && parsers.length > 1) ? (
+            <div className="space-y-1.5" data-parser-mode="auto">
+              <input type="hidden" name="parser" value={AUTO_PARSER_NAME} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-fg">Định dạng sao kê</span>
+                  <Badge tone="brand">Tự động nhận diện · 47 ngân hàng NAPAS</Badge>
+                  <InfoTip label="Cơ chế tự động nhận diện định dạng sao kê 47 ngân hàng NAPAS" variant="info">
+                    {dedicatedParser
+                      ? `Tự động ưu tiên bộ đọc riêng (${dedicatedParser.label}) và chuyển sang chuẩn chung 47 ngân hàng NAPAS khi ngân hàng đổi mẫu xuất, luôn kiểm toán số dư liên tục.`
+                      : "Tự động nhận diện định dạng sao kê (47 ngân hàng NAPAS · kiểm toán số dư liên tục). Hỗ trợ file CSV và Excel (.xlsx) xuất nguyên bản từ ngân hàng."}
+                  </InfoTip>
+                </div>
+                {parsers.length > 1 && (
+                  <button
+                    type="button"
+                    data-parser-override-toggle
+                    className="inline-flex min-h-11 items-center text-sm link"
+                    onClick={() => setManualOverrideOpen(true)}
+                  >
+                    Chọn bộ đọc thủ công
+                  </button>
+                )}
               </div>
-              <p className="text-sm text-muted">
-                {isUniversalActive
-                  ? "Tự động nhận diện định dạng sao kê (47 ngân hàng NAPAS · kiểm toán số dư liên tục). Hỗ trợ file CSV và Excel xuất nguyên bản từ ngân hàng."
-                  : `Tự động chọn định dạng ${activeParser.label}.`}
-              </p>
             </div>
           ) : (
-            <div data-parser-mode="dedicated-with-fallback">
-              <label htmlFor="parser" className="label">
-                Định dạng sao kê
-              </label>
+            <div className="space-y-2" data-parser-mode="manual-override">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="parser" className="label mb-0">
+                    Định dạng sao kê (thủ công)
+                  </label>
+                  <InfoTip label="Khi nào cần chọn bộ đọc sao kê thủ công" variant="help">
+                    Mặc định Give tự động ưu tiên bộ đọc riêng rồi chuyển sang chuẩn chung 47 ngân hàng NAPAS. Chỉ chọn
+                    thủ công khi bạn muốn cố định một bộ đọc cụ thể.
+                  </InfoTip>
+                </div>
+                <button
+                  type="button"
+                  data-parser-override-toggle
+                  className="inline-flex min-h-11 items-center text-sm link"
+                  onClick={() => setManualOverrideOpen(false)}
+                >
+                  Dùng lại tự động nhận diện
+                </button>
+              </div>
               <select
                 id="parser"
                 name="parser"
                 className="field"
                 required
-                aria-describedby="parser_hint"
-                value={activeParserName}
+                value={activeManualParser}
                 onChange={(event) => {
                   const next = event.target.value
                   setSelectedParsers((prev) => ({ ...prev, [accountId]: next }))
@@ -133,34 +306,149 @@ export function UploadForm({
                   </option>
                 ))}
               </select>
-              <p id="parser_hint" className="hint">
-                {isUniversalActive
-                  ? "Tự động nhận diện định dạng sao kê (47 ngân hàng NAPAS · kiểm toán số dư liên tục)."
-                  : "Mặc định dùng bộ đọc riêng cho ngân hàng này. Nếu ngân hàng vừa đổi mẫu file xuất, bạn có thể chọn «Tự động nhận diện (47 ngân hàng · CSV / Excel)»."}
-              </p>
             </div>
           )}
 
           <div>
-            <label htmlFor="file" className="label">
-              File sao kê
-            </label>
-            <input
-              id="file"
-              name="file"
-              type="file"
-              className={fileInputClass}
-              required
-              aria-describedby="file_hint"
-              aria-invalid={tooLarge || undefined}
-              onChange={() => {
-                if (tooLarge) setTooLarge(false)
-              }}
-            />
-            <p id="file_hint" className="hint">
-              File xuất nguyên bản từ ngân hàng, tối đa 4 MB và 5.000 dòng. Tải lại cùng một file không ghi trùng.
-            </p>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="file" className="label mb-0">
+                  File sao kê
+                </label>
+                <InfoTip label="Quy định về file sao kê xuất từ ngân hàng" variant="help">
+                  File CSV hoặc Excel (.xlsx) xuất nguyên bản từ ngân hàng theo khoảng ngày đầy đủ, tối đa 4 MB (kiểm
+                  tra trước trên trình duyệt tối đa 5 MB) và 5.000 dòng. Tải lại cùng một file không ghi trùng.
+                </InfoTip>
+              </div>
+              <Badge tone="neutral">CSV · XLSX · Tối đa 5 MB</Badge>
+            </div>
+
+            <div
+              data-dropzone
+              data-dragging={isDragging ? "true" : "false"}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={cn(
+                "rounded-md p-6 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none",
+                isDragging ? "bg-primary-soft" : "bg-surface"
+              )}
+            >
+              <input
+                ref={fileInputRef}
+                id="file"
+                name="file"
+                type="file"
+                accept=".csv,.xlsx"
+                className="sr-only"
+                required={!selectedFile}
+                aria-describedby="file_hint"
+                aria-invalid={tooLarge || undefined}
+                onChange={handleFileChange}
+              />
+
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold break-words text-fg" data-selected-file={selectedFile?.name}>
+                    {isDragging
+                      ? "Thả file sao kê (.csv, .xlsx) vào đây"
+                      : selectedFile
+                        ? `Đã chọn: ${selectedFile.name}`
+                        : "Kéo thả file sao kê CSV hoặc Excel (.xlsx) vào đây"}
+                  </p>
+                  <p id="file_hint" className="text-sm text-muted">
+                    File xuất nguyên bản từ ngân hàng · tối đa 5.000 dòng · không ghi trùng khi tải lại.
+                  </p>
+                </div>
+
+                <label
+                  htmlFor="file"
+                  className={cn(buttonClass({ variant: "secondary", size: "md" }), "shrink-0 cursor-pointer")}
+                >
+                  {selectedFile ? "Đổi file khác" : "Chọn file từ máy"}
+                </label>
+              </div>
+            </div>
+
+            {preflight?.status === "loading" && (
+              <div
+                data-preflight-preview
+                data-preflight-status="loading"
+                role="status"
+                className="mt-3 rounded-md bg-surface p-4 text-sm text-muted"
+              >
+                Đang kiểm tra nhanh cấu trúc file sao kê trên trình duyệt…
+              </div>
+            )}
+
+            {preflight?.status === "ready" && (
+              <div
+                data-preflight-preview
+                data-preflight-status="ready"
+                role="status"
+                className="mt-3 space-y-2 rounded-md bg-surface p-4"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="brand" data-preflight-bank>
+                    {preflight.result.layout.bankId === "generic"
+                      ? "Chuẩn chung 47 ngân hàng VN"
+                      : preflight.result.layout.bankName}
+                  </Badge>
+                  <Badge tone="neutral" data-preflight-rows className="tabular-nums">
+                    {COUNT.format(preflight.result.summary.totalRows)} giao dịch
+                  </Badge>
+                  <Badge
+                    tone={
+                      preflight.result.summary.balanceStatus === "continuous"
+                        ? "brand"
+                        : preflight.result.summary.balanceStatus === "discrepancy"
+                          ? "warning"
+                          : "neutral"
+                    }
+                    data-preflight-balance
+                  >
+                    {preflight.result.summary.balanceStatus === "continuous"
+                      ? "Số dư liên tục"
+                      : preflight.result.summary.balanceStatus === "discrepancy"
+                        ? `Lệch số dư (${COUNT.format(preflight.result.summary.balanceDiscrepancies.length)} dòng)`
+                        : "Không có cột số dư"}
+                  </Badge>
+                  <Badge
+                    tone={preflight.result.summary.matchedGvCount > 0 ? "brand" : "neutral"}
+                    data-preflight-gv
+                    className="tabular-nums"
+                  >
+                    {COUNT.format(preflight.result.summary.matchedGvCount)} mã GV…
+                  </Badge>
+                </div>
+                {preflight.result.summary.balanceStatus === "discrepancy" && (
+                  <p className="text-sm text-warning">
+                    Phát hiện số dư chưa liền mạch. Bạn vẫn có thể tải lên hoặc{" "}
+                    <Link href="/kiem-tra-sao-ke" className="link">
+                      kiểm tra chi tiết tại /kiem-tra-sao-ke →
+                    </Link>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {preflight?.status === "warning" && (
+              <div
+                data-preflight-preview
+                data-preflight-status="warning"
+                role="status"
+                className="mt-3 space-y-1.5 rounded-md bg-warning-soft p-4 text-sm text-fg"
+              >
+                <p className="font-medium text-warning">{preflight.message}</p>
+                <p>
+                  <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
+                    Kiểm tra cột &amp; hỗ trợ AI tại /kiem-tra-sao-ke →
+                  </Link>
+                </p>
+              </div>
+            )}
           </div>
+
           <button type="submit" className={buttonClass()} disabled={pending}>
             {pending ? "Đang xử lý…" : "Tải lên và nhập"}
           </button>
@@ -173,7 +461,14 @@ export function UploadForm({
         </p>
       ) : (
         state?.message && (
-          <div role={state.ok ? "status" : "alert"} className={state.ok ? "text-primary" : "text-danger"}>
+          <div role={state.ok ? "status" : "alert"} className={state.ok ? "space-y-1.5 text-primary" : "text-danger"}>
+            {state.ok && state.parser && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="brand" data-resolved-parser={state.parser}>
+                  {resolvedParserLabel(state.parser, parsers)}
+                </Badge>
+              </div>
+            )}
             <p>
               <ContactText text={state.message} />
             </p>

@@ -173,6 +173,20 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         title: "Khám phá chiến dịch",
         description: "Khám phá các chiến dịch từ thiện và dự án sáng tạo minh bạch từng đồng trên Give.",
         url: "/chien-dich",
+        images: [
+          {
+            url: "/chien-dich/opengraph-image",
+            width: 1200,
+            height: 630,
+            alt: "Khám phá chiến dịch · Give",
+          },
+        ],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "Khám phá chiến dịch",
+        description: "Khám phá các chiến dịch từ thiện và dự án sáng tạo minh bạch từng đồng trên Give.",
+        images: ["/chien-dich/opengraph-image"],
       },
     })
   })

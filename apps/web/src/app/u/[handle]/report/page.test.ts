@@ -251,6 +251,24 @@ describe("OrganizerReportPage rendering, print safety & fail-closed behavior (DO
     const meta = await generateMetadata({ params: Promise.resolve({ handle: "quy-ban-may" }) })
     expect(meta.title).toBe("Hồ sơ minh bạch: Quỹ Bản Mây")
     expect(meta.alternates?.canonical).toBe("/u/quy-ban-may/report")
+    expect(meta.openGraph).toMatchObject({
+      type: "profile",
+      siteName: "Give",
+      locale: "vi_VN",
+      url: "/u/quy-ban-may/report",
+      images: [
+        {
+          url: "/u/quy-ban-may/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Hồ sơ minh bạch: Quỹ Bản Mây",
+        },
+      ],
+    })
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/u/quy-ban-may/opengraph-image"],
+    })
 
     const html = renderToStaticMarkup(
       await OrganizerReportPage({ params: Promise.resolve({ handle: "quy-ban-may" }) })

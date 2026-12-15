@@ -98,27 +98,29 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(checkerLink?.className).not.toContain("btn-primary")
   })
 
-  it("auto-selects universal-vn seamlessly for a newly unlocked NAPAS bank like Agribank (DOS/Give#609)", async () => {
+  it("auto-selects parser='auto' seamlessly for a newly unlocked NAPAS bank like Agribank (DOS/Give#609, #730)", async () => {
     state.accounts = [account(VIEWER, "970405")]
     const html = renderToStaticMarkup(await StatementsPage())
     const doc = new DOMParser().parseFromString(html, "text/html")
 
     const hiddenParser = doc.querySelector<HTMLInputElement>('input[type="hidden"][name="parser"]')
-    expect(hiddenParser?.value).toBe("universal-vn")
+    expect(hiddenParser?.value).toBe("auto")
     expect(doc.querySelector("select#parser")).toBeNull()
+    expect(doc.querySelector("[data-dropzone]")).not.toBeNull()
     expect(doc.body.textContent).toContain("47 ngân hàng NAPAS")
     expect(doc.body.textContent).not.toContain("chưa được hỗ trợ")
   })
 
-  it("prioritizes the dedicated parser first with universal-vn as fallback for a dedicated bank (DOS/Give#609)", async () => {
+  it("hides select#parser by default and uses parser='auto' for a dedicated bank (DOS/Give#730)", async () => {
     state.accounts = [account(VIEWER, "970407")]
     const html = renderToStaticMarkup(await StatementsPage())
     const doc = new DOMParser().parseFromString(html, "text/html")
 
-    const parserSelect = doc.querySelector<HTMLSelectElement>("select#parser")
-    expect(parserSelect).not.toBeNull()
-    const optionValues = [...parserSelect!.querySelectorAll("option")].map((o) => o.getAttribute("value"))
-    expect(optionValues).toEqual(["tcb-business", "universal-vn"])
+    const hiddenParser = doc.querySelector<HTMLInputElement>('input[type="hidden"][name="parser"]')
+    expect(hiddenParser?.value).toBe("auto")
+    expect(doc.querySelector("select#parser")).toBeNull()
+    expect(doc.querySelector("[data-parser-override-toggle]")).not.toBeNull()
+    expect(doc.body.textContent).toContain("Techcombank Business")
   })
 
   it("renders recent statement batches inside an accessible responsive Table with tabular-nums counts (DOS/Give#675)", async () => {

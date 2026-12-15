@@ -15,6 +15,7 @@ import {
 import { ContactEmailLink, ContactText } from "@/components/ContactText"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { MarkdownEditorField } from "@/components/MarkdownEditorField"
+import { formatTransferBankLabel } from "@/components/TransferDetails"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
@@ -22,7 +23,9 @@ import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { Field } from "@/components/ui/Field"
 import { BankIcon, ChevronDownIcon, LockIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
+import { RefCode } from "@/components/ui/RefCode"
 import { TabNav } from "@/components/ui/Tabs"
 import {
   AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT,
@@ -94,6 +97,7 @@ import { listCampaignTiers } from "@/lib/reward-tiers"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
+import { buildDonationPayload, renderVietQrSvg } from "@/server/vietqr"
 
 import { MeDetail } from "../../_components/MePage"
 import { checkInputClass, checkLabelClass, fileInputClass, Panel } from "../../_components/Panel"
@@ -615,10 +619,13 @@ export default async function EditCampaignPage({
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label htmlFor="summary" className="label">
-                      Tóm tắt
-                    </label>
+                  <Field
+                    htmlFor="summary"
+                    label="Tóm tắt"
+                    info="Tối đa 200 ký tự, hiện ở đầu phần Câu chuyện trên trang chiến dịch."
+                    infoId="summary_hint"
+                    infoLabel="Giải thích vị trí hiển thị tóm tắt chiến dịch"
+                  >
                     <textarea
                       id="summary"
                       name="summary"
@@ -628,10 +635,7 @@ export default async function EditCampaignPage({
                       aria-describedby="summary_hint"
                       defaultValue={campaign.summary ?? ""}
                     />
-                    <p id="summary_hint" className="hint">
-                      Tối đa 200 ký tự, hiện ở đầu phần Câu chuyện trên trang chiến dịch.
-                    </p>
-                  </div>
+                  </Field>
                   <MarkdownEditorField
                     id="story"
                     name="story"
@@ -739,10 +743,13 @@ export default async function EditCampaignPage({
                         </div>
                       </>
                     )}
-                    <div>
-                      <label htmlFor="starts_at" className="label">
-                        Bắt đầu (giờ Việt Nam, không bắt buộc)
-                      </label>
+                    <Field
+                      htmlFor="starts_at"
+                      label="Bắt đầu (giờ Việt Nam, không bắt buộc)"
+                      info="Để trống thì mở ngay khi được duyệt."
+                      infoId="starts_at_hint"
+                      infoLabel="Giải thích thời điểm mở chiến dịch khi để trống ngày bắt đầu"
+                    >
                       <input
                         id="starts_at"
                         name="starts_at"
@@ -751,14 +758,14 @@ export default async function EditCampaignPage({
                         aria-describedby="starts_at_hint"
                         defaultValue={toVietnamLocalInput(campaign.starts_at)}
                       />
-                      <p id="starts_at_hint" className="hint">
-                        Để trống thì mở ngay khi được duyệt.
-                      </p>
-                    </div>
-                    <div>
-                      <label htmlFor="ends_at" className="label">
-                        Kết thúc (giờ Việt Nam)
-                      </label>
+                    </Field>
+                    <Field
+                      htmlFor="ends_at"
+                      label="Kết thúc (giờ Việt Nam)"
+                      info={isGive ? undefined : "Dự án có quà tặng gây quỹ tối đa 60 ngày."}
+                      infoId={isGive ? undefined : "ends_at_hint"}
+                      infoLabel={isGive ? undefined : "Giải thích giới hạn thời gian gây quỹ cho dự án có quà tặng"}
+                    >
                       <input
                         id="ends_at"
                         name="ends_at"
@@ -767,12 +774,7 @@ export default async function EditCampaignPage({
                         aria-describedby={isGive ? undefined : "ends_at_hint"}
                         defaultValue={toVietnamLocalInput(campaign.ends_at)}
                       />
-                      {!isGive && (
-                        <p id="ends_at_hint" className="hint">
-                          Dự án có quà tặng gây quỹ tối đa 60 ngày.
-                        </p>
-                      )}
-                    </div>
+                    </Field>
                   </div>
                 </div>
 
@@ -841,10 +843,13 @@ export default async function EditCampaignPage({
               </figure>
               {editable && (
                 <ActionForm action={uploadCover.bind(null, campaign.id)} resetOnSuccess className="min-w-0 space-y-6">
-                  <div>
-                    <label htmlFor="cover" className="label">
-                      Chọn ảnh
-                    </label>
+                  <Field
+                    htmlFor="cover"
+                    label="Chọn ảnh"
+                    info="JPEG, PNG hoặc WebP, tối đa 4 MB. Nên dùng tỉ lệ 16:9."
+                    infoId="cover_hint"
+                    infoLabel="Giải thích định dạng và kích thước ảnh bìa"
+                  >
                     <input
                       id="cover"
                       name="cover"
@@ -854,10 +859,7 @@ export default async function EditCampaignPage({
                       aria-describedby="cover_hint"
                       className={fileInputClass}
                     />
-                    <p id="cover_hint" className="hint">
-                      JPEG, PNG hoặc WebP, tối đa 4 MB. Nên dùng tỉ lệ 16:9.
-                    </p>
-                  </div>
+                  </Field>
                   <div>
                     <label htmlFor="alt" className="label">
                       Mô tả ảnh (không bắt buộc)
@@ -1265,11 +1267,18 @@ export default async function EditCampaignPage({
                           : "max-w-160 space-y-4"
                       }
                     >
-                      <p className="text-fg">
-                        Khi gửi duyệt, bạn không sửa được nội dung cho tới khi kiểm duyệt viên trả lời. Cần có danh mục,
-                        tóm tắt, câu chuyện ít nhất 100 ký tự, ngày kết thúc
-                        {isGive ? " và người thụ hưởng" : ""}.
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                        <span>Nội dung sẽ tạm khóa trong thời gian chờ kiểm duyệt viên phản hồi.</span>
+                        <InfoTip
+                          id="submit_review_rules_tip"
+                          variant="help"
+                          label="Giải thích điều kiện trước khi gửi duyệt chiến dịch"
+                        >
+                          Khi gửi duyệt, bạn không sửa được nội dung cho tới khi kiểm duyệt viên trả lời. Cần có danh
+                          mục, tóm tắt, câu chuyện ít nhất 100 ký tự, ngày kết thúc
+                          {isGive ? ", người thụ hưởng" : ""} và tài khoản nhận tiền VietQR đã xác minh.
+                        </InfoTip>
+                      </div>
                       {submitBlocked && (
                         <Callout tone="warning" role="alert">
                           Chưa gửi duyệt được: chiến dịch cần gắn một tài khoản nhận tiền đã xác minh, đứng tên bạn.{" "}
@@ -1380,9 +1389,124 @@ function AccountRow({ account, aside }: { account: ReceivingAccount; aside?: Rea
   )
 }
 
+export const SAMPLE_VIETQR_AMOUNT_VND = 200_000
+export const SAMPLE_VIETQR_REF_CODE = "GVMAU2345"
+
+export interface BoundAccountVietQrPreview {
+  svg: string | null
+  bankLabelText: string
+  accountNumber: string
+  accountName: string
+  sampleAmountVnd: number
+  sampleRefCode: string
+}
+
+export function buildBoundAccountVietQrPreview(
+  account: Pick<ReceivingAccount, "bank_bin" | "account_number" | "account_name">
+): BoundAccountVietQrPreview {
+  const bankBin = account.bank_bin ?? ""
+  const accountNumber = account.account_number ?? ""
+  const accountName = account.account_name ?? ""
+  let svg: string | null = null
+  try {
+    const payload = buildDonationPayload({
+      bankBin,
+      accountNumber,
+      amount: SAMPLE_VIETQR_AMOUNT_VND,
+      addInfo: SAMPLE_VIETQR_REF_CODE,
+    })
+    svg = renderVietQrSvg(payload)
+  } catch {
+    svg = null
+  }
+  return {
+    svg,
+    bankLabelText: bankBin ? formatTransferBankLabel(bankBin) : "—",
+    accountNumber,
+    accountName,
+    sampleAmountVnd: SAMPLE_VIETQR_AMOUNT_VND,
+    sampleRefCode: SAMPLE_VIETQR_REF_CODE,
+  }
+}
+
+function BoundAccountVietQrPreviewCard({ account }: { account: ReceivingAccount }) {
+  const preview = buildBoundAccountVietQrPreview(account)
+
+  return (
+    <div
+      data-vietqr-donor-preview
+      aria-label="Xem trước thẻ chuyển khoản của nhà hảo tâm"
+      className="rounded-md border border-border bg-surface p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-h3">Xem trước thẻ chuyển khoản của nhà hảo tâm</h3>
+          <InfoTip id="vietqr_preview_tip" variant="info" label="Giải thích thẻ xem trước mã VietQR của nhà hảo tâm">
+            Đây là giao diện thẻ chuyển khoản mà nhà hảo tâm sẽ nhìn thấy trên trang ủng hộ. Mã QR và nội dung chuyển
+            khoản bên dưới chỉ là dữ liệu minh họa để bạn kiểm tra ngân hàng, số tài khoản và tên chủ tài khoản trước
+            khi gửi duyệt.
+          </InfoTip>
+        </div>
+        <Badge tone="info">Xem trước nhà hảo tâm · Mã minh hoạ</Badge>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+        {preview.svg ? (
+          <div
+            data-vietqr-preview-qr
+            className="mx-auto w-full max-w-44 rounded-md border border-border bg-bg p-2.5 text-fg sm:mx-0 [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
+            // Pure in-house geometry from server/vietqr/render.ts; title is XML-escaped.
+            dangerouslySetInnerHTML={{ __html: preview.svg }}
+          />
+        ) : (
+          <div
+            data-vietqr-preview-fallback
+            className="flex min-h-36 w-full max-w-44 items-center justify-center rounded-md border border-border bg-bg p-3 text-center text-sm text-muted"
+          >
+            Chưa tạo được mã QR minh họa cho tài khoản này.
+          </div>
+        )}
+
+        <dl className="min-w-0 divide-y divide-border text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2 first:pt-0">
+            <dt className="text-muted">Ngân hàng</dt>
+            <dd data-vietqr-preview-bank className="font-semibold break-words text-fg">
+              {preview.bankLabelText}
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <dt className="text-muted">Số tài khoản</dt>
+            <dd data-vietqr-preview-account-number className="font-mono font-semibold text-fg tabular-nums">
+              {preview.accountNumber}
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <dt className="text-muted">Chủ tài khoản</dt>
+            <dd data-vietqr-preview-account-name className="font-semibold break-words text-fg">
+              {preview.accountName}
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+            <dt className="text-muted">Số tiền minh họa</dt>
+            <dd data-vietqr-preview-amount className="font-semibold text-fg tabular-nums">
+              {formatVnd(preview.sampleAmountVnd)}
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 py-2 last:pb-0">
+            <dt className="text-muted">Nội dung CK minh họa</dt>
+            <dd data-vietqr-preview-ref>
+              <RefCode>{preview.sampleRefCode}</RefCode>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  )
+}
+
 /**
  * The campaign's receiving account: the bound one with a release, or a picker
- * (DOS/Give#32; back campaigns too since DOS/Give#85).
+ * (DOS/Give#32; back campaigns too since DOS/Give#85; VietQR preview in DOS/Give#732).
  */
 function ReceivingAccountSection({
   campaignId,
@@ -1405,17 +1529,30 @@ function ReceivingAccountSection({
       id="receiving-account"
       title="Tài khoản nhận tiền"
       description={
-        <p>
-          {type === "give"
-            ? "Người ủng hộ chuyển khoản thẳng vào tài khoản này qua mã VietQR."
-            : "Khi dự án gây quỹ thành công, người ủng hộ thanh toán cam kết thẳng vào tài khoản này qua mã VietQR."}{" "}
-          Chiến dịch cần gắn một tài khoản đã xác minh, đứng tên bạn, trước khi gửi duyệt. Khai báo và xác minh tài
-          khoản tại trang{" "}
-          <Link href="/me/accounts" className="link">
-            Tài khoản nhận tiền
-          </Link>
-          .
-        </p>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
+          <span>
+            {type === "give"
+              ? "Nhận chuyển khoản VietQR trực tiếp từ người ủng hộ."
+              : "Nhận thanh toán cam kết VietQR khi dự án đạt mục tiêu."}
+          </span>
+          <InfoTip
+            id="receiving_account_rules_tip"
+            variant="help"
+            label="Giải thích quy định về tài khoản nhận tiền của chiến dịch"
+          >
+            {type === "give"
+              ? "Người ủng hộ chuyển khoản thẳng vào tài khoản này qua mã VietQR (Give không giữ hộ tiền)."
+              : "Khi dự án gây quỹ thành công, người ủng hộ thanh toán cam kết thẳng vào tài khoản này qua mã VietQR."}{" "}
+            Chiến dịch cần gắn một tài khoản đã xác minh, đứng tên bạn, trước khi gửi duyệt.
+          </InfoTip>
+          <span>
+            Quản lý tại{" "}
+            <Link href="/me/accounts" className="link">
+              Tài khoản nhận tiền
+            </Link>
+            .
+          </span>
+        </div>
       }
     >
       {bound ? (
@@ -1426,6 +1563,7 @@ function ReceivingAccountSection({
               Tài khoản đang gắn tạm không dùng được: {boundUnusable} Chiến dịch không nhận được tiền qua tài khoản này.
             </Callout>
           )}
+          <BoundAccountVietQrPreviewCard account={bound} />
           {releasable ? (
             <ActionForm
               action={releaseAccount.bind(null, bound.id)}
@@ -1524,18 +1662,27 @@ function AccountSwapBlock({
 
   return (
     <div className="space-y-4 border-t border-border pt-4">
-      <h3 className="text-h3">Đổi tài khoản nhận</h3>
-      <p className="max-w-[68ch] text-fg">
-        Nếu tài khoản đang gắn không dùng được nữa (ngân hàng đóng tài khoản, tài khoản bị khóa khi kiểm tra gian lận,
-        tên chủ tài khoản không còn trùng tên pháp lý), bạn có thể đề nghị đổi sang một tài khoản khác đã xác minh, đứng
-        tên bạn. Bộ phận tài chính của Give xem xét; khi được duyệt, tài khoản cũ ngừng nhận cho chiến dịch và bị khóa,
-        tài khoản mới nhận tiền từ lúc đó. Tiền đã vào tài khoản cũ trước lúc đổi vẫn thuộc chiến dịch và vẫn có trong
-        sao kê. Tiền chuyển ra khỏi tài khoản cũ sau lúc đổi (kể cả khi bạn chuyển số dư sang tài khoản mới) vẫn ghi vào
-        sao kê là khoản chi của chiến dịch, và bạn cần giải trình như mọi khoản chi. Trang chiến dịch công khai ngày đổi
-        tài khoản.
-        {type === "back" && status === "succeeded"
-          ? " Với dự án có quà tặng đã đạt mục tiêu, người ủng hộ đang chờ thanh toán cam kết sẽ nhận thông báo kèm thông tin tài khoản mới, và trang thanh toán cùng mã VietQR cập nhật ngay theo tài khoản mới."
-          : ""}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <h3 className="text-h3">Đổi tài khoản nhận</h3>
+        <InfoTip
+          id="account_swap_rules_tip"
+          variant="help"
+          label="Giải thích quy trình và quy định sao kê khi đổi tài khoản nhận tiền"
+        >
+          Nếu tài khoản đang gắn không dùng được nữa (ngân hàng đóng tài khoản, tài khoản bị khóa khi kiểm tra gian lận,
+          tên chủ tài khoản không còn trùng tên pháp lý), bạn có thể đề nghị đổi sang một tài khoản khác đã xác minh,
+          đứng tên bạn. Bộ phận tài chính của Give xem xét; khi được duyệt, tài khoản cũ ngừng nhận cho chiến dịch và bị
+          khóa, tài khoản mới nhận tiền từ lúc đó. Tiền đã vào tài khoản cũ trước lúc đổi vẫn thuộc chiến dịch và vẫn có
+          trong sao kê. Tiền chuyển ra khỏi tài khoản cũ sau lúc đổi (kể cả khi bạn chuyển số dư sang tài khoản mới) vẫn
+          ghi vào sao kê là khoản chi của chiến dịch, và bạn cần giải trình như mọi khoản chi. Trang chiến dịch công
+          khai ngày đổi tài khoản.
+          {type === "back" && status === "succeeded"
+            ? " Với dự án có quà tặng đã đạt mục tiêu, người ủng hộ đang chờ thanh toán cam kết sẽ nhận thông báo kèm thông tin tài khoản mới, và trang thanh toán cùng mã VietQR cập nhật ngay theo tài khoản mới."
+            : ""}
+        </InfoTip>
+      </div>
+      <p className="max-w-[68ch] text-sm text-muted">
+        Đề nghị bộ phận tài chính duyệt đổi sang tài khoản đã xác minh khác khi tài khoản hiện tại bị đóng hoặc khóa.
       </p>
       {last && last.status === "rejected" && !pending && (
         <Callout tone="warning" className="break-words">
