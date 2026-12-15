@@ -1,4 +1,4 @@
-import type { CampaignType, Category } from "./campaigns"
+import type { CampaignStatus, CampaignType, Category } from "./campaigns"
 import type { RewardTierStatus } from "./reward-tiers"
 import { MIN_GOAL } from "./validation"
 
@@ -24,6 +24,20 @@ export type ReadinessCheckId =
   | "cover_image"
   | "reward_tiers"
 
+export type ReadinessStageId = "profile_verification" | "vietqr_account" | "content_milestones" | "submit_review"
+
+export type ReadinessStageStatus = "complete" | "current" | "upcoming"
+
+export interface ReadinessStageItem {
+  id: ReadinessStageId
+  stepNumber: 1 | 2 | 3 | 4
+  label: string
+  detail: string
+  passed: boolean
+  status: ReadinessStageStatus
+  href: string
+}
+
 export interface ReadinessCheckItem {
   id: ReadinessCheckId
   label: string
@@ -44,6 +58,14 @@ export interface CampaignReadiness {
   requiredPassedCount: number
   requiredTotalCount: number
   isReadyToSubmit: boolean
+  stages: ReadinessStageItem[]
+}
+
+export interface BuildCampaignReadinessStagesInput {
+  items: readonly ReadinessCheckItem[]
+  isOwner: boolean
+  accounts?: ReadinessAccountsInput | null
+  campaignStatus?: CampaignStatus
 }
 
 export interface ReadinessCampaignInput {
@@ -378,6 +400,7 @@ export function evaluateCampaignReadiness({
   const requiredItems = items.filter((item) => item.required)
   const recommendedItems = items.filter((item) => !item.required)
   const requiredPassedCount = requiredItems.filter((item) => item.passed).length
+  const stages = buildCampaignReadinessStages({ items, isOwner, accounts })
 
   return {
     items,
@@ -386,5 +409,139 @@ export function evaluateCampaignReadiness({
     requiredPassedCount,
     requiredTotalCount: requiredItems.length,
     isReadyToSubmit: requiredPassedCount === requiredItems.length,
+    stages,
   }
+}
+
+/**
+ * Derives the 4 macro launch stages from the campaign readiness items and
+ * receiving-account state (DOS/Give#732):
+ * 1. Hồ sơ & Xác minh
+ * 2. Tài khoản nhận VietQR
+ * 3. Nội dung & Mốc
+ * 4. Gửi duyệt
+ */
+export function buildCampaignReadinessStages({
+  items,
+  isOwner,
+  accounts,
+  campaignStatus,
+}: BuildCampaignReadinessStagesInput): ReadinessStageItem[] {
+  const receivingAccountItem = items.find((item) => item.id === "receiving_account")
+
+  let profilePassed = true
+  let profileDetail = "Hồ sơ người tổ chức đã sẵn sàng."
+  const profileHref = isOwner ? "#receiving-account" : "#content"
+
+  if (!isOwner) {
+    profilePassed = true
+    profileDetail = "Do người tổ chức chính quản lý."
+  } else if (accounts === null) {
+    profilePassed = false
+    profileDetail = "Không tải được trạng thái hồ sơ người tổ chức."
+  } else if (!receivingAccountItem?.passed) {
+    const unusableText = accounts?.boundUnusable ?? receivingAccountItem?.detail ?? ""
+    if (
+      unusableText.includes("Hồ sơ người tổ chức") ||
+      unusableText.includes("không trùng tên pháp lý") ||
+      unusableText.includes("Không tải được")
+    ) {
+      profilePassed = false
+      profileDetail = unusableText
+    }
+  }
+
+  let accountPassed = true
+  let accountDetail = "Đã gắn tài khoản nhận tiền đã xác minh, trùng tên pháp lý của bạn."
+  const accountHref = isOwner ? "#receiving-account" : "#content"
+
+  if (!isOwner) {
+    accountPassed = true
+    accountDetail = "Do người tổ chức chính gắn tài khoản."
+  } else if (receivingAccountItem) {
+    accountPassed = receivingAccountItem.passed
+    accountDetail = receivingAccountItem.detail
+  } else if (accounts !== undefined) {
+    accountPassed = accounts !== null && accounts.submitBlocked === null
+    if (!accountPassed) {
+      accountDetail =
+        accounts === null
+          ? "Không tải được trạng thái tài khoản nhận tiền."
+          : (accounts.boundUnusable ?? "Cần gắn một tài khoản nhận tiền đã xác minh, đứng tên pháp lý của bạn.")
+    }
+  } else {
+    accountPassed = false
+    accountDetail = "Cần gắn một tài khoản nhận tiền đã xác minh, đứng tên pháp lý của bạn."
+  }
+
+  const requiredContentItems = items.filter((item) => item.required && item.id !== "receiving_account")
+  const failedContentItems = requiredContentItems.filter((item) => !item.passed)
+  const contentPassed = failedContentItems.length === 0
+  const contentDetail = contentPassed
+    ? "Đã đủ nội dung và thời hạn bắt buộc."
+    : `Còn thiếu ${failedContentItems.length} mục nội dung bắt buộc.`
+  const contentHref = contentPassed ? "#content" : (failedContentItems[0]?.href ?? "#content")
+
+  const allPrerequisitesPassed = profilePassed && accountPassed && contentPassed
+  const isSubmittedStatus =
+    campaignStatus !== undefined && campaignStatus !== "draft" && campaignStatus !== "changes_requested"
+  const submitPassed = allPrerequisitesPassed
+  const submitDetail =
+    allPrerequisitesPassed && isSubmittedStatus
+      ? "Đã gửi kiểm duyệt."
+      : allPrerequisitesPassed
+        ? isOwner
+          ? "Sẵn sàng — Đi tới mục Gửi duyệt."
+          : "Nội dung đã đủ để người tổ chức chính gửi duyệt."
+        : "Hoàn tất các bước trên trước khi gửi duyệt."
+  const submitHref = isOwner ? "#status" : "#content"
+
+  const prereqPassed = [profilePassed, accountPassed, contentPassed] as const
+  const firstIncompleteIndex = prereqPassed.findIndex((passed) => !passed)
+  const stageStatusFor = (index: 0 | 1 | 2): ReadinessStageStatus => {
+    if (prereqPassed[index]) return "complete"
+    return index === firstIncompleteIndex ? "current" : "upcoming"
+  }
+
+  const submitStatus: ReadinessStageStatus =
+    allPrerequisitesPassed && isSubmittedStatus ? "complete" : allPrerequisitesPassed ? "current" : "upcoming"
+
+  return [
+    {
+      id: "profile_verification",
+      stepNumber: 1,
+      label: "Hồ sơ & Xác minh",
+      detail: profileDetail,
+      passed: profilePassed,
+      status: stageStatusFor(0),
+      href: profileHref,
+    },
+    {
+      id: "vietqr_account",
+      stepNumber: 2,
+      label: "Tài khoản nhận VietQR",
+      detail: accountDetail,
+      passed: accountPassed,
+      status: stageStatusFor(1),
+      href: accountHref,
+    },
+    {
+      id: "content_milestones",
+      stepNumber: 3,
+      label: "Nội dung & Mốc",
+      detail: contentDetail,
+      passed: contentPassed,
+      status: stageStatusFor(2),
+      href: contentHref,
+    },
+    {
+      id: "submit_review",
+      stepNumber: 4,
+      label: isOwner ? "Gửi duyệt" : "Chờ chủ chiến dịch duyệt",
+      detail: submitDetail,
+      passed: submitPassed,
+      status: submitStatus,
+      href: submitHref,
+    },
+  ]
 }

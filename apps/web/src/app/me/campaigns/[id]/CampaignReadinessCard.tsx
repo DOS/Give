@@ -1,23 +1,42 @@
 import { Badge } from "@/components/ui/Badge"
 import { AlertCircleIcon, CheckIcon } from "@/components/ui/icons"
-import type { CampaignReadiness, ReadinessCheckItem } from "@/lib/campaign-readiness"
+import { InfoTip } from "@/components/ui/InfoTip"
+import {
+  buildCampaignReadinessStages,
+  type CampaignReadiness,
+  type ReadinessCheckItem,
+  type ReadinessStageItem,
+} from "@/lib/campaign-readiness"
 
 /**
  * Pre-submission readiness checklist card for editable campaigns
- * (`draft` / `changes_requested`, DOS/Give#360).
+ * (`draft` / `changes_requested`, DOS/Give#360, DOS/Give#732).
  *
  * Flat `.card` with semantic tokens and dividers only (no nested bordered
- * boxes, DESIGN.md 1 & 5) and >= 44px anchor jump targets for incomplete items.
+ * boxes, DESIGN.md 1 & 5), a 4-stage macro launch stepper header, and >= 44px
+ * anchor jump targets for incomplete items.
  */
 export function CampaignReadinessCard({ readiness, isOwner }: { readiness: CampaignReadiness; isOwner: boolean }) {
   const missingRequired = readiness.requiredTotalCount - readiness.requiredPassedCount
+  const stages = readiness.stages ?? buildCampaignReadinessStages({ items: readiness.items, isOwner })
 
   return (
     <section id="readiness" aria-labelledby="readiness-title" className="scroll-mt-24 card p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 id="readiness-title" className="text-h3">
-          Kiểm tra trước khi gửi duyệt
-        </h2>
+        <div className="flex items-center gap-1.5">
+          <h2 id="readiness-title" className="text-h3">
+            Kiểm tra trước khi gửi duyệt
+          </h2>
+          <InfoTip
+            id="readiness_overview_tip"
+            variant="help"
+            label="Giải thích 4 bước chuẩn bị trước khi gửi duyệt chiến dịch"
+          >
+            {isOwner
+              ? "Hoàn tất hồ sơ xác minh, gắn tài khoản nhận tiền VietQR đứng tên bạn, điền đủ nội dung bắt buộc và bấm Lưu nội dung trước khi gửi kiểm duyệt."
+              : "Đồng tổ chức có thể hoàn thiện nội dung và các mốc mục tiêu; tài khoản nhận tiền VietQR và thao tác gửi duyệt do người tổ chức chính thực hiện."}
+          </InfoTip>
+        </div>
         {readiness.isReadyToSubmit ? (
           <Badge tone="brand">{isOwner ? "Sẵn sàng gửi duyệt" : "Nội dung đã đầy đủ"}</Badge>
         ) : (
@@ -44,7 +63,17 @@ export function CampaignReadinessCard({ readiness, isOwner }: { readiness: Campa
         </p>
       )}
 
-      <ul className="mt-4 divide-y divide-border">
+      <ol
+        data-readiness-stages
+        aria-label="Lộ trình 4 bước gửi duyệt"
+        className="mt-4 grid gap-2 border-y border-border py-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0"
+      >
+        {stages.map((stage) => (
+          <ReadinessStageStep key={stage.id} stage={stage} isOwner={isOwner} />
+        ))}
+      </ol>
+
+      <ul data-readiness-items className="mt-4 divide-y divide-border">
         {readiness.items.map((item) => (
           <ReadinessRow key={item.id} item={item} />
         ))}
@@ -58,6 +87,71 @@ export function CampaignReadinessCard({ readiness, isOwner }: { readiness: Campa
         </div>
       )}
     </section>
+  )
+}
+
+function ReadinessStageStep({ stage, isOwner }: { stage: ReadinessStageItem; isOwner: boolean }) {
+  const isCurrent = stage.status === "current"
+  const isComplete = stage.status === "complete"
+  const canJump = isOwner || stage.id === "content_milestones"
+  const statusLabel = isComplete ? "Hoàn tất" : isCurrent ? "Bước hiện tại" : "Bước tiếp theo"
+
+  const content = (
+    <>
+      <span
+        aria-hidden
+        className={
+          isComplete
+            ? "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-primary"
+            : isCurrent
+              ? "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-primary text-sm font-semibold text-primary-fg tabular-nums"
+              : "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-surface text-sm font-semibold text-muted tabular-nums"
+        }
+      >
+        {isComplete ? <CheckIcon width={16} height={16} /> : stage.stepNumber}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold break-words text-fg">
+          <span className="sr-only">
+            Bước {stage.stepNumber} ({statusLabel}):{" "}
+          </span>
+          {stage.label}
+        </span>
+        <span className="mt-0.5 block text-sm break-words text-muted">{stage.detail}</span>
+      </span>
+    </>
+  )
+
+  return (
+    <li
+      data-readiness-stage={stage.id}
+      data-stage-status={stage.status}
+      aria-current={isCurrent ? "step" : undefined}
+      className="min-w-0"
+    >
+      {canJump ? (
+        <a
+          href={stage.href}
+          className={
+            isCurrent
+              ? "flex min-h-11 items-start gap-2.5 rounded bg-primary-soft p-2 transition-colors duration-150 hover:bg-surface"
+              : "flex min-h-11 items-start gap-2.5 rounded p-2 transition-colors duration-150 hover:bg-surface"
+          }
+        >
+          {content}
+        </a>
+      ) : (
+        <div
+          className={
+            isCurrent
+              ? "flex min-h-11 items-start gap-2.5 rounded bg-primary-soft p-2"
+              : "flex min-h-11 items-start gap-2.5 rounded p-2"
+          }
+        >
+          {content}
+        </div>
+      )}
+    </li>
   )
 }
 

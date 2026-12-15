@@ -42,7 +42,12 @@ vi.mock("@/lib/supabase", () => ({
   dbService: () => fakeDb((call) => state.serviceHandler(call), state.serviceCalls),
 }))
 
-const { default: EditCampaignPage } = await import("./page")
+const {
+  default: EditCampaignPage,
+  buildBoundAccountVietQrPreview,
+  SAMPLE_VIETQR_AMOUNT_VND,
+  SAMPLE_VIETQR_REF_CODE,
+} = await import("./page")
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -1699,7 +1704,14 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
     expect(card?.textContent).toContain("Kiểm tra trước khi gửi duyệt")
     expect(card?.textContent).toContain("Còn 6 mục bắt buộc")
 
-    const jumpHrefs = [...card!.querySelectorAll("a[href^='#']")].map((a) => a.getAttribute("href"))
+    const stageHrefs = [...card!.querySelectorAll("[data-readiness-stages] a[href^='#']")].map((a) =>
+      a.getAttribute("href")
+    )
+    expect(stageHrefs).toEqual(["#receiving-account", "#receiving-account", "#category_id", "#status"])
+
+    const jumpHrefs = [...card!.querySelectorAll("[data-readiness-items] a[href^='#']")].map((a) =>
+      a.getAttribute("href")
+    )
     expect(jumpHrefs).toEqual([
       "#category_id",
       "#summary",
@@ -1710,7 +1722,7 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
       "#cover-image",
     ])
     // Every jump link target exists in the rendered DOM.
-    for (const href of jumpHrefs) {
+    for (const href of [...stageHrefs, ...jumpHrefs]) {
       expect(doc.querySelector(href!)).not.toBeNull()
     }
 
@@ -2394,5 +2406,111 @@ describe("EditCampaignPage ClosingImpactAssistant wiring & #264 isolation (DOS/G
     expect(doc.querySelector("#impact-report")).not.toBeNull()
     expect(doc.querySelector("#impact-report")?.textContent).toContain("chế độ chỉ đọc")
     expect(doc.querySelector("#impact-report [data-closing-impact-assistant]")).toBeNull()
+  })
+})
+
+describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTip compaction (DOS/Give#732)", () => {
+  it("builds a live VietQR donor preview SVG with formatTransferBankLabel and degrades gracefully on invalid inputs", () => {
+    const valid = buildBoundAccountVietQrPreview({
+      bank_bin: "970422",
+      account_number: "0123456789",
+      account_name: "NGUYEN VAN A",
+    })
+    expect(valid.svg).toContain("<svg")
+    expect(valid.bankLabelText).toBe("MBBank (BIN 970422)")
+    expect(valid.accountNumber).toBe("0123456789")
+    expect(valid.accountName).toBe("NGUYEN VAN A")
+    expect(valid.sampleAmountVnd).toBe(SAMPLE_VIETQR_AMOUNT_VND)
+    expect(valid.sampleRefCode).toBe(SAMPLE_VIETQR_REF_CODE)
+
+    const degraded = buildBoundAccountVietQrPreview({
+      bank_bin: "not-a-bin",
+      account_number: "",
+      account_name: "NGUYEN VAN A",
+    })
+    expect(degraded.svg).toBeNull()
+    expect(degraded.bankLabelText).toBe("not-a-bin")
+  })
+
+  it("renders the VietQR donor transfer card preview and InfoTip popovers when an account is bound, and falls back gracefully on malformed bank_bin", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("changes_requested", "give"), ends_at: "2030-12-31T00:00:00.000Z" } }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: accountWithDisabledBinding() }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "bank_transactions") return { data: [{ id: "tx-1" }] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const preview = doc.querySelector("#receiving-account [data-vietqr-donor-preview]")
+    expect(preview).not.toBeNull()
+    expect(preview?.textContent).toContain("Xem trước nhà hảo tâm · Mã minh hoạ")
+    expect(preview?.querySelector("[data-vietqr-preview-qr] svg")).not.toBeNull()
+    expect(preview?.querySelector("[data-vietqr-preview-bank]")?.textContent).toBe("Vietcombank (BIN 970436)")
+    expect(preview?.querySelector("[data-vietqr-preview-account-number]")?.textContent).toBe("0011012345678")
+    expect(preview?.querySelector("[data-vietqr-preview-account-name]")?.textContent).toBe("NGUYEN THI DAO")
+    expect(preview?.querySelector("[data-vietqr-preview-amount]")?.textContent).toBe("200.000\u00a0₫")
+    expect(preview?.querySelector("[data-vietqr-preview-ref]")?.textContent).toBe("GVMAU2345")
+
+    // InfoTip popovers replace prose walls while preserving full explanations
+    for (const tipId of [
+      "#readiness_overview_tip",
+      "#receiving_account_rules_tip",
+      "#vietqr_preview_tip",
+      "#account_swap_rules_tip",
+      "#submit_review_rules_tip",
+      "#summary_hint",
+      "#starts_at_hint",
+      "#cover_hint",
+    ]) {
+      const tip = doc.querySelector(tipId)
+      expect(tip).not.toBeNull()
+      expect(tip?.getAttribute("data-slot")).toBe("infotip-popover")
+    }
+    expect(doc.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // Graceful fallback when bank_bin is invalid
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("draft", "give") }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") {
+        return {
+          data: [
+            {
+              ...accountWithDisabledBinding()[0],
+              bank_bin: "invalid-bin",
+              verification_status: "verified",
+            },
+          ],
+        }
+      }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const fallbackDoc = new Window().document
+    fallbackDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    expect(fallbackDoc.querySelector("[data-vietqr-preview-qr]")).toBeNull()
+    expect(fallbackDoc.querySelector("[data-vietqr-preview-fallback]")?.textContent).toContain(
+      "Chưa tạo được mã QR minh họa"
+    )
   })
 })
