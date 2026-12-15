@@ -998,3 +998,166 @@ describe("universal-vn cross-bank banner enforcement in importStatementFile (DOS
     expect(result.status).toBe("imported")
   })
 })
+
+describe("importStatementFile auto-detect parser resolution (DOS/Give#730)", () => {
+  const autoFallbackCsv = csvFile(
+    "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM (VIETCOMBANK)",
+    "Từ ngày,01/10/2026,Đến ngày,02/10/2026",
+    "Loại tiền,VND",
+    "Số dư đầu kỳ,100000",
+    "Số dư cuối kỳ,150000",
+    "",
+    "Ngày giao dịch,Phát sinh nợ,Phát sinh có,Số dư,Nội dung",
+    "01/10/2026 09:15:00,,50000,150000,NGUYEN VAN A UNG HO GVABCDEF"
+  )
+
+  it("prioritizes the dedicated bank parser first when parser is 'auto' or omitted", async () => {
+    const dedicatedHit = vi.fn(async (file: Uint8Array) => csvStatementParser().parse(file))
+    const fallbackSpy = vi.fn(async (file: Uint8Array, ctx?: { bankBin?: string }) =>
+      universalVnParser.parse(file, ctx)
+    )
+    const registry = new ParserRegistry([
+      csvStatementParser({ name: "dedicated-vcb", bankBins: ["970436"], parse: dedicatedHit }),
+      { ...universalVnParser, parse: fallbackSpy },
+    ])
+
+    const result = await importStatementFile(
+      { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "auto", file: FILE },
+      { ...dbs(), parsers: registry, now: NOW }
+    )
+
+    expect(result).toMatchObject({ status: "imported", parser: "dedicated-vcb", imported: 2 })
+    expect(dedicatedHit).toHaveBeenCalledTimes(1)
+    expect(fallbackSpy).not.toHaveBeenCalled()
+    expect(args("stage_statement_import")).toMatchObject({
+      p_parser: "dedicated-vcb",
+      p_has_stable_row_id: true,
+      p_has_running_balance: true,
+    })
+
+    // Omitted parser also resolves via auto-detect.
+    serviceCalls.length = 0
+    const omittedResult = await importStatementFile(
+      { receivingAccountId: ACCOUNT, actorId: ACTOR, file: FILE },
+      { ...dbs(), parsers: registry, now: NOW }
+    )
+    expect(omittedResult.parser).toBe("dedicated-vcb")
+  })
+
+  it("falls back from the dedicated parser to universal-vn ONLY on STATEMENT_PARSE_FAILED", async () => {
+    const dedicatedMiss = vi.fn(async () => {
+      throw new StatementImportError("STATEMENT_PARSE_FAILED")
+    })
+    const fallbackSpy = vi.fn(async (file: Uint8Array, ctx?: { bankBin?: string }) =>
+      universalVnParser.parse(file, ctx)
+    )
+    const registry = new ParserRegistry([
+      csvStatementParser({ name: "dedicated-vcb", bankBins: ["970436"], parse: dedicatedMiss }),
+      { ...universalVnParser, parse: fallbackSpy },
+    ])
+
+    const result = await importStatementFile(
+      { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "auto", file: autoFallbackCsv },
+      { ...dbs(), parsers: registry, now: NOW }
+    )
+
+    expect(result).toMatchObject({ status: "imported", parser: "universal-vn" })
+    expect(dedicatedMiss).toHaveBeenCalledTimes(1)
+    expect(fallbackSpy).toHaveBeenCalledTimes(1)
+    expect(args("stage_statement_import")).toMatchObject({
+      p_parser: "universal-vn",
+      p_has_stable_row_id: false,
+      p_has_running_balance: true,
+    })
+  })
+
+  it("never falls back to universal-vn on row, balance, period, or empty-rows errors", async () => {
+    const fallbackSpy = vi.fn(async (file: Uint8Array, ctx?: { bankBin?: string }) =>
+      universalVnParser.parse(file, ctx)
+    )
+
+    // 1. Row-level error thrown by dedicated parser (e.g. balance break or unreadable amount at row 2).
+    const rowErrorRegistry = new ParserRegistry([
+      csvStatementParser({
+        name: "dedicated-vcb",
+        bankBins: ["970436"],
+        parse: () => {
+          throw new StatementImportError("STATEMENT_ROW_INVALID", 2)
+        },
+      }),
+      { ...universalVnParser, parse: fallbackSpy },
+    ])
+    await expect(
+      importStatementFile(
+        { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "auto", file: autoFallbackCsv },
+        { ...dbs(), parsers: rowErrorRegistry, now: NOW }
+      )
+    ).rejects.toMatchObject({ code: "STATEMENT_ROW_INVALID", row: 2 })
+    expect(fallbackSpy).not.toHaveBeenCalled()
+
+    // 2. Empty rows after valid header parse (STATEMENT_ROWS_INVALID in normalizeStatement).
+    const emptyRowsFile = csvFile("period_from,2026-10-01", "period_to,2026-10-02", CSV_COLUMNS)
+    const standardRegistry = new ParserRegistry([
+      csvStatementParser({ name: "dedicated-vcb", bankBins: ["970436"] }),
+      { ...universalVnParser, parse: fallbackSpy },
+    ])
+    await expect(
+      importStatementFile(
+        { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "auto", file: emptyRowsFile },
+        { ...dbs(), parsers: standardRegistry, now: NOW }
+      )
+    ).rejects.toMatchObject({ code: "STATEMENT_ROWS_INVALID" })
+    expect(fallbackSpy).not.toHaveBeenCalled()
+
+    // 3. Partial export refusal (STATEMENT_PARTIAL_EXPORT in normalizeStatement).
+    const partialFile = csvFile(
+      "period_from,2026-10-01",
+      "period_to,2026-10-02",
+      "coverage,partial",
+      CSV_COLUMNS,
+      "2026-10-01T09:15:00+07:00,in,50000,150000,FT001,UNG HO,,"
+    )
+    await expect(
+      importStatementFile(
+        { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "auto", file: partialFile },
+        { ...dbs(), parsers: standardRegistry, now: NOW }
+      )
+    ).rejects.toMatchObject({ code: "STATEMENT_PARTIAL_EXPORT" })
+    expect(fallbackSpy).not.toHaveBeenCalled()
+  })
+
+  it("preserves (receiving_account_id, parser) flag immutability on the resolved parser", async () => {
+    const registry = new ParserRegistry([
+      csvStatementParser({
+        name: "dedicated-vcb",
+        bankBins: ["970436"],
+        parse: () => {
+          throw new StatementImportError("STATEMENT_PARSE_FAILED")
+        },
+      }),
+      universalVnParser,
+    ])
+
+    // When universal-vn was previously recorded with different flags, refuses with STATEMENT_PARSER_FLAGS_CHANGED.
+    responses["statement_import_batches"] = { data: [{ has_stable_row_id: true, has_running_balance: true }] }
+    await expect(
+      importStatementFile(
+        { receivingAccountId: ACCOUNT, actorId: ACTOR, parser: "auto", file: autoFallbackCsv },
+        { ...dbs(), parsers: registry, now: NOW }
+      )
+    ).rejects.toMatchObject({ code: "STATEMENT_PARSER_FLAGS_CHANGED" })
+    const lookup = serviceCalls.find((c) => c.target === "statement_import_batches")
+    expect(lookup?.ops.filter(([name]) => name === "eq")).toEqual([
+      ["eq", "receiving_account_id", ACCOUNT],
+      ["eq", "parser", "universal-vn"],
+    ])
+  })
+
+  it("refuses auto-detect when account has no bank_bin or no registered parser", async () => {
+    account = { data: { id: ACCOUNT, channel: "statement_import", bank_bin: null } }
+    await expect(upload({ parser: "auto" })).rejects.toMatchObject({ code: "STATEMENT_PARSER_WRONG_BANK" })
+
+    account = { data: { id: ACCOUNT, channel: "statement_import", bank_bin: "970499" } }
+    await expect(upload({ parser: "auto" })).rejects.toMatchObject({ code: "STATEMENT_PARSER_UNKNOWN" })
+  })
+})

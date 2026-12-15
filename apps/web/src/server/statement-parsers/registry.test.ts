@@ -40,7 +40,7 @@ describe("ParserRegistry", () => {
     expect(() => new ParserRegistry([parser])).toThrow("STATEMENT_FORMAT_UNSUPPORTED")
   })
 
-  it.each(["", "VCB", "-vcb", "a".repeat(61), "vcb xlsx"])("refuses the parser name %j", (name) => {
+  it.each(["", "auto", "VCB", "-vcb", "a".repeat(61), "vcb xlsx"])("refuses the parser name %j", (name) => {
     expect(() => new ParserRegistry([csvStatementParser({ name })])).toThrow("is invalid")
   })
 

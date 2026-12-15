@@ -4,6 +4,8 @@ import type { StatementFormat, StatementParser } from "./types"
 
 /** The database's pattern for give.statement_import_batches.parser. */
 export const PARSER_NAME = /^[a-z0-9][a-z0-9_.-]{0,59}$/
+/** Reserved upload selector that resolves a bank's parsers automatically in priority order. */
+export const AUTO_PARSER_NAME = "auto"
 const BANK_BIN = /^\d{6}$/
 
 /**
@@ -24,7 +26,9 @@ export class ParserRegistry {
   /** Refuses a bad name, a repeated name, a parser without bank BINs and an unsupported format. */
   constructor(parsers: readonly StatementParser[]) {
     for (const parser of parsers) {
-      if (!PARSER_NAME.test(parser.name)) throw new Error(`Statement parser name "${parser.name}" is invalid`)
+      if (!PARSER_NAME.test(parser.name) || parser.name === AUTO_PARSER_NAME) {
+        throw new Error(`Statement parser name "${parser.name}" is invalid`)
+      }
       if (this.byName.has(parser.name)) throw new Error(`Statement parser "${parser.name}" is registered twice`)
       if (parser.bankBins.length === 0 || !parser.bankBins.every((bin) => BANK_BIN.test(bin))) {
         throw new Error(`Statement parser "${parser.name}" needs six-digit bank BINs`)
