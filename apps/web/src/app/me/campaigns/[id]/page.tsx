@@ -1412,7 +1412,7 @@ export function buildBoundAccountVietQrPreview(
     const payload = buildDonationPayload({
       bankBin,
       accountNumber,
-      amountVnd: SAMPLE_VIETQR_AMOUNT_VND,
+      amount: SAMPLE_VIETQR_AMOUNT_VND,
       addInfo: SAMPLE_VIETQR_REF_CODE,
     })
     svg = renderVietQrSvg(payload)
