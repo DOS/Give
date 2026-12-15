@@ -2,7 +2,6 @@ import "server-only"
 
 import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import {
@@ -61,7 +60,6 @@ import {
   evaluatePhoneLayer,
   extractExternalUrls,
   formatDosafeBankAccountEntityId,
-  hasAiGatewayCredentials,
   invokeDosClawBufferedTurn,
   normalizeVnPhone,
   parseDosClawConfig,
@@ -90,9 +88,6 @@ export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minu
 export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_BUCKETS = 10_000
 
-export const DEFAULT_CAMPAIGN_PREFLIGHT_MODEL = "google/gemini-2.5-flash"
-export const CAMPAIGN_PREFLIGHT_COACH_TIMEOUT_MS = 15_000
-export const CAMPAIGN_PREFLIGHT_COACH_MAX_OUTPUT_TOKENS = 1_400
 export const CAMPAIGN_PREFLIGHT_MAX_STORY_PROMPT_CHARS = 6_000
 export const CAMPAIGN_PREFLIGHT_MAX_PROMPT_CHARS = 12_000
 export const DOSCLAW_MAX_COACH_OUTPUT_CHARS = 64 * 1024
@@ -174,7 +169,6 @@ export interface CampaignPreflightDeps {
   skipExternalCalls?: boolean
   dosafeOptions?: DosafeCheckOptions
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
   rateLimitStore?: AiRateLimitStore
   nowMs?: number
 }
@@ -622,7 +616,7 @@ export function reconcileCoachMilestones(
 }
 
 function formatCoachSuggestions(
-  provider: "dosclaw" | "ai-gateway",
+  provider: "dosclaw",
   model: string,
   output: CampaignCoachModelOutput,
   parsedGoalVnd: string | null,
@@ -653,10 +647,6 @@ function formatCoachSuggestions(
   }
 }
 
-export function resolveCampaignPreflightModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return env.GIVE_AI_PREFLIGHT_MODEL?.trim() || env.GIVE_AI_SCREENING_MODEL?.trim() || DEFAULT_CAMPAIGN_PREFLIGHT_MODEL
-}
-
 async function runCampaignCoach(
   input: CampaignPreflightInput,
   localEval: CampaignPreflightLocalResult,
@@ -670,73 +660,37 @@ async function runCampaignCoach(
 
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return buildDeterministicPreflightFallback(input, localEval)
   }
 
   const prompt = buildCampaignCoachPrompt(input, localEval, screening)
+  const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  try {
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+    })
 
-  // 1. Primary provider: DOS Claw Agent API
-  if (dosClawConfig) {
-    const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
-
-      if (turn.status === "ok") {
-        const parsed = parseDosClawCoachOutput(turn.text)
-        if (parsed) {
-          return formatCoachSuggestions(
-            "dosclaw",
-            dosClawModel,
-            parsed,
-            localEval.parsedGoalVnd,
-            input.campaignType,
-            scrubOptions
-          )
-        }
+    if (turn.status === "ok") {
+      const parsed = parseDosClawCoachOutput(turn.text)
+      if (parsed) {
+        return formatCoachSuggestions(
+          "dosclaw",
+          dosClawModel,
+          parsed,
+          localEval.parsedGoalVnd,
+          input.campaignType,
+          scrubOptions
+        )
       }
-    } catch {
-      // Fall through cleanly to Vercel AI Gateway fallback without logging user text.
     }
+  } catch {
+    // Fall through cleanly to deterministic coaching fallback without logging user text.
   }
 
-  // 2. Fallback provider: Vercel AI Gateway (google/gemini-2.5-flash)
-  if (hasGateway) {
-    const model = resolveCampaignPreflightModel(env)
-    const generateTextFn = deps.generateTextImpl ?? generateText
-    try {
-      const result = await generateTextFn({
-        model,
-        instructions: CAMPAIGN_COACH_INSTRUCTIONS,
-        prompt,
-        output: Output.object({
-          schema: CampaignCoachOutputSchema,
-          name: "GiveCampaignPreflightCoach",
-          description: "Vietnamese Decree 93 and transparency coaching suggestions for a Give campaign draft.",
-        }),
-        maxOutputTokens: CAMPAIGN_PREFLIGHT_COACH_MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(CAMPAIGN_PREFLIGHT_COACH_TIMEOUT_MS),
-      })
-
-      return formatCoachSuggestions(
-        "ai-gateway",
-        model,
-        result.output,
-        localEval.parsedGoalVnd,
-        input.campaignType,
-        scrubOptions
-      )
-    } catch {
-      // Fall through cleanly to deterministic coaching fallback without logging user text.
-    }
-  }
-
-  // 3. Deterministic rule-based fallback
+  // Deterministic rule-based fallback (never invokes Vercel AI Gateway, DOS/Give#718)
   return buildDeterministicPreflightFallback(input, localEval)
 }
 
@@ -1009,7 +963,7 @@ const AUTHZ_CHECK_FAILED_MESSAGE_VI =
  * 2. Consumes durable per-user + global daily quota strictly AFTER PostgREST authz succeeds.
  * 3. Runs pure deterministic Decree 93 / Transparency pre-flight scorer.
  * 4. Runs Give's Layers 1–3 Trust & DOSafe screening (zero duplicate LLM call).
- * 5. Runs DOS Claw (primary) -> Vercel AI Gateway -> deterministic fallback coach,
+ * 5. Runs DOS Claw -> deterministic fallback coach (zero Vercel AI Gateway calls),
  *    with strict `<untrusted_campaign_draft>` isolation, PII redaction, and exact
  *    `BigInt` milestone sum re-validation.
  */

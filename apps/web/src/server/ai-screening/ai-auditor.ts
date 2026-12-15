@@ -1,6 +1,5 @@
 import "server-only"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import {
@@ -19,9 +18,6 @@ import {
   parseDosClawConfig,
 } from "./dosclaw-client"
 
-export const DEFAULT_AI_SCREENING_MODEL = "google/gemini-2.5-flash"
-export const AI_AUDITOR_TIMEOUT_MS = 12_000
-export const AI_AUDITOR_MAX_OUTPUT_TOKENS = 1_200
 export const AI_AUDITOR_MAX_STORY_CHARS = 6_000
 export const AI_AUDITOR_MAX_PROMPT_CHARS = 10_000
 export const AI_RISK_ADJUSTMENT_MIN = -15
@@ -64,7 +60,6 @@ export interface AiAuditorContext {
 export interface AiAuditorDeps {
   env?: Readonly<Record<string, string | undefined>>
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
 }
 
 const AUDITOR_INSTRUCTIONS = [
@@ -99,18 +94,6 @@ const DOSCLAW_JSON_SCHEMA_INSTRUCTIONS = [
  */
 export function hasDosClawCredentials(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
   return parseDosClawConfig(env) !== null
-}
-
-/**
- * Checks whether Vercel AI Gateway credentials are available in the runtime
- * (`AI_GATEWAY_API_KEY` or Vercel OIDC token `VERCEL_OIDC_TOKEN`).
- */
-export function hasAiGatewayCredentials(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return Boolean(env.AI_GATEWAY_API_KEY?.trim() || env.VERCEL_OIDC_TOKEN?.trim())
-}
-
-export function resolveAiScreeningModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return env.GIVE_AI_SCREENING_MODEL?.trim() || DEFAULT_AI_SCREENING_MODEL
 }
 
 /**
@@ -301,12 +284,12 @@ function hasAuditableContent(input: ScreeningInput): boolean {
 }
 
 /**
- * Runs structured Vietnamese campaign auditing:
- * 1. Primary: DOS Claw Agent API (`/v1/apps` ES256 buffered turn) when configured.
- * 2. Fallback / secondary: Vercel AI SDK (`generateText` + `Output.object`)
- *    routed through Vercel AI Gateway when DOS Claw is unconfigured or fails
- *    transiently (`agent_starting`, `agent_unavailable`, timeout, error, invalid JSON).
- * Gracefully skips when no credentials are available or input has no text.
+ * Runs structured Vietnamese campaign auditing strictly via DOS Claw Agent API
+ * (`/v1/apps` ES256 buffered turn) when `DOSCLAW_*` is configured.
+ *
+ * Never invokes Vercel AI Gateway (owner decision 2026-12-15, DOS/Give#718).
+ * Gracefully skips (`skipped_no_key`) when DOS Claw is unconfigured or input
+ * has no auditable text, so callers rely on deterministic rules + Give DB + DOSafe.
  */
 export async function runAiCampaignAudit(
   input: ScreeningInput,
@@ -325,9 +308,8 @@ export async function runAiCampaignAudit(
 
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return {
       status: "skipped_no_key",
       riskAdjustment: 0,
@@ -348,72 +330,36 @@ export async function runAiCampaignAudit(
   }
 
   const prompt = buildSanitizedAuditPrompt(input, context)
-
-  // 1. Primary provider: DOS Claw Agent API
-  if (dosClawConfig) {
-    const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    let failureStatus: "timeout" | "error" = "error"
-
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawAuditMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
-
-      if (turn.status === "ok") {
-        const parsedOutput = parseDosClawAuditOutput(turn.text)
-        if (parsedOutput) {
-          return formatAuditResult(dosClawModel, parsedOutput)
-        }
-        failureStatus = "error"
-      } else if (turn.status === "timeout") {
-        failureStatus = "timeout"
-      } else {
-        failureStatus = "error"
-      }
-    } catch (error) {
-      failureStatus = isTimeoutError(error) ? "timeout" : "error"
-    }
-
-    if (!hasGateway) {
-      return {
-        status: failureStatus,
-        model: dosClawModel,
-        riskAdjustment: 0,
-        findings: [],
-        decree93Gaps: [],
-        recommendedChecksVi: [],
-      }
-    }
-  }
-
-  // 2. Fallback / secondary provider: Vercel AI Gateway
-  const model = resolveAiScreeningModel(env)
-  const generateTextFn = deps.generateTextImpl ?? generateText
+  const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  let failureStatus: "timeout" | "error" = "error"
 
   try {
-    const result = await generateTextFn({
-      model,
-      instructions: AUDITOR_INSTRUCTIONS,
-      prompt,
-      output: Output.object({
-        schema: AiAuditOutputSchema,
-        name: "GiveCampaignAudit",
-        description: "Structured Vietnamese transparency and anti-fraud audit for a Give fundraising campaign.",
-      }),
-      maxOutputTokens: AI_AUDITOR_MAX_OUTPUT_TOKENS,
-      abortSignal: AbortSignal.timeout(AI_AUDITOR_TIMEOUT_MS),
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawAuditMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
     })
 
-    return formatAuditResult(model, result.output)
-  } catch (error) {
-    return {
-      status: isTimeoutError(error) ? "timeout" : "error",
-      model,
-      riskAdjustment: 0,
-      findings: [],
-      decree93Gaps: [],
-      recommendedChecksVi: [],
+    if (turn.status === "ok") {
+      const parsedOutput = parseDosClawAuditOutput(turn.text)
+      if (parsedOutput) {
+        return formatAuditResult(dosClawModel, parsedOutput)
+      }
+      failureStatus = "error"
+    } else if (turn.status === "timeout") {
+      failureStatus = "timeout"
+    } else {
+      failureStatus = "error"
     }
+  } catch (error) {
+    failureStatus = isTimeoutError(error) ? "timeout" : "error"
+  }
+
+  return {
+    status: failureStatus,
+    model: dosClawModel,
+    riskAdjustment: 0,
+    findings: [],
+    decree93Gaps: [],
+    recommendedChecksVi: [],
   }
 }

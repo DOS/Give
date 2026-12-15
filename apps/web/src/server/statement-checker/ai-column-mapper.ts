@@ -2,13 +2,11 @@ import "server-only"
 
 import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import { bankByBin } from "@/lib/banks"
 import { BANK_DISPLAY_NAMES, identifyBankFromText } from "@/lib/statement-checker/bank-detector"
 import type { DetectedBankLayout } from "@/lib/statement-checker/types"
-import { hasAiGatewayCredentials } from "@/server/ai-screening/ai-auditor"
 import {
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
@@ -32,9 +30,6 @@ export const AI_MAPPER_MAX_COLS = 16
 export const AI_MAPPER_MAX_CELL_CHARS = 120
 export const AI_MAPPER_MAX_FILENAME_CHARS = 120
 export const AI_MAPPER_MAX_BODY_BYTES = 8 * 1024 // 8,192 bytes
-export const AI_MAPPER_TIMEOUT_MS = 12_000
-export const AI_MAPPER_MAX_OUTPUT_TOKENS = 500
-export const DEFAULT_AI_COLUMN_MAPPER_MODEL = "google/gemini-2.5-flash"
 export const DOSCLAW_MAX_COLUMN_MAP_OUTPUT_CHARS = 16 * 1024
 
 export const AI_MAPPER_RATE_LIMIT_MAX_REQUESTS = 5
@@ -42,7 +37,7 @@ export const AI_MAPPER_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 export const AI_MAPPER_RATE_LIMIT_MAX_BUCKETS = 10_000
 
 export type AiColumnMapConfidence = "high" | "medium" | "low"
-export type AiColumnMapProvider = "dosclaw" | "ai-gateway"
+export type AiColumnMapProvider = "dosclaw"
 
 export const AiColumnMapRequestSchema = z
   .object({
@@ -106,7 +101,6 @@ export type AiColumnMapResult =
 export interface AiColumnMapperDeps {
   env?: Readonly<Record<string, string | undefined>>
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
 }
 
 interface Span {
@@ -517,20 +511,15 @@ export function parseDosClawColumnMapOutput(
   return validateAndConvertAiLayout(parsed, preview)
 }
 
-export function resolveAiColumnMapperModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return (
-    env.GIVE_AI_STATEMENT_MAPPER_MODEL?.trim() || env.GIVE_AI_SCREENING_MODEL?.trim() || DEFAULT_AI_COLUMN_MAPPER_MODEL
-  )
-}
-
 const AI_UNAVAILABLE_MESSAGE_VI =
   "Dịch vụ AI hỗ trợ nhận diện cột hiện chưa sẵn sàng hoặc đang quá tải. Vui lòng thử lại sau ít phút hoặc xuất sao kê sang định dạng CSV/Excel chuẩn."
 
 /**
  * Opt-in privacy-safe AI column mapper for exotic Vietnamese bank statements:
  * 1. Performs server-side Decree 13 double-scrubbing + XML tag stripping.
- * 2. Primary provider: DOS Claw buffered turn (`/v1/apps` ES256) when configured.
- * 3. Fallback provider: Vercel AI Gateway (`google/gemini-2.5-flash` via AI SDK `generateText` + `Output.object`).
+ * 2. Routes strictly through DOS Claw buffered turn (`/v1/apps` ES256) when `DOSCLAW_*` is configured.
+ * 3. Never invokes Vercel AI Gateway (owner decision 2026-12-15, DOS/Give#718); returns
+ *    graceful `AI_UNAVAILABLE` guidance when DOS Claw is unconfigured or unavailable.
  * 4. Strictly validates output bounds & non-overlapping column roles; returns ONLY a `DetectedBankLayout`.
  */
 export async function mapStatementColumnsWithAi(
@@ -539,9 +528,8 @@ export async function mapStatementColumnsWithAi(
 ): Promise<AiColumnMapResult> {
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return {
       ok: false,
       code: "AI_UNAVAILABLE",
@@ -559,62 +547,25 @@ export async function mapStatementColumnsWithAi(
   }
 
   const prompt = buildAiColumnMapperPrompt(sanitizedPreview)
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  try {
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawColumnMapMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+    })
 
-  // 1. Primary: DOS Claw
-  if (dosClawConfig) {
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawColumnMapMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
-
-      if (turn.status === "ok") {
-        const validated = parseDosClawColumnMapOutput(turn.text, sanitizedPreview)
-        if (validated) {
-          return {
-            ok: true,
-            layout: validated.layout,
-            provider: "dosclaw",
-            confidence: validated.confidence,
-          }
-        }
-      }
-    } catch {
-      // Fall through to Vercel AI Gateway fallback when available.
-    }
-  }
-
-  // 2. Fallback: Vercel AI Gateway (google/gemini-2.5-flash)
-  if (hasGateway) {
-    const model = resolveAiColumnMapperModel(env)
-    const generateTextFn = deps.generateTextImpl ?? generateText
-
-    try {
-      const result = await generateTextFn({
-        model,
-        instructions: COLUMN_MAPPER_INSTRUCTIONS,
-        prompt,
-        output: Output.object({
-          schema: AiColumnMapModelOutputSchema,
-          name: "GiveStatementColumnMap",
-          description: "Zero-based header row and column index mapping for a Vietnamese VND bank statement.",
-        }),
-        maxOutputTokens: AI_MAPPER_MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(AI_MAPPER_TIMEOUT_MS),
-      })
-
-      const validated = validateAndConvertAiLayout(result.output, sanitizedPreview)
+    if (turn.status === "ok") {
+      const validated = parseDosClawColumnMapOutput(turn.text, sanitizedPreview)
       if (validated) {
         return {
           ok: true,
           layout: validated.layout,
-          provider: "ai-gateway",
+          provider: "dosclaw",
           confidence: validated.confidence,
         }
       }
-    } catch {
-      // Fall through to graceful AI_UNAVAILABLE degradation.
     }
+  } catch {
+    // Fall through cleanly to graceful AI_UNAVAILABLE degradation.
   }
 
   return {

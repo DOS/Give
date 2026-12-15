@@ -2,7 +2,6 @@ import "server-only"
 
 import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import { maskBankAccountForDisplay, maskPhoneForDisplay } from "@/lib/ai-screening/types"
@@ -38,7 +37,6 @@ import { dbAs } from "@/lib/supabase"
 import {
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
-  hasAiGatewayCredentials,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
 } from "@/server/ai-screening"
@@ -65,9 +63,6 @@ export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minu
 export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_BUCKETS = 10_000
 
-export const DEFAULT_CAMPAIGN_UPDATE_COACH_MODEL = "google/gemini-2.5-flash"
-export const CAMPAIGN_UPDATE_COACH_TIMEOUT_MS = 15_000
-export const CAMPAIGN_UPDATE_COACH_MAX_OUTPUT_TOKENS = 1_200
 export const CAMPAIGN_UPDATE_COACH_MAX_DRAFT_PROMPT_CHARS = 8_000
 export const CAMPAIGN_UPDATE_COACH_MAX_PROMPT_CHARS = 12_000
 export const DOSCLAW_MAX_UPDATE_COACH_OUTPUT_CHARS = 64 * 1024
@@ -89,7 +84,6 @@ export interface CampaignUpdateAiCoachDeps {
   env?: Readonly<Record<string, string | undefined>>
   skipExternalCalls?: boolean
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
   rateLimitStore?: AiRateLimitStore
   nowMs?: number
 }
@@ -768,14 +762,6 @@ export function parseDosClawUpdateCoachOutput(rawText: string): CampaignUpdateCo
   return validated.success ? validated.data : null
 }
 
-export function resolveCampaignUpdateCoachModel(
-  env: Readonly<Record<string, string | undefined>> = process.env
-): string {
-  return (
-    env.GIVE_AI_UPDATE_COACH_MODEL?.trim() || env.GIVE_AI_PREFLIGHT_MODEL?.trim() || DEFAULT_CAMPAIGN_UPDATE_COACH_MODEL
-  )
-}
-
 function formatScrubbedCoachOutput(
   provider: CampaignUpdateCoachSuggestions["provider"],
   model: string,
@@ -834,9 +820,8 @@ async function runCoachProviderChain(params: {
 
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return buildScrubbedDeterministicFallback(localInput, localEval)
   }
 
@@ -852,55 +837,25 @@ async function runCoachProviderChain(params: {
     localEval,
   })
 
-  // 1. Primary provider: DOS Claw Agent API
-  if (dosClawConfig) {
-    const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
+  // Primary provider: DOS Claw Agent API (never invokes Vercel AI Gateway, DOS/Give#718)
+  const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  try {
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+    })
 
-      if (turn.status === "ok") {
-        const parsed = parseDosClawUpdateCoachOutput(turn.text)
-        if (parsed) {
-          return formatScrubbedCoachOutput("dosclaw", dosClawModel, parsed, localEval)
-        }
+    if (turn.status === "ok") {
+      const parsed = parseDosClawUpdateCoachOutput(turn.text)
+      if (parsed) {
+        return formatScrubbedCoachOutput("dosclaw", dosClawModel, parsed, localEval)
       }
-    } catch {
-      // Fall through cleanly to Vercel AI Gateway without logging user content or IDs.
     }
+  } catch {
+    // Fall through cleanly to deterministic fallback without logging user content or IDs.
   }
 
-  // 2. Fallback provider: Vercel AI Gateway (google/gemini-2.5-flash)
-  if (hasGateway) {
-    const model = resolveCampaignUpdateCoachModel(env)
-    const generateTextFn = deps.generateTextImpl ?? generateText
-    try {
-      const result = await generateTextFn({
-        model,
-        instructions: CAMPAIGN_UPDATE_COACH_INSTRUCTIONS,
-        prompt,
-        output: Output.object({
-          schema: CampaignUpdateCoachModelOutputSchema,
-          name: "GiveCampaignUpdateCoach",
-          description:
-            "Vietnamese Decree 13 PII-safe and Decree 93 transparency coaching suggestions for a campaign progress update.",
-        }),
-        maxOutputTokens: CAMPAIGN_UPDATE_COACH_MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(CAMPAIGN_UPDATE_COACH_TIMEOUT_MS),
-      })
-
-      const validated = CampaignUpdateCoachModelOutputSchema.safeParse(result.output)
-      if (validated.success) {
-        return formatScrubbedCoachOutput("ai-gateway", model, validated.data, localEval)
-      }
-    } catch {
-      // Fall through cleanly to deterministic fallback without logging user content or IDs.
-    }
-  }
-
-  // 3. Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
+  // Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
   return buildScrubbedDeterministicFallback(localInput, localEval)
 }
 
@@ -917,7 +872,7 @@ async function runCoachProviderChain(params: {
  *    queries `organizers`, `receiving_accounts`, `bank_transactions`, or `contributions`.
  * 4. Consumes per-user HMAC sliding-window quota strictly AFTER PostgREST verifies
  *    the JWT & campaign access.
- * 5. Runs 3-tier provider chain (DOS Claw -> Vercel AI Gateway -> deterministic)
+ * 5. Runs 2-tier provider chain (DOS Claw -> deterministic; zero Vercel AI Gateway calls)
  *    with strict XML prompt isolation and post-LLM Decree 13 PII scrubbing.
  */
 export async function runCampaignUpdateAiCoach(

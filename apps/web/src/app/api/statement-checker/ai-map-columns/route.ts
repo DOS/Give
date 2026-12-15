@@ -44,7 +44,7 @@ function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
  * - Strict `application/json` + 8,192-byte streaming body cap (header + actual read bytes)
  * - Strict Zod validation (2–15 rows, <= 16 columns)
  * - Per-IP HMAC-SHA256 rate limit (5 requests / 15 minutes)
- * - DOS Claw primary + Vercel AI Gateway fallback; returns ONLY `DetectedBankLayout`
+ * - DOS Claw provider only (no Vercel AI Gateway fallback); returns ONLY `DetectedBankLayout`
  * - Zero logging of raw rows, filenames, or PII; `Cache-Control: no-store`
  */
 export async function POST(request: NextRequest) {

@@ -14,7 +14,7 @@ import {
 } from "@/lib/ai-screening/types"
 import type { Db } from "@/lib/campaigns"
 
-import { runAiCampaignAudit } from "./ai-auditor"
+import { runAiCampaignAudit, type AiAuditorDeps } from "./ai-auditor"
 import { evaluateBankLayer } from "./bank-layer"
 import { evaluateContentLayer, extractExternalUrls } from "./content-layer"
 import { runGiveDbCrossCheck } from "./db-crosscheck"
@@ -34,6 +34,7 @@ export interface ScreeningEngineOptions {
   /** Strictly RLS-scoped Supabase client (`dbAs(accessToken)` or `dbAs()`). Never `dbService()`. */
   db?: Db
   dosafeOptions?: DosafeCheckOptions
+  aiAuditorDeps?: AiAuditorDeps
   nowMs?: number
   /** Skip Layer 4 LLM audit (e.g., when daily AI audit budget is exhausted) while keeping rules/DB/DOSafe intact. */
   skipAiAudit?: boolean
@@ -162,7 +163,7 @@ function buildExecutiveSummaryVi(
  * - Layer 1: Deterministic phone, bank, organizer, and campaign-content rules
  * - Layer 2: RLS-scoped Give DB cross-checks (zero service-role bypass)
  * - Layer 3: DOSafe Ecosystem threat-intel checks (capped at 5 parallel calls)
- * - Layer 4: Vercel AI SDK structured campaign audit (Decree 13 PII-redacted)
+ * - Layer 4: DOS Claw structured campaign audit (Decree 13 PII-redacted)
  */
 export async function runTrustScreening(
   input: ScreeningInput,
@@ -227,7 +228,7 @@ export async function runTrustScreening(
   ]
   const dosafeFlaggedCount = allVerdicts.filter((v) => v.flagged || v.riskScore >= 75).length
 
-  // Layer 4: Structured AI auditor (skips cleanly when skipAiAudit, skipExternalCalls, or no gateway credentials)
+  // Layer 4: Structured AI auditor (skips cleanly when skipAiAudit, skipExternalCalls, or DOS Claw is unconfigured)
   const aiResult = options.skipAiAudit
     ? {
         status: "skipped" as const,
@@ -236,10 +237,14 @@ export async function runTrustScreening(
         decree93Gaps: [],
         recommendedChecksVi: [],
       }
-    : await runAiCampaignAudit(input, {
-        deterministicSignals: preAiSignals,
-        dosafeFlaggedCount,
-      })
+    : await runAiCampaignAudit(
+        input,
+        {
+          deterministicSignals: preAiSignals,
+          dosafeFlaggedCount,
+        },
+        options.aiAuditorDeps
+      )
 
   // Merge AI findings into corresponding pillars (only additive; never erases deterministic flags)
   for (const finding of aiResult.findings) {

@@ -2,7 +2,6 @@ import "server-only"
 
 import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import {
@@ -15,19 +14,12 @@ import {
   type ImageScanMimeType,
   type ImageScanResponse,
 } from "@/lib/ai-screening/image-scanner-types"
-import {
-  dosafeBankCodeFromBin,
-  maskBankAccountForDisplay,
-  maskPhoneForDisplay,
-  VN_BANK_BIN_TO_DOSAFE_CODE,
-  type ScreeningInput,
-} from "@/lib/ai-screening/types"
+import { maskBankAccountForDisplay, maskPhoneForDisplay, VN_BANK_BIN_TO_DOSAFE_CODE } from "@/lib/ai-screening/types"
 import { bankByBin } from "@/lib/banks"
 import { identifyBankFromText, normalizeHeaderText } from "@/lib/statement-checker/bank-detector"
 import {
   AI_DAILY_CAP_DEFAULTS,
   AI_DAILY_CAP_ENV_KEYS,
-  AI_DAILY_WINDOW_SECONDS,
   consumeAiRateLimit,
   extractAiRateLimitClientIp,
   getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
@@ -37,13 +29,8 @@ import {
   type AiRateLimitStore,
 } from "@/server/rate-limit/ai-rate-limit"
 
-import { hasAiGatewayCredentials } from "./ai-auditor"
 import { extractVnPhonesFromText, normalizeVnPhone } from "./phone-layer"
-import { runTrustScreening, type ScreeningEngineOptions } from "./screening-engine"
-
-export const DEFAULT_IMAGE_SCANNER_MODEL = "google/gemini-2.5-flash"
-export const IMAGE_SCANNER_TIMEOUT_MS = 18_000
-export const IMAGE_SCANNER_MAX_OUTPUT_TOKENS = 1_200
+import type { runTrustScreening, ScreeningEngineOptions } from "./screening-engine"
 
 export const IMAGE_SCANNER_RATE_LIMIT_NAMESPACE = "ai-checker-image-scan"
 export const IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS = 5
@@ -104,15 +91,7 @@ export const VISION_USER_PROMPT = [
 ].join("\n")
 
 const AI_UNAVAILABLE_ERROR_VI =
-  "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng. Bạn vẫn có thể chuyển sang tab Kiểm tra thủ công để nhập số điện thoại hoặc số tài khoản ngân hàng."
-
-const SCAN_FAILED_ERROR_VI =
-  "Không thể phân tích ảnh chụp lúc này (kết nối AI gián đoạn hoặc ảnh quá mờ). Vui lòng thử lại sau ít phút hoặc chuyển sang tab Kiểm tra thủ công để nhập thông tin."
-
-const NO_FUNDRAISING_DATA_MESSAGE_VI =
-  "Không tìm thấy thông tin kêu gọi quyên góp, số điện thoại hoặc số tài khoản ngân hàng trong ảnh này. Vui lòng chọn ảnh chụp rõ bài đăng kêu gọi, biên lai chuyển khoản hoặc ảnh sao kê."
-
-const SCREENED_SUCCESS_MESSAGE_VI = "Đã trích xuất thông tin từ ảnh và hoàn tất đối chiếu tự động qua Give & DOSafe."
+  "Tính năng quét ảnh AI tạm thời chưa sẵn sàng. Bạn vẫn có thể chuyển sang tab Kiểm tra thủ công để nhập số điện thoại, số tài khoản ngân hàng hoặc dán nội dung bài kêu gọi để đối chiếu ngay qua Give & DOSafe."
 
 /**
  * Isolated short aliases that are safe ONLY when matching an explicit bankName
@@ -243,10 +222,6 @@ const ISOLATED_BANK_NAME_ALIASES: Readonly<Record<string, string>> = {
 const DOSAFE_CODE_TO_BIN: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(VN_BANK_BIN_TO_DOSAFE_CODE).map(([bin, code]) => [code.toLowerCase(), bin])
 )
-
-export function resolveImageScannerModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return env.GIVE_AI_VISION_MODEL?.trim() || env.GIVE_AI_SCREENING_MODEL?.trim() || DEFAULT_IMAGE_SCANNER_MODEL
-}
 
 function sanitizeText(raw: string | null | undefined, maxChars: number): string | null {
   if (!raw) return null
@@ -484,7 +459,6 @@ export interface ScanProofImageInput {
 
 export interface ImageScannerDeps {
   env?: Readonly<Record<string, string | undefined>>
-  generateTextImpl?: typeof generateText
   runTrustScreeningImpl?: typeof runTrustScreening
   screeningOptions?: ScreeningEngineOptions
   rateLimitStore?: AiRateLimitStore
@@ -493,148 +467,25 @@ export interface ImageScannerDeps {
 export type ScanProofImageResult = ImageScanResponse | ImageScanErrorResponse
 
 /**
- * Ephemeral in-RAM multimodal vision extraction + 47-bank NAPAS normalization +
- * 4-layer Give & DOSafe trust screening.
+ * Ephemeral in-RAM screenshot scanner entrypoint for `POST /api/ai-checker/scan-image`.
+ *
+ * Vercel AI Gateway vision calls are intentionally disabled (owner decision 2026-12-15,
+ * DOS/Give#718 — `$0` Vercel AI spend). Returns a clean, deterministic `AI_UNAVAILABLE`
+ * response with Vietnamese guidance to use the manual text/phone/bank tab until DOS Claw
+ * vision support is explicitly integrated.
  *
  * Security & privacy invariants:
- * - Zero disk/storage writes and zero logging of image bytes or raw PII.
- * - Strictly anonymous RLS DB access via `dbAs()` (never `dbService()`).
- * - Prompt-injection-hardened `<untrusted_proof_image>` instructions.
+ * - Zero external AI network calls, zero disk/storage writes, zero logging of image bytes or raw PII.
+ * - Strictly anonymous RLS DB boundary (never `dbService()`).
  */
 export async function scanProofImageAndScreen(
-  input: ScanProofImageInput,
-  deps: ImageScannerDeps = {}
+  _input: ScanProofImageInput,
+  _deps: ImageScannerDeps = {}
 ): Promise<ScanProofImageResult> {
-  const env = deps.env ?? process.env
-  if (!hasAiGatewayCredentials(env)) {
-    return {
-      ok: false,
-      code: "AI_UNAVAILABLE",
-      error: AI_UNAVAILABLE_ERROR_VI,
-    }
-  }
-
-  const model = resolveImageScannerModel(env)
-  const generateTextFn = deps.generateTextImpl ?? generateText
-
-  let rawOutput: VisionModelOutput
-  try {
-    const result = await generateTextFn({
-      model,
-      instructions: VISION_EXTRACTOR_INSTRUCTIONS,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: VISION_USER_PROMPT },
-            { type: "image", image: input.bytes, mediaType: input.mimeType },
-          ],
-        },
-      ],
-      output: Output.object({
-        schema: VisionModelOutputSchema,
-        name: "GiveProofImageExtraction",
-        description:
-          "Structured extraction of Vietnamese fundraising post, bank transfer receipt, or statement screenshot details.",
-      }),
-      maxOutputTokens: IMAGE_SCANNER_MAX_OUTPUT_TOKENS,
-      abortSignal: AbortSignal.timeout(IMAGE_SCANNER_TIMEOUT_MS),
-    })
-
-    const validated = VisionModelOutputSchema.safeParse(result.output)
-    if (!validated.success) {
-      return {
-        ok: false,
-        code: "SCAN_FAILED",
-        error: SCAN_FAILED_ERROR_VI,
-      }
-    }
-    rawOutput = validated.data
-  } catch {
-    return {
-      ok: false,
-      code: "SCAN_FAILED",
-      error: SCAN_FAILED_ERROR_VI,
-    }
-  }
-
-  const extraction = normalizeVisionExtraction(rawOutput)
-
-  if (!hasUsableScreeningSignal(extraction)) {
-    return {
-      ok: true,
-      extraction,
-      report: null,
-      message: NO_FUNDRAISING_DATA_MESSAGE_VI,
-    }
-  }
-
-  const primaryPhone = extraction.phones[0]?.phone
-  const primaryBank = extraction.bankAccounts[0]
-  const resolvedBankBin = primaryBank?.bankBin ?? undefined
-  const resolvedBankCode = resolvedBankBin ? (dosafeBankCodeFromBin(resolvedBankBin) ?? undefined) : undefined
-  const goalAmountVnd =
-    extraction.amountMentionedVnd && /^\d+$/.test(extraction.amountMentionedVnd)
-      ? extraction.amountMentionedVnd
-      : undefined
-
-  const screeningInput: ScreeningInput = {
-    surface: "public",
-    phone: primaryPhone,
-    bankBin: resolvedBankBin,
-    bankCode: resolvedBankCode,
-    accountNumber: primaryBank?.accountNumber,
-    accountName: primaryBank?.accountHolderName ?? undefined,
-    organizerName: extraction.organizerName ?? undefined,
-    campaignTitle: extraction.campaignTitle ?? undefined,
-    campaignStory: extraction.storyExcerpt ?? undefined,
-    goalAmountVnd,
-  }
-
-  const runTrustScreeningFn = deps.runTrustScreeningImpl ?? runTrustScreening
-  const baseScreeningOptions: ScreeningEngineOptions = deps.screeningOptions ?? {}
-
-  // Prevent 2-AI-call amplification: account for the chained Layer 4 AI audit
-  // against the shared `public_screening` global daily cap. When exhausted (or
-  // store unavailable in deployed envs), degrade cleanly to deterministic rules
-  // + Give DB + DOSafe by passing `skipAiAudit: true`. Skip budget consumption
-  // when the caller already opted out of Layer 4 AI audit.
-  let screeningOptions: ScreeningEngineOptions = baseScreeningOptions
-  if (!baseScreeningOptions.skipAiAudit) {
-    const publicScreeningCap = resolveAiDailyCap(
-      AI_DAILY_CAP_ENV_KEYS.publicScreening,
-      AI_DAILY_CAP_DEFAULTS.publicScreening,
-      env
-    )
-    const auditBudget = await consumeAiRateLimit({
-      endpoint: "public_screening",
-      clientKey: "image_scan_chain",
-      clientLimit: publicScreeningCap,
-      clientWindowSeconds: AI_DAILY_WINDOW_SECONDS,
-      globalDailyCap: publicScreeningCap,
-      failClosedOnStoreError: true,
-      env,
-      store: deps.rateLimitStore,
-    })
-    if (!auditBudget.allowed) {
-      screeningOptions = { ...baseScreeningOptions, skipAiAudit: true }
-    }
-  }
-
-  try {
-    const report = await runTrustScreeningFn(screeningInput, screeningOptions)
-    return {
-      ok: true,
-      extraction,
-      report,
-      message: SCREENED_SUCCESS_MESSAGE_VI,
-    }
-  } catch {
-    return {
-      ok: false,
-      code: "SCAN_FAILED",
-      error: SCAN_FAILED_ERROR_VI,
-    }
+  return {
+    ok: false,
+    code: "AI_UNAVAILABLE",
+    error: AI_UNAVAILABLE_ERROR_VI,
   }
 }
 

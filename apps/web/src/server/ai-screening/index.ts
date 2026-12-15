@@ -2,11 +2,9 @@ import "server-only"
 
 export {
   clampAiRiskAdjustment,
-  hasAiGatewayCredentials,
   hasDosClawCredentials,
   parseDosClawAuditOutput,
   redactPiiForLlm,
-  resolveAiScreeningModel,
   runAiCampaignAudit,
   type AiAuditOutput,
   type AiAuditResult,

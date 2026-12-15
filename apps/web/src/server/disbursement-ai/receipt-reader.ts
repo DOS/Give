@@ -2,12 +2,11 @@ import "server-only"
 
 import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import { maskBankAccountForDisplay } from "@/lib/ai-screening/types"
 import type { Session } from "@/lib/auth/session"
-import { getCampaignById, listMilestones, type CampaignWithRefs, type Db, type Milestone } from "@/lib/campaigns"
+import { getCampaignById, type CampaignWithRefs, type Db, type Milestone } from "@/lib/campaigns"
 import {
   clampNormalizedBox,
   DISBURSEMENT_AI_CONFIDENCE_LEVELS,
@@ -28,7 +27,7 @@ import {
 } from "@/lib/disbursement-receipt"
 import { getOutgoing, type OutgoingWithState } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
-import { hasAiGatewayCredentials, redactPiiForLlm } from "@/server/ai-screening"
+import { redactPiiForLlm } from "@/server/ai-screening"
 import { scrubReturnedTextPii } from "@/server/campaign-preflight/preflight-service"
 import { isSessionRejected } from "@/server/contributions"
 import {
@@ -42,10 +41,6 @@ import {
   resolveAiRateLimitHmacSecret,
   type AiRateLimitStore,
 } from "@/server/rate-limit/ai-rate-limit"
-
-export const DEFAULT_DISBURSEMENT_AI_MODEL = "google/gemini-2.5-flash"
-export const DISBURSEMENT_AI_TIMEOUT_MS = 18_000
-export const DISBURSEMENT_AI_MAX_OUTPUT_TOKENS = 1_200
 
 export const DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS = 10
 export const DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
@@ -119,8 +114,6 @@ const DB_ERROR_MESSAGE_VI =
   "Không thể xác minh thông tin chiến dịch hoặc giao dịch lúc này. Vui lòng thử lại sau ít phút."
 const AI_UNAVAILABLE_MESSAGE_VI =
   "Trợ lý AI đọc chứng từ tạm thời chưa sẵn sàng. Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân (chạy 100% trên trình duyệt) và tự nhập nội dung giải trình."
-const SCAN_FAILED_MESSAGE_VI =
-  "Không thể phân tích ảnh chứng từ lúc này (kết nối AI gián đoạn hoặc ảnh quá mờ). Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân (chạy 100% trên trình duyệt) và nhập giải trình thủ công."
 
 // ---------------------------------------------------------------------------
 // Durable cross-instance per-user HMAC-SHA256 rate limiter (10 req / 15 min)
@@ -268,10 +261,6 @@ export function resetDisbursementAiRateLimitForTest(): void {
 // ---------------------------------------------------------------------------
 // Text sanitization, milestone prompt building & model output normalization
 // ---------------------------------------------------------------------------
-
-export function resolveDisbursementAiModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return env.GIVE_AI_DISBURSEMENT_MODEL?.trim() || env.GIVE_AI_VISION_MODEL?.trim() || DEFAULT_DISBURSEMENT_AI_MODEL
-}
 
 function stripControlChars(raw: string): string {
   let out = ""
@@ -462,7 +451,6 @@ export interface DisbursementAiCheckDeps {
   /** Strictly RLS-scoped Supabase client (`dbAs(session.accessToken)`). Never `dbService()`. */
   db?: Db
   env?: Readonly<Record<string, string | undefined>>
-  generateTextImpl?: typeof generateText
   rateLimitStore?: AiRateLimitStore
   nowMs?: number
 }
@@ -478,18 +466,20 @@ export type DisbursementAiCheckServiceResult =
     }
 
 /**
- * Ephemeral in-RAM Vision disbursement receipt reconciliation & Decree 13 PII
- * risk checker:
+ * Ephemeral in-RAM disbursement receipt AI check orchestrator:
  * 1. Exclusively uses `dbAs(session.accessToken)` under RLS (ZERO `dbService()`).
  * 2. Enforces strict owner-only access (`campaign.organizer_id === session.user.id`):
  *    non-owners and `#264` co-organizer editors receive `403` before reading
- *    any outgoing transactions or milestones.
+ *    any outgoing transactions or consuming rate limits.
  * 3. Rejects missing transactions (`404`) and bank-returned transactions (`400`).
- * 4. Calls Vercel AI Gateway (`google/gemini-2.5-flash`) with `<untrusted_proof_image>`
- *    prompt-injection isolation, scrubs every returned string via VND-preserving
- *    `scrubReturnedTextPii`, and reconciles against authoritative DB `tx.amount`
- *    & `tx.booked_at` with exact `BigInt` math.
- * 5. Zero DB/storage writes, zero logging of image bytes or raw PII.
+ * 4. Enforces durable per-user HMAC + global daily quota strictly AFTER PostgREST
+ *    verifies the JWT & campaign ownership.
+ * 5. Vercel AI Gateway vision calls are intentionally disabled (owner decision
+ *    2026-12-15, DOS/Give#718 — `$0` Vercel AI spend): returns a clean `503`
+ *    `AI_UNAVAILABLE` response guiding the organizer to use the 100% browser-local
+ *    PII redaction tool and manual disbursement entry until DOS Claw vision is
+ *    explicitly integrated.
+ * 6. Zero external AI calls, zero DB/storage writes, zero logging of image bytes or raw PII.
  */
 export async function runDisbursementReceiptAiCheck(
   input: DisbursementAiCheckInput,
@@ -500,7 +490,7 @@ export async function runDisbursementReceiptAiCheck(
   const env = deps.env ?? process.env
   const nowMs = deps.nowMs ?? Date.now()
 
-  // 1. Strict owner-only authorization BEFORE reading transaction or milestones.
+  // 1. Strict owner-only authorization BEFORE reading transaction or consuming quota.
   let campaign: CampaignWithRefs | null = null
   try {
     campaign = await getCampaignById(db, input.campaignId)
@@ -515,16 +505,10 @@ export async function runDisbursementReceiptAiCheck(
     return { ok: false, status: 403, code: "FORBIDDEN", error: FORBIDDEN_MESSAGE_VI }
   }
 
-  // 2. Load authoritative outgoing transaction & campaign milestones under RLS.
+  // 2. Load authoritative outgoing transaction under RLS.
   let tx: OutgoingWithState | null = null
-  let milestones: Milestone[] = []
   try {
-    const [loadedTx, loadedMilestones] = await Promise.all([
-      getOutgoing(db, campaign.id, input.transactionId),
-      listMilestones(db, campaign.id),
-    ])
-    tx = loadedTx
-    milestones = loadedMilestones
+    tx = await getOutgoing(db, campaign.id, input.transactionId)
   } catch (error) {
     if (isSessionRejected(error)) {
       return { ok: false, status: 401, code: "UNAUTHORIZED", error: UNAUTHORIZED_MESSAGE_VI }
@@ -574,52 +558,7 @@ export async function runDisbursementReceiptAiCheck(
     }
   }
 
-  // 4. Check Vercel AI Gateway credentials (graceful 503 with local redaction fallback notice).
-  if (!hasAiGatewayCredentials(env)) {
-    return { ok: false, status: 503, code: "AI_UNAVAILABLE", error: AI_UNAVAILABLE_MESSAGE_VI }
-  }
-
-  // 5. Multimodal Vision extraction with explicit <untrusted_proof_image> delimiters.
-  const model = resolveDisbursementAiModel(env)
-  const generateTextFn = deps.generateTextImpl ?? generateText
-  const userPrompt = buildDisbursementVisionUserPrompt(campaign, milestones)
-
-  let rawOutput: DisbursementVisionModelOutput
-  try {
-    const result = await generateTextFn({
-      model,
-      instructions: DISBURSEMENT_VISION_INSTRUCTIONS,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: userPrompt },
-            { type: "text", text: "<untrusted_proof_image>" },
-            { type: "image", image: input.bytes, mediaType: input.mimeType },
-            { type: "text", text: "</untrusted_proof_image>" },
-          ],
-        },
-      ],
-      output: Output.object({
-        schema: DisbursementVisionModelOutputSchema,
-        name: "GiveDisbursementReceiptAnalysis",
-        description:
-          "Structured Vietnamese disbursement receipt extraction, Decree 13 PII risk detection, and category/milestone suggestions.",
-      }),
-      maxOutputTokens: DISBURSEMENT_AI_MAX_OUTPUT_TOKENS,
-      abortSignal: AbortSignal.timeout(DISBURSEMENT_AI_TIMEOUT_MS),
-    })
-
-    const validated = DisbursementVisionModelOutputSchema.safeParse(result.output)
-    if (!validated.success) {
-      return { ok: false, status: 502, code: "SCAN_FAILED", error: SCAN_FAILED_MESSAGE_VI }
-    }
-    rawOutput = validated.data
-  } catch {
-    return { ok: false, status: 502, code: "SCAN_FAILED", error: SCAN_FAILED_MESSAGE_VI }
-  }
-
-  // 5. Reconcile against authoritative DB tx, validate enums/milestones, and scrub all PII.
-  const normalized = normalizeDisbursementAiOutput(rawOutput, tx, milestones, nowMs)
-  return { ok: true, data: normalized }
+  // 4. Return graceful 503 with browser-local redaction & manual-entry guidance
+  //    (zero Vercel AI Gateway calls, DOS/Give#718).
+  return { ok: false, status: 503, code: "AI_UNAVAILABLE", error: AI_UNAVAILABLE_MESSAGE_VI }
 }
