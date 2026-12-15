@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase", () => ({
   dbAs: vi.fn(() => fakeDb((call) => state.handler(call), state.calls)),
 }))
 
-const { default: StartPage } = await import("./page")
+const { default: StartPage, buildGuidedLaunchSteps } = await import("./page")
 
 function renderAsync(node: ReactNode): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -97,12 +97,26 @@ describe("StartPage (DOS/Give#208)", () => {
     expect(html).toContain("Hồ sơ người tổ chức")
     expect(html).toContain(">Tạo hồ sơ</button>")
     expect(html).not.toContain("Chiến dịch mới")
-    expect(html).not.toContain("Tạo bản nháp")
+    expect(html).not.toContain(">Tạo bản nháp</button>")
     expect(html).not.toContain("<details")
     expect(html).not.toContain(WARNING)
 
     const doc = new Window().document
     doc.body.innerHTML = html
+    const stepper = doc.querySelector("[data-launch-stepper]")
+    expect(stepper).not.toBeNull()
+    const stepItems = [...stepper!.querySelectorAll("[data-launch-step]")]
+    expect(stepItems).toHaveLength(3)
+    expect(stepItems.map((li) => li.getAttribute("data-step-status"))).toEqual(["current", "upcoming", "upcoming"])
+    expect(stepItems[0].getAttribute("aria-current")).toBe("step")
+    expect(stepItems[1].getAttribute("aria-current")).toBeNull()
+    expect(stepItems[2].getAttribute("aria-current")).toBeNull()
+    expect(doc.querySelector("#launch_step_1_info")?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(doc.querySelector("#launch_step_1_info")?.textContent).toContain("trùng khớp với tên chủ tài khoản")
+    expect(doc.querySelector("#launch_step_2_info")?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(doc.querySelector("#launch_step_3_info")?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(doc.querySelector("#launch_step_3_info")?.textContent).toContain("Nghị định 93/2021/NĐ-CP")
+
     expect(doc.querySelector("fieldset")?.getAttribute("aria-describedby")).toBeNull()
     expect(doc.querySelector("#legal_name")?.getAttribute("aria-describedby")).toBe("legal_name_hint")
     expect(doc.querySelector("#legal_name_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
@@ -191,6 +205,26 @@ describe("StartPage (DOS/Give#208)", () => {
       expect(templateGroup).not.toBeNull()
       expect(doc.querySelectorAll('button[role="radio"]')).toHaveLength(5)
       expect(doc.querySelector('input[type="hidden"][name="template_id"]')?.getAttribute("value")).toBe("blank")
+
+      const stepItems = [...doc.querySelectorAll("[data-launch-step]")]
+      expect(stepItems).toHaveLength(3)
+      expect(stepItems.map((li) => li.getAttribute("data-step-status"))).toEqual(["complete", "current", "upcoming"])
+      expect(stepItems[0].getAttribute("aria-current")).toBeNull()
+      expect(stepItems[1].getAttribute("aria-current")).toBe("step")
+      expect(stepItems[2].getAttribute("aria-current")).toBeNull()
     }
   )
+
+  it("derives the 3 guided launch steps via buildGuidedLaunchSteps (DOS/Give#732)", () => {
+    expect(buildGuidedLaunchSteps(false).map((s) => [s.stepNumber, s.title, s.status])).toEqual([
+      [1, "Hồ sơ người tổ chức", "current"],
+      [2, "Tạo bản nháp chiến dịch", "upcoming"],
+      [3, "Gắn tài khoản VietQR & Gửi duyệt", "upcoming"],
+    ])
+    expect(buildGuidedLaunchSteps(true).map((s) => [s.stepNumber, s.title, s.status])).toEqual([
+      [1, "Hồ sơ người tổ chức", "complete"],
+      [2, "Tạo bản nháp chiến dịch", "current"],
+      [3, "Gắn tài khoản VietQR & Gửi duyệt", "upcoming"],
+    ])
+  })
 })
