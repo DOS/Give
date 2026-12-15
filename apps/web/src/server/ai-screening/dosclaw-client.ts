@@ -206,7 +206,7 @@ function isTimeoutError(error: unknown): boolean {
 function normalizePem(rawPem: string): string {
   const trimmed = rawPem.trim()
   if (trimmed.includes("\\n") && !trimmed.includes("\n")) {
-    return trimmed.replaceAll("\\n", "\n")
+    return trimmed.replaceAll("\\n", "\n").trim()
   }
   return trimmed
 }
