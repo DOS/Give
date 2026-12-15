@@ -1,11 +1,6 @@
 import { listCategories } from "@/lib/campaigns"
 import { findActiveCategoryBySlug, isValidCategorySlug } from "@/lib/category-hubs"
-import {
-  buildCategoryHubOgCardModel,
-  OG_IMAGE_CONTENT_TYPE,
-  OG_IMAGE_SIZE,
-  renderBrandOgCard,
-} from "@/lib/og-cards"
+import { buildCategoryHubOgCardModel, OG_IMAGE_CONTENT_TYPE, OG_IMAGE_SIZE, renderBrandOgCard } from "@/lib/og-cards"
 import { dbAs } from "@/lib/supabase"
 
 export const dynamic = "force-dynamic"
