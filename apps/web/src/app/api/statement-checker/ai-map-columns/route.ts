@@ -10,6 +10,7 @@ import {
 } from "@/server/statement-checker/ai-column-mapper"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 90
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "no-store",

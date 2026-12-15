@@ -52,7 +52,7 @@ import {
   checkDosafeEntity,
   checkDosafeUrl,
   DOSAFE_MAX_CALLS_PER_SCREENING,
-  DOSCLAW_DEFAULT_TIMEOUT_MS,
+  DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
   evaluateBankLayer,
   evaluateContentLayer,
@@ -670,7 +670,7 @@ async function runCampaignCoach(
   const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
   try {
     const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
-      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+      timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
     })
 
     if (turn.status === "ok") {

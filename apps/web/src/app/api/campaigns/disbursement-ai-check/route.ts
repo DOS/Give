@@ -18,6 +18,7 @@ import {
 import { isSameOriginRequest } from "@/server/dosclaw-chat"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 90
 
 /** Multipart boundary & field-header allowance on top of the 4 MB image cap. */
 const MULTIPART_OVERHEAD_BYTES = 65_536

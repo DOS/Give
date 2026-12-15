@@ -4,6 +4,7 @@ import { createPrivateKey, randomUUID, sign, type KeyObject } from "node:crypto"
 
 export const DEFAULT_DOSCLAW_API_BASE_URL = "https://api.dos.ai"
 export const DOSCLAW_DEFAULT_TIMEOUT_MS = 15_000
+export const DOSCLAW_BUFFERED_TURN_TIMEOUT_MS = 60_000
 export const DOSCLAW_STREAM_TIMEOUT_MS = 90_000
 export const DOSCLAW_MAX_SSE_BYTES = 512 * 1024
 export const DOSCLAW_MAX_STREAM_SSE_BYTES = 1_048_576
@@ -889,13 +890,13 @@ export async function invokeDosClawBufferedTurn(
 
   const fetchImpl = options.fetchImpl ?? fetch
   const now = options.now ?? Date.now
-  const timeoutMs = Math.max(1, options.timeoutMs ?? DOSCLAW_DEFAULT_TIMEOUT_MS)
+  const timeoutMs = Math.max(1, options.timeoutMs ?? DOSCLAW_BUFFERED_TURN_TIMEOUT_MS)
   const maxSseBytes = Math.max(1, Math.min(options.maxSseBytes ?? DOSCLAW_MAX_SSE_BYTES, DOSCLAW_MAX_SSE_BYTES))
   const deadlineMs = now() + timeoutMs
   const remainingTimeoutMs = () => deadlineMs - now()
 
   // 1. Obtain access token
-  const tokenTimeout = remainingTimeoutMs()
+  const tokenTimeout = Math.min(remainingTimeoutMs(), DOSCLAW_DEFAULT_TIMEOUT_MS)
   if (tokenTimeout <= 0) return { status: "timeout" }
 
   const tokenResult = await exchangeDosClawToken(
@@ -914,7 +915,7 @@ export async function invokeDosClawBufferedTurn(
   }
 
   // 2. Create session
-  const sessionTimeout = remainingTimeoutMs()
+  const sessionTimeout = Math.min(remainingTimeoutMs(), DOSCLAW_DEFAULT_TIMEOUT_MS)
   if (sessionTimeout <= 0) return { status: "timeout" }
 
   let sessionId: string

@@ -6,9 +6,12 @@ import {
   clearDosClawTokenCache,
   createDosClawSession,
   DEFAULT_DOSCLAW_API_BASE_URL,
+  DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
+  DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_JWT_CLIENT_ASSERTION_TYPE,
   DOSCLAW_MAX_HISTORY_MESSAGES,
   DOSCLAW_MAX_MESSAGE_BYTES,
+  DOSCLAW_STREAM_TIMEOUT_MS,
   DOSCLAW_TOKEN_REFRESH_SKEW_MS,
   encodeDosClawPathSegment,
   exchangeDosClawToken,
@@ -465,6 +468,50 @@ describe("dosclaw-client", () => {
         retryAfterSeconds: 30,
         sessionId: "ses_down_001",
       })
+    })
+
+    it("defaults buffered turns to 60s while capping token and session calls at 15s", async () => {
+      expect(DOSCLAW_DEFAULT_TIMEOUT_MS).toBe(15_000)
+      expect(DOSCLAW_BUFFERED_TURN_TIMEOUT_MS).toBe(60_000)
+      expect(DOSCLAW_STREAM_TIMEOUT_MS).toBe(90_000)
+
+      // Advance clock past 15s (DOSCLAW_DEFAULT_TIMEOUT_MS) before the buffered message step
+      // while staying within 60s (DOSCLAW_BUFFERED_TURN_TIMEOUT_MS) to prove the default
+      // buffered turn deadline is 60s while token/session sub-calls stay capped at 15s.
+      let currentMs = 1_700_000_000_000
+      const now = () => currentMs
+      const timeoutSpy = vi.spyOn(AbortSignal, "timeout")
+
+      const slowFetch = vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(async () => {
+          currentMs += 1_000
+          return new Response(JSON.stringify({ access_token: "tok_60s", expires_in: 300 }), { status: 200 })
+        })
+        .mockImplementationOnce(async () => {
+          currentMs += 20_000
+          return new Response(JSON.stringify({ session_id: "ses_60s_001" }), { status: 200 })
+        })
+        .mockImplementationOnce(async () =>
+          makeSseResponse([
+            'event: agent.message\ndata: {"type":"agent.message","text":"{\\"ok\\":true}"}\n\n',
+            'event: session.status_idle\ndata: {"type":"session.status_idle","stop_reason":"end_turn"}\n\n',
+          ])
+        )
+
+      const res = await invokeDosClawBufferedTurn(makeConfig(), "hello", { fetchImpl: slowFetch, now })
+      expect(res).toEqual({
+        status: "ok",
+        text: '{"ok":true}',
+        sessionId: "ses_60s_001",
+        runId: undefined,
+      })
+      expect(slowFetch).toHaveBeenCalledTimes(3)
+      expect(timeoutSpy.mock.calls.map((c) => c[0])).toEqual([
+        DOSCLAW_DEFAULT_TIMEOUT_MS,
+        DOSCLAW_DEFAULT_TIMEOUT_MS,
+        DOSCLAW_BUFFERED_TURN_TIMEOUT_MS - 21_000,
+      ])
     })
 
     it("handles network timeouts cleanly without throwing", async () => {

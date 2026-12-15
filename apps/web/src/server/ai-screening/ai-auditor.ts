@@ -12,7 +12,7 @@ import {
 } from "@/lib/ai-screening/types"
 
 import {
-  DOSCLAW_DEFAULT_TIMEOUT_MS,
+  DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
@@ -336,7 +336,7 @@ export async function runAiCampaignAudit(
 
   try {
     const turn = await invokeDosClaw(dosClawConfig, buildDosClawAuditMessage(prompt), {
-      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+      timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
     })
 
     if (turn.status === "ok") {
