@@ -45,7 +45,7 @@ function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
  * 2. Authenticated session check via `getSession()` (`401`)
  * 3. Strict `application/json` + 24 KB streaming body cap (`415` / `413` / `400`)
  * 4. Strict Zod schema & 47-bank NAPAS BIN allowlist validation (`400`)
- * 5. Dedicated HMAC-SHA256 sliding-window rate limit (`8 req / 15 min`, `429` + `Retry-After`)
+ * 5. Durable cross-instance HMAC-SHA256 rate limit (`8 req / 15 min`) + global daily cap (`429` / `503` + `Retry-After`)
  * 6. RLS-scoped owner / `#264` co-organizer isolation (`403` for unowned `campaignId`) +
  *    live DOSafe + DOS Claw / AI Gateway / deterministic coaching (`200`, `Cache-Control: no-store`,
  *    `X-Content-Type-Options: nosniff`)
@@ -101,13 +101,29 @@ export async function POST(request: NextRequest) {
   const clientKey = deriveCampaignPreflightRateLimitKey({
     userId: session.user.id,
   })
-  const rateLimit = checkCampaignPreflightRateLimit(clientKey)
+  const rateLimit = await checkCampaignPreflightRateLimit(clientKey)
   if (!rateLimit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
+    if (rateLimit.scope === "store_unavailable") {
+      return jsonResponse(
+        {
+          error: "ai_unavailable",
+          messageVi:
+            "Tính năng kiểm tra tiền kiểm AI tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Vui lòng thử lại sau ít phút.",
+          retryAfterSeconds,
+        },
+        503,
+        { "Retry-After": String(retryAfterSeconds) }
+      )
+    }
+    const messageVi =
+      rateLimit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức kiểm tra tiền kiểm AI trong ngày để bảo đảm dịch vụ ổn định. Vui lòng thử lại vào ngày mai."
+        : `Bạn đã dùng quá giới hạn kiểm tra tiền kiểm AI (${rateLimit.limit} lần mỗi 15 phút). Vui lòng thử lại sau ${retryAfterSeconds} giây.`
     return jsonResponse(
       {
         error: "rate_limited",
-        messageVi: `Bạn đã dùng quá giới hạn kiểm tra tiền kiểm AI (${rateLimit.limit} lần mỗi 15 phút). Vui lòng thử lại sau ${retryAfterSeconds} giây.`,
+        messageVi,
         retryAfterSeconds,
       },
       429,

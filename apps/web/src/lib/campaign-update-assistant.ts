@@ -77,6 +77,7 @@ export const CAMPAIGN_UPDATE_AI_ERROR_CODES = [
   "UNSUPPORTED_MEDIA_TYPE",
   "PAYLOAD_TOO_LARGE",
   "RATE_LIMITED",
+  "AI_UNAVAILABLE",
   "INTERNAL_ERROR",
 ] as const
 export type CampaignUpdateAiErrorCode = (typeof CAMPAIGN_UPDATE_AI_ERROR_CODES)[number]

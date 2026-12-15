@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -20,6 +20,8 @@ vi.mock("@/server/campaign-preflight/preflight-service", async (importOriginal) 
   }
 })
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const { resetCampaignPreflightRateLimitForTest } = await import("@/server/campaign-preflight/preflight-service")
 const { POST } = await import("./route")
 
@@ -81,6 +83,12 @@ function makePost(body: unknown, headers: Record<string, string> = {}) {
     body: typeof body === "string" ? body : JSON.stringify(body),
   })
 }
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   resetCampaignPreflightRateLimitForTest()
@@ -235,5 +243,51 @@ describe("POST /api/campaigns/ai-preflight (Give v30 Phase 1, DOS/Give#631)", ()
     const text = await res.text()
     expect(text).not.toContain("0912345678")
     expect(text).not.toContain("Upstream secret")
+  })
+
+  it("enforces shared cross-instance global daily cap with 429, Retry-After, and Cache-Control: no-store", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    setAiRateLimitStoreForTests(sharedStore)
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "shared-secret")
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.campaignPreflight, "2")
+
+    expect((await POST(makePost(VALID_PAYLOAD))).status).toBe(200)
+    mocks.getSession.mockResolvedValueOnce({
+      user: { id: "99999999-9999-4999-8999-999999999999", email: "other@example.com", name: "Other" },
+      accessToken: "jwt-other",
+    })
+    expect((await POST(makePost(VALID_PAYLOAD))).status).toBe(200)
+
+    const capped = await POST(makePost(VALID_PAYLOAD))
+    expect(capped.status).toBe(429)
+    expect(capped.headers.get("cache-control")).toBe("no-store")
+    expect(capped.headers.get("x-content-type-options")).toBe("nosniff")
+    const retryAfter = Number(capped.headers.get("retry-after"))
+    expect(Number.isInteger(retryAfter) && retryAfter >= 1).toBe(true)
+    const body = (await capped.json()) as { error: string; messageVi: string; retryAfterSeconds: number }
+    expect(body.error).toBe("rate_limited")
+    expect(body.messageVi).toContain("hạn mức")
+    expect(body.retryAfterSeconds).toBe(retryAfter)
+    expect(mocks.runCampaignPreflight).toHaveBeenCalledTimes(2)
+  })
+
+  it("fails closed with 503 + Retry-After + no-store in production when durable store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const failingStore = { consume: vi.fn().mockRejectedValue(new Error("rpc failed")) }
+    setAiRateLimitStoreForTests(failingStore)
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-secret")
+
+    const res = await POST(makePost(VALID_PAYLOAD))
+    expect(res.status).toBe(503)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(res.headers.get("retry-after")).toBe("60")
+    const body = (await res.json()) as { error: string; messageVi: string; retryAfterSeconds: number }
+    expect(body.error).toBe("ai_unavailable")
+    expect(body.retryAfterSeconds).toBe(60)
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(mocks.runCampaignPreflight).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })

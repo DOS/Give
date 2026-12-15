@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
 import { generateText, Output } from "ai"
 import { z } from "zod"
@@ -71,10 +71,21 @@ import {
   type DosafeCallResult,
   type DosafeCheckOptions,
 } from "@/server/ai-screening"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  consumeAiRateLimit,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 export const CAMPAIGN_PREFLIGHT_MAX_BODY_BYTES = 24 * 1024 // 24 KB
 export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS = 8
 export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
+export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_BUCKETS = 10_000
 
 export const DEFAULT_CAMPAIGN_PREFLIGHT_MODEL = "google/gemini-2.5-flash"
@@ -160,40 +171,9 @@ export interface CampaignPreflightDeps {
 }
 
 // ---------------------------------------------------------------------------
-// Dedicated HMAC-SHA256 sliding-window rate limiter (8 req / 15 min)
-// Bounded to 10,000 buckets in process RAM, keyed per authenticated userId
+// Durable cross-instance per-user HMAC-SHA256 rate limiter (8 req / 15 min)
+// + global daily spend cap (`GIVE_AI_DAILY_CAP_CAMPAIGN_PREFLIGHT`)
 // ---------------------------------------------------------------------------
-
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
-}
 
 /**
  * Derives a privacy-preserving HMAC-SHA256 rate-limit key scoped strictly to
@@ -201,64 +181,87 @@ function ensureRateLimitCapacity(now: number): void {
  * organizer/admin surfaces) so IP rotation or header spoofing cannot reset a
  * user's quota and raw user IDs are never stored or logged.
  */
-export function deriveCampaignPreflightRateLimitKey(options: { userId: string; secretOverride?: string }): string {
-  const secret = resolveRateLimitSecret(options.secretOverride)
+export function deriveCampaignPreflightRateLimitKey(options: {
+  userId: string
+  secretOverride?: string
+  env?: Readonly<Record<string, string | undefined>>
+}): string {
+  const secret = resolveAiRateLimitHmacSecret(options.env ?? process.env, options.secretOverride)
   return createHmac("sha256", secret)
     .update(`give:campaign-preflight-rate:user:${options.userId.trim()}`)
     .digest("base64url")
 }
 
+export interface CampaignPreflightRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
 export type CampaignPreflightRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
 
 /**
- * Sliding-window rate limit for `POST /api/campaigns/ai-preflight`:
- * 8 requests per 15 minutes per authenticated user bucket, bounded to
- * 10,000 buckets in RAM.
+ * Durable cross-instance rate limit for `POST /api/campaigns/ai-preflight`:
+ * 8 requests per 15 minutes per authenticated user bucket plus global daily cap
+ * (`GIVE_AI_DAILY_CAP_CAMPAIGN_PREFLIGHT`), failing closed in deployed
+ * environments if the durable store is unavailable.
  */
-export function checkCampaignPreflightRateLimit(clientKey: string, now = Date.now()): CampaignPreflightRateLimitResult {
-  const cutoff = now - CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function checkCampaignPreflightRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | CampaignPreflightRateLimitCheckOptions
+): Promise<CampaignPreflightRateLimitResult> {
+  const options: CampaignPreflightRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.campaignPreflight, AI_DAILY_CAP_DEFAULTS.campaignPreflight, env)
 
-  if (active.length >= CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((oldestActive + CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS - now) / 1000)
-    )
+  const decision = await consumeAiRateLimit({
+    endpoint: "campaign_preflight",
+    clientKey,
+    clientLimit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(now)
-  }
-
-  active.push(now)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Returns current in-memory bucket count (for tests). */
+/** Returns current in-memory fallback bucket count (for tests). */
 export function getCampaignPreflightRateLimitBucketCountForTest(): number {
-  return rateLimitBuckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears local/test in-memory rate-limit buckets (for tests). */
 export function resetCampaignPreflightRateLimitForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }
 
 // ---------------------------------------------------------------------------

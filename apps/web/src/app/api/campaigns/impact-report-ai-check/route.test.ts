@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -28,6 +28,8 @@ import {
   type ClosingImpactAiResponse,
 } from "@/lib/closing-impact-assistant"
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const {
   _resetClosingImpactAiRateLimitForTests,
   CLOSING_IMPACT_AI_MAX_BODY_BYTES,
@@ -130,6 +132,12 @@ function expectSecurityHeaders(response: Response): void {
   expect(response.headers.get("x-content-type-options")).toBe("nosniff")
 }
 
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
 beforeEach(() => {
   _resetClosingImpactAiRateLimitForTests()
   vi.clearAllMocks()
@@ -231,7 +239,7 @@ describe("POST /api/campaigns/impact-report-ai-check HTTP matrix & security head
   it("returns 429 RATE_LIMITED with Retry-After on read-only pre-check without calling coach service", async () => {
     const now = Date.now()
     for (let i = 0; i < CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS; i += 1) {
-      consumeClosingImpactAiRateLimit(USER_ID, now)
+      await consumeClosingImpactAiRateLimit(USER_ID, now)
     }
 
     const res = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
@@ -282,11 +290,66 @@ describe("POST /api/campaigns/impact-report-ai-check HTTP matrix & security head
     expectSecurityHeaders(limitedRes)
     expect(limitedRes.headers.get("retry-after")).toBe("42")
 
+    mocks.runClosingImpactAiCoach.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      code: "AI_UNAVAILABLE",
+      error: "Hệ thống kiểm soát lưu lượng tạm gián đoạn.",
+      retryAfterSeconds: 60,
+    })
+    const unavailableRes = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(unavailableRes.status).toBe(503)
+    expectSecurityHeaders(unavailableRes)
+    expect(unavailableRes.headers.get("retry-after")).toBe("60")
+    const unavailableBody = ClosingImpactAiErrorResponseSchema.parse(await unavailableRes.json())
+    expect(unavailableBody.code).toBe("AI_UNAVAILABLE")
+    expect(unavailableBody.retryAfterSeconds).toBe(60)
+
     mocks.runClosingImpactAiCoach.mockRejectedValueOnce(new Error("boom"))
     const errRes = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
     expect(errRes.status).toBe(500)
     expectSecurityHeaders(errRes)
     expect(ClosingImpactAiErrorResponseSchema.parse(await errRes.json()).code).toBe("INTERNAL_ERROR")
+  })
+
+  it("enforces shared cross-instance global daily cap on dry-run pre-check with 429 and Retry-After", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    setAiRateLimitStoreForTests(sharedStore)
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "shared-secret")
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.impactCoach, "2")
+
+    expect((await consumeClosingImpactAiRateLimit(USER_ID)).allowed).toBe(true)
+    expect((await consumeClosingImpactAiRateLimit("99999999-9999-4999-8999-999999999999")).allowed).toBe(true)
+
+    const capped = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(capped.status).toBe(429)
+    expectSecurityHeaders(capped)
+    const retryAfter = Number(capped.headers.get("retry-after"))
+    expect(Number.isInteger(retryAfter) && retryAfter >= 1).toBe(true)
+    const body = ClosingImpactAiErrorResponseSchema.parse(await capped.json())
+    expect(body.code).toBe("RATE_LIMITED")
+    expect(body.error).toContain("hạn mức")
+    expect(body.retryAfterSeconds).toBe(retryAfter)
+    expect(mocks.runClosingImpactAiCoach).not.toHaveBeenCalled()
+  })
+
+  it("fails closed with 503 AI_UNAVAILABLE and Retry-After in production when durable store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const failingStore = { consume: vi.fn().mockRejectedValue(new Error("store outage")) }
+    setAiRateLimitStoreForTests(failingStore)
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-secret")
+
+    const res = await POST(makeJsonRequest(JSON.stringify(VALID_PAYLOAD)))
+    expect(res.status).toBe(503)
+    expectSecurityHeaders(res)
+    expect(res.headers.get("retry-after")).toBe("60")
+    const body = ClosingImpactAiErrorResponseSchema.parse(await res.json())
+    expect(body.code).toBe("AI_UNAVAILABLE")
+    expect(body.retryAfterSeconds).toBe(60)
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(mocks.runClosingImpactAiCoach).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 
   it("returns 200 with validated ClosingImpactAiResponse and security headers on happy path (owner & editor)", async () => {

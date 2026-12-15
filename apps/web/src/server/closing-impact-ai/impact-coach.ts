@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
 import { generateText, Output } from "ai"
 import { z } from "zod"
@@ -51,6 +51,17 @@ import {
   scrubCoachSingleLineOutput,
 } from "@/server/campaign-update-ai/update-coach"
 import { isSessionRejected } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  checkAiRateLimitDryRun,
+  consumeAiRateLimit,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 // ---------------------------------------------------------------------------
 // Constants & model output schema
@@ -60,6 +71,7 @@ export { CLOSING_IMPACT_AI_MAX_BODY_BYTES }
 
 export const CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS = 10
 export const CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
+export const CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const CLOSING_IMPACT_AI_RATE_LIMIT_MAX_BUCKETS = 10_000
 
 export const DEFAULT_CLOSING_IMPACT_COACH_MODEL = "google/gemini-2.5-flash"
@@ -95,6 +107,7 @@ export interface ClosingImpactAiCoachDeps {
   skipExternalCalls?: boolean
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
   generateTextImpl?: typeof generateText
+  rateLimitStore?: AiRateLimitStore
   origin?: string | null
   nowMs?: number
 }
@@ -103,7 +116,7 @@ export type ClosingImpactAiCoachServiceResult =
   | { ok: true; data: ClosingImpactAiResponse }
   | {
       ok: false
-      status: 400 | 401 | 403 | 429 | 500
+      status: 400 | 401 | 403 | 429 | 500 | 503
       code: ClosingImpactAiErrorCode
       error: string
       retryAfterSeconds?: number
@@ -117,134 +130,144 @@ const CAMPAIGN_LOCKED_MESSAGE_VI =
 const DB_ERROR_MESSAGE_VI = "Không thể xác minh thông tin chiến dịch lúc này. Vui lòng thử lại sau ít phút."
 
 // ---------------------------------------------------------------------------
-// Dedicated per-user HMAC-SHA256 sliding-window rate limiter (10 req / 15 min)
-// Namespace: "give:closing-impact-ai:user:<userId>" (bounded 10,000 LRU buckets)
+// Durable cross-instance per-user HMAC-SHA256 rate limiter (10 req / 15 min)
+// + global daily spend cap (`GIVE_AI_DAILY_CAP_IMPACT_COACH`)
 // ---------------------------------------------------------------------------
-
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < CLOSING_IMPACT_AI_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < CLOSING_IMPACT_AI_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - CLOSING_IMPACT_AI_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
-}
 
 /**
  * Derives a privacy-preserving per-user HMAC-SHA256 rate-limit key
  * (`give:closing-impact-ai:user:${userId}`), independent of client IP so
- * header rotation cannot reset quota and raw user IDs are never stored in RAM.
+ * header rotation cannot reset quota and raw user IDs are never stored or logged.
  */
-export function deriveClosingImpactAiRateLimitKey(options: { userId: string; secretOverride?: string }): string {
-  const secret = resolveRateLimitSecret(options.secretOverride)
+export function deriveClosingImpactAiRateLimitKey(options: {
+  userId: string
+  secretOverride?: string
+  env?: Readonly<Record<string, string | undefined>>
+}): string {
+  const secret = resolveAiRateLimitHmacSecret(options.env ?? process.env, options.secretOverride)
   return createHmac("sha256", secret).update(`give:closing-impact-ai:user:${options.userId.trim()}`).digest("base64url")
 }
 
+export interface ClosingImpactAiRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
 export type ClosingImpactAiRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
+
+function resolveClosingImpactRateLimitOptions(
+  nowOrOptions?: number | ClosingImpactAiRateLimitCheckOptions
+): {
+  options: ClosingImpactAiRateLimitCheckOptions
+  env: Readonly<Record<string, string | undefined>>
+  globalDailyCap: number | null
+} {
+  const options: ClosingImpactAiRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.impactCoach, AI_DAILY_CAP_DEFAULTS.impactCoach, env)
+  return { options, env, globalDailyCap }
+}
 
 /**
- * Pure read-only check of the sliding-window rate limit for `userId`.
- * NEVER inserts, mutates, or evicts any in-memory bucket so unverified or
- * unauthorized callers cannot exhaust buckets before PostgREST verifies authz.
+ * Pure read-only check (`p_dry_run = true`) of the durable rate limit for
+ * `userId`. NEVER inserts, mutates, or evicts any counter so unverified or
+ * unauthorized callers cannot burn user quota before PostgREST verifies authz.
  */
-export function isClosingImpactAiRateLimited(userId: string, nowMs = Date.now()): ClosingImpactAiRateLimitResult {
-  const clientKey = deriveClosingImpactAiRateLimitKey({ userId })
-  const cutoff = nowMs - CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function isClosingImpactAiRateLimited(
+  userId: string,
+  nowOrOptions?: number | ClosingImpactAiRateLimitCheckOptions
+): Promise<ClosingImpactAiRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveClosingImpactRateLimitOptions(nowOrOptions)
+  const clientKey = deriveClosingImpactAiRateLimitKey({ userId, env })
+  const decision = await checkAiRateLimitDryRun({
+    endpoint: "impact_coach",
+    clientKey,
+    clientLimit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
 
-  if (active.length >= CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS) {
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((oldestActive + CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
-    )
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
   return {
     allowed: true,
-    remaining: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
 /**
- * Mutating sliding-window rate-limit check & slot consumption:
- * 10 requests per 15 minutes per verified campaign owner/editor, bounded to
- * 10,000 LRU buckets. MUST only be called AFTER PostgREST confirms JWT & access.
+ * Durable cross-instance rate-limit check & slot consumption:
+ * 10 requests per 15 minutes per verified campaign owner/editor plus global
+ * daily cap (`GIVE_AI_DAILY_CAP_IMPACT_COACH`). MUST only be called AFTER
+ * PostgREST confirms JWT & access.
  */
-export function consumeClosingImpactAiRateLimit(userId: string, nowMs = Date.now()): ClosingImpactAiRateLimitResult {
-  const clientKey = deriveClosingImpactAiRateLimitKey({ userId })
-  const cutoff = nowMs - CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function consumeClosingImpactAiRateLimit(
+  userId: string,
+  nowOrOptions?: number | ClosingImpactAiRateLimitCheckOptions
+): Promise<ClosingImpactAiRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveClosingImpactRateLimitOptions(nowOrOptions)
+  const clientKey = deriveClosingImpactAiRateLimitKey({ userId, env })
+  const decision = await consumeAiRateLimit({
+    endpoint: "impact_coach",
+    clientKey,
+    clientLimit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
 
-  if (active.length >= CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((oldestActive + CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
-    )
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(nowMs)
-  }
-
-  active.push(nowMs)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: CLOSING_IMPACT_AI_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Returns current in-memory bucket count (for tests). */
+/** Returns current in-memory fallback bucket count (for tests). */
 export function getClosingImpactAiRateLimitBucketCountForTest(): number {
-  return rateLimitBuckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears local/test in-memory rate-limit buckets (for tests). */
 export function _resetClosingImpactAiRateLimitForTests(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }
 
 // ---------------------------------------------------------------------------
@@ -728,15 +751,33 @@ export async function runClosingImpactAiCoach(
     return { ok: false, status: 400, code: "CAMPAIGN_LOCKED", error: CAMPAIGN_LOCKED_MESSAGE_VI }
   }
 
-  // 4. Consume per-user HMAC rate limit strictly AFTER PostgREST confirms JWT & access
-  const rateLimit = consumeClosingImpactAiRateLimit(session.user.id, nowMs)
+  // 4. Consume durable per-user HMAC + global daily quota strictly AFTER PostgREST confirms JWT & access
+  const rateLimit = await consumeClosingImpactAiRateLimit(session.user.id, {
+    nowMs,
+    env: deps.env,
+    store: deps.rateLimitStore,
+  })
   if (!rateLimit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
+    if (rateLimit.scope === "store_unavailable") {
+      return {
+        ok: false,
+        status: 503,
+        code: "AI_UNAVAILABLE",
+        error:
+          "Trợ lý báo cáo tổng kết AI tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Nội dung của bạn vẫn nguyên vẹn và bộ đối soát, kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.",
+        retryAfterSeconds,
+      }
+    }
+    const error =
+      rateLimit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức trợ lý báo cáo tổng kết AI trong ngày để bảo đảm dịch vụ ổn định. Bộ đối soát và kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động; vui lòng thử lại vào ngày mai."
+        : `Bạn đã dùng hết ${rateLimit.limit} lượt trợ lý báo cáo tổng kết AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; bộ đối soát và kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.`
     return {
       ok: false,
       status: 429,
       code: "RATE_LIMITED",
-      error: `Bạn đã dùng hết ${rateLimit.limit} lượt trợ lý báo cáo tổng kết AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; bộ đối soát và kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.`,
+      error,
       retryAfterSeconds,
     }
   }
