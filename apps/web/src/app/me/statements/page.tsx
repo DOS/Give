@@ -6,6 +6,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CloseIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { TagLink } from "@/components/ui/Tag"
@@ -166,10 +167,14 @@ export default async function StatementsPage({
   return (
     <MeDetail>
       <PageHeader back={{ href: "/me/accounts", label: "Tài khoản nhận tiền" }} title="Tải sao kê ngân hàng">
-        Tải file sao kê của tài khoản nhận để Give ghi các khoản tiền vào, tiền ra và khớp với lượt ủng hộ theo mã ủng
-        hộ. Dòng nào Give chưa chắc (có thể trùng với lần tải trước, số dư không liền mạch) sẽ chờ nhân viên tài chính
-        xem, không bao giờ bị bỏ qua. Tiền vào không có mã ủng hộ được ghi là &quot;chưa khớp&quot;; bạn khớp tay ở
-        trang quản lý chiến dịch.
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <span>Tự động nhận diện sao kê 47 ngân hàng NAPAS, ghi giao dịch và khớp mã ủng hộ.</span>
+          <InfoTip label="Cách Give đối soát dòng sao kê và xử lý dòng chưa khớp" variant="info">
+            Dòng nào Give chưa chắc (có thể trùng với lần tải trước, số dư không liền mạch) sẽ chờ nhân viên tài chính
+            xem, không bao giờ bị bỏ qua. Tiền vào không có mã ủng hộ được ghi là &quot;chưa khớp&quot;; bạn khớp tay ở
+            trang quản lý chiến dịch.
+          </InfoTip>
+        </span>
       </PageHeader>
 
       {freshness.verifiedAccountCount > 0 && (
@@ -194,13 +199,22 @@ export default async function StatementsPage({
           <>
             {/* Only the account's owner uploads as the organizer; staff uploads to others' accounts are not reviewed. */}
             {reviewSettings !== null && accounts.some((account) => account.owner_user_id === session.user.id) && (
-              <p className="mb-4 text-sm text-muted">
-                Với tài khoản của bạn, các giao dịch sau chỉ được ghi khi đội tài chính của Give đã đối chiếu với ngân
-                hàng: mọi dòng khi chiến dịch chưa có lần tải nào được duyệt, và mọi giao dịch từ{" "}
-                <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span> trở
-                lên, và mọi giao dịch trong ngày khi tổng các giao dịch tự ghi của chiến dịch trong ngày đó chạm{" "}
-                <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.dailyLimitVnd)}</span>.
-              </p>
+              <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                <span>
+                  Ngưỡng duyệt tài chính: từ{" "}
+                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span>
+                  /giao dịch hoặc{" "}
+                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.dailyLimitVnd)}</span>
+                  /ngày chờ đối chiếu.
+                </span>
+                <InfoTip label="Quy tắc đội tài chính đối chiếu sao kê của người tổ chức" variant="info">
+                  Với tài khoản của bạn, các giao dịch sau chỉ được ghi khi đội tài chính của Give đã đối chiếu với ngân
+                  hàng: mọi dòng khi chiến dịch chưa có lần tải nào được duyệt, và mọi giao dịch từ{" "}
+                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.thresholdVnd)}</span>{" "}
+                  trở lên, và mọi giao dịch trong ngày khi tổng các giao dịch tự ghi của chiến dịch trong ngày đó chạm{" "}
+                  <span className="font-semibold text-fg tabular-nums">{formatVnd(reviewSettings.dailyLimitVnd)}</span>.
+                </InfoTip>
+              </div>
             )}
             <UploadForm action={uploadStatement} accounts={choices} maxBytes={MAX_UPLOAD_BYTES} />
           </>
