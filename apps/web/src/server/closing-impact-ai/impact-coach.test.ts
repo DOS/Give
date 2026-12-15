@@ -44,6 +44,7 @@ import {
 } from "@/lib/closing-impact-assistant"
 import { formatVndBigInt } from "@/lib/decree-93-report"
 
+const { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS } = await import("@/server/ai-screening/dosclaw-client")
 const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
   await import("@/server/rate-limit/ai-rate-limit")
 const {
@@ -557,6 +558,7 @@ describe("prompt isolation, strict money guardrail, pre/post PII scrubbing & 3-t
 
     expect(res.ok).toBe(true)
     if (!res.ok) return
+    expect(invokeDosClaw.mock.calls[0][2]).toEqual({ timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS })
     expect(res.data.coach.provider).toBe("dosclaw")
     expect(res.data.coach.model).toBe("dosclaw:give_impact_coach_v1")
     expect(res.data.coach.coachSummaryVi).not.toContain("0912 345 678")

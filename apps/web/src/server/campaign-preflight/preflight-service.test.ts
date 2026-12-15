@@ -52,6 +52,7 @@ vi.mock("@/server/ai-screening", async (importOriginal) => {
 
 const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
   await import("@/server/rate-limit/ai-rate-limit")
+const { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS } = await import("@/server/ai-screening/dosclaw-client")
 const { emptyDbCrossCheckResult } = await import("@/server/ai-screening/db-crosscheck")
 const {
   buildCampaignCoachPrompt,
@@ -735,6 +736,7 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
     expect(result.data.coach.model).toBe("dosclaw:give_coach_v1")
     // Verify single LLM call (invokeDosClaw called exactly once, no duplicate Layer 4 audit)
     expect(invokeDosClaw).toHaveBeenCalledTimes(1)
+    expect(invokeDosClaw.mock.calls[0][2]).toEqual({ timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS })
 
     // Drifted AI milestones were replaced with exact BigInt deterministic split summing to 100,000,000
     expect(result.data.coach.suggestedMilestones).toHaveLength(3)

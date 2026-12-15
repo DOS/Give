@@ -38,7 +38,7 @@ import {
   type ImpactHighlight,
 } from "@/lib/transparency"
 import {
-  DOSCLAW_DEFAULT_TIMEOUT_MS,
+  DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
@@ -587,7 +587,7 @@ async function runCoachProviderChain(params: {
   const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
   try {
     const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
-      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+      timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
     })
 
     if (turn.status === "ok") {
