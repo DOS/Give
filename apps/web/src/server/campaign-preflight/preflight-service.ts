@@ -22,11 +22,14 @@ import { BANKS } from "@/lib/banks"
 import { boundAccountOf } from "@/lib/campaign-account"
 import { getMyCampaignRole } from "@/lib/campaign-members"
 import {
+  buildDeterministicDecree93DisclosureSnippet,
+  buildDeterministicFaqDrafts,
   buildDeterministicMilestoneDrafts,
   buildDeterministicPreflightFallback,
   CAMPAIGN_PREFLIGHT_DISCLAIMER_VI,
   evaluateCampaignPreflightLocal,
   parsePreflightVndBigInt,
+  PREFLIGHT_MAX_FAQ_COUNT,
   PREFLIGHT_MIN_MILESTONE_SPLIT_VND,
   type CampaignCoachSuggestions,
   type CampaignPreflightInput,
@@ -36,6 +39,7 @@ import {
   type CampaignPreflightScreeningSummary,
   type CampaignPreflightType,
   type PreflightScreeningSignal,
+  type SuggestedFaq,
   type SuggestedMilestone,
 } from "@/lib/campaign-preflight"
 import {
@@ -120,6 +124,13 @@ export const CampaignPreflightRequestSchema = z.object({
   startsAt: z.string().trim().max(64).nullable().optional(),
   endsAt: z.string().trim().max(64).nullable().optional(),
   milestones: z.array(CampaignPreflightMilestoneSchema).max(12).optional(),
+  faqCount: z
+    .number()
+    .int()
+    .min(0)
+    .max(10_000)
+    .transform((value) => Math.min(PREFLIGHT_MAX_FAQ_COUNT, Math.max(0, value)))
+    .optional(),
   phone: z.string().trim().max(32).optional(),
   bankBin: z
     .string()
@@ -141,12 +152,19 @@ const CampaignCoachMilestoneOutputSchema = z.object({
   description: z.string().trim().min(2).max(400),
 })
 
+const CampaignCoachFaqOutputSchema = z.object({
+  question: z.string().trim().min(5).max(200),
+  answer: z.string().trim().min(10).max(2_000),
+})
+
 export const CampaignCoachOutputSchema = z.object({
   coachSummaryVi: z.string().trim().min(1).max(600),
   improvedTitle: z.string().trim().min(5).max(120).nullable(),
   improvedSummary: z.string().trim().min(10).max(200).nullable(),
   polishedStoryOutline: z.string().trim().min(20).max(4_000).nullable(),
   suggestedMilestones: z.array(CampaignCoachMilestoneOutputSchema).max(6),
+  suggestedFaqs: z.array(CampaignCoachFaqOutputSchema).max(3).optional(),
+  decree93DisclosureSnippetVi: z.string().trim().min(20).max(2_000).nullable().optional(),
   topFixesVi: z.array(z.string().trim().min(1).max(240)).max(6),
 })
 
@@ -443,6 +461,8 @@ const CAMPAIGN_COACH_INSTRUCTIONS = [
   "Giọng văn điềm tĩnh, trung lập, lịch sự, hỗ trợ người tổ chức viết rõ ràng và minh bạch bằng tiếng Việt.",
   "Không buộc tội hay khẳng định vi phạm pháp luật; chỉ đề xuất cải thiện cấu trúc, tính minh bạch và mốc giải ngân hợp lý.",
   "Nếu mục tiêu VND >= 30000, hãy đề xuất 3 mốc giải ngân (`suggestedMilestones`) với `targetAmountVnd` là chuỗi số nguyên dương (chỉ chữ số) có tổng BẰNG CHÍNH XÁC mục tiêu VND.",
+  "Đề xuất tối đa 3 câu hỏi thường gặp (`suggestedFaqs`) ngắn gọn, sát thực tế người ủng hộ quan tâm (tài khoản chuyên biệt & đối soát VietQR, lịch công khai sao kê – hóa đơn – biên bản bàn giao Điều 17–19 NĐ 93, tiến độ phân phối & phương án xử lý kinh phí dư).",
+  "Soạn sẵn một đoạn Markdown ngắn gọn (`decree93DisclosureSnippetVi`) cam kết minh bạch theo Điều 17–19 Nghị định 93/2021/NĐ-CP (tài khoản chuyên biệt, công khai sao kê/chứng từ, thời hạn phân phối và xử lý kinh phí dư) để người tổ chức có thể chèn ngay vào cuối câu chuyện chiến dịch.",
 ].join("\n")
 
 const DOSCLAW_COACH_JSON_INSTRUCTIONS = [
@@ -455,6 +475,10 @@ const DOSCLAW_COACH_JSON_INSTRUCTIONS = [
   '  "suggestedMilestones": [',
   '    { "title": "string (2-120 ký tự)", "targetAmountVnd": "chuỗi số nguyên dương VND", "description": "string (2-400 ký tự)" }',
   "  ],",
+  '  "suggestedFaqs": [',
+  '    { "question": "string (5-200 ký tự)", "answer": "string (10-2000 ký tự, không bịa sự thật)" }',
+  "  ],",
+  '  "decree93DisclosureSnippetVi": "string Markdown (20-2000 ký tự, đoạn cam kết minh bạch Điều 17-19 NĐ 93 để chèn vào cuối câu chuyện)",',
   '  "topFixesVi": ["string (1-240 ký tự, tối đa 6 đầu mục ưu tiên)"]',
   "}",
 ].join("\n")
@@ -492,6 +516,7 @@ export function buildCampaignCoachPrompt(
     `Quan hệ thụ hưởng: ${sanitizeCampaignDraftTextForLlm(input.beneficiaryRelation ?? "")}`,
     `Mục tiêu VND (đã chuẩn hóa số nguyên): ${localEval.parsedGoalVnd ?? "chưa hợp lệ / chưa nhập"}`,
     `Ngày bắt đầu: ${sanitizeCampaignDraftTextForLlm(input.startsAt ?? "chưa nêu")} | Ngày kết thúc: ${sanitizeCampaignDraftTextForLlm(input.endsAt ?? "chưa nêu")}`,
+    ...(typeof input.faqCount === "number" ? [`Số câu hỏi thường gặp (FAQ) hiện có: ${input.faqCount}`] : []),
     milestonesText ? `Các mốc giải ngân hiện tại:\n${milestonesText}` : "Các mốc giải ngân hiện tại: chưa có",
     `Nội dung câu chuyện:\n${sanitizeCampaignDraftTextForLlm(truncatedStory)}`,
   ].join("\n")
@@ -615,14 +640,34 @@ export function reconcileCoachMilestones(
   return buildDeterministicMilestoneDrafts(goalBigInt, campaignType)
 }
 
+function sanitizeSuggestedFaqs(
+  rawFaqs: readonly SuggestedFaq[],
+  scrubOptions: ReturnedTextPiiScrubOptions
+): SuggestedFaq[] {
+  return rawFaqs
+    .map((faq) => ({
+      question: scrubReturnedTextPii(faq.question, scrubOptions).trim().slice(0, 200),
+      answer: scrubReturnedTextPii(faq.answer, scrubOptions).trim().slice(0, 2_000),
+    }))
+    .filter((faq) => faq.question.length >= 5 && faq.answer.length >= 10)
+    .slice(0, 3)
+}
+
 function formatCoachSuggestions(
   provider: "dosclaw",
   model: string,
   output: CampaignCoachModelOutput,
+  input: CampaignPreflightInput,
   parsedGoalVnd: string | null,
-  campaignType: CampaignPreflightType,
   scrubOptions: ReturnedTextPiiScrubOptions = {}
 ): CampaignCoachSuggestions {
+  const sanitizedAiFaqs = output.suggestedFaqs ? sanitizeSuggestedFaqs(output.suggestedFaqs, scrubOptions) : []
+  const fallbackFaqs = sanitizeSuggestedFaqs(buildDeterministicFaqDrafts(input), scrubOptions)
+  const sanitizedSnippet = output.decree93DisclosureSnippetVi
+    ? scrubReturnedTextPii(output.decree93DisclosureSnippetVi, scrubOptions).trim().slice(0, 2_000)
+    : ""
+  const fallbackSnippet = scrubReturnedTextPii(buildDeterministicDecree93DisclosureSnippet(input), scrubOptions).trim()
+
   return {
     provider,
     model,
@@ -637,13 +682,28 @@ function formatCoachSuggestions(
     suggestedMilestones: reconcileCoachMilestones(
       output.suggestedMilestones,
       parsedGoalVnd,
-      campaignType,
+      input.campaignType,
       scrubOptions
     ),
+    suggestedFaqs: sanitizedAiFaqs.length > 0 ? sanitizedAiFaqs : fallbackFaqs,
+    decree93DisclosureSnippetVi: sanitizedSnippet.length >= 20 ? sanitizedSnippet : fallbackSnippet,
     topFixesVi: output.topFixesVi
       .map((fix) => scrubReturnedTextPii(fix, scrubOptions).slice(0, 240))
       .filter((fix) => fix.length > 0)
       .slice(0, 6),
+  }
+}
+
+function buildScrubbedDeterministicFallback(
+  input: CampaignPreflightInput,
+  localEval: CampaignPreflightLocalResult,
+  scrubOptions: ReturnedTextPiiScrubOptions
+): CampaignCoachSuggestions {
+  const fallback = buildDeterministicPreflightFallback(input, localEval)
+  return {
+    ...fallback,
+    suggestedFaqs: sanitizeSuggestedFaqs(fallback.suggestedFaqs, scrubOptions),
+    decree93DisclosureSnippetVi: scrubReturnedTextPii(fallback.decree93DisclosureSnippetVi, scrubOptions).trim(),
   }
 }
 
@@ -655,14 +715,14 @@ async function runCampaignCoach(
   scrubOptions: ReturnedTextPiiScrubOptions = {}
 ): Promise<CampaignCoachSuggestions> {
   if (deps.skipExternalCalls) {
-    return buildDeterministicPreflightFallback(input, localEval)
+    return buildScrubbedDeterministicFallback(input, localEval, scrubOptions)
   }
 
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
 
   if (!dosClawConfig) {
-    return buildDeterministicPreflightFallback(input, localEval)
+    return buildScrubbedDeterministicFallback(input, localEval, scrubOptions)
   }
 
   const prompt = buildCampaignCoachPrompt(input, localEval, screening)
@@ -676,14 +736,7 @@ async function runCampaignCoach(
     if (turn.status === "ok") {
       const parsed = parseDosClawCoachOutput(turn.text)
       if (parsed) {
-        return formatCoachSuggestions(
-          "dosclaw",
-          dosClawModel,
-          parsed,
-          localEval.parsedGoalVnd,
-          input.campaignType,
-          scrubOptions
-        )
+        return formatCoachSuggestions("dosclaw", dosClawModel, parsed, input, localEval.parsedGoalVnd, scrubOptions)
       }
     }
   } catch {
@@ -691,7 +744,7 @@ async function runCampaignCoach(
   }
 
   // Deterministic rule-based fallback (never invokes Vercel AI Gateway, DOS/Give#718)
-  return buildDeterministicPreflightFallback(input, localEval)
+  return buildScrubbedDeterministicFallback(input, localEval, scrubOptions)
 }
 
 // ---------------------------------------------------------------------------
@@ -1250,6 +1303,7 @@ export async function runCampaignPreflight(
     startsAt: request.startsAt,
     endsAt: request.endsAt,
     milestones: effectiveMilestones,
+    ...(typeof request.faqCount === "number" ? { faqCount: request.faqCount } : {}),
   }
 
   const coachScrubOptions: ReturnedTextPiiScrubOptions = {

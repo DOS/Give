@@ -565,6 +565,7 @@ export default async function EditCampaignPage({
                   campaignType={campaign.type}
                   isOwner={isOwner}
                   nowMs={nowMs}
+                  faqCount={faqs ? faqs.length : 0}
                   initialDraft={{
                     campaignType: campaign.type,
                     title: campaign.title,

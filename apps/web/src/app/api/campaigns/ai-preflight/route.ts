@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 
 import { getSession } from "@/lib/auth/session"
+import { PREFLIGHT_MAX_FAQ_COUNT } from "@/lib/campaign-preflight"
 import {
   CAMPAIGN_PREFLIGHT_MAX_BODY_BYTES,
   CampaignPreflightRequestSchema,
@@ -52,6 +53,25 @@ function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
  *    followed by post-authz durable quota consumption + live DOSafe + DOS Claw /
  *    deterministic coaching (`200`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`)
  */
+function normalizeRequestBody(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return raw
+  }
+  const record = raw as Record<string, unknown>
+  if (
+    typeof record.faqCount === "number" &&
+    Number.isFinite(record.faqCount) &&
+    Number.isInteger(record.faqCount) &&
+    record.faqCount >= 0
+  ) {
+    return {
+      ...record,
+      faqCount: Math.min(PREFLIGHT_MAX_FAQ_COUNT, record.faqCount),
+    }
+  }
+  return raw
+}
+
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return jsonResponse(
@@ -85,7 +105,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const validated = CampaignPreflightRequestSchema.safeParse(bodyResult.data)
+  const validated = CampaignPreflightRequestSchema.safeParse(normalizeRequestBody(bodyResult.data))
   if (!validated.success) {
     const firstIssue = validated.error.issues[0]?.message
     return jsonResponse(
