@@ -1404,23 +1404,26 @@ export interface BoundAccountVietQrPreview {
 export function buildBoundAccountVietQrPreview(
   account: Pick<ReceivingAccount, "bank_bin" | "account_number" | "account_name">
 ): BoundAccountVietQrPreview {
+  const bankBin = account.bank_bin ?? ""
+  const accountNumber = account.account_number ?? ""
+  const accountName = account.account_name ?? ""
   let svg: string | null = null
   try {
     const payload = buildDonationPayload({
-      bankBin: account.bank_bin,
-      accountNumber: account.account_number,
+      bankBin,
+      accountNumber,
       amountVnd: SAMPLE_VIETQR_AMOUNT_VND,
       addInfo: SAMPLE_VIETQR_REF_CODE,
     })
-    svg = renderVietQrSvg(payload, { title: "Mã VietQR minh họa thẻ chuyển khoản" })
+    svg = renderVietQrSvg(payload)
   } catch {
     svg = null
   }
   return {
     svg,
-    bankLabelText: formatTransferBankLabel(account.bank_bin),
-    accountNumber: account.account_number,
-    accountName: account.account_name,
+    bankLabelText: bankBin ? formatTransferBankLabel(bankBin) : "—",
+    accountNumber,
+    accountName,
     sampleAmountVnd: SAMPLE_VIETQR_AMOUNT_VND,
     sampleRefCode: SAMPLE_VIETQR_REF_CODE,
   }
@@ -1438,11 +1441,7 @@ function BoundAccountVietQrPreviewCard({ account }: { account: ReceivingAccount 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <h3 className="text-h3">Xem trước thẻ chuyển khoản của nhà hảo tâm</h3>
-          <InfoTip
-            id="vietqr_preview_tip"
-            variant="info"
-            label="Giải thích thẻ xem trước mã VietQR của nhà hảo tâm"
-          >
+          <InfoTip id="vietqr_preview_tip" variant="info" label="Giải thích thẻ xem trước mã VietQR của nhà hảo tâm">
             Đây là giao diện thẻ chuyển khoản mà nhà hảo tâm sẽ nhìn thấy trên trang ủng hộ. Mã QR và nội dung chuyển
             khoản bên dưới chỉ là dữ liệu minh họa để bạn kiểm tra ngân hàng, số tài khoản và tên chủ tài khoản trước
             khi gửi duyệt.
