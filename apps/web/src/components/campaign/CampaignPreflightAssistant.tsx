@@ -851,8 +851,7 @@ export function CampaignPreflightAssistant({
 
     const previousValue =
       decree93Undo && currentText === decree93Undo.appliedValue ? decree93Undo.previousValue : currentText
-    const nextValue =
-      currentText.trim().length > 0 ? `${currentText.trimEnd()}\n\n${trimmedSnippet}` : trimmedSnippet
+    const nextValue = currentText.trim().length > 0 ? `${currentText.trimEnd()}\n\n${trimmedSnippet}` : trimmedSnippet
     setDomControlValue(textarea, nextValue)
     setDecree93Undo({ previousValue, appliedValue: nextValue })
     setStatusAnnouncement(
