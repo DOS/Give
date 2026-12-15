@@ -12,18 +12,16 @@ vi.mock("next/navigation", () => ({
   usePathname: () => navState.pathname,
 }))
 
+interface MockScriptProps {
+  id?: string
+  src?: string
+  strategy?: string
+  children?: string
+}
+
 vi.mock("next/script", () => ({
-  default: ({
-    id,
-    src,
-    strategy,
-    children,
-  }: {
-    id?: string
-    src?: string
-    strategy?: string
-    children?: string
-  }) => createElement("script", { id, src, "data-strategy": strategy }, children),
+  default: ({ id, src, strategy, children }: MockScriptProps) =>
+    createElement("script", { id, src, "data-strategy": strategy }, children),
 }))
 
 import { GoogleAnalytics } from "./GoogleAnalytics"
