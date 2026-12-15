@@ -5,94 +5,107 @@
 
 ---
 
-## 1. Ảnh chụp trạng thái (2026-12-07)
+## 1. Ảnh chụp trạng thái (2026-12-15)
 
-**Give v3 (`#334`–`#338`)** đang phục vụ trên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`), và **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` bước 1)** đã hoàn tất trên nhánh `dev` (`beta.give.vn`), sẵn sàng promote lên Production theo quyết định của **JOY**:
+**Give v39A (`#730`–`#732`, `PR #737`, commit `c8acd655`)** — cùng chuỗi phát hành liên tục từ **Give v1 → Give v38.1 (`#727`, `PR #729`, commit `23b15f80`)** — đang phục vụ trực tiếp trên Production (`https://give.vn`, `2026-12-15`), và **Give v39B (`#738`–`#740`)** đang triển khai trên nhánh `dev` (`https://beta.give.vn`):
 
-| Môi trường                    | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                              | Ghi chú                                                                                                                 |
-| ----------------------------- | ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **Production**                | `main` | `https://give.vn`      | Give v1 + Wave 1/2 + Give v2 (`#313`–`#320`, `PR #330`) + Give v2.1 (`#331`, `55f4b60`) + **Give v3 (`#334`–`#338`, `PR #352`, `DOS/DOS.Me#2127`)** | Trực tiếp trên Vercel (`metados/give`) và Supabase Production; xem lịch sử promote tại [CHANGELOG.md](../CHANGELOG.md). |
-| **Beta**                      | `dev`  | `https://beta.give.vn` | **Give v4 (`#339`, `#353`, `#356`–`#360`, `#94` bước 1; PRs `#354`–`#355`, `#361`–`#367`, `DOS/DOS.Me#2252`, `#2255`)**                             | Sau Vercel Deployment Protection SSO; nhắm tới nhánh Supabase Beta; sẵn sàng promote lên Production.                    |
-| **Đang triển khai / Backlog** | —      | —                      | Promote Give v4 lên Production, `#94` bước 2 (gọi hàm xóa tài khoản từ DOS.Me), và các hạng mục xác minh/bị chặn bên ngoài (mục 5)                  | Theo dõi trên GitHub Board.                                                                                             |
+| Môi trường                       | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                          | Ghi chú                                                                                                                                                           |
+| -------------------------------- | ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Production**                   | `main` | `https://give.vn`      | Give v1–v38 + **Give v38.1 (`#727`, `PR #728`/`#729`, `23b15f80`)** + **Give v39A (`#730`–`#732`, `PR #733`–`#735`, `PR #737`, `c8acd655`)**    | Trực tiếp trên Vercel (`metados/give`, `give-rb6snoe62-metados.vercel.app`) và Supabase Production (`$0` Vercel AI Gateway); xem [CHANGELOG.md](../CHANGELOG.md). |
+| **Beta**                         | `dev`  | `https://beta.give.vn` | **Give v39B (`#738`–`#740`)** trên nền **Give v39A (`cfa7682c`)**                                                                               | Sau Vercel Deployment Protection SSO; kết nối nhánh Supabase Beta và DOS Claw `Give AI Beta` (`https://beta-api.dos.ai`).                                         |
+| **Đang triển khai / Cổng ngoài** | —      | —                      | Give v39B (`#738`–`#740`), cutover DOS Claw Production (`DOS/DOS.AI#7053`, mục 4), và các cổng ngoài (`#17`, `#254`, `#23`–`#29`, `#57`; mục 5) | Theo dõi trực tiếp trên GitHub Project Board.                                                                                                                     |
 
 Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-Technical-Design.md) và [AGENTS.md](../AGENTS.md)):
 
-- **Nền tảng không giữ tiền:** mọi khoản ủng hộ đi thẳng vào tài khoản nhận của từng chiến dịch; Give ghi nhận, đối soát và công khai từ `give.ledger_entries`.
+- **Nền tảng không giữ tiền (`Zero-Custody` & `0%` phí nền tảng):** mọi khoản ủng hộ đi thẳng vào tài khoản nhận của từng chiến dịch qua VietQR; Give ghi nhận, đối soát và công khai từ `give.ledger_entries`.
 - **Không dùng Docker / Supabase cục bộ:** toàn bộ DDL của schema `give` nằm trong `DOS/DOS.Me` (`supabase/migrations/*give*`) và chạy `Supabase migration replay` + `Give pgTAP tests` trên GitHub CI của `DOS/DOS.Me`.
+- **Chi phí Vercel AI Gateway = `$0` (`zeroAiGatewaySpend: true`):** toàn bộ 7 mô-đun AI của Give chỉ đi qua **DOS Claw** (`https://*.dos.ai`) hoặc bộ xử lý tất định cục bộ (`deterministic_fallback`), tuyệt đối không gọi tự động qua `VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY` (`#718` / `PR #720`).
 
 ---
 
-## 2. Đã phát hành trên Production (`main` / `https://give.vn`)
+## 2. Nền móng & Chuỗi phát hành Give v1 → Give v19 trên Production (`main` / `https://give.vn`)
 
-- **M0 — Nền móng:** Next.js 16 App Router (`src/proxy.ts`), đăng nhập DOS.Me OAuth 2.1 (PKCE + `__Host-` cookies), hồ sơ & xác minh người tổ chức, 16 danh mục Give/Back, trình soạn thảo chiến dịch, hàng chờ kiểm duyệt `/admin` với khóa chống tự duyệt, trang khám phá `/campaigns` và trang chi tiết `/campaigns/[slug]`, thiết kế theo [DESIGN.md](../DESIGN.md).
-- **M1 core — Give & đối soát sao kê:** ủng hộ `give` qua VietQR, mã đối chiếu & liên kết theo dõi đa thiết bị cho khách vãng lai (`/donations/[code]`, `/donations/[code]/track`), quản lý tài khoản nhận (`/me/accounts`, `/admin/accounts`), import sao kê CSV/XLSX (`tcb-business`, hàng chờ duyệt/khôi phục tin cậy `/admin/statements`), khớp tự động/thủ công (`/me/campaigns/[id]/unmatched`, `/admin/unmatched`), sao kê công khai `/campaigns/[slug]/statement`, giải trình khoản chi & chứng từ ảnh (`/me/campaigns/[id]/disbursements`, `/admin/evidence`), đổi tài khoản nhận giữa chiến dịch (`/admin/account-swaps`, `/admin/own-transfers`), hoàn tiền & giao dịch bị ngân hàng trả lại (`/admin/refunds`), chốt chiến dịch tự động.
-- **M3 — Back (All-or-Nothing):** cam kết `/campaigns/[slug]/pledge`, bậc quà tặng (`reward_tiers`), hạn thanh toán/nhắc nhở/tự hủy quá hạn (`lapse-pledges`, `remind-pledges`), quản lý giao quà (`/me/campaigns/[id]/fulfillment`), dừng/mở lại yêu cầu thanh toán (`/admin/payment-requests`).
-- **M4 core — Kiểm duyệt & vận hành:** báo cáo chiến dịch (`/admin/reports`), phân quyền nhân viên `/admin/roles` (`moderator`, `finance`, `admin`), hàng chờ email giao dịch `give.outbox` (`/admin/emails`, `/email/unsubscribe`, crons `send-outbox` / `purge-outbox`) — mã nguồn và DB đã lên Production, chờ cấp quyền AWS SES Production để gửi thật.
-- **Wave 1 (`#250`–`#255`, `#258`–`#264`, `#268`–`#270`, `#275`/`#276`, `#281`–`#283`, `#287`, `#292`, `#299`; PRs `#256`, `#257`, `#265`–`#267`, `#271`–`#272`, `#274`, `#279`–`#280`, `#284`–`#286`, `#288`–`#290`, `#293`–`#298`, `#300`–`#301`):** trang công khai người tổ chức `/u/[handle]`, video giới thiệu YouTube, ghi chú mở khóa mốc mục tiêu, đồng tổ chức chỉnh sửa chiến dịch qua liên kết mời một lần (`/invites/[token]`, giữ ranh giới tiền riêng cho chủ chiến dịch), thống kê ẩn danh `/me/campaigns/[id]?tab=analytics`, bình luận 1 cấp & kiểm duyệt (`/admin/reports/comments`), bản nháp cập nhật chiến dịch, lịch sử trạng thái, `BreadcrumbList` JSON-LD, hàng chờ email `give.outbox` (`#254`), gói ủng hộ hằng tháng Bước 1 — Phương án A (`/plans/stop`, crons `issue-plan-donations` / `plan-notices`), nâng cấp `read-excel-file` (`#289`), và cập nhật cấu hình PO cùng quy tắc bỏ Docker/Supabase cục bộ (`#280`, `#292`/`#293`, `#294`).
-- **Wave 2 (`#273`, `#77`, `#291`, `#308`, `#92`, `#303`):** cải tiến claim timeout & kiểm tra JWT Production cho email outbox (`#273`), khóa chống xung đột chuyển trạng thái và hàng chờ khôi phục chiến dịch trước khi mở (`#77`), email thông báo đổi tài khoản cho người góp hằng tháng (`#291`), tối ưu batch/log cho cron kế hoạch hằng tháng (`#308`), đổi tài khoản nhận cho chiến dịch `back` + thông báo `payment_due` (`#92`), và cập nhật cấu hình PO (`#303`).
-- **Give v2 (`#313`–`#320` / `#330`) & Give v2.1 Polish (`#331` / `#333`):**
-  - Chia sẻ lan tỏa: thẻ Open Graph động (`/campaigns/[slug]/opengraph-image`), poster QR tải xuống (`9:16` / `1:1`), thẻ cảm ơn `"Tôi đã chung tay"` (`#313`).
-  - Lá chắn minh bạch: hộp tóm tắt minh bạch 3 giây, gắn chứng từ chi theo mốc mục tiêu, báo cáo tổng kết cuối chiến dịch (`#314`).
-  - Giữ chân & tiền ra mắt: theo dõi chiến dịch và người tổ chức (ẩn danh tính theo `handle`), chế độ `"Sắp ra mắt"` (`prelaunch_public`), thông báo mở chiến dịch/cập nhật mới, thẻ `"Dấu ấn đóng góp của tôi"` trên `/me/contributions` (`#315`).
-  - Năng suất người tạo: câu hỏi thường gặp có cấu trúc (`FAQ`) & nhân bản nháp chiến dịch (`#316`).
-  - Chuyển đổi `back`: bậc quà Early Bird giới hạn thời gian và số suất (`#317`).
-  - Discovery 2.0: bộ lọc nhanh `ending_soon`, `almost_funded`, `recently_audited`, dải nổi bật trang chủ và độ tươi sao kê chống giả mạo (`#318`).
-  - Đại sứ chiến dịch (`?ref=`): bảng xếp hạng tự chọn tham gia, tóm tắt trên `/me` cùng nút bật/tắt hiển thị (`#319`, `#331`).
-  - Tường lời chúc cộng đồng (`#tuong-loi-chuc`): thả tim, báo cáo & hàng chờ kiểm duyệt `/admin/reports/wishes` (`#320`).
+- **M0 — Nền móng:** Next.js 16 App Router (`src/proxy.ts`), đăng nhập DOS.Me OAuth 2.1 (PKCE + `__Host-` cookies), hồ sơ & xác minh người tổ chức, 16 danh mục Give/Back (`/danh-muc`, `/danh-muc/[slug]`), khởi tạo chiến dịch `/tao-chien-dich` (chuyển hướng HTTP 301 từ `/start`), trình soạn thảo `/me/campaigns/[id]`, hàng chờ kiểm duyệt `/admin` với khóa chống tự duyệt, trang khám phá `/chien-dich` và trang chi tiết `/chien-dich/[slug]` (chuyển hướng HTTP 301 từ `/campaigns`), thiết kế theo [DESIGN.md](../DESIGN.md).
+- **M1 core — Give & đối soát sao kê:** ủng hộ `give` qua VietQR, mã đối chiếu & liên kết theo dõi đa thiết bị cho khách vãng lai (`/donations/[code]`, `/donations/[code]/track`), quản lý tài khoản nhận (`/me/accounts`, `/admin/accounts`), import sao kê CSV/XLSX (`/me/statements`, hàng chờ duyệt/khôi phục tin cậy `/admin/statements`), khớp tự động/thủ công (`/me/campaigns/[id]/unmatched`, `/admin/unmatched`), sao kê công khai `/chien-dich/[slug]/sao-ke` (xuất CSV keyset `/chien-dich/[slug]/sao-ke/export`), giải trình khoản chi & chứng từ ảnh (`/me/campaigns/[id]/disbursements`, `/admin/evidence`), đổi tài khoản nhận giữa chiến dịch (`/admin/account-swaps`, `/admin/own-transfers`), hoàn tiền & giao dịch bị ngân hàng trả lại (`/admin/refunds`), chốt chiến dịch tự động.
+- **M3 — Back (All-or-Nothing):** cam kết `/chien-dich/[slug]/cam-ket`, bậc quà tặng (`reward_tiers`, bao gồm Early Bird giới hạn thời gian/số suất), hạn thanh toán/nhắc nhở/tự hủy quá hạn (`lapse-pledges`, `remind-pledges`), quản lý giao quà & khảo sát hậu gây quỹ (`/me/campaigns/[id]/fulfillment`, `/me/campaigns/[id]/fulfillment/survey`, `/me/pledges/[code]#khao-sat`), dừng/mở lại yêu cầu thanh toán (`/admin/payment-requests`).
+- **M4 core — Kiểm duyệt & vận hành:** báo cáo chiến dịch (`/admin/reports`), phân quyền nhân viên `/admin/roles` (`moderator`, `finance`, `admin`), nhật ký kiểm toán hợp nhất `/admin/audit`, radar tuân thủ Nghị định 93 `/admin/compliance`, và hàng chờ email giao dịch `give.outbox` (`/admin/emails`, `/email/unsubscribe`, crons `send-outbox` / `purge-outbox`).
+- **Wave 1 & Wave 2 (`#250`–`#312`):** hồ sơ công khai người tổ chức `/u/[handle]`, đồng tổ chức chỉnh sửa nội dung qua liên kết mời một lần (`/invites/[token]`, giữ ranh giới tiền `#264` riêng cho chủ chiến dịch), thống kê ẩn danh `/me/campaigns/[id]?tab=analytics`, bình luận 1 cấp & kiểm duyệt (`/admin/reports/comments`), gói ủng hộ hằng tháng Bước 1 — Phương án A (`/plans/stop`, `/me/plans`, crons `issue-plan-donations` / `plan-notices`), đổi tài khoản nhận cho chiến dịch `back` (`#92`), và khóa chống xung đột trạng thái (`#77`).
+- **Give v2 → Give v4 (`#313`–`#369`):** thẻ OpenGraph động, hộp tóm tắt minh bạch 3 giây & báo cáo tổng kết cuối chiến dịch (`#314`), chế độ `"Sắp ra mắt"` (`prelaunch_public`) & trung tâm theo dõi `/me/following` (`#315`, `#337`), FAQ có cấu trúc & nhân bản nháp (`#316`), bộ lọc Discovery 2.0 & độ tươi sao kê (`#318`), đại sứ chiến dịch `?ref=` & chứng chỉ `/me/ambassadors` (`#319`, `#443`), tường lời chúc `#tuong-loi-chuc` (`#320`), widget nhúng chỉ đọc `/embed/[slug]` & `/embed/u/[handle]` (`#335`, `#418`), bộ 5 mẫu khởi tạo chiến dịch trên `/tao-chien-dich` (`#338`), thư viện 8 ảnh (`#356`), chọn nhanh mệnh giá VND (`#357`), bảng điểm minh bạch người tổ chức (`#359`), và trigger xử lý xóa tài khoản tombstone `#94` bước 1 (`DOS/DOS.Me#2255`).
+- **Give v5 → Give v19 (`#376`–`#542`):** cổng dữ liệu minh bạch mở `/minh-bach` (`/minh-bach/export`, `/minh-bach/ledger.json`), danh bạ người tổ chức đã xác minh `/to-chuc`, hồ sơ quyết toán Nghị định 93 `/chien-dich/[slug]/bao-cao`, trung tâm cập nhật tiến độ `/chien-dich/[slug]/cap-nhat`, đối ứng doanh nghiệp **CSR 1:1 MVP** (`#489`–`#491`, `DOS/DOS.Me#2415`), nền tảng `shadcn/ui` & `modern-web-guidance` (Give v15), chuyên trang đối tác `/don-vi-to-chuc` & `/doanh-nghiep` (Give v16), trang trải nghiệm tương tác 6 dự án mẫu `/trai-nghiem` (Give v17/v19), công cụ tự kiểm tra sao kê cục bộ `/kiem-tra-sao-ke` (Give v18), và chuẩn hóa toàn bộ đường dẫn tiếng Việt kèm hệ thống chuyển hướng HTTP 301 trong `next.config.ts` & `proxy.ts` (Give v19).
 
 ---
 
-## 3. Give v3 — Đã phát hành trên Production (`DOS/Give#352`, `2026-12-02`)
+## 3. Chuỗi phát hành Give v20 → Give v39A trên Production (`2026-12-11` → `2026-12-15`)
 
-Toàn bộ **Give v3 (`#334`–`#338`)** đã merge vào `dev` (`PR #340`–`#345`, `DOS/DOS.Me#1908`) và được promote lên Production (`DOS/Give#352`, `DOS/DOS.Me#2127`, `2026-12-02`); các tinh chỉnh sau review `#352` được theo dõi tại `#353`:
-
-- **`#334` (`PR #341`, tinh chỉnh `#353` trên Beta) — SEO & Google Growth Engine:** `/robots.txt` (`allow: ["/", "/media/public/"]`, chặn vùng riêng tư; `#353` bỏ `/embed` khỏi `disallow` để crawler đọc `noindex`), `/sitemap.xml` động qua `dbAs()` ẩn danh (tối đa 5.000 chiến dịch công khai, `/statement` chỉ khi `isPublicStatus`, hồ sơ `/u/[handle]`), cùng `WebSite`/`SearchAction`, `FAQPage` và `ProfilePage` JSON-LD qua `safeJsonLd`.
-- **`#335` (`PR #342`) — Embeddable campaign widget (`/embed/[slug]`):** thẻ nhúng chỉ đọc không cookie/không form/không lộ VietQR (`?theme=light|dark|auto`, `?compact=1`, `?ref=`), nút sao chép mã `<iframe>` trên `/campaigns/[slug]`, cách ly CSP `frame-ancestors *` (không gửi `X-Frame-Options`) trên `/embed/:path*` trong khi giữ `X-Frame-Options: DENY` cho các route ngoài `/embed` (đã xác minh trên `give.vn`), và chặn `/Embed*` viết hoa lẫn header giả mạo `x-give-embed` trong `src/proxy.ts`.
-- **`#336` (`PR #340`, tinh chỉnh `#353` trên Beta) — Public transparency export:** tải CSV sao kê chuẩn RFC-4180 có UTF-8 BOM và vô hiệu hóa công thức (`GET /campaigns/[slug]/statement/export`, tối đa 5.000 dòng, `s-maxage=60`, loại khỏi session rotation của `proxy.ts`; `#353` chuyển sang phân trang keyset ổn định theo `(booked_at, id)`), kèm giao diện in / lưu PDF thân thiện (`@media print`, `.print-only`).
-- **`#337` (`PR #344`, `DOS/DOS.Me#1908`, `DOS/DOS.Me#2127`) — Follower hub & 48h closing-soon reminders:** trang `/me/following` (chiến dịch & người tổ chức đang theo dõi, che số liệu đã nhận và tiến độ trên teaser sắp ra mắt, badge `"Đã ủng hộ"`), cùng cron hằng giờ `GET /api/cron/remind-closing` (`20 * * * *`) gọi `give.remind_closing_campaigns()` gửi thông báo `campaign_closing_soon` chỉ trong ứng dụng (`give.notices`, không chạm `give.outbox`).
-- **`#338` (`PR #343`, tinh chỉnh `#353` trên Beta) — Quick-start campaign templates on `/start`:** bộ chọn 5 mẫu khởi tạo tiếng Việt (`blank` + 4 mẫu y tế, giáo dục/cộng đồng, cứu trợ/môi trường, sản phẩm sáng tạo) điền sẵn loại, danh mục gợi ý, mục tiêu gợi ý, tóm tắt, câu chuyện Markdown và 3 FAQ khởi đầu (`#353` bảo đảm mẫu và FAQ luôn khớp mô hình gây quỹ).
+- **Give v20 → Give v25 (`#543`–`#600`, `2026-12-11` → `2026-12-12`):**
+  - Công cụ tự đánh giá tuân thủ Nghị định 93/2021 cục bộ trên trình duyệt (`/nghi-dinh-93`) kèm mẫu thông báo mở/đóng tài khoản Điều 17 & Điều 19, cùng bộ trang pháp lý chuẩn tiếng Việt (`/gioi-thieu`, `/dieu-khoan`, `/bao-mat`, `/lien-he`).
+  - Động cơ thẩm định tin cậy & chống lừa đảo 4 lớp kết hợp **DOSafe API** (`https://api.dos.ai/v1/dosafe/check`), công cụ kiểm tra cộng đồng `/kiem-tra-ai`, bàn làm việc `/admin/ai-screening`, và thẻ tự kiểm tra trước khi gửi duyệt trong `/me/campaigns/[id]`.
+  - Tích hợp RFC 7523 ES256 **DOS Claw** (`/v1/apps`) làm động cơ AI chính (`dosclaw-client.ts`), trợ lý AI đa lượt streaming tại `/tro-ly` (`DosClawChatPanel`) cũng như trong trình soạn thảo chiến dịch và trang kiểm duyệt admin.
+  - Bộ công cụ tiền gây quỹ xử lý 100% cục bộ trên trình duyệt: lập dự toán & mốc giải ngân `/du-toan`, tạo đề xuất tài trợ đối ứng 1:1 `/de-xuat-csr`, studio thiết kế poster VietQR `/tao-poster-qr`, và mở rộng bộ đọc sao kê chuẩn sản xuất lên 9 ngân hàng lớn (Techcombank, MB Bank, Vietcombank, BIDV, ACB, VPBank, TPBank, VietinBank, Sacombank).
+- **Give v26 → Give v30 (`#601`–`#638`, `2026-12-12` → `2026-12-13`):**
+  - Chuẩn hóa bố cục thẻ chiến dịch bằng CSS Subgrid 5-track (`0px` lệch hàng ngang) trên toàn bộ 7 lưới hiển thị.
+  - Nâng cấp `/kiem-tra-sao-ke` ưu tiên vùng kéo-thả, tự động nhận diện toàn bộ **47 ngân hàng NAPAS**, suy luận cột toán học bằng `BigInt`, parser vạn năng `universal-vn` cho `/me/statements`, và trích xuất bảng sao kê **PDF cục bộ** bằng Web Worker (`pdfjs-dist@6.5.438`).
+  - Quét ảnh chụp màn hình bài đăng / chứng từ chuyển khoản trên `/kiem-tra-ai` (`POST /api/ai-checker/scan-image`, chỉ xử lý trên RAM) và xuất thẻ xác minh Nghị định 13 che mờ PII (`1080×1080` & `1080×1920`).
+  - Trợ lý AI tiền kiểm duyệt chiến dịch (`POST /api/campaigns/ai-preflight` & `CampaignPreflightAssistant`) trên `/tao-chien-dich` và `/me/campaigns/[id]`.
+- **Give v31A → Give v36 (`#639`–`#715`, `2026-12-13` → `2026-12-14`):**
+  - Công cụ che mờ PII chứng từ giải ngân trên Canvas 2D (tự xóa EXIF) kết hợp AI đọc hóa đơn chỉ dành cho chủ chiến dịch (`/me/campaigns/[id]/disbursements`).
+  - Báo cáo quyết toán Nghị định 93 chuẩn in A4/PDF kèm 2 mã QR vector xác minh trực tiếp trên `/chien-dich/[slug]/bao-cao`.
+  - Trợ lý kiểm tra PII Nghị định 13 cục bộ & gợi ý AI cho cập nhật tiến độ (`#updates`, Give v31C) và báo cáo tổng kết tác động (`#impact-report`, Give v32A).
+  - Bộ ảnh dự án mẫu biên tập thực tế (Give v32B), chuẩn hóa bảng dữ liệu cuộn ngang di động 390px & vùng chạm `44px` (Give v33), trợ lý đối soát thông minh giao dịch chưa khớp với xác nhận hàng loạt tối đa 20 giao dịch trên `/me/campaigns/[id]/unmatched` (Give v34), và chuẩn hóa popover `<InfoTip>` (`popover="auto"`) giảm tải chữ toàn trang (Give v35).
+  - Xuất trọn bộ hồ sơ kiểm toán Nghị định 93 `.zip` không phụ thuộc ngoài (`GET /chien-dich/[slug]/bao-cao/export`) kèm bảng băm SHA-256 `MANIFEST.txt` và trình kiểm chứng toàn vẹn 100% cục bộ trên `/minh-bach#kiem-chung-ho-so` (Give v36).
+- **Give v37A → Give v38.1 (`#685`, `#716`–`#727`, `PR #721`, `#726`, `#729`, `2026-12-15`):**
+  - Bộ giới hạn tần suất AI bền vững liên phiên (`give.consume_ai_rate_limit`, `DOS/DOS.Me#2739` / `PR #2740`, promote qua `DOS/DOS.Me#2754`) kết hợp hạn mức ngày toàn cục và 4 quy tắc WAF `429` trên Vercel Edge.
+  - Gỡ bỏ hoàn toàn nhánh dự phòng Vercel AI Gateway (`VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY`) trên cả 7 mô-đun AI để bảo đảm chi phí Vercel AI Gateway luôn bằng **`$0`** (`#718` / `PR #720`).
+  - Làm mới trực quan `README.md`, tinh chỉnh timeout DOS Claw 60s / `maxDuration = 90` / `GIVE_KNOWLEDGE_PRIMER_VI` (`#722`–`#723` / `PR #726`), hiển thị tên ngân hàng tiếng Việt cạnh mã BIN trong `TransferDetails.tsx`, đồng bộ `CHANGELOG.md` và đóng 2 PR khởi tạo cũ `#1` & `#2` (`#727` / `PR #728`, promote qua `PR #729`, merge commit `23b15f80`, Vercel `give-eq2besl2x-metados.vercel.app`).
+- **Give v39A (`#730`–`#732`, promote qua `PR #737`, merge commit `c8acd655`, Vercel `give-rb6snoe62-metados.vercel.app`, `2026-12-15`):**
+  - **`#730` (`PR #733`, `d7a546f3`) — 47-Bank NAPAS Auto-Detection, Dropzone & Preflight Preview on `/me/statements`:** tự động nhận diện 47 ngân hàng NAPAS khi chọn hoặc kéo-thả file sao kê, xem trước số dòng & kiểm tra số dư chạy trước khi tải lên, tự đặt lại ghi đè khi đổi tài khoản nhận, và chặn lệch ngân hàng ở tầng pipeline.
+  - **`#731` (`PR #735`, `e4aef20d`) — 1-Click Zalo/Copy Share Bar & 100% Public Route OpenGraph Coverage:** thanh chia sẻ 1 chạm (Zalo, Facebook, Web Share, sao chép liên kết) trên các trang công khai và `/kiem-tra-sao-ke`, cùng route ảnh OpenGraph `1200×630` PNG động cho `/chien-dich`, `/danh-muc`, `/danh-muc/[slug]`, `/to-chuc` và metadata `openGraph` đầy đủ trên toàn bộ các trang báo cáo/pháp lý.
+  - **`#732` (`PR #734`, `cfa7682c`) — 3-Step Launch Stepper, 4-Stage Readiness & Live VietQR Donor Card Preview:** thanh tiến trình khởi tạo 3 bước trên `/tao-chien-dich`, thẻ đánh giá sẵn sàng 4 giai đoạn (`CampaignReadinessCard`, phân biệt rõ nhãn bước 4 cho đồng tổ chức `#264`), và thẻ xem trước mã VietQR trực tiếp trong `/me/campaigns/[id]`.
 
 ---
 
-## 4. Give v4 — Đã hoàn tất trên Beta (`dev`, `2026-12-07`), sẵn sàng lên Production
+## 4. Checklist Chuyển đổi DOS Claw lên Production (DOS Claw Production Cutover Checklist)
 
-- **`#339` (`DOS/DOS.Me#2252`, `DOS/Give#365`) — Post-funding Backer Surveys:** trình tạo khảo sát chỉ dành cho chủ sở hữu chiến dịch `back` (`/me/campaigns/[id]/fulfillment/survey`, khóa câu hỏi/lựa chọn đã có phản hồi, giữ ranh giới `#264`), form trả lời cho người đồng hành tại `/me/pledges/[code]#khao-sat`, banner nhắc khảo sát chưa trả lời trên `/me/contributions` & `/me/pledges/[code]`, thông báo trong ứng dụng `'survey_ready'`, và route xuất CSV giao quà + khảo sát phân trang keyset chỉ cho chủ sở hữu (`/me/campaigns/[id]/fulfillment/export`).
-- **`#356` (`PR #362`) — Multi-photo campaign gallery:** thư viện tối đa 8 ảnh kèm chú thích cho chiến dịch (tái sử dụng `give.campaign_media` và `/media/{public,private}` với kiểm tra hiển thị công khai ở tầng ứng dụng).
-- **`#357` (`PR #361`, `#367`) — Quick-pick VND & live formatting:** nút chọn nhanh mệnh giá VND (`50.000`–`1.000.000 ₫`) lọc theo `min_contribution` và định dạng dấu chấm theo thời gian thực trên form ủng hộ một lần & hằng tháng.
-- **`#358` (`PR #364`) — Public statement filter & search:** lọc và tìm kiếm sao kê công khai theo mốc mục tiêu, hạng mục chi, khoảng ngày Việt Nam (`+07:00`) và từ khóa, đồng bộ trực tiếp với CSV xuất sao kê.
-- **`#359` (`PR #363`) — Organizer Transparency Scorecard:** bảng điểm minh bạch của người tổ chức trên `/u/[handle]` (tổng chiến dịch công khai, tổng tiền đối soát loại trừ `other_in`, tỷ lệ giải trình khoản chi, số báo cáo tác động đã xuất bản).
-- **`#360` (`PR #366`) — Pre-submission readiness checklist & Markdown preview:** danh sách kiểm tra đủ điều kiện trước khi gửi duyệt và chế độ chuyển đổi Viết / Xem trước Markdown trong trình soạn thảo `/me/campaigns/[id]`.
-- **`#94` bước 1 (`DOS/DOS.Me#2255`) — Tombstone deletion trigger:** cập nhật trigger xóa tài khoản của Give để xử lý soft-delete `auth.users.deleted_at` theo Luật 91/2025.
-- **`#353` (`PR #354`), `#167` (`PR #355`) & Dependabot (`#347`–`#351`):** hoàn thiện sau review Give v3 (CSV keyset, `/robots.txt`, khóa loại mẫu `/start`), bỏ qua nâng cấp major TypeScript 7 trong Dependabot cho tới khi hệ sinh thái ESLint hỗ trợ, và cập nhật phụ thuộc định kỳ.
+Trên môi trường Beta (`https://beta.give.vn`), Give đã kết nối trực tiếp với **DOS Claw (`Give AI Beta`)** tại `https://beta-api.dos.ai`. Trên Production (`https://give.vn`), Give đang chạy ở chế độ **`deterministic_fallback`** (`$0` Vercel AI Gateway spend) cho tới khi cổng Production `https://api.dos.ai` hoàn tất triển khai **`DOS/DOS.AI#7053`**. Quy trình bật DOS Claw trên Production gồm 4 bước kiểm tra:
+
+- **Bước 1 — Xác nhận cổng `DOS/DOS.AI#7053` trên `https://api.dos.ai`:**
+  - Đảm bảo `DOS/DOS.AI#7053` đã được phát hành lên Production `https://api.dos.ai` (`/v1/apps/oauth/token` và `/v1/apps/agents/{agentId}/sessions`) và bộ định danh ứng dụng ES256 (P-256) của Give Production đã được cấp quyền.
+- **Bước 2 — Cấu hình biến môi trường Production trên Vercel (`metados/give`):**
+  - `DOSCLAW_API_BASE_URL=https://api.dos.ai` (bắt buộc giao thức `https:` và tên miền khớp danh sách trắng `*.dos.ai`).
+  - `DOSCLAW_APP_ID`, `DOSCLAW_KEY_ID`, `DOSCLAW_GRANT_ID`, `DOSCLAW_AGENT_ID` (chuỗi định danh hợp lệ, không chứa ký tự điều khiển ASCII hoặc ký tự điều hướng đường dẫn).
+  - `DOSCLAW_PRIVATE_KEY_PEM` (khóa riêng EC P-256 định dạng PKCS#8 / SEC1 PEM, hỗ trợ chuỗi một dòng có `\n` được escape).
+  - `GIVE_ASSISTANT_SESSION_SECRET` (đã cấu hình trên Production ở `#723`; bắt buộc độ dài `>= 32` ký tự để xác thực token phiên HMAC-SHA256 đồng nhất giữa các phân vùng Serverless Lambda).
+- **Bước 3 — Chạy chẩn đoán không lộ bí mật (`diagnoseDosClawReadiness`):**
+  - Gọi hàm thuần `diagnoseDosClawReadiness(env)` trong `apps/web/src/server/ai-screening/dosclaw-client.ts` (`#740`). Hàm kiểm tra cấu trúc cả 6 biến `DOSCLAW_*` và `GIVE_ASSISTANT_SESSION_SECRET` mà **tuyệt đối không bao giờ trả về, ghi log hay phản hồi bất kỳ giá trị biến môi trường, khóa PEM hay chuỗi bí mật nào**.
+  - Xác nhận báo cáo trả về khớp hoàn toàn: `{ mode: "dosclaw", ready: true, sessionSecretReady: true, missing: [], invalid: [], zeroAiGatewaySpend: true }`.
+- **Bước 4 — Bảo toàn bất biến `$0` Vercel AI Gateway (`zeroAiGatewaySpend: true`):**
+  - Kiểm tra cả trước, trong và sau khi cutover: không cấu hình hay kích hoạt lại nhánh dự phòng Vercel AI Gateway (`VERCEL_OIDC_TOKEN` / `AI_GATEWAY_API_KEY`). Nếu một lượt gọi DOS Claw gặp `503 agent_starting`, `agent_unavailable` hoặc hết thời gian chờ, hệ thống tự động chuyển về bộ xử lý tất định tiếng Việt (`deterministic_fallback`) với chi phí AI Gateway bằng **`$0`**.
 
 ---
 
-## 5. Hạng mục mở: Xác minh thực tế & Bị chặn bên ngoài
+## 5. Hạng mục mở: Xác minh thực tế, Bàn giao liên repo & Bị chặn bên ngoài
 
-Danh sách dưới đây đối chiếu trực tiếp các issue xác minh/bị chặn đang mở trên `DOS/Give` (ngoài `#334`–`#338` đã lên Production ở mục 3 và Give v4 đang chờ promote ở mục 4):
+Danh sách dưới đây phản ánh trạng thái thực tế của các issue cổng ngoài trên `DOS/Give` tính đến `2026-12-15`:
 
-### 5.1 Đã có code/DB trên Production hoặc Beta, chờ xác minh thực tế / cổng ngoài
+### 5.1 Đã đóng hoặc đã bàn giao liên repo
 
-- **`#254` — M4: email outbox and first transactional emails:** DB và app đã lên Production (`2026-11-22`); đang chờ AWS SES Production access (case `179510877400994` hiện còn trong sandbox).
-- **`#275`, `#276` — Monthly donations A (DB & app):** DB và app đã lên Production (`2026-11-22`); giữ mở chờ checklist kiểm thử end-to-end trên Beta/Production.
-- **`#17` — M1 app: statement parsers for the first 1-2 banks:** parser Techcombank Business (`tcb-business`, `#231`) đã lên Production (`2026-11-18`); giữ mở chờ file sao kê CSV/XLSX ẩn danh thật từ JOY để xác nhận header/`hasStableRowId` (và làm parser ACB khi có người tổ chức cần).
-- **`#46` — Receiving-account verification test transfer:** đã chốt đích chuyển khoản thử là tài khoản Techcombank Business của JOY (`2026-11-18`); chờ hoàn tất thu thập chứng từ chạy thật.
-- **`#23` — M1 acceptance on beta:** kịch bản nghiệm thu toàn vòng từ khách vãng lai ủng hộ -> import sao kê -> đóng chiến dịch trên Beta.
-- **`#57` — Statement import: deferred follow-ups from #14 reviews:** phần 1–3 đã lên Production (`2026-11-19`); còn hạng mục đối soát chéo nguồn chờ kênh M2 Tingee (`#24`) và đối soát toàn kỳ / sửa giao dịch trùng.
+- **`#275`, `#276` — Monthly donations A (DB & app):** **đã đóng** sau khi hoàn tất phát hành và xác minh trên Production.
+- **`#94` — Account deletion tombstone & pre-check:** Bước 1 (`DOS/DOS.Me#2255` — trigger xử lý soft-delete `auth.users.deleted_at` theo Luật 91/2025) đã chạy trên Production; Bước 2 (gọi hàm kiểm tra điều kiện xóa tài khoản của Give từ luồng xóa tài khoản của `DOS.Me`) **đã bàn giao sang `DOS/DOS.Me#2769`**.
 
-### 5.2 M2 Kênh tự động (chờ đối tác Tingee & viết lại scope theo D8)
+### 5.2 Chờ thao tác từ chủ sở hữu (`owner-action`)
 
-- **`#24`, `#25`, `#29`:** JOY đã chốt chuyển M2 từ PayOS sang **Tingee** (`2026-11-18`, xem [docs/research/tingee.md](research/tingee.md)); đang chờ liên hệ/xác nhận Master Merchant từ Tingee trước khi viết lại scope DB (`#24`), kênh app (`#25`) và realtime + reconcile hằng ngày (`#29`).
+- **`#17` (`owner-action`) — M1 statement parsers real-sample confirmation:** bộ 9 parser chuyên biệt cùng parser vạn năng 47 ngân hàng NAPAS (`universal-vn`) đã phục vụ trên Production; giữ mở chờ file sao kê CSV/XLSX ẩn danh thực tế từ **JOY** để xác nhận cuối cùng các cờ định dạng.
+- **`#254` (`owner-action`) — M4 transactional email outbox:** DB (`give.outbox`) và ứng dụng đã chạy trên Production; đang chờ AWS cấp quyền **SES Production access** (case `179510877400994`) để gửi email thực tế ngoài sandbox.
+- **`#46` — Receiving-account verification test transfer:** đã chốt đích chuyển khoản thử là tài khoản Techcombank Business của **JOY**; chờ hoàn tất thu thập chứng từ chạy thật.
 
-### 5.3 Ủng hộ hằng tháng Bước 2 (chờ ngân hàng, cổng thanh toán & luật sư)
+### 5.3 Bị chặn bởi đối tác M2 Tingee (`#23`–`#29`, `#57`)
 
-- **`#277` — Monthly donations step 2: A+ gate checks (bank test, counsel):** kiểm thử lệnh chuyển định kỳ ngân hàng và tham vấn pháp lý (P4).
-- **`#278` — Monthly donations step 2: C gate checks (gateway letters, counsel):** thư hỏi cổng thanh toán (MoMo, ZaloPay, Bảo Kim) và tham vấn pháp lý (P4).
+- **`#23`–`#29` & `#57`:** kịch bản nghiệm thu toàn vòng kết hợp M1/M2 (`#23`), viết lại scope kênh tự động M2 sau khi chuyển từ PayOS sang **Tingee** (`#24` DB, `#25` kênh app, `#29` realtime + reconcile hằng ngày; xem [docs/research/tingee.md](research/tingee.md)) và đối soát chéo nguồn giữa sao kê ngân hàng với kênh tự động (`#57`) đang tạm hoãn chờ xác nhận Master Merchant & thông số kỹ thuật từ đối tác Tingee.
 
-### 5.4 Platform & bảo trì phụ trợ
+### 5.4 Cổng pháp lý, ngân hàng & bảo trì phụ trợ (`#277`, `#278`, `#167`)
 
-- **`#94`:** Bước 1 (`DOS/DOS.Me#2255` — trigger xử lý tombstone `auth.users.deleted_at`) đã xong trên Beta; còn bước gọi hàm kiểm tra điều kiện xóa tài khoản của Give từ luồng xóa tài khoản của `DOS.Me`.
-- **`#167`:** Nâng cấp TypeScript 7 (`typescript-eslint` chưa hỗ trợ TS 7.0; đã thêm quy tắc bỏ qua major bump trong `.github/dependabot.yml` qua `PR #355`, tiếp tục theo dõi chờ hỗ trợ).
+- **`#277`, `#278` — Monthly donations Step 2 (A+ & C gate checks):** chờ kiểm thử lệnh chuyển định kỳ ngân hàng, thư trả lời từ các cổng thanh toán (MoMo, ZaloPay, Bảo Kim) và tham vấn pháp lý (P4).
+- **`#167` — Nâng cấp TypeScript 7:** giữ quy tắc bỏ qua major bump trong `.github/dependabot.yml` (`PR #355`) cho tới khi hệ sinh thái `typescript-eslint` chính thức hỗ trợ TypeScript 7.0.
 
 ---
 
@@ -101,6 +114,6 @@ Danh sách dưới đây đối chiếu trực tiếp các issue xác minh/bị 
 Các mở rộng nằm sau MVP và chỉ triển khai khi đủ điều kiện kỹ thuật hoặc pháp lý:
 
 - Kênh **`bank_api`** kết nối trực tiếp khi ngân hàng đối tác mở API.
-- Kênh **`crypto`** (đã dự phòng cột `asset`, `vnd_equivalent`, `chain`, `address`; chỉ bật sau khi JOY chốt pháp lý G2).
+- Kênh **`crypto`** (đã dự phòng cột `asset`, `vnd_equivalent`, `chain`, `address`; chỉ bật sau khi **JOY** chốt pháp lý G2).
 - **Phí nền tảng** (câu hỏi mở P2: tip riêng cho DOS hoặc xuất hóa đơn cho người tổ chức, giữ nguyên nguyên tắc D3 không giữ tiền).
 - **Tổ chức (`public.organizations`)**, **vận chuyển có tính phí** (`requires_shipping` hiện chỉ thu địa chỉ), và **đa tiền tệ**.

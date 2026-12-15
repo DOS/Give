@@ -12,6 +12,50 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v39A (2026-12-15)
+
+Changes on `dev` since Give v38.1 (`23b15f80`, Organizer `/me/statements`
+47-Bank NAPAS Auto-Detection & Preflight Preview, 1-Click Zalo/Copy Share Bar &
+100% Public Route OpenGraph Coverage, and 3-Step `/tao-chien-dich` Launch
+Stepper + 4-Stage Readiness & Live VietQR Donor Card Preview — 100% App-only
+release, zero database schema changes, zero new npm dependencies):
+
+- 3-Step Campaign Launch Stepper on `/tao-chien-dich`, 4-Stage Readiness Card &
+  Live VietQR Donor Card Preview on `/me/campaigns/[id]`: adds a 3-step visual
+  launch stepper on `/tao-chien-dich`, upgrades `campaign-readiness.ts` and
+  `CampaignReadinessCard.tsx` into a 4-stage progression with refined profile
+  stage detection and `#264` co-organizer stage-4 label awareness, and renders a
+  live VietQR donor card preview (`buildDonationPayload`) inside
+  `/me/campaigns/[id]` (`#732` / `#734`, `cfa7682c`).
+- Organizer `/me/statements` 47-Bank NAPAS Auto-Detection, Dropzone & Preflight
+  Preview: upgrades `/me/statements` (`UploadForm.tsx`, `actions.ts`, `page.tsx`)
+  and `server/channels/statement-import/pipeline.ts` + `registry.ts` with
+  client-side 47-bank NAPAS auto-detection on file selection, drag-and-drop
+  statement dropzone, preflight row and running-balance preview before upload,
+  automatic reset of manual bank override on receiving-account switch, and
+  server-side cross-bank mismatch guards (`#730` / `#733`, `d7a546f3`).
+- 1-Click Zalo / Copy Link Share Bar & 100% Public Route OpenGraph Coverage:
+  upgrades `ShareButtons.tsx` with 1-click Zalo share, Facebook share, Web Share
+  API, and instant copy-link feedback across public campaign, statement,
+  transparency report, organizer portfolio, and `/kiem-tra-sao-ke` surfaces, and
+  adds dynamic 1200×630 PNG `opengraph-image.tsx` routes and `og-cards.ts`
+  models for `/chien-dich`, `/danh-muc`, `/danh-muc/[slug]`, and `/to-chuc` plus
+  canonical `openGraph` metadata across `/bao-mat`, `/dieu-khoan`, `/lien-he`,
+  `/chien-dich/[slug]/sao-ke`, `/chien-dich/[slug]/bao-cao`, and
+  `/u/[handle]/report` (`#731` / `#735`, `e4aef20d`).
+
+### Give v38.1 (2026-12-15)
+
+Changes on `dev` since Give v38 (`eacd3d12`, Transfer Instructions Vietnamese
+Bank Name Display & Give v38 Release Changelog Sync — 100% App & Docs release,
+zero database schema changes):
+
+- Transfer Instructions Bank Name Display & Changelog Sync: displays
+  human-readable Vietnamese bank names via `bankLabel(bankBin)` alongside the
+  NAPAS BIN in `TransferDetails.tsx` with a safe fallback for unknown BINs, and
+  syncs `CHANGELOG.md` through Give v38 on Production (`#727`, `#17` / `#728`,
+  `bd894a65`).
+
 ### Give v38 (2026-12-15)
 
 Changes on `dev` since Give v37A (`85f84ae2`, Public `README.md` Visual Overhaul
@@ -4020,9 +4064,31 @@ Promoted with JOY's approval:
   `GIVE_KNOWLEDGE_PRIMER_VI` + cross-Lambda `GIVE_ASSISTANT_SESSION_SECRET`
   (`#723` / #724, `7d404ce0`).
 
+- **Give v38.1 (`#727`, `#17`, 100% App & Docs release):** Give `main` merged
+  `dev` through #729 (merge commit `23b15f80`, Vercel deployment
+  `give-eq2besl2x-metados.vercel.app`, zero new database migrations, verified
+  live on `https://give.vn`), deploying human-readable Vietnamese bank names via
+  `bankLabel(bankBin)` alongside BIN in `TransferDetails.tsx` with safe fallback
+  for unknown BINs and syncing `CHANGELOG.md` through Give v38 (`#727` / #728,
+  `bd894a65`), while closing stale legacy bootstrap PRs `#1` and `#2`.
+
+- **Give v39A (`#730`–`#732`, 100% App-only release):** Give `main` merged `dev`
+  through #737 (merge commit `c8acd655`, Vercel deployment
+  `give-rb6snoe62-metados.vercel.app`, zero new database migrations, verified
+  live on `https://give.vn`), deploying 47-bank NAPAS auto-detection,
+  drag-and-drop dropzone & preflight preview on `/me/statements` (`#730` / #733,
+  `d7a546f3`), 1-click Zalo/Copy share bar & 100% public route OpenGraph image
+  coverage across `/chien-dich`, `/danh-muc`, `/danh-muc/[slug]`, `/to-chuc`, and
+  trust/report pages (`#731` / #735, `e4aef20d`), and the 3-step launch stepper
+  on `/tao-chien-dich`, 4-stage `CampaignReadinessCard`, & live VietQR donor card
+  preview on `/me/campaigns/[id]` (`#732` / #734, `cfa7682c`).
+
 ### Pending Production (on `dev` / Beta, 2026-12-15)
 
-- **Transfer instructions bank name & changelog sync (`#727`, `#17`, 100% App &
-  Docs):** displays human-readable Vietnamese bank name via `bankLabel(bankBin)`
-  alongside BIN in `TransferDetails.tsx` with safe fallback for unknown BINs and
-  syncs `CHANGELOG.md` through Give v38 on Production.
+- **Give v39B (`#738`–`#740`, 100% App & Docs release in progress on `dev` /
+  Beta):** 1-click AI statement summary on `/chien-dich/[slug]/sao-ke` and
+  `/kiem-tra-sao-ke` with DOS Claw + `$0` deterministic fallback (`#738`),
+  pre-submission AI campaign coach with 1-tap FAQ drafts, Decree 93 disclosure
+  snippet & editor bridge on `/me/campaigns/[id]` (`#739`), and zero-secret DOS
+  Claw Production cutover readiness diagnostics (`diagnoseDosClawReadiness`) +
+  Give v38.1–v39A `CHANGELOG.md` & `docs/Platform-Roadmap.md` sync (`#740`).
