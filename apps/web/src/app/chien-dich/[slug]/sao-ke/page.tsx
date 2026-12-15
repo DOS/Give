@@ -85,9 +85,36 @@ const loadCampaign = cache(async (slug: string) => {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const loaded = await loadCampaign((await params).slug)
   if (!loaded) return { title: "Không tìm thấy" }
+  const canonicalPath = `/chien-dich/${encodeURIComponent(loaded.campaign.slug)}/sao-ke`
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(loaded.campaign.slug)}/opengraph-image`
+  const title = `Sao kê: ${loaded.campaign.title}`
+  const description = "Mọi khoản tiền vào và ra của tài khoản nhận, kèm giải trình chi của người tổ chức."
   return {
-    title: `Sao kê: ${loaded.campaign.title}`,
-    description: "Mọi khoản tiền vào và ra của tài khoản nhận, kèm giải trình chi của người tổ chức.",
+    title,
+    description,
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title,
+      description,
+      url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: loaded.campaign.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl],
+    },
   }
 }
 

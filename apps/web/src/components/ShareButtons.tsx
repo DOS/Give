@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
-import { ShareIcon } from "@/components/ui/icons"
+import { CheckIcon, LinkIcon, ShareIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { trackShareClick } from "@/lib/analytics-client"
 import { cn } from "@/lib/utils"
@@ -11,25 +11,70 @@ import { cn } from "@/lib/utils"
 const noSubscribe = () => () => {}
 
 /**
- * Share a campaign: the phone's share sheet where there is one, otherwise
- * the link is copied. Facebook gets its own link because it is how most
- * Vietnamese campaigns spread. `path` is the campaign's own path; the full
- * URL uses the site origin, or the page's own on previews.
+ * Resolves a canonical share URL from a route path and optional origin.
+ * Falls back to `window.location.origin` in browser environments when `origin` is omitted.
+ */
+export function buildShareUrl(path: string, origin?: string): string {
+  const cleanOrigin = origin?.replace(/\/+$/, "") ?? ""
+  if (cleanOrigin) return `${cleanOrigin}${path}`
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}${path}`
+  }
+  return path
+}
+
+/**
+ * Builds the standard Facebook sharer dialog URL with a percent-encoded target URL.
+ */
+export function buildFacebookShareUrl(url: string): string {
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`
+}
+
+/**
+ * Builds a clean, multi-line Vietnamese clipboard payload for pasting directly into Zalo
+ * (zero third-party tracking scripts or SDKs).
+ */
+export function buildZaloShareText(title: string, url: string, shareText?: string): string {
+  const cleanTitle = title.trim()
+  const cleanUrl = url.trim()
+  const cleanBody = shareText?.trim()
+  if (cleanBody) {
+    const parts = [cleanTitle, cleanBody]
+    if (cleanUrl && !cleanBody.includes(cleanUrl)) {
+      parts.push(cleanUrl)
+    }
+    return parts.filter(Boolean).join("\n")
+  }
+  return [cleanTitle, cleanUrl].filter(Boolean).join("\n")
+}
+
+/**
+ * Share a campaign or public page (DESIGN.md Section 8, DOS/Give#731):
+ * - Native `navigator.share` sheet where available (with clipboard copy fallback).
+ * - 1-click Zalo copy (`buildZaloShareText`) with inline status ("Đã sao chép để dán Zalo") & toast.
+ * - 1-click Facebook sharer link (`target="_blank" rel="noopener noreferrer"`).
+ * - Dedicated 1-click `Sao chép link` action always visible even when `navigator.share` is present.
+ * Zero third-party SDKs, zero tracking pixels, zero external cookies.
  */
 export function ShareButtons({
   path,
   title,
   origin: siteOrigin,
   campaignId,
+  shareText,
   compact,
+  className,
 }: {
   path: string
   title: string
   origin?: string
   /** Public campaign id for aggregate share-click analytics (DOS/Give#252). */
   campaignId?: string
+  /** Optional Vietnamese summary text included in native share and Zalo copy payloads (DOS/Give#731). */
+  shareText?: string
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
   compact?: boolean
+  className?: string
 }) {
   const [status, setStatus] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -53,28 +98,33 @@ export function ShareButtons({
     () => siteOrigin ?? window.location.origin,
     () => siteOrigin ?? ""
   )
-  const url = `${origin}${path}`
+  const url = `${origin.replace(/\/+$/, "")}${path}`
 
-  const share = async () => {
-    if (campaignId) trackShareClick(campaignId)
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, url })
-        return
-      } catch (error) {
-        // The person closed the sheet: nothing to say.
-        if (error instanceof DOMException && error.name === "AbortError") return
-      }
+  const writeClipboardWithStatus = async (
+    text: string,
+    {
+      successStatus,
+      successToastTitle,
+      successToastDescription,
+    }: {
+      successStatus: string
+      successToastTitle: string
+      successToastDescription?: string
     }
+  ) => {
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current)
       timerRef.current = null
     }
     try {
-      await navigator.clipboard.writeText(url)
+      await navigator.clipboard.writeText(text)
       if (!mountedRef.current) return
-      setStatus("Đã chép đường dẫn")
-      toast({ title: "Đã sao chép đường dẫn", tone: "success" })
+      setStatus(successStatus)
+      toast({
+        title: successToastTitle,
+        ...(successToastDescription ? { description: successToastDescription } : {}),
+        tone: "success",
+      })
     } catch {
       if (!mountedRef.current) return
       setStatus("Không chép được, hãy chép đường dẫn trên thanh địa chỉ")
@@ -93,9 +143,46 @@ export function ShareButtons({
     }, 3000)
   }
 
+  const copyUrlToClipboard = async () => {
+    await writeClipboardWithStatus(url, {
+      successStatus: "Đã chép đường dẫn",
+      successToastTitle: "Đã sao chép đường dẫn",
+    })
+  }
+
+  const share = async () => {
+    if (campaignId) trackShareClick(campaignId)
+    if (navigator.share) {
+      try {
+        const cleanText = shareText?.trim()
+        await navigator.share(cleanText ? { title, text: cleanText, url } : { title, url })
+        return
+      } catch (error) {
+        // The person closed the sheet: nothing to say.
+        if (error instanceof DOMException && error.name === "AbortError") return
+      }
+    }
+    await copyUrlToClipboard()
+  }
+
+  const copyLink = async () => {
+    if (campaignId) trackShareClick(campaignId)
+    await copyUrlToClipboard()
+  }
+
+  const copyForZalo = async () => {
+    if (campaignId) trackShareClick(campaignId)
+    const payload = buildZaloShareText(title, url, shareText)
+    await writeClipboardWithStatus(payload, {
+      successStatus: "Đã sao chép để dán Zalo",
+      successToastTitle: "Đã sao chép để dán Zalo",
+      successToastDescription: "Mở Zalo và dán nội dung vừa sao chép để gửi ngay.",
+    })
+  }
+
   if (compact) {
     return (
-      <div className="relative shrink-0">
+      <div className={cn("relative shrink-0", className)}>
         <button
           type="button"
           onClick={share}
@@ -121,25 +208,53 @@ export function ShareButtons({
     )
   }
 
+  const copiedZalo = status === "Đã sao chép để dán Zalo"
+  const copiedLink = status === "Đã chép đường dẫn"
+
   return (
-    <div className="space-y-2">
-      <div className="flex gap-2">
-        <button type="button" onClick={share} className={buttonClass({ variant: "secondary", className: "flex-1" })}>
+    <div data-share-buttons className={cn("space-y-2", className)}>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          data-share-action="share"
+          onClick={share}
+          className={buttonClass({ variant: "secondary", className: "flex-1 whitespace-nowrap" })}
+        >
           <ShareIcon />
           Chia sẻ
         </button>
+        <button
+          type="button"
+          data-share-action="zalo"
+          onClick={copyForZalo}
+          aria-label="Sao chép nội dung để chia sẻ qua Zalo"
+          className={buttonClass({ variant: "secondary", className: "flex-1 whitespace-nowrap" })}
+        >
+          {copiedZalo && <CheckIcon width={16} height={16} />}
+          {copiedZalo ? "Đã chép Zalo" : "Zalo"}
+        </button>
         <a
-          href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}
+          data-share-action="facebook"
+          href={buildFacebookShareUrl(url)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => {
             if (campaignId) trackShareClick(campaignId)
           }}
-          className={buttonClass({ variant: "secondary", className: "flex-1" })}
+          className={buttonClass({ variant: "secondary", className: "flex-1 whitespace-nowrap" })}
         >
           Facebook
           <span className="sr-only"> (mở thẻ mới)</span>
         </a>
+        <button
+          type="button"
+          data-share-action="copy"
+          onClick={copyLink}
+          className={buttonClass({ variant: "secondary", className: "flex-1 whitespace-nowrap" })}
+        >
+          {copiedLink ? <CheckIcon width={16} height={16} /> : <LinkIcon width={16} height={16} />}
+          {copiedLink ? "Đã sao chép" : "Sao chép link"}
+        </button>
       </div>
       <p className="text-center text-sm text-muted" aria-live="polite" aria-atomic="true">
         {status}

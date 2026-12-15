@@ -42,6 +42,20 @@ export const metadata: Metadata = {
     title: `${CATEGORIES_INDEX_TITLE} · Give`,
     description: CATEGORIES_INDEX_DESCRIPTION,
     url: "/danh-muc",
+    images: [
+      {
+        url: "/danh-muc/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${CATEGORIES_INDEX_TITLE} · Give`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${CATEGORIES_INDEX_TITLE} · Give`,
+    description: CATEGORIES_INDEX_DESCRIPTION,
+    images: ["/danh-muc/opengraph-image"],
   },
 }
 

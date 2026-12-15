@@ -39,6 +39,18 @@ describe("ContactPage (/lien-he, DOS/Give#544)", () => {
       locale: "vi_VN",
       title: "Liên hệ & Hỗ trợ · Give",
       url: "/lien-he",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Liên hệ & Hỗ trợ · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image"],
     })
   })
 

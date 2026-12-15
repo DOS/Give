@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  analyzeSampleBank,
   makeReferenceCode,
   MAX_PARSED_ROWS,
   StatementCheckerError,
@@ -39,7 +40,7 @@ vi.mock("@/lib/statement-checker", async (importOriginal) => {
   }
 })
 
-import { StatementCheckerClient } from "./StatementCheckerClient"
+import { buildStatementCheckerShareSummary, StatementCheckerClient } from "./StatementCheckerClient"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -1198,5 +1199,71 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(container.querySelector("[data-pdf-meta-badge]")?.textContent)).toBe(
       "PDF · 150/220 trang · xử lý cục bộ"
     )
+  })
+
+  it("shares a strictly PII-free reconciliation summary via Zalo and Copy Link buttons without leaking account numbers, names, memos, or filenames (DOS/Give#731)", async () => {
+    const sampleResult = analyzeSampleBank("mb")
+    const summaryText = buildStatementCheckerShareSummary(sampleResult)
+    expect(summaryText).toContain("MB Bank")
+    expect(summaryText).toContain(`${sampleResult.summary.totalRows} giao dịch`)
+    expect(summaryText).toContain(`${sampleResult.summary.matchedGvCount} giao dịch khớp mã GV`)
+    expect(summaryText).toContain("Khớp số dư liên tục")
+    expect(summaryText).toContain("https://give.vn/kiem-tra-sao-ke")
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+      writable: true,
+    })
+
+    const gvCode = makeReferenceCode("9X8Y7Z")
+    extractGridOverride.impl = async () => ({
+      grid: [
+        ["NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK"],
+        ["Ngày giao dịch", "Số tham chiếu", "Ghi nợ", "Ghi có", "Số dư", "Nội dung giao dịch"],
+        [
+          "05/11/2026",
+          "VCB-SECRET-REF-001",
+          "0",
+          "2.500.000",
+          "12.500.000",
+          `${gvCode} NGUYEN VAN BI MAT 0912345678 CCCD 079123456789 STK 19034567890123`,
+        ],
+      ],
+      truncatedByParser: false,
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File(["dummy"], "sao-ke-rieng-tu-0912345678.csv", { type: "text/csv" }))
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("sao-ke-rieng-tu"))
+    )
+
+    const resultShareBar = container.querySelector("[data-statement-result-share]")!
+    expect(resultShareBar).not.toBeNull()
+    const zaloBtn = resultShareBar.querySelector<HTMLButtonElement>('[data-share-action="zalo"]')!
+    expect(zaloBtn).not.toBeNull()
+
+    await act(async () => {
+      zaloBtn.click()
+    })
+
+    expect(writeTextMock).toHaveBeenCalledTimes(1)
+    const copiedPayload = String(writeTextMock.mock.calls[0]?.[0] ?? "")
+    expect(copiedPayload).toContain("Vietcombank")
+    expect(copiedPayload).toContain("1 giao dịch")
+    expect(copiedPayload).toContain("1 giao dịch khớp mã GV")
+    expect(copiedPayload).toContain("https://give.vn/kiem-tra-sao-ke")
+    // Strictly ZERO PII, zero raw/masked memo text, zero reference codes, zero local filename
+    expect(copiedPayload).not.toContain("NGUYEN VAN BI MAT")
+    expect(copiedPayload).not.toContain("0912345678")
+    expect(copiedPayload).not.toContain("09****678")
+    expect(copiedPayload).not.toContain("079123456789")
+    expect(copiedPayload).not.toContain("19034567890123")
+    expect(copiedPayload).not.toContain("VCB-SECRET-REF-001")
+    expect(copiedPayload).not.toContain(gvCode)
+    expect(copiedPayload).not.toContain("sao-ke-rieng-tu")
   })
 })

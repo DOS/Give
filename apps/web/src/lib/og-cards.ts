@@ -871,6 +871,77 @@ export function buildPosterStudioOgCardModel(): BrandOgCardModel {
   })
 }
 
+export function buildCampaignDiscoveryOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Khám phá chiến dịch · Give.vn",
+    headline: "Khám phá chiến dịch từ thiện & dự án sáng tạo minh bạch",
+    subtitle:
+      "Tìm kiếm theo lĩnh vực, trạng thái gây quỹ và sao kê ngân hàng đối soát tự động theo chuẩn Nghị định 93/2021",
+    stats: ["Từ thiện & Sáng tạo", "Sao kê đối soát tự động", "0% phí nền tảng"],
+    footer: "give.vn/chien-dich",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildCategoriesIndexOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Danh mục gây quỹ · Sổ cái công khai",
+    headline: "Khám phá các lĩnh vực từ thiện & dự án sáng tạo trên Give",
+    subtitle:
+      "Đối chiếu tổng thu thực nhận, tỷ lệ giải trình chi tiêu và báo cáo tác động theo từng danh mục chuẩn Nghị định 93/2021",
+    stats: ["Từ thiện & Sáng tạo", "Số liệu sổ cái công khai", "Chuẩn Nghị định 93/2021"],
+    footer: "give.vn/danh-muc",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildCategoryHubOgCardModel(
+  category?: {
+    slug?: string | null
+    name?: string | null
+    description?: string | null
+    applies_to?: "give" | "back" | "both" | null
+  } | null
+): BrandOgCardModel {
+  const cleanName = sanitizeOgText(category?.name ?? "", 48)
+  if (!cleanName) {
+    return buildCategoriesIndexOgCardModel()
+  }
+  const rawSlug = typeof category?.slug === "string" ? category.slug.trim() : ""
+  const validSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawSlug) && rawSlug.length <= 60 ? rawSlug : null
+  const appliesLabel =
+    category?.applies_to === "give"
+      ? "Từ thiện"
+      : category?.applies_to === "back"
+        ? "Dự án sáng tạo"
+        : "Từ thiện & Sáng tạo"
+  const cleanDesc = sanitizeOgText(category?.description ?? "", BRAND_OG_LIMITS.subtitle)
+  const subtitle =
+    cleanDesc ||
+    `Khám phá các chiến dịch thuộc danh mục ${cleanName} công khai sao kê minh bạch từng đồng theo Nghị định 93/2021 trên Give.`
+
+  return buildBrandOgCardModel({
+    eyebrow: `Danh mục gây quỹ · ${appliesLabel}`,
+    headline: `${cleanName} — Chiến dịch & Sao kê công khai`,
+    subtitle,
+    stats: [appliesLabel, "Sao kê đối soát tự động", "Chuẩn Nghị định 93/2021"],
+    footer: validSlug ? `give.vn/danh-muc/${validSlug}` : "give.vn/danh-muc",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
+export function buildOrganizerDirectoryOgCardModel(): BrandOgCardModel {
+  return buildBrandOgCardModel({
+    eyebrow: "Danh bạ người tổ chức · Sổ cái công khai",
+    headline: "Người tổ chức minh bạch công khai sao kê từng đồng",
+    subtitle:
+      "Tra cứu hồ sơ minh bạch của các tổ chức và cá nhân gây quỹ: tổng thu thực nhận, tỷ lệ giải trình và báo cáo Nghị định 93/2021",
+    stats: ["Tổ chức & Cá nhân", "Tỷ lệ chi đã giải trình", "Hồ sơ Nghị định 93/2021"],
+    footer: "give.vn/to-chuc",
+    footerNote: "Give.vn · Minh bạch từng đồng",
+  })
+}
+
 /**
  * Renders a crisp 1200x630 editorial Open Graph PNG card for Give landing and
  * demo routes (DOS/Give#519).
@@ -881,7 +952,10 @@ export function buildPosterStudioOgCardModel(): BrandOgCardModel {
  *   outbound Twemoji or external font fetches.
  * - Uses exclusively `OG_COLORS` tokens aligned with DESIGN.md.
  */
-export async function renderBrandOgCard(model: BrandOgCardModel): Promise<ImageResponse> {
+export async function renderBrandOgCard(
+  model: BrandOgCardModel,
+  options?: { cacheable?: boolean }
+): Promise<ImageResponse> {
   const safe = buildBrandOgCardModel(model)
   const fonts = await loadOgFonts()
 
@@ -1137,7 +1211,7 @@ export async function renderBrandOgCard(model: BrandOgCardModel): Promise<ImageR
 
   return new ImageResponse(cardTree, {
     ...OG_IMAGE_SIZE,
-    headers: ogImageHeaders(true),
+    headers: ogImageHeaders(options?.cacheable ?? true),
     fonts: ogFontsOption(fonts),
   })
 }

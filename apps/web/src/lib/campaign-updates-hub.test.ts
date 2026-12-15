@@ -475,7 +475,21 @@ describe("SEO metadata & Schema.org JSON-LD", () => {
     const meta = buildUpdatesHubMetadata(makeCampaign())
     expect(meta.title).toBe("Hành trình & Cập nhật: Xây trường Bản Mây")
     expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/cap-nhat`)
-    expect(meta.openGraph?.url).toBe(`/chien-dich/${SLUG}/cap-nhat`)
+    expect(meta.openGraph).toMatchObject({
+      url: `/chien-dich/${SLUG}/cap-nhat`,
+      images: [
+        {
+          url: `/chien-dich/${SLUG}/opengraph-image`,
+          width: 1200,
+          height: 630,
+          alt: "Xây trường Bản Mây",
+        },
+      ],
+    })
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: [`/chien-dich/${SLUG}/opengraph-image`],
+    })
   })
 
   it("emits BreadcrumbList and CollectionPage JSON-LD via safeJsonLd with zero supporter-only leakage", () => {

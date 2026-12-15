@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
 
-import { ShareButtons } from "./ShareButtons"
+import { buildFacebookShareUrl, buildShareUrl, buildZaloShareText, ShareButtons } from "./ShareButtons"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -390,6 +390,90 @@ describe("ShareButtons (DOS/Give#270)", () => {
     expect(getToastsSnapshot()[0]).toMatchObject({
       title: "Không sao chép được đường dẫn",
       tone: "danger",
+    })
+  })
+
+  it("exports pure URL and Zalo share text builders without duplicating URLs (DOS/Give#731)", () => {
+    expect(buildShareUrl("/kiem-tra-sao-ke", "https://give.vn/")).toBe("https://give.vn/kiem-tra-sao-ke")
+    expect(buildFacebookShareUrl("https://give.vn/kiem-tra-sao-ke?bank=mb")).toBe(
+      "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fgive.vn%2Fkiem-tra-sao-ke%3Fbank%3Dmb"
+    )
+    expect(buildZaloShareText("Xây cầu nông thôn", "https://give.vn/chien-dich/xay-cau")).toBe(
+      "Xây cầu nông thôn\nhttps://give.vn/chien-dich/xay-cau"
+    )
+    expect(
+      buildZaloShareText(
+        "Kết quả kiểm tra sao kê",
+        "https://give.vn/kiem-tra-sao-ke",
+        "MB Bank · 6 giao dịch · Khớp số dư liên tục"
+      )
+    ).toBe("Kết quả kiểm tra sao kê\nMB Bank · 6 giao dịch · Khớp số dư liên tục\nhttps://give.vn/kiem-tra-sao-ke")
+    expect(
+      buildZaloShareText(
+        "Kết quả kiểm tra sao kê",
+        "https://give.vn/kiem-tra-sao-ke",
+        "MB Bank · 6 giao dịch — Kiểm tra tại https://give.vn/kiem-tra-sao-ke"
+      )
+    ).toBe("Kết quả kiểm tra sao kê\nMB Bank · 6 giao dịch — Kiểm tra tại https://give.vn/kiem-tra-sao-ke")
+  })
+
+  it("renders dedicated 1-click Zalo and Copy Link buttons alongside native Share and Facebook (DOS/Give#731)", async () => {
+    const shareMock = vi.fn().mockResolvedValue(undefined)
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setNavigatorShare(shareMock)
+    setClipboardWriteText(writeTextMock)
+
+    renderShareButtons({
+      path: "/kiem-tra-sao-ke",
+      title: "Kết quả đối soát sao kê MB Bank trên Give",
+      origin: "https://give.vn",
+      shareText: "Đã đối soát cục bộ sao kê MB Bank: 6 giao dịch · 4 mã GV · Khớp số dư liên tục",
+    })
+
+    const nativeBtn = container.querySelector<HTMLButtonElement>('[data-share-action="share"]')!
+    const zaloBtn = container.querySelector<HTMLButtonElement>('[data-share-action="zalo"]')!
+    const fbLink = container.querySelector<HTMLAnchorElement>('[data-share-action="facebook"]')!
+    const copyBtn = container.querySelector<HTMLButtonElement>('[data-share-action="copy"]')!
+    const liveRegion = container.querySelector('[aria-live="polite"]')!
+
+    expect(nativeBtn).not.toBeNull()
+    expect(zaloBtn).not.toBeNull()
+    expect(fbLink).not.toBeNull()
+    expect(copyBtn).not.toBeNull()
+
+    // 1. Copy Link works directly even when navigator.share is available.
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(shareMock).not.toHaveBeenCalled()
+    expect(writeTextMock).toHaveBeenLastCalledWith("https://give.vn/kiem-tra-sao-ke")
+    expect(liveRegion.textContent).toBe("Đã chép đường dẫn")
+    expect(copyBtn.textContent).toContain("Đã sao chép")
+
+    // 2. Zalo button copies formatted Vietnamese summary + canonical URL and updates polite status.
+    await act(async () => {
+      zaloBtn.click()
+    })
+    expect(shareMock).not.toHaveBeenCalled()
+    expect(writeTextMock).toHaveBeenLastCalledWith(
+      "Kết quả đối soát sao kê MB Bank trên Give\nĐã đối soát cục bộ sao kê MB Bank: 6 giao dịch · 4 mã GV · Khớp số dư liên tục\nhttps://give.vn/kiem-tra-sao-ke"
+    )
+    expect(liveRegion.textContent).toBe("Đã sao chép để dán Zalo")
+    expect(zaloBtn.textContent).toContain("Đã chép Zalo")
+    expect(getToastsSnapshot().at(-1)).toMatchObject({
+      title: "Đã sao chép để dán Zalo",
+      tone: "success",
+    })
+
+    // 3. Native share includes shareText when provided.
+    await act(async () => {
+      nativeBtn.click()
+    })
+    expect(shareMock).toHaveBeenCalledTimes(1)
+    expect(shareMock).toHaveBeenCalledWith({
+      title: "Kết quả đối soát sao kê MB Bank trên Give",
+      text: "Đã đối soát cục bộ sao kê MB Bank: 6 giao dịch · 4 mã GV · Khớp số dư liên tục",
+      url: "https://give.vn/kiem-tra-sao-ke",
     })
   })
 })

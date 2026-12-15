@@ -30,6 +30,18 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
       locale: "vi_VN",
       title: "Điều khoản sử dụng · Give",
       url: "/dieu-khoan",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Điều khoản sử dụng · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image"],
     })
   })
 
