@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react"
 
 import { ShareButtons } from "@/components/ShareButtons"
+import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -25,6 +26,7 @@ import { RefCode } from "@/components/ui/RefCode"
 import { Separator } from "@/components/ui/Separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { formatVnd } from "@/lib/format"
+import { buildLocalCheckerAiSummaryInput } from "@/lib/statement-ai-summary"
 import {
   analyzeSampleBank,
   analyzeStatementGrid,
@@ -1101,6 +1103,9 @@ export function StatementCheckerClient() {
           </div>
         </CardContent>
       </Card>
+
+      {/* 1-click Zero-PII AI Statement Summary Card */}
+      <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h3" />
 
       {/* Filter bar + Privacy Masking Toggle + Search */}
       <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4">

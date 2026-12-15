@@ -7,6 +7,7 @@ import { AccountChanges } from "@/components/AccountChanges"
 import { MoneyTotals } from "@/components/MoneyTotals"
 import { PublicEvidenceList } from "@/components/PublicEvidence"
 import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBreakdownCard"
+import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -282,6 +283,7 @@ export default async function StatementPage({
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">
+          <StatementAiSummaryCard request={{ mode: "public_campaign", slug: campaign.slug }} headingLevel="h2" />
           {breakdown && (
             <DisbursementBreakdownCard
               slug={campaign.slug}
