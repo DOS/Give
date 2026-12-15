@@ -1266,4 +1266,93 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(copiedPayload).not.toContain(gvCode)
     expect(copiedPayload).not.toContain("sao-ke-rieng-tu")
   })
+
+  it("supports 1-click AI statement summary sending strictly zero-PII aggregate metrics (never rows, descriptions, or filenames) and resets when switching sample banks (DOS/Give#738)", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          summary: {
+            headlineVi:
+              "Sao kê Vietcombank (1 giao dịch) ghi nhận tổng thu 2.500.000 ₫ (1 GD khớp mã GV) và khớp số dư liên tục 100%.",
+            inflowOutflowDigestVi:
+              "Tổng tiền vào: 2.500.000 ₫ qua 1 giao dịch. Tổng tiền ra: 0 ₫. Trạng thái số dư: Khớp số dư liên tục 100%.",
+            transparencyHighlightsVi: [
+              "Đối soát 1 dòng giao dịch ngân hàng Vietcombank.",
+              "Đã tự động che 3 thông tin cá nhân ngay trên trình duyệt.",
+            ],
+            watchoutsVi: [],
+            decree93NoteVi:
+              "Đối soát theo tiêu chuẩn minh bạch Nghị định 93/2021/NĐ-CP và bảo vệ dữ liệu cá nhân Nghị định 13/2023/NĐ-CP (0 byte PII).",
+            shareableSummaryVi:
+              "[Give.vn · Tóm tắt kiểm tra sao kê Vietcombank] 1 giao dịch · Tổng thu: 2.500.000 ₫. Kiểm tra tại https://give.vn/kiem-tra-sao-ke",
+            provider: "deterministic",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const gvCode = makeReferenceCode("4M8N2P")
+    extractGridOverride.impl = async () => ({
+      grid: [
+        ["NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK"],
+        ["Ngày giao dịch", "Số tham chiếu", "Ghi nợ", "Ghi có", "Số dư", "Nội dung giao dịch"],
+        [
+          "05/11/2026",
+          "VCB-SECRET-REF-738",
+          "0",
+          "2.500.000",
+          "12.500.000",
+          `${gvCode} NGUYEN VAN BI MAT 0912345678 CCCD 079123456789 STK 19034567890123`,
+        ],
+      ],
+      truncatedByParser: false,
+    })
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File(["dummy"], "sao-ke-bi-mat-0912345678.csv", { type: "text/csv" }))
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("sao-ke-bi-mat"))
+    )
+
+    // 0 network calls until the user explicitly clicks the 1-click AI summary button
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    const summaryCard = container.querySelector("[data-statement-ai-summary]")!
+    expect(summaryCard).not.toBeNull()
+    const triggerBtn = summaryCard.querySelector<HTMLButtonElement>("[data-ai-summary-trigger]")!
+    expect(triggerBtn).not.toBeNull()
+
+    await act(async () => {
+      triggerBtn.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(calledUrl).toBe("/api/statement-checker/ai-summary")
+    const serializedSent = String(calledInit.body)
+    expect(serializedSent).toContain('"mode":"local_checker"')
+    expect(serializedSent).toContain('"bankName":"Vietcombank"')
+    expect(serializedSent).not.toContain("NGUYEN VAN BI MAT")
+    expect(serializedSent).not.toContain("0912345678")
+    expect(serializedSent).not.toContain("079123456789")
+    expect(serializedSent).not.toContain("19034567890123")
+    expect(serializedSent).not.toContain("VCB-SECRET-REF-738")
+    expect(serializedSent).not.toContain(gvCode)
+    expect(serializedSent).not.toContain("sao-ke-bi-mat")
+
+    expect(summaryCard.querySelector('[data-ai-summary-provider="deterministic"]')?.textContent).toContain(
+      "Tóm tắt chuẩn tự động"
+    )
+    expect(summaryCard.querySelector("[data-ai-summary-headline]")?.textContent).toContain("2.500.000 ₫")
+
+    // Switching sample bank resets the previous summary
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="tcb"]')!.click()
+    })
+    expect(summaryCard.querySelector("[data-ai-summary-result]")).toBeNull()
+  })
 })
