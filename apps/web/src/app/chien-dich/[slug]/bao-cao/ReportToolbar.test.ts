@@ -18,6 +18,8 @@ let container: HTMLDivElement
 let root: Root
 
 const DEFAULT_PROPS = {
+  slug: "xay-truong-ban-may",
+  dossierZipFilename: "ho-so-nd93-xay-truong-ban-may-2026-12-13.zip",
   canonicalReportUrl: "https://give.vn/chien-dich/xay-truong-ban-may/bao-cao",
   statementUrl: "/chien-dich/xay-truong-ban-may/sao-ke",
   csvDownloadUrl: "/chien-dich/xay-truong-ban-may/sao-ke/export",
@@ -62,6 +64,7 @@ describe("ReportToolbar (DOS/Give#648)", () => {
       expect(toolbar).not.toBeNull()
 
       const printBtn = container.querySelector<HTMLButtonElement>('[data-report-action="print"]')!
+      const zipLink = container.querySelector<HTMLAnchorElement>('[data-report-action="dossier-zip"]')!
       const csvLink = container.querySelector<HTMLAnchorElement>('[data-report-action="csv"]')!
       const jsonBtn = container.querySelector<HTMLButtonElement>('[data-report-action="json"]')!
       const copyBtn = container.querySelector<HTMLButtonElement>('[data-report-action="copy"]')!
@@ -70,13 +73,26 @@ describe("ReportToolbar (DOS/Give#648)", () => {
       expect(printBtn.type).toBe("button")
       expect(printBtn.className).toContain("btn-primary")
       expect(printBtn.textContent).toContain("In / Lưu báo cáo PDF (A4)")
+      expect(zipLink.getAttribute("href")).toBe(`/chien-dich/${DEFAULT_PROPS.slug}/bao-cao/export`)
+      expect(zipLink.getAttribute("download")).toBe(DEFAULT_PROPS.dossierZipFilename)
+      expect(zipLink.className).toContain("btn-secondary")
+      expect(zipLink.className).toContain("print:hidden")
+      expect(zipLink.textContent).toContain("Tải trọn bộ hồ sơ (.zip + SHA-256)")
       expect(csvLink.getAttribute("href")).toBe(DEFAULT_PROPS.csvDownloadUrl)
       expect(csvLink.getAttribute("download")).toBe(DEFAULT_PROPS.csvFilename)
       expect(statementLink.getAttribute("href")).toBe(DEFAULT_PROPS.statementUrl)
 
-      for (const control of [printBtn, csvLink, jsonBtn, copyBtn, statementLink]) {
+      for (const control of [printBtn, zipLink, csvLink, jsonBtn, copyBtn, statementLink]) {
         expect(control.className).toContain("min-h-11")
       }
+
+      const infoTipTrigger = container.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')
+      expect(infoTipTrigger).not.toBeNull()
+      expect(infoTipTrigger?.getAttribute("aria-label")).toContain("SHA-256")
+      const infoTipPopover = container.querySelector('[data-slot="infotip-popover"]')
+      expect(infoTipPopover?.textContent).toContain("MANIFEST.txt")
+      expect(infoTipPopover?.textContent).toContain("/minh-bach#kiem-chung-ho-so")
+      expect(infoTipPopover?.textContent).toContain("shasum -a 256 -c MANIFEST.txt")
 
       act(() => {
         printBtn.click()

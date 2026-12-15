@@ -17,6 +17,7 @@ import {
   ShieldIcon,
   SparkIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { RefCode } from "@/components/ui/RefCode"
 import { discoveryHref } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
@@ -25,6 +26,7 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "@/lib/platform-stats"
 
+import { DossierIntegrityVerifier } from "./DossierIntegrityVerifier"
 import { OpenLedgerSection } from "./OpenLedgerSection"
 
 export const revalidate = 300
@@ -319,6 +321,31 @@ export default async function TransparencyPage() {
               Xem chiến dịch mới cập nhật sao kê
             </Link>
           </div>
+        </div>
+      </section>
+
+      <section
+        id="kiem-chung-ho-so"
+        aria-labelledby="kiem-chung-ho-so-heading"
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="kiem-chung-ho-so-heading" className="text-h2 text-balance">
+            Kiểm chứng toàn vẹn hồ sơ Nghị định 93 (SHA-256)
+          </h2>
+          <InfoTip label="Giải thích kiểm chứng SHA-256 cục bộ và bảo mật Nghị định 13">
+            Kiểm tra xem gói hồ sơ .zip hoặc các tệp kèm MANIFEST.txt có bị chỉnh sửa dù chỉ 1 ký tự kể từ lúc xuất hay
+            không. Toàn bộ phép băm SHA-256 chạy 100% cục bộ bằng Web Crypto trên trình duyệt (0 tải lên máy chủ theo
+            Nghị định 13/2023).
+          </InfoTip>
+        </div>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Kéo thả tệp .zip hồ sơ hoặc các tệp kèm MANIFEST.txt để tự kiểm chứng mã băm SHA-256 ngay trên trình duyệt —
+          không cần tài khoản và không gửi tệp lên máy chủ.
+        </p>
+
+        <div className="mt-6">
+          <DossierIntegrityVerifier />
         </div>
       </section>
 

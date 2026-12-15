@@ -14,6 +14,7 @@ const EXACT_PUBLIC_OG_IMAGE_RE =
   /^\/(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr)\/opengraph-image|(?:u|chien-dich)\/[a-z0-9-]+\/opengraph-image)\/?$/
 const EXACT_PUBLIC_TRANSPARENCY_DATA_RE = /^\/minh-bach\/(?:export|ledger\.json)\/?$/
 const EXACT_PUBLIC_STATEMENT_EXPORT_RE = /^\/chien-dich\/[a-z0-9-]+\/sao-ke\/export\/?$/
+const EXACT_PUBLIC_DOSSIER_EXPORT_RE = /^\/chien-dich\/[a-z0-9-]+\/bao-cao\/export\/?$/
 const EXACT_PUBLIC_ORGANIZER_LEDGER_RE = /^\/u\/[a-z0-9-]+\/ledger\.csv\/?$/
 
 /**
@@ -58,6 +59,7 @@ export async function proxy(request: NextRequest) {
     EXACT_PUBLIC_OG_IMAGE_RE.test(pathname) ||
     EXACT_PUBLIC_TRANSPARENCY_DATA_RE.test(pathname) ||
     EXACT_PUBLIC_STATEMENT_EXPORT_RE.test(pathname) ||
+    EXACT_PUBLIC_DOSSIER_EXPORT_RE.test(pathname) ||
     EXACT_PUBLIC_ORGANIZER_LEDGER_RE.test(pathname)
   ) {
     return hadSpoofedEmbed
@@ -110,6 +112,6 @@ export const config = {
   // exports, crawlers, and anonymous analytics ignore the session, so they must never
   // trigger token refresh or carry rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr)/opengraph-image|(?:u|chien-dich)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr)/opengraph-image|(?:u|chien-dich)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }

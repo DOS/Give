@@ -124,6 +124,23 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
         expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
       )
     }
+
+    // Decree 93 SHA-256 Dossier Integrity Verifier mounts in #kiem-chung-ho-so right after #kiem-chung (DOS/Give#709)
+    const verifySection = doc.querySelector("section#kiem-chung")
+    const dossierSection = doc.querySelector("section#kiem-chung-ho-so")
+    const faqSection = doc.querySelector("section#hoi-dap")
+    expect(dossierSection).not.toBeNull()
+    expect(dossierSection?.getAttribute("aria-labelledby")).toBe("kiem-chung-ho-so-heading")
+    expect(verifySection?.nextElementSibling).toBe(dossierSection)
+    expect(dossierSection?.nextElementSibling).toBe(faqSection)
+    expect(dossierSection?.querySelector("h2")?.textContent).toContain("Kiểm chứng toàn vẹn hồ sơ Nghị định 93")
+    expect(dossierSection?.querySelector("[data-dossier-verifier]")).not.toBeNull()
+    expect(dossierSection?.querySelector('[data-dossier-demo="valid"]')?.textContent).toContain("Thử hồ sơ mẫu hợp lệ")
+    expect(dossierSection?.querySelector('[data-dossier-demo="tampered"]')?.textContent).toContain(
+      "Thử hồ sơ bị sửa 1 ký tự"
+    )
+    expect(dossierSection?.querySelectorAll("details")).toHaveLength(0)
+    expect(doc.querySelectorAll("details")).toHaveLength(TRANSPARENCY_FAQS.length)
     const decree93Link = mechanismSection?.querySelector('a[href="/nghi-dinh-93"]')
     expect(decree93Link).not.toBeNull()
     expect(decree93Link?.textContent).toContain("Tự kiểm tra Nghị định 93")

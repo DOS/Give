@@ -201,9 +201,18 @@ export default async function EditCampaignPage({
         actions={
           <>
             {isPublicStatus(campaign.status) && (
-              <ButtonLink href={campaignReportHref(campaign.slug)} variant="secondary">
-                Báo cáo NĐ 93 (PDF)
-              </ButtonLink>
+              <>
+                <ButtonLink href={campaignReportHref(campaign.slug)} variant="secondary">
+                  Báo cáo NĐ 93 (PDF)
+                </ButtonLink>
+                <a
+                  href={`/chien-dich/${encodeURIComponent(campaign.slug)}/bao-cao/export`}
+                  download
+                  className={buttonClass({ variant: "secondary", className: "min-h-11" })}
+                >
+                  Tải hồ sơ NĐ 93 (.zip)
+                </a>
+              </>
             )}
             <ButtonLink href={`/chien-dich/${campaign.slug}`} variant="secondary">
               {isPublicCampaignVisible(campaign) ? "Xem trang công khai" : "Xem trước trang chiến dịch"}

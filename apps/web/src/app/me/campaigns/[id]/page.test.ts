@@ -2125,7 +2125,7 @@ describe("EditCampaignPage Decree 93 report header action (DOS/Give#648)", () =>
   }
 
   it.each(["live", "settling", "succeeded", "failed", "closed"] as const)(
-    "renders secondary 'Báo cáo NĐ 93 (PDF)' header link for public status '%s'",
+    "renders secondary 'Báo cáo NĐ 93 (PDF)' and 'Tải hồ sơ NĐ 93 (.zip)' header links for public status '%s'",
     async (status) => {
       setupStatus(status)
       const doc = new Window().document
@@ -2134,17 +2134,26 @@ describe("EditCampaignPage Decree 93 report header action (DOS/Give#648)", () =>
       expect(link).not.toBeNull()
       expect(link?.textContent).toContain("Báo cáo NĐ 93 (PDF)")
       expect(link?.className).toContain("btn-secondary")
+
+      const zipLink = doc.querySelector('a[href="/chien-dich/chien-dich-a/bao-cao/export"]')
+      expect(zipLink).not.toBeNull()
+      expect(zipLink?.textContent).toContain("Tải hồ sơ NĐ 93 (.zip)")
+      expect(zipLink?.hasAttribute("download")).toBe(true)
+      expect(zipLink?.className).toContain("btn-secondary")
+      expect(zipLink?.className).toContain("min-h-11")
     }
   )
 
   it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
-    "omits Decree 93 report header link for non-public status '%s'",
+    "omits Decree 93 report and dossier ZIP header links for non-public status '%s'",
     async (status) => {
       setupStatus(status)
       const doc = new Window().document
       doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
       expect(doc.querySelector('a[href="/chien-dich/chien-dich-a/bao-cao"]')).toBeNull()
       expect(doc.body.textContent).not.toContain("Báo cáo NĐ 93 (PDF)")
+      expect(doc.querySelector('a[href="/chien-dich/chien-dich-a/bao-cao/export"]')).toBeNull()
+      expect(doc.body.textContent).not.toContain("Tải hồ sơ NĐ 93 (.zip)")
     }
   )
 })
