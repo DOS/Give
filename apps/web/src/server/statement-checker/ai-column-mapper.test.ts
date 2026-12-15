@@ -369,24 +369,25 @@ describe("ai-column-mapper (DOS/Give#608)", () => {
     expect(parsed!.confidence).toBe("low")
   })
 
-  it("enforces 5 requests / 15 minutes per HMAC-hashed client IP", () => {
+  it("enforces 5 requests / 15 minutes per HMAC-hashed client IP", async () => {
     const key = deriveAiColumnMapperClientKey(new Headers({ "x-real-ip": "198.51.100.7" }), "test-secret")
     expect(key).not.toContain("198.51.100.7")
 
     const t0 = 1_700_000_000_000
     for (let i = 0; i < 5; i += 1) {
-      const res = checkAiColumnMapperRateLimit(key, t0 + i * 1_000)
+      const res = await checkAiColumnMapperRateLimit(key, t0 + i * 1_000)
       expect(res.allowed).toBe(true)
     }
 
-    const blocked = checkAiColumnMapperRateLimit(key, t0 + 10_000)
+    const blocked = await checkAiColumnMapperRateLimit(key, t0 + 10_000)
     expect(blocked.allowed).toBe(false)
     if (!blocked.allowed) {
+      expect(blocked.scope).toBe("client")
       expect(blocked.retryAfterSeconds).toBeGreaterThan(0)
     }
 
     // Allowed again after 15-minute window expires
-    const afterWindow = checkAiColumnMapperRateLimit(key, t0 + 15 * 60 * 1000 + 1_000)
+    const afterWindow = await checkAiColumnMapperRateLimit(key, t0 + 15 * 60 * 1000 + 1_000)
     expect(afterWindow.allowed).toBe(true)
   })
 })

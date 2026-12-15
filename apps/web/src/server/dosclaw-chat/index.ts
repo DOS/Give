@@ -1,10 +1,12 @@
 import "server-only"
 
 export {
+  ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY,
   ASSISTANT_RATE_LIMIT_MAX_BUCKETS,
   ASSISTANT_RATE_LIMIT_POLICIES,
   authenticateAssistantSessionToken,
   buildDosClawFramedMessage,
+  checkAssistantPublicSessionRateLimit,
   checkAssistantRateLimit,
   createAssistantSession,
   executeAssistantTurnStream,
@@ -12,6 +14,7 @@ export {
   listAssistantSessionEvents,
   prepareAssistantTurn,
   resetAssistantChatStateForTest,
+  type AssistantRateLimitCheckOptions,
   type AssistantRateLimitPolicy,
   type AssistantRateLimitResult,
   type AssistantServiceError,

@@ -35,6 +35,8 @@ export interface ScreeningEngineOptions {
   db?: Db
   dosafeOptions?: DosafeCheckOptions
   nowMs?: number
+  /** Skip Layer 4 LLM audit (e.g., when daily AI audit budget is exhausted) while keeping rules/DB/DOSafe intact. */
+  skipAiAudit?: boolean
 }
 
 interface DosafeTask {
@@ -225,11 +227,19 @@ export async function runTrustScreening(
   ]
   const dosafeFlaggedCount = allVerdicts.filter((v) => v.flagged || v.riskScore >= 75).length
 
-  // Layer 4: Structured AI auditor (skips cleanly when skipExternalCalls or no gateway credentials)
-  const aiResult = await runAiCampaignAudit(input, {
-    deterministicSignals: preAiSignals,
-    dosafeFlaggedCount,
-  })
+  // Layer 4: Structured AI auditor (skips cleanly when skipAiAudit, skipExternalCalls, or no gateway credentials)
+  const aiResult = options.skipAiAudit
+    ? {
+        status: "skipped" as const,
+        riskAdjustment: 0,
+        findings: [],
+        decree93Gaps: [],
+        recommendedChecksVi: [],
+      }
+    : await runAiCampaignAudit(input, {
+        deterministicSignals: preAiSignals,
+        dosafeFlaggedCount,
+      })
 
   // Merge AI findings into corresponding pillars (only additive; never erases deterministic flags)
   for (const finding of aiResult.findings) {

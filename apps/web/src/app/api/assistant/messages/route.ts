@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server"
 
 import { isChatMode, type ChatMode, type ChatStreamEvent } from "@/lib/dosclaw-chat/types"
+import { deriveScreeningRateLimitKey } from "@/server/ai-screening/rate-limit"
 import {
   ASSISTANT_SSE_HEADERS,
   assistantErrorResponse,
+  checkAssistantRateLimit,
   executeAssistantTurnStream,
   isSameOriginRequest,
   prepareAssistantTurn,
@@ -28,6 +30,14 @@ function encodeSseFrame(event: ChatStreamEvent): Uint8Array {
  */
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
+    const actorHash = deriveScreeningRateLimitKey("public", { headers: request.headers })
+    const originCheckLimit = await checkAssistantRateLimit("public", actorHash, { includeGlobalCap: false })
+    if (!originCheckLimit.allowed && originCheckLimit.scope === "client") {
+      return assistantErrorResponse("rate_limited", 429, {
+        retryAfterSeconds: originCheckLimit.retryAfterSeconds,
+        messageVi: "Bạn đã gửi quá nhiều câu hỏi trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
+      })
+    }
     return assistantErrorResponse("forbidden", 403, {
       messageVi: "Yêu cầu không hợp lệ do khác nguồn gốc (origin).",
     })

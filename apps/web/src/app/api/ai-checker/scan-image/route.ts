@@ -118,8 +118,24 @@ async function readBoundedRequestBytes(request: NextRequest, maxBytes: number): 
  * 8. `Cache-Control: no-store` & `X-Content-Type-Options: nosniff`, zero PII/image logging
  */
 export async function POST(request: NextRequest) {
-  // 1. Same-origin CSRF check
+  const clientKey = deriveImageScanClientKey(request.headers)
+
+  // 1. Same-origin CSRF check + durable per-client throttling for non-browser /
+  //    missing-Origin probes (does not burn the global daily cap for real users)
   if (!isSameOriginRequest(request)) {
+    const originCheckLimit = await checkImageScanRateLimit(clientKey, { includeGlobalCap: false })
+    if (!originCheckLimit.allowed && originCheckLimit.scope === "client") {
+      const retryAfterSeconds = Math.max(1, Math.ceil(originCheckLimit.retryAfterSeconds))
+      return errorResponse(
+        429,
+        "RATE_LIMITED",
+        `Bạn đã dùng hết 5 lượt quét ảnh AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây, hoặc chuyển sang tab Kiểm tra thủ công.`,
+        {
+          retryAfterSeconds,
+          headers: { "Retry-After": String(retryAfterSeconds) },
+        }
+      )
+    }
     return errorResponse(403, "FORBIDDEN_ORIGIN", "Yêu cầu không hợp lệ do khác nguồn gốc (origin).")
   }
 
@@ -150,20 +166,29 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // 4. Dedicated per-IP HMAC rate limit (5 / 15 min) before body streaming & Vision LLM call
-  const clientKey = deriveImageScanClientKey(request.headers)
-  const limit = checkImageScanRateLimit(clientKey)
+  // 4. Durable cross-instance per-IP (5 / 15 min) + global daily cap before body streaming & Vision LLM call
+  const limit = await checkImageScanRateLimit(clientKey)
   if (!limit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(limit.retryAfterSeconds))
-    return errorResponse(
-      429,
-      "RATE_LIMITED",
-      `Bạn đã dùng hết 5 lượt quét ảnh AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây, hoặc chuyển sang tab Kiểm tra thủ công.`,
-      {
-        retryAfterSeconds,
-        headers: { "Retry-After": String(retryAfterSeconds) },
-      }
-    )
+    if (limit.scope === "store_unavailable") {
+      return errorResponse(
+        503,
+        "AI_UNAVAILABLE",
+        "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng do hệ thống kiểm soát lưu lượng đang gián đoạn. Vui lòng thử lại sau ít phút hoặc chuyển sang tab Kiểm tra thủ công.",
+        {
+          retryAfterSeconds,
+          headers: { "Retry-After": String(retryAfterSeconds) },
+        }
+      )
+    }
+    const messageVi =
+      limit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức quét ảnh AI trong ngày để bảo đảm dịch vụ ổn định. Vui lòng thử lại vào ngày mai hoặc chuyển sang tab Kiểm tra thủ công để nhập số điện thoại và số tài khoản."
+        : `Bạn đã dùng hết 5 lượt quét ảnh AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây, hoặc chuyển sang tab Kiểm tra thủ công.`
+    return errorResponse(429, "RATE_LIMITED", messageVi, {
+      retryAfterSeconds,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    })
   }
 
   // 5. Hard streaming byte-cap read into RAM + multipart parse

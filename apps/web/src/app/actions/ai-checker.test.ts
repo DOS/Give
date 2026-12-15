@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
 const mocks = vi.hoisted(() => ({
   headers: vi.fn<() => Promise<Headers>>(),
   dbAs: vi.fn(),
+  dbService: vi.fn(),
   getCampaignBySlug: vi.fn(),
   listCampaignOrganizers: vi.fn(),
   listCampaignStatementFreshness: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("next/headers", () => ({
 
 vi.mock("@/lib/supabase", () => ({
   dbAs: mocks.dbAs,
+  dbService: mocks.dbService,
 }))
 
 vi.mock("@/lib/campaigns", () => ({
@@ -37,6 +39,11 @@ vi.mock("@/server/ai-screening", async (importOriginal) => {
 
 import { SCREENING_DISCLAIMER_VI, type ScreeningReport } from "@/lib/ai-screening/types"
 import { resetScreeningRateLimitForTest, SCREENING_RATE_LIMIT_POLICIES } from "@/server/ai-screening/rate-limit"
+import {
+  AI_DAILY_CAP_ENV_KEYS,
+  createInMemoryAiRateLimitStore,
+  setAiRateLimitStoreForTests,
+} from "@/server/rate-limit/ai-rate-limit"
 
 import { runPublicAiCheckAction } from "./ai-checker"
 
@@ -92,17 +99,25 @@ function makeFormData(entries: Record<string, string>): FormData {
 const fakeDb = { __anon: true }
 
 beforeEach(() => {
+  setAiRateLimitStoreForTests(null)
   resetScreeningRateLimitForTest()
   mocks.headers.mockReset()
   mocks.headers.mockResolvedValue(new Headers({ "x-vercel-forwarded-for": "203.0.113.88" }))
   mocks.dbAs.mockReset()
   mocks.dbAs.mockReturnValue(fakeDb)
+  mocks.dbService.mockReset()
   mocks.getCampaignBySlug.mockReset()
   mocks.listCampaignOrganizers.mockReset()
   mocks.listCampaignStatementFreshness.mockReset()
   mocks.listMilestones.mockReset()
   mocks.runTrustScreening.mockReset()
   mocks.runTrustScreening.mockResolvedValue(makeStubReport())
+})
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe("runPublicAiCheckAction server action (DOS/Give#555)", () => {
@@ -372,5 +387,48 @@ describe("runPublicAiCheckAction server action (DOS/Give#555)", () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+
+  it("enforces global daily cap across distinct IPs with Vietnamese fallback copy and zero screening calls while demos still work", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.publicScreening, "2")
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    setAiRateLimitStoreForTests(sharedStore)
+
+    mocks.headers.mockResolvedValueOnce(new Headers({ "x-vercel-forwarded-for": "203.0.113.10" }))
+    expect((await runPublicAiCheckAction(null, makeFormData({ mode: "manual", phone: "0912345678" }))).ok).toBe(true)
+
+    mocks.headers.mockResolvedValueOnce(new Headers({ "x-vercel-forwarded-for": "203.0.113.11" }))
+    expect((await runPublicAiCheckAction(null, makeFormData({ mode: "manual", phone: "0912345678" }))).ok).toBe(true)
+
+    mocks.headers.mockResolvedValueOnce(new Headers({ "x-vercel-forwarded-for": "203.0.113.12" }))
+    const capped = await runPublicAiCheckAction(null, makeFormData({ mode: "manual", phone: "0912345678" }))
+    expect(capped.ok).toBe(false)
+    expect(capped.status).toBe("rate_limited")
+    expect(capped.retryAfterSeconds).toBeGreaterThan(0)
+    expect(capped.message).toContain("hạn mức kiểm tra AI trực tiếp trong ngày")
+    expect(mocks.runTrustScreening).toHaveBeenCalledTimes(2)
+
+    // Demos remain available even when global daily cap is reached
+    const demo = await runPublicAiCheckAction(null, makeFormData({ presetId: "transparent_sample" }))
+    expect(demo.ok).toBe(true)
+    expect(demo.status).toBe("demo")
+  })
+
+  it("fails closed in VERCEL_ENV=production when durable rate-limit RPC fails and never calls runTrustScreening", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co")
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "srv-test-key")
+    const rpcSpy = vi.fn().mockResolvedValue({ data: null, error: { code: "57014", message: "timeout" } })
+    mocks.dbService.mockReturnValue({ rpc: rpcSpy })
+
+    const res = await runPublicAiCheckAction(null, makeFormData({ mode: "manual", phone: "0912345678" }))
+    expect(res.ok).toBe(false)
+    expect(res.status).toBe("error")
+    expect(res.retryAfterSeconds).toBe(60)
+    expect(rpcSpy).toHaveBeenCalledTimes(1)
+    expect(mocks.runTrustScreening).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalled()
   })
 })

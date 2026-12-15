@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -23,6 +23,8 @@ import {
 import { SCREENING_DISCLAIMER_VI, type ScreeningReport } from "@/lib/ai-screening/types"
 
 const { resetImageScanRateLimitForTest } = await import("@/server/ai-screening/image-scanner")
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const { POST } = await import("./route")
 
 const VALID_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
@@ -128,9 +130,16 @@ function buildMultipartRequest(
 }
 
 beforeEach(() => {
+  setAiRateLimitStoreForTests(null)
   resetImageScanRateLimitForTest()
   scannerMock.scanProofImageAndScreen.mockReset()
   scannerMock.scanProofImageAndScreen.mockResolvedValue(VALID_SCAN_RESPONSE)
+})
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe("POST /api/ai-checker/scan-image (DOS/Give#615)", () => {
@@ -362,5 +371,107 @@ describe("POST /api/ai-checker/scan-image (DOS/Give#615)", () => {
     expect(res.headers.get("cache-control")).toBe("no-store")
     expect(res.headers.get("x-content-type-options")).toBe("nosniff")
     expect(((await res.json()) as ImageScanErrorResponse).code).toBe("SCAN_FAILED")
+  })
+
+  it("enforces global daily cap across distinct IPs with 429, Retry-After, Vietnamese copy, and zero LLM calls", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.imageScan, "2")
+
+    const r1 = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "203.0.113.101" } }))
+    const r2 = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "203.0.113.102" } }))
+    expect(r1.status).toBe(200)
+    expect(r2.status).toBe(200)
+
+    const r3 = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "203.0.113.103" } }))
+    expect(r3.status).toBe(429)
+    expect(r3.headers.get("cache-control")).toBe("no-store")
+    expect(Number(r3.headers.get("retry-after"))).toBeGreaterThan(0)
+    const body = (await r3.json()) as ImageScanErrorResponse
+    expect(body.code).toBe("RATE_LIMITED")
+    expect(body.error).toContain("hạn mức quét ảnh AI trong ngày")
+    expect(scannerMock.scanProofImageAndScreen).toHaveBeenCalledTimes(2)
+  })
+
+  it("shares durable counters across simulated instances via shared AiRateLimitStore", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    setAiRateLimitStoreForTests(sharedStore)
+
+    // 3 hits from "instance A" + 2 hits from "instance B" sharing the same durable store
+    for (let i = 0; i < 5; i += 1) {
+      const res = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "198.51.100.44" } }))
+      expect(res.status).toBe(200)
+    }
+
+    const sixth = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "198.51.100.44" } }))
+    expect(sixth.status).toBe(429)
+    expect(scannerMock.scanProofImageAndScreen).toHaveBeenCalledTimes(5)
+  })
+
+  it("fails closed with 503 AI_UNAVAILABLE in VERCEL_ENV=production when durable store fails and never calls LLM", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
+
+    const res = await POST(buildMultipartRequest(VALID_PNG_BYTES, { headers: { "x-real-ip": "203.0.113.150" } }))
+    expect(res.status).toBe(503)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(Number(res.headers.get("retry-after"))).toBe(60)
+    const body = (await res.json()) as ImageScanErrorResponse
+    expect(body.code).toBe("AI_UNAVAILABLE")
+    expect(scannerMock.scanProofImageAndScreen).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it("durably rate-limits missing-Origin non-browser probes without burning the global daily cap and caps spoofed Origin", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.imageScan, "2")
+
+    // 1. Non-browser requests with NO Origin / Referer: never reach AI, durably rate-limited on 6th hit
+    for (let i = 0; i < 5; i += 1) {
+      const noOriginReq = new NextRequest("https://beta.give.vn/api/ai-checker/scan-image", {
+        method: "POST",
+        headers: {
+          "content-type": "multipart/form-data; boundary=----NoOrigin",
+          "x-real-ip": "198.51.100.200",
+        },
+        body: new Uint8Array([1, 2, 3]),
+      })
+      const res = await POST(noOriginReq)
+      expect(res.status).toBe(403)
+    }
+
+    const sixthNoOrigin = await POST(
+      new NextRequest("https://beta.give.vn/api/ai-checker/scan-image", {
+        method: "POST",
+        headers: {
+          "content-type": "multipart/form-data; boundary=----NoOrigin",
+          "x-real-ip": "198.51.100.200",
+        },
+        body: new Uint8Array([1, 2, 3]),
+      })
+    )
+    expect(sixthNoOrigin.status).toBe(429)
+    expect(Number(sixthNoOrigin.headers.get("retry-after"))).toBeGreaterThan(0)
+    expect(scannerMock.scanProofImageAndScreen).not.toHaveBeenCalled()
+
+    // 2. Spoofed same-Origin non-browser requests (no Sec-Fetch-Site) still hit the global daily cap of 2
+    const spoof1 = await POST(
+      buildMultipartRequest(VALID_PNG_BYTES, {
+        headers: { origin: "https://beta.give.vn", "sec-fetch-site": "", "x-real-ip": "198.51.100.201" },
+      })
+    )
+    const spoof2 = await POST(
+      buildMultipartRequest(VALID_PNG_BYTES, {
+        headers: { origin: "https://beta.give.vn", "sec-fetch-site": "", "x-real-ip": "198.51.100.202" },
+      })
+    )
+    const spoof3 = await POST(
+      buildMultipartRequest(VALID_PNG_BYTES, {
+        headers: { origin: "https://beta.give.vn", "sec-fetch-site": "", "x-real-ip": "198.51.100.203" },
+      })
+    )
+    expect(spoof1.status).toBe(200)
+    expect(spoof2.status).toBe(200)
+    expect(spoof3.status).toBe(429)
+    expect(scannerMock.scanProofImageAndScreen).toHaveBeenCalledTimes(2)
   })
 })

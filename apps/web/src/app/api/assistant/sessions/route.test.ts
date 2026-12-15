@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -16,7 +16,9 @@ vi.mock("@/lib/admin-queues", () => ({
   getCachedAdminRoles: async () => mocks.adminRoles,
 }))
 
-const { resetAssistantChatStateForTest } = await import("@/server/dosclaw-chat")
+const { ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY, resetAssistantChatStateForTest } =
+  await import("@/server/dosclaw-chat")
+const { AI_DAILY_CAP_ENV_KEYS, setAiRateLimitStoreForTests } = await import("@/server/rate-limit/ai-rate-limit")
 const { POST } = await import("./route")
 
 function makePost(body: unknown, headers: Record<string, string> = {}) {
@@ -36,7 +38,14 @@ function makePost(body: unknown, headers: Record<string, string> = {}) {
 beforeEach(() => {
   mocks.session = null
   mocks.adminRoles = { moderates: false, finance: false, admin: false }
+  setAiRateLimitStoreForTests(null)
   resetAssistantChatStateForTest()
+})
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe("POST /api/assistant/sessions", () => {
@@ -82,5 +91,71 @@ describe("POST /api/assistant/sessions", () => {
     const staffAdmin = await POST(makePost({ mode: "admin" }))
     expect(staffAdmin.status).toBe(200)
     expect(await staffAdmin.json()).toMatchObject({ mode: "admin", provider: "guided" })
+  })
+
+  it("rate limits public session creation (10 / 15 min per IP) with 429 and Retry-After", async () => {
+    for (let i = 0; i < ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.limit; i += 1) {
+      const res = await POST(makePost({ mode: "public" }, { "x-real-ip": "203.0.113.88" }))
+      expect(res.status).toBe(200)
+    }
+
+    const blocked = await POST(makePost({ mode: "public" }, { "x-real-ip": "203.0.113.88" }))
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get("cache-control")).toBe("no-store")
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0)
+    const body = (await blocked.json()) as { error: string; messageVi: string }
+    expect(body.error).toBe("rate_limited")
+    expect(body.messageVi).toContain("10 phiên")
+  })
+
+  it("enforces global daily cap on public session creation across distinct IPs with 429 and Vietnamese copy", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.publicChatSessions, "2")
+
+    expect((await POST(makePost({ mode: "public" }, { "x-real-ip": "203.0.113.101" }))).status).toBe(200)
+    expect((await POST(makePost({ mode: "public" }, { "x-real-ip": "203.0.113.102" }))).status).toBe(200)
+
+    const capped = await POST(makePost({ mode: "public" }, { "x-real-ip": "203.0.113.103" }))
+    expect(capped.status).toBe(429)
+    expect(Number(capped.headers.get("retry-after"))).toBeGreaterThan(0)
+    const body = (await capped.json()) as { error: string; messageVi: string }
+    expect(body.error).toBe("rate_limited")
+    expect(body.messageVi).toContain("hạn mức tạo phiên trong ngày")
+  })
+
+  it("fails closed with 503 in VERCEL_ENV=production when durable store is unavailable", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
+
+    const res = await POST(makePost({ mode: "public" }, { "x-real-ip": "203.0.113.199" }))
+    expect(res.status).toBe(503)
+    expect(Number(res.headers.get("retry-after"))).toBe(60)
+    expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it("durably rate-limits missing-Origin probes without burning global daily cap", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.publicChatSessions, "1")
+
+    for (let i = 0; i < ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.limit; i += 1) {
+      const noOrigin = new NextRequest("https://beta.give.vn/api/assistant/sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "198.51.100.220" },
+        body: JSON.stringify({ mode: "public" }),
+      })
+      expect((await POST(noOrigin)).status).toBe(403)
+    }
+
+    const blocked = await POST(
+      new NextRequest("https://beta.give.vn/api/assistant/sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "198.51.100.220" },
+        body: JSON.stringify({ mode: "public" }),
+      })
+    )
+    expect(blocked.status).toBe(429)
+
+    // Legitimate same-origin visitor still gets the 1 global daily slot
+    expect((await POST(makePost({ mode: "public" }, { "x-real-ip": "198.51.100.221" }))).status).toBe(200)
   })
 })
