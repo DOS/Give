@@ -71,9 +71,11 @@ import {
   type DosafeCallResult,
   type DosafeCheckOptions,
 } from "@/server/ai-screening"
+import { isSessionRejected } from "@/server/contributions"
 import {
   AI_DAILY_CAP_DEFAULTS,
   AI_DAILY_CAP_ENV_KEYS,
+  checkAiRateLimitDryRun,
   consumeAiRateLimit,
   getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
   resetDefaultInMemoryAiRateLimitStoreForTests,
@@ -157,7 +159,13 @@ export type CampaignCoachModelOutput = z.infer<typeof CampaignCoachOutputSchema>
 
 export type CampaignPreflightServiceResult =
   | { ok: true; data: CampaignPreflightResponse }
-  | { ok: false; status: 403 | 500; error: "forbidden" | "preflight_failed"; messageVi: string }
+  | {
+      ok: false
+      status: 401 | 403 | 429 | 500 | 503
+      error: "unauthorized" | "forbidden" | "rate_limited" | "preflight_failed" | "ai_unavailable"
+      messageVi: string
+      retryAfterSeconds?: number
+    }
 
 export interface CampaignPreflightDeps {
   /** Strictly RLS-scoped Supabase client (`dbAs(session.accessToken)`). Never `dbService()`. */
@@ -167,6 +175,7 @@ export interface CampaignPreflightDeps {
   dosafeOptions?: DosafeCheckOptions
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
   generateTextImpl?: typeof generateText
+  rateLimitStore?: AiRateLimitStore
   nowMs?: number
 }
 
@@ -208,16 +217,11 @@ export type CampaignPreflightRateLimitResult =
       limit: number
     }
 
-/**
- * Durable cross-instance rate limit for `POST /api/campaigns/ai-preflight`:
- * 8 requests per 15 minutes per authenticated user bucket plus global daily cap
- * (`GIVE_AI_DAILY_CAP_CAMPAIGN_PREFLIGHT`), failing closed in deployed
- * environments if the durable store is unavailable.
- */
-export async function checkCampaignPreflightRateLimit(
-  clientKey: string,
-  nowOrOptions?: number | CampaignPreflightRateLimitCheckOptions
-): Promise<CampaignPreflightRateLimitResult> {
+function resolveCampaignPreflightRateLimitOptions(nowOrOptions?: number | CampaignPreflightRateLimitCheckOptions): {
+  options: CampaignPreflightRateLimitCheckOptions
+  env: Readonly<Record<string, string | undefined>>
+  globalDailyCap: number | null
+} {
   const options: CampaignPreflightRateLimitCheckOptions =
     typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
   const env = options.env ?? process.env
@@ -225,7 +229,60 @@ export async function checkCampaignPreflightRateLimit(
     options.includeGlobalCap === false
       ? null
       : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.campaignPreflight, AI_DAILY_CAP_DEFAULTS.campaignPreflight, env)
+  return { options, env, globalDailyCap }
+}
 
+/**
+ * Pure read-only check (`p_dry_run = true`) of the durable rate limit for
+ * `clientKey`. NEVER inserts or mutates any counter so unverified or
+ * unauthorized probes cannot burn user or global daily quota before PostgREST
+ * verifies the JWT and campaign access inside `runCampaignPreflight`.
+ */
+export async function isCampaignPreflightRateLimited(
+  clientKey: string,
+  nowOrOptions?: number | CampaignPreflightRateLimitCheckOptions
+): Promise<CampaignPreflightRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveCampaignPreflightRateLimitOptions(nowOrOptions)
+  const decision = await checkAiRateLimitDryRun({
+    endpoint: "campaign_preflight",
+    clientKey,
+    clientLimit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
+    return {
+      allowed: false,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    }
+  }
+
+  return {
+    allowed: true,
+    remaining: decision.remaining,
+    limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+  }
+}
+
+/**
+ * Durable cross-instance rate limit consumption for `POST /api/campaigns/ai-preflight`:
+ * 8 requests per 15 minutes per authenticated user bucket plus global daily cap
+ * (`GIVE_AI_DAILY_CAP_CAMPAIGN_PREFLIGHT`), failing closed in deployed
+ * environments if the durable store is unavailable. Must only be called AFTER
+ * PostgREST cryptographically verifies the JWT and campaign access.
+ */
+export async function checkCampaignPreflightRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | CampaignPreflightRateLimitCheckOptions
+): Promise<CampaignPreflightRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveCampaignPreflightRateLimitOptions(nowOrOptions)
   const decision = await consumeAiRateLimit({
     endpoint: "campaign_preflight",
     clientKey,
@@ -941,16 +998,18 @@ async function runPreflightScreeningLayers(
 // Main Campaign Pre-Flight Orchestrator
 // ---------------------------------------------------------------------------
 
+const UNAUTHORIZED_MESSAGE_VI = "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại."
 const FORBIDDEN_CAMPAIGN_MESSAGE_VI = "Bạn không có quyền chạy kiểm tra tiền kiểm AI cho chiến dịch này."
 const AUTHZ_CHECK_FAILED_MESSAGE_VI =
   "Không thể xác minh quyền truy cập chiến dịch lúc này. Vui lòng thử lại sau ít phút."
 
 /**
  * Orchestrates the full authenticated Campaign Pre-Flight check:
- * 1. Enforces RLS & `#264` co-organizer isolation via `dbAs(session.accessToken)` ONLY.
- * 2. Runs pure deterministic Decree 93 / Transparency pre-flight scorer.
- * 3. Runs Give's Layers 1–3 Trust & DOSafe screening (zero duplicate LLM call).
- * 4. Runs DOS Claw (primary) -> Vercel AI Gateway -> deterministic fallback coach,
+ * 1. Verifies the caller's JWT and `#264` co-organizer isolation via PostgREST (`dbAs(session.accessToken)` ONLY).
+ * 2. Consumes durable per-user + global daily quota strictly AFTER PostgREST authz succeeds.
+ * 3. Runs pure deterministic Decree 93 / Transparency pre-flight scorer.
+ * 4. Runs Give's Layers 1–3 Trust & DOSafe screening (zero duplicate LLM call).
+ * 5. Runs DOS Claw (primary) -> Vercel AI Gateway -> deterministic fallback coach,
  *    with strict `<untrusted_campaign_draft>` isolation, PII redaction, and exact
  *    `BigInt` milestone sum re-validation.
  */
@@ -962,15 +1021,24 @@ export async function runCampaignPreflight(
   const nowMs = deps.nowMs ?? Date.now()
   const db = deps.db ?? dbAs(session.accessToken)
 
-  let scope: CampaignPreflightScope = "full_owner"
-  let effectiveMilestones = request.milestones
-  let screeningInput: ScreeningInput
+  let authorizedCampaign: CampaignWithRefs | null = null
+  let isOwner = true
 
+  // 1. Cryptographically verify JWT & campaign access against PostgREST BEFORE
+  //    consuming any durable rate-limit or global daily quota.
   if (request.campaignId) {
     let campaign: CampaignWithRefs | null = null
     try {
       campaign = await getCampaignById(db, request.campaignId)
-    } catch {
+    } catch (error) {
+      if (isSessionRejected(error)) {
+        return {
+          ok: false,
+          status: 401,
+          error: "unauthorized",
+          messageVi: UNAUTHORIZED_MESSAGE_VI,
+        }
+      }
       return {
         ok: false,
         status: 500,
@@ -988,12 +1056,20 @@ export async function runCampaignPreflight(
       }
     }
 
-    const isOwner = campaign.organizer_id === session.user.id
+    isOwner = campaign.organizer_id === session.user.id
     if (!isOwner) {
       let role: string | null = null
       try {
         role = await getMyCampaignRole(db, campaign.id)
-      } catch {
+      } catch (error) {
+        if (isSessionRejected(error)) {
+          return {
+            ok: false,
+            status: 401,
+            error: "unauthorized",
+            messageVi: UNAUTHORIZED_MESSAGE_VI,
+          }
+        }
         return {
           ok: false,
           status: 500,
@@ -1010,14 +1086,81 @@ export async function runCampaignPreflight(
           messageVi: FORBIDDEN_CAMPAIGN_MESSAGE_VI,
         }
       }
+    }
 
+    authorizedCampaign = campaign
+  } else {
+    // Unsaved draft (`surface === "create"` or editor without campaignId):
+    // execute an RLS-scoped PostgREST lookup so forged/expired JWTs are
+    // rejected with 401 before burning per-user/global quota or calling AI.
+    try {
+      await getOrganizer(db, session.user.id)
+    } catch (error) {
+      if (isSessionRejected(error)) {
+        return {
+          ok: false,
+          status: 401,
+          error: "unauthorized",
+          messageVi: UNAUTHORIZED_MESSAGE_VI,
+        }
+      }
+      return {
+        ok: false,
+        status: 500,
+        error: "preflight_failed",
+        messageVi: AUTHZ_CHECK_FAILED_MESSAGE_VI,
+      }
+    }
+  }
+
+  // 2. Consume durable per-user HMAC + global daily quota strictly AFTER
+  //    PostgREST verifies the JWT & campaign access.
+  const clientKey = deriveCampaignPreflightRateLimitKey({ userId: session.user.id, env: deps.env })
+  const rateLimit = await checkCampaignPreflightRateLimit(clientKey, {
+    nowMs,
+    env: deps.env,
+    store: deps.rateLimitStore,
+  })
+  if (!rateLimit.allowed) {
+    const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
+    if (rateLimit.scope === "store_unavailable") {
+      return {
+        ok: false,
+        status: 503,
+        error: "ai_unavailable",
+        messageVi:
+          "Tính năng kiểm tra tiền kiểm AI tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Vui lòng thử lại sau ít phút.",
+        retryAfterSeconds,
+      }
+    }
+    const messageVi =
+      rateLimit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức kiểm tra tiền kiểm AI trong ngày để bảo đảm dịch vụ ổn định. Vui lòng thử lại vào ngày mai."
+        : `Bạn đã dùng quá giới hạn kiểm tra tiền kiểm AI (${rateLimit.limit} lần mỗi 15 phút). Vui lòng thử lại sau ${retryAfterSeconds} giây.`
+    return {
+      ok: false,
+      status: 429,
+      error: "rate_limited",
+      messageVi,
+      retryAfterSeconds,
+    }
+  }
+
+  let scope: CampaignPreflightScope = "full_owner"
+  let effectiveMilestones = request.milestones
+  let screeningInput: ScreeningInput
+
+  if (authorizedCampaign) {
+    if (!isOwner) {
       // #264 Co-Organizer Isolation: accepted editors get `content_only` scope.
       // STRICTLY IGNORE any financial fields & NEVER read/expose owner's phone,
       // legal_name, or receiving_accounts.
       scope = "content_only"
       const [dbMilestones, publicOrganizer] = await Promise.all([
-        request.milestones === undefined ? listMilestones(db, campaign.id).catch(() => []) : Promise.resolve(null),
-        getPublicOrganizer(db, campaign.id).catch(() => null),
+        request.milestones === undefined
+          ? listMilestones(db, authorizedCampaign.id).catch(() => [])
+          : Promise.resolve(null),
+        getPublicOrganizer(db, authorizedCampaign.id).catch(() => null),
       ])
 
       if (dbMilestones !== null) {
@@ -1030,8 +1173,8 @@ export async function runCampaignPreflight(
 
       screeningInput = {
         surface: "organizer",
-        campaignId: campaign.id,
-        campaignSlug: campaign.slug,
+        campaignId: authorizedCampaign.id,
+        campaignSlug: authorizedCampaign.slug,
         campaignType: request.campaignType,
         campaignTitle: request.title,
         campaignSummary: request.summary,
@@ -1057,7 +1200,9 @@ export async function runCampaignPreflight(
       // and bound receiving account when caller did not supply explicit overrides.
       scope = "full_owner"
       const [dbMilestones, organizer, accounts] = await Promise.all([
-        request.milestones === undefined ? listMilestones(db, campaign.id).catch(() => []) : Promise.resolve(null),
+        request.milestones === undefined
+          ? listMilestones(db, authorizedCampaign.id).catch(() => [])
+          : Promise.resolve(null),
         getOrganizer(db, session.user.id).catch(() => null),
         listMyAccounts(db, session.user.id).catch(() => []),
       ])
@@ -1070,7 +1215,7 @@ export async function runCampaignPreflight(
         }))
       }
 
-      const boundAccount = boundAccountOf(accounts, campaign.id)
+      const boundAccount = boundAccountOf(accounts, authorizedCampaign.id)
       const resolvedPhone = request.phone?.trim() || organizer?.phone || undefined
       const resolvedBankBin = request.bankBin?.trim() || boundAccount?.bank_bin || undefined
       const resolvedBankCode = resolvedBankBin ? (dosafeBankCodeFromBin(resolvedBankBin) ?? undefined) : undefined
@@ -1079,8 +1224,8 @@ export async function runCampaignPreflight(
 
       screeningInput = {
         surface: "organizer",
-        campaignId: campaign.id,
-        campaignSlug: campaign.slug,
+        campaignId: authorizedCampaign.id,
+        campaignSlug: authorizedCampaign.slug,
         campaignType: request.campaignType,
         campaignTitle: request.title,
         campaignSummary: request.summary,

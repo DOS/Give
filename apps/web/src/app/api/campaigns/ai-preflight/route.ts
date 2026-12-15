@@ -4,8 +4,8 @@ import { getSession } from "@/lib/auth/session"
 import {
   CAMPAIGN_PREFLIGHT_MAX_BODY_BYTES,
   CampaignPreflightRequestSchema,
-  checkCampaignPreflightRateLimit,
   deriveCampaignPreflightRateLimitKey,
+  isCampaignPreflightRateLimited,
   runCampaignPreflight,
 } from "@/server/campaign-preflight/preflight-service"
 import { isSameOriginRequest, readBoundedJsonBody } from "@/server/dosclaw-chat"
@@ -45,10 +45,11 @@ function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
  * 2. Authenticated session check via `getSession()` (`401`)
  * 3. Strict `application/json` + 24 KB streaming body cap (`415` / `413` / `400`)
  * 4. Strict Zod schema & 47-bank NAPAS BIN allowlist validation (`400`)
- * 5. Durable cross-instance HMAC-SHA256 rate limit (`8 req / 15 min`) + global daily cap (`429` / `503` + `Retry-After`)
- * 6. RLS-scoped owner / `#264` co-organizer isolation (`403` for unowned `campaignId`) +
- *    live DOSafe + DOS Claw / AI Gateway / deterministic coaching (`200`, `Cache-Control: no-store`,
- *    `X-Content-Type-Options: nosniff`)
+ * 5. Read-only durable cross-instance HMAC-SHA256 rate-limit pre-check (`8 req / 15 min`,
+ *    NEVER consumes quota) + global daily cap (`429` / `503` + `Retry-After`)
+ * 6. RLS-scoped PostgREST JWT verification + owner / `#264` co-organizer isolation (`401`/`403`)
+ *    followed by post-authz durable quota consumption + live DOSafe + DOS Claw / AI Gateway /
+ *    deterministic coaching (`200`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`)
  */
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
@@ -98,10 +99,13 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  // 5. Read-only durable per-user + global daily rate-limit pre-check (never
+  //    consumes quota before PostgREST verifies the JWT & campaign access inside
+  //    `runCampaignPreflight`).
   const clientKey = deriveCampaignPreflightRateLimitKey({
     userId: session.user.id,
   })
-  const rateLimit = await checkCampaignPreflightRateLimit(clientKey)
+  const rateLimit = await isCampaignPreflightRateLimited(clientKey)
   if (!rateLimit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
     if (rateLimit.scope === "store_unavailable") {
@@ -134,6 +138,18 @@ export async function POST(request: NextRequest) {
   try {
     const result = await runCampaignPreflight(validated.data, session)
     if (!result.ok) {
+      if ((result.status === 429 || result.status === 503) && result.retryAfterSeconds !== undefined) {
+        const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterSeconds))
+        return jsonResponse(
+          {
+            error: result.error,
+            messageVi: result.messageVi,
+            retryAfterSeconds,
+          },
+          result.status,
+          { "Retry-After": String(retryAfterSeconds) }
+        )
+      }
       return jsonResponse(
         {
           error: result.error,

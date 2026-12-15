@@ -475,14 +475,28 @@ describe("CampaignUpdateAssistant (DOS/Give#656)", () => {
           headers: { "Content-Type": "application/json" },
         })
       )
-      // 5th call: 429 with Retry-After header
+      // 5th call: 429 without server message falls back to Retry-After header
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: false, code: "RATE_LIMITED", error: "Quá giới hạn." }), {
+        new Response(JSON.stringify({}), {
           status: 429,
           headers: { "Content-Type": "application/json", "Retry-After": "45" },
         })
       )
-      // 6th call: malformed 200 JSON schema
+      // 6th call: 429 global daily cap prefers server Vietnamese message over raw seconds
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: false,
+            code: "RATE_LIMITED",
+            error: "Hệ thống đã đạt hạn mức kiểm tra cập nhật AI trong ngày. Vui lòng thử lại vào ngày mai.",
+          }),
+          {
+            status: 429,
+            headers: { "Content-Type": "application/json", "Retry-After": "43200" },
+          }
+        )
+      )
+      // 7th call: malformed 200 JSON schema
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ ok: true, scope: "unexpected" }), {
           status: 200,
@@ -548,13 +562,21 @@ describe("CampaignUpdateAssistant (DOS/Give#656)", () => {
     })
     expect(assistant.querySelector("[data-update-ai-error]")?.textContent).toContain("Vượt quá 16 KB.")
 
-    // 5. 429 with Retry-After
+    // 5. 429 without server message falls back to Retry-After
     await act(async () => {
       runBtn.click()
     })
     expect(assistant.querySelector("[data-update-ai-error]")?.textContent).toContain("45 giây")
 
-    // 6. Malformed 200 schema rejected by CampaignUpdateAiResponseSchema.safeParse
+    // 6. 429 global daily cap prefers server Vietnamese message over raw Retry-After seconds
+    await act(async () => {
+      runBtn.click()
+    })
+    const dailyCapError = assistant.querySelector("[data-update-ai-error]")?.textContent ?? ""
+    expect(dailyCapError).toContain("hạn mức")
+    expect(dailyCapError).not.toContain("43200 giây")
+
+    // 7. Malformed 200 schema rejected by CampaignUpdateAiResponseSchema.safeParse
     await act(async () => {
       runBtn.click()
     })
