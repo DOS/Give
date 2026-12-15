@@ -15,14 +15,25 @@ export const DOSCLAW_TOKEN_REFRESH_SKEW_MS = 30_000
 export const DOSCLAW_ASSERTION_LIFETIME_SECONDS = 300
 export const DOSCLAW_MAX_TOKEN_TTL_SECONDS = 3_600
 export const DOSCLAW_MAX_TOKEN_CACHE_ENTRIES = 128
+export const DOSCLAW_MIN_SESSION_SECRET_LENGTH = 32
 export const DOSCLAW_JWT_CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 const ES256_RAW_SIGNATURE_BYTES = 64
 const MAX_ERROR_BODY_BYTES = 32 * 1024
 const P256_CURVES = new Set(["prime256v1", "secp256r1", "P-256"])
 const ALLOWED_DOSCLAW_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+dos\.ai$/i
+const PEM_STRUCTURAL_RE = /^-----BEGIN (?:EC )?PRIVATE KEY-----[\s\S]+-----END (?:EC )?PRIVATE KEY-----$/
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/
 const SESSION_ID_RE = /^ses_[A-Za-z0-9._:-]+$/
+
+export interface DosClawReadinessReport {
+  mode: "dosclaw" | "deterministic_fallback"
+  ready: boolean
+  sessionSecretReady: boolean
+  missing: string[]
+  invalid: string[]
+  zeroAiGatewaySpend: true
+}
 
 export interface DosClawConfig {
   baseUrl: string
@@ -318,6 +329,90 @@ export function parseDosClawConfig(
     grantId,
     agentId,
     ...(subOrgRaw ? { subOrg: subOrgRaw } : {}),
+  }
+}
+
+/**
+ * Zero-secret Production cutover readiness diagnostic for DOS Claw (`DOS/DOS.AI#7053`).
+ * Inspects all 6 `DOSCLAW_*` environment variables and `GIVE_ASSISTANT_SESSION_SECRET`
+ * without ever returning, logging, or echoing any raw environment variable value,
+ * private key material, or secret substring.
+ */
+export function diagnoseDosClawReadiness(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): DosClawReadinessReport {
+  const missing: string[] = []
+  const invalid: string[] = []
+
+  const rawBaseUrl = env.DOSCLAW_API_BASE_URL?.trim() ?? ""
+  if (!rawBaseUrl) {
+    missing.push("DOSCLAW_API_BASE_URL")
+  } else if (!resolveDosClawBaseUrl(rawBaseUrl)) {
+    invalid.push("DOSCLAW_API_BASE_URL")
+  }
+
+  const appId = env.DOSCLAW_APP_ID?.trim() ?? ""
+  if (!appId) {
+    missing.push("DOSCLAW_APP_ID")
+  } else if (hasAsciiControlChars(appId)) {
+    invalid.push("DOSCLAW_APP_ID")
+  }
+
+  const keyId = env.DOSCLAW_KEY_ID?.trim() ?? ""
+  if (!keyId) {
+    missing.push("DOSCLAW_KEY_ID")
+  } else if (hasAsciiControlChars(keyId)) {
+    invalid.push("DOSCLAW_KEY_ID")
+  }
+
+  const rawPem = env.DOSCLAW_PRIVATE_KEY_PEM?.trim() ?? ""
+  if (!rawPem) {
+    missing.push("DOSCLAW_PRIVATE_KEY_PEM")
+  } else {
+    const normalizedPem = normalizePem(rawPem)
+    if (!PEM_STRUCTURAL_RE.test(normalizedPem) || !parseP256PrivateKey(normalizedPem)) {
+      invalid.push("DOSCLAW_PRIVATE_KEY_PEM")
+    }
+  }
+
+  const grantId = env.DOSCLAW_GRANT_ID?.trim() ?? ""
+  if (!grantId) {
+    missing.push("DOSCLAW_GRANT_ID")
+  } else if (hasAsciiControlChars(grantId)) {
+    invalid.push("DOSCLAW_GRANT_ID")
+  }
+
+  const agentId = env.DOSCLAW_AGENT_ID?.trim() ?? ""
+  if (!agentId) {
+    missing.push("DOSCLAW_AGENT_ID")
+  } else if (!encodeDosClawPathSegment(agentId)) {
+    invalid.push("DOSCLAW_AGENT_ID")
+  }
+
+  const subOrgRaw = env.DOSCLAW_SUB_ORG?.trim()
+  if (subOrgRaw !== undefined && subOrgRaw !== "" && hasAsciiControlChars(subOrgRaw)) {
+    invalid.push("DOSCLAW_SUB_ORG")
+  }
+
+  const sessionSecret = env.GIVE_ASSISTANT_SESSION_SECRET?.trim() ?? ""
+  let sessionSecretReady = false
+  if (!sessionSecret) {
+    missing.push("GIVE_ASSISTANT_SESSION_SECRET")
+  } else if (sessionSecret.length < DOSCLAW_MIN_SESSION_SECRET_LENGTH || hasAsciiControlChars(sessionSecret)) {
+    invalid.push("GIVE_ASSISTANT_SESSION_SECRET")
+  } else {
+    sessionSecretReady = true
+  }
+
+  const ready = missing.length === 0 && invalid.length === 0
+
+  return {
+    mode: ready ? "dosclaw" : "deterministic_fallback",
+    ready,
+    sessionSecretReady,
+    missing,
+    invalid,
+    zeroAiGatewaySpend: true,
   }
 }
 
