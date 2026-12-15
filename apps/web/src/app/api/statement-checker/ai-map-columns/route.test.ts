@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -16,6 +16,8 @@ vi.mock("@/server/statement-checker/ai-column-mapper", async (importOriginal) =>
 })
 
 const { resetAiColumnMapperRateLimitForTest } = await import("@/server/statement-checker/ai-column-mapper")
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const { POST } = await import("./route")
 
 const VALID_PAYLOAD = {
@@ -68,9 +70,16 @@ function makePost(body: unknown, headers: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
+  setAiRateLimitStoreForTests(null)
   resetAiColumnMapperRateLimitForTest()
   mapperMock.mapStatementColumnsWithAi.mockReset()
   mapperMock.mapStatementColumnsWithAi.mockResolvedValue(VALID_AI_RESULT)
+})
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 describe("POST /api/statement-checker/ai-map-columns (DOS/Give#608)", () => {
@@ -207,5 +216,74 @@ describe("POST /api/statement-checker/ai-map-columns (DOS/Give#608)", () => {
       error: "ai_unavailable",
       messageVi: "Dịch vụ AI hỗ trợ nhận diện cột hiện chưa sẵn sàng.",
     })
+  })
+
+  it("enforces global daily cap across distinct IPs with 429, Retry-After, Vietnamese manual fallback, and zero LLM calls", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.columnMap, "2")
+
+    expect((await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "203.0.113.101" }))).status).toBe(200)
+    expect((await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "203.0.113.102" }))).status).toBe(200)
+
+    const capped = await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "203.0.113.103" }))
+    expect(capped.status).toBe(429)
+    expect(capped.headers.get("cache-control")).toBe("no-store")
+    expect(Number(capped.headers.get("retry-after"))).toBeGreaterThan(0)
+    const body = (await capped.json()) as { error: string; messageVi: string }
+    expect(body.error).toBe("rate_limited")
+    expect(body.messageVi).toContain("hạn mức nhận diện cột bằng AI trong ngày")
+    expect(body.messageVi).toContain("chọn cột thủ công")
+    expect(mapperMock.mapStatementColumnsWithAi).toHaveBeenCalledTimes(2)
+  })
+
+  it("shares durable counters across simulated instances via shared AiRateLimitStore", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    setAiRateLimitStoreForTests(sharedStore)
+
+    for (let i = 0; i < 5; i += 1) {
+      expect((await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "198.51.100.50" }))).status).toBe(200)
+    }
+    const sixth = await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "198.51.100.50" }))
+    expect(sixth.status).toBe(429)
+    expect(mapperMock.mapStatementColumnsWithAi).toHaveBeenCalledTimes(5)
+  })
+
+  it("fails closed with 503 in VERCEL_ENV=production when durable store is unavailable and never calls LLM", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
+
+    const res = await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "203.0.113.151" }))
+    expect(res.status).toBe(503)
+    expect(Number(res.headers.get("retry-after"))).toBe(60)
+    expect(mapperMock.mapStatementColumnsWithAi).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it("durably rate-limits missing-Origin non-browser probes without burning the global daily cap", async () => {
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.columnMap, "1")
+
+    for (let i = 0; i < 5; i += 1) {
+      const noOrigin = new NextRequest("https://beta.give.vn/api/statement-checker/ai-map-columns", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "198.51.100.210" },
+        body: JSON.stringify(VALID_PAYLOAD),
+      })
+      expect((await POST(noOrigin)).status).toBe(403)
+    }
+
+    const sixth = await POST(
+      new NextRequest("https://beta.give.vn/api/statement-checker/ai-map-columns", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "198.51.100.210" },
+        body: JSON.stringify(VALID_PAYLOAD),
+      })
+    )
+    expect(sixth.status).toBe(429)
+    expect(mapperMock.mapStatementColumnsWithAi).not.toHaveBeenCalled()
+
+    // Global daily budget of 1 was preserved for legitimate same-origin request
+    const valid = await POST(makePost(VALID_PAYLOAD, { "x-real-ip": "198.51.100.211" }))
+    expect(valid.status).toBe(200)
   })
 })

@@ -93,6 +93,7 @@ export const CLOSING_IMPACT_AI_ERROR_CODES = [
   "UNSUPPORTED_MEDIA_TYPE",
   "PAYLOAD_TOO_LARGE",
   "RATE_LIMITED",
+  "AI_UNAVAILABLE",
   "INTERNAL_ERROR",
 ] as const
 export type ClosingImpactAiErrorCode = (typeof CLOSING_IMPACT_AI_ERROR_CODES)[number]

@@ -1,13 +1,12 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import { maskBankAccountForDisplay } from "@/lib/ai-screening/types"
 import type { Session } from "@/lib/auth/session"
-import { getCampaignById, listMilestones, type CampaignWithRefs, type Db, type Milestone } from "@/lib/campaigns"
+import { getCampaignById, type CampaignWithRefs, type Db, type Milestone } from "@/lib/campaigns"
 import {
   clampNormalizedBox,
   DISBURSEMENT_AI_CONFIDENCE_LEVELS,
@@ -28,16 +27,24 @@ import {
 } from "@/lib/disbursement-receipt"
 import { getOutgoing, type OutgoingWithState } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
-import { hasAiGatewayCredentials, redactPiiForLlm } from "@/server/ai-screening"
+import { redactPiiForLlm } from "@/server/ai-screening"
 import { scrubReturnedTextPii } from "@/server/campaign-preflight/preflight-service"
 import { isSessionRejected } from "@/server/contributions"
-
-export const DEFAULT_DISBURSEMENT_AI_MODEL = "google/gemini-2.5-flash"
-export const DISBURSEMENT_AI_TIMEOUT_MS = 18_000
-export const DISBURSEMENT_AI_MAX_OUTPUT_TOKENS = 1_200
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  checkAiRateLimitDryRun,
+  consumeAiRateLimit,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 export const DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS = 10
 export const DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
+export const DISBURSEMENT_AI_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const DISBURSEMENT_AI_RATE_LIMIT_MAX_BUCKETS = 10_000
 
 const MAX_PROMPT_MILESTONES = 15
@@ -107,121 +114,133 @@ const DB_ERROR_MESSAGE_VI =
   "Không thể xác minh thông tin chiến dịch hoặc giao dịch lúc này. Vui lòng thử lại sau ít phút."
 const AI_UNAVAILABLE_MESSAGE_VI =
   "Trợ lý AI đọc chứng từ tạm thời chưa sẵn sàng. Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân (chạy 100% trên trình duyệt) và tự nhập nội dung giải trình."
-const SCAN_FAILED_MESSAGE_VI =
-  "Không thể phân tích ảnh chứng từ lúc này (kết nối AI gián đoạn hoặc ảnh quá mờ). Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân (chạy 100% trên trình duyệt) và nhập giải trình thủ công."
 
 // ---------------------------------------------------------------------------
-// Dedicated per-user HMAC-SHA256 sliding-window rate limiter (10 req / 15 min)
-// Namespace: "give:disbursement-ai-check:user:<userId>" (bounded 10,000 buckets)
+// Durable cross-instance per-user HMAC-SHA256 rate limiter (10 req / 15 min)
+// + global daily spend cap (`GIVE_AI_DAILY_CAP_RECEIPT_READER`)
 // ---------------------------------------------------------------------------
-
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < DISBURSEMENT_AI_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < DISBURSEMENT_AI_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - DISBURSEMENT_AI_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
-}
 
 /**
  * Derives a privacy-preserving per-user HMAC-SHA256 rate-limit key
  * (`give:disbursement-ai-check:user:${userId}`), independent of client IP so
  * rotating proxy headers cannot bypass organizer Vision quota.
  */
-export function deriveDisbursementAiRateLimitKey(options: { userId: string; secretOverride?: string }): string {
-  const secret = resolveRateLimitSecret(options.secretOverride)
+export function deriveDisbursementAiRateLimitKey(options: {
+  userId: string
+  secretOverride?: string
+  env?: Readonly<Record<string, string | undefined>>
+}): string {
+  const secret = resolveAiRateLimitHmacSecret(options.env ?? process.env, options.secretOverride)
   return createHmac("sha256", secret)
     .update(`give:disbursement-ai-check:user:${options.userId.trim()}`)
     .digest("base64url")
 }
 
+export interface DisbursementAiRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
 export type DisbursementAiRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
+
+function resolveDisbursementRateLimitOptions(nowOrOptions?: number | DisbursementAiRateLimitCheckOptions): {
+  options: DisbursementAiRateLimitCheckOptions
+  env: Readonly<Record<string, string | undefined>>
+  globalDailyCap: number | null
+} {
+  const options: DisbursementAiRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.receiptReader, AI_DAILY_CAP_DEFAULTS.receiptReader, env)
+  return { options, env, globalDailyCap }
+}
 
 /**
- * Pure read-only check of the sliding-window rate limit for `clientKey`.
- * Does NOT insert or mutate any bucket so unverified / unauthorized requests
- * can never create or evict in-memory rate-limit state before PostgREST
- * verifies the JWT and campaign ownership.
+ * Pure read-only check (`p_dry_run = true`) of the durable rate limit for
+ * `clientKey`. NEVER inserts or mutates any counter so unverified or
+ * unauthorized requests can never consume user quota before PostgREST verifies
+ * the JWT and campaign ownership.
  */
-export function isDisbursementAiRateLimited(clientKey: string, now = Date.now()): DisbursementAiRateLimitResult {
-  const cutoff = now - DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function isDisbursementAiRateLimited(
+  clientKey: string,
+  nowOrOptions?: number | DisbursementAiRateLimitCheckOptions
+): Promise<DisbursementAiRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveDisbursementRateLimitOptions(nowOrOptions)
+  const decision = await checkAiRateLimitDryRun({
+    endpoint: "receipt_reader",
+    clientKey,
+    clientLimit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: DISBURSEMENT_AI_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
 
-  if (active.length >= DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS) {
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS - now) / 1000))
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
   return {
     allowed: true,
-    remaining: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
 /**
- * Mutating sliding-window rate-limit check & slot consumption:
- * 10 requests per 15 minutes per verified campaign owner, bounded to 10,000 buckets.
- * Must only be invoked AFTER PostgREST verifies the JWT & campaign ownership.
+ * Durable cross-instance rate-limit check & slot consumption:
+ * 10 requests per 15 minutes per verified campaign owner plus global daily cap
+ * (`GIVE_AI_DAILY_CAP_RECEIPT_READER`). Must only be invoked AFTER PostgREST
+ * verifies the JWT & campaign ownership.
  */
-export function consumeDisbursementAiRateLimit(clientKey: string, now = Date.now()): DisbursementAiRateLimitResult {
-  const cutoff = now - DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function consumeDisbursementAiRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | DisbursementAiRateLimitCheckOptions
+): Promise<DisbursementAiRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveDisbursementRateLimitOptions(nowOrOptions)
+  const decision = await consumeAiRateLimit({
+    endpoint: "receipt_reader",
+    clientKey,
+    clientLimit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: DISBURSEMENT_AI_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
 
-  if (active.length >= DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + DISBURSEMENT_AI_RATE_LIMIT_WINDOW_MS - now) / 1000))
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(now)
-  }
-
-  active.push(now)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: DISBURSEMENT_AI_RATE_LIMIT_MAX_REQUESTS,
   }
 }
@@ -229,23 +248,19 @@ export function consumeDisbursementAiRateLimit(clientKey: string, now = Date.now
 /** Alias for `consumeDisbursementAiRateLimit`. */
 export const checkDisbursementAiRateLimit = consumeDisbursementAiRateLimit
 
-/** Returns current in-memory bucket count (for tests). */
+/** Returns current in-memory fallback bucket count (for tests). */
 export function getDisbursementAiRateLimitBucketCountForTest(): number {
-  return rateLimitBuckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears local/test in-memory rate-limit buckets (for tests). */
 export function resetDisbursementAiRateLimitForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }
 
 // ---------------------------------------------------------------------------
 // Text sanitization, milestone prompt building & model output normalization
 // ---------------------------------------------------------------------------
-
-export function resolveDisbursementAiModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return env.GIVE_AI_DISBURSEMENT_MODEL?.trim() || env.GIVE_AI_VISION_MODEL?.trim() || DEFAULT_DISBURSEMENT_AI_MODEL
-}
 
 function stripControlChars(raw: string): string {
   let out = ""
@@ -436,7 +451,7 @@ export interface DisbursementAiCheckDeps {
   /** Strictly RLS-scoped Supabase client (`dbAs(session.accessToken)`). Never `dbService()`. */
   db?: Db
   env?: Readonly<Record<string, string | undefined>>
-  generateTextImpl?: typeof generateText
+  rateLimitStore?: AiRateLimitStore
   nowMs?: number
 }
 
@@ -451,18 +466,20 @@ export type DisbursementAiCheckServiceResult =
     }
 
 /**
- * Ephemeral in-RAM Vision disbursement receipt reconciliation & Decree 13 PII
- * risk checker:
+ * Ephemeral in-RAM disbursement receipt AI check orchestrator:
  * 1. Exclusively uses `dbAs(session.accessToken)` under RLS (ZERO `dbService()`).
  * 2. Enforces strict owner-only access (`campaign.organizer_id === session.user.id`):
  *    non-owners and `#264` co-organizer editors receive `403` before reading
- *    any outgoing transactions or milestones.
+ *    any outgoing transactions or consuming rate limits.
  * 3. Rejects missing transactions (`404`) and bank-returned transactions (`400`).
- * 4. Calls Vercel AI Gateway (`google/gemini-2.5-flash`) with `<untrusted_proof_image>`
- *    prompt-injection isolation, scrubs every returned string via VND-preserving
- *    `scrubReturnedTextPii`, and reconciles against authoritative DB `tx.amount`
- *    & `tx.booked_at` with exact `BigInt` math.
- * 5. Zero DB/storage writes, zero logging of image bytes or raw PII.
+ * 4. Enforces durable per-user HMAC + global daily quota strictly AFTER PostgREST
+ *    verifies the JWT & campaign ownership.
+ * 5. Vercel AI Gateway vision calls are intentionally disabled (owner decision
+ *    2026-12-15, DOS/Give#718 — `$0` Vercel AI spend): returns a clean `503`
+ *    `AI_UNAVAILABLE` response guiding the organizer to use the 100% browser-local
+ *    PII redaction tool and manual disbursement entry until DOS Claw vision is
+ *    explicitly integrated.
+ * 6. Zero external AI calls, zero DB/storage writes, zero logging of image bytes or raw PII.
  */
 export async function runDisbursementReceiptAiCheck(
   input: DisbursementAiCheckInput,
@@ -473,7 +490,7 @@ export async function runDisbursementReceiptAiCheck(
   const env = deps.env ?? process.env
   const nowMs = deps.nowMs ?? Date.now()
 
-  // 1. Strict owner-only authorization BEFORE reading transaction or milestones.
+  // 1. Strict owner-only authorization BEFORE reading transaction or consuming quota.
   let campaign: CampaignWithRefs | null = null
   try {
     campaign = await getCampaignById(db, input.campaignId)
@@ -488,16 +505,10 @@ export async function runDisbursementReceiptAiCheck(
     return { ok: false, status: 403, code: "FORBIDDEN", error: FORBIDDEN_MESSAGE_VI }
   }
 
-  // 2. Load authoritative outgoing transaction & campaign milestones under RLS.
+  // 2. Load authoritative outgoing transaction under RLS.
   let tx: OutgoingWithState | null = null
-  let milestones: Milestone[] = []
   try {
-    const [loadedTx, loadedMilestones] = await Promise.all([
-      getOutgoing(db, campaign.id, input.transactionId),
-      listMilestones(db, campaign.id),
-    ])
-    tx = loadedTx
-    milestones = loadedMilestones
+    tx = await getOutgoing(db, campaign.id, input.transactionId)
   } catch (error) {
     if (isSessionRejected(error)) {
       return { ok: false, status: 401, code: "UNAUTHORIZED", error: UNAUTHORIZED_MESSAGE_VI }
@@ -513,68 +524,41 @@ export async function runDisbursementReceiptAiCheck(
     return { ok: false, status: 400, code: "RETURNED_TRANSACTION", error: RETURNED_TX_MESSAGE_VI }
   }
 
-  // 3. Consume per-user HMAC sliding-window quota strictly AFTER PostgREST
+  // 3. Consume durable per-user HMAC + global daily quota strictly AFTER PostgREST
   //    verifies the JWT & confirms campaign ownership, preventing forged-JWT
-  //    bucket exhaustion / LRU eviction DoS.
-  const clientKey = deriveDisbursementAiRateLimitKey({ userId: session.user.id })
-  const rateLimit = consumeDisbursementAiRateLimit(clientKey, nowMs)
+  //    bucket exhaustion / quota abuse.
+  const clientKey = deriveDisbursementAiRateLimitKey({ userId: session.user.id, env })
+  const rateLimit = await consumeDisbursementAiRateLimit(clientKey, {
+    nowMs,
+    env,
+    store: deps.rateLimitStore,
+  })
   if (!rateLimit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
+    if (rateLimit.scope === "store_unavailable") {
+      return {
+        ok: false,
+        status: 503,
+        code: "AI_UNAVAILABLE",
+        error:
+          "Trợ lý AI đọc chứng từ tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân trên trình duyệt và tự nhập giải trình.",
+        retryAfterSeconds,
+      }
+    }
+    const error =
+      rateLimit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức đọc chứng từ giải ngân bằng AI trong ngày để bảo đảm dịch vụ ổn định. Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân trên trình duyệt và tự nhập giải trình, hoặc thử lại vào ngày mai."
+        : `Bạn đã dùng hết ${rateLimit.limit} lượt kiểm tra chứng từ bằng AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`
     return {
       ok: false,
       status: 429,
       code: "RATE_LIMITED",
-      error: `Bạn đã dùng hết ${rateLimit.limit} lượt kiểm tra chứng từ bằng AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`,
+      error,
       retryAfterSeconds,
     }
   }
 
-  // 4. Check Vercel AI Gateway credentials (graceful 503 with local redaction fallback notice).
-  if (!hasAiGatewayCredentials(env)) {
-    return { ok: false, status: 503, code: "AI_UNAVAILABLE", error: AI_UNAVAILABLE_MESSAGE_VI }
-  }
-
-  // 5. Multimodal Vision extraction with explicit <untrusted_proof_image> delimiters.
-  const model = resolveDisbursementAiModel(env)
-  const generateTextFn = deps.generateTextImpl ?? generateText
-  const userPrompt = buildDisbursementVisionUserPrompt(campaign, milestones)
-
-  let rawOutput: DisbursementVisionModelOutput
-  try {
-    const result = await generateTextFn({
-      model,
-      instructions: DISBURSEMENT_VISION_INSTRUCTIONS,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: userPrompt },
-            { type: "text", text: "<untrusted_proof_image>" },
-            { type: "image", image: input.bytes, mediaType: input.mimeType },
-            { type: "text", text: "</untrusted_proof_image>" },
-          ],
-        },
-      ],
-      output: Output.object({
-        schema: DisbursementVisionModelOutputSchema,
-        name: "GiveDisbursementReceiptAnalysis",
-        description:
-          "Structured Vietnamese disbursement receipt extraction, Decree 13 PII risk detection, and category/milestone suggestions.",
-      }),
-      maxOutputTokens: DISBURSEMENT_AI_MAX_OUTPUT_TOKENS,
-      abortSignal: AbortSignal.timeout(DISBURSEMENT_AI_TIMEOUT_MS),
-    })
-
-    const validated = DisbursementVisionModelOutputSchema.safeParse(result.output)
-    if (!validated.success) {
-      return { ok: false, status: 502, code: "SCAN_FAILED", error: SCAN_FAILED_MESSAGE_VI }
-    }
-    rawOutput = validated.data
-  } catch {
-    return { ok: false, status: 502, code: "SCAN_FAILED", error: SCAN_FAILED_MESSAGE_VI }
-  }
-
-  // 5. Reconcile against authoritative DB tx, validate enums/milestones, and scrub all PII.
-  const normalized = normalizeDisbursementAiOutput(rawOutput, tx, milestones, nowMs)
-  return { ok: true, data: normalized }
+  // 4. Return graceful 503 with browser-local redaction & manual-entry guidance
+  //    (zero Vercel AI Gateway calls, DOS/Give#718).
+  return { ok: false, status: 503, code: "AI_UNAVAILABLE", error: AI_UNAVAILABLE_MESSAGE_VI }
 }

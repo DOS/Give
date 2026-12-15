@@ -1,8 +1,7 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import {
@@ -15,24 +14,23 @@ import {
   type ImageScanMimeType,
   type ImageScanResponse,
 } from "@/lib/ai-screening/image-scanner-types"
-import {
-  dosafeBankCodeFromBin,
-  maskBankAccountForDisplay,
-  maskPhoneForDisplay,
-  VN_BANK_BIN_TO_DOSAFE_CODE,
-  type ScreeningInput,
-} from "@/lib/ai-screening/types"
+import { maskBankAccountForDisplay, maskPhoneForDisplay, VN_BANK_BIN_TO_DOSAFE_CODE } from "@/lib/ai-screening/types"
 import { bankByBin } from "@/lib/banks"
 import { identifyBankFromText, normalizeHeaderText } from "@/lib/statement-checker/bank-detector"
-import { clientAddress } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  consumeAiRateLimit,
+  extractAiRateLimitClientIp,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
-import { hasAiGatewayCredentials } from "./ai-auditor"
 import { extractVnPhonesFromText, normalizeVnPhone } from "./phone-layer"
-import { runTrustScreening, type ScreeningEngineOptions } from "./screening-engine"
-
-export const DEFAULT_IMAGE_SCANNER_MODEL = "google/gemini-2.5-flash"
-export const IMAGE_SCANNER_TIMEOUT_MS = 18_000
-export const IMAGE_SCANNER_MAX_OUTPUT_TOKENS = 1_200
+import type { runTrustScreening, ScreeningEngineOptions } from "./screening-engine"
 
 export const IMAGE_SCANNER_RATE_LIMIT_NAMESPACE = "ai-checker-image-scan"
 export const IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS = 5
@@ -93,15 +91,7 @@ export const VISION_USER_PROMPT = [
 ].join("\n")
 
 const AI_UNAVAILABLE_ERROR_VI =
-  "Dịch vụ quét ảnh AI tạm thời chưa sẵn sàng. Bạn vẫn có thể chuyển sang tab Kiểm tra thủ công để nhập số điện thoại hoặc số tài khoản ngân hàng."
-
-const SCAN_FAILED_ERROR_VI =
-  "Không thể phân tích ảnh chụp lúc này (kết nối AI gián đoạn hoặc ảnh quá mờ). Vui lòng thử lại sau ít phút hoặc chuyển sang tab Kiểm tra thủ công để nhập thông tin."
-
-const NO_FUNDRAISING_DATA_MESSAGE_VI =
-  "Không tìm thấy thông tin kêu gọi quyên góp, số điện thoại hoặc số tài khoản ngân hàng trong ảnh này. Vui lòng chọn ảnh chụp rõ bài đăng kêu gọi, biên lai chuyển khoản hoặc ảnh sao kê."
-
-const SCREENED_SUCCESS_MESSAGE_VI = "Đã trích xuất thông tin từ ảnh và hoàn tất đối chiếu tự động qua Give & DOSafe."
+  "Tính năng quét ảnh AI tạm thời chưa sẵn sàng. Bạn vẫn có thể chuyển sang tab Kiểm tra thủ công để nhập số điện thoại, số tài khoản ngân hàng hoặc dán nội dung bài kêu gọi để đối chiếu ngay qua Give & DOSafe."
 
 /**
  * Isolated short aliases that are safe ONLY when matching an explicit bankName
@@ -232,10 +222,6 @@ const ISOLATED_BANK_NAME_ALIASES: Readonly<Record<string, string>> = {
 const DOSAFE_CODE_TO_BIN: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(VN_BANK_BIN_TO_DOSAFE_CODE).map(([bin, code]) => [code.toLowerCase(), bin])
 )
-
-export function resolveImageScannerModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return env.GIVE_AI_VISION_MODEL?.trim() || env.GIVE_AI_SCREENING_MODEL?.trim() || DEFAULT_IMAGE_SCANNER_MODEL
-}
 
 function sanitizeText(raw: string | null | undefined, maxChars: number): string | null {
   if (!raw) return null
@@ -473,228 +459,127 @@ export interface ScanProofImageInput {
 
 export interface ImageScannerDeps {
   env?: Readonly<Record<string, string | undefined>>
-  generateTextImpl?: typeof generateText
   runTrustScreeningImpl?: typeof runTrustScreening
   screeningOptions?: ScreeningEngineOptions
+  rateLimitStore?: AiRateLimitStore
 }
 
 export type ScanProofImageResult = ImageScanResponse | ImageScanErrorResponse
 
 /**
- * Ephemeral in-RAM multimodal vision extraction + 47-bank NAPAS normalization +
- * 4-layer Give & DOSafe trust screening.
+ * Ephemeral in-RAM screenshot scanner entrypoint for `POST /api/ai-checker/scan-image`.
+ *
+ * Vercel AI Gateway vision calls are intentionally disabled (owner decision 2026-12-15,
+ * DOS/Give#718 — `$0` Vercel AI spend). Returns a clean, deterministic `AI_UNAVAILABLE`
+ * response with Vietnamese guidance to use the manual text/phone/bank tab until DOS Claw
+ * vision support is explicitly integrated.
  *
  * Security & privacy invariants:
- * - Zero disk/storage writes and zero logging of image bytes or raw PII.
- * - Strictly anonymous RLS DB access via `dbAs()` (never `dbService()`).
- * - Prompt-injection-hardened `<untrusted_proof_image>` instructions.
+ * - Zero external AI network calls, zero disk/storage writes, zero logging of image bytes or raw PII.
+ * - Strictly anonymous RLS DB boundary (never `dbService()`).
  */
 export async function scanProofImageAndScreen(
-  input: ScanProofImageInput,
-  deps: ImageScannerDeps = {}
+  _input: ScanProofImageInput,
+  _deps: ImageScannerDeps = {}
 ): Promise<ScanProofImageResult> {
-  const env = deps.env ?? process.env
-  if (!hasAiGatewayCredentials(env)) {
-    return {
-      ok: false,
-      code: "AI_UNAVAILABLE",
-      error: AI_UNAVAILABLE_ERROR_VI,
-    }
-  }
-
-  const model = resolveImageScannerModel(env)
-  const generateTextFn = deps.generateTextImpl ?? generateText
-
-  let rawOutput: VisionModelOutput
-  try {
-    const result = await generateTextFn({
-      model,
-      instructions: VISION_EXTRACTOR_INSTRUCTIONS,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: VISION_USER_PROMPT },
-            { type: "image", image: input.bytes, mediaType: input.mimeType },
-          ],
-        },
-      ],
-      output: Output.object({
-        schema: VisionModelOutputSchema,
-        name: "GiveProofImageExtraction",
-        description:
-          "Structured extraction of Vietnamese fundraising post, bank transfer receipt, or statement screenshot details.",
-      }),
-      maxOutputTokens: IMAGE_SCANNER_MAX_OUTPUT_TOKENS,
-      abortSignal: AbortSignal.timeout(IMAGE_SCANNER_TIMEOUT_MS),
-    })
-
-    const validated = VisionModelOutputSchema.safeParse(result.output)
-    if (!validated.success) {
-      return {
-        ok: false,
-        code: "SCAN_FAILED",
-        error: SCAN_FAILED_ERROR_VI,
-      }
-    }
-    rawOutput = validated.data
-  } catch {
-    return {
-      ok: false,
-      code: "SCAN_FAILED",
-      error: SCAN_FAILED_ERROR_VI,
-    }
-  }
-
-  const extraction = normalizeVisionExtraction(rawOutput)
-
-  if (!hasUsableScreeningSignal(extraction)) {
-    return {
-      ok: true,
-      extraction,
-      report: null,
-      message: NO_FUNDRAISING_DATA_MESSAGE_VI,
-    }
-  }
-
-  const primaryPhone = extraction.phones[0]?.phone
-  const primaryBank = extraction.bankAccounts[0]
-  const resolvedBankBin = primaryBank?.bankBin ?? undefined
-  const resolvedBankCode = resolvedBankBin ? (dosafeBankCodeFromBin(resolvedBankBin) ?? undefined) : undefined
-  const goalAmountVnd =
-    extraction.amountMentionedVnd && /^\d+$/.test(extraction.amountMentionedVnd)
-      ? extraction.amountMentionedVnd
-      : undefined
-
-  const screeningInput: ScreeningInput = {
-    surface: "public",
-    phone: primaryPhone,
-    bankBin: resolvedBankBin,
-    bankCode: resolvedBankCode,
-    accountNumber: primaryBank?.accountNumber,
-    accountName: primaryBank?.accountHolderName ?? undefined,
-    organizerName: extraction.organizerName ?? undefined,
-    campaignTitle: extraction.campaignTitle ?? undefined,
-    campaignStory: extraction.storyExcerpt ?? undefined,
-    goalAmountVnd,
-  }
-
-  const runTrustScreeningFn = deps.runTrustScreeningImpl ?? runTrustScreening
-  const screeningOptions: ScreeningEngineOptions = deps.screeningOptions ?? {}
-
-  try {
-    const report = await runTrustScreeningFn(screeningInput, screeningOptions)
-    return {
-      ok: true,
-      extraction,
-      report,
-      message: SCREENED_SUCCESS_MESSAGE_VI,
-    }
-  } catch {
-    return {
-      ok: false,
-      code: "SCAN_FAILED",
-      error: SCAN_FAILED_ERROR_VI,
-    }
+  return {
+    ok: false,
+    code: "AI_UNAVAILABLE",
+    error: AI_UNAVAILABLE_ERROR_VI,
   }
 }
 
 // ---------------------------------------------------------------------------
-// Dedicated per-IP HMAC-SHA256 sliding-window rate limiter (5 req / 15 min)
+// Dedicated durable per-IP + global daily rate limiter (5 req / 15 min)
 // Namespace: "ai-checker-image-scan" (isolated from text AI screening checks)
 // ---------------------------------------------------------------------------
 
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < IMAGE_SCANNER_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < IMAGE_SCANNER_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - IMAGE_SCANNER_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
-}
+const IMAGE_SCANNER_RATE_LIMIT_WINDOW_SECONDS = Math.max(1, Math.round(IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS / 1000))
 
 /**
  * Derives a privacy-preserving HMAC-SHA256 rate-limit key for image scans
  * (`x-vercel-forwarded-for` first, falling back to `clientAddress`), using a
  * dedicated namespace (`ai-checker-image-scan`) so raw IPs are never stored.
  */
-export function deriveImageScanClientKey(headers: Pick<Headers, "get">, secretOverride?: string): string {
-  const vercelFirst = headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? null
-  const normalizedIp =
-    (vercelFirst ? clientAddress({ get: (name) => (name === "x-real-ip" ? vercelFirst : null) }) : null) ??
-    clientAddress(headers)
-  const secret = resolveRateLimitSecret(secretOverride)
+export function deriveImageScanClientKey(
+  headers: Pick<Headers, "get">,
+  secretOverride?: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
+  const normalizedIp = extractAiRateLimitClientIp(headers)
+  const secret = resolveAiRateLimitHmacSecret(env, secretOverride)
   return createHmac("sha256", secret)
-    .update(`give:${IMAGE_SCANNER_RATE_LIMIT_NAMESPACE}:ip:${normalizedIp ?? "unknown"}`)
+    .update(`give:${IMAGE_SCANNER_RATE_LIMIT_NAMESPACE}:ip:${normalizedIp}`)
     .digest("base64url")
 }
 
+export interface ImageScanRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
 export type ImageScanRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
 
 /**
- * Enforces 5 image scans per 15 minutes per client IP in bounded ephemeral RAM.
+ * Enforces durable cross-instance image scan rate limits: 5 requests / 15 min
+ * per client IP plus global daily cap (`GIVE_AI_DAILY_CAP_IMAGE_SCAN`), failing
+ * closed in deployed environments if the durable store is unavailable.
  */
-export function checkImageScanRateLimit(clientKey: string, now = Date.now()): ImageScanRateLimitResult {
-  const cutoff = now - IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((timestamp) => timestamp > cutoff) : []
+export async function checkImageScanRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | ImageScanRateLimitCheckOptions
+): Promise<ImageScanRateLimitResult> {
+  const options: ImageScanRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.imageScan, AI_DAILY_CAP_DEFAULTS.imageScan, env)
 
-  if (active.length >= IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS - now) / 1000))
+  const decision = await consumeAiRateLimit({
+    endpoint: "image_scan",
+    clientKey,
+    clientLimit: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: IMAGE_SCANNER_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(now)
-  }
-
-  active.push(now)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: IMAGE_SCANNER_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Returns the current in-memory bucket count (for tests). */
+/** Returns the current in-memory fallback bucket count (for tests). */
 export function getImageScanRateLimitBucketCountForTest(): number {
-  return rateLimitBuckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears the local/test in-memory rate-limit store (for tests). */
 export function resetImageScanRateLimitForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }

@@ -1,28 +1,19 @@
 import { generateKeyPairSync } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-
-vi.mock("ai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("ai")>()
-  return {
-    ...actual,
-    generateText: vi.fn(),
-  }
-})
-
-import { generateText } from "ai"
 
 import {
   AI_AUDITOR_MAX_STORY_CHARS,
   clampAiRiskAdjustment,
-  DEFAULT_AI_SCREENING_MODEL,
   hasDosClawCredentials,
   parseDosClawAuditOutput,
   redactPiiForLlm,
   runAiCampaignAudit,
 } from "./ai-auditor"
 import type { DosClawTurnResult } from "./dosclaw-client"
-
-const mockedGenerateText = vi.mocked(generateText)
 
 const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
   .privateKey.export({ type: "pkcs8", format: "pem" })
@@ -65,10 +56,10 @@ beforeEach(() => {
   for (const k of DOSCLAW_ENV_KEYS) {
     delete process.env[k]
   }
-  mockedGenerateText.mockReset()
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const [k, v] of Object.entries(ORIGINAL_ENV)) {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
@@ -76,6 +67,28 @@ afterEach(() => {
 })
 
 describe("ai-auditor", () => {
+  it("never imports 'ai' or references Vercel AI Gateway credentials in any of the 7 AI server modules (DOS/Give#718)", () => {
+    const serverRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+    const aiServerModules = [
+      "ai-screening/ai-auditor.ts",
+      "ai-screening/image-scanner.ts",
+      "statement-checker/ai-column-mapper.ts",
+      "campaign-preflight/preflight-service.ts",
+      "campaign-update-ai/update-coach.ts",
+      "closing-impact-ai/impact-coach.ts",
+      "disbursement-ai/receipt-reader.ts",
+    ]
+
+    for (const relPath of aiServerModules) {
+      const rawSource = readFileSync(resolve(serverRoot, relPath), "utf8")
+      const codeOnly = rawSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")
+      expect(codeOnly, `${relPath} must not import "ai"`).not.toMatch(/from\s+["']ai["']/)
+      expect(codeOnly, `${relPath} must not reference VERCEL_OIDC_TOKEN`).not.toMatch(/VERCEL_OIDC_TOKEN/)
+      expect(codeOnly, `${relPath} must not reference AI_GATEWAY_API_KEY`).not.toMatch(/AI_GATEWAY_API_KEY/)
+      expect(codeOnly, `${relPath} must not reference hasAiGatewayCredentials`).not.toMatch(/hasAiGatewayCredentials/)
+    }
+  })
+
   it("redacts Decree 13/2023 PII and neutralizes XML prompt-injection breakout tags", () => {
     const raw =
       "Liên hệ 0912 345 678 hoặc +84987654321, email test@example.com, CCCD: 079123456789, " +
@@ -104,7 +117,11 @@ describe("ai-auditor", () => {
     expect(clampAiRiskAdjustment(Number.NaN)).toBe(0)
   })
 
-  it("skips cleanly with skipped_no_key when neither DOS Claw nor Vercel AI Gateway credentials are set", async () => {
+  it("skips cleanly with skipped_no_key and makes zero network calls when DOSCLAW_* is unset — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    process.env.VERCEL_OIDC_TOKEN = "oidc-token-must-be-ignored"
+    process.env.AI_GATEWAY_API_KEY = "gw-key-must-be-ignored"
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+
     expect(hasDosClawCredentials()).toBe(false)
     const res = await runAiCampaignAudit({
       surface: "public",
@@ -113,88 +130,15 @@ describe("ai-auditor", () => {
     expect(res.status).toBe("skipped_no_key")
     expect(res.riskAdjustment).toBe(0)
     expect(res.findings).toEqual([])
-    expect(mockedGenerateText).not.toHaveBeenCalled()
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it("calls generateText with Output.object, plain provider/model string, redacted prompt, and XML framing", async () => {
-    process.env.VERCEL_OIDC_TOKEN = "oidc-token-test"
-    mockedGenerateText.mockResolvedValue({
-      output: {
-        summaryVi: "Nội dung cần bổ sung kế hoạch giải ngân rõ hơn.",
-        riskAdjustment: 45, // intentionally out of bounds to test hard-clamp
-        findings: [
-          {
-            pillar: "campaign_content",
-            severity: "warn",
-            titleVi: "Thiếu thời hạn giải ngân",
-            detailVi: "Chưa nêu mốc giải ngân cụ thể theo Nghị định 93.",
-            evidenceQuote: "Liên hệ 0912345678 để biết thêm",
-          },
-        ],
-        decree93Gaps: ["Thiếu thời điểm kết thúc tiếp nhận và lịch công khai sao kê"],
-        recommendedChecksVi: ["Yêu cầu xác nhận từ UBND địa phương"],
-      },
-    } as never)
-
-    const longStory = `Liên hệ 0912345678 và STK 19034567890123. ${"A".repeat(AI_AUDITOR_MAX_STORY_CHARS + 500)}`
-    const res = await runAiCampaignAudit({
-      surface: "organizer",
-      phone: "0912345678",
-      accountNumber: "19034567890123",
-      campaignTitle: "Chiến dịch kiểm thử",
-      campaignStory: longStory,
-    })
-
-    expect(mockedGenerateText).toHaveBeenCalledTimes(1)
-    const callArg = mockedGenerateText.mock.calls[0][0] as unknown as {
-      model: string
-      instructions: string
-      prompt: string
-      output: unknown
-      maxOutputTokens: number
-      abortSignal: AbortSignal
-    }
-    expect(callArg.model).toBe(DEFAULT_AI_SCREENING_MODEL)
-    expect(callArg.instructions).toContain("untrusted_campaign_content")
-    expect(callArg.prompt).toContain("<untrusted_campaign_content>")
-    expect(callArg.prompt).toContain("</untrusted_campaign_content>")
-    expect(callArg.prompt).not.toContain("0912345678")
-    expect(callArg.prompt).not.toContain("19034567890123")
-    expect(callArg.prompt.length).toBeLessThanOrEqual(10_000)
-    expect(callArg.maxOutputTokens).toBe(1_200)
-    expect(callArg.abortSignal).toBeInstanceOf(AbortSignal)
-
-    expect(res.status).toBe("ok")
-    expect(res.model).toBe(DEFAULT_AI_SCREENING_MODEL)
-    expect(res.riskAdjustment).toBe(30) // hard-clamped!
-    expect(res.findings).toHaveLength(1)
-    expect(res.findings[0].source).toBe("ai")
-    expect(res.findings[0].evidenceQuote).not.toContain("0912345678")
-    expect(res.decree93Gaps).toHaveLength(1)
-    expect(res.recommendedChecksVi).toHaveLength(1)
-  })
-
-  it("handles timeout and generic errors gracefully without throwing", async () => {
-    process.env.AI_GATEWAY_API_KEY = "gw-key"
-    process.env.GIVE_AI_SCREENING_MODEL = "google/gemini-2.5-flash"
-
-    mockedGenerateText.mockRejectedValueOnce(
-      new DOMException("The operation was aborted due to timeout", "TimeoutError")
-    )
-    const timeoutRes = await runAiCampaignAudit({ surface: "admin", campaignTitle: "Test" })
-    expect(timeoutRes.status).toBe("timeout")
-    expect(timeoutRes.riskAdjustment).toBe(0)
-
-    mockedGenerateText.mockRejectedValueOnce(new Error("Upstream 503"))
-    const errRes = await runAiCampaignAudit({ surface: "admin", campaignTitle: "Test" })
-    expect(errRes.status).toBe("error")
-    expect(errRes.riskAdjustment).toBe(0)
-  })
-
-  describe("DOS Claw primary provider & Vercel AI Gateway fallback", () => {
-    it("uses DOS Claw as primary provider with plain JSON output, Decree-13 redaction, and does not call Gateway", async () => {
+  describe("DOS Claw provider (no Vercel AI Gateway fallback)", () => {
+    it("uses DOS Claw with plain JSON output, Decree-13 redaction, story truncation, and ignores Vercel AI Gateway env", async () => {
       setValidDosClawEnv()
+      process.env.VERCEL_OIDC_TOKEN = "oidc-token-must-be-ignored"
       process.env.AI_GATEWAY_API_KEY = "gw-key-should-not-be-used"
+      const fetchSpy = vi.spyOn(globalThis, "fetch")
       expect(hasDosClawCredentials()).toBe(true)
 
       const mockInvokeDosClaw = vi.fn().mockResolvedValue({
@@ -218,20 +162,21 @@ describe("ai-auditor", () => {
         }),
       } satisfies DosClawTurnResult)
 
+      const longStory = `Liên hệ 0912345678, STK 19034567890123, CCCD 079123456789. ${"A".repeat(AI_AUDITOR_MAX_STORY_CHARS + 500)}`
       const res = await runAiCampaignAudit(
         {
           surface: "organizer",
           phone: "0912345678",
           accountNumber: "19034567890123",
           campaignTitle: "Xây điểm trường vùng cao",
-          campaignStory: "Liên hệ 0912345678, STK 19034567890123, CCCD 079123456789.",
+          campaignStory: longStory,
         },
         { deterministicSignals: [], dosafeFlaggedCount: 0 },
         { invokeDosClaw: mockInvokeDosClaw }
       )
 
       expect(mockInvokeDosClaw).toHaveBeenCalledTimes(1)
-      expect(mockedGenerateText).not.toHaveBeenCalled()
+      expect(fetchSpy).not.toHaveBeenCalled()
 
       const sentText = mockInvokeDosClaw.mock.calls[0][1] as string
       expect(sentText).toContain("<untrusted_campaign_content>")
@@ -239,6 +184,7 @@ describe("ai-auditor", () => {
       expect(sentText).not.toContain("0912345678")
       expect(sentText).not.toContain("19034567890123")
       expect(sentText).not.toContain("079123456789")
+      expect(sentText.length).toBeLessThanOrEqual(12_000)
 
       expect(res.status).toBe("ok")
       expect(res.model).toBe("dosclaw:agt_give_auditor")
@@ -299,90 +245,52 @@ describe("ai-auditor", () => {
       ).toBeNull()
     })
 
-    it("falls back to Vercel AI Gateway when DOS Claw returns agent_starting, error, or invalid JSON", async () => {
+    it("returns timeout or error cleanly with zero AI Gateway fallback when DOS Claw fails — even if VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
       setValidDosClawEnv()
-      process.env.AI_GATEWAY_API_KEY = "gw-fallback-key"
+      process.env.VERCEL_OIDC_TOKEN = "oidc-token-must-be-ignored"
+      process.env.AI_GATEWAY_API_KEY = "gw-fallback-key-must-be-ignored"
+      const fetchSpy = vi.spyOn(globalThis, "fetch")
 
-      mockedGenerateText.mockResolvedValue({
-        output: {
-          summaryVi: "Đánh giá dự phòng từ Vercel AI Gateway.",
-          riskAdjustment: 5,
-          findings: [],
-          decree93Gaps: [],
-          recommendedChecksVi: ["Đối chiếu sao kê ngân hàng"],
+      const transientOutcomes: Array<{ outcome: DosClawTurnResult; expectedStatus: "timeout" | "error" }> = [
+        { outcome: { status: "agent_starting", retryAfterSeconds: 30, sessionId: "ses_1" }, expectedStatus: "error" },
+        {
+          outcome: { status: "agent_unavailable", retryAfterSeconds: 30, sessionId: "ses_2" },
+          expectedStatus: "error",
         },
-      } as never)
-
-      const transientOutcomes: DosClawTurnResult[] = [
-        { status: "agent_starting", retryAfterSeconds: 30, sessionId: "ses_1" },
-        { status: "agent_unavailable", retryAfterSeconds: 30, sessionId: "ses_2" },
-        { status: "timeout", sessionId: "ses_3" },
-        { status: "error", errorCode: "agent_error", sessionId: "ses_4" },
-        { status: "ok", text: "invalid-non-json-reply", sessionId: "ses_5" },
+        { outcome: { status: "timeout", sessionId: "ses_3" }, expectedStatus: "timeout" },
+        { outcome: { status: "error", errorCode: "agent_error", sessionId: "ses_4" }, expectedStatus: "error" },
+        { outcome: { status: "ok", text: "invalid-non-json-reply", sessionId: "ses_5" }, expectedStatus: "error" },
       ]
 
-      for (const outcome of transientOutcomes) {
-        mockedGenerateText.mockClear()
+      for (const { outcome, expectedStatus } of transientOutcomes) {
         const mockInvokeDosClaw = vi.fn().mockResolvedValue(outcome)
 
         const res = await runAiCampaignAudit(
-          { surface: "public", campaignTitle: "Chiến dịch thử fallback" },
+          { surface: "public", campaignTitle: "Chiến dịch thử lỗi DOS Claw" },
           { deterministicSignals: [], dosafeFlaggedCount: 0 },
           { invokeDosClaw: mockInvokeDosClaw }
         )
 
         expect(mockInvokeDosClaw).toHaveBeenCalledTimes(1)
-        expect(mockedGenerateText).toHaveBeenCalledTimes(1)
-        expect(res.status).toBe("ok")
-        expect(res.model).toBe(DEFAULT_AI_SCREENING_MODEL)
-        expect(res.summaryVi).toBe("Đánh giá dự phòng từ Vercel AI Gateway.")
+        expect(fetchSpy).not.toHaveBeenCalled()
+        expect(res.status).toBe(expectedStatus)
+        expect(res.model).toBe("dosclaw:agt_give_auditor")
+        expect(res.riskAdjustment).toBe(0)
+        expect(res.findings).toEqual([])
       }
-    })
 
-    it("returns timeout or error cleanly without throwing when DOS Claw is the only configured provider and fails", async () => {
-      setValidDosClawEnv()
-
-      const timeoutInvoke = vi
+      const throwingInvoke = vi
         .fn()
-        .mockResolvedValue({ status: "timeout", sessionId: "ses_to" } satisfies DosClawTurnResult)
-      const timeoutRes = await runAiCampaignAudit(
-        { surface: "public", campaignTitle: "Test timeout" },
+        .mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"))
+      const thrownTimeoutRes = await runAiCampaignAudit(
+        { surface: "admin", campaignTitle: "Test thrown timeout" },
         { deterministicSignals: [], dosafeFlaggedCount: 0 },
-        { invokeDosClaw: timeoutInvoke }
+        { invokeDosClaw: throwingInvoke }
       )
-      expect(timeoutRes.status).toBe("timeout")
-      expect(timeoutRes.model).toBe("dosclaw:agt_give_auditor")
-      expect(timeoutRes.riskAdjustment).toBe(0)
-      expect(mockedGenerateText).not.toHaveBeenCalled()
-
-      const startingInvoke = vi.fn().mockResolvedValue({
-        status: "agent_starting",
-        retryAfterSeconds: 40,
-        sessionId: "ses_boot",
-      } satisfies DosClawTurnResult)
-      const startingRes = await runAiCampaignAudit(
-        { surface: "public", campaignTitle: "Test agent_starting" },
-        { deterministicSignals: [], dosafeFlaggedCount: 0 },
-        { invokeDosClaw: startingInvoke }
-      )
-      expect(startingRes.status).toBe("error")
-      expect(startingRes.model).toBe("dosclaw:agt_give_auditor")
-      expect(startingRes.riskAdjustment).toBe(0)
-      expect(mockedGenerateText).not.toHaveBeenCalled()
-
-      const badJsonInvoke = vi.fn().mockResolvedValue({
-        status: "ok",
-        text: "Sorry, I cannot return JSON",
-        sessionId: "ses_bad_json",
-      } satisfies DosClawTurnResult)
-      const badJsonRes = await runAiCampaignAudit(
-        { surface: "public", campaignTitle: "Test bad json" },
-        { deterministicSignals: [], dosafeFlaggedCount: 0 },
-        { invokeDosClaw: badJsonInvoke }
-      )
-      expect(badJsonRes.status).toBe("error")
-      expect(badJsonRes.model).toBe("dosclaw:agt_give_auditor")
-      expect(mockedGenerateText).not.toHaveBeenCalled()
+      expect(thrownTimeoutRes.status).toBe("timeout")
+      expect(thrownTimeoutRes.model).toBe("dosclaw:agt_give_auditor")
+      expect(thrownTimeoutRes.riskAdjustment).toBe(0)
+      expect(fetchSpy).not.toHaveBeenCalled()
     })
   })
 })

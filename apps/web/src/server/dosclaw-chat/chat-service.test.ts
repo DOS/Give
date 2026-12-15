@@ -9,8 +9,10 @@ import type { DosClawConfig } from "@/server/ai-screening/dosclaw-client"
 import { fakeDb, type Call } from "@/test/fake-db"
 
 import {
+  ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY,
   ASSISTANT_RATE_LIMIT_POLICIES,
   buildDosClawFramedMessage,
+  checkAssistantPublicSessionRateLimit,
   checkAssistantRateLimit,
   createAssistantSession,
   executeAssistantTurnStream,
@@ -296,12 +298,24 @@ describe("chat-service", () => {
     // Rate limits check
     const now = 1_770_000_000_000
     for (let i = 0; i < ASSISTANT_RATE_LIMIT_POLICIES.public.limit; i += 1) {
-      expect(checkAssistantRateLimit("public", "actor_a", now + i * 1000).allowed).toBe(true)
+      expect((await checkAssistantRateLimit("public", "actor_a", now + i * 1000)).allowed).toBe(true)
     }
-    const blocked = checkAssistantRateLimit("public", "actor_a", now + 20_000)
+    const blocked = await checkAssistantRateLimit("public", "actor_a", now + 20_000)
     expect(blocked.allowed).toBe(false)
     if (!blocked.allowed) {
+      expect(blocked.scope).toBe("client")
       expect(blocked.retryAfterSeconds).toBeGreaterThan(0)
+    }
+
+    // Public session creation rate limit (10 / 15 min)
+    for (let i = 0; i < ASSISTANT_PUBLIC_SESSION_RATE_LIMIT_POLICY.limit; i += 1) {
+      expect((await checkAssistantPublicSessionRateLimit("actor_sess", now + i * 1000)).allowed).toBe(true)
+    }
+    const blockedSess = await checkAssistantPublicSessionRateLimit("actor_sess", now + 20_000)
+    expect(blockedSess.allowed).toBe(false)
+    if (!blockedSess.allowed) {
+      expect(blockedSess.scope).toBe("client")
+      expect(blockedSess.retryAfterSeconds).toBeGreaterThan(0)
     }
   })
 

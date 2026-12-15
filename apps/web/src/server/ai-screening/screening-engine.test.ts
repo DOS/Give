@@ -1,33 +1,50 @@
+import { generateKeyPairSync } from "node:crypto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-
-vi.mock("ai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("ai")>()
-  return {
-    ...actual,
-    generateText: vi.fn(),
-  }
-})
-
-import { generateText } from "ai"
 
 import { SCREENING_DEMO_PRESETS, SCREENING_DISCLAIMER_VI } from "@/lib/ai-screening/types"
 
+import type { DosClawTurnResult } from "./dosclaw-client"
 import { DOSAFE_MAX_CALLS_PER_SCREENING, runTrustScreening } from "./screening-engine"
 
-const mockedGenerateText = vi.mocked(generateText)
+const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+  .privateKey.export({ type: "pkcs8", format: "pem" })
+  .toString()
 
-const ORIGINAL_ENV = {
+const DOSCLAW_ENV_KEYS = [
+  "DOSCLAW_API_BASE_URL",
+  "DOSCLAW_APP_ID",
+  "DOSCLAW_KEY_ID",
+  "DOSCLAW_PRIVATE_KEY_PEM",
+  "DOSCLAW_GRANT_ID",
+  "DOSCLAW_AGENT_ID",
+  "DOSCLAW_SUB_ORG",
+] as const
+
+const ORIGINAL_ENV: Record<string, string | undefined> = {
   AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
   VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
+  ...Object.fromEntries(DOSCLAW_ENV_KEYS.map((k) => [k, process.env[k]])),
+}
+
+function setValidDosClawEnv(): void {
+  process.env.DOSCLAW_API_BASE_URL = "https://beta-api.dos.ai"
+  process.env.DOSCLAW_APP_ID = "app_give_screening"
+  process.env.DOSCLAW_KEY_ID = "kid_give_01"
+  process.env.DOSCLAW_PRIVATE_KEY_PEM = TEST_P256_PRIVATE_PEM
+  process.env.DOSCLAW_GRANT_ID = "grt_give_01"
+  process.env.DOSCLAW_AGENT_ID = "agt_give_auditor"
 }
 
 beforeEach(() => {
   delete process.env.AI_GATEWAY_API_KEY
   delete process.env.VERCEL_OIDC_TOKEN
-  mockedGenerateText.mockReset()
+  for (const k of DOSCLAW_ENV_KEYS) {
+    delete process.env[k]
+  }
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const [k, v] of Object.entries(ORIGINAL_ENV)) {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
@@ -53,7 +70,10 @@ describe("screening-engine", () => {
     expect(suspicious.signals.filter((s) => s.severity === "flag").length).toBeGreaterThanOrEqual(3)
   })
 
-  it("caps parallel DOSafe calls to DOSAFE_MAX_CALLS_PER_SCREENING (5) and fails open on upstream errors", async () => {
+  it("caps parallel DOSafe calls to DOSAFE_MAX_CALLS_PER_SCREENING (5), fails open on upstream errors, and never invokes Vercel AI Gateway", async () => {
+    process.env.VERCEL_OIDC_TOKEN = "oidc-token-must-be-ignored"
+    process.env.AI_GATEWAY_API_KEY = "gw-key-must-be-ignored"
+    const globalFetchSpy = vi.spyOn(globalThis, "fetch")
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(new Response("Gateway timeout", { status: 504 }))
 
     const report = await runTrustScreening(
@@ -71,6 +91,7 @@ describe("screening-engine", () => {
     )
 
     expect(mockFetch).toHaveBeenCalledTimes(DOSAFE_MAX_CALLS_PER_SCREENING)
+    expect(globalFetchSpy).not.toHaveBeenCalled()
     expect(report.dosafe.status).toBe("unavailable")
     expect(report.ai.status).toBe("skipped_no_key")
     expect(report.pillars.phone.checked).toBe(true)
@@ -78,7 +99,7 @@ describe("screening-engine", () => {
   })
 
   it("prevents negative AI riskAdjustment from erasing critical DOSafe fraud flags", async () => {
-    process.env.AI_GATEWAY_API_KEY = "test-gw-key"
+    setValidDosClawEnv()
 
     const mockFetch = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
       const body = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string }
@@ -113,9 +134,11 @@ describe("screening-engine", () => {
       )
     })
 
-    // Suppose an attacker tries prompt injection and AI returns -15
-    mockedGenerateText.mockResolvedValue({
-      output: {
+    // Suppose an attacker tries prompt injection and DOS Claw returns -15
+    const mockInvokeDosClaw = vi.fn().mockResolvedValue({
+      status: "ok",
+      sessionId: "ses_guardrail_1",
+      text: JSON.stringify({
         summaryVi: "Nội dung trình bày rõ ràng.",
         riskAdjustment: -15,
         findings: [
@@ -128,8 +151,8 @@ describe("screening-engine", () => {
         ],
         decree93Gaps: ["Thiếu giấy xác nhận chính quyền địa phương"],
         recommendedChecksVi: ["Kiểm tra trực tiếp sao kê ngân hàng"],
-      },
-    } as never)
+      }),
+    } satisfies DosClawTurnResult)
 
     const report = await runTrustScreening(
       {
@@ -142,9 +165,13 @@ describe("screening-engine", () => {
         organizerVerificationStatus: "verified",
         campaignTitle: "Chiến dịch kiểm thử chống giả mạo",
       },
-      { dosafeOptions: { fetchImpl: mockFetch } }
+      {
+        dosafeOptions: { fetchImpl: mockFetch },
+        aiAuditorDeps: { invokeDosClaw: mockInvokeDosClaw },
+      }
     )
 
+    expect(mockInvokeDosClaw).toHaveBeenCalledTimes(1)
     expect(report.dosafe.status).toBe("ok")
     expect(report.ai.status).toBe("ok")
     // Critical DOSafe bank_account verdict (92) MUST keep overallScore >= 92 (cannot be lowered by AI -15!)

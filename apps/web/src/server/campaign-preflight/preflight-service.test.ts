@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -50,6 +50,8 @@ vi.mock("@/server/ai-screening", async (importOriginal) => {
   }
 })
 
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
 const { emptyDbCrossCheckResult } = await import("@/server/ai-screening/db-crosscheck")
 const {
   buildCampaignCoachPrompt,
@@ -59,6 +61,8 @@ const {
   CampaignPreflightRequestSchema,
   checkCampaignPreflightRateLimit,
   deriveCampaignPreflightRateLimitKey,
+  getCampaignPreflightRateLimitBucketCountForTest,
+  isCampaignPreflightRateLimited,
   parseDosClawCoachOutput,
   reconcileCoachMilestones,
   resetCampaignPreflightRateLimitForTest,
@@ -114,10 +118,17 @@ function makeBaseRequest(overrides: Record<string, unknown> = {}) {
   })
 }
 
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
 beforeEach(() => {
   resetCampaignPreflightRateLimitForTest()
   vi.clearAllMocks()
   dbMocks.dbAs.mockReturnValue({ __mockDb: true })
+  dbMocks.getOrganizer.mockResolvedValue(null)
   dbMocks.runGiveDbCrossCheck.mockResolvedValue(emptyDbCrossCheckResult(false))
   dbMocks.listMilestones.mockResolvedValue([])
 })
@@ -160,8 +171,8 @@ describe("CampaignPreflightRequestSchema", () => {
   })
 })
 
-describe("Campaign pre-flight HMAC rate limiter (8 req / 15 min)", () => {
-  it("enforces 8 requests per 15 minutes per userId and recovers after window expiry", () => {
+describe("Campaign pre-flight durable HMAC rate limiter (8 req / 15 min + global daily cap)", () => {
+  it("enforces 8 requests per 15 minutes per userId and recovers after window expiry", async () => {
     const key = deriveCampaignPreflightRateLimitKey({
       userId: OWNER_USER_ID,
       secretOverride: "test-secret-key",
@@ -182,19 +193,212 @@ describe("Campaign pre-flight HMAC rate limiter (8 req / 15 min)", () => {
 
     const t0 = 1_700_000_000_000
     for (let i = 0; i < CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS; i += 1) {
-      const res = checkCampaignPreflightRateLimit(key, t0 + i * 1_000)
+      const res = await checkCampaignPreflightRateLimit(key, t0 + i * 1_000)
       expect(res.allowed).toBe(true)
     }
 
-    const blocked = checkCampaignPreflightRateLimit(key, t0 + 10_000)
+    const blocked = await checkCampaignPreflightRateLimit(key, t0 + 10_000)
     expect(blocked.allowed).toBe(false)
     if (!blocked.allowed) {
+      expect(blocked.scope).toBe("client")
       expect(blocked.retryAfterSeconds).toBeGreaterThan(0)
       expect(blocked.limit).toBe(8)
     }
 
-    const afterWindow = checkCampaignPreflightRateLimit(key, t0 + CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS + 1_000)
+    const afterWindow = await checkCampaignPreflightRateLimit(key, t0 + CAMPAIGN_PREFLIGHT_RATE_LIMIT_WINDOW_MS + 1_000)
     expect(afterWindow.allowed).toBe(true)
+  })
+
+  it("shares quota across simulated serverless instances via shared store and enforces global daily cap", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.campaignPreflight]: "3",
+    }
+    const userA = deriveCampaignPreflightRateLimitKey({ userId: OWNER_USER_ID, env })
+    const userB = deriveCampaignPreflightRateLimitKey({ userId: EDITOR_USER_ID, env })
+    const t0 = Date.parse("2026-12-15T01:00:00.000Z")
+
+    expect((await checkCampaignPreflightRateLimit(userA, { nowMs: t0, env, store: sharedStore })).allowed).toBe(true)
+    expect((await checkCampaignPreflightRateLimit(userA, { nowMs: t0 + 1_000, env, store: sharedStore })).allowed).toBe(
+      true
+    )
+    expect((await checkCampaignPreflightRateLimit(userB, { nowMs: t0 + 2_000, env, store: sharedStore })).allowed).toBe(
+      true
+    )
+
+    const capped = await checkCampaignPreflightRateLimit(userB, { nowMs: t0 + 3_000, env, store: sharedStore })
+    expect(capped).toMatchObject({
+      allowed: false,
+      scope: "global",
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    })
+    if (!capped.allowed) {
+      expect(capped.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("fails closed with store_unavailable in production when durable store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("rpc timeout")),
+    }
+    const key = deriveCampaignPreflightRateLimitKey({ userId: OWNER_USER_ID, env: prodEnv })
+
+    const decision = await checkCampaignPreflightRateLimit(key, {
+      nowMs: FIXED_NOW_MS,
+      env: prodEnv,
+      store: failingStore,
+    })
+
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(decision).toEqual({
+      allowed: false,
+      scope: "store_unavailable",
+      retryAfterSeconds: 60,
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    })
+    expect(consoleErrorSpy).toHaveBeenCalled()
+  })
+
+  it("read-only isCampaignPreflightRateLimited creates 0 buckets and never burns quota before authz", async () => {
+    const key = deriveCampaignPreflightRateLimitKey({
+      userId: OWNER_USER_ID,
+      secretOverride: "test-secret-key",
+    })
+    const t0 = Date.parse("2026-12-15T01:00:00.000Z")
+
+    for (let i = 0; i < 15; i += 1) {
+      const check = await isCampaignPreflightRateLimited(key, t0 + i * 1_000)
+      expect(check).toEqual({
+        allowed: true,
+        remaining: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+        limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+      })
+    }
+    expect(getCampaignPreflightRateLimitBucketCountForTest()).toBe(0)
+
+    for (let i = 0; i < CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS; i += 1) {
+      expect((await checkCampaignPreflightRateLimit(key, t0 + i * 1_000)).allowed).toBe(true)
+    }
+
+    const dryRunBlocked = await isCampaignPreflightRateLimited(key, t0 + 10_000)
+    expect(dryRunBlocked).toMatchObject({
+      allowed: false,
+      scope: "client",
+      limit: CAMPAIGN_PREFLIGHT_RATE_LIMIT_MAX_REQUESTS,
+    })
+  })
+
+  it("rejects forged/expired JWT (401, with & without campaignId) and unauthorized campaignId (403) with 0 quota burned", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    const env = {
+      GIVE_RATE_LIMIT_SECRET: "shared-secret",
+      [AI_DAILY_CAP_ENV_KEYS.campaignPreflight]: "1",
+    }
+
+    // 1. Forged JWT without campaignId (`surface: "create"`) -> 401 unauthorized, 0 buckets
+    dbMocks.getOrganizer.mockRejectedValueOnce({ code: "PGRST301", message: "JWT forged" })
+    const forgedCreate = await runCampaignPreflight(
+      makeBaseRequest({ surface: "create" }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forgedCreate).toMatchObject({ ok: false, status: 401, error: "unauthorized" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 2. Expired JWT with campaignId on getCampaignById -> 401 unauthorized, 0 buckets
+    dbMocks.getCampaignById.mockRejectedValueOnce({ code: "PGRST303", message: "JWT expired" })
+    const forgedEditor = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forgedEditor).toMatchObject({ ok: false, status: 401, error: "unauthorized" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 3. Expired JWT with campaignId on getMyCampaignRole -> 401 unauthorized, 0 buckets
+    dbMocks.getCampaignById.mockResolvedValueOnce({
+      id: TEST_CAMPAIGN_ID,
+      slug: "hoc-bong",
+      organizer_id: OWNER_USER_ID,
+      type: "give",
+    })
+    dbMocks.getMyCampaignRole.mockRejectedValueOnce({ code: "PGRST301", message: "JWT rejected" })
+    const forgedRole = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(STRANGER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forgedRole).toMatchObject({ ok: false, status: 401, error: "unauthorized" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 4. Unauthorized campaignId (403 forbidden) -> 0 buckets burned
+    dbMocks.getCampaignById.mockResolvedValueOnce({
+      id: TEST_CAMPAIGN_ID,
+      slug: "hoc-bong",
+      organizer_id: OWNER_USER_ID,
+      type: "give",
+    })
+    dbMocks.getMyCampaignRole.mockResolvedValueOnce(null)
+    const forbidden = await runCampaignPreflight(
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeSession(STRANGER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(forbidden).toMatchObject({ ok: false, status: 403, error: "forbidden" })
+    expect(sharedStore.size()).toBe(0)
+
+    // 5. Verified owner still has the 1 global daily slot intact -> succeeds, then 2nd call hits global 429
+    const firstAllowed = await runCampaignPreflight(
+      makeBaseRequest({ surface: "create" }),
+      makeSession(OWNER_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS }
+    )
+    expect(firstAllowed.ok).toBe(true)
+
+    const secondCapped = await runCampaignPreflight(
+      makeBaseRequest({ surface: "create" }),
+      makeSession(EDITOR_USER_ID),
+      { skipExternalCalls: true, env, rateLimitStore: sharedStore, nowMs: FIXED_NOW_MS + 1_000 }
+    )
+    expect(secondCapped).toMatchObject({ ok: false, status: 429, error: "rate_limited" })
+    if (!secondCapped.ok) {
+      expect(secondCapped.messageVi).toContain("hạn mức")
+      expect(secondCapped.retryAfterSeconds).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it("returns 503 ai_unavailable with retryAfterSeconds in production when durable store fails inside service", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const prodEnv = {
+      VERCEL_ENV: "production",
+      GIVE_RATE_LIMIT_SECRET: "prod-secret-value",
+    }
+    const failingStore = {
+      consume: vi.fn().mockRejectedValue(new Error("supabase rpc outage")),
+    }
+
+    const res = await runCampaignPreflight(makeBaseRequest({ surface: "create" }), makeSession(OWNER_USER_ID), {
+      skipExternalCalls: true,
+      env: prodEnv,
+      rateLimitStore: failingStore,
+      nowMs: FIXED_NOW_MS,
+    })
+    expect(res).toMatchObject({
+      ok: false,
+      status: 503,
+      error: "ai_unavailable",
+      retryAfterSeconds: 60,
+    })
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })
 
@@ -614,50 +818,43 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
     expect(dosafePayloads.some((p) => p.entityId === "QUY TU THIEN ANH SANG LEGAL")).toBe(false)
   })
 
-  it("falls back from DOS Claw to Vercel AI Gateway (google/gemini-2.5-flash), and then to deterministic rules", async () => {
+  it("falls straight through to deterministic rules with zero AI Gateway calls when DOS Claw is unset or fails — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    const globalFetchSpy = vi.spyOn(globalThis, "fetch")
     const invokeDosClawFail = vi.fn().mockResolvedValue({ status: "agent_unavailable" })
-    const generateTextMock = vi.fn().mockResolvedValue({
-      output: {
-        coachSummaryVi: "Gợi ý từ Vercel AI Gateway cho bản nháp chiến dịch.",
-        improvedTitle: "Hỗ trợ 30 suất học bổng cho học sinh Trường Tiểu học Mường Nhé",
-        improvedSummary: null,
-        polishedStoryOutline: null,
-        suggestedMilestones: [
-          { title: "Đợt 1: Sách vở", targetAmountVnd: "40000000", description: "Mua sách vở đợt 1" },
-          { title: "Đợt 2: Học bổng", targetAmountVnd: "60000000", description: "Trao học bổng đợt 2" },
-        ],
-        topFixesVi: ["Bổ sung biên nhận gửi UBND xã theo Khoản 1 Điều 17."],
+    const offlineDosafe = vi.fn().mockRejectedValue(new Error("offline")) as unknown as typeof fetch
+
+    const dosClawFailedResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
+      env: {
+        ...makeDosClawEnv(),
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-test-key-must-be-ignored",
       },
-    })
-
-    const gatewayResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
-      env: { ...makeDosClawEnv(), AI_GATEWAY_API_KEY: "gw-test-key" },
       invokeDosClaw: invokeDosClawFail,
-      generateTextImpl: generateTextMock as unknown as typeof import("ai").generateText,
-      dosafeOptions: { fetchImpl: vi.fn().mockRejectedValue(new Error("offline")) as unknown as typeof fetch },
+      dosafeOptions: { fetchImpl: offlineDosafe },
       nowMs: FIXED_NOW_MS,
     })
 
-    expect(gatewayResult.ok).toBe(true)
-    if (!gatewayResult.ok) return
+    expect(dosClawFailedResult.ok).toBe(true)
+    if (!dosClawFailedResult.ok) return
     expect(invokeDosClawFail).toHaveBeenCalledTimes(1)
-    expect(generateTextMock).toHaveBeenCalledTimes(1)
-    expect(gatewayResult.data.coach.provider).toBe("ai-gateway")
-    expect(gatewayResult.data.coach.model).toBe("google/gemini-2.5-flash")
-    expect(gatewayResult.data.coach.suggestedMilestones).toHaveLength(2)
-    expect(gatewayResult.data.coach.suggestedMilestones.reduce((acc, m) => acc + BigInt(m.targetAmountVnd), 0n)).toBe(
-      100_000_000n
-    )
+    expect(globalFetchSpy).not.toHaveBeenCalled()
+    expect(dosClawFailedResult.data.coach.provider).toBe("deterministic")
+    expect(dosClawFailedResult.data.coach.model).toBe("give-rules-v1")
 
-    // When both fail -> deterministic fallback
-    const deterministicResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
-      env: {},
-      nowMs: FIXED_NOW_MS,
+    // When DOSCLAW_* is unset even with Vercel AI Gateway credentials present -> deterministic fallback
+    const unconfiguredResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
+      env: {
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-test-key-must-be-ignored",
+      },
+      dosafeOptions: { fetchImpl: offlineDosafe },
+      nowMs: FIXED_NOW_MS + 1_000,
     })
-    expect(deterministicResult.ok).toBe(true)
-    if (!deterministicResult.ok) return
-    expect(deterministicResult.data.coach.provider).toBe("deterministic")
-    expect(deterministicResult.data.coach.model).toBe("give-rules-v1")
+    expect(unconfiguredResult.ok).toBe(true)
+    if (!unconfiguredResult.ok) return
+    expect(globalFetchSpy).not.toHaveBeenCalled()
+    expect(unconfiguredResult.data.coach.provider).toBe("deterministic")
+    expect(unconfiguredResult.data.coach.model).toBe("give-rules-v1")
   })
 
   it("passes RLS-scoped dbAs(session.accessToken) into Give DB cross-check on surface=create without campaignId", async () => {

@@ -568,6 +568,15 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
   it("handles 429 Retry-After, 401, 403, 413, 500, and network errors calmly without losing form data", async () => {
     const responses: Array<() => Promise<Response>> = [
       async () => makeJsonResponse({ error: "rate_limited" }, 429, { "Retry-After": "47" }),
+      async () =>
+        makeJsonResponse(
+          {
+            error: "rate_limited",
+            messageVi: "Hệ thống đã đạt hạn mức trợ lý AI trong ngày. Vui lòng thử lại vào ngày mai.",
+          },
+          429,
+          { "Retry-After": "43200" }
+        ),
       async () => makeJsonResponse({ error: "unauthorized", messageVi: "Vui lòng đăng nhập lại." }, 401),
       async () => makeJsonResponse({ error: "forbidden", messageVi: "Không có quyền truy cập chiến dịch." }, 403),
       async () => makeJsonResponse({ error: "payload_too_large" }, 413),
@@ -598,10 +607,18 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
     const runBtn = () => container.querySelector<HTMLButtonElement>("[data-preflight-run]")!
     const titleEl = container.querySelector<HTMLInputElement>("#title")!
 
-    // 429 Retry-After: 47
+    // 429 Retry-After: 47 (fallback when messageVi absent)
     await act(async () => runBtn().click())
     await flushAsync()
     expect(container.querySelector("[data-preflight-error]")?.textContent).toContain("47 giây")
+    expect(titleEl.value).toBe("Nội dung người dùng không được mất")
+
+    // 429 global daily cap (prefers server Vietnamese messageVi over raw 43200 giây)
+    await act(async () => runBtn().click())
+    await flushAsync()
+    const dailyCapText = container.querySelector("[data-preflight-error]")?.textContent ?? ""
+    expect(dailyCapText).toContain("hạn mức")
+    expect(dailyCapText).not.toContain("43200 giây")
     expect(titleEl.value).toBe("Nội dung người dùng không được mất")
 
     // 401

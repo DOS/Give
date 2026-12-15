@@ -2,11 +2,9 @@ import "server-only"
 
 export {
   clampAiRiskAdjustment,
-  hasAiGatewayCredentials,
   hasDosClawCredentials,
   parseDosClawAuditOutput,
   redactPiiForLlm,
-  resolveAiScreeningModel,
   runAiCampaignAudit,
   type AiAuditOutput,
   type AiAuditResult,
@@ -71,6 +69,7 @@ export {
   deriveScreeningRateLimitKey,
   SCREENING_RATE_LIMIT_MAX_BUCKETS,
   SCREENING_RATE_LIMIT_POLICIES,
+  type ScreeningRateLimitCheckOptions,
   type ScreeningRateLimitResult,
 } from "./rate-limit"
 export { DOSAFE_MAX_CALLS_PER_SCREENING, runTrustScreening, type ScreeningEngineOptions } from "./screening-engine"

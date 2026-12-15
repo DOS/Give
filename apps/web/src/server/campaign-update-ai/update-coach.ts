@@ -1,8 +1,7 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import { maskBankAccountForDisplay, maskPhoneForDisplay } from "@/lib/ai-screening/types"
@@ -38,11 +37,21 @@ import { dbAs } from "@/lib/supabase"
 import {
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
-  hasAiGatewayCredentials,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
 } from "@/server/ai-screening"
 import { isSessionRejected } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  checkAiRateLimitDryRun,
+  consumeAiRateLimit,
+  getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 // ---------------------------------------------------------------------------
 // Constants & model output schema
@@ -51,11 +60,9 @@ import { isSessionRejected } from "@/server/contributions"
 export const CAMPAIGN_UPDATE_AI_MAX_BODY_BYTES = 16 * 1024 // 16 KiB
 export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS = 10
 export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
+export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_BUCKETS = 10_000
 
-export const DEFAULT_CAMPAIGN_UPDATE_COACH_MODEL = "google/gemini-2.5-flash"
-export const CAMPAIGN_UPDATE_COACH_TIMEOUT_MS = 15_000
-export const CAMPAIGN_UPDATE_COACH_MAX_OUTPUT_TOKENS = 1_200
 export const CAMPAIGN_UPDATE_COACH_MAX_DRAFT_PROMPT_CHARS = 8_000
 export const CAMPAIGN_UPDATE_COACH_MAX_PROMPT_CHARS = 12_000
 export const DOSCLAW_MAX_UPDATE_COACH_OUTPUT_CHARS = 64 * 1024
@@ -77,7 +84,7 @@ export interface CampaignUpdateAiCoachDeps {
   env?: Readonly<Record<string, string | undefined>>
   skipExternalCalls?: boolean
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
+  rateLimitStore?: AiRateLimitStore
   nowMs?: number
 }
 
@@ -85,7 +92,7 @@ export type CampaignUpdateAiCoachServiceResult =
   | { ok: true; data: CampaignUpdateAiResponse }
   | {
       ok: false
-      status: 400 | 401 | 403 | 429 | 500
+      status: 400 | 401 | 403 | 429 | 500 | 503
       code: CampaignUpdateAiErrorCode
       error: string
       retryAfterSeconds?: number
@@ -98,137 +105,147 @@ const CAMPAIGN_LOCKED_MESSAGE_VI = "Chiến dịch đã bị hủy hoặc tạm 
 const DB_ERROR_MESSAGE_VI = "Không thể xác minh thông tin chiến dịch lúc này. Vui lòng thử lại sau ít phút."
 
 // ---------------------------------------------------------------------------
-// Dedicated per-user HMAC-SHA256 sliding-window rate limiter (10 req / 15 min)
-// Namespace: "give:campaign-update-ai:user:<userId>" (bounded 10,000 LRU buckets)
+// Durable cross-instance per-user HMAC-SHA256 rate limiter (10 req / 15 min)
+// + global daily spend cap (`GIVE_AI_DAILY_CAP_UPDATE_COACH`)
 // ---------------------------------------------------------------------------
-
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
-}
 
 /**
  * Derives a privacy-preserving per-user HMAC-SHA256 rate-limit key
  * (`give:campaign-update-ai:user:${userId}`), independent of client IP so
- * header rotation cannot reset quota and raw user IDs are never stored in RAM.
+ * header rotation cannot reset quota and raw user IDs are never stored or logged.
  */
-export function deriveCampaignUpdateAiRateLimitKey(options: { userId: string; secretOverride?: string }): string {
-  const secret = resolveRateLimitSecret(options.secretOverride)
+export function deriveCampaignUpdateAiRateLimitKey(options: {
+  userId: string
+  secretOverride?: string
+  env?: Readonly<Record<string, string | undefined>>
+}): string {
+  const secret = resolveAiRateLimitHmacSecret(options.env ?? process.env, options.secretOverride)
   return createHmac("sha256", secret)
     .update(`give:campaign-update-ai:user:${options.userId.trim()}`)
     .digest("base64url")
 }
 
+export interface CampaignUpdateAiRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
+}
+
 export type CampaignUpdateAiRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
+
+function resolveCampaignUpdateRateLimitOptions(
+  nowOrOptions?: number | CampaignUpdateAiRateLimitCheckOptions
+): {
+  options: CampaignUpdateAiRateLimitCheckOptions
+  env: Readonly<Record<string, string | undefined>>
+  globalDailyCap: number | null
+} {
+  const options: CampaignUpdateAiRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.updateCoach, AI_DAILY_CAP_DEFAULTS.updateCoach, env)
+  return { options, env, globalDailyCap }
+}
 
 /**
- * Pure read-only check of the sliding-window rate limit for `userId`.
- * NEVER inserts, mutates, or evicts any in-memory bucket so unverified or
- * unauthorized callers cannot cause bucket exhaustion before PostgREST
- * verifies the JWT & campaign access.
+ * Pure read-only check (`p_dry_run = true`) of the durable rate limit for
+ * `userId`. NEVER inserts, mutates, or evicts any counter so unverified or
+ * unauthorized callers cannot burn user quota before PostgREST verifies the
+ * JWT & campaign access.
  */
-export function isCampaignUpdateAiRateLimited(userId: string, nowMs = Date.now()): CampaignUpdateAiRateLimitResult {
-  const clientKey = deriveCampaignUpdateAiRateLimitKey({ userId })
-  const cutoff = nowMs - CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function isCampaignUpdateAiRateLimited(
+  userId: string,
+  nowOrOptions?: number | CampaignUpdateAiRateLimitCheckOptions
+): Promise<CampaignUpdateAiRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveCampaignUpdateRateLimitOptions(nowOrOptions)
+  const clientKey = deriveCampaignUpdateAiRateLimitKey({ userId, env })
+  const decision = await checkAiRateLimitDryRun({
+    endpoint: "update_coach",
+    clientKey,
+    clientLimit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
 
-  if (active.length >= CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS) {
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((oldestActive + CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
-    )
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
   return {
     allowed: true,
-    remaining: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
 /**
- * Mutating sliding-window rate-limit check & slot consumption:
- * 10 requests per 15 minutes per verified campaign owner/editor, bounded to
- * 10,000 LRU buckets. MUST only be called AFTER PostgREST confirms JWT & access.
+ * Durable cross-instance rate-limit check & slot consumption:
+ * 10 requests per 15 minutes per verified campaign owner/editor plus global
+ * daily cap (`GIVE_AI_DAILY_CAP_UPDATE_COACH`). MUST only be called AFTER
+ * PostgREST confirms JWT & access.
  */
-export function consumeCampaignUpdateAiRateLimit(userId: string, nowMs = Date.now()): CampaignUpdateAiRateLimitResult {
-  const clientKey = deriveCampaignUpdateAiRateLimitKey({ userId })
-  const cutoff = nowMs - CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((ts) => ts > cutoff) : []
+export async function consumeCampaignUpdateAiRateLimit(
+  userId: string,
+  nowOrOptions?: number | CampaignUpdateAiRateLimitCheckOptions
+): Promise<CampaignUpdateAiRateLimitResult> {
+  const { options, env, globalDailyCap } = resolveCampaignUpdateRateLimitOptions(nowOrOptions)
+  const clientKey = deriveCampaignUpdateAiRateLimitKey({ userId, env })
+  const decision = await consumeAiRateLimit({
+    endpoint: "update_coach",
+    clientKey,
+    clientLimit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
 
-  if (active.length >= CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((oldestActive + CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS - nowMs) / 1000)
-    )
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(nowMs)
-  }
-
-  active.push(nowMs)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Returns current in-memory bucket count (for tests). */
+/** Returns current in-memory fallback bucket count (for tests). */
 export function getCampaignUpdateAiRateLimitBucketCountForTest(): number {
-  return rateLimitBuckets.size
+  return getDefaultInMemoryAiRateLimitStoreBucketCountForTests()
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears local/test in-memory rate-limit buckets (for tests). */
 export function _resetCampaignUpdateAiRateLimitForTests(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }
 
 // ---------------------------------------------------------------------------
@@ -745,14 +762,6 @@ export function parseDosClawUpdateCoachOutput(rawText: string): CampaignUpdateCo
   return validated.success ? validated.data : null
 }
 
-export function resolveCampaignUpdateCoachModel(
-  env: Readonly<Record<string, string | undefined>> = process.env
-): string {
-  return (
-    env.GIVE_AI_UPDATE_COACH_MODEL?.trim() || env.GIVE_AI_PREFLIGHT_MODEL?.trim() || DEFAULT_CAMPAIGN_UPDATE_COACH_MODEL
-  )
-}
-
 function formatScrubbedCoachOutput(
   provider: CampaignUpdateCoachSuggestions["provider"],
   model: string,
@@ -811,9 +820,8 @@ async function runCoachProviderChain(params: {
 
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return buildScrubbedDeterministicFallback(localInput, localEval)
   }
 
@@ -829,55 +837,25 @@ async function runCoachProviderChain(params: {
     localEval,
   })
 
-  // 1. Primary provider: DOS Claw Agent API
-  if (dosClawConfig) {
-    const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
+  // Primary provider: DOS Claw Agent API (never invokes Vercel AI Gateway, DOS/Give#718)
+  const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  try {
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+    })
 
-      if (turn.status === "ok") {
-        const parsed = parseDosClawUpdateCoachOutput(turn.text)
-        if (parsed) {
-          return formatScrubbedCoachOutput("dosclaw", dosClawModel, parsed, localEval)
-        }
+    if (turn.status === "ok") {
+      const parsed = parseDosClawUpdateCoachOutput(turn.text)
+      if (parsed) {
+        return formatScrubbedCoachOutput("dosclaw", dosClawModel, parsed, localEval)
       }
-    } catch {
-      // Fall through cleanly to Vercel AI Gateway without logging user content or IDs.
     }
+  } catch {
+    // Fall through cleanly to deterministic fallback without logging user content or IDs.
   }
 
-  // 2. Fallback provider: Vercel AI Gateway (google/gemini-2.5-flash)
-  if (hasGateway) {
-    const model = resolveCampaignUpdateCoachModel(env)
-    const generateTextFn = deps.generateTextImpl ?? generateText
-    try {
-      const result = await generateTextFn({
-        model,
-        instructions: CAMPAIGN_UPDATE_COACH_INSTRUCTIONS,
-        prompt,
-        output: Output.object({
-          schema: CampaignUpdateCoachModelOutputSchema,
-          name: "GiveCampaignUpdateCoach",
-          description:
-            "Vietnamese Decree 13 PII-safe and Decree 93 transparency coaching suggestions for a campaign progress update.",
-        }),
-        maxOutputTokens: CAMPAIGN_UPDATE_COACH_MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(CAMPAIGN_UPDATE_COACH_TIMEOUT_MS),
-      })
-
-      const validated = CampaignUpdateCoachModelOutputSchema.safeParse(result.output)
-      if (validated.success) {
-        return formatScrubbedCoachOutput("ai-gateway", model, validated.data, localEval)
-      }
-    } catch {
-      // Fall through cleanly to deterministic fallback without logging user content or IDs.
-    }
-  }
-
-  // 3. Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
+  // Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
   return buildScrubbedDeterministicFallback(localInput, localEval)
 }
 
@@ -894,7 +872,7 @@ async function runCoachProviderChain(params: {
  *    queries `organizers`, `receiving_accounts`, `bank_transactions`, or `contributions`.
  * 4. Consumes per-user HMAC sliding-window quota strictly AFTER PostgREST verifies
  *    the JWT & campaign access.
- * 5. Runs 3-tier provider chain (DOS Claw -> Vercel AI Gateway -> deterministic)
+ * 5. Runs 2-tier provider chain (DOS Claw -> deterministic; zero Vercel AI Gateway calls)
  *    with strict XML prompt isolation and post-LLM Decree 13 PII scrubbing.
  */
 export async function runCampaignUpdateAiCoach(
@@ -943,15 +921,33 @@ export async function runCampaignUpdateAiCoach(
     return { ok: false, status: 400, code: "CAMPAIGN_LOCKED", error: CAMPAIGN_LOCKED_MESSAGE_VI }
   }
 
-  // 4. Consume per-user HMAC rate limit strictly AFTER PostgREST confirms JWT & access
-  const rateLimit = consumeCampaignUpdateAiRateLimit(session.user.id, nowMs)
+  // 4. Consume durable per-user HMAC + global daily quota strictly AFTER PostgREST confirms JWT & access
+  const rateLimit = await consumeCampaignUpdateAiRateLimit(session.user.id, {
+    nowMs,
+    env: deps.env,
+    store: deps.rateLimitStore,
+  })
   if (!rateLimit.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterSeconds))
+    if (rateLimit.scope === "store_unavailable") {
+      return {
+        ok: false,
+        status: 503,
+        code: "AI_UNAVAILABLE",
+        error:
+          "Trợ lý biên tập cập nhật AI tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Bản nháp của bạn vẫn nguyên vẹn và bộ kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.",
+        retryAfterSeconds,
+      }
+    }
+    const error =
+      rateLimit.scope === "global"
+        ? "Hệ thống đã đạt hạn mức trợ lý biên tập cập nhật AI trong ngày để bảo đảm dịch vụ ổn định. Bộ kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động; vui lòng thử lại vào ngày mai."
+        : `Bạn đã dùng hết ${rateLimit.limit} lượt trợ lý biên tập cập nhật AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; bộ kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.`
     return {
       ok: false,
       status: 429,
       code: "RATE_LIMITED",
-      error: `Bạn đã dùng hết ${rateLimit.limit} lượt trợ lý biên tập cập nhật AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; bộ kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.`,
+      error,
       retryAfterSeconds,
     }
   }

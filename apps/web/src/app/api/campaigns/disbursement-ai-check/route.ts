@@ -110,7 +110,7 @@ async function readBoundedRequestBytes(request: NextRequest, maxBytes: number): 
  * 2. Authenticated session check (`getSession`) -> `401`
  * 3. Strict `multipart/form-data` Content-Type check -> `415`
  * 4. Preliminary `Content-Length` check (`<= 4 MB + 64 KiB`) -> `413`
- * 5. Per-user HMAC-SHA256 sliding-window rate limit (`10 req / 15 min`, IP-independent) -> `429` + `Retry-After`
+ * 5. Durable per-user HMAC-SHA256 rate-limit dry-run pre-check (`10 req / 15 min`, IP-independent) + global daily cap -> `429` / `503` + `Retry-After`
  * 6. Hard streaming byte-cap read into RAM (`4 MB + 64 KiB`, chunked-safe) -> `413` / `400`
  * 7. Parse `FormData`: validate UUIDs `campaignId` & `transactionId` (`400`),
  *    validate `image` file `1..4 MB` (`400`/`413`) + magic-bytes JPEG/PNG/WebP (`415`)
@@ -157,22 +157,33 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // 5. Read-only per-user HMAC rate-limit pre-check (rejects already-limited owners
-  //    before streaming 4 MB into RAM, WITHOUT mutating/inserting any bucket before
-  //    PostgREST verifies the JWT & campaign ownership inside `runDisbursementReceiptAiCheck`).
+  // 5. Read-only durable per-user + global daily rate-limit pre-check (rejects
+  //    already-limited owners before streaming 4 MB into RAM, WITHOUT consuming
+  //    quota before PostgREST verifies the JWT & campaign ownership inside
+  //    `runDisbursementReceiptAiCheck`).
   const clientKey = deriveDisbursementAiRateLimitKey({ userId: session.user.id })
-  const rateLimitPreCheck = isDisbursementAiRateLimited(clientKey)
+  const rateLimitPreCheck = await isDisbursementAiRateLimited(clientKey)
   if (!rateLimitPreCheck.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimitPreCheck.retryAfterSeconds))
-    return errorResponse(
-      429,
-      "RATE_LIMITED",
-      `Bạn đã dùng hết ${rateLimitPreCheck.limit} lượt kiểm tra chứng từ bằng AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`,
-      {
-        retryAfterSeconds,
-        headers: { "Retry-After": String(retryAfterSeconds) },
-      }
-    )
+    if (rateLimitPreCheck.scope === "store_unavailable") {
+      return errorResponse(
+        503,
+        "AI_UNAVAILABLE",
+        "Trợ lý AI đọc chứng từ tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân trên trình duyệt và tự nhập giải trình.",
+        {
+          retryAfterSeconds,
+          headers: { "Retry-After": String(retryAfterSeconds) },
+        }
+      )
+    }
+    const messageVi =
+      rateLimitPreCheck.scope === "global"
+        ? "Hệ thống đã đạt hạn mức đọc chứng từ giải ngân bằng AI trong ngày để bảo đảm dịch vụ ổn định. Bạn vẫn có thể sử dụng công cụ che thông tin cá nhân trên trình duyệt và tự nhập giải trình, hoặc thử lại vào ngày mai."
+        : `Bạn đã dùng hết ${rateLimitPreCheck.limit} lượt kiểm tra chứng từ bằng AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; công cụ che thông tin cá nhân trên trình duyệt vẫn luôn sẵn sàng.`
+    return errorResponse(429, "RATE_LIMITED", messageVi, {
+      retryAfterSeconds,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    })
   }
 
   // 6. Hard streaming byte-cap read into RAM (4 MB + 64 KiB, chunked-safe)
@@ -264,9 +275,9 @@ export async function POST(request: NextRequest) {
     )
 
     if (!result.ok) {
-      if (result.status === 429 && result.retryAfterSeconds !== undefined) {
+      if ((result.status === 429 || result.status === 503) && result.retryAfterSeconds !== undefined) {
         const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterSeconds))
-        return errorResponse(429, result.code, result.error, {
+        return errorResponse(result.status, result.code, result.error, {
           retryAfterSeconds,
           headers: { "Retry-After": String(retryAfterSeconds) },
         })

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -20,7 +20,14 @@ vi.mock("@/server/campaign-preflight/preflight-service", async (importOriginal) 
   }
 })
 
-const { resetCampaignPreflightRateLimitForTest } = await import("@/server/campaign-preflight/preflight-service")
+const { AI_DAILY_CAP_ENV_KEYS, createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } =
+  await import("@/server/rate-limit/ai-rate-limit")
+const {
+  checkCampaignPreflightRateLimit,
+  deriveCampaignPreflightRateLimitKey,
+  getCampaignPreflightRateLimitBucketCountForTest,
+  resetCampaignPreflightRateLimitForTest,
+} = await import("@/server/campaign-preflight/preflight-service")
 const { POST } = await import("./route")
 
 const TEST_SESSION = {
@@ -81,6 +88,12 @@ function makePost(body: unknown, headers: Record<string, string> = {}) {
     body: typeof body === "string" ? body : JSON.stringify(body),
   })
 }
+
+afterEach(() => {
+  setAiRateLimitStoreForTests(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 beforeEach(() => {
   resetCampaignPreflightRateLimitForTest()
@@ -175,7 +188,45 @@ describe("POST /api/campaigns/ai-preflight (Give v30 Phase 1, DOS/Give#631)", ()
     expect(mocks.runCampaignPreflight).not.toHaveBeenCalled()
   })
 
-  it("rate limits the 9th request within 15 minutes with 429 and Retry-After even when rotating IP headers", async () => {
+  it("rate limits the 9th request within 15 minutes with 429 and Retry-After even when rotating IP headers, without burning quota on 401/403", async () => {
+    // Forged / unauthorized calls returning 401 or 403 must NOT consume any quota
+    mocks.runCampaignPreflight.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      error: "unauthorized",
+      messageVi: "Phiên đăng nhập không hợp lệ.",
+    })
+    const forgedRes = await POST(makePost(VALID_PAYLOAD))
+    expect(forgedRes.status).toBe(401)
+    expect(forgedRes.headers.get("cache-control")).toBe("no-store")
+    expect(getCampaignPreflightRateLimitBucketCountForTest()).toBe(0)
+
+    mocks.runCampaignPreflight.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      error: "forbidden",
+      messageVi: "Bạn không có quyền.",
+    })
+    const forbiddenRes = await POST(makePost(VALID_PAYLOAD))
+    expect(forbiddenRes.status).toBe(403)
+    expect(getCampaignPreflightRateLimitBucketCountForTest()).toBe(0)
+
+    mocks.runCampaignPreflight.mockReset()
+    mocks.runCampaignPreflight.mockImplementation(async (_input, session) => {
+      const key = deriveCampaignPreflightRateLimitKey({ userId: session.user.id })
+      const rl = await checkCampaignPreflightRateLimit(key)
+      if (!rl.allowed) {
+        return {
+          ok: false,
+          status: 429,
+          error: "rate_limited",
+          messageVi: "Đã vượt giới hạn.",
+          retryAfterSeconds: rl.retryAfterSeconds,
+        }
+      }
+      return { ok: true, data: SAMPLE_SUCCESS_DATA }
+    })
+
     for (let i = 0; i < 8; i += 1) {
       const rotatedIp = `203.0.113.${10 + i}`
       const res = await POST(
@@ -235,5 +286,85 @@ describe("POST /api/campaigns/ai-preflight (Give v30 Phase 1, DOS/Give#631)", ()
     const text = await res.text()
     expect(text).not.toContain("0912345678")
     expect(text).not.toContain("Upstream secret")
+  })
+
+  it("propagates Retry-After, retryAfterSeconds, and Cache-Control: no-store on service-side 429 and 503", async () => {
+    mocks.runCampaignPreflight.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      error: "rate_limited",
+      messageVi: "Hệ thống đã đạt hạn mức kiểm tra tiền kiểm AI trong ngày.",
+      retryAfterSeconds: 42,
+    })
+    const service429 = await POST(makePost(VALID_PAYLOAD))
+    expect(service429.status).toBe(429)
+    expect(service429.headers.get("cache-control")).toBe("no-store")
+    expect(service429.headers.get("retry-after")).toBe("42")
+    expect(await service429.json()).toEqual({
+      error: "rate_limited",
+      messageVi: "Hệ thống đã đạt hạn mức kiểm tra tiền kiểm AI trong ngày.",
+      retryAfterSeconds: 42,
+    })
+
+    mocks.runCampaignPreflight.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      error: "ai_unavailable",
+      messageVi: "Hệ thống kiểm soát lưu lượng tạm gián đoạn.",
+      retryAfterSeconds: 60,
+    })
+    const service503 = await POST(makePost(VALID_PAYLOAD))
+    expect(service503.status).toBe(503)
+    expect(service503.headers.get("cache-control")).toBe("no-store")
+    expect(service503.headers.get("retry-after")).toBe("60")
+    expect(await service503.json()).toEqual({
+      error: "ai_unavailable",
+      messageVi: "Hệ thống kiểm soát lưu lượng tạm gián đoạn.",
+      retryAfterSeconds: 60,
+    })
+  })
+
+  it("enforces shared cross-instance global daily cap on dry-run pre-check with 429, Retry-After, and no-store", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore()
+    setAiRateLimitStoreForTests(sharedStore)
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "shared-secret")
+    vi.stubEnv(AI_DAILY_CAP_ENV_KEYS.campaignPreflight, "2")
+
+    const keyA = deriveCampaignPreflightRateLimitKey({ userId: TEST_SESSION.user.id })
+    const keyB = deriveCampaignPreflightRateLimitKey({ userId: "99999999-9999-4999-8999-999999999999" })
+    expect((await checkCampaignPreflightRateLimit(keyA)).allowed).toBe(true)
+    expect((await checkCampaignPreflightRateLimit(keyB)).allowed).toBe(true)
+
+    const capped = await POST(makePost(VALID_PAYLOAD))
+    expect(capped.status).toBe(429)
+    expect(capped.headers.get("cache-control")).toBe("no-store")
+    expect(capped.headers.get("x-content-type-options")).toBe("nosniff")
+    const retryAfter = Number(capped.headers.get("retry-after"))
+    expect(Number.isInteger(retryAfter) && retryAfter >= 1).toBe(true)
+    const body = (await capped.json()) as { error: string; messageVi: string; retryAfterSeconds: number }
+    expect(body.error).toBe("rate_limited")
+    expect(body.messageVi).toContain("hạn mức")
+    expect(body.retryAfterSeconds).toBe(retryAfter)
+    expect(mocks.runCampaignPreflight).not.toHaveBeenCalled()
+  })
+
+  it("fails closed with 503 + Retry-After + no-store in production when durable store fails", async () => {
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const failingStore = { consume: vi.fn().mockRejectedValue(new Error("rpc failed")) }
+    setAiRateLimitStoreForTests(failingStore)
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-secret")
+
+    const res = await POST(makePost(VALID_PAYLOAD))
+    expect(res.status).toBe(503)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(res.headers.get("retry-after")).toBe("60")
+    const body = (await res.json()) as { error: string; messageVi: string; retryAfterSeconds: number }
+    expect(body.error).toBe("ai_unavailable")
+    expect(body.retryAfterSeconds).toBe(60)
+    expect(failingStore.consume).toHaveBeenCalledTimes(1)
+    expect(mocks.runCampaignPreflight).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).toHaveBeenCalled()
   })
 })

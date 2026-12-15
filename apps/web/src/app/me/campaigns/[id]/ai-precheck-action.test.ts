@@ -122,7 +122,7 @@ beforeEach(() => {
   }
   state.requireSessionMock.mockReset().mockImplementation(async () => state.session)
   state.deriveScreeningRateLimitKeyMock.mockReset().mockReturnValue("hashed-user-key")
-  state.checkScreeningRateLimitMock.mockReset().mockReturnValue({ allowed: true, remaining: 9, limit: 10 })
+  state.checkScreeningRateLimitMock.mockReset().mockResolvedValue({ allowed: true, remaining: 9, limit: 10 })
   state.runTrustScreeningMock.mockReset().mockResolvedValue(SAMPLE_REPORT)
 
   state.userHandler = (call) => {
@@ -333,8 +333,9 @@ describe("runOrganizerAiPrecheckAction (DOS/Give#557)", () => {
   })
 
   it("returns a friendly Vietnamese rate-limit error when organizer exceeds 10 checks/hr", async () => {
-    state.checkScreeningRateLimitMock.mockReturnValue({
+    state.checkScreeningRateLimitMock.mockResolvedValue({
       allowed: false,
+      scope: "client",
       retryAfterSeconds: 840,
       limit: 10,
     })

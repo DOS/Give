@@ -155,11 +155,12 @@ async function authorizeAdminScreening(): Promise<{ ok: true; userId: string; db
   return { ok: true, userId: session.user.id, db }
 }
 
-function consumeAdminRateLimit(
-  userId: string
-): { allowed: true; remaining: number; limit: number } | { allowed: false; result: AdminScreeningActionResult } {
+type AdminRateLimitOutcome =
+  { allowed: true; remaining: number; limit: number } | { allowed: false; result: AdminScreeningActionResult }
+
+async function consumeAdminRateLimit(userId: string): Promise<AdminRateLimitOutcome> {
   const rateKey = deriveScreeningRateLimitKey("admin", { userId })
-  const rate = checkScreeningRateLimit("admin", rateKey)
+  const rate = await checkScreeningRateLimit("admin", rateKey)
   if (!rate.allowed) {
     const waitMinutes = Math.max(1, Math.ceil(rate.retryAfterSeconds / 60))
     return {
@@ -245,7 +246,7 @@ export async function screenCampaignForAdminAction(campaignId: string): Promise<
     return { ok: false, error: "Mã chiến dịch không hợp lệ." }
   }
 
-  const rate = consumeAdminRateLimit(auth.userId)
+  const rate = await consumeAdminRateLimit(auth.userId)
   if (!rate.allowed) return rate.result
 
   try {
@@ -326,7 +327,7 @@ export async function screenReceivingAccountForAdminAction(accountId: string): P
     return { ok: false, error: "Mã tài khoản nhận tiền không hợp lệ." }
   }
 
-  const rate = consumeAdminRateLimit(auth.userId)
+  const rate = await consumeAdminRateLimit(auth.userId)
   if (!rate.allowed) return rate.result
 
   try {
@@ -430,7 +431,7 @@ export async function runAdHocAdminScreeningAction(
     }
   }
 
-  const rate = consumeAdminRateLimit(auth.userId)
+  const rate = await consumeAdminRateLimit(auth.userId)
   if (!rate.allowed) return rate.result
 
   try {

@@ -637,9 +637,11 @@ export function ClosingImpactAssistant({
         }
         if (res.status === 429) {
           const retryAfter = parseRetryAfterSeconds(res.headers.get("Retry-After"), serverRetrySec)
-          const msg = retryAfter
-            ? `Bạn đã đạt giới hạn gợi ý biên tập AI tạm thời. Vui lòng thử lại sau ${retryAfter} giây; bộ đối soát và che PII trên trình duyệt vẫn hoạt động bình thường.`
-            : serverMsg || "Bạn đã đạt giới hạn gợi ý biên tập AI (10 lượt / 15 phút). Vui lòng thử lại sau ít phút."
+          const msg =
+            serverMsg ||
+            (retryAfter
+              ? `Bạn đã đạt giới hạn gợi ý biên tập AI tạm thời. Vui lòng thử lại sau ${retryAfter} giây; bộ đối soát và che PII trên trình duyệt vẫn hoạt động bình thường.`
+              : "Bạn đã đạt giới hạn gợi ý biên tập AI (10 lượt / 15 phút). Vui lòng thử lại sau ít phút.")
           setErrorState({ tone: "warning", messageVi: msg })
           setStatusAnnouncement(msg)
           return

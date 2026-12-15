@@ -76,7 +76,7 @@ function mapBodyError(error: string, status: 400 | 413 | 415): { code: CampaignU
  * 2. Authenticated session check (`getSession`) -> `401 UNAUTHORIZED`
  * 3. Strict `application/json` + 16 KiB streaming body cap (`415` / `413` / `400`)
  * 4. Strict Zod request validation (`400 INVALID_INPUT`)
- * 5. Read-only per-user HMAC rate-limit pre-check (`10 req / 15 min`, NEVER mutates/allocates buckets) -> `429` + `Retry-After`
+ * 5. Read-only durable per-user HMAC + global daily rate-limit pre-check (`10 req / 15 min`, NEVER consumes quota) -> `429` / `503` + `Retry-After`
  * 6. Execute `runCampaignUpdateAiCoach` under `dbAs(session.accessToken)` (`content_only`,
  *    owner + `#264` editor safe, mutating rate-limit consumption AFTER PostgREST authz)
  *
@@ -112,29 +112,39 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  // 5. Read-only per-user rate-limit pre-check (never mutates/allocates buckets
-  //    before PostgREST verifies the JWT & campaign access).
-  const rateLimitPreCheck = isCampaignUpdateAiRateLimited(session.user.id)
+  // 5. Read-only durable per-user + global daily rate-limit pre-check (never
+  //    consumes quota before PostgREST verifies the JWT & campaign access).
+  const rateLimitPreCheck = await isCampaignUpdateAiRateLimited(session.user.id)
   if (!rateLimitPreCheck.allowed) {
     const retryAfterSeconds = Math.max(1, Math.ceil(rateLimitPreCheck.retryAfterSeconds))
-    return errorResponse(
-      429,
-      "RATE_LIMITED",
-      `Bạn đã dùng hết ${rateLimitPreCheck.limit} lượt trợ lý biên tập cập nhật AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; bộ kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.`,
-      {
-        retryAfterSeconds,
-        headers: { "Retry-After": String(retryAfterSeconds) },
-      }
-    )
+    if (rateLimitPreCheck.scope === "store_unavailable") {
+      return errorResponse(
+        503,
+        "AI_UNAVAILABLE",
+        "Trợ lý biên tập cập nhật AI tạm thời gián đoạn do hệ thống kiểm soát lưu lượng chưa sẵn sàng. Bạn vẫn có thể sử dụng bộ kiểm tra và che dữ liệu cá nhân trên trình duyệt.",
+        {
+          retryAfterSeconds,
+          headers: { "Retry-After": String(retryAfterSeconds) },
+        }
+      )
+    }
+    const messageVi =
+      rateLimitPreCheck.scope === "global"
+        ? "Hệ thống đã đạt hạn mức trợ lý biên tập cập nhật AI trong ngày để bảo đảm dịch vụ ổn định. Bạn vẫn có thể sử dụng bộ kiểm tra dữ liệu cá nhân trên trình duyệt, hoặc thử lại vào ngày mai."
+        : `Bạn đã dùng hết ${rateLimitPreCheck.limit} lượt trợ lý biên tập cập nhật AI trong 15 phút qua. Vui lòng thử lại sau ${retryAfterSeconds} giây; bộ kiểm tra dữ liệu cá nhân trên trình duyệt vẫn luôn hoạt động.`
+    return errorResponse(429, "RATE_LIMITED", messageVi, {
+      retryAfterSeconds,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    })
   }
 
   // 6. Execute RLS-only campaign update AI coach
   try {
     const result = await runCampaignUpdateAiCoach(validated.data, session)
     if (!result.ok) {
-      if (result.status === 429 && result.retryAfterSeconds !== undefined) {
+      if ((result.status === 429 || result.status === 503) && result.retryAfterSeconds !== undefined) {
         const retryAfterSeconds = Math.max(1, Math.ceil(result.retryAfterSeconds))
-        return errorResponse(429, result.code, result.error, {
+        return errorResponse(result.status, result.code, result.error, {
           retryAfterSeconds,
           headers: { "Retry-After": String(retryAfterSeconds) },
         })

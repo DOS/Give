@@ -1,21 +1,28 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import { bankByBin } from "@/lib/banks"
 import { BANK_DISPLAY_NAMES, identifyBankFromText } from "@/lib/statement-checker/bank-detector"
 import type { DetectedBankLayout } from "@/lib/statement-checker/types"
-import { hasAiGatewayCredentials } from "@/server/ai-screening/ai-auditor"
 import {
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
 } from "@/server/ai-screening/dosclaw-client"
-import { clientAddress } from "@/server/contributions"
+import {
+  AI_DAILY_CAP_DEFAULTS,
+  AI_DAILY_CAP_ENV_KEYS,
+  consumeAiRateLimit,
+  extractAiRateLimitClientIp,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+  resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
+  type AiRateLimitStore,
+} from "@/server/rate-limit/ai-rate-limit"
 
 export const AI_MAPPER_MIN_ROWS = 2
 export const AI_MAPPER_MAX_ROWS = 15
@@ -23,9 +30,6 @@ export const AI_MAPPER_MAX_COLS = 16
 export const AI_MAPPER_MAX_CELL_CHARS = 120
 export const AI_MAPPER_MAX_FILENAME_CHARS = 120
 export const AI_MAPPER_MAX_BODY_BYTES = 8 * 1024 // 8,192 bytes
-export const AI_MAPPER_TIMEOUT_MS = 12_000
-export const AI_MAPPER_MAX_OUTPUT_TOKENS = 500
-export const DEFAULT_AI_COLUMN_MAPPER_MODEL = "google/gemini-2.5-flash"
 export const DOSCLAW_MAX_COLUMN_MAP_OUTPUT_CHARS = 16 * 1024
 
 export const AI_MAPPER_RATE_LIMIT_MAX_REQUESTS = 5
@@ -33,7 +37,7 @@ export const AI_MAPPER_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 export const AI_MAPPER_RATE_LIMIT_MAX_BUCKETS = 10_000
 
 export type AiColumnMapConfidence = "high" | "medium" | "low"
-export type AiColumnMapProvider = "dosclaw" | "ai-gateway"
+export type AiColumnMapProvider = "dosclaw"
 
 export const AiColumnMapRequestSchema = z
   .object({
@@ -97,7 +101,6 @@ export type AiColumnMapResult =
 export interface AiColumnMapperDeps {
   env?: Readonly<Record<string, string | undefined>>
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
 }
 
 interface Span {
@@ -508,20 +511,15 @@ export function parseDosClawColumnMapOutput(
   return validateAndConvertAiLayout(parsed, preview)
 }
 
-export function resolveAiColumnMapperModel(env: Readonly<Record<string, string | undefined>> = process.env): string {
-  return (
-    env.GIVE_AI_STATEMENT_MAPPER_MODEL?.trim() || env.GIVE_AI_SCREENING_MODEL?.trim() || DEFAULT_AI_COLUMN_MAPPER_MODEL
-  )
-}
-
 const AI_UNAVAILABLE_MESSAGE_VI =
   "Dịch vụ AI hỗ trợ nhận diện cột hiện chưa sẵn sàng hoặc đang quá tải. Vui lòng thử lại sau ít phút hoặc xuất sao kê sang định dạng CSV/Excel chuẩn."
 
 /**
  * Opt-in privacy-safe AI column mapper for exotic Vietnamese bank statements:
  * 1. Performs server-side Decree 13 double-scrubbing + XML tag stripping.
- * 2. Primary provider: DOS Claw buffered turn (`/v1/apps` ES256) when configured.
- * 3. Fallback provider: Vercel AI Gateway (`google/gemini-2.5-flash` via AI SDK `generateText` + `Output.object`).
+ * 2. Routes strictly through DOS Claw buffered turn (`/v1/apps` ES256) when `DOSCLAW_*` is configured.
+ * 3. Never invokes Vercel AI Gateway (owner decision 2026-12-15, DOS/Give#718); returns
+ *    graceful `AI_UNAVAILABLE` guidance when DOS Claw is unconfigured or unavailable.
  * 4. Strictly validates output bounds & non-overlapping column roles; returns ONLY a `DetectedBankLayout`.
  */
 export async function mapStatementColumnsWithAi(
@@ -530,9 +528,8 @@ export async function mapStatementColumnsWithAi(
 ): Promise<AiColumnMapResult> {
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return {
       ok: false,
       code: "AI_UNAVAILABLE",
@@ -550,62 +547,25 @@ export async function mapStatementColumnsWithAi(
   }
 
   const prompt = buildAiColumnMapperPrompt(sanitizedPreview)
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  try {
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawColumnMapMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+    })
 
-  // 1. Primary: DOS Claw
-  if (dosClawConfig) {
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawColumnMapMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
-
-      if (turn.status === "ok") {
-        const validated = parseDosClawColumnMapOutput(turn.text, sanitizedPreview)
-        if (validated) {
-          return {
-            ok: true,
-            layout: validated.layout,
-            provider: "dosclaw",
-            confidence: validated.confidence,
-          }
-        }
-      }
-    } catch {
-      // Fall through to Vercel AI Gateway fallback when available.
-    }
-  }
-
-  // 2. Fallback: Vercel AI Gateway (google/gemini-2.5-flash)
-  if (hasGateway) {
-    const model = resolveAiColumnMapperModel(env)
-    const generateTextFn = deps.generateTextImpl ?? generateText
-
-    try {
-      const result = await generateTextFn({
-        model,
-        instructions: COLUMN_MAPPER_INSTRUCTIONS,
-        prompt,
-        output: Output.object({
-          schema: AiColumnMapModelOutputSchema,
-          name: "GiveStatementColumnMap",
-          description: "Zero-based header row and column index mapping for a Vietnamese VND bank statement.",
-        }),
-        maxOutputTokens: AI_MAPPER_MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(AI_MAPPER_TIMEOUT_MS),
-      })
-
-      const validated = validateAndConvertAiLayout(result.output, sanitizedPreview)
+    if (turn.status === "ok") {
+      const validated = parseDosClawColumnMapOutput(turn.text, sanitizedPreview)
       if (validated) {
         return {
           ok: true,
           layout: validated.layout,
-          provider: "ai-gateway",
+          provider: "dosclaw",
           confidence: validated.confidence,
         }
       }
-    } catch {
-      // Fall through to graceful AI_UNAVAILABLE degradation.
     }
+  } catch {
+    // Fall through cleanly to graceful AI_UNAVAILABLE degradation.
   }
 
   return {
@@ -616,95 +576,89 @@ export async function mapStatementColumnsWithAi(
 }
 
 // ---------------------------------------------------------------------------
-// Per-IP HMAC-SHA256 sliding-window rate limiter (5 requests / 15 minutes)
+// Durable cross-instance per-IP + global daily rate limiter (5 req / 15 min)
 // ---------------------------------------------------------------------------
 
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-const rateLimitBuckets = new Map<string, number[]>()
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
-function pruneExpiredBuckets(now: number): void {
-  const cutoff = now - AI_MAPPER_RATE_LIMIT_WINDOW_MS
-  for (const [key, timestamps] of rateLimitBuckets) {
-    const latest = timestamps[timestamps.length - 1]
-    if (latest === undefined || latest <= cutoff) {
-      rateLimitBuckets.delete(key)
-    }
-  }
-}
-
-function ensureRateLimitCapacity(now: number): void {
-  if (rateLimitBuckets.size < AI_MAPPER_RATE_LIMIT_MAX_BUCKETS) return
-  pruneExpiredBuckets(now)
-  if (rateLimitBuckets.size < AI_MAPPER_RATE_LIMIT_MAX_BUCKETS) return
-  const excess = rateLimitBuckets.size - AI_MAPPER_RATE_LIMIT_MAX_BUCKETS + 1
-  let removed = 0
-  for (const oldestKey of rateLimitBuckets.keys()) {
-    rateLimitBuckets.delete(oldestKey)
-    removed += 1
-    if (removed >= excess) break
-  }
-}
+const AI_MAPPER_RATE_LIMIT_WINDOW_SECONDS = Math.max(1, Math.round(AI_MAPPER_RATE_LIMIT_WINDOW_MS / 1000))
 
 /**
  * Derives a privacy-preserving HMAC-SHA256 rate-limit key from proxy headers
  * (`x-vercel-forwarded-for` first, falling back to `clientAddress`), so raw
  * IP addresses are never stored or logged.
  */
-export function deriveAiColumnMapperClientKey(headers: Pick<Headers, "get">, secretOverride?: string): string {
-  const vercelFirst = headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? null
-  const normalizedIp =
-    (vercelFirst ? clientAddress({ get: (name) => (name === "x-real-ip" ? vercelFirst : null) }) : null) ??
-    clientAddress(headers)
-  const secret = resolveRateLimitSecret(secretOverride)
-  return createHmac("sha256", secret)
-    .update(`give:statement-ai-map-rate:ip:${normalizedIp ?? "unknown"}`)
-    .digest("base64url")
+export function deriveAiColumnMapperClientKey(
+  headers: Pick<Headers, "get">,
+  secretOverride?: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
+  const normalizedIp = extractAiRateLimitClientIp(headers)
+  const secret = resolveAiRateLimitHmacSecret(env, secretOverride)
+  return createHmac("sha256", secret).update(`give:statement-ai-map-rate:ip:${normalizedIp}`).digest("base64url")
+}
+
+export interface AiColumnMapperRateLimitCheckOptions {
+  nowMs?: number
+  env?: Readonly<Record<string, string | undefined>>
+  store?: AiRateLimitStore
+  includeGlobalCap?: boolean
 }
 
 export type AiColumnMapperRateLimitResult =
-  { allowed: true; remaining: number; limit: number } | { allowed: false; retryAfterSeconds: number; limit: number }
+  | { allowed: true; remaining: number; limit: number }
+  | {
+      allowed: false
+      scope: "client" | "global" | "store_unavailable"
+      retryAfterSeconds: number
+      limit: number
+    }
 
 /**
- * Enforces 5 requests per 15 minutes per client IP in bounded ephemeral RAM.
+ * Enforces durable cross-instance rate limits for AI column mapping:
+ * 5 requests / 15 minutes per client IP plus global daily cap
+ * (`GIVE_AI_DAILY_CAP_COLUMN_MAP`), failing closed in deployed environments
+ * if the durable store is unavailable.
  */
-export function checkAiColumnMapperRateLimit(clientKey: string, now = Date.now()): AiColumnMapperRateLimitResult {
-  const cutoff = now - AI_MAPPER_RATE_LIMIT_WINDOW_MS
-  const existing = rateLimitBuckets.get(clientKey)
-  const active = existing ? existing.filter((timestamp) => timestamp > cutoff) : []
+export async function checkAiColumnMapperRateLimit(
+  clientKey: string,
+  nowOrOptions?: number | AiColumnMapperRateLimitCheckOptions
+): Promise<AiColumnMapperRateLimitResult> {
+  const options: AiColumnMapperRateLimitCheckOptions =
+    typeof nowOrOptions === "number" ? { nowMs: nowOrOptions } : (nowOrOptions ?? {})
+  const env = options.env ?? process.env
+  const globalDailyCap =
+    options.includeGlobalCap === false
+      ? null
+      : resolveAiDailyCap(AI_DAILY_CAP_ENV_KEYS.columnMap, AI_DAILY_CAP_DEFAULTS.columnMap, env)
 
-  if (active.length >= AI_MAPPER_RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitBuckets.delete(clientKey)
-    rateLimitBuckets.set(clientKey, active)
-    const oldestActive = active[0]
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldestActive + AI_MAPPER_RATE_LIMIT_WINDOW_MS - now) / 1000))
+  const decision = await consumeAiRateLimit({
+    endpoint: "column_map",
+    clientKey,
+    clientLimit: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS,
+    clientWindowSeconds: AI_MAPPER_RATE_LIMIT_WINDOW_SECONDS,
+    globalDailyCap,
+    failClosedOnStoreError: true,
+    nowMs: options.nowMs,
+    env,
+    store: options.store,
+  })
+
+  if (!decision.allowed) {
     return {
       allowed: false,
-      retryAfterSeconds,
+      scope: decision.scope,
+      retryAfterSeconds: decision.retryAfterSeconds,
       limit: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS,
     }
   }
 
-  if (existing) {
-    rateLimitBuckets.delete(clientKey)
-  } else {
-    ensureRateLimitCapacity(now)
-  }
-
-  active.push(now)
-  rateLimitBuckets.set(clientKey, active)
   return {
     allowed: true,
-    remaining: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS - active.length,
+    remaining: decision.remaining,
     limit: AI_MAPPER_RATE_LIMIT_MAX_REQUESTS,
   }
 }
 
-/** Clears in-memory rate-limit buckets (for tests). */
+/** Clears the local/test in-memory rate-limit store (for tests). */
 export function resetAiColumnMapperRateLimitForTest(): void {
-  rateLimitBuckets.clear()
+  resetDefaultInMemoryAiRateLimitStoreForTests()
 }
