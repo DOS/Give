@@ -38,6 +38,7 @@ export interface CampaignPreflightInput {
   startsAt?: string | null
   endsAt?: string | null
   milestones?: CampaignPreflightMilestoneInput[]
+  faqCount?: number
 }
 
 export interface CampaignPreflightRequest extends CampaignPreflightInput {
@@ -69,6 +70,11 @@ export interface SuggestedMilestone {
   description: string
 }
 
+export interface SuggestedFaq {
+  question: string
+  answer: string
+}
+
 export interface CampaignCoachSuggestions {
   provider: CampaignCoachProvider
   model: string
@@ -77,6 +83,8 @@ export interface CampaignCoachSuggestions {
   improvedSummary: string | null
   polishedStoryOutline: string | null
   suggestedMilestones: SuggestedMilestone[]
+  suggestedFaqs: SuggestedFaq[]
+  decree93DisclosureSnippetVi: string
   topFixesVi: string[]
 }
 
@@ -118,6 +126,9 @@ export const PREFLIGHT_MAX_TITLE_CHARS = 120
 export const PREFLIGHT_MAX_SUMMARY_CHARS = 200
 export const PREFLIGHT_REQUIRED_STORY_CHARS = 100
 export const PREFLIGHT_RECOMMENDED_STORY_CHARS = 350
+export const PREFLIGHT_MAX_FAQ_COUNT = 100
+
+export const DECREE93_DISCLOSURE_HEADING_VI = "## Cam kết minh bạch & sao kê theo Nghị định 93/2021/NĐ-CP"
 
 export const CAMPAIGN_PREFLIGHT_DISCLAIMER_VI =
   "Kết quả tự rà soát tiền kiểm và gợi ý biên tập từ AI chỉ mang tính chất tham khảo hỗ trợ chuẩn bị hồ sơ minh bạch theo Nghị định 93/2021/NĐ-CP, KHÔNG phải tư vấn pháp lý chính thức và KHÔNG thay thế quyết định xét duyệt của đội ngũ Give. Người tổ chức chịu hoàn toàn trách nhiệm về tính trung thực của thông tin, sao kê và chứng từ giải ngân."
@@ -698,6 +709,31 @@ export function evaluateCampaignPreflightLocal(
     })
   }
 
+  // 8. FAQ coverage check on editor surface when faqCount is supplied
+  if (input.surface === "editor" && typeof input.faqCount === "number" && Number.isFinite(input.faqCount)) {
+    const normalizedFaqCount = Math.min(PREFLIGHT_MAX_FAQ_COUNT, Math.max(0, Math.trunc(input.faqCount)))
+    if (normalizedFaqCount === 0) {
+      score = Math.max(0, score - 4)
+      checks.push({
+        id: "faq_coverage",
+        labelVi: "Câu hỏi thường gặp (FAQ) cho người ủng hộ",
+        detailVi: isGive
+          ? "Chiến dịch chưa có câu hỏi thường gặp (FAQ). Nên bổ sung 2–3 FAQ giải đáp về tài khoản chuyên biệt, lịch công khai sao kê – chứng từ và phương án xử lý kinh phí dư (Điều 17–19 NĐ 93/2021)."
+          : "Dự án chưa có câu hỏi thường gặp (FAQ). Nên bổ sung 2–3 FAQ giải đáp về lịch giao phần thưởng, chính sách đổi trả và phương án dự phòng rủi ro sản xuất.",
+        status: "warn",
+        ...(isGive ? { articleRef: "Điều 17–19 NĐ 93/2021" } : {}),
+      })
+    } else {
+      checks.push({
+        id: "faq_coverage",
+        labelVi: "Câu hỏi thường gặp (FAQ) cho người ủng hộ",
+        detailVi: `Đã có ${normalizedFaqCount} câu hỏi thường gặp giải đáp thắc mắc minh bạch cho người ủng hộ.`,
+        status: "pass",
+        ...(isGive ? { articleRef: "Điều 17–19 NĐ 93/2021" } : {}),
+      })
+    }
+  }
+
   // Never rate a draft as "ready" while it contains active off-platform solicitation traps.
   let finalScore = clampScore(score)
   if (matchedOffPlatform.length > 0 && finalScore >= 80) {
@@ -818,6 +854,86 @@ function buildDeterministicStoryOutline(campaignType: CampaignPreflightType): st
 }
 
 /**
+ * Builds up to 3 concise, ready-to-apply Vietnamese donor/Decree 93 FAQ drafts
+ * tailored to the campaign type (`give` vs `back`) and current draft metadata,
+ * without fabricating any external facts.
+ */
+export function buildDeterministicFaqDrafts(input: CampaignPreflightInput): SuggestedFaq[] {
+  const parsedGoal = parsePreflightVndBigInt(input.goalAmountVnd)
+  const goalPhrase =
+    parsedGoal !== null && parsedGoal >= PREFLIGHT_MIN_GOAL_VND
+      ? `mục tiêu ${formatVndGrouped(parsedGoal)} ₫`
+      : "ngân sách mục tiêu của chiến dịch"
+  const rawBeneficiary = (input.beneficiaryName ?? "").trim()
+  const beneficiaryPhrase =
+    trimmedCodePointLength(rawBeneficiary) >= 2 ? rawBeneficiary.slice(0, 120) : "đối tượng thụ hưởng đã công bố"
+
+  if (input.campaignType === "give") {
+    return [
+      {
+        question: "Tiền ủng hộ cho chiến dịch được tiếp nhận và đối soát qua tài khoản nào?",
+        answer: `Toàn bộ khoản đóng góp (${goalPhrase}) được tiếp nhận duy nhất qua tài khoản ngân hàng chuyên biệt đã xác minh trên Give theo Điều 17 Nghị định 93/2021/NĐ-CP. Mỗi giao dịch chuyển khoản VietQR đều tự động đối soát và hiển thị công khai trên sổ sao kê thời gian thực của chiến dịch, tuyệt đối không nhận qua tài khoản cá nhân ngoài nền tảng.`,
+      },
+      {
+        question: "Khi nào ban tổ chức công khai sao kê ngân hàng, hóa đơn và biên bản bàn giao?",
+        answer: `Sau từng đợt giải ngân cho ${beneficiaryPhrase}, ban tổ chức sẽ đăng tải đầy đủ sao kê ngân hàng đầu vào – đầu ra, hóa đơn/chứng từ mua sắm hợp lệ và biên bản bàn giao có xác nhận của đơn vị phối hợp hoặc chính quyền địa phương (Điều 18 & Điều 19 Nghị định 93/2021/NĐ-CP) ngay tại mục Cập nhật và Sao kê của chiến dịch.`,
+      },
+      {
+        question: "Thời hạn phân phối và phương án xử lý kinh phí dư được thực hiện thế nào?",
+        answer:
+          "Việc tiếp nhận kết thúc đúng thời hạn công bố (tối đa 90 ngày) và giải ngân theo các cột mốc ngân sách đã đăng ký. Trường hợp còn kinh phí dư sau khi hoàn tất các hạng mục chính, ban tổ chức sẽ thống nhất với đơn vị phối hợp/địa phương để mở rộng hỗ trợ cùng nhóm thụ hưởng theo đúng quy định tại Nghị định 93/2021/NĐ-CP và công bố báo cáo quyết toán công khai.",
+      },
+    ]
+  }
+
+  return [
+    {
+      question: "Khi nào người ủng hộ nhận được phần thưởng và theo dõi tiến độ ở đâu?",
+      answer: `Lộ trình sản xuất và thời gian giao quà dự kiến được chia theo từng cột mốc giải ngân (${goalPhrase}) trên trang dự án. Nhóm dự án sẽ đăng cập nhật tiến độ định kỳ kèm hình ảnh thực tế tại mục Cập nhật và gửi thông báo ngay khi bắt đầu đóng gói – vận chuyển.`,
+    },
+    {
+      question: "Nguồn vốn huy động được phân bổ và kiểm soát minh bạch như thế nào?",
+      answer:
+        "Toàn bộ khoản ủng hộ đi qua tài khoản tiếp nhận đã xác minh trên Give và được phân bổ theo đúng các cột mốc: hoàn thiện nguyên mẫu, đặt nguyên vật liệu, sản xuất lô chính và đóng gói giao quà. Mọi giao dịch và báo cáo tiến độ từng chặng đều được công khai để người ủng hộ đối chiếu.",
+    },
+    {
+      question: "Nếu quá trình sản xuất phát sinh chậm trễ hoặc phần thưởng có lỗi thì xử lý ra sao?",
+      answer:
+        "Trong trường hợp nguồn cung linh kiện hoặc vận chuyển phát sinh thay đổi so với lịch dự kiến, nhóm dự án cam kết thông báo công khai nguyên nhân và lịch điều chỉnh trong vòng 48 giờ. Mọi phần thưởng giao tới người ủng hộ đều được kiểm định chất lượng và hỗ trợ đổi trả nếu có lỗi kỹ thuật.",
+    },
+  ]
+}
+
+/**
+ * Builds a concise, non-destructive Decree 93 Articles 17–19 transparency
+ * commitment block ready to be appended to the end of `#story` with 1 tap.
+ */
+export function buildDeterministicDecree93DisclosureSnippet(input: CampaignPreflightInput): string {
+  const rawBeneficiary = (input.beneficiaryName ?? "").trim()
+  const beneficiaryTarget =
+    trimmedCodePointLength(rawBeneficiary) >= 2
+      ? rawBeneficiary.slice(0, 120)
+      : "[điền tên người hoặc nhóm đối tượng thụ hưởng]"
+
+  if (input.campaignType === "back") {
+    return [
+      "## Cam kết minh bạch ngân sách, tiến độ & giao phần thưởng",
+      "- **Tài khoản tiếp nhận chuyên biệt:** Toàn bộ khoản ủng hộ được tiếp nhận duy nhất qua tài khoản ngân hàng đã xác minh trên Give và đối soát VietQR tự động, không kêu gọi chuyển khoản cá nhân ngoài nền tảng.",
+      "- **Công khai chứng từ & tiến độ theo cột mốc:** Sau mỗi cột mốc sản xuất, nhóm dự án công khai sao kê thu – chi, chứng từ đặt hàng/sản xuất và hình ảnh tiến độ thực tế tại mục Cập nhật & Sao kê.",
+      "- **Thời hạn gọi vốn & lộ trình giao quà:** Thời gian gọi vốn không quá 60 ngày; nhóm dự án cam kết thông báo trong vòng 48 giờ nếu phát sinh rủi ro tiến độ và hỗ trợ bảo hành/đổi trả phần thưởng đúng cam kết.",
+    ].join("\n")
+  }
+
+  return [
+    DECREE93_DISCLOSURE_HEADING_VI,
+    `- **Tài khoản tiếp nhận chuyên biệt (Điều 17 NĐ 93/2021):** Toàn bộ khoản quyên góp cho ${beneficiaryTarget} được tiếp nhận duy nhất qua tài khoản ngân hàng chuyên biệt đã xác minh trên Give, đối soát VietQR tự động theo thời gian thực và tuyệt đối không nhận qua tài khoản cá nhân ngoài nền tảng.`,
+    "- **Công khai sao kê, hóa đơn & biên bản bàn giao (Điều 19 NĐ 93/2021):** Sau từng đợt giải ngân, ban tổ chức cam kết đăng tải đầy đủ sao kê ngân hàng đầu vào – đầu ra, hóa đơn/chứng từ mua sắm hợp lệ và biên bản bàn giao có chữ ký xác nhận của đơn vị phối hợp hoặc chính quyền địa phương.",
+    "- **Thời hạn tiếp nhận & tiến độ phân phối (Điều 17 & Điều 18 NĐ 93/2021):** Thời gian tiếp nhận đóng góp không quá 90 ngày; kinh phí được phân phối đúng các cột mốc giải ngân đã đăng ký dưới sự phối hợp, xác nhận của cơ quan/địa phương nơi tiếp nhận hỗ trợ.",
+    "- **Phương án xử lý kinh phí dư (Điều 18 & Điều 19 NĐ 93/2021):** Trường hợp còn khoản tiền dư sau khi hoàn thành các hạng mục đã cam kết, ban tổ chức sẽ thống nhất với đơn vị phối hợp/địa phương để mở rộng hỗ trợ cùng nhóm đối tượng thụ hưởng theo đúng Nghị định 93/2021/NĐ-CP và công bố báo cáo tổng kết quyết toán công khai.",
+  ].join("\n")
+}
+
+/**
  * Deterministic calm Vietnamese coaching fallback used when external AI
  * providers (DOS Claw and Vercel AI Gateway) are unconfigured or unavailable.
  * Never fabricates facts, personal names, diagnoses, permits, or bank numbers.
@@ -875,6 +991,8 @@ export function buildDeterministicPreflightFallback(
     improvedSummary: null,
     polishedStoryOutline: needsStoryOutline ? buildDeterministicStoryOutline(input.campaignType) : null,
     suggestedMilestones,
+    suggestedFaqs: buildDeterministicFaqDrafts(input),
+    decree93DisclosureSnippetVi: buildDeterministicDecree93DisclosureSnippet(input),
     topFixesVi,
   }
 }

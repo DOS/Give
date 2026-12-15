@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react"
 
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { AlertCircleIcon, CheckIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import {
   PILLAR_LABELS_VI,
   RISK_LEVEL_LABELS_VI,
@@ -81,6 +82,22 @@ function dedupeSuggestions(report: ScreeningReport): string[] {
   return out
 }
 
+function hasCoachableContentGaps(
+  report: ScreeningReport,
+  actionableSignals: readonly RiskSignal[],
+  aiSuggestions: readonly string[]
+): boolean {
+  if (report.ai.decree93Gaps.length > 0 || aiSuggestions.length > 0) {
+    return true
+  }
+  return actionableSignals.some(
+    (signal) =>
+      signal.pillar === "campaign_content" ||
+      signal.id.startsWith("content-") ||
+      signal.id === "phone-offplatform-in-text"
+  )
+}
+
 /**
  * Organizer Pre-Submission AI Self-Check card mounted alongside
  * `CampaignReadinessCard` on editable campaigns (`draft` / `changes_requested`,
@@ -129,6 +146,7 @@ export function AiPrecheckCard({
   const passSignals = report ? report.signals.filter((signal) => signal.severity === "pass") : []
   const aiSuggestions = report ? dedupeSuggestions(report) : []
   const dosafeNote = report ? dosafeStatusLabelVi(report.dosafe.status) : null
+  const showCoachBridge = report ? hasCoachableContentGaps(report, actionableSignals, aiSuggestions) : false
 
   return (
     <section id="ai-precheck" aria-labelledby="ai-precheck-title" className="scroll-mt-24 card p-4 sm:p-6">
@@ -219,6 +237,29 @@ export function AiPrecheckCard({
                     <li key={`${idx}-${item}`}>{item}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+
+            {showCoachBridge && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
+                data-ai-precheck-coach-bridge
+              >
+                <div className="flex items-center gap-1.5 text-sm text-fg">
+                  <span>Bạn có thể điền sẵn cột mốc, FAQ và cam kết minh bạch chỉ với 1 chạm ở mục Nội dung.</span>
+                  <InfoTip label="Giải thích Trợ lý AI biên tập 1 chạm">
+                    Trợ lý AI bên dưới mục Nội dung giúp điền sẵn 3 cột mốc giải ngân khớp mục tiêu VND, câu hỏi thường
+                    gặp (FAQ) và đoạn cam kết minh bạch Nghị định 93/2021 vào biểu mẫu, có nút Hoàn tác tức thì.
+                  </InfoTip>
+                </div>
+                <a
+                  href="#campaign-preflight-assistant"
+                  data-ai-precheck-coach-link
+                  className={buttonClass({ variant: "secondary", className: "min-h-11 gap-2 text-sm" })}
+                >
+                  <SparkIcon width={18} height={18} />
+                  <span>Mở Trợ lý AI gợi ý cột mốc, FAQ &amp; cam kết NĐ 93 (1 chạm)</span>
+                </a>
               </div>
             )}
 

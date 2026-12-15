@@ -6,11 +6,13 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { AlertCircleIcon, CheckIcon, ChevronDownIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Progress, type ProgressTone } from "@/components/ui/Progress"
 import { PILLAR_LABELS_VI, RISK_LEVEL_LABELS_VI, type RiskLevel, type ScreeningReport } from "@/lib/ai-screening/types"
 import { BANKS } from "@/lib/banks"
 import {
   CAMPAIGN_PREFLIGHT_DISCLAIMER_VI,
+  DECREE93_DISCLOSURE_HEADING_VI,
   evaluateCampaignPreflightLocal,
   parsePreflightVndBigInt,
   type CampaignCoachProvider,
@@ -23,6 +25,7 @@ import {
   type CampaignPreflightType,
   type PreflightCheckItem,
   type PreflightScreeningSignal,
+  type SuggestedFaq,
   type SuggestedMilestone,
 } from "@/lib/campaign-preflight"
 
@@ -39,6 +42,7 @@ export interface CampaignPreflightDraftSnapshot {
   startsAt?: string | null
   endsAt?: string | null
   milestones?: CampaignPreflightMilestoneInput[]
+  faqCount?: number
 }
 
 export interface CampaignPreflightDomTargets {
@@ -54,6 +58,8 @@ export interface CampaignPreflightDomTargets {
   milestoneTitleId?: string
   milestoneTargetId?: string
   milestoneDescriptionId?: string
+  faqQuestionId?: string
+  faqAnswerId?: string
 }
 
 export interface CampaignPreflightAssistantProps {
@@ -66,6 +72,8 @@ export interface CampaignPreflightAssistantProps {
    * - `false` (accepted co-organizer editor): `content_only` scope, hides all financial inputs
    */
   isOwner?: boolean
+  /** Optional count of existing FAQs on `/me/campaigns/[id]` (`surface="editor"`). */
+  faqCount?: number
   initialDraft: CampaignPreflightDraftSnapshot
   /** Optional reactive overrides (e.g. template summary/story on `/tao-chien-dich`). */
   liveDraft?: Partial<CampaignPreflightDraftSnapshot>
@@ -90,6 +98,12 @@ interface MilestoneUndoState {
   prevDescription: string
 }
 
+interface FaqUndoState {
+  index: number
+  prevQuestion: string
+  prevAnswer: string
+}
+
 const DEFAULT_CREATE_TARGETS: Required<
   Pick<CampaignPreflightDomTargets, "titleId" | "goalAmountId" | "campaignTypeRadioName">
 > = {
@@ -110,6 +124,8 @@ const DEFAULT_EDITOR_TARGETS: Required<Omit<CampaignPreflightDomTargets, "campai
   milestoneTitleId: "milestone_title",
   milestoneTargetId: "milestone_target",
   milestoneDescriptionId: "milestone_description",
+  faqQuestionId: "new_faq_question",
+  faqAnswerId: "new_faq_answer",
 }
 
 const SOURCE_LABELS_VI: Record<PreflightScreeningSignal["source"], string> = {
@@ -241,6 +257,10 @@ function buildCopyMilestonesText(milestones: readonly SuggestedMilestone[]): str
     .join("\n\n")
 }
 
+function buildCopyFaqsText(faqs: readonly SuggestedFaq[]): string {
+  return faqs.map((faq, idx) => `${idx + 1}. Hỏi: ${faq.question}\n   Đáp: ${faq.answer}`).join("\n\n")
+}
+
 /**
  * Calm, opt-in AI Campaign Pre-Flight & Decree 93/2021 + DOSafe Assistant
  * (`DOS/Give#632`), reusable on both `/tao-chien-dich` (`surface="create"`) and
@@ -266,6 +286,7 @@ export function CampaignPreflightAssistant({
   campaignId,
   campaignType,
   isOwner = true,
+  faqCount,
   initialDraft,
   liveDraft,
   domTargets,
@@ -311,7 +332,9 @@ export function CampaignPreflightAssistant({
   const [titleUndo, setTitleUndo] = useState<FieldUndoState | null>(null)
   const [summaryUndo, setSummaryUndo] = useState<FieldUndoState | null>(null)
   const [storyUndo, setStoryUndo] = useState<FieldUndoState | null>(null)
+  const [decree93Undo, setDecree93Undo] = useState<FieldUndoState | null>(null)
   const [milestoneUndo, setMilestoneUndo] = useState<MilestoneUndoState | null>(null)
+  const [faqUndo, setFaqUndo] = useState<FaqUndoState | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   const readDraftFromDom = useCallback((): Partial<CampaignPreflightDraftSnapshot> => {
@@ -424,6 +447,8 @@ export function CampaignPreflightAssistant({
     }
   }, [])
 
+  const effectiveFaqCount = faqCount ?? liveDraft?.faqCount ?? initialDraft.faqCount
+
   const currentDraft = useMemo<CampaignPreflightInput>(() => {
     const mergedType = domSnapshot.campaignType ?? liveDraft?.campaignType ?? campaignType ?? initialDraft.campaignType
     return {
@@ -440,8 +465,9 @@ export function CampaignPreflightAssistant({
       startsAt: domSnapshot.startsAt ?? liveDraft?.startsAt ?? initialDraft.startsAt ?? null,
       endsAt: domSnapshot.endsAt ?? liveDraft?.endsAt ?? initialDraft.endsAt ?? null,
       milestones: liveDraft?.milestones ?? initialDraft.milestones,
+      ...(typeof effectiveFaqCount === "number" ? { faqCount: effectiveFaqCount } : {}),
     }
-  }, [surface, campaignId, campaignType, initialDraft, liveDraft, domSnapshot])
+  }, [surface, campaignId, campaignType, initialDraft, liveDraft, domSnapshot, effectiveFaqCount])
 
   const localEval = useMemo(
     () => evaluateCampaignPreflightLocal(currentDraft, { nowMs: effectiveNowMs }),
@@ -471,6 +497,7 @@ export function CampaignPreflightAssistant({
   const hasSummaryDom = Boolean(resolvedTargets.summaryId && surface === "editor")
   const hasStoryDom = Boolean(resolvedTargets.storyId && surface === "editor")
   const hasMilestoneDom = Boolean(resolvedTargets.milestoneTitleId && surface === "editor")
+  const hasFaqDom = Boolean(resolvedTargets.faqQuestionId && surface === "editor")
 
   const handleCancel = useCallback(() => {
     requestSeqRef.current += 1
@@ -529,6 +556,9 @@ export function CampaignPreflightAssistant({
         (freshDom.startsAt ?? liveDraft?.startsAt ?? initialDraft.startsAt ?? "")?.trim().slice(0, 64) || undefined,
       endsAt: (freshDom.endsAt ?? liveDraft?.endsAt ?? initialDraft.endsAt ?? "")?.trim().slice(0, 64) || undefined,
       ...(boundedMilestones && boundedMilestones.length > 0 ? { milestones: boundedMilestones } : {}),
+      ...(typeof effectiveFaqCount === "number" && Number.isFinite(effectiveFaqCount)
+        ? { faqCount: Math.max(0, Math.trunc(effectiveFaqCount)) }
+        : {}),
     }
 
     // Optional DOSafe financial/phone check inputs apply ONLY on `surface="create"` for owners.
@@ -625,7 +655,9 @@ export function CampaignPreflightAssistant({
       setTitleUndo(null)
       setSummaryUndo(null)
       setStoryUndo(null)
+      setDecree93Undo(null)
       setMilestoneUndo(null)
+      setFaqUndo(null)
       setCopiedKey(null)
       setStatusAnnouncement(
         `Đã hoàn tất kiểm tra AI & DOSafe. Điểm sẵn sàng ${data.local.score}/100, mức rủi ro ${RISK_LEVEL_LABELS_VI[data.screening.riskLevel]}.`
@@ -660,6 +692,7 @@ export function CampaignPreflightAssistant({
     dosafeBankBin,
     dosafePhone,
     effectiveIsOwner,
+    effectiveFaqCount,
     fetchImpl,
     initialDraft,
     liveDraft,
@@ -682,6 +715,8 @@ export function CampaignPreflightAssistant({
   const activeSummaryUndo =
     summaryUndo && (currentDraft.summary ?? "") === summaryUndo.appliedValue ? summaryUndo : null
   const activeStoryUndo = storyUndo && (currentDraft.story ?? "") === storyUndo.appliedValue ? storyUndo : null
+  const activeDecree93Undo =
+    decree93Undo && (currentDraft.story ?? "") === decree93Undo.appliedValue ? decree93Undo : null
 
   // Layer C: Explicit 1-tap Apply & Undo handlers
   const applyTitle = (suggested: string) => {
@@ -798,6 +833,91 @@ export function CampaignPreflightAssistant({
     setStatusAnnouncement("Đã hoàn tác biểu mẫu Thêm mốc về dữ liệu trước đó.")
   }
 
+  const applyDecree93Disclosure = (snippet: string) => {
+    const textarea = findTargetControl(resolvedTargets.storyId)
+    if (!textarea) return
+    const trimmedSnippet = snippet.trim()
+    if (!trimmedSnippet) return
+
+    const currentText = textarea.value
+    if (
+      currentText.includes(trimmedSnippet) ||
+      (trimmedSnippet.startsWith(DECREE93_DISCLOSURE_HEADING_VI) &&
+        currentText.includes(DECREE93_DISCLOSURE_HEADING_VI))
+    ) {
+      setStatusAnnouncement("Đoạn cam kết minh bạch Nghị định 93 đã có sẵn trong ô Câu chuyện.")
+      return
+    }
+
+    const previousValue =
+      decree93Undo && currentText === decree93Undo.appliedValue ? decree93Undo.previousValue : currentText
+    const nextValue =
+      currentText.trim().length > 0 ? `${currentText.trimEnd()}\n\n${trimmedSnippet}` : trimmedSnippet
+    setDomControlValue(textarea, nextValue)
+    setDecree93Undo({ previousValue, appliedValue: nextValue })
+    setStatusAnnouncement(
+      "Đã chèn cam kết minh bạch Nghị định 93 vào cuối ô Câu chuyện. Bạn có thể bấm Hoàn tác bất kỳ lúc nào."
+    )
+  }
+
+  const undoDecree93Disclosure = () => {
+    if (!activeDecree93Undo) return
+    const textarea = findTargetControl(resolvedTargets.storyId)
+    if (!textarea) return
+    if (textarea.value !== activeDecree93Undo.appliedValue) {
+      setDecree93Undo(null)
+      return
+    }
+    setDomControlValue(textarea, activeDecree93Undo.previousValue)
+    setDecree93Undo(null)
+    setStatusAnnouncement("Đã hoàn tác đoạn cam kết minh bạch Nghị định 93 khỏi ô Câu chuyện.")
+  }
+
+  const applyFaq = (faq: SuggestedFaq, index: number) => {
+    const questionEl = findTargetControl(resolvedTargets.faqQuestionId, "new_faq_question")
+    const answerEl = findTargetControl(resolvedTargets.faqAnswerId, "new_faq_answer")
+    if (!questionEl && !answerEl) return
+
+    const prevState: FaqUndoState = faqUndo
+      ? { ...faqUndo, index }
+      : {
+          index,
+          prevQuestion: questionEl?.value ?? "",
+          prevAnswer: answerEl?.value ?? "",
+        }
+
+    if (questionEl) setDomControlValue(questionEl, faq.question)
+    if (answerEl) setDomControlValue(answerEl, faq.answer)
+
+    const targetEl = questionEl ?? answerEl
+    const parentDetails = targetEl?.closest("details")
+    if (parentDetails && "open" in parentDetails) {
+      ;(parentDetails as HTMLDetailsElement).open = true
+    }
+    const doc = rootRef.current?.ownerDocument
+    const scrollTarget = targetEl ?? doc?.getElementById("faqs") ?? null
+    if (scrollTarget && typeof scrollTarget.scrollIntoView === "function") {
+      scrollTarget.scrollIntoView({ behavior: "smooth", block: "center" })
+    }
+
+    setFaqUndo(prevState)
+    setStatusAnnouncement(
+      `Đã điền câu hỏi "${faq.question}" vào biểu mẫu Câu hỏi thường gặp bên dưới. Hãy kiểm tra rồi bấm Thêm câu hỏi hoặc Hoàn tác.`
+    )
+  }
+
+  const undoFaq = () => {
+    if (!faqUndo) return
+    const questionEl = findTargetControl(resolvedTargets.faqQuestionId, "new_faq_question")
+    const answerEl = findTargetControl(resolvedTargets.faqAnswerId, "new_faq_answer")
+
+    if (questionEl) setDomControlValue(questionEl, faqUndo.prevQuestion)
+    if (answerEl) setDomControlValue(answerEl, faqUndo.prevAnswer)
+
+    setFaqUndo(null)
+    setStatusAnnouncement("Đã hoàn tác biểu mẫu Câu hỏi thường gặp về dữ liệu trước đó.")
+  }
+
   const handleCopyText = async (key: string, text: string, labelVi: string) => {
     try {
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -823,6 +943,17 @@ export function CampaignPreflightAssistant({
   const HeadingTag = headingLevel
   const milestoneSumLabel = response ? sumMilestonesExact(response.coach.suggestedMilestones) : null
   const dosafeStatusNote = response ? dosafeStatusLabelVi(response.screening.dosafeStatus) : null
+  const suggestedFaqs = response && Array.isArray(response.coach.suggestedFaqs) ? response.coach.suggestedFaqs : []
+  const decree93Snippet =
+    response && typeof response.coach.decree93DisclosureSnippetVi === "string"
+      ? response.coach.decree93DisclosureSnippetVi.trim()
+      : ""
+  const currentStoryText = currentDraft.story ?? ""
+  const isDecree93InStory =
+    Boolean(decree93Snippet) &&
+    (currentStoryText.includes(decree93Snippet) ||
+      (decree93Snippet.startsWith(DECREE93_DISCLOSURE_HEADING_VI) &&
+        currentStoryText.includes(DECREE93_DISCLOSURE_HEADING_VI)))
 
   return (
     <section
@@ -832,7 +963,7 @@ export function CampaignPreflightAssistant({
       data-campaign-preflight-assistant
       data-preflight-surface={surface}
       data-preflight-scope={accessScope}
-      className={`min-w-0 card p-4 sm:p-6 ${className ?? ""}`.trim()}
+      className={`min-w-0 scroll-mt-24 card p-4 sm:p-6 ${className ?? ""}`.trim()}
     >
       {/* Header & Layer A: Instant Zero-Network Readiness Meter */}
       <div className="space-y-4">
@@ -1146,7 +1277,9 @@ export function CampaignPreflightAssistant({
             {(response.coach.improvedTitle ||
               response.coach.improvedSummary ||
               response.coach.polishedStoryOutline ||
-              response.coach.suggestedMilestones.length > 0) && (
+              decree93Snippet.length > 0 ||
+              response.coach.suggestedMilestones.length > 0 ||
+              suggestedFaqs.length > 0) && (
               <div className="space-y-4 border-t border-border pt-4" data-preflight-suggestions>
                 <div className="space-y-1">
                   <h4 className="text-base font-semibold text-fg">Gợi ý biên tập (chỉ áp dụng khi bạn bấm chọn)</h4>
@@ -1316,6 +1449,81 @@ export function CampaignPreflightAssistant({
                   </div>
                 )}
 
+                {/* 1-Tap Non-Destructive Decree 93 Transparency Disclosure Snippet */}
+                {decree93Snippet.length > 0 && (
+                  <div className="space-y-2 border-t border-border pt-3" data-suggestion-block="decree93-disclosure">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-fg">
+                          Cam kết minh bạch Nghị định 93/2021 (chèn 1 chạm)
+                        </p>
+                        <InfoTip label="Giải thích đoạn cam kết minh bạch Nghị định 93">
+                          Đoạn cam kết tóm tắt Điều 17–19 Nghị định 93/2021/NĐ-CP về tài khoản chuyên biệt, công khai
+                          sao kê – chứng từ, thời hạn phân phối và xử lý kinh phí dư. Thao tác chỉ nối thêm vào cuối
+                          câu chuyện, tuyệt đối không ghi đè nội dung bạn đang viết.
+                        </InfoTip>
+                      </div>
+                      {activeDecree93Undo ? (
+                        <Badge tone="brand">Đã áp dụng</Badge>
+                      ) : isDecree93InStory ? (
+                        <Badge tone="neutral">Đã có trong câu chuyện</Badge>
+                      ) : null}
+                    </div>
+                    <pre className="max-h-56 overflow-auto rounded bg-surface p-3 font-mono text-sm break-words whitespace-pre-wrap text-fg">
+                      {decree93Snippet}
+                    </pre>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {hasStoryDom ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="min-h-11"
+                            data-apply-suggestion="decree93-disclosure"
+                            onClick={() => applyDecree93Disclosure(decree93Snippet)}
+                          >
+                            Chèn cam kết minh bạch NĐ 93 vào cuối câu chuyện
+                          </Button>
+                          {activeDecree93Undo && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="min-h-11"
+                              data-undo-suggestion="decree93-disclosure"
+                              onClick={undoDecree93Disclosure}
+                            >
+                              Hoàn tác
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="min-h-11"
+                            data-copy-suggestion="decree93-disclosure"
+                            onClick={() => {
+                              void handleCopyText(
+                                "decree93-disclosure",
+                                decree93Snippet,
+                                "cam kết minh bạch Nghị định 93"
+                              )
+                            }}
+                          >
+                            {copiedKey === "decree93-disclosure"
+                              ? "Đã sao chép cam kết NĐ 93"
+                              : "Sao chép cam kết minh bạch NĐ 93"}
+                          </Button>
+                          <span className="text-sm text-muted">
+                            Dán vào cuối phần Câu chuyện sau khi tạo bản nháp chiến dịch.
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Suggested Milestones */}
                 {response.coach.suggestedMilestones.length > 0 && (
                   <div className="space-y-3 border-t border-border pt-3" data-suggestion-block="milestones">
@@ -1398,6 +1606,83 @@ export function CampaignPreflightAssistant({
                         </Button>
                         <span className="text-sm text-muted">
                           Bạn có thể thêm từng mốc ở bước chỉnh sửa chi tiết sau khi tạo bản nháp.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Suggested FAQs (1-tap fill into #new_faq_question & #new_faq_answer) */}
+                {suggestedFaqs.length > 0 && (
+                  <div className="space-y-3 border-t border-border pt-3" data-suggestion-block="faqs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-fg">
+                          Gợi ý câu hỏi thường gặp (FAQ) ({suggestedFaqs.length} câu)
+                        </p>
+                        <InfoTip label="Giải thích cách điền nhanh câu hỏi thường gặp">
+                          Bấm &ldquo;Điền vào biểu mẫu FAQ&rdquo; để điền sẵn câu hỏi và câu trả lời vào mục Câu hỏi
+                          thường gặp bên dưới, sau đó kiểm tra và bấm &ldquo;Thêm câu hỏi&rdquo;.
+                        </InfoTip>
+                      </div>
+                    </div>
+
+                    <ol className="divide-y divide-border rounded bg-surface px-3">
+                      {suggestedFaqs.map((faq, index) => {
+                        const isApplied = faqUndo?.index === index
+                        return (
+                          <li key={`${index}-${faq.question}`} className="space-y-2 py-3">
+                            <p className="font-semibold break-words text-fg">{faq.question}</p>
+                            <p className="max-w-[68ch] text-sm break-words text-muted">{faq.answer}</p>
+                            {hasFaqDom && (
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  className="min-h-11 text-sm"
+                                  data-apply-faq={index}
+                                  onClick={() => applyFaq(faq, index)}
+                                >
+                                  Điền vào biểu mẫu FAQ
+                                </Button>
+                                {isApplied && (
+                                  <>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      className="min-h-11 text-sm"
+                                      data-undo-suggestion="faq"
+                                      onClick={undoFaq}
+                                    >
+                                      Hoàn tác
+                                    </Button>
+                                    <a href="#faqs" className="inline-flex min-h-11 items-center px-1 text-sm link">
+                                      Tới mục Câu hỏi thường gặp →
+                                    </a>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        )
+                      })}
+                    </ol>
+
+                    {!hasFaqDom && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="min-h-11"
+                          data-copy-suggestion="faqs"
+                          onClick={() => {
+                            void handleCopyText("faqs", buildCopyFaqsText(suggestedFaqs), "gợi ý câu hỏi thường gặp")
+                          }}
+                        >
+                          {copiedKey === "faqs" ? "Đã sao chép gợi ý FAQ" : "Sao chép gợi ý FAQ"}
+                        </Button>
+                        <span className="text-sm text-muted">
+                          Bạn có thể thêm từng câu hỏi ở mục Câu hỏi thường gặp sau khi tạo bản nháp.
                         </span>
                       </div>
                     )}

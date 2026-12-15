@@ -169,6 +169,33 @@ describe("CampaignPreflightRequestSchema", () => {
       milestones: Array.from({ length: 13 }, (_, i) => ({ title: `Mốc ${i + 1}`, targetAmountVnd: "1000000" })),
     })
     expect(tooManyMilestones.success).toBe(false)
+
+    const validFaqCount = CampaignPreflightRequestSchema.safeParse({
+      surface: "editor",
+      campaignType: "give",
+      title: "Chiến dịch hợp lệ",
+      faqCount: 0,
+    })
+    expect(validFaqCount.success).toBe(true)
+
+    const clampedFaqCount = CampaignPreflightRequestSchema.safeParse({
+      surface: "editor",
+      campaignType: "give",
+      title: "Chiến dịch hợp lệ",
+      faqCount: 250,
+    })
+    expect(clampedFaqCount.success).toBe(true)
+    if (clampedFaqCount.success) {
+      expect(clampedFaqCount.data.faqCount).toBe(100)
+    }
+
+    const negativeFaqCount = CampaignPreflightRequestSchema.safeParse({
+      surface: "editor",
+      campaignType: "give",
+      title: "Chiến dịch hợp lệ",
+      faqCount: -1,
+    })
+    expect(negativeFaqCount.success).toBe(false)
   })
 })
 
@@ -708,12 +735,21 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
           { title: "Đợt 1", targetAmountVnd: "49000000", description: "Học bổng đợt 1" },
           { title: "Đợt 2", targetAmountVnd: "50000000", description: "Học bổng đợt 2" },
         ],
+        suggestedFaqs: [
+          {
+            question: "Tiền ủng hộ có chuyển qua tài khoản 0011009999888 của NGUYEN VAN AN không?",
+            answer:
+              "Toàn bộ 100.000.000 VNĐ tiếp nhận qua tài khoản chuyên biệt trên Give (không liên hệ 0912345678 hay coach@example.com).",
+          },
+        ],
+        decree93DisclosureSnippetVi:
+          "## Cam kết minh bạch & sao kê theo Nghị định 93/2021/NĐ-CP\n- Công khai sao kê cho mục tiêu 100.000.000 VNĐ (chủ tài khoản NGUYEN VAN AN, STK 0011009999888, SĐT 0912345678).",
         topFixesVi: ["Ghi rõ thời gian công bố báo cáo kết thúc phân phối theo Điều 19."],
       }),
     })
 
     const result = await runCampaignPreflight(
-      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID }),
+      makeBaseRequest({ surface: "editor", campaignId: TEST_CAMPAIGN_ID, faqCount: 0 }),
       makeSession(OWNER_USER_ID),
       {
         env: makeDosClawEnv(),
@@ -749,6 +785,13 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
     expect(result.data.coach.improvedSummary).toContain("100.000.000 VNĐ")
     expect(result.data.coach.coachSummaryVi).toContain("[email-redacted]")
     expect(result.data.coach.coachSummaryVi).toContain("[redacted-name]")
+    expect(result.data.local.checks.find((c) => c.id === "faq_coverage")?.status).toBe("warn")
+    expect(result.data.coach.suggestedFaqs).toHaveLength(1)
+    expect(result.data.coach.suggestedFaqs[0].answer).toContain("100.000.000 VNĐ")
+    expect(result.data.coach.suggestedFaqs[0].question).toContain("****9888")
+    expect(result.data.coach.suggestedFaqs[0].question).toContain("[redacted-name]")
+    expect(result.data.coach.decree93DisclosureSnippetVi).toContain("100.000.000 VNĐ")
+    expect(result.data.coach.decree93DisclosureSnippetVi).toContain("****9888")
 
     // Decree 13 PII masking: raw phone, account number, email & natural-person legal_name MUST NOT appear anywhere
     const serialized = JSON.stringify(result.data)
@@ -857,6 +900,8 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
     expect(globalFetchSpy).not.toHaveBeenCalled()
     expect(unconfiguredResult.data.coach.provider).toBe("deterministic")
     expect(unconfiguredResult.data.coach.model).toBe("give-rules-v1")
+    expect(unconfiguredResult.data.coach.suggestedFaqs).toHaveLength(3)
+    expect(unconfiguredResult.data.coach.decree93DisclosureSnippetVi).toContain("Nghị định 93/2021/NĐ-CP")
   })
 
   it("passes RLS-scoped dbAs(session.accessToken) into Give DB cross-check on surface=create without campaignId", async () => {
