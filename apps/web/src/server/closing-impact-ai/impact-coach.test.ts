@@ -368,14 +368,11 @@ describe("durable HMAC rate limiter, dry-run pre-check, global daily cap & fail-
     expect((await consumeClosingImpactAiRateLimit(OWNER_ID, FIXED_NOW_MS + 12_000)).allowed).toBe(false)
 
     // Allowed again after 15-minute window passes
-    expect(
-      (
-        await consumeClosingImpactAiRateLimit(
-          OWNER_ID,
-          FIXED_NOW_MS + CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS + 10_000
-        )
-      ).allowed
-    ).toBe(true)
+    const afterWindow = await consumeClosingImpactAiRateLimit(
+      OWNER_ID,
+      FIXED_NOW_MS + CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS + 10_000
+    )
+    expect(afterWindow.allowed).toBe(true)
   })
 
   it("shares durable quota across instances and enforces global daily cap in service", async () => {

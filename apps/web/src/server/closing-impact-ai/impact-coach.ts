@@ -164,9 +164,7 @@ export type ClosingImpactAiRateLimitResult =
       limit: number
     }
 
-function resolveClosingImpactRateLimitOptions(
-  nowOrOptions?: number | ClosingImpactAiRateLimitCheckOptions
-): {
+function resolveClosingImpactRateLimitOptions(nowOrOptions?: number | ClosingImpactAiRateLimitCheckOptions): {
   options: ClosingImpactAiRateLimitCheckOptions
   env: Readonly<Record<string, string | undefined>>
   globalDailyCap: number | null

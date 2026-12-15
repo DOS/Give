@@ -159,9 +159,7 @@ export type DisbursementAiRateLimitResult =
       limit: number
     }
 
-function resolveDisbursementRateLimitOptions(
-  nowOrOptions?: number | DisbursementAiRateLimitCheckOptions
-): {
+function resolveDisbursementRateLimitOptions(nowOrOptions?: number | DisbursementAiRateLimitCheckOptions): {
   options: DisbursementAiRateLimitCheckOptions
   env: Readonly<Record<string, string | undefined>>
   globalDailyCap: number | null
