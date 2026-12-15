@@ -166,6 +166,18 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
       siteName: "Give",
       locale: "vi_VN",
       url: "/danh-muc",
+      images: [
+        {
+          url: "/danh-muc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Danh mục gây quỹ · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/danh-muc/opengraph-image"],
     })
   })
 

@@ -278,6 +278,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   const description = categoryHubMetaDescription(category)
   const canonicalPath = categoryHubHref(category.slug)
+  const ogImageUrl = `${canonicalPath}/opengraph-image`
   return {
     title: category.name,
     description,
@@ -289,6 +290,20 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       title: `${category.name} · Give`,
       description,
       url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: `${category.name} · Give`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${category.name} · Give`,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

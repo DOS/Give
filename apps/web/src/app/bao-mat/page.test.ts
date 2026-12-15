@@ -29,6 +29,18 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
       locale: "vi_VN",
       title: "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân · Give",
       url: "/bao-mat",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Chính sách bảo mật & Bảo vệ dữ liệu cá nhân · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      images: ["/opengraph-image"],
     })
   })
 
