@@ -255,7 +255,7 @@ describe("statement-ai-summary (zero-PII model & deterministic formatter)", () =
     expect(summary.inflowOutflowDigestVi).toContain("245 người ủng hộ")
     // 99.6M / 100M floors to 99%, never rounds up to 100%
     expect(summary.inflowOutflowDigestVi).toContain("99% mục tiêu")
-    const highlightsText = summary.transparencyHighlightsVi.join(" ")
+    const highlightsText = summary.transparencyHighlightsVi.join(" ").replace(/\s+/g, " ")
     const watchoutsText = summary.watchoutsVi.join(" ")
     expect(highlightsText).toContain("80.000.000 ₫ / 90.000.000 ₫")
     expect(watchoutsText).toContain("5.000 khoản tiền ra gần nhất")
