@@ -593,7 +593,7 @@ describe("prompt isolation, strict money guardrail, pre/post PII scrubbing & 3-t
     expect(invokeDosClaw).toHaveBeenCalledTimes(1)
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(dosClawFailedRes.data.coach.provider).toBe("deterministic")
-    expect(dosClawFailedRes.data.coach.model).toBe("give-impact-rules-v1")
+    expect(dosClawFailedRes.data.coach.model).toBe("give-closing-impact-rules-v1")
 
     const unconfiguredRes = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
       env: {
@@ -607,7 +607,7 @@ describe("prompt isolation, strict money guardrail, pre/post PII scrubbing & 3-t
     if (!unconfiguredRes.ok) return
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(unconfiguredRes.data.coach.provider).toBe("deterministic")
-    expect(unconfiguredRes.data.coach.model).toBe("give-impact-rules-v1")
+    expect(unconfiguredRes.data.coach.model).toBe("give-closing-impact-rules-v1")
   })
 
   it("handles invalid DOS Claw payloads safely", () => {
