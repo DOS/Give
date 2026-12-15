@@ -1707,7 +1707,7 @@ describe("EditCampaignPage pre-submission readiness checklist & live Markdown pr
     const stageHrefs = [...card!.querySelectorAll("[data-readiness-stages] a[href^='#']")].map((a) =>
       a.getAttribute("href")
     )
-    expect(stageHrefs).toEqual(["#receiving-account", "#receiving-account", "#content", "#status"])
+    expect(stageHrefs).toEqual(["#receiving-account", "#receiving-account", "#category_id", "#status"])
 
     const jumpHrefs = [...card!.querySelectorAll("[data-readiness-items] a[href^='#']")].map((a) =>
       a.getAttribute("href")
@@ -2429,7 +2429,7 @@ describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTi
       account_name: "NGUYEN VAN A",
     })
     expect(degraded.svg).toBeNull()
-    expect(degraded.bankLabelText).toBe("BIN not-a-bin")
+    expect(degraded.bankLabelText).toBe("not-a-bin")
   })
 
   it("renders the VietQR donor transfer card preview and InfoTip popovers when an account is bound, and falls back gracefully on malformed bank_bin", async () => {

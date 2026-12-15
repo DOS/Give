@@ -439,12 +439,12 @@ export function buildCampaignReadinessStages({
   } else if (accounts === null) {
     profilePassed = false
     profileDetail = "Không tải được trạng thái hồ sơ người tổ chức."
-  } else {
+  } else if (!receivingAccountItem?.passed) {
     const unusableText = accounts?.boundUnusable ?? receivingAccountItem?.detail ?? ""
     if (
       unusableText.includes("Hồ sơ người tổ chức") ||
-      unusableText.includes("tên pháp lý") ||
-      (!receivingAccountItem?.passed && unusableText.includes("Không tải được"))
+      unusableText.includes("không trùng tên pháp lý") ||
+      unusableText.includes("Không tải được")
     ) {
       profilePassed = false
       profileDetail = unusableText
@@ -491,7 +491,7 @@ export function buildCampaignReadinessStages({
       ? "Đã gửi kiểm duyệt."
       : allPrerequisitesPassed
         ? isOwner
-          ? "Sẵn sàng bấm Gửi duyệt."
+          ? "Sẵn sàng — Đi tới mục Gửi duyệt."
           : "Nội dung đã đủ để người tổ chức chính gửi duyệt."
         : "Hoàn tất các bước trên trước khi gửi duyệt."
   const submitHref = isOwner ? "#status" : "#content"
@@ -537,7 +537,7 @@ export function buildCampaignReadinessStages({
     {
       id: "submit_review",
       stepNumber: 4,
-      label: "Gửi duyệt",
+      label: isOwner ? "Gửi duyệt" : "Chờ chủ chiến dịch duyệt",
       detail: submitDetail,
       passed: submitPassed,
       status: submitStatus,
