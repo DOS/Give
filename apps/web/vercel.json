@@ -1,4 +1,12 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true,
+      "dev": true
+    }
+  },
   "crons": [
     { "path": "/api/cron/activate", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/finalize-ended", "schedule": "*/5 * * * *" },

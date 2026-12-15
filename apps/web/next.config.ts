@@ -1,6 +1,7 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEXT_DEPLOYMENT_ID ? { deploymentId: process.env.NEXT_DEPLOYMENT_ID } : {}),
   experimental: {
     // Cover uploads go through a server action: 4 MB image (lib/media.ts)
     // plus multipart overhead, under Vercel's 4.5 MB request limit.
