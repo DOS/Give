@@ -194,10 +194,10 @@ describe("POST /api/assistant/messages", () => {
 
   it("fails closed with 503 in VERCEL_ENV=production when durable store is unavailable", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
     const sessionToken = await mintPublicToken("203.0.113.190")
 
     vi.stubEnv("VERCEL_ENV", "production")
-    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
 
     const res = await sendMessagePOST(
