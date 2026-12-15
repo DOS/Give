@@ -67,7 +67,13 @@ function createSameOriginRequest(body: unknown, extraHeaders?: Record<string, st
 
 describe("POST /api/statement-checker/ai-summary", () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    mockDbAs.mockReset()
+    mockGetCampaignBySlug.mockReset()
+    mockGetMoneyTotals.mockReset()
+    mockFetchStatementBreakdown.mockReset()
+    mockGenerateStatementAiSummary.mockReset()
+    mockCheckStatementSummaryRateLimit.mockReset()
+    mockDeriveStatementSummaryClientKey.mockReset()
     mockDeriveStatementSummaryClientKey.mockReturnValue("203.0.113.10")
     mockCheckStatementSummaryRateLimit.mockResolvedValue({
       allowed: true,
@@ -156,17 +162,17 @@ describe("POST /api/statement-checker/ai-summary", () => {
     )
     expect(notFoundRes.status).toBe(404)
 
-    // 2. Active public campaign -> fetches server totals & breakdown and summarizes
+    // 2. Live public campaign -> fetches server totals & breakdown and summarizes
     mockGetCampaignBySlug.mockResolvedValueOnce({
-      id: "camp-active",
+      id: "camp-live",
       slug: "bep-an-vung-cao",
       title: "Bếp ăn vùng cao",
       type: "give",
-      status: "active",
+      status: "live",
       goal_amount: 100_000_000,
     })
     mockGetMoneyTotals.mockResolvedValueOnce({
-      campaign_id: "camp-active",
+      campaign_id: "camp-live",
       type: "give",
       asset: "VND",
       goal_amount: 100_000_000,

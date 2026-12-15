@@ -98,7 +98,8 @@ const STATEMENT_SUMMARY_SYSTEM_PROMPT = [
   "}",
 ].join("\n")
 
-export function buildStatementSummaryPromptMessage(sanitizedInput: StatementAiSummaryInput): string {
+export function buildStatementSummaryPromptMessage(rawInput: StatementAiSummaryInput): string {
+  const sanitizedInput = sanitizeStatementAiSummaryInput(rawInput)
   return [
     STATEMENT_SUMMARY_SYSTEM_PROMPT,
     "",
