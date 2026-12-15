@@ -363,13 +363,42 @@ describe("image-scanner", () => {
       containsNoFundraisingData: false,
     }
 
+    const dosafeFetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          entityType: "phone",
+          entityId: "",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: [],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+    const screeningOptions = {
+      dosafeOptions: {
+        fetchImpl: dosafeFetch as unknown as typeof fetch,
+        timeoutMs: 2_000,
+      },
+    }
+
     const screeningSpy = vi.fn(runTrustScreening)
 
     // 1st scan: public_screening daily cap (1) is available -> skipAiAudit not forced
     mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
     const first = await scanProofImageAndScreen(
       { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      { env, generateTextImpl: mockedGenerateText, runTrustScreeningImpl: screeningSpy, rateLimitStore: sharedStore }
+      {
+        env,
+        generateTextImpl: mockedGenerateText,
+        runTrustScreeningImpl: screeningSpy,
+        screeningOptions,
+        rateLimitStore: sharedStore,
+      }
     )
     expect(first.ok).toBe(true)
     expect(screeningSpy.mock.calls[0]?.[1]?.skipAiAudit).toBeUndefined()
@@ -378,7 +407,13 @@ describe("image-scanner", () => {
     mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
     const second = await scanProofImageAndScreen(
       { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      { env, generateTextImpl: mockedGenerateText, runTrustScreeningImpl: screeningSpy, rateLimitStore: sharedStore }
+      {
+        env,
+        generateTextImpl: mockedGenerateText,
+        runTrustScreeningImpl: screeningSpy,
+        screeningOptions,
+        rateLimitStore: sharedStore,
+      }
     )
     expect(second.ok).toBe(true)
     expect(screeningSpy.mock.calls[1]?.[1]?.skipAiAudit).toBe(true)
