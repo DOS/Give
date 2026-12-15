@@ -421,4 +421,65 @@ describe("image-scanner", () => {
       expect(second.report?.ai.status).toBe("skipped")
     }
   })
+
+  it("does not consume public_screening daily cap when caller already passes skipAiAudit: true", async () => {
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    const consumeSpy = vi.spyOn(sharedStore, "consume")
+    const env = {
+      AI_GATEWAY_API_KEY: "test-gw-key",
+      GIVE_RATE_LIMIT_SECRET: "skip-audit-secret",
+      [AI_DAILY_CAP_ENV_KEYS.publicScreening]: "1",
+    }
+
+    const visionOutput: VisionModelOutput = {
+      sourceKind: "fundraising_post",
+      phones: ["0912345678"],
+      bankAccounts: [{ accountNumber: "19034567890123", bankName: "HDBank", accountHolderName: "NGUYEN VAN A" }],
+      organizerName: "Nhóm Thiện Nguyện",
+      campaignTitle: "Hỗ trợ học bổng vùng cao",
+      storyExcerpt: "Ủng hộ học bổng vùng cao qua HDBank.",
+      amountMentionedVnd: "50000000",
+      visualRedFlags: [],
+      confidence: "high",
+      containsNoFundraisingData: false,
+    }
+
+    const dosafeFetch = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          entityType: "phone",
+          entityId: "",
+          riskScore: 5,
+          riskLevel: "safe",
+          flagged: false,
+          categories: [],
+          sources: [],
+          signals: [],
+          clusterLinked: false,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+
+    mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
+    const res = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      {
+        env,
+        generateTextImpl: mockedGenerateText,
+        screeningOptions: {
+          skipAiAudit: true,
+          dosafeOptions: {
+            fetchImpl: dosafeFetch as unknown as typeof fetch,
+            timeoutMs: 2_000,
+          },
+        },
+        rateLimitStore: sharedStore,
+      }
+    )
+
+    expect(res.ok).toBe(true)
+    expect(consumeSpy).not.toHaveBeenCalled()
+    expect(sharedStore.size()).toBe(0)
+  })
 })

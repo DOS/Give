@@ -417,16 +417,17 @@ describe("runPublicAiCheckAction server action (DOS/Give#555)", () => {
   it("fails closed in VERCEL_ENV=production when durable rate-limit RPC fails and never calls runTrustScreening", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co")
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "srv-test-key")
-    mocks.dbService.mockReturnValue({
-      rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "57014", message: "timeout" } }),
-    })
+    const rpcSpy = vi.fn().mockResolvedValue({ data: null, error: { code: "57014", message: "timeout" } })
+    mocks.dbService.mockReturnValue({ rpc: rpcSpy })
 
     const res = await runPublicAiCheckAction(null, makeFormData({ mode: "manual", phone: "0912345678" }))
     expect(res.ok).toBe(false)
     expect(res.status).toBe("error")
     expect(res.retryAfterSeconds).toBe(60)
+    expect(rpcSpy).toHaveBeenCalledTimes(1)
     expect(mocks.runTrustScreening).not.toHaveBeenCalled()
     expect(errorSpy).toHaveBeenCalled()
   })

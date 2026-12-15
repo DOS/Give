@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
+import { deriveImageScanClientKey } from "@/server/ai-screening/image-scanner"
+import { deriveScreeningRateLimitKey } from "@/server/ai-screening/rate-limit"
+import { deriveAiColumnMapperClientKey } from "@/server/statement-checker/ai-column-mapper"
+
 import {
   AI_DAILY_CAP_DEFAULTS,
   AI_DAILY_CAP_ENV_KEYS,
@@ -16,6 +20,7 @@ import {
   createSupabaseAiRateLimitStore,
   resetDefaultInMemoryAiRateLimitStoreForTests,
   resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
   setAiRateLimitStoreForTests,
   type AiRateLimitStore,
   type SupabaseRpcClientLike,
@@ -347,7 +352,11 @@ describe("server/rate-limit/ai-rate-limit (DOS/Give#685)", () => {
       clientWindowSeconds: 900,
       globalDailyCap: 150,
       failClosedOnStoreError: true,
-      env: { VERCEL_ENV: "production", NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co" },
+      env: {
+        VERCEL_ENV: "production",
+        GIVE_RATE_LIMIT_SECRET: "prod-hmac-secret",
+        NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      },
     })
     expect(missingCredsProd).toEqual({
       allowed: false,
@@ -386,7 +395,7 @@ describe("server/rate-limit/ai-rate-limit (DOS/Give#685)", () => {
       clientWindowSeconds: 900,
       globalDailyCap: 300,
       failClosedOnStoreError: true,
-      env: { VERCEL_ENV: "production" },
+      env: { VERCEL_ENV: "production", GIVE_RATE_LIMIT_SECRET: "prod-hmac-secret" },
       store: throwingStore,
     })
     expect(rpcThrowProd).toEqual({
@@ -403,10 +412,147 @@ describe("server/rate-limit/ai-rate-limit (DOS/Give#685)", () => {
       clientLimit: 60,
       clientWindowSeconds: 3600,
       failClosedOnStoreError: false,
-      env: { VERCEL_ENV: "production" },
+      env: { VERCEL_ENV: "production", GIVE_RATE_LIMIT_SECRET: "prod-hmac-secret" },
       store: throwingStore,
     })
     expect(fallbackAllowed).toEqual({ allowed: true, scope: "ok", remaining: 59, retryAfterSeconds: 0 })
     expect(errorSpy).toHaveBeenCalled()
+  })
+
+  it("derives identical cross-instance client buckets in VERCEL_ENV=preview via SUPABASE_SERVICE_ROLE_KEY", () => {
+    const previewServiceKey = "preview-shared-service-role-key"
+    const instanceAEnv = {
+      VERCEL_ENV: "preview",
+      SUPABASE_SERVICE_ROLE_KEY: previewServiceKey,
+    }
+    const instanceBEnv = {
+      VERCEL_ENV: "preview",
+      SUPABASE_SERVICE_ROLE_KEY: previewServiceKey,
+    }
+    const headers = new Headers({ "x-vercel-forwarded-for": "203.0.113.77" })
+
+    expect(resolveAiRateLimitHmacSecret(instanceAEnv)).toBe(previewServiceKey)
+    expect(resolveAiRateLimitHmacSecret(instanceBEnv)).toBe(previewServiceKey)
+
+    // Compare against explicit secretOverride to prove determinism across separate processes
+    const screeningKeyA = deriveScreeningRateLimitKey("public", { headers, env: instanceAEnv })
+    const screeningKeyExplicit = deriveScreeningRateLimitKey("public", {
+      headers,
+      secretOverride: previewServiceKey,
+    })
+    expect(screeningKeyA).toBe(screeningKeyExplicit)
+    expect(buildAiClientRateLimitBucket("public_screening", screeningKeyA, instanceAEnv)).toBe(
+      buildAiClientRateLimitBucket("public_screening", screeningKeyExplicit, instanceBEnv)
+    )
+
+    const imageKeyA = deriveImageScanClientKey(headers, undefined, instanceAEnv)
+    const imageKeyExplicit = deriveImageScanClientKey(headers, previewServiceKey)
+    expect(imageKeyA).toBe(imageKeyExplicit)
+    expect(buildAiClientRateLimitBucket("image_scan", imageKeyA, instanceAEnv)).toBe(
+      buildAiClientRateLimitBucket("image_scan", imageKeyExplicit, instanceBEnv)
+    )
+
+    const columnMapKeyA = deriveAiColumnMapperClientKey(headers, undefined, instanceAEnv)
+    const columnMapKeyExplicit = deriveAiColumnMapperClientKey(headers, previewServiceKey)
+    expect(columnMapKeyA).toBe(columnMapKeyExplicit)
+    expect(buildAiClientRateLimitBucket("column_map", columnMapKeyA, instanceAEnv)).toBe(
+      buildAiClientRateLimitBucket("column_map", columnMapKeyExplicit, instanceBEnv)
+    )
+  })
+
+  it("logs an error and fails closed in VERCEL_ENV=production when GIVE_RATE_LIMIT_SECRET is missing", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const storeConsumeSpy = vi.fn<AiRateLimitStore["consume"]>()
+    const store: AiRateLimitStore = { consume: storeConsumeSpy }
+
+    const decision = await consumeAiRateLimit({
+      endpoint: "image_scan",
+      clientKey: "client-prod-no-secret",
+      clientLimit: 5,
+      clientWindowSeconds: 900,
+      globalDailyCap: 150,
+      failClosedOnStoreError: true,
+      env: {
+        VERCEL_ENV: "production",
+        NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "srv-key-present-but-hmac-secret-missing",
+      },
+      store,
+    })
+
+    expect(decision).toEqual({
+      allowed: false,
+      scope: "store_unavailable",
+      remaining: 0,
+      retryAfterSeconds: AI_STORE_UNAVAILABLE_RETRY_AFTER_SECONDS,
+    })
+    expect(storeConsumeSpy).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalledWith(
+      "ai rate limit: GIVE_RATE_LIMIT_SECRET is missing in production",
+      expect.objectContaining({ endpoint: "image_scan" })
+    )
+  })
+
+  it("enforces SQL upper bounds and rejects mismatched globalBucket/globalLimit pairs", async () => {
+    const store = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    const validClientBucket = "ai:image_scan:c:0123456789abcdef0123456789abcdef"
+    const validGlobalBucket = "ai:image_scan:g:day"
+
+    await expect(
+      store.consume({
+        clientBucket: validClientBucket,
+        clientLimit: 100_001,
+        clientWindowSeconds: 900,
+      })
+    ).rejects.toThrow(/Invalid client rate limit/)
+
+    await expect(
+      store.consume({
+        clientBucket: validClientBucket,
+        clientLimit: 5,
+        clientWindowSeconds: AI_DAILY_WINDOW_SECONDS + 1,
+      })
+    ).rejects.toThrow(/Invalid client rate limit window/)
+
+    await expect(
+      store.consume({
+        clientBucket: validClientBucket,
+        clientLimit: 5,
+        clientWindowSeconds: 900,
+        globalBucket: validGlobalBucket,
+        globalLimit: 100_001,
+      })
+    ).rejects.toThrow(/Invalid global rate limit/)
+
+    await expect(
+      store.consume({
+        clientBucket: validClientBucket,
+        clientLimit: 5,
+        clientWindowSeconds: 900,
+        globalBucket: validGlobalBucket,
+        globalLimit: 150,
+        globalWindowSeconds: AI_DAILY_WINDOW_SECONDS + 1,
+      })
+    ).rejects.toThrow(/Invalid global rate limit window/)
+
+    await expect(
+      store.consume({
+        clientBucket: validClientBucket,
+        clientLimit: 5,
+        clientWindowSeconds: 900,
+        globalBucket: validGlobalBucket,
+        globalLimit: null,
+      })
+    ).rejects.toThrow(/both be provided or both omitted/)
+
+    await expect(
+      store.consume({
+        clientBucket: validClientBucket,
+        clientLimit: 5,
+        clientWindowSeconds: 900,
+        globalBucket: null,
+        globalLimit: 150,
+      })
+    ).rejects.toThrow(/both be provided or both omitted/)
   })
 })

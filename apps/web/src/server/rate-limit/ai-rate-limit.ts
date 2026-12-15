@@ -125,13 +125,40 @@ function sanitizeEndpointSlug(endpoint: string): string {
   return slug
 }
 
-function resolveHmacSecret(env: Readonly<Record<string, string | undefined>>): string | Buffer {
+/**
+ * Resolves the HMAC secret used to hash rate-limit client keys consistently
+ * across serverless instances.
+ *
+ * Precedence:
+ * 1. Explicit `override` (for deterministic tests)
+ * 2. `env.GIVE_RATE_LIMIT_SECRET` (required in `VERCEL_ENV === "production"`)
+ * 3. `env.SUPABASE_SERVICE_ROLE_KEY` in `VERCEL_ENV === "preview"` so Preview
+ *    instances share one key even before `GIVE_RATE_LIMIT_SECRET` is configured
+ * 4. Process-local ephemeral key in local dev / unit tests.
+ *
+ * In `VERCEL_ENV === "production"` without `GIVE_RATE_LIMIT_SECRET` (and no
+ * explicit override), logs an error; `consumeAiRateLimit()` also fails closed
+ * with `scope: "store_unavailable"` when `failClosedOnStoreError` is true.
+ */
+export function resolveAiRateLimitHmacSecret(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  override?: string
+): string | Buffer {
+  const explicit = override?.trim()
+  if (explicit) return explicit
+
   const configured = env.GIVE_RATE_LIMIT_SECRET?.trim()
   if (configured) return configured
+
   if (env.VERCEL_ENV === "preview") {
     const previewFallback = env.SUPABASE_SERVICE_ROLE_KEY?.trim()
     if (previewFallback) return previewFallback
   }
+
+  if (env.VERCEL_ENV === "production") {
+    console.error("ai rate limit: GIVE_RATE_LIMIT_SECRET is missing in production")
+  }
+
   return EPHEMERAL_FALLBACK_KEY
 }
 
@@ -158,7 +185,7 @@ export function buildAiClientRateLimitBucket(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): string {
   const slug = sanitizeEndpointSlug(endpoint)
-  const secret = resolveHmacSecret(env)
+  const secret = resolveAiRateLimitHmacSecret(env)
   const digest = createHmac("sha256", secret).update(`give:ai-rate-limit:${slug}:${rawClientKey}`).digest("hex")
   const bucket = `ai:${slug}:c:${digest.slice(0, 32)}`
   if (!AI_RATE_LIMIT_BUCKET_RE.test(bucket)) {
@@ -204,14 +231,24 @@ function validateStoreRequest(req: AiRateLimitStoreRequest): {
   if (!AI_RATE_LIMIT_BUCKET_RE.test(req.clientBucket)) {
     throw new Error(`Invalid client rate limit bucket: ${req.clientBucket}`)
   }
-  if (!Number.isInteger(req.clientLimit) || req.clientLimit < 1) {
+  if (!Number.isInteger(req.clientLimit) || req.clientLimit < 1 || req.clientLimit > AI_DAILY_CAP_MAX) {
     throw new Error(`Invalid client rate limit: ${req.clientLimit}`)
   }
-  if (!Number.isInteger(req.clientWindowSeconds) || req.clientWindowSeconds < 1) {
+  if (
+    !Number.isInteger(req.clientWindowSeconds) ||
+    req.clientWindowSeconds < 1 ||
+    req.clientWindowSeconds > AI_DAILY_WINDOW_SECONDS
+  ) {
     throw new Error(`Invalid client rate limit window: ${req.clientWindowSeconds}`)
   }
 
-  const hasGlobal = Boolean(req.globalBucket && req.globalLimit != null)
+  const hasGlobalBucket = req.globalBucket != null
+  const hasGlobalLimit = req.globalLimit != null
+  if (hasGlobalBucket !== hasGlobalLimit) {
+    throw new Error("Global rate limit bucket and limit must both be provided or both omitted")
+  }
+
+  const hasGlobal = hasGlobalBucket && hasGlobalLimit
   const globalWindowSeconds = req.globalWindowSeconds ?? AI_DAILY_WINDOW_SECONDS
 
   if (hasGlobal) {
@@ -221,10 +258,14 @@ function validateStoreRequest(req: AiRateLimitStoreRequest): {
     if (req.globalBucket === req.clientBucket) {
       throw new Error("Client and global rate limit buckets must be distinct")
     }
-    if (!Number.isInteger(req.globalLimit) || req.globalLimit! < 1) {
+    if (!Number.isInteger(req.globalLimit) || req.globalLimit! < 1 || req.globalLimit! > AI_DAILY_CAP_MAX) {
       throw new Error(`Invalid global rate limit: ${req.globalLimit}`)
     }
-    if (!Number.isInteger(globalWindowSeconds) || globalWindowSeconds < 1) {
+    if (
+      !Number.isInteger(globalWindowSeconds) ||
+      globalWindowSeconds < 1 ||
+      globalWindowSeconds > AI_DAILY_WINDOW_SECONDS
+    ) {
       throw new Error(`Invalid global rate limit window: ${globalWindowSeconds}`)
     }
   }
@@ -550,6 +591,15 @@ function isUnitTestEnv(env: Readonly<Record<string, string | undefined>>): boole
 export async function consumeAiRateLimit(params: ConsumeAiRateLimitParams): Promise<AiRateLimitDecision> {
   const env = params.env ?? process.env
   const failClosedOnStoreError = params.failClosedOnStoreError ?? true
+
+  if (env.VERCEL_ENV === "production" && !env.GIVE_RATE_LIMIT_SECRET?.trim()) {
+    console.error("ai rate limit: GIVE_RATE_LIMIT_SECRET is missing in production", {
+      endpoint: sanitizeEndpointSlug(params.endpoint),
+    })
+    if (failClosedOnStoreError) {
+      return STORE_UNAVAILABLE_DECISION
+    }
+  }
 
   const clientBucket = buildAiClientRateLimitBucket(params.endpoint, params.clientKey, env)
   const hasGlobalCap = typeof params.globalDailyCap === "number" && params.globalDailyCap > 0

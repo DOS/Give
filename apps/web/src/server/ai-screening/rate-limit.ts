@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
 import type { ScreeningSurface } from "@/lib/ai-screening/types"
 import {
@@ -11,6 +11,7 @@ import {
   getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
   resetDefaultInMemoryAiRateLimitStoreForTests,
   resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
   type AiRateLimitStore,
 } from "@/server/rate-limit/ai-rate-limit"
 
@@ -33,15 +34,6 @@ const SURFACE_ENDPOINT_SLUGS: Readonly<Record<ScreeningSurface, string>> = {
   admin: "admin_screening",
 }
 
-// Fallback secret for local/test runs where GIVE_RATE_LIMIT_SECRET is unset.
-// Rotates on cold start and is never persisted or logged.
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
-
-function resolveSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
-
 function hmacKey(surface: ScreeningSurface, rawIdentity: string, secret: string | Buffer): string {
   return createHmac("sha256", secret).update(`give:ai-screening-rate:${surface}:${rawIdentity}`).digest("base64url")
 }
@@ -58,9 +50,10 @@ export function deriveScreeningRateLimitKey(
     headers?: Pick<Headers, "get">
     userId?: string | null
     secretOverride?: string
+    env?: Readonly<Record<string, string | undefined>>
   } = {}
 ): string {
-  const secret = resolveSecret(options.secretOverride)
+  const secret = resolveAiRateLimitHmacSecret(options.env ?? process.env, options.secretOverride)
   if (options.userId?.trim()) {
     return hmacKey(surface, `user:${options.userId.trim()}`, secret)
   }

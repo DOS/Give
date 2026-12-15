@@ -197,6 +197,7 @@ describe("POST /api/assistant/messages", () => {
     const sessionToken = await mintPublicToken("203.0.113.190")
 
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("GIVE_RATE_LIMIT_SECRET", "prod-hmac-secret")
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
 
     const res = await sendMessagePOST(

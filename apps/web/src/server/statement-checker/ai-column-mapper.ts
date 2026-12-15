@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
 import { generateText, Output } from "ai"
 import { z } from "zod"
@@ -22,6 +22,7 @@ import {
   extractAiRateLimitClientIp,
   resetDefaultInMemoryAiRateLimitStoreForTests,
   resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
   type AiRateLimitStore,
 } from "@/server/rate-limit/ai-rate-limit"
 
@@ -627,22 +628,20 @@ export async function mapStatementColumnsWithAi(
 // Durable cross-instance per-IP + global daily rate limiter (5 req / 15 min)
 // ---------------------------------------------------------------------------
 
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
 const AI_MAPPER_RATE_LIMIT_WINDOW_SECONDS = Math.max(1, Math.round(AI_MAPPER_RATE_LIMIT_WINDOW_MS / 1000))
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
 
 /**
  * Derives a privacy-preserving HMAC-SHA256 rate-limit key from proxy headers
  * (`x-vercel-forwarded-for` first, falling back to `clientAddress`), so raw
  * IP addresses are never stored or logged.
  */
-export function deriveAiColumnMapperClientKey(headers: Pick<Headers, "get">, secretOverride?: string): string {
+export function deriveAiColumnMapperClientKey(
+  headers: Pick<Headers, "get">,
+  secretOverride?: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
   const normalizedIp = extractAiRateLimitClientIp(headers)
-  const secret = resolveRateLimitSecret(secretOverride)
+  const secret = resolveAiRateLimitHmacSecret(env, secretOverride)
   return createHmac("sha256", secret).update(`give:statement-ai-map-rate:ip:${normalizedIp}`).digest("base64url")
 }
 

@@ -1,6 +1,6 @@
 import "server-only"
 
-import { createHmac, randomBytes } from "node:crypto"
+import { createHmac } from "node:crypto"
 
 import { generateText, Output } from "ai"
 import { z } from "zod"
@@ -33,6 +33,7 @@ import {
   getDefaultInMemoryAiRateLimitStoreBucketCountForTests,
   resetDefaultInMemoryAiRateLimitStoreForTests,
   resolveAiDailyCap,
+  resolveAiRateLimitHmacSecret,
   type AiRateLimitStore,
 } from "@/server/rate-limit/ai-rate-limit"
 
@@ -596,25 +597,29 @@ export async function scanProofImageAndScreen(
   // Prevent 2-AI-call amplification: account for the chained Layer 4 AI audit
   // against the shared `public_screening` global daily cap. When exhausted (or
   // store unavailable in deployed envs), degrade cleanly to deterministic rules
-  // + Give DB + DOSafe by passing `skipAiAudit: true`.
-  const publicScreeningCap = resolveAiDailyCap(
-    AI_DAILY_CAP_ENV_KEYS.publicScreening,
-    AI_DAILY_CAP_DEFAULTS.publicScreening,
-    env
-  )
-  const auditBudget = await consumeAiRateLimit({
-    endpoint: "public_screening",
-    clientKey: "image_scan_chain",
-    clientLimit: publicScreeningCap,
-    clientWindowSeconds: AI_DAILY_WINDOW_SECONDS,
-    globalDailyCap: publicScreeningCap,
-    failClosedOnStoreError: true,
-    env,
-    store: deps.rateLimitStore,
-  })
-  const screeningOptions: ScreeningEngineOptions = auditBudget.allowed
-    ? baseScreeningOptions
-    : { ...baseScreeningOptions, skipAiAudit: true }
+  // + Give DB + DOSafe by passing `skipAiAudit: true`. Skip budget consumption
+  // when the caller already opted out of Layer 4 AI audit.
+  let screeningOptions: ScreeningEngineOptions = baseScreeningOptions
+  if (!baseScreeningOptions.skipAiAudit) {
+    const publicScreeningCap = resolveAiDailyCap(
+      AI_DAILY_CAP_ENV_KEYS.publicScreening,
+      AI_DAILY_CAP_DEFAULTS.publicScreening,
+      env
+    )
+    const auditBudget = await consumeAiRateLimit({
+      endpoint: "public_screening",
+      clientKey: "image_scan_chain",
+      clientLimit: publicScreeningCap,
+      clientWindowSeconds: AI_DAILY_WINDOW_SECONDS,
+      globalDailyCap: publicScreeningCap,
+      failClosedOnStoreError: true,
+      env,
+      store: deps.rateLimitStore,
+    })
+    if (!auditBudget.allowed) {
+      screeningOptions = { ...baseScreeningOptions, skipAiAudit: true }
+    }
+  }
 
   try {
     const report = await runTrustScreeningFn(screeningInput, screeningOptions)
@@ -638,22 +643,20 @@ export async function scanProofImageAndScreen(
 // Namespace: "ai-checker-image-scan" (isolated from text AI screening checks)
 // ---------------------------------------------------------------------------
 
-const EPHEMERAL_FALLBACK_KEY = randomBytes(32)
 const IMAGE_SCANNER_RATE_LIMIT_WINDOW_SECONDS = Math.max(1, Math.round(IMAGE_SCANNER_RATE_LIMIT_WINDOW_MS / 1000))
-
-function resolveRateLimitSecret(override?: string): string | Buffer {
-  const configured = override?.trim() || process.env.GIVE_RATE_LIMIT_SECRET?.trim()
-  return configured ? configured : EPHEMERAL_FALLBACK_KEY
-}
 
 /**
  * Derives a privacy-preserving HMAC-SHA256 rate-limit key for image scans
  * (`x-vercel-forwarded-for` first, falling back to `clientAddress`), using a
  * dedicated namespace (`ai-checker-image-scan`) so raw IPs are never stored.
  */
-export function deriveImageScanClientKey(headers: Pick<Headers, "get">, secretOverride?: string): string {
+export function deriveImageScanClientKey(
+  headers: Pick<Headers, "get">,
+  secretOverride?: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string {
   const normalizedIp = extractAiRateLimitClientIp(headers)
-  const secret = resolveRateLimitSecret(secretOverride)
+  const secret = resolveAiRateLimitHmacSecret(env, secretOverride)
   return createHmac("sha256", secret)
     .update(`give:${IMAGE_SCANNER_RATE_LIMIT_NAMESPACE}:ip:${normalizedIp}`)
     .digest("base64url")

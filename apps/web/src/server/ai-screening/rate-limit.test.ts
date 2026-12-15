@@ -107,7 +107,7 @@ describe("ai-screening/rate-limit", () => {
   it("fails closed for public screening in VERCEL_ENV=production when durable store is unavailable", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const res = await checkScreeningRateLimit("public", "ip-key-prod", {
-      env: { VERCEL_ENV: "production" },
+      env: { VERCEL_ENV: "production", GIVE_RATE_LIMIT_SECRET: "prod-hmac-secret" },
     })
     expect(res.allowed).toBe(false)
     if (!res.allowed) {
