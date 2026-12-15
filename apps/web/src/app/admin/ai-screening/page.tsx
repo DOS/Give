@@ -26,6 +26,8 @@ import type {
   QueueReportSummary,
 } from "./types"
 
+export const maxDuration = 90
+
 export const metadata: Metadata = {
   title: "Thẩm định AI & DOSafe",
   robots: { index: false, follow: false },

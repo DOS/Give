@@ -8,7 +8,7 @@ import { bankByBin } from "@/lib/banks"
 import { BANK_DISPLAY_NAMES, identifyBankFromText } from "@/lib/statement-checker/bank-detector"
 import type { DetectedBankLayout } from "@/lib/statement-checker/types"
 import {
-  DOSCLAW_DEFAULT_TIMEOUT_MS,
+  DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
@@ -550,7 +550,7 @@ export async function mapStatementColumnsWithAi(
   const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
   try {
     const turn = await invokeDosClaw(dosClawConfig, buildDosClawColumnMapMessage(prompt), {
-      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+      timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
     })
 
     if (turn.status === "ok") {

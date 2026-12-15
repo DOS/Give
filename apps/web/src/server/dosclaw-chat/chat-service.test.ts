@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}))
 
 import type { CampaignWithRefs, Db } from "@/lib/campaigns"
 import type { ChatStreamEvent } from "@/lib/dosclaw-chat/types"
-import type { DosClawConfig } from "@/server/ai-screening/dosclaw-client"
+import { DOSCLAW_MAX_MESSAGE_BYTES, type DosClawConfig } from "@/server/ai-screening/dosclaw-client"
 import { fakeDb, type Call } from "@/test/fake-db"
 
 import {
@@ -255,12 +255,62 @@ describe("chat-service", () => {
     })
 
     expect(firstTurn).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(firstTurn).toContain("zero-custody")
+    expect(firstTurn).toContain("0% phí nền tảng")
+    expect(firstTurn).toContain("VietQR")
+    expect(firstTurn).toContain("GV...")
+    expect(firstTurn).toContain("`Give`")
+    expect(firstTurn).toContain("`Back`")
+    expect(firstTurn).toContain("47 ngân hàng NAPAS")
+    expect(firstTurn).toContain("CSV/XLSX, hỗ trợ 47 ngân hàng NAPAS")
+    expect(firstTurn).toContain("/me/statements")
+    expect(firstTurn).toContain("BigInt")
+    expect(firstTurn).toContain("/kiem-tra-sao-ke")
+    expect(firstTurn).toContain("CSV/XLSX/PDF, chạy 100% cục bộ trên trình duyệt")
+    expect(firstTurn).toContain("/minh-bach")
+    expect(firstTurn).toContain("SHA-256")
+    expect(firstTurn).toContain("/kiem-tra-ai")
+    expect(firstTurn).toContain("DOSafe")
+    expect(firstTurn).not.toContain("ảnh chụp bài kêu gọi")
+    expect(firstTurn).toContain("/nghi-dinh-93")
+    expect(firstTurn).toContain("/du-toan")
+    expect(firstTurn).toContain("/de-xuat-csr")
+    expect(firstTurn).toContain("/doanh-nghiep")
+    expect(firstTurn).toContain("/tao-poster-qr")
+    expect(firstTurn).toContain("Nghị định 13/2023/NĐ-CP")
     expect(firstTurn).toContain("<untrusted_user_message>")
     expect(firstTurn).toContain("</untrusted_user_message>")
     expect(firstTurn).toContain("[redacted-tag]")
     expect(firstTurn).not.toContain("0912345678")
     expect(firstTurn).not.toContain("test@example.com")
     expect(firstTurn).not.toContain("079091001234")
+    expect(Buffer.byteLength(firstTurn, "utf8")).toBeLessThanOrEqual(DOSCLAW_MAX_MESSAGE_BYTES)
+
+    // Co-organizer content_only mode keeps #264 isolation while receiving the Give.vn knowledge primer
+    const contentOnlyTurn = buildDosClawFramedMessage({
+      mode: "organizer",
+      scope: "content_only",
+      isFirstTurn: true,
+      text: "Giúp viết mô tả chiến dịch",
+      campaignContext: {
+        campaignId: CAMPAIGN_ID,
+        title: "Hỗ trợ áo ấm vùng cao",
+        type: "give",
+        status: "draft",
+      },
+    })
+    expect(contentOnlyTurn).toContain("phạm vi chỉ nội dung")
+    expect(contentOnlyTurn).toContain("/kiem-tra-sao-ke")
+
+    // Oversized user text with the turn-1 knowledge primer still obeys DOSCLAW_MAX_MESSAGE_BYTES
+    const oversizedTurn = buildDosClawFramedMessage({
+      mode: "public",
+      isFirstTurn: true,
+      text: "Kiểm tra sao kê minh bạch ".repeat(2_000),
+    })
+    expect(Buffer.byteLength(oversizedTurn, "utf8")).toBeLessThanOrEqual(DOSCLAW_MAX_MESSAGE_BYTES)
+    expect(oversizedTurn).toContain("<untrusted_user_message>")
+    expect(oversizedTurn).toContain("</untrusted_user_message>")
 
     const secondTurn = buildDosClawFramedMessage({
       mode: "public",

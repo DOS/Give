@@ -138,6 +138,8 @@ import {
   uploadCover,
 } from "../actions"
 
+export const maxDuration = 90
+
 export const metadata: Metadata = { title: "Quản lý chiến dịch", robots: { index: false } }
 
 interface YoutubeMedia {

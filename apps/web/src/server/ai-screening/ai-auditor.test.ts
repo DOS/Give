@@ -13,7 +13,7 @@ import {
   redactPiiForLlm,
   runAiCampaignAudit,
 } from "./ai-auditor"
-import type { DosClawTurnResult } from "./dosclaw-client"
+import { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS, type DosClawTurnResult } from "./dosclaw-client"
 
 const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
   .privateKey.export({ type: "pkcs8", format: "pem" })
@@ -176,6 +176,7 @@ describe("ai-auditor", () => {
       )
 
       expect(mockInvokeDosClaw).toHaveBeenCalledTimes(1)
+      expect(mockInvokeDosClaw.mock.calls[0][2]).toEqual({ timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS })
       expect(fetchSpy).not.toHaveBeenCalled()
 
       const sentText = mockInvokeDosClaw.mock.calls[0][1] as string

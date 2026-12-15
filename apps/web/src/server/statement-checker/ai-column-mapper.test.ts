@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-import type { DosClawTurnResult, invokeDosClawBufferedTurn } from "@/server/ai-screening/dosclaw-client"
+import {
+  DOSCLAW_BUFFERED_TURN_TIMEOUT_MS,
+  type DosClawTurnResult,
+  type invokeDosClawBufferedTurn,
+} from "@/server/ai-screening/dosclaw-client"
 
 import {
   AI_MAPPER_MAX_CELL_CHARS,
@@ -164,6 +168,7 @@ describe("ai-column-mapper (DOS/Give#608)", () => {
     })
 
     expect(invokeDosClaw).toHaveBeenCalledTimes(1)
+    expect(invokeDosClaw.mock.calls[0][2]).toEqual({ timeoutMs: DOSCLAW_BUFFERED_TURN_TIMEOUT_MS })
     expect(fetchSpy).not.toHaveBeenCalled()
 
     // Verify DOS Claw message received double-scrubbed preview and XML injection framing

@@ -13,6 +13,7 @@ import {
 } from "@/server/dosclaw-chat"
 
 export const dynamic = "force-dynamic"
+export const maxDuration = 90
 
 const MAX_BODY_BYTES = 16 * 1024 // 16 KiB
 
