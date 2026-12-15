@@ -48,7 +48,7 @@ function bodyErrorMessageVi(error: string, status: 400 | 413 | 415): string {
  * 5. Read-only durable cross-instance HMAC-SHA256 rate-limit pre-check (`8 req / 15 min`,
  *    NEVER consumes quota) + global daily cap (`429` / `503` + `Retry-After`)
  * 6. RLS-scoped PostgREST JWT verification + owner / `#264` co-organizer isolation (`401`/`403`)
- *    followed by post-authz durable quota consumption + live DOSafe + DOS Claw / AI Gateway /
+ *    followed by post-authz durable quota consumption + live DOSafe + DOS Claw /
  *    deterministic coaching (`200`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`)
  */
 export async function POST(request: NextRequest) {

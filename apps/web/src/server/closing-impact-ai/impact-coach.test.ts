@@ -53,13 +53,11 @@ const {
   CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS,
   CLOSING_IMPACT_COACH_INSTRUCTIONS,
   consumeClosingImpactAiRateLimit,
-  DEFAULT_CLOSING_IMPACT_COACH_MODEL,
   deriveClosingImpactAiRateLimitKey,
   getClosingImpactAiRateLimitBucketCountForTest,
   isClosingImpactAiRateLimited,
   OWNER_PUBLIC_LEDGER_COLUMNS,
   parseDosClawImpactCoachOutput,
-  resolveClosingImpactCoachModel,
   runClosingImpactAiCoach,
 } = await import("./impact-coach")
 
@@ -576,56 +574,43 @@ describe("prompt isolation, strict money guardrail, pre/post PII scrubbing & 3-t
     expect(res.data.coach.shareableThankYouVi).toContain("/chien-dich/ho-tro-hoc-bong-muong-nhe/bao-cao")
   })
 
-  it("falls through from DOS Claw error -> Vercel AI Gateway -> deterministic fallback", async () => {
+  it("falls straight through to deterministic fallback with zero AI Gateway calls when DOS Claw is unset or fails — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
     const invokeDosClaw = vi.fn().mockRejectedValue(new Error("dosclaw timeout"))
-    const generateTextImpl = vi.fn().mockResolvedValue({
-      output: {
-        coachSummaryVi: "Báo cáo đầy đủ và rõ ràng.",
-        suggestedOutlineVi: "## Báo cáo tổng kết\n- Tổng tiếp nhận: 150.000.000 đ, đã giải ngân 145.000.000 đ.",
-        suggestedHighlights: [{ label: "Học sinh thụ hưởng", value: "120 em" }],
-        topTipsVi: ["Kiểm tra lại ảnh chứng từ trước khi công bố."],
-      },
-    })
 
-    const gwRes = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
+    const dosClawFailedRes = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
       env: {
         ...makeDosClawEnv(),
-        AI_GATEWAY_API_KEY: "test-gw-key",
-        GIVE_AI_IMPACT_COACH_MODEL: "google/gemini-2.5-pro",
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "test-gw-key-must-be-ignored",
       },
       invokeDosClaw,
-      generateTextImpl: generateTextImpl as never,
       nowMs: FIXED_NOW_MS,
     })
 
-    expect(gwRes.ok).toBe(true)
-    if (!gwRes.ok) return
-    expect(gwRes.data.coach.provider).toBe("ai-gateway")
-    expect(gwRes.data.coach.model).toBe("google/gemini-2.5-pro")
+    expect(dosClawFailedRes.ok).toBe(true)
+    if (!dosClawFailedRes.ok) return
+    expect(invokeDosClaw).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(dosClawFailedRes.data.coach.provider).toBe("deterministic")
+    expect(dosClawFailedRes.data.coach.model).toBe("give-closing-impact-rules-v1")
 
-    // When AI Gateway also throws -> deterministic fallback
-    const failingGw = vi.fn().mockRejectedValue(new Error("gateway down"))
-    const fallbackRes = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
-      env: { AI_GATEWAY_API_KEY: "test-gw-key" },
-      generateTextImpl: failingGw as never,
+    const unconfiguredRes = await runClosingImpactAiCoach(makeRequest(), makeSession(OWNER_ID), {
+      env: {
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "test-gw-key-must-be-ignored",
+      },
       nowMs: FIXED_NOW_MS + 2_000,
     })
 
-    expect(fallbackRes.ok).toBe(true)
-    if (!fallbackRes.ok) return
-    expect(fallbackRes.data.coach.provider).toBe("deterministic")
+    expect(unconfiguredRes.ok).toBe(true)
+    if (!unconfiguredRes.ok) return
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(unconfiguredRes.data.coach.provider).toBe("deterministic")
+    expect(unconfiguredRes.data.coach.model).toBe("give-closing-impact-rules-v1")
   })
 
-  it("resolves model precedence and handles invalid DOS Claw payloads safely", () => {
-    expect(resolveClosingImpactCoachModel({})).toBe(DEFAULT_CLOSING_IMPACT_COACH_MODEL)
-    expect(resolveClosingImpactCoachModel({ GIVE_AI_PREFLIGHT_MODEL: "custom/preflight" })).toBe("custom/preflight")
-    expect(
-      resolveClosingImpactCoachModel({
-        GIVE_AI_PREFLIGHT_MODEL: "custom/preflight",
-        GIVE_AI_IMPACT_COACH_MODEL: "custom/impact",
-      })
-    ).toBe("custom/impact")
-
+  it("handles invalid DOS Claw payloads safely", () => {
     expect(parseDosClawImpactCoachOutput("not json")).toBeNull()
     expect(parseDosClawImpactCoachOutput("[]")).toBeNull()
     expect(parseDosClawImpactCoachOutput("```json\n{}\n```")).toBeNull()

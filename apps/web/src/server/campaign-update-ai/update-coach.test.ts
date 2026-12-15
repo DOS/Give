@@ -47,12 +47,10 @@ const {
   CAMPAIGN_UPDATE_AI_RATE_LIMIT_MAX_REQUESTS,
   CAMPAIGN_UPDATE_AI_RATE_LIMIT_WINDOW_MS,
   consumeCampaignUpdateAiRateLimit,
-  DEFAULT_CAMPAIGN_UPDATE_COACH_MODEL,
   deriveCampaignUpdateAiRateLimitKey,
   getCampaignUpdateAiRateLimitBucketCountForTest,
   isCampaignUpdateAiRateLimited,
   parseDosClawUpdateCoachOutput,
-  resolveCampaignUpdateCoachModel,
   runCampaignUpdateAiCoach,
   sanitizeUpdateTextForLlm,
   scrubCoachMarkdownOutput,
@@ -515,58 +513,43 @@ describe("prompt isolation, XML breakout neutralization & 3-tier provider chain"
     expect(res.data.coach.recommendedVisibility).toBe("public")
   })
 
-  it("falls through from DOS Claw error to Vercel AI Gateway and then to deterministic fallback", async () => {
+  it("falls straight through to deterministic fallback with zero AI Gateway calls when DOS Claw is unset or fails — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
     const invokeDosClaw = vi.fn().mockRejectedValue(new Error("timeout"))
-    const generateTextImpl = vi.fn().mockResolvedValue({
-      output: {
-        coachSummaryVi: "Bản nháp mạch lạc, đã đủ số liệu đợt 1.",
-        polishedTitle: null,
-        polishedBody: "## Tiến độ đợt 1\n- Đã chi 15.000.000 đ mua 50 phần quà ngày 13/12/2026.",
-        recommendedVisibility: "public",
-        topTipsVi: ["Bổ sung thêm mốc dự kiến tuần tới."],
-      },
-    })
 
-    const gwRes = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
+    const dosClawFailedRes = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
       env: {
         ...makeDosClawEnv(),
-        AI_GATEWAY_API_KEY: "test-gw-key",
-        GIVE_AI_UPDATE_COACH_MODEL: "google/gemini-2.5-pro",
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "test-gw-key-must-be-ignored",
       },
       invokeDosClaw,
-      generateTextImpl: generateTextImpl as never,
       nowMs: FIXED_NOW_MS,
     })
 
-    expect(gwRes.ok).toBe(true)
-    if (!gwRes.ok) return
-    expect(gwRes.data.coach.provider).toBe("ai-gateway")
-    expect(gwRes.data.coach.model).toBe("google/gemini-2.5-pro")
-    expect(gwRes.data.coach.polishedBody).toContain("## Tiến độ đợt 1\n- Đã chi 15.000.000 đ")
+    expect(dosClawFailedRes.ok).toBe(true)
+    if (!dosClawFailedRes.ok) return
+    expect(invokeDosClaw).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(dosClawFailedRes.data.coach.provider).toBe("deterministic")
+    expect(dosClawFailedRes.data.coach.model).toBe("give-update-rules-v1")
 
-    // When AI Gateway also throws -> deterministic fallback
-    const failingGateway = vi.fn().mockRejectedValue(new Error("gateway down"))
-    const fallbackRes = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
-      env: { AI_GATEWAY_API_KEY: "test-gw-key" },
-      generateTextImpl: failingGateway as never,
+    const unconfiguredRes = await runCampaignUpdateAiCoach(makeRequest(), makeSession(OWNER_ID), {
+      env: {
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "test-gw-key-must-be-ignored",
+      },
       nowMs: FIXED_NOW_MS + 2_000,
     })
 
-    expect(fallbackRes.ok).toBe(true)
-    if (!fallbackRes.ok) return
-    expect(fallbackRes.data.coach.provider).toBe("deterministic")
+    expect(unconfiguredRes.ok).toBe(true)
+    if (!unconfiguredRes.ok) return
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(unconfiguredRes.data.coach.provider).toBe("deterministic")
+    expect(unconfiguredRes.data.coach.model).toBe("give-update-rules-v1")
   })
 
-  it("resolves model precedence and handles invalid DOS Claw JSON safely", () => {
-    expect(resolveCampaignUpdateCoachModel({})).toBe(DEFAULT_CAMPAIGN_UPDATE_COACH_MODEL)
-    expect(resolveCampaignUpdateCoachModel({ GIVE_AI_PREFLIGHT_MODEL: "custom/preflight" })).toBe("custom/preflight")
-    expect(
-      resolveCampaignUpdateCoachModel({
-        GIVE_AI_PREFLIGHT_MODEL: "custom/preflight",
-        GIVE_AI_UPDATE_COACH_MODEL: "custom/update",
-      })
-    ).toBe("custom/update")
-
+  it("handles invalid DOS Claw JSON safely", () => {
     expect(parseDosClawUpdateCoachOutput("not json")).toBeNull()
     expect(parseDosClawUpdateCoachOutput("[]")).toBeNull()
     expect(parseDosClawUpdateCoachOutput("```json\n{}\n```")).toBeNull()

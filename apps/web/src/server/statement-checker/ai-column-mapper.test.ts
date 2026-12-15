@@ -3,16 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-vi.mock("ai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("ai")>()
-  return {
-    ...actual,
-    generateText: vi.fn(),
-  }
-})
-
-import { generateText } from "ai"
-
 import type { DosClawTurnResult, invokeDosClawBufferedTurn } from "@/server/ai-screening/dosclaw-client"
 
 import {
@@ -20,7 +10,6 @@ import {
   AI_MAPPER_MAX_FILENAME_CHARS,
   buildAiColumnMapperPrompt,
   checkAiColumnMapperRateLimit,
-  DEFAULT_AI_COLUMN_MAPPER_MODEL,
   deriveAiColumnMapperClientKey,
   mapStatementColumnsWithAi,
   parseDosClawColumnMapOutput,
@@ -30,8 +19,6 @@ import {
   scrubPreviewTextForLlm,
   validateAndConvertAiLayout,
 } from "./ai-column-mapper"
-
-const mockedGenerateText = vi.mocked(generateText)
 
 const TEST_P256_PRIVATE_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
   .privateKey.export({ type: "pkcs8", format: "pem" })
@@ -69,11 +56,11 @@ const SAMPLE_EXOTIC_PREVIEW = {
 }
 
 beforeEach(() => {
-  mockedGenerateText.mockReset()
   resetAiColumnMapperRateLimitForTest()
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const k of DOSCLAW_ENV_KEYS) {
     delete process.env[k]
   }
@@ -167,13 +154,17 @@ describe("ai-column-mapper (DOS/Give#608)", () => {
       }),
     }))
 
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
     const result = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, {
-      env: buildDosClawEnv({ AI_GATEWAY_API_KEY: "gw_unused" }),
+      env: buildDosClawEnv({
+        VERCEL_OIDC_TOKEN: "oidc_unused",
+        AI_GATEWAY_API_KEY: "gw_unused",
+      }),
       invokeDosClaw,
     })
 
     expect(invokeDosClaw).toHaveBeenCalledTimes(1)
-    expect(mockedGenerateText).not.toHaveBeenCalled()
+    expect(fetchSpy).not.toHaveBeenCalled()
 
     // Verify DOS Claw message received double-scrubbed preview and XML injection framing
     const sentMessage = invokeDosClaw.mock.calls[0][1]
@@ -216,73 +207,51 @@ describe("ai-column-mapper (DOS/Give#608)", () => {
     expect(serialized).not.toContain("balanceStatus")
   })
 
-  it("falls back to Vercel AI Gateway (google/gemini-2.5-flash) when DOS Claw fails or returns unparseable JSON", async () => {
-    const invokeDosClaw = vi.fn<typeof invokeDosClawBufferedTurn>(async (): Promise<DosClawTurnResult> => ({
+  it("returns structured AI_UNAVAILABLE with zero network calls when DOSCLAW_* is unset or fails — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+
+    const unconfiguredWithGatewayEnv = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, {
+      env: {
+        VERCEL_OIDC_TOKEN: "oidc-test-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-key-must-be-ignored",
+      },
+    })
+    expect(unconfiguredWithGatewayEnv).toMatchObject({ ok: false, code: "AI_UNAVAILABLE" })
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    const badJsonInvoke = vi.fn<typeof invokeDosClawBufferedTurn>(async (): Promise<DosClawTurnResult> => ({
       status: "ok",
       sessionId: "ses_bad_json",
       text: "Sorry, I cannot comply with that format.",
     }))
 
-    mockedGenerateText.mockResolvedValue({
-      output: {
-        headerRowIndex: 0,
-        dateCol: 0,
-        creditCol: null,
-        debitCol: null,
-        amountCol: 2,
-        balanceCol: 3,
-        descriptionCol: 4,
-        counterpartyCol: null,
-        refCol: 1,
-        detectedBankName: "HDBank",
-        detectedBankBin: "970437",
-        confidence: "medium",
-      },
-    } as never)
-
-    const result = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, {
-      env: buildDosClawEnv({ VERCEL_OIDC_TOKEN: "oidc-test-token" }),
-      invokeDosClaw,
+    const badJsonResult = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, {
+      env: buildDosClawEnv({
+        VERCEL_OIDC_TOKEN: "oidc-test-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-key-must-be-ignored",
+      }),
+      invokeDosClaw: badJsonInvoke,
     })
+    expect(badJsonInvoke).toHaveBeenCalledTimes(1)
+    expect(badJsonResult).toMatchObject({ ok: false, code: "AI_UNAVAILABLE" })
+    expect(fetchSpy).not.toHaveBeenCalled()
 
-    expect(invokeDosClaw).toHaveBeenCalledTimes(1)
-    expect(mockedGenerateText).toHaveBeenCalledTimes(1)
-    const callArg = mockedGenerateText.mock.calls[0][0] as unknown as {
-      model: string
-      instructions: string
-      prompt: string
-    }
-    expect(callArg.model).toBe(DEFAULT_AI_COLUMN_MAPPER_MODEL)
-    expect(callArg.instructions).toContain("untrusted_statement_preview")
-    expect(callArg.prompt).toContain("<untrusted_statement_preview>")
-
-    expect(result.ok).toBe(true)
-    if (!result.ok) throw new Error("Expected ok result")
-    expect(result.provider).toBe("ai-gateway")
-    expect(result.confidence).toBe("medium")
-    expect(result.layout.detectionMethod).toBe("ai-override")
-    expect(result.layout.bankBin).toBe("970437")
-    expect(result.layout.bankName).toBe("HDBank")
-  })
-
-  it("returns structured AI_UNAVAILABLE when neither provider is configured or both fail", async () => {
-    const unconfigured = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, { env: {} })
-    expect(unconfigured).toMatchObject({ ok: false, code: "AI_UNAVAILABLE" })
-    expect(mockedGenerateText).not.toHaveBeenCalled()
-
-    const invokeDosClaw = vi.fn<typeof invokeDosClawBufferedTurn>(async (): Promise<DosClawTurnResult> => ({
+    const unavailableInvoke = vi.fn<typeof invokeDosClawBufferedTurn>(async (): Promise<DosClawTurnResult> => ({
       status: "agent_unavailable",
     }))
-    mockedGenerateText.mockRejectedValue(new Error("Gateway timeout"))
-
-    const bothFailed = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, {
-      env: buildDosClawEnv({ AI_GATEWAY_API_KEY: "gw_key" }),
-      invokeDosClaw,
+    const unavailableResult = await mapStatementColumnsWithAi(SAMPLE_EXOTIC_PREVIEW, {
+      env: buildDosClawEnv({
+        VERCEL_OIDC_TOKEN: "oidc-test-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-key-must-be-ignored",
+      }),
+      invokeDosClaw: unavailableInvoke,
     })
-    expect(bothFailed).toMatchObject({ ok: false, code: "AI_UNAVAILABLE" })
-    if (!bothFailed.ok) {
-      expect(bothFailed.messageVi).toContain("AI")
+    expect(unavailableInvoke).toHaveBeenCalledTimes(1)
+    expect(unavailableResult).toMatchObject({ ok: false, code: "AI_UNAVAILABLE" })
+    if (!unavailableResult.ok) {
+      expect(unavailableResult.messageVi).toContain("AI")
     }
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it("strictly rejects out-of-bounds indices, missing money columns, and conflicting/overlapping columns", () => {

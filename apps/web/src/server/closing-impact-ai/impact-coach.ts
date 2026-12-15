@@ -2,7 +2,6 @@ import "server-only"
 
 import { createHmac } from "node:crypto"
 
-import { generateText, Output } from "ai"
 import { z } from "zod"
 
 import type { Session } from "@/lib/auth/session"
@@ -41,7 +40,6 @@ import {
 import {
   DOSCLAW_DEFAULT_TIMEOUT_MS,
   DOSCLAW_MAX_MESSAGE_BYTES,
-  hasAiGatewayCredentials,
   invokeDosClawBufferedTurn,
   parseDosClawConfig,
 } from "@/server/ai-screening"
@@ -74,9 +72,6 @@ export const CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000 // 15 minut
 export const CLOSING_IMPACT_AI_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 export const CLOSING_IMPACT_AI_RATE_LIMIT_MAX_BUCKETS = 10_000
 
-export const DEFAULT_CLOSING_IMPACT_COACH_MODEL = "google/gemini-2.5-flash"
-export const CLOSING_IMPACT_COACH_TIMEOUT_MS = 15_000
-export const CLOSING_IMPACT_COACH_MAX_OUTPUT_TOKENS = 1_400
 export const CLOSING_IMPACT_COACH_MAX_DRAFT_PROMPT_CHARS = 7_500
 export const CLOSING_IMPACT_COACH_MAX_PROMPT_CHARS = 12_000
 export const DOSCLAW_MAX_IMPACT_COACH_OUTPUT_CHARS = 64 * 1024
@@ -106,7 +101,6 @@ export interface ClosingImpactAiCoachDeps {
   env?: Readonly<Record<string, string | undefined>>
   skipExternalCalls?: boolean
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
-  generateTextImpl?: typeof generateText
   rateLimitStore?: AiRateLimitStore
   origin?: string | null
   nowMs?: number
@@ -485,14 +479,6 @@ export function parseDosClawImpactCoachOutput(rawText: string): ClosingImpactCoa
   return validated.success ? validated.data : null
 }
 
-export function resolveClosingImpactCoachModel(
-  env: Readonly<Record<string, string | undefined>> = process.env
-): string {
-  return (
-    env.GIVE_AI_IMPACT_COACH_MODEL?.trim() || env.GIVE_AI_PREFLIGHT_MODEL?.trim() || DEFAULT_CLOSING_IMPACT_COACH_MODEL
-  )
-}
-
 function formatScrubbedCoachOutput(params: {
   provider: ClosingImpactCoachSuggestions["provider"]
   model: string
@@ -579,9 +565,8 @@ async function runCoachProviderChain(params: {
 
   const env = deps.env ?? process.env
   const dosClawConfig = parseDosClawConfig(env)
-  const hasGateway = hasAiGatewayCredentials(env)
 
-  if (!dosClawConfig && !hasGateway) {
+  if (!dosClawConfig) {
     return buildScrubbedDeterministicFallback({ localInput, localEval, shareableThankYouVi })
   }
 
@@ -597,67 +582,31 @@ async function runCoachProviderChain(params: {
     localEval,
   })
 
-  // 1. Primary provider: DOS Claw Agent API
-  if (dosClawConfig) {
-    const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
-    const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
-    try {
-      const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
-        timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
-      })
+  // Primary provider: DOS Claw Agent API (never invokes Vercel AI Gateway, DOS/Give#718)
+  const dosClawModel = `dosclaw:${dosClawConfig.agentId}`
+  const invokeDosClaw = deps.invokeDosClaw ?? invokeDosClawBufferedTurn
+  try {
+    const turn = await invokeDosClaw(dosClawConfig, buildDosClawCoachMessage(prompt), {
+      timeoutMs: DOSCLAW_DEFAULT_TIMEOUT_MS,
+    })
 
-      if (turn.status === "ok") {
-        const parsed = parseDosClawImpactCoachOutput(turn.text)
-        if (parsed) {
-          return formatScrubbedCoachOutput({
-            provider: "dosclaw",
-            model: dosClawModel,
-            raw: parsed,
-            localEval,
-            shareableThankYouVi,
-          })
-        }
-      }
-    } catch {
-      // Fall through cleanly to Vercel AI Gateway without logging user content or IDs.
-    }
-  }
-
-  // 2. Fallback provider: Vercel AI Gateway (google/gemini-2.5-flash)
-  if (hasGateway) {
-    const model = resolveClosingImpactCoachModel(env)
-    const generateTextFn = deps.generateTextImpl ?? generateText
-    try {
-      const result = await generateTextFn({
-        model,
-        instructions: CLOSING_IMPACT_COACH_INSTRUCTIONS,
-        prompt,
-        output: Output.object({
-          schema: ClosingImpactCoachModelOutputSchema,
-          name: "GiveClosingImpactCoach",
-          description:
-            "Vietnamese Decree 13 PII-safe and Decree 93 reconciliation-grounded coaching suggestions for a campaign Closing Impact Report.",
-        }),
-        maxOutputTokens: CLOSING_IMPACT_COACH_MAX_OUTPUT_TOKENS,
-        abortSignal: AbortSignal.timeout(CLOSING_IMPACT_COACH_TIMEOUT_MS),
-      })
-
-      const validated = ClosingImpactCoachModelOutputSchema.safeParse(result.output)
-      if (validated.success) {
+    if (turn.status === "ok") {
+      const parsed = parseDosClawImpactCoachOutput(turn.text)
+      if (parsed) {
         return formatScrubbedCoachOutput({
-          provider: "ai-gateway",
-          model,
-          raw: validated.data,
+          provider: "dosclaw",
+          model: dosClawModel,
+          raw: parsed,
           localEval,
           shareableThankYouVi,
         })
       }
-    } catch {
-      // Fall through cleanly to deterministic fallback without logging user content or IDs.
     }
+  } catch {
+    // Fall through cleanly to deterministic fallback without logging user content or IDs.
   }
 
-  // 3. Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
+  // Deterministic Vietnamese fallback (passed through the same Decree 13 output scrubber)
   return buildScrubbedDeterministicFallback({ localInput, localEval, shareableThankYouVi })
 }
 
@@ -697,7 +646,7 @@ async function loadOwnerPublicLedgerSnapshot(db: Db, campaignId: string): Promis
  *    - Editor (`scope: "content_only"`): NEVER queries `public_campaigns` or
  *      any financial totals.
  * 5. Advisory-only (NEVER writes to `campaign_impact_reports` or any DB table).
- * 6. Runs 3-tier provider chain (DOS Claw -> Vercel AI Gateway -> deterministic)
+ * 6. Runs 2-tier provider chain (DOS Claw -> deterministic; zero Vercel AI Gateway calls)
  *    with strict XML prompt isolation, strict money guardrail, and pre/post-LLM
  *    Decree 13 PII scrubbing.
  */

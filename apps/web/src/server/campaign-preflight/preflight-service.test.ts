@@ -818,50 +818,43 @@ describe("runCampaignPreflight — RLS, #264 co-organizer isolation, DOSafe & AI
     expect(dosafePayloads.some((p) => p.entityId === "QUY TU THIEN ANH SANG LEGAL")).toBe(false)
   })
 
-  it("falls back from DOS Claw to Vercel AI Gateway (google/gemini-2.5-flash), and then to deterministic rules", async () => {
+  it("falls straight through to deterministic rules with zero AI Gateway calls when DOS Claw is unset or fails — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    const globalFetchSpy = vi.spyOn(globalThis, "fetch")
     const invokeDosClawFail = vi.fn().mockResolvedValue({ status: "agent_unavailable" })
-    const generateTextMock = vi.fn().mockResolvedValue({
-      output: {
-        coachSummaryVi: "Gợi ý từ Vercel AI Gateway cho bản nháp chiến dịch.",
-        improvedTitle: "Hỗ trợ 30 suất học bổng cho học sinh Trường Tiểu học Mường Nhé",
-        improvedSummary: null,
-        polishedStoryOutline: null,
-        suggestedMilestones: [
-          { title: "Đợt 1: Sách vở", targetAmountVnd: "40000000", description: "Mua sách vở đợt 1" },
-          { title: "Đợt 2: Học bổng", targetAmountVnd: "60000000", description: "Trao học bổng đợt 2" },
-        ],
-        topFixesVi: ["Bổ sung biên nhận gửi UBND xã theo Khoản 1 Điều 17."],
+    const offlineDosafe = vi.fn().mockRejectedValue(new Error("offline")) as unknown as typeof fetch
+
+    const dosClawFailedResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
+      env: {
+        ...makeDosClawEnv(),
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-test-key-must-be-ignored",
       },
-    })
-
-    const gatewayResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
-      env: { ...makeDosClawEnv(), AI_GATEWAY_API_KEY: "gw-test-key" },
       invokeDosClaw: invokeDosClawFail,
-      generateTextImpl: generateTextMock as unknown as typeof import("ai").generateText,
-      dosafeOptions: { fetchImpl: vi.fn().mockRejectedValue(new Error("offline")) as unknown as typeof fetch },
+      dosafeOptions: { fetchImpl: offlineDosafe },
       nowMs: FIXED_NOW_MS,
     })
 
-    expect(gatewayResult.ok).toBe(true)
-    if (!gatewayResult.ok) return
+    expect(dosClawFailedResult.ok).toBe(true)
+    if (!dosClawFailedResult.ok) return
     expect(invokeDosClawFail).toHaveBeenCalledTimes(1)
-    expect(generateTextMock).toHaveBeenCalledTimes(1)
-    expect(gatewayResult.data.coach.provider).toBe("ai-gateway")
-    expect(gatewayResult.data.coach.model).toBe("google/gemini-2.5-flash")
-    expect(gatewayResult.data.coach.suggestedMilestones).toHaveLength(2)
-    expect(gatewayResult.data.coach.suggestedMilestones.reduce((acc, m) => acc + BigInt(m.targetAmountVnd), 0n)).toBe(
-      100_000_000n
-    )
+    expect(globalFetchSpy).not.toHaveBeenCalled()
+    expect(dosClawFailedResult.data.coach.provider).toBe("deterministic")
+    expect(dosClawFailedResult.data.coach.model).toBe("give-rules-v1")
 
-    // When both fail -> deterministic fallback
-    const deterministicResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
-      env: {},
-      nowMs: FIXED_NOW_MS,
+    // When DOSCLAW_* is unset even with Vercel AI Gateway credentials present -> deterministic fallback
+    const unconfiguredResult = await runCampaignPreflight(makeBaseRequest(), makeSession(OWNER_USER_ID), {
+      env: {
+        VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+        AI_GATEWAY_API_KEY: "gw-test-key-must-be-ignored",
+      },
+      dosafeOptions: { fetchImpl: offlineDosafe },
+      nowMs: FIXED_NOW_MS + 1_000,
     })
-    expect(deterministicResult.ok).toBe(true)
-    if (!deterministicResult.ok) return
-    expect(deterministicResult.data.coach.provider).toBe("deterministic")
-    expect(deterministicResult.data.coach.model).toBe("give-rules-v1")
+    expect(unconfiguredResult.ok).toBe(true)
+    if (!unconfiguredResult.ok) return
+    expect(globalFetchSpy).not.toHaveBeenCalled()
+    expect(unconfiguredResult.data.coach.provider).toBe("deterministic")
+    expect(unconfiguredResult.data.coach.model).toBe("give-rules-v1")
   })
 
   it("passes RLS-scoped dbAs(session.accessToken) into Give DB cross-check on surface=create without campaignId", async () => {

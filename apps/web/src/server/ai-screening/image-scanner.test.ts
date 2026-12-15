@@ -1,24 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("ai", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("ai")>()
-  return {
-    ...actual,
-    generateText: vi.fn(),
-  }
-})
-
-import { generateText } from "ai"
-
-import {
-  AI_DAILY_CAP_ENV_KEYS,
-  createInMemoryAiRateLimitStore,
-  setAiRateLimitStoreForTests,
-} from "@/server/rate-limit/ai-rate-limit"
+import { createInMemoryAiRateLimitStore, setAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
 
 import {
   checkImageScanRateLimit,
-  DEFAULT_IMAGE_SCANNER_MODEL,
   deriveImageScanClientKey,
   normalizeVisionExtraction,
   resetImageScanRateLimitForTest,
@@ -27,9 +12,6 @@ import {
   VISION_EXTRACTOR_INSTRUCTIONS,
   type VisionModelOutput,
 } from "./image-scanner"
-import { runTrustScreening } from "./screening-engine"
-
-const mockedGenerateText = vi.mocked(generateText)
 
 const SAMPLE_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])
 
@@ -47,10 +29,10 @@ beforeEach(() => {
   delete process.env.GIVE_AI_SCREENING_MODEL
   setAiRateLimitStoreForTests(null)
   resetImageScanRateLimitForTest()
-  mockedGenerateText.mockReset()
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   setAiRateLimitStoreForTests(null)
   for (const [key, value] of Object.entries(ORIGINAL_ENV)) {
     if (value === undefined) delete process.env[key]
@@ -138,183 +120,41 @@ describe("image-scanner", () => {
     expect(normalized.containsNoFundraisingData).toBe(false)
   })
 
-  it("chains extracted entities into runTrustScreening with NAPAS BIN/DOSafe code and returns full report", async () => {
-    const visionOutput: VisionModelOutput = {
-      sourceKind: "transfer_receipt",
-      phones: ["0912 345 678"],
-      bankAccounts: [
-        {
-          accountNumber: "2201 0000 9988 77",
-          bankName: "Agribank",
-          accountHolderName: "NGUYEN VAN GIA LAP",
+  it("returns AI_UNAVAILABLE gracefully with manual-tab Vietnamese guidance and makes zero network calls — even when VERCEL_OIDC_TOKEN and AI_GATEWAY_API_KEY are set", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    const screeningSpy = vi.fn()
+    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
+    const consumeSpy = vi.spyOn(sharedStore, "consume")
+
+    const withGatewayCreds = await scanProofImageAndScreen(
+      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
+      {
+        env: {
+          VERCEL_OIDC_TOKEN: "oidc-token-must-be-ignored",
+          AI_GATEWAY_API_KEY: "gw-key-must-be-ignored",
         },
-      ],
-      organizerName: "Nhóm Thiện Nguyện Giả Lập",
-      campaignTitle: "Kêu gọi khẩn cấp hỗ trợ vùng lũ",
-      storyExcerpt: "Chuyển gấp vào STK Agribank 22010000998877 trong hôm nay để kịp cứu trợ.",
-      amountMentionedVnd: "100.000.000 đ",
-      visualRedFlags: ["Vùng hiển thị tổng số tiền bị làm mờ bất thường"],
-      confidence: "high",
-      containsNoFundraisingData: false,
-    }
-
-    mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
-
-    const dosafeFetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
-      const payload = JSON.parse(String(init?.body ?? "{}")) as { entityType?: string; entityId?: string }
-      if (payload.entityType === "bank_account") {
-        return new Response(
-          JSON.stringify({
-            entityType: "bank_account",
-            entityId: payload.entityId,
-            riskScore: 88,
-            riskLevel: "critical",
-            flagged: true,
-            categories: ["charity_scam"],
-            sources: ["dosafe_community"],
-            signals: ["reported_multiple_times"],
-            clusterLinked: true,
-            summary: "Tài khoản có nhiều báo cáo nghi vấn lừa đảo.",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } }
-        )
-      }
-      return new Response(
-        JSON.stringify({
-          entityType: payload.entityType ?? "phone",
-          entityId: payload.entityId ?? "",
-          riskScore: 5,
-          riskLevel: "safe",
-          flagged: false,
-          categories: [],
-          sources: [],
-          signals: [],
-          clusterLinked: false,
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      )
-    })
-
-    const screeningSpy = vi.fn(runTrustScreening)
-
-    const result = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env: { AI_GATEWAY_API_KEY: "test-gw-key" },
-        generateTextImpl: mockedGenerateText,
         runTrustScreeningImpl: screeningSpy,
-        screeningOptions: {
-          dosafeOptions: {
-            fetchImpl: dosafeFetch as unknown as typeof fetch,
-            timeoutMs: 2_000,
-          },
-        },
+        rateLimitStore: sharedStore,
       }
     )
 
-    expect(mockedGenerateText).toHaveBeenCalledTimes(1)
-    const callArg = mockedGenerateText.mock.calls[0][0] as unknown as {
-      model: string
-      instructions: string
-      messages: Array<{ role: string; content: Array<{ type: string; text?: string; mediaType?: string }> }>
-      abortSignal: AbortSignal
-    }
-    expect(callArg.model).toBe(DEFAULT_IMAGE_SCANNER_MODEL)
-    expect(callArg.instructions).toContain("<untrusted_proof_image>")
-    expect(callArg.messages[0].role).toBe("user")
-    expect(callArg.messages[0].content[1]).toMatchObject({ type: "image", mediaType: "image/png" })
-    expect(callArg.abortSignal).toBeInstanceOf(AbortSignal)
-
-    expect(screeningSpy).toHaveBeenCalledTimes(1)
-    expect(screeningSpy.mock.calls[0][0]).toMatchObject({
-      surface: "public",
-      phone: "0912345678",
-      bankBin: "970405",
-      bankCode: "VBA",
-      accountNumber: "22010000998877",
-      accountName: "NGUYEN VAN GIA LAP",
-      organizerName: "Nhóm Thiện Nguyện Giả Lập",
-      goalAmountVnd: "100000000",
-    })
-
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.extraction.bankAccounts[0].bankBin).toBe("970405")
-    expect(result.extraction.bankAccounts[0].bankName).toBe("Agribank")
-    expect(result.extraction.visualRedFlags).toEqual(["Vùng hiển thị tổng số tiền bị làm mờ bất thường"])
-    expect(result.report).not.toBeNull()
-    expect(result.report?.dosafe.status).toBe("ok")
-    expect(result.report?.dosafe.verdicts.some((v) => v.flagged && v.entityIdMasked === "VBA:****8877")).toBe(true)
-    expect(result.report?.riskLevel).toBe("critical")
-  })
-
-  it("returns report: null with helpful Vietnamese message when image has no fundraising data", async () => {
-    mockedGenerateText.mockResolvedValueOnce({
-      output: {
-        sourceKind: "other",
-        phones: [],
-        bankAccounts: [],
-        organizerName: null,
-        campaignTitle: null,
-        storyExcerpt: null,
-        amountMentionedVnd: null,
-        visualRedFlags: [],
-        confidence: "high",
-        containsNoFundraisingData: true,
-      } satisfies VisionModelOutput,
-    } as never)
-
-    const screeningSpy = vi.fn(runTrustScreening)
-
-    const result = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env: { VERCEL_OIDC_TOKEN: "oidc-test-token" },
-        generateTextImpl: mockedGenerateText,
-        runTrustScreeningImpl: screeningSpy,
-      }
-    )
-
-    expect(screeningSpy).not.toHaveBeenCalled()
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.extraction.containsNoFundraisingData).toBe(true)
-    expect(result.report).toBeNull()
-    expect(result.message).toContain("Không tìm thấy thông tin kêu gọi quyên góp")
-  })
-
-  it("returns AI_UNAVAILABLE gracefully when neither AI_GATEWAY_API_KEY nor VERCEL_OIDC_TOKEN is set", async () => {
-    const result = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env: {},
-        generateTextImpl: mockedGenerateText,
-      }
-    )
-
-    expect(mockedGenerateText).not.toHaveBeenCalled()
-    expect(result).toEqual({
+    expect(withGatewayCreds).toEqual({
       ok: false,
       code: "AI_UNAVAILABLE",
       error: expect.stringContaining("Kiểm tra thủ công"),
     })
-  })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(screeningSpy).not.toHaveBeenCalled()
+    expect(consumeSpy).not.toHaveBeenCalled()
+    expect(sharedStore.size()).toBe(0)
 
-  it("returns SCAN_FAILED gracefully without throwing when the vision provider times out or errors", async () => {
-    mockedGenerateText.mockRejectedValueOnce(new DOMException("Aborted due to timeout", "TimeoutError"))
-
-    const result = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env: { AI_GATEWAY_API_KEY: "test-gw-key" },
-        generateTextImpl: mockedGenerateText,
-      }
-    )
-
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.code).toBe("SCAN_FAILED")
-    expect(result.error).toContain("Kiểm tra thủ công")
+    const withoutCreds = await scanProofImageAndScreen({ bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" }, { env: {} })
+    expect(withoutCreds).toEqual({
+      ok: false,
+      code: "AI_UNAVAILABLE",
+      error: expect.stringContaining("Kiểm tra thủ công"),
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it("derives privacy-preserving HMAC keys and enforces 5 requests / 15 minutes rate limit", async () => {
@@ -340,146 +180,5 @@ describe("image-scanner", () => {
     // Allowed again after 15-minute window expires
     const afterWindow = await checkImageScanRateLimit(key, t0 + 15 * 60 * 1000 + 1)
     expect(afterWindow.allowed).toBe(true)
-  })
-
-  it("prevents 2-AI-call amplification by passing skipAiAudit when public_screening daily cap is exhausted", async () => {
-    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
-    const env = {
-      AI_GATEWAY_API_KEY: "test-gw-key",
-      GIVE_RATE_LIMIT_SECRET: "amp-secret",
-      [AI_DAILY_CAP_ENV_KEYS.publicScreening]: "1",
-    }
-
-    const visionOutput: VisionModelOutput = {
-      sourceKind: "fundraising_post",
-      phones: ["0912345678"],
-      bankAccounts: [{ accountNumber: "19034567890123", bankName: "HDBank", accountHolderName: "NGUYEN VAN A" }],
-      organizerName: "Nhóm Thiện Nguyện",
-      campaignTitle: "Hỗ trợ học bổng vùng cao",
-      storyExcerpt: "Ủng hộ học bổng vùng cao qua HDBank.",
-      amountMentionedVnd: "50000000",
-      visualRedFlags: [],
-      confidence: "high",
-      containsNoFundraisingData: false,
-    }
-
-    const dosafeFetch = vi.fn(async () => {
-      return new Response(
-        JSON.stringify({
-          entityType: "phone",
-          entityId: "",
-          riskScore: 5,
-          riskLevel: "safe",
-          flagged: false,
-          categories: [],
-          sources: [],
-          signals: [],
-          clusterLinked: false,
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      )
-    })
-    const screeningOptions = {
-      dosafeOptions: {
-        fetchImpl: dosafeFetch as unknown as typeof fetch,
-        timeoutMs: 2_000,
-      },
-    }
-
-    const screeningSpy = vi.fn(runTrustScreening)
-
-    // 1st scan: public_screening daily cap (1) is available -> skipAiAudit not forced
-    mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
-    const first = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env,
-        generateTextImpl: mockedGenerateText,
-        runTrustScreeningImpl: screeningSpy,
-        screeningOptions,
-        rateLimitStore: sharedStore,
-      }
-    )
-    expect(first.ok).toBe(true)
-    expect(screeningSpy.mock.calls[0]?.[1]?.skipAiAudit).toBeUndefined()
-
-    // 2nd scan: public_screening daily cap is exhausted -> degrades cleanly with skipAiAudit: true
-    mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
-    const second = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env,
-        generateTextImpl: mockedGenerateText,
-        runTrustScreeningImpl: screeningSpy,
-        screeningOptions,
-        rateLimitStore: sharedStore,
-      }
-    )
-    expect(second.ok).toBe(true)
-    expect(screeningSpy.mock.calls[1]?.[1]?.skipAiAudit).toBe(true)
-    if (second.ok) {
-      expect(second.report?.ai.status).toBe("skipped")
-    }
-  })
-
-  it("does not consume public_screening daily cap when caller already passes skipAiAudit: true", async () => {
-    const sharedStore = createInMemoryAiRateLimitStore(() => 1_770_000_000_000)
-    const consumeSpy = vi.spyOn(sharedStore, "consume")
-    const env = {
-      AI_GATEWAY_API_KEY: "test-gw-key",
-      GIVE_RATE_LIMIT_SECRET: "skip-audit-secret",
-      [AI_DAILY_CAP_ENV_KEYS.publicScreening]: "1",
-    }
-
-    const visionOutput: VisionModelOutput = {
-      sourceKind: "fundraising_post",
-      phones: ["0912345678"],
-      bankAccounts: [{ accountNumber: "19034567890123", bankName: "HDBank", accountHolderName: "NGUYEN VAN A" }],
-      organizerName: "Nhóm Thiện Nguyện",
-      campaignTitle: "Hỗ trợ học bổng vùng cao",
-      storyExcerpt: "Ủng hộ học bổng vùng cao qua HDBank.",
-      amountMentionedVnd: "50000000",
-      visualRedFlags: [],
-      confidence: "high",
-      containsNoFundraisingData: false,
-    }
-
-    const dosafeFetch = vi.fn(async () => {
-      return new Response(
-        JSON.stringify({
-          entityType: "phone",
-          entityId: "",
-          riskScore: 5,
-          riskLevel: "safe",
-          flagged: false,
-          categories: [],
-          sources: [],
-          signals: [],
-          clusterLinked: false,
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      )
-    })
-
-    mockedGenerateText.mockResolvedValueOnce({ output: visionOutput } as never)
-    const res = await scanProofImageAndScreen(
-      { bytes: SAMPLE_PNG_BYTES, mimeType: "image/png" },
-      {
-        env,
-        generateTextImpl: mockedGenerateText,
-        screeningOptions: {
-          skipAiAudit: true,
-          dosafeOptions: {
-            fetchImpl: dosafeFetch as unknown as typeof fetch,
-            timeoutMs: 2_000,
-          },
-        },
-        rateLimitStore: sharedStore,
-      }
-    )
-
-    expect(res.ok).toBe(true)
-    expect(consumeSpy).not.toHaveBeenCalled()
-    expect(sharedStore.size()).toBe(0)
   })
 })
