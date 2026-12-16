@@ -15,7 +15,7 @@ vi.mock("next/image", () => ({
     createElement("img", { ...rest, ...(priority ? { "data-priority": "true" } : {}) }),
 }))
 
-const { CampaignCard } = await import("./CampaignCard")
+const { CampaignCard, campaignCoverTransitionName, sanitizeViewTransitionToken } = await import("./CampaignCard")
 
 const campaign = (organizer: ListedCampaign["organizer"], extra: Partial<ListedCampaign> = {}) =>
   ({
@@ -406,5 +406,75 @@ describe("CampaignCard", () => {
     expect(prelaunchArticle.children[2].querySelector('[role="progressbar"]')).toBeNull()
     expect(prelaunchArticle.children[3].textContent).toContain("Mục tiêu")
     expect(prelaunchArticle.children[4].textContent).toContain("Mở ngày")
+  })
+
+  it("supports @container/card responsive tracks and globally unique sanitized ViewTransition cover names (DOS/Give#759)", () => {
+    expect(sanitizeViewTransitionToken("  Ánh sáng / học đường!  ")).toBe("Anh-sang-hoc-duong")
+    expect(sanitizeViewTransitionToken("none")).toBe("item")
+    expect(sanitizeViewTransitionToken("...")).toBe("item")
+    expect(campaignCoverTransitionName("be-an")).toBe("campaign-cover-be-an")
+
+    // Default / discovery card gets @container/card and sanitized campaign-cover-<slug> on Track 1 cover:
+    const primaryArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          id: "chien-dich-4",
+          priority: false,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+          raised: 50_000_000,
+        })
+      )
+    )
+    expect(primaryArticle.className.split(/\s+/)).toContain("@container/card")
+    expect(primaryArticle.children).toHaveLength(5)
+    expect(primaryArticle.children[0].getAttribute("data-view-transition")).toBe("campaign-cover-xay-truong-ban-may")
+    expect(primaryArticle.children[1].className).toContain("@xs/card:px-4")
+    expect(primaryArticle.children[1].querySelector("h3")?.className).toContain("@2xs/card:text-h3")
+
+    // Secondary multi-strip card (priority={false} without id, e.g. Homepage extra strips) opts out automatically
+    // so duplicate campaign-cover-<slug> names never appear on the same page:
+    const secondaryStripArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          priority: false,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+          raised: 50_000_000,
+        })
+      )
+    )
+    expect(secondaryStripArticle.children[0].getAttribute("data-view-transition")).toBeNull()
+
+    // Explicit viewTransition override works for boolean and custom CSS ident strings:
+    const forcedOnArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          priority: false,
+          viewTransition: true,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+        })
+      )
+    )
+    expect(forcedOnArticle.children[0].getAttribute("data-view-transition")).toBe("campaign-cover-xay-truong-ban-may")
+
+    const customNamedArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          viewTransition: "99 custom/cover",
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+        })
+      )
+    )
+    expect(customNamedArticle.children[0].getAttribute("data-view-transition")).toBe("vt-99-custom-cover")
+
+    const forcedOffArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          id: "chien-dich-1",
+          viewTransition: false,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+        })
+      )
+    )
+    expect(forcedOffArticle.children[0].getAttribute("data-view-transition")).toBeNull()
   })
 })

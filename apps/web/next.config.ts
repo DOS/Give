@@ -3,6 +3,9 @@ import type { NextConfig } from "next"
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_DEPLOYMENT_ID ? { deploymentId: process.env.NEXT_DEPLOYMENT_ID } : {}),
   experimental: {
+    // React 19.3 `<ViewTransition>` runs natively in Next.js 16.3+ App Router
+    // without configuration (`experimental.viewTransition` was removed in 16.3.0
+    // and is rejected by Next 16.5's strict config schema, DOS/Give#759).
     // Cover uploads go through a server action: 4 MB image (lib/media.ts)
     // plus multipart overhead, under Vercel's 4.5 MB request limit.
     serverActions: { bodySizeLimit: "4.5mb" },

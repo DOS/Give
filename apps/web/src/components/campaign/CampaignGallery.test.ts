@@ -281,4 +281,48 @@ describe("CampaignGallery rendering and lightbox accessibility (DOS/Give#356)", 
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(thumbButtons[2])
   })
+
+  it("assigns ViewTransition morph identity strictly to primary tile 0 and never duplicates it in secondary tiles or lightbox (DOS/Give#759)", () => {
+    act(() => {
+      root.render(
+        createElement(CampaignGallery, {
+          photos: PUBLIC_PHOTOS,
+          campaignTitle: "Xây trường Bản Mây",
+          campaignSlug: "xay-truong-ban-may",
+          preview: false,
+        })
+      )
+    })
+
+    const thumbButtons = [...container.querySelectorAll<HTMLButtonElement>("ol button")]
+    expect(thumbButtons).toHaveLength(3)
+    expect(thumbButtons[0]?.getAttribute("data-view-transition")).toBe("campaign-cover-xay-truong-ban-may")
+    expect(thumbButtons[1]?.getAttribute("data-view-transition")).toBeNull()
+    expect(thumbButtons[2]?.getAttribute("data-view-transition")).toBeNull()
+
+    // Open lightbox on photo 1: modal image must not duplicate data-view-transition while tile 0 stays mounted.
+    act(() => {
+      thumbButtons[0]!.click()
+    })
+    const allTransitionNodes = [...document.body.querySelectorAll("[data-view-transition]")]
+    expect(allTransitionNodes).toHaveLength(1)
+    expect(allTransitionNodes[0]).toBe(thumbButtons[0])
+
+    // Fallback without campaignSlug uses unique photo ID prefix, and viewTransition={false} disables cleanly.
+    const fallbackHtml = renderToStaticMarkup(
+      createElement(CampaignGallery, { photos: PUBLIC_PHOTOS, campaignTitle: "Xây trường Bản Mây" })
+    )
+    expect(fallbackHtml).toContain(`data-view-transition="campaign-gallery-cover-${ID_1}"`)
+    expect(fallbackHtml).not.toContain(`campaign-gallery-cover-${ID_2}`)
+
+    const disabledHtml = renderToStaticMarkup(
+      createElement(CampaignGallery, {
+        photos: PUBLIC_PHOTOS,
+        campaignTitle: "Xây trường Bản Mây",
+        campaignSlug: "xay-truong-ban-may",
+        viewTransition: false,
+      })
+    )
+    expect(disabledHtml).not.toContain("data-view-transition")
+  })
 })

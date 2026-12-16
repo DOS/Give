@@ -1,6 +1,8 @@
 import Link from "next/link"
+import { ViewTransition } from "react"
 
 import { TypeBadge } from "@/components/badges"
+import { sanitizeViewTransitionToken } from "@/components/CampaignCard"
 import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
@@ -8,6 +10,16 @@ import { CheckIcon } from "@/components/ui/icons"
 import { demoCampaignHref, type DemoCampaignDataset } from "@/lib/demo-campaign"
 import { formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+function sanitizeSampleCustomIdent(raw: string): string {
+  const token = sanitizeViewTransitionToken(raw)
+  return /^[0-9]/.test(token) || token.startsWith("--") ? `vt-${token}` : token
+}
+
+/** Canonical shared-element `view-transition-name` for a sample campaign cover (`sample-cover-<slug>`). */
+export function sampleCoverTransitionName(slug: string): string {
+  return `sample-cover-${sanitizeViewTransitionToken(slug)}`
+}
 
 /**
  * Sample campaign card matching `CampaignCard.tsx` (DESIGN.md 6) for the 0-DB
@@ -23,6 +35,7 @@ export function SampleCampaignCard({
   headingLevel = 3,
   priority,
   sizes,
+  viewTransition = true,
   id,
   className,
 }: {
@@ -31,6 +44,8 @@ export function SampleCampaignCard({
   /** Loads the cover eagerly (above the fold). */
   priority?: boolean
   sizes?: string
+  /** Shared-element ViewTransition morph for the sample cover (`false` disables, string overrides). */
+  viewTransition?: boolean | string
   id?: string
   className?: string
 }) {
@@ -56,12 +71,34 @@ export function SampleCampaignCard({
     metaParts.push(trimmed)
   }
 
+  const coverTransitionName =
+    viewTransition === false
+      ? null
+      : typeof viewTransition === "string" && viewTransition.trim()
+        ? sanitizeSampleCustomIdent(viewTransition)
+        : sampleCoverTransitionName(overview.slug)
+
+  const coverTrack = (
+    <SampleProjectCover
+      slug={overview.slug}
+      alt={overview.shortTitle}
+      priority={priority}
+      sizes={sizes}
+      className={cn(
+        "rounded-t-md [&_img]:transition-transform [&_img]:duration-300 [&_img]:ease-out",
+        "motion-safe:[&_img]:group-hover:scale-[1.02] motion-reduce:[&_img]:transition-none"
+      )}
+    />
+  )
+
   return (
     <article
       id={id}
       data-ring-box
       data-sample-card={overview.slug}
+      data-cover-transition={coverTransitionName ?? undefined}
       className={cn(
+        "@container/card",
         "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card",
         "transition-[border-color,box-shadow,transform] duration-200 ease-out",
         "hover:border-[var(--border-strong,var(--text-muted))]",
@@ -70,22 +107,19 @@ export function SampleCampaignCard({
         className
       )}
     >
-      <SampleProjectCover
-        slug={overview.slug}
-        alt={overview.shortTitle}
-        priority={priority}
-        sizes={sizes}
-        className={cn(
-          "rounded-t-md [&_img]:transition-transform [&_img]:duration-300 [&_img]:ease-out",
-          "motion-safe:[&_img]:group-hover:scale-[1.02] motion-reduce:[&_img]:transition-none"
-        )}
-      />
-      <div className="flex min-w-0 flex-col gap-2 px-4 pt-4">
+      {coverTransitionName ? (
+        <ViewTransition name={coverTransitionName} share="give-cover-morph" default="none">
+          {coverTrack}
+        </ViewTransition>
+      ) : (
+        coverTrack
+      )}
+      <div className={cn("flex min-w-0 flex-col gap-1.5 px-3.5 pt-3.5", "@xs/card:gap-2 @xs/card:px-4 @xs/card:pt-4")}>
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={overview.type} />
           {overview.hasSponsorMatch && <Badge tone="brand">CSR 1:1</Badge>}
         </div>
-        <Heading className="line-clamp-2 text-h3 break-words">
+        <Heading className={cn("line-clamp-2 break-words", "text-base font-semibold", "@2xs/card:text-h3")}>
           <Link
             href={href}
             className={cn(
@@ -111,18 +145,18 @@ export function SampleCampaignCard({
           />
         </p>
       </div>
-      <div className="flex flex-col justify-center px-4 pt-3">
+      <div className={cn("flex flex-col justify-center px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
         <ProgressBar percent={percent} size="sm" label={`Tiến độ ${overview.shortTitle}: ${percent}%`} />
       </div>
-      <div className="px-4 pt-3">
-        <p className="tabular-nums">
+      <div className={cn("px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
+        <p className={cn("text-sm tabular-nums", "@2xs/card:text-base")}>
           <span className="figure">{formatVnd(overview.totalResourcesVnd)}</span>{" "}
           <span className="text-muted">
             {isGive ? "đã nhận" : "đã cam kết"} · {percent}%
           </span>
         </p>
       </div>
-      <div className="px-4 pt-1 pb-4">
+      <div className={cn("px-3.5 pt-1 pb-3.5", "@xs/card:px-4 @xs/card:pb-4")}>
         <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
       </div>
     </article>

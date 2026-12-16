@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { getDemoCampaignBySlug, SAMPLE_CAMPAIGNS, type DemoCampaignDataset } from "@/lib/demo-campaign"
 
-import { SampleCampaignCard } from "./SampleCampaignCard"
+import { SampleCampaignCard, sampleCoverTransitionName } from "./SampleCampaignCard"
 
 function parseMetaLine(dataset: DemoCampaignDataset): string {
   const html = renderToStaticMarkup(createElement(SampleCampaignCard, { dataset }))
@@ -76,5 +76,30 @@ describe("SampleCampaignCard v40 Wave 1B polish & sample title guard (DOS/Give#7
       expect(article.className).toContain("motion-safe:hover:-translate-y-0.5")
       expect(html).toContain("motion-safe:[&amp;_img]:group-hover:scale-[1.02]")
     }
+  })
+
+  it("uses @container/card and unique sample-cover-* ViewTransition names distinct from campaign-cover-* (DOS/Give#759)", () => {
+    const seenNames = new Set<string>()
+    for (const dataset of SAMPLE_CAMPAIGNS) {
+      const html = renderToStaticMarkup(createElement(SampleCampaignCard, { dataset }))
+      const win = new Window()
+      win.document.body.innerHTML = html
+      const article = win.document.querySelector("article")!
+
+      expect(article.className.split(/\s+/)).toContain("@container/card")
+      expect(article.children).toHaveLength(5)
+      const transitionName = article.getAttribute("data-cover-transition")
+      expect(transitionName).toBe(sampleCoverTransitionName(dataset.overview.slug))
+      expect(transitionName).toMatch(/^sample-cover-[a-z0-9-]+$/)
+      expect(seenNames.has(transitionName!)).toBe(false)
+      seenNames.add(transitionName!)
+    }
+
+    const optedOutHtml = renderToStaticMarkup(
+      createElement(SampleCampaignCard, { dataset: SAMPLE_CAMPAIGNS[0]!, viewTransition: false })
+    )
+    const win = new Window()
+    win.document.body.innerHTML = optedOutHtml
+    expect(win.document.querySelector("article")?.getAttribute("data-cover-transition")).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import Link from "next/link"
-import type { ReactNode } from "react"
+import { ViewTransition, type ReactNode } from "react"
 
 import { CurrentTabInView } from "@/components/ui/CurrentTabInView"
 import { ScrollRow } from "@/components/ui/ScrollRow"
@@ -21,6 +21,49 @@ function formatNavCount(count: number | null | undefined, cap: boolean): { displ
   const exact = Math.trunc(count)
   if (exact <= 0) return null
   return { display: cap && exact > 99 ? "99+" : String(exact), exact }
+}
+
+const RESERVED_TRANSITION_IDENTS = new Set([
+  "none",
+  "auto",
+  "match-element",
+  "initial",
+  "inherit",
+  "unset",
+  "revert",
+  "revert-layer",
+])
+
+function sanitizeTabTransitionIdent(raw: string): string {
+  const cleaned = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  if (!cleaned || RESERVED_TRANSITION_IDENTS.has(cleaned.toLowerCase())) return "tab-indicator-item"
+  return /^[0-9]/.test(cleaned) || cleaned.startsWith("--") ? `tab-${cleaned}` : cleaned
+}
+
+function hashLabel(raw: string): string {
+  let hash = 2166136261
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+/**
+ * Deterministic, ASCII CSS-ident-safe `view-transition-name` for a `TabNav`'s
+ * active underline, scoped by `aria-label` so multiple `TabNav` bars on one
+ * page never collide while route sibling tabs share identity across navigations.
+ */
+export function tabIndicatorTransitionName(label: string): string {
+  const slug = sanitizeTabTransitionIdent(label).toLowerCase().slice(0, 40)
+  return `tab-indicator-${slug}-${hashLabel(label)}`
 }
 
 /**
@@ -44,18 +87,42 @@ export function TabNav({
   items,
   className,
   capCount = false,
+  viewTransition = true,
 }: {
   label: string
   items: readonly TabItem[]
   className?: string
   /** Cap counts above 99 as "99+" visually while keeping the exact count for screen readers. */
   capCount?: boolean
+  /** Shared-element ViewTransition morph for the active underline (`false` disables, string overrides). */
+  viewTransition?: boolean | string
 }) {
+  const firstCurrentIndex = items.findIndex((item) => item.current)
+  const resolvedIndicatorName =
+    viewTransition === false
+      ? null
+      : typeof viewTransition === "string" && viewTransition.trim()
+        ? sanitizeTabTransitionIdent(viewTransition)
+        : tabIndicatorTransitionName(label)
+
   return (
     <nav aria-label={label} className={clsx("border-b border-border", className)}>
       <ScrollRow as="ul" ringRoom wrapClassName="-mb-px" className="gap-6" fadeClassName="bottom-0.5">
-        {items.map((item) => {
+        {items.map((item, index) => {
           const formatted = formatNavCount(item.count, capCount)
+          const indicatorName = item.current && index === firstCurrentIndex ? resolvedIndicatorName : null
+          const indicatorEl = item.current ? (
+            <span
+              aria-hidden="true"
+              data-tab-indicator
+              data-view-transition={indicatorName ?? undefined}
+              className={clsx(
+                "pointer-events-none absolute inset-x-1 bottom-0 h-0.5 bg-primary",
+                "[print-color-adjust:exact]"
+              )}
+            />
+          ) : null
+
           return (
             <li key={item.href} className="shrink-0">
               <Link
@@ -63,11 +130,18 @@ export function TabNav({
                 aria-current={item.current ? "page" : undefined}
                 className={clsx(
                   "relative -mx-1 inline-flex h-11 items-center gap-1 rounded px-1 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150",
+                  "motion-reduce:transition-none",
                   "outline-none focus:outline-none",
                   "focus-visible:outline-solid",
                   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
-                  "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
-                  item.current ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
+                  item.current
+                    ? "text-fg"
+                    : [
+                        "text-muted hover:text-fg",
+                        "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
+                        "hover:after:bg-border",
+                        "motion-reduce:after:transition-none",
+                      ]
                 )}
               >
                 {item.label}
@@ -86,6 +160,13 @@ export function TabNav({
                   ) : (
                     <span className="tabular-nums">({formatted.display})</span>
                   ))}
+                {indicatorName && indicatorEl ? (
+                  <ViewTransition name={indicatorName} share="give-tab-indicator" default="none">
+                    {indicatorEl}
+                  </ViewTransition>
+                ) : (
+                  indicatorEl
+                )}
               </Link>
             </li>
           )
@@ -237,7 +318,8 @@ export function SegmentedNav({
               href={item.href}
               aria-current={item.current ? "page" : undefined}
               className={clsx(
-                "inline-flex h-9 items-center rounded px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150",
+                "inline-flex h-9 items-center rounded px-2.5 text-sm font-semibold whitespace-nowrap duration-150",
+                "motion-safe:transition-[background-color,color,box-shadow] motion-reduce:transition-none",
                 "outline-none focus:outline-none",
                 "focus-visible:outline-solid",
                 "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",

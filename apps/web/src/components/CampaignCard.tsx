@@ -1,5 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
+import { ViewTransition } from "react"
 
 import { TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
@@ -11,6 +12,41 @@ import { publicCoverUrl } from "@/lib/cover-urls"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { cn } from "@/lib/utils"
+
+const RESERVED_TRANSITION_NAMES = new Set([
+  "none",
+  "auto",
+  "match-element",
+  "initial",
+  "inherit",
+  "unset",
+  "revert",
+  "revert-layer",
+])
+
+/** Sanitizes an arbitrary slug/ID into an ASCII CSS `<custom-ident>` token safe for `view-transition-name`. */
+export function sanitizeViewTransitionToken(raw: string): string {
+  const cleaned = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  if (!cleaned || RESERVED_TRANSITION_NAMES.has(cleaned.toLowerCase())) return "item"
+  return cleaned
+}
+
+function sanitizeCustomTransitionIdent(raw: string): string {
+  const token = sanitizeViewTransitionToken(raw)
+  return /^[0-9]/.test(token) || token.startsWith("--") ? `vt-${token}` : token
+}
+
+/** Canonical shared-element `view-transition-name` for a campaign cover (`campaign-cover-<slug>`). */
+export function campaignCoverTransitionName(slug: string): string {
+  return `campaign-cover-${sanitizeViewTransitionToken(slug)}`
+}
 
 /**
  * Campaign card for discovery and the home page (DESIGN.md 6, public
@@ -32,6 +68,7 @@ export function CampaignCard({
   headingLevel = 3,
   hasImpactReport = false,
   lastStatementAt = null,
+  viewTransition,
   id,
   className,
 }: {
@@ -49,6 +86,13 @@ export function CampaignCard({
    * (DOS/Give#318). Strictly suppressed on non-public statuses (including pre-launch `approved`).
    */
   lastStatementAt?: string | null
+  /**
+   * Controls React 19 `<ViewTransition>` shared-element morphing on Track 1 cover (DOS/Give#759).
+   * Defaults to `true` on discovery/category grids (`id` set), primary strips (`priority` not `false`),
+   * and standalone cards, while automatically opting out secondary multi-strip occurrences
+   * (`priority={false}` without `id`) so pages like `/` never emit duplicate `view-transition-name`s.
+   */
+  viewTransition?: boolean | string
   id?: string
   className?: string
 }) {
@@ -82,11 +126,45 @@ export function CampaignCard({
             : null,
       ].filter(Boolean)
 
+  const enableTransition = viewTransition ?? (Boolean(id) || priority !== false)
+  const coverTransitionName =
+    enableTransition === false
+      ? null
+      : typeof enableTransition === "string" && enableTransition.trim()
+        ? sanitizeCustomTransitionIdent(enableTransition)
+        : campaignCoverTransitionName(campaign.slug)
+
+  const coverTrack = (
+    <div
+      data-view-transition={coverTransitionName ?? undefined}
+      className="relative aspect-video overflow-hidden rounded-t-md bg-surface"
+    >
+      {campaign.cover?.storage_path ? (
+        <Image
+          src={publicCoverUrl(campaign.cover.storage_path)}
+          alt=""
+          fill
+          priority={priority}
+          fetchPriority={priority ? "high" : undefined}
+          loading={priority ? undefined : "lazy"}
+          sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
+          className={cn(
+            "object-cover transition-transform duration-300 ease-out",
+            "motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none"
+          )}
+        />
+      ) : (
+        <CoverPlaceholder type={campaign.type} />
+      )}
+    </div>
+  )
+
   return (
     <article
       id={id}
       data-ring-box
       className={cn(
+        "@container/card",
         "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card",
         "transition-[border-color,box-shadow,transform] duration-200 ease-out",
         "hover:border-[var(--border-strong,var(--text-muted))]",
@@ -95,26 +173,14 @@ export function CampaignCard({
         className
       )}
     >
-      <div className="relative aspect-video overflow-hidden rounded-t-md bg-surface">
-        {campaign.cover?.storage_path ? (
-          <Image
-            src={publicCoverUrl(campaign.cover.storage_path)}
-            alt=""
-            fill
-            priority={priority}
-            fetchPriority={priority ? "high" : undefined}
-            loading={priority ? undefined : "lazy"}
-            sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
-            className={cn(
-              "object-cover transition-transform duration-300 ease-out",
-              "motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none"
-            )}
-          />
-        ) : (
-          <CoverPlaceholder type={campaign.type} />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-col gap-2 px-4 pt-4">
+      {coverTransitionName ? (
+        <ViewTransition name={coverTransitionName} share="give-cover-morph" default="none">
+          {coverTrack}
+        </ViewTransition>
+      ) : (
+        coverTrack
+      )}
+      <div className={cn("flex min-w-0 flex-col gap-1.5 px-3.5 pt-3.5", "@xs/card:gap-2 @xs/card:px-4 @xs/card:pt-4")}>
         <div className="flex flex-wrap items-center gap-2">
           <TypeBadge type={campaign.type} />
           {prelaunch ? (
@@ -123,7 +189,7 @@ export function CampaignCard({
             hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>
           )}
         </div>
-        <Heading className="line-clamp-2 text-h3 break-words">
+        <Heading className={cn("line-clamp-2 break-words", "text-base font-semibold", "@2xs/card:text-h3")}>
           <Link
             href={`/chien-dich/${campaign.slug}`}
             className={cn(
@@ -171,20 +237,20 @@ export function CampaignCard({
         )}
       </div>
       {!prelaunch && showProgress ? (
-        <div className="flex flex-col justify-center px-4 pt-3">
+        <div className={cn("flex flex-col justify-center px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
           <ProgressBar percent={percent} size="sm" />
         </div>
       ) : (
         <div aria-hidden="true" className="min-h-0" />
       )}
-      <div className="px-4 pt-3">
+      <div className={cn("px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
         {prelaunch ? (
-          <p className="tabular-nums">
+          <p className={cn("text-sm tabular-nums", "@2xs/card:text-base")}>
             <span className="text-muted">Mục tiêu </span>
             <span className="figure">{formatVnd(campaign.goal_amount)}</span>
           </p>
         ) : (
-          <p className="tabular-nums">
+          <p className={cn("text-sm tabular-nums", "@2xs/card:text-base")}>
             <span className="figure">{formatVnd(raised)}</span>{" "}
             <span className="text-muted">
               {isGive ? "đã nhận" : "đã cam kết"}
@@ -193,7 +259,7 @@ export function CampaignCard({
           </p>
         )}
       </div>
-      <div className="px-4 pt-1 pb-4">
+      <div className={cn("px-3.5 pt-1 pb-3.5", "@xs/card:px-4 @xs/card:pb-4")}>
         {meta.length > 0 && <p className="text-sm text-muted tabular-nums">{meta.join(" · ")}</p>}
         {validLastStatementAt && (
           <p className={cn("text-sm text-primary tabular-nums", meta.length > 0 && "mt-1")}>

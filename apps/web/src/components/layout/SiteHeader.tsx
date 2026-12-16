@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Disclosure } from "@/components/layout/Disclosure"
 import { Logo } from "@/components/layout/Logo"
 import { NavLink } from "@/components/layout/NavLink"
+import { ReadingProgress } from "@/components/layout/ReadingProgress"
 import { buttonClass } from "@/components/ui/Button"
 import { BellIcon, ChevronDownIcon, CloseIcon, MenuIcon, SearchIcon } from "@/components/ui/icons"
 import type { Session } from "@/lib/auth/session"
@@ -79,7 +80,25 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
   )
 
   return (
-    <header data-site-header className="sticky top-0 z-40 w-full border-b border-border bg-bg">
+    <header
+      data-site-header
+      className={cn(
+        "site-header-scroll",
+        "sticky top-0 z-40 w-full border-b border-border bg-bg",
+        "supports-[backdrop-filter]:bg-transparent"
+      )}
+    >
+      {/* Inner glass layer avoids a backdrop-filter containing block on <header> for fixed drawers. */}
+      <div
+        aria-hidden="true"
+        data-site-header-glass
+        className={cn(
+          "pointer-events-none absolute inset-0 -z-10",
+          "bg-bg/88 backdrop-blur-md",
+          "supports-[backdrop-filter]:bg-bg/85",
+          "print:hidden"
+        )}
+      />
       {/* `not-sr-only` resets padding to 0, so the padding is set on focus, after it. */}
       <a
         href="#main"
@@ -234,6 +253,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
           </Disclosure>
         </div>
       </nav>
+      <ReadingProgress />
     </header>
   )
 }

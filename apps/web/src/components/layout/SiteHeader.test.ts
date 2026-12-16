@@ -222,3 +222,53 @@ describe("SiteHeader mobile menu & mobile search opaque drawers and scrim (DOS/G
     }
   })
 })
+
+describe("SiteHeader translucent glass, scroll-driven elevation & ReadingProgress hairline (DOS/Give#759)", () => {
+  it("renders inner translucent glass backdrop and ReadingProgress hairline without placing backdrop-filter on <header>", () => {
+    const html = renderToStaticMarkup(createElement(SiteHeader, { session: null, unread: null }))
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const header = doc.querySelector("header[data-site-header]")!
+    const headerTokens = header.className.split(/\s+/)
+    expect(headerTokens).toEqual(
+      expect.arrayContaining([
+        "site-header-scroll",
+        "sticky",
+        "top-0",
+        "z-40",
+        "w-full",
+        "border-b",
+        "border-border",
+        "bg-bg",
+        "supports-[backdrop-filter]:bg-transparent",
+      ])
+    )
+    // <header> itself must not carry backdrop-blur-* so fixed mobile drawers remain viewport-positioned.
+    expect(headerTokens.some((token) => token.includes("backdrop-blur"))).toBe(false)
+
+    const glass = header.querySelector("[data-site-header-glass]")!
+    expect(glass).not.toBeNull()
+    expect(glass.getAttribute("aria-hidden")).toBe("true")
+    expect(glass.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "pointer-events-none",
+        "absolute",
+        "inset-0",
+        "-z-10",
+        "bg-bg/88",
+        "backdrop-blur-md",
+        "supports-[backdrop-filter]:bg-bg/85",
+        "print:hidden",
+      ])
+    )
+
+    const readingProgress = header.querySelector("[data-reading-progress]")!
+    expect(readingProgress).not.toBeNull()
+    expect(readingProgress.getAttribute("aria-hidden")).toBe("true")
+    expect(readingProgress.className.split(/\s+/)).toEqual(expect.arrayContaining(["h-0.5", "print:hidden"]))
+    const readingBar = readingProgress.querySelector("[data-reading-progress-bar]")!
+    expect(readingBar).not.toBeNull()
+    expect(readingBar.className.split(/\s+/)).toEqual(expect.arrayContaining(["reading-progress-bar", "bg-primary"]))
+  })
+})

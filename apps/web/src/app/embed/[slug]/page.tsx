@@ -125,14 +125,19 @@ export default async function EmbedCampaignPage({
   return (
     <article
       data-embed-theme={options.theme}
-      className="flex min-h-screen w-full flex-col justify-between overflow-hidden rounded-md border border-border bg-raised p-4 text-fg"
+      className={clsx(
+        "@container/card",
+        "flex min-h-screen w-full flex-col justify-between overflow-hidden rounded-md border border-border bg-raised p-3.5 text-fg",
+        "@xs/card:p-4"
+      )}
     >
       <div className="flex min-w-0 items-start gap-3">
         {coverSrc && (
           <div
             className={clsx(
-              "relative hidden shrink-0 overflow-hidden rounded bg-surface sm:block",
-              options.compact ? "aspect-video w-24" : "aspect-video w-36"
+              "relative hidden shrink-0 overflow-hidden rounded bg-surface",
+              "@sm/card:block",
+              options.compact ? "aspect-video w-24" : ["aspect-video w-28", "@md/card:w-36"]
             )}
           >
             <Image
@@ -160,7 +165,7 @@ export default async function EmbedCampaignPage({
           <h1
             className={clsx(
               "mt-2 font-semibold break-words text-fg",
-              options.compact ? "truncate text-base" : "line-clamp-2 text-h3"
+              options.compact ? "truncate text-base" : ["line-clamp-2 text-base", "@2xs/card:text-h3"]
             )}
           >
             {campaign.title}
