@@ -91,10 +91,7 @@ export function organizerLaunchKitHref(campaignId: string): string {
 /** Validates a campaign slug against the canonical DB check and 80-char bound. */
 export function isValidLaunchKitSlug(slug: string | null | undefined): slug is string {
   return (
-    typeof slug === "string" &&
-    slug.length > 0 &&
-    slug.length <= MAX_LAUNCH_KIT_SLUG_LENGTH &&
-    SLUG_PATTERN.test(slug)
+    typeof slug === "string" && slug.length > 0 && slug.length <= MAX_LAUNCH_KIT_SLUG_LENGTH && SLUG_PATTERN.test(slug)
   )
 }
 
