@@ -38,8 +38,27 @@ const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 const SAFE_CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i
 const ALLOWLISTED_GV_CODE_RE = /^(?:GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}|GV-DEMO-[A-Z0-9]{2,12})$/i
-const DMY_DATE_RE = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/
-const YMD_DATE_RE = /\b(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})\b/
+const TIME_CLOCK_RE_PART = "[\\sT]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\.\\d+)?(?:\\s*([AP]M))?"
+const TIME_ZONE_RE_PART = "(Z|[+-]\\d{2}:?\\d{2})?(?![\\d:])"
+const TIME_SUFFIX_PATTERN = `(?:${TIME_CLOCK_RE_PART}${TIME_ZONE_RE_PART})?`
+
+const DMY4_DATE_PATTERNS: readonly RegExp[] = [
+  new RegExp(`(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(\\d{4})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(\\d{4})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
+]
+
+const YMD4_DATE_PATTERNS: readonly RegExp[] = [
+  new RegExp(`(?<![\\d-])(\\d{4})-(\\d{1,2})-(\\d{1,2})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d/])(\\d{4})/(\\d{1,2})/(\\d{1,2})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d.])(\\d{4})\\.(\\d{1,2})\\.(\\d{1,2})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
+]
+
+const DMY2_DATE_PATTERNS: readonly RegExp[] = [
+  new RegExp(`(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(\\d{2})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(\\d{2})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
+]
 
 const vietnamDatePartsFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -55,6 +74,11 @@ export interface BuildRedactedStatementCsvOptions {
   now?: Date
   /** Optional row slice to serialize (defaults to `result.rows`). PII redaction is unconditional. */
   rows?: readonly ParsedStatementRow[]
+  /**
+   * Strict Zero-Memo mode (DOS/Give#807): when `true`, replaces free-text bank
+   * memos with canonical `[Đã ẩn lời nhắn — Mã đối soát: GV...]` or `[Đã ẩn lời nhắn tự do]`.
+   */
+  zeroMemo?: boolean
 }
 
 export interface RedactedStatementCsvExport {
@@ -236,16 +260,25 @@ function extractSafeGvCodeCell(row: ParsedStatementRow): string {
   return validCodes.join(" ")
 }
 
+export const STATEMENT_PERIOD_FALLBACK_LABEL = "Chưa xác định kỳ ngày giao dịch"
+export const ZERO_MEMO_UNMATCHED_LABEL = "[Đã ẩn lời nhắn tự do]"
+
+export function formatZeroMemoDescription(safeGvCodes: string): string {
+  const trimmed = safeGvCodes.trim()
+  return trimmed ? `[Đã ẩn lời nhắn — Mã đối soát: ${trimmed}]` : ZERO_MEMO_UNMATCHED_LABEL
+}
+
 function toRedactedStatementCsvRow(
-  row: ParsedStatementRow
+  row: ParsedStatementRow,
+  zeroMemo: boolean
 ): [string, string, number, number | string, string, string, string] {
-  const dateCell = scrubDecree13ExportText((row.dateText ?? "").trim())
+  const dateCell = formatCanonicalStatementDate(row.dateText)
   const directionCell = row.direction === "in" ? "Tiền vào" : "Tiền ra"
   const amountCell = Number.isFinite(row.amountVnd) ? Math.max(0, Math.trunc(row.amountVnd)) : 0
   const balanceCell = row.balanceVnd !== null && Number.isFinite(row.balanceVnd) ? Math.trunc(row.balanceVnd) : ""
   const gvCodeCell = extractSafeGvCodeCell(row)
   const rawMaskedDesc = typeof row.maskedDescription === "string" ? row.maskedDescription : ""
-  const descriptionCell = scrubDecree13ExportText(rawMaskedDesc)
+  const descriptionCell = zeroMemo ? formatZeroMemoDescription(gvCodeCell) : scrubDecree13ExportText(rawMaskedDesc)
   const accountCell = sanitizeMaskedAccountCell(row.counterpartyAccountMasked)
 
   return [dateCell, directionCell, amountCell, balanceCell, gvCodeCell, descriptionCell, accountCell]
@@ -256,17 +289,22 @@ function toRedactedStatementCsvRow(
  * Decree 13/2023 PII redaction and Excel formula neutralization (`@/lib/csv`).
  *
  * CRITICAL INVARIANT: Never reads `row.rawDescription`, `row.counterpartyAccountRaw`,
- * `row.counterpartyName`, or `result.fileName`.
+ * `row.counterpartyName`, or `result.fileName`, and formats `Ngày giao dịch` strictly
+ * from parsed canonical `DD/MM/YYYY` (with optional `HH:mm(:ss)`), falling back to `"—"`.
  */
 export function buildRedactedStatementCsv(
   result: StatementCheckResult,
   options: BuildRedactedStatementCsvOptions = {}
 ): RedactedStatementCsvExport {
   const sourceRows = options.rows ?? result.rows
-  const csv = buildCsv([REDACTED_STATEMENT_CSV_HEADERS, ...sourceRows.map(toRedactedStatementCsvRow)], {
-    bom: true,
-    newline: "\r\n",
-  })
+  const zeroMemo = options.zeroMemo === true
+  const csv = buildCsv(
+    [REDACTED_STATEMENT_CSV_HEADERS, ...sourceRows.map((row) => toRedactedStatementCsvRow(row, zeroMemo))],
+    {
+      bom: true,
+      newline: "\r\n",
+    }
+  )
 
   const prefix = result.sourceKind === "sample" ? "sao-ke-mau-da-che-pii" : "sao-ke-da-che-pii"
   const bankSlug = buildSafeBankFilenameSlug(result)
@@ -280,82 +318,240 @@ export function buildRedactedStatementCsv(
   }
 }
 
-interface ParsedCalendarDay {
+interface ParsedCanonicalStatementDate {
   sortKey: string
-  display: string
+  dateDisplay: string
+  dateTimeDisplay: string
 }
 
-function parseCalendarDay(dateText: string): ParsedCalendarDay | null {
-  const trimmed = dateText.trim()
-  if (!trimmed) return null
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (year < 1990 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return false
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day))
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
+}
 
-  const dmyMatch = DMY_DATE_RE.exec(trimmed)
-  if (dmyMatch) {
-    const day = Number(dmyMatch[1])
-    const month = Number(dmyMatch[2])
-    const year = Number(dmyMatch[3])
-    if (year >= 1990 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      const dd = String(day).padStart(2, "0")
-      const mm = String(month).padStart(2, "0")
-      const yyyy = String(year)
-      return {
-        sortKey: `${yyyy}-${mm}-${dd}`,
-        display: `${dd}/${mm}/${yyyy}`,
+interface ParsedCanonicalClockParts {
+  hour24: number
+  minute: number
+  second?: number
+}
+
+function parseCanonicalClockParts(
+  hourRaw: string,
+  minuteRaw: string,
+  secondRaw: string | undefined,
+  meridiemRaw: string | undefined
+): ParsedCanonicalClockParts | null {
+  let hour24 = Number(hourRaw)
+  const minute = Number(minuteRaw)
+  const second = secondRaw !== undefined ? Number(secondRaw) : undefined
+
+  if (!Number.isInteger(hour24) || !Number.isInteger(minute) || minute < 0 || minute > 59) {
+    return null
+  }
+  if (second !== undefined && (!Number.isInteger(second) || second < 0 || second > 59)) {
+    return null
+  }
+
+  if (meridiemRaw) {
+    if (hour24 < 1 || hour24 > 12) return null
+    const upper = meridiemRaw.toUpperCase()
+    if (upper === "PM" && hour24 < 12) hour24 += 12
+    if (upper === "AM" && hour24 === 12) hour24 = 0
+  } else if (hour24 < 0 || hour24 > 23) {
+    return null
+  }
+
+  return { hour24, minute, second }
+}
+
+function parseIsoUtcOffsetMinutes(tzRaw: string): number | null {
+  if (tzRaw.toUpperCase() === "Z") return 0
+  const sign = tzRaw[0] === "-" ? -1 : tzRaw[0] === "+" ? 1 : 0
+  if (sign === 0) return null
+  const digits = tzRaw.slice(1).replace(":", "")
+  if (!/^\d{4}$/.test(digits)) return null
+  const hh = Number(digits.slice(0, 2))
+  const mm = Number(digits.slice(2, 4))
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 14 || mm > 59) {
+    return null
+  }
+  return sign * (hh * 60 + mm)
+}
+
+function formatClockText(hour24: number, minute: number, second: number | undefined): string {
+  const hh = String(hour24).padStart(2, "0")
+  const mm = String(minute).padStart(2, "0")
+  if (second !== undefined) {
+    return `${hh}:${mm}:${String(second).padStart(2, "0")}`
+  }
+  return `${hh}:${mm}`
+}
+
+function buildCanonicalDateEntry(
+  year: number,
+  month: number,
+  day: number,
+  hourRaw: string | undefined,
+  minuteRaw: string | undefined,
+  secondRaw: string | undefined,
+  meridiemRaw: string | undefined,
+  tzRaw: string | undefined
+): ParsedCanonicalStatementDate | null {
+  if (!isValidCalendarDate(year, month, day)) return null
+
+  if (hourRaw === undefined || minuteRaw === undefined) {
+    if (tzRaw !== undefined) return null
+    const dd = String(day).padStart(2, "0")
+    const mm = String(month).padStart(2, "0")
+    const yyyy = String(year)
+    const dateDisplay = `${dd}/${mm}/${yyyy}`
+    return {
+      sortKey: `${yyyy}-${mm}-${dd}`,
+      dateDisplay,
+      dateTimeDisplay: dateDisplay,
+    }
+  }
+
+  if (meridiemRaw && tzRaw) return null
+  const clock = parseCanonicalClockParts(hourRaw, minuteRaw, secondRaw, meridiemRaw)
+  if (!clock) return null
+
+  let finalYear = year
+  let finalMonth = month
+  let finalDay = day
+  let finalHour = clock.hour24
+  let finalMinute = clock.minute
+  let finalSecond = clock.second
+
+  if (tzRaw) {
+    const offsetMinutes = parseIsoUtcOffsetMinutes(tzRaw)
+    if (offsetMinutes === null) return null
+    const utcMs = Date.UTC(year, month - 1, day, clock.hour24, clock.minute, clock.second ?? 0)
+    const vnDate = new Date(utcMs + (420 - offsetMinutes) * 60_000)
+    finalYear = vnDate.getUTCFullYear()
+    finalMonth = vnDate.getUTCMonth() + 1
+    finalDay = vnDate.getUTCDate()
+    finalHour = vnDate.getUTCHours()
+    finalMinute = vnDate.getUTCMinutes()
+    if (clock.second !== undefined) {
+      finalSecond = vnDate.getUTCSeconds()
+    }
+  }
+
+  const dd = String(finalDay).padStart(2, "0")
+  const mm = String(finalMonth).padStart(2, "0")
+  const yyyy = String(finalYear)
+  const dateDisplay = `${dd}/${mm}/${yyyy}`
+  const timePart = formatClockText(finalHour, finalMinute, finalSecond)
+
+  return {
+    sortKey: `${yyyy}-${mm}-${dd}`,
+    dateDisplay,
+    dateTimeDisplay: `${dateDisplay} ${timePart}`,
+  }
+}
+
+function extractCanonicalStatementDates(input: string): ParsedCanonicalStatementDate[] {
+  const trimmed = input.trim()
+  if (!trimmed) return []
+
+  const collected: { index: number; entry: ParsedCanonicalStatementDate }[] = []
+  const claimedRanges: { start: number; end: number }[] = []
+
+  const overlapsClaimed = (start: number, end: number) => claimedRanges.some((r) => start < r.end && r.start < end)
+
+  const scanPatterns = (
+    patterns: readonly RegExp[],
+    extractYmd: (m: RegExpExecArray) => { year: number; month: number; day: number }
+  ) => {
+    for (const basePattern of patterns) {
+      const regex = new RegExp(basePattern.source, basePattern.flags)
+      let match: RegExpExecArray | null
+      while ((match = regex.exec(trimmed)) !== null) {
+        const start = match.index
+        const end = start + match[0].length
+        if (overlapsClaimed(start, end)) continue
+        const { year, month, day } = extractYmd(match)
+        const entry = buildCanonicalDateEntry(year, month, day, match[4], match[5], match[6], match[7], match[8])
+        if (entry) {
+          claimedRanges.push({ start, end })
+          collected.push({ index: start, entry })
+        } else if (match[4] !== undefined && isValidCalendarDate(year, month, day)) {
+          claimedRanges.push({ start, end })
+        }
       }
     }
   }
 
-  const ymdMatch = YMD_DATE_RE.exec(trimmed)
-  if (ymdMatch) {
-    const year = Number(ymdMatch[1])
-    const month = Number(ymdMatch[2])
-    const day = Number(ymdMatch[3])
-    if (year >= 1990 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      const dd = String(day).padStart(2, "0")
-      const mm = String(month).padStart(2, "0")
-      const yyyy = String(year)
-      return {
-        sortKey: `${yyyy}-${mm}-${dd}`,
-        display: `${dd}/${mm}/${yyyy}`,
-      }
-    }
-  }
+  scanPatterns(DMY4_DATE_PATTERNS, (m) => ({
+    day: Number(m[1]),
+    month: Number(m[2]),
+    year: Number(m[3]),
+  }))
 
-  return null
+  scanPatterns(YMD4_DATE_PATTERNS, (m) => ({
+    year: Number(m[1]),
+    month: Number(m[2]),
+    day: Number(m[3]),
+  }))
+
+  scanPatterns(DMY2_DATE_PATTERNS, (m) => {
+    const yy = Number(m[3])
+    return {
+      day: Number(m[1]),
+      month: Number(m[2]),
+      year: yy >= 90 ? 1900 + yy : 2000 + yy,
+    }
+  })
+
+  collected.sort((a, b) => a.index - b.index)
+  return collected.map((item) => item.entry)
 }
 
-function deriveStatementPeriodLabel(rows: readonly ParsedStatementRow[], fallbackPeriodLabel?: string | null): string {
-  let minDay: ParsedCalendarDay | null = null
-  let maxDay: ParsedCalendarDay | null = null
+/**
+ * Formats a statement row's raw date cell strictly into canonical `DD/MM/YYYY`
+ * (with optional `HH:mm` or `HH:mm:ss`), falling back to `"—"` when no valid
+ * calendar date can be parsed so mis-mapped free-text/name columns never leak.
+ */
+export function formatCanonicalStatementDate(dateText: string | null | undefined): string {
+  if (typeof dateText !== "string") return "—"
+  const matches = extractCanonicalStatementDates(dateText)
+  return matches.length > 0 ? matches[0].dateTimeDisplay : "—"
+}
+
+export function deriveStatementPeriodLabel(
+  rows: readonly ParsedStatementRow[],
+  fallbackPeriodLabel?: string | null
+): string {
+  let minDay: ParsedCanonicalStatementDate | null = null
+  let maxDay: ParsedCanonicalStatementDate | null = null
 
   for (const row of rows) {
-    const parsed = parseCalendarDay(row.dateText ?? "")
+    const parsed = extractCanonicalStatementDates(row.dateText ?? "")[0]
     if (!parsed) continue
     if (!minDay || parsed.sortKey < minDay.sortKey) minDay = parsed
     if (!maxDay || parsed.sortKey > maxDay.sortKey) maxDay = parsed
   }
 
   if (minDay && maxDay) {
-    return minDay.sortKey === maxDay.sortKey ? minDay.display : `${minDay.display} – ${maxDay.display}`
+    return minDay.sortKey === maxDay.sortKey ? minDay.dateDisplay : `${minDay.dateDisplay} – ${maxDay.dateDisplay}`
   }
 
-  if (fallbackPeriodLabel) {
-    const cleanFallback = scrubDecree13ExportText(fallbackPeriodLabel).trim()
-    if (cleanFallback) return cleanFallback
+  if (typeof fallbackPeriodLabel === "string" && fallbackPeriodLabel.trim() !== "") {
+    const fallbackMatches = extractCanonicalStatementDates(fallbackPeriodLabel)
+    for (const parsed of fallbackMatches) {
+      if (!minDay || parsed.sortKey < minDay.sortKey) minDay = parsed
+      if (!maxDay || parsed.sortKey > maxDay.sortKey) maxDay = parsed
+    }
+    if (minDay && maxDay) {
+      return minDay.sortKey === maxDay.sortKey ? minDay.dateDisplay : `${minDay.dateDisplay} – ${maxDay.dateDisplay}`
+    }
   }
 
-  const nonEmptyDates = rows
-    .map((row) => scrubDecree13ExportText((row.dateText ?? "").trim()).trim())
-    .filter((val) => val.length > 0)
-
-  if (nonEmptyDates.length === 1) return nonEmptyDates[0]
-  if (nonEmptyDates.length > 1) {
-    const first = nonEmptyDates[0]
-    const last = nonEmptyDates[nonEmptyDates.length - 1]
-    return first === last ? first : `${first} – ${last}`
-  }
-
-  return "Chưa xác định kỳ ngày giao dịch"
+  return STATEMENT_PERIOD_FALLBACK_LABEL
 }
 
 function formatDetectionMethodVi(result: StatementCheckResult): string {
@@ -489,8 +685,7 @@ export function buildReconciliationPrintModel(
 
   const rowDateByNumber = new Map<number, string>()
   for (const row of result.rows) {
-    const cleanDate = scrubDecree13ExportText((row.dateText ?? "").trim()).trim()
-    rowDateByNumber.set(row.rowNumber, cleanDate || "—")
+    rowDateByNumber.set(row.rowNumber, formatCanonicalStatementDate(row.dateText))
   }
 
   const totalDiscrepancyCount = balanceDiscrepancies.length

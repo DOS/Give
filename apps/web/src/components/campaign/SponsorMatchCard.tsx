@@ -2,7 +2,7 @@
 
 import clsx from "clsx"
 import Link from "next/link"
-import { useState, type MouseEvent } from "react"
+import { useState, useSyncExternalStore, type MouseEvent } from "react"
 
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
@@ -21,7 +21,7 @@ import {
   type PublicCampaignSponsorMatch,
 } from "@/lib/sponsor-matching"
 import { statementHref } from "@/lib/statement"
-import { MAX_VND_AMOUNT } from "@/lib/vnd-amount"
+import { MAX_VND_AMOUNT, MAX_VND_DIGITS } from "@/lib/vnd-amount"
 
 export const SPONSOR_MATCH_CALCULATOR_PRESETS = [100_000, 200_000, 500_000, 1_000_000] as const
 
@@ -31,19 +31,43 @@ export const SPONSOR_ZERO_CUSTODY_DISCLOSURE =
 export const SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE =
   "Khoản này đã được hạch toán trong sao kê công khai của tài khoản nhận — không cộng trùng vào tổng ủng hộ cộng đồng."
 
-/**
- * Builds the `DonateForm` anchor href for `SponsorMatchCard`'s calculator CTA,
- * embedding a sanitized positive integer `?amount=<vnd>` query parameter when
- * present and falling back to `#ung-ho` when the calculator input is empty (DOS/Give#796).
- */
-export function buildSponsorMatchDonateHref(donationVnd: number): string {
-  if (Number.isSafeInteger(donationVnd) && donationVnd >= 1 && donationVnd <= MAX_VND_AMOUNT) {
-    return `?amount=${donationVnd}#ung-ho`
-  }
-  return "#ung-ho"
+const AMBASSADOR_REF_PATTERN = /^[a-z0-9]{8,12}$/
+const noSubscribe = () => () => {}
+const getBrowserSearch = () => window.location.search
+const getServerSearch = () => ""
+
+function sanitizeSponsorMatchRef(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null
+  const normalized = raw.trim().toLowerCase()
+  return AMBASSADOR_REF_PATTERN.test(normalized) ? normalized : null
 }
 
-const MAX_CALCULATOR_DIGITS = 12
+function resolveActiveRef(explicitRef: string | null | undefined, browserSearch: string): string | null {
+  if (explicitRef !== undefined) return sanitizeSponsorMatchRef(explicitRef)
+  if (!browserSearch) return null
+  return sanitizeSponsorMatchRef(new URLSearchParams(browserSearch).get("ref"))
+}
+
+/**
+ * Builds the `DonateForm` anchor href for `SponsorMatchCard`'s calculator CTA,
+ * embedding a sanitized positive integer `?amount=<vnd>` query parameter and
+ * preserving any active `?ref=<ambassador_code>` attribution when present,
+ * falling back to `#ung-ho` when both are absent (DOS/Give#796, DOS/Give#810).
+ */
+export function buildSponsorMatchDonateHref(donationVnd: number, refCode?: string | null): string {
+  const params = new URLSearchParams()
+  if (Number.isSafeInteger(donationVnd) && donationVnd >= 1 && donationVnd <= MAX_VND_AMOUNT) {
+    params.set("amount", String(donationVnd))
+  }
+  const safeRef = sanitizeSponsorMatchRef(refCode)
+  if (safeRef) {
+    params.set("ref", safeRef)
+  }
+  const query = params.toString()
+  return query ? `?${query}#ung-ho` : "#ung-ho"
+}
+
+const MAX_CALCULATOR_DIGITS = MAX_VND_DIGITS
 
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -53,7 +77,7 @@ function parseCalculatorInput(raw: string): number {
   const digitsOnly = raw.replace(/\D/g, "").slice(0, MAX_CALCULATOR_DIGITS)
   if (!digitsOnly) return 0
   const parsed = Number(digitsOnly)
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_VND_AMOUNT ? parsed : 0
 }
 
 function formatInputDigits(amount: number): string {
@@ -106,7 +130,17 @@ function SponsorAvatar({ name, logoUrl, size = "md" }: { name: string; logoUrl: 
   )
 }
 
-function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSponsorMatch; canDonate: boolean }) {
+function SponsorMatchCalculator({
+  match,
+  canDonate,
+  ambassadorRef,
+}: {
+  match: PublicCampaignSponsorMatch
+  canDonate: boolean
+  ambassadorRef?: string | null
+}) {
+  const browserSearch = useSyncExternalStore(noSubscribe, getBrowserSearch, getServerSearch)
+  const activeRef = resolveActiveRef(ambassadorRef, browserSearch)
   const defaultPreset = SPONSOR_MATCH_CALCULATOR_PRESETS[1]
   const [inputText, setInputText] = useState<string>(() => formatInputDigits(defaultPreset))
   const donationVnd = parseCalculatorInput(inputText)
@@ -212,7 +246,7 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
       {canDonate && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <ButtonLink
-            href={buildSponsorMatchDonateHref(donationVnd)}
+            href={buildSponsorMatchDonateHref(donationVnd, activeRef)}
             variant="secondary"
             size="md"
             onClick={(event: MouseEvent<HTMLAnchorElement>) => {
@@ -251,10 +285,12 @@ function PrimarySponsorMatchBody({
   match,
   campaignSlug,
   canDonate,
+  ambassadorRef,
 }: {
   match: PublicCampaignSponsorMatch
   campaignSlug: string
   canDonate: boolean
+  ambassadorRef?: string | null
 }) {
   const statusMeta = sponsorMatchStatusMeta(match.status)
   const ratioLabel = formatSponsorMatchRatio(match.ratio_num, match.ratio_den)
@@ -393,7 +429,7 @@ function PrimarySponsorMatchBody({
           </dl>
 
           {match.status === "active" && match.remaining_cap_vnd > 0 && (
-            <SponsorMatchCalculator match={match} canDonate={canDonate} />
+            <SponsorMatchCalculator match={match} canDonate={canDonate} ambassadorRef={ambassadorRef} />
           )}
 
           {match.status === "active" && match.remaining_cap_vnd === 0 && (
@@ -429,15 +465,20 @@ export function SponsorMatchCard({
   matches,
   campaignSlug,
   canDonate = true,
+  ambassadorRef,
+  refCode,
 }: {
   matches: readonly PublicCampaignSponsorMatch[]
   campaignSlug: string
   canDonate?: boolean
+  ambassadorRef?: string | null
+  refCode?: string | null
 }) {
   const { primary, others } = partitionSponsorMatches(matches)
   if (!primary) return null
 
   const statementUrl = statementHref(campaignSlug, "all")
+  const effectiveRef = ambassadorRef !== undefined ? ambassadorRef : refCode
 
   return (
     <section
@@ -446,7 +487,12 @@ export function SponsorMatchCard({
       data-sponsor-match-card
       className="scroll-mt-24 card p-4 sm:p-6"
     >
-      <PrimarySponsorMatchBody match={primary} campaignSlug={campaignSlug} canDonate={canDonate} />
+      <PrimarySponsorMatchBody
+        match={primary}
+        campaignSlug={campaignSlug}
+        canDonate={canDonate}
+        ambassadorRef={effectiveRef}
+      />
 
       {others.length > 0 && (
         <div data-sponsor-match-others className="mt-4 border-t border-border pt-4">

@@ -16,11 +16,52 @@ interface Span {
   end: number
 }
 
+const GIVE_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+const DEMO_PII_LABELS_PART = "CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|PHONE|STK|SOTK|TK|ACC|ĐT|DT|TEL"
+const DEMO_PII_STOP_PART = `(?:${DEMO_PII_LABELS_PART})(?:\\s*[:#.-])?\\s*[+\\d]`
+const PROTECTED_GV_DEMO_REGEX = new RegExp(
+  `GV-DEMO-(?:[A-Z0-9]{2,8}?(?=${DEMO_PII_STOP_PART})|[A-Z0-9]{2,12}(?![A-Z0-9])|\\d{2,6})`,
+  "giu"
+)
+
+const LABEL_SEP_PART = "(?:\\s*[:#.-])?\\s*"
+const VN_INTL_PHONE_PART = "(?:\\+84|84)[\\s.-]?(?:[35789]|2\\d)(?:[\\s.-]?\\d){8}"
+const VN_DOM_PHONE_PART = "0(?:[35789]|2\\d)(?:[\\s.-]?\\d){8}"
+const STRICT_VN_PHONE_PART = `${VN_INTL_PHONE_PART}|${VN_DOM_PHONE_PART}`
+const ANY_LABELED_PHONE_PART = `${STRICT_VN_PHONE_PART}|\\+?\\d{7,15}`
+
+const LABELED_CCCD_REGEX = new RegExp(`(?:CCCD|CMND)${LABEL_SEP_PART}(\\d{8,16})(?!\\d)`, "giu")
+const LABELED_PHONE_PREFIX_PART = "(?:ĐTDĐ|DTDD|SĐT|SDT|PHONE|(?<!\\p{L})(?:ĐT|DT|TEL))"
+const LABELED_PHONE_REGEX = new RegExp(
+  `${LABELED_PHONE_PREFIX_PART}${LABEL_SEP_PART}(${ANY_LABELED_PHONE_PART})(?!\\d)`,
+  "giu"
+)
+const GLUED_LETTER_PHONE_REGEX = new RegExp(
+  `(?<=\\p{L})(?:ĐT|DT|TEL)${LABEL_SEP_PART}(${STRICT_VN_PHONE_PART})(?!\\d)`,
+  "giu"
+)
+const LABELED_ACCOUNT_PREFIX_PART = "(?:STK|SỐ\\s*TK|SO\\s*TK|(?<!\\p{L})(?:TK|ACC))"
+const LABELED_ACCOUNT_REGEX = new RegExp(`${LABELED_ACCOUNT_PREFIX_PART}${LABEL_SEP_PART}(\\d{6,20})(?!\\d)`, "giu")
+const GLUED_LETTER_ACCOUNT_REGEX = new RegExp(`(?<=\\p{L})(?:TK|ACC)${LABEL_SEP_PART}(\\d{9,20})(?!\\d)`, "giu")
+
+function isValidGvChecksumCode(candidate: string): boolean {
+  if (candidate.length !== 9) return false
+  const upper = candidate.toUpperCase()
+  if (!upper.startsWith("GV")) return false
+  let sum = 0
+  for (let i = 0; i < 6; i += 1) {
+    const point = GIVE_CODE_ALPHABET.indexOf(upper[i + 2])
+    if (point < 0) return false
+    sum = (sum + (i + 2) * point) % 31
+  }
+  return GIVE_CODE_ALPHABET[(31 - sum) % 31] === upper[8]
+}
+
 const PROTECTED_PATTERNS: readonly RegExp[] = [
-  // Illustrative demo codes
-  /\bGV-DEMO-[A-Z0-9]{2,12}\b/gi,
-  // Real Give 9-character Crockford-like codes
-  /\bGV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}\b/gi,
+  // Illustrative demo codes (standalone or glued to adjacent digits/letters, stopping before glued PII labels)
+  PROTECTED_GV_DEMO_REGEX,
+  // Real Give 9-character Crockford-like codes (standalone, after digits, or glued before labels/text)
+  /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?!\d)/gi,
   // Dates: DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, YYYY-MM-DD, YYYY/MM/DD
   /(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\d/.-])/g,
   /(?<![\d/.-])\d{4}[/.-]\d{1,2}[/.-]\d{1,2}(?![\d/.-])/g,
@@ -32,6 +73,15 @@ const PROTECTED_PATTERNS: readonly RegExp[] = [
 
 function collectProtectedSpans(input: string): Span[] {
   const spans: Span[] = []
+  for (let i = 0; i + 9 <= input.length; i += 1) {
+    const c0 = input[i]
+    const c1 = input[i + 1]
+    if ((c0 === "G" || c0 === "g") && (c1 === "V" || c1 === "v")) {
+      if (isValidGvChecksumCode(input.slice(i, i + 9))) {
+        spans.push({ start: i, end: i + 9 })
+      }
+    }
+  }
   for (const pattern of PROTECTED_PATTERNS) {
     const regex = new RegExp(pattern.source, pattern.flags)
     for (const match of input.matchAll(regex)) {
@@ -82,10 +132,10 @@ export function maskAccountNumber(raw: string | null | undefined): string | null
 
 function formatMaskedPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "")
-  if (digits.startsWith("84") && digits.length === 11) {
+  if (digits.startsWith("84") && (digits.length === 11 || digits.length === 12)) {
     return `0${digits[2]}****${digits.slice(-3)}`
   }
-  if (digits.length === 10 && digits.startsWith("0")) {
+  if ((digits.length === 10 || digits.length === 11) && digits.startsWith("0")) {
     return `${digits.slice(0, 2)}****${digits.slice(-3)}`
   }
   return `****${digits.slice(-3)}`
@@ -104,9 +154,10 @@ export interface MaskResult {
 }
 
 /**
- * Redacts Vietnamese phone numbers, CCCD/CMND numbers, and standalone long bank
- * account numbers from a transfer description without touching `GV` codes, dates,
- * or formatted VND amounts.
+ * Redacts Vietnamese phone numbers, CCCD/CMND numbers, and bank account numbers
+ * (both standalone and glued to Vietnamese bank labels like `SDT0912345678`,
+ * `STK19034567890123`, `TK1903456789`, `CCCD001203045678`) from a transfer
+ * description without touching `GV` codes, dates, or formatted VND amounts.
  */
 export function maskStatementDescription(raw: string): MaskResult {
   if (!raw) return { masked: "", redactions: 0 }
@@ -122,14 +173,32 @@ export function maskStatementDescription(raw: string): MaskResult {
     replacements.push({ start, end, text: replacement })
   }
 
-  // 1. Explicit CCCD / CMND labeled numbers (9 or 12 digits)
-  const labeledCccdRegex = /\b(?:CCCD|CMND)\s*[:#-]?\s*(\d{9}|\d{12})\b/gi
-  for (const match of raw.matchAll(labeledCccdRegex)) {
+  // 1a. Explicit CCCD / CMND labeled numbers (spaced or glued, O(N)-safe separator)
+  for (const match of raw.matchAll(LABELED_CCCD_REGEX)) {
     if (match.index === undefined) continue
     const digits = match[1]
-    const digitsOffset = match[0].lastIndexOf(digits)
-    const start = match.index + digitsOffset
-    addMatch(start, start + digits.length, formatMaskedCccd(digits))
+    const end = match.index + match[0].length
+    addMatch(end - digits.length, end, formatMaskedCccd(digits))
+  }
+
+  // 1b. Explicit phone labels (spaced or glued, mobile + 02x landlines, plus glued <letter>(ĐT|DT|TEL)<VN phone>)
+  for (const phoneRegex of [LABELED_PHONE_REGEX, GLUED_LETTER_PHONE_REGEX]) {
+    for (const match of raw.matchAll(phoneRegex)) {
+      if (match.index === undefined) continue
+      const value = match[1]
+      const end = match.index + match[0].length
+      addMatch(end - value.length, end, formatMaskedPhone(value))
+    }
+  }
+
+  // 1c. Explicit bank account labels (spaced or glued, plus glued <letter>(TK|ACC)<9-20 digits>)
+  for (const accountRegex of [LABELED_ACCOUNT_REGEX, GLUED_LETTER_ACCOUNT_REGEX]) {
+    for (const match of raw.matchAll(accountRegex)) {
+      if (match.index === undefined) continue
+      const digits = match[1]
+      const end = match.index + match[0].length
+      addMatch(end - digits.length, end, `****${digits.slice(-4)}`)
+    }
   }
 
   // 2. Vietnamese mobile phone numbers: +84 / 84 (11 digits) or 03/05/07/08/09 (10 digits),

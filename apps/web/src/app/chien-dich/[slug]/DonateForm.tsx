@@ -22,7 +22,7 @@ export function parseDonateAmountParam(
 ): number | undefined {
   if (typeof raw !== "string") return undefined
   const trimmed = raw.trim()
-  if (!/^[1-9]\d{0,11}$/.test(trimmed)) return undefined
+  if (!/^[1-9]\d{0,12}$/.test(trimmed)) return undefined
   const parsed = Number(trimmed)
   const min = Math.max(1, bounds.minAmount ?? 1)
   const max = Math.min(bounds.maxAmount ?? MAX_DONATION, MAX_VND_AMOUNT)

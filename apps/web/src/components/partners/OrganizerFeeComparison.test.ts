@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { OrganizerFeeComparison } from "@/components/partners/OrganizerFeeComparison"
+import { buildOrganizerFeeLaunchHref, OrganizerFeeComparison } from "@/components/partners/OrganizerFeeComparison"
 import { ORGANIZER_FEE_TRANSPARENCY_NOTE } from "@/lib/partner-calculators"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -123,5 +123,40 @@ describe("OrganizerFeeComparison (DOS/Give#512)", () => {
     expect(container.querySelector("[data-fee-saved-range]")?.textContent).toContain("4.000.000")
     expect(container.querySelector('[data-net-amount="custodial_5"]')?.textContent).toContain("47.500.000")
     expect(container.querySelector('[data-net-amount="custodial_8"]')?.textContent).toContain("46.000.000")
+  })
+
+  it("bridges the selected fundraising goal into /tao-chien-dich?kind=charity&goal=... and links to /du-toan (DOS/Give#809)", () => {
+    expect(buildOrganizerFeeLaunchHref(200_000_000)).toBe("/tao-chien-dich?kind=charity&goal=200000000")
+    expect(buildOrganizerFeeLaunchHref(1_000_000_000)).toBe("/tao-chien-dich?kind=charity&goal=1000000000")
+    expect(buildOrganizerFeeLaunchHref(0)).toBe("/tao-chien-dich")
+    expect(buildOrganizerFeeLaunchHref(-50_000_000)).toBe("/tao-chien-dich")
+
+    act(() => {
+      root.render(createElement(OrganizerFeeComparison))
+    })
+
+    const launchCta = container.querySelector<HTMLAnchorElement>("[data-fee-launch-cta]")!
+    const budgetCta = container.querySelector<HTMLAnchorElement>("[data-fee-budget-cta]")!
+    expect(launchCta).not.toBeNull()
+    expect(budgetCta).not.toBeNull()
+    expect(launchCta.className).toContain("btn-primary")
+    expect(budgetCta.className).toContain("btn-secondary")
+    expect(budgetCta.getAttribute("href")).toBe("/du-toan")
+    expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity&goal=200000000")
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[data-goal-preset="1000000000"]')!.click()
+    })
+    expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity&goal=1000000000")
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[data-goal-preset="500000000"]')!.click()
+    })
+    expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity&goal=500000000")
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('button[data-goal-preset="50000000"]')!.click()
+    })
+    expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity&goal=50000000")
   })
 })

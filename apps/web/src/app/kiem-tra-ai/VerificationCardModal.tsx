@@ -1,11 +1,18 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/Dialog"
 import { CheckIcon, DownloadIcon, LockIcon, MessageIcon, ShareIcon } from "@/components/ui/icons"
+import {
+  getCanShareImageFilesSnapshot,
+  getServerCanShareSnapshot,
+  shareOrDownloadFile,
+  subscribeCanShareNoop,
+  triggerBlobDownload,
+} from "@/lib/client-download"
 import { cn } from "@/lib/utils"
 import {
   buildVerificationCardModel,
@@ -56,21 +63,6 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   return legacyCopyText(text)
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement("a")
-  link.href = url
-  link.download = filename
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => {
-    if (typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(url)
-    }
-  }, 10_000)
-}
-
 /**
  * 100% browser-local Shareable Verification Card Modal (Give v28 Phase 2 — DOS/Give#616).
  *
@@ -87,6 +79,12 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
 
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastAnnouncementRef = useRef("")
+
+  const supportsFileShare = useSyncExternalStore(
+    subscribeCanShareNoop,
+    getCanShareImageFilesSnapshot,
+    getServerCanShareSnapshot
+  )
 
   const model = useMemo(() => (cardInput ? buildVerificationCardModel(cardInput) : null), [cardInput])
   const svgMarkup = useMemo(() => (model ? renderVerificationCardSvg(model, format) : null), [model, format])
@@ -133,14 +131,22 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
     }
   }
 
-  async function handleDownloadPng() {
+  async function handleExportPng(preferShare: boolean) {
     if (!model || !svgMarkup) return
     setDownloading(true)
     const suffix = format === "story_9x16" ? "9x16" : "1x1"
     try {
       const pngBlob = await renderVerificationCardPngBlob(model, format)
-      triggerBlobDownload(pngBlob, `give-kiem-tra-an-toan-${suffix}.png`)
-      announceStatus(`Đã tải xuống ảnh PNG thẻ kết quả (${suffix === "9x16" ? "Dọc 9:16" : "Vuông 1:1"}).`)
+      const outcome = await shareOrDownloadFile(pngBlob, {
+        filename: `give-kiem-tra-an-toan-${suffix}.png`,
+        title: "Thẻ kết quả kiểm tra an toàn — Give.vn",
+        preferShare,
+      })
+      if (outcome === "shared") {
+        announceStatus(`Đã mở bảng chia sẻ ảnh PNG thẻ kết quả (${suffix === "9x16" ? "Dọc 9:16" : "Vuông 1:1"}).`)
+      } else if (outcome === "downloaded") {
+        announceStatus(`Đã tải xuống ảnh PNG thẻ kết quả (${suffix === "9x16" ? "Dọc 9:16" : "Vuông 1:1"}).`)
+      }
     } catch {
       const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" })
       triggerBlobDownload(svgBlob, `give-kiem-tra-an-toan-${suffix}.svg`)
@@ -225,18 +231,34 @@ export function VerificationCardModal({ open, onOpenChange, cardInput }: Verific
 
               <div className="min-w-0 space-y-4 md:col-span-6">
                 <div className="flex flex-col gap-3">
+                  {supportsFileShare && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="lg"
+                      disabled={downloading}
+                      aria-busy={downloading}
+                      onClick={() => void handleExportPng(true)}
+                      className="min-h-11 w-full"
+                      data-share-card-png
+                    >
+                      <ShareIcon width={20} height={20} />
+                      {downloading ? "Đang xuất ảnh PNG..." : "Chia sẻ / Lưu ảnh"}
+                    </Button>
+                  )}
+
                   <Button
                     type="button"
-                    variant="primary"
-                    size="lg"
+                    variant={supportsFileShare ? "secondary" : "primary"}
+                    size={supportsFileShare ? "md" : "lg"}
                     disabled={downloading}
                     aria-busy={downloading}
-                    onClick={() => void handleDownloadPng()}
+                    onClick={() => void handleExportPng(false)}
                     className="min-h-11 w-full"
                     data-download-card-png
                   >
                     <DownloadIcon width={20} height={20} />
-                    {downloading ? "Đang xuất ảnh PNG..." : "Tải ảnh PNG"}
+                    {!supportsFileShare && downloading ? "Đang xuất ảnh PNG..." : "Tải ảnh PNG"}
                   </Button>
 
                   <Button

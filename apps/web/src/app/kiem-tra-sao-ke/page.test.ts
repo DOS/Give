@@ -145,6 +145,17 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(printReportBtn.textContent).toContain("In biên bản A4 / PDF")
     expect(printReportBtn.className).toContain("btn-secondary")
     expect(printReportBtn.className).not.toContain("btn-primary")
+    const zeroMemoToggle = kpiCard.querySelector("[data-zero-memo-csv-toggle]")!
+    expect(zeroMemoToggle).not.toBeNull()
+    expect(zeroMemoToggle.getAttribute("role")).toBe("checkbox")
+    expect(zeroMemoToggle.getAttribute("aria-checked")).toBe("false")
+    expect(zeroMemoToggle.className).not.toContain("btn-primary")
+    expect(kpiCard.querySelector("[data-zero-memo-csv-label]")?.textContent).toContain(
+      "Ẩn toàn bộ lời nhắn (chỉ giữ ngày, số tiền & mã GV)"
+    )
+    const zeroMemoDescId = zeroMemoToggle.getAttribute("aria-describedby") ?? ""
+    expect(zeroMemoDescId.length).toBeGreaterThan(0)
+    expect(doc.getElementById(zeroMemoDescId)?.getAttribute("role")).toBe("tooltip")
     expect(checkerWorkspace.querySelector("[data-file-sha256-row]")).toBeNull()
 
     expect(inputContainer.className).toContain("print:hidden")
@@ -170,9 +181,14 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     )
     const qrCard = printReport.querySelector("section[data-verification-qr-card]")!
     expect(qrCard).not.toBeNull()
+    expect(qrCard.querySelector('[data-verification-qr="report"]')).toBeNull()
+    expect(qrCard.querySelector('[data-verification-qr="statement"]')?.textContent).toContain(
+      "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)"
+    )
     expect(qrCard.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
       "https://give.vn/kiem-tra-sao-ke"
     )
+    expect(qrCard.querySelector("[data-verification-qr-timestamp]")?.textContent).not.toContain("(+07:00)")
 
     // Contextual cross-link banner to /kiem-tra-ai and secondary links placed below <StatementCheckerClient />
     const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")!
@@ -266,10 +282,10 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     )
     expect(html).not.toContain("rounded-full")
 
-    // Consolidated InfoTip popovers (5 focused triggers on load including Decree 13 CSV/A4 export rule)
+    // Consolidated InfoTip popovers (6 focused triggers on load including Decree 13 CSV/A4 export rule + Zero-Memo CSV mode)
     const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
     const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
-    expect(infoPopovers).toHaveLength(5)
+    expect(infoPopovers).toHaveLength(6)
     expect(infoTriggers).toHaveLength(infoPopovers.length)
     for (const trigger of infoTriggers) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""

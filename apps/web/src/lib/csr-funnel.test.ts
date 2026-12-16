@@ -126,9 +126,26 @@ describe("csr-funnel zero-PII scenario helpers (DOS/Give#799)", () => {
     expect(sanitizeCsrFunnelTitle("Học bổng vùng cao - gọi 0912 345 678")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Ủng hộ khẩn cấp +84 909-888-777")).toBeUndefined()
     expect(sanitizeCsrFunnelTitle("Mã số 1234567890")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Tài trợ STK19034567890123")).toBeUndefined()
+
+    // Formatted international & parenthesized area-code phone numbers (DOS/Give#810)
+    expect(sanitizeCsrFunnelTitle("Học bổng CSR - liên hệ +1 (415) 555-2671")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Đối ứng nước sạch +44 20 7946 0958")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Văn phòng TP.HCM +84 (028) 3823-4567")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Văn phòng Singapore (+65) 6789-1234")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Hotline quốc tế 0044 20 7946 0958")).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle("Tổng đài (415) 555-2671")).toBeUndefined()
+
+    // Phone or long digit run straddling the 120-char clamp boundary is rejected before slicing (no partial suffix leak)
+    expect(sanitizeCsrFunnelTitle(`${"A".repeat(114)} +1 (415) 555-2671`)).toBeUndefined()
+    expect(sanitizeCsrFunnelTitle(`${"A".repeat(116)} 19034567890123`)).toBeUndefined()
+
     // Normal public titles with 4-digit years and item counts remain intact
     expect(sanitizeCsrFunnelTitle("Tiếp sức đến trường & 200 suất học bổng vùng cao 2026")).toBe(
       "Tiếp sức đến trường & 200 suất học bổng vùng cao 2026"
+    )
+    expect(sanitizeCsrFunnelTitle("Nước sạch học đường năm học 2026 - 2027")).toBe(
+      "Nước sạch học đường năm học 2026 - 2027"
     )
   })
 

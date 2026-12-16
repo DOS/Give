@@ -70,11 +70,13 @@ const getServerSearch = () => ""
 interface ControlledFormState {
   values: FormValues
   autoNotes: string
+  clientErrors: Partial<Record<EditableField, string>>
 }
 
 const EMPTY_FORM_STATE: ControlledFormState = {
   values: EMPTY_VALUES,
   autoNotes: "",
+  clientErrors: {},
 }
 
 interface TrackCopy {
@@ -148,9 +150,8 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
 
   const [state, formAction, pending] = useActionState<PartnerInquiryResult | null, FormData>(action, null)
   const [formState, setFormState] = useState<ControlledFormState>(EMPTY_FORM_STATE)
-  const { values, autoNotes } = formState
+  const { values, autoNotes, clientErrors } = formState
   const [dirtyFields, setDirtyFields] = useState<Partial<Record<EditableField, boolean>>>({})
-  const [clientErrors, setClientErrors] = useState<Partial<Record<EditableField, string>>>({})
   const [dismissedServerErrors, setDismissedServerErrors] = useState<Partial<Record<EditableField, boolean>>>({})
   const [syncedSubmittedAt, setSyncedSubmittedAt] = useState<number | undefined>(undefined)
   const [syncedSearch, setSyncedSearch] = useState<string>("")
@@ -169,7 +170,6 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
     if (state.ok) {
       setFormState(EMPTY_FORM_STATE)
       setDirtyFields({})
-      setClientErrors({})
     }
   }
 
@@ -185,6 +185,14 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
       const shouldApplyNotes = nextNotes.length > 0 && (values.notes === "" || values.notes === autoNotes)
 
       if (shouldApplyScale || shouldApplyNotes) {
+        const shouldClearScaleError = Boolean(shouldApplyScale && clientErrors.scale)
+        const shouldClearNotesError = Boolean(shouldApplyNotes && nextNotes.length >= 10 && clientErrors.notes)
+        let nextClientErrors = clientErrors
+        if (shouldClearScaleError || shouldClearNotesError) {
+          nextClientErrors = { ...clientErrors }
+          if (shouldClearScaleError) delete nextClientErrors.scale
+          if (shouldClearNotesError) delete nextClientErrors.notes
+        }
         setFormState({
           values: {
             ...values,
@@ -192,6 +200,7 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
             ...(shouldApplyNotes ? { notes: nextNotes } : {}),
           },
           autoNotes: shouldApplyNotes ? nextNotes : autoNotes,
+          clientErrors: nextClientErrors,
         })
       }
     }
@@ -214,8 +223,19 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
         const shouldApplyScale = nextScale !== undefined
         const shouldApplyNotes =
           nextNotes.length > 0 && (prev.values.notes === "" || prev.values.notes === prev.autoNotes)
+        const shouldClearScaleError = Boolean(shouldApplyScale && prev.clientErrors.scale)
+        const shouldClearNotesError = Boolean(shouldApplyNotes && nextNotes.length >= 10 && prev.clientErrors.notes)
 
-        if (!shouldApplyScale && !shouldApplyNotes) return prev
+        if (!shouldApplyScale && !shouldApplyNotes && !shouldClearScaleError && !shouldClearNotesError) {
+          return prev
+        }
+
+        let nextClientErrors = prev.clientErrors
+        if (shouldClearScaleError || shouldClearNotesError) {
+          nextClientErrors = { ...prev.clientErrors }
+          if (shouldClearScaleError) delete nextClientErrors.scale
+          if (shouldClearNotesError) delete nextClientErrors.notes
+        }
 
         return {
           values: {
@@ -224,15 +244,8 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
             ...(shouldApplyNotes ? { notes: nextNotes } : {}),
           },
           autoNotes: shouldApplyNotes ? nextNotes : prev.autoNotes,
+          clientErrors: nextClientErrors,
         }
-      })
-
-      setClientErrors((prev) => {
-        if (!prev.scale && !prev.notes) return prev
-        const updated = { ...prev }
-        if (nextScale !== undefined) delete updated.scale
-        if (nextNotes.length >= 10) delete updated.notes
-        return updated
       })
     }
 
@@ -283,7 +296,21 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
 
   function handleChange(field: EditableField, nextValue: string) {
     const nextValues: FormValues = { ...values, [field]: nextValue }
-    setFormState((prev) => ({ ...prev, values: { ...prev.values, [field]: nextValue } }))
+    // Per modern-web-guidance `forms`: on `input`/`change`, only clear an
+    // existing error once resolved — never interrupt active typing with new errors.
+    const shouldClearError = Boolean(clientErrors[field] && !validateSingleField(track, nextValues, field))
+    setFormState((prev) => {
+      let nextClientErrors = prev.clientErrors
+      if (shouldClearError && prev.clientErrors[field]) {
+        nextClientErrors = { ...prev.clientErrors }
+        delete nextClientErrors[field]
+      }
+      return {
+        ...prev,
+        values: { ...prev.values, [field]: nextValue },
+        clientErrors: nextClientErrors,
+      }
+    })
     if (!dirtyFields[field]) {
       setDirtyFields((prev) => ({ ...prev, [field]: true }))
     }
@@ -291,34 +318,21 @@ export function PilotInquiryFormClient({ track, id, action, initialSearch }: Pil
     if (!dismissedServerErrors[field] && state?.fieldErrors?.[field]) {
       setDismissedServerErrors((prev) => ({ ...prev, [field]: true }))
     }
-
-    // Per modern-web-guidance `forms`: on `input`/`change`, only clear an
-    // existing error once resolved — never interrupt active typing with new errors.
-    if (clientErrors[field]) {
-      const nextError = validateSingleField(track, nextValues, field)
-      if (!nextError) {
-        setClientErrors((prev) => {
-          const updated = { ...prev }
-          delete updated[field]
-          return updated
-        })
-      }
-    }
   }
 
   function handleBlur(field: EditableField) {
     // Only show blur validation after the visitor has edited the field.
     if (!dirtyFields[field]) return
     const error = validateSingleField(track, values, field)
-    setClientErrors((prev) => {
+    setFormState((prev) => {
       if (!error) {
-        if (!prev[field]) return prev
-        const updated = { ...prev }
+        if (!prev.clientErrors[field]) return prev
+        const updated = { ...prev.clientErrors }
         delete updated[field]
-        return updated
+        return { ...prev, clientErrors: updated }
       }
-      if (prev[field] === error) return prev
-      return { ...prev, [field]: error }
+      if (prev.clientErrors[field] === error) return prev
+      return { ...prev, clientErrors: { ...prev.clientErrors, [field]: error } }
     })
   }
 
