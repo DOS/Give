@@ -646,4 +646,89 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(textarea.textContent).not.toContain("0909999888")
     expect(textarea.textContent).not.toContain("private@example.vn")
   })
+
+  it("marks only the first card (index === 0) of the first visible section as LCP priority (DOS/Give#776)", async () => {
+    const LIVE_2_ID = "88888888-8888-4888-8888-888888888888"
+    const LIVE_3_ID = "99999999-9999-4999-8999-999999999999"
+    state.handler = (call) => {
+      if (call.target === "rpc:list_organizer_public_campaigns") {
+        return {
+          data: [
+            {
+              id: LIVE_ID,
+              slug: "live-1",
+              type: "give",
+              title: "Chiến dịch 1",
+              summary: null,
+              goal_amount: 100_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: "campaigns/live-1.jpg",
+              cover_alt: null,
+              created_at: "2026-11-10T00:00:00Z",
+            },
+            {
+              id: LIVE_2_ID,
+              slug: "live-2",
+              type: "give",
+              title: "Chiến dịch 2",
+              summary: null,
+              goal_amount: 100_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: "campaigns/live-2.jpg",
+              cover_alt: null,
+              created_at: "2026-11-11T00:00:00Z",
+            },
+            {
+              id: LIVE_3_ID,
+              slug: "live-3",
+              type: "give",
+              title: "Chiến dịch 3",
+              summary: null,
+              goal_amount: 100_000_000,
+              ends_at: "2999-12-31T00:00:00Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: "campaigns/live-3.jpg",
+              cover_alt: null,
+              created_at: "2026-11-12T00:00:00Z",
+            },
+            {
+              id: PAST_ID,
+              slug: "past-1",
+              type: "back",
+              title: "Chiến dịch cũ",
+              summary: null,
+              goal_amount: 50_000_000,
+              ends_at: "2026-01-01T00:00:00Z",
+              status: "succeeded",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              cover_storage_path: "campaigns/past-1.jpg",
+              cover_alt: null,
+              created_at: "2026-10-05T00:00:00Z",
+            },
+          ],
+        }
+      }
+      return defaultHandler(call)
+    }
+
+    const html = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    )
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const cardImgs = Array.from(doc.querySelectorAll("article img"))
+    expect(cardImgs).toHaveLength(4)
+    expect(cardImgs[0]?.getAttribute("fetchpriority")).toBe("high")
+    expect(cardImgs[0]?.getAttribute("loading")).toBeNull()
+    for (const img of cardImgs.slice(1)) {
+      expect(img.getAttribute("fetchpriority")).toBeNull()
+      expect(img.getAttribute("loading")).toBe("lazy")
+    }
+  })
 })

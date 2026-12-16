@@ -76,14 +76,14 @@ function CampaignGrid({
   campaigns,
   totals,
   impactReportIds,
-  prioritizeFirstThree,
+  prioritizeFirst = false,
 }: {
   id: string
   heading: string
   campaigns: readonly CardCampaign[]
   totals: ReadonlyMap<string, MoneyTotals>
   impactReportIds: ReadonlySet<string>
-  prioritizeFirstThree?: boolean
+  prioritizeFirst?: boolean
 }) {
   return (
     <section aria-labelledby={id}>
@@ -99,7 +99,7 @@ function CampaignGrid({
               campaign={{ ...campaign, organizer: null }}
               raised={raisedAmount(t, campaign.type)}
               people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-              priority={prioritizeFirstThree && index < 3}
+              priority={prioritizeFirst && index === 0}
               headingLevel={3}
               hasImpactReport={impactReportIds.has(campaign.id)}
             />
@@ -244,7 +244,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
               campaigns={liveCampaigns}
               totals={totals}
               impactReportIds={impactReportIds}
-              prioritizeFirstThree
+              prioritizeFirst
             />
           )}
           {prelaunchCampaigns.length > 0 && (
@@ -254,7 +254,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
               campaigns={prelaunchCampaigns}
               totals={totals}
               impactReportIds={new Set<string>()}
-              prioritizeFirstThree={liveCampaigns.length === 0}
+              prioritizeFirst={liveCampaigns.length === 0}
             />
           )}
           {pastCampaigns.length > 0 && (
@@ -264,7 +264,7 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
               campaigns={pastCampaigns}
               totals={totals}
               impactReportIds={impactReportIds}
-              prioritizeFirstThree={liveCampaigns.length === 0 && prelaunchCampaigns.length === 0}
+              prioritizeFirst={liveCampaigns.length === 0 && prelaunchCampaigns.length === 0}
             />
           )}
         </div>

@@ -7,7 +7,7 @@ import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { CheckIcon } from "@/components/ui/icons"
-import { demoCampaignHref, type DemoCampaignDataset } from "@/lib/demo-campaign"
+import { demoCampaignHref, type DemoCampaignCardDataset } from "@/lib/demo-campaign-cards"
 import { formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -39,7 +39,7 @@ export function SampleCampaignCard({
   id,
   className,
 }: {
-  dataset: DemoCampaignDataset
+  dataset: DemoCampaignCardDataset
   headingLevel?: 2 | 3
   /** Loads the cover eagerly (above the fold). */
   priority?: boolean

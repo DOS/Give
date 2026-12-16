@@ -556,7 +556,14 @@ describe("CampaignPreflightAssistant (DOS/Give#632)", () => {
     // 2. Story Append & Replace + live sync with MarkdownEditorField Preview tab!
     const previewTab = container.querySelector<HTMLButtonElement>("#story_tab_preview")!
     const previewPanel = container.querySelector<HTMLDivElement>("#story_panel_preview")!
-    act(() => previewTab.click())
+    await act(async () => {
+      previewTab.click()
+    })
+    while (previewPanel.querySelector("[data-markdown-loading]")) {
+      await act(async () => {
+        await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+      })
+    }
     expect(previewPanel.textContent).toContain("Câu chuyện ban đầu của người tổ chức.")
 
     act(() => {
