@@ -2,9 +2,14 @@
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 
+import {
+  buildLaunchReturnPath,
+  MAX_LAUNCH_DRAFT_GOAL_VND,
+  MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+} from "@/app/tao-chien-dich/launch-draft"
 import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { CheckIcon, CloseIcon, LedgerIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
@@ -43,6 +48,7 @@ import {
   parseStoredBudgetDraft,
   PROOF_TYPES,
   type ProofTypeId,
+  sanitizeBudgetText,
   serializeBudgetDraft,
 } from "@/lib/budget-planner"
 import { cn } from "@/lib/utils"
@@ -112,6 +118,40 @@ function removeLocalBudget(): boolean {
 }
 
 /**
+ * Scrubs control/HTML characters and accidental PII tokens (email addresses,
+ * Vietnamese phone numbers, and 9+ digit bank-account / CCCD sequences) before
+ * placing a draft campaign title into `/tao-chien-dich` query parameters.
+ */
+export function sanitizeBudgetLaunchTitle(rawTitle: string): string {
+  const base = sanitizeBudgetText(rawTitle, MAX_LAUNCH_DRAFT_TITLE_LENGTH * 2)
+  if (!base) return ""
+  const scrubbed = base
+    .replace(/\S+@\S+\.\S+/g, " ")
+    .replace(/\b\d{9,}\b/g, " ")
+    .replace(/(?<![\d+])(?:\+?84|0)(?:[\s.-]*\d){8,10}\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return scrubbed.slice(0, MAX_LAUNCH_DRAFT_TITLE_LENGTH).trim()
+}
+
+/**
+ * Builds the validated `/tao-chien-dich` href pre-filled with the planned
+ * campaign kind, sanitized non-PII title, and whole-VND goal (`DOS/Give#798`).
+ */
+export function buildBudgetLaunchHref(
+  draft: Pick<BudgetPlanDraft, "campaignType" | "campaignTitle">,
+  grandTotalVnd: bigint
+): string {
+  const title = sanitizeBudgetLaunchTitle(draft.campaignTitle)
+  const goal = grandTotalVnd > 0n && grandTotalVnd <= BigInt(MAX_LAUNCH_DRAFT_GOAL_VND) ? Number(grandTotalVnd) : null
+  return buildLaunchReturnPath({
+    kind: draft.campaignType,
+    title,
+    goal,
+  })
+}
+
+/**
  * 100% browser-local transparent campaign budget & milestone planner
  * (`/du-toan`, DOS/Give#551).
  *
@@ -140,6 +180,10 @@ export function BudgetPlannerClient() {
   const evaluation = useMemo(() => evaluateBudgetPlan(draft), [draft])
   const plainSummary = useMemo(() => buildPlainTextBudgetSummary(draft, evaluation), [draft, evaluation])
   const markdownSummary = useMemo(() => buildMarkdownBudgetSummary(draft, evaluation), [draft, evaluation])
+  const launchHref = useMemo(
+    () => buildBudgetLaunchHref(draft, evaluation.grandTotalVnd),
+    [draft, evaluation.grandTotalVnd]
+  )
 
   function commitDraft(nextDraft: BudgetPlanDraft, announcement?: string) {
     const persisted = writeLocalBudget(nextDraft)
@@ -929,6 +973,35 @@ export function BudgetPlannerClient() {
             </div>
           </ClientTabsContent>
         </ClientTabs>
+      </div>
+
+      {/* Direct Launch Bridge to /tao-chien-dich (DOS/Give#798) */}
+      <div className="min-w-0 rounded-md bg-primary-soft p-4 sm:p-6 print:hidden" data-budget-launch-bridge>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-h3 text-fg">Chuyển thẳng sang khởi tạo chiến dịch trên Give.vn</h3>
+          <InfoTip label="Cách chuyển bảng dự toán sang trình tạo chiến dịch Give.vn" variant="help">
+            Nút khởi tạo điền sẵn phân loại, tên chiến dịch và tổng mục tiêu VND vừa lập vào Bước 1 của trình tạo chiến
+            dịch. Bấm sao chép bảng Markdown bên cạnh để dán trực tiếp vào mục Câu chuyện ở bước tiếp theo.
+          </InfoTip>
+        </div>
+        <p className="mt-1 max-w-[68ch] text-sm text-muted">
+          Điền sẵn tên chiến dịch và mục tiêu{" "}
+          <span className="font-semibold text-fg tabular-nums">{formatVndBigInt(evaluation.grandTotalVnd)}</span> vào
+          Bước 1, kèm bảng dự toán Markdown cho mục Câu chuyện.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <ButtonLink href={launchHref} data-budget-launch-cta className="min-h-11 max-sm:w-full">
+            Khởi tạo chiến dịch với dự toán này →
+          </ButtonLink>
+          <span data-budget-copy-markdown className="inline-flex max-sm:w-full">
+            <CopyButton
+              value={markdownSummary}
+              label="Sao chép bảng dự toán Markdown"
+              name="bảng dự toán Markdown cho Câu chuyện"
+              className="min-h-11 max-sm:w-full"
+            />
+          </span>
+        </div>
       </div>
 
       {/* Decree 93/2021 Transparency Reminders */}
