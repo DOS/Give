@@ -66,9 +66,9 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
     expect(container.querySelector("form")).toBeNull()
   })
 
-  it("updates icon, aria-pressed, tabular-nums count, and spring pop before server resolves", async () => {
+  it("updates icon, aria-pressed, intent, tabular-nums count, and spring pop immediately", async () => {
     const pending = createDeferred<WishHeartActionState>()
-    const action = vi.fn(() => pending.promise)
+    const action = vi.fn((_state: WishHeartActionState, _form: FormData) => pending.promise)
 
     act(() => {
       root.render(
@@ -83,6 +83,7 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
     })
 
     const button = container.querySelector<HTMLButtonElement>("button")!
+    expect(container.querySelector('input[name="intent"]')?.getAttribute("value")).toBe("heart")
     expect(button.getAttribute("aria-pressed")).toBe("false")
     expect(button.getAttribute("aria-label")).toBe("Gửi tim cho lời chúc (5 tim)")
     expect(button.className).toContain("motion-safe:active:scale-95")
@@ -94,7 +95,9 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
     })
 
     expect(action).toHaveBeenCalledTimes(1)
+    expect(action.mock.calls[0]?.[1].get("intent")).toBe("heart")
     expect(button.disabled).toBe(false)
+    expect(container.querySelector('input[name="intent"]')?.getAttribute("value")).toBe("unheart")
     expect(button.getAttribute("aria-pressed")).toBe("true")
     expect(button.getAttribute("aria-label")).toBe("Bỏ tim lời chúc (6 tim)")
     expect(button.querySelector(".tabular-nums")?.textContent).toBe("6")
@@ -117,7 +120,7 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
     const first = createDeferred<WishHeartActionState>()
     const second = createDeferred<WishHeartActionState>()
     const action = vi
-      .fn()
+      .fn((_state: WishHeartActionState, _form: FormData) => first.promise)
       .mockImplementationOnce(() => first.promise)
       .mockImplementationOnce(() => second.promise)
 
@@ -135,11 +138,12 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
 
     const button = container.querySelector<HTMLButtonElement>("button")!
 
-    // Click 1 -> optimistic true (11)
+    // Click 1 -> optimistic true (11), sends explicit "heart" intent
     act(() => submitForm(container))
     expect(button.getAttribute("aria-pressed")).toBe("true")
     expect(button.querySelector(".tabular-nums")?.textContent).toBe("11")
     expect(action).toHaveBeenCalledTimes(1)
+    expect(action.mock.calls[0]?.[1].get("intent")).toBe("heart")
 
     // Click 2 while first request is STILL in flight -> immediate optimistic false (10), zero concurrent call yet
     act(() => submitForm(container))
@@ -147,12 +151,13 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
     expect(button.querySelector(".tabular-nums")?.textContent).toBe("10")
     expect(action).toHaveBeenCalledTimes(1)
 
-    // Resolve first request -> serialized drain loop now fires second request
+    // Resolve first request -> serialized drain loop now fires second request with explicit "unheart" intent
     await act(async () => {
       first.resolve({ hearted: true, heartCount: 11 })
       await Promise.resolve()
     })
     expect(action).toHaveBeenCalledTimes(2)
+    expect(action.mock.calls[1]?.[1].get("intent")).toBe("unheart")
 
     await act(async () => {
       second.resolve({ hearted: false, heartCount: 10 })
@@ -160,6 +165,7 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
     })
     expect(button.getAttribute("aria-pressed")).toBe("false")
     expect(button.querySelector(".tabular-nums")?.textContent).toBe("10")
+    expect(container.querySelector('input[name="intent"]')?.getAttribute("value")).toBe("heart")
   })
 
   it("rolls back optimistic state and renders Vietnamese alert on server or network error", async () => {

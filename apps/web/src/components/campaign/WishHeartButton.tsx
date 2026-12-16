@@ -53,7 +53,14 @@ function SignedInWishHeartForm({
 
       while (true) {
         const versionAtSend = clickVersionRef.current
+        const targetHearted = desiredRef.current
+        if (currentServer.hearted === targetHearted) {
+          desiredRef.current = currentServer.hearted
+          return currentServer
+        }
+
         const formData = new FormData()
+        formData.set("intent", targetHearted ? "heart" : "unheart")
         let result: WishHeartActionState
 
         try {
@@ -122,6 +129,7 @@ function SignedInWishHeartForm({
   return (
     <div className="inline-flex flex-col items-start gap-1">
       <form action={ssrFormAction} onSubmit={handleSubmit}>
+        <input type="hidden" name="intent" value={hearted ? "unheart" : "heart"} />
         <button
           type="submit"
           aria-pressed={hearted}

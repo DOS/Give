@@ -69,6 +69,11 @@ function SignedInFollowForm({
       while (true) {
         const versionAtSend = clickVersionRef.current
         const targetFollowing = desiredRef.current
+        if (currentServer.following === targetFollowing) {
+          desiredRef.current = currentServer.following
+          return currentServer
+        }
+
         const formData = new FormData()
         formData.set("intent", targetFollowing ? "follow" : "unfollow")
         let result: FollowActionState
