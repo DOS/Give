@@ -1324,7 +1324,7 @@ export default async function CampaignPage({
  */
 function MobileActionBar({ children }: { children: ReactNode }) {
   return (
-    <div data-action-bar className="sticky bottom-0 z-30 border-t border-border bg-bg lg:hidden">
+    <div data-action-bar className="sticky bottom-0 z-30 border-t border-border bg-bg lg:hidden print:hidden">
       <div className="container-page flex gap-2 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">{children}</div>
     </div>
   )

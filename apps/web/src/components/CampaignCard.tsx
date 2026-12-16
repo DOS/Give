@@ -21,8 +21,8 @@ import { cn } from "@/lib/utils"
  * description and no category. The organizer comes from
  * give.public_campaign_organizers (listPublicCampaigns); a card without one
  * leaves the line out. `raised` and `people` come from give.public_campaigns
- * (lib/statement.ts). The whole card is one link named by the title, with a
- * hover border and no lift.
+ * (lib/statement.ts). The whole card is one link named by the title, with
+ * subtle motion-safe hover depth and diacritic-safe title hover styling.
  */
 export function CampaignCard({
   campaign,
@@ -87,7 +87,11 @@ export function CampaignCard({
       id={id}
       data-ring-box
       className={cn(
-        "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card transition-colors duration-150 hover:border-muted",
+        "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card",
+        "transition-[border-color,box-shadow,transform] duration-200 ease-out",
+        "hover:border-[var(--border-strong,var(--text-muted))]",
+        "hover:shadow-[var(--shadow-card-hover,0_8px_24px_-6px_rgb(15_23_42/0.08))]",
+        "motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none",
         className
       )}
     >
@@ -101,7 +105,10 @@ export function CampaignCard({
             fetchPriority={priority ? "high" : undefined}
             loading={priority ? undefined : "lazy"}
             sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
-            className="object-cover"
+            className={cn(
+              "object-cover transition-transform duration-300 ease-out",
+              "motion-safe:group-hover:scale-[1.02] motion-reduce:transition-none"
+            )}
           />
         ) : (
           <CoverPlaceholder type={campaign.type} />
@@ -119,7 +126,14 @@ export function CampaignCard({
         <Heading className="line-clamp-2 text-h3 break-words">
           <Link
             href={`/chien-dich/${campaign.slug}`}
-            className="group-hover:underline group-hover:underline-offset-4 group-has-[[data-organizer-link]:hover]:no-underline after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+            className={cn(
+              "transition-colors duration-150 group-hover:text-primary",
+              "group-has-[[data-organizer-link]:hover]:text-fg motion-reduce:transition-none",
+              "after:absolute after:inset-0 after:rounded-md after:content-['']",
+              "outline-none focus:outline-none focus-visible:outline-none",
+              "focus-visible:after:outline-solid",
+              "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+            )}
           >
             {campaign.title}
           </Link>
@@ -130,7 +144,13 @@ export function CampaignCard({
               <Link
                 href={organizerProfileHref(organizer.handle)}
                 data-organizer-link
-                className="relative z-10 truncate rounded text-muted underline-offset-4 transition-colors duration-150 hover:text-fg hover:underline"
+                className={cn(
+                  "relative z-10 truncate rounded text-muted underline-offset-4 transition-colors duration-150",
+                  "hover:text-fg hover:underline hover:decoration-border/70",
+                  "outline-none focus:outline-none",
+                  "focus-visible:outline-solid",
+                  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                )}
               >
                 {organizer.display_name}
               </Link>

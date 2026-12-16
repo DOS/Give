@@ -39,7 +39,7 @@ export function MoneyTotals({ totals, statementHref }: { totals: Totals; stateme
         <MoneyRow label="Còn lại trong tài khoản" amount={remainingAmount(totals)} figure="remaining" />
       </dl>
       {totals.other_in_amount > 0 && (
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted tabular-nums">
           Trong đó <span data-figure="other_in">{formatVnd(totals.other_in_amount)}</span> không phải tiền ủng hộ (người
           tổ chức nạp thêm, ngân hàng hoàn phí hoặc trả lãi), đã được Give giải trình trên sao kê.
         </p>
@@ -58,7 +58,7 @@ export function MoneyTotals({ totals, statementHref }: { totals: Totals; stateme
       </dl>
       <p className="text-sm text-muted">Còn lại = đã nhận − đã chi − đã hoàn lại, theo sao kê đã ghi nhận.</p>
       {totals.disbursed_amount > 0 && (
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted tabular-nums">
           Trong số đã chi, {formatVnd(explainedOutAmount(totals))} đã được giải trình.
         </p>
       )}

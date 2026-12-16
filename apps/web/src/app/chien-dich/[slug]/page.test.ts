@@ -2993,4 +2993,26 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
       errorSpy.mockRestore()
     }
   })
+
+  it("hides MobileActionBar in print stylesheets via print:hidden (DOS/Give#751)", async () => {
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0123456789",
+            account_name: "QUY BAN MAY",
+          },
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const actionBar = doc.querySelector("[data-action-bar]")
+    expect(actionBar).not.toBeNull()
+    expect(actionBar?.className.split(/\s+/)).toEqual(expect.arrayContaining(["sticky", "lg:hidden", "print:hidden"]))
+  })
 })

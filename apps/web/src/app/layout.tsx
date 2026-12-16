@@ -50,7 +50,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   if ((await headers()).get(EMBED_HEADER) === "1") {
     return (
       <html lang="vi" className={font.variable}>
-        <body className="flex min-h-screen flex-col overflow-x-clip">
+        <body className="flex min-h-dvh flex-col overflow-x-clip">
           <main id="main" className="w-full min-w-0 flex-1">
             {children}
           </main>
@@ -65,7 +65,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   return (
     <html lang="vi" className={font.variable}>
-      <body className="flex min-h-screen flex-col overflow-x-clip">
+      <body className="flex min-h-dvh flex-col overflow-x-clip">
         <SiteHeader session={session} unread={unread} />
         <main id="main" className="w-full min-w-0 flex-1">
           {children}
