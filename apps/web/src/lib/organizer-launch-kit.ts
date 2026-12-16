@@ -1,0 +1,387 @@
+import { resolveDisplayOrigin } from "./auth/origin"
+import { campaignPosterHref, isPrintablePosterEligible, posterBaseOrigin } from "./campaign-poster"
+import {
+  isPublicCampaignVisible,
+  isPublicPrelaunch,
+  isPublicStatus,
+  type CampaignStatus,
+  type CampaignType,
+} from "./campaigns"
+import { formatDate, formatVnd, progressPercent } from "./format"
+import { SLUG_PATTERN } from "./slug"
+
+/**
+ * Pure, client-safe Campaign Launch & Outreach Kit builder for the organizer
+ * workbench at `/me/campaigns/[id]#lan-toa` (`DOS/Give#798`).
+ *
+ * Security, `#264` co-organizer isolation & zero-404 invariants:
+ * - Client-safe: zero server-only or database imports.
+ * - Strictly whitelisted public metadata (`slug`, `title`, `type`, `status`,
+ *   `goal_amount`, `starts_at`, `ends_at`, `prelaunch_public`) and optional
+ *   public aggregates (`raisedVnd`, `supportersCount`, `payments_stopped_at`).
+ * - NEVER accepts or emits receiving bank account numbers, owner phone numbers,
+ *   legal names, donor PII, `review_note`, or `payments_stopped_note`.
+ * - Gates `/chien-dich/[slug]/sao-ke` strictly on `isPublicStatus(status)` so
+ *   `approved` pre-launch campaigns never expose or copy a 404 statement URL.
+ * - Gates printable A4/A5 posters (`/chien-dich/[slug]/ap-phich`, `?size=a5`)
+ *   strictly on `isPrintablePosterEligible` from `campaign-poster.ts`.
+ * - Resolves display/copied URLs through `resolveDisplayOrigin` (`#785`) so
+ *   copied outreach links match `https://give.vn` or `https://beta.give.vn`.
+ */
+
+export const ORGANIZER_LAUNCH_KIT_SECTION_ID = "lan-toa"
+export const MAX_LAUNCH_KIT_SLUG_LENGTH = 80
+const MAX_TEMPLATE_TITLE_LENGTH = 140
+const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
+
+export type OrganizerLaunchKitScope = "owner" | "content_only"
+export type OrganizerLaunchKitStage = "prelaunch" | "live" | "ended"
+export type OrganizerOutreachTemplateId = "launch_post" | "statement_update" | "ambassador_invite"
+export type PosterIneligibleReason = "prelaunch" | "payments_stopped" | "outside_dates" | "ended" | "unavailable"
+
+export interface OrganizerLaunchKitCampaignInput {
+  readonly slug: string
+  readonly title: string
+  readonly type: CampaignType
+  readonly status: CampaignStatus
+  readonly goal_amount: number
+  readonly starts_at: string | null
+  readonly ends_at: string | null
+  readonly prelaunch_public?: boolean | null
+  readonly payments_stopped_at?: string | null
+}
+
+export interface OrganizerLaunchKitTotalsInput {
+  readonly raisedVnd?: number | null
+  readonly supportersCount?: number | null
+  readonly payments_stopped_at: string | null
+}
+
+export interface OrganizerOutreachTemplate {
+  readonly id: OrganizerOutreachTemplateId
+  readonly title: string
+  readonly channelBadge: string
+  readonly tipLabel: string
+  readonly tipBody: string
+  readonly copyName: string
+  readonly body: string
+}
+
+export interface OrganizerLaunchKitModel {
+  readonly scope: OrganizerLaunchKitScope
+  readonly stage: OrganizerLaunchKitStage
+  readonly origin: string
+  readonly cleanTitle: string
+  readonly campaignPath: string
+  readonly campaignUrl: string
+  readonly statementPath: string | null
+  readonly statementUrl: string | null
+  readonly posterA4Href: string | null
+  readonly posterA5Href: string | null
+  readonly posterIneligibleReason: PosterIneligibleReason | null
+  readonly csrProposalHref: string
+  readonly templates: readonly [OrganizerOutreachTemplate, OrganizerOutreachTemplate, OrganizerOutreachTemplate]
+}
+
+/** Canonical deep-link to the in-workbench Launch Kit section (`/me/campaigns/[id]#lan-toa`). */
+export function organizerLaunchKitHref(campaignId: string): string {
+  return `/me/campaigns/${encodeURIComponent(campaignId)}#${ORGANIZER_LAUNCH_KIT_SECTION_ID}`
+}
+
+/** Validates a campaign slug against the canonical DB check and 80-char bound. */
+export function isValidLaunchKitSlug(slug: string | null | undefined): slug is string {
+  return (
+    typeof slug === "string" &&
+    slug.length > 0 &&
+    slug.length <= MAX_LAUNCH_KIT_SLUG_LENGTH &&
+    SLUG_PATTERN.test(slug)
+  )
+}
+
+/**
+ * Resolves the canonical http(s) origin for copied outreach URLs (`#785`),
+ * preferring `https://give.vn` / `https://beta.give.vn` over `*.vercel.app`
+ * preview aliases and falling back to `https://give.vn`.
+ */
+export function resolveLaunchKitOrigin(serverOrigin?: string | null, browserOrigin?: string | null): string {
+  return posterBaseOrigin(resolveDisplayOrigin(serverOrigin, browserOrigin))
+}
+
+/** Scrubs control chars, HTML angle brackets, and accidental PII tokens from a title used in copyable posts. */
+export function sanitizeOutreachTitle(rawTitle: string): string {
+  const cleaned = rawTitle
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>]/g, "")
+    .replace(/\S+@\S+\.\S+/g, " ")
+    .replace(/(?:\+?84|0)(?:[\s.-]*\d){8,10}\b/g, " ")
+    .replace(/\b\d{9,}\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  const bounded = cleaned.slice(0, MAX_TEMPLATE_TITLE_LENGTH).trim()
+  return bounded || "Chiến dịch trên Give.vn"
+}
+
+/** Whether the campaign is publicly visible and has a valid slug for `#lan-toa`. */
+export function isOrganizerLaunchKitEligible(
+  campaign:
+    | Pick<OrganizerLaunchKitCampaignInput, "slug" | "status" | "prelaunch_public" | "starts_at">
+    | null
+    | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!campaign || !isValidLaunchKitSlug(campaign.slug)) return false
+  return isPublicCampaignVisible(campaign, now)
+}
+
+/**
+ * Strict public-live safety gate for A4/A5 poster links in `#lan-toa`.
+ * Mirrors `/chien-dich/[slug]/ap-phich` (`campaign-poster.ts`) so zero rendered
+ * poster links can ever 404.
+ */
+export function isOrganizerLaunchPosterEligible(
+  campaign:
+    | Pick<OrganizerLaunchKitCampaignInput, "slug" | "status" | "starts_at" | "ends_at" | "payments_stopped_at">
+    | null
+    | undefined,
+  totals: Pick<OrganizerLaunchKitTotalsInput, "payments_stopped_at"> | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!campaign || !isValidLaunchKitSlug(campaign.slug)) return false
+  return isPrintablePosterEligible(campaign, totals, now)
+}
+
+function resolveStage(campaign: OrganizerLaunchKitCampaignInput, now: Date): OrganizerLaunchKitStage {
+  if (isPublicPrelaunch(campaign, now)) return "prelaunch"
+  if (campaign.status === "live") return "live"
+  return "ended"
+}
+
+function resolvePosterIneligibleReason(
+  campaign: OrganizerLaunchKitCampaignInput,
+  totals: OrganizerLaunchKitTotalsInput | null | undefined,
+  stage: OrganizerLaunchKitStage
+): PosterIneligibleReason {
+  if (stage === "prelaunch") return "prelaunch"
+  if (stage === "ended") return "ended"
+  if (campaign.payments_stopped_at != null || totals?.payments_stopped_at != null) return "payments_stopped"
+  if (!totals) return "unavailable"
+  return "outside_dates"
+}
+
+function buildLaunchPostBody({
+  campaign,
+  cleanTitle,
+  stage,
+  campaignUrl,
+  statementUrl,
+}: {
+  campaign: OrganizerLaunchKitCampaignInput
+  cleanTitle: string
+  stage: OrganizerLaunchKitStage
+  campaignUrl: string
+  statementUrl: string | null
+}): string {
+  const isGive = campaign.type === "give"
+  const goalText = formatVnd(Math.max(0, campaign.goal_amount))
+
+  if (stage === "prelaunch") {
+    const openDateText = campaign.starts_at ? ` (dự kiến mở ngày ${formatDate(campaign.starts_at)})` : ""
+    return [
+      `[Sắp ra mắt] ${cleanTitle}${openDateText}`,
+      `Mục tiêu dự kiến: ${goalText}.`,
+      isGive
+        ? "Mời mọi người xem trước câu chuyện, dự toán giải ngân và bấm “Nhận thông báo khi mở” trên Give.vn. Tài khoản chuyên biệt chỉ mở nhận ủng hộ từ ngày ra mắt chính thức:"
+        : "Mời mọi người xem trước thông tin dự án, các mốc mục tiêu và bấm “Nhận thông báo khi mở” trên Give.vn:",
+      campaignUrl,
+    ].join("\n\n")
+  }
+
+  if (stage === "ended") {
+    return [
+      `[Tổng kết & đối chiếu] ${cleanTitle}`,
+      isGive
+        ? "Đợt vận động đã khép lại. Cảm ơn cộng đồng đã tin tưởng đồng hành — toàn bộ sao kê và chứng từ giải trình tiếp tục được lưu trữ công khai tại:"
+        : "Đợt gọi vốn cộng đồng đã khép lại. Cảm ơn mọi người đã đồng hành — thông tin dự án và sổ cái đối chiếu công khai tại:",
+      statementUrl ? `Trang chiến dịch: ${campaignUrl}\nSao kê công khai: ${statementUrl}` : campaignUrl,
+    ].join("\n\n")
+  }
+
+  return [
+    `${isGive ? "[Chiến dịch minh bạch]" : "[Dự án cộng đồng]"} ${cleanTitle}`,
+    `Mục tiêu ${isGive ? "gây quỹ" : "gọi vốn"}: ${goalText}.`,
+    isGive
+      ? "Mỗi khoản ủng hộ qua Give.vn đều cấp mã VietQR định danh (GV…) để tự động đối soát thẳng lên sổ cái công khai theo Nghị định 93/2021/NĐ-CP — không qua tài khoản trung gian cá nhân."
+      : "Mỗi lượt đồng hành trên Give.vn đều có mã tham chiếu riêng và theo dõi tiến độ các mốc triển khai minh bạch.",
+    statementUrl
+      ? `Xem câu chuyện & chung tay tại: ${campaignUrl}\nTheo dõi sao kê trực tiếp: ${statementUrl}`
+      : `Xem chi tiết tại: ${campaignUrl}`,
+  ].join("\n\n")
+}
+
+function buildStatementUpdateBody({
+  campaign,
+  cleanTitle,
+  stage,
+  totals,
+  campaignUrl,
+  statementUrl,
+}: {
+  campaign: OrganizerLaunchKitCampaignInput
+  cleanTitle: string
+  stage: OrganizerLaunchKitStage
+  totals: OrganizerLaunchKitTotalsInput | null | undefined
+  campaignUrl: string
+  statementUrl: string | null
+}): string {
+  const isGive = campaign.type === "give"
+  const goalVnd = Math.max(0, campaign.goal_amount)
+  const goalText = formatVnd(goalVnd)
+
+  if (stage === "prelaunch" || !statementUrl) {
+    return [
+      `[Cam kết minh bạch trước ngày mở] ${cleanTitle}`,
+      `Mục tiêu dự kiến: ${goalText}. Ngay khi chiến dịch chính thức mở nhận đóng góp, trang sao kê đối chiếu tự động của Give.vn sẽ hiển thị công khai từng giao dịch theo thời gian thực.`,
+      `Xem trước hồ sơ chiến dịch & đăng ký nhận thông báo khi mở: ${campaignUrl}`,
+    ].join("\n\n")
+  }
+
+  const hasRaised = typeof totals?.raisedVnd === "number" && Number.isFinite(totals.raisedVnd) && totals.raisedVnd >= 0
+  const raisedVnd = hasRaised ? totals!.raisedVnd! : null
+  const pct = raisedVnd !== null ? progressPercent(raisedVnd, goalVnd) : null
+  const supportersCount =
+    typeof totals?.supportersCount === "number" && Number.isFinite(totals.supportersCount) && totals.supportersCount > 0
+      ? totals.supportersCount
+      : null
+  const peopleLabel = isGive ? "người ủng hộ" : "người đồng hành"
+
+  const progressLine =
+    raisedVnd !== null && pct !== null
+      ? `Tiến độ hiện tại: ${formatVnd(raisedVnd)} / ${goalText} (${pct}%)${supportersCount !== null ? ` từ ${COUNT_FORMAT.format(supportersCount)} ${peopleLabel}` : ""}.`
+      : `Mục tiêu công khai: ${goalText} (số liệu đối soát thực tế cập nhật trực tiếp trên trang sao kê).`
+
+  return [
+    `[Cập nhật sao kê minh bạch] ${cleanTitle}`,
+    progressLine,
+    isGive
+      ? "Mọi giao dịch thu — chi và chứng từ giải ngân đều được đối chiếu công khai trên sổ cái để nhà hảo tâm tự kiểm tra bất cứ lúc nào:"
+      : "Mọi khoản thanh toán và tiến độ giải ngân dự án đều được ghi nhận minh bạch trên sổ cái công khai:",
+    `Sao kê & chứng từ trực tiếp: ${statementUrl}\nTrang chiến dịch: ${campaignUrl}`,
+  ].join("\n\n")
+}
+
+function buildAmbassadorInviteBody({
+  campaign,
+  cleanTitle,
+  stage,
+  campaignUrl,
+}: {
+  campaign: OrganizerLaunchKitCampaignInput
+  cleanTitle: string
+  stage: OrganizerLaunchKitStage
+  campaignUrl: string
+}): string {
+  const isGive = campaign.type === "give"
+  const roleAction =
+    stage === "ended"
+      ? "chia sẻ bản tổng kết và sao kê minh bạch của"
+      : stage === "prelaunch"
+        ? "đón chờ ngày mở và lan tỏa sớm cho"
+        : "làm Đại sứ lan tỏa cho"
+
+  return [
+    `Chào bạn, tụi mình đang ${roleAction} ${isGive ? "chiến dịch" : "dự án"} “${cleanTitle}” trên Give.vn.`,
+    stage === "live"
+      ? "Bạn có thể tạo đường dẫn Đại sứ (?ref=) mang tên mình ngay trên trang chiến dịch để chia sẻ tới bạn bè. Mọi khoản đóng góp đều chuyển thẳng vào tài khoản chuyên biệt có sao kê tự động (không nhận tiền qua tài khoản cá nhân của đại sứ), đồng thời hệ thống ghi nhận minh bạch số lượt chung tay từ đường dẫn của bạn."
+      : "Mọi thông tin câu chuyện, mục tiêu và nguyên tắc đối soát sao kê đều được công khai minh bạch trên một đường dẫn chính thức duy nhất để bạn yên tâm chia sẻ tới cộng đồng.",
+    `Đường dẫn chính thức: ${campaignUrl}`,
+  ].join("\n\n")
+}
+
+/**
+ * Builds the complete in-workbench Launch & Outreach Kit view model, or returns
+ * `null` when the campaign is not publicly visible or has an invalid slug.
+ */
+export function buildOrganizerLaunchKit({
+  campaign,
+  totals = null,
+  isOwner,
+  serverOrigin,
+  browserOrigin,
+  now = new Date(),
+}: {
+  campaign: OrganizerLaunchKitCampaignInput
+  totals?: OrganizerLaunchKitTotalsInput | null
+  isOwner: boolean
+  serverOrigin?: string | null
+  browserOrigin?: string | null
+  now?: Date
+}): OrganizerLaunchKitModel | null {
+  if (!isOrganizerLaunchKitEligible(campaign, now)) return null
+
+  const scope: OrganizerLaunchKitScope = isOwner ? "owner" : "content_only"
+  const stage = resolveStage(campaign, now)
+  const origin = resolveLaunchKitOrigin(serverOrigin, browserOrigin)
+  const cleanTitle = sanitizeOutreachTitle(campaign.title)
+  const encodedSlug = encodeURIComponent(campaign.slug)
+
+  const campaignPath = `/chien-dich/${encodedSlug}`
+  const campaignUrl = `${origin}${campaignPath}`
+
+  const statementEligible = isPublicStatus(campaign.status)
+  const statementPath = statementEligible ? `/chien-dich/${encodedSlug}/sao-ke` : null
+  const statementUrl = statementPath ? `${origin}${statementPath}` : null
+
+  const posterEligible = isOrganizerLaunchPosterEligible(campaign, totals, now)
+  const posterA4Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a4" }) : null
+  const posterA5Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a5" }) : null
+  const posterIneligibleReason = posterEligible ? null : resolvePosterIneligibleReason(campaign, totals, stage)
+
+  const templates: readonly [OrganizerOutreachTemplate, OrganizerOutreachTemplate, OrganizerOutreachTemplate] = [
+    {
+      id: "launch_post",
+      title: stage === "prelaunch" ? "Bài giới thiệu Sắp ra mắt" : "Bài đăng mở màn Zalo / Facebook",
+      channelBadge: "Zalo · Facebook",
+      tipLabel: "Mẹo đăng bài mở màn trên Zalo và Facebook",
+      tipBody:
+        "Đính kèm ảnh bìa thực tế của chiến dịch và giữ nguyên đường dẫn Give.vn để người đọc quét mã VietQR định danh GV… trực tiếp trên trang chính thức.",
+      copyName: "bài đăng mở màn chiến dịch",
+      body: buildLaunchPostBody({ campaign, cleanTitle, stage, campaignUrl, statementUrl }),
+    },
+    {
+      id: "statement_update",
+      title: "Cập nhật tiến độ & sao kê minh bạch",
+      channelBadge: "Sao kê Nghị định 93",
+      tipLabel: "Mẹo chia sẻ cập nhật sao kê giữa kỳ",
+      tipBody:
+        "Đăng định kỳ mỗi tuần hoặc ngay sau mỗi đợt giải ngân kèm đường dẫn sao kê để người ủng hộ tự tra cứu giao dịch mà không cần hỏi riêng.",
+      copyName: "bản cập nhật sao kê minh bạch",
+      body: buildStatementUpdateBody({ campaign, cleanTitle, stage, totals, campaignUrl, statementUrl }),
+    },
+    {
+      id: "ambassador_invite",
+      title: "Tin nhắn mời Đại sứ lan tỏa (?ref=)",
+      channelBadge: "Đại sứ ?ref=",
+      tipLabel: "Cách hoạt động của đường dẫn Đại sứ lan tỏa ?ref=",
+      tipBody:
+        "Đại sứ tự tạo mã ?ref= trên trang chiến dịch công khai; tiền ủng hộ luôn đi thẳng vào tài khoản chiến dịch có đối soát, không qua trung gian.",
+      copyName: "tin nhắn mời Đại sứ lan tỏa",
+      body: buildAmbassadorInviteBody({ campaign, cleanTitle, stage, campaignUrl }),
+    },
+  ]
+
+  return {
+    scope,
+    stage,
+    origin,
+    cleanTitle,
+    campaignPath,
+    campaignUrl,
+    statementPath,
+    statementUrl,
+    posterA4Href,
+    posterA5Href,
+    posterIneligibleReason,
+    csrProposalHref: "/de-xuat-csr",
+    templates,
+  }
+}

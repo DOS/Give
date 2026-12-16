@@ -90,6 +90,12 @@ import { formatDate, formatDateTime, formatVnd, toVietnamLocalInput } from "@/li
 import { isUuid } from "@/lib/ids"
 import { privateCoverUrl } from "@/lib/cover-urls"
 import { canUpdateFulfillment } from "@/lib/fulfillment"
+import {
+  isOrganizerLaunchKitEligible,
+  ORGANIZER_LAUNCH_KIT_SECTION_ID,
+  type OrganizerLaunchKitCampaignInput,
+  type OrganizerLaunchKitTotalsInput,
+} from "@/lib/organizer-launch-kit"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
@@ -105,6 +111,7 @@ import { cancelAccountSwap, requestAccountSwap } from "../swap-actions"
 import { runOrganizerAiPrecheckAction } from "./ai-precheck-action"
 import { AiPrecheckCard } from "./AiPrecheckCard"
 import { AnalyticsTab } from "./AnalyticsTab"
+import { CampaignLaunchKitPanel } from "./CampaignLaunchKitPanel"
 import { CampaignReadinessCard } from "./CampaignReadinessCard"
 import { FaqSection } from "./FaqSection"
 import { GallerySection } from "./GallerySection"
@@ -424,10 +431,40 @@ export default async function EditCampaignPage({
     targetAmountVnd: String(m.target_amount),
     description: m.description ?? null,
   }))
+  const now = new Date()
+  const nowMs = now.getTime()
+  const launchKitCampaign: OrganizerLaunchKitCampaignInput = {
+    slug: campaign.slug,
+    title: campaign.title,
+    type: campaign.type,
+    status: campaign.status,
+    goal_amount: campaign.goal_amount,
+    starts_at: campaign.starts_at,
+    ends_at: campaign.ends_at,
+    prelaunch_public: prelaunchPublic,
+    payments_stopped_at: campaign.payments_stopped_at ?? null,
+  }
+  const showLaunchKit = isOrganizerLaunchKitEligible(launchKitCampaign, now)
+  const launchKitTotals: OrganizerLaunchKitTotalsInput | null =
+    isOwner && totals
+      ? {
+          raisedVnd: honestRaisedVnd(campaign, totals),
+          supportersCount:
+            campaign.display_options.backers_count !== false
+              ? isGive
+                ? totals.supporters_count
+                : totals.backers_count
+              : null,
+          payments_stopped_at: totals.payments_stopped_at,
+        }
+      : !isOwner && campaign.status === "live" && campaign.payments_stopped_at === null
+        ? { payments_stopped_at: null }
+        : null
   const toc = [
     readiness && { id: "readiness", label: "Sẵn sàng gửi duyệt" },
     editable && { id: "ai-precheck", label: "AI tự kiểm tra" },
     { id: ORGANIZER_ASSISTANT_SECTION_ID, label: "Trợ lý AI" },
+    showLaunchKit && { id: ORGANIZER_LAUNCH_KIT_SECTION_ID, label: "Bộ công cụ lan tỏa" },
     showFulfillment && { id: "fulfillment", label: "Giao quà" },
     showMoney && { id: "money", label: "Sao kê và giải trình chi" },
     { id: "content", label: "Nội dung" },
@@ -444,9 +481,6 @@ export default async function EditCampaignPage({
     isOwner && { id: "receiving-account", label: "Tài khoản nhận tiền" },
     { id: "status", label: "Trạng thái" },
   ].filter((item): item is { id: string; label: string } => Boolean(item))
-
-  const now = new Date()
-  const nowMs = now.getTime()
 
   return (
     <MeDetail>
@@ -511,6 +545,16 @@ export default async function EditCampaignPage({
             <AiPrecheckCard isOwner={isOwner} action={runOrganizerAiPrecheckAction.bind(null, campaign.id)} />
           )}
           <OrganizerAssistantCard campaignId={campaign.id} isOwner={isOwner} />
+
+          {showLaunchKit && (
+            <CampaignLaunchKitPanel
+              campaign={launchKitCampaign}
+              totals={launchKitTotals}
+              isOwner={isOwner}
+              origin={siteOrigin()}
+              nowIso={now.toISOString()}
+            />
+          )}
 
           {showFulfillment && <FulfillmentLink campaignId={campaign.id} />}
 

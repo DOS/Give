@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import Link from "next/link"
 
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
@@ -32,6 +33,7 @@ import {
 } from "@/lib/analytics-insights"
 import { isPublicStatus, type CampaignStatus, type CampaignType } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
+import { organizerLaunchKitHref } from "@/lib/organizer-launch-kit"
 
 const VISIBLE_DAILY_ROWS = 14
 
@@ -53,9 +55,11 @@ function isActiveDay(day: AnalyticsDailyPoint): boolean {
 }
 
 function GoalPacingCard({
+  campaignId,
   pacing,
   campaignType,
 }: {
+  campaignId: string
   pacing: GoalPacingActive | GoalPacingReached
   campaignType: CampaignType
 }) {
@@ -183,6 +187,18 @@ function GoalPacingCard({
       </dl>
 
       <p className="max-w-[68ch] text-sm text-muted">{takeaway}</p>
+
+      {pacing.kind === "active" && pacing.pacingStatus === "needs_push" && (
+        <div>
+          <Link
+            href={organizerLaunchKitHref(campaignId)}
+            data-pacing-launch-kit-cta
+            className="inline-flex min-h-11 items-center text-sm font-semibold link"
+          >
+            Mở bộ công cụ lan tỏa →
+          </Link>
+        </div>
+      )}
     </section>
   )
 }
@@ -491,7 +507,7 @@ export function AnalyticsTab({
         </Callout>
       ) : (
         <>
-          {showGoalPacing && <GoalPacingCard pacing={goalPacing} campaignType={campaignType} />}
+          {showGoalPacing && <GoalPacingCard campaignId={campaignId} pacing={goalPacing} campaignType={campaignType} />}
 
           {!analytics || !hasActivity ? (
             <>

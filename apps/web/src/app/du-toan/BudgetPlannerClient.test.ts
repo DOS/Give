@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { BUDGET_PLANNER_STORAGE_KEY, createDraftFromPreset, serializeBudgetDraft } from "@/lib/budget-planner"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { BudgetPlannerClient } from "./BudgetPlannerClient"
+import { BudgetPlannerClient, buildBudgetLaunchHref, sanitizeBudgetLaunchTitle } from "./BudgetPlannerClient"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -204,5 +204,73 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     for (const btn of removeMilestoneButtons) {
       expect(btn.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]))
     }
+  })
+
+  it("bridges title, type, and VND goal to /tao-chien-dich with PII scrubbing and Markdown copy (#798)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    // Pure helper unit assertions: scrubs email, phone, and 9+ digit account/CCCD numbers while preserving years
+    expect(
+      sanitizeBudgetLaunchTitle("Học bổng vùng cao 2026 <b>A</b> lienhe@give.vn 0912 345 678 STK 19036829104567")
+    ).toBe("Học bổng vùng cao 2026 bA/b STK")
+
+    expect(
+      buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "Nước sạch điểm trường 2026" }, 275_000_000n)
+    ).toBe(
+      `/tao-chien-dich?${new URLSearchParams({
+        kind: "charity",
+        title: "Nước sạch điểm trường 2026",
+        goal: "275000000",
+      }).toString()}`
+    )
+    // Out-of-range or zero goal omits goal query param cleanly instead of producing broken values
+    expect(buildBudgetLaunchHref({ campaignType: "creative", campaignTitle: "Sách ảnh" }, 0n)).toBe(
+      `/tao-chien-dich?${new URLSearchParams({ kind: "creative", title: "Sách ảnh" }).toString()}`
+    )
+    expect(
+      buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "" }, 1_000_000_000_000n)
+    ).toBe("/tao-chien-dich")
+
+    renderPlanner()
+
+    // Default scholarship preset (150.000.000 ₫, charity) populates primary launch link
+    const launchCta = container.querySelector<HTMLAnchorElement>("[data-budget-launch-cta]")!
+    expect(launchCta).not.toBeNull()
+    expect(normalizeText(launchCta.textContent)).toBe("Khởi tạo chiến dịch với dự toán này →")
+    const initialUrl = new URL(launchCta.getAttribute("href")!, "https://give.vn")
+    expect(initialUrl.pathname).toBe("/tao-chien-dich")
+    expect(initialUrl.searchParams.get("kind")).toBe("charity")
+    expect(initialUrl.searchParams.get("goal")).toBe("150000000")
+    expect(initialUrl.searchParams.get("title")).toContain("Học bổng")
+
+    // Switching to creative_back preset and editing title updates launch href live
+    const creativeBtn = container.querySelector<HTMLButtonElement>('[data-preset-button="creative_back"]')!
+    act(() => {
+      creativeBtn.click()
+    })
+    const titleInput = container.querySelector<HTMLInputElement>("#budget-campaign-title")!
+    act(() => {
+      setInputValue(titleInput, "Ấn phẩm Làng nghề Việt 2026 0987654321")
+    })
+
+    const updatedUrl = new URL(launchCta.getAttribute("href")!, "https://give.vn")
+    expect(updatedUrl.pathname).toBe("/tao-chien-dich")
+    expect(updatedUrl.searchParams.get("kind")).toBe("creative")
+    expect(updatedUrl.searchParams.get("goal")).toBe("200000000")
+    expect(updatedUrl.searchParams.get("title")).toBe("Ấn phẩm Làng nghề Việt 2026")
+
+    // Companion 1-click Markdown budget copy copies GFM budget table with live accessible feedback
+    const copyMdBtn = container.querySelector<HTMLButtonElement>("[data-budget-copy-markdown] button")!
+    expect(copyMdBtn).not.toBeNull()
+    await act(async () => {
+      copyMdBtn.click()
+    })
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText.mock.calls[0]?.[0]).toContain("## Dự toán minh bạch: Ấn phẩm Làng nghề Việt 2026")
+    expect(copyMdBtn.textContent).toContain("Đã chép")
   })
 })
