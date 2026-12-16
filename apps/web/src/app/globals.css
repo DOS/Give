@@ -36,6 +36,7 @@
   --duration-fast: 150ms;
   --duration-base: 220ms;
   --shadow-card-hover: 0 8px 24px -6px rgb(17 19 24 / 0.08), 0 2px 6px -2px rgb(17 19 24 / 0.04);
+  --shadow-header-scroll: 0 1px 3px 0 rgb(17 19 24 / 0.06);
 
   /* Section 2.1: one container for the whole site. */
   --container-max: 1200px;
@@ -74,6 +75,7 @@
     --warning-soft: #2a1f0a;
     --scrim: rgb(0 0 0 / 0.6);
     --shadow-card-hover: 0 10px 28px -6px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.32);
+    --shadow-header-scroll: 0 1px 4px 0 rgb(0 0 0 / 0.36);
   }
 }
 
@@ -819,6 +821,97 @@ details[data-dropdown]:not([open]) .dropdown-panel {
   }
 }
 
+/*
+ * Section 10 (DOS/Give#759): React 19 `<ViewTransition>` shared-element morphs
+ * for campaign covers (`.give-cover-morph`) and active tab underlines
+ * (`.give-tab-indicator`). Fast 220ms (`--duration-base`) `--ease-out-quart`
+ * curve; `pointer-events: none` keeps live unnamed controls clickable mid-flight.
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+/* prettier-ignore */
+::view-transition-group(.give-cover-morph) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out-quart);
+}
+
+/* prettier-ignore */
+::view-transition-old(.give-cover-morph),
+::view-transition-new(.give-cover-morph) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out-quart);
+  border-radius: var(--radius-md);
+  overflow: clip;
+}
+
+/* prettier-ignore */
+::view-transition-group(.give-tab-indicator) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out-quart);
+}
+
+/* prettier-ignore */
+::view-transition-old(.give-tab-indicator),
+::view-transition-new(.give-tab-indicator) {
+  animation-duration: var(--duration-fast);
+  animation-timing-function: var(--ease-out-quart);
+  height: 100%;
+}
+
+/*
+ * Section 7 & 10 (DOS/Give#759): pure-CSS scroll-driven sticky header elevation
+ * and 2px primary reading hairline (`ReadingProgress`). Zero JS scroll listeners;
+ * static border fallback and hidden reading bar when `animation-timeline: scroll()`
+ * is unsupported, on non-scrolling pages, or in reduced-motion / print modes.
+ */
+@keyframes give-header-scroll {
+  from {
+    border-bottom-color: color-mix(in oklab, var(--border) 40%, transparent);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  to {
+    border-bottom-color: var(--border);
+    box-shadow: var(--shadow-header-scroll);
+  }
+}
+
+@keyframes give-reading-progress {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  2% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.reading-progress-bar {
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .site-header-scroll {
+      animation: give-header-scroll linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0px 32px;
+    }
+
+    .reading-progress-bar {
+      animation: give-reading-progress linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .accordion-content[data-force-mount],
   .accordion-content[data-force-mount] > .accordion-content-grid,
@@ -827,9 +920,26 @@ details[data-dropdown]:not([open]) .dropdown-panel {
   .dropdown-scrim,
   .dropdown-panel,
   .floating-surface,
-  .toast-surface {
+  .toast-surface,
+  .site-header-scroll,
+  .reading-progress-bar {
     animation: none;
     transition: none;
+  }
+
+  [data-reading-progress] {
+    display: none !important;
+  }
+}
+
+/* prettier-ignore */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }
 
@@ -883,6 +993,7 @@ details[data-dropdown]:not([open]) .dropdown-panel {
   }
 
   [data-site-header],
+  [data-reading-progress],
   body > header,
   [data-site-footer],
   body > footer,

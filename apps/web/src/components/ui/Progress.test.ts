@@ -49,6 +49,10 @@ describe("Progress (Radix Progress + DESIGN.md semantic tokens)", () => {
 
     const indicator = bar.querySelector<HTMLElement>('[data-slot="progress-indicator"]')!
     expect(indicator.className).toContain("bg-primary")
+    expect(indicator.className).toContain("duration-500")
+    expect(indicator.className).toContain("ease-[var(--ease-out-quart)]")
+    expect(indicator.className).toContain("motion-safe:transition-[width,transform,opacity]")
+    expect(indicator.className).not.toContain("transition-[width]")
     expect(indicator.className).toContain("motion-reduce:transition-none")
     expect(indicator.className).toContain("[print-color-adjust:exact]")
     expect(indicator.style.width).toBe("37.5%")
