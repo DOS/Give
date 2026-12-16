@@ -9,7 +9,7 @@ import { SearchIcon, ShieldIcon } from "@/components/ui/icons"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { SegmentedNav } from "@/components/ui/Tabs"
 import { siteOrigin } from "@/lib/auth/origin"
-import { listCategories, type Category } from "@/lib/campaigns"
+import { loadCachedPublicCategories, type Category } from "@/lib/campaigns"
 import {
   buildCategoriesIndexBreadcrumbJsonLd,
   buildCategoriesIndexJsonLd,
@@ -27,7 +27,6 @@ import {
 import { formatVnd } from "@/lib/format"
 import { safeJsonLd } from "@/lib/jsonld"
 import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
-import { dbAs } from "@/lib/supabase"
 
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // expensive public ledger aggregates are cached for 300s at the data layer via unstable_cache.
@@ -288,7 +287,7 @@ export default async function CategoriesIndexPage({
 }) {
   const [rawParams, categories, ledger] = await Promise.all([
     searchParams,
-    listCategories(dbAs()),
+    loadCachedPublicCategories(),
     loadOpenTransparencyLedger(),
   ])
 

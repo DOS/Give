@@ -20,8 +20,8 @@ import {
   DISCOVERY_STATUSES,
   isPublicStatus,
   listCampaignStatementFreshness,
-  listCategories,
   listPublicCampaigns,
+  loadCachedPublicCategories,
   type Category,
   type DiscoverySort,
   type DiscoveryStatus,
@@ -58,7 +58,7 @@ const COUNT = new Intl.NumberFormat("vi-VN")
 /** The id of the n-th card (1-based), so "Xem thêm" can land on the first new one. */
 const cardId = (n: number) => `chien-dich-${n}`
 
-const loadActiveCategories = cache(async (): Promise<Category[]> => listCategories(dbAs()))
+const loadActiveCategories = cache(async (): Promise<Category[]> => loadCachedPublicCategories())
 
 function formatCount(value: number): string {
   return COUNT.format(value)
@@ -570,7 +570,7 @@ export default async function CategoryHubPage({
                   campaign={campaign}
                   raised={t ? raisedAmount(t, campaign.type) : undefined}
                   people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-                  priority={index < 3}
+                  priority={index === 0}
                   lastStatementAt={isPublic ? (statementFreshness.get(campaign.id) ?? null) : null}
                 />
               )
