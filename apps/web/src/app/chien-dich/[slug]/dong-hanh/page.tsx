@@ -1,20 +1,22 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
+import { cache, type ReactNode } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Money } from "@/components/ui/Money"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
+import { RefCode } from "@/components/ui/RefCode"
 import {
   campaignPledgeHref,
   getPublicAmbassadorRef,
   sanitizeAmbassadorRef,
   type PublicAmbassadorRef,
 } from "@/lib/ambassadors"
-import { requireSession } from "@/lib/auth/session"
-import { getCampaignBySlug, isPublicStatus } from "@/lib/campaigns"
+import { getSession } from "@/lib/auth/session"
+import { getCampaignBySlug, isPublicStatus, type PublicCampaign } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { acceptsPledges, isTierExpired, isTierUnavailable, NO_REWARD, readShippingAddress } from "@/lib/pledges"
@@ -25,68 +27,69 @@ import { listPublicTiers, organizesCampaign, ownPledgesOnCampaign } from "@/serv
 
 import { cancelPledge, savePledge } from "./actions"
 import { PledgeForm, type PledgeDefaults } from "./PledgeForm"
-import { RefCode } from "@/components/ui/RefCode"
+import { PublicPledgePreview } from "./PublicPledgePreview"
 
-export const metadata: Metadata = { title: "Ủng hộ dự án", robots: { index: false, follow: false } }
+const FALLBACK_METADATA: Metadata = {
+  title: "Ủng hộ dự án",
+  robots: { index: false, follow: false },
+}
 
-/**
- * "Ủng hộ dự án" for a back campaign (section 4.2 step 2), sign-in required.
- * `?tier=<id>` preselects a tier (the tier cards on the campaign page link
- * here). A backer with an open pledge changes or cancels it here until
- * ends_at; a pledge already past that stage links to its own page.
- */
-export default async function PledgePage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+const loadPublicCampaign = cache(async (slug: string) => {
+  if (!SLUG_PATTERN.test(slug) || slug.length > 80) return null
+  const db = dbAs()
+  const campaign = await getCampaignBySlug(db, slug)
+  return { campaign, db }
+})
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
-  if (!SLUG_PATTERN.test(slug) || slug.length > 80) notFound()
-  const query = await searchParams
-  const tierParam = typeof query.tier === "string" && isUuid(query.tier) ? query.tier.toLowerCase() : null
-  const refParam = sanitizeAmbassadorRef(query.ref)
-  const returnPath = campaignPledgeHref(slug, { tierId: tierParam, refCode: refParam })
-  const session = await requireSession(returnPath)
-  const db = dbAs(session.accessToken)
-
-  let campaign, tiers, pledges, own
-  let activeAmbassadorRef: PublicAmbassadorRef | null = null
-  try {
-    campaign = await getCampaignBySlug(db, slug)
-    if (!campaign || !isPublicStatus(campaign.status)) notFound()
-    if (campaign.type !== "back") redirect(`/chien-dich/${slug}`)
-    ;[tiers, pledges, own, activeAmbassadorRef] = await Promise.all([
-      listPublicTiers(db, campaign.id),
-      ownPledgesOnCampaign(db, session.user.id, campaign.id),
-      organizesCampaign(db, campaign.id, session.user.id),
-      refParam ? getPublicAmbassadorRef(db, campaign.id, refParam).catch(() => null) : Promise.resolve(null),
-    ])
-  } catch (error) {
-    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
-    throw error
+  const loaded = await loadPublicCampaign(slug).catch(() => null)
+  if (!loaded?.campaign || !isPublicStatus(loaded.campaign.status) || loaded.campaign.type !== "back") {
+    return FALLBACK_METADATA
   }
 
-  const now = new Date()
-  const open = pledges.find((p) => p.status === "pledged") ?? null
-  // A pledge that has moved on (payment due, paid, ...) since the campaign ended.
-  const later = open ? null : (pledges.find((p) => p.status !== "cancelled" && p.status !== "pledged") ?? null)
-  const accepting = acceptsPledges(campaign, now)
+  const { campaign } = loaded
+  const encodedSlug = encodeURIComponent(campaign.slug)
+  const pageUrl = `/chien-dich/${encodedSlug}/dong-hanh`
+  const ogImageUrl = `/chien-dich/${encodedSlug}/opengraph-image`
+  const title = `Đồng hành: ${campaign.title}`
+  const summary = campaign.summary?.trim()
+  const shortSummary = summary && summary.length > 120 ? `${summary.slice(0, 119).trimEnd()}…` : summary
+  const guarantee = "0 ₫ thu trước — chỉ thanh toán khi dự án đạt 100% mục tiêu trên Give."
+  const description = shortSummary
+    ? `${shortSummary} (${guarantee})`
+    : `Chọn phần quà tri ân và đồng hành cùng dự án “${campaign.title}”. ${guarantee}`
 
-  const chosen = tierParam && tiers.some((t) => t.id === tierParam && !isTierUnavailable(t, now)) ? tierParam : null
-  const openTierExpired =
-    !!open?.reward_tier_id && tiers.some((t) => t.id === open.reward_tier_id && isTierExpired(t, now))
-  const openTier = open ? (openTierExpired ? null : (open.reward_tier_id ?? NO_REWARD)) : null
-  const defaults: PledgeDefaults = {
-    tier: chosen ?? openTier ?? (tiers.length === 0 ? NO_REWARD : ""),
-    amount: open && !openTierExpired && (!chosen || chosen === open.reward_tier_id) ? open.intended_amount : null,
-    public_name: open ? (open.public_name ?? "") : (session.user.name ?? ""),
-    anonymous: open?.is_anonymous ?? false,
-    message: open?.message ?? "",
-    shipping: open ? readShippingAddress(open.shipping_address) : null,
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: {
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title,
+      description,
+      url: pageUrl,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: campaign.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl],
+    },
   }
+}
 
+function PledgePageShell({ campaign, children }: { campaign: PublicCampaign; children: ReactNode }) {
   return (
     <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24">
       <header className="min-w-0">
@@ -128,92 +131,193 @@ export default async function PledgePage({
           </p>
         </aside>
 
-        <div className="max-w-160 min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">
-          {later && (
-            <Callout title="Bạn đã có cam kết cho dự án này">
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                Cam kết {formatVnd(later.intended_amount)} đang ở trạng thái <PledgeStatusBadge status={later.status} />
-              </p>
-              <p>
-                <Link href={`/me/pledges/${later.reference_code}`} className="link">
-                  Xem cam kết
-                </Link>
-              </p>
-            </Callout>
-          )}
-
-          {open && (
-            <Callout tone="info" title={`Bạn đã cam kết ${formatVnd(open.intended_amount)}`}>
-              <p>
-                Mã cam kết <RefCode>{open.reference_code}</RefCode>.
-                {accepting
-                  ? " Bạn có thể đổi phần quà, số tiền hoặc hủy cam kết cho tới khi dự án kết thúc. Đổi cam kết sẽ tạo mã mới."
-                  : ""}
-              </p>
-              {openTierExpired && (
-                <p>
-                  Phần quà Early Bird bạn đã chọn đã hết hạn nhận cam kết mới, nhưng cam kết hiện tại của bạn vẫn giữ
-                  nguyên hiệu lực.
-                  {accepting ? " Bạn có thể giữ nguyên, hủy cam kết, hoặc chuyển sang một phần quà khác bên dưới." : ""}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <ButtonLink href={`/me/pledges/${open.reference_code}`} variant="secondary">
-                  Xem cam kết
-                </ButtonLink>
-                {accepting && (
-                  <ActionForm
-                    action={cancelPledge.bind(null, open.id)}
-                    confirm="Hủy cam kết này? Suất quà của bạn sẽ được nhả cho người khác."
-                  >
-                    <SubmitButton className={buttonClass({ variant: "danger" })}>Hủy cam kết</SubmitButton>
-                  </ActionForm>
-                )}
-              </div>
-            </Callout>
-          )}
-
-          {own ? (
-            <Callout title="Đây là dự án của bạn">
-              <p>Bạn không cam kết ủng hộ dự án của chính mình được.</p>
-              <p>
-                <Link href={`/chien-dich/${campaign.slug}`} className="link">
-                  Về trang dự án
-                </Link>
-              </p>
-            </Callout>
-          ) : accepting && !later ? (
-            <>
-              {!open && activeAmbassadorRef && (
-                <p className="rounded-md bg-primary-soft px-4 py-3 text-sm text-fg">
-                  Bạn đang ủng hộ qua lời kêu gọi của{" "}
-                  <span className="font-semibold">{activeAmbassadorRef.display_name}</span>.
-                </p>
-              )}
-              <PledgeForm
-                action={savePledge.bind(null, campaign.id, open?.id ?? null)}
-                changing={!!open}
-                tiers={tiers}
-                minContribution={campaign.min_contribution}
-                defaults={defaults}
-                currentTierId={open?.reward_tier_id ?? null}
-                nowIso={now.toISOString()}
-                ambassadorRef={open ? null : (activeAmbassadorRef?.ref_code ?? null)}
-              />
-            </>
-          ) : (
-            !later && (
-              <Callout title="Dự án hiện không nhận cam kết">
-                <p>
-                  <Link href={`/chien-dich/${campaign.slug}`} className="link">
-                    Về trang dự án
-                  </Link>
-                </p>
-              </Callout>
-            )
-          )}
-        </div>
+        <div className="max-w-160 min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">{children}</div>
       </div>
     </div>
+  )
+}
+
+/**
+ * "Ủng hộ dự án" for a back campaign (section 4.2 step 2).
+ * Unauthenticated visitors see `PublicPledgePreview` with the preselected reward
+ * tier, DB-verified `?ref=` ambassador attribution, and 0 ₫ upfront guarantee
+ * before signing in via DOS.Me (DOS/Give#820). Signed-in backers enter `PledgeForm`
+ * directly, or change/cancel an open pledge until `ends_at`.
+ */
+export default async function PledgePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const { slug } = await params
+  if (!SLUG_PATTERN.test(slug) || slug.length > 80) notFound()
+  const query = await searchParams
+  const tierParam = typeof query.tier === "string" && isUuid(query.tier) ? query.tier.toLowerCase() : null
+  const refParam = sanitizeAmbassadorRef(query.ref)
+  const returnPath = campaignPledgeHref(slug, { tierId: tierParam, refCode: refParam })
+  const session = await getSession()
+
+  if (!session) {
+    const loaded = await loadPublicCampaign(slug)
+    if (!loaded?.campaign || !isPublicStatus(loaded.campaign.status)) notFound()
+    const { campaign, db: anonDb } = loaded
+    if (campaign.type !== "back") redirect(`/chien-dich/${slug}`)
+
+    const [tiers, activeAmbassadorRef] = await Promise.all([
+      listPublicTiers(anonDb, campaign.id),
+      refParam ? getPublicAmbassadorRef(anonDb, campaign.id, refParam).catch(() => null) : Promise.resolve(null),
+    ])
+
+    const now = new Date()
+    const accepting = acceptsPledges(campaign, now)
+    const hasOpenTier = !!tierParam && tiers.some((t) => t.id === tierParam && !isTierUnavailable(t, now))
+    const preselectedTierId = accepting && hasOpenTier ? tierParam : null
+    const loginReturnPath = campaignPledgeHref(campaign.slug, {
+      tierId: preselectedTierId,
+      refCode: activeAmbassadorRef?.ref_code ?? null,
+    })
+
+    return (
+      <PledgePageShell campaign={campaign}>
+        <PublicPledgePreview
+          campaign={campaign}
+          tiers={tiers}
+          preselectedTierId={preselectedTierId}
+          requestedTierId={tierParam}
+          accepting={accepting}
+          activeAmbassadorRef={activeAmbassadorRef}
+          loginReturnPath={loginReturnPath}
+          nowIso={now.toISOString()}
+        />
+      </PledgePageShell>
+    )
+  }
+
+  const db = dbAs(session.accessToken)
+
+  let campaign, tiers, pledges, own
+  let activeAmbassadorRef: PublicAmbassadorRef | null = null
+  try {
+    campaign = await getCampaignBySlug(db, slug)
+    if (!campaign || !isPublicStatus(campaign.status)) notFound()
+    if (campaign.type !== "back") redirect(`/chien-dich/${slug}`)
+    ;[tiers, pledges, own, activeAmbassadorRef] = await Promise.all([
+      listPublicTiers(db, campaign.id),
+      ownPledgesOnCampaign(db, session.user.id, campaign.id),
+      organizesCampaign(db, campaign.id, session.user.id),
+      refParam ? getPublicAmbassadorRef(db, campaign.id, refParam).catch(() => null) : Promise.resolve(null),
+    ])
+  } catch (error) {
+    if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
+    throw error
+  }
+
+  const now = new Date()
+  const open = pledges.find((p) => p.status === "pledged") ?? null
+  // A pledge that has moved on (payment due, paid, ...) since the campaign ended.
+  const later = open ? null : (pledges.find((p) => p.status !== "cancelled" && p.status !== "pledged") ?? null)
+  const accepting = acceptsPledges(campaign, now)
+
+  const chosen = tierParam && tiers.some((t) => t.id === tierParam && !isTierUnavailable(t, now)) ? tierParam : null
+  const openTierExpired =
+    !!open?.reward_tier_id && tiers.some((t) => t.id === open.reward_tier_id && isTierExpired(t, now))
+  const openTier = open ? (openTierExpired ? null : (open.reward_tier_id ?? NO_REWARD)) : null
+  const defaults: PledgeDefaults = {
+    tier: chosen ?? openTier ?? (tiers.length === 0 ? NO_REWARD : ""),
+    amount: open && !openTierExpired && (!chosen || chosen === open.reward_tier_id) ? open.intended_amount : null,
+    public_name: open ? (open.public_name ?? "") : (session.user.name ?? ""),
+    anonymous: open?.is_anonymous ?? false,
+    message: open?.message ?? "",
+    shipping: open ? readShippingAddress(open.shipping_address) : null,
+  }
+
+  return (
+    <PledgePageShell campaign={campaign}>
+      {later && (
+        <Callout title="Bạn đã có cam kết cho dự án này">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            Cam kết {formatVnd(later.intended_amount)} đang ở trạng thái <PledgeStatusBadge status={later.status} />
+          </p>
+          <p>
+            <Link href={`/me/pledges/${later.reference_code}`} className="link">
+              Xem cam kết
+            </Link>
+          </p>
+        </Callout>
+      )}
+
+      {open && (
+        <Callout tone="info" title={`Bạn đã cam kết ${formatVnd(open.intended_amount)}`}>
+          <p>
+            Mã cam kết <RefCode>{open.reference_code}</RefCode>.
+            {accepting
+              ? " Bạn có thể đổi phần quà, số tiền hoặc hủy cam kết cho tới khi dự án kết thúc. Đổi cam kết sẽ tạo mã mới."
+              : ""}
+          </p>
+          {openTierExpired && (
+            <p>
+              Phần quà Early Bird bạn đã chọn đã hết hạn nhận cam kết mới, nhưng cam kết hiện tại của bạn vẫn giữ nguyên
+              hiệu lực.
+              {accepting ? " Bạn có thể giữ nguyên, hủy cam kết, hoặc chuyển sang một phần quà khác bên dưới." : ""}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <ButtonLink href={`/me/pledges/${open.reference_code}`} variant="secondary">
+              Xem cam kết
+            </ButtonLink>
+            {accepting && (
+              <ActionForm
+                action={cancelPledge.bind(null, open.id)}
+                confirm="Hủy cam kết này? Suất quà của bạn sẽ được nhả cho người khác."
+              >
+                <SubmitButton className={buttonClass({ variant: "danger" })}>Hủy cam kết</SubmitButton>
+              </ActionForm>
+            )}
+          </div>
+        </Callout>
+      )}
+
+      {own ? (
+        <Callout title="Đây là dự án của bạn">
+          <p>Bạn không cam kết ủng hộ dự án của chính mình được.</p>
+          <p>
+            <Link href={`/chien-dich/${campaign.slug}`} className="link">
+              Về trang dự án
+            </Link>
+          </p>
+        </Callout>
+      ) : accepting && !later ? (
+        <>
+          {!open && activeAmbassadorRef && (
+            <p className="rounded-md bg-primary-soft px-4 py-3 text-sm text-fg">
+              Bạn đang ủng hộ qua lời kêu gọi của{" "}
+              <span className="font-semibold">{activeAmbassadorRef.display_name}</span>.
+            </p>
+          )}
+          <PledgeForm
+            action={savePledge.bind(null, campaign.id, open?.id ?? null)}
+            changing={!!open}
+            tiers={tiers}
+            minContribution={campaign.min_contribution}
+            defaults={defaults}
+            currentTierId={open?.reward_tier_id ?? null}
+            nowIso={now.toISOString()}
+            ambassadorRef={open ? null : (activeAmbassadorRef?.ref_code ?? null)}
+          />
+        </>
+      ) : (
+        !later && (
+          <Callout title="Dự án hiện không nhận cam kết">
+            <p>
+              <Link href={`/chien-dich/${campaign.slug}`} className="link">
+                Về trang dự án
+              </Link>
+            </p>
+          </Callout>
+        )
+      )}
+    </PledgePageShell>
   )
 }
