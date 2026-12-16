@@ -466,7 +466,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     // Entering below MIN_GOAL (10.000 ₫) and blurring shows polite minimum-goal feedback
     setInputValue(previewGoal, "5000")
     act(() => {
-      previewGoal.dispatchEvent(new FocusEvent("blur", { bubbles: true }))
+      previewGoal.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
     })
     expect(container.querySelector("[data-preview-goal-formatted]")?.textContent?.replace(/\u00a0/g, " ")).toContain(
       "10.000 ₫"
