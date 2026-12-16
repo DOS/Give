@@ -228,13 +228,22 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(html).not.toContain("Khám phá chiến dịch")
 
       // Hero right column renders SampleFeaturedReceipt for nuoc-sach-ban-may (never an empty void).
+      expect(hero.className).toContain("bg-linear-to-b")
+      expect(hero.className).toContain("from-primary-soft/40")
       const sampleReceipt = hero.querySelector("[data-sample-featured-receipt]")
       expect(sampleReceipt).toBeTruthy()
       expect(sampleReceipt!.textContent).toContain("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
+      expect(sampleReceipt!.textContent).toContain("Tài khoản riêng xác minh")
       expect(sampleReceipt!.textContent).toContain("Sao kê công khai · Đối ứng CSR 1:1")
       expect(sampleReceipt!.textContent).not.toContain("Dữ liệu mẫu minh họa")
       expect(sampleReceipt!.textContent).not.toContain("Không nhận chuyển khoản thật")
       expect(sampleReceipt!.querySelector('a[href="/trai-nghiem?du-an=nuoc-sach-ban-may"]')).toBeTruthy()
+      const sampleHeroImg = sampleReceipt!.querySelector("[data-sample-featured-media] img")
+      expect(sampleHeroImg).toBeTruthy()
+      expect(sampleHeroImg?.getAttribute("fetchpriority")).toBe("high")
+      expect(decodeURIComponent(sampleHeroImg?.getAttribute("src") ?? "")).toContain(
+        "/images/demo/nuoc-sach-ban-may.jpg"
+      )
 
       // SampleShowcaseStrip replaces cold EmptyState and displays all 6 sample projects with filter tabs.
       expect(doc.querySelector("#quan-tam-heading")).toBeNull()
@@ -287,9 +296,15 @@ describe("HomePage (/, DOS/Give#233)", () => {
       ])
       expect(wayLinks.every((l) => l.href?.startsWith("/chien-dich"))).toBe(true)
 
-      // Trust strip (with /minh-bach charter link) and bottom organizer band still render.
+      // Visual Money-Flow diagram (with /minh-bach charter link) and bottom organizer band render cleanly.
       const trustStrip = doc.querySelector("#minh-bach")
       expect(trustStrip).toBeTruthy()
+      expect(trustStrip!.querySelector("#minh-bach-heading")?.textContent.trim()).toBe(
+        "Tiền đi thẳng vào tài khoản chiến dịch"
+      )
+      expect(trustStrip!.querySelector("[data-money-flow-diagram]")).toBeTruthy()
+      expect(trustStrip!.querySelectorAll("[data-money-flow-step]")).toHaveLength(3)
+      expect(trustStrip!.textContent).toContain("0% qua ví trung gian")
       const transparencyLink = trustStrip!.querySelector('a[href="/minh-bach"]')
       expect(transparencyLink?.textContent?.trim()).toBe("Tìm hiểu cách Give đối soát →")
       const organizerBand = doc.querySelector('section[aria-labelledby="to-chuc-heading"]')!
@@ -503,6 +518,11 @@ describe("HomePage (/, DOS/Give#233)", () => {
 
       const { doc } = await renderHome()
 
+      const heroImg = doc.querySelector("[data-featured-media] img")
+      expect(heroImg).toBeTruthy()
+      expect(heroImg?.getAttribute("fetchpriority")).toBe("high")
+      expect(heroImg?.getAttribute("loading")).not.toBe("lazy")
+
       const interestingImgs = Array.from(doc.querySelectorAll('section[aria-labelledby="quan-tam-heading"] img'))
       expect(interestingImgs).toHaveLength(3)
       for (const img of interestingImgs) {
@@ -595,7 +615,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const h1 = doc.querySelector("h1")
       expect(h1?.className.split(/\s+/)).toContain("text-balance")
 
-      const visibleSectionH2Ids = ["quan-tam-heading", "hai-cach-heading", "to-chuc-heading"]
+      const visibleSectionH2Ids = ["quan-tam-heading", "hai-cach-heading", "minh-bach-heading", "to-chuc-heading"]
       for (const id of visibleSectionH2Ids) {
         const heading = doc.getElementById(id)
         expect(heading?.tagName).toBe("H2")
