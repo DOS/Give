@@ -177,6 +177,7 @@ describe("CampaignCard", () => {
     expect(belowFold).toContain("motion-safe:group-hover:scale-[1.02]")
     expect(belowFold).toContain("group-hover:text-primary")
     expect(belowFold).not.toContain("group-hover:underline")
+    expect(belowFold).toContain("focus-visible:after:outline-solid")
     expect(belowFold).toContain(
       "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
     )
@@ -369,8 +370,17 @@ describe("CampaignCard", () => {
     // Header track must not establish a relative containing block so stretched-link covers full <article>
     expect(liveArticle.children[1].className.split(/\s+/)).not.toContain("relative")
     expect(liveArticle.children[1].querySelector("h3 a")?.className).toContain("after:absolute")
-    expect(liveArticle.children[1].querySelector("[data-organizer-link]")?.className).toContain("relative")
-    expect(liveArticle.children[1].querySelector("[data-organizer-link]")?.className).toContain("z-10")
+    const organizerLink = liveArticle.children[1].querySelector("[data-organizer-link]")!
+    expect(organizerLink.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "relative",
+        "z-10",
+        "outline-none",
+        "focus:outline-none",
+        "focus-visible:outline-solid",
+        "focus-visible:outline-2",
+      ])
+    )
     // Track 3: ProgressBar
     expect(liveArticle.children[2].querySelector('[role="progressbar"]')).not.toBeNull()
     // Track 4: Figures

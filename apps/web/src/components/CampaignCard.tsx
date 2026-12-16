@@ -131,6 +131,7 @@ export function CampaignCard({
               "group-has-[[data-organizer-link]:hover]:text-fg motion-reduce:transition-none",
               "after:absolute after:inset-0 after:rounded-md after:content-['']",
               "outline-none focus:outline-none focus-visible:outline-none",
+              "focus-visible:after:outline-solid",
               "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
             )}
           >
@@ -146,7 +147,9 @@ export function CampaignCard({
                 className={cn(
                   "relative z-10 truncate rounded text-muted underline-offset-4 transition-colors duration-150",
                   "hover:text-fg hover:underline hover:decoration-border/70",
-                  "outline-none focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  "outline-none focus:outline-none",
+                  "focus-visible:outline-solid",
+                  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 )}
               >
                 {organizer.display_name}

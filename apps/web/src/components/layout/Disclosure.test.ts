@@ -357,15 +357,36 @@ describe("Disclosure (DESIGN.md 6, Menus and keyboard focus)", () => {
       expect(document.body.style.overflow).toBe("clip")
     })
 
-    it("auto-closes and releases body scroll lock when viewport resize hides the responsive trigger", () => {
-      const { trigger, panel } = renderDisclosure({ lockScroll: true })
+    it("auto-closes and releases body scroll lock when viewport resize hides a responsive ancestor wrapper", () => {
+      const { disclosureRoot, trigger, panel } = renderDisclosure({ lockScroll: true })
       act(() => {
         trigger.click()
       })
       expect(panel.hidden).toBe(false)
       expect(document.body.style.overflow).toBe("hidden")
 
-      trigger.style.display = "none"
+      // Responsive `md:hidden` sits on Disclosure's root while trigger itself stays non-"none".
+      disclosureRoot.style.display = "none"
+      expect(getComputedStyle(trigger).display).not.toBe("none")
+      act(() => {
+        window.dispatchEvent(new Event("resize"))
+      })
+
+      expect(panel.hidden).toBe(true)
+      expect(trigger.getAttribute("aria-expanded")).toBe("false")
+      expect(document.body.style.overflow).toBe("")
+
+      // Responsive `lg:hidden` sits on an outer ancestor wrapper (e.g. SiteHeader mobileActions).
+      disclosureRoot.style.display = ""
+      act(() => {
+        trigger.click()
+      })
+      expect(panel.hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+
+      const ancestorWrapper = disclosureRoot.parentElement!
+      ancestorWrapper.style.display = "none"
+      expect(getComputedStyle(trigger).display).not.toBe("none")
       act(() => {
         window.dispatchEvent(new Event("resize"))
       })

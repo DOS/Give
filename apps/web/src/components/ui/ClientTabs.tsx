@@ -111,7 +111,9 @@ export function ClientTabsTrigger({ className, ...props }: ComponentProps<typeof
       data-slot="tabs-trigger"
       className={cn(
         "relative -mx-1 inline-flex h-11 shrink-0 cursor-pointer items-center gap-1 rounded px-1 pb-0.5 text-base font-semibold whitespace-nowrap text-muted transition-colors duration-150",
-        "outline-none focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+        "outline-none focus:outline-none",
+        "focus-visible:outline-solid",
+        "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
         "disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none",
         "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150 motion-reduce:after:transition-none",
         "hover:text-fg hover:after:bg-border",
@@ -130,6 +132,7 @@ export function ClientTabsContent({ className, ...props }: ComponentProps<typeof
       data-slot="tabs-content"
       className={cn(
         "mt-6 min-w-0 outline-none focus:outline-none",
+        "focus-visible:outline-solid",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         className
       )}

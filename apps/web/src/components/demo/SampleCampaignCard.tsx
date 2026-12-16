@@ -92,6 +92,7 @@ export function SampleCampaignCard({
               "inline-block min-h-11 transition-colors duration-150 group-hover:text-primary motion-reduce:transition-none",
               "after:absolute after:inset-0 after:rounded-md after:content-['']",
               "outline-none focus:outline-none focus-visible:outline-none",
+              "focus-visible:after:outline-solid",
               "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
             )}
           >

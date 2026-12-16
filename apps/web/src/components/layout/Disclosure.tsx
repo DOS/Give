@@ -94,8 +94,11 @@ export function Disclosure({
       if (root.current && !root.current.contains(event.target as Node)) setOpen(false)
     }
     const onResize = () => {
-      if (trigger.current && getComputedStyle(trigger.current).display === "none") {
-        setOpen(false)
+      for (let node: HTMLElement | null = trigger.current; node; node = node.parentElement) {
+        if (getComputedStyle(node).display === "none") {
+          setOpen(false)
+          return
+        }
       }
     }
     document.addEventListener("keydown", onKey)

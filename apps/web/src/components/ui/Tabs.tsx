@@ -63,7 +63,9 @@ export function TabNav({
                 aria-current={item.current ? "page" : undefined}
                 className={clsx(
                   "relative -mx-1 inline-flex h-11 items-center gap-1 rounded px-1 pb-0.5 text-base font-semibold whitespace-nowrap transition-colors duration-150",
-                  "outline-none focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                  "outline-none focus:outline-none",
+                  "focus-visible:outline-solid",
+                  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
                   "after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:transition-colors after:duration-150",
                   item.current ? "text-fg after:bg-primary" : "text-muted hover:text-fg hover:after:bg-border"
                 )}
@@ -135,7 +137,9 @@ export function SectionNav({
                   aria-current={item.current ? "page" : undefined}
                   className={clsx(
                     "flex min-h-11 items-center justify-between gap-2 rounded px-3 text-base transition-colors duration-150",
-                    "outline-none focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary",
+                    "outline-none focus:outline-none",
+                    "focus-visible:outline-solid",
+                    "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary",
                     item.current ? "bg-primary-soft font-semibold text-primary" : "text-fg hover:bg-surface"
                   )}
                 >
@@ -234,7 +238,9 @@ export function SegmentedNav({
               aria-current={item.current ? "page" : undefined}
               className={clsx(
                 "inline-flex h-9 items-center rounded px-2.5 text-sm font-semibold whitespace-nowrap transition-colors duration-150",
-                "outline-none focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                "outline-none focus:outline-none",
+                "focus-visible:outline-solid",
+                "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
                 item.current ? "bg-raised text-fg ring-1 ring-border ring-inset" : "text-muted hover:text-fg"
               )}
             >

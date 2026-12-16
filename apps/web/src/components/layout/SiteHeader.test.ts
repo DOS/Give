@@ -157,9 +157,68 @@ describe("SiteHeader mobile menu & mobile search opaque drawers and scrim (DOS/G
       expect(backdrops[1].hidden).toBe(true)
       expect(document.body.style.overflow).toBe("")
       expect(document.activeElement).toBe(menuTrigger)
+
+      // Open mobile menu, then hide the lg:hidden mobileActions ancestor across breakpoint resize
+      act(() => {
+        menuTrigger.click()
+      })
+      expect(menuPanel.hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+
+      const mobileActions = menuTrigger.parentElement!.parentElement as HTMLElement
+      mobileActions.style.display = "none"
+      expect(getComputedStyle(menuTrigger).display).not.toBe("none")
+      act(() => {
+        window.dispatchEvent(new Event("resize"))
+      })
+      expect(menuPanel.hidden).toBe(true)
+      expect(document.body.style.overflow).toBe("")
     } finally {
       act(() => root.unmount())
       host.remove()
+    }
+  })
+
+  it("pairs focus-visible:outline-solid with focus-visible:outline-2 and strips it on bellButton", () => {
+    const html = renderToStaticMarkup(
+      createElement(SiteHeader, {
+        session: { user: { id: "u-1", email: "user@dos.me", name: "An" }, accessToken: "jwt" },
+        unread: "3",
+      })
+    )
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    const searchTrigger = doc.querySelector('button[aria-label="Tìm kiếm"]')!
+    const menuTrigger = doc.querySelector('button[aria-label="Mở menu"]')!
+    const accountTrigger = doc.querySelector('button[aria-label="Tài khoản: An"]')!
+    const followingLink = doc.querySelector('a[href="/me/following"]')!
+    const logoutBtn = doc.querySelector('form[action="/auth/logout"] button[type="submit"]')!
+
+    for (const el of [searchTrigger, menuTrigger, accountTrigger, followingLink, logoutBtn]) {
+      expect(el.className.split(/\s+/)).toEqual(
+        expect.arrayContaining([
+          "outline-none",
+          "focus:outline-none",
+          "focus-visible:outline-solid",
+          "focus-visible:outline-2",
+        ])
+      )
+    }
+
+    // Bell icon links draw their ring on ::after above the unread badge; cn() strips focus-visible:outline-solid.
+    const bellLinks = [...doc.querySelectorAll('a[href="/me/notices"][aria-label]')]
+    expect(bellLinks).toHaveLength(2)
+    for (const bell of bellLinks) {
+      const tokens = bell.className.split(/\s+/)
+      expect(tokens).toEqual(
+        expect.arrayContaining([
+          "focus-visible:outline-none",
+          "focus-visible:after:outline-solid",
+          "focus-visible:after:outline-2",
+        ])
+      )
+      expect(tokens).not.toContain("focus-visible:outline-solid")
     }
   })
 })

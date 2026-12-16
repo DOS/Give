@@ -6,6 +6,7 @@ import { NavLink } from "@/components/layout/NavLink"
 import { buttonClass } from "@/components/ui/Button"
 import { BellIcon, ChevronDownIcon, CloseIcon, MenuIcon, SearchIcon } from "@/components/ui/icons"
 import type { Session } from "@/lib/auth/session"
+import { cn } from "@/lib/utils"
 
 /*
  * Icon buttons sit side by side and menu links stack 4px apart or closer, so
@@ -14,15 +15,18 @@ import type { Session } from "@/lib/auth/session"
  * next control's box too (DESIGN.md 6, Focus ring).
  */
 const iconButton =
-  "relative inline-flex size-11 shrink-0 items-center justify-center rounded text-fg outline-none transition-colors duration-150 hover:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
+  "relative inline-flex size-11 shrink-0 items-center justify-center rounded text-fg outline-none transition-colors duration-150 hover:bg-surface focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
 /*
  * The bell's unread badge sits in the corner the inside ring runs through, and
  * a positioned badge paints over an outline: draw the ring on ::after, above
  * the badge, at the same place (2px wide, 2px in from the edge).
  */
-const bellButton = `${iconButton} focus-visible:outline-none focus-visible:after:absolute focus-visible:after:inset-1 focus-visible:after:z-10 focus-visible:after:outline-2 focus-visible:after:outline-primary focus-visible:after:content-['']`
+const bellButton = cn(
+  iconButton,
+  "focus-visible:outline-none focus-visible:after:absolute focus-visible:after:inset-1 focus-visible:after:z-10 focus-visible:after:outline-solid focus-visible:after:outline-2 focus-visible:after:outline-primary focus-visible:after:content-['']"
+)
 const menuLink =
-  "flex min-h-11 items-center rounded px-3 text-base text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
+  "flex min-h-11 items-center rounded px-3 text-base text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
 
 /** The search box: a plain GET to discovery, so it works before hydration. */
 function SearchForm({ id, className }: { id: string; className?: string }) {
@@ -102,7 +106,7 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
           {session ? (
             <Disclosure
               label={`Tài khoản: ${name}`}
-              buttonClassName="inline-flex h-9 max-w-48 items-center gap-1 rounded px-3 text-sm font-semibold text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              buttonClassName="inline-flex h-9 max-w-48 items-center gap-1 rounded px-3 text-sm font-semibold text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               button={
                 <>
                   <span className="truncate">{name}</span>
