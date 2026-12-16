@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -116,7 +118,7 @@ describe("Accordion (Radix Accordion + DESIGN.md 6 & 10)", () => {
     expect(document.activeElement).toBe(triggers[0])
   })
 
-  it("preserves closed panel text in SSR HTML when forceMount is set (SEO & print)", () => {
+  it("preserves closed panel text in SSR HTML with forceMount disclosure classes", () => {
     const html = renderToStaticMarkup(
       createElement(
         Accordion,
@@ -132,8 +134,25 @@ describe("Accordion (Radix Accordion + DESIGN.md 6 & 10)", () => {
 
     expect(html).toContain("<h4")
     expect(html).toContain("Sao kê được công khai theo thời gian thực.")
-    expect(html).toContain("data-[state=closed]:hidden")
+    expect(html).not.toContain("data-[state=closed]:hidden")
+    expect(html).toContain("accordion-content")
+    expect(html).toContain("data-force-mount")
+    expect(html).toContain("data-[state=open]:animate-accordion-down")
+    expect(html).toContain("data-[state=closed]:animate-accordion-up")
+    expect(html).toContain("motion-reduce:animate-none")
+    expect(html).toContain("motion-reduce:transition-none")
     expect(html).toContain("print:block")
-    expect(html).toContain("starting:opacity-0")
+  })
+
+  it("wires --radix-accordion-content-height keyframes and forceMount transitions in globals.css", () => {
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8")
+
+    expect(css).toContain("--animate-accordion-down: give-accordion-down var(--duration-base) var(--ease-out-quart);")
+    expect(css).toContain("--animate-accordion-up: give-accordion-up var(--duration-fast) var(--ease-out-quart);")
+    expect(css).toMatch(/@keyframes give-accordion-down\s*\{[\s\S]*?height:\s*var\(--radix-accordion-content-height\);/)
+    expect(css).toMatch(/@keyframes give-accordion-up\s*\{[\s\S]*?height:\s*var\(--radix-accordion-content-height\);/)
+    expect(css).toContain(".accordion-content[data-force-mount]")
+    expect(css).toContain("grid-template-rows: 0fr;")
+    expect(css).toContain("visibility: hidden;")
   })
 })

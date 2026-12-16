@@ -42,8 +42,12 @@ export function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          "z-50 max-w-xs rounded border border-border bg-raised px-3 py-2 text-sm text-fg shadow-float",
-          "opacity-100 transition-opacity duration-150 data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+          "floating-surface",
+          "z-50 max-h-[calc(100dvh-6rem)] max-w-xs overflow-y-auto rounded border border-border bg-raised px-3 py-2 text-sm text-fg shadow-float",
+          "opacity-100 transition-opacity duration-150 ease-out data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+          "[transition-behavior:allow-discrete]",
+          "motion-reduce:animate-none",
+          "print:hidden",
           className
         )}
         {...props}

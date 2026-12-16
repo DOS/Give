@@ -91,8 +91,11 @@ export function SelectContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          "relative z-50 max-h-96 min-w-32 overflow-hidden rounded-md border border-border bg-raised text-fg opacity-100 shadow-float",
+          "floating-surface",
+          "relative z-50 max-h-[calc(100dvh-6rem)] min-w-32 overflow-hidden rounded-md border border-border bg-raised text-fg opacity-100 shadow-float",
           "transition-opacity duration-150 ease-out data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+          "[transition-behavior:allow-discrete]",
+          "motion-reduce:animate-none",
           className
         )}
         {...props}

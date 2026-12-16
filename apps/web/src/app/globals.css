@@ -30,6 +30,13 @@
   --warning-soft: #fffaeb;
   --scrim: rgb(17 19 24 / 0.5);
 
+  /* Section 5 & 10 (DESIGN.md v2): semantic motion & hover elevation tokens. */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-spring-subtle: linear(0, 0.06 4%, 0.25 10%, 0.56 18%, 0.84 27%, 0.99 36%, 1.03 46%, 1.01 64%, 1);
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --shadow-card-hover: 0 8px 24px -6px rgb(17 19 24 / 0.08), 0 2px 6px -2px rgb(17 19 24 / 0.04);
+
   /* Section 2.1: one container for the whole site. */
   --container-max: 1200px;
   --gutter: 16px;
@@ -66,6 +73,7 @@
     --warning: #fdb022;
     --warning-soft: #2a1f0a;
     --scrim: rgb(0 0 0 / 0.6);
+    --shadow-card-hover: 0 10px 28px -6px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.32);
   }
 }
 
@@ -91,6 +99,7 @@
   --warning: #b54708;
   --warning-soft: #fffaeb;
   --scrim: rgb(17 19 24 / 0.5);
+  --shadow-card-hover: 0 8px 24px -6px rgb(17 19 24 / 0.08), 0 2px 6px -2px rgb(17 19 24 / 0.04);
 }
 
 :root:has([data-embed-theme="dark"]),
@@ -114,6 +123,7 @@
   --warning: #fdb022;
   --warning-soft: #2a1f0a;
   --scrim: rgb(0 0 0 / 0.6);
+  --shadow-card-hover: 0 10px 28px -6px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.32);
 }
 
 @theme inline {
@@ -143,6 +153,12 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-scrim: var(--scrim);
+
+  --shadow-card-hover: var(--shadow-card-hover);
+  --ease-out-quart: var(--ease-out-quart);
+  --ease-spring-subtle: var(--ease-spring-subtle);
+  --animate-accordion-down: give-accordion-down var(--duration-base) var(--ease-out-quart);
+  --animate-accordion-up: give-accordion-up var(--duration-fast) var(--ease-out-quart);
 }
 
 @theme {
@@ -194,6 +210,7 @@
     -webkit-text-size-adjust: 100%;
     overflow-x: clip;
     scrollbar-gutter: stable;
+    scroll-padding-top: 5rem;
   }
 
   body {
@@ -215,6 +232,57 @@
   p,
   blockquote {
     text-wrap: pretty;
+  }
+
+  /* Vietnamese-diacritic-safe link underline defaults (clears under-dots ạ, ệ, ộ). */
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-skip-ink: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  @supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+      html {
+        interpolate-size: allow-keywords;
+      }
+    }
+  }
+
+  /*
+   * Smooth native `<details>` disclosures across Give (excluding `[data-dropdown]`
+   * floating menu/sheet triggers). Degrades cleanly to instant open/close where
+   * `interpolate-size` or `::details-content` is unsupported.
+   */
+  details:not([data-dropdown])::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+
+  details:not([data-dropdown]):not([open])::details-content {
+    block-size: 0;
+    opacity: 0;
+  }
+
+  details:not([data-dropdown])[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+    overflow-clip-margin: 6px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    details:not([data-dropdown])::details-content {
+      transition-property: block-size, opacity, content-visibility, display;
+      transition-duration: var(--duration-base);
+      transition-timing-function: var(--ease-out-quart);
+      transition-behavior: allow-discrete;
+    }
   }
 
   :focus-visible {
@@ -264,11 +332,18 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto !important;
+    }
+
     *,
     *::before,
     *::after {
-      transition-duration: 0.01ms !important;
-      animation-duration: 0.01ms !important;
+      animation-duration: 0s !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
     }
   }
 }
@@ -350,9 +425,315 @@
   @apply rounded-md border border-border bg-raised;
 }
 
-/* An in-text link: primary, underlined on hover. */
+/* An in-text link: primary, underlined on hover, clearing Vietnamese under-dots. */
 @utility link {
   @apply font-semibold text-primary underline-offset-4 hover:underline;
+  text-decoration-skip-ink: auto;
+}
+
+@keyframes give-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Section 6 & 10: calm editorial Skeleton shimmer using Give semantic surface tokens only. */
+@utility animate-shimmer {
+  --shimmer-sheen: color-mix(in oklab, var(--surface) 52%, var(--border));
+  background-color: var(--surface);
+  background-image: linear-gradient(90deg, var(--surface) 25%, var(--shimmer-sheen) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: give-shimmer 1.8s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+  }
+
+  @media print {
+    animation: none;
+    background-image: none;
+  }
+}
+
+@keyframes give-accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes give-accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes give-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes give-sheet-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+}
+
+@keyframes give-popover-out-bottom {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -0.25rem;
+  }
+}
+
+@keyframes give-popover-out-top {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 0.25rem;
+  }
+}
+
+@keyframes give-toast-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+
+@keyframes give-toast-swipe-out {
+  from {
+    opacity: 1;
+    translate: var(--radix-toast-swipe-end-x, 0) 0;
+  }
+  to {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+
+/*
+ * Radix Accordion `forceMount` mode: keeps SEO/print FAQ answers in SSR HTML
+ * while animating smoothly via CSS Grid `0fr -> 1fr` and hiding closed content
+ * from keyboard Tab order and assistive tech via delayed discrete `visibility`.
+ */
+.accordion-content[data-force-mount] {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  animation: none;
+  transition-property: grid-template-rows, opacity, visibility;
+  transition-duration: var(--duration-base), var(--duration-base), 0s;
+  transition-timing-function: var(--ease-out-quart), var(--ease-out-quart), linear;
+  transition-delay: 0s, 0s, 0s;
+}
+
+.accordion-content[data-force-mount][data-state="closed"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition-duration: var(--duration-fast), var(--duration-fast), 0s;
+  transition-delay: 0s, 0s, var(--duration-fast);
+}
+
+/*
+ * Section 6 & 10: discrete top-layer entry & exit motion for Dialog, ModalDialog,
+ * mobile Bottom Sheet (`max-sm:`), Dropdown, Select, Tooltip, and Toast.
+ */
+.dialog-overlay {
+  transition-property: opacity, display, overlay;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+.dialog-content {
+  transition-property: opacity, translate, display, overlay;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-overlay[data-state="closed"] {
+    animation: give-fade-out var(--duration-fast) var(--ease-out-quart) forwards;
+  }
+
+  @media (width < 40rem) {
+    .dialog-content {
+      translate: 0 0;
+
+      @starting-style {
+        translate: 0 1.5rem;
+      }
+    }
+
+    .dialog-content[data-state="closed"] {
+      animation: give-sheet-out var(--duration-fast) var(--ease-out-quart) forwards;
+    }
+  }
+
+  @media (width >= 40rem) {
+    .dialog-content[data-state="closed"] {
+      animation: give-fade-out var(--duration-fast) var(--ease-out-quart) forwards;
+    }
+  }
+}
+
+.dropdown-scrim {
+  transition-property: opacity, display;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+details[data-dropdown]:not([open]) .dropdown-scrim {
+  opacity: 0;
+}
+
+.dropdown-panel {
+  transition-property: opacity, translate, display;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+details[data-dropdown]:not([open]) .dropdown-panel {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details[data-dropdown]::details-content {
+    transition-property: content-visibility, display;
+    transition-duration: var(--duration-fast);
+    transition-behavior: allow-discrete;
+  }
+
+  @media (width < 48rem) {
+    details[data-dropdown][open] .dropdown-panel {
+      translate: 0 0;
+
+      @starting-style {
+        translate: 0 1rem;
+      }
+    }
+
+    details[data-dropdown]:not([open]) .dropdown-panel {
+      translate: 0 1rem;
+    }
+  }
+
+  @media (width >= 48rem) {
+    details[data-dropdown][open] .dropdown-panel {
+      translate: 0 0;
+
+      @starting-style {
+        translate: 0 -0.25rem;
+      }
+    }
+
+    details[data-dropdown]:not([open]) .dropdown-panel {
+      translate: 0 -0.25rem;
+    }
+  }
+}
+
+.floating-surface {
+  transition-property: opacity, translate, display, overlay;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .floating-surface[data-side="bottom"] {
+    translate: 0 0;
+
+    @starting-style {
+      translate: 0 -0.25rem;
+    }
+  }
+
+  .floating-surface[data-side="top"] {
+    translate: 0 0;
+
+    @starting-style {
+      translate: 0 0.25rem;
+    }
+  }
+
+  .floating-surface[data-state="closed"] {
+    animation: give-popover-out-bottom var(--duration-fast) var(--ease-out-quart) forwards;
+  }
+
+  .floating-surface[data-side="top"][data-state="closed"] {
+    animation: give-popover-out-top var(--duration-fast) var(--ease-out-quart) forwards;
+  }
+}
+
+.toast-surface {
+  transition-property: opacity, translate, display, overlay;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast-surface {
+    translate: 0 0;
+
+    @starting-style {
+      translate: 0 0.5rem;
+    }
+  }
+
+  .toast-surface[data-swipe="move"] {
+    translate: var(--radix-toast-swipe-move-x, 0) 0;
+    transition: none;
+  }
+
+  .toast-surface[data-swipe="end"] {
+    animation: give-toast-swipe-out var(--duration-fast) var(--ease-out-quart) forwards;
+  }
+
+  .toast-surface[data-state="closed"] {
+    animation: give-toast-out var(--duration-fast) var(--ease-out-quart) forwards;
+  }
 }
 
 /*
@@ -376,12 +757,22 @@
 .infotip-popover {
   display: none;
   opacity: 0;
-  transition: opacity 150ms ease-out;
+  transition-property: opacity, translate, display, overlay;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-quart);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .infotip-popover {
+    translate: 0 -0.25rem;
+  }
 }
 
 .infotip-popover:popover-open {
   display: block;
   opacity: 1;
+  translate: 0 0;
 }
 
 /* Fallback for pre-Popover browsers only (Prettier would otherwise space `selector(:popover-open)`). */
@@ -390,12 +781,19 @@
   .infotip-popover[data-open="true"] {
     display: block;
     opacity: 1;
+    translate: 0 0;
   }
 }
 
 @starting-style {
   .infotip-popover:popover-open {
     opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .infotip-popover:popover-open {
+      translate: 0 -0.25rem;
+    }
   }
 }
 
@@ -414,6 +812,19 @@
       flip-block,
       flip-inline,
       flip-block flip-inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accordion-content[data-force-mount],
+  .dialog-overlay,
+  .dialog-content,
+  .dropdown-scrim,
+  .dropdown-panel,
+  .floating-surface,
+  .toast-surface {
+    animation: none;
+    transition: none;
   }
 }
 
@@ -449,6 +860,20 @@
     min-height: 0;
     background: #ffffff;
     color: #000000;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .accordion-content[data-force-mount] {
+    display: block !important;
+    height: auto !important;
+    opacity: 1 !important;
+    visibility: visible !important;
   }
 
   [data-site-header],

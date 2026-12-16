@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+
 import { act, createElement, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -226,37 +228,64 @@ describe("Dialog primitive (DOS/Give#497)", () => {
 
     const overlay = document.body.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!
     const dialog = document.body.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
+    const grabber = dialog.querySelector<HTMLElement>('[data-slot="dialog-grabber"]')!
     const title = dialog.querySelector<HTMLElement>('[data-slot="dialog-title"]')!
     const description = dialog.querySelector<HTMLElement>('[data-slot="dialog-description"]')!
     const closeButton = dialog.querySelector<HTMLElement>('button[aria-label="Đóng"]')!
 
-    // Semantic tokens + DESIGN.md elevation/shape/focus rules
+    // Semantic tokens + DESIGN.md elevation/shape/focus rules + v2 mobile Bottom Sheet
+    expect(overlay.className).toContain("dialog-overlay")
     expect(overlay.className).toContain("bg-scrim")
     expect(overlay.className).toContain("overflow-hidden")
     expect(overlay.className).toContain("overscroll-contain")
     expect(overlay.className).toContain("transition-opacity")
     expect(overlay.className).toContain("duration-150")
     expect(overlay.className).toContain("starting:opacity-0")
+    expect(overlay.className).toContain("[transition-behavior:allow-discrete]")
+    expect(overlay.className).toContain("max-sm:items-end")
+    expect(overlay.className).toContain("max-sm:p-0")
     expect(overlay.className).toContain("motion-reduce:transition-none")
+    expect(overlay.className).toContain("motion-reduce:animate-none")
 
+    expect(dialog.className).toContain("dialog-content")
     expect(dialog.className).toContain("bg-raised")
     expect(dialog.className).toContain("border-border")
     expect(dialog.className).toContain("shadow-float")
     expect(dialog.className).toContain("rounded-md")
+    expect(dialog.className).toContain("max-h-[calc(100dvh-2rem)]")
+    expect(dialog.className).toContain("max-sm:max-h-[88dvh]")
+    expect(dialog.className).toContain("max-sm:max-w-none")
+    expect(dialog.className).toContain("max-sm:rounded-t-md")
+    expect(dialog.className).toContain("max-sm:rounded-b-none")
+    expect(dialog.className).toContain("max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]")
     expect(dialog.className).toContain("overscroll-contain")
     expect(dialog.className).toContain("transition-opacity")
     expect(dialog.className).toContain("duration-150")
     expect(dialog.className).toContain("starting:opacity-0")
+    expect(dialog.className).toContain("[transition-behavior:allow-discrete]")
     expect(dialog.className).toContain("motion-reduce:transition-none")
+    expect(dialog.className).toContain("motion-reduce:animate-none")
+
+    expect(grabber).not.toBeNull()
+    expect(grabber.getAttribute("aria-hidden")).toBe("true")
+    expect(grabber.className).toContain("bg-border")
+    expect(grabber.className).toContain("rounded")
+    expect(grabber.className).toContain("sm:hidden")
+    expect(grabber.className).not.toContain("rounded-full")
 
     expect(title.className).toContain("text-fg")
     expect(description.className).toContain("text-muted")
     expect(closeButton.className).toContain("size-11")
     expect(closeButton.className).toContain("focus-visible:-outline-offset-4")
 
-    for (const el of [overlay, dialog, title, description, closeButton]) {
+    for (const el of [overlay, dialog, grabber, title, description, closeButton]) {
       expect(el.className).not.toMatch(RAW_PALETTE_CLASS)
       expect(el.className).not.toMatch(FORBIDDEN_MOTION_CLASS)
     }
+
+    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8")
+    expect(css).toContain("transition-property: opacity, display, overlay;")
+    expect(css).toContain("transition-property: opacity, translate, display, overlay;")
+    expect(css).toContain("transition-behavior: allow-discrete;")
   })
 })

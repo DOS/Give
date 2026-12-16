@@ -52,27 +52,25 @@ export function ModalDialog({
         if (!nextOpen) onClose()
       }}
     >
-      {open && (
-        <DialogContent
-          showCloseButton={false}
-          aria-labelledby={titleId}
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => {
-            if (returnFocusRef?.current) {
-              event.preventDefault()
-              returnFocusRef.current.focus()
-            }
-          }}
-        >
-          <DialogHeader className="flex-row items-center justify-between gap-4">
-            <DialogTitle id={titleId}>{title}</DialogTitle>
-            <DialogClose aria-label="Đóng" className={DIALOG_CLOSE_BUTTON_CLASS}>
-              <CloseIcon width={24} height={24} />
-            </DialogClose>
-          </DialogHeader>
-          {children}
-        </DialogContent>
-      )}
+      <DialogContent
+        showCloseButton={false}
+        aria-labelledby={titleId}
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          if (returnFocusRef?.current) {
+            event.preventDefault()
+            returnFocusRef.current.focus()
+          }
+        }}
+      >
+        <DialogHeader className="flex-row items-center justify-between gap-4">
+          <DialogTitle id={titleId}>{title}</DialogTitle>
+          <DialogClose aria-label="Đóng" className={DIALOG_CLOSE_BUTTON_CLASS}>
+            <CloseIcon width={24} height={24} />
+          </DialogClose>
+        </DialogHeader>
+        {children}
+      </DialogContent>
     </Dialog>
   )
 }

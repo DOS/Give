@@ -105,13 +105,17 @@ describe("Select (Radix Select + DESIGN.md tokens)", () => {
 
     const content = document.body.querySelector<HTMLElement>('[data-slot="select-content"]')!
     expect(content).not.toBeNull()
+    expect(content.className).toContain("floating-surface")
+    expect(content.className).toContain("max-h-[calc(100dvh-6rem)]")
     expect(content.className).toContain("bg-raised")
     expect(content.className).toContain("border-border")
     expect(content.className).toContain("shadow-float")
     expect(content.className).toContain("rounded-md")
     expect(content.className).toContain("transition-opacity")
     expect(content.className).toContain("duration-150")
+    expect(content.className).toContain("[transition-behavior:allow-discrete]")
     expect(content.className).toContain("motion-reduce:transition-none")
+    expect(content.className).toContain("motion-reduce:animate-none")
     // DESIGN.md 10: no scale/lift animations.
     expect(content.className).not.toContain("scale-")
     expect(content.className).not.toContain("translate-")

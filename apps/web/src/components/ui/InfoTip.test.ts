@@ -156,7 +156,10 @@ describe("InfoTip SSR & design tokens (DOS/Give#696)", () => {
     expect(popover.className).toContain("border-border")
     expect(popover.className).toContain("rounded-md")
     expect(popover.className).toContain("shadow-float")
+    expect(popover.className).toContain("max-h-[calc(100dvh-6rem)]")
     expect(popover.className).toContain("max-w-[min(20rem,calc(100vw-2rem))]")
+    expect(popover.className).toContain("overflow-y-auto")
+    expect(popover.className).toContain("overscroll-contain")
     expect(popover.className).toContain("motion-reduce:transition-none")
     expect(popover.className).toContain("print:hidden")
     expect(html).not.toMatch(RAW_PALETTE_CLASS)
@@ -374,6 +377,8 @@ describe("globals.css InfoTip CSS Anchor Positioning & print guards", () => {
     expect(basePopoverBlock).toBeDefined()
     expect(basePopoverBlock).not.toContain("inset: auto")
     expect(basePopoverBlock).not.toContain("margin: 0")
+    expect(basePopoverBlock).toContain("transition-property: opacity, translate, display, overlay;")
+    expect(basePopoverBlock).toContain("transition-behavior: allow-discrete;")
 
     // Ensure `[data-open="true"]` fallback is gated inside `@supports not selector(:popover-open)`.
     const fallbackSupportsBlock = css.match(/@supports not selector\(:popover-open\) \{[\s\S]*?\n\}/)?.[0]

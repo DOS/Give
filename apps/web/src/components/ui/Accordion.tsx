@@ -69,24 +69,39 @@ export function AccordionTrigger({
 }
 
 /**
- * Accordion disclosure panel with opacity-only 150ms entry motion (`starting:opacity-0`,
- * `DESIGN.md` Section 10) and `prefers-reduced-motion` safety.
+ * Accordion disclosure panel with smooth height + opacity motion (`--radix-accordion-content-height`,
+ * `DESIGN.md` v2 Sections 6 & 10) and `prefers-reduced-motion` / `@media print` safety.
  *
  * Pass `forceMount` when closed answers must stay in the SSR HTML for SEO
- * crawlability and print output (`data-[state=closed]:hidden` keeps closed panels
- * out of visual layout, tab order, and screen readers while `print:block` reveals
- * them on paper).
+ * crawlability and print output (`.accordion-content[data-force-mount]` animates
+ * via CSS Grid `0fr -> 1fr` with delayed `visibility: hidden` so closed panels
+ * stay out of tab order and screen readers while `print:block` reveals them on paper).
  */
-export function AccordionContent({ className, children, ...props }: ComponentProps<typeof AccordionPrimitive.Content>) {
+export function AccordionContent({
+  className,
+  children,
+  forceMount,
+  ...props
+}: ComponentProps<typeof AccordionPrimitive.Content>) {
   return (
     <AccordionPrimitive.Content
       data-slot="accordion-content"
+      data-force-mount={forceMount ? "" : undefined}
+      forceMount={forceMount}
       className={cn(
-        "overflow-hidden text-base text-fg opacity-100 transition-opacity duration-150 ease-out data-[state=closed]:hidden data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0 print:block print:opacity-100"
+        "accordion-content",
+        "overflow-hidden text-base text-fg",
+        "data-[state=closed]:animate-accordion-up",
+        "data-[state=open]:animate-accordion-down",
+        "motion-reduce:animate-none",
+        "motion-reduce:transition-none",
+        "print:block print:h-auto print:opacity-100"
       )}
       {...props}
     >
-      <div className={cn("pt-1 pb-4", className)}>{children}</div>
+      <div className="min-h-0 overflow-hidden">
+        <div className={cn("pt-1 pb-4", className)}>{children}</div>
+      </div>
     </AccordionPrimitive.Content>
   )
 }
