@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass, type ButtonSize } from "@/components/ui/Button"
 import { DownloadIcon, HeartIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { RefCode } from "@/components/ui/RefCode"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { exportCanvasPng, renderThankYouCanvas, waitForCanvasFonts } from "@/lib/canvas-cards"
 import { buildThankYouCardModel, type ThankYouCardInput } from "@/lib/viral-sharing"
+
+const noSubscribe = () => () => {}
 
 /**
  * Shareable "Tôi đã chung tay" thank-you card button and modal (DOS/Give#313).
@@ -38,7 +41,16 @@ export function ThankYouCardButton({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  const model = useMemo(() => buildThankYouCardModel(card, { hideAmount }), [card, hideAmount])
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
+  const displayOrigin = resolveDisplayOrigin(card.origin, browserOrigin)
+  const model = useMemo(
+    () => buildThankYouCardModel({ ...card, origin: displayOrigin }, { hideAmount }),
+    [card, displayOrigin, hideAmount]
+  )
 
   useEffect(() => {
     if (!open || !canvasRef.current) return

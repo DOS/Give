@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -20,9 +21,11 @@ declare global {
 
 let container: HTMLDivElement
 let root: Root
+let initialHref: string
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -31,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.location.href = initialHref
   vi.restoreAllMocks()
 })
 
@@ -203,6 +207,49 @@ describe("VerifiedPledgeReceiptCard (DOS/Give#406)", () => {
     const link = container.querySelector('a[href="/chien-dich/den-go/sao-ke"]')
     expect(link).not.toBeNull()
     expect(link?.textContent).toBe(`${window.location.origin}/chien-dich/den-go/sao-ke`)
+  })
+
+  it("prefers active custom host over vercel.app preview alias without hydration mismatch (DOS/Give#785)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://beta.give.vn/me/pledges/GVBK2345"
+
+    const betaReceipt = makeReceipt({ origin: "https://give-git-dev-metados.vercel.app" })
+    const betaHost = document.createElement("div")
+    betaHost.innerHTML = renderToString(createElement(VerifiedPledgeReceiptCard, { receipt: betaReceipt }))
+    document.body.appendChild(betaHost)
+
+    let betaHydrated: Root | undefined
+    await act(async () => {
+      betaHydrated = hydrateRoot(betaHost, createElement(VerifiedPledgeReceiptCard, { receipt: betaReceipt }))
+    })
+
+    const betaLink = betaHost.querySelector('a[href="/chien-dich/den-go/sao-ke"]')
+    expect(betaLink?.textContent).toBe("https://beta.give.vn/chien-dich/den-go/sao-ke")
+    expect(betaHost.textContent).not.toContain("vercel.app")
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => betaHydrated?.unmount())
+    betaHost.remove()
+
+    window.location.href = "https://give.vn/me/pledges/GVBK2345"
+    const prodReceipt = makeReceipt({ origin: "https://give.vn" })
+    const prodSsrHtml = renderToString(createElement(VerifiedPledgeReceiptCard, { receipt: prodReceipt }))
+    expect(prodSsrHtml).toContain("https://give.vn/chien-dich/den-go/sao-ke")
+
+    const prodHost = document.createElement("div")
+    prodHost.innerHTML = prodSsrHtml
+    document.body.appendChild(prodHost)
+
+    let prodHydrated: Root | undefined
+    await act(async () => {
+      prodHydrated = hydrateRoot(prodHost, createElement(VerifiedPledgeReceiptCard, { receipt: prodReceipt }))
+    })
+
+    expect(prodHost.innerHTML).toBe(prodSsrHtml)
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => prodHydrated?.unmount())
+    prodHost.remove()
   })
 
   it("refuses to render tampered zero-amount, fractional, blank-code, or blank-title models and blocks unsafe statement links", async () => {

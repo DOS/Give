@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -19,9 +20,11 @@ declare global {
 
 let container: HTMLDivElement
 let root: Root
+let initialHref: string
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -30,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.location.href = initialHref
   vi.restoreAllMocks()
 })
 
@@ -189,5 +193,64 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
       })
       expect(container.innerHTML).toBe("")
     }
+
+    for (const badLink of [
+      { path: "javascript:alert(1)", url: "javascript:alert(1)" },
+      { path: "//evil.com/chien-dich/nuoi-em/sao-ke", url: "//evil.com/chien-dich/nuoi-em/sao-ke" },
+      { path: "/chien-dich/../admin/sao-ke", url: "https://give.vn/chien-dich/../admin/sao-ke" },
+    ]) {
+      await act(async () => {
+        root.render(
+          createElement(VerifiedReceiptCard, {
+            receipt: { ...makeReceipt(), statementLink: badLink, nonPublicStatementNote: null },
+          })
+        )
+      })
+      expect(container.querySelector("a")).toBeNull()
+      expect(container.textContent).toContain(NON_PUBLIC_STATEMENT_NOTE)
+    }
+  })
+
+  it("prefers active custom host over vercel.app preview alias without hydration mismatch (DOS/Give#785)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://beta.give.vn/donations/GVABCDEFG"
+
+    const betaReceipt = makeReceipt({ origin: "https://give-git-dev-metados.vercel.app" })
+    const betaHost = document.createElement("div")
+    betaHost.innerHTML = renderToString(createElement(VerifiedReceiptCard, { receipt: betaReceipt }))
+    document.body.appendChild(betaHost)
+
+    let betaHydrated: Root | undefined
+    await act(async () => {
+      betaHydrated = hydrateRoot(betaHost, createElement(VerifiedReceiptCard, { receipt: betaReceipt }))
+    })
+
+    const betaLink = betaHost.querySelector('a[href="/chien-dich/nuoi-em/sao-ke"]')
+    expect(betaLink?.textContent).toBe("https://beta.give.vn/chien-dich/nuoi-em/sao-ke")
+    expect(betaHost.textContent).not.toContain("vercel.app")
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => betaHydrated?.unmount())
+    betaHost.remove()
+
+    window.location.href = "https://give.vn/donations/GVABCDEFG"
+    const prodReceipt = makeReceipt({ origin: "https://give.vn" })
+    const prodSsrHtml = renderToString(createElement(VerifiedReceiptCard, { receipt: prodReceipt }))
+    expect(prodSsrHtml).toContain("https://give.vn/chien-dich/nuoi-em/sao-ke")
+
+    const prodHost = document.createElement("div")
+    prodHost.innerHTML = prodSsrHtml
+    document.body.appendChild(prodHost)
+
+    let prodHydrated: Root | undefined
+    await act(async () => {
+      prodHydrated = hydrateRoot(prodHost, createElement(VerifiedReceiptCard, { receipt: prodReceipt }))
+    })
+
+    expect(prodHost.innerHTML).toBe(prodSsrHtml)
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => prodHydrated?.unmount())
+    prodHost.remove()
   })
 })
