@@ -6,10 +6,14 @@ import {
   buildReconciliationPrintModel,
   buildRedactedStatementCsv,
   computeFileSha256Hex,
+  deriveStatementPeriodLabel,
+  formatCanonicalStatementDate,
   MAX_PRINT_DISCREPANCY_ROWS,
   REDACTED_STATEMENT_CSV_HEADERS,
   scrubDecree13ExportText,
   STATEMENT_CHECKER_CANONICAL_URL,
+  STATEMENT_PERIOD_FALLBACK_LABEL,
+  ZERO_MEMO_UNMATCHED_LABEL,
 } from "./export"
 import { analyzeSampleBank, analyzeStatementCsv, analyzeStatementGrid } from "./index"
 import { makeReferenceCode } from "./reconciliation-matcher"
@@ -155,9 +159,22 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
         gvCodes: [],
         primaryGvCode: null,
         rawDescription: "@SUM(A1:A2)",
-        maskedDescription: "@SUM(A1:A2) -100",
+        maskedDescription: "+SUM(A1:A2) @SUM(A1:A2) -100",
         counterpartyAccountRaw: "******7890",
         counterpartyAccountMasked: "******7890",
+      },
+      {
+        ...base.rows[0],
+        dateText: "15/12/2026",
+        direction: "in",
+        amountVnd: 50_000,
+        balanceVnd: 125_000,
+        gvCodes: [],
+        primaryGvCode: null,
+        rawDescription: "@ALERT(1)",
+        maskedDescription: "@ALERT(1)",
+        counterpartyAccountRaw: null,
+        counterpartyAccountMasked: null,
       },
     ]
 
@@ -180,17 +197,152 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
     expect(exported.csv).not.toContain("NGUYEN BI MAT")
     expect(exported.csv).not.toContain("TEN DOI UNG BI MAT")
 
-    // Formula triggers are prefixed with apostrophe (') by @/lib/csv and non-GV codes are dropped
+    // Formula triggers are prefixed with apostrophe (') by @/lib/csv, dates normalize to canonical DD/MM/YYYY, and non-GV codes are dropped
     expect(exported.csv).toContain("'-25000")
     expect(exported.csv).toContain(",GV-DEMO-797,")
     expect(exported.csv).toContain("'=CMD|'/C calc'!A0 09****678 [đã ẩn email]")
-    expect(exported.csv).toContain("'+13/12/2026")
+    expect(exported.csv).toContain("\r\n13/12/2026,Tiền ra,")
+    expect(exported.csv).not.toContain("+13/12/2026")
     expect(exported.csv).toContain("'\t=SUM(A1:A2) CCCD 0791****6789")
-    expect(exported.csv).toContain("'@SUM(A1:A2) -100")
+    expect(exported.csv).toContain("'+SUM(A1:A2) @SUM(A1:A2) -100")
+    expect(exported.csv).toContain("'@ALERT(1)")
     expect(exported.csv).toContain(",****0123")
     expect(exported.csv).toContain(",******7890")
 
     expect(scrubDecree13ExportText("Liên hệ a@b.vn hoặc 0901234567")).toBe("Liên hệ [đã ẩn email] hoặc 09****567")
+  })
+
+  it("enforces canonical date-only emission so mis-mapped personal-name columns never leak into CSV dates, period headers, or A4 discrepancy rows (DOS/Give#807)", () => {
+    expect(formatCanonicalStatementDate("5/9/2026")).toBe("05/09/2026")
+    expect(formatCanonicalStatementDate("15-11-2026 08:05:09")).toBe("15/11/2026 08:05:09")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00Z")).toBe("03/12/2026 14:30:00")
+    expect(formatCanonicalStatementDate("07.11.26 2:15 PM")).toBe("07/11/2026 14:15")
+    expect(formatCanonicalStatementDate("31/02/2026")).toBe("—")
+    expect(formatCanonicalStatementDate("NGUYEN VAN BI MAT")).toBe("—")
+    expect(formatCanonicalStatementDate("")).toBe("—")
+
+    const base = analyzeSampleBank("mb")
+    const misMappedRows: ParsedStatementRow[] = [
+      {
+        ...base.rows[0],
+        rowNumber: 1,
+        dateText: "NGUYEN VAN BI MAT",
+        direction: "in",
+        amountVnd: 1_000_000,
+        balanceVnd: 11_000_000,
+        maskedDescription: "Ung ho quy",
+      },
+      {
+        ...base.rows[1],
+        rowNumber: 2,
+        dateText: "TRAN THI AN DANH 31/02/2026",
+        direction: "in",
+        amountVnd: 2_000_000,
+        balanceVnd: 15_000_000,
+        maskedDescription: "Ung ho dot 2",
+      },
+    ]
+
+    expect(deriveStatementPeriodLabel(misMappedRows, "LE VAN KHAC")).toBe(STATEMENT_PERIOD_FALLBACK_LABEL)
+
+    const misMappedResult: StatementCheckResult = {
+      ...base,
+      sourceKind: "local_file",
+      rows: misMappedRows,
+      summary: {
+        ...base.summary,
+        totalRows: 2,
+        balanceStatus: "discrepancy",
+        balanceCheckedTransitions: 1,
+        balanceDiscrepancies: [
+          {
+            rowNumber: 2,
+            expectedVnd: 13_000_000,
+            actualVnd: 15_000_000,
+            deltaVnd: 2_000_000,
+          },
+        ],
+      },
+    }
+
+    const csvExport = buildRedactedStatementCsv(misMappedResult, {
+      now: new Date("2026-12-16T10:00:00Z"),
+    })
+    expect(csvExport.csv).not.toContain("NGUYEN VAN BI MAT")
+    expect(csvExport.csv).not.toContain("TRAN THI AN DANH")
+    const csvLines = csvExport.csv.slice(1).split("\r\n")
+    expect(csvLines[1].startsWith("—,Tiền vào,1000000,11000000,")).toBe(true)
+    expect(csvLines[2].startsWith("—,Tiền vào,2000000,15000000,")).toBe(true)
+
+    const printModel = buildReconciliationPrintModel(misMappedResult, {
+      printedAt: new Date("2026-12-16T10:00:00Z"),
+      samplePeriodLabel: "PHAM VAN LEAK",
+    })
+    expect(printModel.periodLabel).toBe(STATEMENT_PERIOD_FALLBACK_LABEL)
+    expect(printModel.discrepancies).toHaveLength(1)
+    expect(printModel.discrepancies[0].dateText).toBe("—")
+    expect(JSON.stringify(printModel)).not.toContain("NGUYEN VAN BI MAT")
+    expect(JSON.stringify(printModel)).not.toContain("TRAN THI AN DANH")
+    expect(JSON.stringify(printModel)).not.toContain("PHAM VAN LEAK")
+  })
+
+  it("supports strict Zero-Memo CSV export mode replacing all free-text bank memos with canonical GV or unmatched placeholders (DOS/Give#807)", () => {
+    const gvCode1 = makeReferenceCode("4K7M2P")
+    const gvCode2 = makeReferenceCode("9R3T6W")
+    const base = analyzeSampleBank("vcb")
+    const rows: ParsedStatementRow[] = [
+      {
+        ...base.rows[0],
+        dateText: "10/12/2026 09:15",
+        direction: "in",
+        amountVnd: 1_500_000,
+        balanceVnd: 11_500_000,
+        gvCodes: [gvCode1, gvCode2],
+        primaryGvCode: gvCode1,
+        rawDescription: `NGUYEN VAN A CHUYEN TIEN ${gvCode1} ${gvCode2}`,
+        maskedDescription: `NGUYEN VAN A CHUYEN TIEN ${gvCode1} ${gvCode2}`,
+      },
+      {
+        ...base.rows[1],
+        dateText: "11/12/2026",
+        direction: "in",
+        amountVnd: 500_000,
+        balanceVnd: 12_000_000,
+        gvCodes: ["=FAKE_CODE"],
+        primaryGvCode: "=FAKE_CODE",
+        rawDescription: "TRAN THI B UNG HO KHONG GHI MA",
+        maskedDescription: "TRAN THI B UNG HO KHONG GHI MA",
+      },
+      {
+        ...base.rows[2],
+        dateText: "12/12/2026",
+        direction: "out",
+        amountVnd: 800_000,
+        balanceVnd: 11_200_000,
+        gvCodes: [],
+        primaryGvCode: null,
+        rawDescription: "CHI MUA GAO CONG TY LUONG THUC MIEN TRUNG",
+        maskedDescription: "CHI MUA GAO CONG TY LUONG THUC MIEN TRUNG",
+      },
+    ]
+
+    const result: StatementCheckResult = {
+      ...base,
+      sourceKind: "local_file",
+      rows,
+    }
+
+    const exported = buildRedactedStatementCsv(result, {
+      now: new Date("2026-12-16T10:00:00Z"),
+      zeroMemo: true,
+    })
+
+    expect(exported.csv).toContain(`[Đã ẩn lời nhắn — Mã đối soát: ${gvCode1} ${gvCode2}]`)
+    expect(exported.csv).toContain(ZERO_MEMO_UNMATCHED_LABEL)
+    expect(exported.csv).not.toContain("NGUYEN VAN A")
+    expect(exported.csv).not.toContain("TRAN THI B")
+    expect(exported.csv).not.toContain("CONG TY LUONG THUC MIEN TRUNG")
+    expect(exported.csv).not.toContain("FAKE_CODE")
   })
 })
 

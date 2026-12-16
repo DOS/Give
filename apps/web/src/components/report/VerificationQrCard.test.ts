@@ -8,7 +8,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { buildDecree93VerificationQrs } from "@/lib/decree-93-report"
+import { buildDecree93VerificationQrs, buildVerificationQrSvgData } from "@/lib/decree-93-report"
 
 import { VerificationQrCard } from "./VerificationQrCard"
 
@@ -85,5 +85,55 @@ describe("VerificationQrCard (DOS/Give#648)", () => {
     expect(doc.querySelector("[data-verification-qr-non-payment]")?.textContent).toContain(
       "Chỉ dùng để xác thực đường dẫn công khai trên Give.vn — không phải mã QR chuyển tiền"
     )
+  })
+
+  it("supports single-QR independent checker mode with custom title, SHA-256 self-verification note, and SSR non-numeric timestamp without (+07:00) suffix (DOS/Give#807)", () => {
+    const checkerQr = buildVerificationQrSvgData("https://give.vn/kiem-tra-sao-ke")!
+    expect(checkerQr).not.toBeNull()
+
+    const html = renderToStaticMarkup(
+      createElement(VerificationQrCard, {
+        campaignTitle: "Công cụ kiểm tra sao kê độc lập (MB Bank)",
+        statementQr: checkerQr,
+        generatedAtText: "Theo thời điểm in trên trình duyệt",
+        heading: "Mã QR tự kiểm chứng độc lập trên trình duyệt",
+        description: "Thả lại tệp gốc trên trình duyệt để tự đối chiếu mã băm SHA-256.",
+        timestampLabel: "Thời điểm in",
+        statementQrMeta: {
+          title: "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)",
+          subtitle: "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt",
+          ariaLabel: "Mã QR mở công cụ kiểm tra sao kê độc lập tại give.vn/kiem-tra-sao-ke",
+        },
+        noteText:
+          "Chỉ dùng để mở công cụ tự kiểm chứng SHA-256 cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
+      })
+    )
+
+    const win = new Window()
+    win.document.body.innerHTML = html
+    const doc = win.document
+
+    expect(doc.querySelector("#verification-qr-heading")?.textContent).toBe(
+      "Mã QR tự kiểm chứng độc lập trên trình duyệt"
+    )
+    const timestampText = doc.querySelector("[data-verification-qr-timestamp]")?.textContent ?? ""
+    expect(timestampText).toContain("Thời điểm in: Theo thời điểm in trên trình duyệt")
+    expect(timestampText).not.toContain("(+07:00)")
+
+    const statementFigure = doc.querySelector('[data-verification-qr="statement"]')
+    const reportFigure = doc.querySelector('[data-verification-qr="report"]')
+    expect(statementFigure).not.toBeNull()
+    expect(reportFigure).toBeNull()
+    expect(statementFigure?.textContent).toContain("Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)")
+    expect(doc.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
+      "https://give.vn/kiem-tra-sao-ke"
+    )
+
+    const qrSvgs = [...doc.querySelectorAll('figure[data-verification-qr] svg[role="img"]')]
+    expect(qrSvgs).toHaveLength(1)
+    expect(qrSvgs[0].getAttribute("aria-label")).toBe(
+      "Mã QR mở công cụ kiểm tra sao kê độc lập tại give.vn/kiem-tra-sao-ke"
+    )
+    expect(doc.querySelector("[data-verification-qr-non-payment]")?.textContent).toContain("SHA-256")
   })
 })

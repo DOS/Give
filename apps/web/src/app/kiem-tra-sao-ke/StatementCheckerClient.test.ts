@@ -1836,17 +1836,180 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
     const qrCard = printReport.querySelector("[data-verification-qr-card]")!
     expect(qrCard).not.toBeNull()
+    expect(qrCard.querySelector('[data-verification-qr="report"]')).toBeNull()
+    expect(normalizeText(qrCard.querySelector('[data-verification-qr="statement"]')?.textContent)).toContain(
+      "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)"
+    )
     expect(qrCard.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
       "https://give.vn/kiem-tra-sao-ke"
     )
-    expect(qrCard.querySelector('[data-verification-qr-url="report"]')?.textContent).toBe(
-      "https://give.vn/kiem-tra-sao-ke"
-    )
+    expect(normalizeText(qrCard.querySelector("[data-verification-qr-non-payment]")?.textContent)).toContain("SHA-256")
 
     // Strict DESIGN.md semantic token & zero-nested-card invariants
     expect(container.querySelectorAll(".card .card")).toHaveLength(0)
     expect(container.innerHTML).not.toMatch(
       /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
     )
+  })
+
+  it("toggles Strict Zero-Memo CSV export mode to replace all free-text memos with canonical GV or unmatched placeholders (DOS/Give#807)", async () => {
+    const gvCode = makeReferenceCode("3P8T5X")
+    const csvPayload = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
+      `12/12/2026,VCB01,0,2.500.000,12.500.000,"MBVCB SDT0912345678 ${gvCode} NGUYEN VAN BI MAT UNG HO"`,
+      '13/12/2026,VCB02,0,500.000,13.000.000,"TRAN THI AN DANH CHUYEN KHOAN"',
+      '14/12/2026,VCB03,300.000,0,12.700.000,"CHI MUA THUOC MEN CONG TY Y TE"',
+    ].join("\n")
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File([csvPayload], "zero-memo-check.csv", { type: "text/csv" }))
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("zero-memo-check.csv"))
+    )
+
+    const zeroMemoCheckbox = container.querySelector<HTMLButtonElement>("[data-zero-memo-csv-toggle]")!
+    expect(zeroMemoCheckbox).not.toBeNull()
+    expect(zeroMemoCheckbox.getAttribute("aria-checked")).toBe("false")
+    const hintId = zeroMemoCheckbox.getAttribute("aria-describedby") ?? ""
+    expect(document.getElementById(hintId)?.getAttribute("role")).toBe("tooltip")
+
+    act(() => {
+      zeroMemoCheckbox.click()
+    })
+    expect(zeroMemoCheckbox.getAttribute("aria-checked")).toBe("true")
+
+    const capturedBlobs: Blob[] = []
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((obj: Blob | MediaSource) => {
+      capturedBlobs.push(obj as Blob)
+      return `blob:https://give.vn/zero-memo-${capturedBlobs.length}`
+    })
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+
+    try {
+      const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!
+      act(() => {
+        exportBtn.click()
+      })
+      expect(capturedBlobs).toHaveLength(1)
+      const zeroMemoCsvText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[0].arrayBuffer())
+      )
+      expect(zeroMemoCsvText).toContain(`[Đã ẩn lời nhắn — Mã đối soát: ${gvCode}]`)
+      expect(zeroMemoCsvText).toContain("[Đã ẩn lời nhắn tự do]")
+      expect(zeroMemoCsvText).not.toContain("NGUYEN VAN BI MAT")
+      expect(zeroMemoCsvText).not.toContain("TRAN THI AN DANH")
+      expect(zeroMemoCsvText).not.toContain("CONG TY Y TE")
+      expect(zeroMemoCsvText).not.toContain("0912345678")
+
+      // Toggling back OFF restores normal PII-masked memo export (with glued SDT0912345678 masked!)
+      act(() => {
+        zeroMemoCheckbox.click()
+      })
+      expect(zeroMemoCheckbox.getAttribute("aria-checked")).toBe("false")
+      act(() => {
+        exportBtn.click()
+      })
+      expect(capturedBlobs).toHaveLength(2)
+      const standardCsvText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[1].arrayBuffer())
+      )
+      expect(standardCsvText).toContain("SDT09****678")
+      expect(standardCsvText).not.toContain("0912345678")
+      expect(standardCsvText).not.toContain("[Đã ẩn lời nhắn tự do]")
+    } finally {
+      createObjectUrlSpy.mockRestore()
+      revokeObjectUrlSpy.mockRestore()
+      anchorClickSpy.mockRestore()
+    }
+  })
+
+  it("flushes live explicitPrintedAt synchronously before window.print() and on browser beforeprint events (DOS/Give#807)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      vi.setSystemTime(new Date("2026-12-16T01:00:00.000Z")) // 08:00 16/12/2026 GMT+7
+      renderChecker()
+      expect(normalizeText(container.querySelector("[data-print-timestamp]")?.textContent)).toContain(
+        "08:00 16/12/2026 (GMT+7)"
+      )
+
+      // Advance clock by 5h45m and assert DOM is updated SYNCHRONOUSLY inside window.print()
+      vi.setSystemTime(new Date("2026-12-16T06:45:00.000Z")) // 13:45 16/12/2026 GMT+7
+      let timestampSeenInsidePrint = ""
+      let qrTimestampSeenInsidePrint = ""
+      const printSpy = vi.fn(() => {
+        timestampSeenInsidePrint = normalizeText(container.querySelector("[data-print-timestamp]")?.textContent)
+        qrTimestampSeenInsidePrint = normalizeText(
+          container.querySelector("[data-verification-qr-timestamp]")?.textContent
+        )
+      })
+      Object.defineProperty(window, "print", { value: printSpy, configurable: true })
+
+      act(() => {
+        container.querySelector<HTMLButtonElement>("[data-print-reconciliation-report]")!.click()
+      })
+
+      expect(printSpy).toHaveBeenCalledTimes(1)
+      expect(timestampSeenInsidePrint).toContain("13:45 16/12/2026 (GMT+7)")
+      expect(qrTimestampSeenInsidePrint).toContain("Thời điểm in: 13:45 16/12/2026 (+07:00)")
+
+      // Advance clock again and fire native beforeprint (e.g. Cmd+P / Ctrl+P)
+      vi.setSystemTime(new Date("2026-12-16T09:20:00.000Z")) // 16:20 16/12/2026 GMT+7
+      act(() => {
+        window.dispatchEvent(new Event("beforeprint"))
+      })
+      expect(normalizeText(container.querySelector("[data-print-timestamp]")?.textContent)).toContain(
+        "16:20 16/12/2026 (GMT+7)"
+      )
+      expect(normalizeText(container.querySelector("[data-verification-qr-timestamp]")?.textContent)).toContain(
+        "Thời điểm in: 16:20 16/12/2026 (+07:00)"
+      )
+    } finally {
+      Reflect.deleteProperty(window, "print")
+      vi.useRealTimers()
+    }
+  })
+
+  it("preserves active fileSha256 fingerprint when a subsequent second file fails local parsing (DOS/Give#807)", async () => {
+    const gvCode = makeReferenceCode("7M2R9V")
+    const validCsv = [
+      "NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK",
+      "Ngày giao dịch,Số bút toán,Phát sinh nợ,Phát sinh có,Số dư,Nội dung giao dịch",
+      `15/12/2026,FT01,0,2.000.000,12.000.000,"${gvCode} UNG HO DONG BAO"`,
+      '16/12/2026,FT02,500.000,0,11.500.000,"CHI MUA NHU YEU PHAM"',
+    ].join("\n")
+    const expectedShaA = createHash("sha256").update(Buffer.from(validCsv, "utf8")).digest("hex")
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File([validCsv], "file-a-valid.csv", { type: "text/csv" }))
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-file-sha256-value]")?.textContent?.includes(expectedShaA))
+    )
+
+    // Attempt to upload a broken CSV (NO_HEADER_FOUND) and an encrypted PDF (PDF_ENCRYPTED)
+    await selectFile(
+      fileInput,
+      new File(["Tệp văn bản không phải bảng sao kê\nKhông có cột số tiền nào"], "file-b-broken.csv", {
+        type: "text/csv",
+      })
+    )
+    await waitForCondition(() => Boolean(container.querySelector("[data-checker-error]")))
+
+    expect(normalizeText(container.querySelector("[data-local-file-name]")?.textContent)).toContain("file-a-valid.csv")
+    expect(normalizeText(container.querySelector("[data-file-sha256-value]")?.textContent)).toBe(expectedShaA)
+    expect(normalizeText(container.querySelector("[data-print-sha256]")?.textContent)).toBe(expectedShaA)
+
+    const encryptedFile = new File([Buffer.from(createEncryptedPdfStub())], "file-c-locked.pdf", {
+      type: "application/pdf",
+    })
+    await selectFile(fileInput, encryptedFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-pdf-encrypted-callout]")))
+
+    expect(normalizeText(container.querySelector("[data-local-file-name]")?.textContent)).toContain("file-a-valid.csv")
+    expect(normalizeText(container.querySelector("[data-file-sha256-value]")?.textContent)).toBe(expectedShaA)
+    expect(normalizeText(container.querySelector("[data-print-sha256]")?.textContent)).toBe(expectedShaA)
   })
 })

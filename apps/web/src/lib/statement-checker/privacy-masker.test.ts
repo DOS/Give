@@ -68,4 +68,45 @@ describe("statement-checker privacy-masker", () => {
     expect(maskAccountNumber("DEMO-93-GIVE-2026")).toBe("DEMO-93-GIVE-2026")
     expect(maskAccountNumber("")).toBeNull()
   })
+
+  it("masks glued and punctuated Vietnamese bank memo identifiers (SDT, SĐT, DT, ĐTDĐ, TEL, PHONE, STK, TK, SO TK, ACC, CCCD, CMND) while preserving GV codes (DOS/Give#807)", () => {
+    const validGv = makeReferenceCode("6T3W9K")
+
+    // Glued phone labels without spaces
+    expect(maskStatementDescription("IBFT NGUYEN VAN A SDT0912345678 UNG HO")).toEqual({
+      masked: "IBFT NGUYEN VAN A SDT09****678 UNG HO",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("CHUYEN KHOAN SĐT:0912345678 ĐTDĐ0901234567 DT0387654321")).toEqual({
+      masked: "CHUYEN KHOAN SĐT:09****678 ĐTDĐ09****567 DT03****321",
+      redactions: 3,
+    })
+    expect(maskStatementDescription("LIEN HE TEL02438234567 PHONE#0987654321")).toEqual({
+      masked: "LIEN HE TEL02****567 PHONE#09****321",
+      redactions: 2,
+    })
+
+    // Glued bank account labels without spaces (including <9-digit 7-8 digit accounts under explicit TK/STK/ACC labels)
+    expect(maskStatementDescription("MBVCB.12345.STK19034567890123.TK1903456789.CT TU ACC.0071009876543")).toEqual({
+      masked: "MBVCB.12345.STK****0123.TK****6789.CT TU ACC.****6543",
+      redactions: 3,
+    })
+    expect(maskStatementDescription("CHUYEN TU SO TK:12345678 HOAC SỐ TK 87654321")).toEqual({
+      masked: "CHUYEN TU SO TK:****5678 HOAC SỐ TK ****4321",
+      redactions: 2,
+    })
+
+    // Glued CCCD & 9-digit old CMND labels without spaces
+    expect(maskStatementDescription("UNG HO CCCD001203045678 CMND012345678")).toEqual({
+      masked: "UNG HO CCCD0012****5678 CMND01****678",
+      redactions: 2,
+    })
+
+    // Protected GV code glued right after a labeled phone/account identifier must NEVER be corrupted
+    const gluedWithGv = maskStatementDescription(`MBVCB SDT0912345678${validGv} STK19034567890123 ${validGv}`)
+    expect(gluedWithGv).toEqual({
+      masked: `MBVCB SDT09****678${validGv} STK****0123 ${validGv}`,
+      redactions: 2,
+    })
+  })
 })

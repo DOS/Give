@@ -12,6 +12,7 @@ import {
   type DragEvent,
   type MouseEvent,
 } from "react"
+import { flushSync } from "react-dom"
 
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { ShareButtons } from "@/components/ShareButtons"
@@ -20,6 +21,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
+import { Checkbox } from "@/components/ui/Checkbox"
 import {
   AlertCircleIcon,
   BankIcon,
@@ -185,6 +187,13 @@ interface PendingAiSource {
   file: File
   extracted: LocalStatementGridResult
   fileKind: GaStatementFileKind
+}
+
+interface ActiveReconciliationState {
+  resultId: number
+  result: StatementCheckResult
+  fileSha256: string | null
+  localFileKind: GaStatementFileKind | null
 }
 
 function isPdfFileName(fileName: string): boolean {
@@ -381,6 +390,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const uid = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const requestSeqRef = useRef(0)
+  const resultIdRef = useRef(0)
+  const unmountedRef = useRef(false)
+  const lastCommittedPrintMsRef = useRef<number | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
   const copyShaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copyRepeatToggleRef = useRef(false)
@@ -390,10 +402,15 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [explicitPrintedAt, setExplicitPrintedAt] = useState<Date | null>(null)
 
   const [activeSampleId, setActiveSampleId] = useState<SampleBankId>("mb")
-  const [result, setResult] = useState<StatementCheckResult>(() => analyzeSampleBank("mb"))
-  const [fileSha256, setFileSha256] = useState<string | null>(null)
-  const [localFileKind, setLocalFileKind] = useState<GaStatementFileKind | null>(null)
+  const [activeReconciliation, setActiveReconciliation] = useState<ActiveReconciliationState>(() => ({
+    resultId: 0,
+    result: analyzeSampleBank("mb"),
+    fileSha256: null,
+    localFileKind: null,
+  }))
+  const { result, fileSha256, localFileKind } = activeReconciliation
   const [copyShaStatus, setCopyShaStatus] = useState<"idle" | "copied" | "failed">("idle")
+  const [zeroMemoCsv, setZeroMemoCsv] = useState(false)
   const [activeFilter, setActiveFilter] = useState<StatementFilter>("all")
   const [searchQuery, setSearchQuery] = useState("")
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -410,10 +427,13 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [announcement, setAnnouncement] = useState("")
 
   useEffect(() => {
+    unmountedRef.current = false
     const revokeTimers = downloadRevokeTimersRef.current
     return () => {
+      unmountedRef.current = true
       initialClientLoadDate = null
       requestSeqRef.current += 1
+      resultIdRef.current += 1
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
       if (copyShaTimerRef.current !== null) {
@@ -427,6 +447,24 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         }
       }
       revokeTimers.clear()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    function handleBeforePrint() {
+      const nowMs = Date.now()
+      if (lastCommittedPrintMsRef.current !== null && Math.abs(nowMs - lastCommittedPrintMsRef.current) < 500) {
+        return
+      }
+      lastCommittedPrintMsRef.current = nowMs
+      flushSync(() => {
+        setExplicitPrintedAt(new Date(nowMs))
+      })
+    }
+    window.addEventListener("beforeprint", handleBeforePrint)
+    return () => {
+      window.removeEventListener("beforeprint", handleBeforePrint)
     }
   }, [])
 
@@ -450,12 +488,15 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     [filteredRows, safePageIndex]
   )
 
+  const safeUidToken = uid.replace(/[^a-zA-Z0-9_-]/g, "")
   const sampleGroupId = `${uid}-sample-presets`
   const fileInputId = `${uid}-file-input`
   const fileHintId = `${uid}-file-hint`
   const aiPrivacyHintId = `${uid}-ai-privacy-hint`
   const filterGroupId = `${uid}-filter-group`
   const searchInputId = `${uid}-search-input`
+  const zeroMemoCheckboxId = `${uid}-zero-memo-csv`
+  const zeroMemoHintId = `infotip-${safeUidToken}-zero-memo-hint`
   const printHeadingId = `${uid}-print-report-heading`
 
   const activePreset = getSampleBankPreset(activeSampleId)
@@ -491,10 +532,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     abortActiveRun()
     clearCopyShaFeedback()
     const next = analyzeSampleBank(bankId)
+    const nextResultId = ++resultIdRef.current
     setActiveSampleId(bankId)
-    setResult(next)
-    setFileSha256(null)
-    setLocalFileKind(null)
+    setActiveReconciliation({
+      resultId: nextResultId,
+      result: next,
+      fileSha256: null,
+      localFileKind: null,
+    })
     setExplicitPrintedAt(new Date())
     setActiveFilter("all")
     setSearchQuery("")
@@ -565,10 +610,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         pdfMeta: extracted.pdfMeta,
       })
 
+      const nextResultId = ++resultIdRef.current
       clearCopyShaFeedback()
-      setResult(next)
-      setFileSha256(null)
-      setLocalFileKind(detectedFileKind)
+      setActiveReconciliation({
+        resultId: nextResultId,
+        result: next,
+        fileSha256: null,
+        localFileKind: detectedFileKind,
+      })
       setExplicitPrintedAt(new Date())
       setActiveFilter("all")
       setSearchQuery("")
@@ -581,8 +630,10 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       )
 
       const computedSha256 = await computeLocalFileSha256(file)
-      if (requestSeqRef.current === seq && !controller.signal.aborted) {
-        setFileSha256(computedSha256)
+      if (!unmountedRef.current) {
+        setActiveReconciliation((prev) =>
+          prev.resultId === nextResultId ? { ...prev, fileSha256: computedSha256 } : prev
+        )
       }
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
@@ -688,10 +739,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           overrideLayout,
           pdfMeta: extracted.pdfMeta,
         })
+        const nextResultId = ++resultIdRef.current
         clearCopyShaFeedback()
-        setResult(next)
-        setFileSha256(null)
-        setLocalFileKind(cachedFileKind)
+        setActiveReconciliation({
+          resultId: nextResultId,
+          result: next,
+          fileSha256: null,
+          localFileKind: cachedFileKind,
+        })
         setExplicitPrintedAt(new Date())
         setPendingSource(null)
         setErrorState(null)
@@ -705,8 +760,10 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         )
 
         const resolvedSha = await computeLocalFileSha256(targetFile)
-        if (requestSeqRef.current === seq && !controller.signal.aborted) {
-          setFileSha256(resolvedSha)
+        if (!unmountedRef.current) {
+          setActiveReconciliation((prev) =>
+            prev.resultId === nextResultId ? { ...prev, fileSha256: resolvedSha } : prev
+          )
         }
       } catch (localError) {
         if (requestSeqRef.current !== seq || controller.signal.aborted) return
@@ -806,9 +863,18 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     }, 2000)
   }
 
+  function handleToggleZeroMemoCsv(nextChecked: boolean) {
+    setZeroMemoCsv(nextChecked)
+    setAnnouncement(
+      nextChecked
+        ? "Đã bật chế độ ẩn toàn bộ lời nhắn khi tải tệp CSV (chỉ giữ ngày, số tiền và mã đối soát GV)."
+        : "Đã tắt chế độ ẩn toàn bộ lời nhắn khi tải tệp CSV (giữ lời nhắn đã che SĐT, CCCD, email và số tài khoản)."
+    )
+  }
+
   function handleExportRedactedCsv() {
     if (isParsing || result.rows.length === 0) return
-    const exported = buildRedactedStatementCsv(result)
+    const exported = buildRedactedStatementCsv(result, { zeroMemo: zeroMemoCsv })
     if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
       setAnnouncement("Trình duyệt hiện tại không hỗ trợ tạo tệp tải xuống trực tiếp.")
       return
@@ -833,13 +899,21 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     }, 1000)
     downloadRevokeTimersRef.current.set(revokeTimer, objectUrl)
 
-    setAnnouncement(`Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch): ${exported.filename}.`)
+    setAnnouncement(
+      zeroMemoCsv
+        ? `Đã tải tệp CSV đã ẩn toàn bộ lời nhắn (${exported.rowCount} giao dịch): ${exported.filename}.`
+        : `Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch): ${exported.filename}.`
+    )
   }
 
   function handlePrintReport() {
     if (isParsing || result.rows.length === 0) return
-    setExplicitPrintedAt(new Date())
-    setAnnouncement("Đang mở hộp thoại in biên bản đối soát A4 / Lưu PDF của trình duyệt.")
+    const now = new Date()
+    lastCommittedPrintMsRef.current = now.getTime()
+    flushSync(() => {
+      setExplicitPrintedAt(now)
+      setAnnouncement("Đang mở hộp thoại in biên bản đối soát A4 / Lưu PDF của trình duyệt.")
+    })
     if (typeof window !== "undefined" && typeof window.print === "function") {
       window.print()
     }
@@ -1345,44 +1419,71 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
             </div>
           )}
 
-          <div
-            data-statement-export-actions
-            className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
-          >
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                data-export-redacted-csv
-                disabled={isParsing || result.rows.length === 0}
-                onClick={handleExportRedactedCsv}
-                className="max-sm:w-full"
-              >
-                <DownloadIcon width={18} height={18} />
-                <span>Tải CSV đã ẩn thông tin cá nhân</span>
-              </Button>
+          <div data-statement-export-actions className="space-y-3 border-t border-border pt-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  data-export-redacted-csv
+                  disabled={isParsing || result.rows.length === 0}
+                  onClick={handleExportRedactedCsv}
+                  className="max-sm:w-full"
+                >
+                  <DownloadIcon width={18} height={18} />
+                  <span>Tải CSV đã ẩn thông tin cá nhân</span>
+                </Button>
 
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                data-print-reconciliation-report
-                disabled={isParsing || result.rows.length === 0}
-                onClick={handlePrintReport}
-                className="max-sm:w-full"
-              >
-                <PrinterIcon width={18} height={18} />
-                <span>In biên bản A4 / PDF</span>
-              </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  data-print-reconciliation-report
+                  disabled={isParsing || result.rows.length === 0}
+                  onClick={handlePrintReport}
+                  className="max-sm:w-full"
+                >
+                  <PrinterIcon width={18} height={18} />
+                  <span>In biên bản A4 / PDF</span>
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-sm text-muted">
+                <span>Xuất cục bộ chuẩn Nghị định 13 &amp; 93</span>
+                <InfoTip variant="help" label="Quy tắc ẩn thông tin cá nhân Nghị định 13 khi tải CSV và in biên bản A4">
+                  Tệp CSV tải xuống luôn tự động che SĐT, CCCD, email, số tài khoản đối ứng, tên tệp gốc và vô hiệu hóa
+                  công thức Excel (=, +, -, @) — ngay cả khi bạn đang tạm bật xem nguyên văn trên màn hình. Bản in A4 /
+                  Lưu PDF tạo biên bản đối soát kèm mã băm SHA-256 và mã QR kiểm chứng độc lập.
+                </InfoTip>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 text-sm text-muted">
-              <span>Xuất cục bộ chuẩn Nghị định 13 &amp; 93</span>
-              <InfoTip variant="help" label="Quy tắc ẩn thông tin cá nhân Nghị định 13 khi tải CSV và in biên bản A4">
-                Tệp CSV tải xuống luôn tự động che SĐT, CCCD, email, số tài khoản đối ứng, tên tệp gốc và vô hiệu hóa
-                công thức Excel (=, +, -, @) — ngay cả khi bạn đang tạm bật xem nguyên văn trên màn hình. Bản in A4 /
-                Lưu PDF tạo biên bản đối soát kèm mã băm SHA-256 và mã QR kiểm chứng độc lập.
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex min-h-11 items-center gap-2.5">
+                <Checkbox
+                  id={zeroMemoCheckboxId}
+                  data-zero-memo-csv-toggle
+                  checked={zeroMemoCsv}
+                  aria-describedby={zeroMemoHintId}
+                  onCheckedChange={(checked) => handleToggleZeroMemoCsv(checked === true)}
+                />
+                <label
+                  htmlFor={zeroMemoCheckboxId}
+                  data-zero-memo-csv-label
+                  className="cursor-pointer text-sm font-medium text-fg select-none"
+                >
+                  Ẩn toàn bộ lời nhắn (chỉ giữ ngày, số tiền &amp; mã GV)
+                </label>
+              </div>
+              <InfoTip
+                id={zeroMemoHintId}
+                variant="help"
+                label="Giải thích chế độ ẩn toàn bộ lời nhắn trong tệp CSV tải xuống"
+              >
+                Khi bật tùy chọn này, cột nội dung trong tệp CSV tải xuống sẽ xóa toàn bộ lời nhắn tự do từ ngân hàng
+                (kể cả họ tên người chuyển viết dính liền trong lời nhắn), chỉ giữ nhãn chuẩn “[Đã ẩn lời nhắn — Mã đối
+                soát: GV...]” hoặc “[Đã ẩn lời nhắn tự do]”.
               </InfoTip>
             </div>
           </div>
@@ -1839,11 +1940,20 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
         {printModel.verificationQr && (
           <VerificationQrCard
-            campaignTitle={`Đối soát sao kê ${printModel.bankName} trên Give.vn`}
+            campaignTitle={`Công cụ kiểm tra sao kê độc lập (${printModel.bankName})`}
             statementQr={printModel.verificationQr}
-            reportQr={printModel.verificationQr}
             generatedAtText={printModel.printedAtText}
             generatedAtIso={printModel.printedAtIso}
+            heading="Mã QR tự kiểm chứng độc lập trên trình duyệt"
+            description="Give.vn không lưu tệp sao kê này trên máy chủ. Bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập, thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư BigInt."
+            timestampLabel="Thời điểm in"
+            statementQrMeta={{
+              title: "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)",
+              subtitle:
+                "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại mã vân tay SHA-256 của tệp gốc",
+              ariaLabel: "Mã QR mở công cụ kiểm tra sao kê độc lập tại give.vn/kiem-tra-sao-ke",
+            }}
+            noteText="Chỉ dùng để mở công cụ tự kiểm chứng SHA-256 cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền."
           />
         )}
 

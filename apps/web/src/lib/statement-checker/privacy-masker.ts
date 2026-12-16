@@ -19,8 +19,8 @@ interface Span {
 const PROTECTED_PATTERNS: readonly RegExp[] = [
   // Illustrative demo codes
   /\bGV-DEMO-[A-Z0-9]{2,12}\b/gi,
-  // Real Give 9-character Crockford-like codes
-  /\bGV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}\b/gi,
+  // Real Give 9-character Crockford-like codes (standalone or glued right after digits)
+  /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?![A-Za-z0-9])/gi,
   // Dates: DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, YYYY-MM-DD, YYYY/MM/DD
   /(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\d/.-])/g,
   /(?<![\d/.-])\d{4}[/.-]\d{1,2}[/.-]\d{1,2}(?![\d/.-])/g,
@@ -85,7 +85,7 @@ function formatMaskedPhone(raw: string): string {
   if (digits.startsWith("84") && digits.length === 11) {
     return `0${digits[2]}****${digits.slice(-3)}`
   }
-  if (digits.length === 10 && digits.startsWith("0")) {
+  if ((digits.length === 10 || digits.length === 11) && digits.startsWith("0")) {
     return `${digits.slice(0, 2)}****${digits.slice(-3)}`
   }
   return `****${digits.slice(-3)}`
@@ -104,9 +104,10 @@ export interface MaskResult {
 }
 
 /**
- * Redacts Vietnamese phone numbers, CCCD/CMND numbers, and standalone long bank
- * account numbers from a transfer description without touching `GV` codes, dates,
- * or formatted VND amounts.
+ * Redacts Vietnamese phone numbers, CCCD/CMND numbers, and bank account numbers
+ * (both standalone and glued to Vietnamese bank labels like `SDT0912345678`,
+ * `STK19034567890123`, `TK1903456789`, `CCCD001203045678`) from a transfer
+ * description without touching `GV` codes, dates, or formatted VND amounts.
  */
 export function maskStatementDescription(raw: string): MaskResult {
   if (!raw) return { masked: "", redactions: 0 }
@@ -122,14 +123,35 @@ export function maskStatementDescription(raw: string): MaskResult {
     replacements.push({ start, end, text: replacement })
   }
 
-  // 1. Explicit CCCD / CMND labeled numbers (9 or 12 digits)
-  const labeledCccdRegex = /\b(?:CCCD|CMND)\s*[:#-]?\s*(\d{9}|\d{12})\b/gi
+  // 1a. Explicit CCCD / CMND labeled numbers (spaced or glued, e.g. CCCD 001203045678, CCCD001203045678, CMND:012345678)
+  const labeledCccdRegex = /(?<![\p{L}\p{N}])(?:CCCD|CMND)\s*[:#.-]?\s*(\d{8,16})(?!\d)/giu
   for (const match of raw.matchAll(labeledCccdRegex)) {
     if (match.index === undefined) continue
     const digits = match[1]
     const digitsOffset = match[0].lastIndexOf(digits)
     const start = match.index + digitsOffset
     addMatch(start, start + digits.length, formatMaskedCccd(digits))
+  }
+
+  // 1b. Explicit phone labels (spaced or glued, e.g. SDT0912345678, SĐT:0912.345.678, ĐTDĐ0901234567, TEL02438234567)
+  const labeledPhoneRegex =
+    /(?<![\p{L}\p{N}])(?:ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)\s*[:#.-]?\s*((?:\+84|84)[\s.-]?(?:3|5|7|8|9)(?:[\s.-]?\d){8}|0(?:3|5|7|8|9)(?:[\s.-]?\d){8}|\+?\d{7,15})(?!\d)/giu
+  for (const match of raw.matchAll(labeledPhoneRegex)) {
+    if (match.index === undefined) continue
+    const value = match[1]
+    const valueOffset = match[0].lastIndexOf(value)
+    const start = match.index + valueOffset
+    addMatch(start, start + value.length, formatMaskedPhone(value))
+  }
+
+  // 1c. Explicit bank account labels (spaced or glued, e.g. STK19034567890123, TK1903456789, SO TK:1903456789, ACC0071009876543)
+  const labeledAccountRegex = /(?<![\p{L}\p{N}])(?:SỐ\s*TK|SO\s*TK|STK|TK|ACC)\s*[:#.-]?\s*(\d{6,20})(?!\d)/giu
+  for (const match of raw.matchAll(labeledAccountRegex)) {
+    if (match.index === undefined) continue
+    const digits = match[1]
+    const digitsOffset = match[0].lastIndexOf(digits)
+    const start = match.index + digitsOffset
+    addMatch(start, start + digits.length, `****${digits.slice(-4)}`)
   }
 
   // 2. Vietnamese mobile phone numbers: +84 / 84 (11 digits) or 03/05/07/08/09 (10 digits),
