@@ -186,7 +186,7 @@ describe("ExploreFilterSheet GA4 public events (DOS/Give#769)", () => {
     expect(serialized).not.toContain("donor@give.vn")
   })
 
-  it("emits allowlisted explore_filter_apply on status, sort, category, and reset clicks, and skips plain close", () => {
+  it("emits allowlisted explore_filter_apply on status, sort, and category clicks", () => {
     const gtagSpy = vi.fn()
     window.gtag = gtagSpy
 
@@ -226,13 +226,33 @@ describe("ExploreFilterSheet GA4 public events (DOS/Give#769)", () => {
       has_category: false,
     })
 
-    // 3. Reset click & DialogClose button
-    renderSheet({ type: "give", category: "y-te", q: "trường học", status: "ended", sort: "near_goal" })
+    // 3. Status click ("Đã kết thúc" -> "ended")
+    act(() => {
+      host.querySelector<HTMLButtonElement>("[data-explore-filter-trigger]")!.click()
+    })
     dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    const statusLink = Array.from(dialog.querySelectorAll("a")).find((a) => a.textContent?.trim() === "Đã kết thúc")!
+    act(() => {
+      statusLink.click()
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "explore_filter_apply", {
+      campaign_type: "creative",
+      status: "ended",
+      sort: "featured",
+      has_search_query: false,
+      has_category: false,
+    })
+  })
+
+  it("skips explore_filter_apply on plain close and emits default payload on reset click", () => {
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+
+    renderSheet({ type: "give", category: "y-te", q: "trường học", status: "ended", sort: "near_goal" })
+    let dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
     const closeOnlyBtn = Array.from(dialog.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Xem 6 dự án")
     )!
-    gtagSpy.mockClear()
     act(() => {
       closeOnlyBtn.click()
     })
