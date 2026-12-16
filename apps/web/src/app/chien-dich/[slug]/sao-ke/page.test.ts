@@ -163,8 +163,9 @@ describe("StatementPage export controls & print masthead (DOS/Give#336)", () => 
     expect(csvLink?.getAttribute("download")).toBe(`sao-ke-${SLUG}.csv`)
     expect(csvLink?.closest(".print\\:hidden")).not.toBeNull()
 
-    const printButton = [...doc.querySelectorAll("button")].find((b) => b.textContent?.includes("In / Lưu PDF"))
+    const printButton = [...doc.querySelectorAll("button")].find((b) => b.textContent?.includes("In / Lưu PDF A4"))
     expect(printButton).toBeDefined()
+    expect(printButton?.className).toContain("print:hidden")
     expect(printButton?.closest(".print\\:hidden")).not.toBeNull()
 
     const masthead = doc.querySelector(".print-only")
@@ -665,7 +666,147 @@ describe("StatementPage disbursement breakdown card (DOS/Give#393)", () => {
       const cls = items[i].getAttribute("class") ?? ""
       expect(cls).toContain("[content-visibility:auto]")
       expect(cls).toContain("[contain-intrinsic-size:auto_96px]")
+      expect(cls).toContain("print:break-inside-avoid")
       expect(cls).toContain("print:[content-visibility:visible]")
     }
+  })
+})
+
+describe("StatementPage Decree 93 A4 print upgrade & QR verification letterhead (DOS/Give#768)", () => {
+  it("renders PrintVerificationHeader with QR SVG, give.vn canonical fallback, verified organizer, masked bank swap, A4 @page CSS, print:hidden chrome, and break-inside-avoid KPI/ledger blocks", async () => {
+    vi.unstubAllEnvs()
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "rpc:public_organizer") {
+        return {
+          data: [
+            {
+              display_name: "Quỹ Bản Mây",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "quy-ban-may",
+            },
+          ],
+        }
+      }
+      if (call.target === "public_account_changes") {
+        return {
+          data: [
+            {
+              id: "swap-1",
+              campaign_id: CAMPAIGN_ID,
+              changed_at: "2026-10-15T04:00:00.000Z",
+              old_channel: "bank_api",
+              old_bank_bin: "970436",
+              old_chain: null,
+              old_account_masked: "****1234",
+              new_channel: "bank_api",
+              new_bank_bin: "970422",
+              new_chain: null,
+              new_account_masked: "****5678",
+              public_note: "Đổi sang tài khoản chuyên biệt.",
+            },
+          ],
+        }
+      }
+      if (call.target === "public_statement") {
+        const isBreakdown =
+          call.ops.some(([name, ...args]) => name === "eq" && args[0] === "direction" && args[1] === "out") &&
+          !call.ops.some(([name, , opts]) => name === "select" && typeof opts === "object" && opts !== null)
+        if (isBreakdown) return { data: [] }
+        return {
+          data: [
+            {
+              id: "tx-1",
+              direction: "out",
+              asset: "VND",
+              amount: 350_000,
+              booked_at: "2026-11-10T02:30:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: false,
+              counterparty_account_masked: "****9988",
+              explained: true,
+              purpose: "Mua tôn lợp mái lớp học",
+              category: "goods",
+              recipient: "Cửa hàng VLXD Bản Mây",
+              is_refund: false,
+              explained_at: "2026-11-11T03:00:00.000Z",
+              donor_name: null,
+              donor_anonymous: null,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+          ],
+          count: 120,
+        }
+      }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "out", q: "tôn", page: "2" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    // Single H1 preserved; print verification letterhead uses official Decree 93 title & crisp SVG QR
+    expect(doc.querySelectorAll("h1")).toHaveLength(1)
+    const letterhead = doc.querySelector('[data-print-verification-header="statement"]')
+    expect(letterhead).not.toBeNull()
+    expect(doc.querySelector("[data-print-header-title]")?.textContent).toBe("GIẤY XÁC NHẬN SAO KÊ CÔNG KHAI — GIVE.VN")
+    expect(doc.querySelector("[data-print-header-organizer]")?.textContent).toContain("Quỹ Bản Mây")
+    expect(doc.querySelector("[data-print-header-organizer]")?.textContent).toContain("Đã xác minh")
+    expect(doc.querySelector("[data-print-header-account]")?.textContent).toContain("TK MBBank ••••5678")
+    expect(doc.querySelector("[data-print-header-canonical-url]")?.getAttribute("href")).toBe(
+      `https://give.vn/chien-dich/${SLUG}/sao-ke`
+    )
+
+    const qrSvg = doc.querySelector('[data-print-header-qr] svg[role="img"]')
+    expect(qrSvg).not.toBeNull()
+    expect(qrSvg?.getAttribute("shape-rendering")).toBe("crispEdges")
+    expect(qrSvg?.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+    expect(qrSvg?.querySelector('path[fill="#111318"]')).not.toBeNull()
+    expect(doc.querySelector("[data-print-header-qr-caption]")?.textContent).toBe(
+      "Quét mã để đối chiếu trực tiếp trên give.vn"
+    )
+
+    // Route-scoped A4 @page + table-header-group + break-inside-avoid print stylesheet (no globals.css edit)
+    const printCss = doc.querySelector("style[data-statement-print-css]")?.textContent ?? ""
+    expect(printCss).toContain("@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }")
+    expect(printCss).toContain("display: table-header-group;")
+    expect(printCss).toContain("break-inside: avoid;")
+
+    // All interactive chrome carries explicit print:hidden
+    expect(doc.querySelector('nav[aria-label="Nội dung chiến dịch"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Lọc giao dịch"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('form[role="search"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector('nav[aria-label="Trang"]')?.getAttribute("class")).toContain("print:hidden")
+    expect(doc.querySelector("[data-statement-ai-summary]")?.getAttribute("class")).toContain("print:hidden")
+
+    // KPI summary blocks, ledger rows, and print footer carry print:break-inside-avoid
+    expect(doc.querySelector("[data-statement-kpi-totals]")?.getAttribute("class")).toContain(
+      "print:break-inside-avoid"
+    )
+    expect(doc.querySelector("[data-statement-account-changes]")?.getAttribute("class")).toContain(
+      "print:break-inside-avoid"
+    )
+    expect(doc.querySelector("ol.card > li")?.getAttribute("class")).toContain("print:break-inside-avoid")
+    expect(doc.querySelector("[data-statement-print-footer]")?.getAttribute("class")).toContain(
+      "print:break-inside-avoid"
+    )
   })
 })

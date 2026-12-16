@@ -25,8 +25,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("PrintStatementButton (DOS/Give#336)", () => {
-  it("renders a secondary sm button and calls window.print on click", async () => {
+describe("PrintStatementButton (DOS/Give#336, #768)", () => {
+  it("renders a print:hidden secondary sm button with 'In / Lưu PDF A4' label and calls window.print on click", async () => {
     const printSpy = vi.fn()
     Object.defineProperty(window, "print", { value: printSpy, configurable: true })
 
@@ -37,14 +37,31 @@ describe("PrintStatementButton (DOS/Give#336)", () => {
     const button = container.querySelector("button")!
     expect(button).not.toBeNull()
     expect(button.getAttribute("type")).toBe("button")
+    expect(button.getAttribute("aria-label")).toContain("PDF khổ A4")
     expect(button.className).toContain("btn-secondary")
     expect(button.className).toContain("min-h-9")
-    expect(button.textContent).toContain("In / Lưu PDF")
+    expect(button.className).toContain("print:hidden")
+    expect(button.textContent).toBe("In / Lưu PDF A4")
 
     await act(async () => {
       button.click()
     })
 
     expect(printSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not throw if window.print is unavailable in the browser environment", async () => {
+    Object.defineProperty(window, "print", { value: undefined, configurable: true })
+
+    await act(async () => {
+      root.render(createElement(PrintStatementButton))
+    })
+
+    const button = container.querySelector("button")!
+    await expect(
+      act(async () => {
+        button.click()
+      })
+    ).resolves.not.toThrow()
   })
 })

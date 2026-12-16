@@ -4,6 +4,11 @@ import { notFound, redirect } from "next/navigation"
 import { cache } from "react"
 
 import { AccountChanges } from "@/components/AccountChanges"
+import {
+  formatLatestPublicAccountTarget,
+  PrintVerificationHeader,
+  type PrintVerificationSummaryItem,
+} from "@/components/campaign/PrintVerificationHeader"
 import { MoneyTotals } from "@/components/MoneyTotals"
 import { PublicEvidenceList } from "@/components/PublicEvidence"
 import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBreakdownCard"
@@ -17,9 +22,10 @@ import { TagLink } from "@/components/ui/Tag"
 import { listPublicAccountChanges } from "@/lib/account-swaps"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
-import { campaignReportHref } from "@/lib/campaign-dossier"
-import { getCampaignBySlug, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
+import { campaignReportHref, ORGANIZER_KIND_LABELS } from "@/lib/campaign-dossier"
+import { getCampaignBySlug, getPublicOrganizer, isPublicStatus, listMilestones, type Milestone } from "@/lib/campaigns"
 import { csvFilenameSlug } from "@/lib/csv"
+import { sanitizeDecree93Origin } from "@/lib/decree-93-report"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
@@ -57,6 +63,53 @@ import { reportEvidence } from "./actions"
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 const CATEGORY_ENTRIES = Object.entries(DISBURSEMENT_CATEGORIES) as [DisbursementCategory, string][]
+
+/**
+ * Route-scoped A4 portrait print stylesheet for `/chien-dich/[slug]/sao-ke`
+ * (DOS/Give#768). Kept route-local so `globals.css` stays untouched while
+ * forcing crisp dark-on-white ink, repeating table headers/footers, and
+ * clean row/KPI page-break protection.
+ */
+const STATEMENT_A4_PRINT_CSS = [
+  "@page { size: A4 portrait; margin: 14mm 12mm 16mm 12mm; }",
+  "@media print {",
+  "  .statement-print-root {",
+  "    background: #ffffff !important;",
+  "    color: #111318 !important;",
+  "    -webkit-print-color-adjust: exact;",
+  "    print-color-adjust: exact;",
+  "  }",
+  "  .statement-print-root thead {",
+  "    display: table-header-group;",
+  "  }",
+  "  .statement-print-root tfoot {",
+  "    display: table-footer-group;",
+  "  }",
+  "  .statement-print-root tr,",
+  "  .statement-print-root .statement-ledger-item {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "  .statement-print-root h2,",
+  "  .statement-print-root h3 {",
+  "    break-after: avoid;",
+  "    page-break-after: avoid;",
+  "  }",
+  "  .statement-print-root .statement-keep-together {",
+  "    break-inside: avoid;",
+  "    page-break-inside: avoid;",
+  "  }",
+  "  .statement-print-root [data-disbursement-breakdown] {",
+  "    break-inside: auto;",
+  "    page-break-inside: auto;",
+  "    overflow: visible !important;",
+  "  }",
+  "  .statement-print-root .overflow-x-auto,",
+  '  .statement-print-root [data-slot="table-container"] {',
+  "    overflow: visible !important;",
+  "  }",
+  "}",
+].join("\n")
 
 function dateRangeLabel(from: string | null, to: string | null): string {
   if (from && to) {
@@ -134,7 +187,7 @@ export default async function StatementPage({
   const activeSearchCount = countActiveStatementFilters({ milestone, category, from, to, q })
   const hasAnyFilter = filter !== "all" || activeSearchCount > 0
 
-  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows] = await Promise.all([
+  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows, organizer] = await Promise.all([
     getMoneyTotals(db, campaign.id),
     listStatement(db, campaign.id, filter, page, activeFilters),
     getSession(),
@@ -143,6 +196,8 @@ export default async function StatementPage({
     listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
     // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
     fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
+    // Fail-open: public organizer card enriches the A4 verification letterhead without blocking statement reads.
+    getPublicOrganizer(db, campaign.id).catch(() => null),
   ])
   if (!totals) notFound()
   const breakdown = breakdownRows
@@ -181,53 +236,51 @@ export default async function StatementPage({
   const loginHref = `/auth/login?return_path=${encodeURIComponent(statementHref(campaign.slug, filter, page, activeFilters))}`
   const exportHref = statementExportHref(campaign.slug, filter, activeFilters)
   const safeSlug = csvFilenameSlug(campaign.slug, "sao-ke")
-  const canonicalPath = `/chien-dich/${campaign.slug}/sao-ke`
+  const canonicalPath = `/chien-dich/${encodeURIComponent(campaign.slug)}/sao-ke`
   const origin = siteOrigin()
-  const canonicalUrl = origin ? `${origin}${canonicalPath}` : canonicalPath
-  const printedAt = formatDateTime(new Date().toISOString())
+  const resolvedOrigin = sanitizeDecree93Origin(origin)
+  const canonicalUrl = `${resolvedOrigin}${canonicalPath}`
+  const printedAtIso = new Date().toISOString()
+  const printedAt = formatDateTime(printedAtIso)
+
+  const printContextParts: string[] = []
+  if (printFilterParts.length > 0) printContextParts.push(`Bộ lọc: ${printFilterParts.join(" · ")}`)
+  if (pages > 1) printContextParts.push(`Trang ${page}/${pages} (${rows.length}/${total} giao dịch)`)
+
+  const printSummaryItems: PrintVerificationSummaryItem[] = [
+    { label: "Đã nhận", value: formatVnd(totals.paid_amount) },
+    { label: "Đã chi", value: formatVnd(totals.disbursed_amount) },
+    { label: "Đã hoàn", value: formatVnd(totals.refunded_amount) },
+    { label: "Còn lại", value: formatVnd(remainingAmount(totals)) },
+    ...(totals.unexplained_out_count > 0
+      ? [
+          {
+            label: "Chưa giải trình",
+            value: `${formatVnd(totals.unexplained_out_amount)} (${totals.unexplained_out_count} khoản)`,
+            tone: "warning" as const,
+          },
+        ]
+      : []),
+  ]
 
   return (
-    <div className="container-page pt-6 pb-16 sm:pt-8 lg:pb-24">
-      <div className="print-only mb-6 hidden border-b border-border pb-4 print:block">
-        <p className="text-sm font-semibold text-muted">Give · Sao kê công khai</p>
-        <p className="mt-1 text-h3 text-fg">{campaign.title}</p>
-        <p className="mt-1 text-sm text-muted tabular-nums">
-          Nguồn công khai:{" "}
-          <a href={canonicalUrl} className="underline">
-            {canonicalUrl}
-          </a>
-          {" · "}
-          In lúc: {printedAt}
-          {printFilterParts.length > 0 ? ` · Bộ lọc: ${printFilterParts.join(" · ")}` : ""}
-          {pages > 1 ? ` · Trang ${page}/${pages} (${rows.length}/${total} giao dịch)` : ""}
-        </p>
-        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm tabular-nums">
-          <div>
-            <dt className="inline text-muted">Đã nhận: </dt>
-            <dd className="inline font-semibold text-fg">{formatVnd(totals.paid_amount)}</dd>
-          </div>
-          <div>
-            <dt className="inline text-muted">Đã chi: </dt>
-            <dd className="inline font-semibold text-fg">{formatVnd(totals.disbursed_amount)}</dd>
-          </div>
-          <div>
-            <dt className="inline text-muted">Đã hoàn: </dt>
-            <dd className="inline font-semibold text-fg">{formatVnd(totals.refunded_amount)}</dd>
-          </div>
-          <div>
-            <dt className="inline text-muted">Còn lại: </dt>
-            <dd className="inline font-semibold text-fg">{formatVnd(remainingAmount(totals))}</dd>
-          </div>
-          {totals.unexplained_out_count > 0 && (
-            <div>
-              <dt className="inline text-muted">Chưa giải trình: </dt>
-              <dd className="inline font-semibold text-warning">
-                {formatVnd(totals.unexplained_out_amount)} ({totals.unexplained_out_count} khoản)
-              </dd>
-            </div>
-          )}
-        </dl>
-      </div>
+    <div className="statement-print-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0">
+      <style data-statement-print-css>{STATEMENT_A4_PRINT_CSS}</style>
+      <PrintVerificationHeader
+        variant="statement"
+        campaignSlug={campaign.slug}
+        campaignTitle={campaign.title}
+        organizerName={organizer?.display_name ?? null}
+        organizerVerified={organizer?.verification_status === "verified"}
+        organizerMeta={organizer ? ORGANIZER_KIND_LABELS[organizer.kind] : null}
+        receivingAccountMasked={formatLatestPublicAccountTarget(accountChanges)}
+        printedAtText={printedAt}
+        printedAtIso={printedAtIso}
+        origin={resolvedOrigin}
+        canonicalUrl={canonicalUrl}
+        contextNote={printContextParts.length > 0 ? printContextParts.join(" · ") : null}
+        summaryItems={printSummaryItems}
+      />
       <p className="min-w-0 print:hidden">
         <Link
           href={`/chien-dich/${campaign.slug}`}
@@ -237,7 +290,7 @@ export default async function StatementPage({
           {campaign.title}
         </Link>
       </p>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-4 print:hidden">
         <h1 className="text-h1-phone tracking-tight sm:text-h1">Sao kê chiến dịch</h1>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <Link href={campaignReportHref(campaign.slug)} className={buttonClass({ variant: "secondary", size: "sm" })}>
@@ -257,7 +310,7 @@ export default async function StatementPage({
       </div>
       <TabNav
         label="Nội dung chiến dịch"
-        className="mt-6"
+        className="mt-6 print:hidden"
         items={[
           { href: `/chien-dich/${campaign.slug}`, label: "Câu chuyện", current: false },
           { href: statementHref(campaign.slug, "all"), label: "Sao kê", current: filter !== "in" },
@@ -268,7 +321,7 @@ export default async function StatementPage({
           },
         ]}
       />
-      <p className="mt-6 max-w-[68ch] text-fg">
+      <p className="mt-6 max-w-[68ch] text-fg print:hidden">
         Đây là bản sao sao kê tài khoản nhận của chiến dịch. Give không giữ tiền và không sửa số liệu: mỗi khoản chi do
         người tổ chức tự giải trình, kèm ảnh chứng từ. Tiền vào hiện tên hiển thị người ủng hộ đã chọn, hoặc &quot;Ẩn
         danh&quot;; tên chủ tài khoản ngân hàng, số tài khoản của người ủng hộ và nội dung chuyển khoản không được công
@@ -276,10 +329,16 @@ export default async function StatementPage({
       </p>
 
       {/* Detail page, 8/4 (DESIGN.md 2.2): the figures come first on phones, beside the rows from 1024px. */}
-      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 print:block print:space-y-6">
+      <div className="mt-8 flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 print:mt-0 print:block print:space-y-6">
         <div className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:self-start print:static">
-          <MoneyTotals totals={totals} />
-          <AccountChanges changes={accountChanges} />
+          <div className="statement-keep-together print:break-inside-avoid" data-statement-kpi-totals>
+            <MoneyTotals totals={totals} />
+          </div>
+          {accountChanges.length > 0 && (
+            <div className="statement-keep-together print:break-inside-avoid" data-statement-account-changes>
+              <AccountChanges changes={accountChanges} />
+            </div>
+          )}
         </div>
 
         <div className="min-w-0 space-y-6 lg:col-span-8 lg:row-start-1">
@@ -299,6 +358,7 @@ export default async function StatementPage({
             </h2>
             <FilterNav
               label="Lọc giao dịch"
+              className="print:hidden"
               items={STATEMENT_FILTERS.map((value) => ({
                 href: statementHref(
                   campaign.slug,
@@ -476,7 +536,10 @@ export default async function StatementPage({
                   title="Không có giao dịch nào khớp bộ lọc"
                   icon={<SearchIcon width={40} height={40} />}
                   action={
-                    <Link href={statementHref(campaign.slug, "all")} className={buttonClass({ variant: "secondary" })}>
+                    <Link
+                      href={statementHref(campaign.slug, "all")}
+                      className={buttonClass({ variant: "secondary", className: "print:hidden" })}
+                    >
                       Xoá bộ lọc
                     </Link>
                   }
@@ -508,7 +571,7 @@ export default async function StatementPage({
             )}
 
             {pages > 1 && (
-              <nav className="mt-6 flex items-center justify-between gap-3" aria-label="Trang">
+              <nav className="mt-6 flex items-center justify-between gap-3 print:hidden" aria-label="Trang">
                 {page > 1 ? (
                   <Link
                     href={statementHref(campaign.slug, filter, page - 1, activeFilters)}
@@ -537,6 +600,20 @@ export default async function StatementPage({
           </section>
         </div>
       </div>
+
+      <footer
+        data-statement-print-footer
+        className="statement-keep-together mt-8 hidden border-t border-border pt-4 text-xs text-muted tabular-nums print:block print:break-inside-avoid"
+      >
+        <p className="font-semibold text-fg">
+          Give không giữ tiền · Sao kê công khai đối chiếu theo tinh thần Nghị định 93/2021/NĐ-CP
+        </p>
+        <p className="mt-1 break-words">
+          Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP: không công khai tên chủ tài khoản ngân hàng gốc, số điện
+          thoại, CCCD hay số tài khoản đầy đủ của người ủng hộ. Đối chiếu trực tiếp tại{" "}
+          <span className="font-medium text-fg">{canonicalUrl}</span> · In lúc: {printedAt}.
+        </p>
+      </footer>
     </div>
   )
 }
@@ -570,8 +647,8 @@ function StatementItem({
     <li
       className={
         deferOffscreen
-          ? "flex flex-wrap items-start justify-between gap-3 p-4 [contain-intrinsic-size:auto_96px] [content-visibility:auto] print:[content-visibility:visible]"
-          : "flex flex-wrap items-start justify-between gap-3 p-4"
+          ? "statement-ledger-item flex flex-wrap items-start justify-between gap-3 p-4 [contain-intrinsic-size:auto_96px] [content-visibility:auto] print:break-inside-avoid print:[content-visibility:visible]"
+          : "statement-ledger-item flex flex-wrap items-start justify-between gap-3 p-4 print:break-inside-avoid"
       }
     >
       <div className="min-w-0 flex-1 space-y-1">

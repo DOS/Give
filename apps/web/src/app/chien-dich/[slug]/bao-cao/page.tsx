@@ -4,6 +4,11 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { cache } from "react"
 
+import {
+  extractLatestDossierReceivingAccount,
+  PrintVerificationHeader,
+  type PrintVerificationSummaryItem,
+} from "@/components/campaign/PrintVerificationHeader"
 import { Markdown } from "@/components/Markdown"
 import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { Badge } from "@/components/ui/Badge"
@@ -146,6 +151,19 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         ? "Tối đa 99% khi còn khoản chi chưa giải trình"
         : "Toàn bộ khoản chi đã có giải trình công khai"
 
+  const unexplainedOutVndText = formatVndBigInt(bigIntLedger.unexplainedOutVnd)
+  const unexplainedOutCountText = COUNT.format(bigIntLedger.unexplainedOutCount)
+  const unexplainedOutSummary = `${unexplainedOutVndText} (${unexplainedOutCountText} khoản)`
+  const printSummaryItems: PrintVerificationSummaryItem[] = [
+    { label: "Tổng tiền vào", value: formatVndBigInt(bigIntLedger.paidVnd) },
+    { label: "Đã giải ngân", value: formatVndBigInt(bigIntLedger.disbursedVnd) },
+    { label: "Đã hoàn trả", value: formatVndBigInt(bigIntLedger.refundedVnd) },
+    { label: "Số dư còn lại", value: formatVndBigInt(bigIntLedger.remainingVnd) },
+    ...(hasUnexplainedOut
+      ? [{ label: "Chưa giải trình", value: unexplainedOutSummary, tone: "warning" as const }]
+      : []),
+  ]
+
   return (
     <div
       className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0"
@@ -175,8 +193,28 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         />
       </nav>
 
-      {/* Single unified screen & A4 print document header (zero duplicate letterhead title) */}
-      <header className="decree93-keep-together mt-6 space-y-3 border-b border-border pb-6 print:mt-0 print:pb-4">
+      {/* Shared Decree 93 A4 print verification letterhead (replaces screen header in @media print) */}
+      <PrintVerificationHeader
+        variant="report"
+        campaignSlug={dossier.slug}
+        campaignTitle={dossier.title}
+        organizerName={dossier.organizer?.displayName ?? null}
+        organizerVerified={dossier.organizer?.isVerified ?? false}
+        organizerMeta={dossier.organizer ? dossier.organizer.kindLabel : null}
+        receivingAccountMasked={extractLatestDossierReceivingAccount(dossier.accountChanges)}
+        printedAtText={`${dossier.generatedAtText} (+07:00)`}
+        printedAtIso={dossier.generatedAtIso}
+        origin={verificationQrs.origin}
+        canonicalUrl={verificationQrs.report.url}
+        secondaryVerificationLabel="Sao kê đối chiếu"
+        secondaryVerificationUrl={verificationQrs.statement.url}
+        contextNote={`${dossier.documentTitle} · ${dossier.typeLabel} · Trạng thái: ${dossier.statusLabel}`}
+        summaryItems={printSummaryItems}
+        qr={verificationQrs.report}
+      />
+
+      {/* Screen document header (hidden in print so zero duplicate masthead prints on Page 1) */}
+      <header className="mt-6 space-y-3 border-b border-border pb-6 print:hidden">
         <p className="text-sm font-semibold text-muted">Give · Hồ sơ công khai ({DOSSIER_DECREE_REFERENCE})</p>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -189,27 +227,23 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
         <h1 className="text-h1-phone tracking-tight sm:text-h1">{dossier.documentTitle}</h1>
         <p className="text-h2 text-fg">{dossier.title}</p>
         {dossier.summary && <p className="max-w-[68ch] text-fg">{dossier.summary}</p>}
-
-        <p className="hidden text-xs break-words text-muted tabular-nums print:block" data-dossier-print-meta>
-          Bản gốc trực tuyến: <span className="font-medium text-fg">{verificationQrs.report.url}</span>
-          {" · "}
-          Sao kê đối chiếu: <span className="font-medium text-fg">{verificationQrs.statement.url}</span>
-          {" · "}
-          Xuất lúc: {dossier.generatedAtText} (+07:00)
-        </p>
-
-        {caveats.isInterim && (
-          <div role="note" data-dossier-interim className="rounded-md bg-surface p-4 text-sm text-fg">
-            <p className="font-semibold text-fg">Hồ sơ đang được cập nhật</p>
-            <p className="mt-1 max-w-[68ch] text-muted">
-              Chiến dịch hiện ở trạng thái {dossier.statusLabel.toLowerCase()}. Các số liệu VND dưới đây phản ánh sao kê
-              đã ghi nhận tới{" "}
-              <span className="font-medium text-fg">{dossier.lastStatementAtText ?? dossier.generatedAtText}</span> và
-              sẽ tiếp tục thay đổi cho tới khi chiến dịch kết thúc.
-            </p>
-          </div>
-        )}
       </header>
+
+      {caveats.isInterim && (
+        <div
+          role="note"
+          data-dossier-interim
+          className="decree93-keep-together mt-4 rounded-md bg-surface p-4 text-sm text-fg [print-color-adjust:exact] print:break-inside-avoid"
+        >
+          <p className="font-semibold text-fg">Hồ sơ đang được cập nhật</p>
+          <p className="mt-1 max-w-[68ch] text-muted">
+            Chiến dịch hiện ở trạng thái {dossier.statusLabel.toLowerCase()}. Các số liệu VND dưới đây phản ánh sao kê
+            đã ghi nhận tới{" "}
+            <span className="font-medium text-fg">{dossier.lastStatementAtText ?? dossier.generatedAtText}</span> và sẽ
+            tiếp tục thay đổi cho tới khi chiến dịch kết thúc.
+          </p>
+        </div>
+      )}
 
       <div className="mt-8 space-y-8 print:mt-6 print:space-y-6">
         {/* Section 1: Campaign & Organizer Identity */}

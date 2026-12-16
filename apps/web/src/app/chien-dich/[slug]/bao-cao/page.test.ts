@@ -693,7 +693,7 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     }
   })
 
-  it("applies A4 print pagination hygiene, zero .card clipping on multi-page sections, single header, dual vector QRs, and Article 19 footer (DOS/Give#648)", async () => {
+  it("applies A4 print pagination hygiene, shared PrintVerificationHeader with QR SVG, zero .card clipping on multi-page sections, single H1, dual vector QRs, and Article 19 footer (DOS/Give#648, #768)", async () => {
     const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
@@ -704,9 +704,33 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(printStyle).toContain("@page { size: A4 portrait;")
     expect(printStyle).toContain(".decree93-section")
 
-    // Zero duplicate print-only letterhead; single H1
-    expect(doc.querySelector(".print-only")).toBeNull()
+    // Shared PrintVerificationHeader replaces screen <header> in print (zero duplicate print masthead; single H1)
     expect(doc.querySelectorAll("h1")).toHaveLength(1)
+    expect(doc.querySelector("header")?.getAttribute("class")).toContain("print:hidden")
+    const printLetterhead = doc.querySelector('[data-print-verification-header="report"]')
+    expect(printLetterhead).not.toBeNull()
+    expect(printLetterhead?.getAttribute("class")).toContain("hidden")
+    expect(printLetterhead?.getAttribute("class")).toContain("print:block")
+    expect(printLetterhead?.getAttribute("class")).toContain("print:break-inside-avoid")
+    expect(doc.querySelector("[data-print-header-title]")?.textContent).toBe(
+      "HỒ SƠ TỔNG KẾT CÔNG KHAI NGHỊ ĐỊNH 93/2021"
+    )
+    expect(doc.querySelector("[data-print-header-organizer]")?.textContent).toContain("Quỹ Bản Mây")
+    expect(doc.querySelector("[data-print-header-organizer]")?.textContent).toContain("Đã xác minh")
+    expect(doc.querySelector("[data-print-header-account]")?.textContent).toContain("TK MBBank ••••5678")
+    expect(doc.querySelector("[data-print-header-canonical-url]")?.getAttribute("href")).toBe(
+      `https://give.vn/chien-dich/${SLUG}/bao-cao`
+    )
+    expect(doc.querySelector("[data-print-header-secondary-url]")?.textContent).toContain(
+      `https://give.vn/chien-dich/${SLUG}/sao-ke`
+    )
+    const letterheadQr = doc.querySelector('[data-print-header-qr] svg[role="img"]')
+    expect(letterheadQr?.getAttribute("shape-rendering")).toBe("crispEdges")
+    expect(letterheadQr?.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+    expect(letterheadQr?.querySelector('path[fill="#111318"]')).not.toBeNull()
+    expect(doc.querySelector("[data-print-header-qr-caption]")?.textContent).toBe(
+      "Quét mã để đối chiếu trực tiếp trên give.vn"
+    )
 
     // Multi-page sections 1-5 never use .card (which forces break-inside: avoid in globals.css)
     const sectionIds = [
