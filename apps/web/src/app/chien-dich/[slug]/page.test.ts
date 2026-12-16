@@ -6,8 +6,11 @@
  * hierarchy, self-report hiding for the organizer, and hiding on non-public
  * preview statuses.
  */
+import { Writable } from "node:stream"
+
 import { Window } from "happy-dom"
-import { renderToStaticMarkup } from "react-dom/server"
+import { cloneElement, createElement, isValidElement, type ReactElement, type ReactNode } from "react"
+import { renderToPipeableStream, renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { REPORT_REASON_LABELS, REPORT_REASONS } from "@/lib/campaign-reports"
@@ -27,7 +30,37 @@ const state = vi.hoisted(() => ({
   userCalls: [] as Call[],
   serviceCalls: [] as Call[],
   session: null as { user: { id: string; email: string | null; name: string | null }; accessToken: string } | null,
+  queryGate: null as ((target: string) => Promise<void> | null) | null,
 }))
+
+function withAsyncGate(db: ReturnType<typeof fakeDb>, gate: (target: string) => Promise<void> | null) {
+  const wrapBuilder = (target: string, builder: Record<string, unknown>) => {
+    const origThen = builder.then as (
+      onFulfilled?: (value: unknown) => unknown,
+      onRejected?: (reason: unknown) => unknown
+    ) => Promise<unknown>
+    builder.then = (onFulfilled?: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) => {
+      const wait = gate(target)
+      if (!wait) return origThen.call(builder, onFulfilled, onRejected)
+      return wait
+        .then(() => new Promise((resolve, reject) => origThen.call(builder, resolve, reject)))
+        .then(onFulfilled, onRejected)
+    }
+    for (const singleOp of ["maybeSingle", "single"] as const) {
+      const origSingle = builder[singleOp] as () => Promise<unknown>
+      builder[singleOp] = () => {
+        const wait = gate(target)
+        return wait ? wait.then(() => origSingle.call(builder)) : origSingle.call(builder)
+      }
+    }
+    return builder
+  }
+  return {
+    ...db,
+    from: (table: string) => wrapBuilder(table, db.from(table)),
+    rpc: (fn: string, args: unknown) => wrapBuilder(`rpc:${fn}`, db.rpc(fn, args)),
+  }
+}
 
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>()
@@ -43,10 +76,12 @@ vi.mock("@/lib/auth/session", () => ({
   getSession: vi.fn(async () => state.session),
 }))
 vi.mock("@/lib/supabase", () => ({
-  dbAs: (token?: string) =>
-    token
+  dbAs: (token?: string) => {
+    const base = token
       ? fakeDb((call) => state.userHandler(call), state.userCalls)
-      : fakeDb((call) => state.anonHandler(call), state.anonCalls),
+      : fakeDb((call) => state.anonHandler(call), state.anonCalls)
+    return state.queryGate ? withAsyncGate(base, state.queryGate) : base
+  },
   dbService: () => fakeDb((call) => state.serviceHandler(call), state.serviceCalls),
 }))
 vi.mock("./actions", () => ({ reportCampaign: vi.fn(async () => null) }))
@@ -106,11 +141,40 @@ function parseDoc(html: string) {
   return win.document
 }
 
+async function resolveServerTree(node: ReactNode): Promise<ReactNode> {
+  if (node === null || node === undefined || typeof node !== "object") {
+    return node
+  }
+  if ("then" in node && typeof node.then === "function") {
+    return resolveServerTree(await node)
+  }
+  if (Array.isArray(node)) {
+    return Promise.all(node.map((child) => resolveServerTree(child)))
+  }
+  if (isValidElement(node)) {
+    if (typeof node.type === "function" && node.type.constructor.name === "AsyncFunction") {
+      const fn = node.type as (props: unknown) => Promise<ReactNode>
+      return resolveServerTree(await fn(node.props))
+    }
+    const props = node.props as { children?: ReactNode }
+    if (props && "children" in props && props.children !== undefined) {
+      const children = await resolveServerTree(props.children)
+      return cloneElement(node as ReactElement<{ children?: ReactNode }>, { children })
+    }
+  }
+  return node
+}
+
+async function renderPageHtml(node: ReactNode): Promise<string> {
+  return renderToStaticMarkup(await resolveServerTree(node))
+}
+
 beforeEach(() => {
   state.anonCalls.length = 0
   state.userCalls.length = 0
   state.serviceCalls.length = 0
   state.session = null
+  state.queryGate = null
   state.anonHandler = (call) => {
     if (call.target === "campaigns") return { data: campaignFixture("live") }
     if (
@@ -156,7 +220,7 @@ beforeEach(() => {
 
 describe("CampaignPage report flow (DOS/Give#98)", () => {
   it("shows the 'Báo cáo chiến dịch' disclosure with a sign-in link for signed-out visitors", async () => {
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     const summary = [...doc.querySelectorAll("summary")].find((el) => el.textContent?.includes("Báo cáo chiến dịch"))
@@ -176,7 +240,7 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
       accessToken: "viewer-token",
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     const summary = [...doc.querySelectorAll("summary")].find((el) => el.textContent?.includes("Báo cáo chiến dịch"))
@@ -208,7 +272,7 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
       user: { id: VIEWER, email: "viewer@dos.me", name: "Người xem" },
       accessToken: "viewer-token",
     }
-    const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const textarea = doc.querySelector('textarea[name="details"]')!
     const descriptionIds = textarea.getAttribute("aria-describedby")?.split(/\s+/)
 
@@ -232,7 +296,7 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).not.toContain("Báo cáo chiến dịch")
   })
 
@@ -253,7 +317,7 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).toContain("Bản xem trước")
     expect(html).not.toContain("Báo cáo chiến dịch")
     expect(state.userCalls.some((c) => c.target === "rpc:managed_campaigns")).toBe(false)
@@ -460,7 +524,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
           return { data: [] }
         return undefined
       }
-      const giveHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const giveHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       expect(giveHtml).toContain("Bản xem trước: chiến dịch đang ở trạng thái")
       expect(giveHtml).toContain("và chưa công khai.")
       expect(giveHtml).toContain("Give sắp mở nhận ủng hộ. Tiền sẽ đi thẳng vào tài khoản nhận của chiến dịch.")
@@ -478,7 +542,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
         if (call.target === "reward_tiers") return { data: [TIER_FIXTURE] }
         return undefined
       }
-      const backHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const backHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       expect(backHtml).toContain("Bản xem trước: chiến dịch đang ở trạng thái")
       expect(backHtml).toContain("Give sắp mở nhận cam kết. Tiền sẽ đi thẳng vào tài khoản nhận của chiến dịch.")
       expect(backHtml).toContain("Bản xem trước: người ủng hộ chọn được mức khi dự án mở gây quỹ.")
@@ -516,7 +580,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
           return { data: [] }
         return undefined
       }
-      const giveHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const giveHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const giveDoc = parseDoc(giveHtml)
       expect(giveDoc.querySelector(".bg-warning-soft")?.textContent.replace(/\s+/g, " ").trim()).toBe(
         `Chiến dịch đang ở trạng thái ${badge} và không hiển thị công khai.`
@@ -539,7 +603,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
         if (call.target === "reward_tiers") return { data: [TIER_FIXTURE] }
         return undefined
       }
-      const backHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const backHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const backDoc = parseDoc(backHtml)
       expect(backDoc.querySelector(".bg-warning-soft")?.textContent.replace(/\s+/g, " ").trim()).toBe(
         `Chiến dịch đang ở trạng thái ${badge} và không hiển thị công khai.`
@@ -571,7 +635,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
       return baseAnon(call)
     }
 
-    const linkedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const linkedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const profileLink = linkedDoc.querySelector('header a[href="/u/quy-ban-may"]')
     expect(profileLink?.textContent).toBe("Quỹ Bản Mây")
 
@@ -591,7 +655,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
       return baseAnon(call)
     }
 
-    const plainDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const plainDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(plainDoc.querySelector('header a[href^="/u/"]')).toBeNull()
     expect(plainDoc.querySelector("header")?.textContent).toContain("Quỹ Bản Mây")
   })
@@ -607,7 +671,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
     }
 
     try {
-      const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
 
       expect(doc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
@@ -638,7 +702,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
         return baseAnon(call)
       }
 
-      const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
       const tile = doc.querySelector("header span.size-9")
       expect(tile?.textContent).toBe(expectedInitial)
@@ -650,7 +714,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
     const baseAnon = state.anonHandler
 
     // 3 stats: supporters, days remaining, goal percent
-    const threeDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const threeDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const threeDl = threeDoc.querySelector('section[aria-label="Ủng hộ chiến dịch"] dl')
     expect(threeDl?.className).toContain("grid-cols-[auto_auto_auto]")
     expect(threeDl?.className).toContain("justify-between")
@@ -660,7 +724,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
       if (call.target === "campaigns") return { data: { ...campaignFixture("live"), ends_at: null } }
       return baseAnon(call)
     }
-    const twoDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const twoDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const twoDl = twoDoc.querySelector('section[aria-label="Ủng hộ chiến dịch"] dl')
     expect(twoDl?.className).toContain("grid-cols-[auto_auto]")
     expect(twoDl?.className).not.toContain("grid-cols-[auto_auto_auto]")
@@ -678,7 +742,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
       }
       return baseAnon(call)
     }
-    const oneDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const oneDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const oneDl = oneDoc.querySelector('section[aria-label="Ủng hộ chiến dịch"] dl')
     expect(oneDl?.className).toContain("grid-cols-[auto]")
     expect(oneDl?.className).not.toContain("grid-cols-[auto_auto]")
@@ -696,7 +760,7 @@ describe("CampaignPage halted states, organizer resilience, and stats grid (DOS/
       }
       return baseAnon(call)
     }
-    const zeroDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const zeroDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(zeroDoc.querySelector('section[aria-label="Ủng hộ chiến dịch"] dl')).toBeNull()
   })
 })
@@ -756,7 +820,7 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     // Exact query shape on campaign_media.
@@ -824,7 +888,7 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
       return baseAnon(call)
     }
 
-    const backDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const backDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const backItems = [...backDoc.querySelectorAll('section[aria-labelledby="milestones-heading"] ol > li')]
     expect(backItems[0].textContent).toContain("Đã đạt mốc")
     expect(backItems[1].textContent).toContain("Đã đạt mốc")
@@ -846,7 +910,7 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
       return undefined
     }
 
-    const previewHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const previewHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const previewDoc = parseDoc(previewHtml)
     expect(previewDoc.body.textContent).not.toContain("Đã đạt mốc")
     expect(previewDoc.body.textContent).toContain("Khi đạt mốc: Công bố biên bản nghiệm thu móng")
@@ -863,7 +927,7 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
       return baseAnon(call)
     }
 
-    const failedHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const failedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(failedHtml).toContain("Xây trường Bản Mây")
     expect(failedHtml).not.toContain("Bấm để phát video từ YouTube")
     expect(failedHtml).not.toContain("Mở trên YouTube")
@@ -875,7 +939,7 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
       return baseAnon(call)
     }
 
-    const thrownHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const thrownHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(thrownHtml).toContain("Xây trường Bản Mây")
     expect(thrownHtml).not.toContain("Bấm để phát video từ YouTube")
     expect(thrownHtml).not.toContain("Mở trên YouTube")
@@ -887,7 +951,7 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
       return baseAnon(call)
     }
 
-    const invalidHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const invalidHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(invalidHtml).toContain("Xây trường Bản Mây")
     expect(invalidHtml).not.toContain("Bấm để phát video từ YouTube")
     expect(invalidHtml).not.toContain("Mở trên YouTube")
@@ -900,7 +964,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn/ignored-path"
 
     try {
-      const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
       const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
       expect(scripts).toHaveLength(1)
@@ -949,7 +1013,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
     }
 
     try {
-      const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
       const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
       expect(scripts).toHaveLength(1)
@@ -989,7 +1053,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).not.toContain('</script><script>alert("xss")</script>')
     expect(html).toContain('\\u003c/script>\\u003cscript>alert(\\"xss\\")\\u003c/script> \\u003c!-- Bản Mây')
     expect(html).toContain("Giáo dục \\u003c/script>\\u003c!--")
@@ -1027,7 +1091,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
       }
 
       try {
-        const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+        const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
         const doc = parseDoc(html)
         expect(doc.querySelector('script[type="application/ld+json"]')).toBeNull()
         expect(html).not.toContain("application/ld+json")
@@ -1069,7 +1133,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).not.toContain('</script><script>alert("xss")</script>')
 
     const doc = parseDoc(html)
@@ -1112,7 +1176,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
       if (call.target === "campaign_faqs") return { data: [faqs[1]] }
       return baseAnon(call)
     }
-    const prelaunchDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const prelaunchDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const prelaunchScripts = prelaunchDoc.querySelectorAll('script[type="application/ld+json"]')
     expect(prelaunchScripts).toHaveLength(2)
     expect(JSON.parse(prelaunchScripts[1].textContent ?? "")["@type"]).toBe("FAQPage")
@@ -1153,7 +1217,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
         return undefined
       }
 
-      const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
       expect(doc.querySelector('script[type="application/ld+json"]')).toBeNull()
       expect(html).not.toContain("FAQPage")
@@ -1176,7 +1240,7 @@ describe("CampaignPage monthly giving (DOS/Give#276)", () => {
   }
 
   async function render() {
-    return parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    return parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
   }
 
   it("shows the monthly supporters count and a sign-in link to a signed-out visitor", async () => {
@@ -1283,7 +1347,7 @@ describe("CampaignPage analytics view beacon (DOS/Give#252)", () => {
 
     try {
       // Public live campaign fires a single view beacon.
-      const livePage = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+      const livePage = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       await act(async () => {
         root.render(livePage)
       })
@@ -1301,7 +1365,7 @@ describe("CampaignPage analytics view beacon (DOS/Give#252)", () => {
         return { data: [] }
       }
 
-      const previewPage = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+      const previewPage = await resolveServerTree(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       await act(async () => {
         root.render(previewPage)
       })
@@ -1388,7 +1452,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     // Tab links to #binh-luan with top-level count.
@@ -1421,7 +1485,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       return baseUser(call)
     }
 
-    const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const section = doc.querySelector("section#binh-luan")!
 
     // New top-level composer exists.
@@ -1453,7 +1517,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       if (call.target === "rpc:list_campaign_comments") return { data: COMMENTS_FIXTURE }
       return undefined
     }
-    const orgDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const orgDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const orgSection = orgDoc.querySelector("section#binh-luan")!
     expect(orgSection.querySelector(`textarea#comment-hide-reason-${ROOT_OTHER}`)).not.toBeNull()
     expect(orgSection.querySelector(`textarea#comment-mod-reason-${ROOT_OTHER}`)).toBeNull()
@@ -1492,7 +1556,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
     }
 
     const modDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ show_hidden: "1" }),
@@ -1523,7 +1587,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       return undefined
     }
 
-    const fallbackDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const fallbackDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(fallbackDoc.querySelector("section#binh-luan")?.textContent).toContain("Cảm ơn bạn đã đồng hành")
 
     // Preview hides comments section and never calls list_campaign_comments.
@@ -1542,7 +1606,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       return undefined
     }
 
-    const previewDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const previewDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(previewDoc.querySelector("section#binh-luan")).toBeNull()
     expect(previewDoc.querySelector('a[href="#binh-luan"]')).toBeNull()
     expect(state.userCalls.some((c) => c.target === "rpc:list_campaign_comments")).toBe(false)
@@ -1555,7 +1619,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       return baseAnon(call)
     }
     const outOfRangeDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ comments_page: "9" }),
@@ -1576,7 +1640,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
         }
         return baseAnon(call)
       }
-      const failedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const failedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
       expect(failedDoc.querySelector("section#binh-luan")).toBeNull()
       expect(failedDoc.querySelector('a[href="#binh-luan"]')).toBeNull()
     } finally {
@@ -1612,7 +1676,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       return baseAnon(call)
     }
 
-    const withTeam = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const withTeam = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const teamSection = withTeam.querySelector("section#doi-ngu")
     expect(teamSection).not.toBeNull()
     expect(teamSection?.textContent).toContain("Đội ngũ tổ chức")
@@ -1638,7 +1702,7 @@ describe("CampaignPage comments section (DOS/Give#250)", () => {
       }
       return baseAnon(call)
     }
-    const soloDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const soloDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(soloDoc.querySelector("section#doi-ngu")).toBeNull()
   })
 })
@@ -1657,7 +1721,7 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313)", () => {
           }
         : undefined
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
     const posterBtn = [...doc.querySelectorAll("button")].find((b) => b.textContent?.includes("Tải poster QR"))
     expect(posterBtn).toBeDefined()
@@ -1683,7 +1747,7 @@ describe("CampaignPage downloadable QR poster (DOS/Give#313)", () => {
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).not.toContain("Tải poster QR")
   })
 })
@@ -1753,7 +1817,7 @@ describe("CampaignPage trust moat: transparency summary, milestone evidence & im
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).toContain("Tóm tắt minh bạch sao kê")
     expect(html).toContain("50%")
     expect(html).toContain("0 chưa giải trình")
@@ -1791,7 +1855,7 @@ describe("CampaignPage trust moat: transparency summary, milestone evidence & im
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).not.toContain("Tóm tắt minh bạch sao kê")
     expect(html).not.toContain('id="bao-cao-tong-ket"')
     expect(html).not.toContain("chứng từ công khai")
@@ -1838,7 +1902,7 @@ describe("CampaignPage trust moat: transparency summary, milestone evidence & im
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).toContain("Tóm tắt minh bạch sao kê")
     expect(html).not.toContain("Bản nháp nội bộ chưa công bố")
     expect(html).not.toContain('id="bao-cao-tong-ket"')
@@ -1880,7 +1944,7 @@ describe("CampaignPage pre-launch 'Sắp ra mắt' teaser & FollowButton (DOS/Gi
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     expect(html).toContain("Sắp ra mắt")
@@ -1924,7 +1988,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
       return baseAnon(call)
     }
 
-    const publicDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const publicDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(publicDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
     expect(publicDoc.querySelector("section#hoi-dap h2")?.textContent).toBe("Câu hỏi thường gặp")
     expect(publicDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
@@ -1953,7 +2017,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
       return undefined
     }
 
-    const prelaunchDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const prelaunchDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(prelaunchDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
     expect(prelaunchDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
       "Tiền ủng hộ có công khai sao kê không?"
@@ -1978,7 +2042,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
       return undefined
     }
 
-    const previewDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const previewDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(previewDoc.querySelector('a[href="#hoi-dap"]')?.textContent).toContain("Hỏi đáp")
     expect(previewDoc.querySelector('section#hoi-dap [data-slot="accordion-trigger"]')?.textContent).toContain(
       "Tiền ủng hộ có công khai sao kê không?"
@@ -1992,7 +2056,7 @@ describe("CampaignPage FAQ accordion (DOS/Give#316)", () => {
       return baseAnon(call)
     }
 
-    const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(doc.querySelector("section#hoi-dap")).toBeNull()
     expect(doc.querySelector('a[href="#hoi-dap"]')).toBeNull()
   })
@@ -2033,7 +2097,7 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(
+    const html = await renderPageHtml(
       await CampaignPage({
         params: Promise.resolve({ slug: SLUG }),
         searchParams: Promise.resolve({ ref: "AB23CD45EF" }),
@@ -2087,7 +2151,7 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
     }
 
     const validDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ ref: "ab23cd45ef" }),
@@ -2104,7 +2168,7 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
     // Malformed ?ref= never queries public_ambassador_ref and never blocks rendering.
     state.anonCalls.length = 0
     const badDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ ref: "bad!!ref" }),
@@ -2130,7 +2194,7 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       }
       return baseAnon(call)
     }
-    const preDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const preDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(preDoc.body.textContent).toContain("Tạo link kêu gọi giúp chiến dịch")
     expect(preDoc.querySelector("section#nguoi-dong-hanh-lan-toa")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:campaign_ambassador_leaderboard")).toBe(false)
@@ -2146,7 +2210,7 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       }
       return baseAnon(call)
     }
-    const endedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const endedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(endedDoc.body.textContent).not.toContain("Tạo link kêu gọi giúp chiến dịch")
     expect(endedDoc.querySelector("section#nguoi-dong-hanh-lan-toa")?.textContent).toContain("Đại Sứ Cũ")
 
@@ -2167,7 +2231,7 @@ describe("CampaignPage ambassador referral links & opt-in leaderboard (DOS/Give#
       }
       return undefined
     }
-    const draftDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const draftDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(draftDoc.body.textContent).not.toContain("Tạo link kêu gọi giúp chiến dịch")
     expect(draftDoc.querySelector("section#nguoi-dong-hanh-lan-toa")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:campaign_ambassador_leaderboard")).toBe(false)
@@ -2226,7 +2290,7 @@ describe("DonorWishesWall on /chien-dich/[slug] (DOS/Give#320)", () => {
     }
 
     const doc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ show_hidden_wishes: "1" }),
@@ -2259,7 +2323,7 @@ describe("DonorWishesWall on /chien-dich/[slug] (DOS/Give#320)", () => {
       }
       return baseAnon(call)
     }
-    const preDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const preDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(preDoc.querySelector("section#tuong-loi-chuc")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:list_campaign_wishes")).toBe(false)
 
@@ -2281,7 +2345,7 @@ describe("DonorWishesWall on /chien-dich/[slug] (DOS/Give#320)", () => {
       return undefined
     }
     const draftDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ show_hidden_wishes: "1" }),
@@ -2306,7 +2370,7 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
     }
 
     const liveDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ ref: "AB23CD45EF" }),
@@ -2334,7 +2398,7 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
       }
       return baseAnon(call)
     }
-    const preDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const preDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(
       [...preDoc.querySelectorAll("summary")].some((s) => s.textContent?.includes("Nhúng vào website / báo chí"))
     ).toBe(true)
@@ -2354,7 +2418,7 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
       }
       return undefined
     }
-    const suspendedHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const suspendedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(suspendedHtml).not.toContain("Nhúng vào website / báo chí")
   })
 })
@@ -2389,7 +2453,7 @@ describe("CampaignPage multi-photo gallery visibility (DOS/Give#356)", () => {
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).toContain('id="thu-vien-anh"')
     expect(html).toContain("Thư viện ảnh")
     expect(html).toContain("Hình ảnh")
@@ -2423,7 +2487,7 @@ describe("CampaignPage multi-photo gallery visibility (DOS/Give#356)", () => {
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(html).toContain('id="thu-vien-anh"')
     expect(html).toContain("Phòng học hiện tại")
     const doc = parseDoc(html)
@@ -2459,7 +2523,7 @@ describe("CampaignPage DonateForm min_contribution quick-pick filtering (DOS/Giv
   it("hides quick-pick chips below campaign.min_contribution while keeping valid chips visible", async () => {
     withMinContribution(200_000)
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
     const donateSection = doc.querySelector("section#ung-ho")!
     expect(donateSection).not.toBeNull()
@@ -2475,7 +2539,7 @@ describe("CampaignPage DonateForm min_contribution quick-pick filtering (DOS/Giv
   it("omits quick-pick chips when campaign.min_contribution exceeds all presets while keeping the amount input", async () => {
     withMinContribution(2_000_000)
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
     const donateSection = doc.querySelector("section#ung-ho")!
     expect(donateSection).not.toBeNull()
@@ -2520,7 +2584,7 @@ describe("CampaignPage supporters-only updates & permalinks (DOS/Give#377)", () 
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     expect(state.anonCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(true)
@@ -2560,7 +2624,7 @@ describe("CampaignPage supporters-only updates & permalinks (DOS/Give#377)", () 
       return undefined
     }
 
-    const unlockedHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const unlockedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(state.userCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(true)
     expect(unlockedHtml).toContain("Dành cho người ủng hộ")
     expect(unlockedHtml).toContain("Ảnh biên lai đầy đủ đã xác minh.")
@@ -2596,7 +2660,7 @@ describe("CampaignPage supporters-only updates & permalinks (DOS/Give#377)", () 
       return undefined
     }
 
-    const fallbackHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const fallbackHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(state.anonCalls.some((c) => c.target === "rpc:list_campaign_updates_for_viewer")).toBe(true)
     expect(fallbackHtml).toContain("Chỉ dành cho người ủng hộ")
     expect(fallbackHtml).toContain("Đăng nhập để xem")
@@ -2732,7 +2796,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
     }
     installRelatedAnonHandler("live")
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     const section = doc.querySelector("section#chien-dich-lien-quan")
@@ -2755,7 +2819,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
   it("uses ended-campaign retention heading on succeeded/closed/failed campaigns", async () => {
     installRelatedAnonHandler("succeeded")
 
-    const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const section = doc.querySelector("section#chien-dich-lien-quan")
     expect(section).not.toBeNull()
     expect(section?.querySelector("h2")?.textContent).toBe("Các chiến dịch đang gây quỹ khác")
@@ -2766,7 +2830,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
     // 1) Explicit ?preview=1 on a live campaign
     installRelatedAnonHandler("live")
     const previewParamDoc = parseDoc(
-      renderToStaticMarkup(
+      await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
           searchParams: Promise.resolve({ preview: "1" }),
@@ -2794,7 +2858,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
         return { data: [] }
       return undefined
     }
-    const draftDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const draftDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(draftDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
     expect(state.userCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
@@ -2813,7 +2877,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
           return { data: [] }
         return undefined
       }
-      const haltedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const haltedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
       expect(haltedDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
       expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
     }
@@ -2822,7 +2886,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
     state.session = null
     state.anonCalls.length = 0
     installRelatedAnonHandler("succeeded", "2026-12-01T00:00:00.000Z")
-    const stoppedDoc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const stoppedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     expect(stoppedDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
 
@@ -2834,7 +2898,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
       return prevHandler(call)
     }
     const nullTotalsDoc = parseDoc(
-      renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     )
     expect(nullTotalsDoc.querySelector("section#chien-dich-lien-quan")).toBeNull()
     expect(state.anonCalls.some((c) => c.target === "rpc:discover_campaigns")).toBe(false)
@@ -2851,7 +2915,7 @@ describe("CampaignPage related live campaigns (DOS/Give#394)", () => {
     }
 
     try {
-      const doc = parseDoc(renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+      const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
       expect(doc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
       expect(doc.querySelector("section#chien-dich-lien-quan")).toBeNull()
     } finally {
@@ -2936,7 +3000,7 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
       return baseAnon(call)
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 
     // Called via anonymous dbAs() only, never service role
@@ -2972,7 +3036,7 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
       if (call.target === "campaigns") return { data: { ...campaignFixture("live"), type: "back" } }
       return baseAnon(call)
     }
-    const backHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const backHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(backHtml).not.toContain('id="tai-tro-doi-ung"')
     expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
 
@@ -2985,7 +3049,7 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
         }
         return baseAnon(call)
       }
-      const fallbackHtml = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const fallbackHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       expect(fallbackHtml).toContain("Xây trường Bản Mây")
       expect(fallbackHtml).not.toContain('id="tai-tro-doi-ung"')
       expect(fallbackHtml).not.toContain("data-sponsor-match-pill")
@@ -3009,10 +3073,490 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
       return undefined
     }
 
-    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
     const actionBar = doc.querySelector("[data-action-bar]")
     expect(actionBar).not.toBeNull()
     expect(actionBar?.className.split(/\s+/)).toEqual(expect.arrayContaining(["sticky", "lg:hidden", "print:hidden"]))
+  })
+})
+
+function parseStreamedDoc(html: string) {
+  const doc = new Window().document
+  doc.documentElement.innerHTML = html.replace(/^<!DOCTYPE html>/i, "")
+  return doc
+}
+
+function startStreamingRender(node: ReactNode) {
+  const chunks: Buffer[] = []
+  const readHtml = () => Buffer.concat(chunks).toString("utf8")
+  let resolveShell!: (shellHtml: string) => void
+  let rejectShell!: (error: unknown) => void
+  const shellReady = new Promise<string>((resolve, reject) => {
+    resolveShell = resolve
+    rejectShell = reject
+  })
+  const sink = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+      callback()
+    },
+  })
+  let settled = false
+  const bodyNode = createElement("body", null, node)
+  const documentNode = createElement("html", { lang: "vi" }, createElement("head"), bodyNode)
+  const allReady = new Promise<string>((resolve, reject) => {
+    const stream = renderToPipeableStream(documentNode, {
+      onShellReady() {
+        stream.pipe(sink)
+        resolveShell(readHtml())
+      },
+      onShellError(error) {
+        settled = true
+        rejectShell(error)
+        reject(error)
+      },
+      onError(error) {
+        if (!settled) {
+          settled = true
+          stream.abort()
+          rejectShell(error)
+          reject(error)
+        }
+      },
+    })
+    sink.on("finish", () => {
+      if (!settled) {
+        settled = true
+        resolve(readHtml())
+      }
+    })
+    sink.on("error", (error) => {
+      if (!settled) {
+        settled = true
+        reject(error)
+      }
+    })
+  })
+  return { shellReady, allReady }
+}
+
+describe("CampaignPage Wave 2A Suspense streaming & shimmer skeletons (DOS/Give#758)", () => {
+  const REL_STREAM = "75800000-0000-4000-8000-000000000001"
+  const MILESTONE_STREAM = "75800000-0000-4000-8000-000000000002"
+  const UPDATE_STREAM = "75800000-0000-4000-8000-000000000003"
+  const WISH_STREAM = "75800000-0000-4000-8000-000000000004"
+  const COMMENT_STREAM = "75800000-0000-4000-8000-000000000005"
+  const STATEMENT_STREAM = "75800000-0000-4000-8000-000000000006"
+
+  const SECONDARY_TARGETS = new Set([
+    "public_statement",
+    "public_account_changes",
+    "rpc:campaign_transparency_summary",
+    "campaign_impact_reports",
+    "campaign_faqs",
+    "rpc:list_campaign_updates_for_viewer",
+    "rpc:campaign_ambassador_leaderboard",
+    "rpc:list_campaign_public_team",
+    "rpc:list_campaign_wishes",
+    "rpc:list_campaign_comments",
+    "rpc:discover_campaigns",
+  ])
+
+  function installStreamingFixtures() {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        const hasSlugEq = call.ops.some(([name, col]) => name === "eq" && col === "slug")
+        if (hasSlugEq) return { data: campaignFixture("live") }
+        return {
+          data: [
+            {
+              id: REL_STREAM,
+              slug: "thu-vien-ban-hoa",
+              type: "give",
+              funding_model: "flexible",
+              category_id: "cat-1",
+              title: "Thư viện Bản Hoa",
+              summary: "Sách mới cho vùng cao.",
+              asset: "VND",
+              goal_amount: 80_000_000,
+              starts_at: null,
+              ends_at: "2099-12-31T00:00:00.000Z",
+              status: "live",
+              display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+              approved_at: "2026-12-05T00:00:00.000Z",
+              created_at: "2026-12-01T00:00:00.000Z",
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "public_campaigns") {
+        const hasIn = call.ops.some(([name]) => name === "in")
+        if (hasIn) {
+          return {
+            data: [
+              {
+                id: REL_STREAM,
+                type: "give",
+                asset: "VND",
+                goal_amount: 80_000_000,
+                paid_amount: 20_000_000,
+                other_in_amount: 0,
+                supporters_count: 9,
+                pledged_amount: 0,
+                backers_count: 0,
+                disbursable_amount: 20_000_000,
+                disbursed_amount: 0,
+                refunded_amount: 0,
+                unexplained_out_amount: 0,
+                unexplained_out_count: 0,
+                refund_owed_amount: 0,
+                payments_stopped_at: null,
+                payments_stopped_note: null,
+                own_transfer_amount: 0,
+              },
+            ],
+          }
+        }
+        return {
+          data: {
+            id: CAMPAIGN,
+            type: "give",
+            asset: "VND",
+            goal_amount: 100_000_000,
+            paid_amount: 45_000_000,
+            other_in_amount: 0,
+            supporters_count: 128,
+            pledged_amount: 0,
+            backers_count: 0,
+            disbursable_amount: 45_000_000,
+            disbursed_amount: 15_000_000,
+            refunded_amount: 0,
+            unexplained_out_amount: 0,
+            unexplained_out_count: 0,
+            refund_owed_amount: 0,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: MILESTONE_STREAM,
+              title: "Mốc 1: Khởi công nền móng",
+              description: "Đổ bê tông móng lớp học.",
+              target_amount: 40_000_000,
+              sort_order: 1,
+            },
+          ],
+        }
+      }
+      if (call.target === "public_statement") {
+        return {
+          data: [
+            {
+              id: STATEMENT_STREAM,
+              direction: "in",
+              asset: "VND",
+              amount: 500_000,
+              booked_at: "2026-12-15T09:00:00.000Z",
+              booked_date_only: false,
+              after_close: false,
+              matched: true,
+              counterparty_account_masked: null,
+              explained: null,
+              purpose: null,
+              category: null,
+              recipient: null,
+              is_refund: null,
+              explained_at: null,
+              donor_name: "Minh Anh",
+              donor_anonymous: false,
+              in_explanation: null,
+              in_explained_at: null,
+              own_transfer_id: null,
+              own_transfer_at: null,
+              own_transfer_label: null,
+              return_of: null,
+              returned_by: null,
+              returned_at: null,
+              return_bank_fee: null,
+              milestone_id: null,
+            },
+          ],
+          count: 1,
+        }
+      }
+      if (call.target === "rpc:campaign_transparency_summary") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN,
+              last_statement_at: "2026-12-15T09:00:00Z",
+              matched_incoming_total: 45_000_000,
+              disbursable_total: 45_000_000,
+              disbursed_total: 15_000_000,
+              refunded_total: 0,
+              evidence_count: 4,
+              unexplained_inbound_count: 0,
+              unexplained_out_count: 0,
+              has_impact_report: false,
+              impact_report_published_at: null,
+              milestone_rollups: [],
+            },
+          ],
+        }
+      }
+      if (call.target === "campaign_faqs") {
+        return {
+          data: [
+            {
+              id: "faq-stream-1",
+              campaign_id: CAMPAIGN,
+              question: "Tiền giải ngân thế nào?",
+              answer: "Giải ngân trực tiếp kèm hóa đơn công khai.",
+              position: 1,
+              created_at: "2026-12-10T00:00:00Z",
+              updated_at: "2026-12-10T00:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return {
+          data: [
+            {
+              id: UPDATE_STREAM,
+              campaign_id: CAMPAIGN,
+              title: "Tiến độ đợt 1 hoàn thành",
+              body: "Đã tập kết vật liệu tại điểm trường.",
+              visibility: "public",
+              published_at: "2026-12-14T08:00:00.000Z",
+              created_at: "2026-12-14T07:30:00.000Z",
+              locked: false,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:campaign_ambassador_leaderboard") {
+        return {
+          data: [
+            {
+              ref_code: "ab23cd45ef",
+              display_name: "Đại Sứ Lan",
+              matched_count: 4,
+              matched_total_vnd: 2_000_000,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_wishes") {
+        return {
+          data: [
+            {
+              contribution_id: WISH_STREAM,
+              display_name: "Trần Bình",
+              is_anonymous: false,
+              amount: 300_000,
+              message: "Chúc các em nhỏ Bản Mây học thật tốt!",
+              created_at: "2026-12-15T08:00:00.000Z",
+              heart_count: 2,
+              viewer_hearted: false,
+              total_count: 1,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_campaign_comments") {
+        return {
+          data: [
+            {
+              id: COMMENT_STREAM,
+              campaign_id: CAMPAIGN,
+              parent_id: null,
+              body: "Sao kê chiến dịch rất minh bạch!",
+              status: "visible",
+              author_display_name: "Hoàng Nam",
+              author_avatar_url: null,
+              is_organizer: false,
+              is_author: false,
+              created_at: "2026-12-15T07:00:00.000Z",
+              edited_at: null,
+              hidden_role: null,
+              hidden_reason: null,
+              hidden_at: null,
+              hidden_by_display_name: null,
+              total_top_level_count: 1,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:discover_campaigns") {
+        return { data: [{ campaign_id: CAMPAIGN }, { campaign_id: REL_STREAM }] }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: REL_STREAM,
+              display_name: "Quỹ Hoa Rừng",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "quy-hoa-rung",
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0123456789",
+            account_name: "QUY BAN MAY",
+          },
+        }
+      }
+      return undefined
+    }
+  }
+
+  it("flushes the above-the-fold hero, funding CTA, and semantic shimmer skeletons onShellReady before secondary queries resolve", async () => {
+    installStreamingFixtures()
+
+    let releaseSecondary!: () => void
+    const secondaryGate = new Promise<void>((resolve) => {
+      releaseSecondary = resolve
+    })
+    state.queryGate = (target) => (SECONDARY_TARGETS.has(target) ? secondaryGate : null)
+
+    // CampaignPage resolves immediately without waiting on any secondary DB read.
+    const page = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(state.anonCalls.some((c) => SECONDARY_TARGETS.has(c.target))).toBe(false)
+
+    const { shellReady, allReady } = startStreamingRender(page)
+    const shellHtml = await shellReady
+    const shellDoc = parseStreamedDoc(shellHtml)
+
+    // Above-the-fold critical data is immediately present in the initial shell.
+    expect(shellDoc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
+    expect(shellDoc.querySelector('header [aria-label="Đã xác minh"]')).not.toBeNull()
+    expect(shellDoc.querySelector("header")?.textContent).toContain("Quỹ Bản Mây")
+    const fundingBox = shellDoc.querySelector('section[aria-label="Ủng hộ chiến dịch"]')
+    expect(fundingBox?.textContent).toContain("45.000.000")
+    expect(fundingBox?.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("45")
+    expect(fundingBox?.querySelector('a[href="#ung-ho"]')?.textContent).toBe("Ủng hộ")
+    expect(shellDoc.querySelector("section#ung-ho")).not.toBeNull()
+    expect(shellDoc.querySelector('script[type="application/ld+json"]')?.textContent).toContain("BreadcrumbList")
+    expect(shellDoc.querySelector("[data-action-bar]")?.className).toContain("print:hidden")
+
+    // Every deferred below-the-fold boundary renders Wave 1A semantic shimmer Skeleton fallbacks.
+    for (const slot of [
+      "campaign-supporters-skeleton",
+      "campaign-transparency-skeleton",
+      "campaign-tabs-skeleton",
+      "campaign-milestones-skeleton",
+      "campaign-faq-skeleton",
+      "campaign-statement-skeleton",
+      "campaign-community-skeleton",
+      "campaign-updates-skeleton",
+      "campaign-wishes-skeleton",
+      "campaign-comments-skeleton",
+      "campaign-related-skeleton",
+    ]) {
+      expect(shellDoc.querySelector(`[data-slot="${slot}"]`), `missing skeleton slot ${slot}`).not.toBeNull()
+    }
+    const skeletons = [...shellDoc.querySelectorAll('[data-slot="skeleton"]')]
+    expect(skeletons.length).toBeGreaterThan(10)
+    for (const el of skeletons) {
+      expect(el.className).toContain("bg-surface")
+      expect(el.className).toContain("animate-shimmer")
+      expect(el.className).toContain("motion-reduce:animate-none")
+      expect(el.className).not.toMatch(/\b(gray|slate|zinc|neutral|stone|emerald)-\d+\b/)
+    }
+
+    // Secondary below-the-fold records have not resolved yet.
+    expect(shellHtml).not.toContain("Chúc các em nhỏ Bản Mây học thật tốt!")
+    expect(shellHtml).not.toContain("Sao kê chiến dịch rất minh bạch!")
+    expect(shellHtml).not.toContain("Thư viện Bản Hoa")
+    expect(shellHtml).not.toContain("Đại Sứ Lan")
+
+    // Releasing the secondary queries streams the full below-the-fold sections cleanly.
+    releaseSecondary()
+    const fullHtml = await allReady
+    expect(fullHtml).toContain("Chúc các em nhỏ Bản Mây học thật tốt!")
+    expect(fullHtml).toContain("Sao kê chiến dịch rất minh bạch!")
+    expect(fullHtml).toContain("Thư viện Bản Hoa")
+    expect(fullHtml).toContain("Đại Sứ Lan")
+    expect(fullHtml).toContain("Tiền giải ngân thế nào?")
+    expect(fullHtml).toContain("FAQPage")
+    expect(fullHtml).toContain("Tiến độ đợt 1 hoàn thành")
+    expect(fullHtml).toContain("Tóm tắt minh bạch sao kê")
+    expect(fullHtml).toContain("Minh Anh")
+  })
+
+  it("never serializes session.accessToken into streamed HTML chunks for signed-in viewers", async () => {
+    installStreamingFixtures()
+    const secretJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.wave2a-secret-access-token"
+    state.session = {
+      user: { id: VIEWER, email: "donor@dos.me", name: "Người Ủng Hộ" },
+      accessToken: secretJwt,
+    }
+    state.userHandler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: { organizer_id: OTHER } }
+      if (call.target === "rpc:list_campaign_wishes" || call.target === "rpc:list_campaign_comments") {
+        return { data: [] }
+      }
+      if (call.target === "rpc:list_campaign_updates_for_viewer") return { data: [] }
+      return { data: [] }
+    }
+
+    const page = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+    const { allReady } = startStreamingRender(page)
+    const fullHtml = await allReady
+    expect(fullHtml).not.toContain(secretJwt)
+    expect(fullHtml).not.toContain("wave2a-secret-access-token")
+  })
+
+  it("degrades updates cleanly without rejecting streamed HTML when updates RPC fails", async () => {
+    installStreamingFixtures()
+    const baseStreamingAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return { error: { code: "57014", message: "canceling statement due to statement timeout" } }
+      }
+      return baseStreamingAnon(call)
+    }
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const page = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+      const { shellReady, allReady } = startStreamingRender(page)
+
+      const shellDoc = parseStreamedDoc(await shellReady)
+      expect(shellDoc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
+      expect(shellDoc.querySelector("section#ung-ho")).not.toBeNull()
+
+      const fullHtml = await allReady
+      const fullDoc = parseStreamedDoc(fullHtml)
+      expect(fullDoc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
+      expect(fullDoc.querySelector("section#ung-ho")).not.toBeNull()
+      expect(fullDoc.querySelector("section#cap-nhat")).not.toBeNull()
+      expect(fullHtml).toContain("Chúc các em nhỏ Bản Mây học thật tốt!")
+      expect(errorSpy).toHaveBeenCalledWith(
+        "campaign page: updates lookup failed",
+        expect.objectContaining({ code: "57014" })
+      )
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })
