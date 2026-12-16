@@ -2,13 +2,15 @@
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  buildSponsorMatchDonateHref,
   SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE,
   SPONSOR_ZERO_CUSTODY_DISCLOSURE,
   SponsorMatchCard,
 } from "@/components/campaign/SponsorMatchCard"
+import { PREFILL_DONATE_AMOUNT_EVENT } from "@/components/VndAmountField"
 import type { PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 
 const CAMPAIGN_ID = "33333333-3333-4333-8333-333333333333"
@@ -243,5 +245,69 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     expect(html).toContain("25.000.000")
     expect(html).toContain(SPONSOR_ZERO_CUSTODY_DISCLOSURE)
     expect(html).toContain(SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE)
+  })
+
+  it("links calculator CTA to sanitized ?amount=<vnd>#ung-ho and dispatches same-page prefill + scroll/focus on click (DOS/Give#796)", () => {
+    expect(buildSponsorMatchDonateHref(200_000)).toBe("?amount=200000#ung-ho")
+    expect(buildSponsorMatchDonateHref(0)).toBe("#ung-ho")
+    expect(buildSponsorMatchDonateHref(-50_000)).toBe("#ung-ho")
+    expect(buildSponsorMatchDonateHref(123.45)).toBe("#ung-ho")
+    expect(buildSponsorMatchDonateHref(Number.NaN)).toBe("#ung-ho")
+    expect(buildSponsorMatchDonateHref(10_000_000_000_000)).toBe("#ung-ho")
+
+    const el = mount(
+      createElement(
+        "div",
+        null,
+        createElement(SponsorMatchCard, {
+          matches: [matchFixture({ remaining_cap_vnd: 5_000_000 })],
+          campaignSlug: SLUG,
+          canDonate: true,
+        }),
+        createElement("section", { id: "ung-ho" }, createElement("input", { id: "donate-amount", type: "text" }))
+      )
+    )
+
+    const cta = el.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
+    expect(cta.getAttribute("href")).toBe("?amount=200000#ung-ho")
+
+    // Choosing 500.000 ₫ updates the CTA href dynamically
+    const fiveHundredBtn = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find((b) =>
+      b.textContent?.includes("500.000")
+    )!
+    act(() => {
+      fiveHundredBtn.click()
+    })
+    expect(cta.getAttribute("href")).toBe("?amount=500000#ung-ho")
+
+    const donateSection = el.querySelector<HTMLElement>("#ung-ho")!
+    const scrollSpy = vi.fn()
+    donateSection.scrollIntoView = scrollSpy
+    const receivedAmounts: unknown[] = []
+    const onPrefill = (event: Event) => {
+      receivedAmounts.push((event as CustomEvent<{ amount?: unknown }>).detail?.amount)
+    }
+    window.addEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefill)
+
+    try {
+      const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })
+      act(() => {
+        cta.dispatchEvent(clickEvent)
+      })
+      expect(clickEvent.defaultPrevented).toBe(true)
+      expect(receivedAmounts).toEqual([500_000])
+      expect(scrollSpy).toHaveBeenCalledTimes(1)
+      expect(document.activeElement?.id).toBe("donate-amount")
+
+      // Modified click (Cmd/Meta-click to open in new tab) keeps native browser link behavior
+      const metaClick = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true })
+      act(() => {
+        cta.dispatchEvent(metaClick)
+      })
+      expect(metaClick.defaultPrevented).toBe(false)
+      expect(receivedAmounts).toEqual([500_000])
+    } finally {
+      window.removeEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefill)
+    }
   })
 })

@@ -8,7 +8,9 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { SPONSOR_ZERO_CUSTODY_DISCLOSURE, SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
 import type { ActionResult } from "@/lib/errors"
+import type { PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 
 const donateMock = vi.hoisted(() =>
   vi.fn<(campaignId: string, state: ActionResult, form: FormData) => Promise<ActionResult>>(async () => ({
@@ -19,7 +21,7 @@ const donateMock = vi.hoisted(() =>
 
 vi.mock("@/app/(public)/donations/actions", () => ({ donate: donateMock }))
 
-const { DonateForm } = await import("./DonateForm")
+const { DonateForm, parseDonateAmountParam } = await import("./DonateForm")
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -156,5 +158,159 @@ describe("DonateForm quick-pick VND amounts & formatting (DOS/Give#357)", () => 
 
     const buttons = [...container.querySelectorAll<HTMLButtonElement>('[role="group"] button[type="button"]')]
     expect(buttons.map((b) => b.textContent)).toEqual(["200.000\u00a0₫", "500.000\u00a0₫", "1.000.000\u00a0₫"])
+  })
+
+  it("sanitizes ?amount= query values strictly within campaign bounds (DOS/Give#796)", () => {
+    const bounds = { minAmount: 20_000, maxAmount: 500_000_000 }
+    expect(parseDonateAmountParam("200000", bounds)).toBe(200_000)
+    expect(parseDonateAmountParam(" 50000 ", bounds)).toBe(50_000)
+    expect(parseDonateAmountParam("500000000", bounds)).toBe(500_000_000)
+
+    for (const invalid of [
+      undefined,
+      ["200000", "500000"],
+      "",
+      "0",
+      "0200000",
+      "-200000",
+      "19999",
+      "500000001",
+      "200.000",
+      "200000.5",
+      "2e5",
+      "200000abc",
+    ]) {
+      expect(parseDonateAmountParam(invalid, bounds)).toBeUndefined()
+    }
+  })
+
+  it("replaces multi-sentence helper walls with accessible InfoTips outside checkbox label (DOS/Give#796)", () => {
+    act(() => {
+      root.render(
+        createElement(DonateForm, {
+          campaignId: CAMPAIGN_ID,
+          defaultName: "Lan",
+          signedIn: false,
+        })
+      )
+    })
+
+    const form = container.querySelector("form")!
+    expect(form.querySelectorAll(".hint")).toHaveLength(0)
+
+    const anonCheckbox = form.querySelector<HTMLInputElement>("input#donate-anonymous")!
+    expect(anonCheckbox.getAttribute("aria-describedby")).toBe("donate-anonymous-info")
+    const anonTooltip = form.querySelector("#donate-anonymous-info")!
+    expect(anonTooltip.getAttribute("role")).toBe("tooltip")
+    expect(anonTooltip.textContent).toContain("Give sẽ không hiện tên bạn trên Give")
+
+    // InfoTip trigger is outside <label for="donate-anonymous">, so tapping (i) never toggles the checkbox
+    const anonInfoTrigger = form.querySelector<HTMLButtonElement>(
+      'button[aria-label="Lưu ý về quyền riêng tư khi ủng hộ ẩn danh"]'
+    )!
+    expect(anonInfoTrigger.closest("label")).toBeNull()
+    expect(anonCheckbox.checked).toBe(false)
+    act(() => {
+      anonInfoTrigger.click()
+    })
+    expect(anonCheckbox.checked).toBe(false)
+
+    const messageField = form.querySelector<HTMLTextAreaElement>("textarea#donate-message")!
+    expect(messageField.getAttribute("aria-describedby")).toBe("donate-message-info")
+    const messageTooltip = form.querySelector("#donate-message-info")!
+    expect(messageTooltip.getAttribute("role")).toBe("tooltip")
+    expect(messageTooltip.textContent).toContain("Tường lời chúc")
+  })
+
+  it("bridges SponsorMatchCard calculator CTA directly into DonateForm with live 1:1 match & milestone preview (DOS/Give#796)", async () => {
+    const matchRow: PublicCampaignSponsorMatch = {
+      id: "11111111-1111-4111-8111-111111111111",
+      campaign_id: CAMPAIGN_ID,
+      sponsor_name: "Công ty Cổ phần Ánh Dương",
+      sponsor_tagline: null,
+      sponsor_website_url: null,
+      sponsor_logo_url: null,
+      ratio_num: 1,
+      ratio_den: 1,
+      match_cap_vnd: 50_000_000,
+      starts_at: "2026-11-01T00:00:00.000Z",
+      ends_at: null,
+      status: "active",
+      eligible_community_vnd: 10_000_000,
+      matched_commitment_vnd: 10_000_000,
+      remaining_cap_vnd: 40_000_000,
+      verified_amount_vnd: null,
+      eligible_at_fulfillment_vnd: null,
+      fulfilled_at: null,
+      settlement_booked_at: null,
+    }
+
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement(SponsorMatchCard, {
+            matches: [matchRow],
+            campaignSlug: "xay-truong-ban-may",
+            canDonate: true,
+          }),
+          createElement(
+            "section",
+            { id: "ung-ho" },
+            createElement(DonateForm, {
+              campaignId: CAMPAIGN_ID,
+              defaultName: "Lan",
+              signedIn: true,
+              minAmount: 20_000,
+              activeSponsorMatch: {
+                sponsorName: matchRow.sponsor_name,
+                ratioNum: 1,
+                ratioDen: 1,
+                matchCapVnd: matchRow.match_cap_vnd,
+                remainingCapVnd: matchRow.remaining_cap_vnd,
+              },
+              milestones: [{ id: "m1", title: "Xây phòng học số 1", target_amount: 10_500_000, sort_order: 1 }],
+              raised: 10_000_000,
+            })
+          )
+        )
+      )
+    })
+
+    const donateSection = container.querySelector<HTMLElement>("#ung-ho")!
+    donateSection.scrollIntoView = vi.fn()
+
+    // Select 500.000 ₫ in SponsorMatchCard calculator and click its CTA
+    const calcFiveHundred = [
+      ...container.querySelectorAll<HTMLButtonElement>("[data-sponsor-match-calculator] button"),
+    ].find((btn) => btn.textContent?.includes("500.000"))!
+    act(() => {
+      calcFiveHundred.click()
+    })
+
+    const calcCta = container.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
+    expect(calcCta.getAttribute("href")).toBe("?amount=500000#ung-ho")
+    act(() => {
+      calcCta.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }))
+    })
+
+    const donateInput = container.querySelector<HTMLInputElement>("input#donate-amount")!
+    expect(donateInput.value).toBe("500.000")
+
+    const previewStrip = container.querySelector("[data-donate-impact-preview]")!
+    expect(previewStrip.getAttribute("data-active")).toBe("true")
+    const liveRegion = previewStrip.querySelector('p[aria-live="polite"]')!
+    expect(liveRegion.textContent).toContain("+500.000")
+    expect(liveRegion.textContent).toContain("1.000.000")
+    expect(liveRegion.textContent).toContain("Đủ đạt mốc “Xây phòng học số 1”")
+    expect(previewStrip.querySelector('[role="tooltip"]')?.textContent).toBe(SPONSOR_ZERO_CUSTODY_DISCLOSURE)
+
+    const form = donateSection.querySelector("form")!
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(donateMock).toHaveBeenCalledTimes(1)
+    expect(donateMock.mock.calls[0][2].getAll("amount")).toEqual(["500000"])
   })
 })

@@ -19,6 +19,32 @@ export function formatTransferBankLabel(bankBin: string): string {
   return normalizedBin && label !== normalizedBin ? `${label} (BIN ${normalizedBin})` : label
 }
 
+/**
+ * Formats all 5 bank transfer fields into a clean multi-line clipboard block
+ * for 1-tap copying on mobile banking flows (DOS/Give#796).
+ */
+export function formatFullTransferDetails({
+  bankBin,
+  accountNumber,
+  accountName,
+  amount,
+  reference,
+}: {
+  bankBin: string
+  accountNumber: string
+  accountName: string
+  amount: number
+  reference: string
+}): string {
+  return [
+    `Ngân hàng: ${formatTransferBankLabel(bankBin)}`,
+    `Số tài khoản: ${accountNumber.trim()}`,
+    `Chủ tài khoản: ${accountName.trim()}`,
+    `Số tiền: ${formatVnd(amount)}`,
+    `Nội dung chuyển khoản: ${reference.trim()}`,
+  ].join("\n")
+}
+
 function Row({
   label,
   value,
@@ -76,13 +102,18 @@ export function TransferDetails({
   reference: string
   footnote: ReactNode
 }) {
+  const fullTransferText = formatFullTransferDetails({ bankBin, accountNumber, accountName, amount, reference })
+
   return (
     <section aria-labelledby="transfer-title" className="card">
-      <div className="border-b border-border p-4 sm:px-6">
-        <h2 id="transfer-title" className="text-h2">
-          Chuyển khoản bằng VietQR
-        </h2>
-        <p className="mt-1 text-fg">Quét mã bằng app ngân hàng, hoặc chép từng thông tin bên dưới.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4 sm:px-6">
+        <div className="min-w-0">
+          <h2 id="transfer-title" className="text-h2">
+            Chuyển khoản bằng VietQR
+          </h2>
+          <p className="mt-1 text-fg">Quét mã bằng app ngân hàng, hoặc chép từng thông tin bên dưới.</p>
+        </div>
+        <CopyButton value={fullTransferText} label="Sao chép đủ thông tin" className="max-sm:w-full" />
       </div>
       <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-8">
         <div className="min-w-0 text-center">
