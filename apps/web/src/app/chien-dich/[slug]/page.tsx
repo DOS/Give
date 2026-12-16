@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { cache, Suspense, type ReactNode } from "react"
+import { cache, Suspense, ViewTransition, type ReactNode } from "react"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { AmbassadorLinkModal } from "@/components/campaign/AmbassadorLinkModal"
@@ -13,6 +13,7 @@ import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
 import { SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
 import { StickyAside } from "@/components/campaign/StickyAside"
+import { campaignCoverTransitionName } from "@/components/CampaignCard"
 import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
 import { FollowButton } from "@/components/FollowButton"
 import { Markdown } from "@/components/Markdown"
@@ -24,8 +25,9 @@ import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink, buttonClass } from "@/components/ui/Button"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { EmptyState } from "@/components/ui/EmptyState"
-import { CheckIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { CheckIcon, ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
 import { Money } from "@/components/ui/Money"
+import { Skeleton } from "@/components/ui/Skeleton"
 import {
   ambassadorLinkPath,
   campaignPledgeHref,
@@ -55,7 +57,7 @@ import { privateCoverUrl, publicCoverUrl } from "@/lib/cover-urls"
 import { parseShowHiddenWishes, parseWishesPage } from "@/lib/donor-wishes"
 import { getCampaignFollowerCount, isFollowingCampaign } from "@/lib/follows"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
-import { safeJsonLd } from "@/lib/jsonld"
+import { buildCampaignJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { acceptsPledges } from "@/lib/pledges"
 import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
@@ -64,6 +66,7 @@ import { SLUG_PATTERN } from "@/lib/slug"
 import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
 import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
+import { canEditImpactReport } from "@/lib/transparency"
 import { acceptsDonations, paymentAccount } from "@/server/contributions"
 import { listPublicTiers, organizesCampaign } from "@/server/pledges"
 import { buildServerPosterData } from "@/server/viral-sharing"
@@ -419,6 +422,25 @@ export default async function CampaignPage({
   ].filter((stat) => stat !== null)
   const origin = siteOrigin()
   const breadcrumbJsonLd = !preview && !halted ? buildBreadcrumbJsonLd(campaign, origin) : null
+  const campaignJsonLd =
+    !preview && !halted
+      ? buildCampaignJsonLd({
+          origin,
+          slug: campaign.slug,
+          title: campaign.title,
+          summary: campaign.summary,
+          imageUrl: campaign.cover?.storage_path ? publicCoverUrl(campaign.cover.storage_path) : null,
+          organizer: organizer
+            ? {
+                displayName: organizer.display_name,
+                kind: organizer.kind,
+                handle: organizer.handle,
+              }
+            : null,
+        })
+      : null
+  const heroCoverTransitionName = !preview && !halted ? campaignCoverTransitionName(campaign.slug) : null
+  const canHaveImpactReport = isPublicLiveOrEnded && canEditImpactReport(campaign.status)
   const posterData = isPublicLiveOrEnded
     ? buildServerPosterData({ campaign, totals, organizer, account, origin })
     : null
@@ -439,6 +461,27 @@ export default async function CampaignPage({
   })
   const activeSponsorMatch =
     sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
+  const heroCoverMedia = (
+    <div
+      data-view-transition={heroCoverTransitionName ?? undefined}
+      className="relative -mx-4 aspect-video overflow-hidden bg-surface sm:mx-0 sm:rounded-md"
+    >
+      {coverSrc ? (
+        <Image
+          src={coverSrc}
+          unoptimized={preview}
+          alt={campaign.cover?.alt ?? campaign.title}
+          fill
+          priority
+          fetchPriority="high"
+          sizes="(min-width: 1024px) 792px, 100vw"
+          className="object-cover"
+        />
+      ) : (
+        <CoverPlaceholder type={campaign.type} />
+      )}
+    </div>
+  )
 
   return (
     <>
@@ -446,6 +489,9 @@ export default async function CampaignPage({
         {isPublicLiveOrEnded && <CampaignViewBeacon campaignId={campaign.id} />}
         {breadcrumbJsonLd && (
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
+        )}
+        {campaignJsonLd && (
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(campaignJsonLd) }} />
         )}
         {preview && (
           <div className="bg-warning-soft py-3">
@@ -568,19 +614,13 @@ export default async function CampaignPage({
               )}
             </header>
 
-            <div className="relative -mx-4 aspect-video overflow-hidden bg-surface max-lg:order-1 sm:mx-0 sm:rounded-md lg:col-span-8 lg:row-start-2">
-              {coverSrc ? (
-                <Image
-                  src={coverSrc}
-                  unoptimized={preview}
-                  alt={campaign.cover?.alt ?? campaign.title}
-                  fill
-                  priority
-                  sizes="(min-width: 1024px) 792px, 100vw"
-                  className="object-cover"
-                />
+            <div className="max-lg:order-1 lg:col-span-8 lg:row-start-2">
+              {heroCoverTransitionName ? (
+                <ViewTransition name={heroCoverTransitionName} share="give-cover-morph" default="none">
+                  {heroCoverMedia}
+                </ViewTransition>
               ) : (
-                <CoverPlaceholder type={campaign.type} />
+                heroCoverMedia
               )}
             </div>
 
@@ -636,17 +676,23 @@ export default async function CampaignPage({
                         origin={origin}
                         ambassadorRef={validAmbassadorRef}
                       />
-                      {ambassadorLinkEligible && (
-                        <AmbassadorLinkModal
-                          slug={campaign.slug}
-                          origin={origin}
-                          signedIn={!!session}
-                          loginHref={loginHref}
-                          defaultName={session?.user.name ?? ""}
-                          initialAmbassador={myAmbassador}
-                          action={saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)}
-                        />
-                      )}
+                      {ambassadorLinkEligible &&
+                        (session ? (
+                          <AmbassadorLinkModal
+                            slug={campaign.slug}
+                            origin={origin}
+                            signedIn={true}
+                            loginHref={loginHref}
+                            defaultName={session.user.name ?? ""}
+                            initialAmbassador={myAmbassador}
+                            action={saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)}
+                          />
+                        ) : (
+                          <a href={loginHref} className={buttonClass({ variant: "secondary", full: true })}>
+                            <UsersIcon />
+                            Tạo link kêu gọi giúp chiến dịch
+                          </a>
+                        ))}
                     </div>
                   </>
                 ) : (
@@ -771,18 +817,24 @@ export default async function CampaignPage({
                             campaignId={campaign.id}
                             ambassadorRef={validAmbassadorRef}
                           />
-                          {ambassadorLinkEligible && (
-                            <AmbassadorLinkModal
-                              campaignId={campaign.id}
-                              slug={campaign.slug}
-                              origin={origin}
-                              signedIn={!!session}
-                              loginHref={loginHref}
-                              defaultName={session?.user.name ?? ""}
-                              initialAmbassador={myAmbassador}
-                              action={saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)}
-                            />
-                          )}
+                          {ambassadorLinkEligible &&
+                            (session ? (
+                              <AmbassadorLinkModal
+                                campaignId={campaign.id}
+                                slug={campaign.slug}
+                                origin={origin}
+                                signedIn={true}
+                                loginHref={loginHref}
+                                defaultName={session.user.name ?? ""}
+                                initialAmbassador={myAmbassador}
+                                action={saveMyCampaignAmbassador.bind(null, campaign.id, campaign.slug)}
+                              />
+                            ) : (
+                              <a href={loginHref} className={buttonClass({ variant: "secondary", full: true })}>
+                                <UsersIcon />
+                                Tạo link kêu gọi giúp chiến dịch
+                              </a>
+                            ))}
                           {posterData && <QrPosterButton data={posterData} />}
                           {!ownCampaign && (
                             <ReportCampaign campaignId={campaign.id} slug={campaign.slug} signedIn={!!session} />
@@ -955,8 +1007,8 @@ export default async function CampaignPage({
             </div>
 
             <div className="min-w-0 space-y-12 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
-              {isPublicLiveOrEnded && (
-                <Suspense fallback={null}>
+              {canHaveImpactReport && (
+                <Suspense fallback={<ImpactReportSkeleton />}>
                   <CampaignImpactReportSection loaders={loaders} />
                 </Suspense>
               )}
@@ -1050,6 +1102,27 @@ export default async function CampaignPage({
  * control focused from the keyboard is scrolled clear of it with its ring
  * (`data-action-bar`, globals.css; DESIGN.md 6, Focus ring).
  */
+function ImpactReportSkeleton() {
+  return (
+    <div data-slot="campaign-impact-report-skeleton" role="status" className="min-w-0 space-y-4 card p-4 sm:p-6">
+      <span className="sr-only">Đang tải báo cáo tổng kết tác động…</span>
+      <div className="space-y-2">
+        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-7 w-72 max-w-full" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-16 w-full" />
+      </div>
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-4/5" />
+      </div>
+    </div>
+  )
+}
+
 function MobileActionBar({ children }: { children: ReactNode }) {
   return (
     <div data-action-bar className="sticky bottom-0 z-30 border-t border-border bg-bg lg:hidden print:hidden">

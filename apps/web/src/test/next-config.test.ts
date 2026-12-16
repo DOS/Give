@@ -151,7 +151,7 @@ async function resolveRedirectForPath(
 describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Give#537)", () => {
   it("uses explicit statusCode: 301 on every redirect entry", async () => {
     const rules = (await nextConfig.redirects?.()) ?? []
-    expect(rules.length).toBe(44)
+    expect(rules.length).toBe(46)
     for (const rule of rules) {
       expect("statusCode" in rule ? rule.statusCode : undefined, rule.source).toBe(301)
       expect("permanent" in rule ? rule.permanent : undefined, rule.source).toBeUndefined()
@@ -160,6 +160,8 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
 
   it.each([
     ["/campaigns", "/chien-dich"],
+    ["/kham-pha", "/chien-dich"],
+    ["/explore", "/chien-dich"],
     ["/campaigns/xay-truong-ban-may", "/chien-dich/xay-truong-ban-may"],
     ["/campaigns/xay-truong-ban-may/statement", "/chien-dich/xay-truong-ban-may/sao-ke"],
     ["/campaigns/xay-truong-ban-may/statement/export", "/chien-dich/xay-truong-ban-may/sao-ke/export"],

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { buildFaqPageJsonLd, buildProfilePageJsonLd, buildWebsiteJsonLd, safeJsonLd } from "./jsonld"
+import {
+  buildCampaignJsonLd,
+  buildFaqPageJsonLd,
+  buildOrganizationJsonLd,
+  buildProfilePageJsonLd,
+  buildWebsiteJsonLd,
+  safeJsonLd,
+} from "./jsonld"
 
 describe("safeJsonLd", () => {
   it("escapes <, U+2028, and U+2029 while preserving valid JSON round-tripping", () => {
@@ -49,6 +56,131 @@ describe("buildWebsiteJsonLd", () => {
     const result = buildWebsiteJsonLd("https://give.vn///")
     expect(result.url).toBe("https://give.vn")
     expect(result.potentialAction.target.urlTemplate).toBe("https://give.vn/chien-dich?q={search_term_string}")
+  })
+})
+
+describe("buildOrganizationJsonLd", () => {
+  it("builds schema.org Organization with Give logo and hi@give.vn contactPoint", () => {
+    expect(buildOrganizationJsonLd("https://give.vn///")).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      name: "Give",
+      url: "https://give.vn",
+      logo: "https://give.vn/opengraph-image",
+      contactPoint: {
+        "@type": "ContactPoint",
+        email: "hi@give.vn",
+        contactType: "customer support",
+        availableLanguage: "vi",
+      },
+    })
+  })
+})
+
+describe("buildCampaignJsonLd", () => {
+  it("builds WebPage + Project JSON-LD with public Person organizer, cover image, and zero PII", () => {
+    const result = buildCampaignJsonLd({
+      origin: "https://give.vn/",
+      slug: "xay-truong-ban-may",
+      title: "Xây trường Bản Mây",
+      summary: "  Cùng dựng lớp học mới cho 120 học sinh.  ",
+      imageUrl: "/media/public/campaigns/c1/cover.webp",
+      organizer: {
+        displayName: "  Anh Bình  ",
+        kind: "individual",
+        handle: "anh-binh",
+      },
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: "Xây trường Bản Mây",
+      description: "Cùng dựng lớp học mới cho 120 học sinh.",
+      image: "https://give.vn/media/public/campaigns/c1/cover.webp",
+      url: "https://give.vn/chien-dich/xay-truong-ban-may",
+      organizer: {
+        "@type": "Person",
+        name: "Anh Bình",
+        url: "https://give.vn/u/anh-binh",
+      },
+      mainEntity: {
+        "@type": "Project",
+        name: "Xây trường Bản Mây",
+        description: "Cùng dựng lớp học mới cho 120 học sinh.",
+        image: "https://give.vn/media/public/campaigns/c1/cover.webp",
+        url: "https://give.vn/chien-dich/xay-truong-ban-may",
+        organizer: {
+          "@type": "Person",
+          name: "Anh Bình",
+          url: "https://give.vn/u/anh-binh",
+        },
+      },
+    })
+  })
+
+  it("supports Organization kind, omits reserved/invalid organizer handles, rejects private/unsafe image URLs, and falls back to campaign OG card", () => {
+    const result = buildCampaignJsonLd({
+      origin: "https://give.vn",
+      slug: "tu-sach-vung-cao",
+      title: 'Tủ sách </script><script>alert("xss")</script>',
+      summary: "   ",
+      imageUrl: "/media/private/campaigns/c1/secret.webp",
+      organizer: {
+        displayName: "Quỹ Bản Mây",
+        kind: "organization",
+        handle: "admin",
+      },
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: 'Tủ sách </script><script>alert("xss")</script>',
+      image: "https://give.vn/chien-dich/tu-sach-vung-cao/opengraph-image",
+      url: "https://give.vn/chien-dich/tu-sach-vung-cao",
+      organizer: {
+        "@type": "Organization",
+        name: "Quỹ Bản Mây",
+      },
+      mainEntity: {
+        "@type": "Project",
+        name: 'Tủ sách </script><script>alert("xss")</script>',
+        image: "https://give.vn/chien-dich/tu-sach-vung-cao/opengraph-image",
+        url: "https://give.vn/chien-dich/tu-sach-vung-cao",
+        organizer: {
+          "@type": "Organization",
+          name: "Quỹ Bản Mây",
+        },
+      },
+    })
+
+    const serialized = safeJsonLd(result)
+    expect(serialized).not.toContain("<script>")
+    expect(JSON.parse(serialized)).toStrictEqual(result)
+  })
+
+  it("falls back to relative URLs when origin is unset and rejects javascript: image URLs", () => {
+    const result = buildCampaignJsonLd({
+      slug: "xay-truong-ban-may",
+      title: "Xây trường Bản Mây",
+      imageUrl: "javascript:alert(1)",
+      organizer: null,
+    })
+
+    expect(result).toStrictEqual({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: "Xây trường Bản Mây",
+      image: "/chien-dich/xay-truong-ban-may/opengraph-image",
+      url: "/chien-dich/xay-truong-ban-may",
+      mainEntity: {
+        "@type": "Project",
+        name: "Xây trường Bản Mây",
+        image: "/chien-dich/xay-truong-ban-may/opengraph-image",
+        url: "/chien-dich/xay-truong-ban-may",
+      },
+    })
   })
 })
 

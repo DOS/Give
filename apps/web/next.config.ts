@@ -75,6 +75,16 @@ const nextConfig: NextConfig = {
         statusCode: 301,
       },
       {
+        source: "/kham-pha",
+        destination: "/chien-dich",
+        statusCode: 301,
+      },
+      {
+        source: "/explore",
+        destination: "/chien-dich",
+        statusCode: 301,
+      },
+      {
         source: "/categories/:slug",
         destination: "/danh-muc/:slug",
         statusCode: 301,

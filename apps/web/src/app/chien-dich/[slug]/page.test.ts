@@ -958,8 +958,8 @@ describe("CampaignPage pitch video & milestones (DOS/Give#268)", () => {
   })
 })
 
-describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
-  it("emits absolute schema.org BreadcrumbList JSON-LD with category when siteOrigin() is configured", async () => {
+describe("CampaignPage BreadcrumbList & Campaign JSON-LD (DOS/Give#283 & #778)", () => {
+  it("emits absolute schema.org BreadcrumbList and WebPage/Project JSON-LD with category when siteOrigin() is configured", async () => {
     const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
     process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn/ignored-path"
 
@@ -967,7 +967,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
       const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
       const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-      expect(scripts).toHaveLength(1)
+      expect(scripts).toHaveLength(2)
 
       expect(JSON.parse(scripts[0].textContent ?? "")).toStrictEqual({
         "@context": "https://schema.org",
@@ -985,6 +985,98 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
           { "@type": "ListItem", position: 5, name: "Xây trường Bản Mây" },
         ],
       })
+
+      expect(JSON.parse(scripts[1].textContent ?? "")).toStrictEqual({
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        name: "Xây trường Bản Mây",
+        description: "Cùng dựng lớp học mới.",
+        image: `https://give.vn/chien-dich/${SLUG}/opengraph-image`,
+        url: `https://give.vn/chien-dich/${SLUG}`,
+        organizer: {
+          "@type": "Organization",
+          name: "Quỹ Bản Mây",
+        },
+        mainEntity: {
+          "@type": "Project",
+          name: "Xây trường Bản Mây",
+          description: "Cùng dựng lớp học mới.",
+          image: `https://give.vn/chien-dich/${SLUG}/opengraph-image`,
+          url: `https://give.vn/chien-dich/${SLUG}`,
+          organizer: {
+            "@type": "Organization",
+            name: "Quỹ Bản Mây",
+          },
+        },
+      })
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
+    }
+  })
+
+  it("emits Person organizer with navigable /u/<handle> URL, public cover image, and zero PII in campaign JSON-LD", async () => {
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+    process.env.NEXT_PUBLIC_SITE_URL = "https://give.vn"
+
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("live"),
+            cover_media_id: "55555555-5555-4555-8555-555555555555",
+            cover: {
+              storage_path: "campaigns/33333333-3333-4333-8333-333333333333/cover.webp",
+              alt: "Ảnh bìa lớp học Bản Mây",
+            },
+          },
+        }
+      }
+      if (call.target === "rpc:public_organizer") {
+        return {
+          data: [
+            {
+              display_name: "Anh Bình",
+              kind: "individual",
+              verification_status: "verified",
+              handle: "anh-binh",
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+
+    try {
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      const doc = parseDoc(html)
+      const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
+      expect(scripts).toHaveLength(2)
+
+      const campaignLd = JSON.parse(scripts[1].textContent ?? "")
+      expect(campaignLd.image).toBe(
+        "https://give.vn/media/public/campaigns/33333333-3333-4333-8333-333333333333/cover.webp"
+      )
+      expect(campaignLd.organizer).toStrictEqual({
+        "@type": "Person",
+        name: "Anh Bình",
+        url: "https://give.vn/u/anh-binh",
+      })
+      expect(campaignLd.mainEntity.organizer).toStrictEqual({
+        "@type": "Person",
+        name: "Anh Bình",
+        url: "https://give.vn/u/anh-binh",
+      })
+      // Strictly public fields only (never beneficiary_name, bank account, or PII).
+      expect(scripts[1].textContent).not.toContain("Điểm trường Bản Mây")
+      expect(scripts[1].textContent).not.toContain("0123456789")
+
+      // Hero cover renders with fetchpriority="high" and shared-element ViewTransition name.
+      const heroCover = doc.querySelector(`[data-view-transition="campaign-cover-${SLUG}"]`)
+      expect(heroCover).not.toBeNull()
+      const heroImg = heroCover?.querySelector("img")
+      expect(heroImg?.getAttribute("fetchpriority")).toBe("high")
     } finally {
       if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
       else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
@@ -1016,7 +1108,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
       const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
       const doc = parseDoc(html)
       const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-      expect(scripts).toHaveLength(1)
+      expect(scripts).toHaveLength(2)
 
       expect(JSON.parse(scripts[0].textContent ?? "")).toStrictEqual({
         "@context": "https://schema.org",
@@ -1028,6 +1120,7 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
           { "@type": "ListItem", position: 4, name: "Xây trường Bản Mây" },
         ],
       })
+      expect(JSON.parse(scripts[1].textContent ?? "").url).toBe(`/chien-dich/${SLUG}`)
     } finally {
       if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
       else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl
@@ -1060,12 +1153,14 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
 
     const doc = parseDoc(html)
     const allScripts = doc.querySelectorAll("script")
-    expect(allScripts).toHaveLength(1)
+    expect(allScripts).toHaveLength(2)
     expect(allScripts[0].getAttribute("type")).toBe("application/ld+json")
+    expect(allScripts[1].getAttribute("type")).toBe("application/ld+json")
 
     const parsed = JSON.parse(allScripts[0].textContent ?? "")
     expect(parsed.itemListElement[3].name).toBe(xssCategoryName)
     expect(parsed.itemListElement[4].name).toBe(xssTitle)
+    expect(JSON.parse(allScripts[1].textContent ?? "").name).toBe(xssTitle)
   })
 
   it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
@@ -1138,13 +1233,13 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
 
     const doc = parseDoc(html)
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-    expect(scripts).toHaveLength(2)
-    expect(scripts[1].textContent).not.toContain("\u2028")
-    expect(scripts[1].textContent).not.toContain("\u2029")
-    expect(scripts[1].textContent).toContain("\\u2028")
-    expect(scripts[1].textContent).toContain("\\u2029")
+    expect(scripts).toHaveLength(3)
+    expect(scripts[2].textContent).not.toContain("\u2028")
+    expect(scripts[2].textContent).not.toContain("\u2029")
+    expect(scripts[2].textContent).toContain("\\u2028")
+    expect(scripts[2].textContent).toContain("\\u2029")
 
-    const faqJsonLd = JSON.parse(scripts[1].textContent ?? "")
+    const faqJsonLd = JSON.parse(scripts[2].textContent ?? "")
     expect(faqJsonLd).toStrictEqual({
       "@context": "https://schema.org",
       "@type": "FAQPage",
@@ -1178,8 +1273,8 @@ describe("CampaignPage BreadcrumbList JSON-LD (DOS/Give#283)", () => {
     }
     const prelaunchDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
     const prelaunchScripts = prelaunchDoc.querySelectorAll('script[type="application/ld+json"]')
-    expect(prelaunchScripts).toHaveLength(2)
-    expect(JSON.parse(prelaunchScripts[1].textContent ?? "")["@type"]).toBe("FAQPage")
+    expect(prelaunchScripts).toHaveLength(3)
+    expect(JSON.parse(prelaunchScripts[2].textContent ?? "")["@type"]).toBe("FAQPage")
   })
 
   it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
@@ -1757,6 +1852,7 @@ describe("CampaignPage trust moat: transparency summary, milestone evidence & im
     const MILESTONE = "44444444-4444-4444-8444-444444444444"
     const baseAnon = state.anonHandler
     state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("succeeded") }
       if (call.target === "campaign_milestones") {
         return {
           data: [
@@ -1867,6 +1963,7 @@ describe("CampaignPage trust moat: transparency summary, milestone evidence & im
   it("hides unpublished draft impact reports and avoids dead #bao-cao-tong-ket anchors on public campaigns", async () => {
     const baseAnon = state.anonHandler
     state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("succeeded") }
       if (call.target === "rpc:campaign_transparency_summary") {
         return {
           data: [
@@ -3558,5 +3655,52 @@ describe("CampaignPage Wave 2A Suspense streaming & shimmer skeletons (DOS/Give#
     } finally {
       errorSpy.mockRestore()
     }
+  })
+
+  it("omits CampaignImpactReportSection above #sao-ke on active live campaigns and streams a sized skeleton on ended statuses (DOS/Give#778)", async () => {
+    installStreamingFixtures()
+
+    // Active live campaign: zero impact-report Suspense boundary above #sao-ke.
+    const livePage = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+    const liveShellDoc = parseStreamedDoc(await startStreamingRender(livePage).shellReady)
+    expect(liveShellDoc.querySelector('[data-slot="campaign-impact-report-skeleton"]')).toBeNull()
+
+    // Ended succeeded campaign: streams sized shimmer skeleton instead of fallback={null}, then resolves report.
+    const baseStreamingAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        const hasSlugEq = call.ops.some(([name, col]) => name === "eq" && col === "slug")
+        if (hasSlugEq) return { data: campaignFixture("succeeded") }
+      }
+      if (call.target === "campaign_impact_reports") {
+        return {
+          data: {
+            campaign_id: CAMPAIGN,
+            summary: "Đã hoàn thành bàn giao điểm trường.",
+            highlights: [{ label: "Lớp học", value: "3 phòng" }],
+            published_at: "2026-12-15T00:00:00Z",
+            created_at: "2026-12-14T00:00:00Z",
+            updated_at: "2026-12-15T00:00:00Z",
+          },
+        }
+      }
+      return baseStreamingAnon(call)
+    }
+
+    let releaseSecondary!: () => void
+    const secondaryGate = new Promise<void>((resolve) => {
+      releaseSecondary = resolve
+    })
+    state.queryGate = (target) => (SECONDARY_TARGETS.has(target) ? secondaryGate : null)
+
+    const endedPage = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+    const { shellReady, allReady } = startStreamingRender(endedPage)
+    const endedShellDoc = parseStreamedDoc(await shellReady)
+    expect(endedShellDoc.querySelector('[data-slot="campaign-impact-report-skeleton"]')).not.toBeNull()
+
+    releaseSecondary()
+    const endedFullHtml = await allReady
+    expect(endedFullHtml).toContain('id="bao-cao-tong-ket"')
+    expect(endedFullHtml).toContain("3 phòng")
   })
 })

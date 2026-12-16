@@ -16,7 +16,37 @@ import { parseLaunchDraftSearchParams } from "./launch-draft"
 import { PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
 import { StartCampaignForm } from "./StartCampaignForm"
 
-export const metadata: Metadata = { title: "Tạo chiến dịch", robots: { index: false } }
+const START_DESCRIPTION =
+  "Khởi tạo chiến dịch gây quỹ minh bạch 0% phí nền tảng trên Give.vn — tiền ủng hộ đi thẳng về tài khoản qua VietQR, không giữ hộ tiền và công khai sao kê theo Nghị định 93/2021."
+const START_OG_IMAGE = "/don-vi-to-chuc/opengraph-image"
+
+export const metadata: Metadata = {
+  title: "Tạo chiến dịch",
+  description: START_DESCRIPTION,
+  robots: { index: false },
+  openGraph: {
+    type: "website",
+    siteName: "Give",
+    locale: "vi_VN",
+    title: "Tạo chiến dịch · Give",
+    description: START_DESCRIPTION,
+    url: "/tao-chien-dich",
+    images: [
+      {
+        url: START_OG_IMAGE,
+        width: 1200,
+        height: 630,
+        alt: "Tạo chiến dịch gây quỹ minh bạch 0% phí nền tảng · Give",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Tạo chiến dịch · Give",
+    description: START_DESCRIPTION,
+    images: [START_OG_IMAGE],
+  },
+}
 
 export type LaunchStepStatus = "complete" | "current" | "upcoming"
 
