@@ -53,6 +53,7 @@ import {
   type Db,
   type PublicCampaign,
 } from "@/lib/campaigns"
+import { MAX_DONATION } from "@/lib/contributions"
 import { privateCoverUrl, publicCoverUrl } from "@/lib/cover-urls"
 import { parseShowHiddenWishes, parseWishesPage } from "@/lib/donor-wishes"
 import { getCampaignFollowerCount, isFollowingCampaign } from "@/lib/follows"
@@ -98,7 +99,7 @@ import {
   UpdatesSectionSkeleton,
   WishesWallSkeleton,
 } from "./CampaignBelowFoldSections"
-import { DonateForm } from "./DonateForm"
+import { DonateForm, parseDonateAmountParam } from "./DonateForm"
 import { toggleCampaignFollow } from "./follow-actions"
 import { MonthlyForm } from "./MonthlyForm"
 import { ReportCampaign } from "./ReportCampaign"
@@ -461,6 +462,27 @@ export default async function CampaignPage({
   })
   const activeSponsorMatch =
     sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
+  const prefilledDonateAmount = canDonate
+    ? parseDonateAmountParam(queryParams.amount, { minAmount: campaign.min_contribution, maxAmount: MAX_DONATION })
+    : undefined
+  const donateSponsorMatch = activeSponsorMatch
+    ? {
+        sponsorName: activeSponsorMatch.sponsor_name,
+        ratioNum: activeSponsorMatch.ratio_num,
+        ratioDen: activeSponsorMatch.ratio_den,
+        matchCapVnd: activeSponsorMatch.match_cap_vnd,
+        remainingCapVnd: activeSponsorMatch.remaining_cap_vnd,
+      }
+    : null
+  const donateMilestones =
+    canDonate && milestones.length > 0
+      ? milestones.map((milestone) => ({
+          id: milestone.id,
+          title: milestone.title,
+          target_amount: milestone.target_amount,
+          sort_order: milestone.sort_order,
+        }))
+      : undefined
   const heroCoverMedia = (
     <div
       data-view-transition={heroCoverTransitionName ?? undefined}
@@ -951,6 +973,10 @@ export default async function CampaignPage({
                       ambassadorRef={validAmbassadorRef}
                       ambassadorDisplayName={activeAmbassadorRef?.display_name ?? null}
                       minAmount={campaign.min_contribution}
+                      defaultAmount={prefilledDonateAmount}
+                      activeSponsorMatch={donateSponsorMatch}
+                      milestones={donateMilestones}
+                      raised={totals ? raised : null}
                     />
                   </div>
                 </section>

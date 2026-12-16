@@ -3755,3 +3755,111 @@ describe("CampaignPage Wave 2A Suspense streaming & shimmer skeletons (DOS/Give#
     expect(endedFullHtml).toContain("3 phòng")
   })
 })
+
+describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/Give#796)", () => {
+  const ACTIVE_MATCH = {
+    id: "79600000-0000-4000-8000-000000000001",
+    campaign_id: CAMPAIGN,
+    sponsor_name: "Công ty Cổ phần Ánh Dương",
+    sponsor_tagline: "Đồng hành cùng trẻ em vùng cao",
+    sponsor_website_url: "https://anhduong.vn",
+    sponsor_logo_url: null,
+    ratio_num: 1,
+    ratio_den: 1,
+    match_cap_vnd: 50_000_000,
+    starts_at: "2026-11-01T00:00:00.000Z",
+    ends_at: "2026-12-31T00:00:00.000Z",
+    status: "active",
+    eligible_community_vnd: 10_000_000,
+    matched_commitment_vnd: 10_000_000,
+    remaining_cap_vnd: 40_000_000,
+    verified_amount_vnd: null,
+    eligible_at_fulfillment_vnd: null,
+    fulfilled_at: null,
+    settlement_booked_at: null,
+  }
+
+  beforeEach(() => {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [ACTIVE_MATCH] }
+      }
+      if (call.target === "campaign_milestones") {
+        return {
+          data: [
+            {
+              id: "79600000-0000-4000-8000-000000000002",
+              campaign_id: CAMPAIGN,
+              title: "Hoàn thành mái trường",
+              description: "Lợp mái tôn chống nóng.",
+              target_amount: 10_500_000,
+              unlock_note: "Bắt đầu nghiệm thu mái.",
+              sort_order: 1,
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0123456789",
+            account_name: "QUY BAN MAY",
+          },
+        }
+      }
+      return undefined
+    }
+  })
+
+  it("prefills DonateForm and renders SSR 1:1 sponsor match & milestone preview when ?amount= is valid", async () => {
+    const html = await renderPageHtml(
+      await CampaignPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ amount: "250000" }),
+      })
+    )
+    const doc = parseDoc(html)
+
+    // SponsorMatchCard default calculator preset (200.000 ₫) links directly to ?amount=200000#ung-ho
+    const calcCta = doc.querySelector("[data-sponsor-match-calculator] a")
+    expect(calcCta?.getAttribute("href")).toBe("?amount=200000#ung-ho")
+
+    const donateSection = doc.querySelector("section#ung-ho")!
+    expect(donateSection).not.toBeNull()
+    const amountInput = donateSection.querySelector("input#donate-amount")!
+    expect(amountInput.getAttribute("value")).toBe("250.000")
+
+    // Live impact preview strip renders above submit button with +250.000 ₫ match and milestone progress
+    const previewStrip = donateSection.querySelector("[data-donate-impact-preview]")!
+    expect(previewStrip.getAttribute("data-active")).toBe("true")
+    const liveParagraph = previewStrip.querySelector('p[aria-live="polite"]')!
+    expect(liveParagraph.textContent).toContain("+250.000")
+    expect(liveParagraph.textContent).toContain("500.000")
+    expect(liveParagraph.textContent).toContain("Hoàn thành mái trường")
+
+    // Unreached milestone unlock_note is never leaked into DonateForm client props or SSR preview
+    expect(donateSection.innerHTML).not.toContain("Bắt đầu nghiệm thu mái.")
+  })
+
+  it("ignores malformed or out-of-bounds ?amount= query parameters cleanly", async () => {
+    for (const invalidAmount of ["5000", "10000000000000", "-200000", "200.000", ["200000", "300000"]]) {
+      const html = await renderPageHtml(
+        await CampaignPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({ amount: invalidAmount }),
+        })
+      )
+      const doc = parseDoc(html)
+      const donateSection = doc.querySelector("section#ung-ho")!
+      const amountInput = donateSection.querySelector("input#donate-amount")!
+      expect(amountInput.getAttribute("value")).toBe("")
+      expect(donateSection.querySelector("[data-donate-impact-preview]")?.getAttribute("data-active")).toBeNull()
+    }
+  })
+})
