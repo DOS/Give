@@ -15,9 +15,9 @@ export const PRINT_QR_CAPTION_VI = "Quét mã để đối chiếu trực tiếp
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 const VN_PHONE_RE =
-  /(?<!\d(?:[ \t\u00a0-]+|\.)?)(?:\(\+?84\)|\+84|0)(?:(?:[ \t\u00a0-]+|\.)?\d){8,10}(?!(?:[ \t\u00a0-]+|\.)?\d)/g
-const LONG_DIGITS_RE = /(?<!\d(?:[ \t\u00a0-]+|\.)?)\d(?:[ \t\u00a0-]*\d){6,}(?!(?:[ \t\u00a0-]+|\.)?\d)/g
-const ISO_DATE_RE = /^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/
+  /(?<!\d(?:[ \t\u00a0-]|\.)?)(?:\(\+?84\)|\+84|0)(?:(?:[ \t\u00a0-]|\.)?\d){8,10}(?!(?:[ \t\u00a0-]|\.)?\d)/g
+const SPACED_PII_DIGITS_RE = /(?<!\d(?:[ \t\u00a0-]|\.)?)\d(?:[ \t\u00a0-]?\d){8,}(?!(?:[ \t\u00a0-]|\.)?\d)/g
+const RAW_CONTIGUOUS_DIGITS_RE = /(?<![\d.])\d{7,}(?![\d.])/g
 const ASTERISK_TAIL_RE = /\*{3,}(\d{3,4})\b/g
 
 export interface PrintVerificationSummaryItem {
@@ -76,11 +76,11 @@ export function maskDecree13Text(input: string): string {
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-3)}`
     })
-    .replace(LONG_DIGITS_RE, (match) => {
-      if (ISO_DATE_RE.test(match)) return match
+    .replace(SPACED_PII_DIGITS_RE, (match) => {
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-4)}`
     })
+    .replace(RAW_CONTIGUOUS_DIGITS_RE, (digits) => `••••${digits.slice(-4)}`)
     .replace(ASTERISK_TAIL_RE, "••••$1")
 }
 

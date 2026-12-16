@@ -154,6 +154,7 @@ describe("PrintVerificationHeader (DOS/Give#768)", () => {
     expect(maskDecree13Text("CMND 123 456 789 · 123-456-789")).toBe("CMND ••••6789 · ••••6789")
 
     // Raw, spaced, and hyphenated bank accounts (zero prefix leak on mid-string zeros)
+    expect(maskDecree13Text("ACB 12345678")).toBe("ACB ••••5678")
     expect(maskDecree13Text("Vietcombank 19036888999012")).toBe("Vietcombank ••••9012")
     expect(maskDecree13Text("Techcombank 1903 6888 9990 12")).toBe("Techcombank ••••9012")
     expect(maskDecree13Text("Techcombank 1903-6888-9990-12")).toBe("Techcombank ••••9012")
@@ -161,9 +162,13 @@ describe("PrintVerificationHeader (DOS/Give#768)", () => {
     // Email scrubbing
     expect(maskDecree13Text("Email donor@example.com")).toBe("Email [đã ẩn email theo NĐ 13]")
 
-    // Preserves dot-grouped VND amounts (including 1B+ VND), slash dates, and ISO dates
+    // Preserves dot-grouped VND amounts (including 1B+ VND), slash dates, ISO dates, year ranges, and quantity ranges
     const vndAndDateSample = "Đã nhận 125.000.000 ₫ / mục tiêu 1.000.000.000 ₫ ngày 16/12/2026 (2026-12-16)"
     expect(maskDecree13Text(vndAndDateSample)).toBe(vndAndDateSample)
+    expect(maskDecree13Text("Học bổng năm học 2026-2027")).toBe("Học bổng năm học 2026-2027")
+    expect(maskDecree13Text("Xây trường năm 2026 - 2027")).toBe("Xây trường năm 2026 - 2027")
+    expect(maskDecree13Text("2026-11-01 - 2026-12-16")).toBe("2026-11-01 - 2026-12-16")
+    expect(maskDecree13Text("Hỗ trợ 1500 - 2000 suất quà Tết")).toBe("Hỗ trợ 1500 - 2000 suất quà Tết")
 
     const html = renderToStaticMarkup(
       createElement(PrintVerificationHeader, {
