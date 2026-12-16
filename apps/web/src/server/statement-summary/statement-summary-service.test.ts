@@ -6,7 +6,10 @@ vi.mock("server-only", () => ({}))
 
 import type { StatementAiSummaryInput } from "@/lib/statement-ai-summary"
 import { DOSCLAW_BUFFERED_TURN_TIMEOUT_MS, type DosClawConfig } from "@/server/ai-screening/dosclaw-client"
-import { resetDefaultInMemoryAiRateLimitStoreForTests } from "@/server/rate-limit/ai-rate-limit"
+import {
+  createInMemoryAiRateLimitStore,
+  resetDefaultInMemoryAiRateLimitStoreForTests,
+} from "@/server/rate-limit/ai-rate-limit"
 
 import {
   buildStatementSummaryPromptMessage,
@@ -162,6 +165,53 @@ describe("statement-summary-service (DOS Claw buffered turn + $0 deterministic f
       }),
     })
     expect(oversizedResult.provider).toBe("deterministic")
+  })
+
+  it("returns $0 deterministic summary without calling DOS Claw when forceDeterministic is true", async () => {
+    const invokeSpy = vi.fn()
+    const result = await generateStatementAiSummary(SAMPLE_LOCAL_INPUT, {
+      dosClawConfig: SAMPLE_DOSCLAW_CONFIG,
+      invokeDosClaw: invokeSpy,
+      forceDeterministic: true,
+    })
+
+    expect(invokeSpy).not.toHaveBeenCalled()
+    expect(result.provider).toBe("deterministic")
+    expect(result.headlineVi).toContain("Vietcombank")
+  })
+
+  it("skips global daily cap consumption when includeGlobalCap is false", async () => {
+    const store = createInMemoryAiRateLimitStore()
+    const nowMs = 1_700_000_000_000
+
+    for (const ip of ["203.0.113.1", "203.0.113.2", "203.0.113.3"]) {
+      const freeDecision = await checkStatementSummaryRateLimit(ip, {
+        nowMs,
+        store,
+        dailyCapOverride: 1,
+        includeGlobalCap: false,
+      })
+      expect(freeDecision.allowed).toBe(true)
+    }
+
+    const firstAiDecision = await checkStatementSummaryRateLimit("203.0.113.4", {
+      nowMs,
+      store,
+      dailyCapOverride: 1,
+      includeGlobalCap: true,
+    })
+    expect(firstAiDecision.allowed).toBe(true)
+
+    const secondAiDecision = await checkStatementSummaryRateLimit("203.0.113.5", {
+      nowMs,
+      store,
+      dailyCapOverride: 1,
+      includeGlobalCap: true,
+    })
+    expect(secondAiDecision.allowed).toBe(false)
+    if (!secondAiDecision.allowed) {
+      expect(secondAiDecision.scope).toBe("global")
+    }
   })
 
   it("enforces durable rate limits (10 requests / 15m per IP and 300 / day global)", async () => {

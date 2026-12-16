@@ -15,6 +15,7 @@ import {
   checkStatementSummaryRateLimit,
   deriveStatementSummaryClientKey,
   generateStatementAiSummary,
+  isDosClawConfigured,
   STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS,
 } from "@/server/statement-summary/statement-summary-service"
 
@@ -126,28 +127,26 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const rateLimit = await checkStatementSummaryRateLimit(clientKey)
-  if (!rateLimit.allowed && rateLimit.scope === "store_unavailable") {
-    return NextResponse.json(
-      {
-        error: "rate_limit_store_unavailable",
-        messageVi: "Hệ thống bảo vệ lưu lượng AI đang bảo trì. Vui lòng thử lại sau ít phút.",
-      },
-      { status: 503, headers: NO_STORE_HEADERS }
-    )
+  const dosClawConfigured = isDosClawConfigured()
+  let rateLimit = await checkStatementSummaryRateLimit(clientKey, {
+    includeGlobalCap: dosClawConfigured,
+  })
+  let forceDeterministic = !dosClawConfigured
+
+  if (!rateLimit.allowed && rateLimit.scope === "global") {
+    forceDeterministic = true
+    rateLimit = await checkStatementSummaryRateLimit(clientKey, {
+      includeGlobalCap: false,
+    })
   }
 
-  if (!rateLimit.allowed) {
-    const messageVi =
-      rateLimit.scope === "global"
-        ? "Hệ thống tóm tắt sao kê bằng AI đã đạt hạn mức toàn sàn trong ngày. Vui lòng thử lại sau."
-        : `Bạn đã dùng quá giới hạn tóm tắt sao kê bằng AI (${STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS} lần mỗi 15 phút). Vui lòng thử lại sau ${rateLimit.retryAfterSeconds} giây.`
+  if (!rateLimit.allowed && rateLimit.scope === "client") {
     return NextResponse.json(
       {
         error: "rate_limited",
         scope: rateLimit.scope,
         retryAfterSeconds: rateLimit.retryAfterSeconds,
-        messageVi,
+        messageVi: `Bạn đã dùng quá giới hạn tóm tắt sao kê bằng AI (${STATEMENT_SUMMARY_RATE_LIMIT_MAX_REQUESTS} lần mỗi 15 phút). Vui lòng thử lại sau ${rateLimit.retryAfterSeconds} giây.`,
       },
       {
         status: 429,
@@ -157,6 +156,10 @@ export async function POST(request: NextRequest) {
         },
       }
     )
+  }
+
+  if (!rateLimit.allowed) {
+    forceDeterministic = true
   }
 
   if (parsedRequest.data.mode === "public_campaign") {
@@ -205,10 +208,14 @@ export async function POST(request: NextRequest) {
       totals,
       breakdown,
     })
-    const summary = await generateStatementAiSummary(campaignSummaryInput)
+    const summary = await generateStatementAiSummary(campaignSummaryInput, {
+      forceDeterministic,
+    })
     return NextResponse.json({ summary }, { status: 200, headers: NO_STORE_HEADERS })
   }
 
-  const summary = await generateStatementAiSummary(parsedRequest.data)
+  const summary = await generateStatementAiSummary(parsedRequest.data, {
+    forceDeterministic,
+  })
   return NextResponse.json({ summary }, { status: 200, headers: NO_STORE_HEADERS })
 }

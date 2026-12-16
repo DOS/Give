@@ -1,7 +1,19 @@
+import { generateKeyPairSync } from "node:crypto"
+
 import { NextRequest } from "next/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import type { StatementAiSummaryInput } from "@/lib/statement-ai-summary"
+import type { DosClawConfig } from "@/server/ai-screening/dosclaw-client"
+import type { StatementSummaryServiceDeps } from "@/server/statement-summary/statement-summary-service"
+
 vi.mock("server-only", () => ({}))
+
+type SummaryFn = (input: StatementAiSummaryInput, deps?: StatementSummaryServiceDeps) => Promise<unknown>
+
+const hoisted = vi.hoisted(() => ({
+  actual: null as SummaryFn | null,
+}))
 
 const mockDbAs = vi.fn()
 const mockGetCampaignBySlug = vi.fn()
@@ -10,6 +22,9 @@ const mockFetchStatementBreakdown = vi.fn()
 const mockGenerateStatementAiSummary = vi.fn()
 const mockCheckStatementSummaryRateLimit = vi.fn()
 const mockDeriveStatementSummaryClientKey = vi.fn()
+const mockIsDosClawConfigured = vi.fn()
+const mockParseDosClawConfig = vi.fn()
+const mockInvokeDosClawBufferedTurn = vi.fn()
 
 vi.mock("@/lib/supabase", () => ({
   dbAs: (...args: unknown[]) => mockDbAs(...args),
@@ -39,12 +54,25 @@ vi.mock("@/lib/statement-breakdown", async () => {
   }
 })
 
+vi.mock("@/server/ai-screening/dosclaw-client", async () => {
+  const actual = await vi.importActual<typeof import("@/server/ai-screening/dosclaw-client")>(
+    "@/server/ai-screening/dosclaw-client"
+  )
+  return {
+    ...actual,
+    parseDosClawConfig: (...args: unknown[]) => mockParseDosClawConfig(...args),
+    invokeDosClawBufferedTurn: (...args: unknown[]) => mockInvokeDosClawBufferedTurn(...args),
+  }
+})
+
 vi.mock("@/server/statement-summary/statement-summary-service", async () => {
   const actual = await vi.importActual<typeof import("@/server/statement-summary/statement-summary-service")>(
     "@/server/statement-summary/statement-summary-service"
   )
+  hoisted.actual = actual.generateStatementAiSummary
   return {
     ...actual,
+    isDosClawConfigured: (...args: unknown[]) => mockIsDosClawConfigured(...args),
     deriveStatementSummaryClientKey: (...args: unknown[]) => mockDeriveStatementSummaryClientKey(...args),
     checkStatementSummaryRateLimit: (...args: unknown[]) => mockCheckStatementSummaryRateLimit(...args),
     generateStatementAiSummary: (...args: unknown[]) => mockGenerateStatementAiSummary(...args),
@@ -52,6 +80,64 @@ vi.mock("@/server/statement-summary/statement-summary-service", async () => {
 })
 
 import { maxDuration, POST } from "./route"
+
+const { privateKey: TEST_P256_KEY } = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+
+const SAMPLE_DOSCLAW_CONFIG: DosClawConfig = {
+  baseUrl: "https://api.dos.ai",
+  appId: "app_give_test",
+  keyId: "key_give_test",
+  privateKey: TEST_P256_KEY,
+  grantId: "grt_give_test",
+  agentId: "agt_give_screener",
+}
+
+const SAMPLE_LOCAL_REQUEST = {
+  mode: "local_checker" as const,
+  bankName: "MB Bank",
+  totalRows: 5,
+  totalInboundVnd: 15_000_000,
+  matchedGvCount: 4,
+  matchedGvVnd: 15_000_000,
+  unmatchedInboundCount: 0,
+  unmatchedInboundVnd: 0,
+  outboundCount: 1,
+  totalOutboundVnd: 3_000_000,
+  balanceStatus: "continuous" as const,
+  discrepancyCount: 0,
+  piiRedactedItemsCount: 1,
+  piiRedactedRowsCount: 1,
+}
+
+const SAMPLE_PUBLIC_CAMPAIGN = {
+  id: "camp-live",
+  slug: "bep-an-vung-cao",
+  title: "Bếp ăn vùng cao",
+  type: "give" as const,
+  status: "live" as const,
+  goal_amount: 100_000_000,
+}
+
+const SAMPLE_PUBLIC_TOTALS = {
+  campaign_id: "camp-live",
+  type: "give" as const,
+  asset: "VND",
+  goal_amount: 100_000_000,
+  paid_amount: 80_000_000,
+  pledged_amount: 0,
+  disbursable_amount: 80_000_000,
+  disbursed_amount: 30_000_000,
+  refunded_amount: 0,
+  unexplained_out_amount: 0,
+  unexplained_out_count: 0,
+  supporters_count: 95,
+  other_in_amount: 0,
+  refund_owed_amount: 0,
+  backers_count: 0,
+  payments_stopped_at: null,
+  payments_stopped_note: null,
+  own_transfer_amount: 0,
+}
 
 function createSameOriginRequest(body: unknown, extraHeaders?: Record<string, string>): NextRequest {
   const raw = typeof body === "string" ? body : JSON.stringify(body)
@@ -77,7 +163,13 @@ describe("POST /api/statement-checker/ai-summary", () => {
     mockGenerateStatementAiSummary.mockReset()
     mockCheckStatementSummaryRateLimit.mockReset()
     mockDeriveStatementSummaryClientKey.mockReset()
+    mockIsDosClawConfigured.mockReset()
+    mockParseDosClawConfig.mockReset()
+    mockInvokeDosClawBufferedTurn.mockReset()
     mockDeriveStatementSummaryClientKey.mockReturnValue("203.0.113.10")
+    mockIsDosClawConfigured.mockReturnValue(true)
+    mockParseDosClawConfig.mockReturnValue(SAMPLE_DOSCLAW_CONFIG)
+    mockGenerateStatementAiSummary.mockImplementation((...args: Parameters<SummaryFn>) => hoisted.actual!(...args))
     mockCheckStatementSummaryRateLimit.mockResolvedValue({
       allowed: true,
       scope: "ok",
@@ -271,5 +363,133 @@ describe("POST /api/statement-checker/ai-summary", () => {
     const json = (await res.json()) as { summary: { provider: string; headlineVi: string } }
     expect(json.summary.provider).toBe("dosclaw")
     expect(json.summary.headlineVi).toContain("MB Bank")
+  })
+
+  it("skips global cap when DOS Claw is unset and returns 200 deterministic without calling DOS Claw", async () => {
+    mockIsDosClawConfigured.mockReturnValue(false)
+    mockParseDosClawConfig.mockReturnValue(null)
+
+    const res = await POST(createSameOriginRequest(SAMPLE_LOCAL_REQUEST))
+    expect(res.status).toBe(200)
+
+    const json = (await res.json()) as { summary: { provider: string; headlineVi: string } }
+    expect(json.summary.provider).toBe("deterministic")
+    expect(json.summary.headlineVi).toContain("MB Bank")
+    expect(mockCheckStatementSummaryRateLimit).toHaveBeenCalledTimes(1)
+    expect(mockCheckStatementSummaryRateLimit).toHaveBeenCalledWith("203.0.113.10", {
+      includeGlobalCap: false,
+    })
+    expect(mockGenerateStatementAiSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "local_checker", bankName: "MB Bank" }),
+      { forceDeterministic: true }
+    )
+    expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
+  })
+
+  it("returns 200 deterministic without invoking DOS Claw on global cap and keeps per-client 429", async () => {
+    // 1. local_checker mode with global cap reached -> 200 deterministic, 0 DOS Claw calls
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "global",
+      remaining: 0,
+      retryAfterSeconds: 3600,
+    })
+
+    const localRes = await POST(createSameOriginRequest(SAMPLE_LOCAL_REQUEST))
+    expect(localRes.status).toBe(200)
+    const localJson = (await localRes.json()) as { summary: { provider: string; headlineVi: string } }
+    expect(localJson.summary.provider).toBe("deterministic")
+    expect(localJson.summary.headlineVi).toContain("MB Bank")
+    expect(mockCheckStatementSummaryRateLimit).toHaveBeenNthCalledWith(1, "203.0.113.10", { includeGlobalCap: true })
+    expect(mockCheckStatementSummaryRateLimit).toHaveBeenNthCalledWith(2, "203.0.113.10", { includeGlobalCap: false })
+    expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
+
+    // 2. public_campaign mode with global cap reached -> 200 deterministic, 0 DOS Claw calls
+    mockCheckStatementSummaryRateLimit.mockClear()
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "global",
+      remaining: 0,
+      retryAfterSeconds: 3600,
+    })
+    mockGetCampaignBySlug.mockResolvedValueOnce(SAMPLE_PUBLIC_CAMPAIGN)
+    mockGetMoneyTotals.mockResolvedValueOnce(SAMPLE_PUBLIC_TOTALS)
+    mockFetchStatementBreakdown.mockResolvedValueOnce(null)
+
+    const campaignRes = await POST(
+      createSameOriginRequest({
+        mode: "public_campaign",
+        slug: "bep-an-vung-cao",
+      })
+    )
+    expect(campaignRes.status).toBe(200)
+    const campaignJson = (await campaignRes.json()) as { summary: { provider: string; headlineVi: string } }
+    expect(campaignJson.summary.provider).toBe("deterministic")
+    expect(campaignJson.summary.headlineVi).toContain("Bếp ăn vùng cao")
+    expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
+
+    // 3. Per-client limit exceeded while global cap is reached -> still returns 429 with Retry-After
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "global",
+      remaining: 0,
+      retryAfterSeconds: 3600,
+    })
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "client",
+      remaining: 0,
+      retryAfterSeconds: 120,
+    })
+
+    const clientLimitedRes = await POST(
+      createSameOriginRequest({
+        mode: "public_campaign",
+        slug: "bep-an-vung-cao",
+      })
+    )
+    expect(clientLimitedRes.status).toBe(429)
+    expect(clientLimitedRes.headers.get("Retry-After")).toBe("120")
+    expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
+  })
+
+  it("returns 200 deterministic without invoking DOS Claw when the rate-limit store is unavailable", async () => {
+    // 1. local_checker mode with store_unavailable -> 200 deterministic, 0 DOS Claw calls
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "store_unavailable",
+      remaining: 0,
+      retryAfterSeconds: 60,
+    })
+
+    const localRes = await POST(createSameOriginRequest(SAMPLE_LOCAL_REQUEST))
+    expect(localRes.status).toBe(200)
+    const localJson = (await localRes.json()) as { summary: { provider: string; headlineVi: string } }
+    expect(localJson.summary.provider).toBe("deterministic")
+    expect(localJson.summary.headlineVi).toContain("MB Bank")
+    expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
+
+    // 2. public_campaign mode with store_unavailable -> 200 deterministic, 0 DOS Claw calls
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "store_unavailable",
+      remaining: 0,
+      retryAfterSeconds: 60,
+    })
+    mockGetCampaignBySlug.mockResolvedValueOnce(SAMPLE_PUBLIC_CAMPAIGN)
+    mockGetMoneyTotals.mockResolvedValueOnce(SAMPLE_PUBLIC_TOTALS)
+    mockFetchStatementBreakdown.mockResolvedValueOnce(null)
+
+    const campaignRes = await POST(
+      createSameOriginRequest({
+        mode: "public_campaign",
+        slug: "bep-an-vung-cao",
+      })
+    )
+    expect(campaignRes.status).toBe(200)
+    const campaignJson = (await campaignRes.json()) as { summary: { provider: string; headlineVi: string } }
+    expect(campaignJson.summary.provider).toBe("deterministic")
+    expect(campaignJson.summary.headlineVi).toContain("Bếp ăn vùng cao")
+    expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
   })
 })

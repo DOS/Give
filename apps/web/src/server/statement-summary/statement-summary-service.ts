@@ -143,6 +143,7 @@ export interface StatementSummaryServiceDeps {
   dosClawConfig?: DosClawConfig | null
   env?: Readonly<Record<string, string | undefined>>
   invokeDosClaw?: typeof invokeDosClawBufferedTurn
+  forceDeterministic?: boolean
 }
 
 /**
@@ -158,6 +159,10 @@ export async function generateStatementAiSummary(
 ): Promise<StatementAiSummaryOutput> {
   const sanitizedInput = sanitizeStatementAiSummaryInput(input)
   const deterministicFallback = buildDeterministicStatementAiSummary(sanitizedInput)
+
+  if (deps?.forceDeterministic) {
+    return deterministicFallback
+  }
 
   const env = deps?.env ?? process.env
   const dosClawConfig = deps?.dosClawConfig !== undefined ? deps.dosClawConfig : parseDosClawConfig(env)
