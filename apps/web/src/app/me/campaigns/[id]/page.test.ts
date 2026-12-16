@@ -2519,3 +2519,114 @@ describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTi
     )
   })
 })
+
+describe("EditCampaignPage Campaign Launch Kit #lan-toa (DOS/Give#798)", () => {
+  it("mounts #lan-toa with TOC, poster links, and zero bank numbers on live campaigns, and hides on draft", async () => {
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            ends_at: "2030-12-31T00:00:00.000Z",
+            payments_stopped_at: null,
+          },
+        }
+      }
+      if (call.target === "public_campaigns") return { data: publicTotals() }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: accountWithDisabledBinding() }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const liveDoc = new Window().document
+    liveDoc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+
+    const launchKit = liveDoc.querySelector("section#lan-toa")
+    expect(launchKit).not.toBeNull()
+    expect(liveDoc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#lan-toa"]')?.textContent).toBe(
+      "Bộ công cụ lan tỏa"
+    )
+    expect(launchKit?.querySelector("[data-launch-kit-poster-a4]")?.getAttribute("href")).toBe(
+      "/chien-dich/chien-dich-a/ap-phich"
+    )
+    expect(launchKit?.querySelector("[data-launch-kit-poster-a5]")?.getAttribute("href")).toBe(
+      "/chien-dich/chien-dich-a/ap-phich?size=a5"
+    )
+    expect(launchKit?.querySelector("[data-launch-kit-csr-link]")?.getAttribute("href")).toBe("/de-xuat-csr")
+    expect(launchKit?.querySelectorAll("[data-launch-kit-template]")).toHaveLength(3)
+    // Never leaks bound bank account number, legal_name, or review_note into #lan-toa
+    expect(launchKit?.textContent).not.toContain("0011012345678")
+    expect(launchKit?.textContent).not.toContain("NGUYEN THI DAO")
+    expect(launchKit?.textContent).not.toContain("Nguyễn Thị Đào")
+    expect(launchKit?.textContent).not.toContain("Cần cập nhật lại tài khoản")
+    expect(liveDoc.querySelectorAll(".card .card")).toHaveLength(0)
+
+    // Draft campaign omits #lan-toa and its TOC entry
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") return { data: campaignRow("draft", "give") }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+    const draftDoc = new Window().document
+    draftDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+    expect(draftDoc.querySelector("section#lan-toa")).toBeNull()
+    expect(draftDoc.querySelector('nav[aria-label="Các mục của trình sửa"] a[href="#lan-toa"]')).toBeNull()
+  })
+
+  it("mounts #lan-toa in #264 content_only mode for editors with ZERO public_campaigns or account queries", async () => {
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    state.calls.length = 0
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return {
+          data: {
+            ...campaignRow("live", "give"),
+            organizer_id: OTHER_OWNER,
+            ends_at: "2030-12-31T00:00:00.000Z",
+            payments_stopped_at: null,
+          },
+        }
+      }
+      if (call.target === "rpc:my_campaign_roles") {
+        return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      return undefined
+    }
+
+    const editorDoc = new Window().document
+    editorDoc.body.innerHTML = renderToStaticMarkup(
+      await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+    )
+
+    const launchKit = editorDoc.querySelector("section#lan-toa")
+    expect(launchKit).not.toBeNull()
+    expect(launchKit?.querySelector("[data-campaign-launch-kit]")?.getAttribute("data-launch-kit-scope")).toBe(
+      "content_only"
+    )
+    expect(launchKit?.querySelector("[data-launch-kit-editor-badge]")?.textContent).toContain("Đồng tổ chức")
+    expect(launchKit?.querySelector("[data-launch-kit-poster-a4]")?.getAttribute("href")).toBe(
+      "/chien-dich/chien-dich-a/ap-phich"
+    )
+    expect(state.calls.some((c) => c.target === "public_campaigns")).toBe(false)
+    expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+})

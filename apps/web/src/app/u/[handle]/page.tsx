@@ -8,6 +8,7 @@ import { FollowButton } from "@/components/FollowButton"
 import { OrganizerAvatar } from "@/components/OrganizerAvatar"
 import { OrganizerEmbedDisclosure } from "@/components/OrganizerEmbedDisclosure"
 import { OrganizerTransparencyScorecard } from "@/components/OrganizerTransparencyScorecard"
+import { ShareButtons } from "@/components/ShareButtons"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -26,7 +27,11 @@ import {
   ORGANIZER_KIND_LABELS,
   type PublicOrganizerProfile,
 } from "@/lib/organizer-profile"
-import { computeOrganizerScorecard, ORGANIZER_SCORECARD_CAMPAIGN_LIMIT } from "@/lib/organizer-scorecard"
+import {
+  buildOrganizerProfileShareText,
+  computeOrganizerScorecard,
+  ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
+} from "@/lib/organizer-scorecard"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
@@ -220,6 +225,15 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
           <span>Tải CSV sổ cái</span>
         </a>
       </div>
+
+      <ShareButtons
+        path={organizerProfileHref(profile.handle)}
+        title={profile.display_name}
+        origin={origin}
+        shareText={buildOrganizerProfileShareText(scorecard)}
+        surface="organizer_profile"
+        className="mt-4 max-w-[560px]"
+      />
 
       {campaigns.length === 0 ? (
         <section className="mt-16 lg:mt-24" aria-label="Chiến dịch công khai">

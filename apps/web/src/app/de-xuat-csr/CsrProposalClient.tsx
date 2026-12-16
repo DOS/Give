@@ -1,10 +1,10 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, useSyncExternalStore } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { Field } from "@/components/ui/Field"
@@ -15,6 +15,12 @@ import { Label } from "@/components/ui/Label"
 import { Progress } from "@/components/ui/Progress"
 import { Separator } from "@/components/ui/Separator"
 import { Textarea } from "@/components/ui/Textarea"
+import {
+  buildCsrPilotHref,
+  type CsrFunnelScenario,
+  hasCsrFunnelScenario,
+  parseCsrFunnelSearchParams,
+} from "@/lib/csr-funnel"
 import {
   AVG_DONOR_GIFT_QUICK_PRESETS,
   buildCsrA4ProposalText,
@@ -81,6 +87,26 @@ function createInitialState(sectorId: CsrSectorPresetId = DEFAULT_CSR_SECTOR_ID)
   }
 }
 
+function applyScenarioToState(baseSectorId: CsrSectorPresetId, scenario: CsrFunnelScenario): CsrFormState {
+  const base = createInitialState(scenario.sector ?? baseSectorId)
+  return {
+    ...base,
+    ...(scenario.title !== undefined ? { campaignTitle: scenario.title } : {}),
+    ...(scenario.goal !== undefined ? { communityTargetVnd: scenario.goal } : {}),
+    ...(scenario.cap !== undefined ? { maxSponsorMatchVnd: scenario.cap } : {}),
+    ...(scenario.ratio !== undefined ? { ratioId: scenario.ratio } : {}),
+    ...(scenario.days !== undefined ? { durationDays: scenario.days } : {}),
+  }
+}
+
+export interface CsrProposalClientProps {
+  initialSearch?: string
+}
+
+const noSubscribe = () => () => {}
+const getBrowserSearch = () => window.location.search
+const getServerSearch = () => ""
+
 /**
  * 100% browser-local Corporate 1:1 Sponsor Matching Proposal Generator
  * (`/de-xuat-csr`, DOS/Give#552).
@@ -96,9 +122,23 @@ function createInitialState(sectorId: CsrSectorPresetId = DEFAULT_CSR_SECTOR_ID)
  *   `.btn-primary` (`In / Lưu PDF A4`), `min-h-11` targets, `tabular-nums`,
  *   polite `aria-live` math announcements, and clean A4 print layout.
  */
-export function CsrProposalClient() {
-  const [form, setForm] = useState<CsrFormState>(() => createInitialState(DEFAULT_CSR_SECTOR_ID))
+export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}) {
+  const browserSearch = useSyncExternalStore(noSubscribe, getBrowserSearch, getServerSearch)
+  const effectiveSearch = initialSearch ?? browserSearch
+  const initialForm = useMemo(() => {
+    const scenario = parseCsrFunnelSearchParams(effectiveSearch)
+    return hasCsrFunnelScenario(scenario)
+      ? applyScenarioToState(DEFAULT_CSR_SECTOR_ID, scenario)
+      : createInitialState(DEFAULT_CSR_SECTOR_ID)
+  }, [effectiveSearch])
+
+  const [customForm, setCustomForm] = useState<CsrFormState | null>(null)
+  const form = customForm ?? initialForm
   const [liveNote, setLiveNote] = useState<string>("")
+
+  function updateForm(updater: (prev: CsrFormState) => CsrFormState) {
+    setCustomForm((prev) => updater(prev ?? initialForm))
+  }
 
   const proposalInput: CsrProposalInput = useMemo(
     () => ({
@@ -123,12 +163,31 @@ export function CsrProposalClient() {
   const normalized = useMemo(() => normalizeCsrProposalFields(proposalInput), [proposalInput])
   const outreachPitch = useMemo(() => buildCsrOutreachPitch(proposalInput), [proposalInput])
   const a4ProposalText = useMemo(() => buildCsrA4ProposalText(proposalInput), [proposalInput])
+  const pilotHref = useMemo(
+    () =>
+      buildCsrPilotHref({
+        sector: form.sectorId,
+        cap: form.maxSponsorMatchVnd,
+        goal: form.communityTargetVnd,
+        ratio: form.ratioId,
+        title: form.campaignTitle,
+        days: form.durationDays,
+      }),
+    [
+      form.sectorId,
+      form.maxSponsorMatchVnd,
+      form.communityTargetVnd,
+      form.ratioId,
+      form.campaignTitle,
+      form.durationDays,
+    ]
+  )
 
   const { math, preset, ratioOption } = normalized
 
   function handleSelectSector(sectorId: CsrSectorPresetId) {
     const nextPreset = getCsrSectorPreset(sectorId)
-    setForm((prev) => ({
+    updateForm((prev) => ({
       ...prev,
       sectorId: nextPreset.id,
       campaignTitle: nextPreset.defaultCampaignTitle,
@@ -146,12 +205,12 @@ export function CsrProposalClient() {
   }
 
   function handleRatioChange(ratioId: CsrRatioPresetId) {
-    setForm((prev) => ({ ...prev, ratioId }))
+    updateForm((prev) => ({ ...prev, ratioId }))
     setLiveNote(`Đã chuyển tỷ lệ đối ứng sang ${ratioId}.`)
   }
 
   function handleResetAll() {
-    setForm(createInitialState(form.sectorId))
+    setCustomForm(createInitialState(form.sectorId))
     setLiveNote("Đã đặt lại toàn bộ thông tin đề xuất và xóa trắng thông tin liên hệ trong phiên.")
   }
 
@@ -249,7 +308,7 @@ export function CsrProposalClient() {
                   value={formatVndInputValue(form.communityTargetVnd)}
                   onChange={(event) => {
                     const next = parseLiveVndDigitsBigInt(event.target.value)
-                    setForm((prev) => ({ ...prev, communityTargetVnd: next }))
+                    updateForm((prev) => ({ ...prev, communityTargetVnd: next }))
                     setLiveNote("")
                   }}
                   placeholder="VD: 100.000.000"
@@ -269,7 +328,7 @@ export function CsrProposalClient() {
                         aria-pressed={active}
                         data-community-quick={amount.toString()}
                         onClick={() => {
-                          setForm((prev) => ({ ...prev, communityTargetVnd: amount }))
+                          updateForm((prev) => ({ ...prev, communityTargetVnd: amount }))
                           setLiveNote(`Mục tiêu cộng đồng: ${formatBigIntVnd(amount)}.`)
                         }}
                         className={cn(
@@ -335,7 +394,7 @@ export function CsrProposalClient() {
                   value={formatVndInputValue(form.maxSponsorMatchVnd)}
                   onChange={(event) => {
                     const next = parseLiveVndDigitsBigInt(event.target.value)
-                    setForm((prev) => ({ ...prev, maxSponsorMatchVnd: next }))
+                    updateForm((prev) => ({ ...prev, maxSponsorMatchVnd: next }))
                     setLiveNote("")
                   }}
                   placeholder="VD: 100.000.000"
@@ -358,7 +417,7 @@ export function CsrProposalClient() {
                         aria-pressed={active}
                         data-cap-quick={amount.toString()}
                         onClick={() => {
-                          setForm((prev) => ({ ...prev, maxSponsorMatchVnd: amount }))
+                          updateForm((prev) => ({ ...prev, maxSponsorMatchVnd: amount }))
                           setLiveNote(`Trần ngân sách đối ứng: ${formatBigIntVnd(amount)}.`)
                         }}
                         className={cn(
@@ -396,7 +455,7 @@ export function CsrProposalClient() {
                       if (!digits) return
                       const parsed = Number.parseInt(digits, 10)
                       if (Number.isFinite(parsed)) {
-                        setForm((prev) => ({
+                        updateForm((prev) => ({
                           ...prev,
                           durationDays: clampDurationDays(parsed, prev.durationDays),
                         }))
@@ -418,7 +477,7 @@ export function CsrProposalClient() {
                           type="button"
                           aria-pressed={active}
                           data-avg-gift={gift.toString()}
-                          onClick={() => setForm((prev) => ({ ...prev, avgDonorGiftVnd: gift }))}
+                          onClick={() => updateForm((prev) => ({ ...prev, avgDonorGiftVnd: gift }))}
                           className={cn(
                             "min-h-11 cursor-pointer rounded border px-2.5 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
                             active
@@ -449,7 +508,7 @@ export function CsrProposalClient() {
                   type="text"
                   maxLength={180}
                   value={form.campaignTitle}
-                  onChange={(event) => setForm((prev) => ({ ...prev, campaignTitle: event.target.value }))}
+                  onChange={(event) => updateForm((prev) => ({ ...prev, campaignTitle: event.target.value }))}
                   placeholder={preset.defaultCampaignTitle}
                 />
               </div>
@@ -463,7 +522,7 @@ export function CsrProposalClient() {
                   maxLength={140}
                   autoComplete="organization"
                   value={form.organizerName}
-                  onChange={(event) => setForm((prev) => ({ ...prev, organizerName: event.target.value }))}
+                  onChange={(event) => updateForm((prev) => ({ ...prev, organizerName: event.target.value }))}
                   placeholder="VD: Quỹ Giáo dục Vùng cao / CLB Thiện nguyện Ánh Dương"
                 />
               </div>
@@ -476,7 +535,7 @@ export function CsrProposalClient() {
                   type="text"
                   maxLength={180}
                   value={form.targetLocality}
-                  onChange={(event) => setForm((prev) => ({ ...prev, targetLocality: event.target.value }))}
+                  onChange={(event) => updateForm((prev) => ({ ...prev, targetLocality: event.target.value }))}
                   placeholder={preset.defaultTargetLocality}
                 />
               </div>
@@ -488,7 +547,7 @@ export function CsrProposalClient() {
                   name="impact_summary"
                   maxLength={420}
                   value={form.impactSummary}
-                  onChange={(event) => setForm((prev) => ({ ...prev, impactSummary: event.target.value }))}
+                  onChange={(event) => updateForm((prev) => ({ ...prev, impactSummary: event.target.value }))}
                   placeholder={preset.defaultImpactSummary}
                 />
               </div>
@@ -521,7 +580,7 @@ export function CsrProposalClient() {
                   maxLength={140}
                   autoComplete="organization"
                   value={form.sponsorCompanyName}
-                  onChange={(event) => setForm((prev) => ({ ...prev, sponsorCompanyName: event.target.value }))}
+                  onChange={(event) => updateForm((prev) => ({ ...prev, sponsorCompanyName: event.target.value }))}
                   placeholder="VD: Công ty Cổ phần Xanh Việt"
                 />
               </div>
@@ -535,7 +594,7 @@ export function CsrProposalClient() {
                   maxLength={120}
                   autoComplete="name"
                   value={form.contactName}
-                  onChange={(event) => setForm((prev) => ({ ...prev, contactName: event.target.value }))}
+                  onChange={(event) => updateForm((prev) => ({ ...prev, contactName: event.target.value }))}
                   placeholder="VD: Nguyễn Minh Anh — Phụ trách Đối ngoại"
                 />
               </div>
@@ -553,7 +612,7 @@ export function CsrProposalClient() {
                     autoCapitalize="none"
                     spellCheck={false}
                     value={form.contactEmail}
-                    onChange={(event) => setForm((prev) => ({ ...prev, contactEmail: event.target.value }))}
+                    onChange={(event) => updateForm((prev) => ({ ...prev, contactEmail: event.target.value }))}
                     placeholder="csr@tochuc.vn"
                   />
                 </div>
@@ -568,7 +627,7 @@ export function CsrProposalClient() {
                     maxLength={40}
                     autoComplete="tel"
                     value={form.contactPhone}
-                    onChange={(event) => setForm((prev) => ({ ...prev, contactPhone: event.target.value }))}
+                    onChange={(event) => updateForm((prev) => ({ ...prev, contactPhone: event.target.value }))}
                     placeholder="0901 234 567"
                   />
                 </div>
@@ -786,6 +845,20 @@ export function CsrProposalClient() {
               <p className="hidden max-w-[68ch] text-sm text-fg print:block">{CSR_NON_BINDING_DISCLAIMER}</p>
             </Callout>
           </article>
+
+          {/* Zero-PII scenario handoff back to /doanh-nghiep#dang-ky (hidden in print) */}
+          <div
+            data-csr-pilot-handoff
+            className="flex flex-col gap-3 rounded-md bg-surface p-4 sm:flex-row sm:items-center sm:justify-between print:hidden"
+          >
+            <p className="max-w-[54ch] text-sm text-fg">
+              Đã chốt khung ngân sách? Chuyển thông số kịch bản (không kèm dữ liệu liên hệ cá nhân) sang biểu mẫu đăng
+              ký thí điểm để đội ngũ Give.vn hỗ trợ kết nối.
+            </p>
+            <ButtonLink href={pilotHref} variant="secondary" data-csr-pilot-cta className="shrink-0 max-sm:w-full">
+              Gửi kịch bản này để đăng ký thí điểm CSR →
+            </ButtonLink>
+          </div>
 
           {/* Plain-text Copyable Outputs (Zalo/Email Pitch & Full A4 Markdown) — hidden in print */}
           <div className="min-w-0 space-y-4 print:hidden" data-export-tabs-section>

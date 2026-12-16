@@ -15,6 +15,9 @@ import {
 } from "react"
 
 import { Field } from "@/components/ui/Field"
+import { InfoTip } from "@/components/ui/InfoTip"
+import { formatVnd, progressPercent } from "@/lib/format"
+import { computeSponsorMatchPreview, formatSponsorMatchRatio } from "@/lib/sponsor-matching"
 import {
   applyVndInputChange,
   applyVndPaste,
@@ -35,8 +38,158 @@ const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffec
 const INVALID_PASTE_MESSAGE = "Không thể dán định dạng này. Hãy nhập số tiền nguyên bằng đồng (ví dụ: 200.000)."
 
 /**
+ * Custom window event dispatched by `SponsorMatchCard` to prefill `#donate-amount`
+ * without a full page reload (DOS/Give#796).
+ */
+export const PREFILL_DONATE_AMOUNT_EVENT = "give:prefill-donate-amount"
+
+const VND_FIELD_CHANGE_EVENT = "give:vnd-field-change"
+
+const SPONSOR_ZERO_CUSTODY_NOTE =
+  "Khoản cam kết đối ứng chưa cộng vào tổng tiền thực nhận trên sổ cái. Tiền đối ứng chỉ được xác nhận khi doanh nghiệp chuyển khoản trực tiếp vào tài khoản nhận của chiến dịch và được đối soát công khai trên sao kê."
+
+export interface DonateSponsorMatchSummary {
+  sponsorName: string
+  ratioNum: number
+  ratioDen: number
+  matchCapVnd: number
+  remainingCapVnd: number
+}
+
+export interface DonateMilestoneSummary {
+  id: string
+  title: string
+  target_amount: number
+  sort_order: number
+}
+
+export interface DonateImpactPreviewResult {
+  donationVnd: number
+  sponsorMatch: {
+    sponsorName: string
+    ratioLabel: string
+    sponsorMatchVnd: number
+    totalImpactVnd: number
+    cappedByRemaining: boolean
+  } | null
+  nextMilestone: {
+    id: string
+    title: string
+    targetAmountVnd: number
+    remainingBeforeVnd: number
+    remainingAfterVnd: number
+    reachesMilestone: boolean
+    percentAfter: number
+  } | null
+}
+
+function isValidFieldAmount(amount: unknown, minAmount: number, maxAmount: number): amount is number {
+  return (
+    typeof amount === "number" &&
+    Number.isSafeInteger(amount) &&
+    amount >= 1 &&
+    amount >= minAmount &&
+    amount <= maxAmount &&
+    amount <= MAX_VND_AMOUNT
+  )
+}
+
+/**
+ * Pure calculator for `DonateForm`'s live impact preview strip (DOS/Give#796).
+ *
+ * - Returns `null` when `amountVnd` is empty/out of bounds or neither an active
+ *   sponsor match nor an unreached milestone applies.
+ * - Never double-counts unfulfilled corporate sponsor commitments into ledger
+ *   `raised` when computing milestone progress.
+ */
+export function computeDonateImpactPreview({
+  amountVnd,
+  minAmount = 1,
+  maxAmount = MAX_VND_AMOUNT,
+  activeSponsorMatch,
+  milestones,
+  raised,
+}: {
+  amountVnd: number | null | undefined
+  minAmount?: number
+  maxAmount?: number
+  activeSponsorMatch?: DonateSponsorMatchSummary | null
+  milestones?: readonly DonateMilestoneSummary[]
+  raised?: number | null
+}): DonateImpactPreviewResult | null {
+  const effectiveMin = Math.max(1, minAmount)
+  const effectiveMax = Math.min(maxAmount, MAX_VND_AMOUNT)
+  if (!isValidFieldAmount(amountVnd, effectiveMin, effectiveMax)) {
+    return null
+  }
+
+  let sponsorMatch: DonateImpactPreviewResult["sponsorMatch"] = null
+  if (activeSponsorMatch && activeSponsorMatch.remainingCapVnd > 0) {
+    const matchPreview = computeSponsorMatchPreview(
+      amountVnd,
+      activeSponsorMatch.remainingCapVnd,
+      activeSponsorMatch.ratioNum,
+      activeSponsorMatch.ratioDen
+    )
+    if (matchPreview.sponsorMatchVnd > 0) {
+      sponsorMatch = {
+        sponsorName: activeSponsorMatch.sponsorName.trim(),
+        ratioLabel: formatSponsorMatchRatio(activeSponsorMatch.ratioNum, activeSponsorMatch.ratioDen),
+        sponsorMatchVnd: matchPreview.sponsorMatchVnd,
+        totalImpactVnd: matchPreview.totalImpactVnd,
+        cappedByRemaining: matchPreview.cappedByRemaining,
+      }
+    }
+  }
+
+  let nextMilestone: DonateImpactPreviewResult["nextMilestone"] = null
+  if (
+    raised !== null &&
+    raised !== undefined &&
+    Number.isFinite(raised) &&
+    raised >= 0 &&
+    milestones &&
+    milestones.length > 0
+  ) {
+    const safeRaised = Math.trunc(raised)
+    const unreached = milestones
+      .filter(
+        (milestone) =>
+          Number.isSafeInteger(milestone.target_amount) &&
+          milestone.target_amount > safeRaised &&
+          milestone.title.trim().length > 0
+      )
+      .sort((a, b) => a.target_amount - b.target_amount || a.sort_order - b.sort_order)
+
+    const target = unreached[0]
+    if (target) {
+      const afterRaised = safeRaised + amountVnd
+      nextMilestone = {
+        id: target.id,
+        title: target.title.trim(),
+        targetAmountVnd: target.target_amount,
+        remainingBeforeVnd: target.target_amount - safeRaised,
+        remainingAfterVnd: Math.max(0, target.target_amount - afterRaised),
+        reachesMilestone: afterRaised >= target.target_amount,
+        percentAfter: progressPercent(afterRaised, target.target_amount),
+      }
+    }
+  }
+
+  if (!sponsorMatch && !nextMilestone) {
+    return null
+  }
+
+  return {
+    donationVnd: amountVnd,
+    sponsorMatch,
+    nextMilestone,
+  }
+}
+
+/**
  * Accessible VND amount input with one-tap preset chips and live Vietnamese
- * thousand-separator formatting (DOS/Give#357).
+ * thousand-separator formatting (DOS/Give#357, #796).
  *
  * Progressive enhancement & hydration safety:
  * - The visible `<input>` is uncontrolled in React (`defaultValue`), so if a
@@ -62,6 +215,7 @@ export function VndAmountField({
   defaultAmount,
   hint,
   hintId,
+  prefillEvent,
 }: {
   id: string
   label: string
@@ -74,17 +228,14 @@ export function VndAmountField({
   defaultAmount?: number
   hint?: string
   hintId?: string
+  prefillEvent?: string | null
 }) {
-  const initialDigits =
-    defaultAmount !== undefined &&
-    Number.isSafeInteger(defaultAmount) &&
-    defaultAmount >= 1 &&
-    defaultAmount >= minAmount &&
-    defaultAmount <= maxAmount &&
-    defaultAmount <= MAX_VND_AMOUNT
-      ? sanitizeVndDigits(String(defaultAmount))
-      : ""
+  const initialDigits = isValidFieldAmount(defaultAmount, minAmount, maxAmount)
+    ? sanitizeVndDigits(String(defaultAmount))
+    : ""
   const initialFormatted = formatVndDigits(initialDigits)
+  const resolvedPrefillEvent =
+    prefillEvent === undefined ? (id === "donate-amount" ? PREFILL_DONATE_AMOUNT_EVENT : null) : prefillEvent
 
   const isHydrated = useSyncExternalStore(
     emptySubscribe,
@@ -105,6 +256,13 @@ export function VndAmountField({
   const selectedPreset = unparsedFallback
     ? null
     : matchVndPreset(rawDigits, validPresets, { min: minAmount, max: maxAmount })
+
+  const parsedAmountVnd =
+    unparsedFallback !== null || rawDigits === ""
+      ? null
+      : Number.isSafeInteger(Number(rawDigits)) && Number(rawDigits) >= 1
+        ? Number(rawDigits)
+        : null
 
   // Preserve any value the donor typed (or browser autofilled) before JS hydrated.
   useIsomorphicLayoutEffect(() => {
@@ -135,6 +293,39 @@ export function VndAmountField({
       setRawDigits("")
     }
   }, [initialFormatted])
+
+  // Broadcast clean integer VND changes to sibling form components (such as `DonateImpactPreview`).
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    input.dispatchEvent(
+      new CustomEvent(VND_FIELD_CHANGE_EVENT, { bubbles: true, detail: { id, amountVnd: parsedAmountVnd } })
+    )
+  }, [id, parsedAmountVnd])
+
+  // Listen for same-page prefill events from `SponsorMatchCard` calculator CTA (DOS/Give#796).
+  useEffect(() => {
+    if (!resolvedPrefillEvent) return
+    const handlePrefill = (event: Event) => {
+      const detail = (event as CustomEvent<{ amount?: unknown }>).detail
+      const candidate = detail?.amount
+      if (!isValidFieldAmount(candidate, minAmount, maxAmount)) return
+      const nextDigits = sanitizeVndDigits(String(candidate))
+      const formatted = formatVndDigits(nextDigits)
+      const input = inputRef.current
+      if (input && input.value !== formatted) {
+        input.value = formatted
+      }
+      lastFormattedRef.current = formatted
+      lastInputTypeRef.current = null
+      isComposingRef.current = false
+      setUnparsedFallback(null)
+      setPasteError(null)
+      setRawDigits(nextDigits)
+    }
+    window.addEventListener(resolvedPrefillEvent, handlePrefill)
+    return () => window.removeEventListener(resolvedPrefillEvent, handlePrefill)
+  }, [maxAmount, minAmount, resolvedPrefillEvent])
 
   // Sync form.reset() and track native beforeinput inputType for mobile separator deletion and drop/paste defense.
   useEffect(() => {
@@ -331,5 +522,136 @@ export function VndAmountField({
         </p>
       )}
     </Field>
+  )
+}
+
+/**
+ * Calm 1-line `aria-live="polite"` impact preview strip rendered above the
+ * `DonateForm` submit button (DOS/Give#796).
+ *
+ * - Keeps `<p aria-live="polite">` mounted upfront (`sr-only` when inactive) so
+ *   assistive technologies announce the first threshold crossing without extra
+ *   empty spacing above the submit CTA.
+ * - Keeps the zero-custody corporate sponsor disclosure inside a sibling
+ *   `<InfoTip>` outside the live region so screen readers never read the full
+ *   disclaimer paragraph on every keystroke.
+ */
+export function DonateImpactPreview({
+  amountFieldId = "donate-amount",
+  defaultAmount,
+  minAmount = 1,
+  maxAmount = MAX_VND_AMOUNT,
+  activeSponsorMatch,
+  milestones,
+  raised,
+}: {
+  amountFieldId?: string
+  defaultAmount?: number
+  minAmount?: number
+  maxAmount?: number
+  activeSponsorMatch?: DonateSponsorMatchSummary | null
+  milestones?: readonly DonateMilestoneSummary[]
+  raised?: number | null
+}) {
+  const initialAmount = isValidFieldAmount(defaultAmount, minAmount, maxAmount) ? defaultAmount : null
+  const [amountVnd, setAmountVnd] = useState<number | null>(initialAmount)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const form = containerRef.current?.closest("form") ?? null
+    const scope: EventTarget = form ?? window
+
+    const handleFieldChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; amountVnd?: number | null }>).detail
+      if (!detail || detail.id !== amountFieldId) return
+      setAmountVnd(typeof detail.amountVnd === "number" ? detail.amountVnd : null)
+    }
+
+    scope.addEventListener(VND_FIELD_CHANGE_EVENT, handleFieldChange)
+
+    // Adopt any value typed before JS hydrated when `VndAmountField`'s layout effect normalized the input early.
+    const fieldInput = form
+      ? [...form.querySelectorAll("input")].find((el) => el.id === amountFieldId)
+      : (document.getElementById(amountFieldId) as HTMLInputElement | null)
+    if (fieldInput instanceof HTMLInputElement) {
+      const raw = fieldInput.value.trim()
+      if (raw === "") {
+        setAmountVnd(null)
+      } else {
+        const parsed = parseVndPaste(raw)
+        const num = parsed !== null ? Number(parsed) : NaN
+        setAmountVnd(Number.isSafeInteger(num) && num >= 1 ? num : null)
+      }
+    }
+
+    return () => {
+      scope.removeEventListener(VND_FIELD_CHANGE_EVENT, handleFieldChange)
+    }
+  }, [amountFieldId])
+
+  const preview = computeDonateImpactPreview({
+    amountVnd,
+    minAmount,
+    maxAmount,
+    activeSponsorMatch,
+    milestones,
+    raised,
+  })
+
+  if (!preview) {
+    return (
+      <div ref={containerRef} data-donate-impact-preview>
+        <p aria-live="polite" aria-atomic="true" className="sr-only" />
+      </div>
+    )
+  }
+
+  const { sponsorMatch, nextMilestone } = preview
+
+  return (
+    <div
+      ref={containerRef}
+      data-donate-impact-preview
+      data-active="true"
+      className="mb-3 flex items-start justify-between gap-2 rounded-md bg-primary-soft px-3 py-2 text-sm text-fg tabular-nums"
+    >
+      <p aria-live="polite" aria-atomic="true" className="min-w-0">
+        {sponsorMatch && (
+          <>
+            <span className="font-semibold text-primary">
+              +{formatVnd(sponsorMatch.sponsorMatchVnd)} đối ứng {sponsorMatch.ratioLabel}
+            </span>{" "}
+            {sponsorMatch.cappedByRemaining ? "(chạm hạn mức còn lại · " : "("}
+            tổng tác động <span className="font-semibold">{formatVnd(sponsorMatch.totalImpactVnd)}</span>)
+          </>
+        )}
+        {sponsorMatch && nextMilestone && " · "}
+        {nextMilestone &&
+          (nextMilestone.reachesMilestone ? (
+            <>
+              Đủ đạt mốc <span className="font-semibold">“{nextMilestone.title}”</span>
+              {!sponsorMatch && ` (${formatVnd(nextMilestone.targetAmountVnd)})`}
+            </>
+          ) : (
+            <>
+              {sponsorMatch ? "Mốc " : "Góp phần đạt "}
+              {!sponsorMatch && <span className="font-semibold">{nextMilestone.percentAfter}%</span>}
+              {!sponsorMatch && " mốc "}
+              <span className="font-semibold">“{nextMilestone.title}”</span>
+              {sponsorMatch && `: đạt ${nextMilestone.percentAfter}%`} (còn{" "}
+              <span className="font-semibold">{formatVnd(nextMilestone.remainingAfterVnd)}</span>)
+            </>
+          ))}
+      </p>
+      {sponsorMatch && (
+        <InfoTip
+          id={`${amountFieldId}-match-disclosure`}
+          label="Lưu ý hạch toán khoản tài trợ đối ứng"
+          className="mt-0.5 shrink-0"
+        >
+          {SPONSOR_ZERO_CUSTODY_NOTE}
+        </InfoTip>
+      )}
+    </div>
   )
 }

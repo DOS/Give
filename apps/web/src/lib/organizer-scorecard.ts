@@ -165,3 +165,21 @@ export function computeOrganizerScorecard(
     isTruncated: Boolean(options.campaignLimitReached),
   }
 }
+
+/**
+ * Formats a concise, zero-PII Vietnamese transparency scorecard summary for
+ * sharing an organizer's public `/u/[handle]` profile (`DOS/Give#799`).
+ */
+export function buildOrganizerProfileShareText(
+  scorecard: Pick<OrganizerScorecard, "publicCampaignCount" | "disbursementsExplainedPercent">
+): string {
+  const count = Math.trunc(safeNonNegative(scorecard.publicCampaignCount))
+  if (
+    typeof scorecard.disbursementsExplainedPercent === "number" &&
+    Number.isFinite(scorecard.disbursementsExplainedPercent)
+  ) {
+    const pct = Math.min(100, Math.max(0, Math.trunc(scorecard.disbursementsExplainedPercent)))
+    return `${count} chiến dịch công khai · ${pct}% giải trình`
+  }
+  return `${count} chiến dịch công khai · Đối soát sao kê công khai trên Give`
+}

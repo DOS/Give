@@ -10,7 +10,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { VND_AMOUNT_PRESETS } from "@/lib/vnd-amount"
 
-import { VndAmountField } from "./VndAmountField"
+import {
+  computeDonateImpactPreview,
+  DonateImpactPreview,
+  PREFILL_DONATE_AMOUNT_EVENT,
+  VndAmountField,
+} from "./VndAmountField"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -510,5 +515,162 @@ describe("VndAmountField (DOS/Give#357)", () => {
 
     act(() => hydratedRoot?.unmount())
     host.remove()
+  })
+
+  it("prefills #donate-amount on give:prefill-donate-amount without mutating sibling fields or accepting out-of-bounds values (DOS/Give#796)", () => {
+    act(() => {
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement(
+            "form",
+            { id: "donate-form" },
+            createElement(VndAmountField, {
+              id: "donate-amount",
+              label: "Số tiền ủng hộ (đồng)",
+              minAmount: 20_000,
+              maxAmount: 500_000_000,
+            })
+          ),
+          createElement(
+            "form",
+            { id: "monthly-form" },
+            createElement(VndAmountField, {
+              id: "monthly-amount",
+              label: "Số tiền mỗi tháng (đồng)",
+              minAmount: 20_000,
+              maxAmount: 500_000_000,
+            })
+          )
+        )
+      )
+    })
+
+    const donateInput = container.querySelector<HTMLInputElement>("input#donate-amount")!
+    const monthlyInput = container.querySelector<HTMLInputElement>("input#monthly-amount")!
+    const donateForm = container.querySelector<HTMLFormElement>("form#donate-form")!
+    const monthlyForm = container.querySelector<HTMLFormElement>("form#monthly-form")!
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: 200_000 } }))
+    })
+    expect(donateInput.value).toBe("200.000")
+    expect(new FormData(donateForm).get("amount")).toBe("200000")
+    expect(monthlyInput.value).toBe("")
+    expect(new FormData(monthlyForm).get("amount")).toBe("")
+
+    // Invalid / out-of-bounds payloads are ignored cleanly
+    for (const invalid of [0, -50_000, 10_000, 600_000_000, 123.45, Number.NaN, "250000"]) {
+      act(() => {
+        window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: invalid } }))
+      })
+    }
+    expect(donateInput.value).toBe("200.000")
+    expect(new FormData(donateForm).get("amount")).toBe("200000")
+  })
+
+  it("computes and renders live 1:1 sponsor match and non-double-counted milestone progress in DonateImpactPreview (DOS/Give#796)", () => {
+    const sponsor = {
+      sponsorName: "Công ty Ánh Dương",
+      ratioNum: 1,
+      ratioDen: 1,
+      matchCapVnd: 50_000_000,
+      remainingCapVnd: 350_000,
+    }
+    const milestones = [
+      { id: "m1", title: "Xong móng trường", target_amount: 10_000_000, sort_order: 1 },
+      { id: "m2", title: "Lợp mái lớp học", target_amount: 10_500_000, sort_order: 2 },
+    ]
+
+    // Below minAmount -> null
+    expect(
+      computeDonateImpactPreview({
+        amountVnd: 10_000,
+        minAmount: 20_000,
+        activeSponsorMatch: sponsor,
+        milestones,
+        raised: 10_000_000,
+      })
+    ).toBeNull()
+
+    // 400.000 ₫ with raised = 10.000.000 ₫:
+    // - Sponsor match capped at remaining 350.000 ₫ -> total impact 750.000 ₫
+    // - Next unreached milestone is m2 (10.500.000 ₫); ledger afterRaised = 10.400.000 ₫ (NOT 10.750.000 ₫!)
+    const computed = computeDonateImpactPreview({
+      amountVnd: 400_000,
+      minAmount: 20_000,
+      activeSponsorMatch: sponsor,
+      milestones,
+      raised: 10_000_000,
+    })
+    expect(computed).toEqual({
+      donationVnd: 400_000,
+      sponsorMatch: {
+        sponsorName: "Công ty Ánh Dương",
+        ratioLabel: "1:1",
+        sponsorMatchVnd: 350_000,
+        totalImpactVnd: 750_000,
+        cappedByRemaining: true,
+      },
+      nextMilestone: {
+        id: "m2",
+        title: "Lợp mái lớp học",
+        targetAmountVnd: 10_500_000,
+        remainingBeforeVnd: 500_000,
+        remainingAfterVnd: 100_000,
+        reachesMilestone: false,
+        percentAfter: 99,
+      },
+    })
+
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(VndAmountField, {
+            id: "donate-amount",
+            label: "Số tiền ủng hộ (đồng)",
+            minAmount: 20_000,
+          }),
+          createElement(DonateImpactPreview, {
+            amountFieldId: "donate-amount",
+            minAmount: 20_000,
+            activeSponsorMatch: sponsor,
+            milestones,
+            raised: 10_000_000,
+          })
+        )
+      )
+    })
+
+    const strip = container.querySelector("[data-donate-impact-preview]")!
+    expect(strip.getAttribute("data-active")).toBeNull()
+    expect(strip.querySelector('p[aria-live="polite"]')?.textContent).toBe("")
+
+    // Select 500.000 ₫ preset chip -> reaches milestone m2 (10.000.000 + 500.000 = 10.500.000) and caps match at 350.000
+    const presetButtons = [...container.querySelectorAll<HTMLButtonElement>('[role="group"] button[type="button"]')]
+    act(() => {
+      presetButtons[3].click()
+    })
+
+    const activeStrip = container.querySelector("[data-donate-impact-preview]")!
+    expect(activeStrip.getAttribute("data-active")).toBe("true")
+    const liveParagraph = activeStrip.querySelector('p[aria-live="polite"]')!
+    expect(liveParagraph.textContent).toContain("+350.000")
+    expect(liveParagraph.textContent).toContain("850.000")
+    expect(liveParagraph.textContent).toContain("Đủ đạt mốc “Lợp mái lớp học”")
+    // Zero-custody disclosure sits in sibling InfoTip, never inside the aria-live text node
+    expect(liveParagraph.textContent).not.toContain("Khoản cam kết đối ứng chưa cộng vào tổng tiền thực nhận")
+    expect(activeStrip.querySelector('[role="tooltip"]')?.textContent).toContain(
+      "Khoản cam kết đối ứng chưa cộng vào tổng tiền thực nhận"
+    )
+
+    // Form reset returns preview strip to inactive empty live region
+    act(() => {
+      container.querySelector("form")!.reset()
+    })
+    expect(container.querySelector("[data-donate-impact-preview]")?.getAttribute("data-active")).toBeNull()
   })
 })

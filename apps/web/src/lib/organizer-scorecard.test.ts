@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { CampaignStatus } from "./campaigns"
 import {
+  buildOrganizerProfileShareText,
   computeOrganizerScorecard,
   isCompletedCampaignStatus,
   type ScorecardCampaignInput,
@@ -375,5 +376,21 @@ describe("computeOrganizerScorecard (DOS/Give#359)", () => {
     expect(isCompletedCampaignStatus("failed")).toBe(false)
     expect(isCompletedCampaignStatus("approved")).toBe(false)
     expect(isCompletedCampaignStatus("draft")).toBe(false)
+  })
+
+  it("formats zero-PII organizer profile share text with graceful fallback when disbursements are null", () => {
+    expect(
+      buildOrganizerProfileShareText({
+        publicCampaignCount: 5,
+        disbursementsExplainedPercent: 100,
+      })
+    ).toBe("5 chiến dịch công khai · 100% giải trình")
+
+    expect(
+      buildOrganizerProfileShareText({
+        publicCampaignCount: 2,
+        disbursementsExplainedPercent: null,
+      })
+    ).toBe("2 chiến dịch công khai · Đối soát sao kê công khai trên Give")
   })
 })

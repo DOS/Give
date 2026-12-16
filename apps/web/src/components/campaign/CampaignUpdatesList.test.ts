@@ -166,6 +166,7 @@ describe("CampaignUpdatesList (DOS/Give#377)", () => {
 describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
   let container: HTMLDivElement
   let root: Root
+  let initialHref: string
   let originalClipboardDescriptor: PropertyDescriptor | undefined
 
   function setClipboardWriteText(writeText: (data: string) => Promise<void>) {
@@ -178,6 +179,7 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    initialHref = window.location.href
     originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
     container = document.createElement("div")
     document.body.append(container)
@@ -192,6 +194,7 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
     } else {
       Reflect.deleteProperty(navigator, "clipboard")
     }
+    window.location.href = initialHref
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -253,5 +256,27 @@ describe("CampaignUpdatePermalinkButton (DOS/Give#377)", () => {
     })
     expect(btn.textContent).toBe("Không chép được cho cập nhật Cập nhật 1")
     expect(liveRegion.textContent).toBe("Không chép được liên kết cho cập nhật Cập nhật 1")
+  })
+
+  it("prefers active custom host over vercel.app preview alias when copying permalink (DOS/Give#799)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeText)
+    window.location.href = "https://beta.give.vn/chien-dich/xay-truong"
+
+    act(() => {
+      root.render(
+        createElement(CampaignUpdatePermalinkButton, {
+          path: `/chien-dich/xay-truong#cap-nhat-${PUBLIC_ID}`,
+          origin: "https://give-git-dev-metados.vercel.app",
+          title: "Cập nhật 1",
+        })
+      )
+    })
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("button")!.click()
+      await Promise.resolve()
+    })
+    expect(writeText).toHaveBeenCalledWith(`https://beta.give.vn/chien-dich/xay-truong#cap-nhat-${PUBLIC_ID}`)
   })
 })

@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useId, useRef, useState } from "react"
+import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { Button } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -10,6 +10,15 @@ import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Textarea } from "@/components/ui/Textarea"
 import { toast } from "@/components/ui/Toast"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
+import {
+  buildSponsorPilotNotes,
+  CSR_FUNNEL_PREFILL_EVENT,
+  type CsrFunnelScenario,
+  hasCsrFunnelScenario,
+  mapCapVndToSponsorScale,
+  normalizeCsrFunnelScenario,
+  parseCsrFunnelSearchParams,
+} from "@/lib/csr-funnel"
 import {
   extractPartnerFieldErrors,
   getPartnerScaleOptions,
@@ -29,6 +38,7 @@ export interface PilotInquiryFormClientProps {
   track: PartnerTrack
   id?: string
   action: PartnerInquiryAction
+  initialSearch?: string
 }
 
 type EditableField = Exclude<PartnerInquiryField, "track">
@@ -52,6 +62,20 @@ const EMPTY_VALUES: FormValues = {
 }
 
 const FIELD_ORDER: readonly EditableField[] = ["contactName", "organization", "email", "phone", "scale", "notes"]
+
+const noSubscribe = () => () => {}
+const getBrowserSearch = () => window.location.search
+const getServerSearch = () => ""
+
+interface ControlledFormState {
+  values: FormValues
+  autoNotes: string
+}
+
+const EMPTY_FORM_STATE: ControlledFormState = {
+  values: EMPTY_VALUES,
+  autoNotes: "",
+}
 
 interface TrackCopy {
   heading: string
@@ -105,7 +129,7 @@ function validateSingleField(track: PartnerTrack, values: FormValues, field: Edi
   return extractPartnerFieldErrors(result.error)[field]
 }
 
-export function PilotInquiryFormClient({ track, id, action }: PilotInquiryFormClientProps) {
+export function PilotInquiryFormClient({ track, id, action, initialSearch }: PilotInquiryFormClientProps) {
   const instanceId = useId()
   const prefix = id ?? `pilot-inquiry-${track}-${instanceId}`
   const headingId = `${prefix}-heading`
@@ -123,11 +147,16 @@ export function PilotInquiryFormClient({ track, id, action }: PilotInquiryFormCl
   const scaleOptions = getPartnerScaleOptions(track)
 
   const [state, formAction, pending] = useActionState<PartnerInquiryResult | null, FormData>(action, null)
-  const [values, setValues] = useState<FormValues>(EMPTY_VALUES)
+  const [formState, setFormState] = useState<ControlledFormState>(EMPTY_FORM_STATE)
+  const { values, autoNotes } = formState
   const [dirtyFields, setDirtyFields] = useState<Partial<Record<EditableField, boolean>>>({})
   const [clientErrors, setClientErrors] = useState<Partial<Record<EditableField, string>>>({})
   const [dismissedServerErrors, setDismissedServerErrors] = useState<Partial<Record<EditableField, boolean>>>({})
   const [syncedSubmittedAt, setSyncedSubmittedAt] = useState<number | undefined>(undefined)
+  const [syncedSearch, setSyncedSearch] = useState<string>("")
+
+  const browserSearch = useSyncExternalStore(noSubscribe, getBrowserSearch, getServerSearch)
+  const effectiveSearch = track === "sponsor" ? (initialSearch ?? browserSearch) : ""
 
   const formRef = useRef<HTMLFormElement | null>(null)
   const lastToastAtRef = useRef<number | undefined>(undefined)
@@ -138,11 +167,80 @@ export function PilotInquiryFormClient({ track, id, action }: PilotInquiryFormCl
     setSyncedSubmittedAt(state.submittedAt)
     setDismissedServerErrors({})
     if (state.ok) {
-      setValues(EMPTY_VALUES)
+      setFormState(EMPTY_FORM_STATE)
       setDirtyFields({})
       setClientErrors({})
     }
   }
+
+  // Apply non-PII URL scenario prefill (?cap=&sector=&goal=&ratio=&title=&days=) for sponsor track
+  // without touching PII fields or calling setState synchronously inside useEffect.
+  if (effectiveSearch !== syncedSearch) {
+    setSyncedSearch(effectiveSearch)
+    const scenario = parseCsrFunnelSearchParams(effectiveSearch)
+    if (hasCsrFunnelScenario(scenario)) {
+      const nextScale = scenario.cap !== undefined ? mapCapVndToSponsorScale(scenario.cap) : undefined
+      const nextNotes = buildSponsorPilotNotes(scenario)
+      const shouldApplyScale = nextScale !== undefined && !dirtyFields.scale
+      const shouldApplyNotes = nextNotes.length > 0 && (values.notes === "" || values.notes === autoNotes)
+
+      if (shouldApplyScale || shouldApplyNotes) {
+        setFormState({
+          values: {
+            ...values,
+            ...(shouldApplyScale ? { scale: nextScale } : {}),
+            ...(shouldApplyNotes ? { notes: nextNotes } : {}),
+          },
+          autoNotes: shouldApplyNotes ? nextNotes : autoNotes,
+        })
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (track !== "sponsor") return
+
+    function handlePrefillEvent(event: Event) {
+      const customEvent = event as CustomEvent<CsrFunnelScenario>
+      if (!customEvent.detail) return
+
+      const scenario = normalizeCsrFunnelScenario(customEvent.detail)
+      if (!hasCsrFunnelScenario(scenario)) return
+
+      const nextScale = scenario.cap !== undefined ? mapCapVndToSponsorScale(scenario.cap) : undefined
+      const nextNotes = buildSponsorPilotNotes(scenario)
+
+      setFormState((prev) => {
+        const shouldApplyScale = nextScale !== undefined
+        const shouldApplyNotes =
+          nextNotes.length > 0 && (prev.values.notes === "" || prev.values.notes === prev.autoNotes)
+
+        if (!shouldApplyScale && !shouldApplyNotes) return prev
+
+        return {
+          values: {
+            ...prev.values,
+            ...(shouldApplyScale ? { scale: nextScale } : {}),
+            ...(shouldApplyNotes ? { notes: nextNotes } : {}),
+          },
+          autoNotes: shouldApplyNotes ? nextNotes : prev.autoNotes,
+        }
+      })
+
+      setClientErrors((prev) => {
+        if (!prev.scale && !prev.notes) return prev
+        const updated = { ...prev }
+        if (nextScale !== undefined) delete updated.scale
+        if (nextNotes.length >= 10) delete updated.notes
+        return updated
+      })
+    }
+
+    window.addEventListener(CSR_FUNNEL_PREFILL_EVENT, handlePrefillEvent)
+    return () => {
+      window.removeEventListener(CSR_FUNNEL_PREFILL_EVENT, handlePrefillEvent)
+    }
+  }, [track])
 
   useEffect(() => {
     if (!state || state.submittedAt === undefined) return
@@ -185,7 +283,7 @@ export function PilotInquiryFormClient({ track, id, action }: PilotInquiryFormCl
 
   function handleChange(field: EditableField, nextValue: string) {
     const nextValues: FormValues = { ...values, [field]: nextValue }
-    setValues(nextValues)
+    setFormState((prev) => ({ ...prev, values: { ...prev.values, [field]: nextValue } }))
     if (!dirtyFields[field]) {
       setDirtyFields((prev) => ({ ...prev, [field]: true }))
     }

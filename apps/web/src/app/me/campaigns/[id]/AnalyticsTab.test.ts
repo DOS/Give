@@ -270,6 +270,11 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     expect(doc.querySelector('[data-pacing-metric="daily_run_rate"]')?.textContent).toContain("1.000.000")
     expect(doc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).toContain("60.000.000")
     expect(doc.querySelector('[data-pacing-metric="required_daily_vnd"]')?.textContent).toContain("2.000.000")
+    const pacingLaunchCta = doc.querySelector("[data-pacing-launch-kit-cta]")
+    expect(pacingLaunchCta).not.toBeNull()
+    expect(pacingLaunchCta?.textContent).toBe("Mở bộ công cụ lan tỏa →")
+    expect(pacingLaunchCta?.getAttribute("href")).toBe(`/me/campaigns/${CAMPAIGN}#lan-toa`)
+    expect(pacingLaunchCta?.className).toContain("min-h-11")
 
     // Ambassador Referral Impact panel
     const ambSection = doc.querySelector('[data-section="ambassador-impact"]')
@@ -305,6 +310,39 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     expect(reachedDoc.querySelector('[data-section="goal-pacing"]')?.textContent).toContain("Đã đạt mục tiêu")
     expect(reachedDoc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).toContain("0")
     expect(reachedDoc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).not.toContain("-")
+    expect(reachedDoc.querySelector("[data-pacing-launch-kit-cta]")).toBeNull()
+
+    // On-track pacing omits the needs-push launch kit CTA
+    const onTrackHtml = renderToStaticMarkup(
+      createElement(AnalyticsTab, {
+        campaignId: CAMPAIGN,
+        campaignType: "give",
+        campaignStatus: "live",
+        days: 30,
+        analytics: sampleAnalytics(),
+        error: null,
+        goalPacing: {
+          kind: "active",
+          pacingStatus: "on_track",
+          raisedVnd: 80_000_000,
+          goalVnd: 100_000_000,
+          remainingVnd: 20_000_000,
+          progressPct: 80,
+          daysRemaining: 30,
+          windowDays: 30,
+          averageContributionVnd: 800_000,
+          dailyRunRateVnd: 2_500_000,
+          requiredDailyVnd: 666_667,
+          dailyGapVnd: 0,
+          projectedDaysToGoal: 8,
+        },
+      })
+    )
+    const onTrackDoc = renderDoc(onTrackHtml)
+    expect(onTrackDoc.querySelector('[data-section="goal-pacing"]')?.getAttribute("data-pacing-status")).toBe(
+      "on_track"
+    )
+    expect(onTrackDoc.querySelector("[data-pacing-launch-kit-cta]")).toBeNull()
 
     // Suppressed pacing omits Goal-Pacing card; ambassador error degrades fail-open cleanly
     const suppressedHtml = renderToStaticMarkup(

@@ -297,6 +297,16 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
         surface: "campaign",
       })
 
+      expect(
+        sanitizeGaPublicEventPayload("share_click", {
+          channel: "copy",
+          surface: "organizer_profile",
+        })
+      ).toEqual({
+        channel: "copy",
+        surface: "organizer_profile",
+      })
+
       // Invalid optional surface is dropped rather than forwarded.
       expect(
         sanitizeGaPublicEventPayload("share_click", {

@@ -18,6 +18,7 @@ import { CheckIcon, ShareIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { AMBASSADOR_NAME_MAX, ambassadorLinkPath, type MyCampaignAmbassador } from "@/lib/ambassadors"
 import { trackShareClick } from "@/lib/analytics-client"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { formatVnd } from "@/lib/format"
 
 const noSubscribe = () => () => {}
@@ -43,7 +44,7 @@ export interface AmbassadorLinkDialogProps {
 export function AmbassadorLinkDialog({
   campaignId,
   slug,
-  origin: siteOrigin,
+  origin: configuredOrigin,
   defaultName,
   initialAmbassador,
   action,
@@ -71,11 +72,12 @@ export function AmbassadorLinkDialog({
     }
   }, [])
 
-  const origin = useSyncExternalStore(
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => siteOrigin ?? window.location.origin,
-    () => siteOrigin ?? ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
 
   const ambassador = state.ambassador
   const sharePath = ambassador ? ambassadorLinkPath(slug, ambassador.ref_code) : null

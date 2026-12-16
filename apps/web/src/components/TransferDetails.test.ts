@@ -1,11 +1,17 @@
-import { createElement } from "react"
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { BANKS } from "@/lib/banks"
 import { formatVnd } from "@/lib/format"
 
-import { formatTransferBankLabel, TransferDetails } from "./TransferDetails"
+import { formatFullTransferDetails, formatTransferBankLabel, TransferDetails } from "./TransferDetails"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
 
 const BASE_PROPS = {
   svg: '<svg viewBox="0 0 10 10"><rect width="10" height="10" /></svg>',
@@ -18,6 +24,20 @@ const BASE_PROPS = {
   reference: "GVABCDEFG",
   footnote: "Giữ nguyên nội dung chuyển khoản.",
 }
+
+let container: HTMLDivElement | null = null
+let root: Root | null = null
+
+afterEach(() => {
+  if (root) {
+    act(() => root?.unmount())
+    root = null
+  }
+  if (container) {
+    container.remove()
+    container = null
+  }
+})
 
 describe("formatTransferBankLabel (DOS/Give#727, DOS/Give#17)", () => {
   it("formats known NAPAS bank BINs with human-readable short name and BIN", () => {
@@ -41,13 +61,14 @@ describe("formatTransferBankLabel (DOS/Give#727, DOS/Give#17)", () => {
   })
 })
 
-describe("TransferDetails (DOS/Give#727, DOS/Give#17)", () => {
+describe("TransferDetails (DOS/Give#727, DOS/Give#17, DOS/Give#796)", () => {
   it("renders human-readable bank name alongside BIN and preserves copyable transfer rows", () => {
     const html = renderToStaticMarkup(createElement(TransferDetails, BASE_PROPS))
 
     expect(html).toContain(">Ngân hàng</dt>")
     expect(html).not.toContain("Mã ngân hàng (BIN)")
     expect(html).toContain("MBBank (BIN 970422)")
+    expect(html).toContain("Sao chép đủ thông tin")
 
     // Preserves copyable account number, account name, exact formatted VND amount, and reference code.
     expect(html).toContain("0123456789")
@@ -71,5 +92,46 @@ describe("TransferDetails (DOS/Give#727, DOS/Give#17)", () => {
     expect(html).toContain(">Ngân hàng</dt>")
     expect(html).toContain(">999999</span>")
     expect(html).not.toContain("(BIN 999999)")
+  })
+
+  it("formats and copies all 5 transfer details in 1 tap with accessible confirmation feedback (DOS/Give#796)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const expectedText = [
+      "Ngân hàng: MBBank (BIN 970422)",
+      "Số tài khoản: 0123456789",
+      "Chủ tài khoản: QUY BUA TRUA CHO EM",
+      `Số tiền: ${formatVnd(250_000)}`,
+      "Nội dung chuyển khoản: GVABCDEFG",
+    ].join("\n")
+
+    expect(formatFullTransferDetails(BASE_PROPS)).toBe(expectedText)
+
+    const writeText = vi.fn(async (_value: string) => {})
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    })
+
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    act(() => {
+      root!.render(createElement(TransferDetails, BASE_PROPS))
+    })
+
+    const copyAllBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find((btn) =>
+      btn.textContent?.includes("Sao chép đủ thông tin")
+    )!
+    expect(copyAllBtn).toBeDefined()
+    expect(copyAllBtn.className).toContain("btn-secondary")
+
+    await act(async () => {
+      copyAllBtn.click()
+      await Promise.resolve()
+    })
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText).toHaveBeenCalledWith(expectedText)
+    expect(copyAllBtn.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã chép")
   })
 })

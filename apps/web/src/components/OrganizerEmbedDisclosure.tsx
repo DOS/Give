@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, CodeIcon } from "@/components/ui/icons"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import {
   buildOrganizerEmbedIframeCode,
   EMBED_THEME_LABELS,
@@ -27,7 +28,7 @@ const noSubscribe = () => () => {}
 export function OrganizerEmbedDisclosure({
   handle,
   displayName,
-  origin: siteOrigin,
+  origin: configuredOrigin,
   className,
 }: {
   handle: string
@@ -53,11 +54,12 @@ export function OrganizerEmbedDisclosure({
     }
   }, [])
 
-  const origin = useSyncExternalStore(
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => siteOrigin || window.location.origin,
-    () => siteOrigin || ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
 
   const snippet = buildOrganizerEmbedIframeCode({
     handle,

@@ -2,12 +2,13 @@
 
 import clsx from "clsx"
 import Link from "next/link"
-import { useState } from "react"
+import { useState, type MouseEvent } from "react"
 
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { CheckBadgeIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { PREFILL_DONATE_AMOUNT_EVENT } from "@/components/VndAmountField"
 import { formatDate, formatVnd, progressPercent } from "@/lib/format"
 import {
   computeSponsorMatchPreview,
@@ -20,6 +21,7 @@ import {
   type PublicCampaignSponsorMatch,
 } from "@/lib/sponsor-matching"
 import { statementHref } from "@/lib/statement"
+import { MAX_VND_AMOUNT } from "@/lib/vnd-amount"
 
 export const SPONSOR_MATCH_CALCULATOR_PRESETS = [100_000, 200_000, 500_000, 1_000_000] as const
 
@@ -29,7 +31,23 @@ export const SPONSOR_ZERO_CUSTODY_DISCLOSURE =
 export const SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE =
   "Khoản này đã được hạch toán trong sao kê công khai của tài khoản nhận — không cộng trùng vào tổng ủng hộ cộng đồng."
 
+/**
+ * Builds the `DonateForm` anchor href for `SponsorMatchCard`'s calculator CTA,
+ * embedding a sanitized positive integer `?amount=<vnd>` query parameter when
+ * present and falling back to `#ung-ho` when the calculator input is empty (DOS/Give#796).
+ */
+export function buildSponsorMatchDonateHref(donationVnd: number): string {
+  if (Number.isSafeInteger(donationVnd) && donationVnd >= 1 && donationVnd <= MAX_VND_AMOUNT) {
+    return `?amount=${donationVnd}#ung-ho`
+  }
+  return "#ung-ho"
+}
+
 const MAX_CALCULATOR_DIGITS = 12
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+}
 
 function parseCalculatorInput(raw: string): number {
   const digitsOnly = raw.replace(/\D/g, "").slice(0, MAX_CALCULATOR_DIGITS)
@@ -193,7 +211,34 @@ function SponsorMatchCalculator({ match, canDonate }: { match: PublicCampaignSpo
 
       {canDonate && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <ButtonLink href="#ung-ho" variant="secondary" size="md">
+          <ButtonLink
+            href={buildSponsorMatchDonateHref(donationVnd)}
+            variant="secondary"
+            size="md"
+            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+              if (
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              ) {
+                return
+              }
+              if (donationVnd >= 1 && donationVnd <= MAX_VND_AMOUNT) {
+                window.dispatchEvent(new CustomEvent(PREFILL_DONATE_AMOUNT_EVENT, { detail: { amount: donationVnd } }))
+              }
+              const donateSection = document.getElementById("ung-ho")
+              if (!donateSection) return
+              event.preventDefault()
+              donateSection.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" })
+              const amountInput = document.getElementById("donate-amount")
+              if (amountInput instanceof HTMLElement) {
+                amountInput.focus({ preventScroll: true })
+              }
+            }}
+          >
             Ủng hộ ngay để kích hoạt đối ứng →
           </ButtonLink>
         </div>

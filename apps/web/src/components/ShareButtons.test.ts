@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, type ComponentProps } from "react"
-import { createRoot, type Root } from "react-dom/client"
-import { renderToStaticMarkup } from "react-dom/server"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
@@ -491,6 +491,7 @@ describe("ShareButtons (DOS/Give#270)", () => {
     expect(inferShareSurface("/chien-dich/xay-cau/bao-cao")).toBe("report")
     expect(inferShareSurface("/kiem-tra-sao-ke")).toBe("statement_checker")
     expect(inferShareSurface("/trai-nghiem")).toBe("campaign")
+    expect(inferShareSurface("/u/quy-ban-may")).toBe("organizer_profile")
     expect(inferShareSurface("/minh-bach")).toBe("other")
 
     const gtagSpy = vi.fn()
@@ -565,5 +566,65 @@ describe("ShareButtons (DOS/Give#270)", () => {
       copyBtn.click()
     })
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã chép đường dẫn")
+  })
+
+  it("prefers active custom host over vercel.app preview alias without hydration mismatch (DOS/Give#799)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setClipboardWriteText(writeTextMock)
+    window.location.href = "https://beta.give.vn/u/quy-ban-may"
+
+    expect(buildShareUrl("/u/quy-ban-may", "https://give-git-dev-metados.vercel.app")).toBe(
+      "https://beta.give.vn/u/quy-ban-may"
+    )
+
+    const betaProps = {
+      path: "/u/quy-ban-may",
+      title: "Quỹ Bản Mây",
+      origin: "https://give-git-dev-metados.vercel.app",
+    }
+    const betaHost = document.createElement("div")
+    betaHost.innerHTML = renderToString(createElement(ShareButtons, betaProps))
+    document.body.append(betaHost)
+
+    let betaHydrated: Root | undefined
+    await act(async () => {
+      betaHydrated = hydrateRoot(betaHost, createElement(ShareButtons, betaProps))
+    })
+
+    const fbLink = betaHost.querySelector<HTMLAnchorElement>('[data-share-action="facebook"]')!
+    expect(fbLink.getAttribute("href")).toBe(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://beta.give.vn/u/quy-ban-may")}`
+    )
+    const copyBtn = betaHost.querySelector<HTMLButtonElement>('[data-share-action="copy"]')!
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(writeTextMock).toHaveBeenCalledWith("https://beta.give.vn/u/quy-ban-may")
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => betaHydrated?.unmount())
+    betaHost.remove()
+
+    window.location.href = "https://give.vn/u/quy-ban-may"
+    const prodProps = {
+      path: "/u/quy-ban-may",
+      title: "Quỹ Bản Mây",
+      origin: "https://give.vn",
+    }
+    const prodHost = document.createElement("div")
+    prodHost.innerHTML = renderToString(createElement(ShareButtons, prodProps))
+    const prodPreHydrationHtml = prodHost.innerHTML
+    document.body.append(prodHost)
+
+    let prodHydrated: Root | undefined
+    await act(async () => {
+      prodHydrated = hydrateRoot(prodHost, createElement(ShareButtons, prodProps))
+    })
+    expect(prodHost.innerHTML).toBe(prodPreHydrationHtml)
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => prodHydrated?.unmount())
+    prodHost.remove()
   })
 })

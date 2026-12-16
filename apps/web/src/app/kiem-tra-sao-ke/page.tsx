@@ -7,13 +7,14 @@ import { ButtonLink } from "@/components/ui/Button"
 import { ImageIcon, LockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
 
 const PAGE_TITLE = "Thử đọc & đối soát sao kê ngân hàng trong 5 giây"
 const PAGE_DESCRIPTION =
-  "Công cụ kiểm tra & đối soát sao kê ngân hàng PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx) 100% trên trình duyệt của Give.vn: tự động nhận diện cả 47 ngân hàng NAPAS Việt Nam (9 mẫu chuẩn chuyên biệt MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học), tự động ẩn SĐT/CCCD, khớp mã GV và kiểm tra số dư liên tục — 0 tải lên máy chủ theo Nghị định 13/2023."
+  "Công cụ kiểm tra & đối soát sao kê ngân hàng PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx) 100% trên trình duyệt của Give.vn: tự động nhận diện cả 47 ngân hàng NAPAS Việt Nam (9 mẫu chuẩn chuyên biệt MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học), tự động ẩn SĐT/CCCD, khớp mã GV, kiểm tra số dư liên tục, tạo mã vân tay SHA-256, tải CSV ẩn PII và in biên bản A4 — 0 tải lên máy chủ theo Nghị định 13/2023."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -87,9 +88,11 @@ export default function StatementCheckerPage() {
       <section
         id="kiem-tra-sao-ke"
         aria-labelledby="statement-checker-heading"
-        className="container-page scroll-mt-24 pt-6 sm:pt-8 lg:pt-12"
+        className="container-page scroll-mt-24 pt-6 sm:pt-8 lg:pt-12 print:pt-0"
       >
-        <div className="min-w-0">
+        <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
+
+        <div className="min-w-0 print:hidden">
           <div data-privacy-guarantee className="flex flex-wrap items-center gap-2">
             <Badge
               tone="brand"
@@ -104,7 +107,7 @@ export default function StatementCheckerPage() {
               chủ hay lưu trữ ở bất kỳ đâu theo Nghị định 13/2023/NĐ-CP. Hỗ trợ PDF gốc kỹ thuật số (≤ 15 MB · 150
               trang), CSV, TSV và Excel (.xlsx, ≤ 5 MB · 5.000 dòng); tự nhận diện 47 ngân hàng NAPAS (9 mẫu chuẩn MB
               Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cột bằng
-              toán học BigInt).
+              toán học BigInt), tạo mã vân tay SHA-256, tải CSV đã ẩn PII và in biên bản đối soát A4.
             </InfoTip>
           </div>
 
@@ -117,7 +120,7 @@ export default function StatementCheckerPage() {
           </p>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-6 print:mt-0">
           <StatementCheckerClient origin={origin} />
         </div>
 

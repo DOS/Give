@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { createHash } from "node:crypto"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -10,6 +12,7 @@ import {
   StatementCheckerError,
   type PdfExtractionProgress,
 } from "@/lib/statement-checker"
+import { REDACTED_STATEMENT_CSV_HEADERS } from "@/lib/statement-checker/export"
 import { createEncryptedPdfStub, createScannedImageOnlyPdf, createVietnameseBankStatementPdf } from "@/test/pdf-file"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -1599,5 +1602,251 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       })
     }).not.toThrow()
     expect(container.querySelector('[data-detected-bank="acb"]')).not.toBeNull()
+  })
+
+  it("computes offline Web Crypto SHA-256 fingerprint for local files, supports accessible copy button, omits on samples, and degrades gracefully when subtle is absent (DOS/Give#797)", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+      writable: true,
+    })
+
+    renderChecker()
+    // Omitted on synthetic sample presets
+    expect(container.querySelector("[data-file-sha256-row]")).toBeNull()
+
+    const csvPayload = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
+      '10/12/2026,VCB797,0,2.000.000,12.000.000,"GV-DEMO-797 UNG HO MIEN TRUNG"',
+    ].join("\n")
+    const expectedSha256 = createHash("sha256").update(Buffer.from(csvPayload, "utf8")).digest("hex")
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const localFile = new File([csvPayload], "vcb-local-797.csv", { type: "text/csv" })
+    await selectFile(fileInput, localFile)
+    await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-row]")))
+
+    const shaRow = container.querySelector("[data-file-sha256-row]")!
+    expect(normalizeText(shaRow.querySelector("[data-file-sha256-value]")?.textContent)).toBe(expectedSha256)
+    expect(
+      shaRow.querySelector(
+        '[data-slot="infotip-trigger"][aria-label="Ý nghĩa mã vân tay tệp gốc SHA-256 khi đối chiếu sao kê"]'
+      )
+    ).not.toBeNull()
+    expect(normalizeText(container.querySelector("[data-print-sha256]")?.textContent)).toBe(expectedSha256)
+
+    // Copy button swaps text without ever setting disabled (keeps keyboard focus) and alternates live announcement
+    const copyBtn = shaRow.querySelector<HTMLButtonElement>("[data-copy-sha256]")!
+    expect(copyBtn.disabled).toBe(false)
+    expect(normalizeText(copyBtn.textContent)).toBe("Sao chép mã băm")
+
+    await act(async () => {
+      copyBtn.click()
+      await Promise.resolve()
+    })
+    expect(writeTextMock).toHaveBeenCalledWith(expectedSha256)
+    expect(copyBtn.disabled).toBe(false)
+    expect(normalizeText(copyBtn.textContent)).toBe("Đã sao chép")
+    const firstLiveRaw = container.querySelector("[data-checker-live]")?.textContent ?? ""
+
+    await act(async () => {
+      copyBtn.click()
+      await Promise.resolve()
+    })
+    const secondLiveRaw = container.querySelector("[data-checker-live]")?.textContent ?? ""
+    expect(secondLiveRaw).not.toBe(firstLiveRaw)
+
+    // Switching back to sample preset clears SHA-256 row
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')!.click()
+    })
+    expect(container.querySelector("[data-file-sha256-row]")).toBeNull()
+    expect(normalizeText(container.querySelector("[data-print-sha256]")?.textContent)).toContain("Không áp dụng")
+
+    // Graceful degradation when crypto.subtle is unavailable
+    vi.stubGlobal("crypto", { subtle: undefined })
+    await selectFile(fileInput, new File([csvPayload], "vcb-no-subtle.csv", { type: "text/csv" }))
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("vcb-no-subtle.csv"))
+    )
+    expect(container.querySelector('[data-source-badge="local_file"]')).not.toBeNull()
+    expect(container.querySelector("[data-file-sha256-row]")).toBeNull()
+    expect(container.querySelector("[data-checker-error]")).toBeNull()
+  })
+
+  it("exports UTF-8 BOM Decree 13 PII-redacted CSV with formula neutralization even when raw PII preview is toggled ON on screen (DOS/Give#797)", async () => {
+    const gvCode = makeReferenceCode("6T3W9K")
+    const sensitiveCsv = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Tên người chuyển,Tài khoản đối ứng,Nội dung giao dịch",
+      `12/12/2026,VCB01,0,4.500.000,14.500.000,"CONG TY DOI UNG BI MAT",19034567890123,"${gvCode} NGUYEN VAN BI MAT 0912345678 CCCD 079123456789 STK 19034567890123 donor@give.vn"`,
+      '13/12/2026,VCB02,500.000,0,14.000.000,"NHA CUNG CAP",0071009876543,"=SUM(A1:A2) +84 987 654 321"',
+    ].join("\n")
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const secretFile = new File([sensitiveCsv], "sao-ke-bi-mat-0912345678-19034567890123.csv", { type: "text/csv" })
+    await selectFile(fileInput, secretFile)
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("sao-ke-bi-mat"))
+    )
+
+    // Toggle raw PII preview ON on screen (maskPii === false)
+    const piiToggle = container.querySelector<HTMLButtonElement>("[data-pii-toggle]")!
+    act(() => {
+      piiToggle.click()
+    })
+    expect(piiToggle.getAttribute("aria-pressed")).toBe("false")
+    expect(normalizeText(container.querySelector("[data-statement-ledger-card]")?.textContent)).toContain("0912345678")
+
+    let capturedBlob: Blob | null = null
+    let capturedDownloadName = ""
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((obj: Blob | MediaSource) => {
+      capturedBlob = obj as Blob
+      return "blob:https://give.vn/redacted-797"
+    })
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    function captureAnchorDownload(this: HTMLAnchorElement) {
+      capturedDownloadName = this.download
+    }
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(captureAnchorDownload)
+
+    try {
+      const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!
+      expect(exportBtn.disabled).toBe(false)
+      act(() => {
+        exportBtn.click()
+      })
+
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(capturedBlob).not.toBeNull()
+      expect(capturedDownloadName).toMatch(/^sao-ke-da-che-pii-vietcombank-\d{4}-\d{2}-\d{2}\.csv$/)
+
+      const exportedBytes = new Uint8Array(await capturedBlob!.arrayBuffer())
+      expect(Array.from(exportedBytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf])
+      const exportedCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(exportedBytes)
+      expect(exportedCsv.startsWith("\uFEFF")).toBe(true)
+      expect(exportedCsv).toContain(REDACTED_STATEMENT_CSV_HEADERS.join(","))
+
+      // HARD DECREE 13 INVARIANT: ZERO raw PII or raw filename despite maskPii === false on screen!
+      const combined = `${capturedDownloadName}\n${exportedCsv}`
+      expect(combined).not.toContain("0912345678")
+      expect(combined).not.toContain("987 654 321")
+      expect(combined).not.toContain("079123456789")
+      expect(combined).not.toContain("19034567890123")
+      expect(combined).not.toContain("0071009876543")
+      expect(combined).not.toContain("donor@give.vn")
+      expect(combined).not.toContain("CONG TY DOI UNG BI MAT")
+      expect(combined).not.toContain("sao-ke-bi-mat")
+
+      // Masked PII, GV code, and Excel formula neutralization ('=CMD...) ARE present
+      expect(exportedCsv).toContain(gvCode)
+      expect(exportedCsv).toContain("09****678")
+      expect(exportedCsv).toContain("09****321")
+      expect(exportedCsv).toContain("0791****6789")
+      expect(exportedCsv).toContain("****0123")
+      expect(exportedCsv).toContain("****6543")
+      expect(exportedCsv).toContain("[đã ẩn email]")
+      expect(exportedCsv).toContain("'=SUM(A1:A2) 09****321")
+    } finally {
+      createObjectUrlSpy.mockRestore()
+      revokeObjectUrlSpy.mockRestore()
+      anchorClickSpy.mockRestore()
+    }
+  })
+
+  it("triggers window.print() and renders monochrome-friendly A4 reconciliation report with top-20 discrepancy cap, SHA-256, GMT+7 timestamp, and VerificationQrCard (DOS/Give#797)", async () => {
+    const gvCode = makeReferenceCode("9M4N7R")
+    const csvLines = [
+      "NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK",
+      "Ngày giao dịch,Số bút toán,Phát sinh nợ,Phát sinh có,Số dư,Nội dung giao dịch",
+    ]
+    // 24 rows -> 23 tampered balance transitions (> 20 cap)
+    for (let idx = 0; idx < 24; idx += 1) {
+      const day = String((idx % 24) + 1).padStart(2, "0")
+      const tamperedBalance = 20_000_000 + idx * 333_000
+      const memo = idx === 0 ? `${gvCode} NGUYEN BI MAT 0912345678` : `Giao dịch kiểm tra #${idx + 1}`
+      csvLines.push(`${day}/11/2026,FT${idx + 1},0,1.000.000,${tamperedBalance},"${memo}"`)
+    }
+    const payload = csvLines.join("\n")
+    const expectedSha256 = createHash("sha256").update(Buffer.from(payload, "utf8")).digest("hex")
+
+    renderChecker()
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(fileInput, new File([payload], "mb-tampered-0912345678.csv", { type: "text/csv" }))
+    await waitForCondition(() => Boolean(container.querySelector('[data-balance-status="discrepancy"]')))
+    await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-row]")))
+
+    // Toggle raw PII ON on screen and verify print report STILL leaks zero raw PII or filename
+    act(() => {
+      container.querySelector<HTMLButtonElement>("[data-pii-toggle]")!.click()
+    })
+
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true })
+    try {
+      const printBtn = container.querySelector<HTMLButtonElement>("[data-print-reconciliation-report]")!
+      expect(printBtn.disabled).toBe(false)
+      act(() => {
+        printBtn.click()
+      })
+      expect(printSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      Reflect.deleteProperty(window, "print")
+    }
+
+    // Screen-only chrome carries print:hidden
+    for (const selector of [
+      "[data-statement-input-card]",
+      "[data-statement-kpi-card]",
+      '[role="search"]',
+      "[data-statement-ledger-card]",
+      "[data-statement-result-share]",
+    ]) {
+      expect(container.querySelector(selector)?.className).toContain("print:hidden")
+    }
+
+    const printReport = container.querySelector("[data-statement-print-report]")!
+    expect(printReport.className).toContain("decree93-report-root")
+    expect(printReport.className).toContain("hidden")
+    expect(printReport.className).toContain("print:block")
+
+    const discrepancyTableWrap = printReport.querySelector("[data-print-discrepancy-table]")?.parentElement
+    expect(discrepancyTableWrap?.className).toContain("print:overflow-visible")
+
+    const reportText = normalizeText(printReport.textContent)
+    expect(reportText).toContain("MB Bank (BIN 970422)")
+    expect(reportText).toContain("01/11/2026 – 24/11/2026")
+    expect(reportText).toContain("24 giao dịch")
+    expect(reportText).toContain("1 giao dịch")
+    expect(reportText).toContain("(GMT+7)")
+    expect(reportText).toContain(expectedSha256)
+    expect(reportText).not.toContain("0912345678")
+    expect(reportText).not.toContain("NGUYEN BI MAT")
+    expect(reportText).not.toContain("mb-tampered")
+
+    expect(printReport.querySelector('[data-print-balance-verdict="discrepancy"]')).not.toBeNull()
+    expect(printReport.querySelectorAll("[data-print-discrepancy-row]")).toHaveLength(20)
+    expect(normalizeText(printReport.querySelector("[data-print-discrepancy-omitted]")?.textContent)).toContain(
+      "còn 3 vị trí lệch khác trên tổng 23 vị trí"
+    )
+
+    const qrCard = printReport.querySelector("[data-verification-qr-card]")!
+    expect(qrCard).not.toBeNull()
+    expect(qrCard.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
+      "https://give.vn/kiem-tra-sao-ke"
+    )
+    expect(qrCard.querySelector('[data-verification-qr-url="report"]')?.textContent).toBe(
+      "https://give.vn/kiem-tra-sao-ke"
+    )
+
+    // Strict DESIGN.md semantic token & zero-nested-card invariants
+    expect(container.querySelectorAll(".card .card")).toHaveLength(0)
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue)-/
+    )
   })
 })

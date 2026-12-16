@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, CodeIcon } from "@/components/ui/icons"
 import { trackShareClick } from "@/lib/analytics-client"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import {
   buildEmbedIframeCode,
   EMBED_HEIGHT_COMPACT,
@@ -33,7 +34,7 @@ export interface EmbedWidgetPanelProps {
 export function EmbedWidgetPanel({
   slug,
   title,
-  origin: siteOrigin,
+  origin: configuredOrigin,
   campaignId,
   ambassadorRef,
 }: EmbedWidgetPanelProps) {
@@ -55,11 +56,12 @@ export function EmbedWidgetPanel({
     }
   }, [])
 
-  const origin = useSyncExternalStore(
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => siteOrigin ?? window.location.origin,
-    () => siteOrigin ?? ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
 
   const snippet = buildEmbedIframeCode({
     slug,
