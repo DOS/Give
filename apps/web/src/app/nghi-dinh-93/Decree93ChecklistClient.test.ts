@@ -283,9 +283,10 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +44 207 946 0958")).toBe("Học bổng vùng cao")
 
     // Pure-PII or empty titles degrade cleanly to bare /tao-chien-dich.
-    expect(buildDecree93LaunchHref({ campaignTitle: "0901234567 an@example.com STK19034567890123" })).toBe(
+    expect(buildDecree93LaunchHref({ campaignTitle: "0901234567 an@example.com 19034567890123" })).toBe(
       "/tao-chien-dich"
     )
+    expect(buildDecree93LaunchHref({ campaignTitle: "   " })).toBe("/tao-chien-dich")
 
     // organizerName, bankAccountInfo, bankAccountNote, and extra keys are structurally excluded per Decree 13.
     const urlFromUntrusted = buildDecree93LaunchHref({
