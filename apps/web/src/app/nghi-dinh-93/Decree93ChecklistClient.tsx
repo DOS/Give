@@ -94,36 +94,83 @@ function removeLocalChecklist(): boolean {
 }
 
 const LAUNCH_TITLE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/g
-const LAUNCH_TITLE_EMAIL_RE = /\S+@\S+\.\S+/g
-const LAUNCH_TITLE_LONG_DIGITS_RE = /(?<!\d)(?:(?:\(\+?84\)|\+84)[\s.-]*)?\+?\d{9,}(?!\d)/g
-const LAUNCH_TITLE_GROUPED_ACCOUNT_RE = /(?<!\d)(?:\d{3,4}[\s.-]){2,4}\d{2,4}(?!\d)/g
-const LAUNCH_TITLE_VN_PHONE_RE = /(?<![\d+])(?:\(\+?84\)|\+?84|0)(?:[\s.()-]*\d){8,10}(?!\d)/g
-const LAUNCH_TITLE_INTL_PHONE_RE = /(?<!\w)\+\d{1,3}(?:[\s.()-]*\d){7,12}(?!\d)/g
+const LAUNCH_TITLE_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+const SAFE_VND_AMOUNT_RE =
+  /(?<!\d)[1-9]\d{0,2}(?:(?:\.\d{3}){2,4}|(?:,\d{3}){2,4})[ \u00a0]*(?:₫|vn[dđ](?![\p{L}\p{N}])|đồng(?![\p{L}\p{N}])|đ(?![\p{L}\p{N}]))/giu
+const SAFE_CALENDAR_DATE_RE = /(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}(?!\d)/g
+const LAUNCH_TITLE_LONG_DIGITS_RE = /(?<!\d)(?:(?:\(\+?\d{1,3}\)|\+\d{1,3})[\s.-]*)?\+?\d{9,}(?!\d)/g
+const LAUNCH_TITLE_COUNTRY_PHONE_RE = /(?:\(\+?\d{1,3}\)|(?<!\d)\+\d{1,3})(?:[\s.()-]*\d){7,}(?!\d)/g
+const LAUNCH_TITLE_DIGIT_SPAN_RE = /(?<!\d)\(?\d(?:[\s.,()-]*\d){8,}\)?(?!\d)/g
+const ACCOUNT_OR_ID_PREFIX_RE = /(?:stk|số\s*tk|tài\s*khoản|cccd|cmnd)\s*[:#-]?\s*$/iu
 
 const MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH = 4096
+
+function encodePlaceholderKey(index: number): string {
+  let n = index
+  let key = ""
+  do {
+    key = String.fromCharCode(65 + (n % 26)) + key
+    n = Math.floor(n / 26) - 1
+  } while (n >= 0)
+  return key
+}
 
 /**
  * Scrubs control/HTML characters and accidental PII tokens from a draft campaign
  * title before bridging `/nghi-dinh-93` into `/tao-chien-dich` (Decree 13/2023).
  *
- * Runs glued/long digit runs (`(?<!\d)\d{9,}(?!\d)`) and grouped bank-account
- * digit runs BEFORE phone regexes so bank account numbers and CCCDs never leave
- * trailing digits behind.
+ * Preserves formatted VND amounts (`100.000.000 ₫`), calendar dates, and campaign
+ * years (`2026`, `2026 - 2027`), while scrubbing emails, glued/contiguous 9+ digit
+ * runs (`(?<!\d)\d{9,}(?!\d)`), multi-group bank accounts/CCCDs, and Vietnamese /
+ * international phone numbers in linear time without leaving dangling `+84` or
+ * trailing digits.
  */
 export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined): string {
   if (typeof rawTitle !== "string") return ""
-  const cleaned = rawTitle
+
+  const preservedTokens = new Map<string, string>()
+  const stashToken = (token: string): string => {
+    const key = encodePlaceholderKey(preservedTokens.size)
+    preservedTokens.set(key, token)
+    return `\uE000${key}\uE001`
+  }
+
+  const stage1 = rawTitle
     .slice(0, MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH)
+    .replace(/[\uE000\uE001]/g, " ")
     .replace(LAUNCH_TITLE_CONTROL_RE, " ")
     .replace(/[<>]/g, " ")
     .replace(LAUNCH_TITLE_EMAIL_RE, " ")
+    .replace(SAFE_VND_AMOUNT_RE, stashToken)
+    .replace(SAFE_CALENDAR_DATE_RE, stashToken)
     .replace(LAUNCH_TITLE_LONG_DIGITS_RE, " ")
-    .replace(LAUNCH_TITLE_GROUPED_ACCOUNT_RE, " ")
-    .replace(LAUNCH_TITLE_VN_PHONE_RE, " ")
-    .replace(LAUNCH_TITLE_INTL_PHONE_RE, " ")
+    .replace(LAUNCH_TITLE_COUNTRY_PHONE_RE, " ")
+
+  const stage2 = stage1
+    .replace(LAUNCH_TITLE_DIGIT_SPAN_RE, (match, offset: number, source: string) => {
+      const parts = match.split(/[\s.,()-]+/).filter(Boolean)
+      if (parts.length >= 2 && parts.every((part) => /^20\d{2}$/.test(part))) {
+        return match
+      }
+      const leadingYears = /^((?:20[23]\d[\s.,()-]+)+)([\s\S]+)$/.exec(match)
+      if (leadingYears) {
+        const remainderDigits = leadingYears[2].replace(/\D+/g, "")
+        const before = source.slice(Math.max(0, offset - 24), offset)
+        if (remainderDigits.length >= 9 && !ACCOUNT_OR_ID_PREFIX_RE.test(before)) {
+          return `${leadingYears[1].replace(/[\s.,()-]+$/, "")} `
+        }
+      }
+      return " "
+    })
+    .replace(/\uE000([A-Z]+)\uE001/g, (_, key: string) => preservedTokens.get(key) ?? "")
+    .replace(/\(\s*\)|\[\s*\]/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/(?:[\s—–\-:|,;]+)$/g, "")
+    .replace(/^(?:[\s—–\-:|,;]+)/g, "")
     .trim()
-  return cleaned.slice(0, MAX_LAUNCH_DRAFT_TITLE_LENGTH).trim()
+
+  const truncated = stage2.slice(0, MAX_LAUNCH_DRAFT_TITLE_LENGTH)
+  return truncated.replace(/(?:[\s—–\-:|,;]+)$/g, "").trim()
 }
 
 /**
@@ -187,8 +234,8 @@ export function Decree93ChecklistClient() {
     [templateInput.campaignTitle]
   )
   const launchHref = useMemo(
-    () => buildDecree93LaunchHref({ campaignTitle: templateInput.campaignTitle }),
-    [templateInput.campaignTitle]
+    () => buildLaunchReturnPath({ kind: "charity", title: scrubbedLaunchTitle }),
+    [scrubbedLaunchTitle]
   )
 
   function applyCheckedIds(nextIds: string[], announcementPrefix?: string) {

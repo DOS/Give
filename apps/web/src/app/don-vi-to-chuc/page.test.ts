@@ -200,12 +200,14 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       "#impact-report",
       "Canvas 2D",
       "EXIF/GPS",
+      "WebP",
       "AI Gateway",
       "mã QR vector",
     ]) {
       expect(html).not.toContain(forbidden)
     }
     expect(doc.body.textContent ?? "").not.toMatch(/\bPII\b/)
+    expect(doc.body.textContent ?? "").not.toMatch(/\bRAM\b/)
     expect(doc.body.textContent ?? "").not.toMatch(/(?<![A-Za-z0-9._%+-])@give\.vn\b/)
 
     // FAQ accordion renders all curated organizer FAQs.

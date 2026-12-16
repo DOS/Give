@@ -243,24 +243,44 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
   })
 
   it("bridges a PII-scrubbed campaign title into /tao-chien-dich?kind=charity&title=... and never leaks organizerName or bank account notes (DOS/Give#809)", () => {
-    // Non-PII titles and campaign year spans are preserved cleanly.
+    // Non-PII titles, multi-year spans, calendar dates, and currency-suffixed VND amounts are preserved cleanly.
     expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao mùa đông 2026")).toBe("Áo ấm vùng cao mùa đông 2026")
     expect(sanitizeDecree93LaunchTitle("Xây 2 phòng học điểm trường 2026 - 2027")).toBe(
       "Xây 2 phòng học điểm trường 2026 - 2027"
     )
+    expect(sanitizeDecree93LaunchTitle("Học bổng giai đoạn 2026 2027 2028")).toBe("Học bổng giai đoạn 2026 2027 2028")
+    expect(sanitizeDecree93LaunchTitle("Khẩn cấp từ 15.12.2026 đến 15.02.2027")).toBe(
+      "Khẩn cấp từ 15.12.2026 đến 15.02.2027"
+    )
+    expect(sanitizeDecree93LaunchTitle("Quyên góp 100.000.000đ xây cầu")).toBe("Quyên góp 100.000.000đ xây cầu")
+    expect(sanitizeDecree93LaunchTitle("Mục tiêu 1.000.000.000 ₫ cho điểm trường")).toBe(
+      "Mục tiêu 1.000.000.000 ₫ cho điểm trường"
+    )
 
-    // Glued & standalone 9+ digit bank accounts / CCCDs run BEFORE phone regexes so zero trailing digits leak.
+    // Glued, standalone, 2-group, and 4-group 9+ digit bank accounts / CCCDs leave zero leading or trailing digits.
     expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 STK19034567890123 MB Bank")).toBe("Áo ấm 2026 STK MB Bank")
     expect(sanitizeDecree93LaunchTitle("Cứu trợ lũ lụt 0351000123456 Vietcombank")).toBe("Cứu trợ lũ lụt Vietcombank")
     expect(sanitizeDecree93LaunchTitle("Hỗ trợ viện phí 1903 4567 8901 23")).toBe("Hỗ trợ viện phí")
     expect(sanitizeDecree93LaunchTitle("Hỗ trợ bệnh nhi CCCD079200012345")).toBe("Hỗ trợ bệnh nhi CCCD")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ bệnh nhi CCCD 079200 012345")).toBe("Hỗ trợ bệnh nhi CCCD")
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ STK 0071-00123456 Vietcombank")).toBe("Cứu trợ STK Vietcombank")
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ STK 0071-000123456 Vietcombank")).toBe("Cứu trợ STK Vietcombank")
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ STK 19034 56789 Techcombank")).toBe("Cứu trợ STK Techcombank")
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ STK 2026 4567 8901 ACB")).toBe("Cứu trợ STK ACB")
+    expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 0901 234 567")).toBe("Áo ấm 2026")
+    expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 (0901234567)")).toBe("Áo ấm 2026")
 
-    // Emails, Vietnamese phone formats, and international phone formats are scrubbed without dangling +84/+.
+    // Emails (spaced & punctuation-adjacent), VN phones (including 3-3-2-2 and (+84)), and international phones scrub cleanly.
     expect(sanitizeDecree93LaunchTitle("Áo ấm liên hệ an.nguyen@tochuc.org.vn")).toBe("Áo ấm liên hệ")
+    expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao,an@tochuc.vn")).toBe("Áo ấm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao—an@tochuc.vn")).toBe("Áo ấm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao 0901.234.567")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao 090 123 45 67")).toBe("Bữa cơm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao +84 901234567")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao +84 901 234 567")).toBe("Bữa cơm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao (+84) 912-345-678")).toBe("Bữa cơm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +1 (415) 555-2671")).toBe("Học bổng vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +44 207 946 0958")).toBe("Học bổng vùng cao")
 
     // Pure-PII or empty titles degrade cleanly to bare /tao-chien-dich.
     expect(buildDecree93LaunchHref({ campaignTitle: "0901234567 an@example.com STK19034567890123" })).toBe(
@@ -279,7 +299,7 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(parsedUrl.pathname).toBe("/tao-chien-dich")
     expect([...parsedUrl.searchParams.keys()]).toEqual(["kind", "title"])
     expect(parsedUrl.searchParams.get("kind")).toBe("charity")
-    expect(parsedUrl.searchParams.get("title")).toBe("Áo ấm vùng cao 2026 — STK — —")
+    expect(parsedUrl.searchParams.get("title")).toBe("Áo ấm vùng cao 2026 — STK")
     expect(urlFromUntrusted).not.toContain("organizerName")
     expect(urlFromUntrusted).not.toContain("bankAccount")
     expect(urlFromUntrusted).not.toContain("19034567890123")

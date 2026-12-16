@@ -27,6 +27,7 @@ const FORBIDDEN_ENGINEERING_TOKENS = [
   "#impact-report",
   "Canvas 2D",
   "EXIF/GPS",
+  "WebP",
   "AI Gateway",
   "mã QR vector",
 ] as const
@@ -83,6 +84,7 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
       expect(combinedCopy).not.toContain(token)
     }
     expect(combinedCopy).not.toMatch(/\bPII\b/)
+    expect(combinedCopy).not.toMatch(/\bRAM\b/)
     expect(combinedCopy).not.toMatch(/(?<![A-Za-z0-9._%+-])@give\.vn\b/)
 
     const sponsorText = collectFaqCopy(SPONSOR_FAQS)
