@@ -165,7 +165,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       "infotip-popover"
     )
     expect(verifySection?.querySelector("#verify-step-search-info")?.getAttribute("data-slot")).toBe("infotip-popover")
-    for (const trigger of Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))) {
+    for (const trigger of Array.from(doc.querySelectorAll('[data-slot="infotip-trigger"]'))) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
