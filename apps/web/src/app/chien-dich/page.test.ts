@@ -15,6 +15,7 @@ import {
   DISCOVERY_MAX_PAGE,
   DISCOVERY_PAGE_SIZE,
   discoveryHref,
+  type CampaignStatus,
   type CampaignType,
   type Category,
 } from "@/lib/campaigns"
@@ -77,7 +78,7 @@ vi.mock("@/lib/supabase", () => ({
 
 const { default: CampaignsPage, metadata } = await import("./page")
 
-function campaignRow(n: number, type: CampaignType = "give") {
+function campaignRow(n: number, type: CampaignType = "give", status: CampaignStatus = "live") {
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     slug: `chien-dich-${n}`,
@@ -85,7 +86,7 @@ function campaignRow(n: number, type: CampaignType = "give") {
     title: `Chiến dịch số ${n}`,
     goal_amount: 100_000_000,
     ends_at: "2999-01-01T00:00:00.000Z",
-    status: "live",
+    status,
     display_options: { progress_bar: true, backers_count: true, time_remaining: true },
     cover: null,
   }
@@ -362,7 +363,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
   })
 
   describe("ExploreFilterSheet mobile Bottom-Sheet dialog (DOS/Give#760)", () => {
-    it("opens via 'Bộ lọc' trigger as a Dialog Bottom Sheet with search form, status, sort, category, and reset controls", () => {
+    it("opens via 'Bộ lọc' trigger as a Dialog Bottom Sheet with search, status, sort, and reset", async () => {
       const restorePolyfills = installRadixDomPolyfills()
       const host = document.createElement("div")
       document.body.append(host)
@@ -428,6 +429,9 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
         // Clicking a filter option closes the Bottom Sheet cleanly.
         act(() => {
           resetLink!.click()
+        })
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(document.body.querySelector('[role="dialog"]')).toBeNull()
       } finally {
@@ -629,7 +633,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
 
     it("excludes stale closed or expired DB rows when filtering by 'Đang gây quỹ' (status === 'live', DOS/Give#760)", async () => {
       const liveRow = campaignRow(1, "give")
-      const closedRow = { ...campaignRow(2, "give"), status: "closed" as const }
+      const closedRow = campaignRow(2, "give", "closed")
       const expiredRow = { ...campaignRow(3, "back"), ends_at: "2020-01-01T00:00:00.000Z" }
       const rows = [liveRow, closedRow, expiredRow]
 
@@ -695,7 +699,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       const id2 = "00000000-0000-4000-8000-000000000002"
       const rows = [
         campaignRow(1),
-        { ...campaignRow(2), status: "approved", prelaunch_public: true, starts_at: "2099-12-01T00:00:00Z" },
+        { ...campaignRow(2, "give", "approved"), prelaunch_public: true, starts_at: "2099-12-01T00:00:00Z" },
       ]
       state.handler = (call) => {
         if (call.target === "categories") return { data: CATEGORIES }
