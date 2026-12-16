@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useActionState } from "react"
+import { useActionState, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react"
 
 import { HeartIcon } from "@/components/ui/icons"
 
@@ -12,6 +12,13 @@ export interface WishHeartActionState {
 }
 
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
+const WISH_HEART_NETWORK_ERROR = "Không thể cập nhật lượt tim lúc này. Vui lòng thử lại."
+
+function computeOptimisticHeartCount(baseHearted: boolean, baseCount: number, nextHearted: boolean): number {
+  const safeBase = Math.max(0, baseCount)
+  if (nextHearted === baseHearted) return safeBase
+  return Math.max(0, safeBase + (nextHearted ? 1 : -1))
+}
 
 function SignedInWishHeartForm({
   initialHearted,
@@ -22,36 +29,130 @@ function SignedInWishHeartForm({
   initialHeartCount: number
   action: (state: WishHeartActionState, formData: FormData) => Promise<WishHeartActionState>
 }) {
-  const [state, formAction, pending] = useActionState(action, {
+  const initialState: WishHeartActionState = {
     hearted: initialHearted,
-    heartCount: initialHeartCount,
-  })
+    heartCount: Math.max(0, initialHeartCount),
+  }
 
-  const hearted = state.hearted
-  const count = Math.max(0, state.heartCount)
+  // Progressive-enhancement fallback when submitted before client hydration.
+  const [, ssrFormAction] = useActionState(action, initialState)
+  const [committed, setCommitted] = useState<WishHeartActionState>(initialState)
+  const [, startTransition] = useTransition()
+  const [optimistic, setOptimistic] = useOptimistic(committed, (_current, next: WishHeartActionState) => next)
+
+  const serverRef = useRef<WishHeartActionState>(initialState)
+  const desiredRef = useRef<boolean>(initialHearted)
+  const clickVersionRef = useRef(0)
+  const inFlightRef = useRef<Promise<WishHeartActionState> | null>(null)
+
+  function drainQueue(): Promise<WishHeartActionState> {
+    if (inFlightRef.current) return inFlightRef.current
+
+    const promise = (async (): Promise<WishHeartActionState> => {
+      let currentServer = serverRef.current
+
+      while (true) {
+        const versionAtSend = clickVersionRef.current
+        const formData = new FormData()
+        let result: WishHeartActionState
+
+        try {
+          result = await action({ hearted: currentServer.hearted, heartCount: currentServer.heartCount }, formData)
+        } catch {
+          const rolledBack: WishHeartActionState = {
+            hearted: currentServer.hearted,
+            heartCount: currentServer.heartCount,
+            error: WISH_HEART_NETWORK_ERROR,
+          }
+          serverRef.current = rolledBack
+          desiredRef.current = rolledBack.hearted
+          return rolledBack
+        }
+
+        const sanitizedResult: WishHeartActionState = {
+          hearted: result.hearted,
+          heartCount: Math.max(0, result.heartCount),
+          ...(result.error ? { error: result.error } : {}),
+        }
+        currentServer = sanitizedResult
+        serverRef.current = sanitizedResult
+
+        if (sanitizedResult.error) {
+          desiredRef.current = sanitizedResult.hearted
+          return sanitizedResult
+        }
+
+        const clickedWhileInFlight = clickVersionRef.current !== versionAtSend
+        if (clickedWhileInFlight && desiredRef.current !== sanitizedResult.hearted) {
+          continue
+        }
+
+        desiredRef.current = sanitizedResult.hearted
+        return sanitizedResult
+      }
+    })().finally(() => {
+      inFlightRef.current = null
+    })
+
+    inFlightRef.current = promise
+    return promise
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextHearted = !desiredRef.current
+    desiredRef.current = nextHearted
+    clickVersionRef.current += 1
+    const baseServer = serverRef.current
+    const nextCount = computeOptimisticHeartCount(baseServer.hearted, baseServer.heartCount, nextHearted)
+    const drainPromise = drainQueue()
+
+    startTransition(async () => {
+      setOptimistic({ hearted: nextHearted, heartCount: nextCount })
+      const finalState = await drainPromise
+      startTransition(() => {
+        setCommitted(finalState)
+      })
+    })
+  }
+
+  const hearted = optimistic.hearted
+  const count = Math.max(0, optimistic.heartCount)
 
   return (
     <div className="inline-flex flex-col items-start gap-1">
-      <form action={formAction}>
+      <form action={ssrFormAction} onSubmit={handleSubmit}>
         <button
           type="submit"
-          disabled={pending}
           aria-pressed={hearted}
           aria-label={hearted ? `Bỏ tim lời chúc (${count} tim)` : `Gửi tim cho lời chúc (${count} tim)`}
           className={clsx(
-            "hit-area inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm font-medium transition-colors disabled:opacity-60",
+            "hit-area inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm font-medium",
+            "transition-[color,background-color,border-color,transform] duration-150",
+            "motion-safe:active:scale-95",
+            "motion-reduce:transition-none",
             hearted
               ? "border-primary bg-primary-soft text-primary"
               : "border-border bg-bg text-muted hover:border-primary/40 hover:text-fg"
           )}
         >
-          <HeartIcon width={18} height={18} fill={hearted ? "currentColor" : "none"} className="shrink-0" />
+          <HeartIcon
+            width={18}
+            height={18}
+            fill={hearted ? "currentColor" : "none"}
+            className={clsx(
+              "shrink-0",
+              "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-spring-subtle",
+              "motion-reduce:transition-none",
+              hearted ? "motion-safe:scale-110" : "scale-100"
+            )}
+          />
           <span className="tabular-nums">{COUNT_FORMAT.format(count)}</span>
         </button>
       </form>
-      {state.error && (
+      {optimistic.error && (
         <p role="alert" className="text-sm text-danger">
-          {state.error}
+          {optimistic.error}
         </p>
       )}
     </div>
@@ -59,10 +160,13 @@ function SignedInWishHeartForm({
 }
 
 /**
- * Interactive heart toggle on the Donor Wishes Wall (DOS/Give#320).
+ * Interactive heart toggle on the Donor Wishes Wall (DOS/Give#320, upgraded to
+ * `<16ms` React 19 `useOptimistic` in DOS/Give#754).
  *
  * - Signed-in users toggle their own heart atomically via
- *   `give.toggle_contribution_heart` under `dbAs(session.accessToken)`.
+ *   `give.toggle_contribution_heart` under `dbAs(session.accessToken)` with
+ *   instantaneous optimistic feedback, serialized double-click coalescing, and
+ *   automatic rollback on error or network failure.
  * - Guests see a plain `<a>` link to `/auth/login?return_path=...` so Next.js
  *   never prefetches the OAuth redirect.
  */
@@ -86,7 +190,12 @@ export function WishHeartButton({
       <a
         href={loginHref}
         aria-label={`Đăng nhập để gửi tim cho lời chúc (${count} tim)`}
-        className="hit-area inline-flex min-h-9 items-center gap-2 rounded border border-border bg-bg px-3 text-sm font-medium text-muted transition-colors hover:border-primary/40 hover:text-fg"
+        className={clsx(
+          "hit-area inline-flex min-h-9 items-center gap-2 rounded border border-border bg-bg px-3 text-sm font-medium text-muted hover:border-primary/40 hover:text-fg",
+          "transition-[color,background-color,border-color,transform] duration-150",
+          "motion-safe:active:scale-95",
+          "motion-reduce:transition-none"
+        )}
       >
         <HeartIcon width={18} height={18} className="shrink-0" />
         <span className="tabular-nums">{COUNT_FORMAT.format(count)}</span>

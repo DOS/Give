@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useActionState } from "react"
+import { useActionState, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { BellIcon, CheckIcon } from "@/components/ui/icons"
@@ -13,6 +13,13 @@ export interface FollowActionState {
 }
 
 const COUNT_FORMAT = new Intl.NumberFormat("vi-VN")
+const FOLLOW_NETWORK_ERROR = "Không thể cập nhật theo dõi lúc này. Vui lòng thử lại."
+
+function computeOptimisticFollowCount(baseFollowing: boolean, baseCount: number, nextFollowing: boolean): number {
+  const safeBase = Math.max(0, baseCount)
+  if (nextFollowing === baseFollowing) return safeBase
+  return Math.max(0, safeBase + (nextFollowing ? 1 : -1))
+}
 
 function SignedInFollowForm({
   initialFollowing,
@@ -37,37 +44,135 @@ function SignedInFollowForm({
   size: "md" | "lg"
   className?: string
 }) {
-  const [state, formAction, pending] = useActionState(action, {
+  const initialState: FollowActionState = {
     following: initialFollowing,
-    count: initialCount,
-  })
+    count: Math.max(0, initialCount),
+  }
 
-  const following = state.following
-  const count = state.count
-  const countText = `${COUNT_FORMAT.format(Math.max(0, count))} ${countNoun}`
+  // Progressive-enhancement fallback when submitted before client hydration.
+  const [, ssrFormAction] = useActionState(action, initialState)
+  const [committed, setCommitted] = useState<FollowActionState>(initialState)
+  const [, startTransition] = useTransition()
+  const [optimistic, setOptimistic] = useOptimistic(committed, (_current, next: FollowActionState) => next)
+
+  const serverRef = useRef<FollowActionState>(initialState)
+  const desiredRef = useRef<boolean>(initialFollowing)
+  const clickVersionRef = useRef(0)
+  const inFlightRef = useRef<Promise<FollowActionState> | null>(null)
+
+  function drainQueue(): Promise<FollowActionState> {
+    if (inFlightRef.current) return inFlightRef.current
+
+    const promise = (async (): Promise<FollowActionState> => {
+      let currentServer = serverRef.current
+
+      while (true) {
+        const versionAtSend = clickVersionRef.current
+        const targetFollowing = desiredRef.current
+        const formData = new FormData()
+        formData.set("intent", targetFollowing ? "follow" : "unfollow")
+        let result: FollowActionState
+
+        try {
+          result = await action({ following: currentServer.following, count: currentServer.count }, formData)
+        } catch {
+          const rolledBack: FollowActionState = {
+            following: currentServer.following,
+            count: currentServer.count,
+            error: FOLLOW_NETWORK_ERROR,
+          }
+          serverRef.current = rolledBack
+          desiredRef.current = rolledBack.following
+          return rolledBack
+        }
+
+        const sanitizedResult: FollowActionState = {
+          following: result.following,
+          count: Math.max(0, result.count),
+          ...(result.error ? { error: result.error } : {}),
+        }
+        currentServer = sanitizedResult
+        serverRef.current = sanitizedResult
+
+        if (sanitizedResult.error) {
+          desiredRef.current = sanitizedResult.following
+          return sanitizedResult
+        }
+
+        const clickedWhileInFlight = clickVersionRef.current !== versionAtSend
+        if (clickedWhileInFlight && desiredRef.current !== sanitizedResult.following) {
+          continue
+        }
+
+        desiredRef.current = sanitizedResult.following
+        return sanitizedResult
+      }
+    })().finally(() => {
+      inFlightRef.current = null
+    })
+
+    inFlightRef.current = promise
+    return promise
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextFollowing = !desiredRef.current
+    desiredRef.current = nextFollowing
+    clickVersionRef.current += 1
+    const baseServer = serverRef.current
+    const nextCount = computeOptimisticFollowCount(baseServer.following, baseServer.count, nextFollowing)
+    const drainPromise = drainQueue()
+
+    startTransition(async () => {
+      setOptimistic({ following: nextFollowing, count: nextCount })
+      const finalState = await drainPromise
+      startTransition(() => {
+        setCommitted(finalState)
+      })
+    })
+  }
+
+  const following = optimistic.following
+  const count = Math.max(0, optimistic.count)
+  const countText = `${COUNT_FORMAT.format(count)} ${countNoun}`
 
   return (
     <div className={clsx("flex flex-col gap-1.5", full ? "w-full" : "items-start", className)}>
-      <form action={formAction} className={full ? "w-full" : undefined}>
+      <form action={ssrFormAction} onSubmit={handleSubmit} className={full ? "w-full" : undefined}>
         <input type="hidden" name="intent" value={following ? "unfollow" : "follow"} />
         <button
           type="submit"
-          disabled={pending}
           aria-pressed={following}
           className={buttonClass({
             variant: following ? "secondary" : primary ? "primary" : "secondary",
             size,
             full,
+            className: clsx(
+              "transition-[color,background-color,border-color,transform] duration-150",
+              "motion-safe:active:scale-95",
+              "motion-reduce:transition-none"
+            ),
           })}
         >
-          {following ? <CheckIcon width={18} height={18} /> : <BellIcon width={18} height={18} />}
-          {pending ? "Đang lưu…" : following ? followingLabel : followLabel}
+          <span
+            aria-hidden="true"
+            className={clsx(
+              "inline-flex shrink-0",
+              "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-spring-subtle",
+              "motion-reduce:transition-none",
+              following ? "motion-safe:scale-110" : "scale-100"
+            )}
+          >
+            {following ? <CheckIcon width={18} height={18} /> : <BellIcon width={18} height={18} />}
+          </span>
+          {following ? followingLabel : followLabel}
         </button>
       </form>
       {count > 0 && <p className={clsx("text-sm text-muted tabular-nums", full && "text-center")}>{countText}</p>}
-      {state.error && (
+      {optimistic.error && (
         <p role="alert" className={clsx("text-sm text-danger", full && "text-center")}>
-          {state.error}
+          {optimistic.error}
         </p>
       )}
     </div>
@@ -77,15 +182,14 @@ function SignedInFollowForm({
 /**
  * Reusable Follow / Unfollow control for public campaign pages (including
  * pre-launch "Nhận thông báo khi mở" CTAs) and public organizer profile pages
- * (`/u/[handle]`, DOS/Give#315).
+ * (`/u/[handle]`, DOS/Give#315, upgraded to `<16ms` React 19 `useOptimistic`
+ * in DOS/Give#754).
  *
  * - Guests see a clean login link carrying `return_path` (using a plain `<a>`
  *   so Next.js never prefetches the OAuth redirect).
- * - Signed-in users toggle follow state via a Server Action with live count
- *   updates and accessible `aria-pressed` / `role="alert"` feedback. Keying the
- *   inner form on the server-provided props keeps client state in sync across
- *   `router.refresh()` and status transitions while preserving inline errors
- *   on failed submissions.
+ * - Signed-in users toggle follow state via React 19 `useOptimistic` inside
+ *   `startTransition` with immediate `<16ms` icon/label/count feedback,
+ *   serialized rapid-click coalescing, and automatic rollback on error.
  */
 export function FollowButton({
   following: initialFollowing,
@@ -118,7 +222,19 @@ export function FollowButton({
     const countText = `${COUNT_FORMAT.format(Math.max(0, initialCount))} ${countNoun}`
     return (
       <div className={clsx("flex flex-col gap-1.5", full ? "w-full" : "items-start", className)}>
-        <a href={loginHref} className={buttonClass({ variant: primary ? "primary" : "secondary", size, full })}>
+        <a
+          href={loginHref}
+          className={buttonClass({
+            variant: primary ? "primary" : "secondary",
+            size,
+            full,
+            className: clsx(
+              "transition-[color,background-color,border-color,transform] duration-150",
+              "motion-safe:active:scale-95",
+              "motion-reduce:transition-none"
+            ),
+          })}
+        >
           <BellIcon width={18} height={18} />
           {followLabel}
         </a>
@@ -131,7 +247,7 @@ export function FollowButton({
 
   return (
     <SignedInFollowForm
-      key={`${initialFollowing}:${initialCount}`}
+      key={`${String(initialFollowing)}:${initialCount}`}
       initialFollowing={initialFollowing}
       initialCount={initialCount}
       action={action}
