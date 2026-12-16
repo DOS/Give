@@ -9,6 +9,10 @@ export const MAX_LAUNCH_DRAFT_TITLE_LENGTH = 120
 export const MAX_LAUNCH_DRAFT_GOAL_DIGITS = 12
 export const MAX_LAUNCH_DRAFT_GOAL_VND = 999_999_999_999
 
+export const LAUNCH_DRAFT_SESSION_STORAGE_KEY = "give_launch_draft_v1"
+export const LAUNCH_DRAFT_SESSION_TTL_MS = 2 * 60 * 60 * 1000
+const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000
+
 export interface SanitizedLaunchDraft {
   kind: LaunchDraftKind
   campaignType: CampaignType
@@ -16,11 +20,76 @@ export interface SanitizedLaunchDraft {
   goalVnd: number | null
   formattedGoal: string
   hasUserChoices: boolean
+  hasExplicitKind?: boolean
+}
+
+export interface StoredLaunchDraftPayload {
+  kind: LaunchDraftKind
+  title: string
+  goalVnd: number | null
+  updatedAt: number
+}
+
+export interface LaunchDraftSession extends SanitizedLaunchDraft {
+  updatedAt: number
+}
+
+interface ParsedRawLaunchDraftSession {
+  session: LaunchDraftSession | null
+  shouldEvict: boolean
+}
+
+const launchDraftListeners = new Set<() => void>()
+
+function emitLaunchDraftChange(): void {
+  for (const listener of launchDraftListeners) {
+    listener()
+  }
+}
+
+export function subscribeLaunchDraftSession(onStoreChange: () => void): () => void {
+  launchDraftListeners.add(onStoreChange)
+  return () => {
+    launchDraftListeners.delete(onStoreChange)
+  }
+}
+
+export function noOpSubscribe(): () => void {
+  return () => {}
+}
+
+export function getClientHydratedSnapshot(): boolean {
+  return true
+}
+
+export function getServerHydratedSnapshot(): boolean {
+  return false
+}
+
+export function getServerLaunchDraftSnapshot(): string {
+  return ""
+}
+
+export function getServerSearchSnapshot(): string {
+  return ""
+}
+
+export function getBrowserSearchSnapshot(): string {
+  try {
+    return typeof window !== "undefined" && window.location ? window.location.search : ""
+  } catch {
+    return ""
+  }
 }
 
 function firstParam(raw: string | string[] | null | undefined): string {
   if (Array.isArray(raw)) return typeof raw[0] === "string" ? raw[0] : ""
   return typeof raw === "string" ? raw : ""
+}
+
+function hasExplicitLaunchKindParam(raw: string | string[] | null | undefined): boolean {
+  const normalized = firstParam(raw).trim().toLowerCase()
+  return normalized === "charity" || normalized === "creative" || normalized === "give" || normalized === "back"
 }
 
 /** Maps public query `kind` (`charity` | `creative`, or `give` | `back`) to canonical kind. */
@@ -77,12 +146,15 @@ export function parseGoalTypingDigits(raw: string): number | null {
 
 /**
  * Whitelists and sanitizes only non-sensitive Step 1 draft fields (`kind`, `title`, `goal`)
- * from `/tao-chien-dich` searchParams. Unknown params, tokens, or PII keys are ignored.
+ * from `/tao-chien-dich` searchParams (preserving legacy `?title=` backward compatibility).
+ * Unknown params, tokens, or PII keys are ignored.
  */
 export function parseLaunchDraftSearchParams(
   params?: Record<string, string | string[] | undefined>
 ): SanitizedLaunchDraft {
-  const kind = parseLaunchDraftKind(params?.kind ?? params?.type)
+  const rawKindParam = params?.kind ?? params?.type
+  const hasExplicitKind = hasExplicitLaunchKindParam(rawKindParam)
+  const kind = parseLaunchDraftKind(rawKindParam)
   const campaignType = launchKindToCampaignType(kind)
   const title = sanitizeLaunchDraftTitle(params?.title)
   const goalVnd = parseLaunchDraftGoal(params?.goal)
@@ -95,12 +167,289 @@ export function parseLaunchDraftSearchParams(
     goalVnd,
     formattedGoal,
     hasUserChoices: kind === "creative" || title.length > 0 || goalVnd !== null,
+    hasExplicitKind,
+  }
+}
+
+function parseRawLaunchDraftSession(raw: string, nowMs?: number): ParsedRawLaunchDraftSession {
+  if (!raw) return { session: null, shouldEvict: false }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { session: null, shouldEvict: true }
+  }
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { session: null, shouldEvict: true }
+  }
+
+  const record = parsed as Record<string, unknown>
+  const updatedAt = record.updatedAt
+  if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt) || updatedAt <= 0) {
+    return { session: null, shouldEvict: true }
+  }
+
+  if (typeof nowMs === "number" && Number.isFinite(nowMs)) {
+    const ageMs = nowMs - updatedAt
+    if (ageMs > LAUNCH_DRAFT_SESSION_TTL_MS || ageMs < -MAX_FUTURE_CLOCK_SKEW_MS) {
+      return { session: null, shouldEvict: true }
+    }
+  }
+
+  const kind = parseLaunchDraftKind(typeof record.kind === "string" ? record.kind : undefined)
+  const campaignType = launchKindToCampaignType(kind)
+  const title = sanitizeLaunchDraftTitle(typeof record.title === "string" ? record.title : undefined)
+  const goalVnd = parseLaunchDraftGoal(
+    typeof record.goalVnd === "number" || typeof record.goalVnd === "string" ? record.goalVnd : undefined
+  )
+  const formattedGoal = goalVnd !== null ? formatTemplateGoal(goalVnd) : ""
+  const hasUserChoices = kind === "creative" || title.length > 0 || goalVnd !== null
+
+  if (!hasUserChoices) {
+    return { session: null, shouldEvict: true }
+  }
+
+  return {
+    session: {
+      kind,
+      campaignType,
+      title,
+      goalVnd,
+      formattedGoal,
+      hasUserChoices,
+      updatedAt,
+    },
+    shouldEvict: false,
   }
 }
 
 /**
- * Builds a guaranteed same-origin relative `/tao-chien-dich` return path carrying only
- * sanitized, length-bounded non-sensitive draft choices (`kind`, `title`, `goal`).
+ * Clears any stored Step 1 campaign launch draft from same-tab `sessionStorage`.
+ * Private-browsing / storage-exception safe (`DOS/Give#819`).
+ */
+export function clearLaunchDraftSession(): boolean {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return false
+    window.sessionStorage.removeItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)
+    emitLaunchDraftChange()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Writes sanitized Step 1 campaign launch draft choices (`{ kind, title, goalVnd, updatedAt }`)
+ * into same-tab `sessionStorage` so free-form titles survive navigation and DOS.Me OIDC
+ * `/auth/login` redirects without touching URL query strings, server logs, browser history,
+ * or `Referer` headers (`DOS/Give#819`).
+ */
+export function writeLaunchDraftSession(
+  input: {
+    kind?: string | null
+    title?: string | null
+    goal?: string | number | null
+    goalVnd?: string | number | null
+  },
+  options?: { nowMs?: number }
+): boolean {
+  const kind = parseLaunchDraftKind(input.kind)
+  const title = sanitizeLaunchDraftTitle(input.title)
+  const rawGoal = input.goalVnd !== undefined ? input.goalVnd : input.goal
+  const goalVnd = parseLaunchDraftGoal(rawGoal)
+  const hasUserChoices = kind === "creative" || title.length > 0 || goalVnd !== null
+
+  if (!hasUserChoices) {
+    return clearLaunchDraftSession()
+  }
+
+  const rawNow = typeof options?.nowMs === "number" && Number.isFinite(options.nowMs) ? options.nowMs : Date.now()
+  const updatedAt = Math.trunc(rawNow)
+
+  const payload: StoredLaunchDraftPayload = {
+    kind,
+    title,
+    goalVnd,
+    updatedAt,
+  }
+
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return false
+    window.sessionStorage.setItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY, JSON.stringify(payload))
+    emitLaunchDraftChange()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Reads and validates the same-tab `sessionStorage` launch draft, automatically evicting
+ * expired (>2h TTL) or malformed entries and degrading gracefully to `null` when storage
+ * access throws in private browsing (`DOS/Give#819`).
+ */
+export function readLaunchDraftSession(options?: { nowMs?: number }): LaunchDraftSession | null {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)
+    if (!raw) return null
+    const nowMs = typeof options?.nowMs === "number" && Number.isFinite(options.nowMs) ? options.nowMs : Date.now()
+    const { session, shouldEvict } = parseRawLaunchDraftSession(raw, nowMs)
+    if (shouldEvict) {
+      clearLaunchDraftSession()
+    }
+    return session
+  } catch {
+    return null
+  }
+}
+
+/**
+ * External-store client snapshot reader for `useSyncExternalStore`. Filters out expired or
+ * malformed `sessionStorage` payloads outside React render so `useMemo` remains 100% pure.
+ */
+export function readAvailableLaunchDraftSnapshot(): string {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return ""
+    const raw = window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)
+    if (!raw) return ""
+    const { session } = parseRawLaunchDraftSession(raw, Date.now())
+    return session ? raw : ""
+  } catch {
+    return ""
+  }
+}
+
+function resolvePreferredLaunchKind(input: {
+  initialKind?: LaunchDraftKind
+  hasExplicitInitialKind?: boolean
+  locationKindRaw: string | null
+  hasLocationKind: boolean
+  fallbackKind?: LaunchDraftKind
+}): LaunchDraftKind {
+  if ((input.hasExplicitInitialKind || input.initialKind === "creative") && input.initialKind) {
+    return input.initialKind
+  }
+  if (input.hasLocationKind) {
+    return parseLaunchDraftKind(input.locationKindRaw)
+  }
+  return input.fallbackKind ?? input.initialKind ?? "charity"
+}
+
+/**
+ * Pure render-safe merger combining server `initialDraft` (`searchParams`), optional legacy
+ * client `window.location.search`, and `sessionStorage` snapshot (`DOS/Give#819`).
+ */
+export function mergeLaunchDraftSnapshot(
+  initialDraft: SanitizedLaunchDraft,
+  rawSessionSnapshot: string,
+  browserSearch = ""
+): SanitizedLaunchDraft {
+  if (!rawSessionSnapshot && !browserSearch) {
+    return initialDraft
+  }
+
+  const { session } = parseRawLaunchDraftSession(rawSessionSnapshot)
+  const searchParams = browserSearch ? new URLSearchParams(browserSearch) : null
+  const locationKindRaw = searchParams ? (searchParams.get("kind") ?? searchParams.get("type")) : null
+  const hasLocationKind = hasExplicitLaunchKindParam(locationKindRaw)
+  const locationTitle = searchParams ? sanitizeLaunchDraftTitle(searchParams.get("title")) : ""
+  const locationGoal = searchParams ? parseLaunchDraftGoal(searchParams.get("goal")) : null
+
+  const useInitialKind = Boolean(initialDraft.hasExplicitKind) || initialDraft.kind === "creative"
+  const kind = resolvePreferredLaunchKind({
+    initialKind: initialDraft.kind,
+    hasExplicitInitialKind: useInitialKind,
+    locationKindRaw,
+    hasLocationKind,
+    fallbackKind: session?.kind,
+  })
+  const campaignType = launchKindToCampaignType(kind)
+  const title = initialDraft.title || locationTitle || session?.title || ""
+  const goalVnd = initialDraft.goalVnd ?? locationGoal ?? session?.goalVnd ?? null
+  const formattedGoal = goalVnd !== null ? formatTemplateGoal(goalVnd) : ""
+  const hasUserChoices = kind === "creative" || title.length > 0 || goalVnd !== null
+
+  return {
+    kind,
+    campaignType,
+    title,
+    goalVnd,
+    formattedGoal,
+    hasUserChoices,
+    hasExplicitKind: useInitialKind || hasLocationKind,
+  }
+}
+
+/**
+ * Strips legacy `?title=...` parameters from the browser address bar via
+ * `window.history.replaceState` while preserving pathname, remaining params (`kind`, `goal`),
+ * hash, and Next.js history state (`DOS/Give#819`).
+ */
+export function scrubLegacyLaunchTitleFromLocation(): boolean {
+  try {
+    if (typeof window === "undefined" || !window.location || typeof window.history?.replaceState !== "function") {
+      return false
+    }
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has("title")) return false
+    params.delete("title")
+    const nextQuery = params.toString()
+    const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}${window.location.hash}`
+    window.history.replaceState(window.history.state, "", nextUrl)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Consumes any legacy `?title=...` bookmark parameter into same-tab `sessionStorage` and
+ * immediately scrubs `title` from the browser address bar (`DOS/Give#819`).
+ */
+export function persistAndScrubLegacyUrlTitle(initialDraft?: Partial<SanitizedLaunchDraft>): boolean {
+  const locationSearch = getBrowserSearchSnapshot()
+  const locationParams = locationSearch ? new URLSearchParams(locationSearch) : null
+  if (!locationParams?.has("title")) return false
+
+  const locationLegacyTitle = sanitizeLaunchDraftTitle(locationParams.get("title"))
+  const legacyTitle = locationLegacyTitle || sanitizeLaunchDraftTitle(initialDraft?.title)
+
+  if (legacyTitle.length > 0) {
+    const existing = readLaunchDraftSession()
+    const locationKindRaw = locationParams.get("kind") ?? locationParams.get("type")
+    const hasLocationKind = hasExplicitLaunchKindParam(locationKindRaw)
+    const kind = resolvePreferredLaunchKind({
+      initialKind: initialDraft?.kind,
+      hasExplicitInitialKind: Boolean(initialDraft?.hasExplicitKind),
+      locationKindRaw,
+      hasLocationKind,
+      fallbackKind: existing?.kind,
+    })
+    const locationGoal = parseLaunchDraftGoal(locationParams.get("goal"))
+    const goalVnd = initialDraft?.goalVnd ?? locationGoal ?? existing?.goalVnd ?? null
+
+    const alreadyStored =
+      existing !== null && existing.kind === kind && existing.title === legacyTitle && existing.goalVnd === goalVnd
+
+    if (!alreadyStored) {
+      writeLaunchDraftSession({
+        kind,
+        title: legacyTitle,
+        goalVnd,
+      })
+    }
+  }
+
+  return scrubLegacyLaunchTitleFromLocation()
+}
+
+/**
+ * Builds a guaranteed same-origin relative `/tao-chien-dich` return path carrying ONLY
+ * structured non-PII draft parameters (`kind`, `goal`). Free-form `title` is handed off via
+ * same-tab `sessionStorage` (`DOS/Give#819`) and never placed into URLs.
  * Validated through `safeReturnPath` so open-redirect is structurally impossible.
  */
 export function buildLaunchReturnPath(input: {
@@ -109,15 +458,12 @@ export function buildLaunchReturnPath(input: {
   goal?: string | number | null
 }): string {
   const kind = parseLaunchDraftKind(input.kind)
-  const title = sanitizeLaunchDraftTitle(input.title)
+  const hasTitle = sanitizeLaunchDraftTitle(input.title).length > 0
   const goalVnd = parseLaunchDraftGoal(input.goal)
 
   const query = new URLSearchParams()
-  if (kind === "creative" || title.length > 0 || goalVnd !== null) {
+  if (kind === "creative" || hasTitle || goalVnd !== null) {
     query.set("kind", kind)
-  }
-  if (title.length > 0) {
-    query.set("title", title)
   }
   if (goalVnd !== null) {
     query.set("goal", String(goalVnd))
@@ -129,7 +475,10 @@ export function buildLaunchReturnPath(input: {
   return safe.startsWith("/tao-chien-dich") ? safe : "/tao-chien-dich"
 }
 
-/** Builds Give's OIDC login URL (`/auth/login?return_path=...`) for the Step 1 draft. */
+/**
+ * Builds Give's OIDC login URL (`/auth/login?return_path=...`) for the Step 1 draft,
+ * carrying only structured `kind` and `goal` params and never embedding `?title=`.
+ */
 export function buildLaunchLoginHref(input: {
   kind?: string | null
   title?: string | null

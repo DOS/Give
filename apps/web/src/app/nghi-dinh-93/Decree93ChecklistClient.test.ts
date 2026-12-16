@@ -3,6 +3,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { LAUNCH_DRAFT_SESSION_STORAGE_KEY, readLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
 import { DECREE_93_CRITERIA, DECREE_93_STORAGE_KEY } from "@/lib/decree-93-checklist"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -24,6 +25,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   restorePolyfills = installRadixDomPolyfills()
   window.localStorage.clear()
+  window.sessionStorage.clear()
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -33,6 +35,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   window.localStorage.clear()
+  window.sessionStorage.clear()
   vi.restoreAllMocks()
   restorePolyfills()
 })
@@ -242,7 +245,7 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")
   })
 
-  it("bridges a PII-scrubbed campaign title into /tao-chien-dich?kind=charity&title=... and never leaks organizerName or bank account notes (DOS/Give#809)", () => {
+  it("bridges a PII-scrubbed campaign title via sessionStorage with zero ?title= in /tao-chien-dich URLs, fixes dotted-phone calendar-date bypass, and avoids double-sanitization (DOS/Give#809 & #819)", () => {
     // Non-PII titles, multi-year spans, calendar dates, and currency-suffixed VND amounts are preserved cleanly.
     expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao mùa đông 2026")).toBe("Áo ấm vùng cao mùa đông 2026")
     expect(sanitizeDecree93LaunchTitle("Xây 2 phòng học điểm trường 2026 - 2027")).toBe(
@@ -252,6 +255,9 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Khẩn cấp từ 15.12.2026 đến 15.02.2027")).toBe(
       "Khẩn cấp từ 15.12.2026 đến 15.02.2027"
     )
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ ngày 12/12/2026")).toBe("Cứu trợ ngày 12/12/2026")
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ ngày 12.12.2026")).toBe("Cứu trợ ngày 12.12.2026")
+    expect(sanitizeDecree93LaunchTitle("Đợt 1 (12.12.2026 - 31.12.2026)")).toBe("Đợt 1 (12.12.2026 - 31.12.2026)")
     expect(sanitizeDecree93LaunchTitle("Quyên góp 100.000.000đ xây cầu")).toBe("Quyên góp 100.000.000đ xây cầu")
     expect(sanitizeDecree93LaunchTitle("Mục tiêu 1.000.000.000 ₫ cho điểm trường")).toBe(
       "Mục tiêu 1.000.000.000 ₫ cho điểm trường"
@@ -259,6 +265,14 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Xây cầu vùng cao 150.000.000")).toBe("Xây cầu vùng cao 150.000.000")
     expect(sanitizeDecree93LaunchTitle("Xây cầu vùng cao 500 triệu")).toBe("Xây cầu vùng cao 500 triệu")
     expect(sanitizeDecree93LaunchTitle("Gây quỹ 1.500.000.000 xây trường")).toBe("Gây quỹ 1.500.000.000 xây trường")
+
+    // Dotted/dashed/spaced phones whose trailing digits resemble DD.MM.YYYY or grouped VND cannot bypass scrubbing (#819).
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ 09.12.12.2026")).toBe("Hỗ trợ")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ 09-12-12-2026")).toBe("Hỗ trợ")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ 09 12.12.2026")).toBe("Hỗ trợ")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ (028) 12.12.2026")).toBe("Hỗ trợ")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ 12.12.2026.89")).toBe("Hỗ trợ")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ 091.1.200.000")).toBe("Hỗ trợ")
 
     // Labeled 6-8 digit accounts, glued/standalone/grouped 9+ digit bank accounts & CCCDs leave zero digits.
     expect(sanitizeDecree93LaunchTitle("STK 150.000.000")).toBe("STK")
@@ -290,15 +304,16 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +1 (415) 555-2671")).toBe("Học bổng vùng cao")
     expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +44 207 946 0958")).toBe("Học bổng vùng cao")
 
-    // Pure-PII or empty titles degrade cleanly to bare /tao-chien-dich.
-    expect(buildDecree93LaunchHref({ campaignTitle: "0901234567 an@example.com 19034567890123" })).toBe(
-      "/tao-chien-dich"
-    )
+    // Pure-PII (including dotted phone 09.12.12.2026) or empty titles degrade cleanly to bare /tao-chien-dich.
+    const purePiiHref = buildDecree93LaunchHref({
+      campaignTitle: "09.12.12.2026 0901234567 an@example.com 19034567890123",
+    })
+    expect(purePiiHref).toBe("/tao-chien-dich")
     expect(buildDecree93LaunchHref({ campaignTitle: "   " })).toBe("/tao-chien-dich")
 
-    // organizerName, bankAccountInfo, bankAccountNote, and extra keys are structurally excluded per Decree 13.
+    // Newly generated launch URLs carry ONLY ?kind=charity (never ?title= or organizer/bank fields, #819).
     const urlFromUntrusted = buildDecree93LaunchHref({
-      campaignTitle: "Áo ấm vùng cao 2026 — STK0351000123456 — 0901234567 — an@example.com",
+      campaignTitle: "Áo ấm vùng cao 2026 — STK0351000123456 — 09.12.12.2026 — an@example.com",
       organizerName: "Nguyễn Văn An",
       bankAccountInfo: "19034567890123 — Techcombank — NGUYEN VAN AN",
       bankAccountNote: "19034567890123 Techcombank",
@@ -306,46 +321,96 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     })
     const parsedUrl = new URL(urlFromUntrusted, "https://give.vn")
     expect(parsedUrl.pathname).toBe("/tao-chien-dich")
-    expect([...parsedUrl.searchParams.keys()]).toEqual(["kind", "title"])
+    expect([...parsedUrl.searchParams.keys()]).toEqual(["kind"])
     expect(parsedUrl.searchParams.get("kind")).toBe("charity")
-    expect(parsedUrl.searchParams.get("title")).toBe("Áo ấm vùng cao 2026 — STK")
-    expect(urlFromUntrusted).not.toContain("organizerName")
-    expect(urlFromUntrusted).not.toContain("bankAccount")
-    expect(urlFromUntrusted).not.toContain("19034567890123")
-    expect(urlFromUntrusted).not.toContain("0351000123456")
-    expect(urlFromUntrusted).not.toContain("0901234567")
-    expect(urlFromUntrusted).not.toContain("an%40example.com")
-    expect(decodeURIComponent(urlFromUntrusted)).not.toContain("Nguyễn Văn An")
-    expect(decodeURIComponent(urlFromUntrusted)).not.toContain("Techcombank")
+    expect(parsedUrl.searchParams.has("title")).toBe(false)
+    expect(urlFromUntrusted).toBe("/tao-chien-dich?kind=charity")
 
-    // Live interactive DOM verification on Decree93ChecklistClient
-    renderChecklist()
-    const launchCta = container.querySelector<HTMLAnchorElement>("[data-nd93-launch-cta]")!
-    const budgetCta = container.querySelector<HTMLAnchorElement>("[data-nd93-budget-cta]")!
-    expect(launchCta).not.toBeNull()
-    expect(budgetCta?.getAttribute("href")).toBe("/du-toan")
-    expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich")
+    const preventAnchorNav = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener("click", preventAnchorNav)
+    try {
+      // Live interactive DOM verification on Decree93ChecklistClient
+      renderChecklist()
+      const launchCta = container.querySelector<HTMLAnchorElement>("[data-nd93-launch-cta]")!
+      const budgetCta = container.querySelector<HTMLAnchorElement>("[data-nd93-budget-cta]")!
+      expect(launchCta).not.toBeNull()
+      expect(budgetCta?.getAttribute("href")).toBe("/du-toan")
+      expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich")
 
-    const organizerInput = container.querySelector<HTMLInputElement>("#nd93-organizer-name")!
-    const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
-    const bankInput = container.querySelector<HTMLInputElement>("#nd93-bank-account")!
+      const organizerInput = container.querySelector<HTMLInputElement>("#nd93-organizer-name")!
+      const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
+      const bankInput = container.querySelector<HTMLInputElement>("#nd93-bank-account")!
 
-    act(() => {
-      setInputValue(organizerInput, "Nguyễn Văn An - 0988777666")
-      setInputValue(bankInput, "19034567890123 — Techcombank — NGUYEN VAN AN")
-      setInputValue(titleInput, "Áo ấm vùng cao 2026 STK19034567890123 LH 0901.234.567 an@tochuc.vn")
-    })
+      act(() => {
+        setInputValue(organizerInput, "Nguyễn Văn An - 0988777666")
+        setInputValue(bankInput, "19034567890123 — Techcombank — NGUYEN VAN AN")
+        setInputValue(titleInput, "Áo ấm vùng cao 2026 STK19034567890123 LH 09.12.12.2026 an@tochuc.vn")
+      })
 
-    const liveHref = launchCta.getAttribute("href") ?? ""
-    const liveParsed = new URL(liveHref, "https://give.vn")
-    expect(liveParsed.pathname).toBe("/tao-chien-dich")
-    expect(liveParsed.searchParams.get("kind")).toBe("charity")
-    expect(liveParsed.searchParams.get("title")).toBe("Áo ấm vùng cao 2026 STK LH")
-    expect(decodeURIComponent(liveHref)).not.toContain("Nguyễn Văn An")
-    expect(liveHref).not.toContain("0988777666")
-    expect(liveHref).not.toContain("19034567890123")
-    expect(liveHref).not.toContain("0901")
-    expect(liveHref).not.toContain("Techcombank")
-    expect(decodeURIComponent(liveHref)).not.toContain("an@tochuc.vn")
+      const liveHref = launchCta.getAttribute("href") ?? ""
+      const liveParsed = new URL(liveHref, "https://give.vn")
+      expect(liveParsed.pathname).toBe("/tao-chien-dich")
+      expect([...liveParsed.searchParams.keys()]).toEqual(["kind"])
+      expect(liveParsed.searchParams.get("kind")).toBe("charity")
+      expect(liveParsed.searchParams.has("title")).toBe(false)
+      expect(liveHref).not.toContain("title=")
+
+      act(() => {
+        launchCta.click()
+      })
+      const storedDraft = readLaunchDraftSession()
+      expect(storedDraft).not.toBeNull()
+      expect(storedDraft?.kind).toBe("charity")
+      expect(storedDraft?.title).toBe("Áo ấm vùng cao 2026 STK LH")
+      expect(storedDraft?.goalVnd).toBeNull()
+      const rawSession = window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY) ?? ""
+      expect(rawSession).not.toContain("Nguyễn Văn An")
+      expect(rawSession).not.toContain("0988777666")
+      expect(rawSession).not.toContain("19034567890123")
+      expect(rawSession).not.toContain("09.12.12.2026")
+      expect(rawSession).not.toContain("12.12.2026")
+      expect(rawSession).not.toContain("Techcombank")
+      expect(rawSession).not.toContain("an@tochuc.vn")
+
+      // Single-pass sanitization: preview copy and sessionStorage handoff match without double-scrubbing (#819).
+      expect(sanitizeDecree93LaunchTitle("Áo ấm 1234 [0901234567] 56789")).toBe("Áo ấm 1234 56789")
+      expect(sanitizeDecree93LaunchTitle("Áo ấm 1234 56789")).toBe("Áo ấm")
+      act(() => {
+        setInputValue(titleInput, "Áo ấm 1234 [0901234567] 56789")
+      })
+      expect(normalizeText(container.querySelector("[data-nd93-launch-bridge]")?.textContent)).toContain(
+        "“Áo ấm 1234 56789”"
+      )
+      expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+      act(() => {
+        launchCta.click()
+      })
+      expect(readLaunchDraftSession()?.title).toBe("Áo ấm 1234 56789")
+
+      // Private-browsing fallback: storage exception on click never throws or puts ?title= into href.
+      const originalDescriptor = Object.getOwnPropertyDescriptor(window, "sessionStorage")
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        get() {
+          throw new Error("QuotaExceededError")
+        },
+      })
+      try {
+        expect(() => {
+          act(() => {
+            launchCta.click()
+          })
+        }).not.toThrow()
+        expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(window, "sessionStorage", originalDescriptor)
+        } else {
+          Reflect.deleteProperty(window, "sessionStorage")
+        }
+      }
+    } finally {
+      document.removeEventListener("click", preventAnchorNav)
+    }
   })
 })
