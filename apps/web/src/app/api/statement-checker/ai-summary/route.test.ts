@@ -9,10 +9,10 @@ import type { StatementSummaryServiceDeps } from "@/server/statement-summary/sta
 
 vi.mock("server-only", () => ({}))
 
+type SummaryFn = (input: StatementAiSummaryInput, deps?: StatementSummaryServiceDeps) => Promise<unknown>
+
 const hoisted = vi.hoisted(() => ({
-  actualGenerateStatementAiSummary: null as
-    | ((input: StatementAiSummaryInput, deps?: StatementSummaryServiceDeps) => Promise<unknown>)
-    | null,
+  actual: null as SummaryFn | null,
 }))
 
 const mockDbAs = vi.fn()
@@ -69,7 +69,7 @@ vi.mock("@/server/statement-summary/statement-summary-service", async () => {
   const actual = await vi.importActual<typeof import("@/server/statement-summary/statement-summary-service")>(
     "@/server/statement-summary/statement-summary-service"
   )
-  hoisted.actualGenerateStatementAiSummary = actual.generateStatementAiSummary
+  hoisted.actual = actual.generateStatementAiSummary
   return {
     ...actual,
     isDosClawConfigured: (...args: unknown[]) => mockIsDosClawConfigured(...args),
@@ -169,10 +169,7 @@ describe("POST /api/statement-checker/ai-summary", () => {
     mockDeriveStatementSummaryClientKey.mockReturnValue("203.0.113.10")
     mockIsDosClawConfigured.mockReturnValue(true)
     mockParseDosClawConfig.mockReturnValue(SAMPLE_DOSCLAW_CONFIG)
-    mockGenerateStatementAiSummary.mockImplementation(
-      (input: StatementAiSummaryInput, deps?: StatementSummaryServiceDeps) =>
-        hoisted.actualGenerateStatementAiSummary!(input, deps)
-    )
+    mockGenerateStatementAiSummary.mockImplementation((...args: Parameters<SummaryFn>) => hoisted.actual!(...args))
     mockCheckStatementSummaryRateLimit.mockResolvedValue({
       allowed: true,
       scope: "ok",
@@ -389,7 +386,7 @@ describe("POST /api/statement-checker/ai-summary", () => {
     expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
   })
 
-  it("returns 200 deterministic without invoking DOS Claw when global cap is reached (and keeps per-client 429)", async () => {
+  it("returns 200 deterministic without invoking DOS Claw on global cap and keeps per-client 429", async () => {
     // 1. local_checker mode with global cap reached -> 200 deterministic, 0 DOS Claw calls
     mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
       allowed: false,
@@ -403,12 +400,8 @@ describe("POST /api/statement-checker/ai-summary", () => {
     const localJson = (await localRes.json()) as { summary: { provider: string; headlineVi: string } }
     expect(localJson.summary.provider).toBe("deterministic")
     expect(localJson.summary.headlineVi).toContain("MB Bank")
-    expect(mockCheckStatementSummaryRateLimit).toHaveBeenNthCalledWith(1, "203.0.113.10", {
-      includeGlobalCap: true,
-    })
-    expect(mockCheckStatementSummaryRateLimit).toHaveBeenNthCalledWith(2, "203.0.113.10", {
-      includeGlobalCap: false,
-    })
+    expect(mockCheckStatementSummaryRateLimit).toHaveBeenNthCalledWith(1, "203.0.113.10", { includeGlobalCap: true })
+    expect(mockCheckStatementSummaryRateLimit).toHaveBeenNthCalledWith(2, "203.0.113.10", { includeGlobalCap: false })
     expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
 
     // 2. public_campaign mode with global cap reached -> 200 deterministic, 0 DOS Claw calls
@@ -436,19 +429,18 @@ describe("POST /api/statement-checker/ai-summary", () => {
     expect(mockInvokeDosClawBufferedTurn).not.toHaveBeenCalled()
 
     // 3. Per-client limit exceeded while global cap is reached -> still returns 429 with Retry-After
-    mockCheckStatementSummaryRateLimit
-      .mockResolvedValueOnce({
-        allowed: false,
-        scope: "global",
-        remaining: 0,
-        retryAfterSeconds: 3600,
-      })
-      .mockResolvedValueOnce({
-        allowed: false,
-        scope: "client",
-        remaining: 0,
-        retryAfterSeconds: 120,
-      })
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "global",
+      remaining: 0,
+      retryAfterSeconds: 3600,
+    })
+    mockCheckStatementSummaryRateLimit.mockResolvedValueOnce({
+      allowed: false,
+      scope: "client",
+      remaining: 0,
+      retryAfterSeconds: 120,
+    })
 
     const clientLimitedRes = await POST(
       createSameOriginRequest({
