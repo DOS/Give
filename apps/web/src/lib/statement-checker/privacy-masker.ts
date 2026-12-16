@@ -17,18 +17,19 @@ interface Span {
 }
 
 const GIVE_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-const DEMO_PII_LABELS_PART = "CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|PHONE|STK|SOTK|TK|ACC|ĐT|DT|TEL"
-const DEMO_PII_STOP_PART = `(?:${DEMO_PII_LABELS_PART})(?:\\s*[:#.-])?\\s*[+\\d]`
-const PROTECTED_GV_DEMO_REGEX = new RegExp(
-  `GV-DEMO-(?:[A-Z0-9]{2,8}?(?=${DEMO_PII_STOP_PART})|[A-Z0-9]{2,12}(?![A-Z0-9])|\\d{2,6})`,
-  "giu"
-)
-
 const LABEL_SEP_PART = "(?:\\s*[:#.-])?\\s*"
 const VN_INTL_PHONE_PART = "(?:\\+84|84)[\\s.-]?(?:[35789]|2\\d)(?:[\\s.-]?\\d){8}"
 const VN_DOM_PHONE_PART = "0(?:[35789]|2\\d)(?:[\\s.-]?\\d){8}"
 const STRICT_VN_PHONE_PART = `${VN_INTL_PHONE_PART}|${VN_DOM_PHONE_PART}`
 const ANY_LABELED_PHONE_PART = `${STRICT_VN_PHONE_PART}|\\+?\\d{7,15}`
+
+const DEMO_PII_LABELS_PART = "CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|PHONE|STK|SOTK|TK|ACC|ĐT|DT|TEL"
+const DEMO_PII_STOP_PART = `(?:${DEMO_PII_LABELS_PART})(?:\\s*[:#.-])?\\s*[+\\d]`
+const DEMO_VN_PHONE_LOOKAHEAD_PART = `(?:${STRICT_VN_PHONE_PART})(?![\\p{L}0-9])`
+const PROTECTED_GV_DEMO_REGEX = new RegExp(
+  `(?<![\\p{L}0-9-])GV-DEMO-(?!${DEMO_PII_STOP_PART}|${DEMO_VN_PHONE_LOOKAHEAD_PART})(?:[A-Z0-9]{2,8}?(?=${DEMO_PII_STOP_PART})|[A-Z0-9]{2,12}(?![\\p{L}0-9]))`,
+  "giu"
+)
 
 const LABELED_CCCD_REGEX = new RegExp(`(?:CCCD|CMND)${LABEL_SEP_PART}(\\d{8,16})(?!\\d)`, "giu")
 const LABELED_PHONE_PREFIX_PART = "(?:ĐTDĐ|DTDD|SĐT|SDT|PHONE|(?<!\\p{L})(?:ĐT|DT|TEL))"
@@ -58,7 +59,7 @@ function isValidGvChecksumCode(candidate: string): boolean {
 }
 
 const PROTECTED_PATTERNS: readonly RegExp[] = [
-  // Illustrative demo codes (standalone or glued to adjacent digits/letters, stopping before glued PII labels)
+  // Illustrative standalone demo codes (never glued to preceding tokens/hyphens, stopping before glued PII labels)
   PROTECTED_GV_DEMO_REGEX,
   // Real Give 9-character Crockford-like codes (standalone, after digits, or glued before labels/text)
   /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?!\d)/gi,

@@ -117,8 +117,8 @@ describe("statement-checker privacy-masker", () => {
       redactions: 2,
     })
     expect(maskStatementDescription("MBVCB SDT0912345678GV3P8T5X7 UNG HO 123GV-DEMO-TK123456")).toEqual({
-      masked: "MBVCB SDT09****678GV3P8T5X7 UNG HO 123GV-DEMO-TK123456",
-      redactions: 1,
+      masked: "MBVCB SDT09****678GV3P8T5X7 UNG HO 123GV-DEMO-TK****3456",
+      redactions: 2,
     })
 
     // Labeled PII glued immediately after digit-ending/letter-ending GV codes or Vietnamese words
@@ -165,5 +165,40 @@ describe("statement-checker privacy-masker", () => {
       expect(maskStatementDescription(padded)).toEqual({ masked: padded, redactions: 0 })
     }
     expect(performance.now() - startMs).toBeLessThan(250)
+  })
+
+  it("closes glued GV-DEMO- phone leaks while keeping standalone GV-DEMO-* tokens protected (DOS/Give#818)", () => {
+    expect(maskStatementDescription("ABCGV-DEMO-0912345678")).toEqual({
+      masked: "ABCGV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("123GV-DEMO-0912345678")).toEqual({
+      masked: "123GV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("-GV-DEMO-0912345678")).toEqual({
+      masked: "-GV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("HÀGV-DEMO-0912345678")).toEqual({
+      masked: "HÀGV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("UNG HO GV-DEMO-0912345678")).toEqual({
+      masked: "UNG HO GV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-01")).toEqual({
+      masked: "GV-DEMO-01",
+      redactions: 0,
+    })
+    expect(maskStatementDescription("GV-DEMO-01 UNG HO 0912345678")).toEqual({
+      masked: "GV-DEMO-01 UNG HO 09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-01-0912345678")).toEqual({
+      masked: "GV-DEMO-01-09****678",
+      redactions: 1,
+    })
   })
 })

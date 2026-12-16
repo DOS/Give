@@ -6,9 +6,12 @@ import {
   buildReconciliationPrintModel,
   buildRedactedStatementCsv,
   computeFileSha256Hex,
+  computeStatementPeriod,
   deriveStatementPeriodLabel,
+  extractCanonicalStatementDates,
   formatCanonicalStatementDate,
   MAX_PRINT_DISCREPANCY_ROWS,
+  parseFirstCanonicalStatementDate,
   REDACTED_STATEMENT_CSV_HEADERS,
   scrubDecree13ExportText,
   STATEMENT_CHECKER_CANONICAL_URL,
@@ -355,6 +358,94 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
     expect(exported.csv).not.toContain("CONG TY LUONG THUC MIEN TRUNG")
     expect(exported.csv).not.toContain("FAKE_CODE")
   })
+
+  it("restricts local-file Strict Zero-Memo CSV to checksum-valid GV codes while keeping GV-DEMO-* on built-in sample statements (DOS/Give#818)", () => {
+    const validGv = makeReferenceCode("6P3W8M")
+    const invalidChecksumGv = `GV4K7M2${validGv.endsWith("P") ? "Q" : "P"}`
+    const base = analyzeSampleBank("mb")
+    const rowsWithDemoAndInvalid: ParsedStatementRow[] = [
+      {
+        ...base.rows[0],
+        dateText: "10/12/2026 09:00",
+        direction: "in",
+        amountVnd: 1_200_000,
+        balanceVnd: 11_200_000,
+        gvCodes: ["GV-DEMO-204", validGv, invalidChecksumGv],
+        primaryGvCode: "GV-DEMO-204",
+        rawDescription: `GV-DEMO-204 ${validGv} NGUYEN VAN BI MAT`,
+        maskedDescription: `GV-DEMO-204 ${validGv} NGUYEN VAN BI MAT`,
+      },
+      {
+        ...base.rows[1],
+        dateText: "11/12/2026 10:00",
+        direction: "in",
+        amountVnd: 800_000,
+        balanceVnd: 12_000_000,
+        gvCodes: ["GV-DEMO-SECRET99", invalidChecksumGv],
+        primaryGvCode: "GV-DEMO-SECRET99",
+        rawDescription: "GV-DEMO-SECRET99 TRAN THI AN DANH",
+        maskedDescription: "GV-DEMO-SECRET99 TRAN THI AN DANH",
+      },
+    ]
+
+    const localExport = buildRedactedStatementCsv(
+      {
+        ...base,
+        sourceKind: "local_file",
+        rows: rowsWithDemoAndInvalid,
+      },
+      {
+        now: new Date("2026-12-16T10:00:00Z"),
+        zeroMemo: true,
+      }
+    )
+
+    expect(localExport.csv).toContain(`,${validGv},[Đã ẩn lời nhắn — Mã đối soát: ${validGv}],`)
+    expect(localExport.csv).toContain(`,,${ZERO_MEMO_UNMATCHED_LABEL},`)
+    expect(localExport.csv).not.toContain("GV-DEMO-204")
+    expect(localExport.csv).not.toContain("GV-DEMO-SECRET99")
+    expect(localExport.csv).not.toContain(invalidChecksumGv)
+
+    const sampleExport = buildRedactedStatementCsv(
+      {
+        ...base,
+        sourceKind: "sample",
+        rows: rowsWithDemoAndInvalid,
+      },
+      {
+        now: new Date("2026-12-16T10:00:00Z"),
+        zeroMemo: true,
+      }
+    )
+
+    expect(sampleExport.csv).toContain(
+      `,GV-DEMO-204 ${validGv},[Đã ẩn lời nhắn — Mã đối soát: GV-DEMO-204 ${validGv}],`
+    )
+    expect(sampleExport.csv).toContain(",GV-DEMO-SECRET99,[Đã ẩn lời nhắn — Mã đối soát: GV-DEMO-SECRET99],")
+    expect(sampleExport.csv).not.toContain(invalidChecksumGv)
+  })
+
+  it("fails closed to '—' on malformed or truncated ISO timezone offsets instead of misinterpreting foreign wall-clock times (DOS/Give#818)", () => {
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+07:")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05:")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+07")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05:0")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 +07:")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 -05:")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+14:30")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00.")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03+07:")).toBe("—")
+
+    // Complete offsets continue converting accurately to Vietnam time (GMT+7)
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+07:00")).toBe("03/12/2026 14:30:00")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05:00")).toBe("04/12/2026 02:30:00")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 -05:00")).toBe("04/12/2026 02:30:00")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00.250Z")).toBe("03/12/2026 21:30:00")
+  })
 })
 
 describe("buildReconciliationPrintModel A4 report builder (DOS/Give#797)", () => {
@@ -456,5 +547,84 @@ describe("buildReconciliationPrintModel A4 report builder (DOS/Give#797)", () =>
     expect(sampleModel.sourceKind).toBe("sample")
     expect(sampleModel.sha256Hex).toBeNull()
     expect(sampleModel.sha256Display).toContain("Không áp dụng")
+  })
+
+  it("extracts canonical dates in linear O(n) single pass and reads each row dateText once in buildReconciliationPrintModel + computeStatementPeriod (DOS/Give#818)", () => {
+    const bulkTokens: string[] = []
+    for (let i = 0; i < 4_000; i += 1) {
+      const day = String((i % 28) + 1).padStart(2, "0")
+      const month = String((i % 12) + 1).padStart(2, "0")
+      const sep = i % 3 === 0 ? "/" : i % 3 === 1 ? "-" : "."
+      bulkTokens.push(`${day}${sep}${month}${sep}2026 09:30:00`)
+    }
+    const bulkInput = bulkTokens.join(" · ")
+
+    const startMs = performance.now()
+    const extracted = extractCanonicalStatementDates(bulkInput)
+    const elapsedMs = performance.now() - startMs
+
+    expect(extracted).toHaveLength(4_000)
+    expect(extracted[0]?.dateTimeDisplay).toBe("01/01/2026 09:30:00")
+    expect(elapsedMs).toBeLessThan(350)
+
+    const preParsed = [
+      parseFirstCanonicalStatementDate("15/11/2026 14:20"),
+      null,
+      parseFirstCanonicalStatementDate("2026-11-02T08:00:00+07:00"),
+    ]
+    expect(computeStatementPeriod(preParsed, "01/01/2025 – 31/12/2025")).toBe("02/11/2026 – 15/11/2026")
+    expect(computeStatementPeriod([null, undefined], "03/11/2026 – 09/11/2026")).toBe("03/11/2026 – 09/11/2026")
+    expect(computeStatementPeriod([], null)).toBe(STATEMENT_PERIOD_FALLBACK_LABEL)
+
+    // Prove buildReconciliationPrintModel reads & parses row.dateText strictly ONCE per row
+    const base = analyzeSampleBank("mb")
+    let dateTextReadCount = 0
+    const rowCount = 400
+    const instrumentedRows: ParsedStatementRow[] = Array.from({ length: rowCount }, (_, idx) => {
+      const day = String((idx % 28) + 1).padStart(2, "0")
+      const row = {
+        ...base.rows[0],
+        id: `row-${idx + 1}`,
+        rowNumber: idx + 1,
+      }
+      Object.defineProperty(row, "dateText", {
+        enumerable: true,
+        get() {
+          dateTextReadCount += 1
+          return `${day}/11/2026 08:15`
+        },
+      })
+      return row
+    })
+
+    const printModel = buildReconciliationPrintModel(
+      {
+        ...base,
+        sourceKind: "local_file",
+        rows: instrumentedRows,
+        summary: {
+          ...base.summary,
+          totalRows: rowCount,
+          balanceStatus: "discrepancy",
+          balanceCheckedTransitions: rowCount - 1,
+          balanceDiscrepancies: [
+            {
+              rowNumber: 12,
+              expectedVnd: 10_000_000,
+              actualVnd: 11_000_000,
+              deltaVnd: 1_000_000,
+            },
+          ],
+        },
+      },
+      {
+        printedAt: new Date("2026-12-16T10:00:00Z"),
+      }
+    )
+
+    expect(dateTextReadCount).toBe(rowCount)
+    expect(printModel.periodLabel).toBe("01/11/2026 – 28/11/2026")
+    expect(printModel.discrepancies).toHaveLength(1)
+    expect(printModel.discrepancies[0]?.dateText).toBe("12/11/2026 08:15")
   })
 })
