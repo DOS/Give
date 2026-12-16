@@ -20,6 +20,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(metadata.description).toContain("47 ngân hàng NAPAS")
     expect(metadata.description).toContain("Nghị định 13/2023")
     expect(metadata.description).toContain("0 tải lên máy chủ")
+    expect(metadata.description).toContain("SHA-256")
+    expect(metadata.description).toContain("tải CSV ẩn PII")
+    expect(metadata.description).toContain("in biên bản A4")
     for (const bank of [
       "MB Bank",
       "Vietcombank",
@@ -52,9 +55,10 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(h1s[0].textContent).toContain("Thử đọc & đối soát sao kê ngân hàng trong 5 giây")
 
     // 3 clean top-level sections: #kiem-tra-sao-ke workspace, FAQ accordion, bottom conversion strip
-    const sections = [...doc.querySelectorAll("section")]
-    expect(sections).toHaveLength(3)
-    const workspaceSection = sections[0]
+    // (plus 1 print-only VerificationQrCard <section> inside [data-statement-print-report])
+    const topLevelSections = [...doc.body.children].filter((el) => el.tagName === "SECTION")
+    expect(topLevelSections).toHaveLength(3)
+    const workspaceSection = topLevelSections[0]
     expect(workspaceSection.id).toBe("kiem-tra-sao-ke")
 
     // Strictly 1 primary CTA in the workspace section ("Chọn tệp từ máy" inside the dropzone)
@@ -130,6 +134,40 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(resultShareBar.querySelector('[data-share-action="facebook"]')).not.toBeNull()
     expect(resultShareBar.querySelector('[data-share-action="copy"]')).not.toBeNull()
 
+    // Decree 13 CSV export & A4 print actions + hidden print:block A4 report (DOS/Give#797)
+    const csvExportBtn = kpiCard.querySelector("[data-export-redacted-csv]")!
+    const printReportBtn = kpiCard.querySelector("[data-print-reconciliation-report]")!
+    expect(csvExportBtn).not.toBeNull()
+    expect(csvExportBtn.textContent).toContain("Tải CSV đã ẩn thông tin cá nhân")
+    expect(csvExportBtn.className).toContain("btn-secondary")
+    expect(csvExportBtn.className).not.toContain("btn-primary")
+    expect(printReportBtn).not.toBeNull()
+    expect(printReportBtn.textContent).toContain("In biên bản A4 / PDF")
+    expect(printReportBtn.className).toContain("btn-secondary")
+    expect(printReportBtn.className).not.toContain("btn-primary")
+    expect(checkerWorkspace.querySelector("[data-file-sha256-row]")).toBeNull()
+
+    expect(inputContainer.className).toContain("print:hidden")
+    expect(kpiCard.className).toContain("print:hidden")
+    expect(checkerWorkspace.querySelector('[role="search"]')?.className).toContain("print:hidden")
+    expect(ledgerCard.className).toContain("print:hidden")
+    expect(resultShareBar.className).toContain("print:hidden")
+
+    const printReport = checkerWorkspace.querySelector("[data-statement-print-report]")!
+    expect(printReport).not.toBeNull()
+    expect(printReport.className).toContain("hidden")
+    expect(printReport.className).toContain("print:block")
+    expect(resultShareBar.compareDocumentPosition(printReport) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(printReport.querySelector("[data-print-bank]")?.textContent).toContain("MB Bank (BIN 970422)")
+    expect(printReport.querySelector("[data-print-timestamp]")?.textContent).toContain(
+      "Theo thời điểm in trên trình duyệt"
+    )
+    const qrCard = printReport.querySelector("section[data-verification-qr-card]")!
+    expect(qrCard).not.toBeNull()
+    expect(qrCard.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
+      "https://give.vn/kiem-tra-sao-ke"
+    )
+
     // Contextual cross-link banner to /kiem-tra-ai and secondary links placed below <StatementCheckerClient />
     const aiCrosslink = doc.querySelector("[data-ai-image-crosslink]")!
     expect(aiCrosslink).not.toBeNull()
@@ -195,7 +233,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(combinedFaqLdText).toContain("8 KB")
 
     // Bottom conversion strip has strictly 1 primary CTA (/tao-chien-dich) + quiet links
-    const bottomSection = sections[sections.length - 1]
+    const bottomSection = topLevelSections[topLevelSections.length - 1]
     expect(bottomSection.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(bottomSection.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent?.trim()).toBe(
       "Tạo chiến dịch thật miễn phí"
@@ -222,10 +260,10 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     )
     expect(html).not.toContain("rounded-full")
 
-    // Consolidated InfoTip popovers (down from 8 scattered triggers to 4 focused triggers on load)
+    // Consolidated InfoTip popovers (5 focused triggers on load including Decree 13 CSV/A4 export rule)
     const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
     const infoTriggers = [...doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]')]
-    expect(infoPopovers).toHaveLength(4)
+    expect(infoPopovers).toHaveLength(5)
     expect(infoTriggers).toHaveLength(infoPopovers.length)
     for (const trigger of infoTriggers) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""

@@ -7,11 +7,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type DragEvent,
   type MouseEvent,
 } from "react"
 
+import { VerificationQrCard } from "@/components/report/VerificationQrCard"
 import { ShareButtons } from "@/components/ShareButtons"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
@@ -23,8 +25,10 @@ import {
   BankIcon,
   CheckBadgeIcon,
   CheckIcon,
+  DownloadIcon,
   LedgerIcon,
   LockIcon,
+  PrinterIcon,
   SearchIcon,
   ShieldIcon,
   SparkIcon,
@@ -32,7 +36,7 @@ import {
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Progress } from "@/components/ui/Progress"
-import { RefCode } from "@/components/ui/RefCode"
+import { MachineId, RefCode } from "@/components/ui/RefCode"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { recordGaPublicEvent, type GaStatementFileKind } from "@/lib/analytics/ga4"
@@ -63,7 +67,36 @@ import {
   type StatementCheckResult,
   type StatementFilter,
 } from "@/lib/statement-checker"
+import {
+  buildReconciliationPrintModel,
+  buildRedactedStatementCsv,
+  computeFileSha256Hex,
+} from "@/lib/statement-checker/export"
 import { cn } from "@/lib/utils"
+
+const noSubscribe = () => () => {}
+let initialClientLoadDate: Date | null = null
+
+function getInitialClientDateSnapshot(): Date {
+  if (!initialClientLoadDate) {
+    initialClientLoadDate = new Date()
+  }
+  return initialClientLoadDate
+}
+
+function getServerDateSnapshot(): null {
+  return null
+}
+
+async function computeLocalFileSha256(file: File): Promise<string | null> {
+  try {
+    const buffer =
+      typeof file.arrayBuffer === "function" ? await file.arrayBuffer() : await new Response(file).arrayBuffer()
+    return await computeFileSha256Hex(buffer)
+  } catch {
+    return null
+  }
+}
 
 function statusBadgeMeta(status: MatchStatus): { label: string; tone: BadgeTone } {
   switch (status) {
@@ -151,6 +184,8 @@ interface CheckerErrorState {
 interface PendingAiSource {
   file: File
   extracted: LocalStatementGridResult
+  sha256Hex: string | null
+  fileKind: GaStatementFileKind
 }
 
 function isPdfFileName(fileName: string): boolean {
@@ -348,9 +383,18 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const fileInputRef = useRef<HTMLInputElement>(null)
   const requestSeqRef = useRef(0)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const copyShaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const copyRepeatToggleRef = useRef(false)
+  const downloadRevokeTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+
+  const hydratedLoadDate = useSyncExternalStore(noSubscribe, getInitialClientDateSnapshot, getServerDateSnapshot)
+  const [explicitPrintedAt, setExplicitPrintedAt] = useState<Date | null>(null)
 
   const [activeSampleId, setActiveSampleId] = useState<SampleBankId>("mb")
   const [result, setResult] = useState<StatementCheckResult>(() => analyzeSampleBank("mb"))
+  const [fileSha256, setFileSha256] = useState<string | null>(null)
+  const [localFileKind, setLocalFileKind] = useState<GaStatementFileKind | null>(null)
+  const [copyShaStatus, setCopyShaStatus] = useState<"idle" | "copied" | "failed">("idle")
   const [activeFilter, setActiveFilter] = useState<StatementFilter>("all")
   const [searchQuery, setSearchQuery] = useState("")
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -367,10 +411,19 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [announcement, setAnnouncement] = useState("")
 
   useEffect(() => {
+    const revokeTimers = downloadRevokeTimersRef.current
     return () => {
       requestSeqRef.current += 1
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
+      if (copyShaTimerRef.current !== null) {
+        clearTimeout(copyShaTimerRef.current)
+        copyShaTimerRef.current = null
+      }
+      for (const timer of revokeTimers) {
+        clearTimeout(timer)
+      }
+      revokeTimers.clear()
     }
   }, [])
 
@@ -400,6 +453,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const aiPrivacyHintId = `${uid}-ai-privacy-hint`
   const filterGroupId = `${uid}-filter-group`
   const searchInputId = `${uid}-search-input`
+  const printHeadingId = `${uid}-print-report-heading`
 
   const activePreset = getSampleBankPreset(activeSampleId)
   const hasBalanceColumn = result.layout.columns.balance !== null
@@ -407,14 +461,38 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const detectionMethod = resolveDetectionMethod(result.layout)
   const detectionSummary = detectionSummaryText(result.layout)
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
+  const effectivePrintedAt = explicitPrintedAt ?? hydratedLoadDate
+
+  const printModel = useMemo(
+    () =>
+      buildReconciliationPrintModel(result, {
+        sha256Hex: fileSha256,
+        printedAt: effectivePrintedAt,
+        fileKind: localFileKind,
+        samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
+      }),
+    [result, fileSha256, effectivePrintedAt, localFileKind, activePreset.periodLabel]
+  )
+
+  function clearCopyShaFeedback() {
+    if (copyShaTimerRef.current !== null) {
+      clearTimeout(copyShaTimerRef.current)
+      copyShaTimerRef.current = null
+    }
+    setCopyShaStatus("idle")
+  }
 
   function selectSampleBank(bankId: SampleBankId) {
     recordGaPublicEvent("statement_checker_sample", { bank_code: bankId.trim().toUpperCase() })
     requestSeqRef.current += 1
     abortActiveRun()
+    clearCopyShaFeedback()
     const next = analyzeSampleBank(bankId)
     setActiveSampleId(bankId)
     setResult(next)
+    setFileSha256(null)
+    setLocalFileKind(null)
+    setExplicitPrintedAt(new Date())
     setActiveFilter("all")
     setSearchQuery("")
     setPageIndex(0)
@@ -447,7 +525,8 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   async function processLocalFile(file: File) {
-    recordGaPublicEvent("statement_checker_file", { file_kind: resolveStatementCheckerFileKind(file.name) })
+    const detectedFileKind = resolveStatementCheckerFileKind(file.name)
+    recordGaPublicEvent("statement_checker_file", { file_kind: detectedFileKind })
     abortActiveRun()
     const seq = ++requestSeqRef.current
     const controller = new AbortController()
@@ -463,6 +542,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     setPdfProgress(null)
 
     let extracted: LocalStatementGridResult | null = null
+    let computedSha256: string | null = null
     try {
       extracted = await extractLocalStatementGrid(file, {
         signal: controller.signal,
@@ -475,6 +555,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
       if (requestSeqRef.current !== seq || controller.signal.aborted) return
 
+      computedSha256 = await computeLocalFileSha256(file)
+      if (requestSeqRef.current !== seq || controller.signal.aborted) return
+
       const next = analyzeStatementGrid(extracted.grid, {
         sourceKind: "local_file",
         sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
@@ -484,7 +567,11 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       })
 
       if (requestSeqRef.current !== seq || controller.signal.aborted) return
+      clearCopyShaFeedback()
       setResult(next)
+      setFileSha256(computedSha256)
+      setLocalFileKind(detectedFileKind)
+      setExplicitPrintedAt(new Date())
       setActiveFilter("all")
       setSearchQuery("")
       setPageIndex(0)
@@ -509,7 +596,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           : "Không thể đọc tệp sao kê này. Vui lòng kiểm tra định dạng PDF, CSV, TSV hoặc XLSX hợp lệ."
       setErrorState({ code, message })
       if (extracted && isEligibleForAiColumnMapping(error, file)) {
-        setPendingSource({ file, extracted })
+        setPendingSource({ file, extracted, sha256Hex: computedSha256, fileKind: detectedFileKind })
       }
       setAnnouncement(`Lỗi đọc tệp sao kê: ${message}`)
     } finally {
@@ -526,7 +613,12 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
   async function handleOptInAiColumnMap() {
     if (!pendingSource || isAiMapping) return
-    const { file: targetFile, extracted: cachedExtracted } = pendingSource
+    const {
+      file: targetFile,
+      extracted: cachedExtracted,
+      sha256Hex: cachedSha256,
+      fileKind: cachedFileKind,
+    } = pendingSource
     abortActiveRun()
     const seq = ++requestSeqRef.current
     const controller = new AbortController()
@@ -595,8 +687,13 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           overrideLayout,
           pdfMeta: extracted.pdfMeta,
         })
+        const resolvedSha = cachedSha256 ?? (await computeLocalFileSha256(targetFile))
         if (requestSeqRef.current !== seq || controller.signal.aborted) return
+        clearCopyShaFeedback()
         setResult(next)
+        setFileSha256(resolvedSha)
+        setLocalFileKind(cachedFileKind)
+        setExplicitPrintedAt(new Date())
         setPendingSource(null)
         setErrorState(null)
         setAiErrorMessage(null)
@@ -680,6 +777,69 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     )
   }
 
+  async function handleCopySha256() {
+    if (!fileSha256) return
+    if (copyShaTimerRef.current !== null) {
+      clearTimeout(copyShaTimerRef.current)
+      copyShaTimerRef.current = null
+    }
+    copyRepeatToggleRef.current = !copyRepeatToggleRef.current
+    const repeatSuffix = copyRepeatToggleRef.current ? "\u00a0" : ""
+
+    try {
+      await navigator.clipboard.writeText(fileSha256)
+      setCopyShaStatus("copied")
+      setAnnouncement(`Đã sao chép mã vân tay SHA-256 của tệp sao kê.${repeatSuffix}`)
+    } catch {
+      setCopyShaStatus("failed")
+      setAnnouncement(`Không sao chép tự động được mã SHA-256; bạn hãy bôi đen và chép trực tiếp.${repeatSuffix}`)
+    }
+
+    copyShaTimerRef.current = setTimeout(() => {
+      copyShaTimerRef.current = null
+      setCopyShaStatus("idle")
+    }, 2000)
+  }
+
+  function handleExportRedactedCsv() {
+    if (isParsing || result.rows.length === 0) return
+    const exported = buildRedactedStatementCsv(result)
+    if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+      setAnnouncement("Trình duyệt hiện tại không hỗ trợ tạo tệp tải xuống trực tiếp.")
+      return
+    }
+
+    const blob = new Blob([exported.csv], { type: "text/csv;charset=utf-8;" })
+    const objectUrl = URL.createObjectURL(blob)
+    const anchor = document.createElement("a")
+    anchor.href = objectUrl
+    anchor.download = exported.filename
+    anchor.rel = "noopener"
+    anchor.style.display = "none"
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+
+    const revokeTimer = setTimeout(() => {
+      downloadRevokeTimersRef.current.delete(revokeTimer)
+      if (typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }, 1000)
+    downloadRevokeTimersRef.current.add(revokeTimer)
+
+    setAnnouncement(`Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch): ${exported.filename}.`)
+  }
+
+  function handlePrintReport() {
+    if (isParsing || result.rows.length === 0) return
+    setExplicitPrintedAt(new Date())
+    setAnnouncement("Đang mở hộp thoại in biên bản đối soát A4 / Lưu PDF của trình duyệt.")
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print()
+    }
+  }
+
   function handleCheckerClickCapture(event: MouseEvent<HTMLDivElement>) {
     const el = event.target as Element | null
     const trigger = typeof el?.closest === "function" ? el.closest("[data-ai-summary-trigger]") : null
@@ -695,7 +855,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       </div>
 
       {/* Above-the-fold dropzone + 9 bank quick-chips (zero outer card border, zero nested boxes) */}
-      <div data-statement-input-card className="min-w-0 space-y-4">
+      <div data-statement-input-card className="min-w-0 space-y-4 print:hidden">
         <div
           data-dropzone
           data-dragging={isDragging ? "true" : "false"}
@@ -962,7 +1122,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       </div>
 
       {/* Reconciliation KPI Summary Card */}
-      <Card data-statement-kpi-card>
+      <Card data-statement-kpi-card className="print:hidden">
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             {result.sourceKind === "sample" ? (
@@ -1137,6 +1297,90 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                 </p>
               </Callout>
             )}
+
+          {result.sourceKind === "local_file" && fileSha256 && (
+            <div
+              data-file-sha256-row
+              className="flex flex-col gap-3 rounded-md bg-surface p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-muted">
+                  <LockIcon width={16} height={16} className="shrink-0 text-primary" />
+                  <span>Mã vân tay tệp gốc (SHA-256 cục bộ)</span>
+                  <InfoTip label="Ý nghĩa mã vân tay tệp gốc SHA-256 khi đối chiếu sao kê">
+                    Mã băm SHA-256 (64 ký tự hex) được tính trực tiếp từ byte gốc của tệp ngay trong RAM trình duyệt
+                    bằng Web Crypto (0 tải lên máy chủ). Công bố mã này kèm biên bản giúp bất kỳ ai kiểm chứng tệp sao
+                    kê ngân hàng gốc chưa từng bị chỉnh sửa dù chỉ 1 ký tự.
+                  </InfoTip>
+                </div>
+                <p data-file-sha256-value className="min-w-0 text-fg">
+                  <MachineId className="text-fg">{fileSha256}</MachineId>
+                </p>
+              </div>
+
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-copy-sha256
+                onClick={() => void handleCopySha256()}
+                className="min-h-11 shrink-0 max-sm:w-full"
+              >
+                {copyShaStatus === "copied" ? (
+                  <>
+                    <CheckIcon width={16} height={16} className="text-primary" />
+                    <span>Đã sao chép</span>
+                  </>
+                ) : copyShaStatus === "failed" ? (
+                  <span>Không chép được</span>
+                ) : (
+                  <span>Sao chép mã băm</span>
+                )}
+              </Button>
+            </div>
+          )}
+
+          <div
+            data-statement-export-actions
+            className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                data-export-redacted-csv
+                disabled={isParsing || result.rows.length === 0}
+                onClick={handleExportRedactedCsv}
+                className="max-sm:w-full"
+              >
+                <DownloadIcon width={18} height={18} />
+                <span>Tải CSV đã ẩn thông tin cá nhân</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                data-print-reconciliation-report
+                disabled={isParsing || result.rows.length === 0}
+                onClick={handlePrintReport}
+                className="max-sm:w-full"
+              >
+                <PrinterIcon width={18} height={18} />
+                <span>In biên bản A4 / PDF</span>
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-sm text-muted">
+              <span>Xuất cục bộ chuẩn Nghị định 13 &amp; 93</span>
+              <InfoTip variant="help" label="Quy tắc ẩn thông tin cá nhân Nghị định 13 khi tải CSV và in biên bản A4">
+                Tệp CSV tải xuống luôn tự động che SĐT, CCCD, email, số tài khoản đối ứng, tên tệp gốc và vô hiệu hóa
+                công thức Excel (=, +, -, @) — ngay cả khi bạn đang tạm bật xem nguyên văn trên màn hình. Bản in A4 /
+                Lưu PDF tạo biên bản đối soát kèm mã băm SHA-256 và mã QR kiểm chứng độc lập.
+              </InfoTip>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -1144,7 +1388,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h2" />
 
       {/* Filter bar + Privacy Masking Toggle + Search */}
-      <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4">
+      <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4 print:hidden">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 space-y-2">
             <p id={filterGroupId} className="label mb-0">
@@ -1242,7 +1486,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       </div>
 
       {/* Responsive accessible statement table */}
-      <Card className="p-0 sm:p-0" data-statement-ledger-card>
+      <Card className="p-0 sm:p-0 print:hidden" data-statement-ledger-card>
         {visibleRows.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-12 text-center">
             <LedgerIcon width={40} height={40} className="text-muted" />
@@ -1350,7 +1594,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
       {/* Pagination controls when filtered result exceeds 100 rows */}
       {totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted tabular-nums print:hidden">
           <p>
             Trang <strong className="font-semibold text-fg">{safePageIndex + 1}</strong> / {totalPages} (tối đa{" "}
             {MAX_DISPLAY_ROWS} dòng mỗi trang)
@@ -1394,6 +1638,223 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           shareText={buildStatementCheckerShareSummary(result)}
           surface="statement_checker"
         />
+      </div>
+
+      {/* Monochrome-friendly Decree 93/2021 & Decree 13/2023 A4 Reconciliation Certificate (DOS/Give#797) */}
+      <div
+        role="region"
+        aria-labelledby={printHeadingId}
+        data-statement-print-report
+        className="hidden space-y-6 text-fg print:block"
+      >
+        <div className="border-b border-border pb-4 print:break-inside-avoid">
+          <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
+            <ShieldIcon width={16} height={16} className="shrink-0" />
+            <span>GIVE.VN · BIÊN BẢN ĐỐI SOÁT CỤC BỘ (NĐ 93/2021/NĐ-CP &amp; NĐ 13/2023/NĐ-CP)</span>
+          </p>
+          <h2 id={printHeadingId} data-print-report-title className="mt-1 text-h2 text-fg">
+            {printModel.reportTitle}
+          </h2>
+
+          <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 print:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="inline text-muted">Ngân hàng nhận diện: </dt>
+              <dd data-print-bank className="inline font-semibold break-words text-fg tabular-nums">
+                {printModel.bankDisplay}
+              </dd>
+              <span className="text-muted"> ({printModel.detectionMethodLabel})</span>
+            </div>
+
+            <div className="min-w-0 tabular-nums">
+              <dt className="inline text-muted">Kỳ ngày giao dịch: </dt>
+              <dd data-print-period className="inline font-semibold text-fg">
+                {printModel.periodLabel}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="inline text-muted">Nguồn dữ liệu: </dt>
+              <dd data-print-source className="inline font-semibold break-words text-fg">
+                {printModel.sourceSummaryLabel}
+              </dd>
+            </div>
+
+            <div className="min-w-0 tabular-nums">
+              <dt className="inline text-muted">Thời điểm lập biên bản: </dt>
+              <dd data-print-timestamp className="inline font-semibold text-fg">
+                {printModel.printedAtIso ? (
+                  <time dateTime={printModel.printedAtIso}>{printModel.printedAtText} (GMT+7)</time>
+                ) : (
+                  printModel.printedAtText
+                )}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="space-y-3 print:break-inside-avoid">
+          <h3 className="text-h3 text-fg">1. Tổng hợp số liệu thu/chi &amp; đối chiếu mã GV</h3>
+          <dl className="grid gap-3 sm:grid-cols-2 print:grid-cols-4">
+            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+              <dt className="text-xs font-medium text-muted">Tổng giao dịch đã quét</dt>
+              <dd data-print-total-rows className="mt-1 text-base font-bold text-fg tabular-nums">
+                {printModel.totalRows} giao dịch
+              </dd>
+              <p className="mt-0.5 text-xs text-muted tabular-nums">
+                {printModel.inboundCount} khoản thu · {printModel.outboundCount} khoản chi
+              </p>
+            </div>
+
+            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+              <dt className="text-xs font-medium text-muted">Tổng tiền vào</dt>
+              <dd data-print-total-in className="mt-1 text-base font-bold text-fg tabular-nums">
+                {formatVnd(printModel.totalInboundVnd)}
+              </dd>
+              <p className="mt-0.5 text-xs text-muted tabular-nums">
+                Chưa có mã GV: {printModel.unmatchedInboundCount} GD ({formatVnd(printModel.unmatchedInboundVnd)})
+              </p>
+            </div>
+
+            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+              <dt className="text-xs font-medium text-muted">Khớp mã đối chiếu GV</dt>
+              <dd data-print-matched-gv className="mt-1 text-base font-bold text-fg tabular-nums">
+                {printModel.matchedGvCount} giao dịch
+              </dd>
+              <p className="mt-0.5 text-xs text-muted tabular-nums">Tổng khớp: {formatVnd(printModel.matchedGvVnd)}</p>
+            </div>
+
+            <div className="min-w-0 rounded-md border border-border bg-surface p-3">
+              <dt className="text-xs font-medium text-muted">Tổng tiền ra / Giải ngân</dt>
+              <dd data-print-total-out className="mt-1 text-base font-bold text-fg tabular-nums">
+                {formatVnd(printModel.totalOutboundVnd)}
+              </dd>
+              <p className="mt-0.5 text-xs text-muted tabular-nums">{printModel.outboundCount} giao dịch chi</p>
+            </div>
+          </dl>
+        </div>
+
+        <div className="space-y-3">
+          <h3 className="text-h3 text-fg">2. Kiểm chứng chuỗi số dư liên tục (BigInt)</h3>
+          <div
+            data-print-balance-verdict={printModel.balanceStatus}
+            className="rounded-md border border-border bg-surface p-3 print:break-inside-avoid"
+          >
+            <p className="font-semibold text-fg">{printModel.balanceVerdictLabel}</p>
+            <p className="mt-1 text-sm text-muted tabular-nums">{printModel.balanceVerdictDetail}</p>
+          </div>
+
+          {printModel.discrepancies.length > 0 && (
+            <div className="space-y-2">
+              <div className="overflow-x-auto rounded-md border border-border">
+                <table data-print-discrepancy-table className="w-full border-collapse text-sm tabular-nums">
+                  <thead>
+                    <tr className="border-b border-border bg-surface text-left">
+                      <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap text-fg">
+                        Dòng #
+                      </th>
+                      <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap text-fg">
+                        Ngày GD
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
+                        Số dư kỳ vọng (VND)
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
+                        Số dư thực tế (VND)
+                      </th>
+                      <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-fg">
+                        Chênh lệch (VND)
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {printModel.discrepancies.map((item) => (
+                      <tr
+                        key={item.rowNumber}
+                        data-print-discrepancy-row={item.rowNumber}
+                        className="border-b border-border last:border-b-0"
+                      >
+                        <td className="px-3 py-2 whitespace-nowrap text-fg">#{item.rowNumber}</td>
+                        <td className="px-3 py-2 whitespace-nowrap text-fg">{item.dateText}</td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap text-fg">
+                          {formatVnd(item.expectedVnd)}
+                        </td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap text-fg">{formatVnd(item.actualVnd)}</td>
+                        <td className="px-3 py-2 text-right font-semibold whitespace-nowrap text-danger">
+                          {item.deltaVnd >= 0 ? "+" : "−"}
+                          {formatVnd(Math.abs(item.deltaVnd))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {printModel.omittedDiscrepancyCount > 0 && (
+                <p data-print-discrepancy-omitted className="text-sm text-muted tabular-nums">
+                  Đã hiển thị {printModel.discrepancies.length} vị trí lệch đầu tiên; còn{" "}
+                  {printModel.omittedDiscrepancyCount} vị trí lệch khác trên tổng {printModel.totalDiscrepancyCount} vị
+                  trí (tải tệp CSV đã ẩn thông tin cá nhân để tra cứu đầy đủ).
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3 print:break-inside-avoid">
+          <h3 className="text-h3 text-fg">3. Mã vân tay tệp gốc SHA-256 &amp; Bảo vệ dữ liệu cá nhân (NĐ 13/2023)</h3>
+          <dl className="space-y-2 rounded-md border border-border bg-surface p-3 text-sm">
+            <div>
+              <dt className="font-medium text-muted">Mã băm SHA-256 tệp sao kê gốc:</dt>
+              <dd data-print-sha256 className="mt-0.5 text-fg">
+                {printModel.sha256Hex ? (
+                  <MachineId className="text-fg">{printModel.sha256Hex}</MachineId>
+                ) : (
+                  <span className="text-muted">{printModel.sha256Display}</span>
+                )}
+              </dd>
+            </div>
+
+            <div>
+              <dt className="font-medium text-muted">Tuân thủ Nghị định 13/2023/NĐ-CP:</dt>
+              <dd data-print-pii-summary className="mt-0.5 text-fg tabular-nums">
+                {printModel.piiSummaryText}
+              </dd>
+            </div>
+
+            {printModel.truncationNotes.length > 0 && (
+              <div>
+                <dt className="font-medium text-muted">Phạm vi đọc trên trình duyệt:</dt>
+                <dd data-print-truncation-notes className="mt-0.5 text-fg tabular-nums">
+                  {printModel.truncationNotes.join(" ")}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </div>
+
+        {printModel.verificationQr && (
+          <VerificationQrCard
+            campaignTitle={`Đối soát sao kê ${printModel.bankName} trên Give.vn`}
+            statementQr={printModel.verificationQr}
+            reportQr={printModel.verificationQr}
+            generatedAtText={printModel.printedAtText}
+            generatedAtIso={printModel.printedAtIso}
+          />
+        )}
+
+        <div data-print-signatures className="space-y-3 border-t border-border pt-4 print:break-inside-avoid">
+          <h3 className="text-h3 text-fg">Xác nhận của đơn vị / nhóm lập biên bản</h3>
+          <div className="grid gap-6 pt-2 text-sm sm:grid-cols-2 print:grid-cols-2">
+            <div className="space-y-12 rounded-md border border-dashed border-border p-4 text-center">
+              <p className="font-semibold text-fg">Người thực hiện đối soát</p>
+              <p className="text-xs text-muted">(Ký, ghi rõ họ tên)</p>
+            </div>
+            <div className="space-y-12 rounded-md border border-dashed border-border p-4 text-center">
+              <p className="font-semibold text-fg">Đại diện nhóm / tổ chức xác nhận</p>
+              <p className="text-xs text-muted">(Ký, đóng dấu nếu có)</p>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   )

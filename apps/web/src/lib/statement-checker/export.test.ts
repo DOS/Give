@@ -1,0 +1,296 @@
+import { createHash } from "node:crypto"
+
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  buildReconciliationPrintModel,
+  buildRedactedStatementCsv,
+  computeFileSha256Hex,
+  MAX_PRINT_DISCREPANCY_ROWS,
+  REDACTED_STATEMENT_CSV_HEADERS,
+  scrubDecree13ExportText,
+  STATEMENT_CHECKER_CANONICAL_URL,
+} from "./export"
+import { analyzeSampleBank, analyzeStatementCsv, analyzeStatementGrid } from "./index"
+import { makeReferenceCode } from "./reconciliation-matcher"
+import type { ParsedStatementRow, StatementCheckResult } from "./types"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("computeFileSha256Hex (DOS/Give#797)", () => {
+  it("computes exact lowercase 64-char SHA-256 hex for UTF-8 CSV bytes, PDF bytes, and empty buffers", async () => {
+    const csvPayload = "Ngày GD,Ghi nợ,Ghi có,Số dư,Nội dung\n16/12/2026,0,2.500.000,12.500.000,Ủng hộ đồng bào\n"
+    const csvBytes = new TextEncoder().encode(csvPayload)
+    const expectedCsvHex = createHash("sha256").update(csvBytes).digest("hex")
+
+    const arrayBuffer = csvBytes.buffer.slice(csvBytes.byteOffset, csvBytes.byteOffset + csvBytes.byteLength)
+    expect(await computeFileSha256Hex(arrayBuffer)).toBe(expectedCsvHex)
+    expect(await computeFileSha256Hex(csvBytes)).toBe(expectedCsvHex)
+
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x00, 0xff, 0x7f])
+    const expectedPdfHex = createHash("sha256").update(pdfBytes).digest("hex")
+    expect(await computeFileSha256Hex(pdfBytes)).toBe(expectedPdfHex)
+
+    expect(await computeFileSha256Hex(new ArrayBuffer(0))).toBe(
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    )
+  })
+
+  it("returns null gracefully without throwing when Web Crypto subtle.digest is unavailable or fails", async () => {
+    vi.stubGlobal("crypto", undefined)
+    expect(await computeFileSha256Hex(new ArrayBuffer(8))).toBeNull()
+
+    vi.stubGlobal("crypto", { subtle: undefined })
+    expect(await computeFileSha256Hex(new ArrayBuffer(8))).toBeNull()
+
+    vi.stubGlobal("crypto", {
+      subtle: {
+        digest: vi.fn().mockRejectedValue(new Error("WebCrypto unavailable in non-secure context")),
+      },
+    })
+    expect(await computeFileSha256Hex(new ArrayBuffer(8))).toBeNull()
+
+    vi.stubGlobal("crypto", {
+      subtle: {
+        digest: vi.fn().mockResolvedValue(new ArrayBuffer(16)),
+      },
+    })
+    expect(await computeFileSha256Hex(new ArrayBuffer(8))).toBeNull()
+
+    vi.unstubAllGlobals()
+    expect(await computeFileSha256Hex("not-a-buffer" as unknown as ArrayBuffer)).toBeNull()
+  })
+})
+
+describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Give#797)", () => {
+  it("always serializes masked PII and sanitized filename, never leaking raw phones, CCCDs, accounts, emails, names, or local filename", () => {
+    const gvCode = makeReferenceCode("5H9K2M")
+    const csvInput = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Tên người chuyển,Tài khoản đối ứng,Nội dung giao dịch",
+      `10/12/2026,VCB01,0,3.500.000,13.500.000,"NGUYEN VAN BI MAT",19034567890123,"${gvCode} NGUYEN VAN BI MAT 0912345678 CCCD 079123456789 STK 19034567890123 donor.secret@give.vn"`,
+      '11/12/2026,VCB02,1.500.000,0,12.000.000,"CONG TY VAT TU Y TE",0071009876543,"Chi mua vật tư +84 987 654 321"',
+    ].join("\n")
+
+    const result = analyzeStatementCsv(csvInput, {
+      sourceKind: "local_file",
+      sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
+      fileName: "sao-ke-nguyen-van-bi-mat-0912345678-19034567890123.pdf",
+    })
+
+    const fixedNow = new Date("2026-12-16T10:30:00Z")
+    const exported = buildRedactedStatementCsv(result, { now: fixedNow })
+
+    expect(exported.rowCount).toBe(2)
+    expect(exported.filename).toBe("sao-ke-da-che-pii-vietcombank-2026-12-16.csv")
+    expect(exported.csv.startsWith("\uFEFF")).toBe(true)
+
+    const lines = exported.csv.slice(1).split("\r\n")
+    expect(lines[0]).toBe(REDACTED_STATEMENT_CSV_HEADERS.join(","))
+    expect(lines).toHaveLength(3)
+
+    // CRITICAL PRIVACY INVARIANT: ZERO raw PII or local filename anywhere in CSV or download filename
+    const combinedOutput = `${exported.filename}\n${exported.csv}`
+    expect(combinedOutput).not.toContain("0912345678")
+    expect(combinedOutput).not.toContain("987 654 321")
+    expect(combinedOutput).not.toContain("0987654321")
+    expect(combinedOutput).not.toContain("079123456789")
+    expect(combinedOutput).not.toContain("19034567890123")
+    expect(combinedOutput).not.toContain("0071009876543")
+    expect(combinedOutput).not.toContain("donor.secret@give.vn")
+    expect(combinedOutput).not.toContain("CONG TY VAT TU Y TE")
+    expect(combinedOutput).not.toContain("sao-ke-nguyen-van-bi-mat")
+
+    // Masked tokens, allowlisted GV codes, directions, and exact VND integers ARE preserved
+    expect(exported.csv).toContain(gvCode)
+    expect(exported.csv).toContain("09****678")
+    expect(exported.csv).toContain("09****321")
+    expect(exported.csv).toContain("0791****6789")
+    expect(exported.csv).toContain("****0123")
+    expect(exported.csv).toContain("****6543")
+    expect(exported.csv).toContain("[đã ẩn email]")
+    expect(lines[1]).toContain("10/12/2026,Tiền vào,3500000,13500000,")
+    expect(lines[2]).toContain("11/12/2026,Tiền ra,1500000,12000000,,")
+  })
+
+  it("enforces defense-in-depth scrubbing and neutralizes Excel/LibreOffice formula injection (=, +, -, @, tab, cr)", () => {
+    const base = analyzeSampleBank("mb")
+    const poisonedRows: ParsedStatementRow[] = [
+      {
+        ...base.rows[0],
+        dateText: "12/12/2026",
+        direction: "in",
+        amountVnd: 500_000,
+        balanceVnd: -25_000,
+        gvCodes: ["=CMD|'/C calc'!A0", "GV-DEMO-797"],
+        primaryGvCode: "=CMD|'/C calc'!A0",
+        rawDescription: "=CMD|'/C calc'!A0 0912345678",
+        maskedDescription: "=CMD|'/C calc'!A0 0912345678 leak@example.com",
+        counterpartyName: "TEN DOI UNG BI MAT",
+        counterpartyAccountRaw: "19034567890123",
+        counterpartyAccountMasked: "19034567890123",
+      },
+      {
+        ...base.rows[1],
+        dateText: "+13/12/2026",
+        direction: "out",
+        amountVnd: 200_000,
+        balanceVnd: null,
+        gvCodes: [],
+        primaryGvCode: null,
+        rawDescription: "\t=SUM(A1:A2)",
+        maskedDescription: "\t=SUM(A1:A2) CCCD 079123456789",
+        counterpartyName: "NGUYEN BI MAT",
+        counterpartyAccountRaw: "NGUYEN BI MAT",
+        counterpartyAccountMasked: "NGUYEN BI MAT",
+      },
+      {
+        ...base.rows[2],
+        dateText: "14/12/2026",
+        direction: "in",
+        amountVnd: 100_000,
+        balanceVnd: 75_000,
+        gvCodes: [],
+        primaryGvCode: null,
+        rawDescription: "@SUM(A1:A2)",
+        maskedDescription: "@SUM(A1:A2) -100",
+        counterpartyAccountRaw: null,
+        counterpartyAccountMasked: null,
+      },
+    ]
+
+    const customResult: StatementCheckResult = {
+      ...base,
+      sourceKind: "sample",
+      fileName: "secret-local-file-0912345678.csv",
+      rows: poisonedRows,
+    }
+
+    const exported = buildRedactedStatementCsv(customResult, {
+      now: new Date("2026-12-16T20:00:00+07:00"),
+    })
+
+    expect(exported.filename).toBe("sao-ke-mau-da-che-pii-mb-bank-2026-12-16.csv")
+    expect(exported.csv).not.toContain("0912345678")
+    expect(exported.csv).not.toContain("079123456789")
+    expect(exported.csv).not.toContain("19034567890123")
+    expect(exported.csv).not.toContain("leak@example.com")
+    expect(exported.csv).not.toContain("NGUYEN BI MAT")
+    expect(exported.csv).not.toContain("TEN DOI UNG BI MAT")
+
+    // Formula triggers are prefixed with apostrophe (') by @/lib/csv and non-GV codes are dropped
+    expect(exported.csv).toContain("'-25000")
+    expect(exported.csv).toContain(",GV-DEMO-797,")
+    expect(exported.csv).toContain("'=CMD|'/C calc'!A0 09****678 [đã ẩn email]")
+    expect(exported.csv).toContain("'+13/12/2026")
+    expect(exported.csv).toContain("'\t=SUM(A1:A2) CCCD 0791****6789")
+    expect(exported.csv).toContain("'@SUM(A1:A2) -100")
+    expect(exported.csv).toContain(",****0123")
+
+    expect(scrubDecree13ExportText("Liên hệ a@b.vn hoặc 0901234567")).toBe("Liên hệ [đã ẩn email] hoặc 09****567")
+  })
+})
+
+describe("buildReconciliationPrintModel A4 report builder (DOS/Give#797)", () => {
+  it("derives date range across newest-first rows, normalizes SHA-256, formats GMT+7 timestamp, and generates canonical QR", () => {
+    const gvCode = makeReferenceCode("8P3R6W")
+    const newestFirstGrid = [
+      ["NGÂN HÀNG TMCP ĐẦU TƯ VÀ PHÁT TRIỂN VIỆT NAM - BIDV"],
+      ["Ngày GD", "Số CT", "Ghi nợ", "Ghi có", "Số dư", "Nội dung"],
+      ["15/11/2026 14:20", "BIDV03", "500.000", "0", "14.500.000", "Chi mua chăn ấm"],
+      ["08/11/2026 09:05", "BIDV02", "0", "3.000.000", "15.000.000", `${gvCode} TRAN THI B 0912345678`],
+      ["01/11/2026 08:00", "BIDV01", "0", "2.000.000", "12.000.000", "Ủng hộ đầu kỳ"],
+    ]
+
+    const result = analyzeStatementGrid(newestFirstGrid, {
+      sourceKind: "local_file",
+      sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
+      fileName: "bidv-private-filename-0912345678.pdf",
+      truncatedByParser: true,
+      pdfMeta: {
+        totalPages: 180,
+        processedPages: 150,
+        truncatedByPages: true,
+      },
+    })
+
+    const rawSha = "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"
+    const printedAt = new Date("2026-12-16T08:05:00.000Z") // 15:05 16/12/2026 in Asia/Ho_Chi_Minh
+
+    const model = buildReconciliationPrintModel(result, {
+      sha256Hex: rawSha,
+      printedAt,
+      fileKind: "pdf",
+    })
+
+    expect(model.bankName).toBe("BIDV")
+    expect(model.bankBin).toBe("970418")
+    expect(model.bankDisplay).toBe("BIDV (BIN 970418)")
+    expect(model.periodLabel).toBe("01/11/2026 – 15/11/2026")
+    expect(model.totalRows).toBe(3)
+    expect(model.inboundCount).toBe(2)
+    expect(model.outboundCount).toBe(1)
+    expect(model.totalInboundVnd).toBe(5_000_000)
+    expect(model.totalOutboundVnd).toBe(500_000)
+    expect(model.matchedGvCount).toBe(1)
+    expect(model.matchedGvVnd).toBe(3_000_000)
+    expect(model.unmatchedInboundCount).toBe(1)
+    expect(model.unmatchedInboundVnd).toBe(2_000_000)
+    expect(model.balanceStatus).toBe("continuous")
+    expect(model.balanceVerdictLabel).toBe("Khớp số dư liên tục 100%")
+    expect(model.balanceVerdictDetail).toContain("thứ tự mới đến cũ")
+    expect(model.sha256Hex).toBe(rawSha.toLowerCase())
+    expect(model.sha256Display).toBe(rawSha.toLowerCase())
+    expect(model.printedAtText).toBe("15:05 16/12/2026")
+    expect(model.printedAtIso).toBe("2026-12-16T08:05:00.000Z")
+    expect(model.sourceSummaryLabel).toContain("150/180 trang")
+    expect(model.sourceSummaryLabel).not.toContain("bidv-private-filename")
+    expect(model.sourceSummaryLabel).not.toContain("0912345678")
+    expect(model.truncationNotes).toHaveLength(2)
+    expect(model.verificationUrl).toBe(STATEMENT_CHECKER_CANONICAL_URL)
+    expect(model.verificationQr?.url).toBe(STATEMENT_CHECKER_CANONICAL_URL)
+    expect(model.verificationQr?.path.length).toBeGreaterThan(20)
+  })
+
+  it("caps balance discrepancies at top 20 rows, omits SHA-256 on sample presets, and supports SSR null printedAt", () => {
+    // Build a 27-row statement where 25 transitions have tampered balances
+    const rows: string[][] = [["Ngày GD", "Số CT", "Ghi nợ", "Ghi có", "Số dư", "Nội dung"]]
+    for (let i = 0; i < 26; i += 1) {
+      const day = String((i % 28) + 1).padStart(2, "0")
+      const tamperedBalance = 10_000_000 + i * 777_000
+      rows.push([`${day}/11/2026`, `CT${i + 1}`, "0", "1.000.000", String(tamperedBalance), `Giao dịch ${i + 1}`])
+    }
+
+    const brokenResult = analyzeStatementGrid(rows, {
+      sourceKind: "local_file",
+      sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
+      fileName: "broken.csv",
+    })
+
+    const brokenModel = buildReconciliationPrintModel(brokenResult, {
+      sha256Hex: "not-a-valid-sha",
+      printedAt: null,
+      fileKind: "csv",
+    })
+
+    expect(brokenModel.balanceStatus).toBe("discrepancy")
+    expect(brokenModel.totalDiscrepancyCount).toBe(25)
+    expect(brokenModel.discrepancies).toHaveLength(MAX_PRINT_DISCREPANCY_ROWS)
+    expect(brokenModel.omittedDiscrepancyCount).toBe(5)
+    expect(brokenModel.sha256Hex).toBeNull()
+    expect(brokenModel.sha256Display).toContain("Không khả dụng")
+    expect(brokenModel.printedAtIso).toBeUndefined()
+    expect(brokenModel.printedAtText).toBe("Theo thời điểm in trên trình duyệt")
+
+    // Sample preset must always clear sha256Hex even if a caller passes one
+    const sampleModel = buildReconciliationPrintModel(analyzeSampleBank("vcb"), {
+      sha256Hex: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      samplePeriodLabel: "01/11/2026 – 07/11/2026",
+    })
+    expect(sampleModel.sourceKind).toBe("sample")
+    expect(sampleModel.sha256Hex).toBeNull()
+    expect(sampleModel.sha256Display).toContain("Không áp dụng")
+  })
+})
