@@ -1,6 +1,15 @@
 "use client"
 
-import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react"
 
 import type { AmbassadorActionState } from "@/app/chien-dich/[slug]/ambassador-actions"
 import { buttonClass } from "@/components/ui/Button"
@@ -143,7 +152,17 @@ export function AmbassadorLinkDialog({
         </div>
       )}
 
-      <form action={formAction} className="mt-6 space-y-6">
+      <form
+        action={formAction}
+        className="mt-6 space-y-6"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (pending) return
+          const submitter = (event.nativeEvent as SubmitEvent).submitter
+          const formData = new FormData(event.currentTarget, submitter)
+          startTransition(() => formAction(formData))
+        }}
+      >
         <Field
           htmlFor="ambassador-display-name"
           label="Tên hiển thị khi lan tỏa"

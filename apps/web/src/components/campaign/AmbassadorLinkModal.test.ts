@@ -153,7 +153,7 @@ describe("AmbassadorLinkModal (DOS/Give#319 & #786)", () => {
 
       const form = dialog.querySelector<HTMLFormElement>("form")!
       await act(async () => {
-        form.requestSubmit()
+        form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
       })
 
       expect(action).toHaveBeenCalledTimes(1)
