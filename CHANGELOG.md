@@ -12,6 +12,89 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v41 (2026-12-16)
+
+Changes on `dev` since Give v40.3 (`0b883e8c`, 1:1 Sponsor Match -> `DonateForm`
+Live Impact Bridge & Mobile Native VietQR Share, `/kiem-tra-sao-ke` Web Crypto
+SHA-256 + Decree 13 PII-Redacted CSV + Decree 93 A4 Print Certificate,
+`/du-toan` -> `/tao-chien-dich` Budget Bridge & `#lan-toa` Campaign Launch Kit,
+and Zero-PII CSR 1:1 Funnel + `/u/[handle]` Share Bar + 8-Surface Custom-Host
+Origin Normalization — 100% App-only release, zero database schema changes, zero
+new npm dependencies):
+
+- 1:1 Sponsor Match -> `DonateForm` Bridge, Live Impact Preview, Progressive
+  `<InfoTip>` Copy & Mobile Native VietQR Share: connects the `SponsorMatchCard`
+  1:1 matching calculator CTA directly to `DonateForm` via sanitized
+  `?amount=<vnd>#ung-ho` and a same-page `give:prefill-donate-amount` custom
+  event without reload, renders a calm 1-line `aria-live="polite"` 1:1 sponsor
+  match and non-double-counted milestone impact preview above the submit CTA,
+  moves multi-sentence anonymous and message helper paragraphs into progressive
+  `<InfoTip>` / `<Field info>` disclosures, upgrades `SaveQrButton` with mobile
+  native Web Share Level 2 VietQR PNG sharing (`navigator.canShare({ files })`)
+  with `AbortError`-safe cancellation and PNG download fallback, and adds a
+  1-tap `"Sao chép đủ thông tin"` action in `TransferDetails` (`#796` / `#802`,
+  `c7f0f0b3`).
+- `/kiem-tra-sao-ke` Offline Web Crypto SHA-256 Fingerprint, Decree 13
+  PII-Redacted CSV Export & Decree 93 A4 Portrait Print Certificate: computes an
+  offline Web Crypto SHA-256 reconciliation fingerprint without blocking initial
+  ledger rendering, adds a Decree 13 PII-redacted UTF-8 BOM CSV export with Blob
+  URL cleanup on unmount, and injects route-scoped monochrome-friendly Decree
+  93/13 A4 portrait print rules (`DECREE_93_A4_PRINT_CSS`,
+  `decree93-report-root`, `VerificationQrCard`) on `/kiem-tra-sao-ke` (`#797` /
+  `#803`, `e6f21a54`).
+- `/du-toan` -> `/tao-chien-dich` Budget Bridge & In-Workbench Campaign Launch
+  Kit (`#lan-toa`): bridges `BudgetPlannerClient` on `/du-toan` directly into
+  `/tao-chien-dich` via `buildLaunchReturnPath` (prefilling campaign kind,
+  PII-scrubbed title, and exact VND goal alongside 1-click Markdown budget
+  copy), adds `CampaignLaunchKitPanel` (`#lan-toa`) on `/me/campaigns/[id]` for
+  public campaigns with strict `#264` `content_only` co-organizer safety,
+  `isPrintablePosterEligible` and `/sao-ke` gating, `resolveDisplayOrigin`
+  canonical URLs, and 3 Vietnamese outreach templates, and links `AnalyticsTab`
+  `GoalPacingCard` (`needs_push`) directly to `/me/campaigns/[id]#lan-toa`
+  (`#798` / `#800`, `5c566cd1`).
+- Zero-PII CSR 1:1 Scenario Funnel, `/u/[handle]` Share Bar & 8-Surface
+  Custom-Host Origin Normalization: connects the zero-PII CSR 1:1 scenario
+  funnel across `/doanh-nghiep` (`SponsorMatchCalculator` ↔
+  `PilotInquiryFormClient` `#dang-ky`) and `/de-xuat-csr` (`CsrProposalClient`)
+  under a strict 6-key Decree 13 non-PII allowlist (`sector`, `cap`, `goal`,
+  `ratio`, `title`, `days`), renders `ShareButtons` on `/u/[handle]` with a
+  zero-PII scorecard summary and allowlisted `organizer_profile` GA4 share
+  surface, and standardizes hydration-safe `resolveDisplayOrigin` +
+  `useSyncExternalStore` across all 8 remaining client share, embed, poster, and
+  invite components (`ShareButtons`, `EmbedWidgetPanel`,
+  `OrganizerEmbedDisclosure`, `QrPosterModal`, `AmbassadorLinkDialog`,
+  `MyAmbassadorLinksSection`, `CampaignUpdatePermalinkButton`,
+  `CreateInviteForm`) (`#799` / `#801`, `be4bfec3`).
+
+### Give v40.3 (2026-12-16)
+
+Changes on `dev` since Give v40.2 (`91d99c3b`, Custom-Host Receipt/Tracking
+Origin Normalization, Campaign Detail Modal & Organizer AI Coach Bundle
+Code-Splitting, and Give v40.2 / `#254` SES Prod / `#23` Beta M1 E2E Docs Sync —
+100% App & Docs release, zero database schema changes, zero new npm
+dependencies):
+
+- Custom-Host Origin Normalization on Verified Receipts & Tracking Links: adds
+  `resolveDisplayOrigin` (`apps/web/src/lib/auth/origin.ts`) paired with
+  hydration-safe client upgrades on `VerifiedReceiptCard`,
+  `VerifiedPledgeReceiptCard`, `TrackingLinkButton`, and `ThankYouCardButton` so
+  active custom hosts (such as `https://beta.give.vn` and `https://give.vn`) win
+  over `*.vercel.app` preview aliases (`#785` / `#789`, `26513778`).
+- Campaign Detail Modal & Organizer AI Coach Bundle Code-Splitting (`>330 KB`):
+  code-splits `QrPosterModal`, `AmbassadorLinkDialog`, `EmbedWidgetPanel`, and
+  signed-in `ReportCampaignForm` via `next/dynamic` (`ssr: false`) with direct
+  hover/focus `import()` preloading and zero-JS static `<details>` for
+  signed-out guests on `/chien-dich/[slug]`, isolates the 3 organizer AI Coaches
+  (`>330 KB`: `CampaignPreflightAssistant`, `CampaignUpdateAssistant`,
+  `ClosingImpactAssistant`) behind `LazyOrganizerCoaches` on
+  `/me/campaigns/[id]`, and tightens `SampleProjectCover` responsive `sizes`
+  (`#786` / `#790`, `2ebd8860`).
+- Give v40.2, `#254` AWS SES Production & `#23` Beta M1 E2E Docs Sync: syncs
+  `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7) through Give v40.2 (`91d99c3b`),
+  `#254` AWS SES Production live delivery closure, and `#23` Beta M1 automated
+  E2E acceptance verification (`#787` / `#788`, `e9f4d41b`).
+
 ### Give v40.2 (2026-12-16)
 
 Changes on `dev` since Give v40.1 (`1166552c`, Core Web Vitals Font/Bundle/INP
@@ -4361,3 +4444,42 @@ Promoted with JOY's approval:
   `provider_message_id: 010e01a27e55a857-0bea3587-e2ea-42c4-8578-aae14b6ff1e9-000000`)
   with confirmed inbox delivery to `joy@dos.ai` (`From: Give <no-reply@give.vn>`,
   `message_id: 1a27e55ac0c3fe8c`), closing `#254`.
+
+- **Give v40.3 (`#785`–`#787`, 100% App & Docs release):** Give `main` merged
+  `dev` through `PR #792` (merge commit
+  `0b883e8ca45540bb463ece8c7095710975cba577`, Vercel deployment
+  `546VWpmwXtHekk6Te8JbmDdi2bom`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying custom-host origin normalization
+  (`resolveDisplayOrigin`) on `VerifiedReceiptCard`,
+  `VerifiedPledgeReceiptCard`, `TrackingLinkButton`, and `ThankYouCardButton`
+  (`#785` / `PR #789`, `26513778`), `next/dynamic` bundle code-splitting for
+  `QrPosterModal`, `AmbassadorLinkDialog`, `EmbedWidgetPanel`, signed-in
+  `ReportCampaignForm` (zero-JS `<details>` for guests), and 3 organizer AI
+  Coaches (`>330 KB`) via `LazyOrganizerCoaches` plus tightened
+  `SampleProjectCover` `sizes` (`#786` / `PR #790`, `2ebd8860`), and Give v40.2,
+  `#254` AWS SES Production, and `#23` Beta M1 E2E documentation sync (`#787` /
+  `PR #788`, `e9f4d41b`).
+
+- **Give v41 (`#796`–`#799`, 100% App-only release):** Give `main` merged `dev`
+  through `PR #804` (merge commit `ec98652da0e05031cc88871de18ab2d8adb6a279`,
+  Vercel deployment `7udgQqbMvYus4F1c9EzwLk5sNsco`, zero new database
+  migrations, zero new npm dependencies, `$0` Vercel AI Gateway spend, verified
+  live on `https://give.vn`), deploying the `SponsorMatchCard` 1:1 matching
+  calculator -> `DonateForm` bridge (`?amount=` + `give:prefill-donate-amount`),
+  live `aria-live="polite"` impact preview, progressive `<InfoTip>` /
+  `<Field info>` disclosures, mobile native Web Share Level 2 VietQR PNG sharing
+  (`navigator.canShare({ files })` with `AbortError`-safe fallback), and 1-tap
+  `"Sao chép đủ thông tin"` in `TransferDetails` (`#796` / `PR #802`,
+  `c7f0f0b3`), offline Web Crypto SHA-256 reconciliation fingerprint, Decree 13
+  PII-redacted UTF-8 BOM CSV export, and monochrome-friendly Decree 93/13 A4
+  portrait print certificate (`DECREE_93_A4_PRINT_CSS`, `VerificationQrCard`) on
+  `/kiem-tra-sao-ke` (`#797` / `PR #803`, `e6f21a54`), `/du-toan`
+  `BudgetPlannerClient` -> `/tao-chien-dich` PII-scrubbed prefill return path,
+  in-workbench Campaign Launch Kit (`#lan-toa`, `#264` co-organizer safe,
+  `isPrintablePosterEligible` gating), and `AnalyticsTab` `needs_push` ->
+  `#lan-toa` link (`#798` / `PR #800`, `5c566cd1`), plus the zero-PII CSR 1:1
+  funnel (`/doanh-nghiep` ↔ `/de-xuat-csr` ↔ `#dang-ky`), `/u/[handle]`
+  organizer profile `ShareButtons`, and `resolveDisplayOrigin` standardization
+  across all 8 remaining client share/embed/poster/invite components (`#799` /
+  `PR #801`, `be4bfec3`).
