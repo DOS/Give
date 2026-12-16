@@ -23,7 +23,7 @@ import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
-import { Separator } from "@/components/ui/Separator"
+import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { formatVnd } from "@/lib/format"
 import { buildLocalCheckerAiSummaryInput } from "@/lib/statement-ai-summary"
@@ -300,12 +300,13 @@ function SpinnerIcon() {
 
 /**
  * Interactive privacy-first in-browser statement checker (`/kiem-tra-sao-ke`,
- * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#608, DOS/Give#624).
+ * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#608, DOS/Give#624, DOS/Give#755).
  *
  * Strict invariants:
- * - Dropzone-first UX: local file dropzone sits at the top (zero "Bước 1 / Bước 2" friction),
+ * - Above-the-fold dropzone-first UX: tactile dashed local file dropzone sits directly at
+ *   the top (zero nested outer card, zero stacked duplicate headings, zero "Bước 1 / Bước 2"),
  *   supporting digital bank PDFs (<= 15 MB, <= 150 pages) plus CSV, TSV, and Excel (.xlsx, <= 5 MB),
- *   with 9 instant 1-tap demo sample presets placed compactly below.
+ *   with 9 instant 1-tap demo sample chips integrated directly underneath in one swipeable row.
  * - Default flow makes ZERO network requests and zero server/Supabase imports.
  * - Optional, strictly opt-in AI column mapper is offered ONLY after a local column-detection
  *   error (never for scanned/encrypted PDFs) and sends ONLY a locally anonymized <= 15-row
@@ -315,7 +316,7 @@ function SpinnerIcon() {
  * - Auto-masks phone numbers, CCCD IDs, and account numbers by default (toggleable).
  * - Adheres to DESIGN.md (zero nested bordered cards, semantic tokens only, `min-h-11`, `tabular-nums`).
  */
-export function StatementCheckerClient() {
+export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?: string } = {}) {
   const uid = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const requestSeqRef = useRef(0)
@@ -656,246 +657,247 @@ export function StatementCheckerClient() {
         {announcement}
       </div>
 
-      {/* Dropzone-first primary input card (local zero-upload file dropzone on top, sample strip below) */}
-      <Card data-statement-input-card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <CardTitle as="h3">Kiểm tra sao kê ngân hàng tự động</CardTitle>
-            <InfoTip label="Cách tự động nhận diện ngân hàng và đối soát cục bộ" variant="help">
-              Thả tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hoặc Excel (.xlsx) — không cần chọn ngân hàng trước. Công
-              cụ tự nhận diện 47 ngân hàng NAPAS và đối soát số dư ngay trong bộ nhớ trình duyệt.
-            </InfoTip>
-          </div>
-          <CardDescription className="max-w-[68ch]">
-            Tự động nhận diện 47 ngân hàng NAPAS ngay trên trình duyệt — không cần chọn ngân hàng trước.
-          </CardDescription>
-        </CardHeader>
+      {/* Above-the-fold dropzone + 9 bank quick-chips (zero outer card border, zero nested boxes) */}
+      <div data-statement-input-card className="min-w-0 space-y-4">
+        <div
+          data-dropzone
+          data-dragging={isDragging ? "true" : "false"}
+          onDragEnter={handleDragOver}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={cn(
+            "min-w-0 rounded-md border border-dashed p-4 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none sm:p-6",
+            isDragging ? "border-primary bg-primary-soft" : "border-border bg-surface hover:border-primary"
+          )}
+        >
+          <input
+            ref={fileInputRef}
+            id={fileInputId}
+            type="file"
+            accept=".csv,.tsv,.txt,.xlsx,.pdf"
+            aria-describedby={fileHintId}
+            aria-invalid={errorState ? "true" : undefined}
+            onChange={handleFileChange}
+            className="sr-only"
+          />
 
-        <CardContent className="space-y-6">
-          {/* Primary action: Local zero-upload file dropzone */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <label htmlFor={fileInputId} className="label mb-0">
-                Kiểm tra tệp sao kê từ máy bạn (0 tải lên máy chủ)
-              </label>
-              <InfoTip label="Giới hạn dung lượng và định dạng tệp sao kê">
-                PDF gốc kỹ thuật số: tối đa 15 MB · 150 trang. CSV, TSV, Excel (.xlsx): tối đa 5 MB · 5.000 dòng. 100%
-                cục bộ trên trình duyệt (0 tải lên máy chủ).
-              </InfoTip>
-            </div>
-
-            <div
-              data-dropzone
-              data-dragging={isDragging ? "true" : "false"}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              className={cn(
-                "rounded-md p-6 transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary motion-reduce:transition-none",
-                isDragging ? "bg-primary-soft" : "bg-surface"
-              )}
-            >
-              <input
-                ref={fileInputRef}
-                id={fileInputId}
-                type="file"
-                accept=".csv,.tsv,.txt,.xlsx,.pdf"
-                aria-describedby={fileHintId}
-                aria-invalid={errorState ? "true" : undefined}
-                onChange={handleFileChange}
-                className="sr-only"
-              />
-
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <p className="font-semibold text-fg">
-                    {isDragging
-                      ? "Thả tệp sao kê vào đây để tự động nhận diện và đọc ngay trên trình duyệt"
-                      : "Kéo thả tệp PDF sao kê gốc, CSV, TSV hoặc Excel (.xlsx) vào đây"}
-                  </p>
-                  <p id={fileHintId} className="text-sm text-muted">
-                    Tự nhận diện 47 ngân hàng NAPAS · PDF gốc, CSV, TSV, Excel (.xlsx) · 0 tải lên máy chủ.
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 flex-wrap items-center gap-3">
-                  <label htmlFor={fileInputId} className="btn-primary cursor-pointer">
-                    {isParsing ? (isReadingPdf ? "Đang đọc PDF..." : "Đang đọc tệp...") : "Chọn tệp từ máy"}
-                  </label>
-
-                  {result.sourceKind === "local_file" && (
-                    <Button variant="ghost" size="md" onClick={() => selectSampleBank(activeSampleId)}>
-                      Quay lại sao kê mẫu
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {result.sourceKind === "local_file" && result.fileName && (
-                <p data-local-file-name className="mt-3 text-sm font-medium text-primary">
-                  Đang phân tích cục bộ tệp: <strong className="font-semibold">{result.fileName}</strong>
-                </p>
-              )}
-            </div>
-
-            {isParsing && (isReadingPdf || pdfProgress !== null) && (
-              <div data-pdf-progress-panel className="space-y-3 rounded-md bg-surface p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <SpinnerIcon />
-                    <div className="min-w-0">
-                      <p className="font-semibold text-fg tabular-nums" data-pdf-progress-text>
-                        {pdfProgress
-                          ? `Đang đọc PDF cục bộ: trang ${pdfProgress.currentPage} / ${pdfProgress.totalPages}...`
-                          : "Đang mở tệp PDF cục bộ..."}
-                      </p>
-                      <p className="text-sm text-muted">
-                        Dữ liệu đang được tách bảng trực tiếp trong bộ nhớ trình duyệt (0 tải lên máy chủ).
-                      </p>
-                    </div>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    className="min-h-11 shrink-0"
-                    data-pdf-cancel-btn
-                    onClick={handleCancelLocalRead}
-                  >
-                    Hủy
-                  </Button>
-                </div>
-
-                <Progress
-                  value={pdfProgress ? pdfProgress.currentPage : null}
-                  max={pdfProgress ? pdfProgress.totalPages : 100}
-                  size="md"
-                  track="border"
-                  tone="primary"
-                  aria-label="Tiến trình đọc sao kê PDF cục bộ"
-                  getValueLabel={(val, max) => `Trang ${val} / ${max}`}
-                />
-              </div>
-            )}
-
-            {errorState?.code === "PDF_SCANNED_NO_TEXT" && (
-              <Callout
-                tone="warning"
-                role="alert"
-                data-pdf-scanned-callout
-                title="Tệp PDF này là bản scan / ảnh chụp (không có lớp chữ kỹ thuật số)"
-              >
-                <p className="max-w-[68ch] text-sm text-fg">
-                  Tệp PDF bạn chọn chỉ chứa hình ảnh trang in nên trình duyệt không thể đọc lớp văn bản để đối soát số
-                  dư liên tục chính xác.
-                </p>
-                <p className="max-w-[68ch] text-sm text-fg">
-                  Bạn hãy tải tệp <strong className="font-semibold text-fg">PDF sao kê gốc kỹ thuật số</strong> hoặc{" "}
-                  <strong className="font-semibold text-fg">Excel (.xlsx) / CSV</strong> trực tiếp từ ứng dụng hoặc
-                  Internet Banking của ngân hàng rồi thả lại vào đây.
-                </p>
-                <div className="pt-1">
-                  <ButtonLink href="/kiem-tra-ai" variant="secondary" size="md" className="text-primary">
-                    Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra-ai
-                  </ButtonLink>
-                </div>
-              </Callout>
-            )}
-
-            {errorState?.code === "PDF_ENCRYPTED" && (
-              <Callout
-                tone="danger"
-                role="alert"
-                data-pdf-encrypted-callout
-                title="Tệp PDF sao kê đang được bảo vệ bằng mật khẩu"
-              >
-                <p className="max-w-[68ch] text-sm text-fg">
-                  Ngân hàng thường đặt mật khẩu mặc định cho tệp PDF sao kê gửi qua email (ví dụ: CCCD, ngày sinh hoặc
-                  mã khách hàng). Vì Give xử lý 100% cục bộ và không gửi tệp lên máy chủ, công cụ không tự mở khóa mật
-                  khẩu.
-                </p>
-                <p className="max-w-[68ch] text-sm text-fg">
-                  Hãy mở tệp PDF trên thiết bị cá nhân rồi lưu hoặc in lại thành bản{" "}
-                  <strong className="font-semibold text-fg">PDF không mật khẩu</strong>, hoặc xuất bản{" "}
-                  <strong className="font-semibold text-fg">PDF không khóa / Excel (.xlsx) / CSV</strong> từ ứng dụng
-                  ngân hàng rồi thử lại.
-                </p>
-              </Callout>
-            )}
-
-            {errorState && errorState.code !== "PDF_SCANNED_NO_TEXT" && errorState.code !== "PDF_ENCRYPTED" && (
-              <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
-                <p className="text-sm text-fg">{errorState.message}</p>
-              </Callout>
-            )}
-
-            {pendingSource && errorState?.code !== "PDF_SCANNED_NO_TEXT" && errorState?.code !== "PDF_ENCRYPTED" && (
-              <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
-                <div className="flex items-start gap-2.5">
-                  <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="font-semibold text-fg">
-                        Tệp có tên cột lạ? Nhờ DOS Claw AI nhận diện vị trí cột (tùy chọn)
-                      </p>
-                      <InfoTip
-                        id={aiPrivacyHintId}
-                        variant="help"
-                        label="Chi tiết dữ liệu ẩn danh gửi cho DOS Claw AI khi nhận diện cột"
-                      >
-                        Chỉ gửi tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 15 dòng, ≤ 8 KB —
-                        tuyệt đối không tải lên tệp PDF/Excel/CSV gốc) tới DOS Claw AI. Toàn bộ phép toán đối soát số dư
-                        VND và lọc mã GV vẫn chạy 100% cục bộ trên trình duyệt.
-                      </InfoTip>
-                    </div>
-                    <p className="max-w-[68ch] text-sm text-muted">
-                      Chỉ gửi 3 dòng mẫu đã ẩn PII (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục bộ.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    data-ai-map-trigger
-                    aria-describedby={aiPrivacyHintId}
-                    aria-busy={isAiMapping || undefined}
-                    disabled={isAiMapping || isParsing}
-                    onClick={() => void handleOptInAiColumnMap()}
-                  >
-                    {isAiMapping ? (
-                      <>
-                        <SpinnerIcon />
-                        <span>Đang nhờ AI nhận diện cấu trúc cột...</span>
-                      </>
-                    ) : (
-                      <>
-                        <SparkIcon width={18} height={18} />
-                        <span>Nhờ AI nhận diện cột (chỉ gửi 3 dòng đầu đã ẩn danh)</span>
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {aiErrorMessage && (
-                  <Callout tone="warning" role="alert" data-ai-mapper-error title="Chưa thể nhận diện cột bằng AI">
-                    <p className="text-sm text-fg">{aiErrorMessage}</p>
-                  </Callout>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "inline-flex size-11 shrink-0 items-center justify-center rounded transition-colors duration-150 motion-reduce:transition-none",
+                  isDragging ? "bg-raised text-primary" : "bg-primary-soft text-primary"
                 )}
+              >
+                <LedgerIcon width={24} height={24} />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="text-base font-semibold text-fg">
+                  {isDragging
+                    ? "Thả tệp sao kê vào đây để tự động nhận diện và đối soát ngay"
+                    : "Kéo thả tệp sao kê PDF gốc, CSV, TSV hoặc Excel (.xlsx) vào đây"}
+                </p>
+                <p id={fileHintId} className="text-sm text-muted tabular-nums">
+                  PDF gốc (≤ 15 MB · 150 trang) · CSV, TSV, XLSX (≤ 5 MB · 5.000 dòng) · 0 tải lên máy chủ
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
+              <label htmlFor={fileInputId} className="btn-primary cursor-pointer max-sm:w-full">
+                {isParsing ? (isReadingPdf ? "Đang đọc PDF..." : "Đang đọc tệp...") : "Chọn tệp từ máy"}
+              </label>
+
+              {result.sourceKind === "local_file" && (
+                <Button
+                  variant="ghost"
+                  size="md"
+                  className="max-sm:w-full"
+                  onClick={() => selectSampleBank(activeSampleId)}
+                >
+                  Quay lại sao kê mẫu
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {result.sourceKind === "local_file" && result.fileName && (
+            <p data-local-file-name className="mt-3 text-sm font-medium text-primary">
+              Đang phân tích cục bộ tệp: <strong className="font-semibold break-all">{result.fileName}</strong>
+            </p>
+          )}
+        </div>
+
+        {isParsing && (isReadingPdf || pdfProgress !== null) && (
+          <div data-pdf-progress-panel className="space-y-3 rounded-md bg-surface p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <SpinnerIcon />
+                <div className="min-w-0">
+                  <p className="font-semibold text-fg tabular-nums" data-pdf-progress-text>
+                    {pdfProgress
+                      ? `Đang đọc PDF cục bộ: trang ${pdfProgress.currentPage} / ${pdfProgress.totalPages}...`
+                      : "Đang mở tệp PDF cục bộ..."}
+                  </p>
+                  <p className="text-sm text-muted">
+                    Dữ liệu đang được tách bảng trực tiếp trong bộ nhớ trình duyệt (0 tải lên máy chủ).
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                className="min-h-11 shrink-0"
+                data-pdf-cancel-btn
+                onClick={handleCancelLocalRead}
+              >
+                Hủy
+              </Button>
+            </div>
+
+            <Progress
+              value={pdfProgress ? pdfProgress.currentPage : null}
+              max={pdfProgress ? pdfProgress.totalPages : 100}
+              size="md"
+              track="border"
+              tone="primary"
+              aria-label="Tiến trình đọc sao kê PDF cục bộ"
+              getValueLabel={(val, max) => `Trang ${val} / ${max}`}
+            />
+          </div>
+        )}
+
+        {errorState?.code === "PDF_SCANNED_NO_TEXT" && (
+          <Callout
+            tone="warning"
+            role="alert"
+            data-pdf-scanned-callout
+            title="Tệp PDF này là bản scan / ảnh chụp (không có lớp chữ kỹ thuật số)"
+          >
+            <p className="max-w-[68ch] text-sm text-fg">
+              Tệp PDF bạn chọn chỉ chứa hình ảnh trang in nên trình duyệt không thể đọc lớp văn bản để đối soát số dư
+              liên tục chính xác.
+            </p>
+            <p className="max-w-[68ch] text-sm text-fg">
+              Bạn hãy tải tệp <strong className="font-semibold text-fg">PDF sao kê gốc kỹ thuật số</strong> hoặc{" "}
+              <strong className="font-semibold text-fg">Excel (.xlsx) / CSV</strong> trực tiếp từ ứng dụng hoặc Internet
+              Banking của ngân hàng rồi thả lại vào đây.
+            </p>
+            <div className="pt-1">
+              <ButtonLink href="/kiem-tra-ai" variant="secondary" size="md" className="text-primary">
+                Chụp ảnh trang (JPEG/PNG/WebP) &amp; quét AI tại /kiem-tra-ai
+              </ButtonLink>
+            </div>
+          </Callout>
+        )}
+
+        {errorState?.code === "PDF_ENCRYPTED" && (
+          <Callout
+            tone="danger"
+            role="alert"
+            data-pdf-encrypted-callout
+            title="Tệp PDF sao kê đang được bảo vệ bằng mật khẩu"
+          >
+            <p className="max-w-[68ch] text-sm text-fg">
+              Ngân hàng thường đặt mật khẩu mặc định cho tệp PDF sao kê gửi qua email (ví dụ: CCCD, ngày sinh hoặc mã
+              khách hàng). Vì Give xử lý 100% cục bộ và không gửi tệp lên máy chủ, công cụ không tự mở khóa mật khẩu.
+            </p>
+            <p className="max-w-[68ch] text-sm text-fg">
+              Hãy mở tệp PDF trên thiết bị cá nhân rồi lưu hoặc in lại thành bản{" "}
+              <strong className="font-semibold text-fg">PDF không mật khẩu</strong>, hoặc xuất bản{" "}
+              <strong className="font-semibold text-fg">PDF không khóa / Excel (.xlsx) / CSV</strong> từ ứng dụng ngân
+              hàng rồi thử lại.
+            </p>
+          </Callout>
+        )}
+
+        {errorState && errorState.code !== "PDF_SCANNED_NO_TEXT" && errorState.code !== "PDF_ENCRYPTED" && (
+          <Callout tone="danger" role="alert" data-checker-error title="Không thể đọc tệp sao kê">
+            <p className="text-sm text-fg">{errorState.message}</p>
+          </Callout>
+        )}
+
+        {pendingSource && errorState?.code !== "PDF_SCANNED_NO_TEXT" && errorState?.code !== "PDF_ENCRYPTED" && (
+          <div data-ai-mapper-panel className="space-y-3 rounded-md bg-surface p-4">
+            <div className="flex items-start gap-2">
+              <SparkIcon width={18} height={18} className="mt-0.5 shrink-0 text-primary" />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold text-fg">
+                    Tệp có tên cột lạ? Nhờ DOS Claw AI nhận diện vị trí cột (tùy chọn)
+                  </p>
+                  <InfoTip
+                    id={aiPrivacyHintId}
+                    variant="help"
+                    label="Chi tiết dữ liệu ẩn danh gửi cho DOS Claw AI khi nhận diện cột"
+                  >
+                    Chỉ gửi tiêu đề và tối đa 3 dòng mẫu đã ẩn SĐT, CCCD, số tài khoản (tối đa 15 dòng, ≤ 8 KB — tuyệt
+                    đối không tải lên tệp PDF/Excel/CSV gốc) tới DOS Claw AI. Toàn bộ phép toán đối soát số dư VND và
+                    lọc mã GV vẫn chạy 100% cục bộ trên trình duyệt.
+                  </InfoTip>
+                </div>
+                <p className="max-w-[68ch] text-sm text-muted">
+                  Chỉ gửi 3 dòng mẫu đã ẩn PII (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục bộ.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="secondary"
+                size="md"
+                data-ai-map-trigger
+                aria-describedby={aiPrivacyHintId}
+                aria-busy={isAiMapping || undefined}
+                disabled={isAiMapping || isParsing}
+                onClick={() => void handleOptInAiColumnMap()}
+              >
+                {isAiMapping ? (
+                  <>
+                    <SpinnerIcon />
+                    <span>Đang nhờ AI nhận diện cấu trúc cột...</span>
+                  </>
+                ) : (
+                  <>
+                    <SparkIcon width={18} height={18} />
+                    <span>Nhờ AI nhận diện cột (chỉ gửi 3 dòng đầu đã ẩn danh)</span>
+                  </>
+                )}
+              </Button>
+            </div>
+
+            {aiErrorMessage && (
+              <Callout tone="warning" role="alert" data-ai-mapper-error title="Chưa thể nhận diện cột bằng AI">
+                <p className="text-sm text-fg">{aiErrorMessage}</p>
+              </Callout>
+            )}
+          </div>
+        )}
+
+        {/* Integrated 9 instant 1-tap NAPAS bank sample quick-chips */}
+        <div className="space-y-2" data-sample-strip>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p id={sampleGroupId} className="text-sm font-medium text-muted">
+              Thử ngay sao kê mẫu 1 chạm (9 ngân hàng):
+            </p>
+            {result.sourceKind === "sample" && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                <span>
+                  Mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> · TK giả lập{" "}
+                  <span className="font-semibold text-fg tabular-nums">{activePreset.accountLabel}</span> ·{" "}
+                  <span className="tabular-nums">{activePreset.periodLabel}</span>
+                </span>
+                <InfoTip label="Mô tả chi tiết bộ sao kê mẫu đang xem">{activePreset.description}</InfoTip>
               </div>
             )}
           </div>
 
-          <Separator />
-
-          {/* Secondary compact strip: 9 instant 1-tap demo sample presets */}
-          <div className="space-y-3" data-sample-strip>
-            <p id={sampleGroupId} className="text-sm font-medium text-muted">
-              Chưa có tệp sẵn? Xem nhanh sao kê mẫu (9 ngân hàng):
-            </p>
-            <div role="group" aria-labelledby={sampleGroupId} className="flex flex-wrap gap-2">
+          <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
+            <div role="group" aria-labelledby={sampleGroupId} className="flex items-center gap-2">
               {STATEMENT_SAMPLE_PRESETS.map((preset) => {
                 const isSelected = result.sourceKind === "sample" && activeSampleId === preset.id
                 return (
@@ -906,10 +908,10 @@ export function StatementCheckerClient() {
                     data-sample-bank={preset.id}
                     onClick={() => selectSampleBank(preset.id)}
                     className={cn(
-                      "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded px-3 py-1.5 text-sm transition-colors duration-150 motion-reduce:transition-none",
+                      "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded px-3 py-2 text-sm whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
                       isSelected
                         ? "bg-primary-soft font-semibold text-primary"
-                        : "bg-surface font-medium text-muted hover:bg-border hover:text-fg"
+                        : "bg-surface font-medium text-fg hover:bg-border"
                     )}
                   >
                     {isSelected && <CheckIcon width={16} height={16} />}
@@ -918,42 +920,51 @@ export function StatementCheckerClient() {
                 )
               })}
             </div>
-            {result.sourceKind === "sample" && (
-              <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                <span>
-                  Mẫu <strong className="font-semibold text-fg">{activePreset.bankName}</strong> · TK giả lập{" "}
-                  <span className="font-semibold text-fg tabular-nums">{activePreset.accountLabel}</span> ·{" "}
-                  <span className="tabular-nums">{activePreset.periodLabel}</span>
-                </span>
-                <InfoTip label="Mô tả chi tiết bộ sao kê mẫu đang xem">{activePreset.description}</InfoTip>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+          </ScrollRow>
+        </div>
+      </div>
 
       {/* Reconciliation KPI Summary Card */}
       <Card data-statement-kpi-card>
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             {result.sourceKind === "sample" ? (
-              <Badge tone="warning" data-source-badge="sample">
+              <Badge
+                tone="warning"
+                data-source-badge="sample"
+                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
+              >
                 Dữ liệu mẫu minh họa
               </Badge>
             ) : (
-              <Badge tone="brand" data-source-badge="local_file" icon={<LockIcon width={14} height={14} />}>
+              <Badge
+                tone="brand"
+                data-source-badge="local_file"
+                icon={<LockIcon width={14} height={14} />}
+                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
+              >
                 Tệp từ máy của bạn (chỉ xử lý cục bộ)
               </Badge>
             )}
 
-            <Badge tone="info" data-detected-bank={result.layout.bankId} icon={<BankIcon width={14} height={14} />}>
+            <Badge
+              tone="info"
+              data-detected-bank={result.layout.bankId}
+              icon={<BankIcon width={14} height={14} />}
+              className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal tabular-nums"
+            >
               {result.layout.bankBin
                 ? `Nhận diện: ${result.layout.bankName} · BIN ${result.layout.bankBin}`
                 : `Nhận diện: ${result.layout.bankName}`}
             </Badge>
 
             {result.pdfMeta && (
-              <Badge tone="info" data-pdf-meta-badge icon={<LedgerIcon width={14} height={14} />}>
+              <Badge
+                tone="info"
+                data-pdf-meta-badge
+                icon={<LedgerIcon width={14} height={14} />}
+                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
+              >
                 <span className="tabular-nums">
                   {result.pdfMeta.processedPages < result.pdfMeta.totalPages
                     ? `PDF · ${result.pdfMeta.processedPages}/${result.pdfMeta.totalPages} trang · xử lý cục bộ`
@@ -963,7 +974,12 @@ export function StatementCheckerClient() {
             )}
 
             {detectionMethod === "ai-override" && (
-              <Badge tone="info" data-ai-override-badge icon={<SparkIcon width={14} height={14} />}>
+              <Badge
+                tone="info"
+                data-ai-override-badge
+                icon={<SparkIcon width={14} height={14} />}
+                className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal"
+              >
                 AI hỗ trợ nhận diện cột · Toán học đối soát chạy cục bộ
               </Badge>
             )}
@@ -971,6 +987,7 @@ export function StatementCheckerClient() {
             <Badge
               tone={balanceMeta.tone}
               data-balance-status={result.summary.balanceStatus}
+              className="h-auto min-h-6 max-w-full py-0.5 whitespace-normal tabular-nums"
               icon={
                 result.summary.balanceStatus === "continuous" ? (
                   <CheckBadgeIcon width={14} height={14} />
@@ -983,7 +1000,7 @@ export function StatementCheckerClient() {
             </Badge>
           </div>
 
-          <CardTitle as="h3">Kết quả đối soát sao kê</CardTitle>
+          <CardTitle as="h2">Kết quả đối soát sao kê</CardTitle>
           <CardDescription>
             <span data-detection-method={detectionMethod} className="font-medium text-fg">
               {detectionSummary}
@@ -1037,12 +1054,10 @@ export function StatementCheckerClient() {
           {result.summary.piiRedactedItemsCount > 0 && (
             <div className="flex items-center gap-2 text-sm text-muted" data-pii-summary>
               <ShieldIcon width={16} height={16} className="shrink-0 text-primary" />
-              <span className="min-w-0">
-                Tự ẩn{" "}
-                <strong className="font-semibold text-fg tabular-nums">{result.summary.piiRedactedItemsCount}</strong>{" "}
-                mục SĐT/CCCD/STK trên{" "}
-                <strong className="font-semibold text-fg tabular-nums">{result.summary.piiRedactedRowsCount}</strong>{" "}
-                giao dịch.
+              <span className="min-w-0 tabular-nums">
+                Tự ẩn <strong className="font-semibold text-fg">{result.summary.piiRedactedItemsCount}</strong> mục
+                SĐT/CCCD/STK trên{" "}
+                <strong className="font-semibold text-fg">{result.summary.piiRedactedRowsCount}</strong> giao dịch.
               </span>
               <InfoTip label="Chi tiết bảo vệ dữ liệu cá nhân theo Nghị định 13/2023" className="shrink-0">
                 Tự động nhận diện SĐT, CCCD và số tài khoản đối ứng để che ẩn khi công khai sao kê theo Nghị định
@@ -1080,32 +1095,16 @@ export function StatementCheckerClient() {
           {result.summary.truncated &&
             (!result.pdfMeta?.truncatedByPages || result.summary.totalRows >= MAX_PARSED_ROWS) && (
               <Callout tone="info" title="Giới hạn 5.000 dòng trên trình duyệt" data-truncated-callout>
-                <p className="text-sm text-fg">
+                <p className="text-sm text-fg tabular-nums">
                   Tệp sao kê dài hơn 5.000 giao dịch nên trình duyệt chỉ đọc 5.000 dòng đầu tiên để giữ tốc độ mượt mà.
                 </p>
               </Callout>
             )}
-
-          <div
-            data-statement-result-share
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
-          >
-            <p className="text-xs text-muted">
-              Chia sẻ tóm tắt kết quả đối soát (chỉ gồm tên ngân hàng, số giao dịch và trạng thái khớp số dư — 0 thông
-              tin cá nhân):
-            </p>
-            <ShareButtons
-              path="/kiem-tra-sao-ke"
-              title={`Kết quả đối soát sao kê ${result.layout.bankName} trên Give`}
-              origin="https://give.vn"
-              shareText={buildStatementCheckerShareSummary(result)}
-            />
-          </div>
         </CardContent>
       </Card>
 
       {/* 1-click Zero-PII AI Statement Summary Card */}
-      <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h3" />
+      <StatementAiSummaryCard request={buildLocalCheckerAiSummaryInput(result)} headingLevel="h2" />
 
       {/* Filter bar + Privacy Masking Toggle + Search */}
       <div role="search" aria-label="Lọc và tìm kiếm giao dịch sao kê" className="space-y-4">
@@ -1114,26 +1113,28 @@ export function StatementCheckerClient() {
             <p id={filterGroupId} className="label mb-0">
               Lọc giao dịch sao kê
             </p>
-            <div role="group" aria-labelledby={filterGroupId} className="flex flex-wrap gap-2">
-              {STATEMENT_FILTER_OPTIONS.map((item) => {
-                const active = activeFilter === item.value
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    aria-pressed={active}
-                    data-filter={item.value}
-                    onClick={() => handleFilterSelect(item.value)}
-                    className={cn(
-                      "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
-                      active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
-                    )}
-                  >
-                    {item.label} ({filterCounts[item.value]})
-                  </button>
-                )
-              })}
-            </div>
+            <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
+              <div role="group" aria-labelledby={filterGroupId} className="flex items-center gap-2">
+                {STATEMENT_FILTER_OPTIONS.map((item) => {
+                  const active = activeFilter === item.value
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      aria-pressed={active}
+                      data-filter={item.value}
+                      onClick={() => handleFilterSelect(item.value)}
+                      className={cn(
+                        "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded px-3 py-2 text-sm font-semibold whitespace-nowrap tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                        active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
+                      )}
+                    >
+                      {item.label} ({filterCounts[item.value]})
+                    </button>
+                  )
+                })}
+              </div>
+            </ScrollRow>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -1143,7 +1144,7 @@ export function StatementCheckerClient() {
               data-pii-toggle
               onClick={handleToggleMaskPii}
               className={cn(
-                "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded px-3.5 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
+                "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none",
                 maskPii ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
               )}
             >
@@ -1204,11 +1205,11 @@ export function StatementCheckerClient() {
       </div>
 
       {/* Responsive accessible statement table */}
-      <Card className="p-0 sm:p-0">
+      <Card className="p-0 sm:p-0" data-statement-ledger-card>
         {visibleRows.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-12 text-center">
             <LedgerIcon width={40} height={40} className="text-muted" />
-            <h4 className="mt-4 text-h3 text-fg">Không có giao dịch nào khớp bộ lọc</h4>
+            <h3 className="mt-4 text-h3 text-fg">Không có giao dịch nào khớp bộ lọc</h3>
             <p className="mt-2 max-w-[46ch] text-sm text-muted">
               Thử xóa từ khóa tìm kiếm hoặc chọn lại mục “Tất cả” để xem toàn bộ giao dịch trong tệp sao kê hiện tại.
             </p>
@@ -1226,7 +1227,7 @@ export function StatementCheckerClient() {
             </Button>
           </div>
         ) : (
-          <Table regionLabel={`Bảng giao dịch sao kê ${result.layout.bankName}`}>
+          <Table regionLabel={`Bảng giao dịch sao kê ${result.layout.bankName}`} scrollHint>
             <TableCaption className="sr-only">
               Chi tiết các dòng giao dịch sao kê ngân hàng đã được đọc, che thông tin cá nhân và đối soát mã GV ngay
               trên trình duyệt
@@ -1283,7 +1284,7 @@ export function StatementCheckerClient() {
                         </p>
                       )}
                       {maskPii && row.piiRedactionCount > 0 && (
-                        <p className="mt-1 text-sm font-medium text-primary" data-row-pii-note>
+                        <p className="mt-1 text-sm font-medium text-primary tabular-nums" data-row-pii-note>
                           Đã tự động ẩn {row.piiRedactionCount} thông tin cá nhân
                         </p>
                       )}
@@ -1339,6 +1340,23 @@ export function StatementCheckerClient() {
           </div>
         </div>
       )}
+
+      {/* Single contextual share bar below the reconciled results workspace (DOS/Give#731, DOS/Give#755) */}
+      <div
+        data-statement-result-share
+        className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between print:hidden"
+      >
+        <p className="max-w-[68ch] text-sm text-muted">
+          Chia sẻ tóm tắt kết quả đối soát (chỉ gồm tên ngân hàng, số giao dịch và trạng thái khớp số dư — 0 thông tin
+          cá nhân):
+        </p>
+        <ShareButtons
+          path="/kiem-tra-sao-ke"
+          title={`Kết quả đối soát sao kê ${result.layout.bankName} trên Give`}
+          origin={origin}
+          shareText={buildStatementCheckerShareSummary(result)}
+        />
+      </div>
     </div>
   )
 }

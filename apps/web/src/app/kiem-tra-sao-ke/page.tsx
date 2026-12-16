@@ -1,12 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import type { ReactNode } from "react"
 
-import { ShareButtons } from "@/components/ShareButtons"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, ImageIcon, LedgerIcon, LockIcon, ShieldIcon } from "@/components/ui/icons"
+import { ImageIcon, LockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
@@ -30,33 +28,6 @@ export const metadata: Metadata = {
     url: "/kiem-tra-sao-ke",
   },
 }
-
-const HERO_FEATURE_BADGES: readonly {
-  id: string
-  icon: ReactNode
-  label: string
-}[] = [
-  {
-    id: "pdf-csv-excel",
-    icon: <LedgerIcon width={16} height={16} />,
-    label: "PDF gốc kỹ thuật số, CSV & Excel",
-  },
-  {
-    id: "napas-47-banks",
-    icon: <BankIcon width={16} height={16} />,
-    label: "47 ngân hàng NAPAS",
-  },
-  {
-    id: "decree-13-zero-upload",
-    icon: <LockIcon width={16} height={16} />,
-    label: "0 tải lên máy chủ (Nghị định 13)",
-  },
-  {
-    id: "pii-masking-bigint",
-    icon: <ShieldIcon width={16} height={16} />,
-    label: "Tự ẩn SĐT/CCCD · BigInt",
-  },
-]
 
 const STATEMENT_CHECKER_FAQS: readonly {
   id: string
@@ -91,15 +62,18 @@ const STATEMENT_CHECKER_FAQS: readonly {
 
 /**
  * Privacy-First In-Browser Statement Reconciliation Checker (`/kiem-tra-sao-ke`,
- * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#625).
+ * DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#625, DOS/Give#755).
  *
  * Strict invariants:
+ * - Above-the-fold tool workspace: compact Decree 13 eyebrow + 1 consolidated InfoTip,
+ *   concise H1, and 1-line subtitle lead directly into the interactive dashed dropzone
+ *   and 9 NAPAS bank quick-chips with zero premature share bars or nested boxed headings.
  * - 100% client-side processing; zero database queries and zero file uploads
  *   (including browser-local PDF parsing under Decree 13/2023/NĐ-CP).
  * - Supports all 47 Vietnamese NAPAS banks automatically (9 dedicated templates +
  *   deterministic mathematical column inference + 9 instant 1-tap demo samples).
  * - Single `container-page`, semantic Give tokens only, zero nested bordered cards,
- *   strictly 1 primary CTA per screen region, sequential headings (`h1` -> `h2` -> `h3` -> `h4`).
+ *   strictly 1 primary CTA per screen region, sequential headings (`h1` -> `h2` -> `h3`).
  */
 export default function StatementCheckerPage() {
   const faqJsonLd = buildFaqPageJsonLd(STATEMENT_CHECKER_FAQS)
@@ -109,130 +83,58 @@ export default function StatementCheckerPage() {
     <>
       {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
 
-      {/* Hero section */}
-      <section className="border-b border-border">
-        <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
-          <div className="min-w-0">
-            <Badge tone="brand" icon={<ShieldIcon width={14} height={14} />}>
-              Công cụ kiểm tra sao kê · PDF / CSV / Excel · 47 ngân hàng NAPAS
-            </Badge>
-            <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight text-balance sm:text-h1">{PAGE_TITLE}</h1>
-            <div className="mt-4 flex items-start gap-2 sm:mt-6">
-              <p className="max-w-[68ch] text-muted">
-                Kéo thả sao kê PDF gốc, CSV, TSV hoặc Excel (.xlsx) của 47 ngân hàng NAPAS để tự ẩn SĐT/CCCD, khớp mã GV
-                và kiểm tra chuỗi số dư liên tục.
-              </p>
-              <InfoTip label="Danh sách 9 ngân hàng Việt Nam hỗ trợ nhận diện tự động" className="mt-0.5 shrink-0">
-                Hỗ trợ 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank,
-                VietinBank, Sacombank) cùng suy luận cấu trúc cột tự động bằng toán học cho toàn bộ 47 ngân hàng NAPAS.
-              </InfoTip>
-            </div>
-
-            <ul
-              aria-label="Tính năng nổi bật của công cụ kiểm tra sao kê"
-              data-statement-checker-highlights
-              className="mt-6 flex flex-wrap gap-2"
-            >
-              {HERO_FEATURE_BADGES.map((item) => (
-                <li key={item.id} className="max-w-full">
-                  <Badge
-                    tone="info"
-                    size="md"
-                    icon={item.icon}
-                    className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
-                  >
-                    {item.label}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
-              <ButtonLink href="#kiem-tra-sao-ke" size="lg" className="max-sm:w-full">
-                Kiểm tra sao kê ngay
-              </ButtonLink>
-              <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center justify-center link">
-                Xem chiến dịch mẫu 60 giây
-              </Link>
-              <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center justify-center link">
-                Tạo Poster VietQR minh bạch
-              </Link>
-            </div>
-
-            <div
-              data-privacy-guarantee
-              className="mt-6 flex items-center gap-2.5 rounded-md bg-primary-soft px-4 py-3 text-sm text-fg"
-            >
-              <LockIcon width={16} height={16} className="shrink-0 text-primary" />
-              <span className="min-w-0">
-                <strong className="font-semibold text-primary">100% xử lý ngay trên trình duyệt</strong> · 0 tải lên máy
-                chủ theo Nghị định 13/2023.
-              </span>
-              <InfoTip
-                label="Chi tiết cam kết bảo mật Nghị định 13/2023 và xử lý cục bộ trên trình duyệt"
-                className="shrink-0"
-              >
-                100% xử lý ngay trên trình duyệt — kể cả bộ đọc PDF, tệp sao kê PDF (gốc kỹ thuật số), CSV, TSV hay
-                Excel (.xlsx) của bạn KHÔNG bao giờ được tải lên máy chủ hay lưu trữ ở bất kỳ đâu theo Nghị định
-                13/2023/NĐ-CP.
-              </InfoTip>
-            </div>
-
-            <div
-              data-statement-checker-share
-              className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
-            >
-              <p className="text-xs font-medium text-muted">
-                Chia sẻ công cụ kiểm tra sao kê (47 ngân hàng NAPAS · 0 tải tệp lên máy chủ):
-              </p>
-              <ShareButtons
-                path="/kiem-tra-sao-ke"
-                title={PAGE_TITLE}
-                origin={origin}
-                shareText="Công cụ đọc & đối soát sao kê ngân hàng (PDF gốc, CSV, Excel) của 47 ngân hàng NAPAS 100% cục bộ trên trình duyệt — 0 tải tệp lên máy chủ."
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Main interactive checker workspace */}
+      {/* Compact workspace header + above-the-fold interactive statement checker */}
       <section
         id="kiem-tra-sao-ke"
-        aria-labelledby="statement-checker-workspace-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+        aria-labelledby="statement-checker-heading"
+        className="container-page scroll-mt-24 pt-6 sm:pt-8 lg:pt-12"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="statement-checker-workspace-heading" className="text-h2 text-balance">
-            Trình đọc &amp; đối soát sao kê trên trình duyệt
-          </h2>
-          <InfoTip label="Cách tự động nhận diện định dạng sao kê và kiểm tra số dư" variant="help">
-            Hệ thống đối khớp trước theo 9 mẫu chuẩn ngân hàng phổ biến, sau đó tự suy luận cấu trúc cột bằng toán học
-            cho các ngân hàng NAPAS còn lại và kiểm chứng chuỗi số dư liên tục bằng số nguyên BigInt.
-          </InfoTip>
+        <div className="min-w-0">
+          <div data-privacy-guarantee className="flex flex-wrap items-center gap-2">
+            <Badge
+              tone="brand"
+              size="md"
+              icon={<LockIcon width={14} height={14} />}
+              className="h-auto min-h-7 max-w-full py-1 whitespace-normal"
+            >
+              47 ngân hàng NAPAS · 100% trên trình duyệt · NĐ13
+            </Badge>
+            <InfoTip label="Cam kết bảo mật 0 tải lên máy chủ theo Nghị định 13/2023 và định dạng sao kê hỗ trợ">
+              100% xử lý ngay trong bộ nhớ trình duyệt (kể cả bộ đọc PDF) — tệp sao kê KHÔNG bao giờ được tải lên máy
+              chủ hay lưu trữ ở bất kỳ đâu theo Nghị định 13/2023/NĐ-CP. Hỗ trợ PDF gốc kỹ thuật số (≤ 15 MB · 150
+              trang), CSV, TSV và Excel (.xlsx, ≤ 5 MB · 5.000 dòng); tự nhận diện 47 ngân hàng NAPAS (9 mẫu chuẩn MB
+              Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cột bằng
+              toán học BigInt).
+            </InfoTip>
+          </div>
+
+          <h1 id="statement-checker-heading" className="mt-3 text-h1-phone tracking-tight text-balance sm:text-h1">
+            {PAGE_TITLE}
+          </h1>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            Tự động ẩn SĐT/CCCD, khớp mã ủng hộ GV và kiểm chứng chuỗi số dư liên tục bằng BigInt mà không tải tệp lên
+            máy chủ.
+          </p>
         </div>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Thả tệp PDF, CSV, TSV hoặc Excel (.xlsx) bên dưới, hoặc xem nhanh với 9 bộ sao kê mẫu 1 chạm.
-        </p>
 
         <div className="mt-6">
-          <StatementCheckerClient />
+          <StatementCheckerClient origin={origin} />
         </div>
 
-        {/* Contextual cross-link for visitors with screenshots instead of CSV/XLSX statements (DOS/Give#617) */}
+        {/* Contextual cross-link for visitors with screenshots instead of CSV/XLSX/PDF statements (DOS/Give#617) */}
         <aside
           aria-labelledby="statement-screenshot-crosslink-heading"
           data-ai-image-crosslink
-          className="mt-8 flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6 print:hidden"
+          className="mt-8 flex flex-col gap-4 rounded-md bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6 print:hidden"
         >
           <div className="flex min-w-0 items-start gap-3">
             <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary">
               <ImageIcon width={20} height={20} />
             </span>
             <div className="min-w-0">
-              <h3 id="statement-screenshot-crosslink-heading" className="text-h3 text-fg">
+              <h2 id="statement-screenshot-crosslink-heading" className="text-h3 text-fg">
                 Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?
-              </h3>
+              </h2>
               <p className="mt-1 max-w-[68ch] text-sm text-muted">
                 Dán ảnh vào AI + DOSafe để trích xuất SĐT, số tài khoản (47 ngân hàng) và cảnh báo rủi ro — ảnh chỉ đọc
                 tạm trên RAM.
@@ -243,6 +145,21 @@ export default function StatementCheckerPage() {
             Quét ảnh tại /kiem-tra-ai →
           </Link>
         </aside>
+
+        {/* Secondary navigation links placed below the tool workspace so they never compete with the dropzone */}
+        <nav
+          aria-label="Công cụ minh bạch liên quan"
+          data-checker-secondary-links
+          className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm print:hidden"
+        >
+          <span className="text-muted">Khám phá thêm:</span>
+          <Link href="/trai-nghiem" className="inline-flex min-h-11 items-center link">
+            Xem chiến dịch mẫu 60 giây
+          </Link>
+          <Link href="/tao-poster-qr" className="inline-flex min-h-11 items-center link">
+            Tạo Poster VietQR minh bạch
+          </Link>
+        </nav>
       </section>
 
       {/* Curated Decree 13 & PDF Verification FAQ Accordion (forceMount + FAQPage JSON-LD, DOS/Give#625) */}
