@@ -95,13 +95,19 @@ function removeLocalChecklist(): boolean {
 
 const LAUNCH_TITLE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/g
 const LAUNCH_TITLE_EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
+const LAUNCH_TITLE_LABELED_ACCOUNT_OR_ID_RE =
+  /((?:^|[^\p{L}\p{N}])(?:stk|số\s*tk|số\s*tài\s*khoản|tài\s*khoản|cccd|cmnd))[\s:#-]*\d(?:[\s.,()-]*\d){5,}(?!\d)/giu
 const SAFE_VND_AMOUNT_RE =
   /(?<!\d)[1-9]\d{0,2}(?:(?:\.\d{3}){2,4}|(?:,\d{3}){2,4})[ \u00a0]*(?:₫|vn[dđ](?![\p{L}\p{N}])|đồng(?![\p{L}\p{N}])|đ(?![\p{L}\p{N}]))/giu
+const SAFE_VND_GROUPED_AMOUNT_RE =
+  /(?<![+\d])[1-9]\d{0,2}(?:(?:\.\d{3}){0,2}\.\d00\.000|(?:,\d{3}){0,2},\d00,000)(?![\d.,])/g
 const SAFE_CALENDAR_DATE_RE = /(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}(?!\d)/g
 const LAUNCH_TITLE_COUNTRY_PHONE_RE = /(?:\(\+?\d{1,3}\)|(?<!\d)\+\d{1,3})(?:[\s.()-]*\d){7,}(?!\d)/g
 const LAUNCH_TITLE_DIGIT_SPAN_RE = /(?<!\d)\(?\d(?:[\s.,()-]*\d){8,}\)?(?!\d)/g
 const LAUNCH_TITLE_LONG_DIGITS_RE = /(?<!\d)\d{9,}(?!\d)/g
-const ACCOUNT_OR_ID_PREFIX_RE = /(?:stk|số\s*tk|tài\s*khoản|cccd|cmnd)\s*[:#-]?\s*$/iu
+const ACCOUNT_OR_ID_PREFIX_RE = /(?:stk|số\s*tk|số\s*tài\s*khoản|tài\s*khoản|cccd|cmnd)\s*[:#-]?\s*$/iu
+const ACCOUNT_OR_PHONE_PREFIX_RE =
+  /(?:stk|số\s*tk|số\s*tài\s*khoản|tài\s*khoản|cccd|cmnd|sđt|điện\s*thoại|đt|liên\s*hệ|lh|hotline|tel|zalo)\s*[:#-]?\s*$/iu
 
 const MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH = 4096
 
@@ -119,9 +125,10 @@ function encodePlaceholderKey(index: number): string {
  * Scrubs control/HTML characters and accidental PII tokens from a draft campaign
  * title before bridging `/nghi-dinh-93` into `/tao-chien-dich` (Decree 13/2023).
  *
- * Preserves formatted VND amounts (`100.000.000 ₫`), calendar dates, and campaign
- * years (`2026`, `2026 - 2027`), while scrubbing emails, glued/contiguous 9+ digit
- * runs (`(?<!\d)\d{9,}(?!\d)`), multi-group bank accounts/CCCDs, and Vietnamese /
+ * Preserves formatted VND amounts (`100.000.000 ₫`, `150.000.000`, `1.500.000.000`),
+ * calendar dates, and campaign years (`2026`, `2026 - 2027`), while scrubbing emails,
+ * labeled 6+ digit bank accounts/IDs (`STK12345678`, `STK: 1234 5678`), glued/contiguous
+ * 9+ digit runs (`(?<!\d)\d{9,}(?!\d)`), multi-group bank accounts/CCCDs, and Vietnamese /
  * international phone numbers without leaving dangling `+84` or trailing digits.
  */
 export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined): string {
@@ -133,6 +140,10 @@ export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined)
     preservedTokens.set(key, token)
     return `\uE000${key}\uE001`
   }
+  const stashVndToken = (token: string, offset: number, source: string): string => {
+    const before = source.slice(Math.max(0, offset - 24), offset)
+    return ACCOUNT_OR_PHONE_PREFIX_RE.test(before) ? token : stashToken(token)
+  }
 
   const stage1 = rawTitle
     .slice(0, MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH)
@@ -140,9 +151,11 @@ export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined)
     .replace(LAUNCH_TITLE_CONTROL_RE, " ")
     .replace(/[<>]/g, " ")
     .replace(LAUNCH_TITLE_EMAIL_RE, " ")
-    .replace(SAFE_VND_AMOUNT_RE, stashToken)
-    .replace(SAFE_CALENDAR_DATE_RE, stashToken)
+    .replace(LAUNCH_TITLE_LABELED_ACCOUNT_OR_ID_RE, "$1 ")
     .replace(LAUNCH_TITLE_COUNTRY_PHONE_RE, " ")
+    .replace(SAFE_VND_AMOUNT_RE, stashVndToken)
+    .replace(SAFE_VND_GROUPED_AMOUNT_RE, stashVndToken)
+    .replace(SAFE_CALENDAR_DATE_RE, stashToken)
 
   const stage2 = stage1
     .replace(LAUNCH_TITLE_DIGIT_SPAN_RE, (match, offset: number, source: string) => {

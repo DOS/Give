@@ -256,8 +256,14 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Mục tiêu 1.000.000.000 ₫ cho điểm trường")).toBe(
       "Mục tiêu 1.000.000.000 ₫ cho điểm trường"
     )
+    expect(sanitizeDecree93LaunchTitle("Xây cầu vùng cao 150.000.000")).toBe("Xây cầu vùng cao 150.000.000")
+    expect(sanitizeDecree93LaunchTitle("Xây cầu vùng cao 500 triệu")).toBe("Xây cầu vùng cao 500 triệu")
+    expect(sanitizeDecree93LaunchTitle("Gây quỹ 1.500.000.000 xây trường")).toBe("Gây quỹ 1.500.000.000 xây trường")
 
-    // Glued, standalone, 2-group, and 4-group 9+ digit bank accounts / CCCDs leave zero leading or trailing digits.
+    // Labeled 6-8 digit accounts, glued/standalone/grouped 9+ digit bank accounts & CCCDs leave zero digits.
+    expect(sanitizeDecree93LaunchTitle("STK 150.000.000")).toBe("STK")
+    expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 STK12345678 ACB")).toBe("Áo ấm 2026 STK ACB")
+    expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 STK: 1234 5678 ACB")).toBe("Áo ấm 2026 STK ACB")
     expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 STK19034567890123 MB Bank")).toBe("Áo ấm 2026 STK MB Bank")
     expect(sanitizeDecree93LaunchTitle("Cứu trợ lũ lụt 0351000123456 Vietcombank")).toBe("Cứu trợ lũ lụt Vietcombank")
     expect(sanitizeDecree93LaunchTitle("Hỗ trợ viện phí 1903 4567 8901 23")).toBe("Hỗ trợ viện phí")
@@ -275,6 +281,8 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao,an@tochuc.vn")).toBe("Áo ấm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao—an@tochuc.vn")).toBe("Áo ấm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao 0901.234.567")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao 0901.200.000")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao +84 901.200.000")).toBe("Bữa cơm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao 090 123 45 67")).toBe("Bữa cơm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao +84 901234567")).toBe("Bữa cơm vùng cao")
     expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao +84 901 234 567")).toBe("Bữa cơm vùng cao")
