@@ -3,7 +3,7 @@ import { Window } from "happy-dom"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { CampaignStatusEvent } from "@/components/campaign/StatusHistory"
 import { STATUS_LABELS, type CampaignStatus, type CampaignType } from "@/lib/campaigns"
@@ -48,6 +48,11 @@ const {
   SAMPLE_VIETQR_AMOUNT_VND,
   SAMPLE_VIETQR_REF_CODE,
 } = await import("./page")
+const { preloadOrganizerCoaches } = await import("./LazyOrganizerCoaches")
+
+beforeAll(async () => {
+  await preloadOrganizerCoaches()
+})
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined

@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -28,6 +31,22 @@ function renderDisclosure(props: ComponentProps<typeof EmbedWidgetDisclosure>) {
   })
 }
 
+async function openDisclosure(): Promise<void> {
+  const summary = container.querySelector<HTMLElement>("summary")!
+  await act(async () => {
+    summary.click()
+  })
+  const start = Date.now()
+  while (!container.querySelector("textarea")) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy EmbedWidgetPanel chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+  }
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
@@ -55,9 +74,24 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("EmbedWidgetDisclosure (DOS/Give#335)", () => {
+describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
+  it("defers @/lib/embed and snippet controls until the disclosure is expanded", () => {
+    const disclosureSrc = readFileSync(resolve(__dirname, "./EmbedWidgetDisclosure.tsx"), "utf8")
+    expect(disclosureSrc).toContain('import dynamic from "next/dynamic"')
+    expect(disclosureSrc).toContain("ssr: false")
+    expect(disclosureSrc).not.toContain("@/lib/embed")
+
+    renderDisclosure({
+      slug: "xay-truong",
+      title: "Xây trường",
+      origin: "https://give.vn",
+    })
+    expect(container.querySelector("summary")?.textContent).toContain("Nhúng vào website / báo chí")
+    expect(container.querySelector("textarea")).toBeNull()
+    expect(container.querySelectorAll('div[role="group"] button')).toHaveLength(0)
+  })
+
   it("renders collapsible disclosure, switches compact/theme modes, escapes title, and copies snippet", async () => {
-    vi.useFakeTimers()
     const writeTextMock = vi.fn().mockResolvedValue(undefined)
     setClipboardWriteText(writeTextMock)
 
@@ -80,6 +114,10 @@ describe("EmbedWidgetDisclosure (DOS/Give#335)", () => {
 
     const summary = container.querySelector("summary")!
     expect(summary.textContent).toContain("Nhúng vào website / báo chí")
+    expect(container.querySelector("textarea")).toBeNull()
+
+    await openDisclosure()
+    vi.useFakeTimers()
 
     const textarea = container.querySelector("textarea")!
     expect(textarea.value).toBe(
@@ -119,7 +157,6 @@ describe("EmbedWidgetDisclosure (DOS/Give#335)", () => {
   })
 
   it("handles clipboard errors gracefully and cleans up pending timer on unmount", async () => {
-    vi.useFakeTimers()
     const writeTextMock = vi.fn().mockRejectedValue(new Error("Blocked"))
     setClipboardWriteText(writeTextMock)
 
@@ -129,6 +166,9 @@ describe("EmbedWidgetDisclosure (DOS/Give#335)", () => {
       origin: "https://give.vn",
       ambassadorRef: "bad!!ref",
     })
+
+    await openDisclosure()
+    vi.useFakeTimers()
 
     const textarea = container.querySelector("textarea")!
     expect(textarea.value).toContain('src="https://give.vn/embed/xay-truong"')
@@ -146,12 +186,14 @@ describe("EmbedWidgetDisclosure (DOS/Give#335)", () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it("ensures size and theme toggle buttons meet >= 44px mobile touch targets (DOS/Give#676)", () => {
+  it("ensures size and theme toggle buttons meet >= 44px mobile touch targets (DOS/Give#676)", async () => {
     renderDisclosure({
       slug: "xay-truong",
       title: "Xây trường",
       origin: "https://give.vn",
     })
+
+    await openDisclosure()
 
     const toggleButtons = [...container.querySelectorAll<HTMLButtonElement>('div[role="group"] button')]
     expect(toggleButtons).toHaveLength(5)

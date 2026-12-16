@@ -5,8 +5,6 @@ import { notFound } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { AccountStatusBadge, StatusBadge, TypeBadge } from "@/components/badges"
-import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
-import { CampaignUpdateAssistant } from "@/components/campaign/CampaignUpdateAssistant"
 import {
   listStatusEventsByCampaign,
   StatusHistory,
@@ -112,6 +110,7 @@ import { FaqSection } from "./FaqSection"
 import { GallerySection } from "./GallerySection"
 import { saveImpactReport } from "./impact-report-actions"
 import { ImpactReportSection } from "./ImpactReportSection"
+import { LazyCampaignPreflightAssistant, LazyCampaignUpdateAssistant } from "./LazyOrganizerCoaches"
 import {
   campaignAllowsMonthly,
   loadPlanSupporters,
@@ -559,7 +558,7 @@ export default async function EditCampaignPage({
           >
             {editable && (
               <div className="mb-8 max-w-160">
-                <CampaignPreflightAssistant
+                <LazyCampaignPreflightAssistant
                   surface="editor"
                   campaignId={campaign.id}
                   campaignType={campaign.type}
@@ -1074,7 +1073,7 @@ export default async function EditCampaignPage({
             >
               {canUpdate && (
                 <div className="mb-6 max-w-160">
-                  <CampaignUpdateAssistant
+                  <LazyCampaignUpdateAssistant
                     campaignId={campaign.id}
                     campaignType={campaign.type}
                     canPublish={canPublish}
