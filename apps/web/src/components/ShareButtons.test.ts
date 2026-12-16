@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
 
-import { buildFacebookShareUrl, buildShareUrl, buildZaloShareText, ShareButtons } from "./ShareButtons"
+import {
+  buildFacebookShareUrl,
+  buildShareUrl,
+  buildZaloShareText,
+  inferShareSurface,
+  ShareButtons,
+} from "./ShareButtons"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -64,6 +70,9 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(navigator, "clipboard")
   }
+  window.location.href = "https://give.vn/"
+  Reflect.deleteProperty(window, "gtag")
+  Reflect.deleteProperty(window, "dataLayer")
   vi.useRealTimers()
   vi.restoreAllMocks()
   clearToasts()
@@ -475,5 +484,86 @@ describe("ShareButtons (DOS/Give#270)", () => {
       text: "Đã đối soát cục bộ sao kê MB Bank: 6 giao dịch · 4 mã GV · Khớp số dư liên tục",
       url: "https://give.vn/kiem-tra-sao-ke",
     })
+  })
+
+  it("emits strictly allowlisted zero-PII GA4 share_click events across all 4 channels and suppresses restricted routes (DOS/Give#769)", async () => {
+    expect(inferShareSurface("/chien-dich/xay-cau?utm_source=zalo")).toBe("campaign")
+    expect(inferShareSurface("/chien-dich/xay-cau/bao-cao")).toBe("report")
+    expect(inferShareSurface("/kiem-tra-sao-ke")).toBe("statement_checker")
+    expect(inferShareSurface("/trai-nghiem")).toBe("campaign")
+    expect(inferShareSurface("/minh-bach")).toBe("other")
+
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/chien-dich/xay-cau-0912345678"
+
+    const shareMock = vi.fn().mockResolvedValue(undefined)
+    const writeTextMock = vi.fn().mockResolvedValue(undefined)
+    setNavigatorShare(shareMock)
+    setClipboardWriteText(writeTextMock)
+
+    renderShareButtons({
+      path: "/chien-dich/xay-cau-0912345678",
+      title: "Xây cầu cho bà con Nguyễn Văn A 0912345678",
+      origin: "https://give.vn",
+      shareText: "Ủng hộ 5.000.000 ₫ tới TK 19034567890123",
+    })
+
+    const nativeBtn = container.querySelector<HTMLButtonElement>('[data-share-action="share"]')!
+    const zaloBtn = container.querySelector<HTMLButtonElement>('[data-share-action="zalo"]')!
+    const fbLink = container.querySelector<HTMLAnchorElement>('[data-share-action="facebook"]')!
+    const copyBtn = container.querySelector<HTMLButtonElement>('[data-share-action="copy"]')!
+
+    await act(async () => {
+      nativeBtn.click()
+    })
+    await act(async () => {
+      zaloBtn.click()
+    })
+    await act(async () => {
+      fbLink.addEventListener("click", (event) => event.preventDefault(), { once: true })
+      fbLink.click()
+    })
+    await act(async () => {
+      copyBtn.click()
+    })
+
+    expect(gtagSpy.mock.calls).toEqual([
+      ["event", "share_click", { channel: "native", surface: "campaign" }],
+      ["event", "share_click", { channel: "zalo", surface: "campaign" }],
+      ["event", "share_click", { channel: "facebook", surface: "campaign" }],
+      ["event", "share_click", { channel: "copy", surface: "campaign" }],
+    ])
+
+    // Native share fallback to clipboard emits only one "native" event (no duplicate "copy").
+    gtagSpy.mockClear()
+    setNavigatorShare(undefined)
+    await act(async () => {
+      nativeBtn.click()
+    })
+    expect(gtagSpy.mock.calls).toEqual([["event", "share_click", { channel: "native", surface: "campaign" }]])
+
+    const serialized = JSON.stringify(gtagSpy.mock.calls)
+    expect(serialized).not.toContain("0912345678")
+    expect(serialized).not.toContain("19034567890123")
+    expect(serialized).not.toContain("xay-cau")
+
+    // Restricted routes (/embed/*, /me/*, /admin/*, /auth/*) never fire GA4 events.
+    gtagSpy.mockClear()
+    window.location.href = "https://give.vn/embed/chien-dich/xay-cau"
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(gtagSpy).not.toHaveBeenCalled()
+
+    // Throwing window.gtag (adblocker) never breaks copy UX.
+    window.location.href = "https://give.vn/chien-dich/xay-cau"
+    window.gtag = () => {
+      throw new Error("Adblocker intercepted gtag")
+    }
+    await act(async () => {
+      copyBtn.click()
+    })
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã chép đường dẫn")
   })
 })
