@@ -6,8 +6,9 @@ import { CampaignCard } from "@/components/CampaignCard"
 import { SampleFeaturedReceipt } from "@/components/demo/SampleFeaturedReceipt"
 import { SampleShowcaseStrip } from "@/components/demo/SampleShowcaseStrip"
 import { FeaturedReceipt } from "@/components/home/FeaturedReceipt"
+import { MoneyFlowDiagram } from "@/components/home/MoneyFlowDiagram"
 import { ButtonLink } from "@/components/ui/Button"
-import { EyeIcon, HeartIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { HeartIcon, SparkIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
   DEFAULT_DISCOVERY,
@@ -95,21 +96,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       )}
 
-      <section className="border-b border-border">
-        {/* The bottom is a gap between page sections, 64px on phones and 96px from 1024px (DESIGN.md 2.4), as
-            the top of the next section is; the top under the header keeps 48px on phones. */}
-        <div className="container-page grid-page items-center gap-y-8 pt-12 pb-16 sm:pt-16 lg:py-24">
+      <section className="border-b border-border bg-linear-to-b from-primary-soft/40 via-surface/75 to-bg">
+        {/* Tightened vertical rhythm keeps the headline, primary CTA, real campaign cover photo, and verified
+            ledger rows visible above the fold on both 1440x900 desktop and 390x844 mobile (DESIGN.md v2 5 & 8). */}
+        <div className="container-page grid-page items-center gap-y-6 pt-6 pb-12 sm:pt-12 sm:pb-16 lg:py-16">
           {/* Eight columns from 1024px (the receipt card keeps 9 to 12), so the headline's second line, about
               560px at 48px, fits from 1024px; the 18ch and 52ch measures still cap the headline and paragraph. */}
           <div className="col-span-full min-w-0 lg:col-span-8">
             <h1 className="max-w-[18ch] text-display-phone tracking-tight text-balance sm:text-display">
               Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
             </h1>
-            <p className="mt-4 max-w-[52ch] text-lg text-muted sm:mt-6">
+            <p className="mt-3 max-w-[52ch] text-base text-muted sm:mt-6 sm:text-lg">
               Tiền đi thẳng vào tài khoản của chiến dịch. Give ghi lại từng giao dịch và công khai cho mọi người cùng
               xem.
             </p>
-            <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-4 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}
               {campaigns.length === 0 ? (
                 <>
@@ -219,20 +220,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         aria-labelledby="minh-bach-heading"
         className="container-page scroll-mt-20 py-16 lg:py-24"
       >
-        <h2 id="minh-bach-heading" className="sr-only">
-          Vì sao tiền trên Give minh bạch
+        <h2 id="minh-bach-heading" className="text-h2 text-balance">
+          Tiền đi thẳng vào tài khoản chiến dịch
         </h2>
-        <ul className="grid gap-8 md:grid-cols-3 md:gap-6">
-          <TrustPoint icon={<ShieldIcon width={24} height={24} />} title="Give không giữ tiền">
-            Mỗi chiến dịch có tài khoản riêng đã xác minh. Tiền không đi qua Give.
-          </TrustPoint>
-          <TrustPoint icon={<LedgerIcon width={24} height={24} />} title="Sao kê công khai">
-            Mọi khoản tiền vào và ra đều hiện trên trang sao kê của chiến dịch.
-          </TrustPoint>
-          <TrustPoint icon={<EyeIcon width={24} height={24} />} title="Chi tiêu phải giải trình">
-            Khoản chi chưa có giải trình được đánh dấu công khai cho tới khi người tổ chức giải trình.
-          </TrustPoint>
-        </ul>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Không qua ví trung gian: mọi giao dịch VietQR được khớp mã tự động và công khai kèm chứng từ giải ngân.
+        </p>
+        <MoneyFlowDiagram />
         <div className="mt-6">
           <Link href="/minh-bach" className="inline-flex min-h-11 items-center link">
             Tìm hiểu cách Give đối soát →
@@ -358,15 +352,5 @@ function Way({
         {link}
       </Link>
     </div>
-  )
-}
-
-function TrustPoint({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return (
-    <li className="min-w-0">
-      <span className="text-primary">{icon}</span>
-      <h3 className="mt-3 text-h3">{title}</h3>
-      <p className="mt-2 text-muted">{children}</p>
-    </li>
   )
 }
