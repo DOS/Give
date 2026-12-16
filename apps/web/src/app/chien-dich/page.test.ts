@@ -586,7 +586,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
           const img = card.querySelector(`[data-sample-cover="${slug}"] img`)
           expect(img).toBeTruthy()
           expect(decodeURIComponent(img!.getAttribute("src") ?? "")).toContain(`/images/demo/${slug}.jpg`)
-          if (index < 3) {
+          if (index === 0) {
             expect(img!.getAttribute("fetchpriority")).toBe("high")
             expect(img!.getAttribute("loading")).not.toBe("lazy")
           } else {
@@ -728,6 +728,40 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(op(freshnessCall, "args")?.[0]).toEqual({ p_campaign_ids: [id1] })
       expect(op(freshnessCall, "args")?.[0]).not.toEqual({ p_campaign_ids: [id1, id2] })
       expect(html).toContain("Sao kê mới nhất: 21/11/2026")
+    })
+  })
+
+  describe("parallel discovery loading and single LCP priority card (DOS/Give#777)", () => {
+    it("starts discover_campaigns without waiting on categories when category filter is unset and marks only index 0 eager", async () => {
+      const rows = [1, 2, 3].map((n) => ({
+        ...campaignRow(n),
+        cover: { storage_path: `covers/test-${n}.jpg`, alt: "" },
+      }))
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: rows.length })) }
+        }
+        if (call.target === "campaigns") return { data: rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: rows.map((r) => totalsRow(r.id, r.type)) }
+        return undefined
+      }
+
+      const { doc } = await renderDiscovery({})
+
+      expect(state.calls[0]?.target).toBe("rpc:discover_campaigns")
+      expect(state.calls.some((c) => c.target === "categories")).toBe(true)
+
+      const card1Img = doc.querySelector("#chien-dich-1 img")
+      const card2Img = doc.querySelector("#chien-dich-2 img")
+      const card3Img = doc.querySelector("#chien-dich-3 img")
+      expect(card1Img?.getAttribute("fetchpriority")).toBe("high")
+      expect(card1Img?.getAttribute("loading")).not.toBe("lazy")
+      expect(card2Img?.getAttribute("loading")).toBe("lazy")
+      expect(card2Img?.getAttribute("fetchpriority")).toBeNull()
+      expect(card3Img?.getAttribute("loading")).toBe("lazy")
+      expect(card3Img?.getAttribute("fetchpriority")).toBeNull()
     })
   })
 })

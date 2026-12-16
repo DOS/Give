@@ -20,10 +20,12 @@ import {
   discoveryHref,
   isDiscoveryHighlightSort,
   listCampaignStatementFreshness,
-  listCategories,
   listPublicCampaigns,
+  loadCachedPublicCategories,
   parseDiscoveryFilters,
   type CampaignType,
+  type Db,
+  type DiscoveryFilters,
 } from "@/lib/campaigns"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
@@ -150,6 +152,26 @@ function MenuSummary({
   )
 }
 
+async function loadDiscoveryData(db: Db, rawFilters: DiscoveryFilters, requestedLimit: number) {
+  if (rawFilters.category === null) {
+    // With no category filter, listPublicCampaigns never inspects categories, so
+    // cached categories and discovery execute in parallel (matching HomePage #774).
+    const [categories, rawPage] = await Promise.all([
+      loadCachedPublicCategories(),
+      listPublicCampaigns(db, rawFilters, [], requestedLimit),
+    ])
+    const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
+    return { categories, visibleCategories, category: null, filters: rawFilters, rawPage }
+  }
+
+  const categories = await loadCachedPublicCategories()
+  const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
+  const category = visibleCategories.find((c) => c.slug === rawFilters.category) ?? null
+  const filters = { ...rawFilters, category: category?.slug ?? null }
+  const rawPage = await listPublicCampaigns(db, filters, categories, requestedLimit)
+  return { categories, visibleCategories, category, filters, rawPage }
+}
+
 /**
  * Discovery (DESIGN.md 8): H1 and one line, the filter bar (one row: the
  * type control, the "Danh mục" and "Trạng thái" menus, then the result count
@@ -166,14 +188,12 @@ export default async function CampaignsPage({
 }) {
   const rawFilters = parseDiscoveryFilters(await searchParams)
   const db = dbAs()
-  const categories = await listCategories(db)
-  const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
-  const category = rawFilters.category ? (visibleCategories.find((c) => c.slug === rawFilters.category) ?? null) : null
-  const filters = { ...rawFilters, category: category?.slug ?? null }
   // `listPublicCampaigns` fetches cumulative `LIMIT (page * PAGE_SIZE)` from row 1 (no SQL OFFSET).
   // When a full page drops newly-expired `live` rows before cron finalizes them, top up once so page N stays full.
-  const requestedLimit = filters.page * DISCOVERY_PAGE_SIZE
-  let rawPage = await listPublicCampaigns(db, filters, categories, requestedLimit)
+  const requestedLimit = rawFilters.page * DISCOVERY_PAGE_SIZE
+  const loaded = await loadDiscoveryData(db, rawFilters, requestedLimit)
+  const { categories, visibleCategories, category, filters } = loaded
+  let { rawPage } = loaded
   let filteredLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
   if (
     filteredLive.droppedCount > 0 &&
@@ -361,7 +381,7 @@ export default async function CampaignsPage({
                   campaign={campaign}
                   raised={raisedAmount(t, campaign.type)}
                   people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
-                  priority={index < 3}
+                  priority={index === 0}
                   lastStatementAt={statementFreshness.get(campaign.id) ?? null}
                 />
               )
@@ -374,7 +394,7 @@ export default async function CampaignsPage({
                 <SampleCampaignCard
                   key={dataset.overview.slug}
                   dataset={dataset}
-                  priority={index < 3}
+                  priority={index === 0}
                   sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
                 />
               ))}

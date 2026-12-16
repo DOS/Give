@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { unstable_cache } from "next/cache"
 
 import { VIA_CONTACT_EMAIL } from "./contact"
 
@@ -444,6 +445,9 @@ const PUBLIC_CAMPAIGN_WITH_REFS = `id, slug, type, funding_model, category_id, t
 const CARD_COLUMNS =
   "id, slug, type, title, goal_amount, starts_at, ends_at, status, prelaunch_public, display_options, cover:campaign_media!campaigns_cover_media_fk(storage_path, alt)"
 
+/** Cache lifetime (seconds) for anonymous public active categories. */
+export const PUBLIC_CATEGORIES_REVALIDATE_SECONDS = 300
+
 export async function listCategories(db: Db): Promise<Category[]> {
   const { data, error } = await db
     .from("categories")
@@ -452,6 +456,36 @@ export async function listCategories(db: Db): Promise<Category[]> {
     .order("sort_order")
   if (error) throw error
   return (data ?? []) as Category[]
+}
+
+async function fetchAnonymousPublicCategories(): Promise<Category[]> {
+  if (process.env.NEXT_RUNTIME !== "") {
+    const { dbAs } = await import("./supabase")
+    return listCategories(dbAs())
+  }
+  throw new Error("loadCachedPublicCategories is only available on the server")
+}
+
+const getCachedPublicCategories = unstable_cache(fetchAnonymousPublicCategories, ["give-public-categories-v1"], {
+  revalidate: PUBLIC_CATEGORIES_REVALIDATE_SECONDS,
+})
+
+/**
+ * Anonymous, cached (300s) active categories loader (`give.categories` where
+ * `is_active = true`). Rejects on DB errors so transient failures are never
+ * cached as an empty category list.
+ */
+export async function loadCachedPublicCategories(): Promise<Category[]> {
+  try {
+    return await getCachedPublicCategories()
+  } catch (cacheError) {
+    // Outside a Next.js request context (e.g. unit tests without mocked next/cache),
+    // unstable_cache throws "incrementalCache missing"; fall back to a direct read.
+    if (cacheError instanceof Error && cacheError.message.includes("incrementalCache")) {
+      return await fetchAnonymousPublicCategories()
+    }
+    throw cacheError
+  }
 }
 
 export interface CampaignPage {
@@ -503,20 +537,17 @@ export async function listPublicCampaigns(
   const ids = found.map((r) => r.campaign_id)
   if (ids.length === 0) return { campaigns: [], total }
 
-  const byId = new Map<string, CardCampaign>()
-  const reads = await Promise.all(
+  const readCards = Promise.all(
     chunks(ids, IDS_PER_REQUEST).map((chunk) => db.from("campaigns").select(CARD_COLUMNS).in("id", chunk))
   )
+  const [reads, organizers] = await Promise.all([readCards, listCampaignOrganizers(db, ids)])
+  const byId = new Map<string, CardCampaign>()
   for (const rows of reads) {
     if (rows.error) throw rows.error
     for (const row of (rows.data ?? []) as unknown as CardCampaign[]) byId.set(row.id, row)
   }
   // Keep the database's order; a campaign that left public view in between is dropped.
   const campaigns = ids.flatMap((id) => byId.get(id) ?? [])
-  const organizers = await listCampaignOrganizers(
-    db,
-    campaigns.map((c) => c.id)
-  )
   return { campaigns: campaigns.map((c) => ({ ...c, organizer: organizers.get(c.id) ?? null })), total }
 }
 
