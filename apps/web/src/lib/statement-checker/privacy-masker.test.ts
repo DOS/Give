@@ -85,6 +85,14 @@ describe("statement-checker privacy-masker", () => {
       masked: "LIEN HE TEL02****567 PHONE#09****321",
       redactions: 2,
     })
+    expect(maskStatementDescription("TEL: 024.3823.4567 ĐT 028 3823 4567 PHONE +84 24 3823 4567")).toEqual({
+      masked: "TEL: 02****567 ĐT 02****567 PHONE 02****567",
+      redactions: 3,
+    })
+    expect(maskStatementDescription("IBFT NGUYENVANASDT0912345678UNGHO STK19034567890123CHUYEN")).toEqual({
+      masked: "IBFT NGUYENVANASDT09****678UNGHO STK****0123CHUYEN",
+      redactions: 2,
+    })
 
     // Glued bank account labels without spaces (including <9-digit 7-8 digit accounts under explicit TK/STK/ACC labels)
     expect(maskStatementDescription("MBVCB.12345.STK19034567890123.TK1903456789.CT TU ACC.0071009876543")).toEqual({
@@ -102,11 +110,23 @@ describe("statement-checker privacy-masker", () => {
       redactions: 2,
     })
 
-    // Protected GV code glued right after a labeled phone/account identifier must NEVER be corrupted
+    // Protected GV and GV-DEMO codes glued right after digits or phone/account identifiers must NEVER be corrupted
     const gluedWithGv = maskStatementDescription(`MBVCB SDT0912345678${validGv} STK19034567890123 ${validGv}`)
     expect(gluedWithGv).toEqual({
       masked: `MBVCB SDT09****678${validGv} STK****0123 ${validGv}`,
       redactions: 2,
     })
+    expect(maskStatementDescription("MBVCB SDT0912345678GV3P8T5X7 UNG HO 123GV-DEMO-TK123456")).toEqual({
+      masked: "MBVCB SDT09****678GV3P8T5X7 UNG HO 123GV-DEMO-TK123456",
+      redactions: 1,
+    })
+
+    // Linear O(N) time guarantee on padded labels (zero polynomial ReDoS backtracking)
+    const startMs = performance.now()
+    for (const label of ["TK", "SDT", "CCCD", "SO TK"]) {
+      const padded = `${label}${" ".repeat(50_000)}X`
+      expect(maskStatementDescription(padded)).toEqual({ masked: padded, redactions: 0 })
+    }
+    expect(performance.now() - startMs).toBeLessThan(250)
   })
 })

@@ -217,9 +217,13 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
     expect(formatCanonicalStatementDate("15-11-2026 08:05:09")).toBe("15/11/2026 08:05:09")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00Z")).toBe("03/12/2026 14:30:00")
     expect(formatCanonicalStatementDate("07.11.26 2:15 PM")).toBe("07/11/2026 14:15")
+    expect(formatCanonicalStatementDate("15/11/20261")).toBe("—")
+    expect(formatCanonicalStatementDate("15/11/1899")).toBe("—")
+    expect(formatCanonicalStatementDate("10.12.25.99")).toBe("—")
     expect(formatCanonicalStatementDate("31/02/2026")).toBe("—")
     expect(formatCanonicalStatementDate("NGUYEN VAN BI MAT")).toBe("—")
     expect(formatCanonicalStatementDate("")).toBe("—")
+    expect(deriveStatementPeriodLabel([], "01/11/2026-07/11/2026")).toBe("01/11/2026 – 07/11/2026")
 
     const base = analyzeSampleBank("mb")
     const misMappedRows: ParsedStatementRow[] = [

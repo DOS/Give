@@ -1471,7 +1471,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                 <label
                   htmlFor={zeroMemoCheckboxId}
                   data-zero-memo-csv-label
-                  className="cursor-pointer text-sm font-medium text-fg select-none"
+                  className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg select-none"
                 >
                   Ẩn toàn bộ lời nhắn (chỉ giữ ngày, số tiền &amp; mã GV)
                 </label>

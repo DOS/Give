@@ -38,25 +38,26 @@ const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 const SAFE_CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i
 const ALLOWLISTED_GV_CODE_RE = /^(?:GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}|GV-DEMO-[A-Z0-9]{2,12})$/i
-const TIME_SUFFIX_PATTERN =
-  String.raw`(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?:\s*([AP]M))?(?:Z|[+-]\d{2}:?\d{2})?)?`
+const TIME_CLOCK_RE_PART = "[\\sT]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\.\\d+)?(?:\\s*([AP]M))?"
+const TIME_ZONE_RE_PART = "(?:Z|[+-]\\d{2}:?\\d{2})?(?![\\d:])"
+const TIME_SUFFIX_PATTERN = `(?:${TIME_CLOCK_RE_PART}${TIME_ZONE_RE_PART})?`
 
 const DMY4_DATE_PATTERNS: readonly RegExp[] = [
-  new RegExp(String.raw`(?<![\d/])(\d{1,2})\/(\d{1,2})\/(\d{4})${TIME_SUFFIX_PATTERN}(?![\d/])`, "gi"),
-  new RegExp(String.raw`(?<![\d-])(\d{1,2})-(\d{1,2})-(\d{4})${TIME_SUFFIX_PATTERN}(?![\d-])`, "gi"),
-  new RegExp(String.raw`(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4})${TIME_SUFFIX_PATTERN}(?![\d.])`, "gi"),
+  new RegExp(`(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(\\d{4})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(\\d{4})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
 ]
 
 const YMD4_DATE_PATTERNS: readonly RegExp[] = [
-  new RegExp(String.raw`(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})${TIME_SUFFIX_PATTERN}(?![\d-])`, "gi"),
-  new RegExp(String.raw`(?<![\d/])(\d{4})\/(\d{1,2})\/(\d{1,2})${TIME_SUFFIX_PATTERN}(?![\d/])`, "gi"),
-  new RegExp(String.raw`(?<![\d.])(\d{4})\.(\d{1,2})\.(\d{1,2})${TIME_SUFFIX_PATTERN}(?![\d.])`, "gi"),
+  new RegExp(`(?<![\\d-])(\\d{4})-(\\d{1,2})-(\\d{1,2})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d/])(\\d{4})/(\\d{1,2})/(\\d{1,2})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d.])(\\d{4})\\.(\\d{1,2})\\.(\\d{1,2})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
 ]
 
 const DMY2_DATE_PATTERNS: readonly RegExp[] = [
-  new RegExp(String.raw`(?<![\d/])(\d{1,2})\/(\d{1,2})\/(\d{2})${TIME_SUFFIX_PATTERN}(?![\d/])`, "gi"),
-  new RegExp(String.raw`(?<![\d-])(\d{1,2})-(\d{1,2})-(\d{2})${TIME_SUFFIX_PATTERN}(?![\d-])`, "gi"),
-  new RegExp(String.raw`(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{2})${TIME_SUFFIX_PATTERN}(?![\d.])`, "gi"),
+  new RegExp(`(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(\\d{2})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(\\d{2})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
+  new RegExp(`(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
 ]
 
 const vietnamDatePartsFormatter = new Intl.DateTimeFormat("en-GB", {

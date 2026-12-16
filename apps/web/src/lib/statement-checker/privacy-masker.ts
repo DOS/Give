@@ -17,8 +17,8 @@ interface Span {
 }
 
 const PROTECTED_PATTERNS: readonly RegExp[] = [
-  // Illustrative demo codes
-  /\bGV-DEMO-[A-Z0-9]{2,12}\b/gi,
+  // Illustrative demo codes (standalone or glued right after digits)
+  /(?<![A-Za-z])GV-DEMO-[A-Z0-9]{2,12}(?![A-Za-z0-9])/gi,
   // Real Give 9-character Crockford-like codes (standalone or glued right after digits)
   /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?![A-Za-z0-9])/gi,
   // Dates: DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, YYYY-MM-DD, YYYY/MM/DD
@@ -82,7 +82,7 @@ export function maskAccountNumber(raw: string | null | undefined): string | null
 
 function formatMaskedPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "")
-  if (digits.startsWith("84") && digits.length === 11) {
+  if (digits.startsWith("84") && (digits.length === 11 || digits.length === 12)) {
     return `0${digits[2]}****${digits.slice(-3)}`
   }
   if ((digits.length === 10 || digits.length === 11) && digits.startsWith("0")) {
@@ -123,8 +123,8 @@ export function maskStatementDescription(raw: string): MaskResult {
     replacements.push({ start, end, text: replacement })
   }
 
-  // 1a. Explicit CCCD / CMND labeled numbers (spaced or glued, e.g. CCCD 001203045678, CCCD001203045678, CMND:012345678)
-  const labeledCccdRegex = /(?<![\p{L}\p{N}])(?:CCCD|CMND)\s*[:#.-]?\s*(\d{8,16})(?!\d)/giu
+  // 1a. Explicit CCCD / CMND labeled numbers (spaced or glued, O(N)-safe separator `(?:\s*[:#.-])?\s*`)
+  const labeledCccdRegex = /(?<!\p{N})(?:CCCD|CMND)(?:\s*[:#.-])?\s*(\d{8,16})(?!\d)/giu
   for (const match of raw.matchAll(labeledCccdRegex)) {
     if (match.index === undefined) continue
     const digits = match[1]
@@ -133,9 +133,9 @@ export function maskStatementDescription(raw: string): MaskResult {
     addMatch(start, start + digits.length, formatMaskedCccd(digits))
   }
 
-  // 1b. Explicit phone labels (spaced or glued, e.g. SDT0912345678, SĐT:0912.345.678, ĐTDĐ0901234567, TEL02438234567)
+  // 1b. Explicit phone labels (spaced or glued, mobile + 02x landlines, O(N)-safe separator `(?:\s*[:#.-])?\s*`)
   const labeledPhoneRegex =
-    /(?<![\p{L}\p{N}])(?:ĐTDĐ|DTDD|SĐT|SDT|ĐT|DT|TEL|PHONE)\s*[:#.-]?\s*((?:\+84|84)[\s.-]?(?:3|5|7|8|9)(?:[\s.-]?\d){8}|0(?:3|5|7|8|9)(?:[\s.-]?\d){8}|\+?\d{7,15})(?!\d)/giu
+    /(?:(?<!\p{N})(?:ĐTDĐ|DTDD|SĐT|SDT|PHONE)|(?<![\p{L}\p{N}])(?:ĐT|DT|TEL))(?:\s*[:#.-])?\s*((?:\+84|84)[\s.-]?(?:(?:3|5|7|8|9)|2\d)(?:[\s.-]?\d){8}|0(?:(?:3|5|7|8|9)|2\d)(?:[\s.-]?\d){8}|\+?\d{7,15})(?!\d)/giu
   for (const match of raw.matchAll(labeledPhoneRegex)) {
     if (match.index === undefined) continue
     const value = match[1]
@@ -144,8 +144,9 @@ export function maskStatementDescription(raw: string): MaskResult {
     addMatch(start, start + value.length, formatMaskedPhone(value))
   }
 
-  // 1c. Explicit bank account labels (spaced or glued, e.g. STK19034567890123, TK1903456789, SO TK:1903456789, ACC0071009876543)
-  const labeledAccountRegex = /(?<![\p{L}\p{N}])(?:SỐ\s*TK|SO\s*TK|STK|TK|ACC)\s*[:#.-]?\s*(\d{6,20})(?!\d)/giu
+  // 1c. Explicit bank account labels (spaced or glued, O(N)-safe separator `(?:\s*[:#.-])?\s*`)
+  const labeledAccountRegex =
+    /(?:(?<!\p{N})STK|(?<![\p{L}\p{N}])(?:SỐ\s*TK|SO\s*TK|TK|ACC))(?:\s*[:#.-])?\s*(\d{6,20})(?!\d)/giu
   for (const match of raw.matchAll(labeledAccountRegex)) {
     if (match.index === undefined) continue
     const digits = match[1]
