@@ -12,6 +12,53 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v42 (2026-12-17)
+
+Changes on `dev` since Give v41 (`ec98652d`, `/kiem-tra-sao-ke` Decree 13
+Export & A4 Print Hardening, Unified Firefox-Safe Downloads & 1-Tap Mobile Web
+Share Level 2, `/don-vi-to-chuc` Plain-Language Copy & Zero-PII `/nghi-dinh-93`
+Launch Bridges, `?ref=` Match Attribution & Funnel Sanitizer Fixes, and Give
+v40.3/v41 Docs Sync — 100% App & Docs release, zero database schema changes,
+zero new npm dependencies):
+
+- `/kiem-tra-sao-ke` Decree 13 Export Hardening & Truthful A4 Verification Print
+  Sheet: enforces canonical `DD/MM/YYYY` date-only emission with Vietnam `UTC+7`
+  offset conversion (preventing mis-mapped text-column leaks and UTC off-by-one
+  calendar shifts), masks glued labeled IDs (`SDT09...`, `STK1903...`, `TK...`,
+  `CCCD...`) with sliding-window mod-31 `GV` checksum protection, adds an opt-in
+  Strict Zero-Memo CSV toggle with `<InfoTip>`, renders a single-QR truthful
+  independent-checker A4 verification card, captures synchronous `flushSync` +
+  `beforeprint` print timestamps, and binds the Web Crypto SHA-256 fingerprint
+  atomically to the active reconciliation result (`#807` / `#814`, `68fd83b9`).
+- Unified Firefox-Safe DOM-Attached Downloads & 1-Tap Mobile Web Share Level 2:
+  centralizes Firefox-safe DOM-attached blob downloads in
+  `apps/web/src/lib/client-download.ts` and upgrades viral cards and posters
+  with hydration-safe 1-tap mobile Web Share Level 2
+  (`navigator.canShare({ files })`, `AbortError`-safe) across `SaveQrButton`,
+  `canvas-cards`, `ThankYouCardButton`, `QrPosterModal`, `PosterStudioClient`
+  (PNG + SVG), and `VerificationCardModal` (`#808` / `#811`, `2708f24a`).
+- `/don-vi-to-chuc` Plain-Language Copy & Zero-PII `/nghi-dinh-93` Launch
+  Bridges: removes raw engineering jargon from `/don-vi-to-chuc` and
+  `PartnerFaqAccordion` per `DESIGN.md` v2, connects the
+  `OrganizerFeeComparison` selected goal directly to `/tao-chien-dich` and
+  `/du-toan`, adds a zero-PII launch bridge on `/nghi-dinh-93` (preserving bare
+  VND amounts while scrubbing labeled 6+ digit accounts, glued IDs, phones, and
+  emails, and excluding organizer or bank PII from URLs), and adds a
+  `/nghi-dinh-93` shortcut to `/tao-chien-dich` `SupportToolsBar` (`#809` /
+  `#812`, `f12ecb04`).
+- `?ref=` Match Chip Attribution, 13-Digit Donation Bound, PII Sanitizer
+  Hardening & Deadline-Aware Launch Kit: preserves `?ref=` ambassador
+  attribution on `SponsorMatchCard` chips without SSR hydration mismatch, aligns
+  13-digit `MAX_DONATION` (`1_000_000_000_000`) in `DonateForm`, scrubs glued
+  bank-account digits in `/du-toan` and launch-kit prefills, blocks formatted
+  international phone numbers in `csr-funnel.ts`, prevents false error clearing
+  in `PilotInquiryFormClient`, and makes `organizer-launch-kit.ts` deadline- and
+  `payments_stopped_at`-aware (`#810` / `#813`, `3e95f10b`).
+- Give v40.3 & Give v41 Docs Sync: syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7
+  only) through Give v40.3 (`PR #792`, `0b883e8c`) and Give v41 (`PR #804`,
+  `ec98652d`) (`#805` / `#806`, `f0af15fb`).
+
 ### Give v41 (2026-12-16)
 
 Changes on `dev` since Give v40.3 (`0b883e8c`, 1:1 Sponsor Match -> `DonateForm`
@@ -4483,3 +4530,31 @@ Promoted with JOY's approval:
   organizer profile `ShareButtons`, and `resolveDisplayOrigin` standardization
   across all 8 remaining client share/embed/poster/invite components (`#799` /
   `PR #801`, `be4bfec3`).
+
+- **Give v42 (`#805`, `#807`–`#810`, 100% App & Docs release):** Give `main`
+  merged `dev` through `PR #815` (merge commit
+  `78547d512141d029958ad5be03e6291228d8d0de`, Vercel deployment
+  `2a29YtdJVqiqGUC9JFgp3kD4hTge`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying `/kiem-tra-sao-ke` Decree 13 export hardening
+  (canonical `DD/MM/YYYY` date-only emission with Vietnam `UTC+7` offset
+  conversion, glued labeled-ID masking with mod-31 `GV` checksum sliding-window
+  protection, opt-in Strict Zero-Memo CSV toggle + `<InfoTip>`, single-QR
+  truthful independent-checker A4 verification card, synchronous `flushSync` +
+  `beforeprint` timestamp, and atomic SHA-256 result binding) (`#807` /
+  `PR #814`, `68fd83b9`), unified Firefox-safe DOM-attached blob downloads
+  (`apps/web/src/lib/client-download.ts`) and hydration-safe 1-tap mobile Web
+  Share Level 2 across `SaveQrButton`, `canvas-cards`, `ThankYouCardButton`,
+  `QrPosterModal`, `PosterStudioClient` (PNG + SVG), and `VerificationCardModal`
+  (`#808` / `PR #811`, `2708f24a`), plain-language copy on `/don-vi-to-chuc` &
+  `PartnerFaqAccordion` per `DESIGN.md` v2, `OrganizerFeeComparison` ->
+  `/tao-chien-dich` + `/du-toan` bridge, `/nghi-dinh-93` zero-PII launch bridge,
+  and `/nghi-dinh-93` shortcut in `/tao-chien-dich` `SupportToolsBar` (`#809` /
+  `PR #812`, `f12ecb04`), preserved `?ref=` ambassador attribution on
+  `SponsorMatchCard` chips, aligned 13-digit `MAX_DONATION`
+  (`1_000_000_000_000`) in `DonateForm`, glued bank-account scrubbing in
+  `/du-toan` & launch kit, international phone blocking in `csr-funnel.ts`,
+  `PilotInquiryFormClient` error-state fix, and
+  deadline/`payments_stopped_at`-aware `organizer-launch-kit.ts` (`#810` /
+  `PR #813`, `3e95f10b`), plus Give v40.3 & Give v41 docs sync (`#805` /
+  `PR #806`, `f0af15fb`).
