@@ -205,8 +205,9 @@ export function CampaignCard({
             <span className={cn("@container/card", "block")}>
               <span
                 className={cn(
-                  "mt-1 block line-clamp-2 px-3 text-base font-semibold break-words",
-                  "@2xs/card:text-h3 @xs/card:mt-2 @xs/card:px-4"
+                  "mt-1 line-clamp-2 px-3 text-base font-semibold break-words",
+                  "@2xs/card:text-h3",
+                  "@xs/card:mt-2 @xs/card:px-4"
                 )}
               >
                 {campaign.title}
@@ -265,12 +266,12 @@ export function CampaignCard({
       )}
       <div className="@container/card">
         {prelaunch ? (
-          <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base @xs/card:px-4 @xs/card:pt-3")}>
+          <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base", "@xs/card:px-4 @xs/card:pt-3")}>
             <span className="text-muted">Mục tiêu </span>
             <span className="figure">{formatVnd(campaign.goal_amount)}</span>
           </p>
         ) : (
-          <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base @xs/card:px-4 @xs/card:pt-3")}>
+          <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base", "@xs/card:px-4 @xs/card:pt-3")}>
             <span className="figure">{formatVnd(raised)}</span>{" "}
             <span className="text-muted">
               {isGive ? "đã nhận" : "đã cam kết"}
