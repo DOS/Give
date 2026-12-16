@@ -24,10 +24,10 @@ export function TooltipTrigger(props: ComponentProps<typeof TooltipPrimitive.Tri
 }
 
 /**
- * Floating tooltip surface (DESIGN.md 4, 5 & 10):
+ * Floating tooltip surface (DESIGN.md v2 Sections 4, 5, 6 & 10):
  * - Semantic raised surface (`bg-raised`, `text-fg`, 1px `border`, `shadow-float`, 4px radius).
- * - 150ms opacity-only transition (no scale or lift) respecting `prefers-reduced-motion`.
- * - Viewport edge collision padding so tips never clip off-screen.
+ * - Discrete 150ms top-layer entry/exit transition respecting `prefers-reduced-motion` and `@media print`.
+ * - Viewport edge collision padding and `dvh` height cap so tips never clip off-screen.
  */
 export function TooltipContent({
   className,
@@ -42,8 +42,12 @@ export function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          "z-50 max-w-xs rounded border border-border bg-raised px-3 py-2 text-sm text-fg shadow-float",
-          "opacity-100 transition-opacity duration-150 data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+          "floating-surface",
+          "z-50 max-h-[calc(100dvh-6rem)] max-w-xs overflow-y-auto rounded border border-border bg-raised px-3 py-2 text-sm text-fg shadow-float",
+          "opacity-100 transition-opacity duration-150 ease-out data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+          "[transition-behavior:allow-discrete]",
+          "motion-reduce:animate-none",
+          "print:hidden",
           className
         )}
         {...props}

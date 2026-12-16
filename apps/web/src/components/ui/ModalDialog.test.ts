@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, useState, type ComponentProps, type RefObject } from "react"
+import { act, createElement, useEffect, useState, type ComponentProps, type RefObject } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -150,13 +150,21 @@ describe("ModalDialog (DOS/Give#497)", () => {
     expect(heading.textContent).toBe("Tải poster QR")
     expect(document.activeElement).toBe(closeBtn)
 
-    // Semantic token compliance
+    // Semantic token & DESIGN.md v2 mobile Bottom Sheet compliance
+    const grabber = dialog.querySelector<HTMLElement>('[data-slot="dialog-grabber"]')!
+    expect(grabber).not.toBeNull()
+    expect(grabber.getAttribute("aria-hidden")).toBe("true")
+    expect(grabber.className).toContain("bg-border")
+    expect(grabber.className).toContain("sm:hidden")
     expect(dialog.className).toContain("bg-raised")
     expect(dialog.className).toContain("border-border")
     expect(dialog.className).toContain("rounded-md")
     expect(dialog.className).toContain("shadow-float")
     expect(dialog.className).toContain("overscroll-contain")
+    expect(dialog.className).toContain("max-sm:max-h-[88dvh]")
+    expect(dialog.className).toContain("max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]")
     expect(overlay.className).toContain("bg-scrim")
+    expect(overlay.className).toContain("max-sm:items-end")
     expect(closeBtn.className).toContain("size-11")
     expect(closeBtn.className).toContain("focus-visible:-outline-offset-4")
     expect(dialog.className).not.toMatch(RAW_PALETTE_CLASS)
@@ -217,5 +225,45 @@ describe("ModalDialog (DOS/Give#497)", () => {
     expect(onCloseSpy).toHaveBeenCalledTimes(2)
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it("mounts children synchronously on first open commit so parent useEffect([open]) sees mounted DOM", () => {
+    const seenWidths: number[] = []
+
+    function CanvasInModalFixture() {
+      const [open, setOpen] = useState(false)
+
+      useEffect(() => {
+        if (!open) return
+        const canvas = document.body.querySelector<HTMLCanvasElement>("#modal-preview-canvas")
+        if (!canvas) return
+        canvas.width = 1080
+        seenWidths.push(canvas.width)
+      }, [open])
+
+      return createElement(
+        "div",
+        null,
+        createElement("button", { id: "open-canvas", type: "button", onClick: () => setOpen(true) }, "Mở"),
+        createElement(
+          ModalDialog,
+          { open, onClose: () => setOpen(false), titleId: "canvas-title", title: "Xem trước" } as ComponentProps<
+            typeof ModalDialog
+          >,
+          createElement("canvas", { id: "modal-preview-canvas" })
+        )
+      )
+    }
+
+    act(() => {
+      root.render(createElement(CanvasInModalFixture))
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>("#open-canvas")!.click()
+    })
+
+    expect(seenWidths).toEqual([1080])
+    expect(document.body.querySelector<HTMLCanvasElement>("#modal-preview-canvas")?.width).toBe(1080)
   })
 })

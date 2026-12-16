@@ -188,7 +188,12 @@ export function InfoTip({ label, children, variant = "info", id, className }: In
         role="tooltip"
         onToggle={handleToggle}
         style={anchorStyle}
-        className="infotip-popover z-50 max-w-[min(20rem,calc(100vw-2rem))] rounded-md border border-border bg-raised p-3 text-left text-sm leading-relaxed font-normal text-fg shadow-float motion-reduce:transition-none print:hidden"
+        className={cn(
+          "infotip-popover",
+          "z-50 max-h-[calc(100dvh-6rem)] max-w-[min(20rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain",
+          "rounded-md border border-border bg-raised p-3 text-left text-sm leading-relaxed font-normal text-fg shadow-float",
+          "motion-reduce:transition-none print:hidden"
+        )}
       >
         {children}
       </div>

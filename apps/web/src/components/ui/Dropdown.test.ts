@@ -306,5 +306,16 @@ describe("Dropdown (DESIGN.md 6, Menus and keyboard focus)", () => {
       expect(details.open).toBe(false)
       expect(document.activeElement).toBe(outside)
     })
+
+    it("marks <details> with data-dropdown and bounds sheet height with dvh + discrete transitions", () => {
+      const { details, scrim, panel } = renderMenu(defaultItems(true))
+
+      expect(details.hasAttribute("data-dropdown")).toBe(true)
+      expect(scrim.className).toContain("dropdown-scrim")
+      expect(scrim.className).toContain("[transition-behavior:allow-discrete]")
+      expect(panel.className).toContain("dropdown-panel")
+      expect(panel.className).toContain("max-h-[calc(100dvh-6rem)]")
+      expect(panel.className).toContain("[transition-behavior:allow-discrete]")
+    })
   })
 })

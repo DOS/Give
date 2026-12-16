@@ -2,13 +2,16 @@ import type { ComponentProps } from "react"
 
 import { cn } from "@/lib/utils"
 
-/** A placeholder block while a section streams in; size it with classes. */
+/**
+ * A calm editorial shimmer placeholder block while a section streams in
+ * (DESIGN.md v2 Sections 6 & 10); size it with classes.
+ */
 export function Skeleton({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="skeleton"
       aria-hidden="true"
-      className={cn("animate-pulse rounded bg-surface motion-reduce:animate-none", className)}
+      className={cn("rounded bg-surface motion-reduce:animate-none print:animate-none", "animate-shimmer", className)}
       {...props}
     />
   )

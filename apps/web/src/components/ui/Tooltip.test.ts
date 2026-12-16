@@ -53,13 +53,18 @@ describe("Tooltip (Radix Tooltip + DESIGN.md tokens)", () => {
     const content = document.body.querySelector<HTMLElement>('[data-slot="tooltip-content"]')!
     expect(content).not.toBeNull()
     expect(content.textContent).toContain("Give không thu phí nền tảng.")
+    expect(content.className).toContain("floating-surface")
+    expect(content.className).toContain("max-h-[calc(100dvh-6rem)]")
     expect(content.className).toContain("bg-raised")
     expect(content.className).toContain("text-fg")
     expect(content.className).toContain("border-border")
     expect(content.className).toContain("shadow-float")
     expect(content.className).toContain("transition-opacity")
     expect(content.className).toContain("duration-150")
+    expect(content.className).toContain("[transition-behavior:allow-discrete]")
     expect(content.className).toContain("motion-reduce:transition-none")
+    expect(content.className).toContain("motion-reduce:animate-none")
+    expect(content.className).toContain("print:hidden")
     // cn() resolves px-3 vs px-4 cleanly.
     expect(content.className).toContain("px-4")
     expect(content.className).not.toContain("px-3")
