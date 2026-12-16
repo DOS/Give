@@ -103,40 +103,142 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, DOS/Give#607)", () => {
-  it("renders dropzone-first layout above sample strip with zero Bước 1/Bước 2 labels and detection summary", () => {
+describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#755)", () => {
+  it("renders tactile dashed dropzone above 9-bank ScrollRow strip with zero nested input card, tabular-nums KPIs, and single bottom result share bar", () => {
     renderChecker()
 
     const textOnLoad = normalizeText(container.textContent)
-    // Zero "Bước 1" / "Bước 2" friction copy
+    // Zero "Bước 1" / "Bước 2" friction copy and zero redundant pre-dropzone card headings
     expect(textOnLoad).not.toContain("Bước 1")
     expect(textOnLoad).not.toContain("Bước 2")
+    expect(textOnLoad).not.toContain("Kiểm tra sao kê ngân hàng tự động")
+    expect(textOnLoad).not.toContain("Kiểm tra tệp sao kê từ máy bạn")
 
-    // Dropzone appears BEFORE the secondary sample strip in DOM order
+    // Dropzone sits directly at the top with no outer .card wrapper, preceding the 9-bank quick-chip strip
+    const inputWrapper = container.querySelector("[data-statement-input-card]")!
+    expect(inputWrapper.className).not.toContain("card")
     const dropzone = container.querySelector("[data-dropzone]")!
     const sampleStrip = container.querySelector("[data-sample-strip]")!
     const firstSampleBtn = container.querySelector("[data-sample-bank]")!
     expect(dropzone).not.toBeNull()
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+    expect(dropzone.className).toContain("border-dashed")
+    expect(dropzone.className).toContain("border-border")
+    expect(dropzone.className).toContain("bg-surface")
     expect(sampleStrip).not.toBeNull()
+    expect(sampleStrip.querySelector("[data-scroll-row]")).not.toBeNull()
     expect(dropzone.compareDocumentPosition(sampleStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(dropzone.compareDocumentPosition(firstSampleBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    // Dropzone input accepts .pdf alongside CSV/TSV/TXT/XLSX and highlights PDF limits
+    // Dropzone input accepts .pdf alongside CSV/TSV/TXT/XLSX and states concise size/row limits
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
     expect(fileInput.getAttribute("accept")).toBe(".csv,.tsv,.txt,.xlsx,.pdf")
-    expect(textOnLoad).toContain("PDF")
+    expect(textOnLoad).toContain("PDF gốc")
     expect(textOnLoad).toContain("15 MB")
     expect(textOnLoad).toContain("150 trang")
     expect(textOnLoad).toContain("5 MB")
+    expect(textOnLoad).toContain("5.000 dòng")
     expect(textOnLoad).toContain("0 tải lên máy chủ")
 
-    // Clear 47-bank auto-detection messaging & reassuring detection summary on preloaded MB Bank
-    expect(textOnLoad).toContain("47 ngân hàng NAPAS")
-    expect(textOnLoad).toContain("Chưa có tệp sẵn? Xem nhanh sao kê mẫu (9 ngân hàng):")
+    // 1-tap sample prompt & reassuring detection summary on preloaded MB Bank
+    expect(textOnLoad).toContain("Thử ngay sao kê mẫu 1 chạm (9 ngân hàng):")
     expect(normalizeText(container.querySelector('[data-detected-bank="mb"]')?.textContent)).toContain("970422")
     expect(normalizeText(container.querySelector('[data-detection-method="dedicated"]')?.textContent)).toContain(
       "Tự động nhận diện chuẩn MB Bank"
     )
+
+    // Tabular figures on all 4 KPI totals & counts + swipeable filter chip ScrollRow
+    for (const kpiSelector of [
+      "[data-kpi-total]",
+      "[data-kpi-matched]",
+      "[data-kpi-unmatched]",
+      "[data-kpi-outbound]",
+    ]) {
+      const kpiBox = container.querySelector(kpiSelector)!
+      expect(kpiBox).not.toBeNull()
+      expect(kpiBox.querySelector("dd")?.className).toContain("tabular-nums")
+      expect(kpiBox.querySelector("p")?.className).toContain("tabular-nums")
+    }
+    expect(container.querySelector('[role="search"] [data-scroll-row]')).not.toBeNull()
+
+    // Contextual result share bar sits cleanly AFTER the ledger table (not mid-workspace inside KPI card)
+    const kpiCard = container.querySelector("[data-statement-kpi-card]")!
+    const ledgerCard = container.querySelector("[data-statement-ledger-card]")!
+    const resultShareBar = container.querySelector("[data-statement-result-share]")!
+    expect(kpiCard.querySelector("[data-statement-result-share]")).toBeNull()
+    expect(ledgerCard.compareDocumentPosition(resultShareBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("highlights dashed dropzone on dragenter/dragover, ignores child dragleave, resets on outer dragleave, and parses dropped CSV locally", async () => {
+    renderChecker()
+
+    const dropzone = container.querySelector<HTMLDivElement>("[data-dropzone]")!
+    const innerChild = dropzone.querySelector("p")!
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+
+    // Drag enter highlights the dropzone with primary border + soft primary surface
+    act(() => {
+      const dragEnter = new Event("dragenter", { bubbles: true, cancelable: true })
+      dropzone.dispatchEvent(dragEnter)
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("true")
+    expect(dropzone.className).toContain("border-primary")
+    expect(dropzone.className).toContain("bg-primary-soft")
+    expect(normalizeText(dropzone.textContent)).toContain(
+      "Thả tệp sao kê vào đây để tự động nhận diện và đối soát ngay"
+    )
+
+    // Drag leave into an inner child element must NOT flicker off data-dragging
+    act(() => {
+      const childLeave = new MouseEvent("dragleave", {
+        bubbles: true,
+        cancelable: true,
+        relatedTarget: innerChild,
+      })
+      dropzone.dispatchEvent(childLeave)
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("true")
+
+    // Drag leave outside the dropzone resets resting state
+    act(() => {
+      const outerLeave = new MouseEvent("dragleave", {
+        bubbles: true,
+        cancelable: true,
+        relatedTarget: document.body,
+      })
+      dropzone.dispatchEvent(outerLeave)
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+    expect(dropzone.className).toContain("border-border")
+    expect(dropzone.className).toContain("bg-surface")
+
+    // Drag over + drop parses the dropped statement file 100% locally
+    act(() => {
+      dropzone.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }))
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("true")
+
+    const droppedCsv = [
+      "Ngày GD,Số CT,Ghi nợ,Ghi có,Số dư,Nội dung chi tiết",
+      '03/11/2026,CT88,0,1.500.000,11.500.000,"GV-DEMO-755 LE VAN C 0900000888"',
+    ].join("\n")
+    const droppedFile = new File([droppedCsv], "keo-tha-sao-ke.csv", { type: "text/csv" })
+    const dt = new DataTransfer()
+    dt.items.add(droppedFile)
+
+    await act(async () => {
+      const dropEvent = new Event("drop", { bubbles: true, cancelable: true })
+      Object.defineProperty(dropEvent, "dataTransfer", { value: dt, configurable: true })
+      dropzone.dispatchEvent(dropEvent)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+    expect(container.querySelector('[data-source-badge="local_file"]')).not.toBeNull()
+    expect(container.querySelector("[data-local-file-name]")?.textContent).toContain("keo-tha-sao-ke.csv")
+    expect(normalizeText(container.textContent)).toContain("09****888")
+    expect(normalizeText(container.textContent)).not.toContain("0900000888")
   })
 
   it("preloads MB Bank sample in 0 clicks and switches cleanly across all 9 bank presets with masked PII", () => {
