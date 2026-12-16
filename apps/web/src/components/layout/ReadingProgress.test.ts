@@ -33,7 +33,7 @@ describe("ReadingProgress Server Component & pure-CSS hairline (DOS/Give#759)", 
     const doc = new Window().document
     doc.body.innerHTML = html
 
-    const root = doc.querySelector<HTMLElement>("[data-reading-progress]")
+    const root = doc.querySelector("[data-reading-progress]")
     expect(root).not.toBeNull()
     expect(root?.getAttribute("aria-hidden")).toBe("true")
     expect(root?.className.split(/\s+/)).toEqual(
@@ -49,7 +49,7 @@ describe("ReadingProgress Server Component & pure-CSS hairline (DOS/Give#759)", 
       ])
     )
 
-    const bar = root?.querySelector<HTMLElement>("[data-reading-progress-bar]")
+    const bar = root?.querySelector("[data-reading-progress-bar]")
     expect(bar).not.toBeNull()
     expect(bar?.className.split(/\s+/)).toEqual(
       expect.arrayContaining(["reading-progress-bar", "block", "h-full", "w-full", "origin-left", "bg-primary"])
@@ -124,7 +124,7 @@ describe("TabNav & SegmentedNav ViewTransition indicator uniqueness (DOS/Give#75
     const doc = new Window().document
     doc.body.innerHTML = html
 
-    const indicators = [...doc.querySelectorAll<HTMLElement>("[data-tab-indicator]")]
+    const indicators = [...doc.querySelectorAll("[data-tab-indicator]")]
     expect(indicators).toHaveLength(1)
     expect(indicators[0]?.getAttribute("data-view-transition")).toBe(campaignTabsName)
     expect(indicators[0]?.className).toContain("bg-primary")
