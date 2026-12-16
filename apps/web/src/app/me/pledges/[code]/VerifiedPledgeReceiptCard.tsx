@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
-import { siteOrigin } from "@/lib/auth/origin"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { isPledgeReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type PledgeReceiptModel } from "@/lib/pledge-receipt"
 import { SLUG_PATTERN } from "@/lib/slug"
 
@@ -22,26 +22,28 @@ function isSafeStatementPath(path: string): boolean {
   return slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)
 }
 
-/** Validates an absolute statement URL matches a safe http(s) origin + exact statement path. */
+/**
+ * Validates an absolute statement URL matches a safe http(s) origin + exact
+ * statement path, preferring an active non-`*.vercel.app` custom host when the
+ * server URL is relative or points at a `*.vercel.app` preview alias (DOS/Give#785).
+ */
 function resolveSafeStatementUrl(
   link: PledgeReceiptModel["statementLink"],
   browserOrigin: string
 ): { path: string; displayUrl: string } | null {
   if (!link || !isSafeStatementPath(link.path)) return null
-  if (link.url === link.path) {
-    return {
-      path: link.path,
-      displayUrl: browserOrigin ? `${browserOrigin}${link.path}` : link.path,
+  let serverOrigin: string | undefined
+  if (link.url !== link.path) {
+    const parsedOrigin = siteOrigin(link.url)
+    if (parsedOrigin && link.url === `${parsedOrigin}${link.path}`) {
+      serverOrigin = parsedOrigin
     }
   }
-  const safeOrigin = siteOrigin(link.url)
-  if (!safeOrigin || link.url !== `${safeOrigin}${link.path}`) {
-    return {
-      path: link.path,
-      displayUrl: browserOrigin ? `${browserOrigin}${link.path}` : link.path,
-    }
+  const displayOrigin = resolveDisplayOrigin(serverOrigin, browserOrigin)
+  return {
+    path: link.path,
+    displayUrl: displayOrigin ? `${displayOrigin}${link.path}` : link.path,
   }
-  return { path: link.path, displayUrl: link.url }
 }
 
 /**

@@ -15,6 +15,7 @@ declare global {
 let container: HTMLDivElement
 let root: Root
 let drawnText: string[]
+let initialHref: string
 
 function createMockContext() {
   return {
@@ -57,6 +58,7 @@ function cardFixture(overrides: Partial<ThankYouCardInput> = {}): ThankYouCardIn
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   drawnText = []
   container = document.createElement("div")
   document.body.append(container)
@@ -72,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.location.href = initialHref
   vi.restoreAllMocks()
 })
 
@@ -149,5 +152,24 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
     expect(dialog.textContent).not.toContain("Tên riêng tư")
     expect(drawnText).toContain(ANONYMOUS_DONOR_CARD_LABEL)
     expect(drawnText.join(" ")).not.toContain("Tên riêng tư")
+  })
+
+  it("prefers active custom host over a vercel.app preview alias on the thank-you canvas URL (DOS/Give#785)", () => {
+    window.location.href = "https://beta.give.vn/donations/GVABCDEFG"
+
+    act(() => {
+      root.render(
+        createElement(ThankYouCardButton, {
+          card: cardFixture({ origin: "https://give-git-dev-metados.vercel.app" }),
+        })
+      )
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>("button")!.click()
+    })
+
+    expect(drawnText).toContain("Sao kê: beta.give.vn/chien-dich/bua-trua-cho-em/sao-ke")
+    expect(drawnText.join(" ")).not.toContain("vercel.app")
   })
 })

@@ -4,6 +4,7 @@ import Link from "next/link"
 
 import { CampaignCard } from "@/components/CampaignCard"
 import { SampleCampaignCard } from "@/components/demo/SampleCampaignCard"
+import { SAMPLE_CARD_COVER_SIZES } from "@/components/demo/SampleProjectCover"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
@@ -395,7 +396,7 @@ export default async function CampaignsPage({
                   key={dataset.overview.slug}
                   dataset={dataset}
                   priority={index === 0}
-                  sizes="(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
+                  sizes={SAMPLE_CARD_COVER_SIZES}
                 />
               ))}
             </div>

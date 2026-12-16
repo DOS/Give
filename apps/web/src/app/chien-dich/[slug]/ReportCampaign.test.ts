@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * Unit and accessibility coverage for `ReportCampaign` (DOS/Give#234):
- * signed-in `ActionForm` fields/options/`aria-describedby`/`maxLength` and bound
- * action submission, signed-out encoded `return_path` login prompt, and the
+ * Unit, lazy code-splitting, and accessibility coverage for `ReportCampaign`
+ * (DOS/Give#234 & #786): signed-in `ActionForm` fields/options/`aria-describedby`/
+ * `maxLength` and bound action submission loaded on `<details>` expansion,
+ * signed-out zero-JS encoded `return_path` login prompt, and the
  * disbursement-evidence link to `statementHref(slug, "out")`.
  */
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -51,6 +55,24 @@ function renderReport(props: Partial<{ campaignId: string; slug: string; signedI
   })
 }
 
+async function openReportDisclosure(): Promise<HTMLDetailsElement> {
+  const detailsEl = container.querySelector<HTMLDetailsElement>("details")!
+  const summary = detailsEl.querySelector<HTMLElement>("summary")!
+  await act(async () => {
+    summary.click()
+  })
+  const start = Date.now()
+  while (!detailsEl.querySelector("form")) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy ReportCampaignForm chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+  }
+  return detailsEl
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   reportCampaignMock.mockClear()
@@ -64,8 +86,14 @@ afterEach(() => {
   container.remove()
 })
 
-describe("ReportCampaign (DOS/Give#234)", () => {
-  it("renders the signed-in report form with all reason options, accessible details hint, maxLength, and secondary submit button", () => {
+describe("ReportCampaign (DOS/Give#234 & #786)", () => {
+  it("defers signed-in ActionForm and campaign-reports until <details> is expanded", async () => {
+    const disclosureSrc = readFileSync(resolve(__dirname, "./ReportCampaignDisclosure.tsx"), "utf8")
+    expect(disclosureSrc).toContain('import dynamic from "next/dynamic"')
+    expect(disclosureSrc).toContain("ssr: false")
+    expect(disclosureSrc).not.toContain("@/components/forms")
+    expect(disclosureSrc).not.toContain("@/lib/campaign-reports")
+
     renderReport({ signedIn: true })
 
     const detailsEl = container.querySelector("details")!
@@ -73,7 +101,10 @@ describe("ReportCampaign (DOS/Give#234)", () => {
     const summary = detailsEl.querySelector("summary")!
     expect(summary.textContent).toContain("Báo cáo chiến dịch")
     expect(summary.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+    expect(detailsEl.querySelector("form")).toBeNull()
     expect(detailsEl.querySelector('a[href^="/auth/login"]')).toBeNull()
+
+    await openReportDisclosure()
 
     const select = detailsEl.querySelector<HTMLSelectElement>('select#report-reason[name="reason_code"]')!
     expect(select).toBeTruthy()
@@ -123,6 +154,7 @@ describe("ReportCampaign (DOS/Give#234)", () => {
 
   it("binds campaignId into ActionForm and submits the selected reason and details", async () => {
     renderReport({ signedIn: true })
+    await openReportDisclosure()
 
     const form = container.querySelector("form")!
     const select = form.querySelector<HTMLSelectElement>('select[name="reason_code"]')!

@@ -16,9 +16,11 @@ const PATH = donationTrackingPath("GVABCDEFG", TOKEN)
 
 let container: HTMLDivElement
 let root: Root
+let initialHref: string
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   container = document.createElement("div")
   document.body.appendChild(container)
   root = createRoot(container)
@@ -27,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.location.href = initialHref
   vi.restoreAllMocks()
 })
 
@@ -65,5 +68,38 @@ describe("TrackingLinkButton (DOS/Give#50)", () => {
     })
 
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${PATH}`)
+  })
+
+  it("prefers active custom host over a vercel.app preview alias and rejects non-http(s) origins (DOS/Give#785)", async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    window.location.href = "https://beta.give.vn/donations/GVABCDEFG"
+
+    await act(async () => {
+      root.render(createElement(TrackingLinkButton, { path: PATH, origin: "https://give-git-dev-metados.vercel.app" }))
+    })
+
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+    expect(writeText).toHaveBeenLastCalledWith(`https://beta.give.vn${PATH}`)
+
+    await act(async () => {
+      root.render(createElement(TrackingLinkButton, { path: PATH, origin: "https://give.vn" }))
+    })
+
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+    expect(writeText).toHaveBeenLastCalledWith(`https://give.vn${PATH}`)
+
+    await act(async () => {
+      root.render(createElement(TrackingLinkButton, { path: PATH, origin: "javascript:alert(1)" }))
+    })
+
+    await act(async () => {
+      container.querySelector("button")!.click()
+    })
+    expect(writeText).toHaveBeenLastCalledWith(`https://beta.give.vn${PATH}`)
   })
 })

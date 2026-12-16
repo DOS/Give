@@ -12,6 +12,68 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v40.2 (2026-12-16)
+
+Changes on `dev` since Give v40.1 (`1166552c`, Core Web Vitals Font/Bundle/INP
+Optimization, Server DB Waterfalls & Public OG CDN Cache Fixes, Public SEO
+301s/Sitemap/JSON-LD/Hero LCP & Give v40.1 Docs Sync — 100% App & Docs release,
+zero database schema changes, zero new npm dependencies):
+
+- CWV Font Preload Removal, 80 KB Homepage Bundle Trim & 5K-Row Search INP:
+  sets `preload: false` on `Be_Vietnam_Pro` in `apps/web/src/app/layout.tsx`
+  (eliminating 8 competing `.woff2` `Link` preloads ahead of Hero LCP images
+  while preserving `display: "swap"` and metric-adjusted fallback), extracts
+  slim `demo-campaign-cards.ts` (`~3.4 KB`) so `SampleShowcaseStrip` and
+  `SampleCampaignCard` no longer pull the `82.6 KB` `demo-campaign.ts` dataset
+  into the `/` client bundle, precomputes Decree 13 masked descriptions and NFD
+  search haystacks once during `analyzeStatementGrid` paired with
+  `useDeferredValue(searchQuery)` in `StatementCheckerClient.tsx` for responsive
+  5,000-row typing, adds matching hero `<ViewTransition>` on `/trai-nghiem`,
+  narrows eager LCP priority on `/u/[handle]` to `index === 0`, and lazy-loads
+  `Markdown` preview via `next/dynamic` (`ssr: false`) in
+  `MarkdownEditorField.tsx` (`#776` / `#781`, `7e727e3c`).
+- Server DB Waterfalls (`5 -> 2` Hops), 300s Cached Categories & 4 Public OG CDN
+  Bypass Fixes: parallelizes chunked `campaigns` `CARD_COLUMNS` reads and
+  `listCampaignOrganizers` via `Promise.all` inside `listPublicCampaigns()`,
+  adds zero-cookie 300s `unstable_cache` `loadCachedPublicCategories()`
+  (`give-public-categories-v1`, rethrowing DB errors so failed reads are never
+  cached) across `/chien-dich`, `/danh-muc`, and `/danh-muc/[slug]`, runs
+  category and campaign discovery concurrently on default `/chien-dich` landing
+  (`5 -> 2` DB hops) with single-card `priority={index === 0}`, and exempts
+  `/chien-dich/opengraph-image`, `/danh-muc/opengraph-image`,
+  `/danh-muc/[slug]/opengraph-image`, and `/to-chuc/opengraph-image` in
+  `apps/web/src/proxy.ts` so public OpenGraph routes bypass session rotation and
+  emit zero `Set-Cookie` headers (`#777` / `#782`, `6205439b`).
+- Legacy `/kham-pha` 301s, Complete Dossier Sitemap, `/tao-chien-dich` OG,
+  `Organization`/`Project` JSON-LD & Hero LCP/ViewTransition: adds permanent
+  HTTP `301` redirects from `/kham-pha` and `/explore` to `/chien-dich` in
+  `apps/web/next.config.ts`, expands `sitemap.ts` with
+  `/chien-dich/<slug>/cap-nhat`, `/chien-dich/<slug>/bao-cao`
+  (`isPublicStatus`), and `/u/<handle>/report` (verified handles), exports
+  Vietnamese OpenGraph/Twitter share metadata on ungated `/tao-chien-dich`
+  (preserving `robots: { index: false }`), emits `Organization` JSON-LD on `/`
+  and Decree 13-safe zero-PII `WebPage`/`Project` JSON-LD on
+  `/chien-dich/[slug]` via `safeJsonLd`, and isolates `FeaturedReceipt` as sole
+  LCP priority on `/` while adding `fetchPriority="high"`, matching hero
+  `<ViewTransition>`, and `<ImpactReportSkeleton />` CLS protection above
+  `#sao-ke` on `/chien-dich/[slug]` (`#778` / `#783`, `9065e58a`).
+- Give v39B–v40.1 Changelog, Roadmap & Living Architecture Sync: syncs
+  `CHANGELOG.md`, `docs/Platform-Roadmap.md`, `docs/Give-Technical-Design.md`
+  (Sections 1, 6, 7, and 9, keeping money/ledger/RLS Sections 2–5 and Section 8
+  untouched), and `README.md` through Give v40.1 (`1166552c`) (`#779` / `#780`,
+  `ca4b508a`).
+- M1 Beta Automated End-to-End Acceptance Walkthrough Verified (`#23`):
+  verified live on `https://beta.give.vn` (`6205439b`, Supabase Beta
+  `oyajkbadsykigtfrpdpg`) with `0` console/HTTP errors across anonymous guest
+  donation `GVX7SRUTY` (`50.000 ₫`) -> first-party inline SVG VietQR ->
+  `mbbank_csv` statement import (`imported: 1`) -> automatic reference match
+  (`auto_reference`, ledger entry `#82`) -> `/donations/GVX7SRUTY` `Đã nhận`
+  receipt -> `/chien-dich/xay-diem-truong-ban-dao-ha-giang/sao-ke` totals
+  (`351.000.000 ₫ -> 351.050.000 ₫`) -> closed-campaign WebP disbursement
+  evidence -> live PostgREST `listUnmatched` embedded filter verification
+  (`#23` remains open strictly for JOY's real Techcombank Business sample
+  `#17` / `#46`).
+
 ### Give v40.1 (2026-12-16)
 
 Changes on `dev` since Give v40 (`a4e27651`, Vercel Singapore `sin1` Region TTFB
@@ -4271,3 +4333,31 @@ Promoted with JOY's approval:
   `POST /api/statement-checker/ai-summary` when DOS Claw is unconfigured, the
   global daily cap is reached, or the rate-limit store is unavailable (`#767` /
   #773, `0f381a65`).
+
+- **Give v40.2 (`#776`–`#779`, 100% App & Docs release):** Give `main` merged
+  `dev` through `PR #784` (merge commit `91d99c3b`, Vercel deployment
+  `dpl_paP74wAVLTrD6bSVe6dADpREgom9`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying Core Web Vitals `Be_Vietnam_Pro` 0-`.woff2`
+  preload contention, 80 KB homepage demo bundle trim, 5,000-row precomputed NFD
+  search haystacks + `useDeferredValue`, and lazy `next/dynamic` Markdown
+  preview (`#776` / `PR #781`, `7e727e3c`), parallel `listPublicCampaigns()` +
+  300s cached public categories (`5 -> 2` DB hops on `/chien-dich`) + 0
+  `Set-Cookie` CDN-cached public OpenGraph routes in `proxy.ts` (`#777` /
+  `PR #782`, `6205439b`), permanent `/kham-pha` & `/explore` HTTP `301`
+  redirects, complete dossier/updates/organizer-report `sitemap.ts`,
+  `/tao-chien-dich` OG metadata, `Organization` & `WebPage`/`Project` JSON-LD,
+  and Hero LCP/`<ViewTransition>`/`<ImpactReportSkeleton />` polish (`#778` /
+  `PR #783`, `9065e58a`), plus Give v40.1 changelog, roadmap, and architecture
+  docs sync (`#779` / `PR #780`, `ca4b508a`).
+
+- **M4 Transactional Email Outbox & AWS SES Production Live Verification (`#254`,
+  closed):** AWS Support approved Production SES access for Case
+  `179510877400994` (`50,000 messages/day`, `14 messages/sec`,
+  `ap-southeast-1` Singapore, moved out of sandbox), and live end-to-end
+  Production delivery on `https://give.vn` was verified through `give.outbox` ->
+  Vercel Cron `/api/cron/send-outbox` -> AWS SES SMTP (`status: "sent"`,
+  `attempts: 1`,
+  `provider_message_id: 010e01a27e55a857-0bea3587-e2ea-42c4-8578-aae14b6ff1e9-000000`)
+  with confirmed inbox delivery to `joy@dos.ai` (`From: Give <no-reply@give.vn>`,
+  `message_id: 1a27e55ac0c3fe8c`), closing `#254`.

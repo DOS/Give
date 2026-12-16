@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { ClosingImpactAssistant } from "@/components/campaign/ClosingImpactAssistant"
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { Markdown } from "@/components/Markdown"
 import { Badge } from "@/components/ui/Badge"
@@ -20,6 +19,8 @@ import {
   type CampaignImpactReport,
   type ImpactHighlight,
 } from "@/lib/transparency"
+
+import { LazyClosingImpactAssistant } from "./LazyOrganizerCoaches"
 
 type SaveImpactReportAction = (state: ActionResult, formData: FormData) => Promise<ActionResult>
 
@@ -178,7 +179,7 @@ export function ImpactReportSection({
       ) : (
         <div className="space-y-6">
           {effectiveCampaignId && (
-            <ClosingImpactAssistant
+            <LazyClosingImpactAssistant
               campaignId={effectiveCampaignId}
               campaignTitle={campaignTitle}
               campaignSlug={campaignSlug}
