@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DECREE_93_CRITERIA, DECREE_93_STORAGE_KEY } from "@/lib/decree-93-checklist"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { Decree93ChecklistClient } from "./Decree93ChecklistClient"
+import {
+  buildDecree93LaunchHref,
+  Decree93ChecklistClient,
+  sanitizeDecree93LaunchTitle,
+} from "./Decree93ChecklistClient"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -236,5 +240,83 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
     })
     expect(firstRow.getAttribute("data-checked")).toBe("true")
     expect(normalizeText(container.querySelector("[data-score-value]")?.textContent)).toBe("1/10")
+  })
+
+  it("bridges a PII-scrubbed campaign title into /tao-chien-dich?kind=charity&title=... and never leaks organizerName or bank account notes (DOS/Give#809)", () => {
+    // Non-PII titles and campaign year spans are preserved cleanly.
+    expect(sanitizeDecree93LaunchTitle("Áo ấm vùng cao mùa đông 2026")).toBe("Áo ấm vùng cao mùa đông 2026")
+    expect(sanitizeDecree93LaunchTitle("Xây 2 phòng học điểm trường 2026 - 2027")).toBe(
+      "Xây 2 phòng học điểm trường 2026 - 2027"
+    )
+
+    // Glued & standalone 9+ digit bank accounts / CCCDs run BEFORE phone regexes so zero trailing digits leak.
+    expect(sanitizeDecree93LaunchTitle("Áo ấm 2026 STK19034567890123 MB Bank")).toBe("Áo ấm 2026 STK MB Bank")
+    expect(sanitizeDecree93LaunchTitle("Cứu trợ lũ lụt 0351000123456 Vietcombank")).toBe("Cứu trợ lũ lụt Vietcombank")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ viện phí 1903 4567 8901 23")).toBe("Hỗ trợ viện phí")
+    expect(sanitizeDecree93LaunchTitle("Hỗ trợ bệnh nhi CCCD079200012345")).toBe("Hỗ trợ bệnh nhi CCCD")
+
+    // Emails, Vietnamese phone formats, and international phone formats are scrubbed without dangling +84/+.
+    expect(sanitizeDecree93LaunchTitle("Áo ấm liên hệ an.nguyen@tochuc.org.vn")).toBe("Áo ấm liên hệ")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao 0901.234.567")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao +84 901234567")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Bữa cơm vùng cao (+84) 912-345-678")).toBe("Bữa cơm vùng cao")
+    expect(sanitizeDecree93LaunchTitle("Học bổng vùng cao +1 (415) 555-2671")).toBe("Học bổng vùng cao")
+
+    // Pure-PII or empty titles degrade cleanly to bare /tao-chien-dich.
+    expect(buildDecree93LaunchHref({ campaignTitle: "0901234567 an@example.com STK19034567890123" })).toBe(
+      "/tao-chien-dich"
+    )
+
+    // organizerName, bankAccountInfo, bankAccountNote, and extra keys are structurally excluded per Decree 13.
+    const urlFromUntrusted = buildDecree93LaunchHref({
+      campaignTitle: "Áo ấm vùng cao 2026 — STK0351000123456 — 0901234567 — an@example.com",
+      organizerName: "Nguyễn Văn An",
+      bankAccountInfo: "19034567890123 — Techcombank — NGUYEN VAN AN",
+      bankAccountNote: "19034567890123 Techcombank",
+      targetLocality: "Xã Mường Tè, Lai Châu",
+    })
+    const parsedUrl = new URL(urlFromUntrusted, "https://give.vn")
+    expect(parsedUrl.pathname).toBe("/tao-chien-dich")
+    expect([...parsedUrl.searchParams.keys()]).toEqual(["kind", "title"])
+    expect(parsedUrl.searchParams.get("kind")).toBe("charity")
+    expect(parsedUrl.searchParams.get("title")).toBe("Áo ấm vùng cao 2026 — STK — —")
+    expect(urlFromUntrusted).not.toContain("organizerName")
+    expect(urlFromUntrusted).not.toContain("bankAccount")
+    expect(urlFromUntrusted).not.toContain("19034567890123")
+    expect(urlFromUntrusted).not.toContain("0351000123456")
+    expect(urlFromUntrusted).not.toContain("0901234567")
+    expect(urlFromUntrusted).not.toContain("an%40example.com")
+    expect(decodeURIComponent(urlFromUntrusted)).not.toContain("Nguyễn Văn An")
+    expect(decodeURIComponent(urlFromUntrusted)).not.toContain("Techcombank")
+
+    // Live interactive DOM verification on Decree93ChecklistClient
+    renderChecklist()
+    const launchCta = container.querySelector<HTMLAnchorElement>("[data-nd93-launch-cta]")!
+    const budgetCta = container.querySelector<HTMLAnchorElement>("[data-nd93-budget-cta]")!
+    expect(launchCta).not.toBeNull()
+    expect(budgetCta?.getAttribute("href")).toBe("/du-toan")
+    expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich")
+
+    const organizerInput = container.querySelector<HTMLInputElement>("#nd93-organizer-name")!
+    const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
+    const bankInput = container.querySelector<HTMLInputElement>("#nd93-bank-account")!
+
+    act(() => {
+      setInputValue(organizerInput, "Nguyễn Văn An - 0988777666")
+      setInputValue(bankInput, "19034567890123 — Techcombank — NGUYEN VAN AN")
+      setInputValue(titleInput, "Áo ấm vùng cao 2026 STK19034567890123 LH 0901.234.567 an@tochuc.vn")
+    })
+
+    const liveHref = launchCta.getAttribute("href") ?? ""
+    const liveParsed = new URL(liveHref, "https://give.vn")
+    expect(liveParsed.pathname).toBe("/tao-chien-dich")
+    expect(liveParsed.searchParams.get("kind")).toBe("charity")
+    expect(liveParsed.searchParams.get("title")).toBe("Áo ấm vùng cao 2026 STK LH")
+    expect(decodeURIComponent(liveHref)).not.toContain("Nguyễn Văn An")
+    expect(liveHref).not.toContain("0988777666")
+    expect(liveHref).not.toContain("19034567890123")
+    expect(liveHref).not.toContain("0901")
+    expect(liveHref).not.toContain("Techcombank")
+    expect(decodeURIComponent(liveHref)).not.toContain("an@tochuc.vn")
   })
 })

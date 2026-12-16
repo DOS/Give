@@ -71,10 +71,10 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(pillarsSection.textContent).toContain("VietQR")
     expect(pillarsSection.textContent).toContain("Nghị định 93")
     expect(pillarsSection.textContent).toContain("A4/PDF")
-    expect(pillarsSection.textContent).toContain("/chien-dich/[slug]/bao-cao")
-    expect(pillarsSection.textContent).toContain("mã QR vector đối chiếu")
-    expect(pillarsSection.textContent).toContain("/sao-ke")
+    expect(pillarsSection.textContent).toContain("mã QR đối chiếu")
+    expect(pillarsSection.textContent).toContain("sổ cái công khai")
     expect(pillarsSection.textContent).toContain("47 ngân hàng NAPAS")
+    expect(pillarsSection.querySelector("#pillar-decree-93-info")?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(html).not.toContain("5 ngân hàng")
     expect(html).not.toContain("từ 9 ngân hàng")
     for (const bank of [
@@ -120,10 +120,15 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(csrProposalLink?.className).toContain("link")
     expect(csrProposalLink?.className).not.toContain("btn-primary")
 
-    // Interactive 0% fee comparator mounted.
-    expect(doc.querySelector("[data-organizer-fee-comparison]")).not.toBeNull()
+    // Interactive 0% fee comparator mounted with direct launch bridge to /tao-chien-dich + /du-toan.
+    const feeCard = doc.querySelector("[data-organizer-fee-comparison]")!
+    expect(feeCard).not.toBeNull()
+    expect(feeCard.querySelector("[data-fee-launch-cta]")?.getAttribute("href")).toBe(
+      "/tao-chien-dich?kind=charity&goal=200000000"
+    )
+    expect(feeCard.querySelector("[data-fee-budget-cta]")?.getAttribute("href")).toBe("/du-toan")
 
-    // Organizer Toolkit strip with live links (balanced 6 items / 3x2 CSS subgrid, DOS/Give#641).
+    // Organizer Toolkit strip with live links (balanced 6 items / 3x2 CSS subgrid, DOS/Give#641 & #809).
     const toolkitSection = doc.querySelector("#bo-cong-cu")!
     expect(toolkitSection).not.toBeNull()
     expect(toolkitSection.querySelectorAll(".btn-primary")).toHaveLength(0)
@@ -141,37 +146,67 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(aiPreflightLink?.className).not.toContain("btn-primary")
     expect(toolkitSection.textContent).toContain("Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
     expect(toolkitSection.textContent).toContain("Hoàn tác")
-    expect(toolkitSection.textContent).toContain("Nghị định 13")
-    expect(toolkitSection.textContent).toContain("/me/campaigns/[id] (#updates)")
+    expect(toolkitSection.textContent).toContain("Nghị định 13/2023")
     expect(toolkitSection.textContent).toContain("đồng tổ chức biên tập viên")
     expect(toolkitSection.textContent).toContain("100% cục bộ trên trình duyệt")
     expect(toolkitSection.textContent).toContain("giữ nguyên số tiền VNĐ")
     expect(toolkitSection.textContent).toContain("Trợ lý biên tập AI")
-    expect(toolkitSection.textContent).toContain("/me/campaigns/[id]#impact-report")
     expect(toolkitSection.textContent).toContain("báo cáo tổng kết tác động")
     expect(toolkitSection.textContent).toContain("Trợ lý AI báo cáo tổng kết")
     expect(toolkitSection.textContent).toContain("không tự động đăng")
     expect(toolkitSection.textContent).toContain("tóm tắt tri ân")
+    expect(toolkitSection.querySelector("#toolkit-ai-preflight-info")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
     const receiptPrivacyLink = toolkitSection.querySelector('a[href="/bao-mat#xu-ly-cuc-bo"]')
     expect(receiptPrivacyLink).not.toBeNull()
     expect(receiptPrivacyLink?.className).toContain("min-h-11")
     expect(receiptPrivacyLink?.className).toContain("link")
     expect(receiptPrivacyLink?.className).not.toContain("btn-primary")
     expect(toolkitSection.textContent).toContain("Trợ lý đọc hóa đơn giải ngân & Che dữ liệu cá nhân Nghị định 13")
-    expect(toolkitSection.textContent).toContain("Canvas 2D")
-    expect(toolkitSection.textContent).toContain("EXIF/GPS")
-    expect(toolkitSection.textContent).toContain("RAM")
+    expect(toolkitSection.textContent).toContain("tự động xóa vị trí chụp")
+    expect(toolkitSection.querySelector("#toolkit-receipt-privacy-info")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
     expect(toolkitSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     expect(toolkitSection.querySelector('a[href="/me/campaigns"]')).not.toBeNull()
     expect(toolkitSection.textContent).toContain("Thống kê tổ chức & Hồ sơ Nghị định 93")
-    expect(toolkitSection.textContent).toContain("/chien-dich/[slug]/bao-cao")
     expect(toolkitSection.textContent).toContain("A4/PDF")
-    expect(toolkitSection.textContent).toContain("BigInt")
     expect(toolkitSection.textContent).toContain("không tạo hay lưu tệp PDF trên máy chủ")
-    expect(toolkitSection.textContent).toContain("mã QR vector")
-    expect(toolkitSection.textContent).toContain("/sao-ke")
+    expect(toolkitSection.textContent).toContain("mã QR đối chiếu")
+    expect(toolkitSection.textContent).toContain("sổ cái công khai")
+    expect(toolkitSection.querySelector("#toolkit-decree-93-report-info")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
     expect(toolkitSection.querySelector('a[href="/doanh-nghiep"]')).not.toBeNull()
+
+    // Every InfoTip trigger on /don-vi-to-chuc carries a descriptive accessible name (DESIGN.md 6.InfoTip).
+    for (const trigger of Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
+
+    // Zero raw engineering internals leak anywhere in rendered HTML or JSON-LD (DOS/Give#809).
+    for (const forbidden of [
+      "BigInt",
+      "window.print",
+      "POST /api/",
+      "/api/campaigns/",
+      "/me/campaigns/[id]",
+      "/chien-dich/[slug]",
+      "#updates",
+      "#impact-report",
+      "Canvas 2D",
+      "EXIF/GPS",
+      "AI Gateway",
+      "mã QR vector",
+    ]) {
+      expect(html).not.toContain(forbidden)
+    }
+    expect(doc.body.textContent ?? "").not.toMatch(/\bPII\b/)
+    expect(doc.body.textContent ?? "").not.toMatch(/(?<![A-Za-z0-9._%+-])@give\.vn\b/)
 
     // FAQ accordion renders all curated organizer FAQs.
     const faqSection = doc.querySelector("#hoi-dap-to-chuc")!
@@ -221,13 +256,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     const aiControlEntry = parsed.mainEntity.find((entry: { name: string }) =>
       entry.name.includes("tự ghi đè nội dung")
     ) as { acceptedAnswer?: { text?: string } } | undefined
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("/me/campaigns/[id]")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("#updates")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("100% cục bộ trên trình duyệt")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("POST /api/campaigns/update-ai-check")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("đồng tổ chức biên tập viên")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("/me/campaigns/[id]#impact-report")
-    expect(aiControlEntry?.acceptedAnswer?.text).toContain("POST /api/campaigns/impact-report-ai-check")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("Hoàn tác")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("Nghị định 13/2023")
+    expect(aiControlEntry?.acceptedAnswer?.text).toContain("DOS Claw")
     expect(aiControlEntry?.acceptedAnswer?.text).toContain("không tự ghi đè hay tự động đăng")
     expect(
       parsed.mainEntity.some((entry: { name: string }) =>
@@ -237,11 +268,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     const organizerDecree93Entry = parsed.mainEntity.find((entry: { name: string }) =>
       entry.name.includes("Hồ sơ Nghị định 93")
     ) as { acceptedAnswer?: { text?: string } } | undefined
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("/chien-dich/[slug]/bao-cao")
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("window.print()")
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("mã QR vector")
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("/sao-ke")
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("BigInt")
-    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("47 ngân hàng NAPAS")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("khổ A4")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("Nghị định 93/2021/NĐ-CP")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("tóm tắt tri ân")
   })
 })

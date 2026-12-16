@@ -18,6 +18,7 @@ import {
   SparkIcon,
   UsersIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
@@ -38,7 +39,19 @@ export const metadata: Metadata = {
   },
 }
 
-const CORE_PILLARS = [
+interface CorePillar {
+  readonly id: string
+  readonly icon: ReactNode
+  readonly title: string
+  readonly description: string
+  readonly info?: {
+    readonly id: string
+    readonly label: string
+    readonly text: string
+  }
+}
+
+const CORE_PILLARS: readonly CorePillar[] = [
   {
     id: "zero-fee",
     icon: <HeartIcon width={24} height={24} />,
@@ -58,7 +71,12 @@ const CORE_PILLARS = [
     icon: <LedgerIcon width={24} height={24} />,
     title: "Hồ sơ Nghị định 93 (A4/PDF + QR) & đối soát sao kê tự động",
     description:
-      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) để tự khớp từng khoản thu, công khai chứng từ giải ngân và in/xuất Báo cáo minh bạch chuẩn khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR vector đối chiếu trực tiếp về sổ cái công khai /sao-ke.",
+      "Nhập sao kê CSV/Excel tự động cho 47 ngân hàng NAPAS để khớp từng khoản thu và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",
+    info: {
+      id: "pillar-decree-93-info",
+      label: "Danh sách ngân hàng có mẫu sao kê chuyên biệt và quy trình báo cáo Nghị định 93",
+      text: "Tích hợp sẵn 9 mẫu sao kê chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cho 47 ngân hàng NAPAS. Báo cáo A4/PDF tạo trực tiếp trên trình duyệt, không tạo hay lưu tệp PDF trên máy chủ và tự ẩn dữ liệu cá nhân theo Nghị định 13/2023.",
+    },
   },
 ] as const
 
@@ -124,7 +142,14 @@ export default function ForOrganizersPage() {
               <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 {pillar.icon}
               </span>
-              <h3 className="mt-4 text-h3">{pillar.title}</h3>
+              <div className="mt-4 flex items-start justify-between gap-2">
+                <h3 className="text-h3">{pillar.title}</h3>
+                {pillar.info ? (
+                  <InfoTip id={pillar.info.id} label={pillar.info.label} className="mt-1 shrink-0">
+                    {pillar.info.text}
+                  </InfoTip>
+                ) : null}
+              </div>
               <p className="mt-2 max-w-[68ch] text-muted">{pillar.description}</p>
             </li>
           ))}
@@ -172,27 +197,27 @@ export default function ForOrganizersPage() {
             title="Trợ lý AI tạo chiến dịch & Kiểm tra Nghị định 93 + DOSafe"
             href="/tao-chien-dich"
             linkLabel="Mở trình tạo chiến dịch kèm Trợ lý AI →"
+            infoId="toolkit-ai-preflight-info"
+            infoLabel="Quyền kiểm soát nội dung và bảo vệ dữ liệu cá nhân khi dùng Trợ lý AI"
+            infoText="Bộ quét chạy 100% cục bộ trên trình duyệt giúp chủ chiến dịch và đồng tổ chức biên tập viên che 1 chạm dữ liệu cá nhân theo Nghị định 13/2023 mà vẫn giữ nguyên số tiền VNĐ và ngày tháng. Đồng tổ chức biên tập viên được tách biệt hoàn toàn với số điện thoại và tài khoản ngân hàng của chủ chiến dịch."
           >
-            Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) cục bộ ngay khi soạn thảo, bật tùy chọn gợi ý viết bài và mốc
-            giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) cùng
-            kiểm tra chéo DOSafe cho 47 ngân hàng NAPAS. Khi đăng bản tin cập nhật tại /me/campaigns/[id] (#updates)
-            hoặc soạn báo cáo tổng kết tác động tại /me/campaigns/[id]#impact-report, cả chủ chiến dịch và đồng tổ chức
-            biên tập viên đều được hỗ trợ bộ quét PII &amp; tự động che ẩn 1 chạm chạy 100% cục bộ trên trình duyệt (giữ
-            nguyên số tiền VNĐ, ngày tháng và @give.vn) cùng tùy chọn Trợ lý biên tập AI &amp; Trợ lý AI báo cáo tổng
-            kết (áp dụng 1 chạm có Hoàn tác, không tự động đăng, tách biệt hoàn toàn dữ liệu ngân hàng và SĐT chủ chiến
-            dịch).
+            Chấm điểm sẵn sàng Nghị định 93/2021 (0–100) ngay trên trình duyệt khi soạn thảo và kiểm tra chéo qua DOSafe
+            cho 47 ngân hàng NAPAS. Tùy chọn Trợ lý biên tập AI và Trợ lý AI báo cáo tổng kết chỉ áp dụng khi chọn 1
+            chạm kèm nút Hoàn tác, không tự ghi đè và không tự động đăng.
           </ToolkitItem>
 
           <ToolkitItem
             icon={<LockIcon width={24} height={24} />}
             title="Trợ lý đọc hóa đơn giải ngân & Che dữ liệu cá nhân Nghị định 13"
             href="/bao-mat#xu-ly-cuc-bo"
-            linkLabel="Xem cam kết bảo vệ PII & xử lý cục bộ →"
+            linkLabel="Xem cam kết bảo vệ dữ liệu cá nhân & xử lý cục bộ →"
+            infoId="toolkit-receipt-privacy-info"
+            infoLabel="Cơ chế bảo mật ảnh chứng từ và quyền quản lý giải ngân"
+            infoText="Ảnh chứng từ chỉ xử lý tạm thời mà không lưu ảnh gốc; mọi gợi ý từ AI đều áp dụng chủ động, có nút Hoàn tác và không tự ghi đè. Quyền quản lý giải ngân chỉ mở riêng cho chủ chiến dịch."
           >
-            Bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR 100% cục bộ bằng Canvas
-            2D trước khi tải chứng từ giải ngân (tự động xóa EXIF/GPS khi lưu WebP); kèm tùy chọn AI đọc hóa đơn trên
-            RAM đối chiếu số tiền chính xác (áp dụng chủ động, có Hoàn tác, không tự ghi đè, chỉ dành cho chủ chiến
-            dịch).
+            Bôi đen hoặc làm mờ CCCD, số điện thoại, địa chỉ, số tài khoản cá nhân và mã QR ngay trên trình duyệt trước
+            khi đăng chứng từ giải ngân. Hệ thống tự động xóa vị trí chụp trên ảnh và hỗ trợ tùy chọn AI đọc hóa đơn để
+            đối chiếu khớp số tiền.
           </ToolkitItem>
 
           <ToolkitItem
@@ -201,8 +226,8 @@ export default function ForOrganizersPage() {
             href="/to-chuc"
             linkLabel="Xem danh bạ người tổ chức →"
           >
-            Hồ sơ công khai tổng hợp lịch sử chiến dịch, tổng số tiền thực nhận qua sao kê và tỷ lệ giải trình, giúp
-            cộng đồng và doanh nghiệp CSR tìm thấy tổ chức của bạn dễ dàng hơn.
+            Hồ sơ công khai tổng hợp lịch sử chiến dịch, tổng số tiền thực nhận qua sao kê và tỷ lệ giải trình. Cộng
+            đồng và doanh nghiệp tài trợ CSR dễ dàng tra cứu, kiểm chứng uy tín của tổ chức.
           </ToolkitItem>
 
           <ToolkitItem
@@ -211,8 +236,8 @@ export default function ForOrganizersPage() {
             href="/minh-bach"
             linkLabel="Xem sổ cái minh bạch trực tiếp →"
           >
-            Tự động tính tỷ lệ giải trình từng khoản chi, hiển thị dấu thời gian cập nhật sao kê mới nhất và cho phép
-            người ủng hộ tải CSV hoặc in PDF để tự kiểm chứng độc lập.
+            Tự động tính tỷ lệ giải trình từng khoản chi và hiển thị thời điểm cập nhật sao kê mới nhất. Người ủng hộ có
+            thể tải CSV hoặc in PDF để tự kiểm chứng độc lập.
           </ToolkitItem>
 
           <ToolkitItem
@@ -220,13 +245,13 @@ export default function ForOrganizersPage() {
             title="Thống kê tổ chức & Hồ sơ Nghị định 93"
             href="/me/campaigns"
             linkLabel="Mở bảng điều khiển chiến dịch →"
+            infoId="toolkit-decree-93-report-info"
+            infoLabel="Cơ chế xuất Báo cáo minh bạch Nghị định 93 trên trình duyệt"
+            infoText="Báo cáo A4/PDF được tạo trực tiếp trên trình duyệt (không tạo hay lưu tệp PDF trên máy chủ) và tự động ẩn số tài khoản thô cùng dữ liệu cá nhân theo Nghị định 13/2023."
           >
-            Theo dõi tiến độ gây quỹ, đối soát tổng thu–chi và số dư quyết toán cuối đợt bằng số nguyên chính xác
-            (BigInt), soạn báo cáo tổng kết tác động kèm tóm tắt tri ân tại /me/campaigns/[id]#impact-report và in hoặc
-            xuất Báo cáo minh bạch chuẩn khổ A4/PDF theo Nghị định 93/2021/NĐ-CP trực tiếp trên trình duyệt tại
-            /chien-dich/[slug]/bao-cao (không tạo hay lưu tệp PDF trên máy chủ) — gắn sẵn mã QR vector trỏ về sổ cái
-            công khai /sao-ke để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu, đồng thời loại bỏ
-            PII theo Nghị định 13/2023.
+            Theo dõi tiến độ gây quỹ, đối soát chính xác từng đồng thu–chi, số dư cuối đợt và soạn báo cáo tổng kết tác
+            động kèm tóm tắt tri ân. In hoặc xuất Báo cáo minh bạch khổ A4/PDF chuẩn Nghị định 93/2021 ngay trên trình
+            duyệt, gắn sẵn mã QR đối chiếu trực tiếp với sổ cái công khai.
           </ToolkitItem>
 
           <ToolkitItem
@@ -235,8 +260,8 @@ export default function ForOrganizersPage() {
             href="/doanh-nghiep"
             linkLabel="Tìm hiểu kết nối tài trợ đối ứng 1:1 →"
           >
-            Nhúng trực tiếp thẻ uy tín công khai lên trang web hoặc blog của tổ chức — tổng tiền đã xác thực và tỷ lệ
-            giải trình tự động đồng bộ từ sao kê theo thời gian thực.
+            Nhúng trực tiếp thẻ uy tín công khai lên trang web hoặc trang giới thiệu của tổ chức. Tổng tiền đã xác thực
+            và tỷ lệ giải trình tự động đồng bộ từ sao kê theo thời gian thực.
           </ToolkitItem>
         </ul>
       </section>
@@ -276,18 +301,31 @@ function ToolkitItem({
   title,
   href,
   linkLabel,
+  infoId,
+  infoLabel,
+  infoText,
   children,
 }: {
   icon: ReactNode
   title: string
   href: string
   linkLabel: string
+  infoId?: string
+  infoLabel?: string
+  infoText?: string
   children: ReactNode
 }) {
   return (
     <li className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0">
       <span className="justify-self-start text-primary">{icon}</span>
-      <h3 className="mt-3 text-h3">{title}</h3>
+      <div className="mt-3 flex items-start gap-2">
+        <h3 className="text-h3">{title}</h3>
+        {infoLabel && infoText ? (
+          <InfoTip id={infoId} label={infoLabel} className="mt-1 shrink-0">
+            {infoText}
+          </InfoTip>
+        ) : null}
+      </div>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
       <Link href={href} className="mt-2 inline-flex min-h-11 items-center justify-self-start link">
         {linkLabel}

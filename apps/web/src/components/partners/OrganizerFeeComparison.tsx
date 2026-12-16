@@ -2,7 +2,9 @@
 
 import { useId, useState } from "react"
 
+import { buildLaunchReturnPath } from "@/app/tao-chien-dich/launch-draft"
 import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
 import { BankIcon, ShieldIcon } from "@/components/ui/icons"
 import { Separator } from "@/components/ui/Separator"
@@ -21,6 +23,17 @@ export interface OrganizerFeeComparisonProps {
   id?: string
   className?: string
   defaultGoalVnd?: OrganizerGoalPreset
+}
+
+/**
+ * Builds the validated `/tao-chien-dich` launch href carrying the selected
+ * charity fundraising goal (`DOS/Give#809`).
+ */
+export function buildOrganizerFeeLaunchHref(goalVnd: number): string {
+  return buildLaunchReturnPath({
+    kind: "charity",
+    goal: goalVnd,
+  })
 }
 
 /**
@@ -43,6 +56,7 @@ export function OrganizerFeeComparison({
   const tableCaptionId = `${uid}-table-caption`
 
   const comparison = computeOrganizerFeeComparison(selectedGoal)
+  const launchHref = buildOrganizerFeeLaunchHref(comparison.goalVnd)
 
   return (
     <Card id={id} data-organizer-fee-comparison className={cn("scroll-mt-24", className)}>
@@ -179,6 +193,18 @@ export function OrganizerFeeComparison({
         >
           <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
           <p className="max-w-[68ch] text-fg">{ORGANIZER_FEE_TRANSPARENCY_NOTE}</p>
+        </div>
+
+        <div
+          data-fee-launch-bridge
+          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center print:hidden"
+        >
+          <ButtonLink href={launchHref} variant="primary" data-fee-launch-cta className="tabular-nums max-sm:w-full">
+            Tạo chiến dịch với mục tiêu {formatVnd(comparison.goalVnd)} →
+          </ButtonLink>
+          <ButtonLink href="/du-toan" variant="secondary" data-fee-budget-cta className="max-sm:w-full">
+            Lập dự toán &amp; mốc giải ngân →
+          </ButtonLink>
         </div>
       </CardContent>
     </Card>

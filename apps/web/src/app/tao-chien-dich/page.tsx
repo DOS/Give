@@ -289,6 +289,12 @@ function SupportToolsBar() {
       <span aria-hidden className="text-border">
         ·
       </span>
+      <Link href="/nghi-dinh-93" className="inline-flex min-h-11 items-center link">
+        Checklist Nghị định 93
+      </Link>
+      <span aria-hidden className="text-border">
+        ·
+      </span>
       <Link href="/tro-ly" className="inline-flex min-h-11 items-center link">
         Hỏi Trợ lý AI DOS Claw
       </Link>

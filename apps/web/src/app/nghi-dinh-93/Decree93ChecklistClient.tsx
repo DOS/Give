@@ -2,9 +2,10 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react"
 
+import { buildLaunchReturnPath, MAX_LAUNCH_DRAFT_TITLE_LENGTH } from "@/app/tao-chien-dich/launch-draft"
 import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
@@ -92,6 +93,58 @@ function removeLocalChecklist(): boolean {
   }
 }
 
+const LAUNCH_TITLE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/g
+const LAUNCH_TITLE_EMAIL_RE = /\S+@\S+\.\S+/g
+const LAUNCH_TITLE_LONG_DIGITS_RE = /(?<!\d)(?:(?:\(\+?84\)|\+84)[\s.-]*)?\+?\d{9,}(?!\d)/g
+const LAUNCH_TITLE_GROUPED_ACCOUNT_RE = /(?<!\d)(?:\d{3,4}[\s.-]){2,4}\d{2,4}(?!\d)/g
+const LAUNCH_TITLE_VN_PHONE_RE = /(?<![\d+])(?:\(\+?84\)|\+?84|0)(?:[\s.()-]*\d){8,10}(?!\d)/g
+const LAUNCH_TITLE_INTL_PHONE_RE = /(?<!\w)\+\d{1,3}(?:[\s.()-]*\d){7,12}(?!\d)/g
+
+const MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH = 4096
+
+/**
+ * Scrubs control/HTML characters and accidental PII tokens from a draft campaign
+ * title before bridging `/nghi-dinh-93` into `/tao-chien-dich` (Decree 13/2023).
+ *
+ * Runs glued/long digit runs (`(?<!\d)\d{9,}(?!\d)`) and grouped bank-account
+ * digit runs BEFORE phone regexes so bank account numbers and CCCDs never leave
+ * trailing digits behind.
+ */
+export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined): string {
+  if (typeof rawTitle !== "string") return ""
+  const cleaned = rawTitle
+    .slice(0, MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH)
+    .replace(LAUNCH_TITLE_CONTROL_RE, " ")
+    .replace(/[<>]/g, " ")
+    .replace(LAUNCH_TITLE_EMAIL_RE, " ")
+    .replace(LAUNCH_TITLE_LONG_DIGITS_RE, " ")
+    .replace(LAUNCH_TITLE_GROUPED_ACCOUNT_RE, " ")
+    .replace(LAUNCH_TITLE_VN_PHONE_RE, " ")
+    .replace(LAUNCH_TITLE_INTL_PHONE_RE, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  return cleaned.slice(0, MAX_LAUNCH_DRAFT_TITLE_LENGTH).trim()
+}
+
+/**
+ * Builds a strictly zero-PII `/tao-chien-dich` launch URL from `/nghi-dinh-93`
+ * (`DOS/Give#809`).
+ *
+ * Reads ONLY `campaignTitle` (scrubbed of emails, bank accounts, CCCDs, and phone
+ * numbers); `organizerName`, `bankAccountInfo`, `bankAccountNote`, and all other
+ * fields are structurally excluded per Decree 13/2023/NĐ-CP.
+ */
+export function buildDecree93LaunchHref(
+  input?: Pick<NoticeTemplateInput, "campaignTitle"> | Record<string, unknown> | null
+): string {
+  const rawTitle = input && typeof input.campaignTitle === "string" ? input.campaignTitle : ""
+  const title = sanitizeDecree93LaunchTitle(rawTitle)
+  return buildLaunchReturnPath({
+    kind: "charity",
+    title,
+  })
+}
+
 /**
  * 100% browser-local interactive Decree 93/2021/NĐ-CP compliance self-assessment
  * and Vietnamese public notice template customizer (`/nghi-dinh-93`, DOS/Give#543).
@@ -129,6 +182,14 @@ export function Decree93ChecklistClient() {
 
   const openingNoticeText = useMemo(() => buildOpeningNoticeTemplate(templateInput), [templateInput])
   const closingReportText = useMemo(() => buildClosingReportTemplate(templateInput), [templateInput])
+  const scrubbedLaunchTitle = useMemo(
+    () => sanitizeDecree93LaunchTitle(templateInput.campaignTitle),
+    [templateInput.campaignTitle]
+  )
+  const launchHref = useMemo(
+    () => buildDecree93LaunchHref({ campaignTitle: templateInput.campaignTitle }),
+    [templateInput.campaignTitle]
+  )
 
   function applyCheckedIds(nextIds: string[], announcementPrefix?: string) {
     const persisted = nextIds.length === 0 ? removeLocalChecklist() : writeLocalChecklist(nextIds)
@@ -546,6 +607,34 @@ export function Decree93ChecklistClient() {
             </div>
           </ClientTabsContent>
         </ClientTabs>
+      </div>
+
+      {/* Zero-PII Direct Launch Bridge to /tao-chien-dich (DOS/Give#809) */}
+      <div className="min-w-0 rounded-md bg-primary-soft p-4 sm:p-6 print:hidden" data-nd93-launch-bridge>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-h3 text-fg">Khởi tạo chiến dịch từ kết quả rà soát này</h3>
+          <InfoTip
+            id="nd93-launch-bridge-info"
+            label="Quyền riêng tư Nghị định 13 khi chuyển sang trình tạo chiến dịch"
+            variant="help"
+          >
+            Chỉ chuyển tên chiến dịch đã tự động lọc bỏ email, số điện thoại và chuỗi số tài khoản sang Bước 1. Họ tên
+            người vận động và thông tin tài khoản ngân hàng không bao giờ đưa lên đường dẫn.
+          </InfoTip>
+        </div>
+        <p className="mt-1 max-w-[68ch] text-sm text-fg">
+          {scrubbedLaunchTitle
+            ? `Điền sẵn tên chiến dịch “${scrubbedLaunchTitle}” vào Bước 1 tạo chiến dịch thiện nguyện (không đưa họ tên hay tài khoản ngân hàng lên đường dẫn).`
+            : "Chuyển thẳng sang Bước 1 tạo chiến dịch thiện nguyện 0% phí nền tảng — nếu đã điền tên đợt vận động ở trên, tiêu đề đã lọc dữ liệu cá nhân sẽ được điền sẵn."}
+        </p>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <ButtonLink href={launchHref} data-nd93-launch-cta className="min-h-11 max-sm:w-full">
+            Tạo chiến dịch từ bản rà soát này →
+          </ButtonLink>
+          <ButtonLink href="/du-toan" variant="secondary" data-nd93-budget-cta className="min-h-11 max-sm:w-full">
+            Lập dự toán &amp; mốc giải ngân →
+          </ButtonLink>
+        </div>
       </div>
 
       {/* Explicit calm legal disclaimer strip */}
