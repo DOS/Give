@@ -3,6 +3,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { readLaunchDraftSession } from "@/app/tao-chien-dich/launch-draft"
 import { BUDGET_PLANNER_STORAGE_KEY, createDraftFromPreset, serializeBudgetDraft } from "@/lib/budget-planner"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -20,6 +21,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   restorePolyfills = installRadixDomPolyfills()
   window.localStorage.clear()
+  window.sessionStorage.clear()
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -29,6 +31,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   window.localStorage.clear()
+  window.sessionStorage.clear()
   vi.restoreAllMocks()
   restorePolyfills()
 })
@@ -206,7 +209,7 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     }
   })
 
-  it("bridges title, type, and VND goal to /tao-chien-dich with PII scrubbing and Markdown copy (#798)", async () => {
+  it("bridges type and VND goal via structured URL params and PII-scrubbed title via sessionStorage with Markdown copy (#798 & #819)", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -226,11 +229,12 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
         150_000_000n
       )
       const parsed = new URL(href, "https://give.vn")
-      expect(parsed.searchParams.get("title")).toBe("Xây cầu")
-      expect(parsed.searchParams.get("title")).not.toMatch(/\d/)
+      expect([...parsed.searchParams.keys()]).toEqual(["kind", "goal"])
+      expect(parsed.searchParams.has("title")).toBe(false)
+      expect(href).not.toContain(sensitiveToken)
     }
 
-    // Glued bank-account / CCCD tokens without word boundaries are scrubbed completely (DOS/Give#810)
+    // Glued bank-account / CCCD tokens without word boundaries are scrubbed completely (DOS/Give#810 & #819)
     expect(sanitizeBudgetLaunchTitle("Xây cầu STK19034567890123")).toBe("Xây cầu STK")
     expect(sanitizeBudgetLaunchTitle("Học bổng CCCD001095012345VND")).toBe("Học bổng CCCD VND")
     const gluedHref = buildBudgetLaunchHref(
@@ -238,65 +242,99 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
       150_000_000n
     )
     const parsedGlued = new URL(gluedHref, "https://give.vn")
-    expect(parsedGlued.searchParams.get("title")).toBe("Xây cầu bản Mây STK")
-    expect(parsedGlued.searchParams.get("title")).not.toContain("19034567890123")
-    expect(parsedGlued.searchParams.get("title")).not.toMatch(/\d/)
+    expect([...parsedGlued.searchParams.keys()]).toEqual(["kind", "goal"])
+    expect(parsedGlued.searchParams.has("title")).toBe(false)
+    expect(gluedHref).not.toContain("19034567890123")
 
     const waterHref = buildBudgetLaunchHref(
       { campaignType: "charity", campaignTitle: "Nước sạch điểm trường 2026" },
       275_000_000n
     )
-    const expectedWaterQuery = new URLSearchParams({
-      kind: "charity",
-      title: "Nước sạch điểm trường 2026",
-      goal: "275000000",
-    }).toString()
-    expect(waterHref).toBe(`/tao-chien-dich?${expectedWaterQuery}`)
+    expect(waterHref).toBe("/tao-chien-dich?kind=charity&goal=275000000")
+    expect(waterHref).not.toContain("title=")
 
     // Out-of-range or zero goal omits goal query param cleanly instead of producing broken values
     const zeroGoalHref = buildBudgetLaunchHref({ campaignType: "creative", campaignTitle: "Sách ảnh" }, 0n)
-    const expectedCreativeQuery = new URLSearchParams({ kind: "creative", title: "Sách ảnh" }).toString()
-    expect(zeroGoalHref).toBe(`/tao-chien-dich?${expectedCreativeQuery}`)
+    expect(zeroGoalHref).toBe("/tao-chien-dich?kind=creative")
 
     const overflowHref = buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "" }, 1_000_000_000_000n)
     expect(overflowHref).toBe("/tao-chien-dich")
 
-    renderPlanner()
+    const preventAnchorNav = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener("click", preventAnchorNav)
+    try {
+      renderPlanner()
 
-    // Default scholarship preset (150.000.000 ₫, charity) populates primary launch link
-    const launchCta = container.querySelector<HTMLAnchorElement>("[data-budget-launch-cta]")!
-    expect(launchCta).not.toBeNull()
-    expect(normalizeText(launchCta.textContent)).toBe("Khởi tạo chiến dịch với dự toán này →")
-    const initialUrl = new URL(launchCta.getAttribute("href")!, "https://give.vn")
-    expect(initialUrl.pathname).toBe("/tao-chien-dich")
-    expect(initialUrl.searchParams.get("kind")).toBe("charity")
-    expect(initialUrl.searchParams.get("goal")).toBe("150000000")
-    expect(initialUrl.searchParams.get("title")).toContain("Học bổng")
+      // Default scholarship preset (150.000.000 ₫, charity) populates structured launch link without ?title=
+      const launchCta = container.querySelector<HTMLAnchorElement>("[data-budget-launch-cta]")!
+      expect(launchCta).not.toBeNull()
+      expect(normalizeText(launchCta.textContent)).toBe("Khởi tạo chiến dịch với dự toán này →")
+      const initialUrl = new URL(launchCta.getAttribute("href")!, "https://give.vn")
+      expect(initialUrl.pathname).toBe("/tao-chien-dich")
+      expect([...initialUrl.searchParams.keys()]).toEqual(["kind", "goal"])
+      expect(initialUrl.searchParams.get("kind")).toBe("charity")
+      expect(initialUrl.searchParams.get("goal")).toBe("150000000")
+      expect(initialUrl.searchParams.has("title")).toBe(false)
 
-    // Switching to creative_back preset and editing title updates launch href live
-    const creativeBtn = container.querySelector<HTMLButtonElement>('[data-preset-button="creative_back"]')!
-    act(() => {
-      creativeBtn.click()
-    })
-    const titleInput = container.querySelector<HTMLInputElement>("#budget-campaign-title")!
-    act(() => {
-      setInputValue(titleInput, "Ấn phẩm Làng nghề Việt 2026 0987654321")
-    })
+      act(() => {
+        launchCta.click()
+      })
+      expect(readLaunchDraftSession()).toMatchObject({
+        kind: "charity",
+        goalVnd: 150_000_000,
+      })
+      expect(readLaunchDraftSession()?.title).toContain("Học bổng")
 
-    const updatedUrl = new URL(launchCta.getAttribute("href")!, "https://give.vn")
-    expect(updatedUrl.pathname).toBe("/tao-chien-dich")
-    expect(updatedUrl.searchParams.get("kind")).toBe("creative")
-    expect(updatedUrl.searchParams.get("goal")).toBe("200000000")
-    expect(updatedUrl.searchParams.get("title")).toBe("Ấn phẩm Làng nghề Việt 2026")
+      // Switching to creative_back preset and editing title updates launch href & sessionStorage handoff live
+      const creativeBtn = container.querySelector<HTMLButtonElement>('[data-preset-button="creative_back"]')!
+      act(() => {
+        creativeBtn.click()
+      })
+      const titleInput = container.querySelector<HTMLInputElement>("#budget-campaign-title")!
+      act(() => {
+        setInputValue(titleInput, "Ấn phẩm Làng nghề Việt 2026 0987654321")
+      })
 
-    // Companion 1-click Markdown budget copy copies GFM budget table with live accessible feedback
-    const copyMdBtn = container.querySelector<HTMLButtonElement>("[data-budget-copy-markdown] button")!
-    expect(copyMdBtn).not.toBeNull()
-    await act(async () => {
-      copyMdBtn.click()
-    })
-    expect(writeText).toHaveBeenCalledTimes(1)
-    expect(writeText.mock.calls[0]?.[0]).toContain("## Dự toán minh bạch: Ấn phẩm Làng nghề Việt 2026")
-    expect(copyMdBtn.textContent).toContain("Đã chép")
+      const updatedHref = launchCta.getAttribute("href")!
+      const updatedUrl = new URL(updatedHref, "https://give.vn")
+      expect(updatedUrl.pathname).toBe("/tao-chien-dich")
+      expect([...updatedUrl.searchParams.keys()]).toEqual(["kind", "goal"])
+      expect(updatedUrl.searchParams.get("kind")).toBe("creative")
+      expect(updatedUrl.searchParams.get("goal")).toBe("200000000")
+      expect(updatedUrl.searchParams.has("title")).toBe(false)
+      expect(updatedHref).not.toContain("title=")
+      expect(updatedHref).not.toContain("0987654321")
+
+      act(() => {
+        launchCta.click()
+      })
+      expect(readLaunchDraftSession()).toMatchObject({
+        kind: "creative",
+        title: "Ấn phẩm Làng nghề Việt 2026",
+        goalVnd: 200_000_000,
+      })
+
+      // Companion 1-click Markdown budget copy copies GFM budget table with live accessible feedback
+      const copyMdBtn = container.querySelector<HTMLButtonElement>("[data-budget-copy-markdown] button")!
+      expect(copyMdBtn).not.toBeNull()
+      await act(async () => {
+        copyMdBtn.click()
+      })
+      expect(writeText).toHaveBeenCalledTimes(1)
+      expect(writeText.mock.calls[0]?.[0]).toContain("## Dự toán minh bạch: Ấn phẩm Làng nghề Việt 2026")
+      expect(copyMdBtn.textContent).toContain("Đã chép")
+
+      // Private-browsing fallback: storage throw on launch click does not crash
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("QuotaExceededError")
+      })
+      expect(() => {
+        act(() => {
+          launchCta.click()
+        })
+      }).not.toThrow()
+    } finally {
+      document.removeEventListener("click", preventAnchorNav)
+    }
   })
 })

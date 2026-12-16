@@ -8,12 +8,11 @@ import { CheckIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { getSession } from "@/lib/auth/session"
 import { getOrganizer, type Organizer } from "@/lib/campaigns"
-import { formatVnd } from "@/lib/format"
 import { dbAs } from "@/lib/supabase"
 
 import { createCampaign, saveOrganizer } from "./actions"
 import { parseLaunchDraftSearchParams } from "./launch-draft"
-import { PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
+import { PreservedLaunchDraftNotice, PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
 import { StartCampaignForm } from "./StartCampaignForm"
 
 const START_DESCRIPTION =
@@ -251,21 +250,7 @@ export default async function StartPage({
           </>
         ) : (
           <section aria-labelledby="organizer-heading" className="space-y-6">
-            {initialDraft.hasUserChoices && (
-              <div data-preserved-draft-notice className="rounded-md bg-primary-soft p-4 text-sm text-fg">
-                <p className="font-semibold text-primary">Đã giữ bản phác thảo Bước 1 của bạn</p>
-                <p className="mt-1 tabular-nums">
-                  {[
-                    initialDraft.kind === "creative" ? "Dự án sáng tạo" : "Từ thiện",
-                    initialDraft.title ? `“${initialDraft.title}”` : null,
-                    initialDraft.goalVnd !== null ? `Mục tiêu ${formatVnd(initialDraft.goalVnd)}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}{" "}
-                  — hoàn tất hồ sơ người tổ chức bên dưới để chuyển thẳng sang tạo bản nháp.
-                </p>
-              </div>
-            )}
+            <PreservedLaunchDraftNotice initialDraft={initialDraft} />
             <h2 id="organizer-heading" className="text-h2">
               Hồ sơ người tổ chức
             </h2>

@@ -157,7 +157,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
   })
 
-  it("sanitizes Step 1 query params on anonymous preview and strips non-whitelisted params from login return_path (DOS/Give#761)", async () => {
+  it("sanitizes Step 1 query params on anonymous preview and strips title and non-whitelisted params from login return_path (DOS/Give#761 & #819)", async () => {
     vi.mocked(getSession).mockResolvedValueOnce(null)
     const html = await renderAsync(
       await StartPage({
@@ -179,10 +179,11 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
 
     const href = doc.querySelector("[data-launch-login-cta]")?.getAttribute("href") ?? ""
     expect(href.startsWith("/auth/login?return_path=")).toBe(true)
+    expect(href).not.toContain("title")
     const returnPath = decodeURIComponent(href.replace("/auth/login?return_path=", ""))
-    expect(returnPath).toContain("/tao-chien-dich?")
-    expect(returnPath).toContain("kind=creative")
-    expect(returnPath).toContain("goal=80000000")
+    expect(returnPath).toBe("/tao-chien-dich?kind=creative&goal=80000000")
+    expect(returnPath).not.toContain("title")
+    expect(returnPath).not.toContain("Kỳ Sử")
     expect(returnPath).not.toContain("token")
     expect(returnPath).not.toContain("secret-should-never-carry")
   })

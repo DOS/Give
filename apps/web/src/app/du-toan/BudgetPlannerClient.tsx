@@ -6,6 +6,7 @@ import {
   buildLaunchReturnPath,
   MAX_LAUNCH_DRAFT_GOAL_VND,
   MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+  writeLaunchDraftSession,
 } from "@/app/tao-chien-dich/launch-draft"
 import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
@@ -135,14 +136,16 @@ export function sanitizeBudgetLaunchTitle(rawTitle: string): string {
 }
 
 /**
- * Builds the validated `/tao-chien-dich` href pre-filled with the planned
- * campaign kind, sanitized non-PII title, and whole-VND goal (`DOS/Give#798`).
+ * Builds the validated `/tao-chien-dich` href carrying only structured non-PII
+ * parameters (`kind` and whole-VND `goal`); free-form `title` is handed off via
+ * same-tab `sessionStorage` (`DOS/Give#798` & `DOS/Give#819`).
  */
 export function buildBudgetLaunchHref(
   draft: Pick<BudgetPlanDraft, "campaignType" | "campaignTitle">,
-  grandTotalVnd: bigint
+  grandTotalVnd: bigint,
+  options?: { preSanitized?: boolean }
 ): string {
-  const title = sanitizeBudgetLaunchTitle(draft.campaignTitle)
+  const title = options?.preSanitized ? draft.campaignTitle : sanitizeBudgetLaunchTitle(draft.campaignTitle)
   const goal = grandTotalVnd > 0n && grandTotalVnd <= BigInt(MAX_LAUNCH_DRAFT_GOAL_VND) ? Number(grandTotalVnd) : null
   return buildLaunchReturnPath({
     kind: draft.campaignType,
@@ -180,10 +183,31 @@ export function BudgetPlannerClient() {
   const evaluation = useMemo(() => evaluateBudgetPlan(draft), [draft])
   const plainSummary = useMemo(() => buildPlainTextBudgetSummary(draft, evaluation), [draft, evaluation])
   const markdownSummary = useMemo(() => buildMarkdownBudgetSummary(draft, evaluation), [draft, evaluation])
-  const launchHref = useMemo(
-    () => buildBudgetLaunchHref(draft, evaluation.grandTotalVnd),
-    [draft, evaluation.grandTotalVnd]
+  const scrubbedLaunchTitle = useMemo(() => sanitizeBudgetLaunchTitle(draft.campaignTitle), [draft.campaignTitle])
+  const launchGoalVnd = useMemo(
+    () =>
+      evaluation.grandTotalVnd > 0n && evaluation.grandTotalVnd <= BigInt(MAX_LAUNCH_DRAFT_GOAL_VND)
+        ? Number(evaluation.grandTotalVnd)
+        : null,
+    [evaluation.grandTotalVnd]
   )
+  const launchHref = useMemo(
+    () =>
+      buildBudgetLaunchHref(
+        { campaignType: draft.campaignType, campaignTitle: scrubbedLaunchTitle },
+        evaluation.grandTotalVnd,
+        { preSanitized: true }
+      ),
+    [draft.campaignType, scrubbedLaunchTitle, evaluation.grandTotalVnd]
+  )
+
+  function handleLaunchCtaClick() {
+    writeLaunchDraftSession({
+      kind: draft.campaignType,
+      title: scrubbedLaunchTitle,
+      goalVnd: launchGoalVnd,
+    })
+  }
 
   function commitDraft(nextDraft: BudgetPlanDraft, announcement?: string) {
     const persisted = writeLocalBudget(nextDraft)
@@ -990,7 +1014,12 @@ export function BudgetPlannerClient() {
           Bước 1, kèm bảng dự toán Markdown cho mục Câu chuyện.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <ButtonLink href={launchHref} data-budget-launch-cta className="min-h-11 max-sm:w-full">
+          <ButtonLink
+            href={launchHref}
+            onClick={handleLaunchCtaClick}
+            data-budget-launch-cta
+            className="min-h-11 max-sm:w-full"
+          >
             Khởi tạo chiến dịch với dự toán này →
           </ButtonLink>
           <span data-budget-copy-markdown className="inline-flex max-sm:w-full">

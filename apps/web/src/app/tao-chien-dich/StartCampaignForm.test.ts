@@ -5,16 +5,23 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { clearToasts } from "@/components/ui/Toast"
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
+import type { ActionResult } from "@/lib/errors"
 import { newCampaignSchema } from "@/lib/validation"
 
 import {
   buildLaunchLoginHref,
   buildLaunchReturnPath,
+  clearLaunchDraftSession,
+  LAUNCH_DRAFT_SESSION_STORAGE_KEY,
+  LAUNCH_DRAFT_SESSION_TTL_MS,
   MAX_LAUNCH_DRAFT_TITLE_LENGTH,
   parseLaunchDraftSearchParams,
+  readLaunchDraftSession,
+  writeLaunchDraftSession,
 } from "./launch-draft"
-import { PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
+import { PreservedLaunchDraftNotice, PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
 import { StartCampaignForm, type StartCampaignInitialDraft } from "./StartCampaignForm"
 
 declare global {
@@ -64,6 +71,9 @@ function setInputValue(input: HTMLInputElement, value: string) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  clearToasts()
+  window.sessionStorage.clear()
+  window.history.replaceState(null, "", "/")
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -72,6 +82,10 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  clearToasts()
+  window.sessionStorage.clear()
+  window.history.replaceState(null, "", "/")
+  vi.restoreAllMocks()
 })
 
 describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
@@ -439,6 +453,7 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     // Type working title & VND goal digits -> live thousand-dot formatting + updated loginHref
     const previewTitle = container.querySelector<HTMLInputElement>("#preview_title")!
     const previewGoal = container.querySelector<HTMLInputElement>("#preview_goal")!
+    expect(previewTitle.hasAttribute("name")).toBe(false)
     setInputValue(previewTitle, "Kỳ Sử Đại Việt mùa 2")
     setInputValue(previewGoal, "120000000")
     expect(previewGoal.value).toBe("120.000.000")
@@ -447,12 +462,29 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     )
 
     const updatedHref = loginCta.getAttribute("href") ?? ""
+    expect(updatedHref).not.toContain("title")
     const decodedReturnPath = decodeURIComponent(updatedHref.replace("/auth/login?return_path=", ""))
     const returnUrl = new URL(decodedReturnPath, "https://give.vn")
     expect(returnUrl.pathname).toBe("/tao-chien-dich")
     expect(returnUrl.searchParams.get("kind")).toBe("creative")
     expect(returnUrl.searchParams.get("goal")).toBe("120000000")
-    expect(returnUrl.searchParams.get("title")).toBe("Kỳ Sử Đại Việt mùa 2")
+    expect(returnUrl.searchParams.has("title")).toBe(false)
+
+    // Clicking the DOS.Me login CTA persists the free-form title into same-tab sessionStorage (#819)
+    const preventAnchorNav = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener("click", preventAnchorNav)
+    try {
+      act(() => {
+        loginCta.click()
+      })
+    } finally {
+      document.removeEventListener("click", preventAnchorNav)
+    }
+    expect(readLaunchDraftSession()).toMatchObject({
+      kind: "creative",
+      title: "Kỳ Sử Đại Việt mùa 2",
+      goalVnd: 120_000_000,
+    })
 
     // Clicking a goal preset updates formatted goal and carries focus-visible:outline-solid
     const preset50m = container.querySelector<HTMLButtonElement>('[data-launch-goal-preset="50000000"]')!
@@ -471,5 +503,345 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
     expect(container.querySelector("[data-preview-goal-formatted]")?.textContent?.replace(/\u00a0/g, " ")).toContain(
       "10.000 ₫"
     )
+  })
+})
+
+describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DOS/Give#819)", () => {
+  it("round-trips sanitized launch drafts in sessionStorage, enforces 2-hour TTL expiry, and degrades safely in private browsing", () => {
+    const baseNow = 1_700_000_000_000
+    expect(
+      writeLaunchDraftSession(
+        {
+          kind: "creative",
+          title: "  \u0000Kỳ Sử   Đại Việt\u0007  ",
+          goal: "80.000.000",
+        },
+        { nowMs: baseNow }
+      )
+    ).toBe(true)
+
+    expect(JSON.parse(window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY) ?? "{}")).toEqual({
+      kind: "creative",
+      title: "Kỳ Sử Đại Việt",
+      goalVnd: 80_000_000,
+      updatedAt: baseNow,
+    })
+
+    const active = readLaunchDraftSession({ nowMs: baseNow + LAUNCH_DRAFT_SESSION_TTL_MS })
+    expect(active).toMatchObject({
+      kind: "creative",
+      campaignType: "back",
+      title: "Kỳ Sử Đại Việt",
+      goalVnd: 80_000_000,
+      formattedGoal: "80.000.000",
+      hasUserChoices: true,
+      updatedAt: baseNow,
+    })
+
+    // Expired (> 2 hours) entry is rejected and evicted from sessionStorage
+    expect(readLaunchDraftSession({ nowMs: baseNow + LAUNCH_DRAFT_SESSION_TTL_MS + 1 })).toBeNull()
+    expect(window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)).toBeNull()
+
+    // Malformed JSON payload is rejected and evicted
+    window.sessionStorage.setItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY, "{not-valid-json")
+    expect(readLaunchDraftSession({ nowMs: baseNow })).toBeNull()
+    expect(window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)).toBeNull()
+
+    // Empty default charity choices clear any existing draft
+    writeLaunchDraftSession({ kind: "charity", title: "Áo ấm vùng cao", goalVnd: null }, { nowMs: baseNow })
+    expect(readLaunchDraftSession({ nowMs: baseNow })?.title).toBe("Áo ấm vùng cao")
+    expect(writeLaunchDraftSession({ kind: "charity", title: "   ", goalVnd: null }, { nowMs: baseNow })).toBe(true)
+    expect(window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)).toBeNull()
+
+    // Private browsing / blocked Storage exceptions degrade gracefully without throwing
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError")
+    })
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("SecurityError")
+    })
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("SecurityError")
+    })
+
+    expect(() => writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).not.toThrow()
+    expect(writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).toBe(false)
+    expect(readLaunchDraftSession()).toBeNull()
+    expect(clearLaunchDraftSession()).toBe(false)
+  })
+
+  it("hydrates PublicLaunchStepPreview, PreservedLaunchDraftNotice, and StartCampaignForm from sessionStorage with zero hydration warnings", () => {
+    renderForm()
+    const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+    act(() => root.unmount())
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      // 1. PublicLaunchStepPreview SSR + hydrateRoot with sessionStorage draft and zero ?title= in URL
+      writeLaunchDraftSession({
+        kind: "creative",
+        title: "Kỳ Sử Đại Việt — Mùa 2",
+        goalVnd: 120_000_000,
+      })
+      window.history.replaceState(null, "", "/tao-chien-dich?kind=creative&goal=120000000")
+
+      const previewSsrDraft = parseLaunchDraftSearchParams({ kind: "creative", goal: "120000000" })
+      const previewContainer = document.createElement("div")
+      previewContainer.innerHTML = renderToString(
+        createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft })
+      )
+      document.body.append(previewContainer)
+
+      let previewRoot!: Root
+      act(() => {
+        previewRoot = hydrateRoot(
+          previewContainer,
+          createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft })
+        )
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(previewContainer.querySelector<HTMLInputElement>("#preview_title")?.value).toBe("Kỳ Sử Đại Việt — Mùa 2")
+      expect(previewContainer.querySelector<HTMLInputElement>("#preview_goal")?.value).toBe("120.000.000")
+      const previewLoginCta = previewContainer.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")
+      const loginHref = previewLoginCta?.getAttribute("href")
+      expect(loginHref).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D120000000")
+      expect(loginHref).not.toContain("title")
+      act(() => previewRoot.unmount())
+      previewContainer.remove()
+
+      // 2. PreservedLaunchDraftNotice SSR (null on ?kind=charity) + hydrateRoot upgrading cleanly with sessionStorage title
+      writeLaunchDraftSession({
+        kind: "charity",
+        title: "Áo ấm Mường Tè 2026",
+        goalVnd: null,
+      })
+      window.history.replaceState(null, "", "/tao-chien-dich?kind=charity")
+
+      const noticeSsrDraft = parseLaunchDraftSearchParams({ kind: "charity" })
+      expect(noticeSsrDraft.hasUserChoices).toBe(false)
+      const noticeContainer = document.createElement("div")
+      noticeContainer.innerHTML = renderToString(
+        createElement(PreservedLaunchDraftNotice, { initialDraft: noticeSsrDraft })
+      )
+      expect(noticeContainer.innerHTML).toBe("")
+      document.body.append(noticeContainer)
+
+      let noticeRoot!: Root
+      act(() => {
+        noticeRoot = hydrateRoot(
+          noticeContainer,
+          createElement(PreservedLaunchDraftNotice, { initialDraft: noticeSsrDraft })
+        )
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(noticeContainer.querySelector("[data-preserved-draft-notice]")?.textContent).toContain(
+        "Từ thiện · “Áo ấm Mường Tè 2026”"
+      )
+      act(() => noticeRoot.unmount())
+      noticeContainer.remove()
+
+      // 3. StartCampaignForm SSR + hydrateRoot pre-filling uncontrolled inputs and updating CampaignPreflightAssistant
+      writeLaunchDraftSession({
+        kind: "creative",
+        title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác",
+        goalVnd: 120_000_000,
+      })
+      window.history.replaceState(null, "", "/tao-chien-dich")
+
+      const formContainer = document.createElement("div")
+      formContainer.innerHTML = renderToString(createElement(StartCampaignForm, { action: async () => null }))
+      document.body.append(formContainer)
+
+      let formRoot!: Root
+      act(() => {
+        formRoot = hydrateRoot(formContainer, createElement(StartCampaignForm, { action: async () => null }))
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(formContainer.querySelector<HTMLInputElement>('input[name="type"][value="back"]')?.checked).toBe(true)
+      expect(formContainer.querySelector<HTMLInputElement>('input[name="type"][value="give"]')?.checked).toBe(false)
+      expect(formContainer.querySelector<HTMLInputElement>("#title")?.value).toBe(
+        "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác"
+      )
+      expect(formContainer.querySelector<HTMLInputElement>("#goal_amount")?.value).toBe("120.000.000")
+      const hydratedScore = Number.parseInt(
+        formContainer.querySelector("[data-preflight-score]")?.textContent ?? "0",
+        10
+      )
+      expect(hydratedScore).toBeGreaterThan(emptyScore)
+
+      act(() => formRoot.unmount())
+      formContainer.remove()
+    } finally {
+      root = createRoot(container)
+    }
+  })
+
+  it("consumes legacy ?title=... URLs for backward compatibility and immediately strips title from window.location", () => {
+    const replaceStateSpy = vi.spyOn(window.history, "replaceState")
+    window.history.replaceState(
+      { idx: 7 },
+      "",
+      "/tao-chien-dich?kind=creative&title=N%C6%B0%E1%BB%9Bc+s%E1%BA%A1ch+b%E1%BA%A3n+M%C3%A2y&goal=50000000#buoc-1"
+    )
+    replaceStateSpy.mockClear()
+
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams({
+            kind: "creative",
+            title: "Nước sạch bản Mây",
+            goal: "50000000",
+          }),
+        })
+      )
+    })
+
+    expect(container.querySelector<HTMLInputElement>("#preview_title")?.value).toBe("Nước sạch bản Mây")
+    expect(replaceStateSpy).toHaveBeenCalledTimes(1)
+    expect(window.location.pathname).toBe("/tao-chien-dich")
+    expect(window.location.search).toBe("?kind=creative&goal=50000000")
+    expect(window.location.search).not.toContain("title")
+    expect(window.location.hash).toBe("#buoc-1")
+    expect(window.history.state).toEqual({ idx: 7 })
+    expect(readLaunchDraftSession()).toMatchObject({
+      kind: "creative",
+      title: "Nước sạch bản Mây",
+      goalVnd: 50_000_000,
+    })
+    expect(container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")?.getAttribute("href")).not.toContain(
+      "title"
+    )
+
+    // Also handles legacy ?title=... arriving directly on StartCampaignForm (including SSR initialDraft.title)
+    // without re-render/setItem loops and without resurrecting the draft after form submission (#819)
+    act(() => root.unmount())
+    window.sessionStorage.clear()
+    window.history.replaceState(null, "", "/tao-chien-dich?kind=charity&title=%C3%81o+%E1%BA%A5m+2026")
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem")
+    const createOkAction = vi.fn(async (): Promise<ActionResult> => ({
+      ok: true,
+      message: "Đã tạo bản nháp.",
+    }))
+    root = createRoot(container)
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action: createOkAction,
+          initialDraft: {
+            campaignType: "give",
+            title: "Áo ấm 2026",
+            hasExplicitKind: true,
+          },
+        })
+      )
+    })
+
+    expect(titleInput().value).toBe("Áo ấm 2026")
+    expect(window.location.search).toBe("?kind=charity")
+    expect(window.location.search).not.toContain("title")
+    expect(setItemSpy).toHaveBeenCalledTimes(1)
+    expect(readLaunchDraftSession()?.title).toBe("Áo ấm 2026")
+  })
+
+  it("preserves sessionStorage on failed submission and clears sessionStorage when a campaign draft is created or redirected", async () => {
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Cầu dân sinh bản Mây 2026",
+      goalVnd: 95_000_000,
+    })
+
+    let shouldSucceed = false
+    const action = vi.fn(async (): Promise<ActionResult> => {
+      if (!shouldSucceed) {
+        return { ok: false, message: "Vui lòng kiểm tra lại thông tin." }
+      }
+      return { ok: true, message: "Đã tạo bản nháp." }
+    })
+
+    act(() => {
+      root.render(createElement(StartCampaignForm, { action }))
+    })
+    expect(titleInput().value).toBe("Cầu dân sinh bản Mây 2026")
+    expect(goalInput().value).toBe("95.000.000")
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+
+    // 1. Server validation/error result keeps sessionStorage intact so user never loses draft
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(action).toHaveBeenCalledTimes(1)
+    expect(readLaunchDraftSession()?.title).toBe("Cầu dân sinh bản Mây 2026")
+
+    // 2. Successful ActionResult clears sessionStorage (even when SSR initialDraft carried a legacy title)
+    shouldSucceed = true
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(readLaunchDraftSession()).toBeNull()
+
+    // Verify legacy SSR initialDraft.title is never resurrected in sessionStorage after submission clears it
+    act(() => root.unmount())
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Áo ấm bản xa 2026",
+      goalVnd: 50_000_000,
+    })
+    root = createRoot(container)
+    act(() => {
+      root.render(
+        createElement(StartCampaignForm, {
+          action,
+          initialDraft: {
+            campaignType: "give",
+            title: "Áo ấm bản xa 2026",
+            formattedGoal: "50.000.000",
+            hasExplicitKind: true,
+          },
+        })
+      )
+    })
+    const legacyForm = container.querySelector<HTMLFormElement>("form")!
+    await act(async () => {
+      legacyForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(readLaunchDraftSession()).toBeNull()
+
+    // 3. Server Action redirect (throwing NEXT_REDIRECT) also clears sessionStorage before propagating
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: "Thư viện vùng cao 2026",
+      goalVnd: 60_000_000,
+    })
+    let uncaughtError: unknown = null
+    const redirectContainer = document.createElement("div")
+    document.body.append(redirectContainer)
+    const redirectRoot = createRoot(redirectContainer, {
+      onUncaughtError(err) {
+        uncaughtError = err
+      },
+    })
+    try {
+      const redirectAction = vi.fn(async (): Promise<ActionResult> => {
+        throw Object.assign(new Error("NEXT_REDIRECT /me/campaigns/123"), {
+          digest: "NEXT_REDIRECT;replace;/me/campaigns/123;303;",
+        })
+      })
+      act(() => {
+        redirectRoot.render(createElement(StartCampaignForm, { action: redirectAction }))
+      })
+      const redirectForm = redirectContainer.querySelector<HTMLFormElement>("form")!
+      await act(async () => {
+        redirectForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+      expect(redirectAction).toHaveBeenCalledTimes(1)
+      expect(readLaunchDraftSession()).toBeNull()
+      expect((uncaughtError as Error | null)?.message).toContain("NEXT_REDIRECT")
+    } finally {
+      act(() => redirectRoot.unmount())
+      redirectContainer.remove()
+    }
   })
 })

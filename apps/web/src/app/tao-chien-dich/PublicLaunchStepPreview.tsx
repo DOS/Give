@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
@@ -14,8 +14,21 @@ import { MIN_GOAL } from "@/lib/validation"
 
 import {
   buildLaunchLoginHref,
+  buildLaunchReturnPath,
+  getBrowserSearchSnapshot,
+  getClientHydratedSnapshot,
+  getServerHydratedSnapshot,
+  getServerLaunchDraftSnapshot,
+  getServerSearchSnapshot,
   MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+  mergeLaunchDraftSnapshot,
+  noOpSubscribe,
   parseGoalTypingDigits,
+  persistAndScrubLegacyUrlTitle,
+  readAvailableLaunchDraftSnapshot,
+  readLaunchDraftSession,
+  subscribeLaunchDraftSession,
+  writeLaunchDraftSession,
   type LaunchDraftKind,
   type SanitizedLaunchDraft,
 } from "./launch-draft"
@@ -26,30 +39,111 @@ const TYPE_CHOICE =
   "flex cursor-pointer gap-3 rounded-md border border-border bg-raised p-4 transition-colors duration-150 hover:bg-surface has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:ring-1 has-[:checked]:ring-primary"
 
 /**
+ * Hydration-safe preserved Step 1 draft banner on organizer onboarding (`/tao-chien-dich`,
+ * `DOS/Give#761` & `DOS/Give#819`). Displays structured URL choices on SSR and seamlessly
+ * upgrades with browser-local `sessionStorage` title/draft choices post-hydration while
+ * scrubbing any legacy `?title=` query parameter from the address bar.
+ */
+export function PreservedLaunchDraftNotice({ initialDraft }: { initialDraft: SanitizedLaunchDraft }) {
+  const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
+  const rawSession = useSyncExternalStore(
+    subscribeLaunchDraftSession,
+    readAvailableLaunchDraftSnapshot,
+    getServerLaunchDraftSnapshot
+  )
+  const browserSearch = useSyncExternalStore(noOpSubscribe, getBrowserSearchSnapshot, getServerSearchSnapshot)
+  const draft = useMemo(
+    () => mergeLaunchDraftSnapshot(initialDraft, rawSession, browserSearch),
+    [initialDraft, rawSession, browserSearch]
+  )
+
+  useEffect(() => {
+    if (!isHydrated) return
+    readLaunchDraftSession()
+    persistAndScrubLegacyUrlTitle(initialDraft)
+  }, [initialDraft, isHydrated])
+
+  if (!draft.hasUserChoices) return null
+
+  return (
+    <div data-preserved-draft-notice className="rounded-md bg-primary-soft p-4 text-sm text-fg">
+      <p className="font-semibold text-primary">Đã giữ bản phác thảo Bước 1 của bạn</p>
+      <p className="mt-1 tabular-nums">
+        {[
+          draft.kind === "creative" ? "Dự án sáng tạo" : "Từ thiện",
+          draft.title ? `“${draft.title}”` : null,
+          draft.goalVnd !== null ? `Mục tiêu ${formatVnd(draft.goalVnd)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}{" "}
+        — hoàn tất hồ sơ người tổ chức bên dưới để chuyển thẳng sang tạo bản nháp.
+      </p>
+    </div>
+  )
+}
+
+/**
  * Public Step 1 campaign launch preview on `/tao-chien-dich` for unauthenticated
- * visitors (DOS/Give#761). Lets prospective organizers explore *Từ thiện* vs
+ * visitors (DOS/Give#761 & #819). Lets prospective organizers explore *Từ thiện* vs
  * *Dự án sáng tạo*, draft their title & VND goal with live formatting, and review
  * Give's zero-custody & Decree 93/2021 checklist before redirecting to DOS.Me
- * sign-in with their sanitized Step 1 choices preserved in `return_path`.
+ * sign-in — keeping free-form titles strictly in same-tab `sessionStorage` and out of
+ * `/auth/login?return_path=...` URLs.
  */
 export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: SanitizedLaunchDraft }) {
-  const [kind, setKind] = useState<LaunchDraftKind>(initialDraft.kind)
-  const [title, setTitle] = useState<string>(initialDraft.title)
-  const [goalInput, setGoalInput] = useState<string>(initialDraft.formattedGoal)
+  const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
+  const rawSession = useSyncExternalStore(
+    subscribeLaunchDraftSession,
+    readAvailableLaunchDraftSnapshot,
+    getServerLaunchDraftSnapshot
+  )
+  const browserSearch = useSyncExternalStore(noOpSubscribe, getBrowserSearchSnapshot, getServerSearchSnapshot)
+  const hydratedDraft = useMemo(
+    () => mergeLaunchDraftSnapshot(initialDraft, rawSession, browserSearch),
+    [initialDraft, rawSession, browserSearch]
+  )
+
+  const [kindOverride, setKindOverride] = useState<LaunchDraftKind | null>(null)
+  const [titleOverride, setTitleOverride] = useState<string | null>(null)
+  const [goalOverride, setGoalOverride] = useState<string | null>(null)
   const [goalBlurred, setGoalBlurred] = useState(false)
+
+  const kind = kindOverride ?? hydratedDraft.kind
+  const title = titleOverride ?? hydratedDraft.title
+  const goalInput = goalOverride ?? hydratedDraft.formattedGoal
+
+  useEffect(() => {
+    if (!isHydrated) return
+    readLaunchDraftSession()
+    persistAndScrubLegacyUrlTitle(initialDraft)
+  }, [initialDraft, isHydrated])
 
   const goalVnd = parseGoalTypingDigits(goalInput)
   const isBelowMinGoal = goalBlurred && goalVnd !== null && goalVnd < MIN_GOAL
   const isCharity = kind === "charity"
 
+  const returnPath = buildLaunchReturnPath({
+    kind,
+    title,
+    goal: goalVnd,
+  })
   const loginHref = buildLaunchLoginHref({
     kind,
     title,
     goal: goalVnd,
   })
 
+  function persistDraftToSession() {
+    writeLaunchDraftSession({
+      kind,
+      title,
+      goalVnd,
+    })
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    persistDraftToSession()
     if (typeof window !== "undefined") {
       window.location.assign(loginHref)
     }
@@ -68,6 +162,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
       </div>
 
       <form action="/auth/login" method="get" onSubmit={handleSubmit} className="space-y-6" noValidate>
+        <input type="hidden" name="return_path" value={returnPath} />
         <fieldset aria-describedby="public_campaign_kind_hint">
           <legend className="sr-only">Loại chiến dịch</legend>
           <div className="mb-2 flex items-center gap-2">
@@ -91,7 +186,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
                 name="kind"
                 value="charity"
                 checked={isCharity}
-                onChange={() => setKind("charity")}
+                onChange={() => setKindOverride("charity")}
                 className="mt-1 size-5 shrink-0 accent-primary"
               />
               <span className="min-w-0">
@@ -111,7 +206,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
                 name="kind"
                 value="creative"
                 checked={!isCharity}
-                onChange={() => setKind("creative")}
+                onChange={() => setKindOverride("creative")}
                 className="mt-1 size-5 shrink-0 accent-primary"
               />
               <span className="min-w-0">
@@ -130,12 +225,11 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
         <Field htmlFor="preview_title" label="Tiêu đề dự kiến">
           <input
             id="preview_title"
-            name="title"
             type="text"
             className="field"
             maxLength={MAX_LAUNCH_DRAFT_TITLE_LENGTH}
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => setTitleOverride(event.target.value)}
             placeholder={
               isCharity
                 ? "Ví dụ: Nước sạch đầu nguồn cho 42 hộ dân vùng cao"
@@ -159,11 +253,11 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
             onChange={(event) => {
               const raw = event.target.value
               if (raw.trim() === "") {
-                setGoalInput("")
+                setGoalOverride("")
                 return
               }
               const parsed = parseGoalTypingDigits(raw)
-              setGoalInput(parsed !== null ? formatTemplateGoal(parsed) : "")
+              setGoalOverride(parsed !== null ? formatTemplateGoal(parsed) : "")
             }}
             onBlur={() => setGoalBlurred(true)}
             placeholder={isCharity ? "50.000.000" : "80.000.000"}
@@ -179,7 +273,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
                   aria-pressed={active}
                   data-launch-goal-preset={preset}
                   onClick={() => {
-                    setGoalInput(formatTemplateGoal(preset))
+                    setGoalOverride(formatTemplateGoal(preset))
                     setGoalBlurred(false)
                   }}
                   className={cn(
@@ -269,6 +363,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <a
               href={loginHref}
+              onClick={persistDraftToSession}
               data-launch-login-cta
               className={buttonClass({ variant: "primary", size: "lg", className: "max-sm:w-full" })}
             >
