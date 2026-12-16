@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { maskAccountNumber, maskStatementDescription } from "./privacy-masker"
+import { isSafeStandaloneGvDemoCode, maskAccountNumber, maskStatementDescription } from "./privacy-masker"
 import { makeReferenceCode } from "./reconciliation-matcher"
 
 describe("statement-checker privacy-masker", () => {
@@ -117,8 +117,8 @@ describe("statement-checker privacy-masker", () => {
       redactions: 2,
     })
     expect(maskStatementDescription("MBVCB SDT0912345678GV3P8T5X7 UNG HO 123GV-DEMO-TK123456")).toEqual({
-      masked: "MBVCB SDT09****678GV3P8T5X7 UNG HO 123GV-DEMO-TK123456",
-      redactions: 1,
+      masked: "MBVCB SDT09****678GV3P8T5X7 UNG HO 123GV-DEMO-TK****3456",
+      redactions: 2,
     })
 
     // Labeled PII glued immediately after digit-ending/letter-ending GV codes or Vietnamese words
@@ -165,5 +165,106 @@ describe("statement-checker privacy-masker", () => {
       expect(maskStatementDescription(padded)).toEqual({ masked: padded, redactions: 0 })
     }
     expect(performance.now() - startMs).toBeLessThan(250)
+  })
+
+  it("closes glued GV-DEMO- phone, CCCD, account, and 1-char-prefixed labeled PII leaks while keeping standalone GV-DEMO-* tokens protected (DOS/Give#818)", () => {
+    expect(maskStatementDescription("ABCGV-DEMO-0912345678")).toEqual({
+      masked: "ABCGV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("123GV-DEMO-0912345678")).toEqual({
+      masked: "123GV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("-GV-DEMO-0912345678")).toEqual({
+      masked: "-GV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("HÀGV-DEMO-0912345678")).toEqual({
+      masked: "HÀGV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("UNG HO GV-DEMO-0912345678")).toEqual({
+      masked: "UNG HO GV-DEMO-09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-ABC0912345678")).toEqual({
+      masked: "GV-DEMO-ABC09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-12340912345678")).toEqual({
+      masked: "GV-DEMO-123409****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-010912345678")).toEqual({
+      masked: "GV-DEMO-0109****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-001203045678")).toEqual({
+      masked: "GV-DEMO-0012****5678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-19038844551234")).toEqual({
+      masked: "GV-DEMO-****1234",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-1STK12345678")).toEqual({
+      masked: "GV-DEMO-1STK****5678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-ATK190345678")).toEqual({
+      masked: "GV-DEMO-ATK****5678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-1DT09123456")).toEqual({
+      masked: "GV-DEMO-1DT****456",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-ADT09123456")).toEqual({
+      masked: "GV-DEMO-ADT****456",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-ATK12345678")).toEqual({
+      masked: "GV-DEMO-ATK****5678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-ABC001203045678")).toEqual({
+      masked: "GV-DEMO-ABC0012****5678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-ABC19038844551234")).toEqual({
+      masked: "GV-DEMO-ABC****1234",
+      redactions: 1,
+    })
+
+    for (const safeDemo of ["GV-DEMO-01", "GV-DEMO-204", "GV-DEMO-952", "GV-DEMO-ABC123"]) {
+      expect(maskStatementDescription(safeDemo)).toEqual({ masked: safeDemo, redactions: 0 })
+      expect(isSafeStandaloneGvDemoCode(safeDemo)).toBe(true)
+    }
+    for (const unsafeDemo of [
+      "GV-DEMO-0912345678",
+      "GV-DEMO-ABC0912345678",
+      "GV-DEMO-12340912345678",
+      "GV-DEMO-010912345678",
+      "GV-DEMO-001203045678",
+      "GV-DEMO-19038844551234",
+      "GV-DEMO-TK123456",
+      "GV-DEMO-1STK12345678",
+      "GV-DEMO-ATK190345678",
+      "GV-DEMO-1DT09123456",
+      "-GV-DEMO-204",
+      "HÀGV-DEMO-204",
+    ]) {
+      expect(isSafeStandaloneGvDemoCode(unsafeDemo)).toBe(false)
+    }
+
+    expect(maskStatementDescription("GV-DEMO-01 UNG HO 0912345678")).toEqual({
+      masked: "GV-DEMO-01 UNG HO 09****678",
+      redactions: 1,
+    })
+    expect(maskStatementDescription("GV-DEMO-01-0912345678")).toEqual({
+      masked: "GV-DEMO-01-09****678",
+      redactions: 1,
+    })
   })
 })

@@ -17,18 +17,34 @@ interface Span {
 }
 
 const GIVE_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-const DEMO_PII_LABELS_PART = "CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|PHONE|STK|SOTK|TK|ACC|ĐT|DT|TEL"
-const DEMO_PII_STOP_PART = `(?:${DEMO_PII_LABELS_PART})(?:\\s*[:#.-])?\\s*[+\\d]`
-const PROTECTED_GV_DEMO_REGEX = new RegExp(
-  `GV-DEMO-(?:[A-Z0-9]{2,8}?(?=${DEMO_PII_STOP_PART})|[A-Z0-9]{2,12}(?![A-Z0-9])|\\d{2,6})`,
-  "giu"
-)
-
 const LABEL_SEP_PART = "(?:\\s*[:#.-])?\\s*"
 const VN_INTL_PHONE_PART = "(?:\\+84|84)[\\s.-]?(?:[35789]|2\\d)(?:[\\s.-]?\\d){8}"
 const VN_DOM_PHONE_PART = "0(?:[35789]|2\\d)(?:[\\s.-]?\\d){8}"
 const STRICT_VN_PHONE_PART = `${VN_INTL_PHONE_PART}|${VN_DOM_PHONE_PART}`
 const ANY_LABELED_PHONE_PART = `${STRICT_VN_PHONE_PART}|\\+?\\d{7,15}`
+
+const DEMO_PII_LABELS_PART = "CCCD|CMND|ĐTDĐ|DTDD|SĐT|SDT|PHONE|STK|SOTK|SỐ\\s*TK|SO\\s*TK|TK|ACC|ĐT|DT|TEL"
+const DEMO_PII_STOP_PART = `(?:${DEMO_PII_LABELS_PART})(?:\\s*[:#.-])?\\s*[+\\d]`
+const DEMO_VN_MOBILE_PART = "(?:\\+84|84)[\\s.-]?[35789](?:[\\s.-]?\\d){8}|0[35789](?:[\\s.-]?\\d){8}"
+const DEMO_VN_PHONE_LOOKAHEAD_PART = `(?:${STRICT_VN_PHONE_PART})(?![\\p{L}0-9])`
+const PROTECTED_GV_DEMO_REGEX = new RegExp(
+  `(?<![\\p{L}0-9-])GV-DEMO-(?!${DEMO_PII_STOP_PART}|${DEMO_VN_PHONE_LOOKAHEAD_PART})(?:(?!\\d{6})[A-Z0-9]{1,8}?(?=${DEMO_PII_STOP_PART}|(?:${DEMO_VN_MOBILE_PART})(?![\\p{L}0-9]))|(?![A-Z0-9]*\\d{6})[A-Z0-9]{2,8}(?![\\p{L}0-9]))`,
+  "giu"
+)
+
+/**
+ * Strict standalone PII-free `GV-DEMO-*` pattern: never matches tokens glued to
+ * a preceding letter/digit/hyphen, suffixes > 8 chars, suffixes containing 6+
+ * consecutive digits, or suffixes embedding PII labels (`STK`, `TK`, `SDT`, `DT`, `CCCD`, ...).
+ */
+export const STANDALONE_SAFE_GV_DEMO_REGEX = new RegExp(
+  `(?<![\\p{L}0-9-])GV-DEMO-(?![A-Z0-9]*\\d{6})(?![A-Z0-9]{0,8}${DEMO_PII_STOP_PART})[A-Z0-9]{2,8}(?![\\p{L}0-9])`,
+  "giu"
+)
+const SAFE_GV_DEMO_EXACT_RE = new RegExp(
+  `^GV-DEMO-(?![A-Z0-9]*\\d{6})(?![A-Z0-9]{0,8}${DEMO_PII_STOP_PART})[A-Z0-9]{2,8}$`,
+  "iu"
+)
 
 const LABELED_CCCD_REGEX = new RegExp(`(?:CCCD|CMND)${LABEL_SEP_PART}(\\d{8,16})(?!\\d)`, "giu")
 const LABELED_PHONE_PREFIX_PART = "(?:ĐTDĐ|DTDD|SĐT|SDT|PHONE|(?<!\\p{L})(?:ĐT|DT|TEL))"
@@ -40,9 +56,20 @@ const GLUED_LETTER_PHONE_REGEX = new RegExp(
   `(?<=\\p{L})(?:ĐT|DT|TEL)${LABEL_SEP_PART}(${STRICT_VN_PHONE_PART})(?!\\d)`,
   "giu"
 )
+const GLUED_DEMO_LABELED_PHONE_REGEX = new RegExp(
+  `GV-DEMO-[A-Z0-9]{0,8}?(?:ĐT|DT|TEL)${LABEL_SEP_PART}(${ANY_LABELED_PHONE_PART})(?!\\d)`,
+  "giu"
+)
 const LABELED_ACCOUNT_PREFIX_PART = "(?:STK|SỐ\\s*TK|SO\\s*TK|(?<!\\p{L})(?:TK|ACC))"
 const LABELED_ACCOUNT_REGEX = new RegExp(`${LABELED_ACCOUNT_PREFIX_PART}${LABEL_SEP_PART}(\\d{6,20})(?!\\d)`, "giu")
 const GLUED_LETTER_ACCOUNT_REGEX = new RegExp(`(?<=\\p{L})(?:TK|ACC)${LABEL_SEP_PART}(\\d{9,20})(?!\\d)`, "giu")
+const GLUED_DEMO_LABELED_ACCOUNT_REGEX = new RegExp(
+  `GV-DEMO-[A-Z0-9]{0,8}?(?:TK|ACC)${LABEL_SEP_PART}(\\d{6,20})(?!\\d)`,
+  "giu"
+)
+const GLUED_DEMO_MOBILE_REGEX = new RegExp(`GV-DEMO-[A-Z0-9]{0,8}?(${DEMO_VN_MOBILE_PART})(?![\\p{L}0-9])`, "giu")
+const GLUED_DEMO_CCCD_REGEX = /GV-DEMO-(?:[A-Z0-9]{0,7}[A-Z])?(0\d{11})(?![\p{L}0-9])/giu
+const GLUED_DEMO_ACCOUNT_REGEX = /GV-DEMO-(?:[A-Z0-9]{0,7}[A-Z])?(\d{9,20})(?![\p{L}0-9])/giu
 
 function isValidGvChecksumCode(candidate: string): boolean {
   if (candidate.length !== 9) return false
@@ -58,7 +85,7 @@ function isValidGvChecksumCode(candidate: string): boolean {
 }
 
 const PROTECTED_PATTERNS: readonly RegExp[] = [
-  // Illustrative demo codes (standalone or glued to adjacent digits/letters, stopping before glued PII labels)
+  // Illustrative standalone demo codes (never glued to preceding tokens/hyphens, stopping before glued PII labels)
   PROTECTED_GV_DEMO_REGEX,
   // Real Give 9-character Crockford-like codes (standalone, after digits, or glued before labels/text)
   /(?<![A-Za-z])GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}(?!\d)/gi,
@@ -182,7 +209,7 @@ export function maskStatementDescription(raw: string): MaskResult {
   }
 
   // 1b. Explicit phone labels (spaced or glued, mobile + 02x landlines, plus glued <letter>(ĐT|DT|TEL)<VN phone>)
-  for (const phoneRegex of [LABELED_PHONE_REGEX, GLUED_LETTER_PHONE_REGEX]) {
+  for (const phoneRegex of [LABELED_PHONE_REGEX, GLUED_LETTER_PHONE_REGEX, GLUED_DEMO_LABELED_PHONE_REGEX]) {
     for (const match of raw.matchAll(phoneRegex)) {
       if (match.index === undefined) continue
       const value = match[1]
@@ -192,7 +219,7 @@ export function maskStatementDescription(raw: string): MaskResult {
   }
 
   // 1c. Explicit bank account labels (spaced or glued, plus glued <letter>(TK|ACC)<9-20 digits>)
-  for (const accountRegex of [LABELED_ACCOUNT_REGEX, GLUED_LETTER_ACCOUNT_REGEX]) {
+  for (const accountRegex of [LABELED_ACCOUNT_REGEX, GLUED_LETTER_ACCOUNT_REGEX, GLUED_DEMO_LABELED_ACCOUNT_REGEX]) {
     for (const match of raw.matchAll(accountRegex)) {
       if (match.index === undefined) continue
       const digits = match[1]
@@ -221,18 +248,41 @@ export function maskStatementDescription(raw: string): MaskResult {
     }
   }
 
-  // 3. Standalone 12-digit Vietnamese CCCD starting with 0 (province codes 001..096)
-  const standaloneCccdRegex = /(?<![A-Za-z0-9.,/-])0\d{11}(?![A-Za-z0-9.,/-])/g
+  for (const match of raw.matchAll(GLUED_DEMO_MOBILE_REGEX)) {
+    if (match.index === undefined) continue
+    const phone = match[1]
+    const digits = phone.replace(/\D/g, "")
+    if (digits.length === 10 || digits.length === 11) {
+      const end = match.index + match[0].length
+      addMatch(end - phone.length, end, formatMaskedPhone(phone))
+    }
+  }
+
+  // 3. Standalone 12-digit Vietnamese CCCD starting with 0 (province codes 001..096), plus CCCDs glued after GV-DEMO-
+  const standaloneCccdRegex = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)0\d{11}(?![A-Za-z0-9.,/-])/g
   for (const match of raw.matchAll(standaloneCccdRegex)) {
     if (match.index === undefined) continue
     addMatch(match.index, match.index + match[0].length, formatMaskedCccd(match[0]))
   }
+  for (const match of raw.matchAll(GLUED_DEMO_CCCD_REGEX)) {
+    if (match.index === undefined) continue
+    const digits = match[1]
+    const end = match.index + match[0].length
+    addMatch(end - digits.length, end, formatMaskedCccd(digits))
+  }
 
-  // 4. Standalone long bank account numbers (9–16 digits, not attached to letters like FT2611... or dates/amounts)
-  const bankAccountRegex = /(?<![A-Za-z0-9.,/-])\d{9,16}(?![A-Za-z0-9.,/-])/g
+  // 4. Standalone long bank account numbers (9–16 digits, not attached to letters like FT2611... or dates/amounts),
+  // plus long digit payloads glued after GV-DEMO-
+  const bankAccountRegex = /(?<![A-Za-z0-9.,/])(?<![A-Za-z0-9]-)\d{9,16}(?![A-Za-z0-9.,/-])/g
   for (const match of raw.matchAll(bankAccountRegex)) {
     if (match.index === undefined) continue
     addMatch(match.index, match.index + match[0].length, `****${match[0].slice(-4)}`)
+  }
+  for (const match of raw.matchAll(GLUED_DEMO_ACCOUNT_REGEX)) {
+    if (match.index === undefined) continue
+    const digits = match[1]
+    const end = match.index + match[0].length
+    addMatch(end - digits.length, end, `****${digits.slice(-4)}`)
   }
 
   if (replacements.length === 0) {
@@ -253,4 +303,15 @@ export function maskStatementDescription(raw: string): MaskResult {
     masked: result,
     redactions: replacements.length,
   }
+}
+
+/**
+ * Returns `true` only when `candidate` is a clean standalone `GV-DEMO-*` code
+ * (2–8 ASCII alphanumeric suffix chars, `< 6` consecutive digits, zero embedded
+ * PII labels, and zero redactions under `maskStatementDescription`).
+ */
+export function isSafeStandaloneGvDemoCode(candidate: string): boolean {
+  const trimmed = candidate.trim()
+  if (!SAFE_GV_DEMO_EXACT_RE.test(trimmed)) return false
+  return maskStatementDescription(trimmed).redactions === 0
 }
