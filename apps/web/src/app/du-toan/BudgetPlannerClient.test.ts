@@ -230,6 +230,18 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
       expect(parsed.searchParams.get("title")).not.toMatch(/\d/)
     }
 
+    // Glued bank-account / CCCD tokens without word boundaries are scrubbed completely (DOS/Give#810)
+    expect(sanitizeBudgetLaunchTitle("Xây cầu STK19034567890123")).toBe("Xây cầu STK")
+    expect(sanitizeBudgetLaunchTitle("Học bổng CCCD001095012345VND")).toBe("Học bổng CCCD VND")
+    const gluedHref = buildBudgetLaunchHref(
+      { campaignType: "charity", campaignTitle: "Xây cầu bản Mây STK19034567890123" },
+      150_000_000n
+    )
+    const parsedGlued = new URL(gluedHref, "https://give.vn")
+    expect(parsedGlued.searchParams.get("title")).toBe("Xây cầu bản Mây STK")
+    expect(parsedGlued.searchParams.get("title")).not.toContain("19034567890123")
+    expect(parsedGlued.searchParams.get("title")).not.toMatch(/\d/)
+
     const waterHref = buildBudgetLaunchHref(
       { campaignType: "charity", campaignTitle: "Nước sạch điểm trường 2026" },
       275_000_000n

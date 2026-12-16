@@ -48,6 +48,7 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
   it("scrubs control chars, HTML brackets, emails, phones, and 9+ digit account numbers from outreach titles", () => {
     const cleaned = sanitizeOutreachTitle("Cầu dân sinh 2026 <script>x</script> a@b.vn 0901234567 STK 0011001234567")
     expect(cleaned).toBe("Cầu dân sinh 2026 scriptx/script STK")
+    expect(sanitizeOutreachTitle("Cầu dân sinh STK19034567890123")).toBe("Cầu dân sinh STK")
     expect(sanitizeOutreachTitle("   ")).toBe("Chiến dịch trên Give.vn")
   })
 
@@ -109,7 +110,7 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
     const liveBack = sampleCampaign({ status: "live", type: "back" })
     expect(isOrganizerLaunchPosterEligible(liveBack, { payments_stopped_at: null }, NOW)).toBe(true)
 
-    // 3. Live campaign with payments_stopped_at -> posters disabled, statement still live
+    // 3. Live campaign with payments_stopped_at -> stage transitions to ended, posters disabled, statement still live
     const stoppedKit = buildOrganizerLaunchKit({
       campaign: sampleCampaign({ status: "live" }),
       totals: { raisedVnd: 60_000_000, supportersCount: 42, payments_stopped_at: "2026-12-15T00:00:00.000Z" },
@@ -117,18 +118,20 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
       serverOrigin: "https://give.vn",
       now: NOW,
     })!
+    expect(stoppedKit.stage).toBe("ended")
     expect(stoppedKit.posterA4Href).toBeNull()
     expect(stoppedKit.posterA5Href).toBeNull()
     expect(stoppedKit.posterIneligibleReason).toBe("payments_stopped")
     expect(stoppedKit.statementPath).toBe("/chien-dich/hoc-bong-vung-cao-2026/sao-ke")
 
-    // 4. Live campaign with missing totals or expired ends_at -> posters fail closed
+    // 4. Live campaign with missing totals or expired ends_at -> posters fail closed; expired live transitions to ended
     const missingTotalsKit = buildOrganizerLaunchKit({
       campaign: sampleCampaign({ status: "live" }),
       totals: null,
       isOwner: true,
       now: NOW,
     })!
+    expect(missingTotalsKit.stage).toBe("live")
     expect(missingTotalsKit.posterA4Href).toBeNull()
     expect(missingTotalsKit.posterIneligibleReason).toBe("unavailable")
 
@@ -138,6 +141,7 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
       isOwner: true,
       now: NOW,
     })!
+    expect(expiredLiveKit.stage).toBe("ended")
     expect(expiredLiveKit.posterA4Href).toBeNull()
     expect(expiredLiveKit.posterIneligibleReason).toBe("outside_dates")
 
@@ -213,5 +217,37 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
     expect(editorKit.templates[1].body).not.toContain("NaN")
     expect(editorKit.templates[1].body).not.toContain("undefined")
     expect(editorKit.templates[1].body).toContain("https://beta.give.vn/chien-dich/hoc-bong-vung-cao-2026/sao-ke")
+  })
+
+  it("transitions expired or payments_stopped live campaigns into ended stage (DOS/Give#810)", () => {
+    const expiredAtBoundaryKit = buildOrganizerLaunchKit({
+      campaign: sampleCampaign({ status: "live", ends_at: NOW.toISOString() }),
+      totals: { raisedVnd: 90_000_000, supportersCount: 70, payments_stopped_at: null },
+      isOwner: true,
+      serverOrigin: "https://give.vn",
+      now: NOW,
+    })!
+    const campaignStoppedKit = buildOrganizerLaunchKit({
+      campaign: sampleCampaign({ status: "live", payments_stopped_at: "2026-12-15T08:00:00.000Z" }),
+      totals: { raisedVnd: 90_000_000, supportersCount: 70, payments_stopped_at: null },
+      isOwner: true,
+      serverOrigin: "https://give.vn",
+      now: NOW,
+    })!
+
+    for (const kit of [expiredAtBoundaryKit, campaignStoppedKit]) {
+      expect(kit.stage).toBe("ended")
+      expect(kit.posterA4Href).toBeNull()
+      expect(kit.posterA5Href).toBeNull()
+      expect(kit.templates[0].title).toBe("Bài tổng kết & đối chiếu công khai")
+      expect(kit.templates[0].body).toContain("[Tổng kết & đối chiếu]")
+      expect(kit.templates[0].body).not.toContain("[Chiến dịch minh bạch]")
+      expect(kit.templates[0].body).not.toContain("GV…")
+      expect(kit.templates[1].body).toContain("Kết quả ghi nhận trên sổ cái: 90.000.000")
+      expect(kit.templates[2].title).toBe("Tin nhắn chia sẻ tổng kết & sao kê")
+      expect(kit.templates[2].channelBadge).not.toContain("?ref=")
+      expect(kit.templates[2].body).toContain("chia sẻ bản tổng kết và sao kê minh bạch")
+      expect(kit.templates[2].body).not.toContain("?ref=")
+    }
   })
 })

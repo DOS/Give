@@ -55,6 +55,7 @@ afterEach(() => {
     container.remove()
     container = null
   }
+  window.history.replaceState(null, "", "/")
 })
 
 function mount(element: ReturnType<typeof createElement>) {
@@ -309,5 +310,99 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     } finally {
       window.removeEventListener(PREFILL_DONATE_AMOUNT_EVENT, onPrefill)
     }
+  })
+
+  it("preserves ?ref= ambassador attribution across SSR, prop, and URL fallback (DOS/Give#810)", () => {
+    expect(buildSponsorMatchDonateHref(200_000, "ab23cd45ef")).toBe("?amount=200000&ref=ab23cd45ef#ung-ho")
+    expect(buildSponsorMatchDonateHref(200_000, " AB23CD45EF ")).toBe("?amount=200000&ref=ab23cd45ef#ung-ho")
+    expect(buildSponsorMatchDonateHref(0, "ab23cd45ef")).toBe("?ref=ab23cd45ef#ung-ho")
+    expect(buildSponsorMatchDonateHref(1_000_000_000_000, "ab23cd45ef")).toBe(
+      "?amount=1000000000000&ref=ab23cd45ef#ung-ho"
+    )
+    expect(buildSponsorMatchDonateHref(200_000, null)).toBe("?amount=200000#ung-ho")
+    expect(buildSponsorMatchDonateHref(200_000, "bad-ref!")).toBe("?amount=200000#ung-ho")
+
+    // Pre-hydration SSR markup embeds validated ?ref= directly in href with zero hydration mismatch
+    const ssrHtml = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [matchFixture({ remaining_cap_vnd: 5_000_000 })],
+        campaignSlug: SLUG,
+        canDonate: true,
+        ambassadorRef: "ab23cd45ef",
+      })
+    )
+    expect(ssrHtml).toContain('href="?amount=200000&amp;ref=ab23cd45ef#ung-ho"')
+
+    // Client interactions (preset tap, 13-digit custom input, clearing input) keep ?ref= intact
+    const el = mount(
+      createElement(SponsorMatchCard, {
+        matches: [matchFixture({ remaining_cap_vnd: 5_000_000 })],
+        campaignSlug: SLUG,
+        canDonate: true,
+        ambassadorRef: "ab23cd45ef",
+      })
+    )
+    const cta = el.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
+    expect(cta.getAttribute("href")).toBe("?amount=200000&ref=ab23cd45ef#ung-ho")
+
+    const fiveHundredBtn = [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find((b) =>
+      b.textContent?.includes("500.000")
+    )!
+    act(() => {
+      fiveHundredBtn.click()
+    })
+    expect(cta.getAttribute("href")).toBe("?amount=500000&ref=ab23cd45ef#ung-ho")
+
+    const input = el.querySelector("#sponsor-match-calc-input") as HTMLInputElement
+    const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set
+    act(() => {
+      nativeSetter?.call(input, "1000000000000")
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(cta.getAttribute("href")).toBe("?amount=1000000000000&ref=ab23cd45ef#ung-ho")
+
+    act(() => {
+      nativeSetter?.call(input, "")
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(cta.getAttribute("href")).toBe("?ref=ab23cd45ef#ung-ho")
+
+    act(() => {
+      root?.unmount()
+    })
+    root = null
+    container?.remove()
+    container = null
+
+    // Standalone client mount without ambassadorRef prop reads active ?ref= from window.location.search
+    window.history.replaceState(null, "", `/chien-dich/${SLUG}?ref=cd45ef67ab`)
+    const urlFallbackEl = mount(
+      createElement(SponsorMatchCard, {
+        matches: [matchFixture({ remaining_cap_vnd: 5_000_000 })],
+        campaignSlug: SLUG,
+        canDonate: true,
+      })
+    )
+    const urlFallbackCta = urlFallbackEl.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
+    expect(urlFallbackCta.getAttribute("href")).toBe("?amount=200000&ref=cd45ef67ab#ung-ho")
+
+    act(() => {
+      root?.unmount()
+    })
+    root = null
+    container?.remove()
+    container = null
+
+    // Explicit ambassadorRef={null} from server (inactive/revoked code) overrides unverified URL ?ref=
+    const rejectedRefEl = mount(
+      createElement(SponsorMatchCard, {
+        matches: [matchFixture({ remaining_cap_vnd: 5_000_000 })],
+        campaignSlug: SLUG,
+        canDonate: true,
+        ambassadorRef: null,
+      })
+    )
+    const rejectedRefCta = rejectedRefEl.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
+    expect(rejectedRefCta.getAttribute("href")).toBe("?amount=200000#ung-ho")
   })
 })

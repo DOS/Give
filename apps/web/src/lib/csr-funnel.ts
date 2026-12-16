@@ -35,8 +35,10 @@ const VALID_SECTOR_IDS = new Set<string>(CSR_SECTOR_PRESETS.map((preset) => pres
 const VALID_RATIO_IDS = new Set<string>(CSR_RATIO_OPTIONS.map((option) => option.id))
 
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/g
-const VN_PHONE_LIKE_RE = /(?:\+?84|0)(?:[\s.()-]*\d){8,10}\b/
-const LONG_DIGIT_RUN_RE = /\d{8,}/
+const LONG_DIGIT_RUN_RE = /(?<!\d)\d{8,}(?!\d)/
+const VN_PHONE_LIKE_RE = /(?<![\d+])(?:\+?84|0)(?:[\s.()-]*\d){8,11}(?!\d)/
+const INTL_PHONE_LIKE_RE = /(?<!\d)(?:\(\s*\+[1-9]\d{0,2}\s*\)|\+[1-9]|00[1-9])(?:[ \t.()-]{0,3}\d){7,14}(?!\d)/
+const AREA_CODE_PHONE_LIKE_RE = /(?<!\d)\(\s*\d{2,4}\s*\)[ \t.-]*\d{3,4}[ \t.-]+\d{3,4}(?!\d)/
 
 export interface CsrFunnelScenario {
   readonly sector?: CsrSectorPresetId
@@ -73,19 +75,25 @@ export function isCsrRatioPresetId(value: unknown): value is CsrRatioPresetId {
  */
 export function sanitizeCsrFunnelTitle(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined
-  const cleaned = raw
+  const normalized = raw
     .replace(CONTROL_CHARS_RE, " ")
     .replace(/[<>]/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, MAX_CSR_FUNNEL_TITLE_LENGTH)
-    .trim()
 
-  if (!cleaned) return undefined
-  if (cleaned.includes("@")) return undefined
-  if (VN_PHONE_LIKE_RE.test(cleaned) || LONG_DIGIT_RUN_RE.test(cleaned)) return undefined
+  if (!normalized) return undefined
+  if (normalized.includes("@")) return undefined
+  if (
+    LONG_DIGIT_RUN_RE.test(normalized) ||
+    VN_PHONE_LIKE_RE.test(normalized) ||
+    INTL_PHONE_LIKE_RE.test(normalized) ||
+    AREA_CODE_PHONE_LIKE_RE.test(normalized)
+  ) {
+    return undefined
+  }
 
-  return cleaned
+  const cleaned = normalized.slice(0, MAX_CSR_FUNNEL_TITLE_LENGTH).trim()
+  return cleaned || undefined
 }
 
 /**

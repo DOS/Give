@@ -921,7 +921,12 @@ export default async function CampaignPage({
                 </Suspense>
               )}
               {sponsorMatches.length > 0 && (
-                <SponsorMatchCard matches={sponsorMatches} campaignSlug={campaign.slug} canDonate={canDonate} />
+                <SponsorMatchCard
+                  matches={sponsorMatches}
+                  campaignSlug={campaign.slug}
+                  canDonate={canDonate}
+                  ambassadorRef={validAmbassadorRef}
+                />
               )}
               <Suspense fallback={<CampaignTabNavSkeleton />}>
                 <CampaignTabNavSection
