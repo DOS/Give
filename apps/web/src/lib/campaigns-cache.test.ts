@@ -2,15 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { fakeDb, type Call, type Handler } from "@/test/fake-db"
 
-import type { Category, Db } from "./campaigns"
+import type { Category } from "./campaigns"
 
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
-  dbAsArgs: [] as unknown[][],
   createClientCalls: [] as { url: string; key: string; options: unknown }[],
   throwIncrementalCacheMissing: false,
-  cacheConfigs: [] as { keyParts?: string[]; options?: { revalidate?: number | false; tags?: string[] } }[],
+  cacheConfigs: [] as {
+    arity: number
+    keyParts?: string[]
+    options?: { revalidate?: number | false; tags?: string[] }
+  }[],
 }))
 
 vi.mock("next/cache", () => ({
@@ -19,7 +22,7 @@ vi.mock("next/cache", () => ({
     keyParts?: string[],
     options?: { revalidate?: number | false; tags?: string[] }
   ) => {
-    state.cacheConfigs.push({ keyParts, options })
+    state.cacheConfigs.push({ arity: fn.length, keyParts, options })
     return (...args: Parameters<T>) => {
       if (state.throwIncrementalCacheMissing) {
         return Promise.reject(new Error("Invariant: incrementalCache missing in unstable_cache"))
@@ -37,11 +40,6 @@ vi.mock("@supabase/supabase-js", () => ({
 }))
 
 const { loadCachedPublicCategories, PUBLIC_CATEGORIES_REVALIDATE_SECONDS } = await import("./campaigns")
-
-function anonymousDb(...args: unknown[]): Db {
-  state.dbAsArgs.push(args)
-  return fakeDb((call) => state.handler(call), state.calls) as unknown as Db
-}
 
 const ACTIVE_CATEGORIES: Category[] = [
   {
@@ -68,42 +66,29 @@ const ACTIVE_CATEGORIES: Category[] = [
 
 beforeEach(() => {
   state.calls.length = 0
-  state.dbAsArgs.length = 0
   state.createClientCalls.length = 0
   state.throwIncrementalCacheMissing = false
   state.handler = () => ({ data: ACTIVE_CATEGORIES })
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-test-key")
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
 describe("loadCachedPublicCategories (DOS/Give#777)", () => {
-  it("lazily registers 300s unstable_cache under give-public-categories-v1 and reads active categories anonymously", async () => {
+  it("registers a zero-arg 300s unstable_cache with an anonymous give-schema client", async () => {
     expect(PUBLIC_CATEGORIES_REVALIDATE_SECONDS).toBe(300)
 
-    const categories = await loadCachedPublicCategories(() => anonymousDb())
+    const categories = await loadCachedPublicCategories()
     expect(state.cacheConfigs).toContainEqual({
+      arity: 0,
       keyParts: ["give-public-categories-v1"],
       options: { revalidate: 300 },
     })
-    expect(categories).toEqual(ACTIVE_CATEGORIES)
-    expect(state.dbAsArgs).toEqual([[]])
-    expect(state.calls).toHaveLength(1)
-    expect(state.calls[0]?.target).toBe("categories")
-    expect(state.calls[0]?.ops).toEqual([
-      ["select", "id, slug, name, description, icon, color, applies_to, sort_order"],
-      ["eq", "is_active", true],
-      ["order", "sort_order"],
-    ])
-  })
-
-  it("creates an anonymous give-schema client using public env vars when called with zero arguments", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co")
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-test-key")
-
-    const categories = await loadCachedPublicCategories()
     expect(categories).toEqual(ACTIVE_CATEGORIES)
     expect(state.createClientCalls).toEqual([
       {
@@ -115,20 +100,42 @@ describe("loadCachedPublicCategories (DOS/Give#777)", () => {
         },
       },
     ])
+    expect(state.calls).toHaveLength(1)
+    expect(state.calls[0]?.target).toBe("categories")
+    expect(state.calls[0]?.ops).toEqual([
+      ["select", "id, slug, name, description, icon, color, applies_to, sort_order"],
+      ["eq", "is_active", true],
+      ["order", "sort_order"],
+    ])
   })
 
-  it("falls back to a direct anonymous read when unstable_cache reports incrementalCache missing outside Next.js", async () => {
+  it("falls back to a direct anonymous read when incrementalCache is missing", async () => {
     state.throwIncrementalCacheMissing = true
-    const categories = await loadCachedPublicCategories(() => anonymousDb())
+    const categories = await loadCachedPublicCategories()
     expect(categories).toEqual(ACTIVE_CATEGORIES)
-    expect(state.dbAsArgs).toEqual([[]])
+    expect(state.createClientCalls).toHaveLength(1)
   })
 
-  it("rethrows database errors so transient failures are never cached as an empty category list", async () => {
+  it("rethrows database errors so transient failures are never cached as []", async () => {
     state.handler = () => ({ error: { code: "57014", message: "statement timeout" } })
-    await expect(loadCachedPublicCategories(() => anonymousDb())).rejects.toMatchObject({
+    await expect(loadCachedPublicCategories()).rejects.toMatchObject({
       code: "57014",
       message: "statement timeout",
     })
+  })
+
+  it("rejects in browser and client-bundle runtimes before touching Supabase", async () => {
+    vi.stubGlobal("window", {})
+    await expect(loadCachedPublicCategories()).rejects.toThrow(
+      "loadCachedPublicCategories is only available on the server"
+    )
+    expect(state.createClientCalls).toHaveLength(0)
+
+    vi.unstubAllGlobals()
+    vi.stubEnv("NEXT_RUNTIME", "")
+    await expect(loadCachedPublicCategories()).rejects.toThrow(
+      "loadCachedPublicCategories is only available on the server"
+    )
+    expect(state.createClientCalls).toHaveLength(0)
   })
 })

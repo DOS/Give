@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   calls: [] as Call[],
   dbAsArgs: [] as unknown[][],
   dbServiceCalled: false,
+  categoriesCalls: 0,
   ledger: null as OpenTransparencyLedger | null,
   ledgerCalls: 0,
 }))
@@ -27,6 +28,17 @@ vi.mock("@/lib/supabase", () => ({
     throw new Error("dbService must never be called from /danh-muc")
   },
 }))
+
+vi.mock("@/lib/campaigns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/campaigns")>()
+  return {
+    ...actual,
+    loadCachedPublicCategories: async () => {
+      state.categoriesCalls += 1
+      return actual.listCategories(fakeDb((call) => state.handler(call), state.calls) as never)
+    },
+  }
+})
 
 vi.mock("@/lib/open-transparency-ledger", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/open-transparency-ledger")>()
@@ -144,6 +156,7 @@ beforeEach(() => {
   state.calls.length = 0
   state.dbAsArgs.length = 0
   state.dbServiceCalled = false
+  state.categoriesCalls = 0
   state.ledger = null
   state.ledgerCalls = 0
   state.handler = (call) => {
@@ -182,12 +195,13 @@ describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
     })
   })
 
-  it("uses anonymous dbAs() only and renders active causes, VND benchmarks, and CollectionPage/BreadcrumbList JSON-LD", async () => {
+  it("uses loadCachedPublicCategories() without dbService() and renders causes, benchmarks, and JSON-LD", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
     state.ledger = makeLedger()
 
     const { html, doc } = await renderPage()
-    expect(state.dbAsArgs).toEqual([[]])
+    expect(state.categoriesCalls).toBe(1)
+    expect(state.dbAsArgs).toEqual([])
     expect(state.dbServiceCalled).toBe(false)
     expect(state.ledgerCalls).toBe(1)
 

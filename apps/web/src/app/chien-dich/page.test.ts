@@ -76,6 +76,17 @@ vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.handler(call), state.calls),
 }))
 
+vi.mock("@/lib/campaigns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/campaigns")>()
+  return {
+    ...actual,
+    loadCachedPublicCategories: async () => {
+      await Promise.resolve()
+      return actual.listCategories(fakeDb((call) => state.handler(call), state.calls) as never)
+    },
+  }
+})
+
 const { default: CampaignsPage, metadata } = await import("./page")
 
 function campaignRow(n: number, type: CampaignType = "give", status: CampaignStatus = "live") {

@@ -301,11 +301,27 @@ describe("listPublicCampaigns", () => {
     expect(page.campaigns.map((c) => c.id)).toEqual([B, A])
   })
 
-  it("drops an id whose row is no longer readable", async () => {
-    const db = fakeDb((call) => (call.target === "campaigns" ? { data: [{ id: A, title: "A" }] } : found(call)))
+  it("drops an id whose row is no longer readable and omits its organizer", async () => {
+    const db = fakeDb((call) => {
+      if (call.target === "campaigns") return { data: [{ id: A, title: "A" }] }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: B,
+              display_name: "Dropped Organizer",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "dropped-org",
+            },
+          ],
+        }
+      }
+      return found(call)
+    })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const page = await listPublicCampaigns(db as any, DEFAULT_DISCOVERY, [])
-    expect(page.campaigns.map((c) => c.id)).toEqual([A])
+    expect(page.campaigns).toEqual([{ id: A, title: "A", organizer: null }])
     expect(page.total).toBe(7)
   })
 

@@ -457,26 +457,34 @@ export async function listCategories(db: Db): Promise<Category[]> {
   return (data ?? []) as Category[]
 }
 
-export type PublicCategoriesDbLoader = () => Db | Promise<Db>
-
 type UnstableCacheFn = typeof import("next/cache").unstable_cache
 
-async function createAnonymousPublicDb(): Promise<Db> {
-  if (process.env.NEXT_RUNTIME !== "") {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    if (!url) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set")
-    if (!anonKey) throw new Error("NEXT_PUBLIC_SUPABASE_ANON_KEY is not set")
-    const { createClient } = await import("@supabase/supabase-js")
-    return createClient(url, anonKey, {
-      db: { schema: "give" },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    })
-  }
-  throw new Error("loadCachedPublicCategories is only available on the server")
+function isServerRuntime(): boolean {
+  if (typeof window !== "undefined") return false
+  if (typeof process === "undefined" || process.env.NEXT_RUNTIME === "") return false
+  return (
+    process.env.NEXT_RUNTIME === "nodejs" ||
+    process.env.NEXT_RUNTIME === "edge" ||
+    typeof process.versions?.node === "string"
+  )
 }
 
-let cachedPublicCategoriesLoader: ((resolveDb: PublicCategoriesDbLoader) => Promise<Category[]>) | null = null
+async function createAnonymousPublicDb(): Promise<Db> {
+  if (!isServerRuntime()) {
+    throw new Error("loadCachedPublicCategories is only available on the server")
+  }
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set")
+  if (!anonKey) throw new Error("NEXT_PUBLIC_SUPABASE_ANON_KEY is not set")
+  const { createClient } = await import("@supabase/supabase-js")
+  return createClient(url, anonKey, {
+    db: { schema: "give" },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+}
+
+let cachedPublicCategoriesLoader: (() => Promise<Category[]>) | null = null
 
 /**
  * Anonymous, cached (300s) active categories loader (`give.categories` where
@@ -484,31 +492,28 @@ let cachedPublicCategoriesLoader: ((resolveDb: PublicCategoriesDbLoader) => Prom
  * unit tests that partially mock `next/cache` can import `@/lib/campaigns` safely.
  * Rejects on DB errors so transient failures are never cached as an empty list.
  */
-export async function loadCachedPublicCategories(
-  getDb: PublicCategoriesDbLoader = createAnonymousPublicDb
-): Promise<Category[]> {
+export async function loadCachedPublicCategories(): Promise<Category[]> {
+  if (!isServerRuntime()) {
+    throw new Error("loadCachedPublicCategories is only available on the server")
+  }
   if (!cachedPublicCategoriesLoader) {
-    if (process.env.NEXT_RUNTIME !== "") {
-      const nextCache = (await import("next/cache")) as { unstable_cache?: UnstableCacheFn }
-      if (typeof nextCache.unstable_cache !== "function") {
-        return listCategories(await getDb())
-      }
-      cachedPublicCategoriesLoader = nextCache.unstable_cache(
-        async (resolveDb: PublicCategoriesDbLoader) => listCategories(await resolveDb()),
-        ["give-public-categories-v1"],
-        { revalidate: PUBLIC_CATEGORIES_REVALIDATE_SECONDS }
-      )
-    } else {
-      throw new Error("loadCachedPublicCategories is only available on the server")
+    const nextCache = (await import("next/cache")) as { unstable_cache?: UnstableCacheFn }
+    if (typeof nextCache.unstable_cache !== "function") {
+      return listCategories(await createAnonymousPublicDb())
     }
+    cachedPublicCategoriesLoader = nextCache.unstable_cache(
+      async () => listCategories(await createAnonymousPublicDb()),
+      ["give-public-categories-v1"],
+      { revalidate: PUBLIC_CATEGORIES_REVALIDATE_SECONDS }
+    )
   }
   try {
-    return await cachedPublicCategoriesLoader(getDb)
+    return await cachedPublicCategoriesLoader()
   } catch (cacheError) {
     // Outside a Next.js request context (e.g. unit tests without mocked next/cache),
     // unstable_cache throws "incrementalCache missing"; fall back to a direct read.
     if (cacheError instanceof Error && cacheError.message.includes("incrementalCache")) {
-      return await listCategories(await getDb())
+      return await listCategories(await createAnonymousPublicDb())
     }
     throw cacheError
   }
@@ -563,6 +568,10 @@ export async function listPublicCampaigns(
   const ids = found.map((r) => r.campaign_id)
   if (ids.length === 0) return { campaigns: [], total }
 
+  // Run card-column reads and public organizer lookup concurrently to eliminate a 3rd sequential DB hop (DOS/Give#777).
+  // `give.public_campaign_organizers` itself enforces public-campaign visibility in SQL, and any id absent from `byId`
+  // (a campaign that left public view between `discover_campaigns` and `campaigns`) is dropped below so its organizer
+  // is never attached or returned.
   const readCards = Promise.all(
     chunks(ids, IDS_PER_REQUEST).map((chunk) => db.from("campaigns").select(CARD_COLUMNS).in("id", chunk))
   )
