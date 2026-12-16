@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { TypeBadge } from "@/components/badges"
-import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
+import { SAMPLE_FEATURED_RECEIPT_COVER_SIZES, SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
@@ -26,11 +26,7 @@ export function SampleFeaturedReceipt({ dataset = DEMO_CAMPAIGN }: { dataset?: D
   return (
     <article data-sample-featured-receipt className="min-w-0 overflow-hidden card shadow-float">
       <div data-sample-featured-media className="relative overflow-hidden border-b border-border bg-surface">
-        <SampleProjectCover
-          slug={overview.slug}
-          priority
-          sizes="(min-width: 1024px) 384px, (min-width: 640px) 440px, calc(100vw - 32px)"
-        />
+        <SampleProjectCover slug={overview.slug} priority sizes={SAMPLE_FEATURED_RECEIPT_COVER_SIZES} />
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-2">
           <TypeBadge type={overview.type} className="shadow-float" />
           <Badge

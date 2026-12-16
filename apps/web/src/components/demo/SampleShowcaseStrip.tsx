@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 
 import { SampleCampaignCard } from "@/components/demo/SampleCampaignCard"
+import { SAMPLE_CARD_COVER_SIZES } from "@/components/demo/SampleProjectCover"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import { filterSampleCampaignCards, SAMPLE_CAMPAIGN_CARDS, type DemoCampaignType } from "@/lib/demo-campaign-cards"
 
@@ -17,8 +18,6 @@ const FILTER_TABS: readonly { value: SampleFilterTab; label: string }[] = [
   { value: "give", label: `Từ thiện (${GIVE_COUNT})` },
   { value: "back", label: `Dự án sáng tạo (${BACK_COUNT})` },
 ] as const
-
-const CARD_COVER_SIZES = "(min-width: 1024px) 384px, (min-width: 640px) calc(50vw - 36px), calc(100vw - 32px)"
 
 /**
  * Interactive 6-project sample showcase strip rendered on `/` when the
@@ -72,7 +71,7 @@ export function SampleShowcaseStrip() {
                       key={dataset.overview.slug}
                       dataset={dataset}
                       priority={false}
-                      sizes={CARD_COVER_SIZES}
+                      sizes={SAMPLE_CARD_COVER_SIZES}
                     />
                   ))}
                 </div>

@@ -2,14 +2,19 @@
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { IMPACT_HIGHLIGHTS_MAX } from "@/lib/transparency"
 
 import { ImpactReportSection } from "./ImpactReportSection"
+import { preloadOrganizerCoaches } from "./LazyOrganizerCoaches"
 
 const CAMPAIGN = "33333333-3333-4333-8333-333333333333"
 const noopAction = vi.fn(async () => null)
+
+beforeAll(async () => {
+  await preloadOrganizerCoaches()
+})
 
 afterEach(() => {
   vi.restoreAllMocks()

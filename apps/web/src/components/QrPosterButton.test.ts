@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { encodeQrMatrix, type CampaignPosterData } from "@/lib/viral-sharing"
@@ -66,6 +70,22 @@ function posterFixture(overrides: Partial<CampaignPosterData> = {}): CampaignPos
   }
 }
 
+async function openPosterModal(trigger: HTMLButtonElement): Promise<HTMLElement> {
+  await act(async () => {
+    trigger.click()
+  })
+  const start = Date.now()
+  while (!document.querySelector('[role="dialog"]')) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy QrPosterModal chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+  }
+  return document.querySelector<HTMLElement>('[role="dialog"]')!
+}
+
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   drawnText = []
@@ -94,8 +114,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("QrPosterButton (DOS/Give#313)", () => {
-  it("opens modal, switches Story (9:16) and Square (1:1), shows masked VietQR hint, and downloads PNG", async () => {
+describe("QrPosterButton (DOS/Give#313 & #786)", () => {
+  it("keeps QrPosterButton trigger free of synchronous ModalDialog, canvas-cards, and uqr runtime imports", () => {
+    const buttonSrc = readFileSync(resolve(__dirname, "./QrPosterButton.tsx"), "utf8")
+    expect(buttonSrc).toContain('import dynamic from "next/dynamic"')
+    expect(buttonSrc).toContain("ssr: false")
+    expect(buttonSrc).not.toContain("@/components/ui/ModalDialog")
+    expect(buttonSrc).not.toContain("@/lib/canvas-cards")
+    expect(buttonSrc).not.toMatch(/import\s*\{[^}]*POSTER_DIMENSIONS[^}]*\}\s*from\s*["']@\/lib\/viral-sharing["']/)
+
+    const ssrHtml = renderToStaticMarkup(createElement(QrPosterButton, { data: posterFixture() }))
+    expect(ssrHtml).toContain("Tải poster QR")
+    expect(ssrHtml).toContain("btn-secondary")
+    expect(ssrHtml).not.toContain("<canvas")
+    expect(ssrHtml).not.toContain('role="dialog"')
+  })
+
+  it("opens lazy modal, switches Story (9:16) and Square (1:1), shows masked VietQR hint, and downloads PNG", async () => {
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:poster-url")
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
     const clickedDownloads: string[] = []
@@ -114,13 +149,10 @@ describe("QrPosterButton (DOS/Give#313)", () => {
       expect(trigger.className).toContain("btn-secondary")
       expect(document.querySelector('[role="dialog"]')).toBeNull()
 
-      act(() => {
-        trigger.click()
-      })
+      const dialog = await openPosterModal(trigger)
 
       // Portaled into document.body (outside container) so sticky parents cannot trap z-index.
       expect(container.querySelector('[role="dialog"]')).toBeNull()
-      const dialog = document.querySelector('[role="dialog"]')!
       expect(dialog).not.toBeNull()
       expect(dialog.parentElement?.parentElement).toBe(document.body)
       expect(dialog.textContent).toContain("Vietcombank · •••• 6789")
@@ -177,16 +209,12 @@ describe("QrPosterButton (DOS/Give#313)", () => {
     }
   })
 
-  it("renders campaign-link QR only without VietQR payment text when vietQr is suppressed (#93)", () => {
+  it("renders campaign-link QR only without VietQR payment text when vietQr is suppressed (#93)", async () => {
     act(() => {
       root.render(createElement(QrPosterButton, { data: posterFixture({ vietQr: null }) }))
     })
 
-    act(() => {
-      container.querySelector<HTMLButtonElement>("button")!.click()
-    })
-
-    const dialog = document.querySelector('[role="dialog"]')!
+    const dialog = await openPosterModal(container.querySelector<HTMLButtonElement>("button")!)
     expect(dialog.textContent).toContain("không gắn mã chuyển khoản")
     expect(dialog.textContent).not.toContain("VietQR")
     expect(dialog.textContent).not.toContain("Vietcombank")

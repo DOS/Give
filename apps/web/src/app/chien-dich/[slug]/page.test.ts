@@ -15,7 +15,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { REPORT_REASON_LABELS, REPORT_REASONS } from "@/lib/campaign-reports"
 import type { CampaignStatus, PublicCampaign } from "@/lib/campaigns"
+import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
+import { EmbedWidgetPanel, type EmbedWidgetPanelProps } from "@/components/EmbedWidgetPanel"
 import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+import { ReportCampaignForm } from "./ReportCampaignForm"
 
 const VIEWER = "11111111-1111-4111-8111-111111111111"
 const OTHER = "22222222-2222-4222-8222-222222222222"
@@ -234,7 +238,7 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
     expect(details.querySelector(`a[href="/chien-dich/${SLUG}/sao-ke?filter=out"]`)).not.toBeNull()
   })
 
-  it("renders the structured report form with secondary button hierarchy for a signed-in non-organizer", async () => {
+  it("defers the signed-in report form out of initial SSR HTML and preserves secondary button hierarchy when expanded (DOS/Give#98 & #786)", async () => {
     state.session = {
       user: { id: VIEWER, email: "viewer@dos.me", name: "Người xem" },
       accessToken: "viewer-token",
@@ -247,6 +251,22 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
     expect(summary).toBeDefined()
 
     const details = summary!.closest("details")!
+    // Closed SSR HTML renders only the lightweight disclosure summary (zero form controls or guest login prompt).
+    expect(details.querySelector('select[name="reason_code"]')).toBeNull()
+    expect(details.querySelector('textarea[name="details"]')).toBeNull()
+    expect(details.querySelector('a[href^="/auth/login"]')).toBeNull()
+
+    // Simulate lazy expansion inside the CampaignPage DOM to verify page-level hierarchy.
+    details.insertAdjacentHTML(
+      "beforeend",
+      renderToStaticMarkup(
+        createElement(ReportCampaignForm, {
+          action: vi.fn(async () => null),
+          statementOutHref: `/chien-dich/${SLUG}/sao-ke?filter=out`,
+        })
+      )
+    )
+
     const select = details.querySelector('select[name="reason_code"]') as HTMLSelectElement | null
     expect(select).not.toBeNull()
     const values = [...select!.querySelectorAll("option")]
@@ -267,12 +287,23 @@ describe("CampaignPage report flow (DOS/Give#98)", () => {
     expect(submit?.className).not.toContain("btn-primary")
   })
 
-  it("associates report details with unique character-limit and privacy guidance (DOS/Give#228)", async () => {
+  it("associates report details with unique character-limit and privacy guidance across CampaignPage (DOS/Give#228)", async () => {
     state.session = {
       user: { id: VIEWER, email: "viewer@dos.me", name: "Người xem" },
       accessToken: "viewer-token",
     }
     const doc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const summary = [...doc.querySelectorAll("summary")].find((el) => el.textContent?.includes("Báo cáo chiến dịch"))!
+    summary.closest("details")!.insertAdjacentHTML(
+      "beforeend",
+      renderToStaticMarkup(
+        createElement(ReportCampaignForm, {
+          action: vi.fn(async () => null),
+          statementOutHref: `/chien-dich/${SLUG}/sao-ke?filter=out`,
+        })
+      )
+    )
+
     const textarea = doc.querySelector('textarea[name="details"]')!
     const descriptionIds = textarea.getAttribute("aria-describedby")?.split(/\s+/)
 
@@ -2466,21 +2497,41 @@ describe("EmbedWidgetDisclosure on /chien-dich/[slug] (DOS/Give#335)", () => {
       return baseAnon(call)
     }
 
-    const liveDoc = parseDoc(
-      await renderPageHtml(
-        await CampaignPage({
-          params: Promise.resolve({ slug: SLUG }),
-          searchParams: Promise.resolve({ ref: "AB23CD45EF" }),
-        })
-      )
+    const resolvedLiveTree = await resolveServerTree(
+      await CampaignPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ ref: "AB23CD45EF" }),
+      })
     )
+    const liveDoc = parseDoc(renderToStaticMarkup(resolvedLiveTree))
     const liveSummary = [...liveDoc.querySelectorAll("summary")].find((s) =>
       s.textContent?.includes("Nhúng vào website / báo chí")
     )
     expect(liveSummary).toBeDefined()
-    expect(liveSummary!.closest("details")?.querySelector("textarea")?.textContent).toContain(
-      `/embed/${SLUG}?ref=ab23cd45ef`
-    )
+    // Closed SSR HTML defers the heavy EmbedWidgetPanel textarea until <details> opens (DOS/Give#786).
+    expect(liveSummary!.closest("details")?.querySelector("textarea")).toBeNull()
+
+    const findElementProps = (node: ReactNode, target: unknown): EmbedWidgetPanelProps | null => {
+      if (!node || typeof node !== "object") return null
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const hit = findElementProps(child, target)
+          if (hit) return hit
+        }
+        return null
+      }
+      if (isValidElement(node)) {
+        if (node.type === target) return node.props as EmbedWidgetPanelProps
+        const props = node.props as { children?: ReactNode }
+        if (props?.children !== undefined) return findElementProps(props.children, target)
+      }
+      return null
+    }
+
+    const embedProps = findElementProps(resolvedLiveTree, EmbedWidgetDisclosure)
+    expect(embedProps).toMatchObject({ slug: SLUG, ambassadorRef: "ab23cd45ef" })
+    const expandedEmbedDoc = parseDoc(renderToStaticMarkup(createElement(EmbedWidgetPanel, embedProps!)))
+    expect(expandedEmbedDoc.querySelector("textarea")?.textContent).toContain(`/embed/${SLUG}?ref=ab23cd45ef`)
 
     // Public pre-launch teaser also offers embed snippet without money leakage.
     state.anonHandler = (call) => {

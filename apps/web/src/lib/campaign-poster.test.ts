@@ -542,7 +542,7 @@ describe("Poster UI components & QrPosterButton link (DOS/Give#430)", () => {
     expect(html).toContain("/chien-dich")
   })
 
-  it("includes 'Mở bản in A4 sự kiện' link inside QrPosterButton modal", () => {
+  it("includes 'Mở bản in A4 sự kiện' link inside QrPosterButton modal", async () => {
     const mockCtx = {
       fillStyle: "",
       strokeStyle: "",
@@ -597,9 +597,18 @@ describe("Poster UI components & QrPosterButton link (DOS/Give#430)", () => {
       act(() => {
         root.render(createElement(QrPosterButton, { data: posterData }))
       })
-      act(() => {
+      await act(async () => {
         container.querySelector<HTMLButtonElement>("button")!.click()
       })
+      const start = Date.now()
+      while (!document.querySelector('[role="dialog"]')) {
+        if (Date.now() - start > 5000) {
+          throw new Error("Timed out waiting for lazy QrPosterModal chunk")
+        }
+        await act(async () => {
+          await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+        })
+      }
       const dialog = document.querySelector('[role="dialog"]')!
       const printLink = dialog.querySelector<HTMLAnchorElement>(`a[href="/chien-dich/${SLUG}/ap-phich"]`)
       expect(printLink).not.toBeNull()

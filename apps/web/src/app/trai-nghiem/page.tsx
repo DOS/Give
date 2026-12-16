@@ -158,12 +158,7 @@ export default async function DemoPage({
                 className="col-span-full min-w-0 overflow-hidden rounded-md bg-surface lg:col-span-8 lg:row-start-2"
               >
                 <ViewTransition name={heroCoverTransitionName} share="give-cover-morph" default="none">
-                  <SampleProjectCover
-                    slug={overview.slug}
-                    alt={overview.title}
-                    priority
-                    sizes="(min-width: 1024px) 792px, 100vw"
-                  />
+                  <SampleProjectCover slug={overview.slug} alt={overview.title} variant="hero" priority />
                 </ViewTransition>
               </div>
 
