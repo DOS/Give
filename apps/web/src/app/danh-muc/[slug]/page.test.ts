@@ -52,6 +52,7 @@ vi.mock("@/lib/campaigns", async (importOriginal) => {
   return {
     ...actual,
     listCategories: async () => state.categories,
+    loadCachedPublicCategories: async () => state.categories,
     listPublicCampaigns: async (_db: unknown, filters: Record<string, unknown>, _cats: unknown, limit: number) => {
       state.lastDiscoverFilters = filters
       state.lastDiscoverLimit = limit
@@ -292,9 +293,17 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
 
   it("renders cause KPI strip, campaign cards, BreadcrumbList + CollectionPage JSON-LD, and strictly uses anonymous dbAs()", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
-    const liveCampaign = makeCampaign()
-    state.campaigns = [liveCampaign]
-    state.total = 1
+    const liveCampaign = makeCampaign({
+      cover: { storage_path: "covers/ban-may.jpg", alt: "" },
+    })
+    const secondCampaign = makeCampaign({
+      id: "camp-2",
+      slug: "nuoc-sach-vung-cao",
+      title: "Nước sạch vùng cao",
+      cover: { storage_path: "covers/nuoc-sach.jpg", alt: "" },
+    })
+    state.campaigns = [liveCampaign, secondCampaign]
+    state.total = 2
     state.totals = new Map([["camp-live", makeTotals()]])
     state.ledger = makeLedger()
 
@@ -314,6 +323,12 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(firstCard?.parentElement?.className.split(/\s+/)).toContain("grid")
     expect(firstCard?.className.split(/\s+/)).toContain("scroll-mt-24")
     expect(firstCard?.className.split(/\s+/)).toContain("grid-rows-subgrid")
+    const firstCardImg = firstCard?.querySelector("img")
+    const secondCardImg = doc.querySelector("#chien-dich-2 img")
+    expect(firstCardImg?.getAttribute("fetchpriority")).toBe("high")
+    expect(firstCardImg?.getAttribute("loading")).not.toBe("lazy")
+    expect(secondCardImg?.getAttribute("loading")).toBe("lazy")
+    expect(secondCardImg?.getAttribute("fetchpriority")).toBeNull()
 
     // BreadcrumbList + CollectionPage/ItemList JSON-LD
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')

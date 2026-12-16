@@ -19,11 +19,13 @@ import { dbAs } from "@/lib/supabase"
 import "./globals.css"
 
 // Be Vietnam Pro: drawn for Vietnamese, so stacked diacritics (ễ, ặ, ỗ) keep
-// their spacing at every weight. Self-hosted by next/font, no layout shift.
+// their spacing at every weight. Self-hosted by next/font with metric-adjusted
+// swap fallback; preload: false avoids 8 competing .woff2 Link preloads (DOS/Give#776).
 const font = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
+  preload: false,
   variable: "--font-be-vietnam-pro",
 })
 

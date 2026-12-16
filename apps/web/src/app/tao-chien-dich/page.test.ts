@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase", () => ({
   dbAs: vi.fn(() => fakeDb((call) => state.handler(call), state.calls)),
 }))
 
-const { default: StartPage, buildGuidedLaunchSteps, buildPublicLaunchSteps } = await import("./page")
+const { default: StartPage, buildGuidedLaunchSteps, buildPublicLaunchSteps, metadata } = await import("./page")
 
 function renderAsync(node: ReactNode): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -83,6 +83,35 @@ beforeEach(() => {
 })
 
 describe("StartPage (DOS/Give#208 & #761)", () => {
+  it("exports rich Vietnamese share metadata referencing /don-vi-to-chuc/opengraph-image while preserving robots index: false (DOS/Give#778)", () => {
+    expect(metadata.title).toBe("Tạo chiến dịch")
+    expect(metadata.description).toContain("0% phí nền tảng")
+    expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.robots).toStrictEqual({ index: false })
+    expect(metadata.openGraph).toStrictEqual({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: "Tạo chiến dịch · Give",
+      description: metadata.description,
+      url: "/tao-chien-dich",
+      images: [
+        {
+          url: "/don-vi-to-chuc/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Tạo chiến dịch gây quỹ minh bạch 0% phí nền tảng · Give",
+        },
+      ],
+    })
+    expect(metadata.twitter).toStrictEqual({
+      card: "summary_large_image",
+      title: "Tạo chiến dịch · Give",
+      description: metadata.description,
+      images: ["/don-vi-to-chuc/opengraph-image"],
+    })
+  })
+
   it("renders a public Step 1 launch preview for anonymous visitors instead of hard-redirecting to id.dos.me (DOS/Give#761)", async () => {
     vi.mocked(getSession).mockResolvedValueOnce(null)
     const html = await renderAsync(await StartPage())

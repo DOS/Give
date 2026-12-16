@@ -301,11 +301,27 @@ describe("listPublicCampaigns", () => {
     expect(page.campaigns.map((c) => c.id)).toEqual([B, A])
   })
 
-  it("drops an id whose row is no longer readable", async () => {
-    const db = fakeDb((call) => (call.target === "campaigns" ? { data: [{ id: A, title: "A" }] } : found(call)))
+  it("drops an id whose row is no longer readable and omits its organizer", async () => {
+    const db = fakeDb((call) => {
+      if (call.target === "campaigns") return { data: [{ id: A, title: "A" }] }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: B,
+              display_name: "Dropped Organizer",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "dropped-org",
+            },
+          ],
+        }
+      }
+      return found(call)
+    })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const page = await listPublicCampaigns(db as any, DEFAULT_DISCOVERY, [])
-    expect(page.campaigns.map((c) => c.id)).toEqual([A])
+    expect(page.campaigns).toEqual([{ id: A, title: "A", organizer: null }])
     expect(page.total).toBe(7)
   })
 
@@ -389,6 +405,93 @@ describe("listPublicCampaigns", () => {
       total: 0,
     })
     expect(log).toHaveLength(1)
+  })
+
+  it("runs campaigns CARD_COLUMNS and public_campaign_organizers concurrently after discover_campaigns resolves (DOS/Give#777)", async () => {
+    const started: string[] = []
+    let releaseCards!: () => void
+    let releaseOrganizers!: () => void
+    const cardsGate = new Promise<void>((resolve) => {
+      releaseCards = resolve
+    })
+    const organizersGate = new Promise<void>((resolve) => {
+      releaseOrganizers = resolve
+    })
+
+    const asyncDb = {
+      rpc: (fn: string, args: Record<string, unknown>) => {
+        if (fn === "discover_campaigns") {
+          started.push("rpc:discover_campaigns")
+          return Promise.resolve({
+            data: [
+              { campaign_id: B, total_count: 2 },
+              { campaign_id: A, total_count: 2 },
+            ],
+            error: null,
+          })
+        }
+        if (fn === "public_campaign_organizers") {
+          started.push("rpc:public_campaign_organizers")
+          expect(args).toEqual({ p_campaign_ids: [B, A] })
+          return organizersGate.then(() => ({
+            data: [
+              {
+                campaign_id: B,
+                display_name: "Quỹ Bản Mây",
+                kind: "organization",
+                verification_status: "verified",
+                handle: "quy-ban-may",
+              },
+            ],
+            error: null,
+          }))
+        }
+        throw new Error(`unexpected rpc ${fn}`)
+      },
+      from: (table: string) => ({
+        select: () => ({
+          in: (column: string, values: readonly string[]) => {
+            expect(table).toBe("campaigns")
+            expect(column).toBe("id")
+            expect(values).toEqual([B, A])
+            started.push("campaigns")
+            return cardsGate.then(() => ({
+              data: [
+                { id: A, title: "A" },
+                { id: B, title: "B" },
+              ],
+              error: null,
+            }))
+          },
+        }),
+      }),
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pending = listPublicCampaigns(asyncDb as any, DEFAULT_DISCOVERY, [])
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const inFlight = [...started]
+    releaseOrganizers()
+    releaseCards()
+    const page = await pending
+
+    expect(inFlight).toEqual(["rpc:discover_campaigns", "campaigns", "rpc:public_campaign_organizers"])
+    expect(page.total).toBe(2)
+    expect(page.campaigns).toEqual([
+      {
+        id: B,
+        title: "B",
+        organizer: {
+          display_name: "Quỹ Bản Mây",
+          kind: "organization",
+          verification_status: "verified",
+          handle: "quy-ban-may",
+        },
+      },
+      { id: A, title: "A", organizer: null },
+    ])
   })
 
   it("keeps the cards without organizers when the organizer lookup fails, and throws when a list read fails", async () => {

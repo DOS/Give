@@ -58,16 +58,19 @@ async function listSitemapCampaigns(db: Db): Promise<SitemapCampaignRow[]> {
 }
 
 /**
- * Dynamic sitemap.xml for public Give categories, campaigns, statements, and organizer profiles.
+ * Dynamic sitemap.xml for public Give categories, campaigns, updates, statements,
+ * campaign dossiers, and organizer profiles/reports.
  *
  * Security invariants:
  * - Anonymous `dbAs()` only (never `dbService()`).
  * - Active categories only via `listCategories(db)` validated with `isValidCategorySlug`.
  * - Filters publicly visible campaigns via RLS (`campaigns_read`) and double-checks
  *   in TypeScript with `isPublicCampaignVisible`.
- * - Emits `/sao-ke` only for `isPublicStatus` (never pre-launch teasers).
+ * - Emits `/cap-nhat` for all publicly visible sitemap campaigns, and `/sao-ke` + `/bao-cao`
+ *   strictly for `isPublicStatus` (never pre-launch teasers).
  * - Derives unique organizer handles only through chunked `public_campaign_organizers`
- *   RPC calls (never reading `give.organizers` directly) and `isNavigableOrganizerHandle`.
+ *   RPC calls (never reading `give.organizers` directly) and `isNavigableOrganizerHandle`,
+ *   emitting `/u/<handle>/report` strictly for verified organizer handles.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const origin = siteOrigin()
@@ -221,8 +224,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     )
 
     const campaignEntries: MetadataRoute.Sitemap = []
+    const updateEntries: MetadataRoute.Sitemap = []
     const statementEntries: MetadataRoute.Sitemap = []
-    const organizerLastModified = new Map<string, Date | undefined>()
+    const reportEntries: MetadataRoute.Sitemap = []
+    const organizerInfo = new Map<string, { lastModified: Date | undefined; verified: boolean }>()
 
     for (const campaign of visibleCampaigns) {
       const lastModified = parseValidDate(campaign.updated_at) ?? parseValidDate(campaign.created_at)
@@ -235,6 +240,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: campaign.status === "live" ? 0.8 : 0.6,
       })
 
+      updateEntries.push({
+        url: `${origin}/chien-dich/${encodedSlug}/cap-nhat`,
+        ...(lastModified ? { lastModified } : {}),
+        changeFrequency: campaign.status === "live" ? "daily" : "weekly",
+        priority: 0.6,
+      })
+
       if (isPublicStatus(campaign.status)) {
         statementEntries.push({
           url: `${origin}/chien-dich/${encodedSlug}/sao-ke`,
@@ -242,30 +254,63 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           changeFrequency: campaign.status === "live" ? "hourly" : "weekly",
           priority: 0.5,
         })
+        reportEntries.push({
+          url: `${origin}/chien-dich/${encodedSlug}/bao-cao`,
+          ...(lastModified ? { lastModified } : {}),
+          changeFrequency: campaign.status === "live" ? "daily" : "weekly",
+          priority: 0.5,
+        })
       }
 
       const organizer = organizers.get(campaign.id)
       if (organizer && isNavigableOrganizerHandle(organizer.handle)) {
-        const existing = organizerLastModified.get(organizer.handle)
-        if (!organizerLastModified.has(organizer.handle)) {
-          organizerLastModified.set(organizer.handle, lastModified)
-        } else if (lastModified && (!existing || lastModified.getTime() > existing.getTime())) {
-          organizerLastModified.set(organizer.handle, lastModified)
+        const existing = organizerInfo.get(organizer.handle)
+        const isVerified = organizer.verification_status === "verified"
+        if (!existing) {
+          organizerInfo.set(organizer.handle, { lastModified, verified: isVerified })
+        } else {
+          const nextLastModified =
+            lastModified && (!existing.lastModified || lastModified.getTime() > existing.lastModified.getTime())
+              ? lastModified
+              : existing.lastModified
+          organizerInfo.set(organizer.handle, {
+            lastModified: nextLastModified,
+            verified: existing.verified || isVerified,
+          })
         }
       }
     }
 
     const organizerEntries: MetadataRoute.Sitemap = []
-    for (const [handle, lastModified] of organizerLastModified) {
+    const organizerReportEntries: MetadataRoute.Sitemap = []
+    for (const [handle, info] of organizerInfo) {
+      const encodedHandle = encodeURIComponent(handle)
       organizerEntries.push({
-        url: `${origin}/u/${encodeURIComponent(handle)}`,
-        ...(lastModified ? { lastModified } : {}),
+        url: `${origin}/u/${encodedHandle}`,
+        ...(info.lastModified ? { lastModified: info.lastModified } : {}),
         changeFrequency: "weekly",
         priority: 0.7,
       })
+      if (info.verified) {
+        organizerReportEntries.push({
+          url: `${origin}/u/${encodedHandle}/report`,
+          ...(info.lastModified ? { lastModified: info.lastModified } : {}),
+          changeFrequency: "weekly",
+          priority: 0.6,
+        })
+      }
     }
 
-    return [...staticEntries, ...categoryEntries, ...campaignEntries, ...statementEntries, ...organizerEntries]
+    return [
+      ...staticEntries,
+      ...categoryEntries,
+      ...campaignEntries,
+      ...updateEntries,
+      ...statementEntries,
+      ...reportEntries,
+      ...organizerEntries,
+      ...organizerReportEntries,
+    ]
   } catch (error) {
     console.warn("sitemap: failed to load public campaigns; returning static entries only", error)
     return staticEntries

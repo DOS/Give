@@ -5,15 +5,15 @@ import { useState } from "react"
 
 import { SampleCampaignCard } from "@/components/demo/SampleCampaignCard"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
-import { filterSampleCampaigns, SAMPLE_CAMPAIGNS, type DemoCampaignType } from "@/lib/demo-campaign"
+import { filterSampleCampaignCards, SAMPLE_CAMPAIGN_CARDS, type DemoCampaignType } from "@/lib/demo-campaign-cards"
 
 type SampleFilterTab = "all" | DemoCampaignType
 
-const GIVE_COUNT = SAMPLE_CAMPAIGNS.filter((c) => c.overview.type === "give").length
-const BACK_COUNT = SAMPLE_CAMPAIGNS.filter((c) => c.overview.type === "back").length
+const GIVE_COUNT = SAMPLE_CAMPAIGN_CARDS.filter((c) => c.overview.type === "give").length
+const BACK_COUNT = SAMPLE_CAMPAIGN_CARDS.filter((c) => c.overview.type === "back").length
 
 const FILTER_TABS: readonly { value: SampleFilterTab; label: string }[] = [
-  { value: "all", label: `Tất cả (${SAMPLE_CAMPAIGNS.length})` },
+  { value: "all", label: `Tất cả (${SAMPLE_CAMPAIGN_CARDS.length})` },
   { value: "give", label: `Từ thiện (${GIVE_COUNT})` },
   { value: "back", label: `Dự án sáng tạo (${BACK_COUNT})` },
 ] as const
@@ -63,7 +63,7 @@ export function SampleShowcaseStrip() {
           </ClientTabsList>
 
           {FILTER_TABS.map((tab) => {
-            const items = filterSampleCampaigns({ type: tab.value })
+            const items = filterSampleCampaignCards({ type: tab.value })
             return (
               <ClientTabsContent key={tab.value} value={tab.value}>
                 <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">

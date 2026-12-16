@@ -226,6 +226,11 @@ describe("CampaignUpdateAssistant (DOS/Give#656)", () => {
       previewTab.click()
     })
     const previewPanel = container.querySelector<HTMLDivElement>("#update_body_panel_preview")!
+    while (previewPanel.querySelector("[data-markdown-loading]")) {
+      await act(async () => {
+        await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+      })
+    }
     expect(previewPanel.textContent).toContain(rawPhone)
 
     // 1-click browser-local PII mask

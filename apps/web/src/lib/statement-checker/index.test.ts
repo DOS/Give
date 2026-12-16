@@ -22,6 +22,7 @@ import {
   STATEMENT_SAMPLE_PRESETS,
   StatementCheckerError,
   type DetectedBankLayout,
+  type ParsedStatementRow,
   type PdfExtractionProgress,
 } from "./index"
 
@@ -96,15 +97,49 @@ describe("statement-checker integration & samples", () => {
     expect(analyzeSampleBank("sacombank").summary.balanceOrder).toBe("oldest_first")
   })
 
-  it("filters rows by status and diacritic-insensitive query", () => {
+  it("filters rows by status and diacritic-insensitive query using precomputed haystacks with safe synthetic fallback (DOS/Give#776)", () => {
     const mb = analyzeSampleBank("mb")
     expect(filterStatementRows(mb.rows, "matched_gv").length).toBe(mb.summary.matchedGvCount)
     expect(filterStatementRows(mb.rows, "unmatched_in").length).toBe(mb.summary.unmatchedInboundCount)
     expect(filterStatementRows(mb.rows, "outbound").length).toBe(mb.summary.outboundCount)
 
+    // Precomputed searchTextMasked & searchTextRaw are populated once during analyzeStatementGrid
+    for (const row of mb.rows) {
+      expect(typeof row.searchTextMasked).toBe("string")
+      expect(typeof row.searchTextRaw).toBe("string")
+      expect(row.searchTextMasked).not.toContain("0900000123")
+    }
+
     const searched = filterStatementRows(mb.rows, "all", "nguyen minh anh", true)
     expect(searched).toHaveLength(1)
     expect(searched[0].gvCodeKind).toBe("checksum")
+
+    // Masked mode never matches raw redacted phone digits, while unmasked local mode matches raw digits
+    expect(filterStatementRows(mb.rows, "all", "0900000123", true)).toHaveLength(0)
+    expect(filterStatementRows(mb.rows, "all", "0900000123", false).length).toBeGreaterThanOrEqual(1)
+
+    // Precomputed path performs zero NFD normalization on row fields during filterStatementRows
+    const normalizeSpy = vi.spyOn(String.prototype, "normalize")
+    try {
+      const fastMatches = filterStatementRows(mb.rows, "all", "Nguyễn Minh Anh", true)
+      expect(fastMatches).toHaveLength(1)
+      // Called strictly once for the user's query string — zero times for any of the rows
+      expect(normalizeSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      normalizeSpy.mockRestore()
+    }
+
+    // Safe fallback when a synthetic test row omits precomputed searchTextMasked / searchTextRaw
+    const syntheticRow: ParsedStatementRow = {
+      ...mb.rows[0],
+      rawDescription: "Đặng Quốc Bảo SDT 0911222333 ủng hộ",
+      maskedDescription: "Đặng Quốc Bảo SDT 09****333 ủng hộ",
+      searchTextMasked: undefined,
+      searchTextRaw: undefined,
+    }
+    expect(filterStatementRows([syntheticRow], "all", "dang quoc bao", true)).toHaveLength(1)
+    expect(filterStatementRows([syntheticRow], "all", "0911222333", true)).toHaveLength(0)
+    expect(filterStatementRows([syntheticRow], "all", "0911222333", false)).toHaveLength(1)
   })
 
   it("analyzes a local CSV File object completely in memory and enforces size & format errors", async () => {

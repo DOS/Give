@@ -1,6 +1,6 @@
 import { detectBankLayout, normalizeHeaderText } from "./bank-detector"
 import { parseCsvBytes, parseCsvText } from "./csv-parser"
-import { maskStatementDescription } from "./privacy-masker"
+import { maskAccountNumber, maskStatementDescription } from "./privacy-masker"
 import { reconcileStatementGrid } from "./reconciliation-matcher"
 import { getSampleBankPreset } from "./samples"
 import {
@@ -235,12 +235,28 @@ export function analyzeStatementGrid(
     )
   }
 
+  const indexedRows: ParsedStatementRow[] = rows.map((row) => {
+    const maskedDescription = row.maskedDescription ?? maskStatementDescription(row.rawDescription).masked
+    const counterpartyAccountMasked =
+      row.counterpartyAccountMasked !== undefined
+        ? row.counterpartyAccountMasked
+        : maskAccountNumber(row.counterpartyAccountRaw)
+    const prepared: ParsedStatementRow = {
+      ...row,
+      maskedDescription,
+      counterpartyAccountMasked,
+    }
+    prepared.searchTextMasked = buildRowSearchHaystack(prepared, true)
+    prepared.searchTextRaw = buildRowSearchHaystack(prepared, false)
+    return prepared
+  })
+
   return {
     sourceKind: options.sourceKind,
     sourceLabel: options.sourceLabel,
     fileName: options.fileName ?? null,
     layout,
-    rows,
+    rows: indexedRows,
     summary,
     ...(options.pdfMeta ? { pdfMeta: options.pdfMeta } : {}),
   }
@@ -463,6 +479,22 @@ function normalizeQuery(input: string): string {
     .trim()
 }
 
+function buildRowSearchHaystack(row: ParsedStatementRow, maskPii: boolean): string {
+  let desc = row.rawDescription
+  let acct = row.counterpartyAccountRaw ?? ""
+  if (maskPii) {
+    desc = row.maskedDescription ?? maskStatementDescription(row.rawDescription).masked
+    const maskedAcct =
+      row.counterpartyAccountMasked !== undefined
+        ? row.counterpartyAccountMasked
+        : maskAccountNumber(row.counterpartyAccountRaw)
+    acct = maskedAcct ?? ""
+  }
+  return normalizeQuery(
+    [row.dateText, row.refNo ?? "", row.primaryGvCode ?? "", row.counterpartyName ?? "", acct, desc].join(" ")
+  )
+}
+
 export function filterStatementRows(
   rows: readonly ParsedStatementRow[],
   filter: StatementFilter,
@@ -473,11 +505,8 @@ export function filterStatementRows(
   return rows.filter((row) => {
     if (filter !== "all" && row.matchStatus !== filter) return false
     if (!q) return true
-    const desc = maskPii ? row.maskedDescription : row.rawDescription
-    const acct = maskPii ? (row.counterpartyAccountMasked ?? "") : (row.counterpartyAccountRaw ?? "")
-    const haystack = normalizeQuery(
-      [row.dateText, row.refNo ?? "", row.primaryGvCode ?? "", row.counterpartyName ?? "", acct, desc].join(" ")
-    )
+    const precomputed = maskPii ? row.searchTextMasked : row.searchTextRaw
+    const haystack = precomputed !== undefined ? precomputed : buildRowSearchHaystack(row, maskPii)
     return haystack.includes(q)
   })
 }

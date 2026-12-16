@@ -19,7 +19,7 @@ import {
 } from "@/lib/campaigns"
 import { DEMO_CAMPAIGN } from "@/lib/demo-campaign"
 import { homeSections } from "@/lib/home"
-import { buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { buildOrganizationJsonLd, buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
@@ -82,11 +82,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const interesting = [...trending, ...newest].slice(0, INTERESTING)
   const origin = siteOrigin()
   const websiteJsonLd = origin ? buildWebsiteJsonLd(origin) : null
+  const organizationJsonLd = origin ? buildOrganizationJsonLd(origin) : null
 
   return (
     <>
       {websiteJsonLd && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(websiteJsonLd) }} />
+      )}
+      {organizationJsonLd && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(organizationJsonLd) }} />
       )}
       {loginError && (
         <div role="alert" className="bg-danger-soft py-3 text-danger">
@@ -157,7 +161,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             href="/chien-dich"
             campaigns={interesting}
             totals={totals}
-            priorityCount={INTERESTING}
+            priorityCount={featured ? 0 : INTERESTING}
+            viewTransition={true}
           />
         )
       )}
@@ -169,7 +174,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           href={discoveryHref({ sort: "almost_funded" })}
           campaigns={almostFunded}
           totals={totals}
-          priorityCount={interesting.length === 0 ? INTERESTING : 0}
+          priorityCount={!featured && interesting.length === 0 ? INTERESTING : 0}
+          viewTransition={interesting.length === 0}
         />
       )}
 
@@ -273,6 +279,7 @@ function CampaignStrip({
   totals,
   statementFreshness,
   priorityCount = 0,
+  viewTransition = false,
 }: {
   id: string
   title: string
@@ -282,6 +289,8 @@ function CampaignStrip({
   statementFreshness?: ReadonlyMap<string, string>
   /** Number of leading cards above the fold whose cover images get LCP priority. */
   priorityCount?: number
+  /** Enables shared-element `<ViewTransition>` on this strip without duplicating transition names across strips. */
+  viewTransition?: boolean
 }) {
   return (
     <section aria-labelledby={id} className="container-page pt-16 lg:pt-24">
@@ -313,6 +322,7 @@ function CampaignStrip({
               raised={raisedAmount(t, campaign.type)}
               people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
               priority={index < priorityCount}
+              viewTransition={viewTransition}
               lastStatementAt={statementFreshness?.get(campaign.id) ?? null}
               className={index === 2 ? "sm:max-lg:hidden" : undefined}
             />

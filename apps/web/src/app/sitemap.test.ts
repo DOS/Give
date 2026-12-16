@@ -261,7 +261,26 @@ describe("sitemap.ts", () => {
         changeFrequency: "daily",
         priority: 0.6,
       },
-      // Statements only for public live/ended campaigns (never prelaunch).
+      // Updates hubs emitted for all publicly visible sitemap campaigns (including opted-in prelaunch).
+      {
+        url: "https://give.vn/chien-dich/xay-truong-ban-may/cap-nhat",
+        lastModified: new Date("2026-11-22T10:00:00Z"),
+        changeFrequency: "daily",
+        priority: 0.6,
+      },
+      {
+        url: "https://give.vn/chien-dich/tu-sach-vung-cao/cap-nhat",
+        lastModified: new Date("2026-11-15T08:00:00Z"),
+        changeFrequency: "weekly",
+        priority: 0.6,
+      },
+      {
+        url: "https://give.vn/chien-dich/sap-mo-ban-may/cap-nhat",
+        lastModified: new Date("2026-11-20T09:00:00Z"),
+        changeFrequency: "weekly",
+        priority: 0.6,
+      },
+      // Statements and dossiers only for public live/ended campaigns (never prelaunch).
       {
         url: "https://give.vn/chien-dich/xay-truong-ban-may/sao-ke",
         lastModified: new Date("2026-11-22T10:00:00Z"),
@@ -274,13 +293,91 @@ describe("sitemap.ts", () => {
         changeFrequency: "weekly",
         priority: 0.5,
       },
-      // Unique navigable organizer handles only (reserved 'admin' excluded).
+      {
+        url: "https://give.vn/chien-dich/xay-truong-ban-may/bao-cao",
+        lastModified: new Date("2026-11-22T10:00:00Z"),
+        changeFrequency: "daily",
+        priority: 0.5,
+      },
+      {
+        url: "https://give.vn/chien-dich/tu-sach-vung-cao/bao-cao",
+        lastModified: new Date("2026-11-15T08:00:00Z"),
+        changeFrequency: "weekly",
+        priority: 0.5,
+      },
+      // Unique navigable organizer handles only (reserved 'admin' excluded), plus /report for verified handles.
       {
         url: "https://give.vn/u/quy-ban-may",
         lastModified: new Date("2026-11-22T10:00:00Z"),
         changeFrequency: "weekly",
         priority: 0.7,
       },
+      {
+        url: "https://give.vn/u/quy-ban-may/report",
+        lastModified: new Date("2026-11-22T10:00:00Z"),
+        changeFrequency: "weekly",
+        priority: 0.6,
+      },
+    ])
+  })
+
+  it("emits /u/<handle>/report only for verified navigable organizer handles", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+
+    state.handler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: "c-verified",
+              slug: "chien-dich-da-xac-minh",
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2026-01-01T00:00:00Z",
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-11-22T10:00:00Z",
+            },
+            {
+              id: "c-pending",
+              slug: "chien-dich-cho-xac-minh",
+              status: "live",
+              prelaunch_public: false,
+              starts_at: "2026-01-01T00:00:00Z",
+              created_at: "2026-11-01T00:00:00Z",
+              updated_at: "2026-11-21T10:00:00Z",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: "c-verified",
+              display_name: "Quỹ Xác Minh",
+              kind: "organization",
+              verification_status: "verified",
+              handle: "quy-xac-minh",
+            },
+            {
+              campaign_id: "c-pending",
+              display_name: "Người Chờ Duyệt",
+              kind: "individual",
+              verification_status: "pending",
+              handle: "nguoi-cho-duyet",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const entries = await sitemap()
+    const orgUrls = entries.filter((e) => e.url.includes("/u/")).map((e) => e.url)
+    expect(orgUrls).toEqual([
+      "https://give.vn/u/quy-xac-minh",
+      "https://give.vn/u/nguoi-cho-duyet",
+      "https://give.vn/u/quy-xac-minh/report",
     ])
   })
 
@@ -322,7 +419,10 @@ describe("sitemap.ts", () => {
       (c) => ((op(c, "args")?.[0] as { p_campaign_ids?: string[] })?.p_campaign_ids ?? []).length
     )
     expect(batchSizes).toEqual([100, 100, 5])
-    expect(entries.filter((e) => e.url.includes("/u/"))).toHaveLength(1)
+    expect(entries.filter((e) => e.url.includes("/u/")).map((e) => e.url)).toEqual([
+      "https://give.vn/u/shared-org",
+      "https://give.vn/u/shared-org/report",
+    ])
   })
 
   it("fails open to static entries on campaign query error or exception without throwing", async () => {
@@ -432,7 +532,9 @@ describe("sitemap.ts", () => {
       "https://give.vn/dieu-khoan",
       "https://give.vn/bao-mat",
       "https://give.vn/chien-dich/chien-dich-1",
+      "https://give.vn/chien-dich/chien-dich-1/cap-nhat",
       "https://give.vn/chien-dich/chien-dich-1/sao-ke",
+      "https://give.vn/chien-dich/chien-dich-1/bao-cao",
     ])
     expect(errorSpy).toHaveBeenCalledTimes(1)
   })
@@ -467,8 +569,8 @@ describe("sitemap.ts", () => {
       [0, 999],
       [1000, 1999],
     ])
-    // 19 static + 1250 campaign URLs + 1250 statement URLs
-    expect(entries).toHaveLength(19 + 1250 + 1250)
+    // 19 static + 1250 campaign + 1250 updates + 1250 statement + 1250 dossier URLs
+    expect(entries).toHaveLength(19 + 1250 * 4)
   })
 
   it("emits active /danh-muc/[slug] URLs even when zero campaigns exist and fails open if categories query errors", async () => {
@@ -564,7 +666,9 @@ describe("sitemap.ts", () => {
       "https://give.vn/dieu-khoan",
       "https://give.vn/bao-mat",
       "https://give.vn/chien-dich/chien-dich-1",
+      "https://give.vn/chien-dich/chien-dich-1/cap-nhat",
       "https://give.vn/chien-dich/chien-dich-1/sao-ke",
+      "https://give.vn/chien-dich/chien-dich-1/bao-cao",
     ])
     expect(warnSpy).toHaveBeenCalledTimes(1)
   })

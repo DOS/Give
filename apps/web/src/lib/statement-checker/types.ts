@@ -90,6 +90,10 @@ export interface ParsedStatementRow {
   refNo: string | null
   rawDescription: string
   maskedDescription: string
+  /** Precomputed NFD-normalized search haystack using masked PII fields (Decree 13 safe). */
+  searchTextMasked?: string
+  /** Precomputed NFD-normalized search haystack using raw unmasked fields (local toggle). */
+  searchTextRaw?: string
   counterpartyName: string | null
   counterpartyAccountRaw: string | null
   counterpartyAccountMasked: string | null

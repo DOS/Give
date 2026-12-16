@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { ViewTransition } from "react"
 
 import { TypeBadge } from "@/components/badges"
 import { StickyAside } from "@/components/campaign/StickyAside"
+import { sampleCoverTransitionName } from "@/components/demo/SampleCampaignCard"
 import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
@@ -85,6 +87,7 @@ export default async function DemoPage({
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
   const disbursedPct = progressPercent(overview.disbursedVnd, overview.totalResourcesVnd)
   const reconciledCount = statementRows.filter((r) => r.reconciliationStatus === "reconciled").length
+  const heroCoverTransitionName = sampleCoverTransitionName(overview.slug)
 
   return (
     <>
@@ -150,13 +153,18 @@ export default async function DemoPage({
               </header>
 
               {/* Row 2 (Main 8 cols): Real 16:9 Editorial Campaign Cover */}
-              <div className="col-span-full min-w-0 overflow-hidden rounded-md bg-surface lg:col-span-8 lg:row-start-2">
-                <SampleProjectCover
-                  slug={overview.slug}
-                  alt={overview.title}
-                  priority
-                  sizes="(min-width: 1024px) 792px, 100vw"
-                />
+              <div
+                data-cover-transition={heroCoverTransitionName}
+                className="col-span-full min-w-0 overflow-hidden rounded-md bg-surface lg:col-span-8 lg:row-start-2"
+              >
+                <ViewTransition name={heroCoverTransitionName} share="give-cover-morph" default="none">
+                  <SampleProjectCover
+                    slug={overview.slug}
+                    alt={overview.title}
+                    priority
+                    sizes="(min-width: 1024px) 792px, 100vw"
+                  />
+                </ViewTransition>
               </div>
 
               {/* Sticky Right Fundraising Summary Box (4 cols on desktop, right below cover on mobile) */}

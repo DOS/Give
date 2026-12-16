@@ -12,6 +12,146 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v40.1 (2026-12-16)
+
+Changes on `dev` since Give v40 (`a4e27651`, Vercel Singapore `sin1` Region TTFB
+Optimization, Homepage Waterfall Removal & Free Deterministic Statement Summary
+Degradation — 100% App-only release, zero database schema changes, zero new npm
+dependencies):
+
+- Pin Vercel Functions to Singapore (`sin1`) & Remove Homepage Categories
+  Waterfall: pins `"regions": ["sin1"]` in `apps/web/vercel.json` (co-located
+  with Production Supabase in `ap-southeast-1`), eliminates the sequential
+  `listCategories` query before parallel discovery RPCs on `/`, and removes
+  dead `export const revalidate = 300` exports on dynamic pages (`/danh-muc`,
+  `/danh-muc/[slug]`, `/minh-bach`, `/to-chuc`) while preserving data-layer
+  `unstable_cache` caches and all 11 cron schedules (`#766` / `#774`,
+  `e1066481`).
+- Free Deterministic Statement Summary Degradation on Global Cap or Store Error:
+  updates `POST /api/statement-checker/ai-summary` and
+  `statement-summary-service.ts` so unconfigured DOS Claw skips the 300/day
+  global AI cap (`includeGlobalCap: false`), and `global` cap exhaustion or
+  `store_unavailable` degrades gracefully to the free deterministic Vietnamese
+  summary engine (`HTTP 200`, `provider: "deterministic"`, `$0` Vercel AI
+  Gateway spend) while preserving per-client `429` abuse protection (`#767` /
+  `#773`, `0f381a65`).
+
+### Give v40 (2026-12-16)
+
+Changes on `dev` since Give v39B (`d907fd5c`, Two-Stage GCP `dos-ci` Prebuilt
+Vercel Pipeline, `DESIGN.md` v2 5-Wave Modern UI/UX Overhaul, Decree 93 A4
+Print/PDF QR Letterhead & Decree 13 Allowlisted GA4 Public Events — 100% App &
+CI release, zero database schema changes, zero new npm dependencies):
+
+- Two-Stage GCP `dos-ci` Prebuilt Vercel Pipeline & Branch Whitelist: adds
+  `.github/workflows/deploy-vercel-prebuilt.yml` and
+  `scripts/vercel_prebuilt.py` (zero-secret Stage 1 `vercel build --standalone`
+  on GCP `dos-ci` runners → protected-environment Stage 2
+  `vercel deploy --prebuilt` on `dev`/`main` pushes and `workflow_dispatch`
+  only) and enforces `"git.deploymentEnabled"` branch whitelisting (`main` and
+  `dev` only) in `apps/web/vercel.json` (`#747` / `#749`, `de25c30a`).
+- Wave 1A — `DESIGN.md` v2, Modern CSS Motion Foundation & Responsive
+  Bottom-Sheet: upgrades `DESIGN.md` to v2 with semantic motion and elevation
+  tokens (`--ease-out-quart`, `linear()` spring,
+  `interpolate-size: allow-keywords`, smooth `details::details-content`,
+  Vietnamese-diacritic-safe underlines, directional shimmer skeletons,
+  `Textarea` `field-sizing: content`, and `prefers-reduced-motion` /
+  `@media print` hard-off safeguards) and adds responsive mobile bottom-sheet
+  presentation on `Dialog` / `ModalDialog` (`#750` / `#752`, `29b403a1`).
+- Wave 1B — Mobile Header/Search Drawers, Tab Edge-Fades, Card Elevation &
+  `dvh`/Print Hygiene: fixes mobile `SiteHeader` / `Disclosure` menu and search
+  drawers (`bg-bg` + `backdrop-blur-xl` + ref-counted body scroll lock), adds
+  horizontal edge-fades on `ScrollRow` / `Tabs`, restores Tailwind v4
+  `focus-visible:outline-solid` rings, refines `CampaignCard` hover depth, and
+  enforces `min-h-dvh`, `tabular-nums`, and print layout hygiene (`#751` /
+  `#753`, `7e98d60b`).
+- Wave 2A — `<Suspense>` Below-Fold Campaign Streaming & Conservative Public
+  `SpeculationRules`: extracts below-the-fold `/chien-dich/[slug]` data
+  fetching into lazily-memoized `CampaignBelowFoldSections.tsx` (11
+  `<Suspense>` shimmer boundaries breaking the 29-query waterfall with
+  rejection-safe single-flight loaders) and adds conservative public-only
+  `SpeculationRules` (omitted on `/embed/*` and excluding private, export,
+  report, and API routes) (`#758` / `#764`, `ef05fa3d`).
+- Wave 2B — Instant Shimmer Route Skeletons & `<16ms` `useOptimistic`
+  Wish/Follow: adds 7 pure Server Component shimmer `loading.tsx` route
+  skeletons and upgrades `WishHeartButton` and `FollowButton` with instant
+  `<16ms` React 19 `useOptimistic` feedback (`#754` / `#756`, `84ae8393`).
+- Wave 3 — React 19 `<ViewTransition>` Morphs, Scroll-Driven Header &
+  `@container/card` Cards: adds Next.js 16.5 native React 19.3
+  `<ViewTransition>` shared-element morphs across `CampaignCard`,
+  `SampleCampaignCard`, `CampaignGallery`, and `TabNav`, pure-CSS
+  `@supports (animation-timeline: scroll())` translucent `SiteHeader` elevation
+  and 2px `ReadingProgress`, smooth 500ms `Progress` indicator transitions, and
+  `@container/card` responsive card/embed queries preserving
+  `grid-rows-subgrid` (`#759` / `#763`, `6e28e70d`).
+- Wave 4A — Above-the-Fold `/kiem-tra-sao-ke` Dropzone & 9 Bank Quick-Chips:
+  elevates the browser-local statement dropzone and 9 NAPAS bank quick-chips
+  above the fold on `/kiem-tra-sao-ke`, removes premature pre-dropzone share
+  chrome and repeated copy walls, and consolidates Decree 13 disclosures into
+  compact `<InfoTip>` triggers (`#755` / `#757`, `72a94a63`).
+- Wave 4B — Homepage Hero & Money-Flow Overhaul and `/chien-dich` Consolidated
+  Filter Bar: upgrades `/` Hero with 16:9 editorial photography inside
+  `FeaturedReceipt` and a 3-step `MoneyFlowDiagram`, consolidates `/chien-dich`
+  filters into a single desktop row paired with a mobile `ExploreFilterSheet`
+  bottom sheet, and hardens `"Đang gây quỹ"` `ends_at` filtering + top-up
+  pagination (`#760` / `#762`, `ee3f7476`).
+- Wave 4C — `/trai-nghiem` Sticky Fundraising Layout & Ungated `/tao-chien-dich`
+  Step 1 Public Preview: overhauls `/trai-nghiem` with an 8/4 sticky
+  fundraising layout, `DemoMobileActionBar`, and dynamic `?du-an=...`
+  `generateMetadata` titles, and ungates `/tao-chien-dich` Step 1 for public
+  preview before DOS.Me OAuth sign-in with validated `buildLaunchReturnPath`
+  handoff (`#761` / `#765`, `0e6fe3d8`).
+- Wave 5A — Decree 93/2021 A4 Print/PDF Upgrade & SVG QR Verification
+  Letterhead: adds shared pure-SSR `PrintVerificationHeader` with crisp vector
+  verification QR, official Decree 93 document headers, sanitized canonical
+  origins, and range-safe `maskDecree13Text` PII scrubbing across
+  `/chien-dich/[slug]/sao-ke` and `/chien-dich/[slug]/bao-cao` (`#768` /
+  `#770`, `2610b5cb`).
+- Wave 5B — Decree 13 Allowlisted GA4 Public Events: adds `recordGaPublicEvent`
+  emitting strictly allowlisted, zero-PII GA4 interaction events across
+  `ShareButtons`, `ReportToolbar` / `PrintStatementButton`,
+  `ExploreFilterSheet`, and `StatementCheckerClient`, strictly suppressed
+  outside Production and on `/embed/*`, `/me/*`, `/admin/*`, `/auth/*`,
+  `/donations/*`, and `/invites/*` (`#769` / `#771`, `8da3b2fe`).
+
+### Give v39B (2026-12-15)
+
+Changes on `dev` since Give v39A (`c8acd655`, 1-Click Zero-PII AI Statement
+Summary, Pre-Submission AI Campaign Coach, DOS Claw Readiness Diagnostics,
+Privacy-Hardened Production GA4 & Sample Card Meta Polish — 100% App & Docs
+release, zero database schema changes, zero new npm dependencies):
+
+- 1-Click Zero-PII AI Statement Summary Card: adds
+  `POST /api/statement-checker/ai-summary`, `statement-summary-service.ts`, and
+  `StatementAiSummaryCard.tsx` on `/chien-dich/[slug]/sao-ke` (server-fetched
+  authoritative `MoneyTotals` and breakdowns) and `/kiem-tra-sao-ke` (strictly
+  zero-PII client aggregates with forbidden-PII key rejection), routed through
+  DOS Claw with `$0` deterministic Vietnamese fallback (`#738` / `#743`,
+  `361463ba`).
+- Pre-Submission AI Campaign Coach 1-Tap FAQ Drafts, Decree 93 Disclosure
+  Snippet & Editor Bridge: extends `POST /api/campaigns/ai-preflight`
+  (`faqCount` clamping, `suggestedFaqs`, `decree93DisclosureSnippetVi`), adds
+  1-tap FAQ prefill and non-destructive Decree 93 disclosure append with
+  duplicate guard + Undo in `CampaignPreflightAssistant.tsx`, and wires an
+  editor bridge CTA from `AiPrecheckCard.tsx` to `#campaign-preflight-assistant`
+  on `/me/campaigns/[id]` (`#739` / `#742`, `ddc28766`).
+- Zero-Secret DOS Claw Production Cutover Diagnostics & Give v38.1–v39A Docs
+  Sync: adds pure `diagnoseDosClawReadiness` in
+  `apps/web/src/server/ai-screening/dosclaw-client.ts` (validating all 6
+  `DOSCLAW_*` vars and `GIVE_ASSISTANT_SESSION_SECRET` with single-line `\n`
+  PEM normalization and zero secret leakage) and syncs `CHANGELOG.md` and
+  `docs/Platform-Roadmap.md` through Give v38.1–v39A (`#740` / `#741`,
+  `559ca601`).
+- Privacy-Hardened Production-Only Google Analytics 4 (GA4): adds
+  `GoogleAnalytics.tsx` (`NEXT_PUBLIC_GA_MEASUREMENT_ID`) restricted strictly
+  to Production with `anonymize_ip`, disabled Google Signals and ad
+  personalization, query-string stripping, full suppression on `/embed/*`,
+  `/donations/*`, `/invites/*`, `/me/*`, `/admin/*`, and `/auth/*`, and updated
+  Decree 13 disclosures on `/bao-mat` (`#744` / `#745`, `ecb13570`).
+- Sample Campaign Card Metadata Deduplication: deduplicates
+  `"Đã tổng kết NĐ93"` card metadata and sets `daysRemainingLabel` on sample
+  project `anh-sang-hoc-duong` (`#736` / `#746`, `c802d58b`).
+
 ### Give v39A (2026-12-15)
 
 Changes on `dev` since Give v38.1 (`23b15f80`, Organizer `/me/statements`
@@ -4083,12 +4223,51 @@ Promoted with JOY's approval:
   on `/tao-chien-dich`, 4-stage `CampaignReadinessCard`, & live VietQR donor card
   preview on `/me/campaigns/[id]` (`#732` / #734, `cfa7682c`).
 
-### Pending Production (on `dev` / Beta, 2026-12-15)
+- **Give v39B (`#736`, `#738`–`#740`, `#744`, 100% App & Docs release):** Give
+  `main` merged `dev` through #748 (merge commit `d907fd5c`, zero new database
+  migrations, `$0` Vercel AI Gateway spend, verified live on `https://give.vn`),
+  deploying 1-click zero-PII AI statement summary on
+  `/chien-dich/[slug]/sao-ke` and `/kiem-tra-sao-ke` with DOS Claw + `$0`
+  deterministic fallback (`#738` / #743, `361463ba`), pre-submission AI
+  campaign coach 1-tap FAQ drafts, Decree 93 disclosure snippet with Undo &
+  editor bridge on `/me/campaigns/[id]` (`#739` / #742, `ddc28766`),
+  zero-secret `diagnoseDosClawReadiness` Production cutover diagnostics + Give
+  v38.1–v39A docs sync (`#740` / #741, `559ca601`), privacy-hardened
+  Production-only GA4 integration (`#744` / #745, `ecb13570`), and sample
+  campaign card metadata deduplication (`#736` / #746, `c802d58b`).
 
-- **Give v39B (`#738`–`#740`, 100% App & Docs release in progress on `dev` /
-  Beta):** 1-click AI statement summary on `/chien-dich/[slug]/sao-ke` and
-  `/kiem-tra-sao-ke` with DOS Claw + `$0` deterministic fallback (`#738`),
-  pre-submission AI campaign coach with 1-tap FAQ drafts, Decree 93 disclosure
-  snippet & editor bridge on `/me/campaigns/[id]` (`#739`), and zero-secret DOS
-  Claw Production cutover readiness diagnostics (`diagnoseDosClawReadiness`) +
-  Give v38.1–v39A `CHANGELOG.md` & `docs/Platform-Roadmap.md` sync (`#740`).
+### On Production (2026-12-16)
+
+- **Give v40 (`#747`, `#750`, `#751`, `#754`, `#755`, `#758`–`#761`, `#768`,
+  `#769`, 100% App & CI release):** Give `main` merged `dev` through #772
+  (merge commit `a4e27651`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying the two-stage GCP `dos-ci` `vercel build --prebuilt`
+  pipeline & `vercel.json` branch whitelist (`#747` / #749, `de25c30a`),
+  `DESIGN.md` v2 modern CSS motion foundation & responsive mobile bottom-sheet
+  (`#750` / #752, `29b403a1`), mobile header/search drawer & scroll edge-fade
+  fixes (`#751` / #753, `7e98d60b`), `<Suspense>` below-fold campaign streaming
+  & conservative public `SpeculationRules` (`#758` / #764, `ef05fa3d`), 7
+  shimmer route `loading.tsx` skeletons & `<16ms` React 19 `useOptimistic`
+  Wish/Follow (`#754` / #756, `84ae8393`), Next.js 16.5 native React 19
+  `<ViewTransition>` morphs, scroll-driven header & `@container/card` cards
+  (`#759` / #763, `6e28e70d`), above-the-fold `/kiem-tra-sao-ke` dropzone & 9
+  bank quick-chips (`#755` / #757, `72a94a63`), homepage Hero/Money-Flow
+  overhaul & consolidated `/chien-dich` `ExploreFilterSheet` (`#760` / #762,
+  `ee3f7476`), `/trai-nghiem` sticky fundraising layout & ungated
+  `/tao-chien-dich` Step 1 public preview (`#761` / #765, `0e6fe3d8`), Decree
+  93 A4 Print/PDF SVG QR verification letterhead `PrintVerificationHeader`
+  (`#768` / #770, `2610b5cb`), and Decree 13 allowlisted zero-PII GA4 public
+  events `recordGaPublicEvent` (`#769` / #771, `8da3b2fe`).
+
+- **Give v40.1 (`#766`, `#767`, 100% App-only release):** Give `main` merged
+  `dev` through #775 (merge commit `1166552c`, zero new database migrations,
+  zero new npm dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying Vercel Functions Singapore region pinning
+  (`"regions": ["sin1"]` in `apps/web/vercel.json`, co-located with Production
+  Supabase in `ap-southeast-1`), homepage sequential `listCategories` waterfall
+  removal & dead `revalidate` cleanup (`#766` / #774, `e1066481`), and graceful
+  free deterministic fallback (`HTTP 200`, `provider: "deterministic"`) on
+  `POST /api/statement-checker/ai-summary` when DOS Claw is unconfigured, the
+  global daily cap is reached, or the rate-limit store is unavailable (`#767` /
+  #773, `0f381a65`).
