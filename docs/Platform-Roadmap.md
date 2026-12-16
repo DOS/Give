@@ -5,15 +5,15 @@
 
 ---
 
-## 1. Ảnh chụp trạng thái (2026-12-15)
+## 1. Ảnh chụp trạng thái (2026-12-16)
 
-**Give v39A (`#730`–`#732`, `PR #737`, commit `c8acd655`)** — cùng chuỗi phát hành liên tục từ **Give v1 → Give v38.1 (`#727`, `PR #729`, commit `23b15f80`)** — đang phục vụ trực tiếp trên Production (`https://give.vn`, `2026-12-15`), và **Give v39B (`#738`–`#740`)** đang triển khai trên nhánh `dev` (`https://beta.give.vn`):
+**Give v40.1 (`#766`–`#767`, `PR #773`–`#774`, `PR #775`, commit `1166552c`)** — cùng chuỗi phát hành liên tục từ **Give v1 → Give v40 (`PR #772`, commit `a4e27651`)** — đang phục vụ trực tiếp trên cả Production (`https://give.vn`, `1166552c`, `2026-12-16`) và nhánh `dev` Beta (`https://beta.give.vn`, `e1066481`):
 
-| Môi trường                       | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                          | Ghi chú                                                                                                                                                           |
-| -------------------------------- | ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Production**                   | `main` | `https://give.vn`      | Give v1–v38 + **Give v38.1 (`#727`, `PR #728`/`#729`, `23b15f80`)** + **Give v39A (`#730`–`#732`, `PR #733`–`#735`, `PR #737`, `c8acd655`)**    | Trực tiếp trên Vercel (`metados/give`, `give-rb6snoe62-metados.vercel.app`) và Supabase Production (`$0` Vercel AI Gateway); xem [CHANGELOG.md](../CHANGELOG.md). |
-| **Beta**                         | `dev`  | `https://beta.give.vn` | **Give v39B (`#738`–`#740`)** trên nền **Give v39A (`cfa7682c`)**                                                                               | Sau Vercel Deployment Protection SSO; kết nối nhánh Supabase Beta và DOS Claw `Give AI Beta` (`https://beta-api.dos.ai`).                                         |
-| **Đang triển khai / Cổng ngoài** | —      | —                      | Give v39B (`#738`–`#740`), cutover DOS Claw Production (`DOS/DOS.AI#7053`, mục 4), và các cổng ngoài (`#17`, `#254`, `#23`–`#29`, `#57`; mục 5) | Theo dõi trực tiếp trên GitHub Project Board.                                                                                                                     |
+| Môi trường                       | Nhánh  | URL                    | Phiên bản đang phục vụ                                                                                                                                    | Ghi chú                                                                                                                                                                |
+| -------------------------------- | ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Production**                   | `main` | `https://give.vn`      | Give v1–v39B + **Give v40 (`PR #772`, `a4e27651`)** + **Give v40.1 (`#766`–`#767`, `PR #773`–`#774`, `PR #775`, `1166552c`)**                             | Trực tiếp trên Vercel vùng Singapore `sin1` (`metados/give`) cùng Supabase Production (`ap-southeast-1`, `$0` Vercel AI Gateway); xem [CHANGELOG.md](../CHANGELOG.md). |
+| **Beta**                         | `dev`  | `https://beta.give.vn` | Đồng bộ **Give v40.1 (`e1066481`)** với Production                                                                                                        | Sau Vercel Deployment Protection SSO (vùng `sin1`); kết nối nhánh Supabase Beta và DOS Claw `Give AI Beta` (`https://beta-api.dos.ai`).                                |
+| **Đang triển khai / Cổng ngoài** | —      | —                      | Cutover DOS Claw Production (`DOS/DOS.AI#7053`, mục 4), allowlist runner GCP `dos-ci` (`#747` / `DOS/DOS.AI#10659`), và cổng ngoài (`#17`, `#254`, mục 5) | Theo dõi trực tiếp trên GitHub Project Board.                                                                                                                          |
 
 Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-Technical-Design.md) và [AGENTS.md](../AGENTS.md)):
 
@@ -35,7 +35,7 @@ Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-
 
 ---
 
-## 3. Chuỗi phát hành Give v20 → Give v39A trên Production (`2026-12-11` → `2026-12-15`)
+## 3. Chuỗi phát hành Give v20 → Give v40.1 trên Production (`2026-12-11` → `2026-12-16`)
 
 - **Give v20 → Give v25 (`#543`–`#600`, `2026-12-11` → `2026-12-12`):**
   - Công cụ tự đánh giá tuân thủ Nghị định 93/2021 cục bộ trên trình duyệt (`/nghi-dinh-93`) kèm mẫu thông báo mở/đóng tài khoản Điều 17 & Điều 19, cùng bộ trang pháp lý chuẩn tiếng Việt (`/gioi-thieu`, `/dieu-khoan`, `/bao-mat`, `/lien-he`).
@@ -61,6 +61,17 @@ Nguyên tắc bất biến (chi tiết ở [docs/Give-Technical-Design.md](Give-
   - **`#730` (`PR #733`, `d7a546f3`) — 47-Bank NAPAS Auto-Detection, Dropzone & Preflight Preview on `/me/statements`:** tự động nhận diện 47 ngân hàng NAPAS khi chọn hoặc kéo-thả file sao kê, xem trước số dòng & kiểm tra số dư chạy trước khi tải lên, tự đặt lại ghi đè khi đổi tài khoản nhận, và chặn lệch ngân hàng ở tầng pipeline.
   - **`#731` (`PR #735`, `e4aef20d`) — 1-Click Zalo/Copy Share Bar & 100% Public Route OpenGraph Coverage:** thanh chia sẻ 1 chạm (Zalo, Facebook, Web Share, sao chép liên kết) trên các trang công khai và `/kiem-tra-sao-ke`, cùng route ảnh OpenGraph `1200×630` PNG động cho `/chien-dich`, `/danh-muc`, `/danh-muc/[slug]`, `/to-chuc` và metadata `openGraph` đầy đủ trên toàn bộ các trang báo cáo/pháp lý.
   - **`#732` (`PR #734`, `cfa7682c`) — 3-Step Launch Stepper, 4-Stage Readiness & Live VietQR Donor Card Preview:** thanh tiến trình khởi tạo 3 bước trên `/tao-chien-dich`, thẻ đánh giá sẵn sàng 4 giai đoạn (`CampaignReadinessCard`, phân biệt rõ nhãn bước 4 cho đồng tổ chức `#264`), và thẻ xem trước mã VietQR trực tiếp trong `/me/campaigns/[id]`.
+- **Give v39B (`#736`, `#738`–`#740`, `#744`, `PR #741`–`#743`, `#745`–`#746`, promote qua `PR #748`, merge commit `d907fd5c`, `2026-12-15`):**
+  - **`#738` (`PR #743`, `361463ba`) — 1-Click Zero-PII AI Statement Summary:** thẻ tóm tắt sao kê AI 1 chạm không chứa PII (`POST /api/statement-checker/ai-summary` & `StatementAiSummaryCard`) trên `/chien-dich/[slug]/sao-ke` và `/kiem-tra-sao-ke` (DOS Claw chính → dự phòng tất định tiếng Việt `$0`).
+  - **`#739` (`PR #742`, `ddc28766`) & `#740` (`PR #741`, `559ca601`) — AI Campaign Coach & DOS Claw Cutover Diagnostics:** gợi ý nháp FAQ 1 chạm, chèn đoạn công bố Nghị định 93 kèm hoàn tác (`Undo`) và cầu nối trực tiếp từ `AiPrecheckCard` trên `/me/campaigns/[id]`, cùng hàm chẩn đoán không lộ bí mật `diagnoseDosClawReadiness`.
+  - **`#744` (`PR #745`, `ecb13570`) & `#736` (`PR #746`, `c802d58b`) — Decree 13 Privacy-Hardened GA4 & Sample Card Polish:** tích hợp Google Analytics 4 chỉ chạy trên Production (ẩn danh IP, tắt Google Signals, lược bỏ query string, tắt hoàn toàn trên `/embed/*`, `/donations/*`, `/invites/*`, `/me/*`, `/admin/*`, `/auth/*`, công bố rõ trên `/bao-mat`) và khử trùng lặp dòng meta trên thẻ dự án mẫu.
+- **Give v40 (`#747`, `#750`–`#751`, `#754`–`#755`, `#758`–`#761`, `#768`–`#769`, `PR #749`, `#752`–`#753`, `#756`–`#757`, `#762`–`#765`, `#770`–`#771`, promote qua `PR #772`, merge commit `a4e27651`, `2026-12-16`):**
+  - **`#747` (`PR #749`, `de25c30a`) — GCP `dos-ci` Prebuilt Vercel Pipeline & Branch Whitelist:** quy trình CI 2 giai đoạn `.github/workflows/deploy-vercel-prebuilt.yml` offload `vercel build --standalone` sang runner GCP `dos-ci` không giữ bí mật rồi `vercel deploy --prebuilt` từ môi trường bảo vệ, kèm danh sách trắng nhánh triển khai (`main`, `dev`) trong `apps/web/vercel.json`.
+  - **Waves 1–4 (`#750`–`#751`, `#754`–`#755`, `#758`–`#761` / `PR #752`–`#753`, `#756`–`#757`, `#762`–`#765`) — `DESIGN.md` v2 & Modern UI/UX Overhaul:** nền tảng chuyển động CSS hiện đại, ngăn kéo Bottom Sheet di động & sửa ngăn kéo menu/tìm kiếm (Waves 1A–1B); streaming `<Suspense>` 11 phân vùng dưới màn hình đầu trên `/chien-dich/[slug]`, `SpeculationRules` công khai thận trọng, 7 `loading.tsx` shimmer skeleton & phản hồi `<16ms` React 19 `useOptimistic` cho Lời chúc/Theo dõi (Waves 2A–2B); chuyển cảnh `<ViewTransition>` gốc Next.js 16.5, header cuộn CSS & thẻ `@container/card` bảo toàn `subgrid` (Wave 3); đưa vùng kéo-thả & 9 chip ngân hàng `/kiem-tra-sao-ke` lên màn hình đầu, làm mới Hero ảnh thực 16:9 + sơ đồ dòng tiền `/` & thanh lọc hợp nhất `/chien-dich` (`ExploreFilterSheet`), bố cục gây quỹ bám dính `/trai-nghiem` & mở xem trước công khai Bước 1 `/tao-chien-dich` trước khi đăng nhập OAuth (Waves 4A–4C).
+  - **Waves 5A–5B (`#768` / `PR #770`, `2610b5cb`; `#769` / `PR #771`, `8da3b2fe`) — Decree 93 A4 Print/PDF QR Letterhead & Decree 13 Allowlisted GA4 Events:** đầu trang xác minh in A4/PDF Nghị định 93/2021 kèm mã QR vector thuần SSR (`PrintVerificationHeader`) & lọc PII `maskDecree13Text` trên `/sao-ke` và `/bao-cao`, cùng bộ sự kiện tương tác công khai GA4 danh sách trắng không chứa PII (`recordGaPublicEvent`).
+- **Give v40.1 (`#766`–`#767`, `PR #773`–`#774`, promote qua `PR #775`, merge commit `1166552c`, `2026-12-16`):**
+  - **`#766` (`PR #774`, `e1066481`) — Vercel Singapore `sin1` Pinning & Homepage Waterfall Removal:** ghim Vercel Functions về vùng Singapore (`"regions": ["sin1"]` trong `apps/web/vercel.json`, đồng vị trí với Supabase Production tại `ap-southeast-1`), loại bỏ truy vấn tuần tự `listCategories` trên trang chủ `/` và dọn các khai báo `revalidate = 300` không hiệu lực trên 4 trang động trong khi bảo toàn `unstable_cache` tầng dữ liệu và đủ 11 cron jobs.
+  - **`#767` (`PR #773`, `0f381a65`) — Free Deterministic Statement Summary Degradation:** hạ cấp mượt `POST /api/statement-checker/ai-summary` sang bộ tóm tắt tất định tiếng Việt miễn phí (`HTTP 200`, `provider: "deterministic"`, `$0` chi phí AI) khi chưa cấu hình DOS Claw, khi chạm hạn mức ngày toàn cục hoặc khi kho giới hạn tần suất tạm thời gián đoạn, đồng thời giữ nguyên chặn lạm dụng `429` theo từng client.
 
 ---
 
@@ -85,12 +96,13 @@ Trên môi trường Beta (`https://beta.give.vn`), Give đã kết nối trực
 
 ## 5. Hạng mục mở: Xác minh thực tế, Bàn giao liên repo & Bị chặn bên ngoài
 
-Danh sách dưới đây phản ánh trạng thái thực tế của các issue cổng ngoài trên `DOS/Give` tính đến `2026-12-15`:
+Danh sách dưới đây phản ánh trạng thái thực tế của các issue cổng ngoài trên `DOS/Give` tính đến `2026-12-16`:
 
 ### 5.1 Đã đóng hoặc đã bàn giao liên repo
 
-- **`#275`, `#276` — Monthly donations A (DB & app):** **đã đóng** sau khi hoàn tất phát hành và xác minh trên Production.
+- **`#275`, `#276` — Monthly donations A (DB & app):** **đã đóng** sau khi hoàn tất phát hành và xác minh trên Production (`2026-12-15`).
 - **`#94` — Account deletion tombstone & pre-check:** Bước 1 (`DOS/DOS.Me#2255` — trigger xử lý soft-delete `auth.users.deleted_at` theo Luật 91/2025) đã chạy trên Production; Bước 2 (gọi hàm kiểm tra điều kiện xóa tài khoản của Give từ luồng xóa tài khoản của `DOS.Me`) **đã bàn giao sang `DOS/DOS.Me#2769`**.
+- **`#747` — GCP `dos-ci` prebuilt Vercel runner hook allowlist:** workflow `.github/workflows/deploy-vercel-prebuilt.yml` (`PR #749`) và secret `VERCEL_TOKEN` trên 2 môi trường bảo vệ (`vercel-beta`, `vercel-production`) đã sẵn sàng; chờ **`DOS/DOS.AI#10659`** mở allowlist cho `DOS/Give` trong hook `/opt/dos-ci/job-started.sh`.
 
 ### 5.2 Chờ thao tác từ chủ sở hữu (`owner-action`)
 
