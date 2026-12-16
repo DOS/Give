@@ -81,7 +81,7 @@ CI release, zero database schema changes, zero new npm dependencies):
   `<ViewTransition>` shared-element morphs across `CampaignCard`,
   `SampleCampaignCard`, `CampaignGallery`, and `TabNav`, pure-CSS
   `@supports (animation-timeline: scroll())` translucent `SiteHeader` elevation
-  + 2px `ReadingProgress`, smooth 500ms `Progress` indicator transitions, and
+  and 2px `ReadingProgress`, smooth 500ms `Progress` indicator transitions, and
   `@container/card` responsive card/embed queries preserving
   `grid-rows-subgrid` (`#759` / `#763`, `6e28e70d`).
 - Wave 4A — Above-the-Fold `/kiem-tra-sao-ke` Dropzone & 9 Bank Quick-Chips:
