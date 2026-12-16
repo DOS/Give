@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** StartCampaignForm template selection, keyboard navigation, and field preservation (DOS/Give#338). */
+/** StartCampaignForm template selection, keyboard navigation, and Step 1 preview pre-fill (DOS/Give#338 & #761). */
 import { act, createElement } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
@@ -8,7 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
 import { newCampaignSchema } from "@/lib/validation"
 
-import { StartCampaignForm } from "./StartCampaignForm"
+import {
+  buildLaunchLoginHref,
+  buildLaunchReturnPath,
+  MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+  parseLaunchDraftSearchParams,
+} from "./launch-draft"
+import { PublicLaunchStepPreview } from "./PublicLaunchStepPreview"
+import { StartCampaignForm, type StartCampaignInitialDraft } from "./StartCampaignForm"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -17,9 +24,9 @@ declare global {
 let container: HTMLDivElement
 let root: Root
 
-function renderForm() {
+function renderForm(initialDraft?: StartCampaignInitialDraft) {
   act(() => {
-    root.render(createElement(StartCampaignForm, { action: async () => null }))
+    root.render(createElement(StartCampaignForm, { action: async () => null, initialDraft }))
   })
 }
 
@@ -51,6 +58,7 @@ function setInputValue(input: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
     input.dispatchEvent(new Event("input", { bubbles: true }))
+    input.dispatchEvent(new Event("change", { bubbles: true }))
   })
 }
 
@@ -66,7 +74,7 @@ afterEach(() => {
   container.remove()
 })
 
-describe("StartCampaignForm (DOS/Give#338)", () => {
+describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
   it("defaults to the blank template with give checked, empty goal, and hidden template_id=blank", () => {
     renderForm()
 
@@ -333,5 +341,135 @@ describe("StartCampaignForm (DOS/Give#338)", () => {
     })
     expect(titleInput().value).toBe("Hỗ trợ phẫu thuật cho bé Minh Anh")
     expect(submitSpy).not.toHaveBeenCalled()
+  })
+
+  it("pre-fills campaign type, title, and goal_amount from sanitized Step 1 initialDraft after DOS.Me sign-in (DOS/Give#761)", () => {
+    renderForm()
+    const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    renderForm({
+      campaignType: "back",
+      title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác",
+      formattedGoal: "80.000.000",
+    })
+
+    expect(typeRadio("back").checked).toBe(true)
+    expect(typeRadio("give").checked).toBe(false)
+    expect(titleInput().value).toBe("Kỳ Sử Đại Việt — Boardgame lịch sử tương tác")
+    expect(goalInput().value).toBe("80.000.000")
+
+    const prefilledScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+    expect(prefilledScore).toBeGreaterThan(emptyScore)
+
+    const parsed = newCampaignSchema.safeParse({
+      type: typeRadio("back").checked ? "back" : "give",
+      title: titleInput().value,
+      goal_amount: goalInput().value,
+    })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) {
+      expect(parsed.data).toEqual({
+        type: "back",
+        title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác",
+        goal_amount: 80_000_000,
+      })
+    }
+  })
+})
+
+describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", () => {
+  it("sanitizes, bounds, and validates Step 1 return_path so open-redirect and sensitive param leakage are impossible", () => {
+    expect(buildLaunchReturnPath({})).toBe("/tao-chien-dich")
+    expect(buildLaunchLoginHref({})).toBe("/auth/login?return_path=%2Ftao-chien-dich")
+
+    const longDirtyTitle = `  \u0000\u0007Nước sạch   vùng cao ${"A".repeat(160)}  `
+    const sanitized = parseLaunchDraftSearchParams({
+      kind: "creative",
+      title: longDirtyTitle,
+      goal: "150.000.000",
+      access_token: "leaked",
+      next: "https://evil.example",
+    })
+    expect(sanitized.kind).toBe("creative")
+    expect(sanitized.campaignType).toBe("back")
+    expect(sanitized.title.length).toBe(MAX_LAUNCH_DRAFT_TITLE_LENGTH)
+    expect([...sanitized.title].every((ch) => ch.charCodeAt(0) >= 0x20 && ch.charCodeAt(0) !== 0x7f)).toBe(true)
+    expect(sanitized.goalVnd).toBe(150_000_000)
+    expect(sanitized.formattedGoal).toBe("150.000.000")
+
+    // Rejects zero, negative, or oversized goals and malicious kind values
+    const invalid = parseLaunchDraftSearchParams({
+      kind: "//evil.example",
+      goal: "-50000",
+    })
+    expect(invalid.kind).toBe("charity")
+    expect(invalid.campaignType).toBe("give")
+    expect(invalid.goalVnd).toBeNull()
+
+    const returnPath = buildLaunchReturnPath({
+      kind: "https://evil.example",
+      title: "//evil.example/phish",
+      goal: "999999999999999",
+    })
+    expect(returnPath.startsWith("/tao-chien-dich?")).toBe(true)
+    expect(returnPath).not.toContain("goal=")
+  })
+
+  it("formats VND live, toggles charity vs creative checklist, and updates the DOS.Me login href interactively", () => {
+    act(() => {
+      root.render(createElement(PublicLaunchStepPreview, { initialDraft: parseLaunchDraftSearchParams({}) }))
+    })
+
+    const loginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
+    expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
+    expect(container.querySelector("[data-zero-custody-preview]")?.textContent).toContain("Nghị định 93/2021")
+
+    // Switch to Dự án sáng tạo (creative)
+    const creativeRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="creative"]')!
+    act(() => {
+      creativeRadio.click()
+    })
+    expect(creativeRadio.checked).toBe(true)
+    expect(container.querySelector("[data-zero-custody-preview]")?.textContent).toContain(
+      "Đạt 100% mục tiêu mới chuyển tiền"
+    )
+
+    // Type working title & VND goal digits -> live thousand-dot formatting + updated loginHref
+    const previewTitle = container.querySelector<HTMLInputElement>("#preview_title")!
+    const previewGoal = container.querySelector<HTMLInputElement>("#preview_goal")!
+    setInputValue(previewTitle, "Kỳ Sử Đại Việt mùa 2")
+    setInputValue(previewGoal, "120000000")
+    expect(previewGoal.value).toBe("120.000.000")
+    expect(container.querySelector("[data-preview-goal-formatted]")?.textContent?.replace(/\u00a0/g, " ")).toContain(
+      "120.000.000 ₫"
+    )
+
+    const updatedHref = loginCta.getAttribute("href") ?? ""
+    const decodedReturnPath = decodeURIComponent(updatedHref.replace("/auth/login?return_path=", ""))
+    const returnUrl = new URL(decodedReturnPath, "https://give.vn")
+    expect(returnUrl.pathname).toBe("/tao-chien-dich")
+    expect(returnUrl.searchParams.get("kind")).toBe("creative")
+    expect(returnUrl.searchParams.get("goal")).toBe("120000000")
+    expect(returnUrl.searchParams.get("title")).toBe("Kỳ Sử Đại Việt mùa 2")
+
+    // Clicking a goal preset updates formatted goal and carries focus-visible:outline-solid
+    const preset50m = container.querySelector<HTMLButtonElement>('[data-launch-goal-preset="50000000"]')!
+    expect(preset50m.className).toContain("focus-visible:outline-solid")
+    act(() => {
+      preset50m.click()
+    })
+    expect(preset50m.getAttribute("aria-pressed")).toBe("true")
+    expect(previewGoal.value).toBe("50.000.000")
+
+    // Entering below MIN_GOAL (10.000 ₫) and blurring shows polite minimum-goal feedback
+    setInputValue(previewGoal, "5000")
+    act(() => {
+      previewGoal.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(container.querySelector("[data-preview-goal-formatted]")?.textContent?.replace(/\u00a0/g, " ")).toContain(
+      "10.000 ₫"
+    )
   })
 })

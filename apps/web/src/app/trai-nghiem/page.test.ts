@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { DEMO_BANK_ACCOUNT, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 
-import DemoPage, { metadata } from "./page"
+import DemoPage, { generateMetadata } from "./page"
 
 async function renderDemoPage(params: Record<string, string | string[] | undefined> = {}) {
   const element = await DemoPage({ searchParams: Promise.resolve(params) })
@@ -13,30 +13,49 @@ async function renderDemoPage(params: Record<string, string | string[] | undefin
   return { html, doc }
 }
 
-describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
-  it("exports Vietnamese metadata with /trai-nghiem canonical and OpenGraph", () => {
-    expect(metadata.title).toContain("Nước sạch Vùng cao Bản Mây")
-    expect(metadata.description).toContain("đối ứng CSR 1:1")
-    expect(metadata.description).toContain("Nghị định 93/2021")
-    expect(metadata.alternates?.canonical).toBe("/trai-nghiem")
-    expect(metadata.openGraph).toMatchObject({
+describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
+  it("dynamically generates Vietnamese metadata per ?du-an=<slug> while preserving (Dự án mẫu) and safe fallback", async () => {
+    const defaultMeta = await generateMetadata()
+    expect(defaultMeta.title).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
+    expect(defaultMeta.description).toContain("đối ứng CSR 1:1")
+    expect(defaultMeta.description).toContain("Nghị định 93/2021")
+    expect(defaultMeta.alternates?.canonical).toBe("/trai-nghiem")
+    expect(defaultMeta.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
+      title: "Nước sạch Vùng cao Bản Mây (Dự án mẫu) · Give",
       url: "/trai-nghiem",
     })
+
+    const muongTeMeta = await generateMetadata({ searchParams: Promise.resolve({ "du-an": "bua-com-vung-cao" }) })
+    expect(muongTeMeta.title).toBe("Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu)")
+    expect(muongTeMeta.alternates?.canonical).toBe("/trai-nghiem?du-an=bua-com-vung-cao")
+    expect(muongTeMeta.openGraph).toMatchObject({
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu) · Give",
+      url: "/trai-nghiem?du-an=bua-com-vung-cao",
+    })
+
+    const fallbackMeta = await generateMetadata({ searchParams: Promise.resolve({ "du-an": "khong-ton-tai" }) })
+    expect(fallbackMeta.title).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
+    expect(fallbackMeta.alternates?.canonical).toBe("/trai-nghiem")
   })
 
-  it("renders default nuoc-sach-ban-may with 6-project switcher, real photo hero cover, clean UI without disclaimer callouts, progress snapshot, 4-tab showcase, and bottom conversion links", async () => {
+  it("renders default nuoc-sach-ban-may with ScrollRow 6-project switcher, real photo hero cover, above-the-fold sticky funding box, ScrollRow 4-tab showcase, thumb-zone mobile CTA bar, and bottom conversion links", async () => {
     const { html, doc } = await renderDemoPage()
 
-    // 6-project switcher bar
+    // 6-project switcher bar wrapped in ScrollRow with solid focus-visible outlines
     const switcher = doc.querySelector("[data-demo-project-switcher]")!
     expect(switcher).not.toBeNull()
+    expect(switcher.querySelector("[data-scroll-row]")).not.toBeNull()
     const switcherItems = [...switcher.querySelectorAll("[data-demo-switcher-item]")]
     expect(switcherItems).toHaveLength(6)
     expect(switcherItems.map((el) => el.getAttribute("data-demo-switcher-item"))).toEqual([...SAMPLE_CAMPAIGN_SLUGS])
     expect(switcherItems[0].getAttribute("aria-current")).toBe("page")
+    expect(switcherItems[0].className).toContain("focus-visible:outline-solid")
 
     // Real local editorial photography cover in Hero (LCP priority, no cartoon SVG)
     const heroCover = doc.querySelector('[data-sample-cover="nuoc-sach-ban-may"]')
@@ -53,16 +72,35 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
 
-    // Hero has strictly 1 primary CTA (#trai-nghiem) and quiet links (/kiem-tra-sao-ke, /doanh-nghiep)
+    // Above-the-fold sticky right funding box with progress bar, tabular-nums stats, and 1 primary CTA
     const sections = [...doc.querySelectorAll("section")]
     const hero = sections[0]
+    const fundingBox = hero.querySelector("[data-demo-funding-box]")!
+    expect(fundingBox).not.toBeNull()
+    expect(fundingBox.textContent).toContain("300.000.000 ₫")
+    expect(fundingBox.textContent).toContain("100%")
+    expect(fundingBox.querySelector('[role="progressbar"]')).not.toBeNull()
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
-    expect(hero.querySelector('.btn-primary[href="#trai-nghiem"]')?.textContent?.trim()).toBe("Bắt đầu trải nghiệm")
+    expect(hero.querySelector('.btn-primary[href="#trai-nghiem"]')?.textContent?.trim()).toBe("Ủng hộ thử ngay")
     const heroCheckerLink = hero.querySelector('a[href="/kiem-tra-sao-ke"]')
     expect(heroCheckerLink?.textContent?.trim()).toBe("Thử đối soát file sao kê ngân hàng")
     expect(heroCheckerLink?.className).toContain("min-h-11")
     expect(heroCheckerLink?.className).not.toContain("btn-primary")
     expect(hero.querySelector('a[href="/doanh-nghiep"]')?.textContent?.trim()).toBe("Tài trợ đối ứng CSR")
+
+    // Thumb-zone sticky mobile bottom CTA bar (< 1024px, hidden in print, safe-area inset)
+    const mobileBar = doc.querySelector("[data-demo-mobile-cta]")!
+    expect(mobileBar).not.toBeNull()
+    expect(mobileBar.hasAttribute("data-action-bar")).toBe(true)
+    expect(mobileBar.className).toContain("lg:hidden")
+    expect(mobileBar.className).toContain("print:hidden")
+    expect(mobileBar.className).toContain("pb-[max(0.75rem,env(safe-area-inset-bottom))]")
+    expect(mobileBar.className).toContain("bg-bg/95")
+    expect(mobileBar.className).toContain("backdrop-blur-md")
+    expect(mobileBar.className).toContain("border-t")
+    expect(mobileBar.className).toContain("border-border")
+    expect(mobileBar.querySelector("[data-demo-mobile-progress-pct]")?.textContent?.trim()).toBe("100%")
+    expect(mobileBar.querySelector("[data-demo-mobile-simulate-cta]")?.textContent?.trim()).toBe("Ủng hộ thử ngay")
 
     // Zero top/bottom yellow disclaimer Callouts and zero redundant "Dữ liệu minh họa" hero badge (DOS/Give#671)
     expect(doc.querySelector("[data-demo-top-disclaimer]")).toBeNull()
@@ -79,8 +117,9 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
     expect(snapshot.textContent).toContain("210.000.000 ₫")
     expect(snapshot.textContent).toContain("90.000.000 ₫")
 
-    // Interactive 4-tab showcase mounted with fake bank details & stamp
+    // Interactive 4-tab showcase mounted inside ScrollRow with fake bank details & stamp
     expect(doc.querySelector("[data-demo-showcase]")).not.toBeNull()
+    expect(doc.querySelector("[data-demo-showcase] [data-scroll-row] [data-demo-tabs-list]")).not.toBeNull()
     expect(doc.querySelectorAll('[role="tab"]')).toHaveLength(4)
     expect(html).toContain(DEMO_BANK_ACCOUNT.bankName)
     expect(html).toContain(DEMO_BANK_ACCOUNT.accountNumber)
@@ -129,7 +168,15 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
     expect(html).toContain("Báo cáo minh bạch dự án")
   })
 
-  it("opens directly to a selected give project via ?du-an=nhip-cau-dan-sinh and safely falls back on unknown slug", async () => {
+  it("opens directly to bua-com-vung-cao and nhip-cau-dan-sinh with dynamic funding stats and safely falls back on unknown slug", async () => {
+    const muongTe = await renderDemoPage({ "du-an": "bua-com-vung-cao" })
+    expect(muongTe.doc.querySelector("h1")?.textContent).toBe("Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu)")
+    const muongTeFunding = muongTe.doc.querySelector("[data-demo-funding-box]")!
+    expect(muongTeFunding.textContent).toContain("125.000.000 ₫")
+    expect(muongTeFunding.textContent).toContain("150.000.000 ₫")
+    expect(muongTeFunding.textContent).toContain("83%")
+    expect(muongTe.doc.querySelector("[data-demo-mobile-progress-pct]")?.textContent?.trim()).toBe("83%")
+
     const bridge = await renderDemoPage({ "du-an": "nhip-cau-dan-sinh" })
     expect(bridge.doc.querySelector("h1")?.textContent).toContain("Cầu treo dân sinh")
     expect(bridge.html).toContain("315.000.000 ₫")
@@ -141,7 +188,7 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520 & #536)", () => {
   })
 
   it("maintains unique DOM IDs and sequential heading hierarchy across give and back projects", async () => {
-    for (const slug of ["nuoc-sach-ban-may", "ky-su-dai-viet"]) {
+    for (const slug of ["nuoc-sach-ban-may", "bua-com-vung-cao", "ky-su-dai-viet"]) {
       const { doc } = await renderDemoPage({ "du-an": slug })
 
       const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)

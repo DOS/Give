@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import { renderToPipeableStream } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { requireSession } from "@/lib/auth/session"
+import { getSession, requireSession } from "@/lib/auth/session"
 import type { Organizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase", () => ({
   dbAs: vi.fn(() => fakeDb((call) => state.handler(call), state.calls)),
 }))
 
-const { default: StartPage, buildGuidedLaunchSteps } = await import("./page")
+const { default: StartPage, buildGuidedLaunchSteps, buildPublicLaunchSteps } = await import("./page")
 
 function renderAsync(node: ReactNode): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -66,7 +66,8 @@ function organizer(verification_status: Organizer["verification_status"]): Organ
 }
 
 function expectOrganizerRead() {
-  expect(requireSession).toHaveBeenCalledExactlyOnceWith("/tao-chien-dich")
+  expect(getSession).toHaveBeenCalledTimes(1)
+  expect(requireSession).not.toHaveBeenCalled()
   expect(dbAs).toHaveBeenCalledExactlyOnceWith("token")
   expect(state.calls).toHaveLength(1)
   expect(state.calls[0].target).toBe("organizers")
@@ -78,17 +79,76 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.calls.length = 0
   state.handler = () => undefined
-  vi.mocked(requireSession).mockResolvedValue({ user: { id: USER, email: null, name: null }, accessToken: "token" })
+  vi.mocked(getSession).mockResolvedValue({ user: { id: USER, email: null, name: null }, accessToken: "token" })
 })
 
-describe("StartPage (DOS/Give#208)", () => {
-  it("delegates anonymous visitors to requireSession('/tao-chien-dich') and propagates its login redirect before querying", async () => {
-    vi.mocked(requireSession).mockImplementationOnce(async () => redirect("/auth/login?return_path=%2Ftao-chien-dich"))
-    await expect(StartPage()).rejects.toThrow("NEXT_REDIRECT /auth/login?return_path=%2Ftao-chien-dich")
-    expect(requireSession).toHaveBeenCalledExactlyOnceWith("/tao-chien-dich")
-    expect(redirect).toHaveBeenCalledExactlyOnceWith("/auth/login?return_path=%2Ftao-chien-dich")
+describe("StartPage (DOS/Give#208 & #761)", () => {
+  it("renders a public Step 1 launch preview for anonymous visitors instead of hard-redirecting to id.dos.me (DOS/Give#761)", async () => {
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const html = await renderAsync(await StartPage())
+
+    expect(getSession).toHaveBeenCalledTimes(1)
+    expect(requireSession).not.toHaveBeenCalled()
+    expect(redirect).not.toHaveBeenCalled()
     expect(dbAs).not.toHaveBeenCalled()
     expect(state.calls).toHaveLength(0)
+
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector("h1")?.textContent).toBe("Tạo chiến dịch")
+    const preview = doc.querySelector("[data-public-launch-preview]")
+    expect(preview).not.toBeNull()
+    expect(doc.querySelector('input[type="radio"][name="kind"][value="charity"]')?.hasAttribute("checked")).toBe(true)
+    expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(false)
+    expect(doc.querySelector("#preview_title")).not.toBeNull()
+    expect(doc.querySelector("#preview_goal")).not.toBeNull()
+    expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("0% giữ hộ tiền")
+    expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("Nghị định 93/2021")
+
+    const loginCta = doc.querySelector("[data-launch-login-cta]")
+    expect(loginCta).not.toBeNull()
+    expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập DOS.Me để tạo chiến dịch")
+    expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
+
+    const stepItems = [...doc.querySelectorAll("[data-launch-step]")]
+    expect(stepItems).toHaveLength(3)
+    expect(stepItems.map((li) => li.getAttribute("data-step-status"))).toEqual(["current", "upcoming", "upcoming"])
+
+    // Unique DOM IDs and semantic tokens only
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
+
+  it("sanitizes Step 1 query params on anonymous preview and strips non-whitelisted params from login return_path (DOS/Give#761)", async () => {
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const html = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({
+          kind: "creative",
+          title: "Kỳ Sử Đại Việt mùa 2",
+          goal: "80000000",
+          token: "secret-should-never-carry",
+        }),
+      })
+    )
+
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(true)
+    expect(doc.querySelector("#preview_title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
+    expect(doc.querySelector("#preview_goal")?.getAttribute("value")).toBe("80.000.000")
+
+    const href = doc.querySelector("[data-launch-login-cta]")?.getAttribute("href") ?? ""
+    expect(href.startsWith("/auth/login?return_path=")).toBe(true)
+    const returnPath = decodeURIComponent(href.replace("/auth/login?return_path=", ""))
+    expect(returnPath).toContain("/tao-chien-dich?")
+    expect(returnPath).toContain("kind=creative")
+    expect(returnPath).toContain("goal=80000000")
+    expect(returnPath).not.toContain("token")
+    expect(returnPath).not.toContain("secret-should-never-carry")
   })
 
   it("renders organizer onboarding without draft creation for a user with no profile, with field hints and phone maxLength", async () => {
@@ -103,6 +163,7 @@ describe("StartPage (DOS/Give#208)", () => {
 
     const doc = new Window().document
     doc.body.innerHTML = html
+    expect(doc.querySelector("[data-preserved-draft-notice]")).toBeNull()
     const stepper = doc.querySelector("[data-launch-stepper]")
     expect(stepper).not.toBeNull()
     const stepItems = [...stepper!.querySelectorAll("[data-launch-step]")]
@@ -152,6 +213,42 @@ describe("StartPage (DOS/Give#208)", () => {
     expect(posterLink?.className).toContain("min-h-11")
     expect(posterLink?.className).toContain("link")
     expect(posterLink?.className).not.toContain("btn-primary")
+  })
+
+  it("shows preserved Step 1 draft banner on organizer onboarding and pre-fills StartCampaignForm once organizer exists (DOS/Give#761)", async () => {
+    const onboardingHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({
+          kind: "creative",
+          title: "Kỳ Sử Đại Việt mùa 2",
+          goal: "80000000",
+        }),
+      })
+    )
+    const onboardingDoc = new Window().document
+    onboardingDoc.body.innerHTML = onboardingHtml
+    const notice = onboardingDoc.querySelector("[data-preserved-draft-notice]")
+    expect(notice).not.toBeNull()
+    expect(notice?.textContent?.replace(/\u00a0/g, " ")).toContain("Dự án sáng tạo")
+    expect(notice?.textContent).toContain("Kỳ Sử Đại Việt mùa 2")
+    expect(notice?.textContent?.replace(/\u00a0/g, " ")).toContain("80.000.000 ₫")
+
+    state.handler = () => ({ data: organizer("verified") })
+    const formHtml = await renderAsync(
+      await StartPage({
+        searchParams: Promise.resolve({
+          kind: "creative",
+          title: "Kỳ Sử Đại Việt mùa 2",
+          goal: "80000000",
+        }),
+      })
+    )
+    const formDoc = new Window().document
+    formDoc.body.innerHTML = formHtml
+    expect(formDoc.querySelector('input[type="radio"][name="type"][value="back"]')?.hasAttribute("checked")).toBe(true)
+    expect(formDoc.querySelector('input[type="radio"][name="type"][value="give"]')?.hasAttribute("checked")).toBe(false)
+    expect(formDoc.querySelector("#title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
+    expect(formDoc.querySelector("#goal_amount")?.getAttribute("value")).toBe("80.000.000")
   })
 
   it.each([
@@ -215,7 +312,12 @@ describe("StartPage (DOS/Give#208)", () => {
     }
   )
 
-  it("derives the 3 guided launch steps via buildGuidedLaunchSteps (DOS/Give#732)", () => {
+  it("derives the 3 guided launch steps via buildGuidedLaunchSteps and buildPublicLaunchSteps (DOS/Give#732 & #761)", () => {
+    expect(buildPublicLaunchSteps().map((s) => [s.stepNumber, s.title, s.status])).toEqual([
+      [1, "Phác thảo chiến dịch", "current"],
+      [2, "Đăng nhập & Hồ sơ tổ chức", "upcoming"],
+      [3, "Gắn tài khoản VietQR & Gửi duyệt", "upcoming"],
+    ])
     expect(buildGuidedLaunchSteps(false).map((s) => [s.stepNumber, s.title, s.status])).toEqual([
       [1, "Hồ sơ người tổ chức", "current"],
       [2, "Tạo bản nháp chiến dịch", "upcoming"],
