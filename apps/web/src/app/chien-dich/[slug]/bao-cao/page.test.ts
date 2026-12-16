@@ -9,7 +9,7 @@
  */
 import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { CampaignStatus, PublicCampaign } from "@/lib/campaigns"
 import { DISBURSEMENT_CATEGORIES } from "@/lib/statement"
@@ -238,6 +238,10 @@ beforeEach(() => {
     }
     return undefined
   }
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe("CampaignReportPage security & status gating (DOS/Give#417)", () => {
@@ -694,6 +698,7 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
   })
 
   it("applies A4 print pagination hygiene, shared PrintVerificationHeader with QR SVG, zero .card clipping on multi-page sections, single H1, dual vector QRs, and Article 19 footer (DOS/Give#648, #768)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
     const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
     const doc = parseDoc(html)
 

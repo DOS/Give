@@ -674,7 +674,7 @@ describe("StatementPage disbursement breakdown card (DOS/Give#393)", () => {
 
 describe("StatementPage Decree 93 A4 print upgrade & QR verification letterhead (DOS/Give#768)", () => {
   it("renders PrintVerificationHeader with QR SVG, give.vn canonical fallback, verified organizer, masked bank swap, A4 @page CSS, print:hidden chrome, and break-inside-avoid KPI/ledger blocks", async () => {
-    vi.unstubAllEnvs()
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
     state.anonHandler = (call) => {
       if (call.target === "campaigns") return { data: campaignFixture("live") }
       if (call.target === "public_campaigns") return { data: TOTALS_ROW }
