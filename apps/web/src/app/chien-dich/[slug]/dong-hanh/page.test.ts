@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** PledgePage RSC routing, defaults and visibility (DOS/Give#216). */
+/** PledgePage RSC routing, public preview, OG metadata, defaults and visibility (DOS/Give#216 & #820). */
 import type { ComponentProps } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -19,14 +19,20 @@ const SLUG = "du-an-den"
 const RETURN_PATH = `/chien-dich/${SLUG}/dong-hanh`
 const SHIPPING = { recipient: "Nguyễn Lan", phone: "0901234567", address: "12 Lý Thường Kiệt, Hà Nội" }
 
+interface MockSession {
+  user: { id: string; email: string | null; name: string | null }
+  accessToken: string
+}
+
 const state = vi.hoisted(() => ({ handler: (() => undefined) as Handler, calls: [] as Call[] }))
-const requireSessionMock = vi.hoisted(() =>
-  vi.fn(async (_returnPath: string) => ({
-    user: { id: USER, email: null, name: "Lan Nguyễn" as string | null },
+const getSessionMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<MockSession | null> => ({
+    user: { id: USER, email: null, name: "Lan Nguyễn" },
     accessToken: "backer-token",
   }))
 )
-const dbAsMock = vi.hoisted(() => vi.fn((_token: string) => fakeDb((call) => state.handler(call), state.calls)))
+const requireSessionMock = vi.hoisted(() => vi.fn())
+const dbAsMock = vi.hoisted(() => vi.fn((_token?: string) => fakeDb((call) => state.handler(call), state.calls)))
 const notFoundMock = vi.hoisted(() =>
   vi.fn((): never => {
     throw new Error("NEXT_NOT_FOUND")
@@ -38,8 +44,12 @@ const redirectMock = vi.hoisted(() =>
   })
 )
 
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>()
+  return { ...actual, cache: <T extends (...args: never[]) => unknown>(fn: T): T => fn }
+})
 vi.mock("next/navigation", () => ({ notFound: notFoundMock, redirect: redirectMock }))
-vi.mock("@/lib/auth/session", () => ({ requireSession: requireSessionMock }))
+vi.mock("@/lib/auth/session", () => ({ getSession: getSessionMock, requireSession: requireSessionMock }))
 vi.mock("@/lib/supabase", () => ({ dbAs: dbAsMock }))
 vi.mock("./actions", () => ({ savePledge: vi.fn(async () => null), cancelPledge: vi.fn(async () => null) }))
 // Keep the real form markup while observing the defaults the RSC passes across the client boundary.
@@ -48,7 +58,7 @@ vi.mock("./PledgeForm", async (importOriginal) => {
   return { ...actual, PledgeForm: vi.fn(actual.PledgeForm) }
 })
 
-const { default: PledgePage } = await import("./page")
+const { default: PledgePage, generateMetadata } = await import("./page")
 const { PledgeForm } = await import("./PledgeForm")
 
 function campaignRow(overrides: Partial<PublicCampaign> = {}): PublicCampaign {
@@ -133,12 +143,14 @@ function setup({
   tiers = [tierRow()],
   pledges = [] as OwnPledge[],
   organizerId = null as string | null,
+  ambassador = null as { ref_code: string; display_name: string } | null,
 } = {}) {
   state.handler = (call) => {
     if (call.target === "campaigns") return { data: campaign }
     if (call.target === "public_reward_tiers") return { data: tiers }
     if (call.target === "contributions") return { data: pledges }
     if (call.target === "rpc:managed_campaigns") return { data: organizerId ? { organizer_id: organizerId } : null }
+    if (call.target === "rpc:public_ambassador_ref") return { data: ambassador ? [ambassador] : [] }
     throw new Error(`Unexpected read: ${call.target}`)
   }
 }
@@ -147,9 +159,9 @@ function page(query: Record<string, string | string[] | undefined> = {}, slug = 
   return PledgePage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(query) })
 }
 
-async function renderPage(query: Record<string, string | string[] | undefined> = {}) {
-  const html = renderToStaticMarkup(await page(query))
-  return new DOMParser().parseFromString(html, "text/html")
+async function renderPage(query: Record<string, string | string[] | undefined> = {}, slug = SLUG) {
+  const html = renderToStaticMarkup(await page(query, slug))
+  return { html, doc: new DOMParser().parseFromString(html, "text/html") }
 }
 
 function formProps(): ComponentProps<typeof PledgeForm> {
@@ -160,16 +172,301 @@ function formProps(): ComponentProps<typeof PledgeForm> {
 beforeEach(() => {
   vi.clearAllMocks()
   state.calls.length = 0
+  getSessionMock.mockResolvedValue({
+    user: { id: USER, email: null, name: "Lan Nguyễn" },
+    accessToken: "backer-token",
+  })
   setup()
 })
 
-describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
-  describe("routing and session", () => {
+describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () => {
+  describe("generateMetadata (DOS/Give#820)", () => {
+    it("builds campaign-specific OpenGraph and Twitter cards with robots noindex and zero PII", async () => {
+      setup({
+        campaign: campaignRow({
+          title: "Đèn năng lượng mặt trời Bản Mây",
+          summary: "Thắp sáng góc học tập cho 120 học sinh vùng cao.",
+        }),
+      })
+
+      const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+
+      expect(getSessionMock).not.toHaveBeenCalled()
+      expect(requireSessionMock).not.toHaveBeenCalled()
+      expect(dbAsMock).toHaveBeenCalledExactlyOnceWith()
+      expect(meta.title).toBe("Đồng hành: Đèn năng lượng mặt trời Bản Mây")
+      expect(meta.description).toContain("Thắp sáng góc học tập cho 120 học sinh vùng cao.")
+      expect(meta.description).toContain("0 ₫ thu trước")
+      expect(meta.robots).toStrictEqual({ index: false, follow: false })
+      expect(meta.openGraph).toStrictEqual({
+        type: "website",
+        siteName: "Give",
+        locale: "vi_VN",
+        title: "Đồng hành: Đèn năng lượng mặt trời Bản Mây",
+        description: meta.description,
+        url: `/chien-dich/${SLUG}/dong-hanh`,
+        images: [
+          {
+            url: `/chien-dich/${SLUG}/opengraph-image`,
+            width: 1200,
+            height: 630,
+            alt: "Đèn năng lượng mặt trời Bản Mây",
+          },
+        ],
+      })
+      expect(meta.twitter).toStrictEqual({
+        card: "summary_large_image",
+        title: "Đồng hành: Đèn năng lượng mặt trời Bản Mây",
+        description: meta.description,
+        images: [`/chien-dich/${SLUG}/opengraph-image`],
+      })
+    })
+
+    it("provides a concise default Vietnamese description when campaign.summary is null", async () => {
+      setup({ campaign: campaignRow({ summary: null }) })
+      const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+
+      expect(meta.title).toBe("Đồng hành: Dự án đèn")
+      expect(meta.description).toContain("Dự án đèn")
+      expect(meta.description).toContain("0 ₫ thu trước — chỉ thanh toán khi dự án đạt 100% mục tiêu")
+      expect(meta.robots).toStrictEqual({ index: false, follow: false })
+    })
+
+    it("truncates an oversized campaign summary cleanly while keeping the 0 ₫ upfront guarantee", async () => {
+      setup({ campaign: campaignRow({ summary: "A".repeat(160) }) })
+      const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+
+      expect(meta.description).toContain(`${"A".repeat(119)}…`)
+      expect(meta.description).toContain("0 ₫ thu trước")
+    })
+
+    it.each([
+      { label: "invalid slug", slug: "Du-An-Sai!!", campaign: campaignRow() },
+      { label: "missing campaign", slug: SLUG, campaign: null },
+      { label: "draft campaign", slug: SLUG, campaign: campaignRow({ status: "draft" }) },
+      { label: "in_review campaign", slug: SLUG, campaign: campaignRow({ status: "in_review" }) },
+      { label: "approved campaign", slug: SLUG, campaign: campaignRow({ status: "approved" }) },
+      { label: "suspended campaign", slug: SLUG, campaign: campaignRow({ status: "suspended" }) },
+      { label: "cancelled campaign", slug: SLUG, campaign: campaignRow({ status: "cancelled" }) },
+      { label: "give charity campaign", slug: SLUG, campaign: campaignRow({ type: "give" }) },
+    ])("falls back cleanly to generic noindex metadata for $label", async ({ slug, campaign }) => {
+      setup({ campaign })
+      const meta = await generateMetadata({ params: Promise.resolve({ slug }) })
+
+      expect(meta).toStrictEqual({
+        title: "Ủng hộ dự án",
+        robots: { index: false, follow: false },
+      })
+    })
+
+    it("falls back cleanly to generic noindex metadata when the database read throws", async () => {
+      state.handler = () => ({ error: { code: "XX000", message: "db down" } })
+      const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+
+      expect(meta).toStrictEqual({
+        title: "Ủng hộ dự án",
+        robots: { index: false, follow: false },
+      })
+    })
+  })
+
+  describe("unauthenticated PublicPledgePreview (DOS/Give#820)", () => {
+    beforeEach(() => {
+      getSessionMock.mockResolvedValue(null)
+    })
+
+    it("renders PublicPledgePreview instead of cold-redirecting to login, with InfoTip, semantic tokens, and zero jargon", async () => {
+      const { html, doc } = await renderPage()
+
+      expect(getSessionMock).toHaveBeenCalledOnce()
+      expect(requireSessionMock).not.toHaveBeenCalled()
+      expect(redirectMock).not.toHaveBeenCalled()
+      expect(PledgeForm).not.toHaveBeenCalled()
+      expect(dbAsMock).toHaveBeenCalledExactlyOnceWith()
+      expect(state.calls.map((c) => c.target)).toEqual(["campaigns", "public_reward_tiers"])
+
+      const preview = doc.querySelector("[data-public-pledge-preview]")
+      expect(preview).not.toBeNull()
+      expect(doc.querySelector("h1")?.textContent).toBe("Dự án đèn")
+      expect(doc.querySelector("[data-upfront-guarantee]")?.textContent).toContain(
+        "0 ₫ thu trước — chỉ thanh toán khi dự án đạt 100% mục tiêu"
+      )
+
+      const infotipPopover = doc.querySelector("#pledge-upfront-guarantee-info")
+      expect(doc.querySelector("[data-upfront-guarantee] #pledge-upfront-guarantee-info")).not.toBeNull()
+      expect(infotipPopover?.getAttribute("data-slot")).toBe("infotip-popover")
+      expect(infotipPopover?.textContent).toContain("chuyển khoản trực tiếp qua VietQR")
+      expect(infotipPopover?.textContent).toContain("7 ngày")
+
+      expect(doc.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toBe(
+        "Giải thích cam kết 0 đồng thu trước khi đồng hành dự án"
+      )
+
+      const primaryButtons = doc.querySelectorAll(".btn-primary")
+      expect(primaryButtons).toHaveLength(1)
+      const loginCta = doc.querySelector("[data-pledge-login-cta]")
+      expect(loginCta?.textContent?.trim()).toBe("Đăng nhập qua DOS.Me để xác nhận cam kết")
+      expect(loginCta?.getAttribute("href")).toBe(`/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`)
+
+      const backLink = Array.from(doc.querySelectorAll(`a[href="/chien-dich/${SLUG}"]`)).find(
+        (a) => a.textContent?.trim() === "Về trang dự án"
+      )
+      expect(backLink?.className).toContain("min-h-11")
+
+      // Unique IDs, DESIGN.md v2 semantic tokens only, and zero leaked engineering jargon
+      const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+      expect(new Set(ids).size).toBe(ids.length)
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
+      )
+      expect(doc.body.textContent).not.toMatch(/all-or-nothing|zero-custody|append-only|\bRAM\b/i)
+    })
+
+    it("highlights preselected reward tier details alongside available tiers summary and preserves ?tier= & verified ?ref= in login return_path", async () => {
+      const selected = tierRow(TIER, {
+        title: "Bộ đèn học năng lượng mặt trời",
+        description: "Kèm tấm pin sạc và cáp nối 3m.",
+        min_amount: 350_000,
+        quantity_limit: 20,
+        quantity_claimed: 16,
+        quantity_remaining: 4,
+        estimated_delivery: "2027-03-01",
+        requires_shipping: true,
+        is_early_bird: true,
+        available_until: "2998-06-01T00:00:00.000Z",
+      })
+      const second = tierRow(OTHER_TIER, {
+        title: "Gói tri ân lớp học",
+        min_amount: 1_000_000,
+        quantity_limit: null,
+        quantity_remaining: null,
+      })
+      setup({
+        tiers: [selected, second],
+        ambassador: { ref_code: "ab23cd45ef", display_name: "Minh Anh KOL" },
+      })
+
+      const { doc } = await renderPage({ tier: TIER.toUpperCase(), ref: "AB23CD45EF" })
+
+      const highlight = doc.querySelector(`[data-preselected-tier="${TIER}"]`)
+      expect(highlight).not.toBeNull()
+      const highlightText = highlight?.textContent?.replace(/\u00a0/g, " ") ?? ""
+      expect(highlightText).toContain("Phần quà đã chọn")
+      expect(highlightText).toContain("Ưu đãi Early Bird")
+      expect(highlightText).toContain("Bộ đèn học năng lượng mặt trời")
+      expect(highlightText).toContain("Từ 350.000 ₫")
+      expect(highlightText).toContain("Dự kiến giao: Tháng 3/2027")
+      expect(highlightText).toContain("Còn 4/20 suất")
+      expect(highlightText).toContain("Cần địa chỉ nhận quà")
+
+      const summary = doc.querySelector("[data-available-tiers-summary]")
+      expect(summary).not.toBeNull()
+      const summaryText = summary?.textContent?.replace(/\u00a0/g, " ") ?? ""
+      expect(summaryText).toContain("2/2 phần quà đang mở")
+      expect(summaryText).toContain("Gói tri ân lớp học")
+      expect(summaryText).toContain("Ủng hộ không nhận quà")
+
+      const switchTierLink = summary?.querySelector(
+        `a[href="/chien-dich/${SLUG}/dong-hanh?tier=${OTHER_TIER}&ref=ab23cd45ef"]`
+      )
+      expect(switchTierLink).not.toBeNull()
+      expect(switchTierLink?.className).toContain("min-h-11")
+
+      const badge = doc.querySelector("[data-ambassador-badge]")
+      expect(badge).not.toBeNull()
+      expect(badge?.textContent).toContain("Người đồng hành lan tỏa")
+      expect(badge?.textContent).toContain("Minh Anh KOL")
+
+      const expectedReturnPath = `/chien-dich/${SLUG}/dong-hanh?tier=${TIER}&ref=ab23cd45ef`
+      const loginCta = doc.querySelector("[data-pledge-login-cta]")
+      expect(loginCta?.getAttribute("href")).toBe(`/auth/login?return_path=${encodeURIComponent(expectedReturnPath)}`)
+    })
+
+    it("rejects unverified ?ref= codes (both malformed and DB-inactive) and strips unknown/extra query params from login return_path", async () => {
+      setup({ tiers: [tierRow(TIER, { quantity_remaining: 5 })], ambassador: null })
+
+      // 1. Valid format code (`deadbeef99`) that does NOT exist as an active ambassador in DB
+      const { html: unverifiedHtml, doc: unverifiedDoc } = await renderPage({
+        tier: TIER,
+        ref: "deadbeef99",
+        utm_source: "zalo",
+      })
+      expect(state.calls.some((c) => c.target === "rpc:public_ambassador_ref")).toBe(true)
+      expect(unverifiedDoc.querySelector("[data-ambassador-badge]")).toBeNull()
+      expect(unverifiedHtml).not.toContain("deadbeef99")
+      expect(unverifiedHtml).not.toContain("utm_source")
+      const ctaHref = unverifiedDoc.querySelector("[data-pledge-login-cta]")?.getAttribute("href")
+      expect(ctaHref).toBe(`/auth/login?return_path=${encodeURIComponent(`${RETURN_PATH}?tier=${TIER}`)}`)
+      expect(unverifiedDoc.querySelector(`[data-preselected-tier="${TIER}"]`)?.textContent).toContain("Còn 5 suất")
+
+      // 2. Malformed `?ref=` + unknown `?tier=` UUID
+      state.calls.length = 0
+      const { html: malformedHtml, doc: malformedDoc } = await renderPage({
+        tier: UNKNOWN_TIER,
+        ref: "evil!!<script>alert(1)</script>",
+      })
+      expect(state.calls.some((c) => c.target === "rpc:public_ambassador_ref")).toBe(false)
+      expect(malformedDoc.querySelector("[data-ambassador-badge]")).toBeNull()
+      expect(malformedDoc.querySelector("[data-preselected-tier]")).toBeNull()
+      expect(malformedHtml).not.toContain("evil")
+      expect(malformedHtml).not.toContain("<script>")
+      expect(malformedDoc.querySelector("[data-pledge-login-cta]")?.getAttribute("href")).toBe(
+        `/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`
+      )
+    })
+
+    it.each([
+      { label: "sold out", overrides: { quantity_limit: 10, quantity_remaining: 0 } },
+      { label: "expired", overrides: { is_early_bird: true, available_until: "2020-01-01T00:00:00.000Z" } },
+    ])("warns and omits ?tier= from login return_path when requested tier is $label", async ({ overrides }) => {
+      const unavailableTier = tierRow(TIER, { title: "Gói giới hạn", ...overrides })
+      const openTier = tierRow(OTHER_TIER, { title: "Gói tiêu chuẩn", min_amount: 250_000 })
+      setup({ tiers: [unavailableTier, openTier] })
+
+      const { doc } = await renderPage({ tier: TIER })
+      expect(doc.querySelector("[data-preselected-tier]")).toBeNull()
+      expect(doc.body.textContent).toContain("Phần quà bạn chọn hiện không còn nhận cam kết mới")
+      expect(doc.body.textContent).toContain("1/2 phần quà đang mở")
+      expect(doc.querySelector("[data-pledge-login-cta]")?.getAttribute("href")).toBe(
+        `/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`
+      )
+    })
+
+    it.each([null, "draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as const)(
+      "returns notFound for missing or non-public campaign (%s) when unauthenticated",
+      async (status) => {
+        setup({ campaign: status ? campaignRow({ status }) : null })
+        await expect(page()).rejects.toThrow("NEXT_NOT_FOUND")
+        expect(notFoundMock).toHaveBeenCalledOnce()
+      }
+    )
+
+    it("redirects a give campaign to /chien-dich/[slug] cleanly when unauthenticated", async () => {
+      setup({ campaign: campaignRow({ type: "give" }) })
+      await expect(page()).rejects.toThrow(`NEXT_REDIRECT:/chien-dich/${SLUG}`)
+      expect(redirectMock).toHaveBeenCalledWith(`/chien-dich/${SLUG}`)
+    })
+
+    it("shows closed pledge notice on non-accepting public back campaigns when unauthenticated", async () => {
+      setup({ campaign: campaignRow({ status: "succeeded" }) })
+      const { doc } = await renderPage({ tier: TIER })
+
+      expect(doc.querySelector("[data-preselected-tier]")).toBeNull()
+      expect(doc.body.textContent).toContain("Dự án hiện không nhận cam kết")
+      expect(doc.querySelectorAll(".btn-primary")).toHaveLength(0)
+      expect(doc.querySelector("[data-pledge-login-cta]")?.getAttribute("href")).toBe(
+        `/auth/login?return_path=${encodeURIComponent(RETURN_PATH)}`
+      )
+    })
+  })
+
+  describe("routing and signed-in session", () => {
     it.each(["", "Du-an", "du--an", "-du-an", "du-an-", "du_an", "dự-án", "a".repeat(81)])(
       "rejects invalid slug %j before authenticating or reading the database",
       async (slug) => {
         await expect(page({}, slug)).rejects.toThrow("NEXT_NOT_FOUND")
         expect(notFoundMock).toHaveBeenCalledOnce()
+        expect(getSessionMock).not.toHaveBeenCalled()
         expect(requireSessionMock).not.toHaveBeenCalled()
         expect(dbAsMock).not.toHaveBeenCalled()
         expect(state.calls).toEqual([])
@@ -179,19 +476,21 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
     it("accepts an 80-character slug", async () => {
       const slug = "a".repeat(80)
       await page({}, slug)
-      expect(requireSessionMock).toHaveBeenCalledWith(`/chien-dich/${slug}/dong-hanh`)
+      expect(getSessionMock).toHaveBeenCalledOnce()
+      expect(requireSessionMock).not.toHaveBeenCalled()
       expect(op(state.calls[0], "eq")).toEqual(["slug", slug])
     })
 
     it.each([
-      { query: {}, suffix: "" },
-      { query: { tier: TIER.toUpperCase() }, suffix: `?tier=${TIER}` },
-      { query: { tier: "not-a-uuid" }, suffix: "" },
-      { query: { tier: "" }, suffix: "" },
-      { query: { tier: [TIER, OTHER_TIER] }, suffix: "" },
-    ])("authenticates with the sanitized return path for $query", async ({ query, suffix }) => {
+      { query: {} },
+      { query: { tier: TIER.toUpperCase() } },
+      { query: { tier: "not-a-uuid" } },
+      { query: { tier: "" } },
+      { query: { tier: [TIER, OTHER_TIER] } },
+    ])("reads signed-in backer data under their JWT for $query", async ({ query }) => {
       await page(query)
-      expect(requireSessionMock).toHaveBeenCalledWith(`${RETURN_PATH}${suffix}`)
+      expect(getSessionMock).toHaveBeenCalledOnce()
+      expect(requireSessionMock).not.toHaveBeenCalled()
       expect(dbAsMock).toHaveBeenCalledWith("backer-token")
       const ownRead = state.calls.find((call) => call.target === "contributions")
       expect(ownRead?.ops).toContainEqual(["eq", "contributor_user_id", USER])
@@ -245,7 +544,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
 
   describe("pledge defaults", () => {
     it("uses the session name and an unselected tier for a new pledge with rewards", async () => {
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(formProps().defaults).toEqual({
         tier: "",
         amount: null,
@@ -261,7 +560,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
     })
 
     it("uses an empty display name when the session has no name", async () => {
-      requireSessionMock.mockResolvedValueOnce({
+      getSessionMock.mockResolvedValueOnce({
         user: { id: USER, email: null, name: null },
         accessToken: "backer-token",
       })
@@ -271,13 +570,13 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
 
     it("defaults to NO_REWARD when no tiers exist, even with an unknown tier query", async () => {
       setup({ tiers: [] })
-      const doc = await renderPage({ tier: UNKNOWN_TIER })
+      const { doc } = await renderPage({ tier: UNKNOWN_TIER })
       expect(formProps().defaults.tier).toBe(NO_REWARD)
       expect(doc.querySelector('input[name="tier"]:checked')?.getAttribute("value")).toBe(NO_REWARD)
     })
 
     it("preselects an existing available tier from a lowercased UUID query", async () => {
-      const doc = await renderPage({ tier: TIER.toUpperCase() })
+      const { doc } = await renderPage({ tier: TIER.toUpperCase() })
       expect(formProps().defaults.tier).toBe(TIER)
       expect(doc.querySelector('input[name="tier"]:checked')?.getAttribute("value")).toBe(TIER)
     })
@@ -347,7 +646,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
       "shows an open pledge with RefCode and cancellation only while accepting=%s",
       async (accepting) => {
         setup({ campaign: campaignRow({ status: accepting ? "live" : "settling" }), pledges: [pledgeRow()] })
-        const doc = await renderPage()
+        const { doc } = await renderPage()
         const title = Array.from(doc.querySelectorAll("p")).find(
           (p) => p.textContent === `Bạn đã cam kết ${formatVnd(350_000)}`
         )!
@@ -382,7 +681,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
 
     it("hides the form for the campaign's organizer", async () => {
       setup({ organizerId: USER })
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(PledgeForm).not.toHaveBeenCalled()
       expect(doc.querySelector("form")).toBeNull()
       expect(doc.body.textContent).toContain("Đây là dự án của bạn")
@@ -399,7 +698,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
       "shows a later %s pledge with its status badge instead of a form or closed notice",
       async (status) => {
         setup({ campaign: campaignRow({ status: "settling" }), pledges: [pledgeRow({ status })] })
-        const doc = await renderPage()
+        const { doc } = await renderPage()
         expect(PledgeForm).not.toHaveBeenCalled()
         expect(doc.body.textContent).toContain("Bạn đã có cam kết cho dự án này")
         expect(doc.body.textContent).toContain(formatVnd(350_000))
@@ -415,7 +714,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
 
     it("blocks a new pledge for a later pledge even while the campaign is accepting", async () => {
       setup({ pledges: [pledgeRow({ status: "paid" })] })
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(PledgeForm).not.toHaveBeenCalled()
       expect(doc.querySelector("form")).toBeNull()
       expect(doc.body.textContent).toContain("Bạn đã có cam kết cho dự án này")
@@ -424,14 +723,14 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
 
     it("ignores cancelled pledges when deciding whether to render the form", async () => {
       setup({ pledges: [pledgeRow({ status: "cancelled" })] })
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(formProps().changing).toBe(false)
       expect(doc.body.textContent).not.toContain("Bạn đã có cam kết cho dự án này")
     })
 
     it("prefers an open pledge over an older later pledge", async () => {
       setup({ pledges: [pledgeRow({ status: "paid", reference_code: "GVOLDPAID" }), pledgeRow()] })
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(formProps().changing).toBe(true)
       expect(doc.body.textContent).not.toContain("Bạn đã có cam kết cho dự án này")
       expect(doc.body.textContent).not.toContain("GVOLDPAID")
@@ -449,7 +748,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
       "hides the form when the campaign is not accepting: %j",
       async (overrides) => {
         setup({ campaign: campaignRow(overrides) })
-        const doc = await renderPage()
+        const { doc } = await renderPage()
         expect(PledgeForm).not.toHaveBeenCalled()
         expect(doc.querySelector("form")).toBeNull()
         expect(doc.body.textContent).toContain("Dự án hiện không nhận cam kết")
@@ -479,7 +778,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
       })
       const activeTier = tierRow(OTHER_TIER, { title: "Mức Thường", min_amount: 300_000 })
       setup({ tiers: [expiredTier, activeTier], pledges: [pledgeRow({ reward_tier_id: TIER })] })
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(doc.body.textContent).toContain("vẫn giữ nguyên hiệu lực")
       expect(doc.body.textContent).toContain(
         "Bạn có thể giữ nguyên, hủy cam kết, hoặc chuyển sang một phần quà khác bên dưới."
@@ -503,7 +802,7 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
         tiers: [expiredTier],
         pledges: [pledgeRow({ reward_tier_id: TIER })],
       })
-      const doc = await renderPage()
+      const { doc } = await renderPage()
       expect(doc.body.textContent).toContain("vẫn giữ nguyên hiệu lực.")
       expect(doc.body.textContent).not.toContain(
         "Bạn có thể giữ nguyên, hủy cam kết, hoặc chuyển sang một phần quà khác bên dưới."
@@ -511,23 +810,25 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216)", () => {
       expect(PledgeForm).not.toHaveBeenCalled()
     })
 
-    it("preserves valid ?ref= across requireSession returnPath, shows attribution note, and passes hidden field (DOS/Give#319)", async () => {
-      const baseHandler = state.handler
-      state.handler = (call) => {
-        if (call.target === "rpc:public_ambassador_ref") {
-          return { data: [{ ref_code: "ab23cd45ef", display_name: "Minh Anh KOL" }] }
-        }
-        return baseHandler(call)
-      }
-      const doc = await renderPage({ tier: TIER, ref: "AB23CD45EF" })
-      expect(requireSessionMock).toHaveBeenCalledWith(`/chien-dich/${SLUG}/dong-hanh?tier=${TIER}&ref=ab23cd45ef`)
+    it("shows verified ?ref= attribution note, passes hidden field, and preserves returnPath on rejected session (DOS/Give#319)", async () => {
+      setup({ ambassador: { ref_code: "ab23cd45ef", display_name: "Minh Anh KOL" } })
+      const { doc } = await renderPage({ tier: TIER, ref: "AB23CD45EF" })
+      expect(getSessionMock).toHaveBeenCalledOnce()
+      expect(requireSessionMock).not.toHaveBeenCalled()
       expect(doc.body.textContent).toContain("Bạn đang ủng hộ qua lời kêu gọi của Minh Anh KOL.")
       expect(doc.querySelector('input[name="ambassador_ref"]')?.getAttribute("value")).toBe("ab23cd45ef")
+
+      state.handler = () => ({ error: { code: "PGRST301" } })
+      const expectedPath = `/chien-dich/${SLUG}/dong-hanh?tier=${TIER}&ref=ab23cd45ef`
+      await expect(page({ tier: TIER, ref: "AB23CD45EF" })).rejects.toThrow(
+        `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent(expectedPath)}`
+      )
     })
 
     it("fails open silently when ?ref= is malformed or unknown (DOS/Give#319)", async () => {
-      const doc = await renderPage({ ref: "invalid!!<script>" })
-      expect(requireSessionMock).toHaveBeenCalledWith(`/chien-dich/${SLUG}/dong-hanh`)
+      const { doc } = await renderPage({ ref: "invalid!!<script>" })
+      expect(getSessionMock).toHaveBeenCalledOnce()
+      expect(requireSessionMock).not.toHaveBeenCalled()
       expect(doc.querySelector('input[name="ambassador_ref"]')).toBeNull()
       expect(doc.body.textContent).not.toContain("qua lời kêu gọi của")
       expect(state.calls.some((c) => c.target === "rpc:public_ambassador_ref")).toBe(false)
