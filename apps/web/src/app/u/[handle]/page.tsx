@@ -212,14 +212,19 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
       />
 
       <div data-organizer-dossier-actions className="mt-3 flex flex-wrap items-center gap-2">
-        <ButtonLink href={organizerReportHref(profile.handle)} variant="secondary" size="sm">
+        <ButtonLink
+          href={organizerReportHref(profile.handle)}
+          variant="secondary"
+          size="sm"
+          className="max-sm:min-h-11"
+        >
           <LedgerIcon aria-hidden />
           <span>Hồ sơ minh bạch A4</span>
         </ButtonLink>
         <a
           href={organizerLedgerCsvHref(profile.handle)}
           download={organizerLedgerCsvFilename(profile.handle)}
-          className={buttonClass({ variant: "secondary", size: "sm" })}
+          className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
         >
           <DownloadIcon aria-hidden />
           <span>Tải CSV sổ cái</span>

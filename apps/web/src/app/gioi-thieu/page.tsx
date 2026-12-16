@@ -16,12 +16,13 @@ import {
   SparkIcon,
   UsersIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền"
 const PAGE_DESCRIPTION =
-  "Tìm hiểu kiến trúc không giữ tiền (zero-custody) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo all-or-nothing), hỗ trợ sao kê 47 ngân hàng NAPAS Việt Nam (CSV/Excel cho chiến dịch và PDF/CSV/Excel cục bộ trên trình duyệt) và Hồ sơ Nghị định 93/2021."
+  "Tìm hiểu mô hình Give không giữ tiền (không giữ hộ tiền) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo chỉ thu khi đạt đủ 100% mục tiêu), hỗ trợ sao kê 47 ngân hàng NAPAS Việt Nam (CSV/Excel cho chiến dịch và PDF/CSV/Excel ngay trên trình duyệt) và Hồ sơ Nghị định 93/2021."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -37,13 +38,25 @@ export const metadata: Metadata = {
   },
 }
 
-const ARCHITECTURE_PILLARS = [
+interface ArchitecturePillar {
+  readonly id: string
+  readonly icon: ReactNode
+  readonly title: string
+  readonly description: string
+  readonly info?: {
+    readonly id: string
+    readonly label: string
+    readonly text: string
+  }
+}
+
+const ARCHITECTURE_PILLARS: readonly ArchitecturePillar[] = [
   {
-    id: "zero-custody",
+    id: "direct-bank",
     icon: <QrCodeIcon width={24} height={24} />,
     title: "Give không giữ tiền — đi thẳng qua VietQR",
     description:
-      "Mọi khoản đóng góp được chuyển trực tiếp từ ứng dụng ngân hàng của người ủng hộ tới tài khoản ngân hàng riêng đã xác minh của chiến dịch qua VietQR. Give không thu hộ, không giữ hộ và không đứng làm tài khoản trung gian.",
+      "Mọi khoản đóng góp được chuyển trực tiếp từ ứng dụng ngân hàng của người ủng hộ tới tài khoản ngân hàng riêng đã xác minh của chiến dịch qua VietQR. Give không thu hộ, không giữ hộ tiền và không đứng làm tài khoản trung gian.",
   },
   {
     id: "zero-fee",
@@ -57,7 +70,12 @@ const ARCHITECTURE_PILLARS = [
     icon: <LedgerIcon width={24} height={24} />,
     title: "Đối soát sao kê 47 ngân hàng NAPAS & Nghị định 93/2021",
     description:
-      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank), công khai chứng từ giải ngân và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
+      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS tại Việt Nam, công khai chứng từ giải ngân và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
+    info: {
+      id: "about-pillar-napas-info",
+      label: "Danh sách 9 ngân hàng có mẫu sao kê chuyên biệt trên Give",
+      text: "Tích hợp sẵn 9 mẫu sao kê chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cho toàn bộ 47 ngân hàng thành viên NAPAS.",
+    },
   },
 ] as const
 
@@ -75,7 +93,7 @@ const SUPPORTED_BANKS = [
 
 export const ABOUT_FAQS: readonly PartnerFaqItem[] = [
   {
-    id: "about-zero-custody",
+    id: "about-direct-bank",
     question: "“Give không giữ tiền” hoạt động như thế nào trong thực tế?",
     answer:
       "Mỗi chiến dịch trên Give.vn sử dụng một tài khoản ngân hàng riêng đứng tên ban tổ chức và đã qua bước xác minh quyền sở hữu. Khi bạn ủng hộ, hệ thống tạo mã VietQR kèm mã đối chiếu riêng để bạn chuyển khoản trực tiếp vào tài khoản của chiến dịch. Give chỉ tiếp nhận sao kê ngân hàng để tự động khớp giao dịch và công khai cho cộng đồng cùng kiểm chứng.",
@@ -90,7 +108,7 @@ export const ABOUT_FAQS: readonly PartnerFaqItem[] = [
     id: "about-two-modes",
     question: "Khác biệt giữa hình thức Give (Từ thiện) và Back (Dự án sáng tạo) là gì?",
     answer:
-      "Hình thức Give dành cho hoạt động thiện nguyện và cộng đồng với cơ chế linh hoạt: tiền ủng hộ được chuyển trực tiếp vào tài khoản chiến dịch ngay khi bạn quét VietQR và được công khai sao kê liên tục. Hình thức Back dành cho dự án sáng tạo theo cơ chế all-or-nothing (đạt 100% mục tiêu mới thanh toán): bạn chỉ cam kết trước và chỉ chuyển tiền khi dự án gọi đủ 100% mục tiêu trước thời hạn; nếu không đạt, cam kết tự hủy và bạn không mất khoản tiền nào.",
+      "Hình thức Give dành cho hoạt động thiện nguyện và cộng đồng với cơ chế linh hoạt: tiền ủng hộ được chuyển trực tiếp vào tài khoản chiến dịch ngay khi bạn quét VietQR và được công khai sao kê liên tục. Hình thức Back dành cho dự án sáng tạo theo nguyên tắc chỉ thu khi đạt đủ 100% mục tiêu: bạn chỉ cam kết trước và chỉ chuyển tiền khi dự án gọi đủ 100% mục tiêu trước thời hạn; nếu không đạt, cam kết tự hủy và bạn không mất khoản tiền nào.",
   },
   {
     id: "about-banks-decree-93",
@@ -170,7 +188,14 @@ export default function AboutPage() {
               <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 {pillar.icon}
               </span>
-              <h3 className="mt-4 text-h3">{pillar.title}</h3>
+              <div className="mt-4 flex items-start justify-between gap-2">
+                <h3 className="text-h3">{pillar.title}</h3>
+                {pillar.info ? (
+                  <InfoTip id={pillar.info.id} label={pillar.info.label} className="mt-1 shrink-0">
+                    {pillar.info.text}
+                  </InfoTip>
+                ) : null}
+              </div>
               <p className="mt-2 max-w-[68ch] text-muted">{pillar.description}</p>
             </li>
           ))}
@@ -212,7 +237,7 @@ export default function AboutPage() {
             <span className="inline-flex size-11 items-center justify-center justify-self-start rounded bg-accent-soft text-accent">
               <SparkIcon width={24} height={24} />
             </span>
-            <h3 className="mt-4 text-h3">Back — Dự án sáng tạo (All-or-nothing)</h3>
+            <h3 className="mt-4 text-h3">Back — Dự án sáng tạo (Chỉ thu khi đạt đủ 100% mục tiêu)</h3>
             <p className="mt-2 max-w-[68ch] text-muted">
               Dành cho xuất bản sách, phim độc lập, thiết kế văn hóa và sản phẩm cộng đồng. Người đồng hành cam kết
               trước và chỉ chuyển khoản qua VietQR khi dự án đạt đủ 100% mục tiêu trước hạn; nếu không đạt mục tiêu, cam
@@ -232,14 +257,21 @@ export default function AboutPage() {
         aria-labelledby="cong-cu-minh-bach-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="cong-cu-minh-bach-heading" className="text-h2 text-balance">
-          Bộ công cụ minh bạch &amp; 47 ngân hàng NAPAS hỗ trợ tự động
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="cong-cu-minh-bach-heading" className="text-h2 text-balance">
+            Bộ công cụ minh bạch &amp; 47 ngân hàng NAPAS hỗ trợ tự động
+          </h2>
+          <InfoTip
+            id="about-supported-banks-info"
+            label="Danh sách 9 mẫu ngân hàng chuyên biệt và định dạng sao kê hỗ trợ"
+          >
+            Hỗ trợ 9 mẫu sao kê chuyên biệt ({SUPPORTED_BANKS.join(", ")}): nhập sao kê chiến dịch bằng CSV/Excel
+            (.xlsx), và kiểm tra trực tiếp trên trình duyệt với PDF gốc kỹ thuật số, CSV, TSV, Excel (.xlsx).
+          </InfoTip>
+        </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Trình phân tích sao kê của Give nhận diện tự động 47 ngân hàng NAPAS (gồm 9 mẫu chuẩn chuyên biệt:{" "}
-          <strong className="font-semibold text-fg">{SUPPORTED_BANKS.join(", ")}</strong>) — hỗ trợ CSV/Excel (.xlsx)
-          khi nhập sao kê chiến dịch và PDF gốc kỹ thuật số, CSV, TSV, Excel (.xlsx) khi kiểm tra cục bộ trên trình
-          duyệt.
+          Trình phân tích sao kê tự động nhận diện 47 ngân hàng NAPAS tại Việt Nam, kết hợp bộ công cụ kiểm chứng độc
+          lập cho người ủng hộ và ban tổ chức.
         </p>
 
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
@@ -278,9 +310,12 @@ export default function AboutPage() {
             title="Kiểm tra rủi ro AI Vision & DOSafe cho người ủng hộ"
             href="/kiem-tra-ai"
             linkLabel="Mở công cụ kiểm tra AI & DOSafe →"
+            infoId="about-tool-ai-checker-info"
+            infoLabel="Cơ chế bảo vệ dữ liệu cá nhân theo Nghị định 13 khi quét ảnh"
+            infoText="Ảnh chụp được chuẩn hóa ngay trên trình duyệt và không bao giờ lưu trữ tệp ảnh gốc trên máy chủ hay cơ sở dữ liệu theo Nghị định 13/2023/NĐ-CP."
           >
-            Quét ảnh chụp bài kêu gọi, biên nhận chuyển khoản (chỉ đọc tạm trên RAM theo Nghị định 13) và đối chiếu số
-            điện thoại, số tài khoản 47 ngân hàng NAPAS qua DOSafe trước khi chuyển tiền ủng hộ.
+            Quét ảnh chụp bài kêu gọi, biên nhận chuyển khoản (xử lý ngay trên trình duyệt, không lưu lên máy chủ) và
+            đối chiếu số điện thoại, số tài khoản 47 ngân hàng NAPAS qua DOSafe.
           </ExploreItem>
 
           <ExploreItem
@@ -288,10 +323,12 @@ export default function AboutPage() {
             title="Trợ lý AI viết chiến dịch & Kiểm tra Nghị định 93 + DOSafe"
             href="/tao-chien-dich"
             linkLabel="Thử Trợ lý AI khi tạo chiến dịch →"
+            infoId="about-tool-ai-assistant-info"
+            infoLabel="Quyền kiểm soát nội dung và bảo vệ dữ liệu cá nhân theo Nghị định 13"
+            infoText="Mọi gợi ý chỉ áp dụng khi bạn chủ động chọn 1 chạm kèm nút Hoàn tác (không tự ghi đè nội dung gốc), đồng thời tự che ẩn dữ liệu cá nhân theo Nghị định 13 trước khi gửi AI."
           >
-            Công cụ tùy chọn cho ban tổ chức chấm điểm sẵn sàng Nghị định 93 theo thời gian thực ngay trên trình duyệt,
-            nhận gợi ý biên tập và mốc giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè nội dung gốc, tự che ẩn
-            dữ liệu cá nhân theo Nghị định 13 trước khi gửi AI) cùng kiểm tra chéo DOSafe trước khi gửi duyệt.
+            Chấm điểm sẵn sàng Nghị định 93 theo thời gian thực ngay trên trình duyệt, gợi ý biên tập 1 chạm kèm nút
+            Hoàn tác và kiểm tra chéo DOSafe trước khi gửi duyệt.
           </ExploreItem>
 
           <ExploreItem
@@ -377,18 +414,31 @@ function ExploreItem({
   title,
   href,
   linkLabel,
+  infoId,
+  infoLabel,
+  infoText,
   children,
 }: {
   icon: ReactNode
   title: string
   href: string
   linkLabel: string
+  infoId?: string
+  infoLabel?: string
+  infoText?: string
   children: ReactNode
 }) {
   return (
     <li className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0">
       <span className="justify-self-start text-primary">{icon}</span>
-      <h3 className="mt-3 text-h3">{title}</h3>
+      <div className="mt-3 flex items-start gap-2">
+        <h3 className="text-h3">{title}</h3>
+        {infoLabel && infoText ? (
+          <InfoTip id={infoId} label={infoLabel} className="mt-1 shrink-0">
+            {infoText}
+          </InfoTip>
+        ) : null}
+      </div>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
       <Link href={href} className="mt-2 inline-flex min-h-11 items-center justify-self-start link">
         {linkLabel}

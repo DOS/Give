@@ -141,7 +141,7 @@ export default function ForSponsorsPage() {
         </p>
 
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
-          <GovernancePoint icon={<ShieldIcon width={24} height={24} />} title="Không giữ tiền 100% (Zero-custody)">
+          <GovernancePoint icon={<ShieldIcon width={24} height={24} />} title="Give không giữ tiền 100%">
             Give.vn không thu hộ và không đứng làm tài khoản trung gian. Cả tiền cộng đồng lẫn phần đối ứng của doanh
             nghiệp đều chuyển thẳng vào tài khoản ngân hàng đã xác minh của chiến dịch.
           </GovernancePoint>

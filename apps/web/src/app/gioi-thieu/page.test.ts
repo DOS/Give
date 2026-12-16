@@ -52,10 +52,13 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     const text = doc.body.textContent ?? ""
 
     expect(text).toContain("Give không giữ tiền")
+    expect(text).toContain("không giữ hộ tiền")
     expect(text).toContain("VietQR")
     expect(text).toContain("0% phí nền tảng")
     expect(text).toContain("Give — Từ thiện linh hoạt")
-    expect(text).toContain("Back — Dự án sáng tạo (All-or-nothing)")
+    expect(text).toContain("Back — Dự án sáng tạo (Chỉ thu khi đạt đủ 100% mục tiêu)")
+    expect(text).toContain("chỉ thu khi đạt đủ 100% mục tiêu")
+    expect(text).toContain("xử lý ngay trên trình duyệt, không lưu lên máy chủ")
     expect(text).toContain("Nghị định 93/2021")
     expect(text).toContain("DOS Labs Vietnam")
     expect(text).toContain("47 ngân hàng NAPAS")
@@ -165,6 +168,28 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(toolsSection.textContent).toContain("Trợ lý AI viết chiến dịch & Kiểm tra Nghị định 93 + DOSafe")
     expect(toolsSection.textContent).toContain("không tự ghi đè")
     expect(toolsSection.textContent).toContain("Nghị định 13")
+    for (const tipId of [
+      "#about-pillar-napas-info",
+      "#about-supported-banks-info",
+      "#about-tool-ai-checker-info",
+      "#about-tool-ai-assistant-info",
+    ]) {
+      expect(doc.querySelector(tipId)?.getAttribute("data-slot")).toBe("infotip-popover")
+    }
+    for (const trigger of Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
+    expect(html).not.toMatch(/zero-custody|append-only|all-or-nothing/i)
+    for (const copy of [
+      doc.body.textContent ?? "",
+      String(metadata.title ?? ""),
+      String(metadata.description ?? ""),
+      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+    ]) {
+      expect(copy).not.toMatch(/zero-custody|append-only|all-or-nothing|\bRAM\b/i)
+    }
 
     // Zero legacy English internal links.
     for (const a of Array.from(doc.querySelectorAll("a[href]"))) {
