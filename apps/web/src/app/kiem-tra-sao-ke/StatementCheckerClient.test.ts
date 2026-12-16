@@ -2024,15 +2024,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(sampleQrText).toContain(
       "Bản in này được xuất từ bộ dữ liệu mẫu minh họa dựng sẵn trên Give.vn (không có tệp gốc cục bộ hay mã băm SHA-256)."
     )
-    expect(normalizeText(sampleQrCard.querySelector("[data-verification-qr-non-payment]")?.textContent)).not.toContain(
-      "SHA-256"
-    )
+    const sampleNote = normalizeText(sampleQrCard.querySelector("[data-verification-qr-non-payment]")?.textContent)
+    expect(sampleNote).not.toContain("SHA-256")
 
     // 2. Honest Zero-Memo checkbox label, InfoTip, and aria-live announcement
     const zeroMemoLabel = normalizeText(container.querySelector("[data-zero-memo-csv-label]")?.textContent)
-    expect(zeroMemoLabel).toContain(
-      "Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che & mã GV)"
-    )
+    expect(zeroMemoLabel).toContain("Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che & mã GV)")
     const zeroMemoToggle = container.querySelector<HTMLButtonElement>("[data-zero-memo-csv-toggle]")!
     const zeroMemoTooltipId = zeroMemoToggle.getAttribute("aria-describedby") ?? ""
     const zeroMemoTooltipText = normalizeText(document.getElementById(zeroMemoTooltipId)?.textContent)
@@ -2055,11 +2052,10 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       return `blob:https://give.vn/dl-818-${capturedBlobs.length}`
     })
     const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        anchorWasInBodyOnClick = document.body.contains(this)
-      })
+    function captureAnchorBody(this: HTMLAnchorElement) {
+      anchorWasInBodyOnClick = document.body.contains(this)
+    }
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(captureAnchorBody)
 
     try {
       vi.useFakeTimers()
