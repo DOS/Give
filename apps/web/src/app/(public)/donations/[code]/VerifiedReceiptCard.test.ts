@@ -240,6 +240,7 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
 
     const prodHost = document.createElement("div")
     prodHost.innerHTML = prodSsrHtml
+    const prodPreHydrationHtml = prodHost.innerHTML
     document.body.appendChild(prodHost)
 
     let prodHydrated: Root | undefined
@@ -247,7 +248,9 @@ describe("VerifiedReceiptCard (DOS/Give#395)", () => {
       prodHydrated = hydrateRoot(prodHost, createElement(VerifiedReceiptCard, { receipt: prodReceipt }))
     })
 
-    expect(prodHost.innerHTML).toBe(prodSsrHtml)
+    const prodLink = prodHost.querySelector('a[href="/chien-dich/nuoi-em/sao-ke"]')
+    expect(prodLink?.textContent).toBe("https://give.vn/chien-dich/nuoi-em/sao-ke")
+    expect(prodHost.innerHTML).toBe(prodPreHydrationHtml)
     expect(errorSpy).not.toHaveBeenCalled()
 
     act(() => prodHydrated?.unmount())
