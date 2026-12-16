@@ -16,6 +16,8 @@ let container: HTMLDivElement
 let root: Root
 let drawnText: string[]
 let initialHref: string
+const originalShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "share")
+const originalCanShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "canShare")
 
 function createMockContext() {
   return {
@@ -75,16 +77,30 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   window.location.href = initialHref
+  if (originalShareDescriptor) {
+    Object.defineProperty(navigator, "share", originalShareDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "share")
+  }
+  if (originalCanShareDescriptor) {
+    Object.defineProperty(navigator, "canShare", originalCanShareDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "canShare")
+  }
   vi.restoreAllMocks()
 })
 
 describe("ThankYouCardButton (DOS/Give#313)", () => {
   it("shows VND amount clearly by default and completely omits it when the privacy toggle is enabled", async () => {
     const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:thankyou-url")
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
-    const clickedDownloads: string[] = []
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const clickedDownloads: Array<{ download: string; attached: boolean; display: string }> = []
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      clickedDownloads.push(this.download)
+      clickedDownloads.push({
+        download: this.download,
+        attached: document.body.contains(this),
+        display: this.style.display,
+      })
     })
 
     act(() => {
@@ -129,7 +145,9 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
       downloadBtn.click()
     })
     expect(createUrl).toHaveBeenCalledTimes(1)
-    expect(clickedDownloads).toEqual(["give-chung-tay-gvabcdefg.png"])
+    expect(revokeUrl).not.toHaveBeenCalled()
+    expect(clickedDownloads).toEqual([{ download: "give-chung-tay-gvabcdefg.png", attached: true, display: "none" }])
+    expect(document.body.querySelector("a[download]")).toBeNull()
   })
 
   it("renders anonymous donor label when isAnonymous is true without leaking donorName", () => {
@@ -171,5 +189,60 @@ describe("ThankYouCardButton (DOS/Give#313)", () => {
 
     expect(drawnText).toContain("Sao kê: beta.give.vn/chien-dich/bua-trua-cho-em/sao-ke")
     expect(drawnText.join(" ")).not.toContain("vercel.app")
+  })
+
+  it("supports 1-tap mobile Web Share Level 2 ('Chia sẻ / Lưu ảnh') with AbortError safety and fallback download (DOS/Give#808)", async () => {
+    const shareSpy = vi.fn<(data?: ShareData) => Promise<void>>(async () => {})
+    const canShareSpy = vi.fn((data?: ShareData) => Boolean(data?.files?.length))
+    Object.defineProperty(navigator, "share", { configurable: true, writable: true, value: shareSpy })
+    Object.defineProperty(navigator, "canShare", { configurable: true, writable: true, value: canShareSpy })
+
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:thankyou-fallback")
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const clickedDownloads: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clickedDownloads.push(this.download)
+    })
+
+    act(() => {
+      root.render(createElement(ThankYouCardButton, { card: cardFixture() }))
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>("button")!.click()
+    })
+
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.querySelectorAll(".btn-primary")).toHaveLength(1)
+
+    const shareBtn = dialog.querySelector<HTMLButtonElement>("[data-thank-you-share]")!
+    const downloadBtn = dialog.querySelector<HTMLButtonElement>("[data-thank-you-download]")!
+    expect(shareBtn.textContent).toContain("Chia sẻ / Lưu ảnh")
+    expect(shareBtn.className).toContain("btn-primary")
+    expect(shareBtn.className).toContain("min-h-11")
+    expect(downloadBtn.className).toContain("btn-secondary")
+    expect(downloadBtn.className).toContain("min-h-11")
+
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(shareSpy).toHaveBeenCalledTimes(1)
+    expect(shareSpy.mock.calls[0]?.[0]?.files?.[0]?.name).toBe("give-chung-tay-gvabcdefg.png")
+    expect(clickedDownloads).toHaveLength(0)
+
+    // AbortError user cancel does not trigger fallback download or error message
+    shareSpy.mockRejectedValueOnce(new DOMException("Cancelled", "AbortError"))
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(clickedDownloads).toHaveLength(0)
+    expect(dialog.textContent).not.toContain("Không tạo được ảnh PNG")
+
+    // Non-abort share error falls back seamlessly to Firefox-safe PNG download
+    shareSpy.mockRejectedValueOnce(new DOMException("Not allowed", "NotAllowedError"))
+    await act(async () => {
+      shareBtn.click()
+    })
+    expect(clickedDownloads).toEqual(["give-chung-tay-gvabcdefg.png"])
   })
 })

@@ -5,12 +5,13 @@ import Link from "next/link"
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
-import { DownloadIcon, PrinterIcon } from "@/components/ui/icons"
+import { DownloadIcon, PrinterIcon, ShareIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { trackShareClick } from "@/lib/analytics-client"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { campaignPosterHref } from "@/lib/campaign-poster"
-import { exportCanvasPng, renderPosterCanvas, waitForCanvasFonts } from "@/lib/canvas-cards"
+import { renderPosterCanvas, shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
+import { getCanShareImageFilesSnapshot, getServerCanShareSnapshot, subscribeCanShareNoop } from "@/lib/client-download"
 import { POSTER_DIMENSIONS, type CampaignPosterData, type PosterFormat } from "@/lib/viral-sharing"
 
 const noSubscribe = () => () => {}
@@ -40,6 +41,11 @@ export function QrPosterModal({ data, open, onClose, returnFocusRef }: QrPosterM
     () => siteOrigin(window.location.origin) ?? "",
     () => ""
   )
+  const supportsFileShare = useSyncExternalStore(
+    subscribeCanShareNoop,
+    getCanShareImageFilesSnapshot,
+    getServerCanShareSnapshot
+  )
   const displayOrigin = resolveDisplayOrigin(data.origin, browserOrigin)
   const resolvedData = useMemo(() => ({ ...data, origin: displayOrigin }), [data, displayOrigin])
   const campaignUrl = `${displayOrigin ?? ""}${data.path}`
@@ -63,7 +69,7 @@ export function QrPosterModal({ data, open, onClose, returnFocusRef }: QrPosterM
     onClose()
   }
 
-  const handleDownload = async () => {
+  const handleExport = async (preferShare: boolean) => {
     if (!canvasRef.current || busy) return
     setBusy(true)
     setStatus(null)
@@ -72,12 +78,15 @@ export function QrPosterModal({ data, open, onClose, returnFocusRef }: QrPosterM
       if (!canvasRef.current) return
       renderPosterCanvas(canvasRef.current, resolvedData, format, campaignUrl)
       const filename = `give-poster-${data.slug}-${format}.png`
-      const ok = await exportCanvasPng(canvasRef.current, filename)
-      if (ok) {
+      const outcome = await shareOrDownloadCanvasPng(canvasRef.current, { filename, title: data.title, preferShare })
+      if (outcome === null) {
+        setStatus("Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
+      } else if (outcome === "shared") {
+        trackShareClick(data.campaignId)
+        setStatus("Đã chia sẻ poster PNG.")
+      } else if (outcome === "downloaded") {
         trackShareClick(data.campaignId)
         setStatus("Đã tải poster PNG.")
-      } else {
-        setStatus("Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
       }
     } catch {
       setStatus("Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
@@ -136,18 +145,42 @@ export function QrPosterModal({ data, open, onClose, returnFocusRef }: QrPosterM
       </div>
 
       <div className="mt-4 space-y-2">
-        <Link href={campaignPosterHref(data.slug)} className={buttonClass({ variant: "secondary", full: true })}>
+        <Link
+          href={campaignPosterHref(data.slug)}
+          className={buttonClass({ variant: "secondary", full: true, className: "min-h-11" })}
+        >
           <PrinterIcon />
           Mở bản in A4 sự kiện
         </Link>
+        {supportsFileShare && (
+          <button
+            type="button"
+            data-poster-share
+            disabled={busy}
+            onClick={() => void handleExport(true)}
+            className={buttonClass({ variant: "primary", full: true, className: "min-h-11" })}
+          >
+            <ShareIcon />
+            {busy ? "Đang tạo ảnh…" : format === "story" ? "Chia sẻ / Lưu ảnh (9:16)" : "Chia sẻ / Lưu ảnh (1:1)"}
+          </button>
+        )}
         <button
           type="button"
+          data-poster-download
           disabled={busy}
-          onClick={handleDownload}
-          className={buttonClass({ variant: "primary", full: true })}
+          onClick={() => void handleExport(false)}
+          className={buttonClass({
+            variant: supportsFileShare ? "secondary" : "primary",
+            full: true,
+            className: "min-h-11",
+          })}
         >
           <DownloadIcon />
-          {busy ? "Đang tạo ảnh…" : format === "story" ? "Tải ảnh PNG (9:16)" : "Tải ảnh PNG (1:1)"}
+          {!supportsFileShare && busy
+            ? "Đang tạo ảnh…"
+            : format === "story"
+              ? "Tải ảnh PNG (9:16)"
+              : "Tải ảnh PNG (1:1)"}
         </button>
         <p className="min-h-5 text-center text-sm text-muted" aria-live="polite">
           {status}

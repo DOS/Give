@@ -3,11 +3,12 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass, type ButtonSize } from "@/components/ui/Button"
-import { DownloadIcon, HeartIcon } from "@/components/ui/icons"
+import { DownloadIcon, HeartIcon, ShareIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { RefCode } from "@/components/ui/RefCode"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
-import { exportCanvasPng, renderThankYouCanvas, waitForCanvasFonts } from "@/lib/canvas-cards"
+import { renderThankYouCanvas, shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
+import { getCanShareImageFilesSnapshot, getServerCanShareSnapshot, subscribeCanShareNoop } from "@/lib/client-download"
 import { buildThankYouCardModel, type ThankYouCardInput } from "@/lib/viral-sharing"
 
 const noSubscribe = () => () => {}
@@ -46,6 +47,11 @@ export function ThankYouCardButton({
     () => siteOrigin(window.location.origin) ?? "",
     () => ""
   )
+  const supportsFileShare = useSyncExternalStore(
+    subscribeCanShareNoop,
+    getCanShareImageFilesSnapshot,
+    getServerCanShareSnapshot
+  )
   const displayOrigin = resolveDisplayOrigin(card.origin, browserOrigin)
   const model = useMemo(
     () => buildThankYouCardModel({ ...card, origin: displayOrigin }, { hideAmount }),
@@ -66,7 +72,7 @@ export function ThankYouCardButton({
     }
   }, [open, model])
 
-  const handleDownload = async () => {
+  const handleExport = async (preferShare: boolean) => {
     if (!canvasRef.current || busy) return
     setBusy(true)
     setStatus(null)
@@ -75,8 +81,18 @@ export function ThankYouCardButton({
       if (!canvasRef.current) return
       renderThankYouCanvas(canvasRef.current, model)
       const filename = `give-chung-tay-${model.referenceCode.toLowerCase()}.png`
-      const ok = await exportCanvasPng(canvasRef.current, filename)
-      setStatus(ok ? "Đã tải thẻ cảm ơn PNG." : "Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
+      const outcome = await shareOrDownloadCanvasPng(canvasRef.current, {
+        filename,
+        title: `${model.headline} — ${model.campaignTitle}`,
+        preferShare,
+      })
+      if (outcome === null) {
+        setStatus("Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
+      } else if (outcome === "shared") {
+        setStatus("Đã chia sẻ thẻ cảm ơn PNG.")
+      } else if (outcome === "downloaded") {
+        setStatus("Đã tải thẻ cảm ơn PNG.")
+      }
     } catch {
       setStatus("Không tạo được ảnh PNG. Hãy thử lại trên trình duyệt khác.")
     } finally {
@@ -154,14 +170,31 @@ export function ThankYouCardButton({
         </dl>
 
         <div className="mt-4 space-y-2">
+          {supportsFileShare && (
+            <button
+              type="button"
+              data-thank-you-share
+              disabled={busy}
+              onClick={() => void handleExport(true)}
+              className={buttonClass({ variant: "primary", full: true, className: "min-h-11" })}
+            >
+              <ShareIcon />
+              {busy ? "Đang tạo ảnh…" : "Chia sẻ / Lưu ảnh"}
+            </button>
+          )}
           <button
             type="button"
+            data-thank-you-download
             disabled={busy}
-            onClick={handleDownload}
-            className={buttonClass({ variant: "primary", full: true })}
+            onClick={() => void handleExport(false)}
+            className={buttonClass({
+              variant: supportsFileShare ? "secondary" : "primary",
+              full: true,
+              className: "min-h-11",
+            })}
           >
             <DownloadIcon />
-            {busy ? "Đang tạo ảnh…" : "Tải ảnh PNG"}
+            {!supportsFileShare && busy ? "Đang tạo ảnh…" : "Tải ảnh PNG"}
           </button>
           <p className="min-h-5 text-center text-sm text-muted" aria-live="polite">
             {status}
