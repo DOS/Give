@@ -7,6 +7,7 @@ import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics"
 import { RingBoxScroll } from "@/components/layout/RingBoxScroll"
 import { SiteFooter } from "@/components/layout/SiteFooter"
 import { SiteHeader } from "@/components/layout/SiteHeader"
+import { SpeculationRules } from "@/components/layout/SpeculationRules"
 import { Toaster } from "@/components/ui/Toaster"
 import { resolveGaMeasurementId } from "@/lib/analytics/ga4"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -50,7 +51,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   if ((await headers()).get(EMBED_HEADER) === "1") {
     return (
       <html lang="vi" className={font.variable}>
-        <body className="flex min-h-screen flex-col overflow-x-clip">
+        <body className="flex min-h-dvh flex-col overflow-x-clip">
           <main id="main" className="w-full min-w-0 flex-1">
             {children}
           </main>
@@ -65,7 +66,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
   return (
     <html lang="vi" className={font.variable}>
-      <body className="flex min-h-screen flex-col overflow-x-clip">
+      <body className="flex min-h-dvh flex-col overflow-x-clip">
         <SiteHeader session={session} unread={unread} />
         <main id="main" className="w-full min-w-0 flex-1">
           {children}
@@ -73,6 +74,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <SiteFooter />
         <RingBoxScroll />
         <Toaster />
+        <SpeculationRules />
         {gaMeasurementId ? <GoogleAnalytics measurementId={gaMeasurementId} /> : null}
       </body>
     </html>

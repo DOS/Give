@@ -15,7 +15,7 @@ vi.mock("next/image", () => ({
     createElement("img", { ...rest, ...(priority ? { "data-priority": "true" } : {}) }),
 }))
 
-const { CampaignCard } = await import("./CampaignCard")
+const { CampaignCard, campaignCoverTransitionName, sanitizeViewTransitionToken } = await import("./CampaignCard")
 
 const campaign = (organizer: ListedCampaign["organizer"], extra: Partial<ListedCampaign> = {}) =>
   ({
@@ -136,7 +136,9 @@ describe("CampaignCard", () => {
       })
     )
     expect(html).toContain(">Dự án sáng tạo<")
-    expect(html).toMatch(/<h2[^>]*><a href="\/chien-dich\/sach-anh"[^>]*>Sách ảnh thiếu nhi<\/a><\/h2>/)
+    const backArticle = parseArticle(html)
+    const backHeadingLink = backArticle.querySelector('h2 > a[href="/chien-dich/sach-anh"]')
+    expect(backHeadingLink?.textContent).toBe("Sách ảnh thiếu nhi")
     expect(html).not.toContain("<h3")
     expect(html).toContain("đã cam kết · 35%")
     expect(html).toMatch(/14 người đồng hành · Còn \d+ ngày/)
@@ -168,13 +170,19 @@ describe("CampaignCard", () => {
     expect(belowFold).not.toMatch(/fetchpriority/i)
     expect(belowFold).not.toContain('data-priority="true"')
 
-    // DESIGN.md Sections 6 & 10: inside focus ring on whole-card link, 150ms border transition only (no scale/lift).
+    // v40 Wave 1B (DOS/Give#751): inside focus ring, CSS-var hover elevation fallback, motion-safe cover zoom,
+    // and diacritic-safe title hover color transition (never group-hover:underline slicing Vietnamese under-dots).
     expect(belowFold).toContain("data-ring-box")
-    expect(belowFold).toContain("transition-colors duration-150 hover:border-muted")
+    expect(belowFold).toContain("hover:border-[var(--border-strong,var(--text-muted))]")
+    expect(belowFold).toContain("hover:shadow-[var(--shadow-card-hover,0_8px_24px_-6px_rgb(15_23_42/0.08))]")
+    expect(belowFold).toContain("motion-safe:hover:-translate-y-0.5")
+    expect(belowFold).toContain("motion-safe:group-hover:scale-[1.02]")
+    expect(belowFold).toContain("group-hover:text-primary")
+    expect(belowFold).not.toContain("group-hover:underline")
+    expect(belowFold).toContain("focus-visible:after:outline-solid")
     expect(belowFold).toContain(
       "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
     )
-    expect(belowFold).not.toMatch(/\b(scale-|hover:-translate-y|hover:shadow)/)
 
     const withNullPath = renderToStaticMarkup(
       createElement(CampaignCard, {
@@ -364,8 +372,17 @@ describe("CampaignCard", () => {
     // Header track must not establish a relative containing block so stretched-link covers full <article>
     expect(liveArticle.children[1].className.split(/\s+/)).not.toContain("relative")
     expect(liveArticle.children[1].querySelector("h3 a")?.className).toContain("after:absolute")
-    expect(liveArticle.children[1].querySelector("[data-organizer-link]")?.className).toContain("relative")
-    expect(liveArticle.children[1].querySelector("[data-organizer-link]")?.className).toContain("z-10")
+    const organizerLink = liveArticle.children[1].querySelector("[data-organizer-link]")!
+    expect(organizerLink.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        "relative",
+        "z-10",
+        "outline-none",
+        "focus:outline-none",
+        "focus-visible:outline-solid",
+        "focus-visible:outline-2",
+      ])
+    )
     // Track 3: ProgressBar
     expect(liveArticle.children[2].querySelector('[role="progressbar"]')).not.toBeNull()
     // Track 4: Figures
@@ -391,5 +408,113 @@ describe("CampaignCard", () => {
     expect(prelaunchArticle.children[2].querySelector('[role="progressbar"]')).toBeNull()
     expect(prelaunchArticle.children[3].textContent).toContain("Mục tiêu")
     expect(prelaunchArticle.children[4].textContent).toContain("Mở ngày")
+  })
+
+  it("supports @container/card responsive tracks and globally unique sanitized ViewTransition cover names (DOS/Give#759)", () => {
+    expect(sanitizeViewTransitionToken("  Ánh sáng / học đường!  ")).toBe("Anh-sang-hoc-duong")
+    expect(sanitizeViewTransitionToken("none")).toBe("item")
+    expect(sanitizeViewTransitionToken("...")).toBe("item")
+    expect(campaignCoverTransitionName("be-an")).toBe("campaign-cover-be-an")
+
+    // Default / discovery card keeps <article> free of @container/card so grid-rows-subgrid stays active,
+    // keeps Track 2 / Heading / Link free of @container/card so Link::after covers the full <article>,
+    // places @container/card on non-ancestor wrappers & Tracks 3-5 with strict 4px-grid tokens,
+    // and assigns sanitized campaign-cover-<slug> on Track 1 cover:
+    const primaryHtml = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        id: "chien-dich-4",
+        priority: false,
+        campaign: campaign(
+          {
+            display_name: "Quỹ Nhịp Tim Việt",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "quy-nhip-tim",
+          },
+          { slug: "xay-truong-ban-may" }
+        ),
+        raised: 50_000_000,
+        people: 9,
+      })
+    )
+    const primaryArticle = parseArticle(primaryHtml)
+    expect(primaryArticle.className.split(/\s+/)).toContain("grid-rows-subgrid")
+    expect(primaryArticle.className.split(/\s+/)).not.toContain("@container/card")
+    expect(primaryArticle.children).toHaveLength(5)
+    expect(primaryArticle.children[0].getAttribute("data-view-transition")).toBe("campaign-cover-xay-truong-ban-may")
+
+    const headerTrack = primaryArticle.children[1]
+    const headingEl = headerTrack.querySelector("h3")!
+    const stretchedLink = headingEl.querySelector("a")!
+    for (const ancestor of [headerTrack, headingEl, stretchedLink]) {
+      const tokens = ancestor.className.split(/\s+/)
+      expect(tokens).not.toContain("@container/card")
+      expect(tokens).not.toContain("relative")
+    }
+    expect(stretchedLink.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["block", "after:absolute", "after:inset-0", "after:z-[1]"])
+    )
+    expect(stretchedLink.querySelector("span")?.className.split(/\s+/)).toContain("@container/card")
+    expect(stretchedLink.textContent).toBe("Chung tay cùng bé An")
+    expect(headerTrack.innerHTML).toContain("@2xs/card:text-h3")
+    expect(headerTrack.innerHTML).toContain("@xs/card:px-4")
+
+    for (const trackIndex of [2, 3, 4]) {
+      expect(primaryArticle.children[trackIndex].className.split(/\s+/)).toContain("@container/card")
+    }
+    // Never self-query @container/card on the same element, and never emit fractional .5 spacing tokens:
+    for (const el of [primaryArticle, ...primaryArticle.querySelectorAll("*")]) {
+      const tokens = el.className.split(/\s+/)
+      if (tokens.includes("@container/card")) {
+        expect(tokens.some((t) => t.includes("/card:"))).toBe(false)
+      }
+    }
+    expect(primaryHtml).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+
+    // Secondary multi-strip card (priority={false} without id, e.g. Homepage extra strips) opts out automatically
+    // so duplicate campaign-cover-<slug> names never appear on the same page:
+    const secondaryStripArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          priority: false,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+          raised: 50_000_000,
+        })
+      )
+    )
+    expect(secondaryStripArticle.children[0].getAttribute("data-view-transition")).toBeNull()
+
+    // Explicit viewTransition override works for boolean and custom CSS ident strings:
+    const forcedOnArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          priority: false,
+          viewTransition: true,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+        })
+      )
+    )
+    expect(forcedOnArticle.children[0].getAttribute("data-view-transition")).toBe("campaign-cover-xay-truong-ban-may")
+
+    const customNamedArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          viewTransition: "99 custom/cover",
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+        })
+      )
+    )
+    expect(customNamedArticle.children[0].getAttribute("data-view-transition")).toBe("vt-99-custom-cover")
+
+    const forcedOffArticle = parseArticle(
+      renderToStaticMarkup(
+        createElement(CampaignCard, {
+          id: "chien-dich-1",
+          viewTransition: false,
+          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
+        })
+      )
+    )
+    expect(forcedOffArticle.children[0].getAttribute("data-view-transition")).toBeNull()
   })
 })

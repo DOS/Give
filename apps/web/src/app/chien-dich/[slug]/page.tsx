@@ -3,26 +3,16 @@ import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { cache, type ReactNode } from "react"
+import { cache, Suspense, type ReactNode } from "react"
 
-import { AccountChanges } from "@/components/AccountChanges"
 import { StatusBadge, TypeBadge } from "@/components/badges"
-import { AmbassadorLeaderboard } from "@/components/campaign/AmbassadorLeaderboard"
 import { AmbassadorLinkModal } from "@/components/campaign/AmbassadorLinkModal"
-import { CampaignFaqAccordion } from "@/components/campaign/CampaignFaqAccordion"
 import { CampaignGallery } from "@/components/campaign/CampaignGallery"
-import { CampaignTeam } from "@/components/campaign/CampaignTeam"
-import { CampaignUpdatesList } from "@/components/campaign/CampaignUpdatesList"
 import { CampaignVideo, isValidYoutubeId } from "@/components/campaign/CampaignVideo"
 import { CampaignViewBeacon } from "@/components/campaign/CampaignViewBeacon"
-import { ClosingImpactReport } from "@/components/campaign/ClosingImpactReport"
 import { MilestoneList } from "@/components/campaign/MilestoneList"
-import { RecentSupporters } from "@/components/campaign/RecentSupporters"
-import { RelatedCampaignsSection } from "@/components/campaign/RelatedCampaignsSection"
 import { SponsorMatchCard } from "@/components/campaign/SponsorMatchCard"
-import { StatementPreview } from "@/components/campaign/StatementPreview"
 import { StickyAside } from "@/components/campaign/StickyAside"
-import { TransparencySummaryBox } from "@/components/campaign/TransparencySummaryBox"
 import { EmbedWidgetDisclosure } from "@/components/EmbedWidgetDisclosure"
 import { FollowButton } from "@/components/FollowButton"
 import { Markdown } from "@/components/Markdown"
@@ -36,88 +26,76 @@ import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { Money } from "@/components/ui/Money"
-import { TabNav, type TabItem } from "@/components/ui/Tabs"
-import { listPublicAccountChanges } from "@/lib/account-swaps"
 import {
-  AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT,
   ambassadorLinkPath,
   campaignPledgeHref,
   canCreateAmbassadorLink,
   getMyCampaignAmbassador,
   getPublicAmbassadorRef,
-  listCampaignAmbassadorLeaderboard,
   sanitizeAmbassadorRef,
-  type AmbassadorLeaderboardRow,
   type MyCampaignAmbassador,
   type PublicAmbassadorRef,
 } from "@/lib/ambassadors"
 import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
-import {
-  COMMENTS_PAGE_SIZE,
-  listCampaignComments,
-  parseCommentsPage,
-  parseShowHiddenComments,
-  type CampaignCommentsPage,
-} from "@/lib/campaign-comments"
-import { listCampaignFaqs, sortFaqs, type CampaignFaq } from "@/lib/campaign-faqs"
+import { parseCommentsPage, parseShowHiddenComments } from "@/lib/campaign-comments"
 import { listCampaignGallery, type CampaignGalleryPhoto } from "@/lib/campaign-gallery"
-import { getMyCampaignRole, listCampaignPublicTeam, type PublicTeamMember } from "@/lib/campaign-members"
-import {
-  listCampaignWishes,
-  listHiddenCampaignWishes,
-  parseShowHiddenWishes,
-  parseWishesPage,
-  WISHES_PAGE_SIZE,
-  type CampaignWishesPage,
-  type HiddenCampaignWishRow,
-} from "@/lib/donor-wishes"
 import {
   discoveryHref,
   getCampaignBySlug,
   getPublicOrganizer,
   isPublicCampaignVisible,
   isPublicStatus,
-  isStaff,
   listMilestones,
-  listViewerCampaignUpdates,
   VERIFICATION_LABELS,
   type Db,
   type PublicCampaign,
-  type ViewerCampaignUpdate,
 } from "@/lib/campaigns"
-import { MODERATION_ROLES } from "@/lib/evidence-moderation"
+import { privateCoverUrl, publicCoverUrl } from "@/lib/cover-urls"
+import { parseShowHiddenWishes, parseWishesPage } from "@/lib/donor-wishes"
 import { getCampaignFollowerCount, isFollowingCampaign } from "@/lib/follows"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
-import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import { safeJsonLd } from "@/lib/jsonld"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
 import { acceptsPledges } from "@/lib/pledges"
-import {
-  loadRelatedLiveCampaigns,
-  parsePreviewQueryParam,
-  shouldShowRelatedCampaigns,
-  type RelatedCampaignItem,
-} from "@/lib/related-campaigns"
+import { parsePreviewQueryParam, shouldShowRelatedCampaigns } from "@/lib/related-campaigns"
 import { listCampaignTiers, previewTiers } from "@/lib/reward-tiers"
 import { SLUG_PATTERN } from "@/lib/slug"
 import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } from "@/lib/sponsor-matching"
-import { privateCoverUrl, publicCoverUrl } from "@/lib/cover-urls"
-import { getMoneyTotals, listStatement, raisedAmount, statementHref } from "@/lib/statement"
+import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
-import {
-  getCampaignImpactReport,
-  getCampaignTransparencySummary,
-  type CampaignImpactReport,
-  type CampaignTransparencySummary,
-} from "@/lib/transparency"
 import { acceptsDonations, paymentAccount } from "@/server/contributions"
 import { listPublicTiers, organizesCampaign } from "@/server/pledges"
 import { buildServerPosterData } from "@/server/viral-sharing"
 
 import { saveMyCampaignAmbassador } from "./ambassador-actions"
-import { CampaignComments } from "./CampaignComments"
+import {
+  CampaignCommentsSection,
+  CampaignCommunityExtrasSection,
+  CampaignFaqSection,
+  CampaignImpactReportSection,
+  CampaignMilestonesRollupSection,
+  CampaignRecentSupportersSection,
+  CampaignRelatedSection,
+  CampaignStatementPreviewSection,
+  CampaignTabNavSection,
+  CampaignTabNavSkeleton,
+  CampaignTransparencySection,
+  CampaignUpdatesSection,
+  CampaignWishesSection,
+  CommentsSectionSkeleton,
+  CommunityExtrasSkeleton,
+  createCampaignSecondaryLoaders,
+  FaqSectionSkeleton,
+  MilestonesSkeleton,
+  RecentSupportersSkeleton,
+  RelatedCampaignsSkeleton,
+  StatementPreviewSkeleton,
+  TransparencySummarySkeleton,
+  UpdatesSectionSkeleton,
+  WishesWallSkeleton,
+} from "./CampaignBelowFoldSections"
 import { DonateForm } from "./DonateForm"
-import { DonorWishesWall } from "./DonorWishesWall"
 import { toggleCampaignFollow } from "./follow-actions"
 import { MonthlyForm } from "./MonthlyForm"
 import { ReportCampaign } from "./ReportCampaign"
@@ -256,103 +234,6 @@ async function listYoutubeMedia(db: Db, campaignId: string): Promise<YoutubeMedi
   return (data ?? []) as YoutubeMediaRow[]
 }
 
-async function loadPublicComments(
-  campaignId: string,
-  token: string | undefined,
-  page: number,
-  includeHidden: boolean
-): Promise<CampaignCommentsPage> {
-  const offset = (page - 1) * COMMENTS_PAGE_SIZE
-  if (token) {
-    try {
-      return await listCampaignComments(dbAs(token), campaignId, {
-        limit: COMMENTS_PAGE_SIZE,
-        offset,
-        includeHidden,
-      })
-    } catch (error: unknown) {
-      const code = (error as { code?: string } | null)?.code
-      if (typeof code === "string" && code.startsWith("PGRST30")) {
-        return listCampaignComments(dbAs(), campaignId, {
-          limit: COMMENTS_PAGE_SIZE,
-          offset,
-          includeHidden: false,
-        })
-      }
-      throw error
-    }
-  }
-  return listCampaignComments(dbAs(), campaignId, {
-    limit: COMMENTS_PAGE_SIZE,
-    offset,
-    includeHidden: false,
-  })
-}
-
-async function loadPublicWishes(
-  campaignId: string,
-  token: string | undefined,
-  page: number
-): Promise<CampaignWishesPage> {
-  const offset = (page - 1) * WISHES_PAGE_SIZE
-  if (token) {
-    try {
-      return await listCampaignWishes(dbAs(token), campaignId, {
-        limit: WISHES_PAGE_SIZE,
-        offset,
-      })
-    } catch (error: unknown) {
-      const code = (error as { code?: string } | null)?.code
-      if (typeof code === "string" && code.startsWith("PGRST30")) {
-        return listCampaignWishes(dbAs(), campaignId, {
-          limit: WISHES_PAGE_SIZE,
-          offset,
-        })
-      }
-      throw error
-    }
-  }
-  return listCampaignWishes(dbAs(), campaignId, {
-    limit: WISHES_PAGE_SIZE,
-    offset,
-  })
-}
-
-async function loadViewerUpdates(
-  campaignId: string,
-  preview: boolean,
-  previewDb: Db,
-  token: string | undefined
-): Promise<{ updates: ViewerCampaignUpdate[]; authenticated: boolean }> {
-  if (preview) {
-    return {
-      updates: await listViewerCampaignUpdates(previewDb, campaignId),
-      authenticated: true,
-    }
-  }
-  if (token) {
-    try {
-      return {
-        updates: await listViewerCampaignUpdates(dbAs(token), campaignId),
-        authenticated: true,
-      }
-    } catch (error: unknown) {
-      const code = (error as { code?: string } | null)?.code
-      if (typeof code === "string" && code.startsWith("PGRST30")) {
-        return {
-          updates: await listViewerCampaignUpdates(dbAs(), campaignId),
-          authenticated: false,
-        }
-      }
-      throw error
-    }
-  }
-  return {
-    updates: await listViewerCampaignUpdates(dbAs(), campaignId),
-    authenticated: false,
-  }
-}
-
 /**
  * The campaign page (DESIGN.md 8): breadcrumb, H1 and the organizer line,
  * then an 8/4 grid from 1024px: cover, tabs, story, statement and updates in
@@ -391,52 +272,29 @@ export default async function CampaignPage({
   const sessionPromise = getSession()
   // Public views only: a preview or pre-launch teaser has no public money totals yet.
   const totalsPromise = !isPublicLiveOrEnded ? Promise.resolve(null) : getMoneyTotals(dbAs(), campaign.id)
-  const isModeratorPromise = !isPublicLiveOrEnded
-    ? Promise.resolve(false)
-    : sessionPromise.then((s) => (s ? isStaff(dbAs(s.accessToken), MODERATION_ROLES).catch(() => false) : false))
   const ownCampaignPromise = !isPublicLiveOrEnded
     ? Promise.resolve(false)
     : sessionPromise.then((s) =>
         s ? organizesCampaign(dbAs(s.accessToken), campaign.id, s.user.id).catch(() => false) : false
       )
-  const campaignRolePromise = !isPublicLiveOrEnded
-    ? Promise.resolve(null)
-    : sessionPromise.then((s) => (s ? getMyCampaignRole(dbAs(s.accessToken), campaign.id).catch(() => null) : null))
   const [
     milestones,
-    updatesResult,
     youtubeMedia,
     galleryPhotos,
     organizer,
     account,
     session,
     ownCampaign,
-    isModerator,
-    campaignRole,
     totals,
-    accountChanges,
     tiers,
-    statementRows,
     monthly,
-    comments,
-    wishes,
-    hiddenWishes,
-    publicTeam,
-    transparencySummary,
-    impactReport,
     followerCount,
     following,
-    faqs,
     activeAmbassadorRef,
-    ambassadorLeaderboard,
     myAmbassador,
-    relatedCampaigns,
     sponsorMatches,
   ] = await Promise.all([
     listMilestones(db, campaign.id),
-    preview
-      ? loadViewerUpdates(campaign.id, true, db, undefined)
-      : sessionPromise.then((s) => loadViewerUpdates(campaign.id, false, db, s?.accessToken)),
     listYoutubeMedia(db, campaign.id).catch(() => [] as YoutubeMediaRow[]),
     listCampaignGallery(db, campaign.id, campaign.cover_media_id).catch((error: unknown) => {
       console.error("campaign page: gallery lookup failed", error)
@@ -458,12 +316,8 @@ export default async function CampaignPage({
     sessionPromise,
     // The organizer cannot back or report their own campaign (the database refuses both).
     ownCampaignPromise,
-    isModeratorPromise,
-    campaignRolePromise,
     // Public views only: a preview or pre-launch teaser has no public money totals yet.
     totalsPromise,
-    // A failed read hides the notice rather than the page; the statement shows it too.
-    !isPublicLiveOrEnded ? Promise.resolve([]) : listPublicAccountChanges(dbAs(), campaign.id).catch(() => []),
     // Reward tiers (DOS/Give#83): the public view (live/ended), or the organizer's own active tiers in a preview.
     // Pre-launch teasers show no pledge/tier CTAs.
     isGive || publicPrelaunch
@@ -474,16 +328,6 @@ export default async function CampaignPage({
             return []
           }
         ),
-    // The newest rows of the public statement, for its preview and the recent supporters.
-    // A failed read leaves them out; the statement page has them all.
-    !isPublicLiveOrEnded
-      ? Promise.resolve(null)
-      : listStatement(dbAs(), campaign.id, "all", 1)
-          .then(({ rows }) => rows)
-          .catch((error: unknown) => {
-            console.error("campaign page: statement lookup failed", error)
-            return null
-          }),
     // Monthly giving (DOS/Give#276): public live/ended give campaigns only. A failed read hides it.
     isGive && isPublicLiveOrEnded
       ? publicMonthly(dbAs(), campaign.id).catch((error: unknown) => {
@@ -491,59 +335,6 @@ export default async function CampaignPage({
           return null
         })
       : Promise.resolve(null),
-    // Public comments (DOS/Give#250): public live/ended campaigns only. A failed read degrades cleanly.
-    !isPublicLiveOrEnded
-      ? Promise.resolve(null)
-      : Promise.all([sessionPromise, requestedShowHidden ? isModeratorPromise : Promise.resolve(false)])
-          .then(([s, includeHidden]) => loadPublicComments(campaign.id, s?.accessToken, commentsPage, includeHidden))
-          .catch((error: unknown) => {
-            console.error("campaign page: comments lookup failed", error)
-            return null
-          }),
-    // Public Donor Wishes Wall (DOS/Give#320): strictly isPublicLiveOrEnded (never pre-launch or preview).
-    !isPublicLiveOrEnded
-      ? Promise.resolve<CampaignWishesPage | null>(null)
-      : sessionPromise
-          .then((s) => loadPublicWishes(campaign.id, s?.accessToken, wishesPage))
-          .catch((error: unknown) => {
-            console.error("campaign page: donor wishes lookup failed", error)
-            return null
-          }),
-    // Hidden donor wishes drawer (DOS/Give#320): authorized owner/editor/staff only when toggled on live/ended campaign.
-    !isPublicLiveOrEnded || !requestedShowHiddenWishes
-      ? Promise.resolve<HiddenCampaignWishRow[]>([])
-      : Promise.all([sessionPromise, ownCampaignPromise, campaignRolePromise, isModeratorPromise]).then(
-          ([s, isOwner, role, mod]) => {
-            if (!s || !(isOwner || role === "owner" || role === "editor" || mod)) {
-              return [] as HiddenCampaignWishRow[]
-            }
-            return listHiddenCampaignWishes(dbAs(s.accessToken), campaign.id).catch((error: unknown) => {
-              console.error("campaign page: hidden wishes lookup failed", error)
-              return [] as HiddenCampaignWishRow[]
-            })
-          }
-        ),
-    // Public team block (DOS/Give#253, #315): public campaigns and opted-in pre-launch teasers.
-    preview
-      ? Promise.resolve([] as PublicTeamMember[])
-      : listCampaignPublicTeam(dbAs(), campaign.id).catch((error: unknown) => {
-          console.error("campaign page: public team lookup failed", error)
-          return [] as PublicTeamMember[]
-        }),
-    // 3-second transparency summary & milestone rollups (DOS/Give#314): public live/ended campaigns only (never pre-launch or preview).
-    !isPublicLiveOrEnded
-      ? Promise.resolve<CampaignTransparencySummary | null>(null)
-      : getCampaignTransparencySummary(dbAs(), campaign.id).catch((error: unknown) => {
-          console.error("campaign page: transparency summary lookup failed", error)
-          return null
-        }),
-    // Published closing impact report (DOS/Give#314): public live/ended campaigns only via anon RLS (never pre-launch or preview).
-    !isPublicLiveOrEnded
-      ? Promise.resolve<CampaignImpactReport | null>(null)
-      : getCampaignImpactReport(dbAs(), campaign.id).catch((error: unknown) => {
-          console.error("campaign page: impact report lookup failed", error)
-          return null
-        }),
     // Campaign follower count & viewer follow state (DOS/Give#315).
     preview ? Promise.resolve(0) : getCampaignFollowerCount(dbAs(), campaign.id).catch(() => 0),
     preview
@@ -551,71 +342,21 @@ export default async function CampaignPage({
       : sessionPromise.then((s) =>
           s ? isFollowingCampaign(dbAs(s.accessToken), s.user.id, campaign.id).catch(() => false) : false
         ),
-    // Structured FAQs (DOS/Give#316): shown on live/public, public pre-launch teaser, and preview pages.
-    listCampaignFaqs(db, campaign.id).catch((error: unknown) => {
-      console.error("campaign page: faqs lookup failed", error)
-      return [] as CampaignFaq[]
-    }),
     // Fail-open ?ref= ambassador display lookup (DOS/Give#319): public campaigns & pre-launch only.
     !preview && rawAmbassadorRef
       ? getPublicAmbassadorRef(dbAs(), campaign.id, rawAmbassadorRef).catch(() => null)
       : Promise.resolve<PublicAmbassadorRef | null>(null),
-    // Opt-in public ambassador leaderboard (DOS/Give#319): strictly isPublicLiveOrEnded (never pre-launch or preview).
-    !isPublicLiveOrEnded
-      ? Promise.resolve<AmbassadorLeaderboardRow[]>([])
-      : listCampaignAmbassadorLeaderboard(dbAs(), campaign.id, AMBASSADOR_LEADERBOARD_DEFAULT_LIMIT).catch(
-          (error: unknown) => {
-            console.error("campaign page: ambassador leaderboard lookup failed", error)
-            return [] as AmbassadorLeaderboardRow[]
-          }
-        ),
     // Signed-in user's own ambassador record & stats (DOS/Give#319): live & public pre-launch only, under user JWT.
     !ambassadorLinkEligible
       ? Promise.resolve<MyCampaignAmbassador | null>(null)
       : sessionPromise.then((s) =>
           s ? getMyCampaignAmbassador(dbAs(s.accessToken), campaign.id).catch(() => null) : null
         ),
-    // Related live public campaigns (DOS/Give#394): strictly anonymous dbAs(), live-only,
-    // suppressed on preview / halted / payment-stopped pages (checked via public_campaigns
-    // totals before querying), fail-open so a secondary error never breaks the page.
-    !relatedCampaignsEligible
-      ? Promise.resolve<RelatedCampaignItem[]>([])
-      : isPublicLiveOrEnded
-        ? totalsPromise
-            .then((t) =>
-              !t || t.payments_stopped_at
-                ? ([] as RelatedCampaignItem[])
-                : loadRelatedLiveCampaigns({
-                    id: campaign.id,
-                    slug: campaign.slug,
-                    type: campaign.type,
-                    categoryId: campaign.category_id,
-                  })
-            )
-            .catch((error: unknown) => {
-              console.error("campaign page: related campaigns lookup failed", error)
-              return [] as RelatedCampaignItem[]
-            })
-        : loadRelatedLiveCampaigns({
-            id: campaign.id,
-            slug: campaign.slug,
-            type: campaign.type,
-            categoryId: campaign.category_id,
-          }).catch((error: unknown) => {
-            console.error("campaign page: related campaigns lookup failed", error)
-            return [] as RelatedCampaignItem[]
-          }),
     // Public corporate sponsor matching rounds (DOS/Give#490): public live/ended `give` campaigns only via anonymous db.
     isGive && isPublicLiveOrEnded
       ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
       : Promise.resolve([] as PublicCampaignSponsorMatch[]),
   ])
-  const showHiddenComments = isModerator && requestedShowHidden
-  const isCampaignOwnerOrEditor = ownCampaign || campaignRole === "owner" || campaignRole === "editor"
-  const canViewHiddenWishes = Boolean(session) && (isCampaignOwnerOrEditor || isModerator)
-  // Staff cannot moderate their own/editor campaign (GIVE_SELF_REVIEW); owners/editors who are not staff can hide.
-  const canHideWishes = Boolean(session) && (isModerator ? !isCampaignOwnerOrEditor : isCampaignOwnerOrEditor)
-  const showHiddenWishes = canViewHiddenWishes && requestedShowHiddenWishes
   const pitchVideo =
     youtubeMedia.find((m): m is YoutubeMediaRow & { youtube_id: string } => isValidYoutubeId(m.youtube_id)) ?? null
   const canDonate = donationsOpen && account !== null
@@ -651,54 +392,10 @@ export default async function CampaignPage({
   const raised = raisedAmount(totals, campaign.type)
   const percent = progressPercent(raised, campaign.goal_amount)
   const days = daysLeft(campaign.ends_at)
-  const { updates, authenticated: updatesAuthenticated } = updatesResult
   const options = campaign.display_options
   const people = totals ? (isGive ? totals.supporters_count : totals.backers_count) : null
   const pledgePath = campaignPledgeHref(campaign.slug, { refCode: validAmbassadorRef })
   const ctaLabel = isGive ? "Ủng hộ" : "Ủng hộ dự án"
-
-  const publishedImpactReport = isPublicLiveOrEnded && impactReport?.published_at ? impactReport : null
-  const tabs: TabItem[] = [
-    { href: `/chien-dich/${campaign.slug}`, label: "Câu chuyện", current: true },
-    ...(galleryPhotos.length > 0
-      ? [{ href: "#thu-vien-anh", label: "Hình ảnh", current: false, count: galleryPhotos.length }]
-      : []),
-    // The statement only exists for public live/ended campaigns (never pre-launch or preview).
-    ...(!isPublicLiveOrEnded ? [] : [{ href: statementHref(campaign.slug, "all"), label: "Sao kê", current: false }]),
-    ...(publishedImpactReport ? [{ href: "#bao-cao-tong-ket", label: "Báo cáo tổng kết", current: false }] : []),
-    ...(faqs.length > 0 ? [{ href: "#hoi-dap", label: "Hỏi đáp", current: false, count: faqs.length }] : []),
-    ...(updates.length > 0 ? [{ href: "#cap-nhat", label: "Cập nhật", current: false, count: updates.length }] : []),
-    ...(!isPublicLiveOrEnded
-      ? []
-      : [
-          ...(wishes
-            ? [
-                {
-                  href: "#tuong-loi-chuc",
-                  label: "Lời chúc",
-                  current: false,
-                  count: wishes.totalCount > 0 ? wishes.totalCount : undefined,
-                },
-              ]
-            : []),
-          ...(comments
-            ? [
-                {
-                  href: "#binh-luan",
-                  label: "Bình luận",
-                  current: false,
-                  count: comments.totalTopLevel,
-                },
-              ]
-            : []),
-          {
-            href: statementHref(campaign.slug, "in"),
-            label: isGive ? "Người ủng hộ" : "Người đồng hành",
-            current: false,
-            count: people ?? undefined,
-          },
-        ]),
-  ]
   const coverSrc = campaign.cover?.storage_path
     ? preview
       ? privateCoverUrl(campaign.cover.storage_path)
@@ -722,14 +419,24 @@ export default async function CampaignPage({
   ].filter((stat) => stat !== null)
   const origin = siteOrigin()
   const breadcrumbJsonLd = !preview && !halted ? buildBreadcrumbJsonLd(campaign, origin) : null
-  const faqJsonLd = !preview && !halted ? buildFaqPageJsonLd(sortFaqs(faqs)) : null
   const posterData = isPublicLiveOrEnded
     ? buildServerPosterData({ campaign, totals, organizer, account, origin })
     : null
-  const showRelatedCampaigns =
-    relatedCampaignsEligible &&
-    (!isPublicLiveOrEnded || (totals !== null && !totals.payments_stopped_at)) &&
-    relatedCampaigns.length > 0
+  const canQueryRelated =
+    relatedCampaignsEligible && (!isPublicLiveOrEnded || (totals !== null && !totals.payments_stopped_at))
+  const loaders = createCampaignSecondaryLoaders({
+    campaign,
+    db,
+    preview,
+    isPublicLiveOrEnded,
+    accessToken: session?.accessToken,
+    ownCampaign,
+    commentsPage,
+    requestedShowHidden,
+    wishesPage,
+    requestedShowHiddenWishes,
+    canQueryRelated,
+  })
   const activeSponsorMatch =
     sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null
 
@@ -740,7 +447,6 @@ export default async function CampaignPage({
         {breadcrumbJsonLd && (
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
         )}
-        {faqJsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />}
         {preview && (
           <div className="bg-warning-soft py-3">
             <p className="container-page">
@@ -1106,12 +812,14 @@ export default async function CampaignPage({
               {!publicPrelaunch && (
                 <div className={`min-w-0 max-lg:order-5 ${isGive ? "max-lg:hidden" : ""}`}>
                   {isGive ? (
-                    statementRows && (
-                      <RecentSupporters
-                        slug={campaign.slug}
-                        rows={statementRows}
-                        count={totals?.supporters_count ?? 0}
-                      />
+                    isPublicLiveOrEnded && (
+                      <Suspense fallback={<RecentSupportersSkeleton />}>
+                        <CampaignRecentSupportersSection
+                          slug={campaign.slug}
+                          supportersCount={totals?.supporters_count ?? 0}
+                          loaders={loaders}
+                        />
+                      </Suspense>
                     )
                   ) : (
                     <RewardTiers
@@ -1133,17 +841,24 @@ export default async function CampaignPage({
             </StickyAside>
 
             <div className="min-w-0 space-y-8 max-lg:order-4 lg:col-span-8 lg:row-start-3 lg:pt-2">
-              {isPublicLiveOrEnded && transparencySummary && (
-                <TransparencySummaryBox
-                  slug={campaign.slug}
-                  summary={transparencySummary}
-                  showImpactReportLink={Boolean(publishedImpactReport)}
-                />
+              {isPublicLiveOrEnded && (
+                <Suspense fallback={<TransparencySummarySkeleton />}>
+                  <CampaignTransparencySection slug={campaign.slug} loaders={loaders} />
+                </Suspense>
               )}
               {sponsorMatches.length > 0 && (
                 <SponsorMatchCard matches={sponsorMatches} campaignSlug={campaign.slug} canDonate={canDonate} />
               )}
-              <TabNav label="Nội dung chiến dịch" items={tabs} />
+              <Suspense fallback={<CampaignTabNavSkeleton />}>
+                <CampaignTabNavSection
+                  slug={campaign.slug}
+                  isGive={isGive}
+                  isPublicLiveOrEnded={isPublicLiveOrEnded}
+                  galleryCount={galleryPhotos.length}
+                  people={people}
+                  loaders={loaders}
+                />
+              </Suspense>
 
               <section aria-labelledby="story-heading">
                 <h2 id="story-heading" className="sr-only">
@@ -1215,74 +930,85 @@ export default async function CampaignPage({
                 </section>
               )}
 
-              {milestones.length > 0 && (
-                <section aria-labelledby="milestones-heading">
-                  <h2 id="milestones-heading" className="text-h2">
-                    Các mốc mục tiêu
-                  </h2>
-                  <MilestoneList
-                    milestones={milestones}
-                    raisedAmount={!isPublicLiveOrEnded || !totals ? null : raised}
-                    preview={!isPublicLiveOrEnded}
-                    rollups={isPublicLiveOrEnded ? transparencySummary?.milestone_rollups : undefined}
-                    statementUrl={isPublicLiveOrEnded ? statementHref(campaign.slug, "out") : undefined}
-                  />
-                </section>
-              )}
+              {milestones.length > 0 &&
+                (isPublicLiveOrEnded ? (
+                  <Suspense fallback={<MilestonesSkeleton />}>
+                    <CampaignMilestonesRollupSection
+                      slug={campaign.slug}
+                      milestones={milestones}
+                      raisedAmount={!totals ? null : raised}
+                      loaders={loaders}
+                    />
+                  </Suspense>
+                ) : (
+                  <section aria-labelledby="milestones-heading">
+                    <h2 id="milestones-heading" className="text-h2">
+                      Các mốc mục tiêu
+                    </h2>
+                    <MilestoneList milestones={milestones} raisedAmount={null} preview={true} />
+                  </section>
+                ))}
 
-              <CampaignFaqAccordion faqs={faqs} />
+              <Suspense fallback={<FaqSectionSkeleton />}>
+                <CampaignFaqSection preview={preview} halted={halted} loaders={loaders} />
+              </Suspense>
             </div>
 
             <div className="min-w-0 space-y-12 max-lg:order-6 lg:col-span-8 lg:row-start-4 lg:pt-6">
-              {publishedImpactReport && <ClosingImpactReport report={publishedImpactReport} />}
-              {totals && <StatementPreview slug={campaign.slug} totals={totals} rows={statementRows} />}
-              <AccountChanges changes={accountChanges} />
-              {isPublicLiveOrEnded && <AmbassadorLeaderboard rows={ambassadorLeaderboard} />}
-              {!preview && <CampaignTeam members={publicTeam} />}
+              {isPublicLiveOrEnded && (
+                <Suspense fallback={null}>
+                  <CampaignImpactReportSection loaders={loaders} />
+                </Suspense>
+              )}
+              {isPublicLiveOrEnded && (
+                <Suspense fallback={<StatementPreviewSkeleton />}>
+                  <CampaignStatementPreviewSection slug={campaign.slug} totals={totals} loaders={loaders} />
+                </Suspense>
+              )}
+              {!preview && (
+                <Suspense fallback={<CommunityExtrasSkeleton />}>
+                  <CampaignCommunityExtrasSection isPublicLiveOrEnded={isPublicLiveOrEnded} loaders={loaders} />
+                </Suspense>
+              )}
 
-              <section id="cap-nhat" aria-labelledby="updates-heading" className="scroll-mt-24">
-                <h2 id="updates-heading" className="text-h2">
-                  Cập nhật
-                </h2>
-                <CampaignUpdatesList
-                  updates={updates}
+              <Suspense fallback={<UpdatesSectionSkeleton />}>
+                <CampaignUpdatesSection
                   slug={campaign.slug}
                   campaignType={campaign.type}
                   origin={origin}
-                  signedIn={updatesAuthenticated}
                   loginHref={loginHref}
                   supportHref={canDonate ? "#ung-ho" : canPledge ? pledgePath : null}
                   preview={preview}
+                  loaders={loaders}
                 />
-              </section>
+              </Suspense>
 
-              {isPublicLiveOrEnded && wishes && (
-                <DonorWishesWall
-                  slug={campaign.slug}
-                  wishes={wishes.wishes}
-                  totalCount={wishes.totalCount}
-                  page={wishesPage}
-                  signedIn={!!session}
-                  loginHref={loginHref}
-                  canHideWishes={canHideWishes}
-                  canViewHiddenWishes={canViewHiddenWishes}
-                  showHidden={showHiddenWishes}
-                  hiddenWishes={hiddenWishes}
-                />
+              {isPublicLiveOrEnded && (
+                <Suspense fallback={<WishesWallSkeleton />}>
+                  <CampaignWishesSection
+                    slug={campaign.slug}
+                    wishesPage={wishesPage}
+                    signedIn={!!session}
+                    loginHref={loginHref}
+                    ownCampaign={ownCampaign}
+                    requestedShowHiddenWishes={requestedShowHiddenWishes}
+                    loaders={loaders}
+                  />
+                </Suspense>
               )}
 
-              {!preview && comments && (
-                <CampaignComments
-                  campaignId={campaign.id}
-                  slug={campaign.slug}
-                  threads={comments.threads}
-                  totalTopLevel={comments.totalTopLevel}
-                  page={commentsPage}
-                  signedIn={!!session}
-                  ownCampaign={ownCampaign}
-                  isModerator={isModerator}
-                  showHidden={showHiddenComments}
-                />
+              {isPublicLiveOrEnded && (
+                <Suspense fallback={<CommentsSectionSkeleton />}>
+                  <CampaignCommentsSection
+                    campaignId={campaign.id}
+                    slug={campaign.slug}
+                    commentsPage={commentsPage}
+                    signedIn={!!session}
+                    ownCampaign={ownCampaign}
+                    requestedShowHidden={requestedShowHidden}
+                    loaders={loaders}
+                  />
+                </Suspense>
               )}
             </div>
           </div>
@@ -1304,13 +1030,15 @@ export default async function CampaignPage({
         )}
       </article>
 
-      {showRelatedCampaigns && (
-        <RelatedCampaignsSection
-          items={relatedCampaigns}
-          currentStatus={campaign.status}
-          currentType={campaign.type}
-          categoryName={campaign.category?.name ?? null}
-        />
+      {canQueryRelated && (
+        <Suspense fallback={<RelatedCampaignsSkeleton />}>
+          <CampaignRelatedSection
+            currentStatus={campaign.status}
+            currentType={campaign.type}
+            categoryName={campaign.category?.name ?? null}
+            loaders={loaders}
+          />
+        </Suspense>
       )}
     </>
   )
@@ -1324,7 +1052,7 @@ export default async function CampaignPage({
  */
 function MobileActionBar({ children }: { children: ReactNode }) {
   return (
-    <div data-action-bar className="sticky bottom-0 z-30 border-t border-border bg-bg lg:hidden">
+    <div data-action-bar className="sticky bottom-0 z-30 border-t border-border bg-bg lg:hidden print:hidden">
       <div className="container-page flex gap-2 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">{children}</div>
     </div>
   )

@@ -43,7 +43,7 @@ export function PledgeTotals({ totals }: { totals: MoneyTotals }) {
       />
       {totals.refund_owed_amount > 0 && (
         <Callout tone="danger">
-          <p data-figure="refund_owed">
+          <p data-figure="refund_owed" className="tabular-nums">
             Hoàn tiền còn nợ người ủng hộ: <span className="font-semibold">{formatVnd(totals.refund_owed_amount)}</span>
             . Người tạo dự án phải hoàn lại tiền đã nhận của những cam kết không còn hiệu lực (chưa thanh toán đủ trước
             hạn) và phần chuyển thừa.

@@ -2,36 +2,54 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { TypeBadge } from "@/components/badges"
+import { StickyAside } from "@/components/campaign/StickyAside"
 import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
-import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { ScrollRow } from "@/components/ui/ScrollRow"
-import { Separator } from "@/components/ui/Separator"
-import { demoCampaignHref, getDemoCampaignBySlug, SAMPLE_CAMPAIGNS, type DemoProjectSlug } from "@/lib/demo-campaign"
+import {
+  DEMO_CAMPAIGN,
+  demoCampaignHref,
+  getDemoCampaignBySlug,
+  SAMPLE_CAMPAIGNS,
+  type DemoProjectSlug,
+} from "@/lib/demo-campaign"
 import { formatDateTime, formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { DemoShowcase } from "./DemoShowcase"
+import { DemoMobileActionBar, DemoShowcase } from "./DemoShowcase"
 
-const PAGE_TITLE = "Trải nghiệm 60 giây · Nước sạch Vùng cao Bản Mây (Dự án mẫu)"
 const PAGE_DESCRIPTION =
   "Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: mô phỏng tài trợ đối ứng CSR 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021."
 
-export const metadata: Metadata = {
-  title: PAGE_TITLE,
-  description: PAGE_DESCRIPTION,
-  alternates: { canonical: "/trai-nghiem" },
-  openGraph: {
-    type: "website",
-    siteName: "Give",
-    locale: "vi_VN",
-    title: `${PAGE_TITLE} · Give`,
-    description: PAGE_DESCRIPTION,
-    url: "/trai-nghiem",
-  },
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+} = {}): Promise<Metadata> {
+  const resolved = searchParams ? await searchParams : {}
+  const rawSlug = Array.isArray(resolved["du-an"]) ? resolved["du-an"][0] : resolved["du-an"]
+  const dataset = getDemoCampaignBySlug(rawSlug)
+  const { overview } = dataset
+  const isDefault = overview.slug === DEMO_CAMPAIGN.overview.slug
+  const canonicalUrl = isDefault ? "/trai-nghiem" : demoCampaignHref(overview.slug)
+  const description = isDefault ? PAGE_DESCRIPTION : overview.summary
+
+  return {
+    title: overview.title,
+    description,
+    alternates: { canonical: canonicalUrl },
+    openGraph: {
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: `${overview.title} · Give`,
+      description,
+      url: canonicalUrl,
+    },
+  }
 }
 
 const SWITCHER_LABELS: Readonly<Record<DemoProjectSlug, string>> = {
@@ -45,7 +63,7 @@ const SWITCHER_LABELS: Readonly<Record<DemoProjectSlug, string>> = {
 
 /**
  * Interactive 60-Second Multi-Project Showcase Demo page (`/trai-nghiem?du-an=<slug>`,
- * DOS/Give#520, #536 & #671).
+ * DOS/Give#520, #536, #671 & #761).
  *
  * Strict invariants:
  * - Zero database queries (100% pure in-memory illustrative datasets).
@@ -70,218 +88,261 @@ export default async function DemoPage({
 
   return (
     <>
-      {/* Hero section + 6-project switcher */}
-      <section className="border-b border-border">
-        <div className="container-page pt-8 pb-16 sm:pt-12 lg:pt-16 lg:pb-24">
-          {/* 6-Project Switcher bar */}
-          <div className="pb-6">
-            <p className="text-sm font-medium text-muted">Chọn dự án để xem (4 từ thiện · 2 sáng tạo):</p>
-            <ScrollRow ringRoom wrapClassName="mt-2 -my-1" className="gap-2 py-1">
-              <nav aria-label="Chọn dự án để xem" data-demo-project-switcher className="flex items-center gap-2">
-                {SAMPLE_CAMPAIGNS.map((project) => {
-                  const active = project.overview.slug === overview.slug
-                  const isProjectBack = project.overview.type === "back"
-                  return (
-                    <Link
-                      key={project.overview.slug}
-                      href={demoCampaignHref(project.overview.slug)}
-                      aria-current={active ? "page" : undefined}
-                      data-demo-switcher-item={project.overview.slug}
-                      className={cn(
-                        "inline-flex min-h-11 shrink-0 items-center gap-2 rounded px-3 py-2 text-sm font-semibold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
-                        active
-                          ? isProjectBack
-                            ? "bg-accent-soft text-accent"
-                            : "bg-primary-soft text-primary"
-                          : "bg-surface text-fg hover:bg-border"
-                      )}
-                    >
-                      <span
-                        className={cn("size-2 shrink-0 rounded-[2px]", isProjectBack ? "bg-accent" : "bg-primary")}
-                        aria-hidden="true"
-                      />
-                      <span>{SWITCHER_LABELS[project.overview.slug]}</span>
-                    </Link>
-                  )
-                })}
+      <article>
+        {/* Above-the-fold 8/4 Campaign Detail Hero + Sticky Fundraising Rail */}
+        <section className="border-b border-border">
+          <div className="container-page pt-6 pb-12 sm:pt-8 lg:pb-16">
+            {/* 6-Project Switcher bar */}
+            <div className="flex flex-col gap-2 pb-6 lg:flex-row lg:items-center lg:gap-4">
+              <p className="shrink-0 text-sm font-medium text-muted">Chọn dự án mẫu (4 từ thiện · 2 sáng tạo):</p>
+              <nav aria-label="Chọn dự án để xem" data-demo-project-switcher className="min-w-0 flex-1">
+                <ScrollRow ringRoom fadeClassName="" wrapClassName="-my-1" className="gap-2 py-1">
+                  {SAMPLE_CAMPAIGNS.map((project) => {
+                    const active = project.overview.slug === overview.slug
+                    const isProjectBack = project.overview.type === "back"
+                    return (
+                      <Link
+                        key={project.overview.slug}
+                        href={demoCampaignHref(project.overview.slug)}
+                        aria-current={active ? "page" : undefined}
+                        data-demo-switcher-item={project.overview.slug}
+                        className={cn(
+                          "inline-flex min-h-11 shrink-0 items-center gap-2 rounded px-3 py-2 text-sm font-semibold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none",
+                          "outline-none focus:outline-none",
+                          "focus-visible:outline-solid",
+                          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                          active
+                            ? isProjectBack
+                              ? "bg-accent-soft text-accent"
+                              : "bg-primary-soft text-primary"
+                            : "bg-surface text-fg hover:bg-border"
+                        )}
+                      >
+                        <span
+                          className={cn("size-2 shrink-0 rounded-[2px]", isProjectBack ? "bg-accent" : "bg-primary")}
+                          aria-hidden="true"
+                        />
+                        <span>{SWITCHER_LABELS[project.overview.slug]}</span>
+                      </Link>
+                    )
+                  })}
+                </ScrollRow>
               </nav>
-            </ScrollRow>
-          </div>
-
-          <div className="grid-page items-center gap-y-8">
-            <div className="col-span-full min-w-0 lg:col-span-8">
-              <div className="flex flex-wrap items-center gap-2">
-                <TypeBadge type={overview.type} />
-              </div>
-              <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{overview.title}</h1>
-              <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">{overview.summary}</p>
-              <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
-                <ButtonLink href="#trai-nghiem" size="lg" className="max-sm:w-full">
-                  Bắt đầu trải nghiệm
-                </ButtonLink>
-                <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
-                  Thử đối soát file sao kê ngân hàng
-                </Link>
-                <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center justify-center link">
-                  Tài trợ đối ứng CSR
-                </Link>
-              </div>
             </div>
 
-            <div className="col-span-full min-w-0 lg:col-span-4 lg:col-start-9">
-              <div className="overflow-hidden rounded-md border border-border bg-raised">
+            <div className="grid-page items-start gap-y-6">
+              {/* Row 1 (Main 8 cols): Title, Summary, Organizer */}
+              <header className="col-span-full min-w-0 lg:col-span-8">
+                <div className="flex flex-wrap items-center gap-2">
+                  <TypeBadge type={overview.type} />
+                  <Badge tone={isGive ? "brand" : "accent"} icon={<CheckBadgeIcon width={14} height={14} />}>
+                    {overview.organizerKindLabel}
+                  </Badge>
+                  <Badge tone="neutral">{overview.periodLabel}</Badge>
+                </div>
+                <h1 className="mt-3 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{overview.title}</h1>
+                <p className="mt-3 max-w-[68ch] text-muted">{overview.summary}</p>
+                <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                  <span className="font-semibold text-fg">{overview.organizerName}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{overview.locationLabel}</span>
+                </p>
+              </header>
+
+              {/* Row 2 (Main 8 cols): Real 16:9 Editorial Campaign Cover */}
+              <div className="col-span-full min-w-0 overflow-hidden rounded-md bg-surface lg:col-span-8 lg:row-start-2">
                 <SampleProjectCover
                   slug={overview.slug}
                   alt={overview.title}
                   priority
-                  sizes="(min-width: 1024px) 1024px, 100vw"
+                  sizes="(min-width: 1024px) 792px, 100vw"
                 />
+              </div>
+
+              {/* Sticky Right Fundraising Summary Box (4 cols on desktop, right below cover on mobile) */}
+              <StickyAside className="col-span-full min-w-0 lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9 lg:row-span-3 lg:row-start-1 lg:self-start">
+                <aside
+                  aria-label={isGive ? "Tiến độ gây quỹ và ủng hộ thử" : "Tiến độ dự án và ủng hộ thử"}
+                  data-demo-funding-box
+                  className="card p-4 sm:p-6 lg:shadow-float"
+                >
+                  <p className="text-figure text-fg tabular-nums">{formatVnd(overview.totalResourcesVnd)}</p>
+                  <p className="mt-1 text-sm text-muted tabular-nums">
+                    {isGive ? "Đã nhận" : "Đã cam kết"} / mục tiêu{" "}
+                    <span className="font-semibold text-fg">{formatVnd(overview.goalVnd)}</span> ·{" "}
+                    <span className="font-semibold text-primary">{goalPct}%</span>
+                  </p>
+
+                  <ProgressBar
+                    percent={goalPct}
+                    label={`Tiến độ nguồn lực ${overview.shortTitle}: ${goalPct}%`}
+                    size="md"
+                    className="mt-4"
+                  />
+
+                  <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-border pt-4">
+                    <div className="min-w-0">
+                      <dt className="text-sm text-muted">Đạt mục tiêu</dt>
+                      <dd className="mt-1 text-lg font-bold text-fg tabular-nums">{goalPct}%</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-sm text-muted">{isGive ? "Lượt ủng hộ" : "Đồng hành"}</dt>
+                      <dd className="mt-1 text-lg font-bold text-fg tabular-nums">{overview.supportersCount}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-sm text-muted">Thời hạn</dt>
+                      <dd className="mt-1 text-base font-bold text-fg tabular-nums">{overview.daysRemainingLabel}</dd>
+                    </div>
+                  </dl>
+
+                  <div
+                    className={cn(
+                      "mt-4 flex items-center gap-2 rounded px-3 py-2 text-sm font-semibold",
+                      isGive ? "bg-primary-soft text-primary" : "bg-accent-soft text-accent"
+                    )}
+                  >
+                    <SparkIcon width={16} height={16} className="shrink-0" />
+                    <span className="min-w-0 tabular-nums">
+                      {isGive
+                        ? overview.sponsorMatchedVnd > 0
+                          ? `Đối ứng CSR 1:1 thực nhận: ${formatVnd(overview.sponsorMatchedVnd)}`
+                          : "Sẵn sàng thử mô phỏng đối ứng CSR 1:1"
+                        : `${rewardTiers.length} gói quà tri ân · Chỉ chuyển tiền khi đạt 100%`}
+                    </span>
+                  </div>
+
+                  <div className="mt-6 space-y-2">
+                    <ButtonLink href="#trai-nghiem" size="lg" full data-demo-hero-cta>
+                      Ủng hộ thử ngay
+                    </ButtonLink>
+                    <div className="flex flex-col pt-1 text-sm">
+                      <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center justify-center link">
+                        Thử đối soát file sao kê ngân hàng
+                      </Link>
+                      <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center justify-center link">
+                        Tài trợ đối ứng CSR
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-start gap-3 border-t border-border pt-4 text-sm">
+                    <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
+                    <p className="min-w-0 text-muted tabular-nums">
+                      <strong className="font-semibold text-fg">0% giữ hộ tiền</strong> · {reconciledCount}/
+                      {statementRows.length} giao dịch khớp tự động, {overview.needsReviewCount} cần đối soát.
+                    </p>
+                  </div>
+                </aside>
+              </StickyAside>
+
+              {/* Row 3 (Main 8 cols): Reconciled Money-Flow Snapshot */}
+              <div
+                data-demo-progress-snapshot
+                aria-labelledby="demo-snapshot-heading"
+                className="col-span-full min-w-0 space-y-3 lg:col-span-8 lg:row-start-3"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="demo-snapshot-heading" className="text-h2">
+                    Tổng quan tiến độ &amp; dòng tiền
+                  </h2>
+                  <span className="text-sm text-muted tabular-nums">
+                    Cập nhật: {formatDateTime(overview.lastStatementAt)}
+                  </span>
+                </div>
+                <p className="max-w-[68ch] text-sm text-muted tabular-nums">
+                  Tổng nguồn lực thực nhận {formatVnd(overview.totalResourcesVnd)} khớp chính xác từng đồng giữa{" "}
+                  {statementRows.length} giao dịch sao kê, {milestones.length} mốc giải ngân và{" "}
+                  {isGive ? "Hồ sơ Nghị định 93/2021" : "Báo cáo minh bạch dự án sáng tạo"}.
+                </p>
+
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  <div className="min-w-0 rounded-md bg-surface p-4">
+                    <dt className="text-sm font-medium text-muted">
+                      {isGive ? "Cộng đồng quyên góp" : "Cộng đồng cam kết"}
+                    </dt>
+                    <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
+                      {formatVnd(overview.communityRaisedVnd)}
+                    </dd>
+                    <p className="mt-1 text-sm text-muted tabular-nums">
+                      {overview.supportersCount} {isGive ? "lượt ủng hộ trực tiếp" : "người đồng hành"}
+                    </p>
+                  </div>
+
+                  {isGive ? (
+                    <div className="min-w-0 rounded-md bg-primary-soft p-4">
+                      <dt className="text-sm font-medium text-primary">Doanh nghiệp đối ứng 1:1</dt>
+                      <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
+                        {formatVnd(overview.sponsorMatchedVnd)}
+                      </dd>
+                      <p className="mt-1 text-sm text-fg">
+                        {overview.sponsorMatchedVnd > 0
+                          ? "Thực nhận & đối soát sao kê"
+                          : "Sẵn sàng kích hoạt đối ứng CSR 1:1"}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="min-w-0 rounded-md bg-accent-soft p-4">
+                      <dt className="text-sm font-medium text-accent">Gói quà tri ân</dt>
+                      <dd className="mt-1 text-h3 font-bold text-accent tabular-nums">
+                        {rewardTiers.length} gói đồng hành
+                      </dd>
+                      <p className="mt-1 text-sm text-fg">Chỉ chuyển tiền khi đạt mục tiêu</p>
+                    </div>
+                  )}
+
+                  <div className="min-w-0 rounded-md bg-surface p-4">
+                    <dt className="text-sm font-medium text-muted">
+                      {isGive ? "Đã giải ngân theo mốc" : "Đã giải ngân sản xuất"}
+                    </dt>
+                    <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">{formatVnd(overview.disbursedVnd)}</dd>
+                    <p className="mt-1 text-sm text-muted tabular-nums">
+                      {disbursedPct}% · {overview.evidenceDocumentCount} chứng từ · {overview.unexplainedOutCount} chưa
+                      giải trình
+                    </p>
+                  </div>
+
+                  <div className="min-w-0 rounded-md bg-surface p-4">
+                    <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch</dt>
+                    <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
+                      {formatVnd(overview.remainingVnd)}
+                    </dd>
+                    <p className="mt-1 text-sm text-muted">
+                      {overview.remainingVnd === 0
+                        ? "Đã giải ngân & quyết toán 100%"
+                        : "Lưu nguyên trạng trên tài khoản riêng"}
+                    </p>
+                  </div>
+                </dl>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Campaign progress snapshot */}
-      <section aria-labelledby="demo-snapshot-heading" className="container-page pt-16 lg:pt-24">
-        <h2 id="demo-snapshot-heading" className="text-h2">
-          Tổng quan tiến độ &amp; dòng tiền
-        </h2>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          Toàn bộ số liệu bên dưới khớp chính xác từng đồng giữa tổng nguồn lực, {statementRows.length} giao dịch sao
-          kê, {milestones.length} mốc giải ngân và{" "}
-          {isGive ? "Hồ sơ Nghị định 93/2021" : "Báo cáo minh bạch dự án sáng tạo"}.
-        </p>
+        {/* Interactive 4-tab showcase */}
+        <section
+          id="trai-nghiem"
+          aria-labelledby="demo-interactive-heading"
+          className="container-page scroll-mt-24 pt-12 pb-16 lg:pt-16 lg:pb-24"
+        >
+          <h2 id="demo-interactive-heading" className="text-h2">
+            Trải nghiệm 4 bước minh bạch trong 60 giây
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            {isGive
+              ? "Chuyển qua từng thẻ bên dưới để thử tính đối ứng 1:1, lọc sao kê ngân hàng theo thời gian thực, kiểm tra chứng từ theo mốc và xem cấu trúc Hồ sơ Nghị định 93/2021."
+              : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, lọc sao kê minh bạch, kiểm tra chứng từ sản xuất theo mốc và xem báo cáo minh bạch dự án."}
+          </p>
 
-        <Card data-demo-progress-snapshot className="mt-6">
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={isGive ? "brand" : "accent"} icon={<CheckBadgeIcon width={14} height={14} />}>
-                  {overview.organizerKindLabel}
-                </Badge>
-                <Badge tone="neutral">{overview.periodLabel}</Badge>
-              </div>
-              <span className="text-sm text-muted tabular-nums">
-                Cập nhật: {formatDateTime(overview.lastStatementAt)}
-              </span>
-            </div>
-            <CardTitle as="h3">{overview.organizerName}</CardTitle>
-            <CardDescription>{overview.locationLabel}</CardDescription>
-          </CardHeader>
+          <div className="mt-6">
+            <DemoShowcase key={overview.slug} dataset={dataset} />
+          </div>
+        </section>
 
-          <CardContent className="space-y-6">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-figure text-fg tabular-nums">
-                  {formatVnd(overview.totalResourcesVnd)}{" "}
-                  <span className="text-base font-normal text-muted">
-                    / mục tiêu {formatVnd(overview.goalVnd)} ({goalPct}%)
-                  </span>
-                </p>
-                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary tabular-nums">
-                  <ShieldIcon width={16} height={16} />
-                  <span>
-                    100% dòng tiền công khai · {reconciledCount}/{statementRows.length} khớp tự động,{" "}
-                    {overview.needsReviewCount} cần đối soát
-                  </span>
-                </span>
-              </div>
+        <DemoMobileActionBar dataset={dataset} />
+      </article>
 
-              <ProgressBar
-                percent={goalPct}
-                label={`Tiến độ nguồn lực ${overview.shortTitle}: ${goalPct}%`}
-                size="md"
-              />
-            </div>
-
-            <Separator />
-
-            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="min-w-0 rounded-md bg-surface p-4">
-                <dt className="text-sm font-medium text-muted">
-                  {isGive ? "Cộng đồng quyên góp" : "Cộng đồng cam kết"}
-                </dt>
-                <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">
-                  {formatVnd(overview.communityRaisedVnd)}
-                </dd>
-                <p className="mt-1 text-sm text-muted tabular-nums">
-                  {overview.supportersCount} {isGive ? "lượt ủng hộ trực tiếp" : "người đồng hành"}
-                </p>
-              </div>
-
-              {isGive ? (
-                <div className="min-w-0 rounded-md bg-primary-soft p-4">
-                  <dt className="text-sm font-medium text-primary">Doanh nghiệp đối ứng 1:1</dt>
-                  <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">
-                    {formatVnd(overview.sponsorMatchedVnd)}
-                  </dd>
-                  <p className="mt-1 text-sm text-fg">
-                    {overview.sponsorMatchedVnd > 0
-                      ? "Thực nhận & đối soát sao kê"
-                      : "Sẵn sàng kích hoạt đối ứng CSR 1:1"}
-                  </p>
-                </div>
-              ) : (
-                <div className="min-w-0 rounded-md bg-accent-soft p-4">
-                  <dt className="text-sm font-medium text-accent">Gói quà tri ân</dt>
-                  <dd className="mt-1 text-h3 font-bold text-accent tabular-nums">
-                    {rewardTiers.length} gói đồng hành
-                  </dd>
-                  <p className="mt-1 text-sm text-fg">Chỉ chuyển tiền khi đạt mục tiêu</p>
-                </div>
-              )}
-
-              <div className="min-w-0 rounded-md bg-surface p-4">
-                <dt className="text-sm font-medium text-muted">
-                  {isGive ? "Đã giải ngân theo mốc" : "Đã giải ngân sản xuất"}
-                </dt>
-                <dd className="mt-1 text-h3 font-bold text-fg tabular-nums">{formatVnd(overview.disbursedVnd)}</dd>
-                <p className="mt-1 text-sm text-muted tabular-nums">
-                  {disbursedPct}% · {overview.evidenceDocumentCount} chứng từ · {overview.unexplainedOutCount} chưa giải
-                  trình
-                </p>
-              </div>
-
-              <div className="min-w-0 rounded-md bg-surface p-4">
-                <dt className="text-sm font-medium text-muted">Tồn quỹ minh bạch</dt>
-                <dd className="mt-1 text-h3 font-bold text-primary tabular-nums">{formatVnd(overview.remainingVnd)}</dd>
-                <p className="mt-1 text-sm text-muted">
-                  {overview.remainingVnd === 0
-                    ? "Đã giải ngân & quyết toán 100%"
-                    : "Lưu nguyên trạng trên tài khoản riêng"}
-                </p>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Interactive 4-tab showcase */}
-      <section
-        id="trai-nghiem"
-        aria-labelledby="demo-interactive-heading"
-        className="container-page scroll-mt-24 pt-16 lg:pt-24"
-      >
-        <h2 id="demo-interactive-heading" className="text-h2">
-          Trải nghiệm 4 bước minh bạch trong 60 giây
-        </h2>
-        <p className="mt-2 max-w-[68ch] text-muted">
-          {isGive
-            ? "Chuyển qua từng thẻ bên dưới để thử tính đối ứng 1:1, lọc sao kê ngân hàng theo thời gian thực, kiểm tra chứng từ theo mốc và xem cấu trúc Hồ sơ Nghị định 93/2021."
-            : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, lọc sao kê minh bạch, kiểm tra chứng từ sản xuất theo mốc và xem báo cáo minh bạch dự án."}
-        </p>
-
-        <div className="mt-6">
-          <DemoShowcase key={overview.slug} dataset={dataset} />
-        </div>
-      </section>
-
-      {/* Bottom conversion strip + bottom disclaimer */}
-      <section
-        aria-labelledby="demo-next-steps-heading"
-        className="mt-16 border-t border-border bg-surface lg:mt-24 print:hidden"
-      >
+      {/* Bottom conversion strip */}
+      <section aria-labelledby="demo-next-steps-heading" className="border-t border-border bg-surface print:hidden">
         <div className="container-page py-16 lg:py-24">
           <h2 id="demo-next-steps-heading" className="text-h2">
             Sẵn sàng áp dụng chuẩn minh bạch này cho chiến dịch thật?

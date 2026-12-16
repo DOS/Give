@@ -1,14 +1,14 @@
-# DESIGN.md: Give design system
+# DESIGN.md: Give design system (v2)
 
-This file is the single source of truth for how Give looks. Every UI change follows it. If a screen needs something this file does not cover, add the rule here in the same PR, and get the owner's approval before merging.
+This file is the single source of truth for how Give looks and moves. Every UI change follows it. If a screen needs something this file does not cover, add the rule here in the same PR, and get the owner's approval before merging.
 
-It replaces the visual parts of `docs/Design-Principles.md` (2025). The owner's rules from that file still hold:
+It replaces the visual parts of `docs/Design-Principles.md` (2025) and incorporates the Give v40 (`DESIGN.md` v2) disciplined visual and motion upgrades. The owner's core rules still hold:
 
 - minimal;
-- low corner radius;
-- green primary with a light orange accent;
-- generous white space;
-- mobile first.
+- low corner radius (`4px` / `6px`, never pills);
+- green trust primary (`#047857` / `#166534` family) with a light orange accent;
+- generous white space, zero nested cards, zero startup gradients/slop;
+- mobile first (including responsive mobile Bottom Sheets and `dvh` safe-area discipline).
 
 ## 1. What Give should feel like
 
@@ -83,6 +83,8 @@ Rules:
 - Text below 14px is not allowed, except the 12px Badge (section 6).
 - At most 3 sizes on one card, not counting the Badge.
 - Muted text is for metadata only, never for content a donor needs to act on.
+- **Vietnamese-diacritic-safe underlines:** all underlined links default to `text-underline-offset: 0.2em` and `text-decoration-skip-ink: auto` so underlines never slice across Vietnamese under-dots (`ạ, ệ, ộ, ụ, ợ`).
+- **Tabular numerals:** money amounts, funding percentages, donor counts, and statement table numbers always set `font-variant-numeric: tabular-nums` (`tabular-nums`).
 
 ### Reference codes
 
@@ -132,10 +134,13 @@ Contrast: body text >= 4.5:1, large text and icons >= 3:1, in both themes.
 
 ## 5. Shape, borders, elevation
 
-- Radius: 4px for buttons, inputs, chips, images and badges; 6px for cards, dialogs and panels with a fill and no border (`surface` or a soft color, such as the "Hai cách" panels and notices). Nothing larger, and no pills.
-- Some `surface` or soft fills are not panels and keep 4px: icon tiles (9), skeletons, the filter bar's segmented strip (6, Type control), and the hover (`surface`) or selected (soft color) fill of a row in a list.
-- Borders are 1px `border`. A screen has at most two levels: page and card.
-- Shadow appears only on floating things (menus, dialogs, the sticky funding box on scroll): `0 8px 24px rgb(0 0 0 / 0.08)`. Cards in a grid have a border and no shadow.
+- Radius: 4px for buttons, inputs, chips, images and badges; 6px for cards, dialogs and panels with a fill and no border (`surface` or a soft color, such as the "Hai cách" panels and notices). Mobile bottom sheets (`max-sm:`) use 6px top corners (`rounded-t-md`) flush against the bottom viewport edge. Nothing larger, and no pills.
+- Some `surface` or soft fills are not panels and keep 4px: icon tiles (9), skeletons, mobile sheet grabber bars, the filter bar's segmented strip (6, Type control), and the hover (`surface`) or selected (soft color) fill of a row in a list.
+- Borders are 1px `border`. A screen has at most two levels: page and card. Nested boxes (a card inside a card, a bordered box inside a card) are forbidden.
+- **Elevation:**
+  - Floating surfaces (menus, dialogs, popovers, toasts, the sticky funding box on scroll) use `--shadow-float` (`0 8px 24px rgb(0 0 0 / 0.08)`).
+  - Cards in a grid have a 1px `border` and no resting shadow. Interactive linked cards earn subtle hover depth via `--shadow-card-hover` (`0 8px 24px -6px rgb(17 19 24 / 0.08), 0 2px 6px -2px rgb(17 19 24 / 0.04)` in light mode; `0 10px 28px -6px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.32)` in dark mode).
+  - **Warm editorial Hero wash:** top hero bands may use a calm, low-chroma editorial wash built exclusively from Give's semantic surface tokens (`primary-soft`, `surface`, `bg`) — never multi-hue startup gradients or decorative blobs.
 
 ## 6. Components
 
@@ -174,6 +179,24 @@ Each component lives in `apps/web/src/components/ui` and is built on `shadcn/ui`
 - Focus: a 2px `primary` ring on the field's edge, with no offset (see Focus ring).
 - The label is 14px, weight 500, and sits 8px above the input.
 - Helper text and errors go 8px below the input, in 14px.
+- **Textarea auto-sizing:** `Textarea` progressively applies `field-sizing: content` with `w-full`, `min-h-24`, `max-h-[min(32rem,60dvh)]`, and `resize-y`, growing smoothly with typed content where supported and degrading cleanly to standard fixed `rows` in older browsers.
+- **Select & floating popovers:** `SelectContent`, `TooltipContent`, `Dropdown` panels, `InfoTip` popovers, and `ToastViewport` cap height to the dynamic viewport (`max-h-[calc(100dvh-6rem)]`) and animate both entry and exit discretely (`@starting-style` + `transition-behavior: allow-discrete`).
+
+### Dialog, ModalDialog & mobile Bottom Sheet
+
+- **Desktop & tablet (`sm:` and up, `>= 640px`):** centered modal (`max-w-lg` default, `rounded-md`, 1px `border`, `bg-raised`, `shadow-float`, `max-h-[calc(100dvh-2rem)]`) over a `scrim` backdrop (`overscroll-contain`).
+- **Phones (`max-sm:`, `< 640px`):** responsive **Bottom Sheet** anchored to the bottom of the dynamic viewport (`items-end`, full width, 6px top corners `rounded-t-md rounded-b-none`, subtle `bg-border` top grabber bar `aria-hidden="true"`, `max-h-[88dvh]`, `pb-[max(1rem,env(safe-area-inset-bottom))]`), sliding cleanly from and to the bottom edge under `prefers-reduced-motion: no-preference`.
+- **Top-layer entry & exit:** uses `@starting-style`, `transition-behavior: allow-discrete`, `overlay`, and Radix `Presence` exit keyframes so closing never snaps abruptly, while immediately disabling motion under `prefers-reduced-motion: reduce` and `@media print`.
+
+### Accordion & disclosures (`<details>`)
+
+- **Radix `Accordion`:** animates height smoothly via `--radix-accordion-content-height` (and `0fr` to `1fr` CSS Grid rows when `forceMount` keeps closed FAQ answers in SSR HTML for SEO and `@media print`) instead of snapping shut with `display: none`.
+- **Native `<details>`:** `globals.css` enables progressive `interpolate-size: allow-keywords` and transitions `details::details-content` (`block-size`, `opacity`, `content-visibility`, `display` with `transition-behavior: allow-discrete`) so disclosures open and close smoothly with zero JavaScript.
+
+### Skeleton
+
+- Uses a calm editorial directional shimmer (`animate-shimmer` over `bg-surface`), mixed exclusively from Give's semantic surface tokens (`surface` and `border` via `color-mix(in oklab, ...)`), replacing flat `animate-pulse`.
+- Automatically switches off to static `bg-surface` under `prefers-reduced-motion: reduce` and `@media print`.
 
 ### InfoTip ((i) / (?))
 
@@ -211,18 +234,19 @@ A tag is **not** a button-sized box.
 - **Statement tag row:** the same one row of tags at every width. It can overflow at any width (a longer label, a larger count), so its edge fades are not limited to phones.
 - **No chip wall:** never show every category as a wall of chips.
 
-### Card (campaign)
+### Card (campaign & sample)
 
-- **Image:** 16:9 cover, radius 6px on top, `object-cover`.
+- **Image:** 16:9 cover inside `overflow-hidden`, radius 6px on top, `object-cover`, with a gentle `scale-[1.02]` hover zoom (`motion-safe` only).
 - **Body:** 16px padding. It holds, in order:
   1. the type label;
-  2. a title of at most 2 lines;
+  2. a title of at most 2 lines (diacritic-safe hover color/underline transition that never cuts across Vietnamese under-dots);
   3. the organizer name with a verified check;
   4. a progress bar;
-  5. one line of figures ("125.000.000 ₫ đã nhận · 70%");
+  5. one line of figures ("125.000.000 ₫ đã nhận · 70%", `tabular-nums`);
   6. a meta line ("8 người ủng hộ · Còn 9 ngày").
+- **Sample campaigns:** sample/demo campaign titles must always keep `(Dự án mẫu)` visible in the title so visitors never mistake a sample project for a live fundraiser.
 - **Description:** cards show no description text.
-- **Click target:** the whole card is one link. It has a hover border and no lift animation.
+- **Click target:** the whole card is one link. On hover it transitions border contrast and earns subtle `--shadow-card-hover` depth (`prefers-reduced-motion` turns motion off).
 
 ### Funding box (campaign sidebar)
 
@@ -250,12 +274,13 @@ A tag is **not** a button-sized box.
 - 24px high, 8px padding, 12px weight 600 text.
 - Fill from the semantic soft color.
 
-## 7. Header and footer
+## 7. Header, mobile bar and footer
 
-- **Header:**
-  - 64px high, `bg` with a 1px bottom `border`, sticky.
+- **Header & mobile action bar:**
+  - 64px high sticky header (`data-site-header`): translucent scroll-aware surface (`bg-bg/90 backdrop-blur-md` degrading to solid `bg-bg`) with a 1px bottom `border` and pure-CSS scroll elevation; mobile sticky support bar (`data-action-bar`) follows the same translucent backdrop-blur + safe-area inset discipline and hides in print (`print:hidden`).
+  - Mobile menu and mobile search drawers must always render inside an opaque, high-contrast surface (`bg-bg` / `bg-raised`) paired with a dimming backdrop `scrim` so underlying Hero headings never bleed through or get sliced in half.
   - Left: the logo, 28px.
-  - Center: search, a 44px field (6.Input) at most 480px wide, which opens a full-width sheet on phones.
+  - Center: search, a 44px field (6.Input) at most 480px wide, which opens a full-width header drawer on phones.
   - Right: "Khám phá", "Tạo chiến dịch" (secondary button sm) and the account menu (or "Đăng nhập" ghost).
   - All aligned to the container.
 - **Footer:**
@@ -288,9 +313,23 @@ A tag is **not** a button-sized box.
 
 ## 10. Motion
 
-- Only color, border and opacity transitions, 150ms.
-- No lift, scale or parallax.
-- `prefers-reduced-motion` turns them off.
+Give v2 uses **purposeful structural motion** so disclosures, sheets, and loading states feel calm, tactile, and app-grade with zero third-party animation bundles:
+
+- **Semantic motion tokens (`globals.css`):**
+  - `--duration-fast`: `150ms` (micro-interactions, hover/press feedback, popover/tooltip fades, accordion/sheet exits).
+  - `--duration-base`: `220ms` (disclosures, accordions, dialog/bottom-sheet entrances).
+  - `--ease-out-quart`: `cubic-bezier(0.25, 1, 0.5, 1)` (crisp, natural deceleration).
+  - `--ease-spring-subtle`: Baseline Widely Available `linear(...)` subtle spring curve (~3% settle, zero playful bounce).
+- **Allowed motion patterns:**
+  - **`<16ms` immediate feedback:** color, border, opacity, and subtle press feedback respond on the next frame (`150ms` settle).
+  - **Smooth disclosures & accordions:** native `<details>` (`interpolate-size: allow-keywords` + `details::details-content`) and Radix `Accordion` (`--radix-accordion-content-height` / CSS Grid rows) expand and collapse smoothly instead of snapping shut, with rotating disclosure chevrons.
+  - **Discrete top-layer & floating entry/exit:** dialogs, mobile Bottom Sheets, popovers, dropdowns, selects, tooltips, and toasts animate both entry (`@starting-style`) and exit (`transition-behavior: allow-discrete`, `overlay`, compositor `opacity` + `translate`) without layout thrashing.
+  - **Card polish & View Transitions:** subtle `--shadow-card-hover` depth, gentle `scale-[1.02]` cover image motion inside `overflow-hidden`, progressive View Transitions between layout states, and motion-safe `scroll-behavior: smooth` (`scroll-padding-top: 5rem`).
+  - **Calm shimmer skeletons:** directional `animate-shimmer` on `Skeleton` using Give's semantic surface tokens.
+- **Forbidden motion:** no parallax, no bouncy/elastic startup animations, no infinite decorative loops on real content, and never animate `top`/`left`/`width` on floating overlays.
+- **Mandatory hard-off safeguards:**
+  - `@media (prefers-reduced-motion: reduce)` disables all spatial transforms, shimmer animations, smooth scrolling, and structural durations immediately.
+  - `@media print` forces `animation: none !important; transition: none !important;`, hides floating chrome/popovers, and expands `forceMount` disclosures in full on paper.
 
 ## 11. Don't
 

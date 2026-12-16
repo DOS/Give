@@ -1,21 +1,38 @@
+// @vitest-environment happy-dom
 /**
- * Covers the `/chien-dich` discovery RSC (DESIGN.md 6 and 8, DOS/Give#209):
- * filter-bar URL preservation and page-1 reset, `categoriesFor` narrowing when
- * `type` changes, active `"Đang lọc:"` chips and `"Xoá tất cả"`, pagination at
- * ordinary pages and `DISCOVERY_MAX_PAGE`, and the filtered `EmptyState`.
+ * Covers the `/chien-dich` discovery RSC, active-status filtering, consolidated
+ * single-row desktop filter bar, and mobile `ExploreFilterSheet` Bottom-Sheet
+ * dialog (DESIGN.md v2 Sections 6 & 8, DOS/Give#209 & #760).
  */
 import { Window } from "happy-dom"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+  DEFAULT_DISCOVERY,
   DISCOVERY_MAX_PAGE,
   DISCOVERY_PAGE_SIZE,
   discoveryHref,
+  type CampaignStatus,
   type CampaignType,
   type Category,
 } from "@/lib/campaigns"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+import { filterActiveLiveCampaigns, filterExploreSampleCampaigns, isEndedSampleCampaign } from "./explore-filters"
+import { ExploreFilterSheet } from "./ExploreFilterSheet"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: unknown }) =>
+    createElement("a", { href, ...rest }, children as never),
+}))
 
 const CATEGORIES: Category[] = [
   {
@@ -61,7 +78,7 @@ vi.mock("@/lib/supabase", () => ({
 
 const { default: CampaignsPage, metadata } = await import("./page")
 
-function campaignRow(n: number, type: CampaignType = "give") {
+function campaignRow(n: number, type: CampaignType = "give", status: CampaignStatus = "live") {
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
     slug: `chien-dich-${n}`,
@@ -69,7 +86,7 @@ function campaignRow(n: number, type: CampaignType = "give") {
     title: `Chiến dịch số ${n}`,
     goal_amount: 100_000_000,
     ends_at: "2999-01-01T00:00:00.000Z",
-    status: "live",
+    status,
     display_options: { progress_bar: true, backers_count: true, time_remaining: true },
     cover: null,
   }
@@ -156,11 +173,16 @@ function navLinks(doc: ReturnType<typeof parser.parseFromString>, label: string)
 }
 
 beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
   state.calls.length = 0
   setupDiscovery()
 })
 
-describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
   it("exports discovery canonical, description, and complete OpenGraph metadata (DOS/Give#232)", () => {
     expect(metadata).toEqual({
       title: "Khám phá chiến dịch",
@@ -191,8 +213,8 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
     })
   })
 
-  describe("filter bar links and categoriesFor narrowing", () => {
-    it("preserves active keep filters, resets page to 1 across type/category/status/sort links, and clears category when switching type", async () => {
+  describe("consolidated single-row filter bar and categoriesFor narrowing", () => {
+    it("renders one consolidated filter bar without redundant quick-sort pills, preserves keep filters, and highlights active triggers", async () => {
       const { doc } = await renderDiscovery({
         type: "give",
         category: "y-te",
@@ -212,19 +234,26 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         p_limit: 3 * DISCOVERY_PAGE_SIZE,
       })
 
-      const hiddenInputs = Array.from(doc.querySelectorAll('form[role="search"] input[type="hidden"]')).map((i) => [
-        i.getAttribute("name"),
-        i.getAttribute("value"),
-      ])
-      expect(hiddenInputs).toEqual([
-        ["type", "give"],
-        ["category", "y-te"],
-        ["status", "ended"],
-        ["sort", "ending"],
-      ])
-      const mobileSearch = doc.querySelector('form[role="search"] input#q')
-      expect(mobileSearch?.getAttribute("minlength")).toBe("2")
-      expect(mobileSearch?.getAttribute("maxlength")).toBe("80")
+      // Single consolidated filter bar: zero duplicate second-row "Bộ lọc nổi bật" pills, zero duplicate inline search box.
+      expect(doc.querySelector("[data-explore-filter-bar]")).toBeTruthy()
+      expect(doc.querySelector('nav[aria-label="Bộ lọc nổi bật"]')).toBeNull()
+      expect(doc.querySelectorAll('nav[aria-label="Loại chiến dịch"]')).toHaveLength(1)
+
+      // Mobile "Bộ lọc" trigger highlights active secondary filter count (category + q + status + sort = 4).
+      const mobileFilterTrigger = doc.querySelector("[data-explore-filter-trigger]")
+      expect(mobileFilterTrigger).toBeTruthy()
+      expect(mobileFilterTrigger?.textContent.replace(/\s+/g, " ").trim()).toBe("Bộ lọc(4)")
+      expect(mobileFilterTrigger?.className).toContain("border-primary")
+      expect(mobileFilterTrigger?.className).toContain("bg-primary-soft")
+
+      // Desktop dropdown triggers highlight non-default selections with semantic primary tokens.
+      const summaries = Array.from(doc.querySelectorAll("[data-explore-filter-bar] details > summary"))
+      expect(summaries).toHaveLength(3)
+      for (const summary of summaries) {
+        expect(summary.className).toContain("border-primary")
+        expect(summary.className).toContain("bg-primary-soft")
+        expect(summary.className).toContain("text-primary")
+      }
 
       const keep = {
         type: "give" as const,
@@ -266,25 +295,9 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         { label: "Sắp đạt mục tiêu", href: discoveryHref({ ...keep, sort: "almost_funded" }), current: false },
         { label: "Mới cập nhật sao kê", href: discoveryHref({ ...keep, sort: "recently_audited" }), current: false },
       ])
-
-      // Discovery 2.0 quick-filter pills pair live-only modes with "live" (leaving "ended")
-      // and keep "ended" for recently_audited while preserving type/category/q.
-      expect(navLinks(doc, "Bộ lọc nổi bật")).toEqual([
-        { label: "Sắp hết hạn", href: discoveryHref({ ...keep, status: "live", sort: "ending_soon" }), current: false },
-        {
-          label: "Sắp đạt mục tiêu",
-          href: discoveryHref({ ...keep, status: "live", sort: "almost_funded" }),
-          current: false,
-        },
-        {
-          label: "Mới cập nhật sao kê",
-          href: discoveryHref({ ...keep, status: "ended", sort: "recently_audited" }),
-          current: false,
-        },
-      ])
     })
 
-    it("narrows category options for back campaigns and lists every category when type is unfiltered", async () => {
+    it("narrows category options for back campaigns and keeps idle dropdown triggers neutral when at default", async () => {
       const back = await renderDiscovery({ type: "back" })
       expect(navLinks(back.doc, "Danh mục").map((item) => item.label)).toEqual([
         "Mọi danh mục",
@@ -299,17 +312,18 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         "Công nghệ",
         "Cộng đồng",
       ])
+      const idleTrigger = all.doc.querySelector("[data-explore-filter-trigger]")
+      expect(idleTrigger?.textContent.trim()).toBe("Bộ lọc")
+      expect(idleTrigger?.className).not.toContain("bg-primary-soft")
     })
 
     it("falls back to 'Mọi danh mục' on unknown or cross-type category slugs without ghost filter strips or unchecked menus (DOS/Give#240)", async () => {
-      // Unknown ?category=foo: falls back to null, checks "Mọi danh mục", and omits ghost "Đang lọc:" strip.
       state.calls.length = 0
       const unknown = await renderDiscovery({ category: "foo" })
       const unknownCall = state.calls.find((c) => c.target === "rpc:discover_campaigns")
       expect(op(unknownCall, "args")?.[0]).toMatchObject({ p_type: null, p_category_id: null })
       expect(unknown.html).not.toContain("Đang lọc:")
       expect(unknown.html).not.toContain("Xoá tất cả")
-      expect(unknown.doc.querySelector('form[role="search"] input[name="category"]')).toBeNull()
       expect(navLinks(unknown.doc, "Danh mục")).toEqual([
         { label: "Mọi danh mục", href: "/chien-dich", current: true },
         { label: "Y tế", href: "/chien-dich?category=y-te", current: false },
@@ -317,7 +331,6 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         { label: "Cộng đồng", href: "/chien-dich?category=cong-dong", current: false },
       ])
 
-      // Unknown ?category=foo with active q: shows only the q chip under "Đang lọc:".
       const unknownWithQ = await renderDiscovery({ category: "foo", q: "trường" })
       expect(unknownWithQ.html).toContain("Đang lọc:")
       expect(unknownWithQ.doc.querySelector('a[aria-label^="Bỏ lọc danh mục"]')).toBeNull()
@@ -325,15 +338,12 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         "/chien-dich"
       )
 
-      // Cross-type ?type=give&category=cong-nghe ("Công nghệ" applies only to back):
-      // drops category so summary does not claim "Danh mục: Công nghệ" while omitting it from the menu.
       state.calls.length = 0
       const crossType = await renderDiscovery({ type: "give", category: "cong-nghe" })
       const crossCall = state.calls.find((c) => c.target === "rpc:discover_campaigns")
       expect(op(crossCall, "args")?.[0]).toMatchObject({ p_type: "give", p_category_id: null })
       expect(crossType.html).not.toContain("Công nghệ")
       expect(crossType.html).not.toContain("Đang lọc:")
-      expect(crossType.doc.querySelector('form[role="search"] input[name="category"]')).toBeNull()
       expect(navLinks(crossType.doc, "Danh mục")).toEqual([
         { label: "Mọi danh mục", href: "/chien-dich?type=give", current: true },
         { label: "Y tế", href: "/chien-dich?type=give&category=y-te", current: false },
@@ -352,6 +362,87 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
     })
   })
 
+  describe("ExploreFilterSheet mobile Bottom-Sheet dialog (DOS/Give#760)", () => {
+    it("opens via 'Bộ lọc' trigger as a Dialog Bottom Sheet with search, status, sort, and reset", async () => {
+      const restorePolyfills = installRadixDomPolyfills()
+      const host = document.createElement("div")
+      document.body.append(host)
+      const root = createRoot(host)
+      const preventNav = (event: MouseEvent) => {
+        if ((event.target as Element | null)?.closest("a")) event.preventDefault()
+      }
+      document.addEventListener("click", preventNav)
+
+      try {
+        act(() => {
+          root.render(
+            createElement(ExploreFilterSheet, {
+              filters: {
+                ...DEFAULT_DISCOVERY,
+                type: "give",
+                category: "y-te",
+                q: "trường học",
+                status: "ended",
+                sort: "ending",
+              },
+              categories: CATEGORIES.filter((c) => c.applies_to !== "back"),
+              activeCategoryName: "Y tế",
+              statusLabel: "Đã kết thúc",
+              sortLabel: "Sắp kết thúc",
+              countText: "1 dự án",
+            })
+          )
+        })
+
+        const trigger = host.querySelector<HTMLButtonElement>("[data-explore-filter-trigger]")!
+        expect(trigger).not.toBeNull()
+        expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+
+        act(() => {
+          trigger.click()
+        })
+
+        const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+        expect(dialog).not.toBeNull()
+        expect(dialog.textContent).toContain("Bộ lọc & sắp xếp")
+        expect(dialog.textContent).toContain("Danh mục: Y tế")
+
+        const hiddenInputs = Array.from(dialog.querySelectorAll('form[role="search"] input[type="hidden"]')).map(
+          (input) => [input.getAttribute("name"), input.getAttribute("value")]
+        )
+        expect(hiddenInputs).toEqual([
+          ["type", "give"],
+          ["category", "y-te"],
+          ["status", "ended"],
+          ["sort", "ending"],
+        ])
+        const searchInput = dialog.querySelector<HTMLInputElement>('form[role="search"] input#q')
+        expect(searchInput?.getAttribute("minlength")).toBe("2")
+        expect(searchInput?.getAttribute("maxlength")).toBe("80")
+        expect(searchInput?.value).toBe("trường học")
+
+        const resetLink = Array.from(dialog.querySelectorAll("a")).find(
+          (a) => a.textContent?.trim() === "Đặt lại bộ lọc"
+        )
+        expect(resetLink?.getAttribute("href")).toBe("/chien-dich?type=give")
+
+        // Clicking a filter option closes the Bottom Sheet cleanly.
+        act(() => {
+          resetLink!.click()
+        })
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+      } finally {
+        document.removeEventListener("click", preventNav)
+        act(() => root.unmount())
+        host.remove()
+        restorePolyfills()
+      }
+    })
+  })
+
   describe("active filter chips ('Đang lọc:' and 'Xoá tất cả')", () => {
     it("omits 'Đang lọc:' and 'Xoá tất cả' when neither category nor q is active, even with non-default type/status/sort/page", async () => {
       const { html } = await renderDiscovery({
@@ -366,7 +457,6 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
     })
 
     it("renders 'Đang lọc:' and 'Xoá tất cả' when category alone, q alone, or both are active", async () => {
-      // Category only
       const catOnly = await renderDiscovery({
         type: "give",
         category: "y-te",
@@ -383,7 +473,6 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
       )
       expect(catClearAll?.getAttribute("href")).toBe("/chien-dich?type=give&sort=newest")
 
-      // Search q only
       const qOnly = await renderDiscovery({
         q: "bữa trưa",
         status: "all",
@@ -397,7 +486,6 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
       const qClearAll = Array.from(qOnly.doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xoá tất cả")
       expect(qClearAll?.getAttribute("href")).toBe("/chien-dich?status=all")
 
-      // Both category and q active: each chip removes only itself, while "Xoá tất cả" clears both and keeps type/status/sort.
       const both = await renderDiscovery({
         type: "give",
         category: "y-te",
@@ -417,7 +505,7 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
     })
   })
 
-  describe("pagination and EmptyState", () => {
+  describe("pagination, active-status filtering, and EmptyState", () => {
     it("renders 'Đang xem X trên Y chiến dịch' and 'Xem thêm' pointing to #chien-dich-<shown+1> while shown < total && page < DISCOVERY_MAX_PAGE", async () => {
       setupDiscovery({ shown: 3, total: 128 })
       const { html, doc } = await renderDiscovery({
@@ -462,15 +550,15 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
       expect(Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem thêm")).toBeUndefined()
       expect(html).toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
 
-      // At DISCOVERY_MAX_PAGE with no remaining rows, the cap hint is also omitted.
       setupDiscovery({ shown: 2, total: 2 })
       const exact = await renderDiscovery({ page: String(DISCOVERY_MAX_PAGE) })
       expect(exact.html).not.toContain("Chọn thêm bộ lọc để xem các chiến dịch còn lại.")
     })
 
-    it("renders the 6-project sample showcase fallback cleanly (filtered by type or matching query) with real covers and zero warning banners when zero live campaigns exist (DOS/Give#536 & #671)", async () => {
+    it("excludes ended sample campaigns under default 'Đang gây quỹ', and includes them only under 'Đã kết thúc' or 'Tất cả' while preserving '(Dự án mẫu)' (DOS/Give#760)", async () => {
       setupDiscovery({ shown: 0, total: 0 })
 
+      // Default "Đang gây quỹ" (status: "live"): strictly 5 active sample projects, excluding ended anh-sang-hoc-duong.
       for (const params of [{}, { sort: "newest" }, { category: "khong-ton-tai" }]) {
         const { html, doc } = await renderDiscovery(params)
         expect(doc.querySelector("[data-discovery-sample-showcase]")).toBeTruthy()
@@ -479,7 +567,16 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
         expect(html).not.toContain("Dữ liệu mẫu minh họa")
         const sampleGrid = doc.querySelector("[data-discovery-sample-grid]")
         const sampleCards = Array.from(doc.querySelectorAll("[data-sample-card]"))
-        expect(sampleCards).toHaveLength(6)
+        expect(sampleCards).toHaveLength(5)
+        const slugs = sampleCards.map((c) => c.getAttribute("data-sample-card"))
+        expect(slugs).not.toContain("anh-sang-hoc-duong")
+        expect(slugs).toEqual([
+          "nuoc-sach-ban-may",
+          "bua-com-vung-cao",
+          "nhip-cau-dan-sinh",
+          "ky-su-dai-viet",
+          "lang-gom-cham",
+        ])
         expect(sampleCards.every((c) => c.parentElement === sampleGrid)).toBe(true)
         expect(sampleCards.every((c) => c.className.split(/\s+/).includes("grid-rows-subgrid"))).toBe(true)
         expect(sampleCards.every((c) => c.querySelector('a[href^="/trai-nghiem?du-an="]') !== null)).toBe(true)
@@ -497,29 +594,80 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
             expect(img!.getAttribute("fetchpriority")).toBeNull()
           }
         })
-        expect(html).toContain("6 dự án")
+        expect(html).toContain("5 dự án")
         expect(html).not.toContain("Không có chiến dịch nào khớp bộ lọc")
-        expect(html).not.toContain("Đang xem")
-        expect(html).not.toContain("Xem thêm")
       }
 
-      // Type filter narrows the 0-DB sample showcase to 4 give or 2 back projects
-      const giveOnly = await renderDiscovery({ type: "give" })
-      expect(giveOnly.doc.querySelectorAll("[data-sample-card]")).toHaveLength(4)
-      expect(giveOnly.html).toContain("4 dự án")
+      // Type filter under default "Đang gây quỹ": 3 active give projects (excluding ended anh-sang-hoc-duong) and 2 active back projects.
+      const giveLive = await renderDiscovery({ type: "give" })
+      const giveLiveSlugs = Array.from(giveLive.doc.querySelectorAll("[data-sample-card]")).map((c) =>
+        c.getAttribute("data-sample-card")
+      )
+      expect(giveLiveSlugs).toEqual(["nuoc-sach-ban-may", "bua-com-vung-cao", "nhip-cau-dan-sinh"])
+      expect(giveLive.html).toContain("3 dự án")
 
-      const backOnly = await renderDiscovery({ type: "back" })
-      expect(backOnly.doc.querySelectorAll("[data-sample-card]")).toHaveLength(2)
-      expect(backOnly.html).toContain("2 dự án")
+      const backLive = await renderDiscovery({ type: "back" })
+      expect(backLive.doc.querySelectorAll("[data-sample-card]")).toHaveLength(2)
+      expect(backLive.html).toContain("2 dự án")
 
-      // Search query matching sample titles/summaries shows matching samples with active filter reset link
+      // "Đã kết thúc" (status: "ended"): shows ONLY ended sample campaign anh-sang-hoc-duong.
+      const endedOnly = await renderDiscovery({ status: "ended" })
+      const endedCards = Array.from(endedOnly.doc.querySelectorAll("[data-sample-card]"))
+      expect(endedCards.map((c) => c.getAttribute("data-sample-card"))).toEqual(["anh-sang-hoc-duong"])
+      expect(endedCards[0].querySelector("h3 a")?.textContent.trim()).toContain("(Dự án mẫu)")
+      expect(endedOnly.html).toContain("1 dự án")
+
+      // "Tất cả" (status: "all"): shows all 6 sample campaigns (5 live + 1 ended).
+      const allStatuses = await renderDiscovery({ status: "all" })
+      expect(allStatuses.doc.querySelectorAll("[data-sample-card]")).toHaveLength(6)
+      expect(allStatuses.html).toContain("6 dự án")
+
+      // Search query matching sample titles/summaries shows matching live samples with active filter reset link.
       const matchingQuery = await renderDiscovery({ q: "boardgame" })
       const matchedCards = Array.from(matchingQuery.doc.querySelectorAll("[data-sample-card]"))
       expect(matchedCards.map((c) => c.getAttribute("data-sample-card"))).toEqual(["ky-su-dai-viet"])
-      expect(matchingQuery.doc.querySelector("[data-discovery-sample-notice]")).toBeNull()
       expect(matchingQuery.doc.querySelector('a[aria-label="Bỏ tìm “boardgame”"]')?.getAttribute("href")).toBe(
         "/chien-dich"
       )
+    })
+
+    it("excludes stale closed or expired DB rows when filtering by 'Đang gây quỹ' (status === 'live', DOS/Give#760)", async () => {
+      const liveRow = campaignRow(1, "give")
+      const closedRow = campaignRow(2, "give", "closed")
+      const expiredRow = { ...campaignRow(3, "back"), ends_at: "2020-01-01T00:00:00.000Z" }
+      const malformedRow = { ...campaignRow(4, "give"), ends_at: "not-a-date" }
+      const rows = [liveRow, closedRow, expiredRow, malformedRow]
+
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: rows.length })) }
+        }
+        if (call.target === "campaigns") return { data: rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: [totalsRow(liveRow.id, "give")] }
+        return undefined
+      }
+
+      const { html, doc } = await renderDiscovery({})
+      const renderedCards = Array.from(doc.querySelectorAll("article"))
+      expect(renderedCards).toHaveLength(1)
+      expect(renderedCards[0].textContent).toContain("Chiến dịch số 1")
+      expect(html).not.toContain("Chiến dịch số 2")
+      expect(html).not.toContain("Chiến dịch số 3")
+      expect(html).not.toContain("Chiến dịch số 4")
+      expect(html).toContain("Đang xem 1 trên 1 chiến dịch")
+
+      // Open-ended live campaigns (`ends_at: null`) remain active.
+      const openEndedRow = { ...campaignRow(5, "give"), ends_at: null }
+      expect(filterActiveLiveCampaigns([openEndedRow, malformedRow], "live").campaigns).toEqual([openEndedRow])
+
+      // Unit-level helper verification across live, ended, all, and prelaunch statuses.
+      expect(filterExploreSampleCampaigns({ status: "prelaunch" })).toEqual([])
+      expect(filterExploreSampleCampaigns({ status: "ended" }).every((d) => isEndedSampleCampaign(d))).toBe(true)
+      expect(
+        filterActiveLiveCampaigns([liveRow, closedRow, expiredRow], "all", Date.parse("2026-12-16T00:00:00Z")).campaigns
+      ).toHaveLength(3)
     })
 
     it("renders filtered EmptyState ('Không có chiến dịch nào khớp bộ lọc') with quiet /trai-nghiem link when shown === 0 under non-matching filters", async () => {
@@ -528,7 +676,8 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
       for (const params of [
         { q: "không có" },
         { category: "y-te" },
-        { status: "ended" },
+        { status: "prelaunch" },
+        { status: "ended", type: "back" },
         { sort: "ending_soon" },
         { sort: "almost_funded" },
         { sort: "recently_audited" },
@@ -550,49 +699,13 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209)", () => {
     })
   })
 
-  describe("Discovery 2.0 quick-filter pills and statement freshness (DOS/Give#318)", () => {
-    it("marks the active pill current, toggles it back to featured on re-click, and pairs recently_audited with status=all from live/prelaunch", async () => {
-      const fromLive = await renderDiscovery({})
-      expect(navLinks(fromLive.doc, "Bộ lọc nổi bật")).toEqual([
-        { label: "Sắp hết hạn", href: "/chien-dich?sort=ending_soon", current: false },
-        { label: "Sắp đạt mục tiêu", href: "/chien-dich?sort=almost_funded", current: false },
-        { label: "Mới cập nhật sao kê", href: "/chien-dich?status=all&sort=recently_audited", current: false },
-      ])
-      expect(state.calls.some((c) => c.target === "rpc:public_campaign_statement_freshness")).toBe(false)
-
-      const activeAlmost = await renderDiscovery({ type: "give", sort: "almost_funded" })
-      expect(navLinks(activeAlmost.doc, "Bộ lọc nổi bật")).toEqual([
-        { label: "Sắp hết hạn", href: "/chien-dich?type=give&sort=ending_soon", current: false },
-        { label: "Sắp đạt mục tiêu", href: "/chien-dich?type=give", current: true },
-        {
-          label: "Mới cập nhật sao kê",
-          href: "/chien-dich?type=give&status=all&sort=recently_audited",
-          current: false,
-        },
-      ])
-
-      const fromPrelaunch = await renderDiscovery({ status: "prelaunch" })
-      expect(navLinks(fromPrelaunch.doc, "Bộ lọc nổi bật")).toEqual([
-        { label: "Sắp hết hạn", href: "/chien-dich?sort=ending_soon", current: false },
-        { label: "Sắp đạt mục tiêu", href: "/chien-dich?sort=almost_funded", current: false },
-        { label: "Mới cập nhật sao kê", href: "/chien-dich?status=all&sort=recently_audited", current: false },
-      ])
-
-      // Switching from status=all&sort=recently_audited to live-only pills resets status to default live.
-      const fromAuditedAll = await renderDiscovery({ status: "all", sort: "recently_audited" })
-      expect(navLinks(fromAuditedAll.doc, "Bộ lọc nổi bật")).toEqual([
-        { label: "Sắp hết hạn", href: "/chien-dich?sort=ending_soon", current: false },
-        { label: "Sắp đạt mục tiêu", href: "/chien-dich?sort=almost_funded", current: false },
-        { label: "Mới cập nhật sao kê", href: "/chien-dich?status=all", current: true },
-      ])
-    })
-
+  describe("statement freshness on recently_audited sort (DOS/Give#318)", () => {
     it("loads verified statement freshness on recently_audited, skips prelaunch rows, and renders 'Sao kê mới nhất: DD/MM/YYYY'", async () => {
       const id1 = "00000000-0000-4000-8000-000000000001"
       const id2 = "00000000-0000-4000-8000-000000000002"
       const rows = [
         campaignRow(1),
-        { ...campaignRow(2), status: "approved", prelaunch_public: true, starts_at: "2099-12-01T00:00:00Z" },
+        { ...campaignRow(2, "give", "approved"), prelaunch_public: true, starts_at: "2099-12-01T00:00:00Z" },
       ]
       state.handler = (call) => {
         if (call.target === "categories") return { data: CATEGORIES }

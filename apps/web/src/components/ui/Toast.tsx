@@ -125,7 +125,7 @@ export function ToastViewport({ className, ...props }: ComponentProps<typeof Toa
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 flex max-h-screen flex-col gap-2 outline-none",
+        "pointer-events-none fixed inset-x-4 bottom-[calc(88px+env(safe-area-inset-bottom))] z-50 flex max-h-[calc(100dvh-6rem)] flex-col gap-2 outline-none",
         "sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96 sm:max-w-[calc(100vw-3rem)] print:hidden",
         className
       )}
@@ -135,13 +135,17 @@ export function ToastViewport({ className, ...props }: ComponentProps<typeof Toa
 }
 
 /**
- * Floating toast surface variants (DESIGN.md 4, 5 & 10):
+ * Floating toast surface variants (DESIGN.md v2 Sections 4, 5, 6 & 10):
  * - Raised surface (`bg-raised`), 1px tone-aware border, `shadow-float`, 6px radius.
- * - 150ms opacity-only `@starting-style` transition (no scale or lift),
- *   respecting `prefers-reduced-motion`.
+ * - Discrete 150ms `@starting-style` + `allow-discrete` motion respecting `prefers-reduced-motion`.
  */
 export const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-md border bg-raised p-4 pr-11 text-fg opacity-100 shadow-float transition-opacity duration-150 ease-out data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+  [
+    "toast-surface",
+    "group pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-md border bg-raised p-4 pr-11 text-fg opacity-100 shadow-float transition-opacity duration-150 ease-out data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+    "[transition-behavior:allow-discrete]",
+    "motion-reduce:animate-none",
+  ],
   {
     variants: {
       tone: {

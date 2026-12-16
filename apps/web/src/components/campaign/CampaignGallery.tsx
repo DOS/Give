@@ -2,7 +2,7 @@
 
 import clsx from "clsx"
 import Image from "next/image"
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { ViewTransition, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import {
   DIALOG_CLOSE_BUTTON_CLASS,
@@ -37,6 +37,35 @@ export function isSafeGallerySrc(src: string, allowPrivate: boolean): boolean {
   return false
 }
 
+const RESERVED_GALLERY_TRANSITION_NAMES = new Set([
+  "none",
+  "auto",
+  "match-element",
+  "initial",
+  "inherit",
+  "unset",
+  "revert",
+  "revert-layer",
+])
+
+function sanitizeGalleryTransitionToken(raw: string): string {
+  const cleaned = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+  if (!cleaned || RESERVED_GALLERY_TRANSITION_NAMES.has(cleaned.toLowerCase())) return "item"
+  return cleaned
+}
+
+function sanitizeCustomGalleryIdent(raw: string): string {
+  const token = sanitizeGalleryTransitionToken(raw)
+  return /^[0-9]/.test(token) || token.startsWith("--") ? `vt-${token}` : token
+}
+
 /**
  * Responsive, keyboard-accessible campaign photo gallery with full-view lightbox
  * modal (DOS/Give#356). Renders zero external image hosts and fixed 16:9 tiles
@@ -45,10 +74,16 @@ export function isSafeGallerySrc(src: string, allowPrivate: boolean): boolean {
 export function CampaignGallery({
   photos,
   campaignTitle,
+  campaignSlug,
+  viewTransition = true,
   preview = false,
 }: {
   photos: readonly GalleryPhotoItem[]
   campaignTitle: string
+  /** Optional campaign slug so tile 0 pairs directly with `CampaignCard`'s `campaign-cover-<slug>` morph. */
+  campaignSlug?: string
+  /** Shared-element ViewTransition morph for primary tile 0 (`false` disables, string overrides). */
+  viewTransition?: boolean | string
   /** True on unpublished preview pages (uses unoptimized /media/private URLs). */
   preview?: boolean
 }) {
@@ -124,6 +159,15 @@ export function CampaignGallery({
     photoCount >= 3 && "sm:grid-cols-2 lg:grid-cols-3"
   )
 
+  const primaryTransitionName =
+    viewTransition === false
+      ? null
+      : typeof viewTransition === "string" && viewTransition.trim()
+        ? sanitizeCustomGalleryIdent(viewTransition)
+        : campaignSlug && campaignSlug.trim()
+          ? `campaign-cover-${sanitizeGalleryTransitionToken(campaignSlug)}`
+          : `campaign-gallery-cover-${sanitizeGalleryTransitionToken(validPhotos[0]!.id)}`
+
   return (
     <section id="thu-vien-anh" aria-labelledby="gallery-heading" className="scroll-mt-24">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -139,34 +183,45 @@ export function CampaignGallery({
           const openLabel = photo.alt
             ? `Xem phóng to ảnh ${index + 1}/${photoCount}: ${photo.alt}`
             : `Xem phóng to ảnh ${index + 1}/${photoCount} của ${campaignTitle.trim() || "chiến dịch"}`
+          const tileTransitionName = index === 0 ? primaryTransitionName : null
+          const tileButton = (
+            <button
+              type="button"
+              aria-label={openLabel}
+              data-view-transition={tileTransitionName ?? undefined}
+              onClick={(event) => {
+                triggerRef.current = event.currentTarget
+                setActiveIndex(index)
+              }}
+              className="group relative block aspect-video w-full cursor-pointer overflow-hidden rounded border border-border bg-surface text-left transition-colors duration-150 hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Image
+                src={photo.src}
+                unoptimized={preview}
+                alt={imgAlt}
+                fill
+                sizes={
+                  photoCount === 1
+                    ? "(min-width: 1024px) 792px, 100vw"
+                    : photoCount === 2
+                      ? "(min-width: 1024px) 388px, (min-width: 640px) 50vw, 100vw"
+                      : "(min-width: 1024px) 256px, (min-width: 640px) 50vw, 100vw"
+                }
+                className="object-cover"
+              />
+            </button>
+          )
 
           return (
             <li key={photo.id} className="min-w-0">
               <figure className="min-w-0">
-                <button
-                  type="button"
-                  aria-label={openLabel}
-                  onClick={(event) => {
-                    triggerRef.current = event.currentTarget
-                    setActiveIndex(index)
-                  }}
-                  className="group relative block aspect-video w-full cursor-pointer overflow-hidden rounded border border-border bg-surface text-left transition-colors duration-150 hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <Image
-                    src={photo.src}
-                    unoptimized={preview}
-                    alt={imgAlt}
-                    fill
-                    sizes={
-                      photoCount === 1
-                        ? "(min-width: 1024px) 792px, 100vw"
-                        : photoCount === 2
-                          ? "(min-width: 1024px) 388px, (min-width: 640px) 50vw, 100vw"
-                          : "(min-width: 1024px) 256px, (min-width: 640px) 50vw, 100vw"
-                    }
-                    className="object-cover"
-                  />
-                </button>
+                {tileTransitionName ? (
+                  <ViewTransition name={tileTransitionName} share="give-cover-morph" default="none">
+                    {tileButton}
+                  </ViewTransition>
+                ) : (
+                  tileButton
+                )}
                 {photo.alt && (
                   <figcaption className="mt-2 line-clamp-2 text-sm break-words text-muted">{photo.alt}</figcaption>
                 )}

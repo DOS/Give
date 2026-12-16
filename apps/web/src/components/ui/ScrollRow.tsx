@@ -140,7 +140,11 @@ export function ScrollRow({
         ref={row}
         // RingBoxScroll keeps this row where its own keyboard reveal left it.
         data-scroll-row=""
-        className={clsx("flex [scrollbar-width:none] items-center overflow-x-auto", ringRoom && "px-[5px]", className)}
+        className={clsx(
+          "flex [scrollbar-width:none] items-center overflow-x-auto overscroll-x-contain",
+          ringRoom && "px-[5px]",
+          className
+        )}
       >
         {children}
       </Row>
@@ -150,7 +154,7 @@ export function ScrollRow({
           fade,
           fadeClassName,
           ringRoom ? "left-[5px]" : "left-0",
-          "bg-linear-to-r from-bg to-transparent",
+          "bg-linear-to-r from-bg via-bg/85 to-transparent",
           more.left ? "opacity-100" : "opacity-0"
         )}
       />
@@ -160,7 +164,7 @@ export function ScrollRow({
           fade,
           fadeClassName,
           ringRoom ? "right-[5px]" : "right-0",
-          "bg-linear-to-l from-bg to-transparent",
+          "bg-linear-to-l from-bg via-bg/85 to-transparent",
           more.right ? "opacity-100" : "opacity-0"
         )}
       />

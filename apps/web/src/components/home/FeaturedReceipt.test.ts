@@ -104,7 +104,46 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     const statementLink = Array.from(doc.querySelectorAll("a")).find((a) => a.textContent.trim() === "Xem sao kê")
     expect(statementLink?.getAttribute("href")).toBe("/chien-dich/bua-com-vung-cao/sao-ke")
     expect(statementLink?.getAttribute("aria-label")).toBe("Xem sao kê của Bữa cơm vùng cao cho em")
+    expect(doc.querySelector("[data-featured-receipt]")).toBeTruthy()
+    expect(doc.querySelector("[data-featured-media]")).toBeTruthy()
+    expect(html).toContain("Tài khoản riêng xác minh")
     expect(doc.querySelector("svg")).toBeTruthy()
+  })
+
+  it("renders high-priority 16:9 cover photography or CoverPlaceholder fallback (DOS/Give#760)", () => {
+    const withCover = renderReceipt(
+      makeCampaign({
+        cover: { storage_path: "campaigns/bua-com/cover.webp", alt: "Học sinh dùng bữa trưa tại điểm trường" },
+      }),
+      makeTotals()
+    )
+    const media = withCover.doc.querySelector("[data-featured-media]")
+    expect(media).toBeTruthy()
+    expect(media?.className.split(/\s+/)).toContain("aspect-video")
+    const img = media?.querySelector("img")
+    expect(img).toBeTruthy()
+    expect(decodeURIComponent(img?.getAttribute("src") ?? "")).toContain("/media/public/campaigns/bua-com/cover.webp")
+    expect(img?.getAttribute("alt")).toBe("Học sinh dùng bữa trưa tại điểm trường")
+    expect(img?.getAttribute("fetchpriority")).toBe("high")
+    expect(img?.getAttribute("loading")).not.toBe("lazy")
+    expect(withCover.html).toContain("Tài khoản riêng xác minh")
+    expect(withCover.html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+    )
+
+    const fallbackAlt = renderReceipt(
+      makeCampaign({
+        cover: { storage_path: "campaigns/bua-com/cover-2.webp", alt: null },
+      }),
+      makeTotals()
+    )
+    expect(fallbackAlt.doc.querySelector("[data-featured-media] img")?.getAttribute("alt")).toBe(
+      "Bữa cơm vùng cao cho em"
+    )
+
+    const withoutCover = renderReceipt(makeCampaign({ cover: null }), makeTotals())
+    expect(withoutCover.doc.querySelector("[data-featured-media] img")).toBeNull()
+    expect(withoutCover.doc.querySelector("[data-featured-media] svg")).toBeTruthy()
   })
 
   it("explains non-donation inbound money (other_in_amount) on give campaigns and excludes it from goal progress", () => {
@@ -161,6 +200,7 @@ describe("FeaturedReceipt (DOS/Give#233)", () => {
     )
 
     expect(live.html).toContain("Dự án")
+    expect(live.html).toContain("Cam kết công khai")
     expect(live.html).toContain("Theo các cam kết đã ghi nhận")
     expect(live.rows).toEqual([
       ["Đã cam kết", norm(formatVnd(60_000_000))],

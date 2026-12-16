@@ -8,13 +8,11 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Dropdown } from "@/components/ui/Dropdown"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "@/components/ui/icons"
-import { ScrollRow } from "@/components/ui/ScrollRow"
-import { FilterNav, SegmentedNav } from "@/components/ui/Tabs"
+import { SegmentedNav } from "@/components/ui/Tabs"
 import { TagLink } from "@/components/ui/Tag"
 import {
   categoriesFor,
   DEFAULT_DISCOVERY,
-  DISCOVERY_HIGHLIGHT_PILLS,
   DISCOVERY_MAX_PAGE,
   DISCOVERY_PAGE_SIZE,
   DISCOVERY_SORTS,
@@ -27,9 +25,11 @@ import {
   parseDiscoveryFilters,
   type CampaignType,
 } from "@/lib/campaigns"
-import { filterSampleCampaigns } from "@/lib/demo-campaign"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
+
+import { filterActiveLiveCampaigns, filterExploreSampleCampaigns } from "./explore-filters"
+import { ExploreFilterSheet } from "./ExploreFilterSheet"
 
 const DISCOVERY_TITLE = "Khám phá chiến dịch"
 const DISCOVERY_DESCRIPTION = "Khám phá các chiến dịch từ thiện và dự án sáng tạo minh bạch từng đồng trên Give."
@@ -72,6 +72,8 @@ const COUNT = new Intl.NumberFormat("vi-VN")
 
 /** Lets the category button shrink in the filter row from 768px (see MenuSummary). */
 const SHRINK = "md:min-w-0 md:shrink"
+
+const ACTIVE_DROPDOWN_SUMMARY_CLASS = "border-primary bg-primary-soft font-semibold text-primary hover:bg-primary-soft"
 
 /** The id of the n-th card (1-based), so "Xem thêm" can land on the first new one. */
 const cardId = (n: number) => `chien-dich-${n}`
@@ -168,7 +170,27 @@ export default async function CampaignsPage({
   const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
   const category = rawFilters.category ? (visibleCategories.find((c) => c.slug === rawFilters.category) ?? null) : null
   const filters = { ...rawFilters, category: category?.slug ?? null }
-  const { campaigns, total } = await listPublicCampaigns(db, filters, categories, filters.page * DISCOVERY_PAGE_SIZE)
+  // `listPublicCampaigns` fetches cumulative `LIMIT (page * PAGE_SIZE)` from row 1 (no SQL OFFSET).
+  // When a full page drops newly-expired `live` rows before cron finalizes them, top up once so page N stays full.
+  const requestedLimit = filters.page * DISCOVERY_PAGE_SIZE
+  let rawPage = await listPublicCampaigns(db, filters, categories, requestedLimit)
+  let filteredLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
+  if (
+    filteredLive.droppedCount > 0 &&
+    rawPage.campaigns.length >= requestedLimit &&
+    rawPage.total > rawPage.campaigns.length
+  ) {
+    const topUpLimit = Math.min(DISCOVERY_MAX_PAGE * DISCOVERY_PAGE_SIZE, requestedLimit + filteredLive.droppedCount)
+    if (topUpLimit > requestedLimit) {
+      rawPage = await listPublicCampaigns(db, filters, categories, topUpLimit)
+      filteredLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
+    }
+  }
+  const campaigns = filteredLive.campaigns.slice(0, requestedLimit)
+  const total =
+    rawPage.campaigns.length >= rawPage.total
+      ? filteredLive.campaigns.length
+      : Math.max(campaigns.length, rawPage.total - filteredLive.droppedCount)
   const nonPrelaunchIds = campaigns.filter((c) => c.status !== "approved").map((c) => c.id)
   const [totals, statementFreshness] = await Promise.all([
     listMoneyTotals(db, nonPrelaunchIds),
@@ -196,61 +218,53 @@ export default async function CampaignsPage({
   }
   const shown = campaigns.length
   const more = shown < total && filters.page < DISCOVERY_MAX_PAGE
-  const canShowSamples =
-    shown === 0 && !category && filters.status === DEFAULT_DISCOVERY.status && !isDiscoveryHighlightSort(filters.sort)
-  const sampleFallback = canShowSamples ? filterSampleCampaigns({ type: filters.type, q: filters.q }) : []
+  const canShowSamples = shown === 0 && !category && !isDiscoveryHighlightSort(filters.sort)
+  const sampleFallback = canShowSamples
+    ? filterExploreSampleCampaigns({ type: filters.type, q: filters.q, status: filters.status })
+    : []
   const countText =
     sampleFallback.length > 0 ? `${COUNT.format(sampleFallback.length)} dự án` : `${COUNT.format(total)} chiến dịch`
 
   return (
-    <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
+    <div className="container-page pt-6 pb-16 sm:pt-12 lg:pb-24">
       <h1 className="text-h1-phone tracking-tight sm:text-h1">Khám phá chiến dịch</h1>
       <p className="mt-2 max-w-[68ch] text-muted">Ủng hộ một hoàn cảnh, hoặc đồng hành cùng một dự án sáng tạo.</p>
 
-      {/* The header search is hidden below 768px; this one also works without JavaScript. */}
-      <form action="/chien-dich" method="get" className="mt-6 md:hidden" role="search">
-        {filters.type && <input type="hidden" name="type" value={filters.type} />}
-        {filters.category && <input type="hidden" name="category" value={filters.category} />}
-        {filters.status !== "live" && <input type="hidden" name="status" value={filters.status} />}
-        {filters.sort !== "featured" && <input type="hidden" name="sort" value={filters.sort} />}
-        <label htmlFor="q" className="sr-only">
-          Tìm chiến dịch
-        </label>
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-          <input
-            id="q"
-            name="q"
-            type="search"
-            defaultValue={filters.q ?? ""}
-            placeholder="Tìm chiến dịch, dự án"
-            className="field pl-10"
-            minLength={2}
-            maxLength={80}
+      <div
+        data-explore-filter-bar
+        className="mt-4 flex flex-col gap-3 border-b border-border pb-4 sm:mt-6 sm:pb-6 md:flex-row md:items-center md:gap-2 lg:gap-3"
+      >
+        <SegmentedNav
+          label="Loại chiến dịch"
+          className="w-fit max-w-full overflow-x-auto"
+          items={TYPE_TABS.map((tab) => ({
+            href: discoveryHref({ ...keep, type: tab.value, category: null }),
+            label: tab.label,
+            current: filters.type === tab.value,
+          }))}
+        />
+
+        <div className="flex items-center justify-between gap-3 md:hidden">
+          <p className="min-w-0 truncate text-sm text-muted tabular-nums">
+            <span className="font-semibold text-fg">{countText}</span>
+            {" · "}
+            <span>{status.label}</span>
+          </p>
+          <ExploreFilterSheet
+            filters={filters}
+            categories={visibleCategories}
+            activeCategoryName={category?.name ?? null}
+            statusLabel={status.label}
+            sortLabel={sort.label}
+            countText={countText}
           />
         </div>
-      </form>
 
-      <div className="mt-6 border-b border-border pb-4 sm:mt-8 sm:pb-6">
-        {/* Room for the focus rings the scrolling row would clip: at the ends (ringRoom) and, here, above and below. */}
-        <ScrollRow
-          ringRoom
-          coverClassName="md:hidden"
-          wrapClassName="-my-1"
-          className="gap-2 py-1 md:overflow-visible lg:gap-3"
-        >
-          <SegmentedNav
-            label="Loại chiến dịch"
-            items={TYPE_TABS.map((tab) => ({
-              href: discoveryHref({ ...keep, type: tab.value, category: null }),
-              label: tab.label,
-              current: filters.type === tab.value,
-            }))}
-          />
+        <div className="hidden min-w-0 flex-1 items-center gap-2 md:flex lg:gap-3">
           <Dropdown
             title="Danh mục"
             className={SHRINK}
-            summaryClassName="max-w-60 md:max-w-full"
+            summaryClassName={clsx("max-w-60 bg-raised md:max-w-full", category && ACTIVE_DROPDOWN_SUMMARY_CLASS)}
             summary={<MenuSummary name="Danh mục" value={category?.name ?? null} nameFrom="xl" />}
           >
             <MenuLinks
@@ -265,7 +279,14 @@ export default async function CampaignsPage({
               }))}
             />
           </Dropdown>
-          <Dropdown title="Trạng thái" summary={<MenuSummary name="Trạng thái" value={status.label} />}>
+          <Dropdown
+            title="Trạng thái"
+            summaryClassName={clsx(
+              "bg-raised",
+              filters.status !== DEFAULT_DISCOVERY.status && ACTIVE_DROPDOWN_SUMMARY_CLASS
+            )}
+            summary={<MenuSummary name="Trạng thái" value={status.label} />}
+          >
             <MenuLinks
               label="Trạng thái"
               items={DISCOVERY_STATUSES.map((s) => ({
@@ -276,10 +297,14 @@ export default async function CampaignsPage({
             />
           </Dropdown>
           <div className="ml-auto flex shrink-0 items-center gap-4 pl-2">
-            <p className="hidden shrink-0 text-sm text-muted lg:block">{countText}</p>
+            <p className="hidden shrink-0 text-sm text-muted tabular-nums lg:block">{countText}</p>
             <Dropdown
               title="Sắp xếp"
               panelClassName="md:right-0 md:left-auto"
+              summaryClassName={clsx(
+                "bg-raised",
+                filters.sort !== DEFAULT_DISCOVERY.sort && ACTIVE_DROPDOWN_SUMMARY_CLASS
+              )}
               summary={<MenuSummary name="Sắp xếp" value={sort.label} nameFrom="xl" />}
             >
               <MenuLinks
@@ -292,25 +317,9 @@ export default async function CampaignsPage({
               />
             </Dropdown>
           </div>
-        </ScrollRow>
-        <FilterNav
-          label="Bộ lọc nổi bật"
-          className="mt-2"
-          items={DISCOVERY_HIGHLIGHT_PILLS.map((pill) => {
-            const active = filters.sort === pill.value
-            const targetStatus =
-              pill.value === "recently_audited" ? (filters.status === "ended" ? "ended" : "all") : "live"
-            return {
-              href: active
-                ? discoveryHref({ ...keep, sort: DEFAULT_DISCOVERY.sort })
-                : discoveryHref({ ...keep, status: targetStatus, sort: pill.value }),
-              label: pill.label,
-              current: active,
-            }
-          })}
-        />
-        <p className="mt-2 text-sm text-muted lg:hidden">{countText}</p>
+        </div>
       </div>
+      <p className="mt-3 hidden text-sm text-muted tabular-nums md:block lg:hidden">{countText}</p>
 
       {filtered && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">

@@ -1,20 +1,25 @@
+import Image from "next/image"
 import Link from "next/link"
 
 import { TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
+import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { ShieldIcon } from "@/components/ui/icons"
+import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
+import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
 import { MoneyRow } from "@/components/ui/Money"
 import type { CardCampaign } from "@/lib/campaigns"
+import { publicCoverUrl } from "@/lib/cover-urls"
 import { daysLeft, formatVnd, progressPercent } from "@/lib/format"
 import { raisedAmount, remainingAmount, statementHref, type MoneyTotals } from "@/lib/statement"
 
 /**
  * The home hero's statement card (DESIGN.md 8): the featured campaign as a
- * receipt of its public statement: what came in, what went back to donors,
- * what was spent and what remains (give), or pledged against the goal
- * (back). The figures are the same ones the campaign page and its statement
- * show. It floats, so it carries the floating shadow.
+ * receipt of its public statement — real 16:9 campaign photography (or a calm
+ * semantic placeholder when no cover exists) paired with verified account tags
+ * and tabular ledger figures underneath. The figures are the same ones the
+ * campaign page and its statement show. It floats, so it carries the floating
+ * shadow.
  */
 export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; totals: MoneyTotals | undefined }) {
   const isGive = campaign.type === "give"
@@ -29,14 +34,42 @@ export function FeaturedReceipt({ campaign, totals }: { campaign: CardCampaign; 
   ].filter(Boolean)
 
   return (
-    <article className="min-w-0 card shadow-float">
-      <div className="border-b border-dashed border-border p-4 sm:p-6">
-        <TypeBadge type={campaign.type} />
+    <article data-featured-receipt className="min-w-0 overflow-hidden card shadow-float">
+      <div
+        data-featured-media
+        className="relative aspect-video w-full overflow-hidden border-b border-border bg-surface"
+      >
+        {campaign.cover?.storage_path ? (
+          <Image
+            src={publicCoverUrl(campaign.cover.storage_path)}
+            alt={campaign.cover.alt || campaign.title}
+            fill
+            priority
+            fetchPriority="high"
+            sizes="(min-width: 1024px) 384px, (min-width: 640px) 440px, calc(100vw - 32px)"
+            className="object-cover"
+          />
+        ) : (
+          <CoverPlaceholder type={campaign.type} />
+        )}
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-2">
+          <TypeBadge type={campaign.type} className="shadow-float" />
+          <Badge
+            tone="info"
+            className="shadow-float"
+            icon={<CheckBadgeIcon width={14} height={14} className="shrink-0 text-primary" />}
+          >
+            {isGive ? "Tài khoản riêng xác minh" : "Cam kết công khai"}
+          </Badge>
+        </div>
+      </div>
+
+      <div className="border-b border-dashed border-border px-4 py-3 sm:px-6 sm:py-4">
         {/* The clamp sits on the link, not the h2: an element's own outline is
             not clipped by its own overflow, so the focus ring stays whole
             (DESIGN.md 6, Focus ring). `w-fit` keeps a one-line title's ring on
             its text. */}
-        <h2 className="mt-3 text-h3 break-words">
+        <h2 className="text-h3 break-words">
           <Link
             href={`/chien-dich/${campaign.slug}`}
             className="line-clamp-2 w-fit max-w-full hover:underline hover:underline-offset-4"

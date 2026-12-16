@@ -56,7 +56,11 @@ export function DialogOverlay({ className, ...props }: ComponentProps<typeof Dia
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
+        "dialog-overlay",
         "fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-scrim p-4 text-left opacity-100 transition-opacity duration-150 ease-out data-[state=closed]:opacity-0 motion-reduce:transition-none starting:opacity-0",
+        "max-sm:items-end max-sm:p-0",
+        "[transition-behavior:allow-discrete]",
+        "motion-reduce:animate-none",
         className
       )}
       {...props}
@@ -68,7 +72,8 @@ export function DialogOverlay({ className, ...props }: ComponentProps<typeof Dia
  * Floating modal dialog surface rendered in a portal inside `DialogOverlay`.
  *
  * Styled strictly with Give semantic tokens (`bg-raised`, `border-border`,
- * `shadow-float`, 6px radius) and 150ms opacity-only motion (no scale/lift).
+ * `shadow-float`, 6px radius), responsive `max-sm:` mobile Bottom Sheet geometry,
+ * and discrete top-layer entry/exit motion (DESIGN.md v2 Sections 6 & 10).
  */
 export function DialogContent({
   className,
@@ -123,11 +128,23 @@ export function DialogContent({
           data-slot="dialog-content"
           aria-modal="true"
           className={cn(
-            "relative max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-md border border-border bg-raised p-4 text-left text-fg opacity-100 shadow-float transition-opacity duration-150 ease-out focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary data-[state=closed]:opacity-0 motion-reduce:transition-none sm:p-6 starting:opacity-0",
+            "dialog-content",
+            "relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-md border border-border bg-raised p-4 text-left text-fg opacity-100 shadow-float transition-opacity duration-150 ease-out focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary data-[state=closed]:opacity-0 motion-reduce:transition-none sm:p-6 starting:opacity-0",
+            "max-sm:max-h-[88dvh] max-sm:max-w-none",
+            "max-sm:rounded-t-md max-sm:rounded-b-none",
+            "max-sm:border-x-0 max-sm:border-b-0",
+            "max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
+            "[transition-behavior:allow-discrete]",
+            "motion-reduce:animate-none",
             className
           )}
           {...props}
         >
+          <div
+            data-slot="dialog-grabber"
+            aria-hidden="true"
+            className="mx-auto mb-3 h-1 w-10 shrink-0 rounded bg-border sm:hidden print:hidden"
+          />
           {children}
           {showCloseButton && (
             <DialogPrimitive.Close

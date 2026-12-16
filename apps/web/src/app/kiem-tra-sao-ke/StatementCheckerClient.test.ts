@@ -40,7 +40,11 @@ vi.mock("@/lib/statement-checker", async (importOriginal) => {
   }
 })
 
-import { buildStatementCheckerShareSummary, StatementCheckerClient } from "./StatementCheckerClient"
+import {
+  buildStatementCheckerShareSummary,
+  resolveStatementCheckerFileKind,
+  StatementCheckerClient,
+} from "./StatementCheckerClient"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -64,6 +68,9 @@ afterEach(() => {
   restorePolyfills()
   extractGridOverride.impl = null
   extractGridOverride.callCount = 0
+  window.location.href = "https://give.vn/"
+  Reflect.deleteProperty(window, "gtag")
+  Reflect.deleteProperty(window, "dataLayer")
   vi.unstubAllGlobals()
 })
 
@@ -103,40 +110,142 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, DOS/Give#607)", () => {
-  it("renders dropzone-first layout above sample strip with zero Bước 1/Bước 2 labels and detection summary", () => {
+describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, DOS/Give#607, DOS/Give#755)", () => {
+  it("renders tactile dashed dropzone above 9-bank ScrollRow strip with zero nested input card, tabular-nums KPIs, and single bottom result share bar", () => {
     renderChecker()
 
     const textOnLoad = normalizeText(container.textContent)
-    // Zero "Bước 1" / "Bước 2" friction copy
+    // Zero "Bước 1" / "Bước 2" friction copy and zero redundant pre-dropzone card headings
     expect(textOnLoad).not.toContain("Bước 1")
     expect(textOnLoad).not.toContain("Bước 2")
+    expect(textOnLoad).not.toContain("Kiểm tra sao kê ngân hàng tự động")
+    expect(textOnLoad).not.toContain("Kiểm tra tệp sao kê từ máy bạn")
 
-    // Dropzone appears BEFORE the secondary sample strip in DOM order
+    // Dropzone sits directly at the top with no outer .card wrapper, preceding the 9-bank quick-chip strip
+    const inputWrapper = container.querySelector("[data-statement-input-card]")!
+    expect(inputWrapper.className).not.toContain("card")
     const dropzone = container.querySelector("[data-dropzone]")!
     const sampleStrip = container.querySelector("[data-sample-strip]")!
     const firstSampleBtn = container.querySelector("[data-sample-bank]")!
     expect(dropzone).not.toBeNull()
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+    expect(dropzone.className).toContain("border-dashed")
+    expect(dropzone.className).toContain("border-border")
+    expect(dropzone.className).toContain("bg-surface")
     expect(sampleStrip).not.toBeNull()
+    expect(sampleStrip.querySelector("[data-scroll-row]")).not.toBeNull()
     expect(dropzone.compareDocumentPosition(sampleStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(dropzone.compareDocumentPosition(firstSampleBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    // Dropzone input accepts .pdf alongside CSV/TSV/TXT/XLSX and highlights PDF limits
+    // Dropzone input accepts .pdf alongside CSV/TSV/TXT/XLSX and states concise size/row limits
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
     expect(fileInput.getAttribute("accept")).toBe(".csv,.tsv,.txt,.xlsx,.pdf")
-    expect(textOnLoad).toContain("PDF")
+    expect(textOnLoad).toContain("PDF gốc")
     expect(textOnLoad).toContain("15 MB")
     expect(textOnLoad).toContain("150 trang")
     expect(textOnLoad).toContain("5 MB")
+    expect(textOnLoad).toContain("5.000 dòng")
     expect(textOnLoad).toContain("0 tải lên máy chủ")
 
-    // Clear 47-bank auto-detection messaging & reassuring detection summary on preloaded MB Bank
-    expect(textOnLoad).toContain("47 ngân hàng NAPAS")
-    expect(textOnLoad).toContain("Chưa có tệp sẵn? Xem nhanh sao kê mẫu (9 ngân hàng):")
+    // 1-tap sample prompt & reassuring detection summary on preloaded MB Bank
+    expect(textOnLoad).toContain("Thử ngay sao kê mẫu 1 chạm (9 ngân hàng):")
     expect(normalizeText(container.querySelector('[data-detected-bank="mb"]')?.textContent)).toContain("970422")
     expect(normalizeText(container.querySelector('[data-detection-method="dedicated"]')?.textContent)).toContain(
       "Tự động nhận diện chuẩn MB Bank"
     )
+
+    // Tabular figures on all 4 KPI totals & counts + swipeable filter chip ScrollRow
+    for (const kpiSelector of [
+      "[data-kpi-total]",
+      "[data-kpi-matched]",
+      "[data-kpi-unmatched]",
+      "[data-kpi-outbound]",
+    ]) {
+      const kpiBox = container.querySelector(kpiSelector)!
+      expect(kpiBox).not.toBeNull()
+      expect(kpiBox.querySelector("dd")?.className).toContain("tabular-nums")
+      expect(kpiBox.querySelector("p")?.className).toContain("tabular-nums")
+    }
+    expect(container.querySelector('[role="search"] [data-scroll-row]')).not.toBeNull()
+
+    // Contextual result share bar sits cleanly AFTER the ledger table (not mid-workspace inside KPI card)
+    const kpiCard = container.querySelector("[data-statement-kpi-card]")!
+    const ledgerCard = container.querySelector("[data-statement-ledger-card]")!
+    const resultShareBar = container.querySelector("[data-statement-result-share]")!
+    expect(kpiCard.querySelector("[data-statement-result-share]")).toBeNull()
+    expect(ledgerCard.compareDocumentPosition(resultShareBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("highlights dashed dropzone on dragenter/dragover, ignores child dragleave, resets on outer dragleave, and parses dropped CSV locally", async () => {
+    renderChecker()
+
+    const dropzone = container.querySelector<HTMLDivElement>("[data-dropzone]")!
+    const innerChild = dropzone.querySelector("p")!
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+
+    // Drag enter highlights the dropzone with primary border + soft primary surface
+    act(() => {
+      const dragEnter = new Event("dragenter", { bubbles: true, cancelable: true })
+      dropzone.dispatchEvent(dragEnter)
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("true")
+    expect(dropzone.className).toContain("border-primary")
+    expect(dropzone.className).toContain("bg-primary-soft")
+    expect(normalizeText(dropzone.textContent)).toContain(
+      "Thả tệp sao kê vào đây để tự động nhận diện và đối soát ngay"
+    )
+
+    // Drag leave into an inner child element must NOT flicker off data-dragging
+    act(() => {
+      const childLeave = new MouseEvent("dragleave", {
+        bubbles: true,
+        cancelable: true,
+        relatedTarget: innerChild,
+      })
+      dropzone.dispatchEvent(childLeave)
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("true")
+
+    // Drag leave outside the dropzone resets resting state
+    act(() => {
+      const outerLeave = new MouseEvent("dragleave", {
+        bubbles: true,
+        cancelable: true,
+        relatedTarget: document.body,
+      })
+      dropzone.dispatchEvent(outerLeave)
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+    expect(dropzone.className).toContain("border-border")
+    expect(dropzone.className).toContain("bg-surface")
+
+    // Drag over + drop parses the dropped statement file 100% locally
+    act(() => {
+      dropzone.dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }))
+    })
+    expect(dropzone.getAttribute("data-dragging")).toBe("true")
+
+    const droppedCsv = [
+      "Ngày GD,Số CT,Ghi nợ,Ghi có,Số dư,Nội dung chi tiết",
+      '03/11/2026,CT88,0,1.500.000,11.500.000,"GV-DEMO-755 LE VAN C 0900000888"',
+    ].join("\n")
+    const droppedFile = new File([droppedCsv], "keo-tha-sao-ke.csv", { type: "text/csv" })
+    const dt = new DataTransfer()
+    dt.items.add(droppedFile)
+
+    await act(async () => {
+      const dropEvent = new Event("drop", { bubbles: true, cancelable: true })
+      Object.defineProperty(dropEvent, "dataTransfer", { value: dt, configurable: true })
+      dropzone.dispatchEvent(dropEvent)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(dropzone.getAttribute("data-dragging")).toBe("false")
+    expect(container.querySelector('[data-source-badge="local_file"]')).not.toBeNull()
+    expect(container.querySelector("[data-local-file-name]")?.textContent).toContain("keo-tha-sao-ke.csv")
+    expect(normalizeText(container.textContent)).toContain("09****888")
+    expect(normalizeText(container.textContent)).not.toContain("0900000888")
   })
 
   it("preloads MB Bank sample in 0 clicks and switches cleanly across all 9 bank presets with masked PII", () => {
@@ -1354,5 +1463,141 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       container.querySelector<HTMLButtonElement>('[data-sample-bank="tcb"]')!.click()
     })
     expect(summaryCard.querySelector("[data-ai-summary-result]")).toBeNull()
+  })
+
+  it("emits strictly allowlisted zero-PII GA4 events for sample banks, local file kinds, and 1-click AI summary without leaking filenames or PII (DOS/Give#769)", async () => {
+    expect(resolveStatementCheckerFileKind("sao-ke-nguyen-van-a-0912345678.PDF")).toBe("pdf")
+    expect(resolveStatementCheckerFileKind("vcb-19034567890123.csv")).toBe("csv")
+    expect(resolveStatementCheckerFileKind("bidv.TSV")).toBe("tsv")
+    expect(resolveStatementCheckerFileKind("mb-bank.xlsx")).toBe("xlsx")
+    expect(resolveStatementCheckerFileKind("export.txt")).toBe("other")
+    expect(resolveStatementCheckerFileKind("scan.docx")).toBe("other")
+    expect(resolveStatementCheckerFileKind("no-extension")).toBe("other")
+
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/kiem-tra-sao-ke"
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          summary: {
+            headlineVi: "Tóm tắt đối soát chuẩn.",
+            inflowOutflowDigestVi: "Tổng thu 1.000.000 ₫.",
+            transparencyHighlightsVi: ["Khớp số dư liên tục."],
+            watchoutsVi: [],
+            decree93NoteVi: "0 byte PII.",
+            shareableSummaryVi: "[Give.vn] 0 byte PII.",
+            provider: "deterministic",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    // 0 GA4 events emitted on initial 0-click sample preload.
+    expect(gtagSpy).not.toHaveBeenCalled()
+
+    // 1. Sample bank click -> uppercase bank_code only
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')!.click()
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_checker_sample", {
+      bank_code: "VCB",
+    })
+
+    // 2. 1-click AI summary while viewing sample -> source: "sample"
+    const aiSummaryTrigger = container.querySelector<HTMLButtonElement>(
+      "[data-statement-ai-summary] [data-ai-summary-trigger]"
+    )!
+    await act(async () => {
+      aiSummaryTrigger.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_ai_summary_click", {
+      source: "sample",
+    })
+
+    // Clicking copy summary button inside StatementAiSummaryCard must NOT re-fire statement_ai_summary_click.
+    const countAfterSampleAi = gtagSpy.mock.calls.length
+    const copySummaryBtn = container.querySelector<HTMLButtonElement>("[data-ai-summary-copy]")!
+    await act(async () => {
+      copySummaryBtn.click()
+    })
+    expect(gtagSpy).toHaveBeenCalledTimes(countAfterSampleAi)
+
+    // 3. Local file select/drop -> extension enum ONLY (zero filename, size, phone, CCCD, or account number!)
+    extractGridOverride.impl = async () => ({
+      grid: [
+        ["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK"],
+        ["Ngày giao dịch", "Số bút toán", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung giao dịch"],
+        [
+          "05/11/2026",
+          "FT-SECRET-769",
+          "0",
+          "1.000.000",
+          "11.000.000",
+          "NGUYEN VAN BI MAT 0912345678 CCCD 079123456789 STK 19034567890123",
+        ],
+      ],
+      truncatedByParser: false,
+      pdfMeta: { totalPages: 1, processedPages: 1, truncatedByPages: false },
+    })
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(
+      fileInput,
+      new File(["%PDF-1.4\n"], "sao-ke-nguyen-van-bi-mat-0912345678-19034567890123.pdf", {
+        type: "application/pdf",
+      })
+    )
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("sao-ke-nguyen-van-bi-mat"))
+    )
+
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_checker_file", {
+      file_kind: "pdf",
+    })
+
+    // 4. 1-click AI summary while viewing local file -> source: "local_file"
+    const localAiTrigger = container.querySelector<HTMLButtonElement>(
+      "[data-statement-ai-summary] [data-ai-summary-trigger]"
+    )!
+    await act(async () => {
+      localAiTrigger.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_ai_summary_click", {
+      source: "local_file",
+    })
+
+    const serializedCalls = JSON.stringify(gtagSpy.mock.calls)
+    expect(serializedCalls).not.toContain("sao-ke-nguyen-van-bi-mat")
+    expect(serializedCalls).not.toContain("0912345678")
+    expect(serializedCalls).not.toContain("079123456789")
+    expect(serializedCalls).not.toContain("19034567890123")
+    expect(serializedCalls).not.toContain("NGUYEN VAN BI MAT")
+    expect(serializedCalls).not.toContain("FT-SECRET-769")
+
+    // 5. Restricted route suppression & throwing gtag resilience
+    gtagSpy.mockClear()
+    window.location.href = "https://give.vn/embed/kiem-tra-sao-ke"
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="bidv"]')!.click()
+    })
+    expect(gtagSpy).not.toHaveBeenCalled()
+
+    window.location.href = "https://give.vn/kiem-tra-sao-ke"
+    window.gtag = () => {
+      throw new Error("Adblocker")
+    }
+    expect(() => {
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[data-sample-bank="acb"]')!.click()
+      })
+    }).not.toThrow()
+    expect(container.querySelector('[data-detected-bank="acb"]')).not.toBeNull()
   })
 })

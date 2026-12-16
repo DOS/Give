@@ -155,6 +155,13 @@ describe("ScrollRow keyboard reveal", () => {
     focus(document.getElementById("card")!, { keyboard: false })
     expect(row.scrollLeft).toBe(0)
   })
+
+  it("applies overscroll-x-contain and opaque-midpoint semantic edge fades for mobile overflow cues (DOS/Give#751)", () => {
+    render(inRow(card))
+    expect(row.className.split(/\s+/)).toContain("overscroll-x-contain")
+    const fades = [...container.querySelectorAll("span[aria-hidden]")]
+    expect(fades.some((el) => el.className.includes("from-bg via-bg/85 to-transparent"))).toBe(true)
+  })
 })
 
 describe("RingBoxScroll", () => {

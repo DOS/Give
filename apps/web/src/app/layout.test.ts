@@ -104,6 +104,8 @@ describe("RootLayout horizontal overflow & container-page contract (DOS/Give#535
     expect(main).not.toBeNull()
 
     const bodyClasses = body!.className.split(/\s+/)
+    expect(bodyClasses).toContain("min-h-dvh")
+    expect(bodyClasses).not.toContain("min-h-screen")
     expect(bodyClasses).toContain("overflow-x-clip")
     expect(bodyClasses).not.toContain("overflow-x-hidden")
     expect(bodyClasses).not.toContain("overflow-hidden")
@@ -119,6 +121,8 @@ describe("RootLayout horizontal overflow & container-page contract (DOS/Give#535
     doc.documentElement.innerHTML = html
 
     const bodyClasses = doc.querySelector("body")!.className.split(/\s+/)
+    expect(bodyClasses).toContain("min-h-dvh")
+    expect(bodyClasses).not.toContain("min-h-screen")
     expect(bodyClasses).toContain("overflow-x-clip")
     expect(bodyClasses).not.toContain("overflow-x-hidden")
 

@@ -60,6 +60,7 @@ describe("Toast store & Toaster (Radix Toast + DESIGN.md tokens)", () => {
     const viewport = container.querySelector<HTMLElement>('[data-slot="toast-viewport"]')!
     expect(viewport).not.toBeNull()
     expect(viewport.className).toContain("bottom-[calc(88px+env(safe-area-inset-bottom))]")
+    expect(viewport.className).toContain("max-h-[calc(100dvh-6rem)]")
     expect(viewport.className).toContain("inset-x-4")
     expect(viewport.className).toContain("sm:right-6")
     expect(viewport.className).toContain("sm:bottom-6")
@@ -76,13 +77,16 @@ describe("Toast store & Toaster (Radix Toast + DESIGN.md tokens)", () => {
     const toastEl = container.querySelector<HTMLElement>('[data-slot="toast"]')!
     expect(toastEl).not.toBeNull()
     expect(toastEl.getAttribute("data-tone")).toBe("success")
+    expect(toastEl.className).toContain("toast-surface")
     expect(toastEl.className).toContain("bg-raised")
     expect(toastEl.className).toContain("border-primary")
     expect(toastEl.className).toContain("shadow-float")
     expect(toastEl.className).toContain("rounded-md")
     expect(toastEl.className).toContain("transition-opacity")
     expect(toastEl.className).toContain("duration-150")
+    expect(toastEl.className).toContain("[transition-behavior:allow-discrete]")
     expect(toastEl.className).toContain("motion-reduce:transition-none")
+    expect(toastEl.className).toContain("motion-reduce:animate-none")
     // DESIGN.md 10: no scale/lift animations.
     expect(toastEl.className).not.toContain("scale-")
     expect(toastEl.className).not.toContain("translate-")

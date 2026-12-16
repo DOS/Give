@@ -5,12 +5,34 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
+let activeScrollLocks = 0
+let savedBodyOverflow = ""
+
+function acquireBodyScrollLock(): () => void {
+  if (typeof document === "undefined") return () => {}
+  if (activeScrollLocks === 0) {
+    savedBodyOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+  }
+  activeScrollLocks += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    activeScrollLocks = Math.max(0, activeScrollLocks - 1)
+    if (activeScrollLocks === 0 && typeof document !== "undefined") {
+      document.body.style.overflow = savedBodyOverflow
+    }
+  }
+}
+
 /**
- * A button that shows and hides a panel (the mobile menu, the account menu).
- * The panel closes on navigation, on Escape or a keyboard-chosen link (focus
- * returns to the button) and on a click outside. Without JavaScript the
- * button does nothing, so every link in a panel is also reachable from a page
- * of its own.
+ * A button that shows and hides a panel (the mobile menu, the mobile search
+ * drawer, the account menu). The panel closes on navigation, on Escape or a
+ * keyboard-chosen link (focus returns to the button), on backdrop tap / click
+ * outside, and when viewport resize hides the responsive trigger. Without
+ * JavaScript the button does nothing, so every link in a panel is also
+ * reachable from a page of its own.
  */
 export function Disclosure({
   label,
@@ -20,6 +42,9 @@ export function Disclosure({
   className,
   buttonClassName,
   panelClassName,
+  backdropClassName,
+  lockScroll = false,
+  autoFocusSelector,
   children,
 }: {
   /** Accessible name of the button while the panel is closed. */
@@ -32,6 +57,12 @@ export function Disclosure({
   className?: string
   buttonClassName?: string
   panelClassName?: string
+  /** Optional dimming scrim rendered behind mobile drawers; tapping it closes the panel. */
+  backdropClassName?: string
+  /** Locks `document.body` scroll while the panel is open. */
+  lockScroll?: boolean
+  /** Optional CSS selector inside the panel to focus when opened (e.g. mobile search input). */
+  autoFocusSelector?: string
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -49,6 +80,10 @@ export function Disclosure({
 
   useEffect(() => {
     if (!open) return
+    const releaseScroll = lockScroll ? acquireBodyScrollLock() : undefined
+    if (autoFocusSelector) {
+      root.current?.querySelector<HTMLElement>(autoFocusSelector)?.focus()
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false)
@@ -58,13 +93,24 @@ export function Disclosure({
     const onClick = (event: MouseEvent) => {
       if (root.current && !root.current.contains(event.target as Node)) setOpen(false)
     }
+    const onResize = () => {
+      for (let node: HTMLElement | null = trigger.current; node; node = node.parentElement) {
+        if (getComputedStyle(node).display === "none") {
+          setOpen(false)
+          return
+        }
+      }
+    }
     document.addEventListener("keydown", onKey)
     document.addEventListener("click", onClick)
+    window.addEventListener("resize", onResize)
     return () => {
+      releaseScroll?.()
       document.removeEventListener("keydown", onKey)
       document.removeEventListener("click", onClick)
+      window.removeEventListener("resize", onResize)
     }
-  }, [open])
+  }, [autoFocusSelector, lockScroll, open])
 
   return (
     <div
@@ -86,9 +132,22 @@ export function Disclosure({
       >
         {open ? (openButton ?? button) : button}
       </button>
+      {backdropClassName && (
+        <div
+          hidden={!open}
+          aria-hidden="true"
+          data-disclosure-backdrop=""
+          onClick={() => setOpen(false)}
+          className={cn(
+            "opacity-100 transition-opacity duration-150 motion-reduce:transition-none starting:opacity-0",
+            backdropClassName
+          )}
+        />
+      )}
       <div
         id={id}
         hidden={!open}
+        data-menu-panel=""
         className={cn(
           "overscroll-contain opacity-100 transition-opacity duration-150 motion-reduce:transition-none starting:opacity-0",
           panelClassName

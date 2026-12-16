@@ -1,9 +1,10 @@
 "use client"
 
-import { useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 
+import { ProgressBar } from "@/components/ProgressBar"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
 import { ClientTabs, ClientTabsContent, ClientTabsList, ClientTabsTrigger } from "@/components/ui/ClientTabs"
 import {
@@ -20,6 +21,7 @@ import {
 import { Input } from "@/components/ui/Input"
 import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
+import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Separator } from "@/components/ui/Separator"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { buildVerificationQrSvgData } from "@/lib/decree-93-report"
@@ -40,7 +42,15 @@ import { cn } from "@/lib/utils"
 
 export const DEMO_SIMULATOR_PRESETS = [100_000, 200_000, 500_000, 1_000_000] as const
 
+export const DEMO_OPEN_SIMULATOR_EVENT = "give:demo-open-simulator"
+
 type DemoTabValue = "overview" | "statement" | "disbursements" | "dossier"
+
+const FOCUS_RING_PILL = [
+  "outline-none focus:outline-none",
+  "focus-visible:outline-solid",
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+] as const
 
 const MAX_INPUT_DIGITS = 12
 
@@ -208,6 +218,31 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
   const searchInputId = `${uid}-stmt-search`
   const filterGroupId = `${uid}-stmt-filters`
 
+  useEffect(() => {
+    const openSimulator = () => {
+      setActiveTab("overview")
+    }
+    const onHashChange = () => {
+      if (window.location.hash === "#trai-nghiem" || window.location.hash === "#mo-phong-ung-ho") {
+        setActiveTab("overview")
+      }
+    }
+    const onDocumentClick = (event: MouseEvent) => {
+      const target = event.target
+      if (target instanceof Element && target.closest("[data-demo-hero-cta]")) {
+        setActiveTab("overview")
+      }
+    }
+    window.addEventListener(DEMO_OPEN_SIMULATOR_EVENT, openSimulator)
+    window.addEventListener("hashchange", onHashChange)
+    document.addEventListener("click", onDocumentClick)
+    return () => {
+      window.removeEventListener(DEMO_OPEN_SIMULATOR_EVENT, openSimulator)
+      window.removeEventListener("hashchange", onHashChange)
+      document.removeEventListener("click", onDocumentClick)
+    }
+  }, [])
+
   function jumpToStatement(filter: DemoStatementFilter, query = "") {
     setStatementFilter(filter)
     setSearchQuery(query)
@@ -235,16 +270,22 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
   return (
     <div data-demo-showcase className="min-w-0">
       <ClientTabs value={activeTab} onValueChange={(next) => setActiveTab(next as DemoTabValue)}>
-        <ClientTabsList aria-label="Các phần trải nghiệm minh bạch">
-          <ClientTabsTrigger value="overview">
-            {isBack ? "Gói quà tri ân & VietQR" : "Tổng quan & Đối ứng 1:1"}
-          </ClientTabsTrigger>
-          <ClientTabsTrigger value="statement">Sao kê đối soát tức thì</ClientTabsTrigger>
-          <ClientTabsTrigger value="disbursements">Giải ngân &amp; Chứng từ</ClientTabsTrigger>
-          <ClientTabsTrigger value="dossier">
-            {isBack ? "Báo cáo minh bạch dự án" : "Hồ sơ Nghị định 93/2021"}
-          </ClientTabsTrigger>
-        </ClientTabsList>
+        <ScrollRow fadeClassName="bottom-px" className="[&>*]:min-w-full [&>*]:shrink-0">
+          <ClientTabsList
+            data-demo-tabs-list
+            aria-label="Các phần trải nghiệm minh bạch"
+            className="mx-0 overflow-x-visible px-1"
+          >
+            <ClientTabsTrigger value="overview">
+              {isBack ? "Gói quà tri ân & VietQR" : "Tổng quan & Đối ứng 1:1"}
+            </ClientTabsTrigger>
+            <ClientTabsTrigger value="statement">Sao kê đối soát tức thì</ClientTabsTrigger>
+            <ClientTabsTrigger value="disbursements">Giải ngân &amp; Chứng từ</ClientTabsTrigger>
+            <ClientTabsTrigger value="dossier">
+              {isBack ? "Báo cáo minh bạch dự án" : "Hồ sơ Nghị định 93/2021"}
+            </ClientTabsTrigger>
+          </ClientTabsList>
+        </ScrollRow>
 
         {/* TAB 1: Overview (CSR 1:1 Simulator for give OR Reward Tiers for back) + Illustrative VietQR */}
         <ClientTabsContent value="overview">
@@ -279,6 +320,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                           onClick={() => setSelectedTierId(tier.id)}
                           className={cn(
                             "block min-h-11 w-full cursor-pointer rounded-md p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
+                            FOCUS_RING_PILL,
                             active ? "bg-accent-soft text-fg" : "bg-surface text-fg hover:bg-border"
                           )}
                         >
@@ -410,6 +452,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                                 onClick={() => setSimInputText(formatInputDigits(preset))}
                                 className={cn(
                                   "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                                  FOCUS_RING_PILL,
                                   active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
                                 )}
                               >
@@ -599,6 +642,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                           onClick={() => setStatementFilter(item.value)}
                           className={cn(
                             "min-h-11 cursor-pointer rounded px-3 py-2 text-sm font-semibold tabular-nums transition-colors duration-150 motion-reduce:transition-none",
+                            FOCUS_RING_PILL,
                             active ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
                           )}
                         >
@@ -832,7 +876,10 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                             aria-controls={panelId}
                             data-demo-proof-toggle={ms.id}
                             onClick={() => toggleMilestoneProof(ms.id)}
-                            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-border motion-reduce:transition-none"
+                            className={cn(
+                              "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded bg-surface px-3 py-2 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-border motion-reduce:transition-none",
+                              FOCUS_RING_PILL
+                            )}
                           >
                             <span>{isOpen ? "Thu gọn chứng từ" : "Xem chứng từ"}</span>
                             <ChevronDownIcon
@@ -1151,6 +1198,51 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
           </Card>
         </ClientTabsContent>
       </ClientTabs>
+    </div>
+  )
+}
+
+/**
+ * Thumb-zone sticky mobile bottom CTA bar (`< 1024px`, hidden in print) for `/trai-nghiem`
+ * (DOS/Give#761). Displays live funding progress `%` and a primary `"Ủng hộ thử ngay"`
+ * button that switches `DemoShowcase` back to the Overview / VietQR simulator tab and
+ * jumps smoothly to `#trai-nghiem`. `data-action-bar` activates Give's global
+ * `scroll-margin-bottom` keyboard focus clearance (`globals.css`).
+ */
+export function DemoMobileActionBar({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
+  const { overview } = dataset
+  const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
+
+  return (
+    <div
+      data-action-bar
+      data-demo-mobile-cta
+      className="sticky bottom-0 z-30 border-t border-border bg-bg/95 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden print:hidden"
+    >
+      <div className="container-page flex items-center gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
+            <span className="truncate font-bold text-fg">{formatVnd(overview.totalResourcesVnd)}</span>
+            <span className="shrink-0 font-semibold text-primary" data-demo-mobile-progress-pct>
+              {goalPct}%
+            </span>
+          </div>
+          <ProgressBar percent={goalPct} label={`Tiến độ nguồn lực ${overview.shortTitle}: ${goalPct}%`} size="sm" />
+        </div>
+        <ButtonLink
+          href="#trai-nghiem"
+          size="md"
+          data-demo-mobile-simulate-cta
+          className="shrink-0 whitespace-nowrap"
+          onClick={() => {
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent(DEMO_OPEN_SIMULATOR_EVENT))
+            }
+          }}
+        >
+          Ủng hộ thử ngay
+        </ButtonLink>
+      </div>
     </div>
   )
 }

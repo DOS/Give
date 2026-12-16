@@ -84,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  document.body.style.overflow = ""
   vi.restoreAllMocks()
 })
 
@@ -320,6 +321,79 @@ describe("Disclosure (DESIGN.md 6, Menus and keyboard focus)", () => {
       expect(trigger.getAttribute("aria-expanded")).toBe("false")
       expect(document.activeElement).toBe(outside)
       expect(focusSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("mobile drawer backdrop, scroll lock, autoFocusSelector and viewport resize (DOS/Give#751)", () => {
+    it("renders dimming backdrop when backdropClassName is set, locks body scroll while open, and closes on backdrop tap", () => {
+      document.body.style.overflow = "clip"
+      const { disclosureRoot, trigger, panel } = renderDisclosure({
+        lockScroll: true,
+        autoFocusSelector: "#search-input",
+        backdropClassName: "fixed inset-x-0 top-16 bottom-0 z-40 bg-scrim lg:hidden",
+      })
+      const backdrop = disclosureRoot.querySelector<HTMLDivElement>("[data-disclosure-backdrop]")!
+      expect(backdrop).not.toBeNull()
+      expect(backdrop.hidden).toBe(true)
+      expect(panel.hasAttribute("data-menu-panel")).toBe(true)
+      expect(document.body.style.overflow).toBe("clip")
+
+      act(() => {
+        trigger.click()
+      })
+
+      expect(panel.hidden).toBe(false)
+      expect(backdrop.hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+      expect(document.activeElement).toBe(panel.querySelector("#search-input"))
+
+      act(() => {
+        backdrop.click()
+      })
+
+      expect(panel.hidden).toBe(true)
+      expect(backdrop.hidden).toBe(true)
+      expect(trigger.getAttribute("aria-expanded")).toBe("false")
+      expect(document.body.style.overflow).toBe("clip")
+    })
+
+    it("auto-closes and releases body scroll lock when viewport resize hides a responsive ancestor wrapper", () => {
+      const { disclosureRoot, trigger, panel } = renderDisclosure({ lockScroll: true })
+      act(() => {
+        trigger.click()
+      })
+      expect(panel.hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+
+      // Responsive `md:hidden` sits on Disclosure's root while trigger itself stays non-"none".
+      disclosureRoot.style.display = "none"
+      expect(getComputedStyle(trigger).display).not.toBe("none")
+      act(() => {
+        window.dispatchEvent(new Event("resize"))
+      })
+
+      expect(panel.hidden).toBe(true)
+      expect(trigger.getAttribute("aria-expanded")).toBe("false")
+      expect(document.body.style.overflow).toBe("")
+
+      // Responsive `lg:hidden` sits on an outer ancestor wrapper (e.g. SiteHeader mobileActions).
+      disclosureRoot.style.display = ""
+      act(() => {
+        trigger.click()
+      })
+      expect(panel.hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+
+      const ancestorWrapper = disclosureRoot.parentElement!
+      ancestorWrapper.style.display = "none"
+      expect(getComputedStyle(trigger).display).not.toBe("none")
+      act(() => {
+        window.dispatchEvent(new Event("resize"))
+      })
+
+      expect(panel.hidden).toBe(true)
+      expect(trigger.getAttribute("aria-expanded")).toBe("false")
+      expect(document.body.style.overflow).toBe("")
     })
   })
 })

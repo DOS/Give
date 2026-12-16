@@ -125,94 +125,122 @@ export default async function EmbedCampaignPage({
   return (
     <article
       data-embed-theme={options.theme}
-      className="flex min-h-screen w-full flex-col justify-between overflow-hidden rounded-md border border-border bg-raised p-4 text-fg"
+      className={clsx(
+        "@container/card",
+        "flex min-h-screen w-full flex-col overflow-hidden rounded-md border border-border bg-raised text-fg"
+      )}
     >
-      <div className="flex min-w-0 items-start gap-3">
-        {coverSrc && (
-          <div
-            className={clsx(
-              "relative hidden shrink-0 overflow-hidden rounded bg-surface sm:block",
-              options.compact ? "aspect-video w-24" : "aspect-video w-36"
-            )}
-          >
-            <Image
-              src={coverSrc}
-              alt={campaign.cover?.alt ?? campaign.title}
-              fill
-              sizes={options.compact ? "96px" : "144px"}
-              className="object-cover"
-            />
-          </div>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className={clsx("flex items-center justify-between", options.compact ? "gap-1" : "gap-2")}>
+      <div className={clsx("flex min-w-0 flex-1 flex-col justify-between p-3", "@xs/card:p-4")}>
+        <div className="flex min-w-0 items-start gap-3">
+          {coverSrc && (
             <div
               className={clsx(
-                "flex min-w-0 items-center",
-                options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-2"
+                "relative hidden shrink-0 overflow-hidden rounded bg-surface",
+                "@sm/card:block",
+                options.compact ? "aspect-video w-24" : ["aspect-video w-28", "@md/card:w-36"]
               )}
             >
-              <TypeBadge type={campaign.type} />
-              {publicStatus ? <StatusBadge status={campaign.status} /> : <Badge tone="info">Sắp ra mắt</Badge>}
+              <Image
+                src={coverSrc}
+                alt={campaign.cover?.alt ?? campaign.title}
+                fill
+                sizes={options.compact ? "96px" : "144px"}
+                className="object-cover"
+              />
             </div>
-            <span className="shrink-0 text-sm font-bold text-primary">Give</span>
-          </div>
-          <h1
-            className={clsx(
-              "mt-2 font-semibold break-words text-fg",
-              options.compact ? "truncate text-base" : "line-clamp-2 text-h3"
-            )}
-          >
-            {campaign.title}
-          </h1>
-          {organizer && (
-            <p className="mt-1 flex min-w-0 items-center gap-1 text-sm text-muted">
-              <span className="truncate">{organizer.display_name}</span>
-              {organizer.verification_status === "verified" && (
-                <CheckIcon
-                  width={16}
-                  height={16}
-                  className="shrink-0 text-primary"
-                  role="img"
-                  aria-hidden={false}
-                  aria-label="Đã xác minh"
-                />
-              )}
-            </p>
           )}
-        </div>
-      </div>
-
-      <div className={clsx("mt-auto", options.compact ? "pt-2" : "pt-3")}>
-        {publicStatus ? (
-          <>
-            {hasTotals && showProgress && <ProgressBar percent={percent} size="sm" />}
-            <div
+          <div className="min-w-0 flex-1">
+            <div className={clsx("flex items-center justify-between", options.compact ? "gap-1" : "gap-2")}>
+              <div
+                className={clsx(
+                  "flex min-w-0 items-center",
+                  options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-2"
+                )}
+              >
+                <TypeBadge type={campaign.type} />
+                {publicStatus ? <StatusBadge status={campaign.status} /> : <Badge tone="info">Sắp ra mắt</Badge>}
+              </div>
+              <span className="shrink-0 text-sm font-bold text-primary">Give</span>
+            </div>
+            <h1
               className={clsx(
-                "flex items-center justify-between gap-3",
-                hasTotals && showProgress && "mt-2",
-                !options.compact && "flex-wrap"
+                "mt-2 font-semibold break-words text-fg",
+                options.compact ? "truncate text-base" : ["line-clamp-2 text-base", "@2xs/card:text-h3"]
               )}
             >
+              {campaign.title}
+            </h1>
+            {organizer && (
+              <p className="mt-1 flex min-w-0 items-center gap-1 text-sm text-muted">
+                <span className="truncate">{organizer.display_name}</span>
+                {organizer.verification_status === "verified" && (
+                  <CheckIcon
+                    width={16}
+                    height={16}
+                    className="shrink-0 text-primary"
+                    role="img"
+                    aria-hidden={false}
+                    aria-label="Đã xác minh"
+                  />
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className={clsx("mt-auto", options.compact ? "pt-2" : "pt-3")}>
+          {publicStatus ? (
+            <>
+              {hasTotals && showProgress && <ProgressBar percent={percent} size="sm" />}
+              <div
+                className={clsx(
+                  "flex items-center justify-between gap-3",
+                  hasTotals && showProgress && "mt-2",
+                  !options.compact && "flex-wrap"
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  {hasTotals ? (
+                    <p className="truncate">
+                      <span className={clsx("figure", options.compact ? "text-base" : "text-lg")}>
+                        {formatVnd(raised)}
+                      </span>{" "}
+                      <span className="text-sm text-muted tabular-nums">
+                        {isGive ? "đã nhận" : "đã cam kết"}
+                        {showProgress && ` · ${percent}%`}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="truncate text-sm font-semibold text-fg tabular-nums">
+                      Mục tiêu {formatVnd(campaign.goal_amount)}
+                    </p>
+                  )}
+                  {metaParts.length > 0 && (
+                    <p className="truncate text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
+                  )}
+                </div>
+                <a
+                  href={outboundUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonClass({
+                    variant: "primary",
+                    size: options.compact ? "sm" : "md",
+                    className: "shrink-0 whitespace-nowrap",
+                  })}
+                >
+                  {ctaLabel}
+                  <span className="sr-only"> (mở thẻ mới)</span>
+                </a>
+              </div>
+            </>
+          ) : (
+            <div className={clsx("flex items-center justify-between gap-3", !options.compact && "flex-wrap")}>
               <div className="min-w-0 flex-1">
-                {hasTotals ? (
-                  <p className="truncate">
-                    <span className={clsx("figure", options.compact ? "text-base" : "text-lg")}>
-                      {formatVnd(raised)}
-                    </span>{" "}
-                    <span className="text-sm text-muted tabular-nums">
-                      {isGive ? "đã nhận" : "đã cam kết"}
-                      {showProgress && ` · ${percent}%`}
-                    </span>
-                  </p>
-                ) : (
-                  <p className="truncate text-sm font-semibold text-fg tabular-nums">
-                    Mục tiêu {formatVnd(campaign.goal_amount)}
-                  </p>
-                )}
-                {metaParts.length > 0 && (
-                  <p className="truncate text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
-                )}
+                <p className="text-sm font-semibold text-fg">Sắp ra mắt</p>
+                <p className="truncate text-sm text-muted">
+                  {validStartsAt ? `Dự kiến mở ngày ${formatDate(validStartsAt)}` : "Chiến dịch sắp mở nhận ủng hộ"}
+                </p>
               </div>
               <a
                 href={outboundUrl}
@@ -228,30 +256,8 @@ export default async function EmbedCampaignPage({
                 <span className="sr-only"> (mở thẻ mới)</span>
               </a>
             </div>
-          </>
-        ) : (
-          <div className={clsx("flex items-center justify-between gap-3", !options.compact && "flex-wrap")}>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-fg">Sắp ra mắt</p>
-              <p className="truncate text-sm text-muted">
-                {validStartsAt ? `Dự kiến mở ngày ${formatDate(validStartsAt)}` : "Chiến dịch sắp mở nhận ủng hộ"}
-              </p>
-            </div>
-            <a
-              href={outboundUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonClass({
-                variant: "primary",
-                size: options.compact ? "sm" : "md",
-                className: "shrink-0 whitespace-nowrap",
-              })}
-            >
-              {ctaLabel}
-              <span className="sr-only"> (mở thẻ mới)</span>
-            </a>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </article>
   )

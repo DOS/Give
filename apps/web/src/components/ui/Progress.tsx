@@ -33,12 +33,13 @@ export const progressVariants = cva("w-full overflow-hidden rounded [print-color
 })
 
 /**
- * Indicator fill variants (DESIGN.md 4 & 10):
- * Semantic tokens only, 150ms opacity transition respecting `prefers-reduced-motion`,
- * and print-exact fill so progress bars stay legible on Decree 93 printouts.
+ * Indicator fill variants (DESIGN.md 4 & 10, DOS/Give#759):
+ * Semantic tokens only, smooth 500ms `--ease-out-quart` width/transform/opacity
+ * transition respecting `prefers-reduced-motion`, and print-exact fill so
+ * progress bars stay legible on Decree 93 printouts.
  */
 export const progressIndicatorVariants = cva(
-  "h-full rounded transition-opacity duration-150 motion-reduce:transition-none [print-color-adjust:exact]",
+  "h-full rounded duration-500 ease-[var(--ease-out-quart)] motion-safe:transition-[width,transform,opacity] motion-reduce:transition-none [print-color-adjust:exact]",
   {
     variants: {
       tone: {

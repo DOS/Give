@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import {
   DIALOG_CLOSE_BUTTON_CLASS,
@@ -35,6 +35,10 @@ export function ModalDialog({
   children: ReactNode
 }) {
   const wasOpenRef = useRef(false)
+  const [contentMounted, setContentMounted] = useState(false)
+  const handleContentRef = useCallback((node: HTMLDivElement | null) => {
+    setContentMounted(node !== null)
+  }, [])
 
   useEffect(() => {
     if (open) {
@@ -52,8 +56,9 @@ export function ModalDialog({
         if (!nextOpen) onClose()
       }}
     >
-      {open && (
+      {(open || contentMounted) && (
         <DialogContent
+          ref={handleContentRef}
           showCloseButton={false}
           aria-labelledby={titleId}
           aria-describedby={undefined}

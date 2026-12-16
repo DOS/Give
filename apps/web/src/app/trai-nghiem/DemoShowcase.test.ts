@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react"
+import { act, createElement, Fragment } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DEMO_BANK_ACCOUNT, DEMO_CAMPAIGN, getDemoCampaignBySlug, type DemoCampaignDataset } from "@/lib/demo-campaign"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
-import { DemoShowcase } from "./DemoShowcase"
+import { DemoMobileActionBar, DemoShowcase } from "./DemoShowcase"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -51,13 +51,15 @@ function normalizeText(value: string | null | undefined): string {
     .trim()
 }
 
-describe("DemoShowcase interactive 4-tab experience (DOS/Give#520)", () => {
-  it("renders Tab 1 with interactive CSR 1:1 simulator, cap warning, zero-custody note, and non-scannable QR stamp", () => {
+describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)", () => {
+  it("renders Tab 1 with ScrollRow tab bar, interactive CSR 1:1 simulator, cap warning, zero-custody note, and non-scannable QR stamp", () => {
     renderShowcase()
 
+    expect(container.querySelector("[data-scroll-row] [data-demo-tabs-list]")).not.toBeNull()
     const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     expect(tabs).toHaveLength(4)
     expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[0].className).toContain("focus-visible:outline-solid")
 
     // Default preset is 200.000 ₫ -> +200.000 ₫ -> 400.000 ₫ total
     expect(normalizeText(container.querySelector("[data-demo-sim-donation]")?.textContent)).toBe("200.000 ₫")
@@ -66,6 +68,7 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520)", () => {
 
     // Click 1.000.000 ₫ preset
     const millionBtn = container.querySelector<HTMLButtonElement>('[data-demo-sim-preset="1000000"]')!
+    expect(millionBtn.className).toContain("focus-visible:outline-solid")
     act(() => {
       millionBtn.click()
     })
@@ -234,5 +237,48 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520)", () => {
     expect(dossierText).toContain("80.000.000 ₫")
     expect(dossierText).toContain("58.000.000 ₫")
     expect(dossierText).toContain(DEMO_BANK_ACCOUNT.accountNumber)
+  })
+
+  it("returns DemoShowcase from Tab 3 back to Tab 1 overview when clicking the sticky mobile bottom CTA or hero CTA (DOS/Give#761)", () => {
+    const muongTeDataset = getDemoCampaignBySlug("bua-com-vung-cao")
+    act(() => {
+      root.render(
+        createElement(
+          Fragment,
+          null,
+          createElement("a", { href: "#trai-nghiem", "data-demo-hero-cta": "" }, "Ủng hộ thử ngay"),
+          createElement(DemoShowcase, { dataset: muongTeDataset }),
+          createElement(DemoMobileActionBar, { dataset: muongTeDataset })
+        )
+      )
+    })
+
+    const mobileBar = container.querySelector("[data-demo-mobile-cta]")!
+    expect(mobileBar).not.toBeNull()
+    expect(normalizeText(mobileBar.querySelector("[data-demo-mobile-progress-pct]")?.textContent)).toBe("83%")
+
+    // Switch to Tab 3 (disbursements)
+    activateTab(2)
+    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    expect(tabs[2].getAttribute("aria-selected")).toBe("true")
+    expect(tabs[0].getAttribute("aria-selected")).toBe("false")
+
+    // Clicking sticky mobile CTA returns to Tab 1 (overview simulator)
+    const mobileCta = container.querySelector<HTMLAnchorElement>("[data-demo-mobile-simulate-cta]")!
+    act(() => {
+      mobileCta.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      mobileCta.click()
+    })
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+
+    // Switch to Tab 4 (dossier) and click hero CTA -> returns to Tab 1
+    activateTab(3)
+    expect(tabs[3].getAttribute("aria-selected")).toBe("true")
+    const heroCta = container.querySelector<HTMLAnchorElement>("[data-demo-hero-cta]")!
+    act(() => {
+      heroCta.addEventListener("click", (e) => e.preventDefault(), { once: true })
+      heroCta.click()
+    })
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true")
   })
 })

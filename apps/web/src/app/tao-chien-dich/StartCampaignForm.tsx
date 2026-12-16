@@ -31,21 +31,35 @@ const INITIAL_CREATE_DRAFT = {
 const TYPE_CHOICE =
   "flex cursor-pointer gap-3 rounded-md border border-border bg-raised p-4 transition-colors duration-150 hover:bg-surface has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:checked]:ring-1 has-[:checked]:ring-primary"
 
+export interface StartCampaignInitialDraft {
+  campaignType?: CampaignType
+  title?: string
+  formattedGoal?: string
+}
+
 /**
  * Campaign creation form on /tao-chien-dich with optional quick-start Vietnamese
- * templates (DOS/Give#338). Defaults to "blank" and keeps type/title/goal
- * uncontrolled so pre-hydration edits and zero-JS submissions remain intact.
+ * templates (DOS/Give#338) and safe post-login Step 1 draft pre-fill (DOS/Give#761).
+ * Defaults to "blank" and keeps type/title/goal uncontrolled so pre-hydration edits
+ * and zero-JS submissions remain intact.
  */
 export function StartCampaignForm({
   action,
+  initialDraft,
   fetchImpl,
 }: {
   action: (state: ActionResult, formData: FormData) => Promise<ActionResult>
+  /** Optional sanitized Step 1 draft choices preserved across DOS.Me sign-in. */
+  initialDraft?: StartCampaignInitialDraft
   /** Optional fetch override for unit tests, forwarded to CampaignPreflightAssistant. */
   fetchImpl?: typeof fetch
 }) {
+  const initialType: CampaignType = initialDraft?.campaignType === "back" ? "back" : "give"
+  const initialTitle = initialDraft?.title ?? ""
+  const initialFormattedGoal = initialDraft?.formattedGoal ?? ""
+
   const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
-  const [selectedType, setSelectedType] = useState<CampaignType>("give")
+  const [selectedType, setSelectedType] = useState<CampaignType>(initialType)
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
   const giveRadioRef = useRef<HTMLInputElement>(null)
   const backRadioRef = useRef<HTMLInputElement>(null)
@@ -54,6 +68,16 @@ export function StartCampaignForm({
   const selectedTemplate = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId) ?? CAMPAIGN_TEMPLATES[0]
   const activeTemplate = selectedTemplate.id === "blank" ? null : selectedTemplate
   const suggestedGoal = activeTemplate?.suggestedGoal ?? null
+
+  const preflightInitialDraft = useMemo(
+    () => ({
+      ...INITIAL_CREATE_DRAFT,
+      campaignType: initialType,
+      title: initialTitle,
+      goalAmountVnd: initialFormattedGoal,
+    }),
+    [initialType, initialTitle, initialFormattedGoal]
+  )
 
   const liveDraft = useMemo(() => {
     const matched = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId) ?? CAMPAIGN_TEMPLATES[0]
@@ -223,7 +247,7 @@ export function StartCampaignForm({
               type="radio"
               name="type"
               value="give"
-              defaultChecked
+              defaultChecked={initialType === "give"}
               onChange={() => handleTypeChange("give")}
               className="mt-1 size-5 shrink-0 accent-primary"
             />
@@ -241,6 +265,7 @@ export function StartCampaignForm({
               type="radio"
               name="type"
               value="back"
+              defaultChecked={initialType === "back"}
               onChange={() => handleTypeChange("back")}
               className="mt-1 size-5 shrink-0 accent-primary"
             />
@@ -272,6 +297,7 @@ export function StartCampaignForm({
           id="title"
           name="title"
           className="field"
+          defaultValue={initialTitle}
           required
           minLength={5}
           maxLength={120}
@@ -296,7 +322,7 @@ export function StartCampaignForm({
           name="goal_amount"
           className="field tabular-nums"
           inputMode="numeric"
-          defaultValue=""
+          defaultValue={initialFormattedGoal}
           placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
           required
         />
@@ -305,7 +331,7 @@ export function StartCampaignForm({
       <CampaignPreflightAssistant
         surface="create"
         campaignType={selectedType}
-        initialDraft={INITIAL_CREATE_DRAFT}
+        initialDraft={preflightInitialDraft}
         liveDraft={liveDraft}
         fetchImpl={fetchImpl}
         headingLevel="h3"

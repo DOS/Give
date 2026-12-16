@@ -5,10 +5,29 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, LinkIcon, ShareIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
+import { normalizeGaPathname, recordGaPublicEvent, type GaShareSurface } from "@/lib/analytics/ga4"
 import { trackShareClick } from "@/lib/analytics-client"
 import { cn } from "@/lib/utils"
 
 const noSubscribe = () => () => {}
+
+/**
+ * Infers an allowlisted, zero-PII GA4 share surface enum from a public route path
+ * without ever transmitting campaign slugs, query strings, or titles (DOS/Give#769).
+ */
+export function inferShareSurface(path: string): GaShareSurface {
+  const clean = normalizeGaPathname(path) ?? ""
+  if (clean === "/kiem-tra-sao-ke" || clean.startsWith("/kiem-tra-sao-ke/")) {
+    return "statement_checker"
+  }
+  if (/^\/chien-dich\/[^/]+\/bao-cao(?:\/|$)/.test(clean)) {
+    return "report"
+  }
+  if (clean.startsWith("/chien-dich/") || clean === "/trai-nghiem" || clean.startsWith("/trai-nghiem/")) {
+    return "campaign"
+  }
+  return "other"
+}
 
 /**
  * Resolves a canonical share URL from a route path and optional origin.
@@ -62,6 +81,7 @@ export function ShareButtons({
   origin: siteOrigin,
   campaignId,
   shareText,
+  surface,
   compact,
   className,
 }: {
@@ -72,6 +92,8 @@ export function ShareButtons({
   campaignId?: string
   /** Optional Vietnamese summary text included in native share and Zalo copy payloads (DOS/Give#731). */
   shareText?: string
+  /** Optional allowlisted GA4 share surface override; inferred from `path` when omitted (DOS/Give#769). */
+  surface?: GaShareSurface
   /** One 52px icon button (the phone action bar); the copy status shows above it. */
   compact?: boolean
   className?: string
@@ -150,8 +172,11 @@ export function ShareButtons({
     })
   }
 
+  const resolvedSurface = surface ?? inferShareSurface(path)
+
   const share = async () => {
     if (campaignId) trackShareClick(campaignId)
+    recordGaPublicEvent("share_click", { channel: "native", surface: resolvedSurface })
     if (navigator.share) {
       try {
         const cleanText = shareText?.trim()
@@ -167,11 +192,13 @@ export function ShareButtons({
 
   const copyLink = async () => {
     if (campaignId) trackShareClick(campaignId)
+    recordGaPublicEvent("share_click", { channel: "copy", surface: resolvedSurface })
     await copyUrlToClipboard()
   }
 
   const copyForZalo = async () => {
     if (campaignId) trackShareClick(campaignId)
+    recordGaPublicEvent("share_click", { channel: "zalo", surface: resolvedSurface })
     const payload = buildZaloShareText(title, url, shareText)
     await writeClipboardWithStatus(payload, {
       successStatus: "Đã sao chép để dán Zalo",
@@ -240,6 +267,7 @@ export function ShareButtons({
           rel="noopener noreferrer"
           onClick={() => {
             if (campaignId) trackShareClick(campaignId)
+            recordGaPublicEvent("share_click", { channel: "facebook", surface: resolvedSurface })
           }}
           className={buttonClass({ variant: "secondary", className: "flex-1 whitespace-nowrap" })}
         >
