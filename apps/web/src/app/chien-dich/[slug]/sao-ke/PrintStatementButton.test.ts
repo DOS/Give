@@ -37,7 +37,8 @@ describe("PrintStatementButton (DOS/Give#336, #768)", () => {
     const button = container.querySelector("button")!
     expect(button).not.toBeNull()
     expect(button.getAttribute("type")).toBe("button")
-    expect(button.getAttribute("aria-label")).toContain("PDF khổ A4")
+    expect(button.getAttribute("aria-label")).toBe("In / Lưu PDF A4 — sao kê công khai")
+    expect(button.getAttribute("aria-label")?.startsWith(button.textContent ?? "")).toBe(true)
     expect(button.className).toContain("btn-secondary")
     expect(button.className).toContain("min-h-9")
     expect(button.className).toContain("print:hidden")

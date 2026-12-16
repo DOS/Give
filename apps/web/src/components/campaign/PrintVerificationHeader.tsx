@@ -12,9 +12,12 @@ export const PRINT_HEADER_TITLE_STATEMENT = "GIẤY XÁC NHẬN SAO KÊ CÔNG KH
 export const PRINT_HEADER_TITLE_REPORT = "HỒ SƠ TỔNG KẾT CÔNG KHAI NGHỊ ĐỊNH 93/2021"
 export const PRINT_QR_CAPTION_VI = "Quét mã để đối chiếu trực tiếp trên give.vn"
 
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
-const VN_PHONE_RE = /(?:\+84|0)(?:[\s.-]*\d){8,9}\b/g
-const RAW_LONG_DIGITS_RE = /\b\d{7,}\b/g
+const VN_PHONE_RE =
+  /(?<!\d(?:[ \t\u00a0-]+|\.)?)(?:\(\+?84\)|\+84|0)(?:(?:[ \t\u00a0-]+|\.)?\d){8,10}(?!(?:[ \t\u00a0-]+|\.)?\d)/g
+const LONG_DIGITS_RE = /(?<!\d(?:[ \t\u00a0-]+|\.)?)\d(?:[ \t\u00a0-]*\d){6,}(?!(?:[ \t\u00a0-]+|\.)?\d)/g
+const ISO_DATE_RE = /^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/
 const ASTERISK_TAIL_RE = /\*{3,}(\d{3,4})\b/g
 
 export interface PrintVerificationSummaryItem {
@@ -60,9 +63,10 @@ export interface PrintVerificationHeaderProps {
 }
 
 /**
- * Defensively scrubs accidental raw PII (email addresses, 10/11-digit phone
- * numbers, 9/12-digit CMND/CCCD numbers, and raw bank account numbers) per
- * Decree 13/2023/NĐ-CP while normalizing `****1234` masks to `••••1234`.
+ * Defensively scrubs accidental raw PII (email addresses, 10/11-digit & `(+84)`
+ * phone numbers, raw or spaced/hyphenated 9/12-digit CMND/CCCD numbers, and
+ * raw or spaced/hyphenated bank account numbers) per Decree 13/2023/NĐ-CP while
+ * preserving dot-grouped VND amounts (`125.000.000 ₫`) and dates (`16/12/2026`).
  */
 export function maskDecree13Text(input: string): string {
   if (typeof input !== "string" || input.length === 0) return ""
@@ -72,7 +76,11 @@ export function maskDecree13Text(input: string): string {
       const digits = match.replace(/\D/g, "")
       return `••••${digits.slice(-3)}`
     })
-    .replace(RAW_LONG_DIGITS_RE, (digits) => `••••${digits.slice(-4)}`)
+    .replace(LONG_DIGITS_RE, (match) => {
+      if (ISO_DATE_RE.test(match)) return match
+      const digits = match.replace(/\D/g, "")
+      return `••••${digits.slice(-4)}`
+    })
     .replace(ASTERISK_TAIL_RE, "••••$1")
 }
 
@@ -110,25 +118,33 @@ function resolveCanonicalVerificationUrl(
   origin?: string | null,
   canonicalUrl?: string | null
 ): string {
-  if (typeof canonicalUrl === "string" && canonicalUrl.trim() !== "") {
-    try {
-      const parsed = new URL(canonicalUrl.trim())
-      if (
-        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-        parsed.username === "" &&
-        parsed.password === "" &&
-        parsed.origin !== "null"
-      ) {
-        return parsed.toString()
-      }
-    } catch {
-      // Fall back to sanitized origin + canonical campaign path below.
-    }
-  }
-  const safeOrigin = sanitizeDecree93Origin(origin)
+  const originCandidate = typeof origin === "string" && origin.trim() !== "" ? origin : canonicalUrl
+  const safeOrigin = sanitizeDecree93Origin(originCandidate)
   const encodedSlug = encodeURIComponent(campaignSlug.trim())
   const suffix = variant === "statement" ? "sao-ke" : "bao-cao"
   return `${safeOrigin}/chien-dich/${encodedSlug}/${suffix}`
+}
+
+function sanitizeSecondaryVerificationUrl(rawUrl?: string | null): string | null {
+  if (typeof rawUrl !== "string" || CONTROL_CHAR_RE.test(rawUrl)) return null
+  const trimmed = rawUrl.trim()
+  if (trimmed === "") return null
+  try {
+    const parsed = new URL(trimmed)
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      !parsed.hostname ||
+      parsed.origin === "null"
+    ) {
+      return null
+    }
+    const safeOrigin = sanitizeDecree93Origin(parsed.origin)
+    return `${safeOrigin}${parsed.pathname}`
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -171,9 +187,11 @@ export function PrintVerificationHeader({
   const safeOrganizerMeta = organizerMeta ? maskDecree13Text(organizerMeta.trim()) : ""
   const safeAccountMasked = receivingAccountMasked ? maskDecree13Text(receivingAccountMasked.trim()) : ""
   const safeContextNote = contextNote ? maskDecree13Text(contextNote.trim()) : ""
+  const safeSecondaryLabel = secondaryVerificationLabel ? maskDecree13Text(secondaryVerificationLabel.trim()) : ""
+  const safeSecondaryUrl = sanitizeSecondaryVerificationUrl(secondaryVerificationUrl)
 
   const resolvedUrl = resolveCanonicalVerificationUrl(variant, campaignSlug, origin, canonicalUrl)
-  const resolvedQr = qr ?? buildVerificationQrSvgData(resolvedUrl)
+  const resolvedQr = qr?.url === resolvedUrl ? qr : buildVerificationQrSvgData(resolvedUrl)
 
   return (
     <div
@@ -181,15 +199,15 @@ export function PrintVerificationHeader({
       aria-label={headerTitle}
       data-print-verification-header={variant}
       className={cn(
-        "print-only decree93-keep-together statement-keep-together mb-6 hidden border-b border-border pb-5 [print-color-adjust:exact] print:block print:break-inside-avoid",
+        "print-only decree93-keep-together statement-keep-together mb-6 hidden border-b border-border pb-4 [print-color-adjust:exact] print:block print:break-inside-avoid",
         className
       )}
     >
       <div className="flex items-start justify-between gap-6">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary uppercase">
-              <ShieldIcon width={15} height={15} className="shrink-0" />
+            <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
+              <ShieldIcon width={16} height={16} className="shrink-0" />
               <span data-print-header-title>{headerTitle}</span>
             </span>
             <span className="text-xs text-muted">({DOSSIER_DECREE_REFERENCE} · NĐ 13/2023/NĐ-CP)</span>
@@ -199,16 +217,16 @@ export function PrintVerificationHeader({
             {safeCampaignTitle}
           </p>
 
-          <dl className="grid gap-x-6 gap-y-1.5 pt-1 text-sm sm:grid-cols-2 print:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-2 pt-1 text-sm sm:grid-cols-2 print:grid-cols-2">
             <div className="min-w-0">
               <dt className="inline text-muted">Đơn vị / cá nhân tổ chức: </dt>
               <dd className="inline font-semibold break-words text-fg" data-print-header-organizer>
                 {safeOrganizerName ? (
-                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex flex-wrap items-center gap-2">
                     <span>{safeOrganizerName}</span>
                     {organizerVerified && (
                       <>
-                        <CheckBadgeIcon width={15} height={15} className="shrink-0 text-primary" />
+                        <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />
                         <Badge tone="brand">Đã xác minh</Badge>
                       </>
                     )}
@@ -250,10 +268,10 @@ export function PrintVerificationHeader({
             </div>
           </dl>
 
-          {secondaryVerificationUrl && (
+          {safeSecondaryUrl && (
             <p className="text-xs break-all text-muted tabular-nums" data-print-header-secondary-url>
-              {secondaryVerificationLabel ?? "Đối chiếu bổ sung"}:{" "}
-              <span className="font-medium text-fg">{secondaryVerificationUrl}</span>
+              {safeSecondaryLabel || "Đối chiếu bổ sung"}:{" "}
+              <span className="font-medium text-fg">{safeSecondaryUrl}</span>
             </p>
           )}
 
@@ -267,7 +285,7 @@ export function PrintVerificationHeader({
         {resolvedQr && (
           <figure
             data-print-header-qr
-            className="flex shrink-0 flex-col items-center gap-1.5 rounded border border-border bg-raised p-2.5 text-center [print-color-adjust:exact]"
+            className="flex shrink-0 flex-col items-center gap-2 rounded border border-border bg-raised p-3 text-center [print-color-adjust:exact]"
           >
             <svg
               viewBox={`0 0 ${resolvedQr.size} ${resolvedQr.size}`}

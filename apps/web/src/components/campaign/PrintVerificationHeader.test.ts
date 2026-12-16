@@ -29,12 +29,15 @@ function parseDoc(html: string) {
 }
 
 describe("PrintVerificationHeader (DOS/Give#768)", () => {
-  it("is a pure Server Component without 'use client' and uses zero raw Tailwind palette classes", () => {
+  it("is a pure Server Component without 'use client', uses zero raw Tailwind palette classes, and strictly follows the 4px spacing grid", () => {
     const source = readFileSync(COMPONENT_PATH, "utf8")
     expect(source).not.toMatch(/^\s*["']use client["']/m)
     expect(source).not.toMatch(
       /\b(bg|text|border)-(white|black|slate|gray|zinc|neutral|stone|emerald|amber|red)-?\d*\b/
     )
+    expect(source).not.toMatch(/\b(p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|space-x|space-y)-\d+\.5\b/)
+    expect(source).not.toMatch(/\b(p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|space-x|space-y)-5\b/)
+    expect(source).not.toMatch(/width=\{15\}|height=\{15\}/)
   })
 
   it("renders official statement Decree 93 header, crisp SVG QR, canonical give.vn URL, verified organizer, masked bank account, and tabular-nums totals", () => {
@@ -138,33 +141,88 @@ describe("PrintVerificationHeader (DOS/Give#768)", () => {
     expect(doc.querySelector('[data-print-header-qr] svg[role="img"]')).not.toBeNull()
   })
 
-  it("strictly enforces Decree 13 PII masking on phone numbers, 12-digit CCCD, emails, and raw bank account numbers", () => {
-    expect(maskDecree13Text("Liên hệ 0912 345 678 hoặc +84987654321")).not.toContain("0912 345 678")
-    expect(maskDecree13Text("Liên hệ 0912 345 678 hoặc +84987654321")).not.toContain("987654321")
-    expect(maskDecree13Text("CCCD 079203001234 · email donor@example.com")).not.toContain("079203001234")
-    expect(maskDecree13Text("CCCD 079203001234 · email donor@example.com")).not.toContain("donor@example.com")
+  it("strictly enforces Decree 13 PII masking on spaced/hyphenated CCCD, CMND, bank accounts, 11-digit/(+84) phones, and emails while preserving VND & dates", () => {
+    // 10-digit, 11-digit landline, +84, and (+84) phones
+    expect(maskDecree13Text("Liên hệ 0912 345 678 hoặc +84987654321")).toBe("Liên hệ ••••678 hoặc ••••321")
+    expect(maskDecree13Text("Máy bàn 028 3822 5678")).toBe("Máy bàn ••••678")
+    expect(maskDecree13Text("Di động (+84) 912 345 678")).toBe("Di động ••••678")
+
+    // Raw, spaced, and hyphenated 12-digit CCCD & 9-digit CMND (zero prefix or >4-digit leak)
+    expect(maskDecree13Text("CCCD 079203001234")).toBe("CCCD ••••1234")
+    expect(maskDecree13Text("CCCD 079 203 001 234")).toBe("CCCD ••••1234")
+    expect(maskDecree13Text("CCCD 079-203-001-234")).toBe("CCCD ••••1234")
+    expect(maskDecree13Text("CMND 123 456 789 · 123-456-789")).toBe("CMND ••••6789 · ••••6789")
+
+    // Raw, spaced, and hyphenated bank accounts (zero prefix leak on mid-string zeros)
     expect(maskDecree13Text("Vietcombank 19036888999012")).toBe("Vietcombank ••••9012")
+    expect(maskDecree13Text("Techcombank 1903 6888 9990 12")).toBe("Techcombank ••••9012")
+    expect(maskDecree13Text("Techcombank 1903-6888-9990-12")).toBe("Techcombank ••••9012")
+
+    // Email scrubbing
+    expect(maskDecree13Text("Email donor@example.com")).toBe("Email [đã ẩn email theo NĐ 13]")
+
+    // Preserves dot-grouped VND amounts (including 1B+ VND), slash dates, and ISO dates
+    const vndAndDateSample = "Đã nhận 125.000.000 ₫ / mục tiêu 1.000.000.000 ₫ ngày 16/12/2026 (2026-12-16)"
+    expect(maskDecree13Text(vndAndDateSample)).toBe(vndAndDateSample)
 
     const html = renderToStaticMarkup(
       createElement(PrintVerificationHeader, {
         variant: "statement",
         campaignSlug: "xay-truong-ban-may",
         campaignTitle: "Xây trường Bản Mây",
-        organizerName: "Nguyễn Văn A 0912345678 donor@example.com",
-        receivingAccountMasked: "MBBank 19036888999012",
+        organizerName: "Nguyễn Văn A (+84) 912 345 678 donor@example.com",
+        receivingAccountMasked: "MBBank 1903 6888 9990 12",
         printedAtText: "16/12/2026, 11:30",
-        contextNote: "CCCD 079203001234",
+        contextNote: "CCCD 079 203 001 234 · CMND 123 456 789 · Đã nhận 125.000.000 ₫",
         canonicalUrl: "javascript:alert(1)",
+        secondaryVerificationLabel: "Đối chiếu 028 3822 5678",
+        secondaryVerificationUrl: "javascript:alert(2)",
       })
     )
 
-    expect(html).not.toContain("0912345678")
+    expect(html).not.toContain("912 345 678")
+    expect(html).not.toContain("3822 5678")
     expect(html).not.toContain("donor@example.com")
-    expect(html).not.toContain("19036888999012")
-    expect(html).not.toContain("079203001234")
+    expect(html).not.toContain("1903")
+    expect(html).not.toContain("079")
+    expect(html).not.toContain("123 456")
     expect(html).not.toContain("javascript:alert")
     expect(html).toContain("TK MBBank ••••9012")
+    expect(html).toContain("125.000.000 ₫")
+    expect(html).toContain("16/12/2026, 11:30")
     expect(html).toContain("https://give.vn/chien-dich/xay-truong-ban-may/sao-ke")
+
+    const doc = parseDoc(html)
+    expect(doc.querySelector("[data-print-header-secondary-url]")).toBeNull()
+  })
+
+  it("strips query tokens, hashes, and path overrides from canonicalUrl and secondaryVerificationUrl", () => {
+    const html = renderToStaticMarkup(
+      createElement(PrintVerificationHeader, {
+        variant: "statement",
+        campaignSlug: "xay-truong-ban-may",
+        campaignTitle: "Xây trường Bản Mây",
+        printedAtText: "16/12/2026, 11:30",
+        canonicalUrl: "https://give.dos.me/spoofed/path?access_token=topsecret123#frag",
+        secondaryVerificationLabel: "Báo cáo 0912 345 678",
+        secondaryVerificationUrl: "https://give.dos.me/chien-dich/xay-truong-ban-may/bao-cao?token=leak456#section",
+      })
+    )
+
+    expect(html).not.toContain("topsecret123")
+    expect(html).not.toContain("leak456")
+    expect(html).not.toContain("#frag")
+    expect(html).not.toContain("#section")
+    expect(html).not.toContain("/spoofed/path")
+    expect(html).not.toContain("0912 345 678")
+
+    const doc = parseDoc(html)
+    const canonicalLink = doc.querySelector("[data-print-header-canonical-url]")
+    expect(canonicalLink?.getAttribute("href")).toBe("https://give.dos.me/chien-dich/xay-truong-ban-may/sao-ke")
+    expect(canonicalLink?.textContent).toBe("https://give.dos.me/chien-dich/xay-truong-ban-may/sao-ke")
+
+    const secondary = doc.querySelector("[data-print-header-secondary-url]")
+    expect(secondary?.textContent).toBe("Báo cáo ••••678: https://give.dos.me/chien-dich/xay-truong-ban-may/bao-cao")
   })
 
   it("formats latest public account swap targets cleanly and safely", () => {
