@@ -224,4 +224,119 @@ describe("WishHeartButton (<16ms React 19 useOptimistic, DOS/Give#754)", () => {
       "Không thể cập nhật lượt tim lúc này. Vui lòng thử lại."
     )
   })
+
+  it("preserves button DOM node across mid-flight RSC revalidation without snap-back or lost alerts", async () => {
+    const first = createDeferred<WishHeartActionState>()
+    const second = createDeferred<WishHeartActionState>()
+    const action = vi
+      .fn((_state: WishHeartActionState, _form: FormData) => first.promise)
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise)
+
+    act(() => {
+      root.render(
+        createElement(WishHeartButton, {
+          hearted: false,
+          heartCount: 10,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    const buttonBefore = container.querySelector<HTMLButtonElement>("button")!
+
+    // Double-click F -> T -> F while Request #1 is in flight
+    act(() => submitForm(container))
+    act(() => submitForm(container))
+    expect(buttonBefore.getAttribute("aria-pressed")).toBe("false")
+    expect(buttonBefore.querySelector(".tabular-nums")?.textContent).toBe("10")
+    expect(action).toHaveBeenCalledTimes(1)
+
+    // Request #1 resolves { hearted: true, heartCount: 11 } and RSC re-renders with updated props mid-drainQueue
+    await act(async () => {
+      first.resolve({ hearted: true, heartCount: 11 })
+      await Promise.resolve()
+      root.render(
+        createElement(WishHeartButton, {
+          hearted: true,
+          heartCount: 11,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    const buttonAfter = container.querySelector<HTMLButtonElement>("button")!
+    expect(buttonAfter).toBe(buttonBefore)
+    expect(buttonAfter.getAttribute("aria-pressed")).toBe("false")
+    expect(buttonAfter.querySelector(".tabular-nums")?.textContent).toBe("10")
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(action.mock.calls[1]?.[1].get("intent")).toBe("unheart")
+
+    // Request #2 fails -> rolls back to server state (true, 11) and still renders role="alert"
+    await act(async () => {
+      second.resolve({
+        hearted: true,
+        heartCount: 11,
+        error: "Bạn thao tác quá nhanh. Hãy thử lại sau.",
+      })
+      await second.promise
+    })
+
+    expect(container.querySelector("button")).toBe(buttonBefore)
+    expect(buttonBefore.getAttribute("aria-pressed")).toBe("true")
+    expect(buttonBefore.querySelector(".tabular-nums")?.textContent).toBe("11")
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Bạn thao tác quá nhanh. Hãy thử lại sau.")
+
+    // Subsequent idle RSC prop refresh syncs new server props while keeping button node mounted
+    act(() => {
+      root.render(
+        createElement(WishHeartButton, {
+          hearted: false,
+          heartCount: 14,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    expect(container.querySelector("button")).toBe(buttonBefore)
+    expect(buttonBefore.getAttribute("aria-pressed")).toBe("false")
+    expect(buttonBefore.querySelector(".tabular-nums")?.textContent).toBe("14")
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it("stops additional drainQueue iterations if component unmounts while a request is in flight", async () => {
+    const first = createDeferred<WishHeartActionState>()
+    const action = vi.fn((_state: WishHeartActionState, _form: FormData) => first.promise)
+
+    act(() => {
+      root.render(
+        createElement(WishHeartButton, {
+          hearted: false,
+          heartCount: 3,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    act(() => submitForm(container))
+    act(() => submitForm(container))
+    expect(action).toHaveBeenCalledTimes(1)
+
+    act(() => root.unmount())
+
+    await act(async () => {
+      first.resolve({ hearted: true, heartCount: 4 })
+      await first.promise
+    })
+
+    expect(action).toHaveBeenCalledTimes(1)
+  })
 })

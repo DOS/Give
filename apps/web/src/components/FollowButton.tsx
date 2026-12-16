@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useActionState, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react"
+import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { BellIcon, CheckIcon } from "@/components/ui/icons"
@@ -44,9 +44,10 @@ function SignedInFollowForm({
   size: "md" | "lg"
   className?: string
 }) {
+  const safeInitialCount = Math.max(0, initialCount)
   const initialState: FollowActionState = {
     following: initialFollowing,
-    count: Math.max(0, initialCount),
+    count: safeInitialCount,
   }
 
   // Progressive-enhancement fallback when submitted before client hydration.
@@ -55,10 +56,45 @@ function SignedInFollowForm({
   const [, startTransition] = useTransition()
   const [optimistic, setOptimistic] = useOptimistic(committed, (_current, next: FollowActionState) => next)
 
+  const mountedRef = useRef(true)
+  const prevPropsRef = useRef({ following: initialFollowing, count: safeInitialCount })
   const serverRef = useRef<FollowActionState>(initialState)
   const desiredRef = useRef<boolean>(initialFollowing)
   const clickVersionRef = useRef(0)
   const inFlightRef = useRef<Promise<FollowActionState> | null>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const prevProps = prevPropsRef.current
+    const propsChanged = prevProps.following !== initialFollowing || prevProps.count !== safeInitialCount
+    prevPropsRef.current = { following: initialFollowing, count: safeInitialCount }
+
+    if (!propsChanged || inFlightRef.current !== null) return
+    if (
+      !serverRef.current.error &&
+      serverRef.current.following === initialFollowing &&
+      serverRef.current.count === safeInitialCount
+    ) {
+      return
+    }
+
+    const nextServer: FollowActionState = {
+      following: initialFollowing,
+      count: safeInitialCount,
+    }
+    serverRef.current = nextServer
+    desiredRef.current = initialFollowing
+    startTransition(() => {
+      if (!mountedRef.current || inFlightRef.current !== null) return
+      setCommitted(nextServer)
+    })
+  }, [initialFollowing, safeInitialCount, startTransition])
 
   function drainQueue(): Promise<FollowActionState> {
     if (inFlightRef.current) return inFlightRef.current
@@ -67,6 +103,10 @@ function SignedInFollowForm({
       let currentServer = serverRef.current
 
       while (true) {
+        if (!mountedRef.current) {
+          return currentServer
+        }
+
         const versionAtSend = clickVersionRef.current
         const targetFollowing = desiredRef.current
         if (currentServer.following === targetFollowing) {
@@ -99,7 +139,7 @@ function SignedInFollowForm({
         currentServer = sanitizedResult
         serverRef.current = sanitizedResult
 
-        if (sanitizedResult.error) {
+        if (!mountedRef.current || sanitizedResult.error) {
           desiredRef.current = sanitizedResult.following
           return sanitizedResult
         }
@@ -127,14 +167,12 @@ function SignedInFollowForm({
     clickVersionRef.current += 1
     const baseServer = serverRef.current
     const nextCount = computeOptimisticFollowCount(baseServer.following, baseServer.count, nextFollowing)
-    const drainPromise = drainQueue()
 
     startTransition(async () => {
       setOptimistic({ following: nextFollowing, count: nextCount })
-      const finalState = await drainPromise
-      startTransition(() => {
-        setCommitted(finalState)
-      })
+      const finalState = await drainQueue()
+      if (!mountedRef.current || inFlightRef.current !== null) return
+      setCommitted(finalState)
     })
   }
 
@@ -252,7 +290,6 @@ export function FollowButton({
 
   return (
     <SignedInFollowForm
-      key={`${String(initialFollowing)}:${initialCount}`}
       initialFollowing={initialFollowing}
       initialCount={initialCount}
       action={action}

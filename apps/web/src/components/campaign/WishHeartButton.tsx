@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useActionState, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react"
+import { useActionState, useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from "react"
 
 import { HeartIcon } from "@/components/ui/icons"
 
@@ -29,9 +29,10 @@ function SignedInWishHeartForm({
   initialHeartCount: number
   action: (state: WishHeartActionState, formData: FormData) => Promise<WishHeartActionState>
 }) {
+  const safeInitialCount = Math.max(0, initialHeartCount)
   const initialState: WishHeartActionState = {
     hearted: initialHearted,
-    heartCount: Math.max(0, initialHeartCount),
+    heartCount: safeInitialCount,
   }
 
   // Progressive-enhancement fallback when submitted before client hydration.
@@ -40,10 +41,45 @@ function SignedInWishHeartForm({
   const [, startTransition] = useTransition()
   const [optimistic, setOptimistic] = useOptimistic(committed, (_current, next: WishHeartActionState) => next)
 
+  const mountedRef = useRef(true)
+  const prevPropsRef = useRef({ hearted: initialHearted, heartCount: safeInitialCount })
   const serverRef = useRef<WishHeartActionState>(initialState)
   const desiredRef = useRef<boolean>(initialHearted)
   const clickVersionRef = useRef(0)
   const inFlightRef = useRef<Promise<WishHeartActionState> | null>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const prevProps = prevPropsRef.current
+    const propsChanged = prevProps.hearted !== initialHearted || prevProps.heartCount !== safeInitialCount
+    prevPropsRef.current = { hearted: initialHearted, heartCount: safeInitialCount }
+
+    if (!propsChanged || inFlightRef.current !== null) return
+    if (
+      !serverRef.current.error &&
+      serverRef.current.hearted === initialHearted &&
+      serverRef.current.heartCount === safeInitialCount
+    ) {
+      return
+    }
+
+    const nextServer: WishHeartActionState = {
+      hearted: initialHearted,
+      heartCount: safeInitialCount,
+    }
+    serverRef.current = nextServer
+    desiredRef.current = initialHearted
+    startTransition(() => {
+      if (!mountedRef.current || inFlightRef.current !== null) return
+      setCommitted(nextServer)
+    })
+  }, [initialHearted, safeInitialCount, startTransition])
 
   function drainQueue(): Promise<WishHeartActionState> {
     if (inFlightRef.current) return inFlightRef.current
@@ -52,6 +88,10 @@ function SignedInWishHeartForm({
       let currentServer = serverRef.current
 
       while (true) {
+        if (!mountedRef.current) {
+          return currentServer
+        }
+
         const versionAtSend = clickVersionRef.current
         const targetHearted = desiredRef.current
         if (currentServer.hearted === targetHearted) {
@@ -84,7 +124,7 @@ function SignedInWishHeartForm({
         currentServer = sanitizedResult
         serverRef.current = sanitizedResult
 
-        if (sanitizedResult.error) {
+        if (!mountedRef.current || sanitizedResult.error) {
           desiredRef.current = sanitizedResult.hearted
           return sanitizedResult
         }
@@ -112,14 +152,12 @@ function SignedInWishHeartForm({
     clickVersionRef.current += 1
     const baseServer = serverRef.current
     const nextCount = computeOptimisticHeartCount(baseServer.hearted, baseServer.heartCount, nextHearted)
-    const drainPromise = drainQueue()
 
     startTransition(async () => {
       setOptimistic({ hearted: nextHearted, heartCount: nextCount })
-      const finalState = await drainPromise
-      startTransition(() => {
-        setCommitted(finalState)
-      })
+      const finalState = await drainQueue()
+      if (!mountedRef.current || inFlightRef.current !== null) return
+      setCommitted(finalState)
     })
   }
 
@@ -211,12 +249,5 @@ export function WishHeartButton({
     )
   }
 
-  return (
-    <SignedInWishHeartForm
-      key={`${String(initialHearted)}:${initialHeartCount}`}
-      initialHearted={initialHearted}
-      initialHeartCount={initialHeartCount}
-      action={action}
-    />
-  )
+  return <SignedInWishHeartForm initialHearted={initialHearted} initialHeartCount={count} action={action} />
 }

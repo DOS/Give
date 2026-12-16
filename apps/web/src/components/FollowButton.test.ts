@@ -241,4 +241,119 @@ describe("FollowButton (DOS/Give#315 & <16ms useOptimistic DOS/Give#754)", () =>
       "Không thể cập nhật theo dõi lúc này. Vui lòng thử lại."
     )
   })
+
+  it("preserves button DOM node across mid-flight RSC revalidation without snap-back or lost alerts", async () => {
+    const first = createDeferred<FollowActionState>()
+    const second = createDeferred<FollowActionState>()
+    const action = vi
+      .fn((_state: FollowActionState, _form: FormData) => first.promise)
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise)
+
+    act(() => {
+      root.render(
+        createElement(FollowButton, {
+          following: false,
+          count: 8,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    const buttonBefore = container.querySelector<HTMLButtonElement>("button")!
+
+    // Double-click F -> T -> F while Request #1 is in flight
+    act(() => submitForm(container))
+    act(() => submitForm(container))
+    expect(buttonBefore.getAttribute("aria-pressed")).toBe("false")
+    expect(container.querySelector("p.tabular-nums")?.textContent).toBe("8 người theo dõi")
+    expect(action).toHaveBeenCalledTimes(1)
+
+    // Request #1 resolves { following: true, count: 9 } and RSC re-renders with updated props mid-drainQueue
+    await act(async () => {
+      first.resolve({ following: true, count: 9 })
+      await Promise.resolve()
+      root.render(
+        createElement(FollowButton, {
+          following: true,
+          count: 9,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    const buttonAfter = container.querySelector<HTMLButtonElement>("button")!
+    expect(buttonAfter).toBe(buttonBefore)
+    expect(buttonAfter.getAttribute("aria-pressed")).toBe("false")
+    expect(container.querySelector("p.tabular-nums")?.textContent).toBe("8 người theo dõi")
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(action.mock.calls[1]?.[1].get("intent")).toBe("unfollow")
+
+    // Request #2 fails -> rolls back to server state (true, 9) and still renders role="alert"
+    await act(async () => {
+      second.resolve({
+        following: true,
+        count: 9,
+        error: "Không thể hủy theo dõi lúc này.",
+      })
+      await second.promise
+    })
+
+    expect(container.querySelector("button")).toBe(buttonBefore)
+    expect(buttonBefore.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector("p.tabular-nums")?.textContent).toBe("9 người theo dõi")
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("Không thể hủy theo dõi lúc này.")
+
+    // Subsequent idle RSC prop refresh syncs new server props while keeping button node mounted
+    act(() => {
+      root.render(
+        createElement(FollowButton, {
+          following: false,
+          count: 12,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    expect(container.querySelector("button")).toBe(buttonBefore)
+    expect(buttonBefore.getAttribute("aria-pressed")).toBe("false")
+    expect(container.querySelector("p.tabular-nums")?.textContent).toBe("12 người theo dõi")
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it("stops additional drainQueue iterations if component unmounts while a request is in flight", async () => {
+    const first = createDeferred<FollowActionState>()
+    const action = vi.fn((_state: FollowActionState, _form: FormData) => first.promise)
+
+    act(() => {
+      root.render(
+        createElement(FollowButton, {
+          following: false,
+          count: 2,
+          signedIn: true,
+          loginHref: "/auth/login",
+          action,
+        })
+      )
+    })
+
+    act(() => submitForm(container))
+    act(() => submitForm(container))
+    expect(action).toHaveBeenCalledTimes(1)
+
+    act(() => root.unmount())
+
+    await act(async () => {
+      first.resolve({ following: true, count: 3 })
+      await first.promise
+    })
+
+    expect(action).toHaveBeenCalledTimes(1)
+  })
 })
