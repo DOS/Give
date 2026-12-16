@@ -1,15 +1,6 @@
 "use client"
 
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type DragEvent,
-  type MouseEvent as ReactMouseEvent,
-} from "react"
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent } from "react"
 
 import { ShareButtons } from "@/components/ShareButtons"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
@@ -163,9 +154,10 @@ function isPdfFileName(fileName: string): boolean {
  * account numbers are never sent to GA4 (DOS/Give#769).
  */
 export function resolveStatementCheckerFileKind(fileName: string): GaStatementFileKind {
-  const dotIdx = fileName.lastIndexOf(".")
+  const trimmed = fileName.trim().toLowerCase()
+  const dotIdx = trimmed.lastIndexOf(".")
   if (dotIdx < 0) return "other"
-  const ext = fileName.slice(dotIdx + 1).trim().toLowerCase()
+  const ext = trimmed.slice(dotIdx + 1)
   if (ext === "pdf" || ext === "csv" || ext === "tsv" || ext === "xlsx") {
     return ext
   }
@@ -406,9 +398,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
 
   function selectSampleBank(bankId: SampleBankId) {
-    recordGaPublicEvent("statement_checker_sample", {
-      bank_code: bankId.trim().toUpperCase(),
-    })
+    recordGaPublicEvent("statement_checker_sample", { bank_code: bankId.trim().toUpperCase() })
     requestSeqRef.current += 1
     abortActiveRun()
     const next = analyzeSampleBank(bankId)
@@ -446,9 +436,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   async function processLocalFile(file: File) {
-    recordGaPublicEvent("statement_checker_file", {
-      file_kind: resolveStatementCheckerFileKind(file.name),
-    })
+    recordGaPublicEvent("statement_checker_file", { file_kind: resolveStatementCheckerFileKind(file.name) })
     abortActiveRun()
     const seq = ++requestSeqRef.current
     const controller = new AbortController()
@@ -681,13 +669,11 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     )
   }
 
-  function handleCheckerClickCapture(event: ReactMouseEvent<HTMLDivElement>) {
-    const target = event.target as Element | null
-    const trigger = typeof target?.closest === "function" ? target.closest("[data-ai-summary-trigger]") : null
+  function handleCheckerClickCapture(event: MouseEvent<HTMLDivElement>) {
+    const el = event.target as Element | null
+    const trigger = typeof el?.closest === "function" ? el.closest("[data-ai-summary-trigger]") : null
     if (!trigger || trigger.hasAttribute("disabled") || trigger.getAttribute("aria-busy") === "true") return
-    recordGaPublicEvent("statement_ai_summary_click", {
-      source: result.sourceKind,
-    })
+    recordGaPublicEvent("statement_ai_summary_click", { source: result.sourceKind })
   }
 
   return (
