@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { fakeDb, type Call, type Handler } from "@/test/fake-db"
 
-import type { Category } from "./campaigns"
+import type { Category, Db } from "./campaigns"
 
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
   dbAsArgs: [] as unknown[][],
-  dbServiceCalled: false,
+  createClientCalls: [] as { url: string; key: string; options: unknown }[],
   throwIncrementalCacheMissing: false,
   cacheConfigs: [] as { keyParts?: string[]; options?: { revalidate?: number | false; tags?: string[] } }[],
 }))
@@ -29,18 +29,19 @@ vi.mock("next/cache", () => ({
   },
 }))
 
-vi.mock("./supabase", () => ({
-  dbAs: (...args: unknown[]) => {
-    state.dbAsArgs.push(args)
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: (url: string, key: string, options: unknown) => {
+    state.createClientCalls.push({ url, key, options })
     return fakeDb((call) => state.handler(call), state.calls)
-  },
-  dbService: () => {
-    state.dbServiceCalled = true
-    throw new Error("dbService must never be called from loadCachedPublicCategories")
   },
 }))
 
 const { loadCachedPublicCategories, PUBLIC_CATEGORIES_REVALIDATE_SECONDS } = await import("./campaigns")
+
+function anonymousDb(...args: unknown[]): Db {
+  state.dbAsArgs.push(args)
+  return fakeDb((call) => state.handler(call), state.calls) as unknown as Db
+}
 
 const ACTIVE_CATEGORIES: Category[] = [
   {
@@ -68,27 +69,27 @@ const ACTIVE_CATEGORIES: Category[] = [
 beforeEach(() => {
   state.calls.length = 0
   state.dbAsArgs.length = 0
-  state.dbServiceCalled = false
+  state.createClientCalls.length = 0
   state.throwIncrementalCacheMissing = false
   state.handler = () => ({ data: ACTIVE_CATEGORIES })
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
 describe("loadCachedPublicCategories (DOS/Give#777)", () => {
-  it("registers 300s unstable_cache under give-public-categories-v1 and reads active categories via anonymous dbAs()", async () => {
+  it("lazily registers 300s unstable_cache under give-public-categories-v1 and reads active categories anonymously", async () => {
     expect(PUBLIC_CATEGORIES_REVALIDATE_SECONDS).toBe(300)
+
+    const categories = await loadCachedPublicCategories(() => anonymousDb())
     expect(state.cacheConfigs).toContainEqual({
       keyParts: ["give-public-categories-v1"],
       options: { revalidate: 300 },
     })
-
-    const categories = await loadCachedPublicCategories()
     expect(categories).toEqual(ACTIVE_CATEGORIES)
     expect(state.dbAsArgs).toEqual([[]])
-    expect(state.dbServiceCalled).toBe(false)
     expect(state.calls).toHaveLength(1)
     expect(state.calls[0]?.target).toBe("categories")
     expect(state.calls[0]?.ops).toEqual([
@@ -98,17 +99,34 @@ describe("loadCachedPublicCategories (DOS/Give#777)", () => {
     ])
   })
 
-  it("falls back to a direct anonymous read when unstable_cache reports incrementalCache missing outside Next.js", async () => {
-    state.throwIncrementalCacheMissing = true
+  it("creates an anonymous give-schema client using public env vars when called with zero arguments", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co")
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-test-key")
+
     const categories = await loadCachedPublicCategories()
     expect(categories).toEqual(ACTIVE_CATEGORIES)
+    expect(state.createClientCalls).toEqual([
+      {
+        url: "https://example.supabase.co",
+        key: "anon-test-key",
+        options: {
+          db: { schema: "give" },
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        },
+      },
+    ])
+  })
+
+  it("falls back to a direct anonymous read when unstable_cache reports incrementalCache missing outside Next.js", async () => {
+    state.throwIncrementalCacheMissing = true
+    const categories = await loadCachedPublicCategories(() => anonymousDb())
+    expect(categories).toEqual(ACTIVE_CATEGORIES)
     expect(state.dbAsArgs).toEqual([[]])
-    expect(state.dbServiceCalled).toBe(false)
   })
 
   it("rethrows database errors so transient failures are never cached as an empty category list", async () => {
     state.handler = () => ({ error: { code: "57014", message: "statement timeout" } })
-    await expect(loadCachedPublicCategories()).rejects.toMatchObject({
+    await expect(loadCachedPublicCategories(() => anonymousDb())).rejects.toMatchObject({
       code: "57014",
       message: "statement timeout",
     })

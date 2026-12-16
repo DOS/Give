@@ -157,14 +157,14 @@ async function loadDiscoveryData(db: Db, rawFilters: DiscoveryFilters, requested
     // With no category filter, listPublicCampaigns never inspects categories, so
     // cached categories and discovery execute in parallel (matching HomePage #774).
     const [categories, rawPage] = await Promise.all([
-      loadCachedPublicCategories(),
+      loadCachedPublicCategories(() => db),
       listPublicCampaigns(db, rawFilters, [], requestedLimit),
     ])
     const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
     return { categories, visibleCategories, category: null, filters: rawFilters, rawPage }
   }
 
-  const categories = await loadCachedPublicCategories()
+  const categories = await loadCachedPublicCategories(() => db)
   const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
   const category = visibleCategories.find((c) => c.slug === rawFilters.category) ?? null
   const filters = { ...rawFilters, category: category?.slug ?? null }

@@ -58,7 +58,7 @@ const COUNT = new Intl.NumberFormat("vi-VN")
 /** The id of the n-th card (1-based), so "Xem thêm" can land on the first new one. */
 const cardId = (n: number) => `chien-dich-${n}`
 
-const loadActiveCategories = cache(async (): Promise<Category[]> => loadCachedPublicCategories())
+const loadActiveCategories = cache(async (): Promise<Category[]> => loadCachedPublicCategories(() => dbAs()))
 
 function formatCount(value: number): string {
   return COUNT.format(value)
