@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
@@ -15,6 +15,7 @@ import {
   LockIcon,
   PrinterIcon,
   QrCodeIcon,
+  ShareIcon,
   ShieldIcon,
 } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
@@ -22,7 +23,13 @@ import { FIELD_CONTROL_CLASS, Input } from "@/components/ui/Input"
 import { Separator } from "@/components/ui/Separator"
 import { toast } from "@/components/ui/Toast"
 import { BANKS } from "@/lib/banks"
-import { exportCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
+import { shareOrDownloadCanvasPng, waitForCanvasFonts } from "@/lib/canvas-cards"
+import {
+  getCanShareImageFilesSnapshot,
+  getServerCanShareSnapshot,
+  subscribeCanShareNoop,
+  triggerBlobDownload,
+} from "@/lib/client-download"
 import { cn } from "@/lib/utils"
 import {
   buildPosterCaptions,
@@ -166,6 +173,12 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
   const [isExportingPng, setIsExportingPng] = useState(false)
   const [liveNote, setLiveNote] = useState("")
 
+  const supportsFileShare = useSyncExternalStore(
+    subscribeCanShareNoop,
+    getCanShareImageFilesSnapshot,
+    getServerCanShareSnapshot
+  )
+
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
 
   const evaluation = useMemo(() => evaluatePosterInput(form, initialTodayIso), [form, initialTodayIso])
@@ -235,7 +248,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
     setLiveNote("Đã xóa sạch toàn bộ thông tin khỏi bộ nhớ tạm trình duyệt.")
   }
 
-  async function handleDownloadPng() {
+  async function handleExportPng(preferShare: boolean) {
     if (!canExport || !model || isExportingPng) return
     setIsExportingPng(true)
     try {
@@ -243,11 +256,14 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
       const canvas = document.createElement("canvas")
       renderPosterToCanvas(canvas, model, { format, theme })
       const filename = buildExportFilename(format, theme, "png")
-      const ok = await exportCanvasPng(canvas, filename)
-      if (ok) {
+      const outcome = await shareOrDownloadCanvasPng(canvas, { filename, title: model.campaignTitle, preferShare })
+      if (outcome === "shared") {
+        setLiveNote(`Đã mở bảng chia sẻ ảnh Poster PNG (${formatSpec.width}×${formatSpec.height}px): ${filename}.`)
+        toast({ title: "Đã mở bảng chia sẻ ảnh Poster PNG", tone: "success" })
+      } else if (outcome === "downloaded") {
         setLiveNote(`Đã tải ảnh Poster PNG (${formatSpec.width}×${formatSpec.height}px): ${filename}.`)
         toast({ title: "Đã tải ảnh Poster PNG sắc nét", tone: "success" })
-      } else {
+      } else if (outcome === null) {
         setLiveNote("Trình duyệt không thể tạo tệp ảnh PNG lúc này. Bạn có thể dùng nút Tải file SVG sắc nét.")
         toast({ title: "Không tạo được ảnh PNG — hãy thử tải file SVG", tone: "danger" })
       }
@@ -260,12 +276,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
     if (!canExport || !posterSvg) return
     const filename = buildExportFilename(format, theme, "svg")
     const blob = new Blob([posterSvg], { type: "image/svg+xml;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = filename
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    triggerBlobDownload(blob, filename)
     setLiveNote(`Đã tải file SVG vector: ${filename}.`)
     toast({ title: "Đã tải file SVG sắc nét", tone: "success" })
   }
@@ -856,21 +867,45 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
 
             {/* Export toolbar: STRICTLY ONE .btn-primary in the entire studio */}
             <div className="flex flex-wrap items-center gap-2 print:hidden">
+              {supportsFileShare && (
+                <Button
+                  variant="primary"
+                  disabled={!canExport || isExportingPng}
+                  onClick={() => void handleExportPng(true)}
+                  data-share-png
+                  className="min-h-11 max-sm:w-full"
+                >
+                  <ShareIcon width={20} height={20} />
+                  {isExportingPng ? "Đang tạo ảnh PNG..." : "Chia sẻ / Lưu ảnh"}
+                </Button>
+              )}
               <Button
-                variant="primary"
+                variant={supportsFileShare ? "secondary" : "primary"}
                 disabled={!canExport || isExportingPng}
-                onClick={handleDownloadPng}
+                onClick={() => void handleExportPng(false)}
                 data-download-png
-                className="max-sm:w-full"
+                className="min-h-11 max-sm:w-full"
               >
                 <DownloadIcon width={20} height={20} />
-                {isExportingPng ? "Đang tạo ảnh PNG..." : "Tải ảnh Poster PNG"}
+                {!supportsFileShare && isExportingPng ? "Đang tạo ảnh PNG..." : "Tải ảnh Poster PNG"}
               </Button>
-              <Button variant="secondary" disabled={!canExport} onClick={handleDownloadSvg} data-download-svg>
+              <Button
+                variant="secondary"
+                disabled={!canExport}
+                onClick={handleDownloadSvg}
+                data-download-svg
+                className="min-h-11"
+              >
                 <ImageIcon width={20} height={20} />
                 Tải file SVG sắc nét
               </Button>
-              <Button variant="secondary" disabled={!canExport} onClick={handlePrintPoster} data-print-poster>
+              <Button
+                variant="secondary"
+                disabled={!canExport}
+                onClick={handlePrintPoster}
+                data-print-poster
+                className="min-h-11"
+              >
                 <PrinterIcon width={20} height={20} />
                 In Poster A4
               </Button>

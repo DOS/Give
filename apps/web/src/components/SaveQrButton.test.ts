@@ -149,7 +149,13 @@ describe("SaveQrButton rendering & mobile file share flow (DOS/Give#796)", () =>
     expect(ssrHtml).not.toContain("Chia sẻ / Lưu vào Ảnh")
 
     const { fillRect, drawImage } = installSuccessfulCanvasAndImageMocks()
-    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+    let wasAttachedDuringClick = false
+    let displayDuringClick = ""
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click")
+    anchorClickSpy.mockImplementation(function (this: HTMLAnchorElement) {
+      wasAttachedDuringClick = document.body.contains(this)
+      displayDuringClick = this.style.display
+    })
 
     try {
       act(() => {
@@ -169,6 +175,10 @@ describe("SaveQrButton rendering & mobile file share flow (DOS/Give#796)", () =>
       expect(fillRect).toHaveBeenCalledWith(0, 0, 720, 720)
       expect(drawImage).toHaveBeenCalled()
       expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(wasAttachedDuringClick).toBe(true)
+      expect(displayDuringClick).toBe("none")
+      expect(document.body.querySelector("a[download]")).toBeNull()
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     } finally {
       anchorClickSpy.mockRestore()
     }

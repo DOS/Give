@@ -1,4 +1,10 @@
 import {
+  shareOrDownloadFile,
+  triggerBlobDownload,
+  type ShareOrDownloadOptions,
+  type ShareOrDownloadOutcome,
+} from "./client-download"
+import {
   displayShortUrl,
   encodeQrMatrix,
   POSTER_DIMENSIONS,
@@ -685,21 +691,33 @@ export async function waitForCanvasFonts(): Promise<void> {
   }
 }
 
-/** Exports an HTMLCanvasElement as a PNG file download; returns false if the browser cannot encode a blob. */
-export async function exportCanvasPng(canvas: HTMLCanvasElement, filename: string): Promise<boolean> {
+/** Encodes an HTMLCanvasElement as an `image/png` Blob; resolves `null` if the browser cannot encode a blob. */
+export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => {
     canvas.toBlob((blob) => {
-      if (!blob) {
-        resolve(false)
-        return
-      }
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement("a")
-      link.href = url
-      link.download = filename
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      resolve(true)
+      resolve(blob ?? null)
     }, "image/png")
   })
+}
+
+/** Exports an HTMLCanvasElement as a Firefox-safe PNG file download; returns false if the browser cannot encode a blob. */
+export async function exportCanvasPng(canvas: HTMLCanvasElement, filename: string): Promise<boolean> {
+  const blob = await canvasToPngBlob(canvas)
+  if (!blob) return false
+  triggerBlobDownload(blob, filename)
+  return true
+}
+
+/**
+ * Encodes an HTMLCanvasElement as a PNG Blob and shares it via Web Share Level 2
+ * when `options.preferShare` is enabled and supported, or downloads it via Firefox-safe
+ * `triggerBlobDownload`. Returns `null` if the canvas could not encode a PNG blob.
+ */
+export async function shareOrDownloadCanvasPng(
+  canvas: HTMLCanvasElement,
+  options: ShareOrDownloadOptions
+): Promise<ShareOrDownloadOutcome | null> {
+  const blob = await canvasToPngBlob(canvas)
+  if (!blob) return null
+  return shareOrDownloadFile(blob, options)
 }

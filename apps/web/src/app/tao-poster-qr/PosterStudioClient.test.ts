@@ -26,6 +26,8 @@ const FIXED_TODAY_ISO = "2026-12-12"
 let container: HTMLDivElement
 let root: Root
 let restorePolyfills: () => void
+const originalShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "share")
+const originalCanShareDescriptor = Object.getOwnPropertyDescriptor(navigator, "canShare")
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -42,6 +44,16 @@ afterEach(() => {
   container.remove()
   window.localStorage.clear()
   window.sessionStorage.clear()
+  if (originalShareDescriptor) {
+    Object.defineProperty(navigator, "share", originalShareDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "share")
+  }
+  if (originalCanShareDescriptor) {
+    Object.defineProperty(navigator, "canShare", originalCanShareDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, "canShare")
+  }
   vi.restoreAllMocks()
   restorePolyfills()
 })
@@ -318,7 +330,13 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       })
       expect(tabs[0].getAttribute("aria-selected")).toBe("true")
 
-      // SVG export and Print A4 actions work cleanly
+      // SVG export and Print A4 actions work cleanly (with Firefox-safe DOM-attached hidden <a>)
+      let svgAttachedDuringClick = false
+      let svgDisplayDuringClick = ""
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        svgAttachedDuringClick = document.body.contains(this)
+        svgDisplayDuringClick = this.style.display
+      })
       const svgBtn = container.querySelector<HTMLButtonElement>("[data-download-svg]")!
       const printBtn = container.querySelector<HTMLButtonElement>("[data-print-poster]")!
       act(() => {
@@ -326,6 +344,9 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
         printBtn.click()
       })
       expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+      expect(svgAttachedDuringClick).toBe(true)
+      expect(svgDisplayDuringClick).toBe("none")
+      expect(document.body.querySelector("a[download]")).toBeNull()
       expect(printSpy).toHaveBeenCalledTimes(1)
       expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
     } finally {
@@ -435,6 +456,76 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
       expect(popover).not.toBeNull()
       expect(popover.getAttribute("popover")).toBe("auto")
       expect(popover.className).toContain("print:hidden")
+    }
+  })
+
+  it("supports 1-tap mobile Web Share Level 2 ('Chia sẻ / Lưu ảnh') for PNG export while keeping strictly 1 .btn-primary (DOS/Give#808)", async () => {
+    const shareSpy = vi.fn<(data?: ShareData) => Promise<void>>(async () => {})
+    const canShareSpy = vi.fn((data?: ShareData) => Boolean(data?.files?.length))
+    Object.defineProperty(navigator, "share", { configurable: true, writable: true, value: shareSpy })
+    Object.defineProperty(navigator, "canShare", { configurable: true, writable: true, value: canShareSpy })
+
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:give-studio-fallback")
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const clickedDownloads: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clickedDownloads.push(this.download)
+    })
+
+    const origGetContext = HTMLCanvasElement.prototype.getContext
+    const origToBlob = HTMLCanvasElement.prototype.toBlob
+    const mockCtx = new Proxy(
+      { measureText: (text: string) => ({ width: text.length * 10 }) },
+      {
+        get(target, prop) {
+          if (prop in target) return target[prop as keyof typeof target]
+          return () => {}
+        },
+        set() {
+          return true
+        },
+      }
+    )
+    HTMLCanvasElement.prototype.getContext = vi.fn(
+      () => mockCtx as unknown as CanvasRenderingContext2D
+    ) as unknown as HTMLCanvasElement["getContext"]
+    HTMLCanvasElement.prototype.toBlob = vi.fn((cb) => cb(new Blob(["png"], { type: "image/png" })))
+
+    try {
+      renderStudio()
+
+      expect(container.querySelectorAll(".btn-primary")).toHaveLength(1)
+      const shareBtn = container.querySelector<HTMLButtonElement>("[data-share-png]")!
+      const downloadBtn = container.querySelector<HTMLButtonElement>("[data-download-png]")!
+      expect(shareBtn.textContent).toContain("Chia sẻ / Lưu ảnh")
+      expect(shareBtn.className).toContain("btn-primary")
+      expect(shareBtn.className).toContain("min-h-11")
+      expect(downloadBtn.className).toContain("btn-secondary")
+      expect(downloadBtn.className).toContain("min-h-11")
+
+      await act(async () => {
+        shareBtn.click()
+      })
+      expect(shareSpy).toHaveBeenCalledTimes(1)
+      expect(shareSpy.mock.calls[0]?.[0]?.files?.[0]?.name).toBe("give-poster-vietqr-feed-4x5-emerald.png")
+      expect(clickedDownloads).toHaveLength(0)
+
+      // Silent AbortError on share sheet dismissal
+      shareSpy.mockRejectedValueOnce(new DOMException("Cancelled", "AbortError"))
+      await act(async () => {
+        shareBtn.click()
+      })
+      expect(clickedDownloads).toHaveLength(0)
+
+      // Automatic fallback to Firefox-safe PNG download on non-abort rejection
+      shareSpy.mockRejectedValueOnce(new DOMException("Not allowed", "NotAllowedError"))
+      await act(async () => {
+        shareBtn.click()
+      })
+      expect(clickedDownloads).toEqual(["give-poster-vietqr-feed-4x5-emerald.png"])
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext
+      HTMLCanvasElement.prototype.toBlob = origToBlob
     }
   })
 })

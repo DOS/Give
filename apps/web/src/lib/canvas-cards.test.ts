@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { renderPosterCanvas, renderThankYouCanvas, resolveCanvasSansFont } from "./canvas-cards"
+import {
+  canvasToPngBlob,
+  exportCanvasPng,
+  renderPosterCanvas,
+  renderThankYouCanvas,
+  resolveCanvasSansFont,
+  shareOrDownloadCanvasPng,
+} from "./canvas-cards"
 import { encodeQrMatrix, type CampaignPosterData, type ThankYouCardModel } from "./viral-sharing"
 
 function mockCanvas() {
@@ -129,5 +136,67 @@ describe("canvas-cards computed font resolution (DOS/Give#313, #331)", () => {
     expect(sansFonts.length).toBeGreaterThan(0)
     expect(sansFonts.every((f) => f.includes(computedFamily))).toBe(true)
     expect(monoFonts).toHaveLength(1)
+  })
+
+  it("encodes PNG Blobs, attaches hidden download links for Firefox safety, and supports Web Share Level 2 (DOS/Give#808)", async () => {
+    const nullCanvas = {
+      toBlob: (cb: BlobCallback) => cb(null),
+    } as unknown as HTMLCanvasElement
+
+    expect(await canvasToPngBlob(nullCanvas)).toBeNull()
+    expect(await exportCanvasPng(nullCanvas, "empty.png")).toBe(false)
+    expect(await shareOrDownloadCanvasPng(nullCanvas, { filename: "empty.png" })).toBeNull()
+
+    const pngBlob = new Blob(["png-data"], { type: "image/png" })
+    const validCanvas = {
+      toBlob: (cb: BlobCallback) => cb(pngBlob),
+    } as unknown as HTMLCanvasElement
+
+    let attachedLink: unknown = null
+    let wasAttachedDuringClick = false
+    const fakeBody = {
+      append: vi.fn((node: unknown) => {
+        attachedLink = node
+      }),
+    }
+    const fakeAnchor = {
+      href: "",
+      download: "",
+      rel: "",
+      style: { display: "" },
+      click: vi.fn(() => {
+        wasAttachedDuringClick = attachedLink === fakeAnchor
+      }),
+      remove: vi.fn(() => {
+        if (attachedLink === fakeAnchor) attachedLink = null
+      }),
+    }
+
+    vi.stubGlobal("document", {
+      body: fakeBody,
+      createElement: vi.fn(() => fakeAnchor),
+    })
+    const createUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://give.vn/canvas-png")
+    const revokeUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+
+    expect(await exportCanvasPng(validCanvas, "give-poster.png")).toBe(true)
+    expect(createUrlSpy).toHaveBeenCalledWith(pngBlob)
+    expect(wasAttachedDuringClick).toBe(true)
+    expect(fakeAnchor.style.display).toBe("none")
+    expect(fakeAnchor.download).toBe("give-poster.png")
+    expect(attachedLink).toBeNull()
+    expect(revokeUrlSpy).not.toHaveBeenCalled()
+
+    const shareSpy = vi.fn(async () => {})
+    const sharedOutcome = await shareOrDownloadCanvasPng(validCanvas, {
+      filename: "give-poster.png",
+      title: "Xây trường Bản Mây",
+      nav: {
+        canShare: (data) => Boolean(data?.files?.length),
+        share: shareSpy,
+      },
+    })
+    expect(sharedOutcome).toBe("shared")
+    expect(shareSpy).toHaveBeenCalledTimes(1)
   })
 })
