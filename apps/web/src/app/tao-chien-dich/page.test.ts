@@ -140,6 +140,13 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập DOS.Me để tạo chiến dịch")
     expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
 
+    const decree93Shortcut = doc.querySelector('a[href="/nghi-dinh-93"]')
+    expect(decree93Shortcut).not.toBeNull()
+    expect(decree93Shortcut?.textContent?.trim()).toBe("Checklist Nghị định 93")
+    expect(decree93Shortcut?.className).toContain("min-h-11")
+    expect(decree93Shortcut?.className).toContain("link")
+    expect(decree93Shortcut?.className).not.toContain("btn-primary")
+
     const stepItems = [...doc.querySelectorAll("[data-launch-step]")]
     expect(stepItems).toHaveLength(3)
     expect(stepItems.map((li) => li.getAttribute("data-step-status"))).toEqual(["current", "upcoming", "upcoming"])
@@ -230,6 +237,12 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(budgetLink?.className).toContain("min-h-11")
     expect(budgetLink?.className).toContain("link")
     expect(budgetLink?.className).not.toContain("btn-primary")
+    const decree93Link = doc.querySelector('a[href="/nghi-dinh-93"]')
+    expect(decree93Link).not.toBeNull()
+    expect(decree93Link?.textContent?.trim()).toBe("Checklist Nghị định 93")
+    expect(decree93Link?.className).toContain("min-h-11")
+    expect(decree93Link?.className).toContain("link")
+    expect(decree93Link?.className).not.toContain("btn-primary")
     const assistantLink = doc.querySelector('a[href="/tro-ly"]')
     expect(assistantLink).not.toBeNull()
     expect(assistantLink?.textContent).toContain("Trợ lý AI DOS Claw")

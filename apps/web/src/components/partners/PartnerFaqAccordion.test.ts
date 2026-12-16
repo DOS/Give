@@ -16,7 +16,34 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
 }
 
-describe("PartnerFaqAccordion (DOS/Give#512)", () => {
+const FORBIDDEN_ENGINEERING_TOKENS = [
+  "BigInt",
+  "window.print",
+  "POST /api/",
+  "/api/campaigns/",
+  "/me/campaigns/[id]",
+  "/chien-dich/[slug]",
+  "#updates",
+  "#impact-report",
+  "Canvas 2D",
+  "EXIF/GPS",
+  "WebP",
+  "AI Gateway",
+  "mã QR vector",
+] as const
+
+function countSentences(paragraph: string): number {
+  return paragraph
+    .split(/[.!?]+(?:\s+|$)/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0).length
+}
+
+function collectFaqCopy(items: readonly PartnerFaqItem[]): string {
+  return items.map((i) => [i.question, i.answer, ...(i.bullets ?? [])].join(" ")).join(" ")
+}
+
+describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
   let container: HTMLDivElement
   let root: Root
   let restorePolyfills: () => void
@@ -35,30 +62,45 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     restorePolyfills()
   })
 
-  it("exports 5 curated executive SPONSOR_FAQS and 8 practical ORGANIZER_FAQS with unique IDs", () => {
+  it("exports 5 curated executive SPONSOR_FAQS and 8 practical ORGANIZER_FAQS in crisp plain Vietnamese with zero leaked engineering internals", () => {
     expect(SPONSOR_FAQS).toHaveLength(5)
     expect(ORGANIZER_FAQS).toHaveLength(8)
 
-    const allIds = [...SPONSOR_FAQS, ...ORGANIZER_FAQS].map((item) => item.id)
+    const allItems = [...SPONSOR_FAQS, ...ORGANIZER_FAQS]
+    const allIds = allItems.map((item) => item.id)
     expect(new Set(allIds).size).toBe(13)
 
-    const sponsorText = SPONSOR_FAQS.map((i) => `${i.question} ${i.answer}`).join(" ")
+    // DESIGN.md v2 zero-text-wall invariant: every FAQ paragraph has <= 2 short sentences,
+    // and every supplemental bullet is a single concise sentence.
+    for (const item of allItems) {
+      expect(countSentences(item.answer), `${item.id} answer sentence count`).toBeLessThanOrEqual(2)
+      for (const bullet of item.bullets ?? []) {
+        expect(countSentences(bullet), `${item.id} bullet sentence count`).toBeLessThanOrEqual(2)
+      }
+    }
+
+    const combinedCopy = collectFaqCopy(allItems)
+    for (const token of FORBIDDEN_ENGINEERING_TOKENS) {
+      expect(combinedCopy).not.toContain(token)
+    }
+    expect(combinedCopy).not.toMatch(/\bPII\b/)
+    expect(combinedCopy).not.toMatch(/\bRAM\b/)
+    expect(combinedCopy).not.toMatch(/(?<![A-Za-z0-9._%+-])@give\.vn\b/)
+
+    const sponsorText = collectFaqCopy(SPONSOR_FAQS)
     expect(sponsorText).toContain("không thu hộ")
     expect(sponsorText).toContain("1:1")
     expect(sponsorText).toContain("Nghị định 93")
     expect(sponsorText).toContain("sao kê")
-    const sponsorAuditFaq = SPONSOR_FAQS.find((i) => i.id === "sponsor-decree-93-audit")
-    expect(sponsorAuditFaq?.answer).toContain("/chien-dich/[slug]/bao-cao")
-    expect(sponsorAuditFaq?.answer).toContain("khổ A4")
-    expect(sponsorAuditFaq?.answer).toContain("window.print()")
-    expect(sponsorAuditFaq?.answer).toContain("không tạo hay lưu tệp PDF trên máy chủ")
-    expect(sponsorAuditFaq?.answer).toContain("BigInt")
-    expect(sponsorAuditFaq?.answer).toContain("mã QR vector")
-    expect(sponsorAuditFaq?.answer).toContain("/sao-ke")
-    expect(sponsorAuditFaq?.answer).toContain("/bao-cao")
-    expect(sponsorAuditFaq?.answer).toContain("Nghị định 13/2023/NĐ-CP")
+    const sponsorAuditFaq = SPONSOR_FAQS.find((i) => i.id === "sponsor-decree-93-audit")!
+    const sponsorAuditFull = [sponsorAuditFaq.answer, ...(sponsorAuditFaq.bullets ?? [])].join(" ")
+    expect(sponsorAuditFull).toContain("khổ A4")
+    expect(sponsorAuditFull).toContain("không tạo hay lưu tệp PDF trên máy chủ")
+    expect(sponsorAuditFull).toContain("mã QR đối chiếu")
+    expect(sponsorAuditFull).toContain("sổ cái công khai")
+    expect(sponsorAuditFull).toContain("Nghị định 13/2023/NĐ-CP")
 
-    const organizerText = ORGANIZER_FAQS.map((i) => `${i.question} ${i.answer}`).join(" ")
+    const organizerText = collectFaqCopy(ORGANIZER_FAQS)
     expect(organizerText).toContain("0% phí nền tảng")
     expect(organizerText).toContain("VietQR")
     expect(organizerText).toContain("xác minh")
@@ -80,8 +122,6 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
       expect(organizerText).toContain(bank)
     }
     expect(organizerText).toContain("1:1")
-    expect(organizerText).toContain("/tao-chien-dich")
-    expect(organizerText).toContain("/me/campaigns")
     expect(organizerText).toContain("0–100")
     expect(organizerText).toContain("không gọi mạng")
     expect(organizerText).toContain("DOS Claw")
@@ -91,44 +131,30 @@ describe("PartnerFaqAccordion (DOS/Give#512)", () => {
     expect(organizerText).toContain("không tự ghi đè")
     expect(organizerText).toContain("Nghị định 13/2023")
     expect(organizerText).toContain("đồng tổ chức biên tập viên")
-    expect(organizerText).toContain("/me/campaigns/[id]/disbursements")
-    expect(organizerText).toContain("Canvas 2D")
-    expect(organizerText).toContain("EXIF/GPS")
-    expect(organizerText).toContain("WebP")
-    expect(organizerText).toContain("BigInt")
-    expect(organizerText).toContain("RAM")
     expect(organizerText).toContain("chỉ mở cho chủ chiến dịch")
-    const organizerDecree93Faq = ORGANIZER_FAQS.find((i) => i.id === "organizer-decree-93")
-    expect(organizerDecree93Faq?.answer).toContain("/chien-dich/[slug]/bao-cao")
-    expect(organizerDecree93Faq?.answer).toContain("khổ A4")
-    expect(organizerDecree93Faq?.answer).toContain("window.print()")
-    expect(organizerDecree93Faq?.answer).toContain("không tạo hay lưu tệp PDF trên máy chủ")
-    expect(organizerDecree93Faq?.answer).toContain("BigInt")
-    expect(organizerDecree93Faq?.answer).toContain("99%")
-    expect(organizerDecree93Faq?.answer).toContain("mã QR vector")
-    expect(organizerDecree93Faq?.answer).toContain("/sao-ke")
-    expect(organizerDecree93Faq?.answer).toContain("/bao-cao")
-    expect(organizerDecree93Faq?.answer).toContain("Nghị định 13/2023/NĐ-CP")
-    expect(organizerDecree93Faq?.answer).toContain("/me/campaigns/[id]#impact-report")
-    expect(organizerDecree93Faq?.answer).toContain("tóm tắt tri ân")
 
-    const aiControlFaq = ORGANIZER_FAQS.find((i) => i.id === "organizer-ai-control-privacy")
-    expect(aiControlFaq?.answer).toContain("/me/campaigns/[id]")
-    expect(aiControlFaq?.answer).toContain("#updates")
-    expect(aiControlFaq?.answer).toContain("/me/campaigns/[id]#impact-report")
-    expect(aiControlFaq?.answer).toContain("báo cáo tổng kết tác động")
-    expect(aiControlFaq?.answer).toContain("100% cục bộ trên trình duyệt")
-    expect(aiControlFaq?.answer).toContain("không gọi mạng")
-    expect(aiControlFaq?.answer).toContain("mã bệnh nhân")
-    expect(aiControlFaq?.answer).toContain("giữ nguyên các con số tiền VNĐ")
-    expect(aiControlFaq?.answer).toContain("ngày tháng")
-    expect(aiControlFaq?.answer).toContain("@give.vn")
-    expect(aiControlFaq?.answer).toContain("POST /api/campaigns/update-ai-check")
-    expect(aiControlFaq?.answer).toContain("POST /api/campaigns/impact-report-ai-check")
-    expect(aiControlFaq?.answer).toContain("DOS Claw / AI Gateway")
-    expect(aiControlFaq?.answer).toContain("không tự ghi đè hay tự động đăng")
-    expect(aiControlFaq?.answer).toContain("đồng tổ chức biên tập viên")
-    expect(aiControlFaq?.answer).toContain("không ghi nhật ký PII")
+    const organizerDecree93Faq = ORGANIZER_FAQS.find((i) => i.id === "organizer-decree-93")!
+    const organizerDecree93Full = [organizerDecree93Faq.answer, ...(organizerDecree93Faq.bullets ?? [])].join(" ")
+    expect(organizerDecree93Full).toContain("khổ A4")
+    expect(organizerDecree93Full).toContain("không tạo hay lưu tệp PDF trên máy chủ")
+    expect(organizerDecree93Full).toContain("99%")
+    expect(organizerDecree93Full).toContain("mã QR đối chiếu")
+    expect(organizerDecree93Full).toContain("sổ cái công khai")
+    expect(organizerDecree93Full).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(organizerDecree93Full).toContain("tóm tắt tri ân")
+
+    const aiControlFaq = ORGANIZER_FAQS.find((i) => i.id === "organizer-ai-control-privacy")!
+    const aiControlFull = [aiControlFaq.answer, ...(aiControlFaq.bullets ?? [])].join(" ")
+    expect(aiControlFull).toContain("báo cáo tổng kết tác động")
+    expect(aiControlFull).toContain("100% cục bộ trên trình duyệt")
+    expect(aiControlFull).toContain("không gọi mạng")
+    expect(aiControlFull).toContain("mã bệnh nhân")
+    expect(aiControlFull).toContain("giữ nguyên các con số tiền VNĐ")
+    expect(aiControlFull).toContain("ngày tháng")
+    expect(aiControlFull).toContain("DOS Claw")
+    expect(aiControlFull).toContain("không tự ghi đè hay tự động đăng")
+    expect(aiControlFull).toContain("đồng tổ chức biên tập viên")
+    expect(aiControlFull).toContain("không ghi lưu dữ liệu cá nhân")
   })
 
   it("renders nothing when items is empty", () => {
