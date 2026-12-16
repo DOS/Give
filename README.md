@@ -182,7 +182,7 @@ flowchart LR
 | Data & Auth        | Shared DOS Supabase (`give` schema, strict RLS), DOS.Me OAuth 2.1 (PKCE + `__Host-` cookies)           |
 | Statements & Media | `pdfjs-dist`, `read-excel-file`, `uqr` (VietQR), `sharp` (WebP EXIF stripping), zero-dep PKZIP/SHA-256 |
 | AI & Anti-Fraud    | DOS Claw (ES256 app auth), DOSafe entity risk API, deterministic browser-local fallbacks               |
-| Tooling & Hosting  | pnpm 10 workspaces, Turborepo, Node 24, Vitest, ESLint, Prettier, Vercel                               |
+| Tooling & Hosting  | pnpm 10 workspaces, Turborepo, Node 24, Vitest, ESLint, Prettier, Vercel (`sin1` Singapore)            |
 
 ```text
 .
@@ -197,7 +197,7 @@ flowchart LR
 │   ├── Platform-Roadmap.md
 │   └── product-owner-config.md
 ├── AGENTS.md              Repository-wide agent rules (no local Docker/Supabase, UI standards)
-├── CHANGELOG.md           Complete release history (Give v1 through v37A+)
+├── CHANGELOG.md           Complete release history for give.vn and beta.give.vn
 └── DESIGN.md              Design system tokens, typography, spacing & component rules
 ```
 
@@ -268,7 +268,9 @@ with zero Vercel AI Gateway dependency.
 <details>
 <summary><strong>Scheduled Jobs &amp; Security Model</strong></summary>
 
-- **Vercel Crons (`apps/web/vercel.json`):** 11 idempotent cron endpoints handle
+- **Vercel Singapore (`sin1`) & Crons (`apps/web/vercel.json`):** Vercel
+  Functions are pinned to Singapore (`sin1`, co-located with Supabase in
+  `ap-southeast-1`), and 11 idempotent cron endpoints handle
   campaign activation, ended-campaign finalization, inbound bank-event
   reprocessing, unexplained-outflow reminders, unpaid pledge lapsing and
   reminders, 48h closing-soon notices, monthly plan issuance/notices, and
@@ -292,7 +294,7 @@ with zero Vercel AI Gateway dependency.
 
 | Document                                                         | Purpose                                                                                                                                                  |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`CHANGELOG.md`](CHANGELOG.md)                                   | Complete version-by-version release history from Give v1 through v37A+ and Production promotions.                                                        |
+| [`CHANGELOG.md`](CHANGELOG.md)                                   | Complete version-by-version release history for `give.vn` and `beta.give.vn`, including Production promotions.                                           |
 | [`docs/Give-Technical-Design.md`](docs/Give-Technical-Design.md) | Living product, zero-custody money model, state machines, and `give` schema specification.                                                               |
 | [`DESIGN.md`](DESIGN.md)                                         | Visual design system, semantic CSS tokens, typography, and component accessibility rules.                                                                |
 | [`AGENTS.md`](AGENTS.md)                                         | Engineering guardrails (no local Docker/Supabase, Modern Web Guidance lookup, `shadcn/ui` tokens).                                                       |
