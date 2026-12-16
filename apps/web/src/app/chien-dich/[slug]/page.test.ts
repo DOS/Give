@@ -3832,7 +3832,7 @@ describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/G
 
     const donateSection = doc.querySelector("section#ung-ho")!
     expect(donateSection).not.toBeNull()
-    const amountInput = donateSection.querySelector<HTMLInputElement>("input#donate-amount")!
+    const amountInput = donateSection.querySelector("input#donate-amount")!
     expect(amountInput.getAttribute("value")).toBe("250.000")
 
     // Live impact preview strip renders above submit button with +250.000 ₫ match and milestone progress
@@ -3857,7 +3857,7 @@ describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/G
       )
       const doc = parseDoc(html)
       const donateSection = doc.querySelector("section#ung-ho")!
-      const amountInput = donateSection.querySelector<HTMLInputElement>("input#donate-amount")!
+      const amountInput = donateSection.querySelector("input#donate-amount")!
       expect(amountInput.getAttribute("value")).toBe("")
       expect(donateSection.querySelector("[data-donate-impact-preview]")?.getAttribute("data-active")).toBeNull()
     }
