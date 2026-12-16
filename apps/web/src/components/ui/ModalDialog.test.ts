@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, useEffect, useRef, useState, type ComponentProps, type RefObject } from "react"
+import { act, createElement, useEffect, useState, type ComponentProps, type RefObject } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -227,17 +227,18 @@ describe("ModalDialog (DOS/Give#497)", () => {
     expect(document.activeElement).toBe(trigger)
   })
 
-  it("mounts children synchronously on first open commit so parent useEffect([open]) sees child refs", () => {
+  it("mounts children synchronously on first open commit so parent useEffect([open]) sees mounted DOM", () => {
     const seenWidths: number[] = []
 
     function CanvasInModalFixture() {
       const [open, setOpen] = useState(false)
-      const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
       useEffect(() => {
-        if (!open || !canvasRef.current) return
-        canvasRef.current.width = 1080
-        seenWidths.push(canvasRef.current.width)
+        if (!open) return
+        const canvas = document.body.querySelector<HTMLCanvasElement>("#modal-preview-canvas")
+        if (!canvas) return
+        canvas.width = 1080
+        seenWidths.push(canvas.width)
       }, [open])
 
       return createElement(
@@ -249,7 +250,7 @@ describe("ModalDialog (DOS/Give#497)", () => {
           { open, onClose: () => setOpen(false), titleId: "canvas-title", title: "Xem trước" } as ComponentProps<
             typeof ModalDialog
           >,
-          createElement("canvas", { ref: canvasRef })
+          createElement("canvas", { id: "modal-preview-canvas" })
         )
       )
     }
@@ -263,6 +264,6 @@ describe("ModalDialog (DOS/Give#497)", () => {
     })
 
     expect(seenWidths).toEqual([1080])
-    expect(document.body.querySelector("canvas")?.width).toBe(1080)
+    expect(document.body.querySelector<HTMLCanvasElement>("#modal-preview-canvas")?.width).toBe(1080)
   })
 })
