@@ -39,7 +39,7 @@ const SAFE_CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i
 const ALLOWLISTED_GV_CODE_RE = /^(?:GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}|GV-DEMO-[A-Z0-9]{2,12})$/i
 const TIME_CLOCK_RE_PART = "[\\sT]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\.\\d+)?(?:\\s*([AP]M))?"
-const TIME_ZONE_RE_PART = "(?:Z|[+-]\\d{2}:?\\d{2})?(?![\\d:])"
+const TIME_ZONE_RE_PART = "(Z|[+-]\\d{2}:?\\d{2})?(?![\\d:])"
 const TIME_SUFFIX_PATTERN = `(?:${TIME_CLOCK_RE_PART}${TIME_ZONE_RE_PART})?`
 
 const DMY4_DATE_PATTERNS: readonly RegExp[] = [
@@ -332,18 +332,23 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
   return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
 }
 
-function formatCanonicalTimePart(
-  hourRaw: string | undefined,
-  minuteRaw: string | undefined,
+interface ParsedCanonicalClockParts {
+  hour24: number
+  minute: number
+  second?: number
+}
+
+function parseCanonicalClockParts(
+  hourRaw: string,
+  minuteRaw: string,
   secondRaw: string | undefined,
   meridiemRaw: string | undefined
-): string | null {
-  if (!hourRaw || !minuteRaw) return null
-  let hour = Number(hourRaw)
+): ParsedCanonicalClockParts | null {
+  let hour24 = Number(hourRaw)
   const minute = Number(minuteRaw)
   const second = secondRaw !== undefined ? Number(secondRaw) : undefined
 
-  if (!Number.isInteger(hour) || !Number.isInteger(minute) || minute < 0 || minute > 59) {
+  if (!Number.isInteger(hour24) || !Number.isInteger(minute) || minute < 0 || minute > 59) {
     return null
   }
   if (second !== undefined && (!Number.isInteger(second) || second < 0 || second > 59)) {
@@ -351,15 +356,33 @@ function formatCanonicalTimePart(
   }
 
   if (meridiemRaw) {
-    if (hour < 1 || hour > 12) return null
+    if (hour24 < 1 || hour24 > 12) return null
     const upper = meridiemRaw.toUpperCase()
-    if (upper === "PM" && hour < 12) hour += 12
-    if (upper === "AM" && hour === 12) hour = 0
-  } else if (hour < 0 || hour > 23) {
+    if (upper === "PM" && hour24 < 12) hour24 += 12
+    if (upper === "AM" && hour24 === 12) hour24 = 0
+  } else if (hour24 < 0 || hour24 > 23) {
     return null
   }
 
-  const hh = String(hour).padStart(2, "0")
+  return { hour24, minute, second }
+}
+
+function parseIsoUtcOffsetMinutes(tzRaw: string): number | null {
+  if (tzRaw.toUpperCase() === "Z") return 0
+  const sign = tzRaw[0] === "-" ? -1 : tzRaw[0] === "+" ? 1 : 0
+  if (sign === 0) return null
+  const digits = tzRaw.slice(1).replace(":", "")
+  if (!/^\d{4}$/.test(digits)) return null
+  const hh = Number(digits.slice(0, 2))
+  const mm = Number(digits.slice(2, 4))
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 14 || mm > 59) {
+    return null
+  }
+  return sign * (hh * 60 + mm)
+}
+
+function formatClockText(hour24: number, minute: number, second: number | undefined): string {
+  const hh = String(hour24).padStart(2, "0")
   const mm = String(minute).padStart(2, "0")
   if (second !== undefined) {
     return `${hh}:${mm}:${String(second).padStart(2, "0")}`
@@ -374,18 +397,60 @@ function buildCanonicalDateEntry(
   hourRaw: string | undefined,
   minuteRaw: string | undefined,
   secondRaw: string | undefined,
-  meridiemRaw: string | undefined
+  meridiemRaw: string | undefined,
+  tzRaw: string | undefined
 ): ParsedCanonicalStatementDate | null {
   if (!isValidCalendarDate(year, month, day)) return null
-  const dd = String(day).padStart(2, "0")
-  const mm = String(month).padStart(2, "0")
-  const yyyy = String(year)
+
+  if (hourRaw === undefined || minuteRaw === undefined) {
+    if (tzRaw !== undefined) return null
+    const dd = String(day).padStart(2, "0")
+    const mm = String(month).padStart(2, "0")
+    const yyyy = String(year)
+    const dateDisplay = `${dd}/${mm}/${yyyy}`
+    return {
+      sortKey: `${yyyy}-${mm}-${dd}`,
+      dateDisplay,
+      dateTimeDisplay: dateDisplay,
+    }
+  }
+
+  if (meridiemRaw && tzRaw) return null
+  const clock = parseCanonicalClockParts(hourRaw, minuteRaw, secondRaw, meridiemRaw)
+  if (!clock) return null
+
+  let finalYear = year
+  let finalMonth = month
+  let finalDay = day
+  let finalHour = clock.hour24
+  let finalMinute = clock.minute
+  let finalSecond = clock.second
+
+  if (tzRaw) {
+    const offsetMinutes = parseIsoUtcOffsetMinutes(tzRaw)
+    if (offsetMinutes === null) return null
+    const utcMs = Date.UTC(year, month - 1, day, clock.hour24, clock.minute, clock.second ?? 0)
+    const vnDate = new Date(utcMs + (420 - offsetMinutes) * 60_000)
+    finalYear = vnDate.getUTCFullYear()
+    finalMonth = vnDate.getUTCMonth() + 1
+    finalDay = vnDate.getUTCDate()
+    finalHour = vnDate.getUTCHours()
+    finalMinute = vnDate.getUTCMinutes()
+    if (clock.second !== undefined) {
+      finalSecond = vnDate.getUTCSeconds()
+    }
+  }
+
+  const dd = String(finalDay).padStart(2, "0")
+  const mm = String(finalMonth).padStart(2, "0")
+  const yyyy = String(finalYear)
   const dateDisplay = `${dd}/${mm}/${yyyy}`
-  const timePart = formatCanonicalTimePart(hourRaw, minuteRaw, secondRaw, meridiemRaw)
+  const timePart = formatClockText(finalHour, finalMinute, finalSecond)
+
   return {
     sortKey: `${yyyy}-${mm}-${dd}`,
     dateDisplay,
-    dateTimeDisplay: timePart ? `${dateDisplay} ${timePart}` : dateDisplay,
+    dateTimeDisplay: `${dateDisplay} ${timePart}`,
   }
 }
 
@@ -410,10 +475,12 @@ function extractCanonicalStatementDates(input: string): ParsedCanonicalStatement
         const end = start + match[0].length
         if (overlapsClaimed(start, end)) continue
         const { year, month, day } = extractYmd(match)
-        const entry = buildCanonicalDateEntry(year, month, day, match[4], match[5], match[6], match[7])
+        const entry = buildCanonicalDateEntry(year, month, day, match[4], match[5], match[6], match[7], match[8])
         if (entry) {
           claimedRanges.push({ start, end })
           collected.push({ index: start, entry })
+        } else if (match[4] !== undefined && isValidCalendarDate(year, month, day)) {
+          claimedRanges.push({ start, end })
         }
       }
     }
