@@ -14,7 +14,6 @@ import {
   DEFAULT_DISCOVERY,
   discoveryHref,
   listCampaignStatementFreshness,
-  listCategories,
   listPublicCampaigns,
   type ListedCampaign,
 } from "@/lib/campaigns"
@@ -59,11 +58,12 @@ const INTERESTING = 3
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ login_error?: string }> }) {
   const { login_error: loginError } = await searchParams
   const db = dbAs()
-  const categories = await listCategories(db)
+  // DEFAULT_DISCOVERY.category is null, so listPublicCampaigns never inspects categories;
+  // passing [] skips a sequential categories query before the parallel discovery RPCs.
   const [{ campaigns }, almostFundedPage, recentlyAuditedPage] = await Promise.all([
-    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, sort: "newest" }, categories, HOME_CAMPAIGNS),
-    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, sort: "almost_funded" }, categories, INTERESTING),
-    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, status: "all", sort: "recently_audited" }, categories, INTERESTING),
+    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, sort: "newest" }, [], HOME_CAMPAIGNS),
+    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, sort: "almost_funded" }, [], INTERESTING),
+    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, status: "all", sort: "recently_audited" }, [], INTERESTING),
   ])
   const almostFunded = almostFundedPage.campaigns.filter((c) => c.status !== "approved").slice(0, INTERESTING)
   const recentlyAudited = recentlyAuditedPage.campaigns.filter((c) => c.status !== "approved").slice(0, INTERESTING)

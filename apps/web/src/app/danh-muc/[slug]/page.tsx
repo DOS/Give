@@ -51,8 +51,8 @@ import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
-export const revalidate = 300
-
+// RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
+// public transparency ledger benchmarks are cached for 300s at the data layer via unstable_cache.
 const COUNT = new Intl.NumberFormat("vi-VN")
 
 /** The id of the n-th card (1-based), so "Xem thêm" can land on the first new one. */

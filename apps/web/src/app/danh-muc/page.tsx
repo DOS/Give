@@ -29,8 +29,8 @@ import { safeJsonLd } from "@/lib/jsonld"
 import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import { dbAs } from "@/lib/supabase"
 
-export const revalidate = 300
-
+// RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
+// expensive public ledger aggregates are cached for 300s at the data layer via unstable_cache.
 export const metadata: Metadata = {
   title: CATEGORIES_INDEX_TITLE,
   description: CATEGORIES_INDEX_DESCRIPTION,

@@ -33,8 +33,8 @@ import {
 import { organizerProfileHref } from "@/lib/organizer-handle"
 import { ORGANIZER_KIND_LABELS } from "@/lib/organizer-profile"
 
-export const revalidate = 300
-
+// RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
+// loadOrganizerDirectory() caches the public snapshot for 300s at the data layer via unstable_cache.
 const DIRECTORY_TITLE = "Người tổ chức minh bạch"
 const DIRECTORY_DESCRIPTION =
   "Tìm kiếm, lọc và so sánh các tổ chức và cá nhân công khai sao kê minh bạch từng đồng trên Give."

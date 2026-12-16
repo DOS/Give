@@ -12,14 +12,16 @@ const NEXT_CONFIG_PATH = resolve(REPO_ROOT, "apps/web/next.config.ts")
 const WORKFLOW_PATH = resolve(REPO_ROOT, ".github/workflows/deploy-vercel-prebuilt.yml")
 
 describe("Vercel prebuilt CI offload and branch whitelist contract (DOS/Give#747)", () => {
-  it("enforces git.deploymentEnabled whitelist and preserves all 11 crons in vercel.json", () => {
+  it("pins sin1 region, enforces git.deploymentEnabled whitelist, and preserves all 11 crons in vercel.json", () => {
     const config = JSON.parse(readFileSync(VERCEL_JSON_PATH, "utf8")) as {
       $schema?: string
+      regions?: string[]
       git?: { deploymentEnabled?: Record<string, boolean> }
       crons?: Array<{ path: string; schedule: string }>
     }
 
     expect(config.$schema).toBe("https://openapi.vercel.sh/vercel.json")
+    expect(config.regions).toEqual(["sin1"])
     expect(config.git?.deploymentEnabled).toEqual({
       "**": false,
       main: true,
@@ -82,6 +84,7 @@ describe("Vercel prebuilt CI offload and branch whitelist contract (DOS/Give#747
     expect(stage1).not.toMatch(/\bsecrets\./)
     expect(stage1).not.toContain("VERCEL_TOKEN")
     expect(stage2).toContain("runs-on: ubuntu-24.04")
+    expect(stage2).toContain("actions/checkout@")
     expect(stage2).toContain("${{ secrets.VERCEL_TOKEN }}")
   })
 
