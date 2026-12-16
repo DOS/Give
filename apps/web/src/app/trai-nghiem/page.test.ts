@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { sampleCoverTransitionName } from "@/components/demo/SampleCampaignCard"
 import { DEMO_BANK_ACCOUNT, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 
 import DemoPage, { generateMetadata } from "./page"
@@ -57,8 +58,11 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
     expect(switcherItems[0].getAttribute("aria-current")).toBe("page")
     expect(switcherItems[0].className).toContain("focus-visible:outline-solid")
 
-    // Real local editorial photography cover in Hero (LCP priority, no cartoon SVG)
-    const heroCover = doc.querySelector('[data-sample-cover="nuoc-sach-ban-may"]')
+    // Real local editorial photography cover in Hero (LCP priority, shared ViewTransition morph, no cartoon SVG)
+    const heroCoverWrap = doc.querySelector('[data-cover-transition="sample-cover-nuoc-sach-ban-may"]')
+    expect(heroCoverWrap).not.toBeNull()
+    expect(heroCoverWrap?.getAttribute("data-cover-transition")).toBe(sampleCoverTransitionName("nuoc-sach-ban-may"))
+    const heroCover = heroCoverWrap?.querySelector('[data-sample-cover="nuoc-sach-ban-may"]')
     expect(heroCover).not.toBeNull()
     expect(heroCover?.querySelector("svg")).toBeNull()
     const heroImg = heroCover?.querySelector("img")
@@ -153,7 +157,9 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
       "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác thời Trần (Dự án mẫu)"
     )
     expect(doc.querySelector('[data-demo-switcher-item="ky-su-dai-viet"]')?.getAttribute("aria-current")).toBe("page")
-    const backCover = doc.querySelector('[data-sample-cover="ky-su-dai-viet"]')
+    const backCoverWrap = doc.querySelector('[data-cover-transition="sample-cover-ky-su-dai-viet"]')
+    expect(backCoverWrap?.getAttribute("data-cover-transition")).toBe(sampleCoverTransitionName("ky-su-dai-viet"))
+    const backCover = backCoverWrap?.querySelector('[data-sample-cover="ky-su-dai-viet"]')
     expect(backCover?.querySelector("svg")).toBeNull()
     expect(decodeURIComponent(backCover?.querySelector("img")?.getAttribute("src") ?? "")).toContain(
       "/images/demo/ky-su-dai-viet.jpg"

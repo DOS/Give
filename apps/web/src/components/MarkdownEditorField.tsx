@@ -1,9 +1,17 @@
 "use client"
 
 import clsx from "clsx"
+import dynamic from "next/dynamic"
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 
-import { Markdown } from "@/components/Markdown"
+const LazyMarkdown = dynamic(() => import("@/components/Markdown").then((mod) => mod.Markdown), {
+  ssr: false,
+  loading: () => (
+    <p data-markdown-loading className="text-sm text-muted">
+      Đang tải bản xem trước…
+    </p>
+  ),
+})
 
 type EditorTab = "write" | "preview"
 
@@ -292,7 +300,7 @@ export function MarkdownEditorField({
           {mode === "preview" ? (
             previewText.trim() ? (
               <div className="max-w-[68ch] break-words [&_pre]:overflow-x-auto">
-                <Markdown>{previewText}</Markdown>
+                <LazyMarkdown>{previewText}</LazyMarkdown>
               </div>
             ) : (
               <p className="text-sm text-muted">Chưa có nội dung để xem trước.</p>

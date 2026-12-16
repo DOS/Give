@@ -1,6 +1,16 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type MouseEvent } from "react"
+import {
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type MouseEvent,
+} from "react"
 
 import { ShareButtons } from "@/components/ShareButtons"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
@@ -343,6 +353,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const [result, setResult] = useState<StatementCheckResult>(() => analyzeSampleBank("mb"))
   const [activeFilter, setActiveFilter] = useState<StatementFilter>("all")
   const [searchQuery, setSearchQuery] = useState("")
+  const deferredSearchQuery = useDeferredValue(searchQuery)
   const [maskPii, setMaskPii] = useState(true)
   const [pageIndex, setPageIndex] = useState(0)
   const [isDragging, setIsDragging] = useState(false)
@@ -372,8 +383,8 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
   const filterCounts = useMemo(() => countStatementRowsByFilter(result.rows), [result.rows])
   const filteredRows = useMemo(
-    () => filterStatementRows(result.rows, activeFilter, searchQuery, maskPii),
-    [result.rows, activeFilter, searchQuery, maskPii]
+    () => filterStatementRows(result.rows, activeFilter, deferredSearchQuery, maskPii),
+    [result.rows, activeFilter, deferredSearchQuery, maskPii]
   )
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / MAX_DISPLAY_ROWS))
@@ -655,7 +666,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     setActiveFilter(nextFilter)
     setPageIndex(0)
     const label = STATEMENT_FILTER_OPTIONS.find((opt) => opt.value === nextFilter)?.label ?? nextFilter
-    const nextCount = filterStatementRows(result.rows, nextFilter, searchQuery, maskPii).length
+    const nextCount = filterStatementRows(result.rows, nextFilter, deferredSearchQuery, maskPii).length
     setAnnouncement(`Đang lọc "${label}": hiển thị ${nextCount} trên ${result.rows.length} giao dịch.`)
   }
 

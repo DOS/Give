@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -8,6 +11,18 @@ import { MarkdownEditorField } from "./MarkdownEditorField"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+async function waitForPreviewReady(previewPanel: HTMLElement): Promise<void> {
+  const start = Date.now()
+  while (previewPanel.querySelector("[data-markdown-loading]")) {
+    if (Date.now() - start > 5000) {
+      throw new Error("Timed out waiting for lazy Markdown preview chunk")
+    }
+    await act(async () => {
+      await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+    })
+  }
 }
 
 afterEach(() => {
@@ -46,7 +61,11 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
     expect(html).not.toContain("<h2>Giới thiệu</h2>")
   })
 
-  it("switches between Write and Preview tabs, renders safe Markdown, and keeps the textarea value for FormData", () => {
+  it("switches between Write and Preview tabs, lazy-loads safe Markdown via next/dynamic, and keeps the textarea value for FormData", async () => {
+    const editorSrc = readFileSync(resolve(__dirname, "MarkdownEditorField.tsx"), "utf8")
+    expect(editorSrc).toContain('from "next/dynamic"')
+    expect(editorSrc).not.toMatch(/^import\s+\{[^}]*Markdown[^}]*\}\s+from\s+["']@\/components\/Markdown["']/m)
+
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     const container = document.createElement("div")
     document.body.append(container)
@@ -108,9 +127,10 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
       // Simulate native DOM mutation (like user typing or browser autofill).
       textarea.value = sample
 
-      act(() => {
+      await act(async () => {
         previewTab.click()
       })
+      await waitForPreviewReady(previewPanel)
 
       // Preview matches safe Markdown.tsx rules: headings, strong, safe external link, no raw HTML, no script, no img, no javascript: href.
       expect(previewPanel.querySelector("h2")?.textContent).toBe("Tiến độ đợt 1")
@@ -332,7 +352,7 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
     }
   })
 
-  it("syncs the Preview panel live when the textarea receives programmatic input/change events (DOS/Give#632)", () => {
+  it("syncs the Preview panel live when the textarea receives programmatic input/change events (DOS/Give#632)", async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     const container = document.createElement("div")
     document.body.append(container)
@@ -354,9 +374,10 @@ describe("MarkdownEditorField (DOS/Give#360)", () => {
       const previewTab = container.querySelector<HTMLButtonElement>("#story_tab_preview")!
       const previewPanel = container.querySelector<HTMLDivElement>("#story_panel_preview")!
 
-      act(() => {
+      await act(async () => {
         previewTab.click()
       })
+      await waitForPreviewReady(previewPanel)
       expect(previewPanel.textContent).toContain("Nội dung ban đầu")
 
       act(() => {
