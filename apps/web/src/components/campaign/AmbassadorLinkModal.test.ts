@@ -170,4 +170,60 @@ describe("AmbassadorLinkModal (DOS/Give#319 & #786)", () => {
       container.remove()
     }
   })
+
+  it("prefers active custom host over vercel.app preview alias in ambassador share link (DOS/Give#799)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const initialHref = window.location.href
+    window.location.href = "https://beta.give.vn/chien-dich/xay-truong"
+
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          createElement(AmbassadorLinkModal, {
+            campaignId: CAMPAIGN,
+            slug: "xay-truong",
+            origin: "https://give-git-dev-metados.vercel.app",
+            signedIn: true,
+            loginHref: "/auth/login?return_path=%2Fchien-dich%2Fxay-truong",
+            defaultName: "Minh Anh",
+            initialAmbassador: {
+              ref_code: "ab23cd45ef",
+              display_name: "Minh Anh KOL",
+              show_on_leaderboard: true,
+              matched_count: 3,
+              matched_total_vnd: 900_000,
+              created_at: "2026-11-22T00:00:00Z",
+              updated_at: "2026-11-22T00:00:00Z",
+            },
+            action: vi.fn(async (s) => s),
+          })
+        )
+      })
+
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>("button")!.click()
+      })
+      const start = Date.now()
+      while (!document.querySelector('[role="dialog"]')) {
+        if (Date.now() - start > 5000) {
+          throw new Error("Timed out waiting for lazy AmbassadorLinkDialog chunk")
+        }
+        await act(async () => {
+          await new Promise((resolveFn) => setTimeout(resolveFn, 10))
+        })
+      }
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+      expect(dialog.textContent).toContain("https://beta.give.vn/chien-dich/xay-truong?ref=ab23cd45ef")
+      expect(dialog.textContent).not.toContain("vercel.app")
+    } finally {
+      window.location.href = initialHref
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
 })

@@ -2,12 +2,13 @@
 
 import clsx from "clsx"
 import Link from "next/link"
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { DownloadIcon, PrinterIcon } from "@/components/ui/icons"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import { trackShareClick } from "@/lib/analytics-client"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { campaignPosterHref } from "@/lib/campaign-poster"
 import { exportCanvasPng, renderPosterCanvas, waitForCanvasFonts } from "@/lib/canvas-cards"
 import { POSTER_DIMENSIONS, type CampaignPosterData, type PosterFormat } from "@/lib/viral-sharing"
@@ -34,26 +35,28 @@ export function QrPosterModal({ data, open, onClose, returnFocusRef }: QrPosterM
   const titleId = useId()
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  const origin = useSyncExternalStore(
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => data.origin ?? window.location.origin,
-    () => data.origin ?? ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
-  const campaignUrl = `${origin}${data.path}`
+  const displayOrigin = resolveDisplayOrigin(data.origin, browserOrigin)
+  const resolvedData = useMemo(() => ({ ...data, origin: displayOrigin }), [data, displayOrigin])
+  const campaignUrl = `${displayOrigin ?? ""}${data.path}`
 
   useEffect(() => {
     if (!open || !canvasRef.current) return
     let cancelled = false
-    renderPosterCanvas(canvasRef.current, data, format, campaignUrl)
+    renderPosterCanvas(canvasRef.current, resolvedData, format, campaignUrl)
     void waitForCanvasFonts().then(() => {
       if (!cancelled && canvasRef.current) {
-        renderPosterCanvas(canvasRef.current, data, format, campaignUrl)
+        renderPosterCanvas(canvasRef.current, resolvedData, format, campaignUrl)
       }
     })
     return () => {
       cancelled = true
     }
-  }, [open, data, format, campaignUrl])
+  }, [open, resolvedData, format, campaignUrl])
 
   const handleClose = () => {
     setStatus(null)
@@ -67,7 +70,7 @@ export function QrPosterModal({ data, open, onClose, returnFocusRef }: QrPosterM
     try {
       await waitForCanvasFonts()
       if (!canvasRef.current) return
-      renderPosterCanvas(canvasRef.current, data, format, campaignUrl)
+      renderPosterCanvas(canvasRef.current, resolvedData, format, campaignUrl)
       const filename = `give-poster-${data.slug}-${format}.png`
       const ok = await exportCanvasPng(canvasRef.current, filename)
       if (ok) {

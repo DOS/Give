@@ -17,6 +17,7 @@ declare global {
 
 let container: HTMLDivElement
 let root: Root
+let initialHref: string
 let drawnText: string[]
 let originalBeacon: PropertyDescriptor | undefined
 let sendBeaconMock: ReturnType<typeof vi.fn>
@@ -88,6 +89,7 @@ async function openPosterModal(trigger: HTMLButtonElement): Promise<HTMLElement>
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   drawnText = []
   originalBeacon = Object.getOwnPropertyDescriptor(navigator, "sendBeacon")
   sendBeaconMock = vi.fn(() => true)
@@ -111,6 +113,7 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(navigator, "sendBeacon")
   }
+  window.location.href = initialHref
   vi.restoreAllMocks()
 })
 
@@ -220,5 +223,20 @@ describe("QrPosterButton (DOS/Give#313 & #786)", () => {
     expect(dialog.textContent).not.toContain("Vietcombank")
     expect(drawnText.some((t) => t.includes("VIETQR"))).toBe(false)
     expect(drawnText.some((t) => t.includes("Quét mã QR để xem chiến dịch"))).toBe(true)
+  })
+
+  it("prefers active custom host over vercel.app preview alias on QR poster canvas (DOS/Give#799)", async () => {
+    window.location.href = "https://beta.give.vn/chien-dich/xay-truong-ban-may"
+    act(() => {
+      root.render(
+        createElement(QrPosterButton, {
+          data: posterFixture({ origin: "https://give-git-dev-metados.vercel.app" }),
+        })
+      )
+    })
+
+    await openPosterModal(container.querySelector<HTMLButtonElement>("button")!)
+    expect(drawnText.some((t) => t.includes("beta.give.vn/chien-dich/xay-truong-ban-may"))).toBe(true)
+    expect(drawnText.join(" ")).not.toContain("vercel.app")
   })
 })

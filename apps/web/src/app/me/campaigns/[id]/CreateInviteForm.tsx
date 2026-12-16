@@ -1,15 +1,18 @@
 "use client"
 
-import { startTransition, useActionState, useEffect, useRef } from "react"
+import { startTransition, useActionState, useEffect, useRef, useSyncExternalStore } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
 import { buttonClass } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { Field } from "@/components/ui/Field"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { DEFAULT_INVITE_EXPIRY_HOURS, INVITE_EXPIRY_PRESETS, INVITE_NOTE_MAX } from "@/lib/campaign-members"
 import { formatDateTime } from "@/lib/format"
 
 import type { CreateInviteResult } from "../member-actions"
+
+const noSubscribe = () => () => {}
 
 type CreateInviteAction = (state: CreateInviteResult, formData: FormData) => Promise<CreateInviteResult>
 
@@ -20,7 +23,7 @@ type CreateInviteAction = (state: CreateInviteResult, formData: FormData) => Pro
  */
 export function CreateInviteForm({
   action,
-  origin,
+  origin: configuredOrigin,
   limitNotice,
 }: {
   action: CreateInviteAction
@@ -40,13 +43,13 @@ export function CreateInviteForm({
     if (state?.ok) formRef.current?.reset()
   }, [state])
 
-  const inviteUrl = state?.invite
-    ? origin
-      ? `${origin}${state.invite.path}`
-      : typeof window !== "undefined"
-        ? `${window.location.origin}${state.invite.path}`
-        : state.invite.path
-    : null
+  const browserOrigin = useSyncExternalStore(
+    noSubscribe,
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
+  )
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
+  const inviteUrl = state?.invite ? `${origin}${state.invite.path}` : null
 
   return (
     <div className="max-w-160 space-y-6">

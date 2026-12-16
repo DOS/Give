@@ -28,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.history.replaceState(null, "", "/")
   window.localStorage.clear()
   window.sessionStorage.clear()
   vi.restoreAllMocks()
@@ -215,5 +216,57 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
     } finally {
       Object.defineProperty(window, "print", { value: originalPrint, configurable: true, writable: true })
     }
+  })
+
+  it("ingests non-PII URL scenario params while ignoring PII params and emits zero-PII /doanh-nghiep#dang-ky CTA", () => {
+    const storageSetSpy = vi.spyOn(Storage.prototype, "setItem")
+    window.history.replaceState(
+      null,
+      "",
+      "/de-xuat-csr?sector=y-te-cuu-tro&cap=250000000&goal=150000000&ratio=2%3A1&title=G%C3%B3i+an+sinh+2026&days=45&companyName=SecretCorp&contactName=Leaked&contactEmail=leak@corp.vn&contactPhone=0909888777"
+    )
+
+    renderTool()
+
+    // Non-PII scenario fields applied to live calculator & preview
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-sector-preset="y-te-cuu-tro"]')?.getAttribute("aria-pressed")
+    ).toBe("true")
+    expect(normalizeText(container.querySelector("[data-preview-title]")?.textContent)).toBe("Gói an sinh 2026")
+    expect(normalizeText(container.querySelector("[data-preview-community]")?.textContent)).toBe("150.000.000 ₫")
+    expect(normalizeText(container.querySelector("[data-preview-matched]")?.textContent)).toBe("250.000.000 ₫")
+    expect(normalizeText(container.querySelector("[data-preview-total]")?.textContent)).toBe("400.000.000 ₫")
+
+    // PII query params were strictly ignored
+    const sponsorInput = container.querySelector<HTMLInputElement>("#csr-sponsor-company")!
+    const organizerInput = container.querySelector<HTMLInputElement>("#csr-organizer-name")!
+    const contactNameInput = container.querySelector<HTMLInputElement>("#csr-contact-name")!
+    const contactEmailInput = container.querySelector<HTMLInputElement>("#csr-contact-email")!
+    const contactPhoneInput = container.querySelector<HTMLInputElement>("#csr-contact-phone")!
+    expect(sponsorInput.value).toBe("")
+    expect(organizerInput.value).toBe("")
+    expect(contactNameInput.value).toBe("")
+    expect(contactEmailInput.value).toBe("")
+    expect(contactPhoneInput.value).toBe("")
+
+    // Even after typing in-memory PII fields, the outbound /doanh-nghiep CTA never includes PII
+    act(() => {
+      setInputValue(sponsorInput, "Công ty Xanh Việt")
+      setInputValue(organizerInput, "Quỹ Ước Mơ")
+      setInputValue(contactNameInput, "Nguyễn Minh Anh")
+      setInputValue(contactEmailInput, "anh@xanhviet.vn")
+      setInputValue(contactPhoneInput, "0912345678")
+    })
+
+    const pilotCta = container.querySelector<HTMLAnchorElement>("[data-csr-pilot-cta]")!
+    expect(pilotCta.textContent?.trim()).toBe("Gửi kịch bản này để đăng ký thí điểm CSR →")
+    const href = pilotCta.getAttribute("href") ?? ""
+    expect(href).toBe(
+      "/doanh-nghiep?sector=y-te-cuu-tro&cap=250000000&goal=150000000&ratio=2%3A1&title=G%C3%B3i+an+sinh+2026&days=45#dang-ky"
+    )
+    for (const pii of ["Xanh", "Ước", "Minh", "anh%40", "anh@", "0912345678"]) {
+      expect(href).not.toContain(pii)
+    }
+    expect(storageSetSpy).not.toHaveBeenCalled()
   })
 })

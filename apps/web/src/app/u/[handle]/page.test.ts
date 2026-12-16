@@ -645,6 +645,17 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(textarea.textContent).not.toContain("Công ty TNHH Pháp Lý Bí Mật")
     expect(textarea.textContent).not.toContain("0909999888")
     expect(textarea.textContent).not.toContain("private@example.vn")
+
+    // ShareButtons bar renders below dossier actions with canonical profile URL and zero PII (DOS/Give#799).
+    const shareBar = doc.querySelector("div[data-share-buttons]")!
+    expect(shareBar).not.toBeNull()
+    const fbLink = shareBar.querySelector<HTMLAnchorElement>('a[data-share-action="facebook"]')!
+    expect(fbLink).not.toBeNull()
+    expect(fbLink.getAttribute("href")).toBe(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://give.vn/u/quy-ban-may")}`
+    )
+    expect(shareBar.querySelector('button[data-share-action="zalo"]')).not.toBeNull()
+    expect(shareBar.querySelector('button[data-share-action="copy"]')).not.toBeNull()
   })
 
   it("marks only the first card (index === 0) of the first visible section as LCP priority (DOS/Give#776)", async () => {

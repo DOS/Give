@@ -8,6 +8,7 @@ vi.mock("@/app/actions/partner-inquiry", () => ({
 }))
 
 import { clearToasts, getToastsSnapshot } from "@/components/ui/Toast"
+import { dispatchCsrPilotPrefill } from "@/lib/csr-funnel"
 import { PARTNER_INQUIRY_SUCCESS_MESSAGE, type PartnerInquiryResult } from "@/lib/partner-inquiry"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -33,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.history.replaceState(null, "", "/")
   clearToasts()
   restorePolyfills()
 })
@@ -243,5 +245,55 @@ describe("PilotInquiryForm", () => {
     expect(form.querySelector<HTMLInputElement>('input[name="contactName"]')!.value).toBe("Trần Quốc Bảo")
     expect(getToastsSnapshot()).toHaveLength(1)
     expect(getToastsSnapshot()[0].tone).toBe("danger")
+  })
+
+  it("prefills sponsor scale and zero-PII notes from URL query params and calculator events without touching PII fields", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/doanh-nghiep?sector=nuoc-sach-moi-truong&cap=250000000&goal=150000000&ratio=1%3A1&days=45&companyName=SecretCorp&contactName=Leaked&email=leak@corp.vn&phone=0909888777#dang-ky"
+    )
+
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "prefill-sponsor" }))
+    })
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const contactInput = form.querySelector<HTMLInputElement>('input[name="contactName"]')!
+    const orgInput = form.querySelector<HTMLInputElement>('input[name="organization"]')!
+    const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]')!
+    const phoneInput = form.querySelector<HTMLInputElement>('input[name="phone"]')!
+    const scaleSelect = form.querySelector<HTMLSelectElement>('select[name="scale"]')!
+    const notesTextarea = form.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!
+
+    // Decree 13 invariant: PII query parameters are strictly ignored
+    expect(contactInput.value).toBe("")
+    expect(orgInput.value).toBe("")
+    expect(emailInput.value).toBe("")
+    expect(phoneInput.value).toBe("")
+
+    // Non-PII scenario fields prefill scale and notes cleanly
+    expect(scaleSelect.value).toBe("200m_500m")
+    expect(notesTextarea.value).toContain("Nước sạch & Môi trường bền vững")
+    expect(notesTextarea.value).toContain("250.000.000 ₫")
+    expect(notesTextarea.value).not.toContain("SecretCorp")
+    expect(notesTextarea.value).not.toContain("leak@corp.vn")
+
+    // Live calculator prefill event updates scale and replaces untouched auto-generated notes
+    act(() => {
+      dispatchCsrPilotPrefill({ cap: 600_000_000, goal: 600_000_000, ratio: "1:1" })
+    })
+    expect(scaleSelect.value).toBe("over_500m")
+    expect(notesTextarea.value).toContain("600.000.000 ₫")
+
+    // Once the visitor types custom notes, subsequent calculator prefill updates scale without clobbering custom notes
+    act(() => {
+      setInputValue(notesTextarea, "Doanh nghiệp muốn tài trợ học bổng tại Lào Cai trong quý 3.")
+    })
+    act(() => {
+      dispatchCsrPilotPrefill({ cap: 40_000_000, goal: 40_000_000, ratio: "1:1" })
+    })
+    expect(scaleSelect.value).toBe("under_50m")
+    expect(notesTextarea.value).toBe("Doanh nghiệp muốn tài trợ học bổng tại Lào Cai trong quý 3.")
   })
 })

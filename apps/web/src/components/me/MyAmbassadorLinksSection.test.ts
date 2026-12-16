@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { Window } from "happy-dom"
 import { act, createElement } from "react"
-import { createRoot } from "react-dom/client"
-import { renderToStaticMarkup } from "react-dom/server"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup, renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { AmbassadorLeaderboardToggleState } from "@/app/me/actions"
@@ -180,6 +180,36 @@ describe("MyAmbassadorLinksSection (DOS/Give#319, #331)", () => {
       expect(container.querySelector<HTMLInputElement>('input[name="show_on_leaderboard"]')?.value).toBe("true")
     } finally {
       act(() => root.unmount())
+    }
+  })
+
+  it("prefers active custom host over vercel.app preview alias without hydration mismatch (DOS/Give#799)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const initialHref = window.location.href
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://beta.give.vn/me"
+
+    const props = {
+      origin: "https://give-git-dev-metados.vercel.app",
+      links: [SAMPLE_LINKS[0]],
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(MyAmbassadorLinksSection, props))
+    document.body.appendChild(host)
+
+    let hydrated: Root | undefined
+    try {
+      await act(async () => {
+        hydrated = hydrateRoot(host, createElement(MyAmbassadorLinksSection, props))
+      })
+      expect(host.textContent).toContain("https://beta.give.vn/chien-dich/xay-truong-ban-may?ref=ab23cd45ef")
+      expect(host.textContent).not.toContain("vercel.app")
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      window.location.href = initialHref
+      errorSpy.mockRestore()
+      act(() => hydrated?.unmount())
+      host.remove()
     }
   })
 })

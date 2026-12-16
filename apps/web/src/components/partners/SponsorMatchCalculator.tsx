@@ -1,12 +1,19 @@
 "use client"
 
-import { useId, useState } from "react"
+import { type MouseEvent, useId, useState, useSyncExternalStore } from "react"
 
 import { Badge } from "@/components/ui/Badge"
+import { ButtonLink } from "@/components/ui/Button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card"
 import { ShieldIcon, SparkIcon, UsersIcon } from "@/components/ui/icons"
 import { Progress } from "@/components/ui/Progress"
 import { Separator } from "@/components/ui/Separator"
+import {
+  buildCsrPilotHref,
+  buildCsrProposalHref,
+  dispatchCsrPilotPrefill,
+  parseCsrFunnelSearchParams,
+} from "@/lib/csr-funnel"
 import { formatVnd } from "@/lib/format"
 import {
   computeCorporateMatchSimulation,
@@ -38,20 +45,53 @@ export interface SponsorMatchCalculatorProps {
  * - Semantic tokens only, 4px/6px radii, 150ms color transitions, `tabular-nums`
  *   on every VND figure and donor count, and 44px (`min-h-11`) touch targets.
  */
+const noSubscribe = () => () => {}
+const getBrowserSearch = () => window.location.search
+const getServerSearch = () => ""
+
 export function SponsorMatchCalculator({
   id = "mo-phong-doi-ung",
   className,
   defaultCapVnd = DEFAULT_SPONSOR_CAP_VND,
   defaultAvgGiftVnd = DEFAULT_AVG_DONOR_GIFT_VND,
 }: SponsorMatchCalculatorProps = {}) {
-  const [selectedCap, setSelectedCap] = useState<number>(defaultCapVnd)
+  const browserSearch = useSyncExternalStore(noSubscribe, getBrowserSearch, getServerSearch)
+  const [userSelectedCap, setUserSelectedCap] = useState<number | null>(null)
   const [selectedAvgGift, setSelectedAvgGift] = useState<number>(defaultAvgGiftVnd)
+
+  const urlCap = parseCsrFunnelSearchParams(browserSearch).cap
+  const initialCapFromUrl =
+    urlCap !== undefined && urlCap <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(urlCap) : undefined
+  const selectedCap = userSelectedCap ?? initialCapFromUrl ?? defaultCapVnd
 
   const uid = useId()
   const capGroupLabelId = `${uid}-cap-label`
   const giftGroupLabelId = `${uid}-gift-label`
 
   const simulation = computeCorporateMatchSimulation(selectedCap, selectedAvgGift)
+  const scenarioInput = {
+    cap: selectedCap,
+    goal: simulation.communityRaisedVnd,
+    ratio: "1:1" as const,
+  }
+  const pilotHref = buildCsrPilotHref(scenarioInput)
+  const proposalHref = buildCsrProposalHref(scenarioInput)
+
+  function handlePilotCtaClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented) return
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+
+    event.preventDefault()
+    window.history.replaceState(null, "", pilotHref)
+    dispatchCsrPilotPrefill(scenarioInput)
+
+    const inquirySection = document.getElementById("dang-ky")
+    if (inquirySection && typeof inquirySection.scrollIntoView === "function") {
+      const reducedMotion =
+        typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      inquirySection.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" })
+    }
+  }
 
   return (
     <Card id={id} data-sponsor-csr-simulator className={cn("scroll-mt-24", className)}>
@@ -83,7 +123,7 @@ export function SponsorMatchCalculator({
                     type="button"
                     aria-pressed={active}
                     data-cap-preset={preset}
-                    onClick={() => setSelectedCap(preset)}
+                    onClick={() => setUserSelectedCap(preset)}
                     className={cn(
                       "min-h-11 cursor-pointer rounded border px-3 py-2 text-sm font-medium tabular-nums transition-colors duration-150 motion-reduce:transition-none",
                       active
@@ -205,6 +245,21 @@ export function SponsorMatchCalculator({
         >
           <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
           <p className="max-w-[68ch] text-fg">{SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER}</p>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <ButtonLink
+            href={pilotHref}
+            variant="primary"
+            onClick={handlePilotCtaClick}
+            data-sim-pilot-cta
+            className="max-sm:w-full"
+          >
+            Đăng ký gói thí điểm với ngân sách này →
+          </ButtonLink>
+          <ButtonLink href={proposalHref} variant="secondary" data-sim-proposal-cta className="max-sm:w-full">
+            Tạo đề xuất CSR A4 / PDF →
+          </ButtonLink>
         </div>
       </CardContent>
     </Card>

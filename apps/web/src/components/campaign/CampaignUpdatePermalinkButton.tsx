@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { CheckIcon, LinkIcon } from "@/components/ui/icons"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 
 const noSubscribe = () => () => {}
 
@@ -13,7 +14,7 @@ const noSubscribe = () => () => {}
  */
 export function CampaignUpdatePermalinkButton({
   path,
-  origin: siteOrigin,
+  origin: configuredOrigin,
   title,
 }: {
   path: string
@@ -35,11 +36,12 @@ export function CampaignUpdatePermalinkButton({
     }
   }, [])
 
-  const origin = useSyncExternalStore(
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => siteOrigin ?? window.location.origin,
-    () => siteOrigin ?? ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
   const url = `${origin}${path}`
 
   const handleCopy = async () => {

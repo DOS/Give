@@ -23,7 +23,7 @@ export const GA_SUPPRESSED_PATH_PREFIXES = ["/embed", "/donations", "/invites", 
 export const GA_SHARE_CHANNELS = ["native", "zalo", "facebook", "copy"] as const
 export type GaShareChannel = (typeof GA_SHARE_CHANNELS)[number]
 
-export const GA_SHARE_SURFACES = ["campaign", "statement_checker", "report", "other"] as const
+export const GA_SHARE_SURFACES = ["campaign", "organizer_profile", "statement_checker", "report", "other"] as const
 export type GaShareSurface = (typeof GA_SHARE_SURFACES)[number]
 
 export const GA_REPORT_PRINT_DOC_TYPES = ["decree93_report", "public_statement"] as const
