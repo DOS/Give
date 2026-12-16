@@ -116,15 +116,15 @@ function LaunchStepper({ steps }: { steps: readonly GuidedLaunchStep[] }) {
                 : "flex items-start justify-between gap-2 rounded-md border border-border bg-surface p-3"
             }
           >
-            <div className="flex min-w-0 items-start gap-2.5">
+            <div className="flex min-w-0 items-start gap-3">
               <span
                 aria-hidden
                 className={
                   isComplete
-                    ? "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-primary"
+                    ? "mt-0 flex size-6 shrink-0 items-center justify-center rounded bg-primary-soft text-primary"
                     : isCurrent
-                      ? "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-primary text-sm font-semibold text-primary-fg tabular-nums"
-                      : "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded bg-raised text-sm font-semibold text-muted tabular-nums"
+                      ? "mt-0 flex size-6 shrink-0 items-center justify-center rounded bg-primary text-sm font-semibold text-primary-fg tabular-nums"
+                      : "mt-0 flex size-6 shrink-0 items-center justify-center rounded bg-raised text-sm font-semibold text-muted tabular-nums"
                 }
               >
                 {isComplete ? <CheckIcon width={16} height={16} /> : step.stepNumber}

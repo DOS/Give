@@ -70,7 +70,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
       <form action="/auth/login" method="get" onSubmit={handleSubmit} className="space-y-6" noValidate>
         <fieldset aria-describedby="public_campaign_kind_hint">
           <legend className="sr-only">Loại chiến dịch</legend>
-          <div className="mb-2 flex items-center gap-1.5">
+          <div className="mb-2 flex items-center gap-2">
             <span aria-hidden="true" className="text-sm font-medium text-fg">
               Loại chiến dịch
             </span>
@@ -217,7 +217,7 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
         {/* Transparent 0%-custody & Decree 93 / Creative checklist preview (flat surface panel, zero nested borders) */}
         <div data-zero-custody-preview className="space-y-4 rounded-md bg-surface p-4 sm:p-6">
           <div className="flex items-start gap-3">
-            <ShieldIcon width={20} height={20} className="mt-0.5 shrink-0 text-primary" />
+            <ShieldIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
             <div className="min-w-0">
               <h3 className="text-h3 text-fg">
                 {isCharity
@@ -231,16 +231,16 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
             </div>
           </div>
 
-          <ul className="space-y-2.5 text-sm text-fg">
-            <li className="flex items-start gap-2.5">
-              <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+          <ul className="space-y-3 text-sm text-fg">
+            <li className="flex items-start gap-3">
+              <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
               <span>
                 <strong className="font-semibold">0% giữ hộ tiền (Zero-Custody):</strong> Chuyển khoản trực tiếp qua
                 VietQR vào tài khoản riêng đứng tên bạn; miễn phí nền tảng 0% cho chiến dịch từ thiện.
               </span>
             </li>
-            <li className="flex items-start gap-2.5">
-              <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+            <li className="flex items-start gap-3">
+              <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
               <span>
                 {isCharity ? (
                   <>
@@ -255,8 +255,8 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
                 )}
               </span>
             </li>
-            <li className="flex items-start gap-2.5">
-              <CheckIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+            <li className="flex items-start gap-3">
+              <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
               <span>
                 <strong className="font-semibold">Giải ngân gắn chứng từ theo mốc:</strong> Công khai hóa đơn, biên bản
                 nghiệm thu cho từng đợt chi để cộng đồng và doanh nghiệp CSR 1:1 kiểm chứng.

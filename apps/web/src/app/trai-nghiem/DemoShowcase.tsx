@@ -1220,7 +1220,7 @@ export function DemoMobileActionBar({ dataset = DEMO_CAMPAIGN }: DemoShowcasePro
       className="sticky bottom-0 z-30 border-t border-border bg-bg/95 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden print:hidden"
     >
       <div className="container-page flex items-center gap-3">
-        <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-baseline justify-between gap-2 text-sm tabular-nums">
             <span className="truncate font-bold text-fg">{formatVnd(overview.totalResourcesVnd)}</span>
             <span className="shrink-0 font-semibold text-primary" data-demo-mobile-progress-pct>

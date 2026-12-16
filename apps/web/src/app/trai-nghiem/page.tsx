@@ -183,15 +183,15 @@ export default async function DemoPage({
                   <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-border pt-4">
                     <div className="min-w-0">
                       <dt className="text-sm text-muted">Đạt mục tiêu</dt>
-                      <dd className="mt-0.5 text-lg font-bold text-fg tabular-nums">{goalPct}%</dd>
+                      <dd className="mt-1 text-lg font-bold text-fg tabular-nums">{goalPct}%</dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="text-sm text-muted">{isGive ? "Lượt ủng hộ" : "Đồng hành"}</dt>
-                      <dd className="mt-0.5 text-lg font-bold text-fg tabular-nums">{overview.supportersCount}</dd>
+                      <dd className="mt-1 text-lg font-bold text-fg tabular-nums">{overview.supportersCount}</dd>
                     </div>
                     <div className="min-w-0">
                       <dt className="text-sm text-muted">Thời hạn</dt>
-                      <dd className="mt-0.5 text-base font-bold text-fg tabular-nums">{overview.daysRemainingLabel}</dd>
+                      <dd className="mt-1 text-base font-bold text-fg tabular-nums">{overview.daysRemainingLabel}</dd>
                     </div>
                   </dl>
 
@@ -225,8 +225,8 @@ export default async function DemoPage({
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-start gap-2.5 border-t border-border pt-4 text-sm">
-                    <ShieldIcon width={16} height={16} className="mt-0.5 shrink-0 text-primary" />
+                  <div className="mt-4 flex items-start gap-3 border-t border-border pt-4 text-sm">
+                    <ShieldIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
                     <p className="min-w-0 text-muted tabular-nums">
                       <strong className="font-semibold text-fg">0% giữ hộ tiền</strong> · {reconciledCount}/
                       {statementRows.length} giao dịch khớp tự động, {overview.needsReviewCount} cần đối soát.
