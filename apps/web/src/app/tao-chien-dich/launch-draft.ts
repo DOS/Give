@@ -110,10 +110,7 @@ export function buildLaunchReturnPath(input: {
 }): string {
   const kind = parseLaunchDraftKind(input.kind)
   const title = sanitizeLaunchDraftTitle(input.title)
-  const goalVnd =
-    typeof input.goal === "string"
-      ? (parseLaunchDraftGoal(input.goal) ?? parseGoalTypingDigits(input.goal))
-      : parseLaunchDraftGoal(input.goal)
+  const goalVnd = parseLaunchDraftGoal(input.goal)
 
   const query = new URLSearchParams()
   if (kind === "creative" || title.length > 0 || goalVnd !== null) {

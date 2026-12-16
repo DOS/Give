@@ -347,6 +347,8 @@ describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
     renderForm()
     const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
 
+    act(() => root.unmount())
+    root = createRoot(container)
     renderForm({
       campaignType: "back",
       title: "Kỳ Sử Đại Việt — Boardgame lịch sử tương tác",
@@ -446,10 +448,11 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
 
     const updatedHref = loginCta.getAttribute("href") ?? ""
     const decodedReturnPath = decodeURIComponent(updatedHref.replace("/auth/login?return_path=", ""))
-    expect(decodedReturnPath).toContain("/tao-chien-dich?")
-    expect(decodedReturnPath).toContain("kind=creative")
-    expect(decodedReturnPath).toContain("goal=120000000")
-    expect(decodedReturnPath).toContain("Kỳ+Sử+Đại+Việt+mùa+2")
+    const returnUrl = new URL(decodedReturnPath, "https://give.vn")
+    expect(returnUrl.pathname).toBe("/tao-chien-dich")
+    expect(returnUrl.searchParams.get("kind")).toBe("creative")
+    expect(returnUrl.searchParams.get("goal")).toBe("120000000")
+    expect(returnUrl.searchParams.get("title")).toBe("Kỳ Sử Đại Việt mùa 2")
 
     // Clicking a goal preset updates formatted goal and carries focus-visible:outline-solid
     const preset50m = container.querySelector<HTMLButtonElement>('[data-launch-goal-preset="50000000"]')!
