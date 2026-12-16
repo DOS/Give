@@ -33,7 +33,7 @@ let root: Root
 
 interface RedirectBoundaryProps {
   onError: (error: unknown) => void
-  children: ReactNode
+  children?: ReactNode
 }
 
 interface RedirectBoundaryState {
@@ -52,7 +52,8 @@ class RedirectBoundary extends Component<RedirectBoundaryProps, RedirectBoundary
   }
 
   render(): ReactNode {
-    return this.state.hasError ? null : this.props.children
+    if (this.state.hasError) return null
+    return this.props.children ?? null
   }
 }
 
