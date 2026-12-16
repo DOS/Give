@@ -219,6 +219,17 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     )
     expect(scrubbedTitle).toBe("Học bổng vùng cao 2026 bA/b STK")
 
+    for (const sensitiveToken of ["0011001234567", "001095012345", "12345678091234567"]) {
+      expect(sanitizeBudgetLaunchTitle(`Xây cầu ${sensitiveToken}`)).toBe("Xây cầu")
+      const href = buildBudgetLaunchHref(
+        { campaignType: "charity", campaignTitle: `Xây cầu ${sensitiveToken}` },
+        150_000_000n
+      )
+      const parsed = new URL(href, "https://give.vn")
+      expect(parsed.searchParams.get("title")).toBe("Xây cầu")
+      expect(parsed.searchParams.get("title")).not.toMatch(/\d/)
+    }
+
     const waterHref = buildBudgetLaunchHref(
       { campaignType: "charity", campaignTitle: "Nước sạch điểm trường 2026" },
       275_000_000n

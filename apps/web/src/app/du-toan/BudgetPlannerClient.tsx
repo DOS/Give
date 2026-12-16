@@ -127,8 +127,8 @@ export function sanitizeBudgetLaunchTitle(rawTitle: string): string {
   if (!base) return ""
   const scrubbed = base
     .replace(/\S+@\S+\.\S+/g, " ")
-    .replace(/(?:\+?84|0)(?:[\s.-]*\d){8,10}\b/g, " ")
     .replace(/\b\d{9,}\b/g, " ")
+    .replace(/(?<![\d+])(?:\+?84|0)(?:[\s.-]*\d){8,10}\b/g, " ")
     .replace(/\s+/g, " ")
     .trim()
   return scrubbed.slice(0, MAX_LAUNCH_DRAFT_TITLE_LENGTH).trim()

@@ -107,6 +107,7 @@ export function resolveLaunchKitOrigin(serverOrigin?: string | null, browserOrig
 /** Scrubs control chars, HTML angle brackets, and accidental PII tokens from a title used in copyable posts. */
 export function sanitizeOutreachTitle(rawTitle: string): string {
   const cleaned = rawTitle
+    .slice(0, MAX_TEMPLATE_TITLE_LENGTH * 4)
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/[<>]/g, "")
     .replace(/\S+@\S+\.\S+/g, " ")
