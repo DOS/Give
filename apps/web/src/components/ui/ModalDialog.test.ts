@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, useState, type ComponentProps, type RefObject } from "react"
+import { act, createElement, useEffect, useRef, useState, type ComponentProps, type RefObject } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -225,5 +225,44 @@ describe("ModalDialog (DOS/Give#497)", () => {
     expect(onCloseSpy).toHaveBeenCalledTimes(2)
     expect(document.body.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it("mounts children synchronously on first open commit so parent useEffect([open]) sees child refs", () => {
+    const seenWidths: number[] = []
+
+    function CanvasInModalFixture() {
+      const [open, setOpen] = useState(false)
+      const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+      useEffect(() => {
+        if (!open || !canvasRef.current) return
+        canvasRef.current.width = 1080
+        seenWidths.push(canvasRef.current.width)
+      }, [open])
+
+      return createElement(
+        "div",
+        null,
+        createElement("button", { id: "open-canvas", type: "button", onClick: () => setOpen(true) }, "Mở"),
+        createElement(
+          ModalDialog,
+          { open, onClose: () => setOpen(false), titleId: "canvas-title", title: "Xem trước" } as ComponentProps<
+            typeof ModalDialog
+          >,
+          createElement("canvas", { ref: canvasRef })
+        )
+      )
+    }
+
+    act(() => {
+      root.render(createElement(CanvasInModalFixture))
+    })
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>("#open-canvas")!.click()
+    })
+
+    expect(seenWidths).toEqual([1080])
+    expect(document.body.querySelector("canvas")?.width).toBe(1080)
   })
 })

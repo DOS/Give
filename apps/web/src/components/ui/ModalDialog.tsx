@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 
 import {
   DIALOG_CLOSE_BUTTON_CLASS,
@@ -35,6 +35,10 @@ export function ModalDialog({
   children: ReactNode
 }) {
   const wasOpenRef = useRef(false)
+  const [contentMounted, setContentMounted] = useState(false)
+  const handleContentRef = useCallback((node: HTMLDivElement | null) => {
+    setContentMounted(node !== null)
+  }, [])
 
   useEffect(() => {
     if (open) {
@@ -52,25 +56,28 @@ export function ModalDialog({
         if (!nextOpen) onClose()
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        aria-labelledby={titleId}
-        aria-describedby={undefined}
-        onCloseAutoFocus={(event) => {
-          if (returnFocusRef?.current) {
-            event.preventDefault()
-            returnFocusRef.current.focus()
-          }
-        }}
-      >
-        <DialogHeader className="flex-row items-center justify-between gap-4">
-          <DialogTitle id={titleId}>{title}</DialogTitle>
-          <DialogClose aria-label="Đóng" className={DIALOG_CLOSE_BUTTON_CLASS}>
-            <CloseIcon width={24} height={24} />
-          </DialogClose>
-        </DialogHeader>
-        {children}
-      </DialogContent>
+      {(open || contentMounted) && (
+        <DialogContent
+          ref={handleContentRef}
+          showCloseButton={false}
+          aria-labelledby={titleId}
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            if (returnFocusRef?.current) {
+              event.preventDefault()
+              returnFocusRef.current.focus()
+            }
+          }}
+        >
+          <DialogHeader className="flex-row items-center justify-between gap-4">
+            <DialogTitle id={titleId}>{title}</DialogTitle>
+            <DialogClose aria-label="Đóng" className={DIALOG_CLOSE_BUTTON_CLASS}>
+              <CloseIcon width={24} height={24} />
+            </DialogClose>
+          </DialogHeader>
+          {children}
+        </DialogContent>
+      )}
     </Dialog>
   )
 }

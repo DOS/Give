@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -56,7 +58,8 @@ describe("Skeleton, Textarea & DESIGN.md v2 motion tokens (DOS/Give#750)", () =>
   })
 
   it("defines DESIGN.md v2 motion tokens, disclosures, underlines, and shimmer in globals.css", () => {
-    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8")
+    const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../app/globals.css")
+    const css = readFileSync(cssPath, "utf8")
 
     expect(css).toContain("--ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);")
     expect(css).toContain("--ease-spring-subtle: linear(")

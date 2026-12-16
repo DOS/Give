@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -145,7 +147,8 @@ describe("Accordion (Radix Accordion + DESIGN.md 6 & 10)", () => {
   })
 
   it("wires --radix-accordion-content-height keyframes and forceMount transitions in globals.css", () => {
-    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8")
+    const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../app/globals.css")
+    const css = readFileSync(cssPath, "utf8")
 
     expect(css).toContain("--animate-accordion-down: give-accordion-down var(--duration-base) var(--ease-out-quart);")
     expect(css).toContain("--animate-accordion-up: give-accordion-up var(--duration-fast) var(--ease-out-quart);")

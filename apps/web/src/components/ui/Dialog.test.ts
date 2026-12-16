@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { act, createElement, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -283,7 +285,8 @@ describe("Dialog primitive (DOS/Give#497)", () => {
       expect(el.className).not.toMatch(FORBIDDEN_MOTION_CLASS)
     }
 
-    const css = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8")
+    const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../app/globals.css")
+    const css = readFileSync(cssPath, "utf8")
     expect(css).toContain("transition-property: opacity, display, overlay;")
     expect(css).toContain("transition-property: opacity, translate, display, overlay;")
     expect(css).toContain("transition-behavior: allow-discrete;")
