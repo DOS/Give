@@ -1708,11 +1708,10 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       return "blob:https://give.vn/redacted-797"
     })
     const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function mockClick(this: HTMLAnchorElement) {
-        capturedDownloadName = this.download
-      })
+    function captureAnchorDownload(this: HTMLAnchorElement) {
+      capturedDownloadName = this.download
+    }
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(captureAnchorDownload)
 
     try {
       const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!
