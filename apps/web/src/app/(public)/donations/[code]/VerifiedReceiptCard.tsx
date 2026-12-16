@@ -7,10 +7,44 @@ import { Badge } from "@/components/ui/Badge"
 import { Button } from "@/components/ui/Button"
 import { CheckBadgeIcon, PrinterIcon, ShieldIcon } from "@/components/ui/icons"
 import { RefCode } from "@/components/ui/RefCode"
-import { siteOrigin } from "@/lib/auth/origin"
-import { isDonationReceiptEligible, type DonationReceiptModel } from "@/lib/donation-receipt"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import { isDonationReceiptEligible, NON_PUBLIC_STATEMENT_NOTE, type DonationReceiptModel } from "@/lib/donation-receipt"
+import { SLUG_PATTERN } from "@/lib/slug"
 
 const noSubscribe = () => () => {}
+
+/** Validates a statement path strictly against `/chien-dich/<valid-slug>/sao-ke` (max 80-char slug). */
+function isSafeStatementPath(path: string): boolean {
+  const prefix = "/chien-dich/"
+  const suffix = "/sao-ke"
+  if (!path.startsWith(prefix) || !path.endsWith(suffix)) return false
+  const slug = path.slice(prefix.length, -suffix.length)
+  return slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)
+}
+
+/**
+ * Validates an absolute statement URL matches a safe http(s) origin + exact
+ * statement path, preferring an active non-`*.vercel.app` custom host when the
+ * server URL is relative or points at a `*.vercel.app` preview alias (DOS/Give#785).
+ */
+function resolveSafeStatementUrl(
+  link: DonationReceiptModel["statementLink"],
+  browserOrigin: string
+): { path: string; displayUrl: string } | null {
+  if (!link || !isSafeStatementPath(link.path)) return null
+  let serverOrigin: string | undefined
+  if (link.url !== link.path) {
+    const parsedOrigin = siteOrigin(link.url)
+    if (parsedOrigin && link.url === `${parsedOrigin}${link.path}`) {
+      serverOrigin = parsedOrigin
+    }
+  }
+  const displayOrigin = resolveDisplayOrigin(serverOrigin, browserOrigin)
+  return {
+    path: link.path,
+    displayUrl: displayOrigin ? `${displayOrigin}${link.path}` : link.path,
+  }
+}
 
 /**
  * A4-ready printable verified reconciliation receipt card on `/donations/[code]`
@@ -35,11 +69,7 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
     return null
   }
 
-  const displayStatementUrl = receipt.statementLink
-    ? receipt.statementLink.url === receipt.statementLink.path && browserOrigin
-      ? `${browserOrigin}${receipt.statementLink.path}`
-      : receipt.statementLink.url
-    : null
+  const safeStatement = resolveSafeStatementUrl(receipt.statementLink, browserOrigin)
 
   return (
     <article
@@ -140,15 +170,15 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
           <div className="flex flex-col gap-1 py-3 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-x-4 print:flex-row print:items-baseline print:justify-between print:gap-x-4">
             <dt className="shrink-0 text-muted">Đối chiếu sao kê công khai</dt>
             <dd className="min-w-0 break-words sm:text-right print:text-right">
-              {receipt.statementLink ? (
+              {safeStatement ? (
                 <Link
-                  href={receipt.statementLink.path}
+                  href={safeStatement.path}
                   className="link break-all print:font-normal print:text-fg print:no-underline"
                 >
-                  {displayStatementUrl}
+                  {safeStatement.displayUrl}
                 </Link>
               ) : (
-                <span className="text-muted">{receipt.nonPublicStatementNote}</span>
+                <span className="text-muted">{receipt.nonPublicStatementNote ?? NON_PUBLIC_STATEMENT_NOTE}</span>
               )}
             </dd>
           </div>
@@ -159,8 +189,8 @@ export function VerifiedReceiptCard({ receipt }: { receipt: DonationReceiptModel
             <PrinterIcon aria-hidden />
             <span>In / Lưu biên nhận PDF</span>
           </Button>
-          {receipt.statementLink && (
-            <Link href={receipt.statementLink.path} className="inline-flex min-h-11 items-center text-sm link">
+          {safeStatement && (
+            <Link href={safeStatement.path} className="inline-flex min-h-11 items-center text-sm link">
               Xem sao kê công khai
             </Link>
           )}
