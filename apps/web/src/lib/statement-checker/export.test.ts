@@ -359,7 +359,7 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
     expect(exported.csv).not.toContain("FAKE_CODE")
   })
 
-  it("restricts local-file Strict Zero-Memo CSV to checksum-valid GV codes while keeping GV-DEMO-* on built-in sample statements (DOS/Give#818)", () => {
+  it("restricts local-file CSV GV code column (both standard & Zero-Memo) to checksum-valid GV codes and rejects PII-bearing GV-DEMO-* everywhere (DOS/Give#818)", () => {
     const validGv = makeReferenceCode("6P3W8M")
     const invalidChecksumGv = `GV4K7M2${validGv.endsWith("P") ? "Q" : "P"}`
     const base = analyzeSampleBank("mb")
@@ -370,7 +370,7 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
         direction: "in",
         amountVnd: 1_200_000,
         balanceVnd: 11_200_000,
-        gvCodes: ["GV-DEMO-204", validGv, invalidChecksumGv],
+        gvCodes: ["GV-DEMO-204", "GV-DEMO-0912345678", "GV-DEMO-TK123456", validGv, invalidChecksumGv],
         primaryGvCode: "GV-DEMO-204",
         rawDescription: `GV-DEMO-204 ${validGv} NGUYEN VAN BI MAT`,
         maskedDescription: `GV-DEMO-204 ${validGv} NGUYEN VAN BI MAT`,
@@ -381,14 +381,14 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
         direction: "in",
         amountVnd: 800_000,
         balanceVnd: 12_000_000,
-        gvCodes: ["GV-DEMO-SECRET99", invalidChecksumGv],
-        primaryGvCode: "GV-DEMO-SECRET99",
+        gvCodes: ["GV-DEMO-SECRET99", "GV-DEMO-0912345678", invalidChecksumGv],
+        primaryGvCode: "GV-DEMO-0912345678",
         rawDescription: "GV-DEMO-SECRET99 TRAN THI AN DANH",
         maskedDescription: "GV-DEMO-SECRET99 TRAN THI AN DANH",
       },
     ]
 
-    const localExport = buildRedactedStatementCsv(
+    const localZeroMemoExport = buildRedactedStatementCsv(
       {
         ...base,
         sourceKind: "local_file",
@@ -400,11 +400,51 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
       }
     )
 
-    expect(localExport.csv).toContain(`,${validGv},[Đã ẩn lời nhắn — Mã đối soát: ${validGv}],`)
-    expect(localExport.csv).toContain(`,,${ZERO_MEMO_UNMATCHED_LABEL},`)
-    expect(localExport.csv).not.toContain("GV-DEMO-204")
-    expect(localExport.csv).not.toContain("GV-DEMO-SECRET99")
-    expect(localExport.csv).not.toContain(invalidChecksumGv)
+    expect(localZeroMemoExport.csv).toContain(`,${validGv},[Đã ẩn lời nhắn — Mã đối soát: ${validGv}],`)
+    expect(localZeroMemoExport.csv).toContain(`,,${ZERO_MEMO_UNMATCHED_LABEL},`)
+    expect(localZeroMemoExport.csv).not.toContain("GV-DEMO-204")
+    expect(localZeroMemoExport.csv).not.toContain("GV-DEMO-SECRET99")
+    expect(localZeroMemoExport.csv).not.toContain("0912345678")
+    expect(localZeroMemoExport.csv).not.toContain("TK123456")
+    expect(localZeroMemoExport.csv).not.toContain(invalidChecksumGv)
+
+    // Standard local-file CSV (zeroMemo: false) ALSO withholds GV-DEMO-* from Column 5 (Mã đối chiếu GV)
+    const localStandardExport = buildRedactedStatementCsv(
+      {
+        ...base,
+        sourceKind: "local_file",
+        rows: rowsWithDemoAndInvalid,
+      },
+      {
+        now: new Date("2026-12-16T10:00:00Z"),
+        zeroMemo: false,
+      }
+    )
+    expect(localStandardExport.csv).toContain(`,${validGv},GV-DEMO-204 ${validGv} NGUYEN VAN BI MAT,`)
+    expect(localStandardExport.csv).toContain(",,GV-DEMO-SECRET99 TRAN THI AN DANH,")
+    expect(localStandardExport.csv).not.toContain("0912345678")
+    expect(localStandardExport.csv).not.toContain("TK123456")
+
+    // End-to-end local CSV with glued/PII GV-DEMO-* memos leaks ZERO PII in standard or Zero-Memo CSV
+    const gluedPiiCsv = [
+      "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+      "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
+      '12/12/2026,VCB01,0,1.000.000,11.000.000,"GV-DEMO-0912345678 -GV-DEMO-0987654321 HÀGV-DEMO-0901234567 GV-DEMO-TK123456"',
+    ].join("\n")
+    const gluedPiiLocal = analyzeStatementCsv(gluedPiiCsv, {
+      sourceKind: "local_file",
+      sourceLabel: "Tệp cục bộ",
+    })
+    expect(gluedPiiLocal.rows[0].gvCodes).toEqual([])
+    expect(gluedPiiLocal.rows[0].primaryGvCode).toBeNull()
+    const gluedPiiStandardCsv = buildRedactedStatementCsv(gluedPiiLocal, {
+      now: new Date("2026-12-16T10:00:00Z"),
+      zeroMemo: false,
+    })
+    expect(gluedPiiStandardCsv.csv).not.toContain("0912345678")
+    expect(gluedPiiStandardCsv.csv).not.toContain("0987654321")
+    expect(gluedPiiStandardCsv.csv).not.toContain("0901234567")
+    expect(gluedPiiStandardCsv.csv).not.toContain("TK123456")
 
     const sampleExport = buildRedactedStatementCsv(
       {
@@ -422,25 +462,36 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
       `,GV-DEMO-204 ${validGv},[Đã ẩn lời nhắn — Mã đối soát: GV-DEMO-204 ${validGv}],`
     )
     expect(sampleExport.csv).toContain(",GV-DEMO-SECRET99,[Đã ẩn lời nhắn — Mã đối soát: GV-DEMO-SECRET99],")
+    expect(sampleExport.csv).not.toContain("0912345678")
+    expect(sampleExport.csv).not.toContain("TK123456")
     expect(sampleExport.csv).not.toContain(invalidChecksumGv)
   })
 
-  it("fails closed to '—' on malformed or truncated ISO timezone offsets instead of misinterpreting foreign wall-clock times (DOS/Give#818)", () => {
+  it("converts valid ISO 8601 ±HH and ±HH(:?)MM offsets to Vietnam time while failing closed to '—' on malformed or truncated offsets (DOS/Give#818)", () => {
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00+07:")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05:")).toBe("—")
-    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+07")).toBe("—")
-    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05:0")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+7")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-5")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00+")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00-")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03 14:30:00 +07:")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03 14:30:00 -05:")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 +")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 -")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00+14:30")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+15")).toBe("—")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-15")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00.")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03T14:")).toBe("—")
     expect(formatCanonicalStatementDate("2026-12-03+07:")).toBe("—")
 
-    // Complete offsets continue converting accurately to Vietnam time (GMT+7)
+    // Valid Z, ±HH:MM, ±HHMM, and ±HH hour-only offsets convert accurately to Vietnam time (GMT+7)
+    expect(formatCanonicalStatementDate("2026-04-01T10:00:00+07")).toBe("01/04/2026 10:00:00")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05")).toBe("04/12/2026 02:30:00")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 +07")).toBe("03/12/2026 14:30:00")
+    expect(formatCanonicalStatementDate("2026-12-03 14:30:00 -05")).toBe("04/12/2026 02:30:00")
+    expect(formatCanonicalStatementDate("2026-12-03T14:30:00+00")).toBe("03/12/2026 21:30:00")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00+07:00")).toBe("03/12/2026 14:30:00")
     expect(formatCanonicalStatementDate("2026-12-03T14:30:00-05:00")).toBe("04/12/2026 02:30:00")
     expect(formatCanonicalStatementDate("2026-12-03 14:30:00 -05:00")).toBe("04/12/2026 02:30:00")

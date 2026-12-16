@@ -2,7 +2,7 @@ import { buildCsv, csvFilenameSlug } from "@/lib/csv"
 import { buildVerificationQrSvgData, type VerificationQrSvgData } from "@/lib/decree-93-report"
 import { formatDateTime } from "@/lib/format"
 
-import { maskStatementDescription } from "./privacy-masker"
+import { isSafeStandaloneGvDemoCode, maskStatementDescription } from "./privacy-masker"
 import { isValidReferenceCode } from "./reconciliation-matcher"
 import type { BalanceOrder, BalanceStatus, DetectionMethod, ParsedStatementRow, StatementCheckResult } from "./types"
 
@@ -39,14 +39,13 @@ const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 const SAFE_CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i
 const CHECKSUM_GV_CODE_SHAPE_RE = /^GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}$/
-const DEMO_GV_CODE_SHAPE_RE = /^GV-DEMO-[A-Z0-9]{2,12}$/
 
 const DATE_TOKEN_RE_PART =
   "(?:(?<![\\d/])(\\d{1,4})/(\\d{1,2})/(\\d{1,4})(?![\\d/])|(?<![\\d-])(\\d{1,4})-(\\d{1,2})-(\\d{1,4})(?![\\d-])|(?<![\\d.])(\\d{1,4})\\.(\\d{1,2})\\.(\\d{1,4})(?![\\d.]))"
 const NEXT_DATE_LOOKAHEAD_PART = "\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{1,4}(?![\\d/.-])"
 const TIME_STOP_CHARS = "\\s,;)\"'\\]\\u2013\\u2014"
 const TIME_CLOCK_RE_PART = "(?:[Tt]|\\s{1,16})(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(\\.\\d*)?(?:[ \\t]{0,4}([AP]M))?"
-const TIME_ZONE_TAIL_RE_PART = `((?:-(?!${NEXT_DATE_LOOKAHEAD_PART})|[^${TIME_STOP_CHARS}\\-])[^${TIME_STOP_CHARS}]*|[ \\t]{1,4}[+-](?!${NEXT_DATE_LOOKAHEAD_PART})\\d[^${TIME_STOP_CHARS}]*)?`
+const TIME_ZONE_TAIL_RE_PART = `((?:-(?!${NEXT_DATE_LOOKAHEAD_PART})|[^${TIME_STOP_CHARS}\\-])[^${TIME_STOP_CHARS}]*|[ \\t]{1,4}(?:\\+[^${TIME_STOP_CHARS}]*|-(?!${NEXT_DATE_LOOKAHEAD_PART})(?:[^${TIME_STOP_CHARS}]|$)[^${TIME_STOP_CHARS}]*))?`
 const MALFORMED_DATE_GLUED_TAIL_RE_PART = `([TtZ+][^${TIME_STOP_CHARS}]*)`
 const STATEMENT_DATE_SINGLE_PASS_RE = new RegExp(
   `${DATE_TOKEN_RE_PART}(?:${TIME_CLOCK_RE_PART}${TIME_ZONE_TAIL_RE_PART}|${MALFORMED_DATE_GLUED_TAIL_RE_PART})?`,
@@ -247,7 +246,7 @@ function extractSafeGvCodeCell(row: ParsedStatementRow, strictChecksumOnly: bool
     if (typeof raw !== "string") continue
     const trimmed = raw.trim().toUpperCase()
     const isChecksumGv = CHECKSUM_GV_CODE_SHAPE_RE.test(trimmed) && isValidReferenceCode(trimmed)
-    const isAllowedDemoGv = !strictChecksumOnly && DEMO_GV_CODE_SHAPE_RE.test(trimmed)
+    const isAllowedDemoGv = !strictChecksumOnly && isSafeStandaloneGvDemoCode(trimmed)
     if ((isChecksumGv || isAllowedDemoGv) && !validCodes.includes(trimmed)) {
       validCodes.push(trimmed)
     }
@@ -294,7 +293,7 @@ export function buildRedactedStatementCsv(
 ): RedactedStatementCsvExport {
   const sourceRows = options.rows ?? result.rows
   const zeroMemo = options.zeroMemo === true
-  const strictChecksumOnly = zeroMemo && result.sourceKind !== "sample"
+  const strictChecksumOnly = result.sourceKind !== "sample"
   const csv = buildCsv(
     [
       REDACTED_STATEMENT_CSV_HEADERS,
@@ -370,11 +369,11 @@ function parseCanonicalClockParts(
 function parseIsoUtcOffsetMinutes(tzRaw: string): number | null {
   const trimmed = tzRaw.trim()
   if (trimmed.toUpperCase() === "Z") return 0
-  const match = /^([+-])(\d{2}):?(\d{2})$/.exec(trimmed)
+  const match = /^([+-])(\d{2})(?::?(\d{2}))?$/.exec(trimmed)
   if (!match) return null
   const sign = match[1] === "-" ? -1 : 1
   const hh = Number(match[2])
-  const mm = Number(match[3])
+  const mm = match[3] !== undefined ? Number(match[3]) : 0
   if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 14 || mm > 59 || (hh === 14 && mm > 0)) {
     return null
   }

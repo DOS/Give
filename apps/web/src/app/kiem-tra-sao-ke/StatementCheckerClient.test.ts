@@ -2090,11 +2090,19 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
         "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
         `12/12/2026,VCB01,0,2.500.000,12.500.000,"${validGv} GV-DEMO-999 NGUYEN BI MAT"`,
         '13/12/2026,VCB02,0,500.000,13.000.000,"GV-DEMO-LEAK01 TRAN THI AN DANH"',
+        '14/12/2026,VCB03,0,700.000,13.700.000,"GV-DEMO-0912345678 -GV-DEMO-0987654321 HÀGV-DEMO-0901234567 GV-DEMO-TK123456"',
       ].join("\n")
 
       const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
       await selectFile(fileInput, new File([localCsvWithDemo], "local-818.csv", { type: "text/csv" }))
       await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-value]")))
+
+      // Screen <RefCode> and masked ledger cells NEVER leak raw PII disguised inside GV-DEMO-* tokens
+      const ledgerText = normalizeText(container.querySelector("[data-statement-ledger-card]")?.textContent)
+      expect(ledgerText).not.toContain("0912345678")
+      expect(ledgerText).not.toContain("0987654321")
+      expect(ledgerText).not.toContain("0901234567")
+      expect(ledgerText).not.toContain("TK123456")
 
       const localQrCard = container.querySelector("[data-statement-print-report] [data-verification-qr-card]")!
       expect(normalizeText(localQrCard.textContent)).toContain(
@@ -2112,6 +2120,26 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       expect(localZeroMemoCsv).toContain(`[Đã ẩn lời nhắn — Mã đối soát: ${validGv}]`)
       expect(localZeroMemoCsv).not.toContain("GV-DEMO-999")
       expect(localZeroMemoCsv).not.toContain("GV-DEMO-LEAK01")
+      expect(localZeroMemoCsv).not.toContain("0912345678")
+      expect(localZeroMemoCsv).not.toContain("TK123456")
+
+      // Standard CSV (zeroMemo: false) also leaks zero PII and omits GV-DEMO-* from Column 5 on local files
+      act(() => {
+        zeroMemoToggle.click()
+      })
+      act(() => {
+        exportBtn.click()
+      })
+      expect(capturedBlobs).toHaveLength(3)
+      const localStandardCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[2].arrayBuffer())
+      )
+      expect(localStandardCsv).toContain(`,${validGv},${validGv} GV-DEMO-999 NGUYEN BI MAT,`)
+      expect(localStandardCsv).toContain(",,GV-DEMO-LEAK01 TRAN THI AN DANH,")
+      expect(localStandardCsv).not.toContain("0912345678")
+      expect(localStandardCsv).not.toContain("0987654321")
+      expect(localStandardCsv).not.toContain("0901234567")
+      expect(localStandardCsv).not.toContain("TK123456")
     } finally {
       createObjectUrlSpy.mockRestore()
       revokeObjectUrlSpy.mockRestore()

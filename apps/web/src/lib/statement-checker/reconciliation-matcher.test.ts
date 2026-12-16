@@ -48,6 +48,33 @@ describe("statement-checker reconciliation-matcher", () => {
       primaryCode: null,
       kind: null,
     })
+
+    // PII-bearing or glued GV-DEMO-* strings are NEVER extracted into row.gvCodes / primaryGvCode (DOS/Give#818)
+    for (const leakedMemo of [
+      "GV-DEMO-0912345678",
+      "-GV-DEMO-0912345678",
+      "HÀGV-DEMO-0912345678",
+      "ABCGV-DEMO-0912345678",
+      "123GV-DEMO-0912345678",
+      "-GV-DEMO-204",
+      "HÀGV-DEMO-204",
+      "ABCGV-DEMO-204",
+      "GV-DEMO-TK123456",
+      "GV-DEMO-1STK12345678",
+      "GV-DEMO-ATK190345678",
+      "GV-DEMO-1DT09123456",
+      "GV-DEMO-ABC0912345678",
+      "GV-DEMO-12340912345678",
+      "GV-DEMO-010912345678",
+      "GV-DEMO-001203045678",
+      "GV-DEMO-19038844551234",
+    ]) {
+      expect(extractGvCodes(leakedMemo)).toEqual({
+        codes: [],
+        primaryCode: null,
+        kind: null,
+      })
+    }
   })
 
   it("parses Vietnamese/English integer VND safely and rejects ambiguous decimals", () => {
