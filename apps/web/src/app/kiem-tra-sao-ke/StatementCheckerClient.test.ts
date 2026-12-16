@@ -1726,7 +1726,8 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       expect(capturedDownloadName).toMatch(/^sao-ke-da-che-pii-vietcombank-\d{4}-\d{2}-\d{2}\.csv$/)
 
       const exportedBytes = new Uint8Array(await capturedBlob!.arrayBuffer())
-      const exportedCsv = new TextDecoder("utf-8", { ignoreBOM: false }).decode(exportedBytes)
+      expect(Array.from(exportedBytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf])
+      const exportedCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(exportedBytes)
       expect(exportedCsv.startsWith("\uFEFF")).toBe(true)
       expect(exportedCsv).toContain(REDACTED_STATEMENT_CSV_HEADERS.join(","))
 
@@ -1777,13 +1778,15 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
     await selectFile(fileInput, new File([payload], "mb-tampered-0912345678.csv", { type: "text/csv" }))
     await waitForCondition(() => Boolean(container.querySelector('[data-balance-status="discrepancy"]')))
+    await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-row]")))
 
     // Toggle raw PII ON on screen and verify print report STILL leaks zero raw PII or filename
     act(() => {
       container.querySelector<HTMLButtonElement>("[data-pii-toggle]")!.click()
     })
 
-    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {})
+    const printSpy = vi.fn()
+    Object.defineProperty(window, "print", { value: printSpy, configurable: true })
     try {
       const printBtn = container.querySelector<HTMLButtonElement>("[data-print-reconciliation-report]")!
       expect(printBtn.disabled).toBe(false)
@@ -1792,7 +1795,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       })
       expect(printSpy).toHaveBeenCalledTimes(1)
     } finally {
-      printSpy.mockRestore()
+      Reflect.deleteProperty(window, "print")
     }
 
     // Screen-only chrome carries print:hidden

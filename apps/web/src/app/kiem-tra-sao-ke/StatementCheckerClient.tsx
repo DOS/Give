@@ -184,7 +184,6 @@ interface CheckerErrorState {
 interface PendingAiSource {
   file: File
   extracted: LocalStatementGridResult
-  sha256Hex: string | null
   fileKind: GaStatementFileKind
 }
 
@@ -542,7 +541,6 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     setPdfProgress(null)
 
     let extracted: LocalStatementGridResult | null = null
-    let computedSha256: string | null = null
     try {
       extracted = await extractLocalStatementGrid(file, {
         signal: controller.signal,
@@ -555,9 +553,6 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
       if (requestSeqRef.current !== seq || controller.signal.aborted) return
 
-      computedSha256 = await computeLocalFileSha256(file)
-      if (requestSeqRef.current !== seq || controller.signal.aborted) return
-
       const next = analyzeStatementGrid(extracted.grid, {
         sourceKind: "local_file",
         sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
@@ -566,18 +561,25 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         pdfMeta: extracted.pdfMeta,
       })
 
-      if (requestSeqRef.current !== seq || controller.signal.aborted) return
       clearCopyShaFeedback()
       setResult(next)
-      setFileSha256(computedSha256)
+      setFileSha256(null)
       setLocalFileKind(detectedFileKind)
       setExplicitPrintedAt(new Date())
       setActiveFilter("all")
       setSearchQuery("")
       setPageIndex(0)
+      setIsParsing(false)
+      setIsReadingPdf(false)
+      setPdfProgress(null)
       setAnnouncement(
         `Đã đọc cục bộ tệp ${file.name} (${detectionSummaryText(next.layout)}): ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
       )
+
+      const computedSha256 = await computeLocalFileSha256(file)
+      if (requestSeqRef.current === seq && !controller.signal.aborted) {
+        setFileSha256(computedSha256)
+      }
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) {
         if (requestSeqRef.current === seq) {
@@ -596,7 +598,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           : "Không thể đọc tệp sao kê này. Vui lòng kiểm tra định dạng PDF, CSV, TSV hoặc XLSX hợp lệ."
       setErrorState({ code, message })
       if (extracted && isEligibleForAiColumnMapping(error, file)) {
-        setPendingSource({ file, extracted, sha256Hex: computedSha256, fileKind: detectedFileKind })
+        setPendingSource({ file, extracted, fileKind: detectedFileKind })
       }
       setAnnouncement(`Lỗi đọc tệp sao kê: ${message}`)
     } finally {
@@ -613,12 +615,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
   async function handleOptInAiColumnMap() {
     if (!pendingSource || isAiMapping) return
-    const {
-      file: targetFile,
-      extracted: cachedExtracted,
-      sha256Hex: cachedSha256,
-      fileKind: cachedFileKind,
-    } = pendingSource
+    const { file: targetFile, extracted: cachedExtracted, fileKind: cachedFileKind } = pendingSource
     abortActiveRun()
     const seq = ++requestSeqRef.current
     const controller = new AbortController()
@@ -687,11 +684,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           overrideLayout,
           pdfMeta: extracted.pdfMeta,
         })
-        const resolvedSha = cachedSha256 ?? (await computeLocalFileSha256(targetFile))
-        if (requestSeqRef.current !== seq || controller.signal.aborted) return
         clearCopyShaFeedback()
         setResult(next)
-        setFileSha256(resolvedSha)
+        setFileSha256(null)
         setLocalFileKind(cachedFileKind)
         setExplicitPrintedAt(new Date())
         setPendingSource(null)
@@ -700,9 +695,15 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         setActiveFilter("all")
         setSearchQuery("")
         setPageIndex(0)
+        setIsAiMapping(false)
         setAnnouncement(
           `Đã nhận diện cột nhờ AI và đối soát cục bộ tệp ${targetFile.name}: ${next.summary.totalRows} giao dịch, ${next.summary.matchedGvCount} khớp mã GV.`
         )
+
+        const resolvedSha = await computeLocalFileSha256(targetFile)
+        if (requestSeqRef.current === seq && !controller.signal.aborted) {
+          setFileSha256(resolvedSha)
+        }
       } catch (localError) {
         if (requestSeqRef.current !== seq || controller.signal.aborted) return
         const localDetail =
