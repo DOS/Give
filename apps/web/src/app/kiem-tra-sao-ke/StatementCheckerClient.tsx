@@ -1650,7 +1650,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         role="region"
         aria-labelledby={printHeadingId}
         data-statement-print-report
-        className="hidden space-y-6 text-fg print:block"
+        className="decree93-report-root hidden space-y-6 text-fg print:block"
       >
         <div className="border-b border-border pb-4 print:break-inside-avoid">
           <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
@@ -1750,7 +1750,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
           {printModel.discrepancies.length > 0 && (
             <div className="space-y-2">
-              <div className="overflow-x-auto rounded-md border border-border">
+              <div className="overflow-x-auto rounded-md border border-border print:overflow-visible">
                 <table data-print-discrepancy-table className="w-full border-collapse text-sm tabular-nums">
                   <thead>
                     <tr className="border-b border-border bg-surface text-left">

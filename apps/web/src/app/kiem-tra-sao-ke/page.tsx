@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui/Button"
 import { ImageIcon, LockIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
+import { DECREE_93_A4_PRINT_CSS } from "@/lib/decree-93-report"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { StatementCheckerClient } from "./StatementCheckerClient"
@@ -89,6 +90,8 @@ export default function StatementCheckerPage() {
         aria-labelledby="statement-checker-heading"
         className="container-page scroll-mt-24 pt-6 sm:pt-8 lg:pt-12 print:pt-0"
       >
+        <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
+
         <div className="min-w-0 print:hidden">
           <div data-privacy-guarantee className="flex flex-wrap items-center gap-2">
             <Badge

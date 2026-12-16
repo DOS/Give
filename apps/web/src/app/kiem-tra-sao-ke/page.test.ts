@@ -153,8 +153,14 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(ledgerCard.className).toContain("print:hidden")
     expect(resultShareBar.className).toContain("print:hidden")
 
+    const printCss = doc.querySelector("style[data-decree93-print-css]")!
+    expect(printCss).not.toBeNull()
+    expect(printCss.textContent).toContain("@page { size: A4 portrait;")
+    expect(printCss.textContent).toContain(".decree93-report-root .decree93-keep-together")
+
     const printReport = checkerWorkspace.querySelector("[data-statement-print-report]")!
     expect(printReport).not.toBeNull()
+    expect(printReport.className).toContain("decree93-report-root")
     expect(printReport.className).toContain("hidden")
     expect(printReport.className).toContain("print:block")
     expect(resultShareBar.compareDocumentPosition(printReport) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

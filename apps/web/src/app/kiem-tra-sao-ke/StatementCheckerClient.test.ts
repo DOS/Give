@@ -1810,8 +1810,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     }
 
     const printReport = container.querySelector("[data-statement-print-report]")!
+    expect(printReport.className).toContain("decree93-report-root")
     expect(printReport.className).toContain("hidden")
     expect(printReport.className).toContain("print:block")
+
+    const discrepancyTableWrap = printReport.querySelector("[data-print-discrepancy-table]")?.parentElement
+    expect(discrepancyTableWrap?.className).toContain("print:overflow-visible")
 
     const reportText = normalizeText(printReport.textContent)
     expect(reportText).toContain("MB Bank (BIN 970422)")
