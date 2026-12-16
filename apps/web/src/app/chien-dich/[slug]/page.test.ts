@@ -2993,4 +2993,12 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
       errorSpy.mockRestore()
     }
   })
+
+  it("hides MobileActionBar in print stylesheets via print:hidden (DOS/Give#751)", async () => {
+    const html = renderToStaticMarkup(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const actionBar = doc.querySelector("[data-action-bar]")
+    expect(actionBar).not.toBeNull()
+    expect(actionBar?.className.split(/\s+/)).toEqual(expect.arrayContaining(["sticky", "lg:hidden", "print:hidden"]))
+  })
 })

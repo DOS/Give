@@ -56,6 +56,8 @@ describe("ClientTabs (Radix Tabs + DESIGN.md 6 Tabs)", () => {
 
     const list = container.querySelector<HTMLElement>('[role="tablist"]')!
     expect(list.getAttribute("aria-label")).toBe("Mục chiến dịch")
+    expect(list.className).toContain("overscroll-x-contain")
+    expect(list.parentElement?.className).toContain("relative")
     expect(list.parentElement?.className).toContain("border-b")
     expect(list.parentElement?.className).toContain("border-border")
 
@@ -64,6 +66,9 @@ describe("ClientTabs (Radix Tabs + DESIGN.md 6 Tabs)", () => {
     expect(tabs[0].getAttribute("aria-selected")).toBe("true")
     expect(tabs[0].getAttribute("data-state")).toBe("active")
     expect(tabs[0].className).toContain("h-11")
+    expect(tabs[0].className).toContain("outline-none")
+    expect(tabs[0].className).toContain("focus:outline-none")
+    expect(tabs[0].className).toContain("focus-visible:outline-2")
     expect(tabs[0].className).toContain("focus-visible:-outline-offset-2")
     expect(tabs[0].className).toContain("data-[state=active]:after:bg-primary")
 
@@ -105,5 +110,47 @@ describe("ClientTabs (Radix Tabs + DESIGN.md 6 Tabs)", () => {
 
     expect(document.activeElement).toBe(tabs[1])
     expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("toggles left/right horizontal edge-fade overlays when overflowing on narrow mobile viewports (DOS/Give#751)", () => {
+    renderTabs("story")
+    const list = container.querySelector<HTMLElement>('[role="tablist"]')!
+    const leftFade = container.querySelector<HTMLElement>('[data-tabs-fade="left"]')!
+    const rightFade = container.querySelector<HTMLElement>('[data-tabs-fade="right"]')!
+    expect(leftFade).not.toBeNull()
+    expect(rightFade).not.toBeNull()
+
+    let scrollLeft = 0
+    Object.defineProperties(list, {
+      clientWidth: { configurable: true, get: () => 358 },
+      scrollWidth: { configurable: true, get: () => 520 },
+      scrollLeft: {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (val: number) => {
+          scrollLeft = val
+        },
+      },
+    })
+
+    act(() => {
+      list.dispatchEvent(new Event("scroll"))
+    })
+    expect(leftFade.className).toContain("opacity-0")
+    expect(rightFade.className).toContain("opacity-100")
+
+    act(() => {
+      list.scrollLeft = 80
+      list.dispatchEvent(new Event("scroll"))
+    })
+    expect(leftFade.className).toContain("opacity-100")
+    expect(rightFade.className).toContain("opacity-100")
+
+    act(() => {
+      list.scrollLeft = 162
+      list.dispatchEvent(new Event("scroll"))
+    })
+    expect(leftFade.className).toContain("opacity-100")
+    expect(rightFade.className).toContain("opacity-0")
   })
 })

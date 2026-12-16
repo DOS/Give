@@ -356,10 +356,17 @@ describe("StatementPage filter & search controls (DOS/Give#358)", () => {
     // Active filter summary with count and removable chips
     const summary = doc.querySelector('[aria-label="Bộ lọc đang áp dụng"]')
     expect(summary?.textContent).toContain("Đang lọc (4):")
+    expect(summary?.querySelector("span")?.className).toContain("tabular-nums")
     expect(summary?.textContent).toContain("Mốc: Giai đoạn 1: Xây móng")
     expect(summary?.textContent).toContain("Danh mục: Mua hàng, vật phẩm")
     expect(summary?.textContent).toContain("Từ 01/11/2026 đến 30/11/2026")
     expect(summary?.textContent).toContain("“xi măng”")
+
+    // Tabular numeric alignment on ledger timestamps, masked bank accounts, explanation dates, and pagination (DOS/Give#751)
+    const rowItem = doc.querySelector("ol.card > li")
+    expect(rowItem?.querySelector("p")?.className).toContain("tabular-nums")
+    expect(html).toContain('class="ml-2 text-sm font-normal text-muted tabular-nums">TK ****1234</span>')
+    expect(doc.querySelector('nav[aria-label="Trang"] > span.text-muted')?.className).toContain("tabular-nums")
 
     // Linked milestone label rendered on disbursement row
     expect(html).toContain("Mốc: Giai đoạn 1: Xây móng")

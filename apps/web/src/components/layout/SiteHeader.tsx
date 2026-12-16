@@ -14,7 +14,7 @@ import type { Session } from "@/lib/auth/session"
  * next control's box too (DESIGN.md 6, Focus ring).
  */
 const iconButton =
-  "relative inline-flex size-11 shrink-0 items-center justify-center rounded text-fg transition-colors duration-150 hover:bg-surface focus-visible:-outline-offset-4"
+  "relative inline-flex size-11 shrink-0 items-center justify-center rounded text-fg outline-none transition-colors duration-150 hover:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
 /*
  * The bell's unread badge sits in the corner the inside ring runs through, and
  * a positioned badge paints over an outline: draw the ring on ::after, above
@@ -22,7 +22,7 @@ const iconButton =
  */
 const bellButton = `${iconButton} focus-visible:outline-none focus-visible:after:absolute focus-visible:after:inset-1 focus-visible:after:z-10 focus-visible:after:outline-2 focus-visible:after:outline-primary focus-visible:after:content-['']`
 const menuLink =
-  "flex min-h-11 items-center rounded px-3 text-base text-fg hover:bg-surface focus-visible:-outline-offset-4"
+  "flex min-h-11 items-center rounded px-3 text-base text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary"
 
 /** The search box: a plain GET to discovery, so it works before hydration. */
 function SearchForm({ id, className }: { id: string; className?: string }) {
@@ -102,14 +102,14 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
           {session ? (
             <Disclosure
               label={`Tài khoản: ${name}`}
-              buttonClassName="inline-flex h-9 max-w-48 items-center gap-1 rounded px-3 text-sm font-semibold text-fg hover:bg-surface"
+              buttonClassName="inline-flex h-9 max-w-48 items-center gap-1 rounded px-3 text-sm font-semibold text-fg outline-none hover:bg-surface focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               button={
                 <>
                   <span className="truncate">{name}</span>
                   <ChevronDownIcon width={16} height={16} className="shrink-0" />
                 </>
               }
-              panelClassName="absolute right-0 mt-2 w-60 card p-2 shadow-float"
+              panelClassName="absolute right-0 z-50 mt-2 w-60 card p-2 shadow-float"
             >
               <Link href="/me" className={menuLink}>
                 Hồ sơ người tổ chức
@@ -147,7 +147,10 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
             buttonClassName={iconButton}
             button={<SearchIcon width={24} height={24} />}
             openButton={<CloseIcon width={24} height={24} />}
-            panelClassName="fixed inset-x-0 top-16 border-b border-border bg-bg shadow-float"
+            lockScroll
+            autoFocusSelector="#sheet-search"
+            backdropClassName="fixed inset-x-0 top-16 bottom-0 z-40 bg-scrim md:hidden"
+            panelClassName="fixed inset-x-0 top-16 z-50 border-b border-border bg-bg shadow-float backdrop-blur-xl md:hidden starting:opacity-100"
           >
             <div className="container-page py-4">
               <SearchForm id="sheet-search" />
@@ -160,9 +163,11 @@ export function SiteHeader({ session, unread }: { session: Session | null; unrea
             buttonClassName={iconButton}
             button={<MenuIcon width={24} height={24} />}
             openButton={<CloseIcon width={24} height={24} />}
-            panelClassName="fixed inset-x-0 top-16 bottom-0 overflow-y-auto border-t border-border bg-bg"
+            lockScroll
+            backdropClassName="fixed inset-x-0 top-16 bottom-0 z-40 bg-scrim lg:hidden"
+            panelClassName="fixed inset-x-0 top-16 z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg shadow-float backdrop-blur-xl lg:hidden starting:opacity-100"
           >
-            <div className="container-page space-y-6 py-6">
+            <div className="container-page space-y-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               <ul className="space-y-1">
                 <li>
                   <Link href="/chien-dich" className={menuLink}>

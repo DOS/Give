@@ -168,13 +168,18 @@ describe("CampaignCard", () => {
     expect(belowFold).not.toMatch(/fetchpriority/i)
     expect(belowFold).not.toContain('data-priority="true"')
 
-    // DESIGN.md Sections 6 & 10: inside focus ring on whole-card link, 150ms border transition only (no scale/lift).
+    // v40 Wave 1B (DOS/Give#751): inside focus ring, CSS-var hover elevation fallback, motion-safe cover zoom,
+    // and diacritic-safe title hover color transition (never group-hover:underline slicing Vietnamese under-dots).
     expect(belowFold).toContain("data-ring-box")
-    expect(belowFold).toContain("transition-colors duration-150 hover:border-muted")
+    expect(belowFold).toContain("hover:border-[var(--border-strong,var(--text-muted))]")
+    expect(belowFold).toContain("hover:shadow-[var(--shadow-card-hover,0_8px_24px_-6px_rgb(15_23_42/0.08))]")
+    expect(belowFold).toContain("motion-safe:hover:-translate-y-0.5")
+    expect(belowFold).toContain("motion-safe:group-hover:scale-[1.02]")
+    expect(belowFold).toContain("group-hover:text-primary")
+    expect(belowFold).not.toContain("group-hover:underline")
     expect(belowFold).toContain(
       "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
     )
-    expect(belowFold).not.toMatch(/\b(scale-|hover:-translate-y|hover:shadow)/)
 
     const withNullPath = renderToStaticMarkup(
       createElement(CampaignCard, {

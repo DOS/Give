@@ -191,7 +191,7 @@ export default async function StatementPage({
       <div className="print-only mb-6 hidden border-b border-border pb-4 print:block">
         <p className="text-sm font-semibold text-muted">Give · Sao kê công khai</p>
         <p className="mt-1 text-h3 text-fg">{campaign.title}</p>
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-sm text-muted tabular-nums">
           Nguồn công khai:{" "}
           <a href={canonicalUrl} className="underline">
             {canonicalUrl}
@@ -423,7 +423,7 @@ export default async function StatementPage({
                 className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden"
                 aria-label="Bộ lọc đang áp dụng"
               >
-                <span className="text-muted">Đang lọc ({activeSearchCount}):</span>
+                <span className="text-muted tabular-nums">Đang lọc ({activeSearchCount}):</span>
                 {milestone && selectedMilestoneTitle && (
                   <TagLink
                     href={statementHref(campaign.slug, filter, 1, { ...activeFilters, milestone: null })}
@@ -519,7 +519,7 @@ export default async function StatementPage({
                 ) : (
                   <span />
                 )}
-                <span className="text-muted">
+                <span className="text-muted tabular-nums">
                   Trang {page} / {pages}
                 </span>
                 {page < pages ? (
@@ -575,7 +575,7 @@ function StatementItem({
       }
     >
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm text-muted">
+        <p className="text-sm text-muted tabular-nums">
           {row.booked_date_only ? formatDate(row.booked_at) : formatDateTime(row.booked_at)}
           {" · "}
           {incoming ? "Tiền vào" : "Tiền ra"}
@@ -585,7 +585,9 @@ function StatementItem({
             ? `Ngân hàng trả lại ${pair.is_refund ? "khoản hoàn tiền" : "khoản chi"}`
             : counterpartyLabel(row)}
           {row.counterparty_account_masked && (
-            <span className="ml-2 text-sm font-normal text-muted">TK {row.counterparty_account_masked}</span>
+            <span className="ml-2 text-sm font-normal text-muted tabular-nums">
+              TK {row.counterparty_account_masked}
+            </span>
           )}
         </p>
         {ownTransfer && (
@@ -596,7 +598,9 @@ function StatementItem({
                 ? "Tiền từ tài khoản cũ của chiến dịch, không tính là tiền ủng hộ mới."
                 : "Chuyển sang tài khoản mới của chiến dịch, không tính là khoản chi."}
             </span>
-            {row.own_transfer_at && <span>Give xác nhận ngày {formatDate(row.own_transfer_at)}</span>}
+            {row.own_transfer_at && (
+              <span className="tabular-nums">Give xác nhận ngày {formatDate(row.own_transfer_at)}</span>
+            )}
           </p>
         )}
         {!ownTransfer && !incoming && row.explained && (
@@ -606,7 +610,7 @@ function StatementItem({
               {row.is_refund && <Badge tone="info">Hoàn tiền</Badge>}
               {category && <span>{category}</span>}
               {milestoneTitle && <span>Mốc: {milestoneTitle}</span>}
-              {row.explained_at && <span>Giải trình ngày {formatDate(row.explained_at)}</span>}
+              {row.explained_at && <span className="tabular-nums">Giải trình ngày {formatDate(row.explained_at)}</span>}
             </p>
             <PublicEvidenceList evidence={evidence} report={report} loginHref={loginHref} />
             {row.returned_by && <ReturnedNote row={row} pair={pair} />}
@@ -618,7 +622,9 @@ function StatementItem({
         {!ownTransfer && explainedNotDonation(row) && (
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <Badge>Không phải tiền ủng hộ</Badge>
-            {row.in_explained_at && <span>Give giải trình ngày {formatDate(row.in_explained_at)}</span>}
+            {row.in_explained_at && (
+              <span className="tabular-nums">Give giải trình ngày {formatDate(row.in_explained_at)}</span>
+            )}
           </p>
         )}
         {incoming && row.return_of && <ReturnedNote row={row} pair={pair} />}
@@ -643,7 +649,7 @@ function ReturnedNote({ row, pair }: { row: StatementRow; pair: StatementPair | 
   const recorded = row.returned_at ? ` Give ghi nhận ngày ${formatDate(row.returned_at)}.` : ""
   const text = returnedTransferText(row, pair)
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted tabular-nums">
       {incoming ? <Badge>Không phải tiền ủng hộ</Badge> : <Badge tone="info">Bị ngân hàng trả lại</Badge>}
       <span>
         {text}

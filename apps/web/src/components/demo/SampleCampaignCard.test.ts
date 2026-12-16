@@ -56,3 +56,23 @@ describe("SampleCampaignCard meta line deduplication (DOS/Give#736)", () => {
     }
   })
 })
+
+describe("SampleCampaignCard v40 Wave 1B polish & sample title guard (DOS/Give#751)", () => {
+  it("preserves '(Dự án mẫu)' in every sample title and uses diacritic-safe hover styling + hover elevation fallback", () => {
+    for (const dataset of SAMPLE_CAMPAIGNS) {
+      const html = renderToStaticMarkup(createElement(SampleCampaignCard, { dataset }))
+      const win = new Window()
+      win.document.body.innerHTML = html
+      const article = win.document.querySelector("article")!
+      const titleLink = article.querySelector("h2 a, h3 a")!
+
+      expect(titleLink.textContent).toContain("(Dự án mẫu)")
+      expect(titleLink.className).toContain("group-hover:text-primary")
+      expect(titleLink.className).not.toContain("group-hover:underline")
+      expect(article.className).toContain("hover:shadow-[var(--shadow-card-hover,0_8px_24px_-6px_rgb(15_23_42/0.08))]")
+      expect(article.className).toContain("hover:border-[var(--border-strong,var(--text-muted))]")
+      expect(article.className).toContain("motion-safe:hover:-translate-y-0.5")
+      expect(html).toContain("motion-safe:[&amp;_img]:group-hover:scale-[1.02]")
+    }
+  })
+})

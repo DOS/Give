@@ -62,7 +62,11 @@ export function SampleCampaignCard({
       data-ring-box
       data-sample-card={overview.slug}
       className={cn(
-        "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card transition-colors duration-150 hover:border-muted",
+        "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card",
+        "transition-[border-color,box-shadow,transform] duration-200 ease-out",
+        "hover:border-[var(--border-strong,var(--text-muted))]",
+        "hover:shadow-[var(--shadow-card-hover,0_8px_24px_-6px_rgb(15_23_42/0.08))]",
+        "motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none",
         className
       )}
     >
@@ -71,7 +75,10 @@ export function SampleCampaignCard({
         alt={overview.shortTitle}
         priority={priority}
         sizes={sizes}
-        className="rounded-t-md"
+        className={cn(
+          "rounded-t-md [&_img]:transition-transform [&_img]:duration-300 [&_img]:ease-out",
+          "motion-safe:[&_img]:group-hover:scale-[1.02] motion-reduce:[&_img]:transition-none"
+        )}
       />
       <div className="flex min-w-0 flex-col gap-2 px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -81,7 +88,12 @@ export function SampleCampaignCard({
         <Heading className="line-clamp-2 text-h3 break-words">
           <Link
             href={href}
-            className="inline-block min-h-11 group-hover:underline group-hover:underline-offset-4 after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+            className={cn(
+              "inline-block min-h-11 transition-colors duration-150 group-hover:text-primary motion-reduce:transition-none",
+              "after:absolute after:inset-0 after:rounded-md after:content-['']",
+              "outline-none focus:outline-none focus-visible:outline-none",
+              "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+            )}
           >
             {overview.shortTitle}
           </Link>

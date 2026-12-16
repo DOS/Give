@@ -1,7 +1,9 @@
+// @vitest-environment happy-dom
 import { Window } from "happy-dom"
-import { createElement } from "react"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/me/following" }))
 vi.mock("next/link", () => ({
@@ -72,5 +74,92 @@ describe("SiteHeader viewport width & sticky layout contract (DOS/Give#535)", ()
     // Preserve 44px touch targets on mobile header controls.
     const menuTrigger = mobileActions!.querySelector('button[aria-label="Mở menu"]')
     expect(menuTrigger?.className.split(/\s+/)).toEqual(expect.arrayContaining(["size-11", "shrink-0"]))
+    const searchTrigger = mobileActions!.querySelector('button[aria-label="Tìm kiếm"]')
+    expect(searchTrigger?.className.split(/\s+/)).toEqual(expect.arrayContaining(["size-11", "shrink-0"]))
+  })
+})
+
+describe("SiteHeader mobile menu & mobile search opaque drawers and scrim (DOS/Give#751)", () => {
+  afterEach(() => {
+    document.body.style.overflow = ""
+  })
+
+  it("renders opaque bg-bg surfaces with backdrop-blur-xl, border-b, shadow-float, bg-scrim backdrops, and locks scroll while open", () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+
+    try {
+      act(() => {
+        root.render(createElement(SiteHeader, { session: null, unread: null }))
+      })
+
+      const searchTrigger = host.querySelector<HTMLButtonElement>('button[aria-label="Tìm kiếm"]')!
+      const menuTrigger = host.querySelector<HTMLButtonElement>('button[aria-label="Mở menu"]')!
+      const searchPanel = document.getElementById(searchTrigger.getAttribute("aria-controls")!) as HTMLDivElement
+      const menuPanel = document.getElementById(menuTrigger.getAttribute("aria-controls")!) as HTMLDivElement
+      const backdrops = [...host.querySelectorAll<HTMLDivElement>("[data-disclosure-backdrop]")]
+      expect(backdrops).toHaveLength(2)
+
+      for (const panel of [searchPanel, menuPanel]) {
+        const tokens = panel.className.split(/\s+/)
+        expect(tokens).toEqual(
+          expect.arrayContaining([
+            "fixed",
+            "inset-x-0",
+            "top-16",
+            "z-50",
+            "border-b",
+            "border-border",
+            "bg-bg",
+            "shadow-float",
+            "backdrop-blur-xl",
+            "starting:opacity-100",
+          ])
+        )
+      }
+      expect(menuPanel.className.split(/\s+/)).toContain("max-h-[calc(100dvh-4rem)]")
+      for (const backdrop of backdrops) {
+        expect(backdrop.className.split(/\s+/)).toEqual(
+          expect.arrayContaining(["fixed", "inset-x-0", "top-16", "bottom-0", "z-40", "bg-scrim"])
+        )
+      }
+
+      // Open mobile search -> locks scroll, shows scrim, focuses #sheet-search
+      act(() => {
+        searchTrigger.click()
+      })
+      expect(searchPanel.hidden).toBe(false)
+      expect(backdrops[0].hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+      expect(document.activeElement?.id).toBe("sheet-search")
+
+      // Close mobile search via backdrop tap -> unlocks scroll
+      act(() => {
+        backdrops[0].click()
+      })
+      expect(searchPanel.hidden).toBe(true)
+      expect(document.body.style.overflow).toBe("")
+
+      // Open mobile menu -> locks scroll, closes on Escape and returns focus to menuTrigger
+      act(() => {
+        menuTrigger.click()
+      })
+      expect(menuPanel.hidden).toBe(false)
+      expect(backdrops[1].hidden).toBe(false)
+      expect(document.body.style.overflow).toBe("hidden")
+
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      })
+      expect(menuPanel.hidden).toBe(true)
+      expect(backdrops[1].hidden).toBe(true)
+      expect(document.body.style.overflow).toBe("")
+      expect(document.activeElement).toBe(menuTrigger)
+    } finally {
+      act(() => root.unmount())
+      host.remove()
+    }
   })
 })
