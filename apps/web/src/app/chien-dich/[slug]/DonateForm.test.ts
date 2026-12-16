@@ -182,6 +182,13 @@ describe("DonateForm quick-pick VND amounts & formatting (DOS/Give#357)", () => 
     ]) {
       expect(parseDonateAmountParam(invalid, bounds)).toBeUndefined()
     }
+
+    // 13-digit VND bounds alignment (DOS/Give#810)
+    expect(parseDonateAmountParam("1000000000000")).toBe(1_000_000_000_000)
+    expect(parseDonateAmountParam("9999999999999")).toBe(9_999_999_999_999)
+    expect(parseDonateAmountParam("10000000000000")).toBeUndefined()
+    expect(parseDonateAmountParam("1000000000000", { maxAmount: 1_000_000_000_000 })).toBe(1_000_000_000_000)
+    expect(parseDonateAmountParam("1000000000001", { maxAmount: 1_000_000_000_000 })).toBeUndefined()
   })
 
   it("replaces multi-sentence helper walls with accessible InfoTips outside checkbox label (DOS/Give#796)", () => {

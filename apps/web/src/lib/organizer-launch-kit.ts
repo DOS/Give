@@ -111,8 +111,8 @@ export function sanitizeOutreachTitle(rawTitle: string): string {
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/[<>]/g, "")
     .replace(/\S+@\S+\.\S+/g, " ")
-    .replace(/\b\d{9,}\b/g, " ")
-    .replace(/(?<![\d+])(?:\+?84|0)(?:[\s.-]*\d){8,10}\b/g, " ")
+    .replace(/(?<!\d)\d{9,}(?!\d)/g, " ")
+    .replace(/(?<![\d+])(?:\+?84|0)(?:[\s.-]*\d){8,11}(?!\d)/g, " ")
     .replace(/\s+/g, " ")
     .trim()
   const bounded = cleaned.slice(0, MAX_TEMPLATE_TITLE_LENGTH).trim()
@@ -152,20 +152,44 @@ export function isOrganizerLaunchPosterEligible(
   return isPrintablePosterEligible(campaign, totals, now)
 }
 
-function resolveStage(campaign: OrganizerLaunchKitCampaignInput, now: Date): OrganizerLaunchKitStage {
+function hasPaymentsStopped(
+  campaign: Pick<OrganizerLaunchKitCampaignInput, "payments_stopped_at">,
+  totals: Pick<OrganizerLaunchKitTotalsInput, "payments_stopped_at"> | null | undefined
+): boolean {
+  return campaign.payments_stopped_at != null || totals?.payments_stopped_at != null
+}
+
+function hasCampaignDeadlinePassed(campaign: Pick<OrganizerLaunchKitCampaignInput, "ends_at">, now: Date): boolean {
+  if (campaign.ends_at == null) return false
+  const endsAt = new Date(campaign.ends_at)
+  return Number.isNaN(endsAt.getTime()) || endsAt.getTime() <= now.getTime()
+}
+
+function resolveStage(
+  campaign: OrganizerLaunchKitCampaignInput,
+  totals: OrganizerLaunchKitTotalsInput | null | undefined,
+  now: Date
+): OrganizerLaunchKitStage {
   if (isPublicPrelaunch(campaign, now)) return "prelaunch"
-  if (campaign.status === "live") return "live"
+  if (campaign.status === "live") {
+    if (hasPaymentsStopped(campaign, totals) || hasCampaignDeadlinePassed(campaign, now)) {
+      return "ended"
+    }
+    return "live"
+  }
   return "ended"
 }
 
 function resolvePosterIneligibleReason(
   campaign: OrganizerLaunchKitCampaignInput,
   totals: OrganizerLaunchKitTotalsInput | null | undefined,
-  stage: OrganizerLaunchKitStage
+  stage: OrganizerLaunchKitStage,
+  now: Date
 ): PosterIneligibleReason {
   if (stage === "prelaunch") return "prelaunch"
-  if (stage === "ended") return "ended"
-  if (campaign.payments_stopped_at != null || totals?.payments_stopped_at != null) return "payments_stopped"
+  if (campaign.status !== "live") return "ended"
+  if (hasPaymentsStopped(campaign, totals)) return "payments_stopped"
+  if (hasCampaignDeadlinePassed(campaign, now)) return "outside_dates"
   if (!totals) return "unavailable"
   return "outside_dates"
 }
@@ -257,9 +281,10 @@ function buildStatementUpdateBody({
   const peopleLabel = isGive ? "người ủng hộ" : "người đồng hành"
   const peopleSuffix = supportersCount !== null ? ` từ ${COUNT_FORMAT.format(supportersCount)} ${peopleLabel}` : ""
 
+  const progressPrefix = stage === "ended" ? "Kết quả ghi nhận trên sổ cái" : "Tiến độ hiện tại"
   const progressLine =
     raisedVnd !== null && pct !== null
-      ? `Tiến độ hiện tại: ${formatVnd(raisedVnd)} / ${goalText} (${pct}%)${peopleSuffix}.`
+      ? `${progressPrefix}: ${formatVnd(raisedVnd)} / ${goalText} (${pct}%)${peopleSuffix}.`
       : `Mục tiêu công khai: ${goalText} (số liệu đối soát thực tế cập nhật trực tiếp trên trang sao kê).`
 
   return [
@@ -302,6 +327,55 @@ function buildAmbassadorInviteBody({
   ].join("\n\n")
 }
 
+function resolveLaunchPostTemplateMeta(stage: OrganizerLaunchKitStage) {
+  if (stage === "prelaunch") {
+    return {
+      title: "Bài giới thiệu Sắp ra mắt",
+      tipLabel: "Mẹo đăng bài giới thiệu Sắp ra mắt trên Zalo và Facebook",
+      tipBody:
+        "Đính kèm ảnh bìa thực tế của chiến dịch để cộng đồng xem trước hồ sơ và bấm Nhận thông báo khi mở trên Give.vn.",
+      copyName: "bài giới thiệu chiến dịch sắp ra mắt",
+    }
+  }
+  if (stage === "ended") {
+    return {
+      title: "Bài tổng kết & đối chiếu công khai",
+      tipLabel: "Mẹo đăng bài tổng kết và sao kê trên Zalo, Facebook",
+      tipBody:
+        "Đính kèm đường dẫn trang chiến dịch và sao kê công khai trên Give.vn để cộng đồng dễ dàng tra cứu kết quả thu — chi và chứng từ giải trình.",
+      copyName: "bài tổng kết và đối chiếu chiến dịch",
+    }
+  }
+  return {
+    title: "Bài đăng mở màn Zalo / Facebook",
+    tipLabel: "Mẹo đăng bài mở màn trên Zalo và Facebook",
+    tipBody:
+      "Đính kèm ảnh bìa thực tế của chiến dịch và giữ nguyên đường dẫn Give.vn để người đọc quét mã VietQR định danh GV… trực tiếp trên trang chính thức.",
+    copyName: "bài đăng mở màn chiến dịch",
+  }
+}
+
+function resolveAmbassadorTemplateMeta(stage: OrganizerLaunchKitStage) {
+  if (stage === "ended") {
+    return {
+      title: "Tin nhắn chia sẻ tổng kết & sao kê",
+      channelBadge: "Minh bạch cộng đồng",
+      tipLabel: "Cách chia sẻ kết quả đối soát minh bạch tới cộng đồng",
+      tipBody:
+        "Khi đợt nhận đóng góp đã khép lại hoặc tạm dừng thanh toán, hãy gửi đường dẫn chính thức để người đồng hành theo dõi sao kê và chứng từ giải ngân.",
+      copyName: "tin nhắn chia sẻ tổng kết và sao kê",
+    }
+  }
+  return {
+    title: "Tin nhắn mời Đại sứ lan tỏa (?ref=)",
+    channelBadge: "Đại sứ ?ref=",
+    tipLabel: "Cách hoạt động của đường dẫn Đại sứ lan tỏa ?ref=",
+    tipBody:
+      "Đại sứ tự tạo mã ?ref= trên trang chiến dịch công khai; tiền ủng hộ luôn đi thẳng vào tài khoản chiến dịch có đối soát, không qua trung gian.",
+    copyName: "tin nhắn mời Đại sứ lan tỏa",
+  }
+}
+
 /**
  * Builds the complete in-workbench Launch & Outreach Kit view model, or returns
  * `null` when the campaign is not publicly visible or has an invalid slug.
@@ -324,7 +398,7 @@ export function buildOrganizerLaunchKit({
   if (!isOrganizerLaunchKitEligible(campaign, now)) return null
 
   const scope: OrganizerLaunchKitScope = isOwner ? "owner" : "content_only"
-  const stage = resolveStage(campaign, now)
+  const stage = resolveStage(campaign, totals, now)
   const origin = resolveLaunchKitOrigin(serverOrigin, browserOrigin)
   const cleanTitle = sanitizeOutreachTitle(campaign.title)
   const encodedSlug = encodeURIComponent(campaign.slug)
@@ -339,17 +413,18 @@ export function buildOrganizerLaunchKit({
   const posterEligible = isOrganizerLaunchPosterEligible(campaign, totals, now)
   const posterA4Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a4" }) : null
   const posterA5Href = posterEligible ? campaignPosterHref(campaign.slug, { size: "a5" }) : null
-  const posterIneligibleReason = posterEligible ? null : resolvePosterIneligibleReason(campaign, totals, stage)
+  const posterIneligibleReason = posterEligible ? null : resolvePosterIneligibleReason(campaign, totals, stage, now)
+  const launchPostMeta = resolveLaunchPostTemplateMeta(stage)
+  const ambassadorMeta = resolveAmbassadorTemplateMeta(stage)
 
   const templates: readonly [OrganizerOutreachTemplate, OrganizerOutreachTemplate, OrganizerOutreachTemplate] = [
     {
       id: "launch_post",
-      title: stage === "prelaunch" ? "Bài giới thiệu Sắp ra mắt" : "Bài đăng mở màn Zalo / Facebook",
+      title: launchPostMeta.title,
       channelBadge: "Zalo · Facebook",
-      tipLabel: "Mẹo đăng bài mở màn trên Zalo và Facebook",
-      tipBody:
-        "Đính kèm ảnh bìa thực tế của chiến dịch và giữ nguyên đường dẫn Give.vn để người đọc quét mã VietQR định danh GV… trực tiếp trên trang chính thức.",
-      copyName: "bài đăng mở màn chiến dịch",
+      tipLabel: launchPostMeta.tipLabel,
+      tipBody: launchPostMeta.tipBody,
+      copyName: launchPostMeta.copyName,
       body: buildLaunchPostBody({ campaign, cleanTitle, stage, campaignUrl, statementUrl }),
     },
     {
@@ -364,12 +439,11 @@ export function buildOrganizerLaunchKit({
     },
     {
       id: "ambassador_invite",
-      title: "Tin nhắn mời Đại sứ lan tỏa (?ref=)",
-      channelBadge: "Đại sứ ?ref=",
-      tipLabel: "Cách hoạt động của đường dẫn Đại sứ lan tỏa ?ref=",
-      tipBody:
-        "Đại sứ tự tạo mã ?ref= trên trang chiến dịch công khai; tiền ủng hộ luôn đi thẳng vào tài khoản chiến dịch có đối soát, không qua trung gian.",
-      copyName: "tin nhắn mời Đại sứ lan tỏa",
+      title: ambassadorMeta.title,
+      channelBadge: ambassadorMeta.channelBadge,
+      tipLabel: ambassadorMeta.tipLabel,
+      tipBody: ambassadorMeta.tipBody,
+      copyName: ambassadorMeta.copyName,
       body: buildAmbassadorInviteBody({ campaign, cleanTitle, stage, campaignUrl }),
     },
   ]

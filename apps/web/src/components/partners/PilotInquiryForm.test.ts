@@ -296,4 +296,50 @@ describe("PilotInquiryForm", () => {
     expect(scaleSelect.value).toBe("under_50m")
     expect(notesTextarea.value).toBe("Doanh nghiệp muốn tài trợ học bổng tại Lào Cai trong quý 3.")
   })
+
+  it("keeps clientErrors.notes intact on prefill when custom notes are < 10 chars (DOS/Give#810)", () => {
+    act(() => {
+      root.render(createElement(PilotInquiryForm, { track: "sponsor", id: "short-notes-prefill" }))
+    })
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const scaleSelect = form.querySelector<HTMLSelectElement>('select[name="scale"]')!
+    const notesTextarea = form.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!
+
+    // Visitor enters < 10-char custom notes and blurs -> validation error renders on notes
+    act(() => {
+      setInputValue(notesTextarea, "Ngắn")
+    })
+    act(() => {
+      notesTextarea.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(notesTextarea.getAttribute("aria-invalid")).toBe("true")
+    expect(form.querySelectorAll('[data-slot="field-error"]')).toHaveLength(1)
+
+    // Firing calculator prefill updates scale, keeps custom notes ("Ngắn"), and NEVER clears clientErrors.notes
+    act(() => {
+      dispatchCsrPilotPrefill({ cap: 100_000_000, goal: 100_000_000, ratio: "1:1" })
+    })
+    expect(scaleSelect.value).toBe("50m_200m")
+    expect(notesTextarea.value).toBe("Ngắn")
+    expect(notesTextarea.getAttribute("aria-invalid")).toBe("true")
+    expect(form.querySelectorAll('[data-slot="field-error"]')).toHaveLength(1)
+
+    // If the visitor clears custom notes back to "" (still invalid on blur), prefill applies autoNotes and clears error
+    act(() => {
+      setInputValue(notesTextarea, "")
+    })
+    act(() => {
+      notesTextarea.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(notesTextarea.getAttribute("aria-invalid")).toBe("true")
+
+    act(() => {
+      dispatchCsrPilotPrefill({ cap: 250_000_000, goal: 150_000_000, ratio: "1:1" })
+    })
+    expect(scaleSelect.value).toBe("200m_500m")
+    expect(notesTextarea.value.length).toBeGreaterThanOrEqual(10)
+    expect(notesTextarea.getAttribute("aria-invalid")).toBe("false")
+    expect(form.querySelectorAll('[data-slot="field-error"]')).toHaveLength(0)
+  })
 })
