@@ -5,7 +5,6 @@ import dynamic from "next/dynamic"
 import type { CampaignPreflightAssistantProps } from "@/components/campaign/CampaignPreflightAssistant"
 import type { CampaignUpdateAssistantProps } from "@/components/campaign/CampaignUpdateAssistant"
 import type { ClosingImpactAssistantProps } from "@/components/campaign/ClosingImpactAssistant"
-import { preloadDynamic } from "@/lib/preload-dynamic"
 
 export const LazyCampaignPreflightAssistant = dynamic<CampaignPreflightAssistantProps>(
   () => import("@/components/campaign/CampaignPreflightAssistant").then((mod) => mod.CampaignPreflightAssistant),
@@ -61,14 +60,31 @@ export const LazyClosingImpactAssistant = dynamic<ClosingImpactAssistantProps>(
   }
 )
 
+type LoadableWithPreload = {
+  preload?: () => Promise<unknown>
+  render?: { preload?: () => Promise<unknown> }
+}
+
+function warmDynamicCoach(component: unknown, loadChunk: () => Promise<unknown>): Promise<unknown> {
+  if (typeof window === "undefined") return Promise.resolve()
+  const target = component as LoadableWithPreload | null | undefined
+  const loadablePreload =
+    typeof target?.preload === "function"
+      ? target.preload()
+      : typeof target?.render?.preload === "function"
+        ? target.render.preload()
+        : Promise.resolve()
+  return Promise.all([loadChunk(), loadablePreload])
+}
+
 /**
- * Warms all three organizer AI coach chunks on client idle/intent or in unit
- * tests without bundling them into initial `/me/campaigns/[id]` hydration.
+ * Warms all three organizer AI coach chunks via real dynamic `import()` (App Router
+ * chunk fetch) and Loadable subscription resolution (Vitest `next/dynamic` tests).
  */
 export function preloadOrganizerCoaches(): Promise<unknown[]> {
   return Promise.all([
-    preloadDynamic(LazyCampaignPreflightAssistant),
-    preloadDynamic(LazyCampaignUpdateAssistant),
-    preloadDynamic(LazyClosingImpactAssistant),
+    warmDynamicCoach(LazyCampaignPreflightAssistant, () => import("@/components/campaign/CampaignPreflightAssistant")),
+    warmDynamicCoach(LazyCampaignUpdateAssistant, () => import("@/components/campaign/CampaignUpdateAssistant")),
+    warmDynamicCoach(LazyClosingImpactAssistant, () => import("@/components/campaign/ClosingImpactAssistant")),
   ])
 }

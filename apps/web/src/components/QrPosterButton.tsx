@@ -5,12 +5,17 @@ import { useRef, useState } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { QrCodeIcon } from "@/components/ui/icons"
-import { preloadDynamic } from "@/lib/preload-dynamic"
 import type { CampaignPosterData } from "@/lib/viral-sharing"
 
 const LazyQrPosterModal = dynamic(() => import("@/components/QrPosterModal").then((mod) => mod.QrPosterModal), {
   ssr: false,
 })
+
+const preloadQrPosterModal = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/QrPosterModal")
+  }
+}
 
 /**
  * "Tải poster QR" trigger on public `/chien-dich/[slug]` pages (DOS/Give#313).
@@ -24,17 +29,13 @@ export function QrPosterButton({ data }: { data: CampaignPosterData }) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  const handleWarmup = () => {
-    void preloadDynamic(LazyQrPosterModal)
-  }
-
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
-        onMouseEnter={handleWarmup}
-        onFocus={handleWarmup}
+        onMouseEnter={preloadQrPosterModal}
+        onFocus={preloadQrPosterModal}
         onClick={() => {
           setHasOpened(true)
           setOpen(true)

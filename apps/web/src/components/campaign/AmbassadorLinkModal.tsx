@@ -7,12 +7,17 @@ import type { AmbassadorActionState } from "@/app/chien-dich/[slug]/ambassador-a
 import { buttonClass } from "@/components/ui/Button"
 import { UsersIcon } from "@/components/ui/icons"
 import type { MyCampaignAmbassador } from "@/lib/ambassadors"
-import { preloadDynamic } from "@/lib/preload-dynamic"
 
 const LazyAmbassadorLinkDialog = dynamic(
   () => import("@/components/campaign/AmbassadorLinkDialog").then((mod) => mod.AmbassadorLinkDialog),
   { ssr: false }
 )
+
+const preloadAmbassadorLinkDialog = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/campaign/AmbassadorLinkDialog")
+  }
+}
 
 /**
  * "Tạo link kêu gọi giúp chiến dịch" trigger & lazy modal on `/chien-dich/[slug]`
@@ -69,17 +74,14 @@ export function AmbassadorLinkModal({
   }
 
   const hasAmbassador = Boolean(initialAmbassador) || hasCreatedAmbassador
-  const handleWarmup = () => {
-    void preloadDynamic(LazyAmbassadorLinkDialog)
-  }
 
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
-        onMouseEnter={handleWarmup}
-        onFocus={handleWarmup}
+        onMouseEnter={preloadAmbassadorLinkDialog}
+        onFocus={preloadAmbassadorLinkDialog}
         onClick={() => {
           setHasOpened(true)
           setOpen(true)

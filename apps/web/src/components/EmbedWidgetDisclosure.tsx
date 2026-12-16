@@ -5,7 +5,6 @@ import { useState } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import { CodeIcon } from "@/components/ui/icons"
-import { preloadDynamic } from "@/lib/preload-dynamic"
 
 const LazyEmbedWidgetPanel = dynamic(
   () => import("@/components/EmbedWidgetPanel").then((mod) => mod.EmbedWidgetPanel),
@@ -18,6 +17,12 @@ const LazyEmbedWidgetPanel = dynamic(
     ),
   }
 )
+
+const preloadEmbedWidgetPanel = () => {
+  if (typeof window !== "undefined") {
+    void import("@/components/EmbedWidgetPanel")
+  }
+}
 
 /**
  * Collapsible `"Nhúng vào website / báo chí"` trigger inside the campaign
@@ -39,10 +44,6 @@ export function EmbedWidgetDisclosure({
 }) {
   const [hasOpened, setHasOpened] = useState(false)
 
-  const handleWarmup = () => {
-    void preloadDynamic(LazyEmbedWidgetPanel)
-  }
-
   return (
     <details
       className="group"
@@ -53,8 +54,8 @@ export function EmbedWidgetDisclosure({
       }}
     >
       <summary
-        onMouseEnter={handleWarmup}
-        onFocus={handleWarmup}
+        onMouseEnter={preloadEmbedWidgetPanel}
+        onFocus={preloadEmbedWidgetPanel}
         onClick={() => setHasOpened(true)}
         className={buttonClass({
           variant: "secondary",

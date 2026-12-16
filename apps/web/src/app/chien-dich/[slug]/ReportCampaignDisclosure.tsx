@@ -5,7 +5,6 @@ import { useState } from "react"
 
 import { FlagIcon } from "@/components/ui/icons"
 import type { ActionResult } from "@/lib/errors"
-import { preloadDynamic } from "@/lib/preload-dynamic"
 
 const LazyReportCampaignForm = dynamic(() => import("./ReportCampaignForm").then((mod) => mod.ReportCampaignForm), {
   ssr: false,
@@ -16,6 +15,12 @@ const LazyReportCampaignForm = dynamic(() => import("./ReportCampaignForm").then
   ),
 })
 
+const preloadReportCampaignForm = () => {
+  if (typeof window !== "undefined") {
+    void import("./ReportCampaignForm")
+  }
+}
+
 export function ReportCampaignDisclosure({
   action,
   statementOutHref,
@@ -24,10 +29,6 @@ export function ReportCampaignDisclosure({
   statementOutHref: string
 }) {
   const [hasOpened, setHasOpened] = useState(false)
-
-  const handleWarmup = () => {
-    void preloadDynamic(LazyReportCampaignForm)
-  }
 
   return (
     <details
@@ -39,8 +40,8 @@ export function ReportCampaignDisclosure({
       }}
     >
       <summary
-        onMouseEnter={handleWarmup}
-        onFocus={handleWarmup}
+        onMouseEnter={preloadReportCampaignForm}
+        onFocus={preloadReportCampaignForm}
         onClick={() => setHasOpened(true)}
         className="inline-flex min-h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded text-sm text-muted hover:text-fg hover:underline [&::-webkit-details-marker]:hidden"
       >
