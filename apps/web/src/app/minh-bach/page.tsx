@@ -29,8 +29,8 @@ import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } 
 import { DossierIntegrityVerifier } from "./DossierIntegrityVerifier"
 import { OpenLedgerSection } from "./OpenLedgerSection"
 
-export const revalidate = 300
-
+// RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
+// loadPlatformStats() and loadOpenTransparencyLedger() cache for 300s via unstable_cache.
 const PAGE_TITLE = "Minh bạch & Sổ cái công khai"
 const PAGE_DESCRIPTION =
   "Give không giữ tiền. Tìm hiểu cách đối soát sao kê tự động qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."

@@ -22,7 +22,8 @@ vi.mock("@/lib/organizer-directory", async (importOriginal) => {
   }
 })
 
-const { default: OrganizersPage, metadata, revalidate } = await import("./page")
+const pageModule = await import("./page")
+const { default: OrganizersPage, metadata } = pageModule
 
 const window = new Window()
 const parser = new window.DOMParser()
@@ -68,8 +69,8 @@ afterEach(() => {
 })
 
 describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
-  it("exports revalidate = 300 and canonical/OpenGraph metadata", () => {
-    expect(revalidate).toBe(300)
+  it("omits dead route revalidate and exports canonical/OpenGraph metadata", () => {
+    expect("revalidate" in pageModule).toBe(false)
     expect(metadata.title).toBe("Người tổ chức minh bạch")
     expect(metadata.alternates?.canonical).toBe("/to-chuc")
     expect(metadata.openGraph).toMatchObject({

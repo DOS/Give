@@ -81,6 +81,7 @@ class VercelPrebuiltTests(unittest.TestCase):
     def test_vercel_json_enforces_branch_whitelist_and_preserves_all_11_crons(self) -> None:
         config = json.loads(VERCEL_JSON.read_text(encoding="utf-8"))
         self.assertEqual("https://openapi.vercel.sh/vercel.json", config.get("$schema"))
+        self.assertEqual(["sin1"], config.get("regions"))
         rules = config["git"]["deploymentEnabled"]
         self.assertEqual({"**": False, "main": True, "dev": True}, rules)
         for branch in WHITELISTED_GIT_BRANCHES:
@@ -187,6 +188,7 @@ class VercelPrebuiltTests(unittest.TestCase):
         self.assertIn("vercel build --environment preview --yes --standalone", stage1_text)
 
         self.assertIn("runs-on: ubuntu-24.04", stage2_text)
+        self.assertIn("actions/checkout@", stage2_text)
         self.assertIn("${{ secrets.VERCEL_TOKEN }}", stage2_text)
         self.assertIn("python3 scripts/vercel_prebuilt.py verify-deployment", stage2_text)
         self.assertIn('vercel alias set "${DEPLOY_URL#https://}" "${alias_domain}" --scope metados', stage2_text)

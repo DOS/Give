@@ -39,7 +39,8 @@ vi.mock("@/lib/open-transparency-ledger", async (importOriginal) => {
   }
 })
 
-const { default: CategoriesIndexPage, metadata, revalidate } = await import("./page")
+const pageModule = await import("./page")
+const { default: CategoriesIndexPage, metadata } = pageModule
 
 const window = new Window()
 const parser = new window.DOMParser()
@@ -157,8 +158,8 @@ afterEach(() => {
 })
 
 describe("CategoriesIndexPage (/danh-muc, DOS/Give#442)", () => {
-  it("exports revalidate = 300 and canonical/OpenGraph metadata", () => {
-    expect(revalidate).toBe(300)
+  it("omits dead route revalidate and exports canonical/OpenGraph metadata", () => {
+    expect("revalidate" in pageModule).toBe(false)
     expect(metadata.title).toBe("Danh mục gây quỹ")
     expect(metadata.alternates?.canonical).toBe("/danh-muc")
     expect(metadata.openGraph).toMatchObject({
