@@ -226,17 +226,21 @@ describe("QrPosterButton (DOS/Give#313 & #786)", () => {
   })
 
   it("prefers active custom host over vercel.app preview alias on QR poster canvas (DOS/Give#799)", async () => {
-    window.location.href = "https://beta.give.vn/chien-dich/xay-truong-ban-may"
+    window.location.href = "https://beta.give.vn/chien-dich/xay-cau"
     act(() => {
       root.render(
         createElement(QrPosterButton, {
-          data: posterFixture({ origin: "https://give-git-dev-metados.vercel.app" }),
+          data: posterFixture({
+            slug: "xay-cau",
+            path: "/chien-dich/xay-cau",
+            origin: "https://give-git-dev-metados.vercel.app",
+          }),
         })
       )
     })
 
     await openPosterModal(container.querySelector<HTMLButtonElement>("button")!)
-    expect(drawnText.some((t) => t.includes("beta.give.vn/chien-dich/xay-truong-ban-may"))).toBe(true)
+    expect(drawnText.some((t) => t.includes("beta.give.vn/chien-dich/xay-cau"))).toBe(true)
     expect(drawnText.join(" ")).not.toContain("vercel.app")
   })
 })
