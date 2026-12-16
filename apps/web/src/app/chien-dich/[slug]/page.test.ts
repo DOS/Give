@@ -3848,7 +3848,7 @@ describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/G
   })
 
   it("ignores malformed or out-of-bounds ?amount= query parameters cleanly", async () => {
-    for (const invalidAmount of ["5000", "999999999", "-200000", "200.000", ["200000", "300000"]]) {
+    for (const invalidAmount of ["5000", "10000000000000", "-200000", "200.000", ["200000", "300000"]]) {
       const html = await renderPageHtml(
         await CampaignPage({
           params: Promise.resolve({ slug: SLUG }),
