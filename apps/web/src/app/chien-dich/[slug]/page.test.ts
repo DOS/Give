@@ -9,7 +9,7 @@
 import { Writable } from "node:stream"
 
 import { Window } from "happy-dom"
-import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react"
+import { cloneElement, createElement, isValidElement, type ReactElement, type ReactNode } from "react"
 import { renderToPipeableStream, renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -3081,8 +3081,15 @@ describe("CampaignPage public corporate sponsor matching (DOS/Give#490)", () => 
   })
 })
 
+function parseStreamedDoc(html: string) {
+  const doc = new Window().document
+  doc.documentElement.innerHTML = html.replace(/^<!DOCTYPE html>/i, "")
+  return doc
+}
+
 function startStreamingRender(node: ReactNode) {
-  let html = ""
+  const chunks: Buffer[] = []
+  const readHtml = () => Buffer.concat(chunks).toString("utf8")
   let resolveShell!: (shellHtml: string) => void
   let rejectShell!: (error: unknown) => void
   const shellReady = new Promise<string>((resolve, reject) => {
@@ -3091,16 +3098,18 @@ function startStreamingRender(node: ReactNode) {
   })
   const sink = new Writable({
     write(chunk, _encoding, callback) {
-      html += chunk.toString()
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
       callback()
     },
   })
   let settled = false
+  const bodyNode = createElement("body", null, node)
+  const documentNode = createElement("html", { lang: "vi" }, createElement("head"), bodyNode)
   const allReady = new Promise<string>((resolve, reject) => {
-    const { pipe, abort } = renderToPipeableStream(node, {
+    const stream = renderToPipeableStream(documentNode, {
       onShellReady() {
-        pipe(sink)
-        resolveShell(html)
+        stream.pipe(sink)
+        resolveShell(readHtml())
       },
       onShellError(error) {
         settled = true
@@ -3110,7 +3119,7 @@ function startStreamingRender(node: ReactNode) {
       onError(error) {
         if (!settled) {
           settled = true
-          abort()
+          stream.abort()
           rejectShell(error)
           reject(error)
         }
@@ -3119,7 +3128,7 @@ function startStreamingRender(node: ReactNode) {
     sink.on("finish", () => {
       if (!settled) {
         settled = true
-        resolve(html)
+        resolve(readHtml())
       }
     })
     sink.on("error", (error) => {
@@ -3435,7 +3444,7 @@ describe("CampaignPage Wave 2A Suspense streaming & shimmer skeletons (DOS/Give#
 
     const { shellReady, allReady } = startStreamingRender(page)
     const shellHtml = await shellReady
-    const shellDoc = parseDoc(shellHtml)
+    const shellDoc = parseStreamedDoc(shellHtml)
 
     // Above-the-fold critical data is immediately present in the initial shell.
     expect(shellDoc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")

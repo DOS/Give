@@ -71,12 +71,12 @@ export const PUBLIC_SPECULATION_EXCLUDED_HREFS = [
   "/chien-dich/*/dong-hanh/*",
   "/*/opengraph-image",
   "/*/*/opengraph-image",
-  "/*?*logout*",
-  "/*?*action*",
-  "/*?*token=*",
-  "/*?*code=*",
-  "/*?*preview=*",
-  "/*?*show_hidden*",
+  "/*\\?*logout*",
+  "/*\\?*action*",
+  "/*\\?*token=*",
+  "/*\\?*code=*",
+  "/*\\?*preview=*",
+  "/*\\?*show_hidden*",
 ] as const
 
 export const PUBLIC_SPECULATION_EXCLUDED_SELECTORS = "[rel~=nofollow], [download], [target=_blank], [data-no-prefetch]"

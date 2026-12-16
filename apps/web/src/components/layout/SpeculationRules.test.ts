@@ -169,6 +169,7 @@ describe("SpeculationRules (DOS/Give#758)", () => {
     "/chien-dich/xay-truong-ban-may/bao-cao",
     "/chien-dich/xay-truong-ban-may/dong-hanh",
     "/chien-dich/xay-truong-ban-may/opengraph-image",
+    "/?logout=1",
     "/chien-dich/xay-truong-ban-may?logout=1",
     "/chien-dich/xay-truong-ban-may?action=hide",
     "/chien-dich/xay-truong-ban-may?token=secret",
