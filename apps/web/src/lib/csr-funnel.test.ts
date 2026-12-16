@@ -118,9 +118,7 @@ describe("csr-funnel zero-PII scenario helpers (DOS/Give#799)", () => {
     }
 
     expect(proposalHref).toBe("/de-xuat-csr?sector=y-te-cuu-tro&cap=200000000&goal=200000000&ratio=1%3A1&days=30")
-    expect(pilotHref).toBe(
-      "/doanh-nghiep?sector=y-te-cuu-tro&cap=200000000&goal=200000000&ratio=1%3A1&days=30#dang-ky"
-    )
+    expect(pilotHref).toBe("/doanh-nghiep?sector=y-te-cuu-tro&cap=200000000&goal=200000000&ratio=1%3A1&days=30#dang-ky")
   })
 
   it("drops title strings that accidentally contain an email address or phone number", () => {

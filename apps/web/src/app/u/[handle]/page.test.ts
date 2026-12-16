@@ -649,7 +649,7 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     // ShareButtons bar renders below dossier actions with canonical profile URL and zero PII (DOS/Give#799).
     const shareBar = doc.querySelector("div[data-share-buttons]")!
     expect(shareBar).not.toBeNull()
-    const fbLink = shareBar.querySelector<HTMLAnchorElement>('a[data-share-action="facebook"]')!
+    const fbLink = shareBar.querySelector('a[data-share-action="facebook"]')!
     expect(fbLink).not.toBeNull()
     expect(fbLink.getAttribute("href")).toBe(
       `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://give.vn/u/quy-ban-may")}`
