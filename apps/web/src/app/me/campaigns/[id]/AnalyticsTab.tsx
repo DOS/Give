@@ -57,13 +57,13 @@ function isActiveDay(day: AnalyticsDailyPoint): boolean {
 function GoalPacingCard({
   campaignId,
   pacing,
-  campaignType,
+  type,
 }: {
   campaignId: string
   pacing: GoalPacingActive | GoalPacingReached
-  campaignType: CampaignType
+  type: CampaignType
 }) {
-  const isGive = campaignType === "give"
+  const isGive = type === "give"
   const badge =
     pacing.kind === "reached"
       ? { tone: "brand" as const, label: "Đã đạt mục tiêu" }
@@ -193,7 +193,7 @@ function GoalPacingCard({
           <Link
             href={organizerLaunchKitHref(campaignId)}
             data-pacing-launch-kit-cta
-            className="inline-flex min-h-11 items-center text-sm font-semibold link"
+            className="inline-flex min-h-11 items-center text-sm link"
           >
             Mở bộ công cụ lan tỏa →
           </Link>
@@ -507,7 +507,7 @@ export function AnalyticsTab({
         </Callout>
       ) : (
         <>
-          {showGoalPacing && <GoalPacingCard campaignId={campaignId} pacing={goalPacing} campaignType={campaignType} />}
+          {showGoalPacing && <GoalPacingCard campaignId={campaignId} pacing={goalPacing} type={campaignType} />}
 
           {!analytics || !hasActivity ? (
             <>

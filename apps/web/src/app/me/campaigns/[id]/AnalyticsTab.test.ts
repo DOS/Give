@@ -270,7 +270,7 @@ describe("AnalyticsTab (DOS/Give#252)", () => {
     expect(doc.querySelector('[data-pacing-metric="daily_run_rate"]')?.textContent).toContain("1.000.000")
     expect(doc.querySelector('[data-pacing-metric="remaining_vnd"]')?.textContent).toContain("60.000.000")
     expect(doc.querySelector('[data-pacing-metric="required_daily_vnd"]')?.textContent).toContain("2.000.000")
-    const pacingLaunchCta = doc.querySelector<HTMLAnchorElement>("[data-pacing-launch-kit-cta]")
+    const pacingLaunchCta = doc.querySelector("[data-pacing-launch-kit-cta]")
     expect(pacingLaunchCta).not.toBeNull()
     expect(pacingLaunchCta?.textContent).toBe("Mở bộ công cụ lan tỏa →")
     expect(pacingLaunchCta?.getAttribute("href")).toBe(`/me/campaigns/${CAMPAIGN}#lan-toa`)

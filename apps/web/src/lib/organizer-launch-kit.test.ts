@@ -46,9 +46,8 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
   })
 
   it("scrubs control chars, HTML brackets, emails, phones, and 9+ digit account numbers from outreach titles", () => {
-    expect(
-      sanitizeOutreachTitle("Cầu dân sinh 2026 <script>x</script> a@b.vn 0901234567 STK 0011001234567")
-    ).toBe("Cầu dân sinh 2026 scriptx/script STK")
+    const cleaned = sanitizeOutreachTitle("Cầu dân sinh 2026 <script>x</script> a@b.vn 0901234567 STK 0011001234567")
+    expect(cleaned).toBe("Cầu dân sinh 2026 scriptx/script STK")
     expect(sanitizeOutreachTitle("   ")).toBe("Chiến dịch trên Give.vn")
   })
 
@@ -107,13 +106,8 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
     expect(liveKit.csrProposalHref).toBe("/de-xuat-csr")
 
     // 2. Live back campaign is also eligible for printable posters when active and not stopped
-    expect(
-      isOrganizerLaunchPosterEligible(
-        sampleCampaign({ status: "live", type: "back" }),
-        { payments_stopped_at: null },
-        NOW
-      )
-    ).toBe(true)
+    const liveBack = sampleCampaign({ status: "live", type: "back" })
+    expect(isOrganizerLaunchPosterEligible(liveBack, { payments_stopped_at: null }, NOW)).toBe(true)
 
     // 3. Live campaign with payments_stopped_at -> posters disabled, statement still live
     const stoppedKit = buildOrganizerLaunchKit({

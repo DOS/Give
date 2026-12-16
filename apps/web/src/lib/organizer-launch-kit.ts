@@ -121,12 +121,19 @@ export function sanitizeOutreachTitle(rawTitle: string): string {
   return bounded || "Chiến dịch trên Give.vn"
 }
 
+type LaunchKitEligibilityInput = Pick<
+  OrganizerLaunchKitCampaignInput,
+  "slug" | "status" | "prelaunch_public" | "starts_at"
+>
+
+type LaunchKitPosterGateInput = Pick<
+  OrganizerLaunchKitCampaignInput,
+  "slug" | "status" | "starts_at" | "ends_at" | "payments_stopped_at"
+>
+
 /** Whether the campaign is publicly visible and has a valid slug for `#lan-toa`. */
 export function isOrganizerLaunchKitEligible(
-  campaign:
-    | Pick<OrganizerLaunchKitCampaignInput, "slug" | "status" | "prelaunch_public" | "starts_at">
-    | null
-    | undefined,
+  campaign: LaunchKitEligibilityInput | null | undefined,
   now: Date = new Date()
 ): boolean {
   if (!campaign || !isValidLaunchKitSlug(campaign.slug)) return false
@@ -139,10 +146,7 @@ export function isOrganizerLaunchKitEligible(
  * poster links can ever 404.
  */
 export function isOrganizerLaunchPosterEligible(
-  campaign:
-    | Pick<OrganizerLaunchKitCampaignInput, "slug" | "status" | "starts_at" | "ends_at" | "payments_stopped_at">
-    | null
-    | undefined,
+  campaign: LaunchKitPosterGateInput | null | undefined,
   totals: Pick<OrganizerLaunchKitTotalsInput, "payments_stopped_at"> | null | undefined,
   now: Date = new Date()
 ): boolean {
@@ -245,18 +249,19 @@ function buildStatementUpdateBody({
     ].join("\n\n")
   }
 
-  const hasRaised = typeof totals?.raisedVnd === "number" && Number.isFinite(totals.raisedVnd) && totals.raisedVnd >= 0
-  const raisedVnd = hasRaised ? totals!.raisedVnd! : null
+  const rawRaised = totals?.raisedVnd
+  const hasRaised = typeof rawRaised === "number" && Number.isFinite(rawRaised) && rawRaised >= 0
+  const raisedVnd = hasRaised ? rawRaised : null
   const pct = raisedVnd !== null ? progressPercent(raisedVnd, goalVnd) : null
-  const supportersCount =
-    typeof totals?.supportersCount === "number" && Number.isFinite(totals.supportersCount) && totals.supportersCount > 0
-      ? totals.supportersCount
-      : null
+  const rawSupporters = totals?.supportersCount
+  const hasSupporters = typeof rawSupporters === "number" && Number.isFinite(rawSupporters) && rawSupporters > 0
+  const supportersCount = hasSupporters ? rawSupporters : null
   const peopleLabel = isGive ? "người ủng hộ" : "người đồng hành"
+  const peopleSuffix = supportersCount !== null ? ` từ ${COUNT_FORMAT.format(supportersCount)} ${peopleLabel}` : ""
 
   const progressLine =
     raisedVnd !== null && pct !== null
-      ? `Tiến độ hiện tại: ${formatVnd(raisedVnd)} / ${goalText} (${pct}%)${supportersCount !== null ? ` từ ${COUNT_FORMAT.format(supportersCount)} ${peopleLabel}` : ""}.`
+      ? `Tiến độ hiện tại: ${formatVnd(raisedVnd)} / ${goalText} (${pct}%)${peopleSuffix}.`
       : `Mục tiêu công khai: ${goalText} (số liệu đối soát thực tế cập nhật trực tiếp trên trang sao kê).`
 
   return [
@@ -288,8 +293,10 @@ function buildAmbassadorInviteBody({
         ? "đón chờ ngày mở và lan tỏa sớm cho"
         : "làm Đại sứ lan tỏa cho"
 
+  const noun = isGive ? "chiến dịch" : "dự án"
+
   return [
-    `Chào bạn, tụi mình đang ${roleAction} ${isGive ? "chiến dịch" : "dự án"} “${cleanTitle}” trên Give.vn.`,
+    `Chào bạn, tụi mình đang ${roleAction} ${noun} “${cleanTitle}” trên Give.vn.`,
     stage === "live"
       ? "Bạn có thể tạo đường dẫn Đại sứ (?ref=) mang tên mình ngay trên trang chiến dịch để chia sẻ tới bạn bè. Mọi khoản đóng góp đều chuyển thẳng vào tài khoản chuyên biệt có sao kê tự động (không nhận tiền qua tài khoản cá nhân của đại sứ), đồng thời hệ thống ghi nhận minh bạch số lượt chung tay từ đường dẫn của bạn."
       : "Mọi thông tin câu chuyện, mục tiêu và nguyên tắc đối soát sao kê đều được công khai minh bạch trên một đường dẫn chính thức duy nhất để bạn yên tâm chia sẻ tới cộng đồng.",

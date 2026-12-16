@@ -214,26 +214,29 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
     })
 
     // Pure helper unit assertions: scrubs email, phone, and 9+ digit account/CCCD numbers while preserving years
-    expect(
-      sanitizeBudgetLaunchTitle("Học bổng vùng cao 2026 <b>A</b> lienhe@give.vn 0912 345 678 STK 19036829104567")
-    ).toBe("Học bổng vùng cao 2026 bA/b STK")
+    const scrubbedTitle = sanitizeBudgetLaunchTitle(
+      "Học bổng vùng cao 2026 <b>A</b> lienhe@give.vn 0912 345 678 STK 19036829104567"
+    )
+    expect(scrubbedTitle).toBe("Học bổng vùng cao 2026 bA/b STK")
 
-    expect(
-      buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "Nước sạch điểm trường 2026" }, 275_000_000n)
-    ).toBe(
-      `/tao-chien-dich?${new URLSearchParams({
-        kind: "charity",
-        title: "Nước sạch điểm trường 2026",
-        goal: "275000000",
-      }).toString()}`
+    const waterHref = buildBudgetLaunchHref(
+      { campaignType: "charity", campaignTitle: "Nước sạch điểm trường 2026" },
+      275_000_000n
     )
+    const expectedWaterQuery = new URLSearchParams({
+      kind: "charity",
+      title: "Nước sạch điểm trường 2026",
+      goal: "275000000",
+    }).toString()
+    expect(waterHref).toBe(`/tao-chien-dich?${expectedWaterQuery}`)
+
     // Out-of-range or zero goal omits goal query param cleanly instead of producing broken values
-    expect(buildBudgetLaunchHref({ campaignType: "creative", campaignTitle: "Sách ảnh" }, 0n)).toBe(
-      `/tao-chien-dich?${new URLSearchParams({ kind: "creative", title: "Sách ảnh" }).toString()}`
-    )
-    expect(
-      buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "" }, 1_000_000_000_000n)
-    ).toBe("/tao-chien-dich")
+    const zeroGoalHref = buildBudgetLaunchHref({ campaignType: "creative", campaignTitle: "Sách ảnh" }, 0n)
+    const expectedCreativeQuery = new URLSearchParams({ kind: "creative", title: "Sách ảnh" }).toString()
+    expect(zeroGoalHref).toBe(`/tao-chien-dich?${expectedCreativeQuery}`)
+
+    const overflowHref = buildBudgetLaunchHref({ campaignType: "charity", campaignTitle: "" }, 1_000_000_000_000n)
+    expect(overflowHref).toBe("/tao-chien-dich")
 
     renderPlanner()
 
