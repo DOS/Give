@@ -32,9 +32,11 @@ function sampleCampaign(overrides: Partial<OrganizerLaunchKitCampaignInput> = {}
 let container: HTMLDivElement
 let root: Root
 let restorePolyfills: () => void
+let initialHref: string
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   restorePolyfills = installRadixDomPolyfills()
   container = document.createElement("div")
   document.body.append(container)
@@ -44,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  window.location.href = initialHref
   vi.restoreAllMocks()
   restorePolyfills()
 })
@@ -55,7 +58,7 @@ describe("CampaignLaunchKitPanel (#lan-toa, DOS/Give#798)", () => {
       value: { writeText },
       configurable: true,
     })
-    window.history.replaceState({}, "", "https://beta.give.vn/me/campaigns/22222222-2222-4222-8222-222222222222")
+    window.location.href = "https://beta.give.vn/me/campaigns/22222222-2222-4222-8222-222222222222"
 
     act(() => {
       root.render(
