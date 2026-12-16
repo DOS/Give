@@ -548,22 +548,26 @@
 
 /*
  * Radix Accordion `forceMount` mode: keeps SEO/print FAQ answers in SSR HTML
- * while animating smoothly via CSS Grid `0fr -> 1fr` and hiding closed content
- * from keyboard Tab order and assistive tech via delayed discrete `visibility`.
+ * while animating smoothly via CSS Grid `0fr -> 1fr` on the inner `.accordion-content-grid`
+ * wrapper (immune to Radix Collapsible's inline `node.style.transitionDuration = "0s"`
+ * measurement flush) and hiding closed content from Tab order via delayed `visibility`.
  */
 .accordion-content[data-force-mount] {
+  animation: none;
+}
+
+.accordion-content[data-force-mount] > .accordion-content-grid {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
   visibility: visible;
-  animation: none;
   transition-property: grid-template-rows, opacity, visibility;
   transition-duration: var(--duration-base), var(--duration-base), 0s;
   transition-timing-function: var(--ease-out-quart), var(--ease-out-quart), linear;
   transition-delay: 0s, 0s, 0s;
 }
 
-.accordion-content[data-force-mount][data-state="closed"] {
+.accordion-content[data-force-mount][data-state="closed"] > .accordion-content-grid {
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
@@ -817,6 +821,7 @@ details[data-dropdown]:not([open]) .dropdown-panel {
 
 @media (prefers-reduced-motion: reduce) {
   .accordion-content[data-force-mount],
+  .accordion-content[data-force-mount] > .accordion-content-grid,
   .dialog-overlay,
   .dialog-content,
   .dropdown-scrim,
@@ -869,7 +874,8 @@ details[data-dropdown]:not([open]) .dropdown-panel {
     transition: none !important;
   }
 
-  .accordion-content[data-force-mount] {
+  .accordion-content[data-force-mount],
+  .accordion-content[data-force-mount] > .accordion-content-grid {
     display: block !important;
     height: auto !important;
     opacity: 1 !important;

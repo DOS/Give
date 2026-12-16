@@ -135,10 +135,9 @@ export function ToastViewport({ className, ...props }: ComponentProps<typeof Toa
 }
 
 /**
- * Floating toast surface variants (DESIGN.md 4, 5 & 10):
+ * Floating toast surface variants (DESIGN.md v2 Sections 4, 5, 6 & 10):
  * - Raised surface (`bg-raised`), 1px tone-aware border, `shadow-float`, 6px radius.
- * - 150ms opacity-only `@starting-style` transition (no scale or lift),
- *   respecting `prefers-reduced-motion`.
+ * - Discrete 150ms `@starting-style` + `allow-discrete` motion respecting `prefers-reduced-motion`.
  */
 export const toastVariants = cva(
   [

@@ -99,8 +99,10 @@ export function AccordionContent({
       )}
       {...props}
     >
-      <div className="min-h-0 overflow-hidden">
-        <div className={cn("pt-1 pb-4", className)}>{children}</div>
+      <div data-slot="accordion-content-grid" className="accordion-content-grid">
+        <div className="min-h-0 overflow-hidden">
+          <div className={cn("pt-1 pb-4", className)}>{children}</div>
+        </div>
       </div>
     </AccordionPrimitive.Content>
   )

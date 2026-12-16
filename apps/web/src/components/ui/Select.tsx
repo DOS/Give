@@ -73,7 +73,8 @@ export function SelectScrollDownButton({
 
 /**
  * Floating select listbox rendered in a portal:
- * `bg-raised`, `border-border`, `shadow-float`, 6px radius, 150ms opacity-only motion.
+ * `bg-raised`, `border-border`, `shadow-float`, 6px radius, `dvh` viewport cap,
+ * and discrete top-layer entry/exit motion (DESIGN.md v2 Sections 6 & 10).
  */
 export function SelectContent({
   className,

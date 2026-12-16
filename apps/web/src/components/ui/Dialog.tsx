@@ -72,7 +72,8 @@ export function DialogOverlay({ className, ...props }: ComponentProps<typeof Dia
  * Floating modal dialog surface rendered in a portal inside `DialogOverlay`.
  *
  * Styled strictly with Give semantic tokens (`bg-raised`, `border-border`,
- * `shadow-float`, 6px radius) and 150ms opacity-only motion (no scale/lift).
+ * `shadow-float`, 6px radius), responsive `max-sm:` mobile Bottom Sheet geometry,
+ * and discrete top-layer entry/exit motion (DESIGN.md v2 Sections 6 & 10).
  */
 export function DialogContent({
   className,
