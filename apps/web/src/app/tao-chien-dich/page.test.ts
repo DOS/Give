@@ -106,7 +106,7 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("0% giữ hộ tiền")
     expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("Nghị định 93/2021")
 
-    const loginCta = doc.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")
+    const loginCta = doc.querySelector("[data-launch-login-cta]")
     expect(loginCta).not.toBeNull()
     expect(loginCta?.textContent?.trim()).toBe("Tiếp tục đăng nhập DOS.Me để tạo chiến dịch")
     expect(loginCta?.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
@@ -138,10 +138,10 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     doc.body.innerHTML = html
 
     expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(true)
-    expect(doc.querySelector<HTMLInputElement>("#preview_title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
-    expect(doc.querySelector<HTMLInputElement>("#preview_goal")?.getAttribute("value")).toBe("80.000.000")
+    expect(doc.querySelector("#preview_title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
+    expect(doc.querySelector("#preview_goal")?.getAttribute("value")).toBe("80.000.000")
 
-    const href = doc.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")?.getAttribute("href") ?? ""
+    const href = doc.querySelector("[data-launch-login-cta]")?.getAttribute("href") ?? ""
     expect(href.startsWith("/auth/login?return_path=")).toBe(true)
     const returnPath = decodeURIComponent(href.replace("/auth/login?return_path=", ""))
     expect(returnPath).toContain("/tao-chien-dich?")
@@ -247,8 +247,8 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     formDoc.body.innerHTML = formHtml
     expect(formDoc.querySelector('input[type="radio"][name="type"][value="back"]')?.hasAttribute("checked")).toBe(true)
     expect(formDoc.querySelector('input[type="radio"][name="type"][value="give"]')?.hasAttribute("checked")).toBe(false)
-    expect(formDoc.querySelector<HTMLInputElement>("#title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
-    expect(formDoc.querySelector<HTMLInputElement>("#goal_amount")?.getAttribute("value")).toBe("80.000.000")
+    expect(formDoc.querySelector("#title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
+    expect(formDoc.querySelector("#goal_amount")?.getAttribute("value")).toBe("80.000.000")
   })
 
   it.each([

@@ -28,9 +28,7 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
       url: "/trai-nghiem",
     })
 
-    const muongTeMeta = await generateMetadata({
-      searchParams: Promise.resolve({ "du-an": "bua-com-vung-cao" }),
-    })
+    const muongTeMeta = await generateMetadata({ searchParams: Promise.resolve({ "du-an": "bua-com-vung-cao" }) })
     expect(muongTeMeta.title).toBe("Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu)")
     expect(muongTeMeta.alternates?.canonical).toBe("/trai-nghiem?du-an=bua-com-vung-cao")
     expect(muongTeMeta.openGraph).toMatchObject({
@@ -41,9 +39,7 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
       url: "/trai-nghiem?du-an=bua-com-vung-cao",
     })
 
-    const fallbackMeta = await generateMetadata({
-      searchParams: Promise.resolve({ "du-an": "khong-ton-tai" }),
-    })
+    const fallbackMeta = await generateMetadata({ searchParams: Promise.resolve({ "du-an": "khong-ton-tai" }) })
     expect(fallbackMeta.title).toBe("Nước sạch Vùng cao Bản Mây (Dự án mẫu)")
     expect(fallbackMeta.alternates?.canonical).toBe("/trai-nghiem")
   })
@@ -174,9 +170,7 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
 
   it("opens directly to bua-com-vung-cao and nhip-cau-dan-sinh with dynamic funding stats and safely falls back on unknown slug", async () => {
     const muongTe = await renderDemoPage({ "du-an": "bua-com-vung-cao" })
-    expect(muongTe.doc.querySelector("h1")?.textContent).toBe(
-      "Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu)"
-    )
+    expect(muongTe.doc.querySelector("h1")?.textContent).toBe("Bữa cơm dinh dưỡng cho 120 em nhỏ Mường Tè (Dự án mẫu)")
     const muongTeFunding = muongTe.doc.querySelector("[data-demo-funding-box]")!
     expect(muongTeFunding.textContent).toContain("125.000.000 ₫")
     expect(muongTeFunding.textContent).toContain("150.000.000 ₫")
