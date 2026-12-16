@@ -8,21 +8,8 @@ import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { discoveryHref, type CampaignType, type Category } from "@/lib/campaigns"
+import { discoveryHref, type CampaignType } from "@/lib/campaigns"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
-
-const CATEGORIES: Category[] = [
-  {
-    id: "cat-give",
-    slug: "y-te",
-    name: "Y tế",
-    description: null,
-    icon: null,
-    color: null,
-    applies_to: "give",
-    sort_order: 1,
-  },
-]
 
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
@@ -116,7 +103,9 @@ function setupHome(
   )
 
   state.handler = (call) => {
-    if (call.target === "categories") return { data: CATEGORIES }
+    if (call.target === "categories") {
+      throw new Error("HomePage must not query categories sequentially before discovery RPCs")
+    }
     if (call.target === "rpc:discover_campaigns") {
       const args = (op(call, "args")?.[0] ?? {}) as { p_sort?: keyof typeof bySort }
       const selected = bySort[args.p_sort ?? "newest"] ?? []
@@ -205,6 +194,12 @@ describe("HomePage (/, DOS/Give#233)", () => {
     it("renders /tao-chien-dich primary CTA + /trai-nghiem quiet link, SampleFeaturedReceipt in Hero, 6-project SampleShowcaseStrip below, and keeps 'Hai cách gây quỹ' links pointing to /chien-dich", async () => {
       const { html, doc } = await renderHome()
 
+      expect(state.calls.some((c) => c.target === "categories")).toBe(false)
+      expect(state.calls.slice(0, 3).map((c) => c.target)).toEqual([
+        "rpc:discover_campaigns",
+        "rpc:discover_campaigns",
+        "rpc:discover_campaigns",
+      ])
       const discoverCall = state.calls.find((c) => c.target === "rpc:discover_campaigns")
       expect(op(discoverCall, "args")?.[0]).toEqual({
         p_type: null,

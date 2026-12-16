@@ -20,7 +20,8 @@ vi.mock("@/lib/platform-stats", async (importOriginal) => {
   }
 })
 
-const { default: TransparencyPage, metadata, revalidate, TRANSPARENCY_FAQS } = await import("./page")
+const pageModule = await import("./page")
+const { default: TransparencyPage, metadata, TRANSPARENCY_FAQS } = pageModule
 
 const window = new Window()
 const parser = new window.DOMParser()
@@ -42,8 +43,8 @@ afterEach(() => {
 })
 
 describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
-  it("exports revalidate = 300 and canonical/OpenGraph metadata", () => {
-    expect(revalidate).toBe(300)
+  it("omits dead route revalidate and exports canonical/OpenGraph metadata", () => {
+    expect("revalidate" in pageModule).toBe(false)
     expect(metadata.title).toBe("Minh bạch & Sổ cái công khai")
     expect(metadata.alternates?.canonical).toBe("/minh-bach")
     expect(metadata.openGraph).toMatchObject({

@@ -83,7 +83,8 @@ vi.mock("@/lib/open-transparency-ledger", async (importOriginal) => {
   }
 })
 
-const { default: CategoryHubPage, generateMetadata, revalidate } = await import("./page")
+const pageModule = await import("./page")
+const { default: CategoryHubPage, generateMetadata } = pageModule
 
 const window = new Window()
 const parser = new window.DOMParser()
@@ -239,8 +240,8 @@ afterEach(() => {
 })
 
 describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
-  it("exports revalidate = 300 and generates canonical metadata for active slugs while returning safe noindex for unknown/malformed slugs", async () => {
-    expect(revalidate).toBe(300)
+  it("omits dead route revalidate and generates canonical or safe noindex metadata", async () => {
+    expect("revalidate" in pageModule).toBe(false)
 
     const validMeta = await generateMetadata({ params: Promise.resolve({ slug: "giao-duc" }) })
     expect(validMeta.title).toBe("Giáo dục")
