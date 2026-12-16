@@ -139,9 +139,38 @@ describe("OrganizersPage (/to-chuc, DOS/Give#405)", () => {
       expect(card.tagName).toBe("ARTICLE")
       expect(card.parentElement).toBe(grid)
       expect(card.className.split(/\s+/)).toEqual(
-        expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0", "scroll-mt-24"])
+        expect.arrayContaining([
+          "grid",
+          "row-span-3",
+          "grid-rows-subgrid",
+          "gap-y-0",
+          "scroll-mt-24",
+          "hover:shadow-card-hover",
+          "motion-reduce:transition-none",
+        ])
       )
       expect(card.children).toHaveLength(3)
+    }
+
+    // Calm bottom organizer/CSR conversion bridge with max 1 .btn-primary (DOS/Give#821)
+    const bridge = doc.querySelector("section[data-organizer-directory-bridge]")
+    expect(bridge).not.toBeNull()
+    expect(bridge?.getAttribute("aria-labelledby")).toBe("to-chuc-cta-heading")
+    expect(bridge?.querySelectorAll(".btn-primary")).toHaveLength(1)
+    expect(bridge?.querySelector('.btn-primary[href="/tao-chien-dich"]')?.textContent).toContain("Tạo chiến dịch")
+    const orgGuideLink = bridge?.querySelector('a[href="/don-vi-to-chuc"]')
+    expect(orgGuideLink).not.toBeNull()
+    expect(orgGuideLink?.className).toContain("min-h-11")
+    expect(orgGuideLink?.className).toContain("link")
+    expect(orgGuideLink?.className).not.toContain("btn-primary")
+    const csrLink = bridge?.querySelector('a[href="/doanh-nghiep"]')
+    expect(csrLink).not.toBeNull()
+    expect(csrLink?.className).toContain("min-h-11")
+    expect(csrLink?.className).toContain("link")
+    expect(csrLink?.className).not.toContain("btn-primary")
+    expect(doc.querySelector(".card .card")).toBeNull()
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
     expect(cards[0]?.querySelector('a[href="/u/quy-ban-may"]')?.textContent?.trim()).toBe("Quỹ Bản Mây")

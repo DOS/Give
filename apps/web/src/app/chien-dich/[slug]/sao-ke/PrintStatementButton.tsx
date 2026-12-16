@@ -18,7 +18,7 @@ export function PrintStatementButton({ className }: { className?: string } = {})
       variant="secondary"
       size="sm"
       aria-label="In / Lưu PDF A4 — sao kê công khai"
-      className={cn("print:hidden", className)}
+      className={cn("max-sm:min-h-11", "print:hidden", className)}
       onClick={handlePrint}
     >
       <PrinterIcon aria-hidden />

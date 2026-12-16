@@ -57,7 +57,7 @@ function formatCount(value: number): string {
 
 export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer: string }[] = [
   {
-    id: "zero-custody",
+    id: "no-fund-holding",
     question: "Give có giữ tiền hay thu phí từ khoản ủng hộ không?",
     answer:
       "Không. Give không giữ tiền hộ và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give chỉ ghi nhận giao dịch từ sao kê ngân hàng, đối soát tự động và công khai cho cộng đồng cùng theo dõi.",
@@ -81,7 +81,7 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
       'Mọi giao dịch tiền ra khỏi tài khoản chiến dịch đều tự động hiện trên sao kê công khai với nhãn "Chưa giải trình" cho tới khi người tổ chức bổ sung mục đích chi và chứng từ liên quan. Tỷ lệ giải trình được tính tự động trên hồ sơ người tổ chức, đồng thời tài khoản đó không được mở khóa để dùng cho chiến dịch mới khi còn giao dịch chưa giải trình.',
   },
   {
-    id: "back-all-or-nothing",
+    id: "back-goal-commitment",
     question: "Với dự án sáng tạo (Back), nếu không đạt mục tiêu thì tiền của tôi đi đâu?",
     answer:
       "Bạn không phải chuyển tiền ngay lúc cam kết. Give áp dụng cơ chế cam kết trước — góp sau: chỉ khi dự án đạt 100% mục tiêu trước thời hạn, hệ thống mới mở đợt thanh toán (mặc định 7 ngày) bằng VietQR. Nếu dự án không đạt mục tiêu, toàn bộ cam kết tự hủy và bạn không mất khoản tiền nào.",
@@ -235,9 +235,15 @@ export default async function TransparencyPage() {
             giờ trộn lẫn.
           </MechanismPoint>
 
-          <MechanismPoint icon={<LedgerIcon width={24} height={24} />} title="Sổ cái chỉ ghi thêm, không xóa sửa">
-            Mọi bút toán vào và ra đi vào sổ cái bất biến (append-only) ở tầng cơ sở dữ liệu — không ai sửa tay được con
-            số tổng. Tiền người tổ chức tự nạp thêm hoặc lãi ngân hàng được tách riêng khỏi tổng tiền ủng hộ.
+          <MechanismPoint
+            icon={<LedgerIcon width={24} height={24} />}
+            title="Sổ cái chỉ ghi thêm, không xóa sửa"
+            infoId="mechanism-immutable-ledger-info"
+            infoLabel="Giải thích quy tắc sổ cái chỉ ghi thêm và tách riêng khoản tự nạp"
+            infoText="Khi cần điều chỉnh hoặc hoàn trả, hệ thống luôn ghi thêm một giao dịch đối ứng mới thay vì sửa dòng cũ. Khoản người tổ chức tự nạp thêm hoặc lãi ngân hàng cũng được tách riêng khỏi tổng tiền ủng hộ."
+          >
+            Mọi giao dịch vào và ra chỉ được ghi nối tiếp theo sao kê ngân hàng, không ai có thể xóa hay sửa tay con số
+            tổng.
           </MechanismPoint>
 
           <MechanismPoint icon={<EyeIcon width={24} height={24} />} title="Giải trình và chứng từ chi công khai">
@@ -275,12 +281,21 @@ export default async function TransparencyPage() {
               <span className="inline-flex size-10 items-center justify-center justify-self-start rounded bg-primary-soft text-primary">
                 <SearchIcon width={20} height={20} />
               </span>
-              <h3 className="mt-4 text-h3">1. Tra cứu trên trang sao kê</h3>
+              <div className="mt-4 flex items-start gap-2">
+                <h3 className="text-h3">1. Tra cứu trên trang sao kê</h3>
+                <InfoTip
+                  id="verify-step-search-info"
+                  label="Các bộ lọc tra cứu sao kê và cách dùng mã ủng hộ GV"
+                  className="mt-1 shrink-0"
+                >
+                  Hỗ trợ lọc theo Danh mục chi, Mốc mục tiêu, khoảng ngày hoặc tìm theo tên hiển thị, người nhận, mục
+                  đích chi và 4 số cuối tài khoản nhận chi. Riêng mã <RefCode>GV…</RefCode> dùng để đối soát tự động và
+                  tra cứu trạng thái khoản ủng hộ của chính bạn.
+                </InfoTip>
+              </div>
               <p className="mt-2 text-muted">
-                Vào mục &ldquo;Sao kê&rdquo; của từng chiến dịch để lọc Tiền vào, Tiền ra, Chưa giải trình, Danh mục
-                chi, Mốc mục tiêu, khoảng ngày, hoặc tìm theo tên người ủng hộ, người nhận, mục đích chi hay 4 số cuối
-                tài khoản nhận chi. Riêng mã <RefCode>GV…</RefCode> dùng để đối soát tự động và tra cứu trạng thái khoản
-                ủng hộ của chính bạn.
+                Mở mục &ldquo;Sao kê&rdquo; của từng chiến dịch để xem trực tiếp mọi khoản Tiền vào, Tiền ra hoặc Chưa
+                giải trình theo từng ngày và từng mốc chi tiêu.
               </p>
             </li>
             <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
@@ -305,7 +320,7 @@ export default async function TransparencyPage() {
             </li>
           </ol>
 
-          <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4 lg:flex-row lg:items-center lg:justify-between">
             <p className="max-w-[68ch] text-sm text-muted">
               Phát hiện giao dịch bất thường hoặc chứng từ sai lệch? Bạn có thể báo cáo trực tiếp trên trang chiến dịch
               hoặc gửi thông tin về{" "}
@@ -314,12 +329,17 @@ export default async function TransparencyPage() {
               </a>
               .
             </p>
-            <Link
-              href={discoveryHref({ status: "all", sort: "recently_audited" })}
-              className="inline-flex min-h-11 shrink-0 items-center link"
-            >
-              Xem chiến dịch mới cập nhật sao kê
-            </Link>
+            <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2">
+              <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
+                Kiểm tra sao kê trên trình duyệt →
+              </Link>
+              <Link
+                href={discoveryHref({ status: "all", sort: "recently_audited" })}
+                className="inline-flex min-h-11 items-center link"
+              >
+                Xem chiến dịch mới cập nhật sao kê
+              </Link>
+            </div>
           </div>
         </div>
       </section>
@@ -600,11 +620,32 @@ function FlowPanel({
   )
 }
 
-function MechanismPoint({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function MechanismPoint({
+  icon,
+  title,
+  infoId,
+  infoLabel,
+  infoText,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  infoId?: string
+  infoLabel?: string
+  infoText?: string
+  children: ReactNode
+}) {
   return (
     <li className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0">
       <span className="justify-self-start text-primary">{icon}</span>
-      <h3 className="mt-3 text-h3">{title}</h3>
+      <div className="mt-3 flex items-start gap-2">
+        <h3 className="text-h3">{title}</h3>
+        {infoLabel && infoText ? (
+          <InfoTip id={infoId} label={infoLabel} className="mt-1 shrink-0">
+            {infoText}
+          </InfoTip>
+        ) : null}
+      </div>
       <p className="mt-2 max-w-[68ch] text-muted">{children}</p>
     </li>
   )

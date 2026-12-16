@@ -154,6 +154,33 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(aiCheckerLink?.className).toContain("link")
     expect(aiCheckerLink?.className).not.toContain("btn-primary")
 
+    // Direct 1-click statement checker link inside #kiem-chung + progressive-disclosure InfoTips (DOS/Give#821).
+    const statementCheckerLink = verifySection?.querySelector('a[href="/kiem-tra-sao-ke"]')
+    expect(statementCheckerLink).not.toBeNull()
+    expect(statementCheckerLink?.textContent).toContain("Kiểm tra sao kê")
+    expect(statementCheckerLink?.className).toContain("min-h-11")
+    expect(statementCheckerLink?.className).toContain("link")
+    expect(statementCheckerLink?.className).not.toContain("btn-primary")
+    expect(mechanismSection?.querySelector("#mechanism-immutable-ledger-info")?.getAttribute("data-slot")).toBe(
+      "infotip-popover"
+    )
+    expect(verifySection?.querySelector("#verify-step-search-info")?.getAttribute("data-slot")).toBe("infotip-popover")
+    for (const trigger of Array.from(doc.querySelectorAll('[data-slot="infotip-trigger"]'))) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const copy of [
+      doc.body.textContent ?? "",
+      String(metadata.title ?? ""),
+      String(metadata.description ?? ""),
+      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+    ]) {
+      expect(copy).not.toMatch(/zero-custody|append-only|all-or-nothing|\bRAM\b/i)
+    }
+
     // FAQPage JSON-LD matches visible FAQs
     const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
     expect(scripts).toHaveLength(1)

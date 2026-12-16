@@ -646,6 +646,16 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     expect(textarea.textContent).not.toContain("0909999888")
     expect(textarea.textContent).not.toContain("private@example.vn")
 
+    // Dossier toolbar actions enforce 44px mobile touch targets via max-sm:min-h-11 (DOS/Give#821).
+    const dossierBar = doc.querySelector("div[data-organizer-dossier-actions]")!
+    expect(dossierBar).not.toBeNull()
+    const dossierReportBtn = dossierBar.querySelector('a[href="/u/quy-ban-may/report"]')
+    expect(dossierReportBtn).not.toBeNull()
+    expect(dossierReportBtn?.className).toContain("max-sm:min-h-11")
+    const dossierCsvBtn = dossierBar.querySelector('a[href="/u/quy-ban-may/ledger.csv"]')
+    expect(dossierCsvBtn).not.toBeNull()
+    expect(dossierCsvBtn?.className).toContain("max-sm:min-h-11")
+
     // ShareButtons bar renders below dossier actions with canonical profile URL and zero PII (DOS/Give#799).
     const shareBar = doc.querySelector("div[data-share-buttons]")!
     expect(shareBar).not.toBeNull()

@@ -172,4 +172,17 @@ describe("SiteFooter", () => {
       expect(html).not.toContain(`href="${legacyHref}"`)
     }
   })
+
+  it("links /kiem-tra-sao-ke under Minh bạch while strictly preserving 3 <nav> elements (DOS/Give#821)", () => {
+    // Strictly 3 <nav> columns plus the brand column = 4-column footer (DESIGN.md 7).
+    expect(html.match(/<nav\b/g)).toHaveLength(3)
+
+    const minhBachNav = html.match(/<nav aria-label="Minh bạch"[^>]*>([\s\S]*?)<\/nav>/)
+    expect(minhBachNav).not.toBeNull()
+    expect(minhBachNav?.[1]).toMatch(
+      new RegExp(`<li ${LINK_ROW_RE}><a ${LINK_CLASS_RE} href="\\/kiem-tra-sao-ke">Kiểm tra sao kê<\\/a><\\/li>`)
+    )
+
+    expect(html).not.toContain('href="/demo/statement-checker"')
+  })
 })

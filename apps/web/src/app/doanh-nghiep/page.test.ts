@@ -86,6 +86,7 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
         expect.arrayContaining(["grid", "row-span-3", "grid-rows-subgrid", "gap-y-0"])
       )
     }
+    expect(govSection.textContent).toContain("Give không giữ tiền 100%")
     expect(govSection.querySelector('a[href="/to-chuc"]')).not.toBeNull()
     expect(govSection.querySelector('a[href="/minh-bach"]')).not.toBeNull()
     const csrProposalLink = govSection.querySelector('a[href="/de-xuat-csr"]')
@@ -107,8 +108,16 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     const trackInput = inquirySection.querySelector<HTMLInputElement>('input[name="track"]')
     expect(trackInput?.value).toBe("sponsor")
 
-    // Uses semantic tokens only (zero raw Tailwind palette classes).
+    // Uses semantic tokens only (zero raw Tailwind palette classes) and zero leaked engineering jargon.
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+    for (const copy of [
+      doc.body.textContent ?? "",
+      String(metadata.title ?? ""),
+      String(metadata.description ?? ""),
+      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+    ]) {
+      expect(copy).not.toMatch(/zero-custody|append-only|all-or-nothing|\bRAM\b/i)
+    }
   })
 
   it("maintains unique DOM IDs, sequential heading hierarchy, and valid FAQPage JSON-LD", () => {

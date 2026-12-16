@@ -143,7 +143,12 @@ function OrganizerDirectoryCard({ organizer, id }: { organizer: OrganizerDirecto
       id={id}
       data-ring-box
       data-organizer-card={organizer.handle}
-      className="group relative row-span-3 grid min-w-0 scroll-mt-24 grid-rows-subgrid gap-y-0 card p-4 transition-colors duration-150 hover:border-muted sm:p-6"
+      className={clsx(
+        "group relative row-span-3 grid min-w-0 scroll-mt-24 grid-rows-subgrid gap-y-0 card p-4 sm:p-6",
+        "transition-[border-color,box-shadow] duration-150",
+        "hover:border-muted hover:shadow-card-hover",
+        "motion-reduce:transition-none"
+      )}
     >
       <div className="flex min-w-0 items-start gap-3 pb-4">
         <OrganizerAvatar displayName={organizer.displayName} avatarUrl={null} size="md" />
@@ -464,6 +469,31 @@ export default async function OrganizersPage({
             )}
           </div>
         )}
+      </section>
+
+      <section
+        aria-labelledby="to-chuc-cta-heading"
+        data-organizer-directory-bridge
+        className="mt-16 rounded-md bg-surface p-6 sm:p-8 lg:mt-24"
+      >
+        <h2 id="to-chuc-cta-heading" className="text-h2 text-balance">
+          Bạn là tổ chức gây quỹ hoặc doanh nghiệp tài trợ CSR?
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted">
+          Mở chiến dịch 0% phí nền tảng với tài khoản ngân hàng riêng theo Nghị định 93/2021, hoặc kết nối chương trình
+          tài trợ đối ứng 1:1 cùng các tổ chức đã xác minh trên Give.
+        </p>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+          <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
+            Tạo chiến dịch miễn phí
+          </ButtonLink>
+          <Link href="/don-vi-to-chuc" className="inline-flex min-h-11 items-center justify-center link">
+            Dành cho tổ chức &amp; nhà vận động
+          </Link>
+          <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center justify-center link">
+            Tài trợ đối ứng CSR 1:1
+          </Link>
+        </div>
       </section>
     </div>
   )
