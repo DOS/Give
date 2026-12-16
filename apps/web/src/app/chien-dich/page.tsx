@@ -170,9 +170,27 @@ export default async function CampaignsPage({
   const visibleCategories = rawFilters.type ? categoriesFor(categories, rawFilters.type) : categories
   const category = rawFilters.category ? (visibleCategories.find((c) => c.slug === rawFilters.category) ?? null) : null
   const filters = { ...rawFilters, category: category?.slug ?? null }
-  const rawPage = await listPublicCampaigns(db, filters, categories, filters.page * DISCOVERY_PAGE_SIZE)
-  const { campaigns, droppedCount } = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
-  const total = Math.max(campaigns.length, rawPage.total - droppedCount)
+  // `listPublicCampaigns` fetches cumulative `LIMIT (page * PAGE_SIZE)` from row 1 (no SQL OFFSET).
+  // When a full page drops newly-expired `live` rows before cron finalizes them, top up once so page N stays full.
+  const requestedLimit = filters.page * DISCOVERY_PAGE_SIZE
+  let rawPage = await listPublicCampaigns(db, filters, categories, requestedLimit)
+  let filteredLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
+  if (
+    filteredLive.droppedCount > 0 &&
+    rawPage.campaigns.length >= requestedLimit &&
+    rawPage.total > rawPage.campaigns.length
+  ) {
+    const topUpLimit = Math.min(DISCOVERY_MAX_PAGE * DISCOVERY_PAGE_SIZE, requestedLimit + filteredLive.droppedCount)
+    if (topUpLimit > requestedLimit) {
+      rawPage = await listPublicCampaigns(db, filters, categories, topUpLimit)
+      filteredLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
+    }
+  }
+  const campaigns = filteredLive.campaigns.slice(0, requestedLimit)
+  const total =
+    rawPage.campaigns.length >= rawPage.total
+      ? filteredLive.campaigns.length
+      : Math.max(campaigns.length, rawPage.total - filteredLive.droppedCount)
   const nonPrelaunchIds = campaigns.filter((c) => c.status !== "approved").map((c) => c.id)
   const [totals, statementFreshness] = await Promise.all([
     listMoneyTotals(db, nonPrelaunchIds),

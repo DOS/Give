@@ -52,9 +52,9 @@ export function isActiveLiveCampaign(
   nowMs: number = Date.now()
 ): boolean {
   if (campaign.status !== "live") return false
-  if (!campaign.ends_at) return true
+  if (campaign.ends_at === null || campaign.ends_at === undefined) return true
   const endsAtMs = Date.parse(campaign.ends_at)
-  return Number.isNaN(endsAtMs) || endsAtMs > nowMs
+  return !Number.isNaN(endsAtMs) && endsAtMs > nowMs
 }
 
 export function filterActiveLiveCampaigns<T extends Pick<ListedCampaign, "status" | "ends_at">>(

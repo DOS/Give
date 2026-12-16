@@ -635,12 +635,13 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       const liveRow = campaignRow(1, "give")
       const closedRow = campaignRow(2, "give", "closed")
       const expiredRow = { ...campaignRow(3, "back"), ends_at: "2020-01-01T00:00:00.000Z" }
-      const rows = [liveRow, closedRow, expiredRow]
+      const malformedRow = { ...campaignRow(4, "give"), ends_at: "not-a-date" }
+      const rows = [liveRow, closedRow, expiredRow, malformedRow]
 
       state.handler = (call) => {
         if (call.target === "categories") return { data: CATEGORIES }
         if (call.target === "rpc:discover_campaigns") {
-          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: 3 })) }
+          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: rows.length })) }
         }
         if (call.target === "campaigns") return { data: rows }
         if (call.target === "rpc:public_campaign_organizers") return { data: [] }
@@ -654,7 +655,12 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(renderedCards[0].textContent).toContain("Chiến dịch số 1")
       expect(html).not.toContain("Chiến dịch số 2")
       expect(html).not.toContain("Chiến dịch số 3")
+      expect(html).not.toContain("Chiến dịch số 4")
       expect(html).toContain("Đang xem 1 trên 1 chiến dịch")
+
+      // Open-ended live campaigns (`ends_at: null`) remain active.
+      const openEndedRow = { ...campaignRow(5, "give"), ends_at: null }
+      expect(filterActiveLiveCampaigns([openEndedRow, malformedRow], "live").campaigns).toEqual([openEndedRow])
 
       // Unit-level helper verification across live, ended, all, and prelaunch statuses.
       expect(filterExploreSampleCampaigns({ status: "prelaunch" })).toEqual([])
