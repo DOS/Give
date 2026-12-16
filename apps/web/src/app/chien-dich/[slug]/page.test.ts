@@ -3525,4 +3525,38 @@ describe("CampaignPage Wave 2A Suspense streaming & shimmer skeletons (DOS/Give#
     expect(fullHtml).not.toContain(secretJwt)
     expect(fullHtml).not.toContain("wave2a-secret-access-token")
   })
+
+  it("degrades updates cleanly without rejecting streamed HTML when updates RPC fails", async () => {
+    installStreamingFixtures()
+    const baseStreamingAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_campaign_updates_for_viewer") {
+        return { error: { code: "57014", message: "canceling statement due to statement timeout" } }
+      }
+      return baseStreamingAnon(call)
+    }
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const page = await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })
+      const { shellReady, allReady } = startStreamingRender(page)
+
+      const shellDoc = parseStreamedDoc(await shellReady)
+      expect(shellDoc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
+      expect(shellDoc.querySelector("section#ung-ho")).not.toBeNull()
+
+      const fullHtml = await allReady
+      const fullDoc = parseStreamedDoc(fullHtml)
+      expect(fullDoc.querySelector("h1")?.textContent).toBe("Xây trường Bản Mây")
+      expect(fullDoc.querySelector("section#ung-ho")).not.toBeNull()
+      expect(fullDoc.querySelector("section#cap-nhat")).not.toBeNull()
+      expect(fullHtml).toContain("Chúc các em nhỏ Bản Mây học thật tốt!")
+      expect(errorSpy).toHaveBeenCalledWith(
+        "campaign page: updates lookup failed",
+        expect.objectContaining({ code: "57014" })
+      )
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
 })

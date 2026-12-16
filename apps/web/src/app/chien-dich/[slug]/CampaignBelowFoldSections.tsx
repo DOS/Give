@@ -262,9 +262,11 @@ export function createCampaignSecondaryLoaders({
   })
 
   const getUpdates = memoizeAsync(async () => {
-    return preview
-      ? loadViewerUpdates(campaign.id, true, db, undefined)
-      : loadViewerUpdates(campaign.id, false, db, accessToken)
+    const token = preview ? undefined : accessToken
+    return loadViewerUpdates(campaign.id, preview, db, token).catch((error: unknown) => {
+      console.error("campaign page: updates lookup failed", error)
+      return { updates: [] as ViewerCampaignUpdate[], authenticated: false }
+    })
   })
 
   const getAmbassadorLeaderboard = memoizeAsync(async () => {
