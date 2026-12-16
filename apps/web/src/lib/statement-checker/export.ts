@@ -142,14 +142,18 @@ export async function computeFileSha256Hex(buffer: ArrayBuffer | Uint8Array): Pr
     if (buffer instanceof ArrayBuffer) {
       source = buffer
     } else if (buffer instanceof Uint8Array) {
-      const copy = new Uint8Array(buffer.byteLength)
-      copy.set(buffer)
-      source = copy
+      if (buffer.buffer instanceof ArrayBuffer) {
+        source =
+          buffer.byteOffset === 0 && buffer.byteLength === buffer.buffer.byteLength
+            ? buffer.buffer
+            : new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+      } else {
+        const copy = new Uint8Array(buffer.byteLength)
+        copy.set(buffer)
+        source = copy
+      }
     } else if (Object.prototype.toString.call(buffer) === "[object ArrayBuffer]") {
-      const view = new Uint8Array(buffer as ArrayBuffer)
-      const copy = new Uint8Array(view.byteLength)
-      copy.set(view)
-      source = copy
+      source = buffer as ArrayBuffer
     } else {
       return null
     }
@@ -184,7 +188,7 @@ function sanitizeMaskedAccountCell(rawMasked: string | null | undefined): string
   if (typeof rawMasked !== "string") return ""
   const trimmed = rawMasked.trim()
   if (!trimmed) return ""
-  if (/^\*{4}\d{0,4}$/.test(trimmed)) return trimmed
+  if (/^\*{4,}\d{0,4}$/.test(trimmed)) return trimmed
   if (/^DEMO-[A-Z0-9-]{1,24}$/i.test(trimmed)) return trimmed
 
   const digitsOnly = trimmed.replace(/\D/g, "")

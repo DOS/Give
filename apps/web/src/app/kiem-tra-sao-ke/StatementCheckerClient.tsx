@@ -384,7 +384,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const abortControllerRef = useRef<AbortController | null>(null)
   const copyShaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copyRepeatToggleRef = useRef(false)
-  const downloadRevokeTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
+  const downloadRevokeTimersRef = useRef<Map<ReturnType<typeof setTimeout>, string>>(new Map())
 
   const hydratedLoadDate = useSyncExternalStore(noSubscribe, getInitialClientDateSnapshot, getServerDateSnapshot)
   const [explicitPrintedAt, setExplicitPrintedAt] = useState<Date | null>(null)
@@ -412,6 +412,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   useEffect(() => {
     const revokeTimers = downloadRevokeTimersRef.current
     return () => {
+      initialClientLoadDate = null
       requestSeqRef.current += 1
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
@@ -419,8 +420,11 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         clearTimeout(copyShaTimerRef.current)
         copyShaTimerRef.current = null
       }
-      for (const timer of revokeTimers) {
+      for (const [timer, objectUrl] of revokeTimers) {
         clearTimeout(timer)
+        if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(objectUrl)
+        }
       }
       revokeTimers.clear()
     }
@@ -827,7 +831,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         URL.revokeObjectURL(objectUrl)
       }
     }, 1000)
-    downloadRevokeTimersRef.current.add(revokeTimer)
+    downloadRevokeTimersRef.current.set(revokeTimer, objectUrl)
 
     setAnnouncement(`Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch): ${exported.filename}.`)
   }

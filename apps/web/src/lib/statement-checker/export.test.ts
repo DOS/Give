@@ -156,8 +156,8 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
         primaryGvCode: null,
         rawDescription: "@SUM(A1:A2)",
         maskedDescription: "@SUM(A1:A2) -100",
-        counterpartyAccountRaw: null,
-        counterpartyAccountMasked: null,
+        counterpartyAccountRaw: "******7890",
+        counterpartyAccountMasked: "******7890",
       },
     ]
 
@@ -188,6 +188,7 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
     expect(exported.csv).toContain("'\t=SUM(A1:A2) CCCD 0791****6789")
     expect(exported.csv).toContain("'@SUM(A1:A2) -100")
     expect(exported.csv).toContain(",****0123")
+    expect(exported.csv).toContain(",******7890")
 
     expect(scrubDecree13ExportText("Liên hệ a@b.vn hoặc 0901234567")).toBe("Liên hệ [đã ẩn email] hoặc 09****567")
   })
