@@ -6,7 +6,7 @@ import { CampaignFaqAccordion } from "@/components/campaign/CampaignFaqAccordion
 import { CampaignTeam } from "@/components/campaign/CampaignTeam"
 import { CampaignUpdatesList } from "@/components/campaign/CampaignUpdatesList"
 import { ClosingImpactReport } from "@/components/campaign/ClosingImpactReport"
-import { MilestoneList, type CampaignMilestone } from "@/components/campaign/MilestoneList"
+import { MilestoneList } from "@/components/campaign/MilestoneList"
 import { RecentSupporters } from "@/components/campaign/RecentSupporters"
 import { RelatedCampaignsSection } from "@/components/campaign/RelatedCampaignsSection"
 import { StatementPreview } from "@/components/campaign/StatementPreview"
@@ -33,6 +33,7 @@ import {
   isStaff,
   listViewerCampaignUpdates,
   type Db,
+  type Milestone,
   type PublicCampaign,
   type ViewerCampaignUpdate,
 } from "@/lib/campaigns"
@@ -608,7 +609,7 @@ export async function CampaignMilestonesRollupSection({
   loaders,
 }: {
   slug: string
-  milestones: CampaignMilestone[]
+  milestones: readonly Milestone[]
   raisedAmount: number | null
   loaders: CampaignSecondaryLoaders
 }) {

@@ -99,27 +99,25 @@ describe("SpeculationRules (DOS/Give#758)", () => {
 
   it("explicitly lists /admin/*, /me/*, /api/*, /auth/*, /embed/*, and /tao-chien-dich* in not.href_matches", () => {
     const rules = buildPublicSpeculationRules()
-    const notHrefClause = rules.prefetch[0].where.and.find(
-      (clause): clause is { not: { href_matches: string[] } } => "not" in clause && "href_matches" in clause.not
-    )
-    expect(notHrefClause).toBeDefined()
-    expect(notHrefClause!.not.href_matches).toEqual(
-      expect.arrayContaining([
-        "/admin",
-        "/admin/*",
-        "/me",
-        "/me/*",
-        "/api",
-        "/api/*",
-        "/auth",
-        "/auth/*",
-        "/embed",
-        "/embed/*",
-        "/tao-chien-dich",
-        "/tao-chien-dich*",
-        "/tao-chien-dich/*",
-      ])
-    )
+    expect(rules.prefetch[0]?.where.and).toContainEqual({
+      not: {
+        href_matches: expect.arrayContaining([
+          "/admin",
+          "/admin/*",
+          "/me",
+          "/me/*",
+          "/api",
+          "/api/*",
+          "/auth",
+          "/auth/*",
+          "/embed",
+          "/embed/*",
+          "/tao-chien-dich",
+          "/tao-chien-dich*",
+          "/tao-chien-dich/*",
+        ]),
+      },
+    })
   })
 
   it.each([
