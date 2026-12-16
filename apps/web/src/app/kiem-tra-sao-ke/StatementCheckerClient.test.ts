@@ -40,7 +40,11 @@ vi.mock("@/lib/statement-checker", async (importOriginal) => {
   }
 })
 
-import { buildStatementCheckerShareSummary, StatementCheckerClient } from "./StatementCheckerClient"
+import {
+  buildStatementCheckerShareSummary,
+  resolveStatementCheckerFileKind,
+  StatementCheckerClient,
+} from "./StatementCheckerClient"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -64,6 +68,9 @@ afterEach(() => {
   restorePolyfills()
   extractGridOverride.impl = null
   extractGridOverride.callCount = 0
+  window.location.href = "https://give.vn/"
+  Reflect.deleteProperty(window, "gtag")
+  Reflect.deleteProperty(window, "dataLayer")
   vi.unstubAllGlobals()
 })
 
@@ -1456,5 +1463,141 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       container.querySelector<HTMLButtonElement>('[data-sample-bank="tcb"]')!.click()
     })
     expect(summaryCard.querySelector("[data-ai-summary-result]")).toBeNull()
+  })
+
+  it("emits strictly allowlisted zero-PII GA4 events for sample banks, local file kinds, and 1-click AI summary without leaking filenames or PII (DOS/Give#769)", async () => {
+    expect(resolveStatementCheckerFileKind("sao-ke-nguyen-van-a-0912345678.PDF")).toBe("pdf")
+    expect(resolveStatementCheckerFileKind("vcb-19034567890123.csv")).toBe("csv")
+    expect(resolveStatementCheckerFileKind("bidv.TSV")).toBe("tsv")
+    expect(resolveStatementCheckerFileKind("mb-bank.xlsx")).toBe("xlsx")
+    expect(resolveStatementCheckerFileKind("export.txt")).toBe("other")
+    expect(resolveStatementCheckerFileKind("scan.docx")).toBe("other")
+    expect(resolveStatementCheckerFileKind("no-extension")).toBe("other")
+
+    const gtagSpy = vi.fn()
+    window.gtag = gtagSpy
+    window.location.href = "https://give.vn/kiem-tra-sao-ke"
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          summary: {
+            headlineVi: "Tóm tắt đối soát chuẩn.",
+            inflowOutflowDigestVi: "Tổng thu 1.000.000 ₫.",
+            transparencyHighlightsVi: ["Khớp số dư liên tục."],
+            watchoutsVi: [],
+            decree93NoteVi: "0 byte PII.",
+            shareableSummaryVi: "[Give.vn] 0 byte PII.",
+            provider: "deterministic",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    renderChecker()
+    // 0 GA4 events emitted on initial 0-click sample preload.
+    expect(gtagSpy).not.toHaveBeenCalled()
+
+    // 1. Sample bank click -> uppercase bank_code only
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="vcb"]')!.click()
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_checker_sample", {
+      bank_code: "VCB",
+    })
+
+    // 2. 1-click AI summary while viewing sample -> source: "sample"
+    const aiSummaryTrigger = container.querySelector<HTMLButtonElement>(
+      "[data-statement-ai-summary] [data-ai-summary-trigger]"
+    )!
+    await act(async () => {
+      aiSummaryTrigger.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_ai_summary_click", {
+      source: "sample",
+    })
+
+    // Clicking copy summary button inside StatementAiSummaryCard must NOT re-fire statement_ai_summary_click.
+    const countAfterSampleAi = gtagSpy.mock.calls.length
+    const copySummaryBtn = container.querySelector<HTMLButtonElement>("[data-ai-summary-copy]")!
+    await act(async () => {
+      copySummaryBtn.click()
+    })
+    expect(gtagSpy).toHaveBeenCalledTimes(countAfterSampleAi)
+
+    // 3. Local file select/drop -> extension enum ONLY (zero filename, size, phone, CCCD, or account number!)
+    extractGridOverride.impl = async () => ({
+      grid: [
+        ["NGÂN HÀNG TMCP QUÂN ĐỘI - MB BANK"],
+        ["Ngày giao dịch", "Số bút toán", "Phát sinh nợ", "Phát sinh có", "Số dư", "Nội dung giao dịch"],
+        [
+          "05/11/2026",
+          "FT-SECRET-769",
+          "0",
+          "1.000.000",
+          "11.000.000",
+          "NGUYEN VAN BI MAT 0912345678 CCCD 079123456789 STK 19034567890123",
+        ],
+      ],
+      truncatedByParser: false,
+      pdfMeta: { totalPages: 1, processedPages: 1, truncatedByPages: false },
+    })
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    await selectFile(
+      fileInput,
+      new File(["%PDF-1.4\n"], "sao-ke-nguyen-van-bi-mat-0912345678-19034567890123.pdf", {
+        type: "application/pdf",
+      })
+    )
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("sao-ke-nguyen-van-bi-mat"))
+    )
+
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_checker_file", {
+      file_kind: "pdf",
+    })
+
+    // 4. 1-click AI summary while viewing local file -> source: "local_file"
+    const localAiTrigger = container.querySelector<HTMLButtonElement>(
+      "[data-statement-ai-summary] [data-ai-summary-trigger]"
+    )!
+    await act(async () => {
+      localAiTrigger.click()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    })
+    expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_ai_summary_click", {
+      source: "local_file",
+    })
+
+    const serializedCalls = JSON.stringify(gtagSpy.mock.calls)
+    expect(serializedCalls).not.toContain("sao-ke-nguyen-van-bi-mat")
+    expect(serializedCalls).not.toContain("0912345678")
+    expect(serializedCalls).not.toContain("079123456789")
+    expect(serializedCalls).not.toContain("19034567890123")
+    expect(serializedCalls).not.toContain("NGUYEN VAN BI MAT")
+    expect(serializedCalls).not.toContain("FT-SECRET-769")
+
+    // 5. Restricted route suppression & throwing gtag resilience
+    gtagSpy.mockClear()
+    window.location.href = "https://give.vn/embed/kiem-tra-sao-ke"
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-sample-bank="bidv"]')!.click()
+    })
+    expect(gtagSpy).not.toHaveBeenCalled()
+
+    window.location.href = "https://give.vn/kiem-tra-sao-ke"
+    window.gtag = () => {
+      throw new Error("Adblocker")
+    }
+    expect(() => {
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[data-sample-bank="acb"]')!.click()
+      })
+    }).not.toThrow()
+    expect(container.querySelector('[data-detected-bank="acb"]')).not.toBeNull()
   })
 })

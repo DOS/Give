@@ -1,6 +1,15 @@
 "use client"
 
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react"
 
 import { ShareButtons } from "@/components/ShareButtons"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
@@ -25,6 +34,7 @@ import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
+import { recordGaPublicEvent, type GaStatementFileKind } from "@/lib/analytics/ga4"
 import { formatVnd } from "@/lib/format"
 import { buildLocalCheckerAiSummaryInput } from "@/lib/statement-ai-summary"
 import {
@@ -145,6 +155,21 @@ interface PendingAiSource {
 function isPdfFileName(fileName: string): boolean {
   const dotIdx = fileName.lastIndexOf(".")
   return dotIdx >= 0 && fileName.slice(dotIdx).toLowerCase() === ".pdf"
+}
+
+/**
+ * Maps a local file name strictly to an allowlisted extension enum
+ * (`"pdf" | "csv" | "tsv" | "xlsx" | "other"`) so local filenames, sizes, or
+ * account numbers are never sent to GA4 (DOS/Give#769).
+ */
+export function resolveStatementCheckerFileKind(fileName: string): GaStatementFileKind {
+  const dotIdx = fileName.lastIndexOf(".")
+  if (dotIdx < 0) return "other"
+  const ext = fileName.slice(dotIdx + 1).trim().toLowerCase()
+  if (ext === "pdf" || ext === "csv" || ext === "tsv" || ext === "xlsx") {
+    return ext
+  }
+  return "other"
 }
 
 function isAbortError(error: unknown): boolean {
@@ -381,6 +406,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const hasActiveFilter = activeFilter !== "all" || searchQuery.trim().length > 0
 
   function selectSampleBank(bankId: SampleBankId) {
+    recordGaPublicEvent("statement_checker_sample", {
+      bank_code: bankId.trim().toUpperCase(),
+    })
     requestSeqRef.current += 1
     abortActiveRun()
     const next = analyzeSampleBank(bankId)
@@ -418,6 +446,9 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   }
 
   async function processLocalFile(file: File) {
+    recordGaPublicEvent("statement_checker_file", {
+      file_kind: resolveStatementCheckerFileKind(file.name),
+    })
     abortActiveRun()
     const seq = ++requestSeqRef.current
     const controller = new AbortController()
@@ -650,8 +681,17 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     )
   }
 
+  function handleCheckerClickCapture(event: ReactMouseEvent<HTMLDivElement>) {
+    const target = event.target as Element | null
+    const trigger = typeof target?.closest === "function" ? target.closest("[data-ai-summary-trigger]") : null
+    if (!trigger || trigger.hasAttribute("disabled") || trigger.getAttribute("aria-busy") === "true") return
+    recordGaPublicEvent("statement_ai_summary_click", {
+      source: result.sourceKind,
+    })
+  }
+
   return (
-    <div data-statement-checker className="min-w-0 space-y-6">
+    <div data-statement-checker onClickCapture={handleCheckerClickCapture} className="min-w-0 space-y-6">
       {/* Screen-reader polite status announcements */}
       <div className="sr-only" aria-live="polite" aria-atomic="true" data-checker-live>
         {announcement}
@@ -1355,6 +1395,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
           title={`Kết quả đối soát sao kê ${result.layout.bankName} trên Give`}
           origin={origin}
           shareText={buildStatementCheckerShareSummary(result)}
+          surface="statement_checker"
         />
       </div>
     </div>

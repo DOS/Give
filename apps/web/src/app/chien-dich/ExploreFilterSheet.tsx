@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useState, type FormEvent } from "react"
 
 import { buttonClass } from "@/components/ui/Button"
 import {
@@ -15,6 +15,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/Dialog"
 import { CheckIcon, SearchIcon } from "@/components/ui/icons"
+import {
+  recordGaPublicEvent,
+  type GaExploreCampaignType,
+  type GaExploreSort,
+  type GaExploreStatus,
+  type GaPublicEventMap,
+} from "@/lib/analytics/ga4"
 import {
   DEFAULT_DISCOVERY,
   DISCOVERY_SORTS,
@@ -75,6 +82,52 @@ export interface ExploreFilterSheetProps {
 }
 
 /**
+ * Maps internal discovery filters to a strictly allowlisted, zero-PII GA4
+ * `explore_filter_apply` payload (NEVER transmitting raw `q` search terms or
+ * category names/slugs, DOS/Give#769).
+ */
+export function buildExploreFilterGaPayload(next: {
+  type: DiscoveryFilters["type"]
+  category: string | null
+  q: string | null
+  status: DiscoveryFilters["status"]
+  sort: DiscoveryFilters["sort"]
+}): GaPublicEventMap["explore_filter_apply"] {
+  const campaignType: GaExploreCampaignType =
+    next.type === "give" ? "charity" : next.type === "back" ? "creative" : "all"
+
+  const status: GaExploreStatus | undefined =
+    next.status === "live" || next.status === "ended" || next.status === "all" ? next.status : undefined
+
+  let sort: GaExploreSort | undefined
+  switch (next.sort) {
+    case "featured":
+    case "newest":
+    case "near_goal":
+    case "ending_soon":
+      sort = next.sort
+      break
+    case "ending":
+      sort = "ending_soon"
+      break
+    case "almost_funded":
+      sort = "near_goal"
+      break
+    case "recently_audited":
+      sort = "recent_statement"
+      break
+  }
+
+  return {
+    campaign_type: campaignType,
+    ...(status ? { status } : {}),
+    ...(sort ? { sort } : {}),
+    has_search_query: Boolean((next.q ?? "").trim()),
+    has_category: Boolean((next.category ?? "").trim()),
+  }
+}
+
+/**
  * Mobile `< 768px` filter & sort Bottom-Sheet disclosure built on `@/components/ui/Dialog`
  * (DESIGN.md v2 Sections 6 & 8, DOS/Give#760). Keeps the persistent mobile discovery
  * bar compact so zero filter controls clip mid-word at `390px` (and down to `320px`).
@@ -104,7 +157,22 @@ export function ExploreFilterSheet({
     (filters.status !== DEFAULT_DISCOVERY.status ? 1 : 0) +
     (filters.sort !== DEFAULT_DISCOVERY.sort ? 1 : 0)
 
-  const closeSheet = () => setOpen(false)
+  const applyFiltersAndClose = (next: {
+    type: DiscoveryFilters["type"]
+    category: string | null
+    q: string | null
+    status: DiscoveryFilters["status"]
+    sort: DiscoveryFilters["sort"]
+  }) => {
+    recordGaPublicEvent("explore_filter_apply", buildExploreFilterGaPayload(next))
+    setOpen(false)
+  }
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const rawQuery = new FormData(event.currentTarget).get("q")
+    const q = typeof rawQuery === "string" ? rawQuery : ""
+    applyFiltersAndClose({ ...keep, q })
+  }
 
   const categoryItems = [
     { slug: null as string | null, name: "Mọi danh mục" },
@@ -131,7 +199,7 @@ export function ExploreFilterSheet({
           </DialogDescription>
         </DialogHeader>
 
-        <form action="/chien-dich" method="get" role="search" className="mt-4" onSubmit={closeSheet}>
+        <form action="/chien-dich" method="get" role="search" className="mt-4" onSubmit={handleSearchSubmit}>
           {filters.type && <input type="hidden" name="type" value={filters.type} />}
           {filters.category && <input type="hidden" name="category" value={filters.category} />}
           {filters.status !== DEFAULT_DISCOVERY.status && <input type="hidden" name="status" value={filters.status} />}
@@ -171,7 +239,7 @@ export function ExploreFilterSheet({
                   <Link
                     href={discoveryHref({ ...keep, status: item.value })}
                     aria-current={current ? "page" : undefined}
-                    onClick={closeSheet}
+                    onClick={() => applyFiltersAndClose({ ...keep, status: item.value })}
                     className={cn(
                       STATUS_OPTION_BASE_CLASS,
                       current
@@ -200,7 +268,7 @@ export function ExploreFilterSheet({
                   <Link
                     href={discoveryHref({ ...keep, sort: item.value })}
                     aria-current={current ? "page" : undefined}
-                    onClick={closeSheet}
+                    onClick={() => applyFiltersAndClose({ ...keep, sort: item.value })}
                     className={cn(
                       LIST_OPTION_BASE_CLASS,
                       current ? "bg-primary-soft font-semibold text-primary" : "text-fg hover:bg-surface"
@@ -229,7 +297,7 @@ export function ExploreFilterSheet({
                   <Link
                     href={discoveryHref({ ...keep, category: item.slug })}
                     aria-current={current ? "page" : undefined}
-                    onClick={closeSheet}
+                    onClick={() => applyFiltersAndClose({ ...keep, category: item.slug })}
                     className={cn(
                       LIST_OPTION_BASE_CLASS,
                       current ? "bg-primary-soft font-semibold text-primary" : "text-fg hover:bg-surface"
@@ -250,7 +318,15 @@ export function ExploreFilterSheet({
           {activeCount > 0 && (
             <Link
               href={discoveryHref({ type: filters.type })}
-              onClick={closeSheet}
+              onClick={() =>
+                applyFiltersAndClose({
+                  type: filters.type,
+                  category: null,
+                  q: null,
+                  status: DEFAULT_DISCOVERY.status,
+                  sort: DEFAULT_DISCOVERY.sort,
+                })
+              }
               className={buttonClass({ variant: "secondary", full: true })}
             >
               Đặt lại bộ lọc

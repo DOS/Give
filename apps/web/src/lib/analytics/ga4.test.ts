@@ -5,16 +5,21 @@ import {
   buildGaInitScript,
   buildGaPageViewPayload,
   buildGaScriptSrc,
+  GA_PUBLIC_EVENT_NAMES,
   GA_SUPPRESSED_PATH_PREFIXES,
   isGaProductionEnvironment,
   isGaSuppressedPathname,
+  isValidGaPublicBankCode,
   normalizeGaPathname,
   parseGaMeasurementId,
   recordGaPageView,
+  recordGaPublicEvent,
   resolveGaMeasurementId,
+  sanitizeGaPublicEventPayload,
 } from "./ga4"
 
 afterEach(() => {
+  window.location.href = "https://give.vn/"
   Reflect.deleteProperty(window, "gtag")
   Reflect.deleteProperty(window, "dataLayer")
 })
@@ -224,6 +229,220 @@ describe("GA4 pure helpers (DOS/Give#744)", () => {
           },
         ],
       ])
+    })
+  })
+
+  describe("Decree 13 allowlisted public events: sanitizeGaPublicEventPayload & recordGaPublicEvent (DOS/Give#769)", () => {
+    it("exports the exact 6 allowlisted public event names", () => {
+      expect(GA_PUBLIC_EVENT_NAMES).toEqual([
+        "share_click",
+        "report_print_click",
+        "explore_filter_apply",
+        "statement_checker_sample",
+        "statement_checker_file",
+        "statement_ai_summary_click",
+      ])
+    })
+
+    it("validates short uppercase bank codes and rejects phone numbers, CCCD, account numbers, amounts, filenames, URLs, and emails", () => {
+      for (const valid of ["MB", "VCB", "BIDV", "ACB", "TCB", "VPBANK", "VIETINBANK", "TECHCOMBANK_BIZ", "BANK-01"]) {
+        expect(isValidGaPublicBankCode(valid), valid).toBe(true)
+      }
+      expect(isValidGaPublicBankCode("  MB  ")).toBe(true)
+
+      for (const invalid of [
+        "",
+        "A",
+        "mb",
+        "Vcb",
+        "A".repeat(21),
+        "0912345678",
+        "079123456789",
+        "19034567890123",
+        "VCB0912345678",
+        "500000",
+        "100",
+        "---",
+        "___",
+        "saoke.pdf",
+        "https://give.vn",
+        "donor@give.vn",
+        null,
+        undefined,
+        970422,
+      ]) {
+        expect(isValidGaPublicBankCode(invalid), String(invalid)).toBe(false)
+      }
+    })
+
+    it("accepts every valid allowlisted event payload and strips any unknown PII-bearing keys", () => {
+      const gtagSpy = vi.fn()
+      window.gtag = gtagSpy
+      window.location.href = "https://give.vn/chien-dich"
+
+      // 1. share_click
+      expect(
+        recordGaPublicEvent("share_click", {
+          channel: "zalo",
+          surface: "campaign",
+          ...({
+            url: "https://give.vn/chien-dich/secret",
+            title: "Nguyễn Văn A 0912345678",
+            email: "donor@give.vn",
+          } as Record<string, unknown>),
+        })
+      ).toBe(true)
+      expect(gtagSpy).toHaveBeenLastCalledWith("event", "share_click", {
+        channel: "zalo",
+        surface: "campaign",
+      })
+
+      // Invalid optional surface is dropped rather than forwarded.
+      expect(
+        sanitizeGaPublicEventPayload("share_click", {
+          channel: "copy",
+          surface: "https://give.vn/secret" as never,
+        })
+      ).toEqual({ channel: "copy" })
+
+      // 2. report_print_click
+      expect(
+        recordGaPublicEvent("report_print_click", {
+          doc_type: "decree93_report",
+          ...({ slug: "xay-truong", amount: 50000000 } as Record<string, unknown>),
+        })
+      ).toBe(true)
+      expect(gtagSpy).toHaveBeenLastCalledWith("event", "report_print_click", {
+        doc_type: "decree93_report",
+      })
+
+      // 3. explore_filter_apply (NEVER forwards raw q or category text)
+      expect(
+        recordGaPublicEvent("explore_filter_apply", {
+          campaign_type: "charity",
+          status: "live",
+          sort: "recent_statement",
+          has_search_query: true,
+          has_category: false,
+          ...({ q: "Nguyễn Văn A 0912345678", category: "y-te" } as Record<string, unknown>),
+        })
+      ).toBe(true)
+      expect(gtagSpy).toHaveBeenLastCalledWith("event", "explore_filter_apply", {
+        campaign_type: "charity",
+        status: "live",
+        sort: "recent_statement",
+        has_search_query: true,
+        has_category: false,
+      })
+
+      // 4. statement_checker_sample
+      expect(
+        recordGaPublicEvent("statement_checker_sample", {
+          bank_code: "  VCB  ",
+          ...({ account_number: "19034567890123" } as Record<string, unknown>),
+        })
+      ).toBe(true)
+      expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_checker_sample", {
+        bank_code: "VCB",
+      })
+
+      // 5. statement_checker_file (NEVER forwards filename or file_size)
+      expect(
+        recordGaPublicEvent("statement_checker_file", {
+          file_kind: "pdf",
+          ...({
+            filename: "sao-ke-nguyen-van-a-0912345678.pdf",
+            file_size: 1048576,
+            cccd: "079123456789",
+          } as Record<string, unknown>),
+        })
+      ).toBe(true)
+      expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_checker_file", {
+        file_kind: "pdf",
+      })
+
+      // 6. statement_ai_summary_click
+      expect(
+        recordGaPublicEvent("statement_ai_summary_click", {
+          source: "local_file",
+          ...({ rows: ["secret"] } as Record<string, unknown>),
+        })
+      ).toBe(true)
+      expect(gtagSpy).toHaveBeenLastCalledWith("event", "statement_ai_summary_click", {
+        source: "local_file",
+      })
+
+      expect(gtagSpy).toHaveBeenCalledTimes(6)
+      const serializedCalls = JSON.stringify(gtagSpy.mock.calls)
+      expect(serializedCalls).not.toContain("0912345678")
+      expect(serializedCalls).not.toContain("079123456789")
+      expect(serializedCalls).not.toContain("19034567890123")
+      expect(serializedCalls).not.toContain("donor@give.vn")
+      expect(serializedCalls).not.toContain("sao-ke-nguyen-van-a")
+      expect(serializedCalls).not.toContain("50000000")
+    })
+
+    it("rejects unknown events, malformed bags, non-allowlisted enums, string search queries, and PII bank_code attempts", () => {
+      const gtagSpy = vi.fn()
+      window.gtag = gtagSpy
+      window.location.href = "https://give.vn/"
+
+      expect(recordGaPublicEvent("custom_leak" as never, { q: "secret" } as never)).toBe(false)
+      expect(recordGaPublicEvent("share_click", null as never)).toBe(false)
+      expect(recordGaPublicEvent("share_click", ["native"] as never)).toBe(false)
+      expect(recordGaPublicEvent("share_click", { channel: "telegram" as never })).toBe(false)
+      expect(recordGaPublicEvent("report_print_click", { doc_type: "invoice" as never })).toBe(false)
+      expect(
+        recordGaPublicEvent("explore_filter_apply", {
+          has_search_query: "trường học" as unknown as boolean,
+          q: "trường học",
+        } as never)
+      ).toBe(false)
+      expect(recordGaPublicEvent("explore_filter_apply", {})).toBe(false)
+      expect(recordGaPublicEvent("statement_checker_sample", { bank_code: "mb" })).toBe(false)
+      expect(recordGaPublicEvent("statement_checker_sample", { bank_code: "0912345678" })).toBe(false)
+      expect(recordGaPublicEvent("statement_checker_file", { file_kind: "sao-ke.pdf" as never })).toBe(false)
+      expect(recordGaPublicEvent("statement_ai_summary_click", { source: "upload" as never })).toBe(false)
+
+      expect(gtagSpy).not.toHaveBeenCalled()
+    })
+
+    it("blocks all public events on /embed/*, /admin/*, /me/*, /auth/*, /donations/*, and /invites/* routes", () => {
+      const gtagSpy = vi.fn()
+      window.gtag = gtagSpy
+
+      for (const restrictedUrl of [
+        "https://give.vn/embed/chien-dich/xay-truong",
+        "https://give.vn/admin/campaigns",
+        "https://give.vn/me/campaigns",
+        "https://give.vn/auth/callback?code=secret",
+        "https://give.vn/donations/GVA7K3M9P",
+        "https://give.vn/invites/INV-SECRET-TOKEN",
+      ]) {
+        window.location.href = restrictedUrl
+        expect(recordGaPublicEvent("share_click", { channel: "copy" }), restrictedUrl).toBe(false)
+        expect(recordGaPublicEvent("report_print_click", { doc_type: "decree93_report" }), restrictedUrl).toBe(false)
+        expect(recordGaPublicEvent("statement_checker_sample", { bank_code: "MB" }), restrictedUrl).toBe(false)
+      }
+
+      expect(gtagSpy).not.toHaveBeenCalled()
+    })
+
+    it("no-ops cleanly without touching dataLayer when window.gtag is absent and never throws when window.gtag throws", () => {
+      window.location.href = "https://give.vn/kiem-tra-sao-ke"
+      Reflect.deleteProperty(window, "gtag")
+      Reflect.deleteProperty(window, "dataLayer")
+
+      expect(recordGaPublicEvent("statement_checker_sample", { bank_code: "MB" })).toBe(false)
+      expect(window.dataLayer).toBeUndefined()
+
+      window.gtag = () => {
+        throw new Error("Blocked by content blocker")
+      }
+      expect(() =>
+        recordGaPublicEvent("share_click", { channel: "native", surface: "statement_checker" })
+      ).not.toThrow()
+      expect(recordGaPublicEvent("share_click", { channel: "native", surface: "statement_checker" })).toBe(false)
     })
   })
 })
