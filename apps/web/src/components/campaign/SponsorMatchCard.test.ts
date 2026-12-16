@@ -44,7 +44,7 @@ function matchFixture(overrides: Partial<PublicCampaignSponsorMatch> = {}): Publ
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 
-afterEach(() => {
+function unmountCurrent() {
   if (root) {
     act(() => {
       root?.unmount()
@@ -55,6 +55,10 @@ afterEach(() => {
     container.remove()
     container = null
   }
+}
+
+afterEach(() => {
+  unmountCurrent()
   window.history.replaceState(null, "", "/")
 })
 
@@ -367,12 +371,7 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     })
     expect(cta.getAttribute("href")).toBe("?ref=ab23cd45ef#ung-ho")
 
-    act(() => {
-      root?.unmount()
-    })
-    root = null
-    container?.remove()
-    container = null
+    unmountCurrent()
 
     // Standalone client mount without ambassadorRef prop reads active ?ref= from window.location.search
     window.history.replaceState(null, "", `/chien-dich/${SLUG}?ref=cd45ef67ab`)
@@ -386,12 +385,7 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     const urlFallbackCta = urlFallbackEl.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
     expect(urlFallbackCta.getAttribute("href")).toBe("?amount=200000&ref=cd45ef67ab#ung-ho")
 
-    act(() => {
-      root?.unmount()
-    })
-    root = null
-    container?.remove()
-    container = null
+    unmountCurrent()
 
     // Explicit ambassadorRef={null} from server (inactive/revoked code) overrides unverified URL ?ref=
     const rejectedRefEl = mount(

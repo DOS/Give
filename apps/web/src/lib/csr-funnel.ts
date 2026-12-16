@@ -75,22 +75,13 @@ export function isCsrRatioPresetId(value: unknown): value is CsrRatioPresetId {
  */
 export function sanitizeCsrFunnelTitle(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined
-  const normalized = raw
-    .replace(CONTROL_CHARS_RE, " ")
-    .replace(/[<>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
+  const normalized = raw.replace(CONTROL_CHARS_RE, " ").replace(/[<>]/g, "").replace(/\s+/g, " ").trim()
 
-  if (!normalized) return undefined
-  if (normalized.includes("@")) return undefined
-  if (
-    LONG_DIGIT_RUN_RE.test(normalized) ||
-    VN_PHONE_LIKE_RE.test(normalized) ||
-    INTL_PHONE_LIKE_RE.test(normalized) ||
-    AREA_CODE_PHONE_LIKE_RE.test(normalized)
-  ) {
-    return undefined
-  }
+  if (!normalized || normalized.includes("@")) return undefined
+  if (LONG_DIGIT_RUN_RE.test(normalized)) return undefined
+  if (VN_PHONE_LIKE_RE.test(normalized)) return undefined
+  if (INTL_PHONE_LIKE_RE.test(normalized)) return undefined
+  if (AREA_CODE_PHONE_LIKE_RE.test(normalized)) return undefined
 
   const cleaned = normalized.slice(0, MAX_CSR_FUNNEL_TITLE_LENGTH).trim()
   return cleaned || undefined
