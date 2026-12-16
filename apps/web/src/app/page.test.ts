@@ -485,7 +485,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(auditedSection!.textContent).not.toContain("Sắp ra mắt")
     })
 
-    it("prioritizes above-the-fold cover images in 'Đang được quan tâm' with fetchpriority=high while keeping below-the-fold strips lazy (DOS/Give#505)", async () => {
+    it("keeps FeaturedReceipt as the sole fetchpriority=high LCP image while lazy-loading 'Đang được quan tâm' and preserving unique cover ViewTransitions (DOS/Give#505 & #778)", async () => {
       setupHome(
         [
           { n: 1, type: "give", goal: 100_000_000, raised: 80_000_000, coverPath: "campaigns/c1/cover.webp" },
@@ -495,7 +495,7 @@ describe("HomePage (/, DOS/Give#233)", () => {
         ],
         {
           almostFunded: [
-            { n: 10, type: "give", goal: 100_000_000, raised: 90_000_000, coverPath: "campaigns/c10/cover.webp" },
+            { n: 2, type: "give", goal: 100_000_000, raised: 60_000_000, coverPath: "campaigns/c2/cover.webp" },
           ],
           recentlyAudited: [
             {
@@ -521,8 +521,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const interestingImgs = Array.from(doc.querySelectorAll('section[aria-labelledby="quan-tam-heading"] img'))
       expect(interestingImgs).toHaveLength(3)
       for (const img of interestingImgs) {
-        expect(img.getAttribute("fetchpriority")).toBe("high")
-        expect(img.getAttribute("loading")).not.toBe("lazy")
+        expect(img.getAttribute("loading")).toBe("lazy")
+        expect(img.getAttribute("fetchpriority")).toBeNull()
       }
 
       const belowFoldImgs = Array.from(
@@ -535,6 +535,12 @@ describe("HomePage (/, DOS/Give#233)", () => {
         expect(img.getAttribute("loading")).toBe("lazy")
         expect(img.getAttribute("fetchpriority")).toBeNull()
       }
+
+      // Primary strip keeps shared-element cover ViewTransition names with zero duplicates across secondary strips.
+      const transitionEls = Array.from(doc.querySelectorAll("[data-view-transition]"))
+      const transitionNames = transitionEls.map((el) => el.getAttribute("data-view-transition"))
+      expect(transitionNames).toHaveLength(3)
+      expect(new Set(transitionNames).size).toBe(transitionNames.length)
     })
   })
 
@@ -568,13 +574,13 @@ describe("HomePage (/, DOS/Give#233)", () => {
     )
   })
 
-  describe("WebSite JSON-LD", () => {
-    it("emits WebSite JSON-LD with SearchAction when siteOrigin() is configured", async () => {
+  describe("WebSite & Organization JSON-LD", () => {
+    it("emits WebSite and Organization JSON-LD when siteOrigin() is configured", async () => {
       vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn/ignored-path")
 
       const { doc } = await renderHome()
       const scripts = doc.querySelectorAll('script[type="application/ld+json"]')
-      expect(scripts).toHaveLength(1)
+      expect(scripts).toHaveLength(2)
       expect(JSON.parse(scripts[0].textContent ?? "")).toStrictEqual({
         "@context": "https://schema.org",
         "@type": "WebSite",
@@ -589,9 +595,22 @@ describe("HomePage (/, DOS/Give#233)", () => {
           "query-input": "required name=search_term_string",
         },
       })
+      expect(JSON.parse(scripts[1].textContent ?? "")).toStrictEqual({
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: "Give",
+        url: "https://give.vn",
+        logo: "https://give.vn/opengraph-image",
+        contactPoint: {
+          "@type": "ContactPoint",
+          email: "hi@give.vn",
+          contactType: "customer support",
+          availableLanguage: "vi",
+        },
+      })
     })
 
-    it("omits WebSite JSON-LD when siteOrigin() is unset or invalid", async () => {
+    it("omits WebSite and Organization JSON-LD when siteOrigin() is unset or invalid", async () => {
       vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
       const unsetDoc = (await renderHome()).doc
       expect(unsetDoc.querySelector('script[type="application/ld+json"]')).toBeNull()
