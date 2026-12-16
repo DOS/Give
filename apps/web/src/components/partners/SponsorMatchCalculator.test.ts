@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { SponsorMatchCalculator } from "@/components/partners/SponsorMatchCalculator"
+import { CSR_FUNNEL_PREFILL_EVENT, type CsrFunnelScenario } from "@/lib/csr-funnel"
 import { SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER } from "@/lib/partner-calculators"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
@@ -28,6 +29,7 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+    window.history.replaceState(null, "", "/")
     restorePolyfills()
   })
 
@@ -127,5 +129,46 @@ describe("SponsorMatchCalculator (DOS/Give#512)", () => {
     expect(container.querySelector("[data-sim-zero-custody-disclaimer]")?.textContent).toContain(
       SPONSOR_SIMULATOR_ZERO_CUSTODY_DISCLAIMER
     )
+
+    // Funnel CTAs point to /doanh-nghiep?...#dang-ky and /de-xuat-csr?... with zero-PII 500M params
+    const pilotCta = container.querySelector<HTMLAnchorElement>("[data-sim-pilot-cta]")!
+    const proposalCta = container.querySelector<HTMLAnchorElement>("[data-sim-proposal-cta]")!
+    expect(pilotCta.textContent?.trim()).toBe("Đăng ký gói thí điểm với ngân sách này →")
+    expect(pilotCta.getAttribute("href")).toBe("/doanh-nghiep?cap=500000000&goal=500000000&ratio=1%3A1#dang-ky")
+    expect(proposalCta.textContent?.trim()).toBe("Tạo đề xuất CSR A4 / PDF →")
+    expect(proposalCta.getAttribute("href")).toBe("/de-xuat-csr?cap=500000000&goal=500000000&ratio=1%3A1")
+
+    const receivedEvents: CsrFunnelScenario[] = []
+    const listener = (event: Event) => {
+      receivedEvents.push((event as CustomEvent<CsrFunnelScenario>).detail)
+    }
+    window.addEventListener(CSR_FUNNEL_PREFILL_EVENT, listener)
+    try {
+      act(() => {
+        pilotCta.click()
+      })
+      expect(receivedEvents).toEqual([
+        {
+          cap: BigInt(500_000_000),
+          goal: BigInt(500_000_000),
+          ratio: "1:1",
+        },
+      ])
+      expect(window.location.search).toBe("?cap=500000000&goal=500000000&ratio=1%3A1")
+    } finally {
+      window.removeEventListener(CSR_FUNNEL_PREFILL_EVENT, listener)
+    }
+  })
+
+  it("hydrates initial cap from ?cap= URL parameter on client mount while keeping SSR deterministic", () => {
+    window.history.replaceState(null, "", "/doanh-nghiep?cap=250000000#dang-ky")
+    act(() => {
+      root.render(createElement(SponsorMatchCalculator))
+    })
+
+    const cap250 = container.querySelector<HTMLButtonElement>('button[data-cap-preset="250000000"]')!
+    expect(cap250.getAttribute("aria-pressed")).toBe("true")
+    expect(container.querySelector("[data-sim-corporate]")?.textContent).toContain("250.000.000")
+    expect(container.querySelector("[data-sim-total]")?.textContent).toContain("500.000.000")
   })
 })

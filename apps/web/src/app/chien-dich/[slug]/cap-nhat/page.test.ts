@@ -48,9 +48,13 @@ vi.mock("next/navigation", () => ({
   }),
 }))
 
-vi.mock("@/lib/auth/origin", () => ({
-  siteOrigin: () => state.origin,
-}))
+vi.mock("@/lib/auth/origin", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/origin")>()
+  return {
+    ...actual,
+    siteOrigin: (siteUrl?: string) => (siteUrl === undefined ? state.origin : actual.siteOrigin(siteUrl)),
+  }
+})
 
 vi.mock("@/lib/auth/session", () => ({
   getSession: async () => state.session,

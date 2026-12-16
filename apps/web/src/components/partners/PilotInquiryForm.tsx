@@ -9,6 +9,7 @@ export interface PilotInquiryFormProps {
   track: PartnerTrack
   id?: string
   action?: PartnerInquiryAction
+  initialSearch?: string
 }
 
 /**
@@ -19,6 +20,6 @@ export interface PilotInquiryFormProps {
  * `"use client"` interactive form completely isolated from `src/server` modules
  * (`client-boundary.test.ts`).
  */
-export function PilotInquiryForm({ track, id, action = submitPilotInquiry }: PilotInquiryFormProps) {
-  return <PilotInquiryFormClient track={track} id={id} action={action} />
+export function PilotInquiryForm({ track, id, action = submitPilotInquiry, initialSearch }: PilotInquiryFormProps) {
+  return <PilotInquiryFormClient track={track} id={id} action={action} initialSearch={initialSearch} />
 }

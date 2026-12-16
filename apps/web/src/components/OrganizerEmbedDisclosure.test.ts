@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, type ComponentProps } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { OrganizerEmbedDisclosure } from "./OrganizerEmbedDisclosure"
@@ -11,6 +12,7 @@ declare global {
 
 let container: HTMLDivElement
 let root: Root
+let initialHref: string
 let originalClipboardDescriptor: PropertyDescriptor | undefined
 
 function setClipboardWriteText(writeText: (data: string) => Promise<void>) {
@@ -29,6 +31,7 @@ function renderDisclosure(props: ComponentProps<typeof OrganizerEmbedDisclosure>
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
   setClipboardWriteText(vi.fn().mockResolvedValue(undefined))
   container = document.createElement("div")
@@ -44,6 +47,7 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(navigator, "clipboard")
   }
+  window.location.href = initialHref
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -148,5 +152,32 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
         expect.arrayContaining(["min-h-11", "sm:min-h-9", "motion-reduce:transition-none"])
       )
     }
+  })
+
+  it("prefers active custom host over vercel.app preview alias without hydration mismatch (DOS/Give#799)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://beta.give.vn/u/quy-ban-may"
+
+    const props = {
+      handle: "quy-ban-may",
+      displayName: "Quỹ Bản Mây",
+      origin: "https://give-git-dev-metados.vercel.app",
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(OrganizerEmbedDisclosure, props))
+    document.body.append(host)
+
+    let hydrated: Root | undefined
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement(OrganizerEmbedDisclosure, props))
+    })
+
+    const textarea = host.querySelector("textarea")!
+    expect(textarea.value).toContain('src="https://beta.give.vn/embed/u/quy-ban-may"')
+    expect(textarea.value).not.toContain("vercel.app")
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => hydrated?.unmount())
+    host.remove()
   })
 })

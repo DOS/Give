@@ -14,6 +14,7 @@ declare global {
 
 let container: HTMLDivElement
 let root: Root
+let initialHref: string
 let originalClipboardDescriptor: PropertyDescriptor | undefined
 let originalBeaconDescriptor: PropertyDescriptor | undefined
 
@@ -49,6 +50,7 @@ async function openDisclosure(): Promise<void> {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  initialHref = window.location.href
   originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard")
   originalBeaconDescriptor = Object.getOwnPropertyDescriptor(navigator, "sendBeacon")
   setClipboardWriteText(vi.fn().mockResolvedValue(undefined))
@@ -70,6 +72,7 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(navigator, "sendBeacon")
   }
+  window.location.href = initialHref
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -202,5 +205,20 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
         expect.arrayContaining(["min-h-11", "sm:min-h-9", "motion-reduce:transition-none"])
       )
     }
+  })
+
+  it("prefers active custom host over vercel.app preview alias in iframe snippet (DOS/Give#799)", async () => {
+    window.location.href = "https://beta.give.vn/chien-dich/xay-truong"
+    renderDisclosure({
+      slug: "xay-truong",
+      title: "Xây trường",
+      origin: "https://give-git-dev-metados.vercel.app",
+    })
+
+    await openDisclosure()
+
+    const textarea = container.querySelector("textarea")!
+    expect(textarea.value).toContain('src="https://beta.give.vn/embed/xay-truong"')
+    expect(textarea.value).not.toContain("vercel.app")
   })
 })

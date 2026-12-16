@@ -7,6 +7,7 @@ import { CheckIcon, LinkIcon, ShareIcon } from "@/components/ui/icons"
 import { toast } from "@/components/ui/Toast"
 import { normalizeGaPathname, recordGaPublicEvent, type GaShareSurface } from "@/lib/analytics/ga4"
 import { trackShareClick } from "@/lib/analytics-client"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { cn } from "@/lib/utils"
 
 const noSubscribe = () => () => {}
@@ -26,20 +27,20 @@ export function inferShareSurface(path: string): GaShareSurface {
   if (clean.startsWith("/chien-dich/") || clean === "/trai-nghiem" || clean.startsWith("/trai-nghiem/")) {
     return "campaign"
   }
+  if (clean.startsWith("/u/")) {
+    return "organizer_profile"
+  }
   return "other"
 }
 
 /**
  * Resolves a canonical share URL from a route path and optional origin.
- * Falls back to `window.location.origin` in browser environments when `origin` is omitted.
+ * Prefers an active non-`*.vercel.app` custom host over a `*.vercel.app` preview alias (DOS/Give#785, #799).
  */
 export function buildShareUrl(path: string, origin?: string): string {
-  const cleanOrigin = origin?.replace(/\/+$/, "") ?? ""
-  if (cleanOrigin) return `${cleanOrigin}${path}`
-  if (typeof window !== "undefined" && window.location?.origin) {
-    return `${window.location.origin}${path}`
-  }
-  return path
+  const browserOrigin = typeof window !== "undefined" ? siteOrigin(window.location?.origin) : undefined
+  const resolved = resolveDisplayOrigin(origin, browserOrigin)
+  return resolved ? `${resolved}${path}` : path
 }
 
 /**
@@ -78,7 +79,7 @@ export function buildZaloShareText(title: string, url: string, shareText?: strin
 export function ShareButtons({
   path,
   title,
-  origin: siteOrigin,
+  origin: configuredOrigin,
   campaignId,
   shareText,
   surface,
@@ -113,14 +114,14 @@ export function ShareButtons({
     }
   }, [])
 
-  // The canonical origin when the server knows it (so the Facebook link works
-  // before hydration), else this page's own origin (previews).
-  const origin = useSyncExternalStore(
+  // Canonical non-`*.vercel.app` origin when configured, else active custom host over `*.vercel.app` preview alias.
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => siteOrigin ?? window.location.origin,
-    () => siteOrigin ?? ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
-  const url = `${origin.replace(/\/+$/, "")}${path}`
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
+  const url = `${origin}${path}`
 
   const writeClipboardWithStatus = async (
     text: string,

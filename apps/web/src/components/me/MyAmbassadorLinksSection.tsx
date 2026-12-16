@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { CheckIcon, ShareIcon } from "@/components/ui/icons"
 import { ambassadorLinkPath, type MyAmbassadorLink } from "@/lib/ambassadors"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import { formatVnd } from "@/lib/format"
 
 const noSubscribe = () => () => {}
@@ -153,7 +154,7 @@ function AmbassadorLinkItem({
  */
 export function MyAmbassadorLinksSection({
   links,
-  origin: siteOrigin,
+  origin: configuredOrigin,
   toggleLeaderboardAction,
 }: {
   links: readonly MyAmbassadorLink[]
@@ -176,11 +177,12 @@ export function MyAmbassadorLinksSection({
     }
   }, [])
 
-  const origin = useSyncExternalStore(
+  const browserOrigin = useSyncExternalStore(
     noSubscribe,
-    () => siteOrigin ?? window.location.origin,
-    () => siteOrigin ?? ""
+    () => siteOrigin(window.location.origin) ?? "",
+    () => ""
   )
+  const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
 
   const handleCopy = async (slug: string, refCode: string) => {
     const url = `${origin}${ambassadorLinkPath(slug, refCode)}`

@@ -44,6 +44,11 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     const hero = doc.querySelector("section")!
     expect(hero.querySelectorAll(".btn-primary")).toHaveLength(1)
     expect(hero.querySelector('.btn-primary[href="#dang-ky"]')?.textContent?.trim()).toBe("Đăng ký thí điểm 1:1")
+    const heroCsrLink = hero.querySelector('a[href="/de-xuat-csr"]')
+    expect(heroCsrLink?.textContent?.trim()).toBe("Tạo đề xuất CSR 1:1 (A4)")
+    expect(heroCsrLink?.className).toContain("min-h-11")
+    expect(heroCsrLink?.className).toContain("link")
+    expect(heroCsrLink?.className).not.toContain("btn-primary")
     const heroDemoLink = hero.querySelector('a[href="/trai-nghiem"]')
     expect(heroDemoLink?.textContent?.trim()).toBe("Xem chiến dịch mẫu 60 giây")
     expect(heroDemoLink?.className).toContain("min-h-11")

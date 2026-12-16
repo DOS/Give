@@ -74,4 +74,48 @@ describe("CreateInviteForm (DOS/Give#253)", () => {
       container.remove()
     }
   })
+
+  it("prefers active custom host over vercel.app preview alias for newly created invite links (DOS/Give#799)", async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    const initialHref = window.location.href
+    window.location.href = "https://beta.give.vn/me/campaigns/1"
+    const container = document.createElement("div")
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    const action = vi.fn(async (): Promise<CreateInviteResult> => ({
+      ok: true,
+      message: "Đã tạo liên kết mời.",
+      invite: {
+        inviteId: INVITE_ID,
+        path: `/invites/${TOKEN}`,
+        expiresAt: "2026-12-01T00:00:00Z",
+      },
+    }))
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(CreateInviteForm, {
+            action,
+            origin: "https://give-git-dev-metados.vercel.app",
+            limitNotice: null,
+          })
+        )
+      })
+
+      await act(async () => {
+        container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+      })
+
+      const urlInput = container.querySelector<HTMLInputElement>('input[aria-label="Liên kết mời đồng tổ chức"]')
+      expect(urlInput?.value).toBe(`https://beta.give.vn/invites/${TOKEN}`)
+    } finally {
+      window.location.href = initialHref
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
 })
