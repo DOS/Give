@@ -58,7 +58,7 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(text).toContain("Give — Từ thiện linh hoạt")
     expect(text).toContain("Back — Dự án sáng tạo (Chỉ thu khi đạt đủ 100% mục tiêu)")
     expect(text).toContain("chỉ thu khi đạt đủ 100% mục tiêu")
-    expect(text).toContain("xử lý ngay trên trình duyệt, không lưu lên máy chủ")
+    expect(text).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
     expect(text).toContain("Nghị định 93/2021")
     expect(text).toContain("DOS Labs Vietnam")
     expect(text).toContain("47 ngân hàng NAPAS")

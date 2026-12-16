@@ -312,9 +312,9 @@ export default function AboutPage() {
             linkLabel="Mở công cụ kiểm tra AI & DOSafe →"
             infoId="about-tool-ai-checker-info"
             infoLabel="Cơ chế bảo vệ dữ liệu cá nhân theo Nghị định 13 khi quét ảnh"
-            infoText="Ảnh chụp được chuẩn hóa ngay trên trình duyệt và không bao giờ lưu trữ tệp ảnh gốc trên máy chủ hay cơ sở dữ liệu theo Nghị định 13/2023/NĐ-CP."
+            infoText="Ảnh chụp chỉ được thu gọn trên trình duyệt rồi gửi phân tích một lần bằng AI Vision để đọc thông tin; hệ thống không bao giờ lưu tệp ảnh gốc trên máy chủ, kho lưu trữ hay cơ sở dữ liệu theo Nghị định 13/2023/NĐ-CP."
           >
-            Quét ảnh chụp bài kêu gọi, biên nhận chuyển khoản (xử lý ngay trên trình duyệt, không lưu lên máy chủ) và
+            Quét ảnh chụp bài kêu gọi, biên nhận chuyển khoản (chỉ phân tích tạm thời, không lưu ảnh trên máy chủ) và
             đối chiếu số điện thoại, số tài khoản 47 ngân hàng NAPAS qua DOSafe.
           </ExploreItem>
 
