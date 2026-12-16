@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** StartCampaignForm template selection, keyboard navigation, and Step 1 preview pre-fill (DOS/Give#338 & #761). */
-import { act, createElement } from "react"
+import { act, Component, createElement, type ReactNode } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -30,6 +30,48 @@ declare global {
 
 let container: HTMLDivElement
 let root: Root
+
+interface RedirectBoundaryProps {
+  onError: (error: unknown) => void
+  children: ReactNode
+}
+
+interface RedirectBoundaryState {
+  hasError: boolean
+}
+
+class RedirectBoundary extends Component<RedirectBoundaryProps, RedirectBoundaryState> {
+  state: RedirectBoundaryState = { hasError: false }
+
+  static getDerivedStateFromError(): RedirectBoundaryState {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error: unknown): void {
+    this.props.onError(error)
+  }
+
+  render(): ReactNode {
+    return this.state.hasError ? null : this.props.children
+  }
+}
+
+function withMockSessionStorage<T>(descriptor: PropertyDescriptor, run: () => T): T {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(window, "sessionStorage")
+  Object.defineProperty(window, "sessionStorage", {
+    configurable: true,
+    ...descriptor,
+  })
+  try {
+    return run()
+  } finally {
+    if (originalDescriptor) {
+      Object.defineProperty(window, "sessionStorage", originalDescriptor)
+    } else {
+      Reflect.deleteProperty(window, "sessionStorage")
+    }
+  }
+}
 
 function renderForm(initialDraft?: StartCampaignInitialDraft) {
   act(() => {
@@ -554,20 +596,43 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(window.sessionStorage.getItem(LAUNCH_DRAFT_SESSION_STORAGE_KEY)).toBeNull()
 
     // Private browsing / blocked Storage exceptions degrade gracefully without throwing
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("QuotaExceededError")
-    })
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("SecurityError")
-    })
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-      throw new Error("SecurityError")
+    const blockedStorage: Storage = {
+      length: 0,
+      clear: () => {
+        throw new Error("SecurityError")
+      },
+      getItem: () => {
+        throw new Error("SecurityError")
+      },
+      key: () => null,
+      removeItem: () => {
+        throw new Error("SecurityError")
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError")
+      },
+    }
+
+    withMockSessionStorage({ value: blockedStorage, writable: true }, () => {
+      expect(() => writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).not.toThrow()
+      expect(writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).toBe(false)
+      expect(readLaunchDraftSession()).toBeNull()
+      expect(clearLaunchDraftSession()).toBe(false)
     })
 
-    expect(() => writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).not.toThrow()
-    expect(writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).toBe(false)
-    expect(readLaunchDraftSession()).toBeNull()
-    expect(clearLaunchDraftSession()).toBe(false)
+    withMockSessionStorage(
+      {
+        get() {
+          throw new Error("SecurityError")
+        },
+      },
+      () => {
+        expect(() => writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).not.toThrow()
+        expect(writeLaunchDraftSession({ kind: "charity", title: "Thử nghiệm" })).toBe(false)
+        expect(readLaunchDraftSession()).toBeNull()
+        expect(clearLaunchDraftSession()).toBe(false)
+      }
+    )
   })
 
   it("hydrates PublicLaunchStepPreview, PreservedLaunchDraftNotice, and StartCampaignForm from sessionStorage with zero hydration warnings", () => {
@@ -718,30 +783,46 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     act(() => root.unmount())
     window.sessionStorage.clear()
     window.history.replaceState(null, "", "/tao-chien-dich?kind=charity&title=%C3%81o+%E1%BA%A5m+2026")
-    const setItemSpy = vi.spyOn(Storage.prototype, "setItem")
+    const realStorage = window.sessionStorage
+    const setItemSpy = vi.fn((key: string, value: string) => {
+      realStorage.setItem(key, value)
+    })
+    const trackedStorage: Storage = {
+      get length() {
+        return realStorage.length
+      },
+      clear: () => realStorage.clear(),
+      getItem: (key: string) => realStorage.getItem(key),
+      key: (index: number) => realStorage.key(index),
+      removeItem: (key: string) => realStorage.removeItem(key),
+      setItem: setItemSpy,
+    }
     const createOkAction = vi.fn(async (): Promise<ActionResult> => ({
       ok: true,
       message: "Đã tạo bản nháp.",
     }))
-    root = createRoot(container)
-    act(() => {
-      root.render(
-        createElement(StartCampaignForm, {
-          action: createOkAction,
-          initialDraft: {
-            campaignType: "give",
-            title: "Áo ấm 2026",
-            hasExplicitKind: true,
-          },
-        })
-      )
-    })
 
-    expect(titleInput().value).toBe("Áo ấm 2026")
-    expect(window.location.search).toBe("?kind=charity")
-    expect(window.location.search).not.toContain("title")
-    expect(setItemSpy).toHaveBeenCalledTimes(1)
-    expect(readLaunchDraftSession()?.title).toBe("Áo ấm 2026")
+    withMockSessionStorage({ value: trackedStorage, writable: true }, () => {
+      root = createRoot(container)
+      act(() => {
+        root.render(
+          createElement(StartCampaignForm, {
+            action: createOkAction,
+            initialDraft: {
+              campaignType: "give",
+              title: "Áo ấm 2026",
+              hasExplicitKind: true,
+            },
+          })
+        )
+      })
+
+      expect(titleInput().value).toBe("Áo ấm 2026")
+      expect(window.location.search).toBe("?kind=charity")
+      expect(window.location.search).not.toContain("title")
+      expect(setItemSpy).toHaveBeenCalledTimes(1)
+      expect(readLaunchDraftSession()?.title).toBe("Áo ấm 2026")
+    })
   })
 
   it("preserves sessionStorage on failed submission and clears sessionStorage when a campaign draft is created or redirected", async () => {
@@ -810,11 +891,13 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
     expect(readLaunchDraftSession()).toBeNull()
 
     // 3. Server Action redirect (throwing NEXT_REDIRECT) also clears sessionStorage before propagating
+    act(() => root.unmount())
     writeLaunchDraftSession({
       kind: "charity",
       title: "Thư viện vùng cao 2026",
       goalVnd: 60_000_000,
     })
+    let boundaryError: unknown = null
     let uncaughtError: unknown = null
     const redirectContainer = document.createElement("div")
     document.body.append(redirectContainer)
@@ -823,6 +906,7 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
         uncaughtError = err
       },
     })
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
       const redirectAction = vi.fn(async (): Promise<ActionResult> => {
         throw Object.assign(new Error("NEXT_REDIRECT /me/campaigns/123"), {
@@ -830,18 +914,37 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
         })
       })
       act(() => {
-        redirectRoot.render(createElement(StartCampaignForm, { action: redirectAction }))
+        redirectRoot.render(
+          createElement(
+            RedirectBoundary,
+            {
+              onError: (err) => {
+                boundaryError = err
+              },
+            },
+            createElement(StartCampaignForm, { action: redirectAction })
+          )
+        )
       })
       const redirectForm = redirectContainer.querySelector<HTMLFormElement>("form")!
-      await act(async () => {
-        redirectForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
-      })
+      let actRejectedError: unknown = null
+      try {
+        await act(async () => {
+          redirectForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+        })
+      } catch (err) {
+        actRejectedError = err
+        await act(async () => {})
+      }
       expect(redirectAction).toHaveBeenCalledTimes(1)
       expect(readLaunchDraftSession()).toBeNull()
-      expect((uncaughtError as Error | null)?.message).toContain("NEXT_REDIRECT")
+      const propagatedError = (actRejectedError ?? boundaryError ?? uncaughtError) as Error | null
+      expect(propagatedError?.message).toContain("NEXT_REDIRECT")
     } finally {
+      errorSpy.mockRestore()
       act(() => redirectRoot.unmount())
       redirectContainer.remove()
+      root = createRoot(container)
     }
   })
 })

@@ -325,14 +325,26 @@ describe("BudgetPlannerClient interactive flow (DOS/Give#551)", () => {
       expect(copyMdBtn.textContent).toContain("Đã chép")
 
       // Private-browsing fallback: storage throw on launch click does not crash
-      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-        throw new Error("QuotaExceededError")
+      const originalDescriptor = Object.getOwnPropertyDescriptor(window, "sessionStorage")
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        get() {
+          throw new Error("QuotaExceededError")
+        },
       })
-      expect(() => {
-        act(() => {
-          launchCta.click()
-        })
-      }).not.toThrow()
+      try {
+        expect(() => {
+          act(() => {
+            launchCta.click()
+          })
+        }).not.toThrow()
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(window, "sessionStorage", originalDescriptor)
+        } else {
+          Reflect.deleteProperty(window, "sessionStorage")
+        }
+      }
     } finally {
       document.removeEventListener("click", preventAnchorNav)
     }

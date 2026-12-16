@@ -388,15 +388,27 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       expect(readLaunchDraftSession()?.title).toBe("Áo ấm 1234 56789")
 
       // Private-browsing fallback: storage exception on click never throws or puts ?title= into href.
-      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-        throw new Error("QuotaExceededError")
+      const originalDescriptor = Object.getOwnPropertyDescriptor(window, "sessionStorage")
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        get() {
+          throw new Error("QuotaExceededError")
+        },
       })
-      expect(() => {
-        act(() => {
-          launchCta.click()
-        })
-      }).not.toThrow()
-      expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+      try {
+        expect(() => {
+          act(() => {
+            launchCta.click()
+          })
+        }).not.toThrow()
+        expect(launchCta.getAttribute("href")).toBe("/tao-chien-dich?kind=charity")
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(window, "sessionStorage", originalDescriptor)
+        } else {
+          Reflect.deleteProperty(window, "sessionStorage")
+        }
+      }
     } finally {
       document.removeEventListener("click", preventAnchorNav)
     }
