@@ -164,7 +164,6 @@ export function CampaignCard({
       id={id}
       data-ring-box
       className={cn(
-        "@container/card",
         "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card",
         "transition-[border-color,box-shadow,transform] duration-200 ease-out",
         "hover:border-[var(--border-strong,var(--text-muted))]",
@@ -180,77 +179,98 @@ export function CampaignCard({
       ) : (
         coverTrack
       )}
-      <div className={cn("flex min-w-0 flex-col gap-1.5 px-3.5 pt-3.5", "@xs/card:gap-2 @xs/card:px-4 @xs/card:pt-4")}>
-        <div className="flex flex-wrap items-center gap-2">
-          <TypeBadge type={campaign.type} />
-          {prelaunch ? (
-            <Badge tone="info">Sắp ra mắt</Badge>
-          ) : (
-            hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>
-          )}
+      <div className="flex min-w-0 flex-col">
+        <div className="@container/card">
+          <div className={cn("flex flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}>
+            <TypeBadge type={campaign.type} />
+            {prelaunch ? (
+              <Badge tone="info">Sắp ra mắt</Badge>
+            ) : (
+              hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>
+            )}
+          </div>
         </div>
-        <Heading className={cn("line-clamp-2 break-words", "text-base font-semibold", "@2xs/card:text-h3")}>
+        <Heading className="min-w-0">
           <Link
             href={`/chien-dich/${campaign.slug}`}
             className={cn(
-              "transition-colors duration-150 group-hover:text-primary",
+              "block transition-colors duration-150 group-hover:text-primary",
               "group-has-[[data-organizer-link]:hover]:text-fg motion-reduce:transition-none",
-              "after:absolute after:inset-0 after:rounded-md after:content-['']",
+              "after:absolute after:inset-0 after:z-[1] after:rounded-md after:content-['']",
               "outline-none focus:outline-none focus-visible:outline-none",
               "focus-visible:after:outline-solid",
               "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
             )}
           >
-            {campaign.title}
+            <span className={cn("@container/card", "block")}>
+              <span
+                className={cn(
+                  "mt-1 block line-clamp-2 px-3 text-base font-semibold break-words",
+                  "@2xs/card:text-h3 @xs/card:mt-2 @xs/card:px-4"
+                )}
+              >
+                {campaign.title}
+              </span>
+            </span>
           </Link>
         </Heading>
         {organizer && (
-          <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
-            {isNavigableOrganizerHandle(organizer.handle) ? (
-              <Link
-                href={organizerProfileHref(organizer.handle)}
-                data-organizer-link
-                className={cn(
-                  "relative z-10 truncate rounded text-muted underline-offset-4 transition-colors duration-150",
-                  "hover:text-fg hover:underline hover:decoration-border/70",
-                  "outline-none focus:outline-none",
-                  "focus-visible:outline-solid",
-                  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                )}
-              >
-                {organizer.display_name}
-              </Link>
-            ) : (
-              <span className="truncate">{organizer.display_name}</span>
-            )}
-            {organizer.verification_status === "verified" && (
-              <CheckIcon
-                width={16}
-                height={16}
-                className="shrink-0 text-primary"
-                role="img"
-                aria-hidden={false}
-                aria-label="Đã xác minh"
-              />
-            )}
-          </p>
+          <div className={cn("@container/card", "pointer-events-none relative z-10")}>
+            <p
+              className={cn(
+                "mt-1 flex min-w-0 items-center gap-2 px-3 text-sm text-muted",
+                "@xs/card:mt-2 @xs/card:px-4"
+              )}
+            >
+              {isNavigableOrganizerHandle(organizer.handle) ? (
+                <Link
+                  href={organizerProfileHref(organizer.handle)}
+                  data-organizer-link
+                  className={cn(
+                    "pointer-events-auto relative z-10 truncate rounded text-muted",
+                    "underline-offset-4 transition-colors duration-150",
+                    "hover:text-fg hover:underline hover:decoration-border/70",
+                    "outline-none focus:outline-none",
+                    "focus-visible:outline-solid",
+                    "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  )}
+                >
+                  {organizer.display_name}
+                </Link>
+              ) : (
+                <span className="truncate">{organizer.display_name}</span>
+              )}
+              {organizer.verification_status === "verified" && (
+                <CheckIcon
+                  width={16}
+                  height={16}
+                  className="shrink-0 text-primary"
+                  role="img"
+                  aria-hidden={false}
+                  aria-label="Đã xác minh"
+                />
+              )}
+            </p>
+          </div>
         )}
       </div>
       {!prelaunch && showProgress ? (
-        <div className={cn("flex flex-col justify-center px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
-          <ProgressBar percent={percent} size="sm" />
+        <div className={cn("@container/card", "flex flex-col justify-center")}>
+          <div className={cn("px-3 pt-2", "@xs/card:px-4 @xs/card:pt-3")}>
+            <ProgressBar percent={percent} size="sm" />
+          </div>
         </div>
       ) : (
         <div aria-hidden="true" className="min-h-0" />
       )}
-      <div className={cn("px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
+      <div className="@container/card">
         {prelaunch ? (
-          <p className={cn("text-sm tabular-nums", "@2xs/card:text-base")}>
+          <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base @xs/card:px-4 @xs/card:pt-3")}>
             <span className="text-muted">Mục tiêu </span>
             <span className="figure">{formatVnd(campaign.goal_amount)}</span>
           </p>
         ) : (
-          <p className={cn("text-sm tabular-nums", "@2xs/card:text-base")}>
+          <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base @xs/card:px-4 @xs/card:pt-3")}>
             <span className="figure">{formatVnd(raised)}</span>{" "}
             <span className="text-muted">
               {isGive ? "đã nhận" : "đã cam kết"}
@@ -259,13 +279,15 @@ export function CampaignCard({
           </p>
         )}
       </div>
-      <div className={cn("px-3.5 pt-1 pb-3.5", "@xs/card:px-4 @xs/card:pb-4")}>
-        {meta.length > 0 && <p className="text-sm text-muted tabular-nums">{meta.join(" · ")}</p>}
-        {validLastStatementAt && (
-          <p className={cn("text-sm text-primary tabular-nums", meta.length > 0 && "mt-1")}>
-            Sao kê mới nhất: {formatDate(validLastStatementAt)}
-          </p>
-        )}
+      <div className="@container/card">
+        <div className={cn("px-3 pt-1 pb-3", "@xs/card:px-4 @xs/card:pb-4")}>
+          {meta.length > 0 && <p className="text-sm text-muted tabular-nums">{meta.join(" · ")}</p>}
+          {validLastStatementAt && (
+            <p className={cn("text-sm text-primary tabular-nums", meta.length > 0 && "mt-1")}>
+              Sao kê mới nhất: {formatDate(validLastStatementAt)}
+            </p>
+          )}
+        </div>
       </div>
     </article>
   )

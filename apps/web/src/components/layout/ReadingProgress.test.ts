@@ -100,10 +100,15 @@ describe("Next.js 16.5 + React 19.3 ViewTransition & scroll-driven CSS guards (D
     expect(GLOBALS_CSS).toMatch(/@media print[\s\S]*?\[data-reading-progress\]/)
   })
 
-  it("upgrades /embed/[slug] widget root to @container/card responsive queries", () => {
+  it("upgrades /embed/[slug] widget root to @container/card with inner 4px-grid responsive padding wrapper", () => {
     expect(EMBED_PAGE_SRC).toContain('"@container/card"')
     expect(EMBED_PAGE_SRC).toContain('"@sm/card:block"')
+    expect(EMBED_PAGE_SRC).toContain('"flex min-w-0 flex-1 flex-col justify-between p-3"')
     expect(EMBED_PAGE_SRC).toContain('"@xs/card:p-4"')
+    expect(EMBED_PAGE_SRC).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+    const articleOpenTag = EMBED_PAGE_SRC.match(/<article[\s\S]*?>/)?.[0] ?? ""
+    expect(articleOpenTag).toContain('"@container/card"')
+    expect(articleOpenTag).not.toContain("@xs/card:")
   })
 })
 

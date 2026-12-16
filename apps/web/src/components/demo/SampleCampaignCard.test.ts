@@ -78,7 +78,7 @@ describe("SampleCampaignCard v40 Wave 1B polish & sample title guard (DOS/Give#7
     }
   })
 
-  it("uses @container/card and unique sample-cover-* ViewTransition names distinct from campaign-cover-* (DOS/Give#759)", () => {
+  it("preserves subgrid & stretched Link with track @container/card and sample-cover-* names (DOS/Give#759)", () => {
     const seenNames = new Set<string>()
     for (const dataset of SAMPLE_CAMPAIGNS) {
       const html = renderToStaticMarkup(createElement(SampleCampaignCard, { dataset }))
@@ -86,8 +86,32 @@ describe("SampleCampaignCard v40 Wave 1B polish & sample title guard (DOS/Give#7
       win.document.body.innerHTML = html
       const article = win.document.querySelector("article")!
 
-      expect(article.className.split(/\s+/)).toContain("@container/card")
+      expect(article.className.split(/\s+/)).toContain("grid-rows-subgrid")
+      expect(article.className.split(/\s+/)).not.toContain("@container/card")
       expect(article.children).toHaveLength(5)
+
+      const headerTrack = article.children[1]
+      const headingEl = headerTrack.querySelector("h3")!
+      const stretchedLink = headingEl.querySelector("a")!
+      for (const ancestor of [headerTrack, headingEl, stretchedLink]) {
+        const tokens = ancestor.className.split(/\s+/)
+        expect(tokens).not.toContain("@container/card")
+        expect(tokens).not.toContain("relative")
+      }
+      expect(stretchedLink.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["block", "after:absolute", "after:inset-0", "after:z-[1]"])
+      )
+      for (const trackIndex of [2, 3, 4]) {
+        expect(article.children[trackIndex].className.split(/\s+/)).toContain("@container/card")
+      }
+      for (const el of [article, ...article.querySelectorAll("*")]) {
+        const tokens = el.className.split(/\s+/)
+        if (tokens.includes("@container/card")) {
+          expect(tokens.some((t) => t.includes("/card:"))).toBe(false)
+        }
+      }
+      expect(html).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+
       const transitionName = article.getAttribute("data-cover-transition")
       expect(transitionName).toBe(sampleCoverTransitionName(dataset.overview.slug))
       expect(transitionName).toMatch(/^sample-cover-[a-z0-9-]+$/)

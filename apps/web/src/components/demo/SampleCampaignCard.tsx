@@ -98,7 +98,6 @@ export function SampleCampaignCard({
       data-sample-card={overview.slug}
       data-cover-transition={coverTransitionName ?? undefined}
       className={cn(
-        "@container/card",
         "group relative row-span-5 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden card",
         "transition-[border-color,box-shadow,transform] duration-200 ease-out",
         "hover:border-[var(--border-strong,var(--text-muted))]",
@@ -114,50 +113,72 @@ export function SampleCampaignCard({
       ) : (
         coverTrack
       )}
-      <div className={cn("flex min-w-0 flex-col gap-1.5 px-3.5 pt-3.5", "@xs/card:gap-2 @xs/card:px-4 @xs/card:pt-4")}>
-        <div className="flex flex-wrap items-center gap-2">
-          <TypeBadge type={overview.type} />
-          {overview.hasSponsorMatch && <Badge tone="brand">CSR 1:1</Badge>}
+      <div className="flex min-w-0 flex-col">
+        <div className="@container/card">
+          <div className={cn("flex flex-wrap items-center gap-2 px-3 pt-3", "@xs/card:px-4 @xs/card:pt-4")}>
+            <TypeBadge type={overview.type} />
+            {overview.hasSponsorMatch && <Badge tone="brand">CSR 1:1</Badge>}
+          </div>
         </div>
-        <Heading className={cn("line-clamp-2 break-words", "text-base font-semibold", "@2xs/card:text-h3")}>
+        <Heading className="min-w-0">
           <Link
             href={href}
             className={cn(
-              "inline-block min-h-11 transition-colors duration-150 group-hover:text-primary motion-reduce:transition-none",
-              "after:absolute after:inset-0 after:rounded-md after:content-['']",
+              "block min-h-11 transition-colors duration-150 group-hover:text-primary motion-reduce:transition-none",
+              "after:absolute after:inset-0 after:z-[1] after:rounded-md after:content-['']",
               "outline-none focus:outline-none focus-visible:outline-none",
               "focus-visible:after:outline-solid",
               "focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
             )}
           >
-            {overview.shortTitle}
+            <span className={cn("@container/card", "block")}>
+              <span
+                className={cn(
+                  "mt-1 block line-clamp-2 px-3 text-base font-semibold break-words",
+                  "@2xs/card:text-h3 @xs/card:mt-2 @xs/card:px-4"
+                )}
+              >
+                {overview.shortTitle}
+              </span>
+            </span>
           </Link>
         </Heading>
-        <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
-          <span className="truncate">{overview.organizerName}</span>
-          <CheckIcon
-            width={16}
-            height={16}
-            className="shrink-0 text-primary"
-            role="img"
-            aria-hidden={false}
-            aria-label="Tổ chức đã xác minh"
-          />
-        </p>
+        <div className={cn("@container/card", "pointer-events-none relative z-10")}>
+          <p
+            className={cn(
+              "mt-1 flex min-w-0 items-center gap-2 px-3 text-sm text-muted",
+              "@xs/card:mt-2 @xs/card:px-4"
+            )}
+          >
+            <span className="truncate">{overview.organizerName}</span>
+            <CheckIcon
+              width={16}
+              height={16}
+              className="shrink-0 text-primary"
+              role="img"
+              aria-hidden={false}
+              aria-label="Tổ chức đã xác minh"
+            />
+          </p>
+        </div>
       </div>
-      <div className={cn("flex flex-col justify-center px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
-        <ProgressBar percent={percent} size="sm" label={`Tiến độ ${overview.shortTitle}: ${percent}%`} />
+      <div className={cn("@container/card", "flex flex-col justify-center")}>
+        <div className={cn("px-3 pt-2", "@xs/card:px-4 @xs/card:pt-3")}>
+          <ProgressBar percent={percent} size="sm" label={`Tiến độ ${overview.shortTitle}: ${percent}%`} />
+        </div>
       </div>
-      <div className={cn("px-3.5 pt-2.5", "@xs/card:px-4 @xs/card:pt-3")}>
-        <p className={cn("text-sm tabular-nums", "@2xs/card:text-base")}>
+      <div className="@container/card">
+        <p className={cn("px-3 pt-2 text-sm tabular-nums", "@2xs/card:text-base @xs/card:px-4 @xs/card:pt-3")}>
           <span className="figure">{formatVnd(overview.totalResourcesVnd)}</span>{" "}
           <span className="text-muted">
             {isGive ? "đã nhận" : "đã cam kết"} · {percent}%
           </span>
         </p>
       </div>
-      <div className={cn("px-3.5 pt-1 pb-3.5", "@xs/card:px-4 @xs/card:pb-4")}>
-        <p className="text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
+      <div className="@container/card">
+        <p className={cn("px-3 pt-1 pb-3 text-sm text-muted tabular-nums", "@xs/card:px-4 @xs/card:pb-4")}>
+          {metaParts.join(" · ")}
+        </p>
       </div>
     </article>
   )

@@ -136,7 +136,9 @@ describe("CampaignCard", () => {
       })
     )
     expect(html).toContain(">Dự án sáng tạo<")
-    expect(html).toMatch(/<h2[^>]*><a href="\/chien-dich\/sach-anh"[^>]*>Sách ảnh thiếu nhi<\/a><\/h2>/)
+    const backArticle = parseArticle(html)
+    const backHeadingLink = backArticle.querySelector('h2 > a[href="/chien-dich/sach-anh"]')
+    expect(backHeadingLink?.textContent).toBe("Sách ảnh thiếu nhi")
     expect(html).not.toContain("<h3")
     expect(html).toContain("đã cam kết · 35%")
     expect(html).toMatch(/14 người đồng hành · Còn \d+ ngày/)
@@ -414,22 +416,60 @@ describe("CampaignCard", () => {
     expect(sanitizeViewTransitionToken("...")).toBe("item")
     expect(campaignCoverTransitionName("be-an")).toBe("campaign-cover-be-an")
 
-    // Default / discovery card gets @container/card and sanitized campaign-cover-<slug> on Track 1 cover:
-    const primaryArticle = parseArticle(
-      renderToStaticMarkup(
-        createElement(CampaignCard, {
-          id: "chien-dich-4",
-          priority: false,
-          campaign: campaign(null, { slug: "xay-truong-ban-may" }),
-          raised: 50_000_000,
-        })
-      )
+    // Default / discovery card keeps <article> free of @container/card so grid-rows-subgrid stays active,
+    // keeps Track 2 / Heading / Link free of @container/card so Link::after covers the full <article>,
+    // places @container/card on non-ancestor wrappers & Tracks 3-5 with strict 4px-grid tokens,
+    // and assigns sanitized campaign-cover-<slug> on Track 1 cover:
+    const primaryHtml = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        id: "chien-dich-4",
+        priority: false,
+        campaign: campaign(
+          {
+            display_name: "Quỹ Nhịp Tim Việt",
+            kind: "organization",
+            verification_status: "verified",
+            handle: "quy-nhip-tim",
+          },
+          { slug: "xay-truong-ban-may" }
+        ),
+        raised: 50_000_000,
+        people: 9,
+      })
     )
-    expect(primaryArticle.className.split(/\s+/)).toContain("@container/card")
+    const primaryArticle = parseArticle(primaryHtml)
+    expect(primaryArticle.className.split(/\s+/)).toContain("grid-rows-subgrid")
+    expect(primaryArticle.className.split(/\s+/)).not.toContain("@container/card")
     expect(primaryArticle.children).toHaveLength(5)
     expect(primaryArticle.children[0].getAttribute("data-view-transition")).toBe("campaign-cover-xay-truong-ban-may")
-    expect(primaryArticle.children[1].className).toContain("@xs/card:px-4")
-    expect(primaryArticle.children[1].querySelector("h3")?.className).toContain("@2xs/card:text-h3")
+
+    const headerTrack = primaryArticle.children[1]
+    const headingEl = headerTrack.querySelector("h3")!
+    const stretchedLink = headingEl.querySelector("a")!
+    for (const ancestor of [headerTrack, headingEl, stretchedLink]) {
+      const tokens = ancestor.className.split(/\s+/)
+      expect(tokens).not.toContain("@container/card")
+      expect(tokens).not.toContain("relative")
+    }
+    expect(stretchedLink.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["block", "after:absolute", "after:inset-0", "after:z-[1]"])
+    )
+    expect(stretchedLink.querySelector("span")?.className.split(/\s+/)).toContain("@container/card")
+    expect(stretchedLink.textContent).toBe("Chung tay cùng bé An")
+    expect(headerTrack.innerHTML).toContain("@2xs/card:text-h3")
+    expect(headerTrack.innerHTML).toContain("@xs/card:px-4")
+
+    for (const trackIndex of [2, 3, 4]) {
+      expect(primaryArticle.children[trackIndex].className.split(/\s+/)).toContain("@container/card")
+    }
+    // Never self-query @container/card on the same element, and never emit fractional .5 spacing tokens:
+    for (const el of [primaryArticle, ...primaryArticle.querySelectorAll("*")]) {
+      const tokens = el.className.split(/\s+/)
+      if (tokens.includes("@container/card")) {
+        expect(tokens.some((t) => t.includes("/card:"))).toBe(false)
+      }
+    }
+    expect(primaryHtml).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
 
     // Secondary multi-strip card (priority={false} without id, e.g. Homepage extra strips) opts out automatically
     // so duplicate campaign-cover-<slug> names never appear on the same page:
