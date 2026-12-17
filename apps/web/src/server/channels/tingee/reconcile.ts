@@ -48,12 +48,14 @@ export const RECONCILE_DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1_000
 export const RECONCILE_OVERLAP_MS = 2 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_PAGES_PER_WINDOW = 50
+export const RECONCILE_DEFAULT_CONCURRENCY = 4
 export const MISSING_IN_TINGEE_EDGE_TOLERANCE_MS = 10 * 60 * 1_000
 
 const ACTIVE_LINK_PAGE_SIZE = 200
 const DB_PAGE_SIZE = 500
 const DB_IN_BATCH_SIZE = 200
 const DAY_MS = 24 * 60 * 60 * 1_000
+const GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
 const PIVOTED_CURSOR_RE = /^([^\s:]+):([^\s:]+)$/
 
 const ACTIVE_TINGEE_LINK_COLUMNS =
@@ -187,6 +189,8 @@ export interface ReconcileTingeeAccountsOptions {
   startFromLinkId?: string | null
   /** Deterministically rotate link order daily when not resuming from a cursor (default true). */
   rotateDaily?: boolean
+  /** Max active links reconciled concurrently within one run (default 4, clamped 1..10). */
+  concurrency?: number
   defaultLookbackMs?: number
   overlapMs?: number
   maxLookbackMs?: number
@@ -375,7 +379,13 @@ export function orderLinksForSweep(
     return sorted
   }
   const vnDayIndex = Math.floor((now.getTime() + VN_UTC_OFFSET_MS) / DAY_MS)
-  const offset = ((vnDayIndex % sorted.length) + sorted.length) % sorted.length
+  // Low-discrepancy golden-ratio rotation guarantees that even if a 50s run only finishes
+  // K of N links, every link's max revisit gap is O(N/K) instead of N - K days.
+  const frac = (((vnDayIndex * GOLDEN_RATIO_CONJUGATE) % 1) + 1) % 1
+  const offset =
+    sorted.length <= 3
+      ? ((vnDayIndex % sorted.length) + sorted.length) % sorted.length
+      : Math.floor(frac * sorted.length)
   return offset === 0 ? sorted : [...sorted.slice(offset), ...sorted.slice(0, offset)]
 }
 
@@ -857,6 +867,7 @@ async function reconcileSingleLink(
             vaAccountNumbers: [targetAccount],
             startTime: window.startTime,
             endTime: window.endTime,
+            sorting: "transactionDate asc",
             skipCount,
             maxResultCount: MAX_TINGEE_PAGE_SIZE,
           },
@@ -1207,6 +1218,7 @@ export async function reconcileTingeeAccounts(
       ? Math.min(Math.max(1, Math.floor(options.lookbackDays)), 30) * DAY_MS
       : (options.defaultLookbackMs ?? RECONCILE_DEFAULT_LOOKBACK_MS)
   const maxPagesPerWindow = options.maxPagesPerWindow ?? RECONCILE_MAX_PAGES_PER_WINDOW
+  const concurrency = Math.min(Math.max(1, Math.floor(options.concurrency ?? RECONCILE_DEFAULT_CONCURRENCY)), 10)
 
   const since = computeReconcileSince(now, options.lastReconcileAt ?? null, {
     defaultLookbackMs,
@@ -1256,125 +1268,143 @@ export async function reconcileTingeeAccounts(
     alerts: [],
   }
 
+  type SlotOutcome = {
+    report: TingeeAccountReconcileReport
+    alerts: TingeeReconcileAlert[]
+    inactiveDetected: boolean
+    lapsedPlanDetected: boolean
+    failed: boolean
+    aborted: boolean
+  }
+
+  const slotOutcomes: Array<SlotOutcome | undefined> = new Array(orderedLinks.length)
+  let nextIndex = 0
+  const workerCount = Math.min(concurrency, orderedLinks.length)
+
+  const runWorker = async () => {
+    while (true) {
+      if (options.signal?.aborted) break
+      const idx = nextIndex
+      if (idx >= orderedLinks.length) break
+      nextIndex += 1
+      const link = orderedLinks[idx]
+      try {
+        slotOutcomes[idx] = await reconcileSingleLink(db, link, options.client, now, since, {
+          maxPagesPerWindow,
+          signal: options.signal,
+        })
+      } catch (error) {
+        const isAbort = options.signal?.aborted === true
+        const reason = isAbort
+          ? "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+          : error instanceof TingeeRpcError
+            ? error.code
+            : "ACCOUNT_RECONCILE_FAILED"
+        slotOutcomes[idx] = {
+          report: {
+            linkId: link.id,
+            receivingAccountId: link.receivingAccountId,
+            bankBin: link.bankBin,
+            linkHealth: "error",
+            windowStart: since.toISOString(),
+            windowEnd: now.toISOString(),
+            windowsFetched: 0,
+            truncated: false,
+            incomplete: true,
+            fetchedCount: 0,
+            recordedCount: 0,
+            duplicateCount: 0,
+            pairedExistingCount: 0,
+            conflictCount: 0,
+            ambiguousCount: 0,
+            cardRefusedCount: 0,
+            nonVndRefusedCount: 0,
+            rejectedCount: 0,
+            autoMatchedCount: 0,
+            manualMatchedCount: 0,
+            matchedCount: 0,
+            unmatchedCount: 0,
+            autoMatchRate: null,
+            missingInGiveBeforeRun: 0,
+            missingInTingee: 0,
+            dailyDiscrepancies: [],
+            error: reason,
+          },
+          alerts: isAbort
+            ? []
+            : [
+                {
+                  code: "rpc_error",
+                  severity: "error",
+                  linkId: link.id,
+                  receivingAccountId: link.receivingAccountId,
+                  bankBin: link.bankBin,
+                  reason,
+                },
+              ],
+          inactiveDetected: false,
+          lapsedPlanDetected: false,
+          failed: true,
+          aborted: isAbort,
+        }
+      }
+    }
+  }
+
+  if (workerCount > 0) {
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+  }
+
+  let firstUnfinishedIdx: number | null = null
+  let abortedCount = 0
+
   for (let i = 0; i < orderedLinks.length; i += 1) {
-    const link = orderedLinks[i]
-    if (options.signal?.aborted) {
-      const remaining = orderedLinks.length - i
-      summary.accountsSkipped += remaining
-      summary.nextCursor = formatCursor(link.id)
-      summary.alerts.push({
-        code: "reconcile_deadline_exceeded",
-        severity: "error",
-        linkId: link.id,
-        receivingAccountId: link.receivingAccountId,
-        bankBin: link.bankBin,
-        skippedCount: remaining,
-      })
-      break
+    const outcome = slotOutcomes[i]
+    if (!outcome) {
+      summary.accountsSkipped += 1
+      if (firstUnfinishedIdx === null) firstUnfinishedIdx = i
+      continue
     }
-
     summary.accountsScanned += 1
-    try {
-      const outcome = await reconcileSingleLink(db, link, options.client, now, since, {
-        maxPagesPerWindow,
-        signal: options.signal,
-      })
-      const r = outcome.report
-      summary.accounts.push(r)
-      summary.alerts.push(...outcome.alerts)
-      if (outcome.failed) summary.accountsFailed += 1
-      if (outcome.inactiveDetected) summary.inactiveLinksDetected += 1
-      if (outcome.lapsedPlanDetected) summary.lapsedPlanErrors += 1
-      summary.fetchedCount += r.fetchedCount
-      summary.recordedCount += r.recordedCount
-      summary.duplicateCount += r.duplicateCount
-      summary.pairedExistingCount += r.pairedExistingCount
-      summary.conflictCount += r.conflictCount
-      summary.ambiguousCount += r.ambiguousCount
-      summary.cardRefusedCount += r.cardRefusedCount
-      summary.nonVndRefusedCount += r.nonVndRefusedCount
-      summary.rejectedCount += r.rejectedCount
-      summary.missingInGiveBeforeRun += r.missingInGiveBeforeRun
-      summary.missingInTingee += r.missingInTingee
-      summary.autoMatchedCount += r.autoMatchedCount
-      summary.manualMatchedCount += r.manualMatchedCount
-      summary.matchedCount += r.matchedCount
-      summary.unmatchedCount += r.unmatchedCount
+    const r = outcome.report
+    summary.accounts.push(r)
+    summary.alerts.push(...outcome.alerts)
+    if (outcome.failed) summary.accountsFailed += 1
+    if (outcome.inactiveDetected) summary.inactiveLinksDetected += 1
+    if (outcome.lapsedPlanDetected) summary.lapsedPlanErrors += 1
+    summary.fetchedCount += r.fetchedCount
+    summary.recordedCount += r.recordedCount
+    summary.duplicateCount += r.duplicateCount
+    summary.pairedExistingCount += r.pairedExistingCount
+    summary.conflictCount += r.conflictCount
+    summary.ambiguousCount += r.ambiguousCount
+    summary.cardRefusedCount += r.cardRefusedCount
+    summary.nonVndRefusedCount += r.nonVndRefusedCount
+    summary.rejectedCount += r.rejectedCount
+    summary.missingInGiveBeforeRun += r.missingInGiveBeforeRun
+    summary.missingInTingee += r.missingInTingee
+    summary.autoMatchedCount += r.autoMatchedCount
+    summary.manualMatchedCount += r.manualMatchedCount
+    summary.matchedCount += r.matchedCount
+    summary.unmatchedCount += r.unmatchedCount
 
-      if (outcome.aborted) {
-        const remaining = orderedLinks.length - i - 1
-        summary.accountsSkipped += remaining
-        summary.nextCursor = formatCursor(link.id)
-        summary.alerts.push({
-          code: "reconcile_deadline_exceeded",
-          severity: "error",
-          linkId: link.id,
-          receivingAccountId: link.receivingAccountId,
-          bankBin: link.bankBin,
-          skippedCount: remaining + 1,
-        })
-        break
-      }
-    } catch (error) {
-      summary.accountsFailed += 1
-      const isAbort = options.signal?.aborted === true
-      const reason = isAbort
-        ? "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
-        : error instanceof TingeeRpcError
-          ? error.code
-          : "ACCOUNT_RECONCILE_FAILED"
-      summary.accounts.push({
-        linkId: link.id,
-        receivingAccountId: link.receivingAccountId,
-        bankBin: link.bankBin,
-        linkHealth: "error",
-        windowStart: since.toISOString(),
-        windowEnd: now.toISOString(),
-        windowsFetched: 0,
-        truncated: false,
-        incomplete: true,
-        fetchedCount: 0,
-        recordedCount: 0,
-        duplicateCount: 0,
-        pairedExistingCount: 0,
-        conflictCount: 0,
-        ambiguousCount: 0,
-        cardRefusedCount: 0,
-        nonVndRefusedCount: 0,
-        rejectedCount: 0,
-        autoMatchedCount: 0,
-        manualMatchedCount: 0,
-        matchedCount: 0,
-        unmatchedCount: 0,
-        autoMatchRate: null,
-        missingInGiveBeforeRun: 0,
-        missingInTingee: 0,
-        dailyDiscrepancies: [],
-        error: reason,
-      })
-      if (isAbort) {
-        const remaining = orderedLinks.length - i - 1
-        summary.accountsSkipped += remaining
-        summary.nextCursor = formatCursor(link.id)
-        summary.alerts.push({
-          code: "reconcile_deadline_exceeded",
-          severity: "error",
-          linkId: link.id,
-          receivingAccountId: link.receivingAccountId,
-          bankBin: link.bankBin,
-          skippedCount: remaining + 1,
-        })
-        break
-      }
-      summary.alerts.push({
-        code: "rpc_error",
-        severity: "error",
-        linkId: link.id,
-        receivingAccountId: link.receivingAccountId,
-        bankBin: link.bankBin,
-        reason,
-      })
+    if (outcome.aborted) {
+      abortedCount += 1
+      if (firstUnfinishedIdx === null) firstUnfinishedIdx = i
     }
+  }
+
+  if (firstUnfinishedIdx !== null) {
+    const resumeLink = orderedLinks[firstUnfinishedIdx]
+    summary.nextCursor = formatCursor(resumeLink.id)
+    summary.alerts.push({
+      code: "reconcile_deadline_exceeded",
+      severity: "error",
+      linkId: resumeLink.id,
+      receivingAccountId: resumeLink.receivingAccountId,
+      bankBin: resumeLink.bankBin,
+      skippedCount: summary.accountsSkipped + abortedCount,
+    })
   }
 
   summary.autoMatchRate = computeRate(summary.autoMatchedCount, summary.matchedCount + summary.unmatchedCount)

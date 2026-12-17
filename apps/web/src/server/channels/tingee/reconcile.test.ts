@@ -170,6 +170,25 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
       startFromLinkId: LINK_2_ID,
     })
     expect(resumedPlain.map((l) => l.id)).toEqual([LINK_2_ID, LINK_3_ID])
+
+    // Low-discrepancy rotation keeps revisit gap <= 3 days (inside the 3-day lookback window)
+    // even when N=10 active links exceed a single run's K=4 capacity.
+    const tenLinks = Array.from({ length: 10 }, (_, idx) =>
+      makeTingeeLink(`00000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`)
+    )
+    const lastSeen = new Map<string, number>()
+    let maxGapDays = 0
+    for (let day = 0; day < 30; day += 1) {
+      const d = new Date(Date.UTC(2026, 11, 1 + day, 19, 0, 0))
+      const topFour = orderLinksForSweep(tenLinks, d).slice(0, 4)
+      for (const link of topFour) {
+        const prev = lastSeen.get(link.id)
+        if (prev !== undefined) maxGapDays = Math.max(maxGapDays, day - prev)
+        lastSeen.set(link.id, day)
+      }
+    }
+    expect(lastSeen.size).toBe(10)
+    expect(maxGapDays).toBeLessThanOrEqual(3)
   })
 
   it("classifies lapsed plan / subscription errors cleanly", () => {
@@ -297,11 +316,12 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(summary.unmatchedCount).toBe(1)
     expect(summary.autoMatchRate).toBe(0.6)
 
-    // Verify 3 paging calls (2 pages in window 1 + 1 page in window 2) with MAX_TINGEE_PAGE_SIZE and merchantId.
+    // Verify 3 paging calls (2 pages in window 1 + 1 page in window 2) with MAX_TINGEE_PAGE_SIZE, merchantId, and ascending sort.
     expect(getTransactionsPaging).toHaveBeenCalledTimes(3)
     for (const [input] of getTransactionsPaging.mock.calls) {
       expect(input.maxResultCount).toBe(MAX_TINGEE_PAGE_SIZE)
       expect(input.merchantId).toBe(10042)
+      expect(input.sorting).toBe("transactionDate asc")
       expect(input.endTime.getTime() - input.startTime.getTime()).toBeLessThanOrEqual(MAX_TINGEE_PAGING_WINDOW_MS)
     }
 
@@ -656,6 +676,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
       now: new Date("2026-12-17T19:00:00.000Z"),
       signal: controller.signal,
       rotateDaily: false,
+      concurrency: 1,
     })
 
     expect(summary.ok).toBe(false)
@@ -727,6 +748,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
       client: run1Client,
       now: new Date("2026-12-18T19:00:00.000Z"),
       signal: controller.signal,
+      concurrency: 1,
     })
 
     expect(run1.ok).toBe(false)
