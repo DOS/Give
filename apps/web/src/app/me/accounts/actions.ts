@@ -200,8 +200,7 @@ export async function releaseAccount(accountId: string, _state: ActionResult, _f
 }
 
 export type StartTingeeLinkResult =
-  | { ok: true; url: string; linkId: string; message: string }
-  | { ok: false; message: string }
+  { ok: true; url: string; linkId: string; message: string } | { ok: false; message: string }
 
 const VALID_ACCOUNT_TYPES: ReadonlySet<string> = new Set(TINGEE_ACCOUNT_TYPE_OPTIONS.map((o) => o.value))
 
