@@ -57,12 +57,13 @@ export const QUICK_PROMPTS_BY_MODE: Readonly<Record<ChatMode, readonly QuickProm
       id: "public-decree93",
       labelVi: "Nghị định 93/2021 quy định gì?",
       promptVi:
-        "Giải thích ngắn gọn các quy định quan trọng của Nghị định 93/2021/NĐ-CP về tài khoản chuyên biệt, thời hạn 90 ngày và công khai sao kê.",
+        "Giải thích ngắn gọn các quy định quan trọng của Nghị định 93/2021/NĐ-CP về tài khoản chuyên biệt (Điều 17), phạm vi trần tiếp nhận tối đa 90 ngày với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24) và công khai sao kê.",
     },
     {
       id: "public-zero-custody",
       labelVi: "Give có giữ tiền quyên góp không?",
-      promptVi: "Mô hình không giữ tiền (zero-custody) và tài trợ đối ứng CSR 1:1 trên Give hoạt động như thế nào?",
+      promptVi:
+        "Mô hình nền tảng không giữ tiền quyên góp và tài trợ đối ứng CSR 1:1 trên Give.vn hoạt động như thế nào?",
     },
     {
       id: "public-fraud-check",
