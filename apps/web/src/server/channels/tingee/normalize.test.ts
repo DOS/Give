@@ -4,9 +4,11 @@ import type { TingeeApiTransactionRecord } from "./client"
 import {
   isTingeeUrlValidation,
   maskCounterpartyAccount,
+  MAX_TINGEE_SCRUB_DEPTH,
   normalizeTingeeApiTransaction,
   parseTingeeTransactionDate,
   parseTingeeWebhookPayload,
+  scrubTingeeWebhookPayload,
   TingeeNormalizeError,
   verifyWebhookAgainstApiTransaction,
   type TingeeLinkMatchTarget,
@@ -153,6 +155,51 @@ describe("Tingee webhook & API normalization", () => {
     expect(maskCounterpartyAccount("AB9")).toBe("****AB9")
     expect(maskCounterpartyAccount("   ")).toBeNull()
     expect(maskCounterpartyAccount(null)).toBeNull()
+  })
+
+  it("recursively scrubs nested objects and additionalData arrays with a safe depth cap", () => {
+    let deep: Record<string, unknown> = {
+      secretToken: "deep-secret-never-keep",
+      counterpartyAccountNumber: "012345678901",
+    }
+    for (let i = 0; i < MAX_TINGEE_SCRUB_DEPTH + 3; i += 1) {
+      deep = { child: deep }
+    }
+
+    const scrubbed = scrubTingeeWebhookPayload({
+      clientId: "top-client",
+      secretToken: "top-secret",
+      counterpartyAccountNumber: "012345678901",
+      additionalData: [
+        { name: "billId", value: "BILL-123" },
+        { name: "counterpartyAccountNumber", value: "998877665544" },
+        { key: "secretToken", value: "kv-secret-leak" },
+        {
+          nestedMeta: {
+            clientId: "nested-client",
+            webhookSecret: "nested-secret",
+            senderAccount: "112233445566",
+          },
+        },
+      ],
+      deepTree: deep,
+    })
+
+    const serialized = JSON.stringify(scrubbed)
+    expect(serialized).not.toContain("top-client")
+    expect(serialized).not.toContain("nested-client")
+    expect(serialized).not.toContain("top-secret")
+    expect(serialized).not.toContain("kv-secret-leak")
+    expect(serialized).not.toContain("nested-secret")
+    expect(serialized).not.toContain("deep-secret-never-keep")
+    expect(serialized).not.toContain("012345678901")
+    expect(serialized).not.toContain("998877665544")
+    expect(serialized).not.toContain("112233445566")
+    expect(serialized).toContain("BILL-123")
+    expect(serialized).toContain("****8901")
+    expect(serialized).toContain("****5544")
+    expect(serialized).toContain("****5566")
+    expect(serialized).toContain("[TRUNCATED_DEPTH]")
   })
 
   it("parses UTC+7 compact and hyphenated transaction dates and rejects invalid dates", () => {

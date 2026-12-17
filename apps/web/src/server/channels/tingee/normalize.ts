@@ -16,6 +16,7 @@ import { parseTingeeTimestamp, VN_UTC_OFFSET_MS } from "./signature"
  */
 
 export const MAX_TINGEE_VND_AMOUNT = BigInt("9999999999999")
+export const MAX_TINGEE_SCRUB_DEPTH = 8
 const MAX_PROVIDER_TX_ID_LEN = 200
 const MAX_DESCRIPTION_LEN = 1_000
 const MAX_COUNTERPARTY_NAME_LEN = 200
@@ -215,36 +216,93 @@ function extractBillId(payload: Record<string, unknown>): string | null {
   return null
 }
 
+function normalizeScrubKey(rawKey: string): string {
+  return rawKey.trim().toLowerCase().replace(/[\s_-]+/g, "")
+}
+
+function isForbiddenSecretKey(normalizedKey: string, keepClientId: boolean): boolean {
+  if (!keepClientId && normalizedKey === "clientid") return true
+  return (
+    normalizedKey === "secrettoken" ||
+    normalizedKey === "secretkey" ||
+    normalizedKey === "webhooksecret" ||
+    normalizedKey === "webhookverifysecret" ||
+    normalizedKey === "signature" ||
+    normalizedKey === "accesstoken" ||
+    normalizedKey === "authorization"
+  )
+}
+
+function isCounterpartyAccountKey(normalizedKey: string): boolean {
+  return (
+    normalizedKey === "counterpartyaccount" ||
+    normalizedKey === "counterpartyaccountnumber" ||
+    normalizedKey === "senderaccount" ||
+    normalizedKey === "senderaccountnumber" ||
+    normalizedKey === "payeraccount" ||
+    normalizedKey === "payeraccountnumber"
+  )
+}
+
+function scrubRecordAtDepth(
+  source: Record<string, unknown>,
+  keepClientId: boolean,
+  depth: number
+): Record<string, unknown> {
+  const scrubbed: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(source)) {
+    const normalized = normalizeScrubKey(key)
+    if (isForbiddenSecretKey(normalized, keepClientId)) {
+      continue
+    }
+    if (isCounterpartyAccountKey(normalized)) {
+      scrubbed[key] = typeof value === "string" ? maskCounterpartyAccount(value) : null
+      continue
+    }
+    scrubbed[key] = scrubValueAtDepth(value, keepClientId, depth + 1)
+  }
+
+  let kvEntryName = ""
+  if (typeof source.name === "string") kvEntryName = normalizeScrubKey(source.name)
+  else if (typeof source.key === "string") kvEntryName = normalizeScrubKey(source.key)
+  if (kvEntryName !== "" && "value" in scrubbed) {
+    if (isForbiddenSecretKey(kvEntryName, keepClientId)) {
+      delete scrubbed.value
+    } else if (isCounterpartyAccountKey(kvEntryName)) {
+      scrubbed.value = typeof source.value === "string" ? maskCounterpartyAccount(source.value) : null
+    }
+  }
+
+  return scrubbed
+}
+
+function scrubValueAtDepth(value: unknown, keepClientId: boolean, depth: number): unknown {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value
+  }
+  if (value === undefined) return null
+  if (depth >= MAX_TINGEE_SCRUB_DEPTH) {
+    return "[TRUNCATED_DEPTH]"
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => scrubValueAtDepth(entry, keepClientId, depth + 1))
+  }
+  if (isPlainRecord(value)) {
+    return scrubRecordAtDepth(value, keepClientId, depth)
+  }
+  return null
+}
+
 /**
- * Scrubs secret fields and masks counterparty account numbers before persisting
- * webhook or Open API JSON in `give.inbound_events` or `give.bank_transactions`.
+ * Recursively scrubs secret fields and masks counterparty account numbers
+ * (including nested objects and `additionalData` arrays, with a safe depth cap)
+ * before persisting JSON in `give.inbound_events` or `give.bank_transactions`.
  */
 export function scrubTingeeWebhookPayload(
   source: Record<string, unknown>,
   options?: { keepClientId?: boolean }
 ): Record<string, unknown> {
-  const keepClientId = options?.keepClientId === true
-  const scrubbed: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(source)) {
-    const lower = key.toLowerCase()
-    if (!keepClientId && lower === "clientid") {
-      continue
-    }
-    if (lower === "secrettoken" || lower === "secretkey" || lower === "webhooksecret" || lower === "signature") {
-      continue
-    }
-    if (
-      lower === "counterpartyaccount" ||
-      lower === "counterpartyaccountnumber" ||
-      lower === "senderaccount" ||
-      lower === "senderaccountnumber"
-    ) {
-      scrubbed[key] = typeof value === "string" ? maskCounterpartyAccount(value) : null
-      continue
-    }
-    scrubbed[key] = value
-  }
-  return scrubbed
+  return scrubRecordAtDepth(source, options?.keepClientId === true, 0)
 }
 
 function scrubRawRecord(source: Record<string, unknown>): Record<string, unknown> {

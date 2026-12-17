@@ -432,4 +432,106 @@ describe("tingeeProcessor", () => {
       final: false,
     })
   })
+
+  it("keeps PostgREST/DB errors (PGRST202, 42883) and TINGEE_CLIENT_ID_MISMATCH non-final", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    for (const dbError of [
+      { code: "PGRST202", message: "Could not find the function give.record_tingee_transaction in the schema cache" },
+      { code: "42883", message: "function give.record_tingee_transaction does not exist" },
+      { code: "PGRST205", message: "Could not find the table give.tingee_links in the schema cache" },
+      { code: "42P01", message: 'relation "give.tingee_links" does not exist' },
+      { code: "42501", message: "permission denied for function record_tingee_transaction" },
+      { code: "23505", message: "duplicate key value violates unique constraint" },
+    ]) {
+      const calls: Call[] = []
+      const db = fakeDb((call) => {
+        if (call.target === "rpc:begin_inbound_attempt") return { data: "started" }
+        if (call.target === "inbound_events") {
+          return {
+            data: {
+              id: EVENT_ID,
+              channel: "tingee",
+              signature_valid: true,
+              parked_at: "2026-12-17T07:35:00.000Z",
+            },
+          }
+        }
+        if (call.target === "tingee_links") {
+          if (dbError.code === "PGRST205" || dbError.code === "42P01") {
+            return { data: null, error: dbError }
+          }
+          return { data: [ACTIVE_ACB_LINK_ROW] }
+        }
+        if (call.target === "rpc:record_tingee_transaction") {
+          return { data: null, error: dbError }
+        }
+        if (call.target === "rpc:complete_inbound_event") {
+          return { data: null }
+        }
+        return { data: null }
+      }, calls) as unknown as Db
+
+      const { client } = mockClient([[apiTxRow()]])
+      const processor = createTingeeProcessor({ client, sleep: async () => {} })
+
+      await expect(processor(db, makeEvent(), new AbortController().signal)).rejects.toMatchObject({
+        final: false,
+      })
+
+      const { client: e2eClient } = mockClient([[apiTxRow()]])
+      const e2eProcessor = createTingeeProcessor({ client: e2eClient, sleep: async () => {} })
+      const outcome = await processInboundEvent(db, makeEvent(), e2eProcessor)
+      expect(outcome).toBe("parked")
+      const completeCall = calls.find((c) => c.target === "rpc:complete_inbound_event")
+      expect(op(completeCall!, "args")?.[0]).toMatchObject({
+        p_inbound_event_id: EVENT_ID,
+        p_final: false,
+      })
+    }
+
+    // TINGEE_CLIENT_ID_MISMATCH during credential rotation stays non-final so it parks for staff review.
+    const rotationDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      return { data: null }
+    }) as unknown as Db
+    const { client: rotationClient } = mockClient([[apiTxRow()]])
+    const rotationProcessor = createTingeeProcessor({
+      client: rotationClient,
+      loadConfig: () => ({
+        apiBaseUrl: "https://open-api.tingee.vn",
+        clientId: "rotated-new-client-id",
+        secretToken: "sec-1",
+        webhookSecret: "sec-1",
+        webhookVerifySecret: "sec-1",
+        webhookMaxBodyBytes: 65536,
+        enabledBankBins: new Set(["970416"]),
+      }),
+      sleep: async () => {},
+    })
+    await expect(rotationProcessor(rotationDb, makeEvent(), new AbortController().signal)).rejects.toMatchObject({
+      code: "TINGEE_CLIENT_ID_MISMATCH",
+      final: false,
+    })
+
+    // Permanent GIVE_* signature/asset refusals still terminate immediately (final = true).
+    const permDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") return { data: [ACTIVE_ACB_LINK_ROW] }
+      if (call.target === "rpc:record_tingee_transaction") {
+        return { data: null, error: { code: "P0001", message: "GIVE_INBOUND_SIGNATURE_INVALID" } }
+      }
+      return { data: null }
+    }) as unknown as Db
+    const { client: permClient } = mockClient([[apiTxRow()]])
+    const permProcessor = createTingeeProcessor({ client: permClient, sleep: async () => {} })
+    await expect(permProcessor(permDb, makeEvent(), new AbortController().signal)).rejects.toMatchObject({
+      code: "GIVE_INBOUND_SIGNATURE_INVALID",
+      final: true,
+    })
+    warnSpy.mockRestore()
+  })
 })

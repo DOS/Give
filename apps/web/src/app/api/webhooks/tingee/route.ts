@@ -20,6 +20,7 @@ import { failureCode, processInboundEvent } from "@/server/inbound"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+export const maxDuration = 30
 
 const SAFE_TX_ID_RE = /^[A-Za-z0-9._:-]{1,160}$/
 const SAFE_TX_CODE_RE = /^[A-Za-z0-9._:-]{1,120}$/

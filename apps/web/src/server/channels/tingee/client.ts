@@ -13,13 +13,17 @@ import { formatTingeeDateTimeUtc7, signTingeeRequest } from "./signature"
 
 export const DEFAULT_TINGEE_TIMEOUT_MS = 8_000
 export const MAX_TINGEE_PAGING_WINDOW_MS = 10 * 24 * 60 * 60 * 1_000
-export const MAX_TINGEE_PAGE_SIZE = 200
+export const MAX_TINGEE_PAGE_SIZE = 100
+
+export type TingeeAccountType = "personal-account" | "business-account" | "business-household-account"
 
 export type TingeeApiErrorCode =
   | "TINGEE_API_INVALID_PAGING_WINDOW"
   | "TINGEE_API_INVALID_PAGE_SIZE"
   | "TINGEE_API_PAGE_LIMIT_EXCEEDED"
+  | "TINGEE_API_ACCOUNT_MISMATCH"
   | "TINGEE_API_DEBIT_BANK_UNSUPPORTED"
+  | "TINGEE_API_INVALID_DEBIT_INPUT"
   | "TINGEE_API_TIMEOUT"
   | "TINGEE_API_NETWORK_ERROR"
   | "TINGEE_API_HTTP_ERROR"
@@ -105,6 +109,10 @@ export interface TingeeGetVaPagingInput {
   merchantId?: number
   shopId?: number
   bankBin?: string
+  accountType?: TingeeAccountType
+  transactionType?: "credit" | "debit"
+  startTime?: string
+  endTime?: string
   accountNumber?: string
   vaAccountNumber?: string
   status?: "active" | "inactive" | "lock"
@@ -114,13 +122,17 @@ export interface TingeeGetVaPagingInput {
 }
 
 export interface TingeeCreateDebitInput {
+  bankBin: string
+  accountType: TingeeAccountType
+  accountNumber: string
+  accountName: string
+  mobile: string
+  acbUserId?: string
   merchantId?: number
   shopId?: number
-  bankBin: string
-  accountNumber: string
-  vaAccountNumber?: string
-  merchantAccountNumberId?: string | number
-  requestId?: string
+  name?: string
+  merchantName?: string
+  merchantAddress?: string
 }
 
 export interface TingeeCreateDebitResult {
@@ -371,12 +383,16 @@ export function createTingeeClient(
       if (input.merchantId !== undefined) body.merchantId = input.merchantId
       if (input.shopId !== undefined) body.shopId = input.shopId
       if (input.bankBin) body.bankBin = input.bankBin
+      if (input.accountType) body.accountType = input.accountType
+      if (input.transactionType) body.transactionType = input.transactionType
+      if (input.startTime) body.startTime = input.startTime
+      if (input.endTime) body.endTime = input.endTime
       if (input.accountNumber) body.accountNumber = input.accountNumber
       if (input.vaAccountNumber) body.vaAccountNumber = input.vaAccountNumber
       if (input.status) body.status = input.status
       if (input.filter) body.filter = input.filter
 
-      const data = await postJson("/v1/merchant-account-number/get-va-paging", body, signal)
+      const data = await postJson("/v1/get-va-paging", body, signal)
       const { totalCount, rawItems } = extractPagedPayload(data)
       return {
         totalCount,
@@ -388,24 +404,42 @@ export function createTingeeClient(
       if (input.bankBin.trim() !== TINGEE_ACB_BIN) {
         throw new TingeeApiError("TINGEE_API_DEBIT_BANK_UNSUPPORTED")
       }
+      const accountType = input.accountType
+      if (
+        accountType !== "personal-account" &&
+        accountType !== "business-account" &&
+        accountType !== "business-household-account"
+      ) {
+        throw new TingeeApiError("TINGEE_API_INVALID_DEBIT_INPUT")
+      }
       const accountNumber = input.accountNumber.trim()
-      if (accountNumber === "") {
-        throw new TingeeApiError("TINGEE_API_DEBIT_BANK_UNSUPPORTED")
+      const accountName = input.accountName.trim()
+      const mobile = input.mobile.trim()
+      const acbUserId = (input.acbUserId ?? "").trim()
+      if (accountNumber === "" || accountName === "" || !/^0\d{9}$/.test(mobile)) {
+        throw new TingeeApiError("TINGEE_API_INVALID_DEBIT_INPUT")
+      }
+      if (accountType !== "personal-account" && acbUserId === "") {
+        throw new TingeeApiError("TINGEE_API_INVALID_DEBIT_INPUT")
       }
 
       const body: Record<string, unknown> = {
         bankBin: TINGEE_ACB_BIN,
+        accountType,
         accountNumber,
+        accountName,
+        mobile,
       }
+      if (acbUserId !== "") body.acbUserId = acbUserId
       if (input.merchantId !== undefined) body.merchantId = input.merchantId
       if (input.shopId !== undefined) body.shopId = input.shopId
-      if (input.vaAccountNumber) body.vaAccountNumber = input.vaAccountNumber.trim()
-      if (input.merchantAccountNumberId !== undefined) {
-        body.merchantAccountNumberId = input.merchantAccountNumberId
+      if (input.name && input.name.trim() !== "") body.name = input.name.trim()
+      if (input.merchantName && input.merchantName.trim() !== "") body.merchantName = input.merchantName.trim()
+      if (input.merchantAddress && input.merchantAddress.trim() !== "") {
+        body.merchantAddress = input.merchantAddress.trim()
       }
-      if (input.requestId) body.requestId = input.requestId
 
-      const data = await postJson("/v1/direct-debit/create-debit", body, signal)
+      const data = await postJson("/v1/create-debit", body, signal)
       const rawData = isPlainRecord(data) ? data : {}
       return {
         confirmId: asOptString(rawData.confirmId),

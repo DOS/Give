@@ -17,7 +17,7 @@ import {
   tingeeBankByBin,
 } from "./banks"
 import { createTingeeChannel, tingeeChannel } from "./channel"
-import { createTingeeClient, TingeeApiError } from "./client"
+import { createTingeeClient, MAX_TINGEE_PAGE_SIZE, TingeeApiError } from "./client"
 import { isTingeeConfigured, loadTingeeConfig, TingeeConfigError } from "./config"
 import { computeTingeeSignature } from "./signature"
 
@@ -197,22 +197,57 @@ describe("TingeeClient", () => {
       computeTingeeSignature(CONFIG.secretToken, "20261217100000000", String(txInit?.body))
     )
 
-    const vaPage = await client.getVaPaging({ merchantId: 1042, bankBin: "970416", status: "active" })
+    const vaPage = await client.getVaPaging({
+      merchantId: 1042,
+      bankBin: "970416",
+      accountType: "personal-account",
+      status: "active",
+    })
     expect(vaPage.items[0].accountName).toBe("QUY BAN MAY")
+    expect(fetchMock.mock.calls[1][0]).toBe("https://open-api.tingee.vn/v1/get-va-paging")
 
     const debit = await client.createDebit({
       merchantId: 1042,
+      shopId: 88,
       bankBin: "970416",
+      accountType: "personal-account",
       accountNumber: "16888899",
+      accountName: "QUY BAN MAY",
+      mobile: "0901234567",
+      name: "ACB - 16888899 - Ghi no",
     })
     expect(debit.confirmId).toBe("confirm-acb-01")
+    expect(fetchMock.mock.calls[2][0]).toBe("https://open-api.tingee.vn/v1/create-debit")
+    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({
+      bankBin: "970416",
+      accountType: "personal-account",
+      accountNumber: "16888899",
+      accountName: "QUY BAN MAY",
+      mobile: "0901234567",
+      merchantId: 1042,
+      shopId: 88,
+      name: "ACB - 16888899 - Ghi no",
+    })
 
     await expect(
       client.createDebit({
         bankBin: "970436",
+        accountType: "personal-account",
         accountNumber: "0011004455667",
+        accountName: "QUY BAN MAY",
+        mobile: "0901234567",
       })
     ).rejects.toMatchObject({ code: "TINGEE_API_DEBIT_BANK_UNSUPPORTED" })
+
+    await expect(
+      client.createDebit({
+        bankBin: "970416",
+        accountType: "business-account",
+        accountNumber: "16888899",
+        accountName: "CONG TY QUY BAN MAY",
+        mobile: "0901234567",
+      })
+    ).rejects.toMatchObject({ code: "TINGEE_API_INVALID_DEBIT_INPUT" })
   })
 
   it("refuses paging windows longer than 10 days and never leaks secrets in errors", async () => {
@@ -226,6 +261,15 @@ describe("TingeeClient", () => {
         endTime: new Date("2026-12-15T00:00:00Z"),
       })
     ).rejects.toMatchObject({ code: "TINGEE_API_INVALID_PAGING_WINDOW" })
+
+    expect(MAX_TINGEE_PAGE_SIZE).toBe(100)
+    await expect(
+      client.getTransactionsPaging({
+        startTime: new Date("2026-12-16T00:00:00Z"),
+        endTime: new Date("2026-12-17T00:00:00Z"),
+        maxResultCount: 101,
+      })
+    ).rejects.toMatchObject({ code: "TINGEE_API_INVALID_PAGE_SIZE" })
 
     let caught: unknown
     try {
@@ -345,5 +389,55 @@ describe("tingeeChannel", () => {
     expect(txs[0].direction).toBe("in")
     expect(txs[1].providerTxId).toBe("tx-win-2")
     expect(txs[1].direction).toBe("out")
+  })
+
+  it("rejects get-paging items whose bankBin, VA/account, or merchantId mismatch the account", async () => {
+    const baseItem = {
+      transactionId: "tx-leak-1",
+      merchantId: 1042,
+      bankBin: "970436",
+      code: "FT99",
+      amount: 100000,
+      type: "credit",
+      content: "GV2468AC",
+      currency: "VND",
+      accountNumber: "0011004455667",
+      vaAccountNumber: "968600112233",
+      transactionDate: "20261216100000",
+      cashFlowSource: "bank-transfer",
+    }
+    const queriedAccount = {
+      bank_bin: "970436",
+      account_number: "0011004455667",
+      account_name: "QUY BAN MAY",
+      va_account_number: "968600112233",
+      link_mode: "va" as const,
+      tingee_merchant_id: 1042,
+    }
+
+    for (const badOverride of [
+      { bankBin: "970416" },
+      { vaAccountNumber: "968699999999" },
+      { accountNumber: "9999999999999" },
+      { merchantId: 9999 },
+    ]) {
+      const channel = createTingeeChannel({
+        client: {
+          getTransactionsPaging: vi.fn().mockResolvedValueOnce({
+            totalCount: 1,
+            items: [{ ...baseItem, ...badOverride }],
+          }),
+          getVaPaging: vi.fn(),
+          createDebit: vi.fn(),
+        },
+        now: () => FIXED_NOW,
+      })
+
+      const since = new Date("2026-12-15T03:00:00Z")
+      await expect(channel.fetchTransactions!(queriedAccount, since)).rejects.toMatchObject({
+        code: "TINGEE_API_ACCOUNT_MISMATCH",
+        retryable: true,
+      })
+    }
   })
 })

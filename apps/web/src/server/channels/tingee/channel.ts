@@ -9,16 +9,22 @@ import type {
   PaymentChannel,
   PaymentInstruction,
 } from "../types"
-import { isTingeeSupportedBankBin } from "./banks"
+import { isTingeeSupportedBankBin, resolveTingeeBankBin } from "./banks"
 import {
   createTingeeClient,
   MAX_TINGEE_PAGE_SIZE,
   MAX_TINGEE_PAGING_WINDOW_MS,
   TingeeApiError,
+  type TingeeApiTransactionRecord,
   type TingeeClient,
 } from "./client"
 import { loadTingeeConfig, type TingeeConfig } from "./config"
-import { isZeroCustodyRefusalCode, normalizeTingeeApiTransaction, TingeeNormalizeError } from "./normalize"
+import {
+  isZeroCustodyRefusalCode,
+  normalizeAccountToken,
+  normalizeTingeeApiTransaction,
+  TingeeNormalizeError,
+} from "./normalize"
 import type { TingeeLink } from "./rpc"
 
 /**
@@ -31,7 +37,7 @@ import type { TingeeLink } from "./rpc"
  * `real_account` mode (e.g. ACB, TPBank), it targets `account_number`.
  */
 
-const MAX_PAGES_PER_WINDOW = 50
+const MAX_PAGES_PER_WINDOW = 100
 
 export type TingeeInstructionAccount = InstructionAccount
 
@@ -58,6 +64,49 @@ function toOptionalPositiveInt(value: string | number | null | undefined): numbe
     return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
   }
   return undefined
+}
+
+function assertApiRowMatchesAccount(item: TingeeApiTransactionRecord, account: TingeeInstructionAccount): void {
+  const expectedBankBin = account.bank_bin.trim()
+  const actualBankBin = resolveTingeeBankBin(item.bankBin ?? item.bank)
+  if (!actualBankBin || actualBankBin !== expectedBankBin) {
+    throw new TingeeApiError("TINGEE_API_ACCOUNT_MISMATCH", { retryable: true })
+  }
+
+  const expectedMerchantId =
+    account.tingee_merchant_id !== undefined && account.tingee_merchant_id !== null
+      ? String(account.tingee_merchant_id).trim()
+      : ""
+  if (expectedMerchantId !== "") {
+    const actualMerchantId =
+      item.merchantId !== undefined && item.merchantId !== null ? String(item.merchantId).trim() : ""
+    if (actualMerchantId !== expectedMerchantId) {
+      throw new TingeeApiError("TINGEE_API_ACCOUNT_MISMATCH", { retryable: true })
+    }
+  }
+
+  const expectedReal = normalizeAccountToken(account.account_number) ?? ""
+  const expectedVa = normalizeAccountToken(account.va_account_number) ?? ""
+  const apiVa = normalizeAccountToken(item.vaAccountNumber) ?? ""
+  const apiAcct = normalizeAccountToken(item.accountNumber) ?? ""
+  const usesVaMode =
+    account.link_mode === "va" || (account.link_mode == null && expectedVa !== "" && expectedVa !== expectedReal)
+
+  if (usesVaMode) {
+    if (expectedVa === "" || apiVa !== expectedVa) {
+      throw new TingeeApiError("TINGEE_API_ACCOUNT_MISMATCH", { retryable: true })
+    }
+    if (apiAcct !== "" && expectedReal !== "" && apiAcct !== expectedReal) {
+      throw new TingeeApiError("TINGEE_API_ACCOUNT_MISMATCH", { retryable: true })
+    }
+    return
+  }
+
+  const matchesReal = expectedReal !== "" && (apiAcct === expectedReal || (apiAcct === "" && apiVa === expectedReal))
+  const validOptionalVa = apiVa === "" || apiVa === expectedReal || (expectedVa !== "" && apiVa === expectedVa)
+  if (!matchesReal || !validOptionalVa) {
+    throw new TingeeApiError("TINGEE_API_ACCOUNT_MISMATCH", { retryable: true })
+  }
 }
 
 export async function buildTingeeInstruction(
@@ -145,6 +194,7 @@ export function createTingeeChannel(options: CreateTingeeChannelOptions = {}): P
           })
 
           for (const item of response.items) {
+            assertApiRowMatchesAccount(item, account)
             const txId = item.transactionId.trim()
             if (seenTxIds.has(txId)) continue
             seenTxIds.add(txId)

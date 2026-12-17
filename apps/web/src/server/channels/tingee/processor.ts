@@ -24,6 +24,7 @@ import {
 import {
   findActiveTingeeLinkForWebhook,
   getTingeeInboundEventAuthenticity,
+  isPermanentGiveRefusal,
   recordTingeeTransaction,
   TingeeRpcError,
   type TingeeLink,
@@ -52,7 +53,7 @@ export const DEFAULT_TINGEE_API_LAG_RETRY_MS = 1_200
 const PROCESSOR_CONFIRM_TIMEOUT_MS = 6_000
 const NARROW_CONFIRM_WINDOW_HALF_SPAN_MS = 2 * 60 * 60 * 1_000
 const WIDE_CONFIRM_WINDOW_HALF_SPAN_MS = 24 * 60 * 60 * 1_000
-const MAX_CONFIRM_PAGES = 5
+const MAX_CONFIRM_PAGES = 10
 
 export interface TingeeProcessorDeps {
   client?: TingeeClient
@@ -143,10 +144,10 @@ function mapCaughtError(error: unknown): unknown {
     return new InboundError(error.code, false)
   }
   if (error instanceof TingeeApiError) {
-    return new InboundError(error.code, !error.retryable)
+    return new InboundError(error.code, false)
   }
   if (error instanceof TingeeRpcError) {
-    return new InboundError(error.code, !error.retryable)
+    return new InboundError(error.code, isPermanentGiveRefusal(error.code))
   }
   return error
 }
@@ -166,7 +167,7 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
       }
       const authenticity = await getTingeeInboundEventAuthenticity(db, event.id, signal)
       if (!authenticity.exists) {
-        throw new InboundError("TINGEE_EVENT_NOT_FOUND", true)
+        throw new InboundError("TINGEE_EVENT_NOT_FOUND", false)
       }
       if (!authenticity.signatureValid) {
         throw new InboundError("TINGEE_SIGNATURE_INVALID", true)
@@ -184,13 +185,13 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
         }
         const cfg = loadCfg()
         if (webhookTx.clientId && webhookTx.clientId !== cfg.clientId) {
-          throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", true)
+          throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", false)
         }
         client = createTingeeClient(cfg, { timeoutMs: PROCESSOR_CONFIRM_TIMEOUT_MS })
       } else if (deps.loadConfig) {
         const cfg = deps.loadConfig()
         if (webhookTx.clientId && webhookTx.clientId !== cfg.clientId) {
-          throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", true)
+          throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", false)
         }
       }
 

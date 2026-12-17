@@ -30,7 +30,7 @@ vi.mock("@/lib/supabase", () => ({
   dbService: () => fakeDb((call) => state.handler(call), state.calls),
 }))
 
-const { POST } = await import("./route")
+const { maxDuration, POST } = await import("./route")
 
 const CLIENT_ID = "tingee-master-client-01"
 const SECRET = "tingee-webhook-secret-0123456789abcdef"
@@ -77,6 +77,10 @@ afterEach(() => {
 })
 
 describe("POST /api/webhooks/tingee", () => {
+  it("exports maxDuration = 30 so Next.js after() confirmation has sufficient execution budget", () => {
+    expect(maxDuration).toBe(30)
+  })
+
   it("fails closed with 503 when TINGEE_* credentials are not configured", async () => {
     vi.stubEnv("TINGEE_CLIENT_ID", "")
     const body = JSON.stringify({ transactionCode: "FT1", amount: 100000 })

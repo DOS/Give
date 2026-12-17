@@ -36,7 +36,7 @@ export class TingeeRpcError extends Error {
   }
 }
 
-function isPermanentGiveRefusal(code: string): boolean {
+export function isPermanentGiveRefusal(code: string): boolean {
   return (
     code === "GIVE_ASSET_NOT_SUPPORTED" ||
     code === "GIVE_INBOUND_SIGNATURE_INVALID" ||
@@ -52,16 +52,7 @@ function toRpcError(fnName: string, error: DbErrorLike): TingeeRpcError {
   if (giveCode) {
     return new TingeeRpcError(giveCode, !isPermanentGiveRefusal(giveCode))
   }
-  const sqlState = (error.code ?? "").trim()
-  const retryable =
-    sqlState === "" ||
-    sqlState === "40001" ||
-    sqlState === "40P01" ||
-    sqlState === "55P03" ||
-    sqlState === "57014" ||
-    sqlState.startsWith("08") ||
-    sqlState.startsWith("53")
-  return new TingeeRpcError(`TINGEE_DB_${fnName.toUpperCase()}_FAILED`, retryable)
+  return new TingeeRpcError(`TINGEE_DB_${fnName.toUpperCase()}_FAILED`, true)
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -101,7 +92,7 @@ export async function recordTingeeInboundEvent(
   if (error) throw toRpcError("record_inbound_event", error)
   const raw = Array.isArray(data) ? (data[0] as unknown) : (data as unknown)
   if (!isPlainRecord(raw) || typeof raw.inbound_event_id !== "string" || raw.inbound_event_id.trim() === "") {
-    throw new TingeeRpcError("TINGEE_DB_RECORD_INBOUND_MALFORMED", false)
+    throw new TingeeRpcError("TINGEE_DB_RECORD_INBOUND_MALFORMED", true)
   }
   return {
     inboundEventId: raw.inbound_event_id,
