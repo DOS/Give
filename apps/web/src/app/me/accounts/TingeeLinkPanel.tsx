@@ -81,6 +81,12 @@ export function TingeeLinkPanel({
   const bankEnabled = tingeeUiConfig.configured && tingeeUiConfig.enabledBankBins.includes(bankBin)
   const canStart = isVerifiedAndUsable && bankEnabled
   const isUnlinkSuccess = !dismissedUnlinkNotice && unlinkState?.ok === true
+  const hasLiveLink = link?.status === "active" || link?.status === "pending"
+
+  // In Safe Mode (`TINGEE_*` unset), hide the entire Tingee panel unless an
+  // existing active/pending link still needs unlink controls or an in-progress
+  // unlink confirmation notice is visible.
+  if (!tingeeUiConfig.configured && !hasLiveLink && !isUnlinkSuccess) return null
 
   const handleStartLink = () => {
     setStartError(null)
@@ -192,6 +198,11 @@ export function TingeeLinkPanel({
             </Button>
           </div>
         </div>
+      ) : !tingeeUiConfig.configured ? (
+        <p className="text-sm text-muted">
+          Tính năng xác nhận tự động hiện chưa bật. Tài khoản vẫn hoạt động bình thường bằng hình thức tải sao kê ngân
+          hàng.
+        </p>
       ) : !isVerifiedAndUsable ? (
         <p className="text-sm text-muted">
           Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật xác nhận chuyển khoản tự động tại đây.
@@ -205,12 +216,7 @@ export function TingeeLinkPanel({
             </p>
           )}
 
-          {!tingeeUiConfig.configured ? (
-            <p className="text-sm text-muted">
-              Tính năng xác nhận tự động hiện chưa bật. Tài khoản vẫn hoạt động bình thường bằng hình thức tải sao kê
-              ngân hàng.
-            </p>
-          ) : !bankEnabled ? (
+          {!bankEnabled ? (
             <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
               <span>{bankName} hiện chưa hỗ trợ kết nối tự động — bạn vẫn tải sao kê ngân hàng như bình thường.</span>
               <InfoTip label="Giải thích phạm vi ngân hàng hỗ trợ kết nối tự động">

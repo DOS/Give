@@ -102,7 +102,7 @@ export default async function MyAccountsPage({
         }
       : { configured: false, enabledBankBins: [] }
   const rawTingeeParam = Array.isArray(resolvedSearch.tingee) ? resolvedSearch.tingee[0] : resolvedSearch.tingee
-  const returnedFromTingee = rawTingeeParam === "returned"
+  const returnedFromTingee = tingeeUiConfig.configured && rawTingeeParam === "returned"
 
   const { organizer, accounts, campaigns, swaps, items, summary, isTruncated, truncationFlags } = data
 
