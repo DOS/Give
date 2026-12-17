@@ -212,19 +212,19 @@ function handleUrlValidationChallenge(
   verificationValid: boolean
 ): NextResponse {
   if (!verificationValid) {
-    // Never expose the API or payment-webhook secret as an unauthenticated HMAC oracle:
-    // unsigned url-validation challenges are only allowed when a dedicated
-    // TINGEE_WEBHOOK_VERIFY_SECRET distinct from secretToken/webhookSecret is configured.
-    if (config.webhookVerifySecret === config.webhookSecret || config.webhookVerifySecret === config.secretToken) {
+    // Unsigned Tingee Portal 2-key url-validation challenges require BOTH a
+    // dedicated TINGEE_WEBHOOK_VERIFY_SECRET (isolated from secretToken and
+    // webhookSecret) AND an explicit TINGEE_WEBHOOK_VERIFY_CLIENT_ID.
+    if (
+      !config.webhookVerifyClientId ||
+      config.webhookVerifySecret === config.webhookSecret ||
+      config.webhookVerifySecret === config.secretToken
+    ) {
       return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
     }
 
     const rawPayloadClientId = typeof payloadObj.clientId === "string" ? payloadObj.clientId.trim() : ""
-    if (config.webhookVerifyClientId) {
-      if (rawPayloadClientId === "" || !timingSafeEqualStrings(rawPayloadClientId, config.webhookVerifyClientId)) {
-        return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
-      }
-    } else if (rawPayloadClientId === "") {
+    if (rawPayloadClientId === "" || !timingSafeEqualStrings(rawPayloadClientId, config.webhookVerifyClientId)) {
       return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
     }
   }

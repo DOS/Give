@@ -264,9 +264,20 @@ describe("POST /api/webhooks/tingee", () => {
       expect(afterTasks).toHaveLength(0)
     }
 
+    // Isolated verify secret WITHOUT TINGEE_WEBHOOK_VERIFY_CLIENT_ID -> fail closed 401 (no unauthenticated oracle).
+    vi.stubEnv("TINGEE_WEBHOOK_VERIFY_CLIENT_ID", "")
+    const unsetVerifyClientRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: uatHeaders,
+        body: uatBody,
+      })
+    )
+    expect(unsetVerifyClientRes.status).toBe(401)
+    expect(state.calls).toHaveLength(0)
+
     // Single-key mode (no distinct TINGEE_WEBHOOK_VERIFY_SECRET): NEVER allow unsigned url-validation
     // so TINGEE_SECRET_TOKEN / TINGEE_WEBHOOK_SECRET cannot be used as an unauthenticated HMAC oracle.
-    vi.stubEnv("TINGEE_WEBHOOK_VERIFY_CLIENT_ID", "")
     vi.stubEnv("TINGEE_WEBHOOK_VERIFY_SECRET", "")
     for (const singleKeyBody of [
       JSON.stringify({ event: "url-validation", plainToken }),
