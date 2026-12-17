@@ -42,6 +42,7 @@ import { MachineId, RefCode } from "@/components/ui/RefCode"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
 import { recordGaPublicEvent, type GaStatementFileKind } from "@/lib/analytics/ga4"
+import { triggerBlobDownload } from "@/lib/client-download"
 import { formatVnd } from "@/lib/format"
 import { buildLocalCheckerAiSummaryInput } from "@/lib/statement-ai-summary"
 import {
@@ -73,6 +74,7 @@ import {
   buildReconciliationPrintModel,
   buildRedactedStatementCsv,
   computeFileSha256Hex,
+  type ReconciliationPrintModel,
 } from "@/lib/statement-checker/export"
 import { cn } from "@/lib/utils"
 
@@ -88,6 +90,41 @@ function getInitialClientDateSnapshot(): Date {
 
 function getServerDateSnapshot(): null {
   return null
+}
+
+function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
+  description: string
+  subtitle: string
+  noteText: string
+} {
+  if (printModel.sha256Hex) {
+    return {
+      description:
+        "Give.vn không lưu tệp sao kê này trên máy chủ. Bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập, thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư BigInt.",
+      subtitle:
+        "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại mã vân tay SHA-256 của tệp gốc",
+      noteText:
+        "Chỉ dùng để mở công cụ tự kiểm chứng SHA-256 cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
+    }
+  }
+  if (printModel.sourceKind === "sample") {
+    return {
+      description:
+        "Bản in này được xuất từ bộ dữ liệu mẫu minh họa dựng sẵn trên Give.vn (không có tệp gốc cục bộ hay mã băm SHA-256). Quét mã QR để mở công cụ đối soát độc lập trên trình duyệt, xem lại bộ mẫu hoặc thả tệp sao kê thực tế để kiểm chứng chuỗi số dư BigInt.",
+      subtitle:
+        "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt, xem dữ liệu mẫu hoặc tự kiểm tra tệp sao kê thực tế",
+      noteText:
+        "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
+    }
+  }
+  return {
+    description:
+      "Give.vn không lưu tệp sao kê này trên máy chủ. Trình duyệt hiện tại không cấp được mã băm SHA-256 cho bản in này; bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập trên trình duyệt hỗ trợ Web Crypto và tự kiểm chứng lại chuỗi số dư BigInt.",
+    subtitle:
+      "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại chuỗi số dư BigInt của tệp gốc",
+    noteText:
+      "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
+  }
 }
 
 async function computeLocalFileSha256(file: File): Promise<string | null> {
@@ -396,7 +433,6 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
   const abortControllerRef = useRef<AbortController | null>(null)
   const copyShaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copyRepeatToggleRef = useRef(false)
-  const downloadRevokeTimersRef = useRef<Map<ReturnType<typeof setTimeout>, string>>(new Map())
 
   const hydratedLoadDate = useSyncExternalStore(noSubscribe, getInitialClientDateSnapshot, getServerDateSnapshot)
   const [explicitPrintedAt, setExplicitPrintedAt] = useState<Date | null>(null)
@@ -428,7 +464,6 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
   useEffect(() => {
     unmountedRef.current = false
-    const revokeTimers = downloadRevokeTimersRef.current
     return () => {
       unmountedRef.current = true
       initialClientLoadDate = null
@@ -440,13 +475,6 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         clearTimeout(copyShaTimerRef.current)
         copyShaTimerRef.current = null
       }
-      for (const [timer, objectUrl] of revokeTimers) {
-        clearTimeout(timer)
-        if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-          URL.revokeObjectURL(objectUrl)
-        }
-      }
-      revokeTimers.clear()
     }
   }, [])
 
@@ -517,6 +545,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
       }),
     [result, fileSha256, effectivePrintedAt, localFileKind, activePreset.periodLabel]
   )
+  const printQrCopy = resolvePrintVerificationQrCopy(printModel)
 
   function clearCopyShaFeedback() {
     if (copyShaTimerRef.current !== null) {
@@ -867,41 +896,25 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
     setZeroMemoCsv(nextChecked)
     setAnnouncement(
       nextChecked
-        ? "Đã bật chế độ ẩn toàn bộ lời nhắn khi tải tệp CSV (chỉ giữ ngày, số tiền và mã đối soát GV)."
-        : "Đã tắt chế độ ẩn toàn bộ lời nhắn khi tải tệp CSV (giữ lời nhắn đã che SĐT, CCCD, email và số tài khoản)."
+        ? "Đã bật chế độ ẩn toàn bộ lời nhắn tự do khi tải tệp CSV (xóa lời nhắn tự do; giữ ngày, loại giao dịch, số tiền, số dư, tài khoản đối ứng đã che và mã đối soát GV hợp lệ)."
+        : "Đã tắt chế độ ẩn toàn bộ lời nhắn tự do khi tải tệp CSV (giữ lời nhắn đã che SĐT, CCCD, email và số tài khoản)."
     )
   }
 
   function handleExportRedactedCsv() {
     if (isParsing || result.rows.length === 0) return
     const exported = buildRedactedStatementCsv(result, { zeroMemo: zeroMemoCsv })
-    if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+    if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
       setAnnouncement("Trình duyệt hiện tại không hỗ trợ tạo tệp tải xuống trực tiếp.")
       return
     }
 
     const blob = new Blob([exported.csv], { type: "text/csv;charset=utf-8;" })
-    const objectUrl = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = objectUrl
-    anchor.download = exported.filename
-    anchor.rel = "noopener"
-    anchor.style.display = "none"
-    document.body.append(anchor)
-    anchor.click()
-    anchor.remove()
-
-    const revokeTimer = setTimeout(() => {
-      downloadRevokeTimersRef.current.delete(revokeTimer)
-      if (typeof URL.revokeObjectURL === "function") {
-        URL.revokeObjectURL(objectUrl)
-      }
-    }, 1000)
-    downloadRevokeTimersRef.current.set(revokeTimer, objectUrl)
+    triggerBlobDownload(blob, exported.filename)
 
     setAnnouncement(
       zeroMemoCsv
-        ? `Đã tải tệp CSV đã ẩn toàn bộ lời nhắn (${exported.rowCount} giao dịch): ${exported.filename}.`
+        ? `Đã tải tệp CSV đã ẩn toàn bộ lời nhắn tự do (${exported.rowCount} giao dịch): ${exported.filename}.`
         : `Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch): ${exported.filename}.`
     )
   }
@@ -1473,17 +1486,18 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                   data-zero-memo-csv-label
                   className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-fg select-none"
                 >
-                  Ẩn toàn bộ lời nhắn (chỉ giữ ngày, số tiền &amp; mã GV)
+                  Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che &amp; mã GV)
                 </label>
               </div>
               <InfoTip
                 id={zeroMemoHintId}
                 variant="help"
-                label="Giải thích chế độ ẩn toàn bộ lời nhắn trong tệp CSV tải xuống"
+                label="Giải thích chế độ ẩn toàn bộ lời nhắn tự do trong tệp CSV tải xuống"
               >
-                Khi bật tùy chọn này, cột nội dung trong tệp CSV tải xuống sẽ xóa toàn bộ lời nhắn tự do từ ngân hàng
-                (kể cả họ tên người chuyển viết dính liền trong lời nhắn), chỉ giữ nhãn chuẩn “[Đã ẩn lời nhắn — Mã đối
-                soát: GV...]” hoặc “[Đã ẩn lời nhắn tự do]”.
+                Khi bật tùy chọn này, tệp CSV tải xuống xóa toàn bộ lời nhắn tự do từ ngân hàng (kể cả họ tên viết dính
+                liền trong lời nhắn), thay bằng nhãn chuẩn “[Đã ẩn lời nhắn — Mã đối soát: GV...]” hoặc “[Đã ẩn lời nhắn
+                tự do]”; vẫn giữ nguyên ngày giao dịch, loại thu/chi, số tiền, số dư sau GD, tài khoản đối ứng đã che và
+                mã đối soát GV hợp lệ.
               </InfoTip>
             </div>
           </div>
@@ -1945,15 +1959,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
             generatedAtText={printModel.printedAtText}
             generatedAtIso={printModel.printedAtIso}
             heading="Mã QR tự kiểm chứng độc lập trên trình duyệt"
-            description="Give.vn không lưu tệp sao kê này trên máy chủ. Bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập, thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư BigInt."
+            description={printQrCopy.description}
             timestampLabel="Thời điểm in"
             statementQrMeta={{
               title: "Công cụ kiểm tra sao kê độc lập (give.vn/kiem-tra-sao-ke)",
-              subtitle:
-                "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại mã vân tay SHA-256 của tệp gốc",
+              subtitle: printQrCopy.subtitle,
               ariaLabel: "Mã QR mở công cụ kiểm tra sao kê độc lập tại give.vn/kiem-tra-sao-ke",
             }}
-            noteText="Chỉ dùng để mở công cụ tự kiểm chứng SHA-256 cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền."
+            noteText={printQrCopy.noteText}
           />
         )}
 

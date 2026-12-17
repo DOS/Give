@@ -151,7 +151,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(zeroMemoToggle.getAttribute("aria-checked")).toBe("false")
     expect(zeroMemoToggle.className).not.toContain("btn-primary")
     expect(kpiCard.querySelector("[data-zero-memo-csv-label]")?.textContent).toContain(
-      "Ẩn toàn bộ lời nhắn (chỉ giữ ngày, số tiền & mã GV)"
+      "Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che & mã GV)"
     )
     const zeroMemoDescId = zeroMemoToggle.getAttribute("aria-describedby") ?? ""
     expect(zeroMemoDescId.length).toBeGreaterThan(0)
@@ -188,6 +188,10 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(qrCard.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
       "https://give.vn/kiem-tra-sao-ke"
     )
+    expect(qrCard.textContent).toContain(
+      "bộ dữ liệu mẫu minh họa dựng sẵn trên Give.vn (không có tệp gốc cục bộ hay mã băm SHA-256)"
+    )
+    expect(qrCard.querySelector("[data-verification-qr-non-payment]")?.textContent).not.toContain("SHA-256")
     expect(qrCard.querySelector("[data-verification-qr-timestamp]")?.textContent).not.toContain("(+07:00)")
 
     // Contextual cross-link banner to /kiem-tra-ai and secondary links placed below <StatementCheckerClient />

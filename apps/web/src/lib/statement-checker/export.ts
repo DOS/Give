@@ -2,7 +2,8 @@ import { buildCsv, csvFilenameSlug } from "@/lib/csv"
 import { buildVerificationQrSvgData, type VerificationQrSvgData } from "@/lib/decree-93-report"
 import { formatDateTime } from "@/lib/format"
 
-import { maskStatementDescription } from "./privacy-masker"
+import { isSafeStandaloneGvDemoCode, maskStatementDescription } from "./privacy-masker"
+import { isValidReferenceCode } from "./reconciliation-matcher"
 import type { BalanceOrder, BalanceStatus, DetectionMethod, ParsedStatementRow, StatementCheckResult } from "./types"
 
 /**
@@ -37,28 +38,19 @@ export const REDACTED_STATEMENT_CSV_HEADERS = [
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 const SAFE_CONTROL_CHAR_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]+/g
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i
-const ALLOWLISTED_GV_CODE_RE = /^(?:GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}|GV-DEMO-[A-Z0-9]{2,12})$/i
-const TIME_CLOCK_RE_PART = "[\\sT]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\.\\d+)?(?:\\s*([AP]M))?"
-const TIME_ZONE_RE_PART = "(Z|[+-]\\d{2}:?\\d{2})?(?![\\d:])"
-const TIME_SUFFIX_PATTERN = `(?:${TIME_CLOCK_RE_PART}${TIME_ZONE_RE_PART})?`
+const CHECKSUM_GV_CODE_SHAPE_RE = /^GV[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{7}$/
 
-const DMY4_DATE_PATTERNS: readonly RegExp[] = [
-  new RegExp(`(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(\\d{4})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
-  new RegExp(`(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(\\d{4})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
-  new RegExp(`(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
-]
-
-const YMD4_DATE_PATTERNS: readonly RegExp[] = [
-  new RegExp(`(?<![\\d-])(\\d{4})-(\\d{1,2})-(\\d{1,2})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
-  new RegExp(`(?<![\\d/])(\\d{4})/(\\d{1,2})/(\\d{1,2})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
-  new RegExp(`(?<![\\d.])(\\d{4})\\.(\\d{1,2})\\.(\\d{1,2})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
-]
-
-const DMY2_DATE_PATTERNS: readonly RegExp[] = [
-  new RegExp(`(?<![\\d/])(\\d{1,2})/(\\d{1,2})/(\\d{2})(?![\\d/])${TIME_SUFFIX_PATTERN}`, "gi"),
-  new RegExp(`(?<![\\d-])(\\d{1,2})-(\\d{1,2})-(\\d{2})(?![\\d-])${TIME_SUFFIX_PATTERN}`, "gi"),
-  new RegExp(`(?<![\\d.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2})(?![\\d.])${TIME_SUFFIX_PATTERN}`, "gi"),
-]
+const DATE_TOKEN_RE_PART =
+  "(?:(?<![\\d/])(\\d{1,4})/(\\d{1,2})/(\\d{1,4})(?![\\d/])|(?<![\\d-])(\\d{1,4})-(\\d{1,2})-(\\d{1,4})(?![\\d-])|(?<![\\d.])(\\d{1,4})\\.(\\d{1,2})\\.(\\d{1,4})(?![\\d.]))"
+const NEXT_DATE_LOOKAHEAD_PART = "\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{1,4}(?![\\d/.-])"
+const TIME_STOP_CHARS = "\\s,;)\"'\\]\\u2013\\u2014"
+const TIME_CLOCK_RE_PART = "(?:[Tt]|\\s{1,16})(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(\\.\\d*)?(?:[ \\t]{0,4}([AP]M))?"
+const TIME_ZONE_TAIL_RE_PART = `((?:-(?!${NEXT_DATE_LOOKAHEAD_PART})|[^${TIME_STOP_CHARS}\\-])[^${TIME_STOP_CHARS}]*|[ \\t]{1,4}(?:\\+[^${TIME_STOP_CHARS}]*|-(?!${NEXT_DATE_LOOKAHEAD_PART})(?:[^${TIME_STOP_CHARS}]|$)[^${TIME_STOP_CHARS}]*))?`
+const MALFORMED_DATE_GLUED_TAIL_RE_PART = `([TtZ+][^${TIME_STOP_CHARS}]*)`
+const STATEMENT_DATE_SINGLE_PASS_RE = new RegExp(
+  `${DATE_TOKEN_RE_PART}(?:${TIME_CLOCK_RE_PART}${TIME_ZONE_TAIL_RE_PART}|${MALFORMED_DATE_GLUED_TAIL_RE_PART})?`,
+  "gi"
+)
 
 const vietnamDatePartsFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -246,14 +238,16 @@ function buildSafeBankFilenameSlug(result: StatementCheckResult): string {
   return csvFilenameSlug(scrubbed, "ngan-hang")
 }
 
-function extractSafeGvCodeCell(row: ParsedStatementRow): string {
+function extractSafeGvCodeCell(row: ParsedStatementRow, strictChecksumOnly: boolean): string {
   const candidates =
     Array.isArray(row.gvCodes) && row.gvCodes.length > 0 ? row.gvCodes : row.primaryGvCode ? [row.primaryGvCode] : []
   const validCodes: string[] = []
   for (const raw of candidates) {
     if (typeof raw !== "string") continue
     const trimmed = raw.trim().toUpperCase()
-    if (ALLOWLISTED_GV_CODE_RE.test(trimmed) && !validCodes.includes(trimmed)) {
+    const isChecksumGv = CHECKSUM_GV_CODE_SHAPE_RE.test(trimmed) && isValidReferenceCode(trimmed)
+    const isAllowedDemoGv = !strictChecksumOnly && isSafeStandaloneGvDemoCode(trimmed)
+    if ((isChecksumGv || isAllowedDemoGv) && !validCodes.includes(trimmed)) {
       validCodes.push(trimmed)
     }
   }
@@ -270,13 +264,14 @@ export function formatZeroMemoDescription(safeGvCodes: string): string {
 
 function toRedactedStatementCsvRow(
   row: ParsedStatementRow,
-  zeroMemo: boolean
+  zeroMemo: boolean,
+  strictChecksumOnly: boolean
 ): [string, string, number, number | string, string, string, string] {
   const dateCell = formatCanonicalStatementDate(row.dateText)
   const directionCell = row.direction === "in" ? "Tiền vào" : "Tiền ra"
   const amountCell = Number.isFinite(row.amountVnd) ? Math.max(0, Math.trunc(row.amountVnd)) : 0
   const balanceCell = row.balanceVnd !== null && Number.isFinite(row.balanceVnd) ? Math.trunc(row.balanceVnd) : ""
-  const gvCodeCell = extractSafeGvCodeCell(row)
+  const gvCodeCell = extractSafeGvCodeCell(row, strictChecksumOnly)
   const rawMaskedDesc = typeof row.maskedDescription === "string" ? row.maskedDescription : ""
   const descriptionCell = zeroMemo ? formatZeroMemoDescription(gvCodeCell) : scrubDecree13ExportText(rawMaskedDesc)
   const accountCell = sanitizeMaskedAccountCell(row.counterpartyAccountMasked)
@@ -298,8 +293,12 @@ export function buildRedactedStatementCsv(
 ): RedactedStatementCsvExport {
   const sourceRows = options.rows ?? result.rows
   const zeroMemo = options.zeroMemo === true
+  const strictChecksumOnly = result.sourceKind !== "sample"
   const csv = buildCsv(
-    [REDACTED_STATEMENT_CSV_HEADERS, ...sourceRows.map((row) => toRedactedStatementCsvRow(row, zeroMemo))],
+    [
+      REDACTED_STATEMENT_CSV_HEADERS,
+      ...sourceRows.map((row) => toRedactedStatementCsvRow(row, zeroMemo, strictChecksumOnly)),
+    ],
     {
       bom: true,
       newline: "\r\n",
@@ -318,7 +317,7 @@ export function buildRedactedStatementCsv(
   }
 }
 
-interface ParsedCanonicalStatementDate {
+export interface ParsedCanonicalStatementDate {
   sortKey: string
   dateDisplay: string
   dateTimeDisplay: string
@@ -368,14 +367,14 @@ function parseCanonicalClockParts(
 }
 
 function parseIsoUtcOffsetMinutes(tzRaw: string): number | null {
-  if (tzRaw.toUpperCase() === "Z") return 0
-  const sign = tzRaw[0] === "-" ? -1 : tzRaw[0] === "+" ? 1 : 0
-  if (sign === 0) return null
-  const digits = tzRaw.slice(1).replace(":", "")
-  if (!/^\d{4}$/.test(digits)) return null
-  const hh = Number(digits.slice(0, 2))
-  const mm = Number(digits.slice(2, 4))
-  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 14 || mm > 59) {
+  const trimmed = tzRaw.trim()
+  if (trimmed.toUpperCase() === "Z") return 0
+  const match = /^([+-])(\d{2})(?::?(\d{2}))?$/.exec(trimmed)
+  if (!match) return null
+  const sign = match[1] === "-" ? -1 : 1
+  const hh = Number(match[2])
+  const mm = match[3] !== undefined ? Number(match[3]) : 0
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 14 || mm > 59 || (hh === 14 && mm > 0)) {
     return null
   }
   return sign * (hh * 60 + mm)
@@ -454,61 +453,72 @@ function buildCanonicalDateEntry(
   }
 }
 
-function extractCanonicalStatementDates(input: string): ParsedCanonicalStatementDate[] {
+function classifyDateParts(p1: string, p2: string, p3: string): { year: number; month: number; day: number } | null {
+  if (p3.length === 4 && p1.length <= 2 && p2.length <= 2) {
+    return { day: Number(p1), month: Number(p2), year: Number(p3) }
+  }
+  if (p1.length === 4 && p2.length <= 2 && p3.length <= 2) {
+    return { year: Number(p1), month: Number(p2), day: Number(p3) }
+  }
+  if (p3.length === 2 && p1.length <= 2 && p2.length <= 2) {
+    const yy = Number(p3)
+    return {
+      day: Number(p1),
+      month: Number(p2),
+      year: yy >= 90 ? 1900 + yy : 2000 + yy,
+    }
+  }
+  return null
+}
+
+function matchToCanonicalDateEntry(match: RegExpExecArray): ParsedCanonicalStatementDate | null {
+  if (match[16] !== undefined) return null
+  const fractionRaw = match[13]
+  if (fractionRaw !== undefined && fractionRaw.length < 2) return null
+
+  const p1 = match[1] ?? match[4] ?? match[7]
+  const p2 = match[2] ?? match[5] ?? match[8]
+  const p3 = match[3] ?? match[6] ?? match[9]
+  if (!p1 || !p2 || !p3) return null
+
+  const ymd = classifyDateParts(p1, p2, p3)
+  if (!ymd) return null
+
+  return buildCanonicalDateEntry(ymd.year, ymd.month, ymd.day, match[10], match[11], match[12], match[14], match[15])
+}
+
+export function extractCanonicalStatementDates(input: string): ParsedCanonicalStatementDate[] {
   const trimmed = input.trim()
   if (!trimmed) return []
 
-  const collected: { index: number; entry: ParsedCanonicalStatementDate }[] = []
-  const claimedRanges: { start: number; end: number }[] = []
-
-  const overlapsClaimed = (start: number, end: number) => claimedRanges.some((r) => start < r.end && r.start < end)
-
-  const scanPatterns = (
-    patterns: readonly RegExp[],
-    extractYmd: (m: RegExpExecArray) => { year: number; month: number; day: number }
-  ) => {
-    for (const basePattern of patterns) {
-      const regex = new RegExp(basePattern.source, basePattern.flags)
-      let match: RegExpExecArray | null
-      while ((match = regex.exec(trimmed)) !== null) {
-        const start = match.index
-        const end = start + match[0].length
-        if (overlapsClaimed(start, end)) continue
-        const { year, month, day } = extractYmd(match)
-        const entry = buildCanonicalDateEntry(year, month, day, match[4], match[5], match[6], match[7], match[8])
-        if (entry) {
-          claimedRanges.push({ start, end })
-          collected.push({ index: start, entry })
-        } else if (match[4] !== undefined && isValidCalendarDate(year, month, day)) {
-          claimedRanges.push({ start, end })
-        }
-      }
+  const collected: ParsedCanonicalStatementDate[] = []
+  STATEMENT_DATE_SINGLE_PASS_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = STATEMENT_DATE_SINGLE_PASS_RE.exec(trimmed)) !== null) {
+    const entry = matchToCanonicalDateEntry(match)
+    if (entry) {
+      collected.push(entry)
     }
   }
+  return collected
+}
 
-  scanPatterns(DMY4_DATE_PATTERNS, (m) => ({
-    day: Number(m[1]),
-    month: Number(m[2]),
-    year: Number(m[3]),
-  }))
+export function parseFirstCanonicalStatementDate(
+  dateText: string | null | undefined
+): ParsedCanonicalStatementDate | null {
+  if (typeof dateText !== "string") return null
+  const trimmed = dateText.trim()
+  if (!trimmed) return null
 
-  scanPatterns(YMD4_DATE_PATTERNS, (m) => ({
-    year: Number(m[1]),
-    month: Number(m[2]),
-    day: Number(m[3]),
-  }))
-
-  scanPatterns(DMY2_DATE_PATTERNS, (m) => {
-    const yy = Number(m[3])
-    return {
-      day: Number(m[1]),
-      month: Number(m[2]),
-      year: yy >= 90 ? 1900 + yy : 2000 + yy,
+  STATEMENT_DATE_SINGLE_PASS_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = STATEMENT_DATE_SINGLE_PASS_RE.exec(trimmed)) !== null) {
+    const entry = matchToCanonicalDateEntry(match)
+    if (entry) {
+      return entry
     }
-  })
-
-  collected.sort((a, b) => a.index - b.index)
-  return collected.map((item) => item.entry)
+  }
+  return null
 }
 
 /**
@@ -517,20 +527,18 @@ function extractCanonicalStatementDates(input: string): ParsedCanonicalStatement
  * calendar date can be parsed so mis-mapped free-text/name columns never leak.
  */
 export function formatCanonicalStatementDate(dateText: string | null | undefined): string {
-  if (typeof dateText !== "string") return "—"
-  const matches = extractCanonicalStatementDates(dateText)
-  return matches.length > 0 ? matches[0].dateTimeDisplay : "—"
+  const first = parseFirstCanonicalStatementDate(dateText)
+  return first ? first.dateTimeDisplay : "—"
 }
 
-export function deriveStatementPeriodLabel(
-  rows: readonly ParsedStatementRow[],
+export function computeStatementPeriod(
+  parsedRowDates: Iterable<ParsedCanonicalStatementDate | null | undefined>,
   fallbackPeriodLabel?: string | null
 ): string {
   let minDay: ParsedCanonicalStatementDate | null = null
   let maxDay: ParsedCanonicalStatementDate | null = null
 
-  for (const row of rows) {
-    const parsed = extractCanonicalStatementDates(row.dateText ?? "")[0]
+  for (const parsed of parsedRowDates) {
     if (!parsed) continue
     if (!minDay || parsed.sortKey < minDay.sortKey) minDay = parsed
     if (!maxDay || parsed.sortKey > maxDay.sortKey) maxDay = parsed
@@ -552,6 +560,16 @@ export function deriveStatementPeriodLabel(
   }
 
   return STATEMENT_PERIOD_FALLBACK_LABEL
+}
+
+export function deriveStatementPeriodLabel(
+  rows: readonly ParsedStatementRow[],
+  fallbackPeriodLabel?: string | null
+): string {
+  return computeStatementPeriod(
+    rows.map((row) => parseFirstCanonicalStatementDate(row.dateText)),
+    fallbackPeriodLabel
+  )
 }
 
 function formatDetectionMethodVi(result: StatementCheckResult): string {
@@ -683,21 +701,28 @@ export function buildReconciliationPrintModel(
   const { balanceStatus, balanceDiscrepancies } = result.summary
   const { label: balanceVerdictLabel, detail: balanceVerdictDetail } = resolveBalanceVerdict(result.summary)
 
-  const rowDateByNumber = new Map<number, string>()
+  const totalDiscrepancyCount = balanceDiscrepancies.length
+  const topDiscrepancies = totalDiscrepancyCount > 0 ? balanceDiscrepancies.slice(0, MAX_PRINT_DISCREPANCY_ROWS) : []
+  const neededDiscrepancyRowNumbers =
+    topDiscrepancies.length > 0 ? new Set(topDiscrepancies.map((item) => item.rowNumber)) : null
+  const rowDateByNumber = neededDiscrepancyRowNumbers ? new Map<number, string>() : null
+  const parsedRowDates: (ParsedCanonicalStatementDate | null)[] = []
+
   for (const row of result.rows) {
-    rowDateByNumber.set(row.rowNumber, formatCanonicalStatementDate(row.dateText))
+    const parsed = parseFirstCanonicalStatementDate(row.dateText)
+    parsedRowDates.push(parsed)
+    if (rowDateByNumber && neededDiscrepancyRowNumbers?.has(row.rowNumber)) {
+      rowDateByNumber.set(row.rowNumber, parsed ? parsed.dateTimeDisplay : "—")
+    }
   }
 
-  const totalDiscrepancyCount = balanceDiscrepancies.length
-  const discrepancies: PrintBalanceDiscrepancyRow[] = balanceDiscrepancies
-    .slice(0, MAX_PRINT_DISCREPANCY_ROWS)
-    .map((item) => ({
-      rowNumber: item.rowNumber,
-      dateText: rowDateByNumber.get(item.rowNumber) ?? "—",
-      expectedVnd: Math.trunc(item.expectedVnd),
-      actualVnd: Math.trunc(item.actualVnd),
-      deltaVnd: Math.trunc(item.deltaVnd),
-    }))
+  const discrepancies: PrintBalanceDiscrepancyRow[] = topDiscrepancies.map((item) => ({
+    rowNumber: item.rowNumber,
+    dateText: rowDateByNumber?.get(item.rowNumber) ?? "—",
+    expectedVnd: Math.trunc(item.expectedVnd),
+    actualVnd: Math.trunc(item.actualVnd),
+    deltaVnd: Math.trunc(item.deltaVnd),
+  }))
   const omittedDiscrepancyCount = Math.max(0, totalDiscrepancyCount - discrepancies.length)
 
   const sha256Hex = normalizeSha256Hex(meta.sha256Hex, result.sourceKind)
@@ -750,7 +775,7 @@ export function buildReconciliationPrintModel(
     bankBin,
     bankDisplay,
     detectionMethodLabel: formatDetectionMethodVi(result),
-    periodLabel: deriveStatementPeriodLabel(result.rows, meta.samplePeriodLabel),
+    periodLabel: computeStatementPeriod(parsedRowDates, meta.samplePeriodLabel),
     sourceKind: result.sourceKind,
     sourceSummaryLabel: buildSourceSummaryLabel(result, meta.fileKind),
     totalRows,

@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react"
 
 import { CampaignPreflightAssistant } from "@/components/campaign/CampaignPreflightAssistant"
 import { ActionForm, SubmitButton } from "@/components/forms"
@@ -19,6 +19,24 @@ import type { CampaignType } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
 import { formatVnd } from "@/lib/format"
 
+import {
+  clearLaunchDraftSession,
+  getBrowserSearchSnapshot,
+  getClientHydratedSnapshot,
+  getServerHydratedSnapshot,
+  getServerLaunchDraftSnapshot,
+  getServerSearchSnapshot,
+  mergeLaunchDraftSnapshot,
+  noOpSubscribe,
+  parseLaunchDraftGoal,
+  persistAndScrubLegacyUrlTitle,
+  readAvailableLaunchDraftSnapshot,
+  readLaunchDraftSession,
+  sanitizeLaunchDraftTitle,
+  subscribeLaunchDraftSession,
+  type SanitizedLaunchDraft,
+} from "./launch-draft"
+
 const INITIAL_CREATE_DRAFT = {
   campaignType: "give" as const,
   title: "",
@@ -35,11 +53,21 @@ export interface StartCampaignInitialDraft {
   campaignType?: CampaignType
   title?: string
   formattedGoal?: string
+  hasExplicitKind?: boolean
+}
+
+function isNextRedirectError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false
+  const digest = (error as { digest?: unknown }).digest
+  if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) return true
+  const message = (error as { message?: unknown }).message
+  return typeof message === "string" && message.startsWith("NEXT_REDIRECT")
 }
 
 /**
  * Campaign creation form on /tao-chien-dich with optional quick-start Vietnamese
- * templates (DOS/Give#338) and safe post-login Step 1 draft pre-fill (DOS/Give#761).
+ * templates (DOS/Give#338) and safe post-login Step 1 draft pre-fill via browser-local
+ * `sessionStorage` + structured URL params (DOS/Give#761 & #819).
  * Defaults to "blank" and keeps type/title/goal uncontrolled so pre-hydration edits
  * and zero-JS submissions remain intact.
  */
@@ -55,15 +83,111 @@ export function StartCampaignForm({
   fetchImpl?: typeof fetch
 }) {
   const initialType: CampaignType = initialDraft?.campaignType === "back" ? "back" : "give"
-  const initialTitle = initialDraft?.title ?? ""
-  const initialFormattedGoal = initialDraft?.formattedGoal ?? ""
+  const initialTitle = sanitizeLaunchDraftTitle(initialDraft?.title)
+  const initialGoalVnd = parseLaunchDraftGoal(initialDraft?.formattedGoal)
+  const initialFormattedGoal =
+    initialDraft?.formattedGoal !== undefined
+      ? initialDraft.formattedGoal
+      : initialGoalVnd !== null
+        ? formatTemplateGoal(initialGoalVnd)
+        : ""
+  const hasExplicitInitialKind = initialDraft?.hasExplicitKind ?? initialDraft?.campaignType !== undefined
+
+  const baseInitialDraft = useMemo<SanitizedLaunchDraft>(() => {
+    const kind = initialType === "back" ? "creative" : "charity"
+    return {
+      kind,
+      campaignType: initialType,
+      title: initialTitle,
+      goalVnd: initialGoalVnd,
+      formattedGoal: initialFormattedGoal,
+      hasUserChoices: kind === "creative" || initialTitle.length > 0 || initialFormattedGoal.length > 0,
+      hasExplicitKind: hasExplicitInitialKind,
+    }
+  }, [hasExplicitInitialKind, initialFormattedGoal, initialGoalVnd, initialTitle, initialType])
+
+  const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
+  const rawSession = useSyncExternalStore(
+    subscribeLaunchDraftSession,
+    readAvailableLaunchDraftSnapshot,
+    getServerLaunchDraftSnapshot
+  )
+  const browserSearch = useSyncExternalStore(noOpSubscribe, getBrowserSearchSnapshot, getServerSearchSnapshot)
+  const hydratedDraft = useMemo(
+    () => mergeLaunchDraftSnapshot(baseInitialDraft, rawSession, browserSearch),
+    [baseInitialDraft, rawSession, browserSearch]
+  )
 
   const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
-  const [selectedType, setSelectedType] = useState<CampaignType>(initialType)
+  const [userSelectedType, setUserSelectedType] = useState<CampaignType | null>(null)
+  const selectedType: CampaignType = userSelectedType ?? hydratedDraft.campaignType
+
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
   const giveRadioRef = useRef<HTMLInputElement>(null)
   const backRadioRef = useRef<HTMLInputElement>(null)
+  const titleInputRef = useRef<HTMLInputElement>(null)
   const goalInputRef = useRef<HTMLInputElement>(null)
+  const appliedHydrationRef = useRef(false)
+
+  useEffect(() => {
+    if (!isHydrated || appliedHydrationRef.current) return
+
+    const hasDiff =
+      hydratedDraft.title !== initialTitle ||
+      hydratedDraft.formattedGoal !== initialFormattedGoal ||
+      hydratedDraft.campaignType !== initialType
+    if (!hasDiff) return
+    appliedHydrationRef.current = true
+
+    const titleEl = titleInputRef.current
+    if (titleEl && titleEl.value === initialTitle && hydratedDraft.title) {
+      titleEl.value = hydratedDraft.title
+      titleEl.dispatchEvent(new Event("input", { bubbles: true }))
+    }
+
+    const goalEl = goalInputRef.current
+    if (goalEl && goalEl.value === initialFormattedGoal && hydratedDraft.formattedGoal) {
+      goalEl.value = hydratedDraft.formattedGoal
+      goalEl.dispatchEvent(new Event("input", { bubbles: true }))
+    }
+
+    const giveEl = giveRadioRef.current
+    const backEl = backRadioRef.current
+    if (giveEl && backEl) {
+      const domCheckedType: CampaignType = backEl.checked ? "back" : "give"
+      if (domCheckedType === initialType && hydratedDraft.campaignType !== initialType) {
+        giveEl.checked = hydratedDraft.campaignType === "give"
+        backEl.checked = hydratedDraft.campaignType === "back"
+        const activeRadio = hydratedDraft.campaignType === "back" ? backEl : giveEl
+        activeRadio.dispatchEvent(new Event("change", { bubbles: true }))
+      }
+    }
+  }, [hydratedDraft, initialFormattedGoal, initialTitle, initialType, isHydrated])
+
+  useEffect(() => {
+    if (!isHydrated) return
+    readLaunchDraftSession()
+    persistAndScrubLegacyUrlTitle(baseInitialDraft)
+  }, [baseInitialDraft, isHydrated])
+
+  const handleCreateAction = useCallback(
+    async (prevState: ActionResult, formData: FormData): Promise<ActionResult> => {
+      try {
+        const result = await action(prevState, formData)
+        if (result && !result.ok) {
+          return result
+        }
+        clearLaunchDraftSession()
+        return result
+      } catch (error) {
+        if (isNextRedirectError(error)) {
+          clearLaunchDraftSession()
+        }
+        throw error
+      }
+    },
+    [action]
+  )
 
   const selectedTemplate = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId) ?? CAMPAIGN_TEMPLATES[0]
   const activeTemplate = selectedTemplate.id === "blank" ? null : selectedTemplate
@@ -72,11 +196,11 @@ export function StartCampaignForm({
   const preflightInitialDraft = useMemo(
     () => ({
       ...INITIAL_CREATE_DRAFT,
-      campaignType: initialType,
-      title: initialTitle,
-      goalAmountVnd: initialFormattedGoal,
+      campaignType: hydratedDraft.campaignType,
+      title: hydratedDraft.title,
+      goalAmountVnd: hydratedDraft.formattedGoal,
     }),
-    [initialType, initialTitle, initialFormattedGoal]
+    [hydratedDraft.campaignType, hydratedDraft.title, hydratedDraft.formattedGoal]
   )
 
   const liveDraft = useMemo(() => {
@@ -93,7 +217,7 @@ export function StartCampaignForm({
     if (template.id === selectedId) return
     const previous = CAMPAIGN_TEMPLATES.find((t) => t.id === selectedId)
     setSelectedId(template.id)
-    setSelectedType(template.type)
+    setUserSelectedType(template.type)
 
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
     if (backRadioRef.current) backRadioRef.current.checked = template.type === "back"
@@ -114,7 +238,7 @@ export function StartCampaignForm({
   }
 
   function handleTypeChange(nextType: CampaignType) {
-    setSelectedType(nextType)
+    setUserSelectedType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedId("blank")
       const goalInput = goalInputRef.current
@@ -149,7 +273,7 @@ export function StartCampaignForm({
   }
 
   return (
-    <ActionForm action={action} className="mt-6 space-y-6">
+    <ActionForm action={isHydrated ? handleCreateAction : action} className="mt-6 space-y-6">
       <input type="hidden" name="template_id" value={selectedId} />
 
       <div className="noscript:hidden">
@@ -294,6 +418,7 @@ export function StartCampaignForm({
         infoLabel="Giải thích gợi ý tiêu đề theo mẫu"
       >
         <input
+          ref={titleInputRef}
           id="title"
           name="title"
           className="field"

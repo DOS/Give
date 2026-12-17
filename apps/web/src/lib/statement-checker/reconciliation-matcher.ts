@@ -1,4 +1,9 @@
-import { maskAccountNumber, maskStatementDescription } from "./privacy-masker"
+import {
+  isSafeStandaloneGvDemoCode,
+  maskAccountNumber,
+  maskStatementDescription,
+  STANDALONE_SAFE_GV_DEMO_REGEX,
+} from "./privacy-masker"
 import {
   MAX_PARSED_ROWS,
   type BalanceDiscrepancy,
@@ -63,11 +68,9 @@ export function isValidReferenceCode(code: string, prefix = "GV"): boolean {
   return codeCheckChar(normalized.slice(2, 8)) === normalized[8]
 }
 
-const DEMO_GV_CODE_REGEX = /\bGV-DEMO-[A-Z0-9]{2,12}\b/gi
-
 /**
  * Extracts all checksum-valid `GV[2-9A-Z]{7}` codes (even when spaced/wrapped by bank text)
- * AND illustrative `GV-DEMO-...` codes from a statement description.
+ * AND strictly PII-free standalone illustrative `GV-DEMO-...` codes from a statement description.
  */
 export function extractGvCodes(content: string | null | undefined): {
   codes: string[]
@@ -95,8 +98,11 @@ export function extractGvCodes(content: string | null | undefined): {
   }
 
   const demoCodes = new Set<string>()
-  for (const match of raw.matchAll(DEMO_GV_CODE_REGEX)) {
-    demoCodes.add(match[0].toUpperCase())
+  for (const match of raw.matchAll(STANDALONE_SAFE_GV_DEMO_REGEX)) {
+    const candidate = match[0].toUpperCase()
+    if (isSafeStandaloneGvDemoCode(candidate)) {
+      demoCodes.add(candidate)
+    }
   }
 
   const checksumList = [...checksumCodes]

@@ -264,6 +264,27 @@ const nextConfig: NextConfig = {
         destination: "/tao-poster-qr",
         statusCode: 301,
       },
+      // Intuitive Vietnamese top-level shortcut aliases → canonical Vietnamese slugs (DOS/Give#821).
+      {
+        source: "/ve-give",
+        destination: "/gioi-thieu",
+        statusCode: 301,
+      },
+      {
+        source: "/sao-ke",
+        destination: "/minh-bach",
+        statusCode: 301,
+      },
+      {
+        source: "/huong-dan",
+        destination: "/nghi-dinh-93",
+        statusCode: 301,
+      },
+      {
+        source: "/dong-hanh",
+        destination: "/doanh-nghiep",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {

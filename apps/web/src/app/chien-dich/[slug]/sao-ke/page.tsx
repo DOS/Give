@@ -293,19 +293,25 @@ export default async function StatementPage({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-4 print:hidden">
         <h1 className="text-h1-phone tracking-tight sm:text-h1">Sao kê chiến dịch</h1>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <Link href={campaignReportHref(campaign.slug)} className={buttonClass({ variant: "secondary", size: "sm" })}>
+          <Link
+            href={campaignReportHref(campaign.slug)}
+            className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
+          >
             <ShieldIcon aria-hidden />
             <span>Báo cáo NĐ 93 (A4/PDF)</span>
           </Link>
           <a
             href={exportHref}
             download={`sao-ke-${safeSlug}.csv`}
-            className={buttonClass({ variant: "secondary", size: "sm" })}
+            className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:min-h-11" })}
           >
             <DownloadIcon aria-hidden />
             <span>Tải CSV sao kê</span>
           </a>
           <PrintStatementButton />
+          <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center px-1 text-sm link">
+            Kiểm tra sao kê →
+          </Link>
         </div>
       </div>
       <TabNav

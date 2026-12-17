@@ -2,7 +2,11 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react"
 
-import { buildLaunchReturnPath, MAX_LAUNCH_DRAFT_TITLE_LENGTH } from "@/app/tao-chien-dich/launch-draft"
+import {
+  buildLaunchReturnPath,
+  MAX_LAUNCH_DRAFT_TITLE_LENGTH,
+  writeLaunchDraftSession,
+} from "@/app/tao-chien-dich/launch-draft"
 import { CopyButton } from "@/components/CopyButton"
 import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink } from "@/components/ui/Button"
@@ -100,14 +104,16 @@ const LAUNCH_TITLE_LABELED_ACCOUNT_OR_ID_RE =
 const SAFE_VND_AMOUNT_RE =
   /(?<!\d)[1-9]\d{0,2}(?:(?:\.\d{3}){2,4}|(?:,\d{3}){2,4})[ \u00a0]*(?:₫|vn[dđ](?![\p{L}\p{N}])|đồng(?![\p{L}\p{N}])|đ(?![\p{L}\p{N}]))/giu
 const SAFE_VND_GROUPED_AMOUNT_RE =
-  /(?<![+\d])[1-9]\d{0,2}(?:(?:\.\d{3}){0,2}\.\d00\.000|(?:,\d{3}){0,2},\d00,000)(?![\d.,])/g
-const SAFE_CALENDAR_DATE_RE = /(?<!\d)(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}(?!\d)/g
+  /(?<![+\d])(?<!\d[.,])[1-9]\d{0,2}(?:(?:\.\d{3}){0,2}\.\d00\.000|(?:,\d{3}){0,2},\d00,000)(?![\d.,])/g
+const SAFE_CALENDAR_DATE_RE =
+  /(?<!\d)(?<!\d[./,-])(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?!\d)(?![./,-]\d)/g
 const LAUNCH_TITLE_COUNTRY_PHONE_RE = /(?:\(\+?\d{1,3}\)|(?<!\d)\+\d{1,3})(?:[\s.()-]*\d){7,}(?!\d)/g
 const LAUNCH_TITLE_DIGIT_SPAN_RE = /(?<!\d)\(?\d(?:[\s.,()-]*\d){8,}\)?(?!\d)/g
 const LAUNCH_TITLE_LONG_DIGITS_RE = /(?<!\d)\d{9,}(?!\d)/g
 const ACCOUNT_OR_ID_PREFIX_RE = /(?:stk|số\s*tk|số\s*tài\s*khoản|tài\s*khoản|cccd|cmnd)\s*[:#-]?\s*$/iu
 const ACCOUNT_OR_PHONE_PREFIX_RE =
   /(?:stk|số\s*tk|số\s*tài\s*khoản|tài\s*khoản|cccd|cmnd|sđt|điện\s*thoại|đt|liên\s*hệ|lh|hotline|tel|zalo)\s*[:#-]?\s*$/iu
+const LEADING_PHONE_PREFIX_BEFORE_DATE_RE = /(?:^|[^\p{L}\p{N}])\(?(?:0\d{1,3})\)?[\s.,()-]+$/u
 
 const MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH = 4096
 
@@ -144,6 +150,13 @@ export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined)
     const before = source.slice(Math.max(0, offset - 24), offset)
     return ACCOUNT_OR_PHONE_PREFIX_RE.test(before) ? token : stashToken(token)
   }
+  const stashDateToken = (token: string, _separator: string, offset: number, source: string): string => {
+    const before = source.slice(Math.max(0, offset - 24), offset)
+    if (ACCOUNT_OR_PHONE_PREFIX_RE.test(before) || LEADING_PHONE_PREFIX_BEFORE_DATE_RE.test(before)) {
+      return token
+    }
+    return stashToken(token)
+  }
 
   const stage1 = rawTitle
     .slice(0, MAX_RAW_LAUNCH_TITLE_SCAN_LENGTH)
@@ -155,7 +168,7 @@ export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined)
     .replace(LAUNCH_TITLE_COUNTRY_PHONE_RE, " ")
     .replace(SAFE_VND_AMOUNT_RE, stashVndToken)
     .replace(SAFE_VND_GROUPED_AMOUNT_RE, stashVndToken)
-    .replace(SAFE_CALENDAR_DATE_RE, stashToken)
+    .replace(SAFE_CALENDAR_DATE_RE, stashDateToken)
 
   const stage2 = stage1
     .replace(LAUNCH_TITLE_DIGIT_SPAN_RE, (match, offset: number, source: string) => {
@@ -187,17 +200,20 @@ export function sanitizeDecree93LaunchTitle(rawTitle: string | null | undefined)
 
 /**
  * Builds a strictly zero-PII `/tao-chien-dich` launch URL from `/nghi-dinh-93`
- * (`DOS/Give#809`).
+ * (`DOS/Give#809` & `DOS/Give#819`).
  *
- * Reads ONLY `campaignTitle` (scrubbed of emails, bank accounts, CCCDs, and phone
- * numbers); `organizerName`, `bankAccountInfo`, `bankAccountNote`, and all other
- * fields are structurally excluded per Decree 13/2023/NĐ-CP.
+ * Emits only structured non-PII query parameters (`?kind=charity` when a scrubbed draft
+ * title is present, or bare `/tao-chien-dich` otherwise); free-form titles are handed off
+ * via same-tab `sessionStorage` and never placed into URLs. `organizerName`,
+ * `bankAccountInfo`, `bankAccountNote`, and all other fields are structurally excluded
+ * per Decree 13/2023/NĐ-CP.
  */
 export function buildDecree93LaunchHref(
-  input?: Pick<NoticeTemplateInput, "campaignTitle"> | Record<string, unknown> | null
+  input?: Pick<NoticeTemplateInput, "campaignTitle"> | Record<string, unknown> | null,
+  options?: { preSanitized?: boolean }
 ): string {
   const rawTitle = input && typeof input.campaignTitle === "string" ? input.campaignTitle : ""
-  const title = sanitizeDecree93LaunchTitle(rawTitle)
+  const title = options?.preSanitized ? rawTitle : sanitizeDecree93LaunchTitle(rawTitle)
   return buildLaunchReturnPath({
     kind: "charity",
     title,
@@ -246,9 +262,17 @@ export function Decree93ChecklistClient() {
     [templateInput.campaignTitle]
   )
   const launchHref = useMemo(
-    () => buildDecree93LaunchHref({ campaignTitle: scrubbedLaunchTitle }),
+    () => buildDecree93LaunchHref({ campaignTitle: scrubbedLaunchTitle }, { preSanitized: true }),
     [scrubbedLaunchTitle]
   )
+
+  function handleLaunchCtaClick() {
+    writeLaunchDraftSession({
+      kind: "charity",
+      title: scrubbedLaunchTitle,
+      goalVnd: null,
+    })
+  }
 
   function applyCheckedIds(nextIds: string[], announcementPrefix?: string) {
     const persisted = nextIds.length === 0 ? removeLocalChecklist() : writeLocalChecklist(nextIds)
@@ -687,7 +711,12 @@ export function Decree93ChecklistClient() {
             : "Chuyển thẳng sang Bước 1 tạo chiến dịch thiện nguyện 0% phí nền tảng — nếu đã điền tên đợt vận động ở trên, tiêu đề đã lọc dữ liệu cá nhân sẽ được điền sẵn."}
         </p>
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <ButtonLink href={launchHref} data-nd93-launch-cta className="min-h-11 max-sm:w-full">
+          <ButtonLink
+            href={launchHref}
+            onClick={handleLaunchCtaClick}
+            data-nd93-launch-cta
+            className="min-h-11 max-sm:w-full"
+          >
             Tạo chiến dịch từ bản rà soát này →
           </ButtonLink>
           <ButtonLink href="/du-toan" variant="secondary" data-nd93-budget-cta className="min-h-11 max-sm:w-full">

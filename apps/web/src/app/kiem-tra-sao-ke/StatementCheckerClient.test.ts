@@ -5,6 +5,7 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { OBJECT_URL_REVOKE_DELAY_MS } from "@/lib/client-download"
 import {
   analyzeSampleBank,
   makeReferenceCode,
@@ -2011,5 +2012,138 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     expect(normalizeText(container.querySelector("[data-local-file-name]")?.textContent)).toContain("file-a-valid.csv")
     expect(normalizeText(container.querySelector("[data-file-sha256-value]")?.textContent)).toBe(expectedShaA)
     expect(normalizeText(container.querySelector("[data-print-sha256]")?.textContent)).toBe(expectedShaA)
+  })
+
+  it("uses Firefox-safe triggerBlobDownload, honest Zero-Memo copy, local Zero-Memo GV-DEMO rejection, and conditional A4 QR copy without SHA-256 on sample presets (DOS/Give#818)", async () => {
+    renderChecker()
+
+    // 1. Initial built-in sample preset (!printModel.sha256Hex): A4 VerificationQrCard describes sample dataset honestly
+    const sampleQrCard = container.querySelector("[data-statement-print-report] [data-verification-qr-card]")!
+    expect(sampleQrCard).not.toBeNull()
+    const sampleQrText = normalizeText(sampleQrCard.textContent)
+    expect(sampleQrText).toContain(
+      "Bản in này được xuất từ bộ dữ liệu mẫu minh họa dựng sẵn trên Give.vn (không có tệp gốc cục bộ hay mã băm SHA-256)."
+    )
+    const sampleNote = normalizeText(sampleQrCard.querySelector("[data-verification-qr-non-payment]")?.textContent)
+    expect(sampleNote).not.toContain("SHA-256")
+
+    // 2. Honest Zero-Memo checkbox label, InfoTip, and aria-live announcement
+    const zeroMemoLabel = normalizeText(container.querySelector("[data-zero-memo-csv-label]")?.textContent)
+    expect(zeroMemoLabel).toContain("Ẩn toàn bộ lời nhắn tự do (giữ ngày, loại GD, số tiền, số dư, TK đã che & mã GV)")
+    const zeroMemoToggle = container.querySelector<HTMLButtonElement>("[data-zero-memo-csv-toggle]")!
+    const zeroMemoTooltipId = zeroMemoToggle.getAttribute("aria-describedby") ?? ""
+    const zeroMemoTooltipText = normalizeText(document.getElementById(zeroMemoTooltipId)?.textContent)
+    expect(zeroMemoTooltipText).toContain("vẫn giữ nguyên ngày giao dịch, loại thu/chi, số tiền, số dư sau GD")
+    expect(zeroMemoTooltipText).toContain("tài khoản đối ứng đã che và mã đối soát GV hợp lệ")
+
+    act(() => {
+      zeroMemoToggle.click()
+    })
+    const liveAnnouncement = normalizeText(container.querySelector("[data-checker-live]")?.textContent)
+    expect(liveAnnouncement).toContain(
+      "giữ ngày, loại giao dịch, số tiền, số dư, tài khoản đối ứng đã che và mã đối soát GV hợp lệ"
+    )
+
+    // 3. Built-in sample Zero-Memo CSV download preserves GV-DEMO-* and uses Firefox-safe triggerBlobDownload
+    const capturedBlobs: Blob[] = []
+    let anchorWasInBodyOnClick = false
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((obj: Blob | MediaSource) => {
+      capturedBlobs.push(obj as Blob)
+      return `blob:https://give.vn/dl-818-${capturedBlobs.length}`
+    })
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    function captureAnchorBody(this: HTMLAnchorElement) {
+      anchorWasInBodyOnClick = document.body.contains(this)
+    }
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(captureAnchorBody)
+
+    try {
+      vi.useFakeTimers()
+      try {
+        const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!
+        act(() => {
+          exportBtn.click()
+        })
+        expect(anchorWasInBodyOnClick).toBe(true)
+        expect(document.body.querySelector('a[href^="blob:https://give.vn/dl-818-"]')).toBeNull()
+        expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+
+        // triggerBlobDownload defers URL.revokeObjectURL by OBJECT_URL_REVOKE_DELAY_MS (10s), not 1s
+        vi.advanceTimersByTime(1_000)
+        expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(OBJECT_URL_REVOKE_DELAY_MS - 1_000)
+        expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:https://give.vn/dl-818-1")
+      } finally {
+        vi.useRealTimers()
+      }
+
+      const sampleZeroMemoCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[0].arrayBuffer())
+      )
+      expect(sampleZeroMemoCsv).toContain("GV-DEMO-204")
+
+      // 4. Local-file Strict Zero-Memo CSV rejects GV-DEMO-* tokens while keeping checksum-valid GV codes,
+      //    and A4 VerificationQrCard upgrades to SHA-256 local-file verification copy once fileSha256 resolves
+      const validGv = makeReferenceCode("5M8P2W")
+      const localCsvWithDemo = [
+        "NGÂN HÀNG TMCP NGOẠI THƯƠNG VIỆT NAM - VIETCOMBANK",
+        "Ngày giao dịch,Số tham chiếu,Số tiền ghi nợ,Số tiền ghi có,Số dư,Nội dung giao dịch",
+        `12/12/2026,VCB01,0,2.500.000,12.500.000,"${validGv} GV-DEMO-999 NGUYEN BI MAT"`,
+        '13/12/2026,VCB02,0,500.000,13.000.000,"GV-DEMO-LEAK01 TRAN THI AN DANH"',
+        '14/12/2026,VCB03,0,700.000,13.700.000,"GV-DEMO-0912345678 -GV-DEMO-0987654321 HÀGV-DEMO-0901234567 GV-DEMO-TK123456"',
+      ].join("\n")
+
+      const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      await selectFile(fileInput, new File([localCsvWithDemo], "local-818.csv", { type: "text/csv" }))
+      await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-value]")))
+
+      // Screen <RefCode> and masked ledger cells NEVER leak raw PII disguised inside GV-DEMO-* tokens
+      const ledgerText = normalizeText(container.querySelector("[data-statement-ledger-card]")?.textContent)
+      expect(ledgerText).not.toContain("0912345678")
+      expect(ledgerText).not.toContain("0987654321")
+      expect(ledgerText).not.toContain("0901234567")
+      expect(ledgerText).not.toContain("TK123456")
+
+      const localQrCard = container.querySelector("[data-statement-print-report] [data-verification-qr-card]")!
+      expect(normalizeText(localQrCard.textContent)).toContain(
+        "thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư BigInt"
+      )
+
+      const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!
+      act(() => {
+        exportBtn.click()
+      })
+      expect(capturedBlobs).toHaveLength(2)
+      const localZeroMemoCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[1].arrayBuffer())
+      )
+      expect(localZeroMemoCsv).toContain(`[Đã ẩn lời nhắn — Mã đối soát: ${validGv}]`)
+      expect(localZeroMemoCsv).not.toContain("GV-DEMO-999")
+      expect(localZeroMemoCsv).not.toContain("GV-DEMO-LEAK01")
+      expect(localZeroMemoCsv).not.toContain("0912345678")
+      expect(localZeroMemoCsv).not.toContain("TK123456")
+
+      // Standard CSV (zeroMemo: false) also leaks zero PII and omits GV-DEMO-* from Column 5 on local files
+      act(() => {
+        zeroMemoToggle.click()
+      })
+      act(() => {
+        exportBtn.click()
+      })
+      expect(capturedBlobs).toHaveLength(3)
+      const localStandardCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[2].arrayBuffer())
+      )
+      expect(localStandardCsv).toContain(`,${validGv},${validGv} GV-DEMO-999 NGUYEN BI MAT,`)
+      expect(localStandardCsv).toContain(",,GV-DEMO-LEAK01 TRAN THI AN DANH,")
+      expect(localStandardCsv).not.toContain("0912345678")
+      expect(localStandardCsv).not.toContain("0987654321")
+      expect(localStandardCsv).not.toContain("0901234567")
+      expect(localStandardCsv).not.toContain("TK123456")
+    } finally {
+      createObjectUrlSpy.mockRestore()
+      revokeObjectUrlSpy.mockRestore()
+      anchorClickSpy.mockRestore()
+    }
   })
 })
