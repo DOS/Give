@@ -359,7 +359,7 @@ describe("PledgeForm (DOS/Give#216)", () => {
       expect(anonPopover.getAttribute("role")).toBe("tooltip")
       expect(anonPopover.textContent).toContain("Trang sao kê công khai của ngân hàng")
 
-      const anonTrigger = anonPopover.parentElement?.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+      const anonTrigger = anonPopover.parentElement!.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
       expect(anonTrigger.closest("label")).toBeNull()
       expect(anonInput.checked).toBe(false)
       act(() => anonTrigger.click())

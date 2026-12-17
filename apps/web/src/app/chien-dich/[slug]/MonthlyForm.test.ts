@@ -172,7 +172,7 @@ describe("MonthlyForm quick-pick VND amounts & formatting (DOS/Give#357)", () =>
     expect(anonInfo.getAttribute("role")).toBe("tooltip")
     expect(anonInfo.textContent).toContain("mỗi tháng một lần")
 
-    const anonTrigger = anonInfo.parentElement?.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    const anonTrigger = anonInfo.parentElement!.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
     expect(anonTrigger.closest("label")).toBeNull()
     expect(anonCheckbox.checked).toBe(false)
     act(() => {
