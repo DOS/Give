@@ -2148,8 +2148,21 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
   })
 
   it("keeps rendered copy, InfoTips, aria-labels, live announcements, and A4 print report free of BigInt, RAM, PII, and Web Crypto jargon across all states (DOS/Give#828)", async () => {
-    const jargonPattern = /BigInt|\bRAM\b|\bPII\b|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc/i
+    const jargonPattern =
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc/iu
     const collectUserFacingCopy = () => {
+      const textParts: string[] = []
+      const collectTextNodes = (node: Node) => {
+        if (node.nodeType === 3) {
+          const value = node.nodeValue?.trim()
+          if (value) textParts.push(value)
+          return
+        }
+        for (const child of Array.from(node.childNodes)) {
+          collectTextNodes(child)
+        }
+      }
+      collectTextNodes(container)
       const labels = Array.from(container.querySelectorAll("[aria-label], [placeholder], [title], [alt]"))
         .flatMap((el) => [
           el.getAttribute("aria-label") ?? "",
@@ -2158,8 +2171,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
           el.getAttribute("alt") ?? "",
         ])
         .filter(Boolean)
-        .join(" ")
-      return `${normalizeText(container.textContent)} ${labels}`
+      return normalizeText([...textParts, ...labels].join(" "))
     }
 
     // 1. Preloaded 0-click sample state (including hidden A4 print report)

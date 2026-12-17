@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 import StatementCheckerPage, { metadata } from "./page"
 
 const ENGINEERING_JARGON_REGEX =
-  /BigInt|\bRAM\b|\bPII\b|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc|digital\s*PDF|zero-custody|append-only|all-or-nothing/i
+  /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc|digital\s*PDF|zero-custody|append-only|all-or-nothing/iu
 
 function renderCheckerPage() {
   const html = renderToStaticMarkup(createElement(StatementCheckerPage)).replace(/\u00a0/g, " ")
@@ -331,6 +331,19 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
   it("eliminates BigInt, RAM, PII, Web Crypto, and hex/byte engineering jargon across rendered UI, accessible labels, metadata, and FAQ JSON-LD (DOS/Give#828)", () => {
     const { doc } = renderCheckerPage()
 
+    const bodyTextParts: string[] = []
+    const collectTextNodes = (node: Node) => {
+      if (node.nodeType === 3) {
+        const value = node.nodeValue?.trim()
+        if (value) bodyTextParts.push(value)
+        return
+      }
+      for (const child of Array.from(node.childNodes)) {
+        collectTextNodes(child)
+      }
+    }
+    collectTextNodes(doc.body)
+
     const accessibleLabels = Array.from(doc.querySelectorAll("[aria-label], [placeholder], [title], [alt]"))
       .flatMap((el) => [
         el.getAttribute("aria-label") ?? "",
@@ -342,7 +355,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
       .join(" ")
 
     for (const surface of [
-      doc.body.textContent ?? "",
+      bodyTextParts.join(" "),
       accessibleLabels,
       String(metadata.title ?? ""),
       String(metadata.description ?? ""),
