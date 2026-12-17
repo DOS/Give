@@ -156,11 +156,19 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
 
     expect(new Set([day1[0].id, day2[0].id, day3[0].id])).toEqual(new Set([LINK_1_ID, LINK_2_ID, LINK_3_ID]))
 
-    // Resuming from a cursor preserves strict ascending order without rotation.
-    const resumed = orderLinksForSweep(links, new Date("2026-12-18T19:00:00.000Z"), {
+    // Resuming from a rotated cursor preserves wrapped links after the cursor.
+    const dayWithWrap = new Date("2026-12-18T19:00:00.000Z") // VN 2026-12-19 => [L2, L3, L1]
+    expect(orderLinksForSweep(links, dayWithWrap).map((l) => l.id)).toEqual([LINK_2_ID, LINK_3_ID, LINK_1_ID])
+    const resumedRotated = orderLinksForSweep(links, new Date("2026-12-20T19:00:00.000Z"), {
+      startFromLinkId: `2026-12-19:${LINK_3_ID}`,
+    })
+    expect(resumedRotated.map((l) => l.id)).toEqual([LINK_3_ID, LINK_1_ID])
+
+    // Resuming from a plain linkId cursor preserves ascending order without rotation.
+    const resumedPlain = orderLinksForSweep(links, dayWithWrap, {
       startFromLinkId: LINK_2_ID,
     })
-    expect(resumed.map((l) => l.id)).toEqual([LINK_2_ID, LINK_3_ID])
+    expect(resumedPlain.map((l) => l.id)).toEqual([LINK_2_ID, LINK_3_ID])
   })
 
   it("classifies lapsed plan / subscription errors cleanly", () => {
@@ -663,5 +671,136 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
         skippedCount: 3,
       })
     )
+  })
+
+  it("resumes a daily-rotated cursor across a wrap boundary without skipping wrapped links", async () => {
+    const controller = new AbortController()
+    const makeThreeLinksDb = () =>
+      fakeDb((call) => {
+        if (call.target === "tingee_links") {
+          return {
+            data: [
+              makeLinkRow({ id: LINK_1_ID, receiving_account_id: ACCT_1_ID, tingee_merchant_id: "10042" }),
+              makeLinkRow({
+                id: LINK_2_ID,
+                receiving_account_id: ACCT_2_ID,
+                tingee_merchant_id: "20099",
+                account_number: "987654321",
+                va_account_number: "9900987654321",
+              }),
+              makeLinkRow({
+                id: LINK_3_ID,
+                receiving_account_id: ACCT_3_ID,
+                tingee_merchant_id: "30099",
+                account_number: "555666777",
+                va_account_number: "9900555666777",
+              }),
+            ],
+          }
+        }
+        if (call.target === "bank_transactions") return { data: [] }
+        return undefined
+      }) as unknown as Db
+
+    // VN 2026-12-19 rotates [L1, L2, L3] -> [L2, L3, L1]. Abort while processing L3 so wrapped L1 is skipped.
+    const vaForMerchant = (merchantId?: number) => {
+      if (merchantId === 20099) {
+        return makeVaRecord({ merchantId: 20099, accountNumber: "987654321", vaAccountNumber: "9900987654321" })
+      }
+      if (merchantId === 30099) {
+        return makeVaRecord({ merchantId: 30099, accountNumber: "555666777", vaAccountNumber: "9900555666777" })
+      }
+      return makeVaRecord({ merchantId: 10042 })
+    }
+
+    const run1Client = makeClient({
+      getVaPaging: vi.fn(async (input: TingeeGetVaPagingInput) => {
+        if (input.merchantId === 30099) {
+          controller.abort()
+        }
+        return { totalCount: 1, items: [vaForMerchant(input.merchantId)] }
+      }),
+    })
+
+    const run1 = await reconcileTingeeAccounts(makeThreeLinksDb(), {
+      client: run1Client,
+      now: new Date("2026-12-18T19:00:00.000Z"),
+      signal: controller.signal,
+    })
+
+    expect(run1.ok).toBe(false)
+    expect(run1.accounts.map((a) => a.linkId)).toEqual([LINK_2_ID, LINK_3_ID])
+    expect(run1.accountsSkipped).toBe(1)
+    expect(run1.nextCursor).toBe(`2026-12-19:${LINK_3_ID}`)
+
+    // Resuming even on a later calendar day replays exact 2026-12-19 rotation from L3 -> [L3, L1].
+    const run2Client = makeClient({
+      getVaPaging: vi.fn(async (input: TingeeGetVaPagingInput) => ({
+        totalCount: 1,
+        items: [vaForMerchant(input.merchantId)],
+      })),
+    })
+
+    const run2 = await reconcileTingeeAccounts(makeThreeLinksDb(), {
+      client: run2Client,
+      now: new Date("2026-12-19T19:00:00.000Z"),
+      startFromLinkId: run1.nextCursor,
+    })
+
+    expect(run2.ok).toBe(true)
+    expect(run2.accounts.map((a) => a.linkId)).toEqual([LINK_3_ID, LINK_1_ID])
+    expect(run2.accountsSkipped).toBe(0)
+    expect(run2.nextCursor).toBeNull()
+  })
+
+  it("ignores older-VA rows and window-edge rows when computing missingInTingee", async () => {
+    const now = new Date("2026-12-17T19:00:00.000Z")
+    // Default rolling window is 3 days: 2026-12-14T19:00:00Z .. 2026-12-17T19:00:00Z.
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [makeLinkRow()] }
+      if (call.target === "bank_transactions") {
+        return {
+          data: [
+            // Older unlinked VA on the same receiving account -> must NOT be flagged missingInTingee.
+            {
+              id: "btx-old-va",
+              direction: "in",
+              booked_at: "2026-12-16T10:00:00.000Z",
+              raw: { vaAccountNumber: "9900OLDVA0000", accountNumber: "123456789" },
+            },
+            // Within 10-minute edge tolerance of window start and end -> must NOT be flagged missingInTingee.
+            { id: "btx-edge-start", direction: "in", booked_at: "2026-12-14T19:02:00.000Z" },
+            { id: "btx-edge-end", direction: "in", booked_at: "2026-12-17T18:58:00.000Z" },
+            // Genuine mid-window missing row belonging to current VA -> MUST be flagged missingInTingee.
+            {
+              id: "btx-genuine-missing",
+              direction: "in",
+              booked_at: "2026-12-16T12:00:00.000Z",
+              raw: { vaAccountNumber: "9900123456789", accountNumber: "123456789" },
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transaction_sources") {
+        return {
+          data: [
+            { bank_transaction_id: "btx-old-va", source_record_id: "tx-old-va" },
+            { bank_transaction_id: "btx-edge-start", source_record_id: "tx-edge-start" },
+            { bank_transaction_id: "btx-edge-end", source_record_id: "tx-edge-end" },
+            { bank_transaction_id: "btx-genuine-missing", source_record_id: "tx-genuine-missing" },
+          ],
+        }
+      }
+      if (call.target === "transaction_matches") return { data: [] }
+      return undefined
+    }) as unknown as Db
+
+    const summary = await reconcileTingeeAccounts(db, { client: makeClient(), now })
+
+    expect(summary.ok).toBe(true)
+    expect(summary.missingInTingee).toBe(1)
+    expect(summary.accounts[0].dailyDiscrepancies).toEqual([
+      { day: "2026-12-16", missingInGiveBeforeRun: 0, missingInTingee: 1 },
+    ])
   })
 })

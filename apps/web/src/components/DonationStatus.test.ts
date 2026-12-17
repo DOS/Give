@@ -512,4 +512,52 @@ describe("DonationStatus live status watcher (DOS/Give#29)", () => {
     })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
+
+  it("keeps the original 30-minute poll budget when status flips from awaiting_transfer to expired", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-17T08:00:00.000Z"))
+    const startMs = Date.now()
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const elapsed = Date.now() - startMs
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: elapsed >= 25 * 60_000 ? "expired" : "awaiting_transfer",
+          received_amount: 0,
+          confirmed_at: null,
+        }),
+      } as Response
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 30 * 60_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    // Advance 30 minutes total (flips to expired at 25m); budget must NOT reset for another 30m.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30 * 60_000 + POLL_SLOW_INTERVAL_MS)
+    })
+    const callsAt30m = fetchSpy.mock.calls.length
+    expect(container.textContent).toContain("Kiểm tra lại")
+
+    // Advancing another 5 minutes must issue zero additional polls.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+    })
+    expect(fetchSpy.mock.calls.length).toBe(callsAt30m)
+  })
 })

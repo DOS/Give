@@ -78,6 +78,8 @@ export function DonationStatus({
   // so expired donations keep watching at the slow 15s cadence until received or 30m elapse.
   const canWatch = status.status === "awaiting_transfer" || status.status === "expired"
   const isExpiredStatus = status.status === "expired"
+  const isExpiredRef = useRef(isExpiredStatus)
+  isExpiredRef.current = isExpiredStatus
   const [issuedAt, setIssuedAt] = useState<string | null>(receipt?.issuedAt ?? null)
   const [watch, setWatch] = useState<Watch>(canWatch ? "watching" : "paused")
   const [qrExpired, setQrExpired] = useState(qrExpiredAtRender)
@@ -142,7 +144,7 @@ export function DonationStatus({
         setWatch(next)
         return
       }
-      let nextExpired = isExpiredStatus
+      let nextExpired = isExpiredRef.current
       if (next) {
         setStatus(next)
         if (isDonationReceiptEligible({ status: next.status, receivedAmount: next.received_amount })) {
@@ -150,6 +152,7 @@ export function DonationStatus({
         }
         if (next.status !== "awaiting_transfer" && next.status !== "expired") return
         nextExpired = next.status === "expired"
+        isExpiredRef.current = nextExpired
       }
       if (Date.now() - startedAt >= POLL_WINDOW_MS) {
         setWatch("paused")
@@ -185,7 +188,7 @@ export function DonationStatus({
     const shouldRunNow = resumeNow.current
     resumeNow.current = false
     if (!document.hidden) {
-      scheduleNext(shouldRunNow, isExpiredStatus)
+      scheduleNext(shouldRunNow, isExpiredRef.current)
     }
 
     return () => {
@@ -195,7 +198,7 @@ export function DonationStatus({
       document.removeEventListener("visibilitychange", onVisibilityChange)
       window.removeEventListener("online", onOnline)
     }
-  }, [watch, canWatch, isExpiredStatus, check])
+  }, [watch, canWatch, check])
 
   // Counted from the server's figure, not the browser's clock.
   useEffect(() => {

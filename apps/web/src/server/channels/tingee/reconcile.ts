@@ -48,11 +48,13 @@ export const RECONCILE_DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1_000
 export const RECONCILE_OVERLAP_MS = 2 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_PAGES_PER_WINDOW = 50
+export const MISSING_IN_TINGEE_EDGE_TOLERANCE_MS = 10 * 60 * 1_000
 
 const ACTIVE_LINK_PAGE_SIZE = 200
 const DB_PAGE_SIZE = 500
 const DB_IN_BATCH_SIZE = 200
 const DAY_MS = 24 * 60 * 60 * 1_000
+const ROTATED_CURSOR_RE = /^(\d{4}-\d{2}-\d{2}):([^\s:]+)$/
 
 const ACTIVE_TINGEE_LINK_COLUMNS =
   "id, receiving_account_id, tingee_merchant_id, tingee_shop_id, merchant_account_number_id, bank_bin, account_number, va_account_number, link_mode, notifies_debit, status"
@@ -312,12 +314,50 @@ export function isLapsedPlanOrSubscriptionError(error: unknown): boolean {
   return false
 }
 
+function parseCalendarDayIndex(day: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!match) return null
+  const y = Number(match[1])
+  const m = Number(match[2])
+  const d = Number(match[3])
+  const utc = Date.UTC(y, m - 1, d)
+  const check = new Date(utc)
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() + 1 !== m || check.getUTCDate() !== d) {
+    return null
+  }
+  return Math.floor(utc / DAY_MS)
+}
+
+function parseReconcileCursor(raw: string | null | undefined): { rotationDay: string | null; linkId: string } | null {
+  const trimmed = raw?.trim() ?? ""
+  if (trimmed === "") return null
+  const rotatedMatch = ROTATED_CURSOR_RE.exec(trimmed)
+  if (rotatedMatch) {
+    const [, day, linkId] = rotatedMatch
+    if (parseCalendarDayIndex(day) !== null) {
+      return { rotationDay: day, linkId }
+    }
+  }
+  return { rotationDay: null, linkId: trimmed }
+}
+
+function rotateSortedLinks(sorted: readonly TingeeLink[], rotationDay: string): TingeeLink[] {
+  if (sorted.length <= 1) return [...sorted]
+  const dayIndex = parseCalendarDayIndex(rotationDay)
+  if (dayIndex === null) return [...sorted]
+  const offset = ((dayIndex % sorted.length) + sorted.length) % sorted.length
+  return offset === 0 ? [...sorted] : [...sorted.slice(offset), ...sorted.slice(0, offset)]
+}
+
 /**
  * Orders active links for fair sweeping:
- * - When resuming from `startFromLinkId`, starts at the first link with `id >= startFromLinkId`
- *   without rotating.
- * - Otherwise, rotates the starting index by the Vietnam calendar day so no link at the end
- *   of UUID order can be permanently starved if an earlier account exhausts the deadline.
+ * - When resuming from a rotated cursor (`YYYY-MM-DD:<linkId>`), reconstructs the
+ *   exact rotated order for that Vietnam day and slices from `<linkId>` so wrapped
+ *   links after the cursor are never skipped.
+ * - When resuming from a plain `<linkId>` cursor, starts at `id >= cursor` in
+ *   ascending order.
+ * - Otherwise, rotates the starting index by the Vietnam calendar day so no link at
+ *   the end of UUID order can be permanently starved across runs.
  */
 export function orderLinksForSweep(
   links: readonly TingeeLink[],
@@ -326,16 +366,19 @@ export function orderLinksForSweep(
 ): TingeeLink[] {
   if (links.length === 0) return []
   const sorted = [...links].sort((a, b) => a.id.localeCompare(b.id))
-  const cursor = options?.startFromLinkId?.trim() ?? ""
-  if (cursor !== "") {
-    return sorted.filter((link) => link.id.localeCompare(cursor) >= 0)
+  const parsedCursor = parseReconcileCursor(options?.startFromLinkId)
+  if (parsedCursor) {
+    if (parsedCursor.rotationDay) {
+      const rotated = rotateSortedLinks(sorted, parsedCursor.rotationDay)
+      const idx = rotated.findIndex((link) => link.id === parsedCursor.linkId)
+      return idx >= 0 ? rotated.slice(idx) : rotated
+    }
+    return sorted.filter((link) => link.id.localeCompare(parsedCursor.linkId) >= 0)
   }
   if (options?.rotateDaily === false || sorted.length <= 1) {
     return sorted
   }
-  const vnDayIndex = Math.floor((now.getTime() + VN_UTC_OFFSET_MS) / DAY_MS)
-  const offset = ((vnDayIndex % sorted.length) + sorted.length) % sorted.length
-  return offset === 0 ? sorted : [...sorted.slice(offset), ...sorted.slice(0, offset)]
+  return rotateSortedLinks(sorted, vietnamCalendarDay(now))
 }
 
 /**
@@ -370,14 +413,32 @@ export async function listActiveTingeeLinks(db: Db, signal?: AbortSignal): Promi
 }
 
 interface ExistingGiveTingeeSnapshot {
-  /** Existing Tingee `source_record_id` -> `{ bankTransactionId, day }` in `[since, until]`. */
-  sourceRecords: Map<string, { bankTransactionId: string; day: string }>
+  /** Existing Tingee `source_record_id` -> metadata in `[since, until]`. */
+  sourceRecords: Map<string, { bankTransactionId: string; day: string; bookedAtMs: number; matchesLink: boolean }>
   /** Incoming Tingee-sourced `bank_transactions.id` already in Give prior to this run. */
   incomingTxIds: Set<string>
   /** Subset of `incomingTxIds` matched automatically (`matched_by = 'auto_reference'`). */
   autoMatchedIncomingTxIds: Set<string>
   /** Subset of `incomingTxIds` matched manually (`matched_by = 'manual'`). */
   manualMatchedIncomingTxIds: Set<string>
+}
+
+function doesRawBelongToLink(raw: unknown, link: TingeeLink): boolean {
+  if (!isPlainRecord(raw)) return true
+  const rawMerchant = optIdString(raw.merchantId)
+  if (link.tingeeMerchantId && rawMerchant !== null && rawMerchant !== link.tingeeMerchantId) {
+    return false
+  }
+  const rawVa = normalizeAccountToken(typeof raw.vaAccountNumber === "string" ? raw.vaAccountNumber : null)
+  const rawAcct = normalizeAccountToken(typeof raw.accountNumber === "string" ? raw.accountNumber : null)
+  if (link.linkMode === "va") {
+    if (rawVa !== null && rawVa !== link.vaAccountNumber) return false
+    if (rawAcct !== null && rawAcct !== link.accountNumber) return false
+    return true
+  }
+  if (rawAcct !== null && rawAcct !== link.accountNumber) return false
+  if (rawVa !== null && rawVa !== link.vaAccountNumber && rawVa !== link.accountNumber) return false
+  return true
 }
 
 async function fetchMatchProvenance(
@@ -410,18 +471,18 @@ async function fetchMatchProvenance(
 
 async function loadExistingGiveTingeeSnapshot(
   db: Db,
-  receivingAccountId: string,
+  link: TingeeLink,
   since: Date,
   until: Date,
   signal?: AbortSignal
 ): Promise<ExistingGiveTingeeSnapshot> {
-  const txRows: Array<{ id: string; direction: string; booked_at: string }> = []
+  const txRows: Array<{ id: string; direction: string; booked_at: string; raw: unknown }> = []
   let offset = 0
   while (true) {
     let query = db
       .from("bank_transactions")
-      .select("id, direction, booked_at")
-      .eq("receiving_account_id", receivingAccountId)
+      .select("id, direction, booked_at, raw")
+      .eq("receiving_account_id", link.receivingAccountId)
       .gte("booked_at", since.toISOString())
       .lte("booked_at", until.toISOString())
       .order("booked_at", { ascending: true })
@@ -438,14 +499,17 @@ async function loadExistingGiveTingeeSnapshot(
         typeof raw.direction === "string" &&
         typeof raw.booked_at === "string"
       ) {
-        txRows.push({ id: raw.id, direction: raw.direction, booked_at: raw.booked_at })
+        txRows.push({ id: raw.id, direction: raw.direction, booked_at: raw.booked_at, raw: raw.raw })
       }
     }
     if (batch.length < DB_PAGE_SIZE) break
     offset += batch.length
   }
 
-  const sourceRecords = new Map<string, { bankTransactionId: string; day: string }>()
+  const sourceRecords = new Map<
+    string,
+    { bankTransactionId: string; day: string; bookedAtMs: number; matchesLink: boolean }
+  >()
   const incomingTxIds = new Set<string>()
   if (txRows.length === 0) {
     return {
@@ -464,7 +528,7 @@ async function loadExistingGiveTingeeSnapshot(
     let srcQuery = db
       .from("bank_transaction_sources")
       .select("bank_transaction_id, source_record_id")
-      .eq("receiving_account_id", receivingAccountId)
+      .eq("receiving_account_id", link.receivingAccountId)
       .eq("source", "tingee")
       .in("bank_transaction_id", batchIds)
     if (signal) srcQuery = srcQuery.abortSignal(signal)
@@ -479,8 +543,14 @@ async function loadExistingGiveTingeeSnapshot(
         const tx = txById.get(raw.bank_transaction_id)
         if (!tx) continue
         const booked = new Date(tx.booked_at)
-        const day = Number.isFinite(booked.getTime()) ? vietnamCalendarDay(booked) : tx.booked_at.slice(0, 10)
-        sourceRecords.set(raw.source_record_id.trim(), { bankTransactionId: tx.id, day })
+        const bookedAtMs = booked.getTime()
+        const day = Number.isFinite(bookedAtMs) ? vietnamCalendarDay(booked) : tx.booked_at.slice(0, 10)
+        sourceRecords.set(raw.source_record_id.trim(), {
+          bankTransactionId: tx.id,
+          day,
+          bookedAtMs,
+          matchesLink: doesRawBelongToLink(tx.raw, link),
+        })
         if (tx.direction === "in") {
           incomingTxIds.add(tx.id)
         }
@@ -756,7 +826,7 @@ async function reconcileSingleLink(
   }
 
   // Step 2: Snapshot existing Give Tingee-sourced transactions in [since, now] prior to writes.
-  const preRun = await loadExistingGiveTingeeSnapshot(db, link.receivingAccountId, since, now, options.signal)
+  const preRun = await loadExistingGiveTingeeSnapshot(db, link, since, now, options.signal)
   const trackedIncomingTxIds = new Set<string>(preRun.incomingTxIds)
   const autoMatchedIncomingTxIds = new Set<string>(preRun.autoMatchedIncomingTxIds)
   const manualMatchedIncomingTxIds = new Set<string>(preRun.manualMatchedIncomingTxIds)
@@ -1075,8 +1145,16 @@ async function reconcileSingleLink(
   }
 
   // Step 5: Detect Give Tingee-sourced rows missing from Tingee's response (only when paging completed cleanly).
+  // Exclude rows belonging to a different/historical VA link on the same receiving account and rows within the
+  // window-edge clock-skew tolerance band so boundary rounding cannot trigger false positives.
   if (!txFetchError && !report.truncated && !report.incomplete && !aborted) {
+    const edgeMinMs = since.getTime() + MISSING_IN_TINGEE_EDGE_TOLERANCE_MS
+    const edgeMaxMs = now.getTime() - MISSING_IN_TINGEE_EDGE_TOLERANCE_MS
     for (const [sourceRecordId, info] of preRun.sourceRecords) {
+      if (!info.matchesLink) continue
+      if (Number.isFinite(info.bookedAtMs) && (info.bookedAtMs < edgeMinMs || info.bookedAtMs > edgeMaxMs)) {
+        continue
+      }
       if (!seenValidTingeeIds.has(sourceRecordId)) {
         report.missingInTingee += 1
         recordDayDelta(dailyMap, info.day, "missingInTingee")
@@ -1137,6 +1215,13 @@ export async function reconcileTingeeAccounts(
   })
 
   const activeLinks = await listActiveTingeeLinks(db, options.signal)
+  const parsedInputCursor = parseReconcileCursor(options.startFromLinkId)
+  const activeRotationDay = parsedInputCursor
+    ? parsedInputCursor.rotationDay
+    : options.rotateDaily === false
+      ? null
+      : vietnamCalendarDay(now)
+  const formatCursor = (linkId: string) => (activeRotationDay ? `${activeRotationDay}:${linkId}` : linkId)
   const orderedLinks = orderLinksForSweep(activeLinks, now, {
     startFromLinkId: options.startFromLinkId,
     rotateDaily: options.rotateDaily,
@@ -1176,7 +1261,7 @@ export async function reconcileTingeeAccounts(
     if (options.signal?.aborted) {
       const remaining = orderedLinks.length - i
       summary.accountsSkipped += remaining
-      summary.nextCursor = link.id
+      summary.nextCursor = formatCursor(link.id)
       summary.alerts.push({
         code: "reconcile_deadline_exceeded",
         severity: "error",
@@ -1219,7 +1304,7 @@ export async function reconcileTingeeAccounts(
       if (outcome.aborted) {
         const remaining = orderedLinks.length - i - 1
         summary.accountsSkipped += remaining
-        summary.nextCursor = link.id
+        summary.nextCursor = formatCursor(link.id)
         summary.alerts.push({
           code: "reconcile_deadline_exceeded",
           severity: "error",
@@ -1270,7 +1355,7 @@ export async function reconcileTingeeAccounts(
       if (isAbort) {
         const remaining = orderedLinks.length - i - 1
         summary.accountsSkipped += remaining
-        summary.nextCursor = link.id
+        summary.nextCursor = formatCursor(link.id)
         summary.alerts.push({
           code: "reconcile_deadline_exceeded",
           severity: "error",
