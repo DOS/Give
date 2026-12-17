@@ -61,8 +61,8 @@ describe("GET /api/cron/reprocess-inbound", () => {
     expect(state.calls).toHaveLength(0)
   })
 
-  it("runs the statement_import processor and counts other channels' events as waiting", async () => {
-    // Four pending events of channels without a processor; none of statement_import.
+  it("runs the registered statement_import and tingee processors and counts other channels' events as waiting", async () => {
+    // Four pending events of channels without a processor; none of statement_import or tingee.
     state.handler = (call) => (op(call, "select")?.[1] ? { count: 4 } : { data: [] })
     for (let run = 0; run < 2; run += 1) {
       const response = await GET(request(`Bearer ${SECRET}`))
@@ -76,8 +76,8 @@ describe("GET /api/cron/reprocess-inbound", () => {
       ["is", "parked_at", null],
     ])
     expect(op(state.calls[0], "eq")).toEqual(["signature_valid", true])
-    expect(op(state.calls[0], "not")).toEqual(["channel", "in", "(statement_import)"])
-    expect(op(state.calls[1], "in")).toEqual(["channel", ["statement_import"]])
+    expect(op(state.calls[0], "not")).toEqual(["channel", "in", "(statement_import,tingee)"])
+    expect(op(state.calls[1], "in")).toEqual(["channel", ["statement_import", "tingee"]])
     expect(op(state.calls[1], "eq")).toEqual(["signature_valid", true])
   })
 

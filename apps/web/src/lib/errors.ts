@@ -298,6 +298,26 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_SPONSOR_URL_INVALID: "Đường dẫn nhà tài trợ phải bắt đầu bằng https:// và không chứa ký tự điều khiển.",
   GIVE_TRANSACTION_ALREADY_RECONCILED:
     "Giao dịch ngân hàng này đã được đối soát (khớp ủng hộ, giải trình, chuyển nội bộ, hoàn trả hoặc gắn đợt tài trợ khác). Hãy tải lại trang.",
+  // Tingee automatic bank transfer confirmation links (DOS/Give#24, #25).
+  GIVE_TINGEE_ACCOUNT_ALREADY_LINKED: "Tài khoản này đã được kết nối tự động hoặc đang chờ xác nhận ngân hàng.",
+  GIVE_TINGEE_VA_ALREADY_LINKED: "Số tài khoản nhận này đã được gắn kết nối tự động với một tài khoản khác.",
+  GIVE_TINGEE_LINK_NOT_FOUND: "Không tìm thấy kết nối tự động của tài khoản này. Hãy tải lại trang.",
+  GIVE_TINGEE_LINK_NOT_PENDING:
+    "Phiên kết nối ngân hàng này đã hoàn tất hoặc không còn hiệu lực. Hãy bắt đầu kết nối lại.",
+  GIVE_TINGEE_LINK_ALREADY_ACTIVE_MISMATCH: "Tài khoản này đã được kết nối tự động với một tài khoản ngân hàng khác.",
+  GIVE_TINGEE_VA_INVALID: "Thông tin tài khoản nhận không hợp lệ. Hãy thử lại.",
+  GIVE_TINGEE_BANK_BIN_MISMATCH: "Ngân hàng đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
+  GIVE_TINGEE_ACCOUNT_NUMBER_MISMATCH: "Số tài khoản đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
+  GIVE_TINGEE_LINK_NOT_ACTIVE: "Tài khoản này chưa có kết nối tự động đang hoạt động.",
+  // Cross-channel Tingee <-> statement pairing & bank ID proof rules (DOS/Give#57).
+  GIVE_BANK_BIN_INVALID: "Mã ngân hàng (BIN 6 chữ số) không hợp lệ.",
+  GIVE_SETTING_INVALID: "Giá trị cấu hình không hợp lệ.",
+  GIVE_SETTING_NOTE_REQUIRED: "Ghi chú là bắt buộc khi thay đổi cấu hình hoặc bằng chứng đối soát.",
+  GIVE_TINGEE_VIA_INVALID: "Nguồn đồng bộ Tingee không hợp lệ.",
+  GIVE_SOURCE_RECORD_ID_REQUIRED: "Thiếu mã giao dịch từ nguồn đối soát.",
+  GIVE_BANK_REFERENCE_TOO_LONG: "Mã tham chiếu ngân hàng quá dài.",
+  GIVE_BOOKED_AT_INVALID: "Thời điểm ghi nhận giao dịch không hợp lệ.",
+  GIVE_TINGEE_LINK_INACTIVE: "Tài khoản nhận này hiện không có liên kết Tingee đang hoạt động.",
 }
 
 const PG_MESSAGES: Record<string, string> = {
@@ -497,7 +517,7 @@ export const STATEMENT_ROW_MESSAGES: Record<string, string> = {
   GIVE_SELF_REVIEW:
     "Bạn không xử lý được dòng này: tài khoản nhận là của bạn, hoặc dòng thuộc thời gian tài khoản gắn với chiến dịch do bạn tổ chức. Một nhân viên tài chính khác cần xử lý.",
   GIVE_RESOLUTION_CANDIDATE:
-    "Dòng này khớp với một dòng sao kê đã tải trước. Hãy đánh dấu là giao dịch đã ghi, hoặc tích xác nhận đây là giao dịch khác rồi mới nhập.",
+    "Dòng này khớp với một dòng sao kê đã tải trước hoặc một giao dịch đã ghi qua Tingee. Hãy đánh dấu là giao dịch đã ghi, hoặc tích xác nhận đây là giao dịch khác rồi mới nhập.",
   GIVE_DUPLICATE_TARGET_INVALID:
     "Giao dịch đã chọn không cùng tài khoản, chiều hoặc số tiền với dòng này, hoặc một dòng khác trong cùng file đã ứng với nó.",
   GIVE_RESOLUTION_NOT_FOR_REASON:

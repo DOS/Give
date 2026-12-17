@@ -12,7 +12,7 @@ const NEXT_CONFIG_PATH = resolve(REPO_ROOT, "apps/web/next.config.ts")
 const WORKFLOW_PATH = resolve(REPO_ROOT, ".github/workflows/deploy-vercel-prebuilt.yml")
 
 describe("Vercel prebuilt CI offload and branch whitelist contract (DOS/Give#747)", () => {
-  it("pins sin1 region, enforces git.deploymentEnabled whitelist, and preserves all 11 crons in vercel.json", () => {
+  it("pins sin1 region, enforces git.deploymentEnabled whitelist, and preserves all 12 crons in vercel.json", () => {
     const config = JSON.parse(readFileSync(VERCEL_JSON_PATH, "utf8")) as {
       $schema?: string
       regions?: string[]
@@ -39,6 +39,7 @@ describe("Vercel prebuilt CI offload and branch whitelist contract (DOS/Give#747
       { path: "/api/cron/purge-outbox", schedule: "15 3 * * *" },
       { path: "/api/cron/issue-plan-donations", schedule: "10 * * * *" },
       { path: "/api/cron/plan-notices", schedule: "*/10 * * * *" },
+      { path: "/api/cron/reconcile-accounts", schedule: "0 19 * * *" },
     ])
   })
 

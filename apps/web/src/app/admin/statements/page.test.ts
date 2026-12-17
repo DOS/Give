@@ -8,7 +8,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { QueueRow } from "@/lib/statement-import"
+import type { DuplicateTargets, QueueRow, TingeeQueueContext } from "@/lib/statement-import"
 
 const VIEWER = "11111111-1111-4111-8111-111111111111"
 const ACCOUNT = "bbbbbbbb-0000-4000-8000-000000000001"
@@ -20,6 +20,12 @@ const state = vi.hoisted(() => ({
   } | null,
   queue: [] as unknown[],
   blocks: [] as unknown[] | null,
+  targets: { shown: [], total: 0 } as DuplicateTargets,
+  voidIds: new Set<string>(),
+  tingeeContext: {
+    tingeeAccountIds: new Set<string>(),
+    tingeeSourceTxIds: new Set<string>(),
+  } as TingeeQueueContext,
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -45,10 +51,11 @@ vi.mock("@/lib/statement-import", async (original) => ({
   listAmbiguousRows: vi.fn(async () => ({ rows: state.queue, total: state.queue.length })),
   listResolvedRows: vi.fn(async () => []),
   getReviewSettings: vi.fn(async () => state.settings),
-  getCandidateRows: vi.fn(async () => ({ rows: new Map(), voidIds: new Set() })),
+  getCandidateRows: vi.fn(async () => ({ rows: new Map(), voidIds: state.voidIds })),
+  getTingeeQueueContext: vi.fn(async () => state.tingeeContext),
   accountOwners: vi.fn(async () => new Map()),
   listAccountBindings: vi.fn(async () => []),
-  listDuplicateTargets: vi.fn(async () => ({ shown: [], total: 0 })),
+  listDuplicateTargets: vi.fn(async () => state.targets),
   accountLabels: vi.fn(async () => new Map()),
   listReconciliationAudit: vi.fn(async () => []),
   listTrustBlocks: vi.fn(async () => state.blocks),
@@ -108,6 +115,9 @@ beforeEach(() => {
   state.settings = { thresholdVnd: 20000000, dailyLimitVnd: 100000000 }
   state.queue = []
   state.blocks = []
+  state.targets = { shown: [], total: 0 }
+  state.voidIds = new Set()
+  state.tingeeContext = { tingeeAccountIds: new Set(), tingeeSourceTxIds: new Set() }
 })
 
 describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
@@ -186,5 +196,93 @@ describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
     const text = (await render()).querySelector('section[aria-labelledby="trust-blocks"]')?.textContent ?? ""
     expect(text).toContain("Chưa đọc được danh sách")
     expect(text).not.toContain("Không có chiến dịch nào bị chặn")
+  })
+
+  it("labels Tingee targets and requires override_candidate on import (DOS/Give#57)", async () => {
+    state.queue = [row({ ambiguous_reason: "possible_recorded", candidate_row_id: null })]
+    state.targets = {
+      shown: [
+        {
+          id: "eeeeeeee-0000-4000-8000-000000000001",
+          provider_tx_id: "TINGEE-TX-99",
+          booked_at: "2026-10-01T02:01:00Z",
+          booked_date_only: false,
+          amount: 25000000,
+          description: "ung ho",
+          counterparty_name: "NGUYEN B",
+          source: "tingee",
+        },
+      ],
+      total: 1,
+    }
+    const doc = await render()
+    const body = doc.body.textContent ?? ""
+    expect(body).toContain("(Tingee)")
+    expect(body).toContain("khác với giao dịch đã ghi qua Tingee")
+
+    const overrideCheckbox = doc.querySelector<HTMLInputElement>('input[type="checkbox"][name="override_candidate"]')
+    expect(overrideCheckbox).not.toBeNull()
+    expect(overrideCheckbox?.hasAttribute("required")).toBe(true)
+  })
+
+  it("shows override_candidate for provider_id_conflict without a statement candidate (DOS/Give#57)", async () => {
+    state.queue = [row({ ambiguous_reason: "provider_id_conflict", candidate_row_id: null })]
+    state.targets = { shown: [], total: 0 }
+    const doc = await render()
+    const overrideCheckbox = doc.querySelector<HTMLInputElement>('input[type="checkbox"][name="override_candidate"]')
+    expect(overrideCheckbox).not.toBeNull()
+    expect(overrideCheckbox?.hasAttribute("required")).toBe(true)
+  })
+
+  it("uses required checkbox instead of hidden override_candidate for voidCandidate on Tingee accounts", async () => {
+    const candidateId = "ffffffff-0000-4000-8000-000000000001"
+    state.queue = [row({ ambiguous_reason: "overlap_mismatch", candidate_row_id: candidateId })]
+    state.voidIds = new Set([candidateId])
+    state.tingeeContext = { tingeeAccountIds: new Set([ACCOUNT]), tingeeSourceTxIds: new Set() }
+
+    const doc = await render()
+    expect(doc.querySelector('input[type="hidden"][name="override_candidate"]')).toBeNull()
+    const overrideCheckbox = doc.querySelector<HTMLInputElement>('input[type="checkbox"][name="override_candidate"]')
+    expect(overrideCheckbox).not.toBeNull()
+    expect(overrideCheckbox?.hasAttribute("required")).toBe(true)
+  })
+
+  it("labels statement-first Tingee-paired targets via tingeeSourceTxIds and requires override_candidate", async () => {
+    const pairedTxId = "eeeeeeee-0000-4000-8000-000000000002"
+    state.queue = [row({ ambiguous_reason: "finance_review", candidate_row_id: null })]
+    state.targets = {
+      shown: [
+        {
+          id: pairedTxId,
+          provider_tx_id: "FT263009",
+          booked_at: "2026-10-01T02:01:00Z",
+          booked_date_only: false,
+          amount: 25000000,
+          description: "ung ho",
+          counterparty_name: "NGUYEN C",
+          source: "statement_import",
+        },
+      ],
+      total: 1,
+    }
+    state.tingeeContext = { tingeeAccountIds: new Set([ACCOUNT]), tingeeSourceTxIds: new Set([pairedTxId]) }
+
+    const doc = await render()
+    expect(doc.body.textContent ?? "").toContain("(Tingee)")
+    const overrideCheckbox = doc.querySelector<HTMLInputElement>('input[type="checkbox"][name="override_candidate"]')
+    expect(overrideCheckbox).not.toBeNull()
+    expect(overrideCheckbox?.hasAttribute("required")).toBe(true)
+  })
+
+  it("preserves hidden override_candidate for voidCandidate on a non-Tingee statement_import account", async () => {
+    const candidateId = "ffffffff-0000-4000-8000-000000000002"
+    state.queue = [row({ ambiguous_reason: "overlap_mismatch", candidate_row_id: candidateId })]
+    state.voidIds = new Set([candidateId])
+    state.tingeeContext = { tingeeAccountIds: new Set(), tingeeSourceTxIds: new Set() }
+
+    const doc = await render()
+    const hidden = doc.querySelector<HTMLInputElement>('input[type="hidden"][name="override_candidate"]')
+    expect(hidden?.getAttribute("value")).toBe("on")
+    expect(doc.querySelector('input[type="checkbox"][name="override_candidate"]')).toBeNull()
   })
 })

@@ -1,0 +1,157 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { ActionResult } from "@/lib/errors"
+import type { OrganizerTingeeLink, TingeeUiConfig } from "@/lib/tingee-links"
+import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
+
+import { TingeeLinkPanel, type TingeeLinkPanelProps } from "./TingeeLinkPanel"
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
+}
+
+const SAFE_MODE_CONFIG: TingeeUiConfig = { configured: false, enabledBankBins: [] }
+const ENABLED_CONFIG: TingeeUiConfig = { configured: true, enabledBankBins: ["970416"] }
+
+function makeLink(status: OrganizerTingeeLink["status"]): OrganizerTingeeLink {
+  return {
+    id: "77777777-7777-4777-8777-777777777771",
+    receiving_account_id: "44444444-4444-4444-8444-444444444441",
+    bank_bin: "970416",
+    account_number: "11223344",
+    va_account_number: "",
+    link_mode: "real_account",
+    notifies_debit: true,
+    status,
+    linked_at: status === "active" ? "2026-12-17T08:00:00.000Z" : null,
+    unlinked_at: status === "unlinked" ? "2026-12-17T09:00:00.000Z" : null,
+    created_at: "2026-12-17T07:55:00.000Z",
+  }
+}
+
+function makeProps(overrides: Partial<TingeeLinkPanelProps> = {}): TingeeLinkPanelProps {
+  return {
+    bankBin: "970416",
+    bankName: "ACB",
+    isCrypto: false,
+    isVerifiedAndUsable: true,
+    link: null,
+    tingeeUiConfig: SAFE_MODE_CONFIG,
+    startAction: vi.fn(async () => ({ ok: false as const, message: "disabled" })),
+    unlinkAction: vi.fn(async () => ({ ok: true as const, message: "Đã ngắt kết nối tự động." })),
+    ...overrides,
+  }
+}
+
+describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
+  let container: HTMLDivElement | null = null
+  let root: Root | null = null
+  let restorePolyfills: (() => void) | null = null
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  })
+
+  afterEach(() => {
+    if (root) {
+      act(() => {
+        root?.unmount()
+      })
+      root = null
+    }
+    container?.remove()
+    container = null
+    restorePolyfills?.()
+    restorePolyfills = null
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false
+  })
+
+  it("returns null when !configured and there is no active or pending link", () => {
+    for (const props of [
+      makeProps({ isVerifiedAndUsable: true, link: null }),
+      makeProps({ isVerifiedAndUsable: false, link: null }),
+      makeProps({ isVerifiedAndUsable: true, link: makeLink("failed") }),
+      makeProps({ isVerifiedAndUsable: true, link: makeLink("unlinked") }),
+    ]) {
+      expect(renderToStaticMarkup(createElement(TingeeLinkPanel, props))).toBe("")
+    }
+  })
+
+  it("still renders unlink control when !configured with an active link", () => {
+    const html = renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ link: makeLink("active") })))
+    expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
+    expect(html).toContain("Đã kết nối tự động")
+    expect(html).toContain("Ngắt kết nối tự động")
+  })
+
+  it("still renders cancel control without restart button when !configured with a pending link", () => {
+    const html = renderToStaticMarkup(createElement(TingeeLinkPanel, makeProps({ link: makeLink("pending") })))
+    expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
+    expect(html).toContain("Đang chờ xác nhận ngân hàng")
+    expect(html).toContain("Hủy kết nối đang chờ")
+    expect(html).not.toContain("Mở lại trang xác nhận ngân hàng")
+  })
+
+  it("keeps unlink confirmation notice visible after unlinking an active link in Safe Mode", async () => {
+    restorePolyfills = installRadixDomPolyfills()
+    container = document.createElement("div")
+    document.body.appendChild(container)
+    root = createRoot(container)
+
+    const unlinkMessage = "Đã ngắt kết nối tự động. Tài khoản tiếp tục dùng hình thức tải sao kê ngân hàng."
+    const unlinkAction = vi.fn<(_: ActionResult, __: FormData) => Promise<ActionResult>>(async () => ({
+      ok: true,
+      message: unlinkMessage,
+    }))
+    const baseProps = makeProps({
+      isVerifiedAndUsable: false,
+      link: makeLink("active"),
+      unlinkAction,
+    })
+
+    await act(async () => {
+      root!.render(createElement(TingeeLinkPanel, baseProps))
+    })
+
+    const openModalButton = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Ngắt kết nối tự động")
+    )
+    expect(openModalButton).toBeDefined()
+
+    await act(async () => {
+      openModalButton!.click()
+    })
+
+    const submitButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(
+      (btn) => btn.textContent?.includes("Ngắt kết nối tự động")
+    )
+    expect(submitButton).toBeDefined()
+
+    await act(async () => {
+      submitButton!.click()
+    })
+
+    expect(unlinkAction).toHaveBeenCalledTimes(1)
+
+    // Re-render with link=null as happens after revalidatePath("/me/accounts").
+    await act(async () => {
+      root!.render(createElement(TingeeLinkPanel, { ...baseProps, link: null }))
+    })
+
+    expect(container.textContent).toContain(unlinkMessage)
+    expect(container.textContent).toContain("Tính năng xác nhận tự động hiện chưa bật")
+    expect(container.textContent).not.toContain("Sau khi tài khoản và hồ sơ người tổ chức được xác minh")
+  })
+
+  it("renders onboarding prompt normally when configured is true", () => {
+    const html = renderToStaticMarkup(
+      createElement(TingeeLinkPanel, makeProps({ tingeeUiConfig: ENABLED_CONFIG, link: null }))
+    )
+    expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
+    expect(html).toContain("Kết nối ngân hàng tự động")
+  })
+})

@@ -29,7 +29,7 @@ export interface AccountBinding {
 export interface ReceivingAccount {
   id: string
   owner_user_id: string
-  channel: "bank_api" | "payos" | "statement_import" | "crypto"
+  channel: "bank_api" | "payos" | "tingee" | "statement_import" | "crypto"
   bank_bin: string | null
   account_number: string | null
   account_name: string | null

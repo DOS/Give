@@ -1,0 +1,609 @@
+import { describe, expect, it, vi } from "vitest"
+
+import type { Db } from "@/lib/campaigns"
+import { InboundError } from "@/server/inbound"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+import { TINGEE_ACB_BIN, TINGEE_TECHCOMBANK_BIN, TINGEE_VIETINBANK_BIN } from "./banks"
+import type { TingeeClient, TingeeVaAccountRecord } from "./client"
+import type { TingeeConfig } from "./config"
+import {
+  confirmTingeeBankLinkWebhook,
+  encodeTingeeLinkMetadata,
+  parseTingeeLinkMetadata,
+  startTingeeBankLinkSession,
+  TingeeLinkError,
+  unlinkOrganizerTingeeLink,
+} from "./links"
+import { parseTingeeBankLinkWebhook } from "./normalize"
+
+const ACCOUNT_ID = "22222222-2222-4222-8222-222222222222"
+const LINK_ID = "33333333-3333-4333-8333-333333333333"
+const OLD_PENDING_ID = "33333333-3333-4333-8333-333333333399"
+const NONCE = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718"
+
+const CONFIG: TingeeConfig = {
+  apiBaseUrl: "https://open-api.tingee.vn",
+  clientId: "tingee-client-01",
+  secretToken: "tingee-secret-0123456789abcdef",
+  webhookSecret: "tingee-secret-0123456789abcdef",
+  webhookVerifySecret: "tingee-secret-0123456789abcdef",
+  webhookMaxBodyBytes: 65536,
+  enabledBankBins: new Set([TINGEE_ACB_BIN]),
+  merchantId: 1042,
+  shopId: 88,
+}
+
+function makeMockClient(overrides: Partial<TingeeClient> = {}): TingeeClient {
+  return {
+    getTransactionsPaging: vi.fn(),
+    getVaPaging: vi.fn(),
+    createDebit: vi.fn(),
+    createMerchant: vi.fn(),
+    createBankLinkSession: vi.fn(),
+    deleteVa: vi.fn(),
+    ...overrides,
+  }
+}
+
+function makePendingRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: LINK_ID,
+    receiving_account_id: ACCOUNT_ID,
+    tingee_merchant_id: "1042",
+    tingee_shop_id: "88",
+    merchant_account_number_id: null,
+    bank_bin: TINGEE_ACB_BIN,
+    account_number: "16888899",
+    va_account_number: "16888899",
+    link_mode: "real_account",
+    notifies_debit: false,
+    status: "pending",
+    session_nonce: NONCE,
+    ...overrides,
+  }
+}
+
+function makeVaRecord(overrides: Partial<TingeeVaAccountRecord> = {}): TingeeVaAccountRecord {
+  return {
+    id: 501,
+    merchantAccountNumberId: 501,
+    merchantId: 1042,
+    shopId: 88,
+    bankBin: TINGEE_ACB_BIN,
+    accountNumber: "16888899",
+    accountName: "NGUYEN THI DAO",
+    vaAccountNumber: "16888899",
+    status: "active",
+    transactionType: "credit",
+    ...overrides,
+  }
+}
+
+describe("Tingee bank-link metadata helpers", () => {
+  it("encodes and parses linkId + sessionNonce cleanly and rejects malformed strings", () => {
+    const encoded = encodeTingeeLinkMetadata(LINK_ID, NONCE)
+    expect(encoded).toBe(`give:v1:${LINK_ID}:${NONCE}`)
+    expect(parseTingeeLinkMetadata(encoded)).toEqual({ linkId: LINK_ID, sessionNonce: NONCE })
+    expect(parseTingeeLinkMetadata(NONCE)).toEqual({ linkId: null, sessionNonce: NONCE })
+    expect(parseTingeeLinkMetadata("invalid-meta")).toEqual({ linkId: null, sessionNonce: null })
+    expect(parseTingeeLinkMetadata("")).toEqual({ linkId: null, sessionNonce: null })
+  })
+})
+
+describe("startTingeeBankLinkSession", () => {
+  it("creates a pending link with a cryptographic nonce and calls Tingee createBankLinkSession", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const createBankLinkSession = vi.fn().mockResolvedValueOnce({
+      url: "https://uat-bank-link.tingee.vn?token=session-tok&s=sig",
+    })
+    const client = makeMockClient({ createBankLinkSession })
+
+    const res = await startTingeeBankLinkSession(
+      db,
+      {
+        receivingAccountId: ACCOUNT_ID,
+        bankBin: TINGEE_ACB_BIN,
+        accountNumber: "1688 8899",
+        accountType: "personal-account",
+        redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+      },
+      {
+        client,
+        loadConfig: () => CONFIG,
+        generateNonce: () => NONCE,
+      }
+    )
+
+    expect(res).toEqual({
+      linkId: LINK_ID,
+      sessionUrl: "https://uat-bank-link.tingee.vn?token=session-tok&s=sig",
+      bankCode: "ACB",
+      linkMode: "real_account",
+    })
+
+    const createRpc = calls.find((c) => c.target === "rpc:create_pending_tingee_link")
+    expect(op(createRpc, "args")?.[0]).toEqual({
+      p_receiving_account_id: ACCOUNT_ID,
+      p_tingee_merchant_id: "1042",
+      p_tingee_shop_id: "88",
+      p_bank_bin: TINGEE_ACB_BIN,
+      p_account_number: "16888899",
+      p_va_account_number: "16888899",
+      p_link_mode: "real_account",
+      p_notifies_debit: false,
+      p_session_nonce: NONCE,
+    })
+
+    expect(createBankLinkSession).toHaveBeenCalledWith(
+      {
+        type: "bank-link",
+        allowedBanks: ["ACB"],
+        bankName: "ACB",
+        bankAccountType: "personal-account",
+        redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+        metadata: `give:v1:${LINK_ID}:${NONCE}`,
+        merchantId: 1042,
+        shopId: 88,
+      },
+      undefined
+    )
+  })
+
+  it("rolls back the pending link via unlink_tingee_link if Tingee session creation fails", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const client = makeMockClient({
+      createBankLinkSession: vi.fn().mockRejectedValueOnce(new Error("tingee down")),
+    })
+
+    await expect(
+      startTingeeBankLinkSession(
+        db,
+        { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_ACB_BIN, accountNumber: "16888899" },
+        { client, loadConfig: () => CONFIG, generateNonce: () => NONCE }
+      )
+    ).rejects.toThrow("tingee down")
+
+    const unlinkRpc = calls.find((c) => c.target === "rpc:unlink_tingee_link")
+    expect(op(unlinkRpc, "args")?.[0]).toEqual({
+      p_link_id: LINK_ID,
+      p_reason: "session_creation_failed",
+    })
+  })
+
+  it("reuses a matching pending link without unlinking it, refuses active/VA-only/missing-merchant/unsupported banks", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [makePendingRow({ id: OLD_PENDING_ID })] }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const createBankLinkSession = vi.fn().mockResolvedValue({ url: "https://bank-link.tingee.vn?token=retry" })
+    const client = makeMockClient({ createBankLinkSession })
+
+    const retried = await startTingeeBankLinkSession(
+      db,
+      {
+        receivingAccountId: ACCOUNT_ID,
+        bankBin: TINGEE_ACB_BIN,
+        accountNumber: "16888899",
+        accountType: "business-account",
+      },
+      { client, loadConfig: () => CONFIG, generateNonce: () => "f".repeat(48) }
+    )
+    expect(retried.linkId).toBe(OLD_PENDING_ID)
+    expect(calls.find((c) => c.target === "rpc:unlink_tingee_link")).toBeUndefined()
+    expect(calls.find((c) => c.target === "rpc:create_pending_tingee_link")).toBeUndefined()
+    expect(createBankLinkSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bankAccountType: "business-account",
+        metadata: `give:v1:${OLD_PENDING_ID}:${NONCE}`,
+      }),
+      undefined
+    )
+
+    // Refuses onboarding when no numeric Tingee merchantId is configured (never falls back to clientId)
+    const emptyDb = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }) as unknown as Db
+    await expect(
+      startTingeeBankLinkSession(
+        emptyDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_ACB_BIN, accountNumber: "16888899" },
+        { client, loadConfig: () => ({ ...CONFIG, merchantId: undefined, shopId: undefined }) }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_MERCHANT_ID_REQUIRED" })
+
+    // Gates VA-only banks (e.g. MBBank 970422) until donor VietQR supports VAs
+    await expect(
+      startTingeeBankLinkSession(
+        emptyDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: "970422", accountNumber: "16888899" },
+        { client, loadConfig: () => ({ ...CONFIG, enabledBankBins: new Set([TINGEE_ACB_BIN, "970422"]) }) }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_VA_LINK_NOT_READY" })
+
+    // Active link refuses new session
+    const activeDb = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [makePendingRow({ status: "active" })] }
+      return { data: null }
+    }) as unknown as Db
+    await expect(
+      startTingeeBankLinkSession(
+        activeDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_ACB_BIN, accountNumber: "16888899" },
+        { client, loadConfig: () => CONFIG }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_LINK_ALREADY_ACTIVE" })
+
+    // Techcombank stays on statement_import
+    await expect(
+      startTingeeBankLinkSession(
+        activeDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_TECHCOMBANK_BIN, accountNumber: "190312345678" },
+        { client, loadConfig: () => CONFIG }
+      )
+    ).rejects.toBeInstanceOf(TingeeLinkError)
+    await expect(
+      startTingeeBankLinkSession(
+        activeDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_TECHCOMBANK_BIN, accountNumber: "190312345678" },
+        { client, loadConfig: () => CONFIG }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_BANK_UNSUPPORTED" })
+
+    // Supported bank not yet enabled in TINGEE_ENABLED_BANKS is refused cleanly
+    await expect(
+      startTingeeBankLinkSession(
+        activeDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_VIETINBANK_BIN, accountNumber: "101012345678" },
+        { client, loadConfig: () => CONFIG }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_BANK_NOT_ENABLED" })
+  })
+
+  it("provisions a sub-merchant via createMerchant when provisionSubMerchant is enabled and no merchantId exists", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const createMerchant = vi.fn().mockResolvedValueOnce({ merchantId: 7788 })
+    const createBankLinkSession = vi.fn().mockResolvedValueOnce({
+      url: "https://bank-link.tingee.vn?token=sub",
+    })
+    const client = makeMockClient({ createMerchant, createBankLinkSession })
+    const configNoMerchant: TingeeConfig = {
+      ...CONFIG,
+      merchantId: undefined,
+      shopId: undefined,
+    }
+
+    await startTingeeBankLinkSession(
+      db,
+      {
+        receivingAccountId: ACCOUNT_ID,
+        bankBin: TINGEE_ACB_BIN,
+        accountNumber: "16888899",
+        organizerName: "Quỹ Minh Bạch",
+        organizerPhone: "0901234567",
+        provisionSubMerchant: true,
+      },
+      { client, loadConfig: () => configNoMerchant, generateNonce: () => NONCE }
+    )
+
+    expect(createMerchant).toHaveBeenCalledWith(
+      { name: "Quỹ Minh Bạch", phoneNumber: "0901234567", email: undefined },
+      undefined
+    )
+    const createRpc = calls.find((c) => c.target === "rpc:create_pending_tingee_link")
+    expect(op(createRpc, "args")?.[0]).toMatchObject({
+      p_tingee_merchant_id: "7788",
+    })
+  })
+})
+
+describe("confirmTingeeBankLinkWebhook", () => {
+  const validBankLinkPayload = {
+    type: "bank-link",
+    merchantId: 1042,
+    merchantAccountNumberId: 501,
+    accountType: "personal-account",
+    vaAccountNumber: "16888899",
+    bankName: "ACB",
+    bankBin: TINGEE_ACB_BIN,
+    shopId: 88,
+    status: "success",
+    metadata: encodeTingeeLinkMetadata(LINK_ID, NONCE),
+  }
+
+  const noopSleep = { sleep: async () => {} }
+
+  it("verifies nonce, confirms real account via get-va-paging (with ACB debit detection), and activates link", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: makePendingRow() }
+      if (call.target === "rpc:activate_tingee_link") {
+        return {
+          data: { outcome: "activated", link_id: LINK_ID, receiving_account_id: ACCOUNT_ID },
+        }
+      }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const getVaPaging = vi.fn().mockResolvedValueOnce({
+      totalCount: 2,
+      items: [makeVaRecord({ transactionType: "credit" }), makeVaRecord({ transactionType: "debit" })],
+    })
+    const client = makeMockClient({ getVaPaging })
+
+    const parsed = parseTingeeBankLinkWebhook(validBankLinkPayload)
+    const outcome = await confirmTingeeBankLinkWebhook(db, parsed, client, noopSleep)
+
+    expect(outcome).toEqual({
+      outcome: "activated",
+      linkId: LINK_ID,
+      receivingAccountId: ACCOUNT_ID,
+    })
+    expect(getVaPaging).toHaveBeenCalledTimes(1)
+    const activateRpc = calls.find((c) => c.target === "rpc:activate_tingee_link")
+    expect(op(activateRpc, "args")?.[0]).toEqual({
+      p_link_id: LINK_ID,
+      p_merchant_account_number_id: "501",
+      p_verified_bank_bin: TINGEE_ACB_BIN,
+      p_verified_account_number: "16888899",
+      p_verified_account_name: "NGUYEN THI DAO",
+      p_va_account_number: "16888899",
+      p_notifies_debit: true,
+    })
+  })
+
+  it("handles holder/account mismatch cleanly when activate_tingee_link marks the link failed", async () => {
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: makePendingRow() }
+      if (call.target === "rpc:activate_tingee_link") {
+        return {
+          data: {
+            outcome: "mismatch",
+            reason: "account_name_mismatch",
+            link_id: LINK_ID,
+            receiving_account_id: ACCOUNT_ID,
+          },
+        }
+      }
+      return { data: null }
+    }) as unknown as Db
+
+    const client = makeMockClient({
+      getVaPaging: vi.fn().mockResolvedValueOnce({
+        totalCount: 1,
+        items: [makeVaRecord({ accountName: "NGUYEN VAN KHAC" })],
+      }),
+    })
+
+    const parsed = parseTingeeBankLinkWebhook(validBankLinkPayload)
+    const outcome = await confirmTingeeBankLinkWebhook(db, parsed, client, { sleep: async () => {} })
+
+    expect(outcome).toEqual({
+      outcome: "mismatch",
+      reason: "account_name_mismatch",
+      linkId: LINK_ID,
+      receivingAccountId: ACCOUNT_ID,
+    })
+  })
+
+  it("rejects tampered session_nonce and never trusts webhook accountName when get-va-paging omits it", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: makePendingRow() }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const getVaPaging = vi.fn()
+    const client = makeMockClient({ getVaPaging })
+
+    const wrongNoncePayload = parseTingeeBankLinkWebhook({
+      ...validBankLinkPayload,
+      metadata: encodeTingeeLinkMetadata(LINK_ID, "f".repeat(48)),
+    })
+
+    await expect(
+      confirmTingeeBankLinkWebhook(db, wrongNoncePayload, client, { sleep: async () => {} })
+    ).rejects.toMatchObject({ code: "TINGEE_LINK_NONCE_MISMATCH", final: false })
+    expect(getVaPaging).not.toHaveBeenCalled()
+    expect(calls.find((c) => c.target === "rpc:activate_tingee_link")).toBeUndefined()
+
+    // Even if webhook includes accountName, missing accountName from get-va-paging fails closed
+    const missingNameClient = makeMockClient({
+      getVaPaging: vi.fn().mockResolvedValueOnce({
+        totalCount: 1,
+        items: [makeVaRecord({ accountName: null })],
+      }),
+    })
+    const spoofedNamePayload = parseTingeeBankLinkWebhook({
+      ...validBankLinkPayload,
+      accountName: "NGUYEN THI DAO",
+    })
+    await expect(
+      confirmTingeeBankLinkWebhook(db, spoofedNamePayload, missingNameClient, { sleep: async () => {} })
+    ).rejects.toBeInstanceOf(InboundError)
+    await expect(
+      confirmTingeeBankLinkWebhook(
+        db,
+        spoofedNamePayload,
+        makeMockClient({
+          getVaPaging: vi.fn().mockResolvedValueOnce({
+            totalCount: 1,
+            items: [makeVaRecord({ accountName: "" })],
+          }),
+        }),
+        { sleep: async () => {} }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_VA_MISSING_ACCOUNT_NAME", final: false })
+
+    // Missing metadata cannot bypass session_nonce verification to activate a pending link
+    const noMetaPayload = parseTingeeBankLinkWebhook({ ...validBankLinkPayload, metadata: undefined })
+    const noMetaDb = fakeDb(() => ({ data: [] })) as unknown as Db
+    await expect(confirmTingeeBankLinkWebhook(noMetaDb, noMetaPayload, client, noopSleep)).rejects.toMatchObject({
+      code: "TINGEE_LINK_METADATA_REQUIRED",
+      final: false,
+    })
+
+    // Closed/unlinked session webhook ends final=true so abandoned sessions never pile up in staff queue
+    const closedDb = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: makePendingRow({ status: "unlinked" }) }
+      return { data: null }
+    }) as unknown as Db
+    const validParsed = parseTingeeBankLinkWebhook(validBankLinkPayload)
+    await expect(confirmTingeeBankLinkWebhook(closedDb, validParsed, client, noopSleep)).rejects.toMatchObject({
+      code: "TINGEE_LINK_SESSION_CLOSED",
+      final: true,
+    })
+
+    // Conflicting webhook merchantId is refused before calling get-va-paging
+    const wrongMerchantPayload = parseTingeeBankLinkWebhook({ ...validBankLinkPayload, merchantId: 9999 })
+    await expect(
+      confirmTingeeBankLinkWebhook(db, wrongMerchantPayload, client, { sleep: async () => {} })
+    ).rejects.toMatchObject({ code: "TINGEE_MISMATCH_MERCHANT", final: false })
+    expect(getVaPaging).not.toHaveBeenCalled()
+
+    // Already-active metadata replay verifies bankBin in addition to merchantAccountNumberId and vaAccountNumber
+    const activeReplayDb = fakeDb((call) => {
+      if (call.target === "tingee_links") {
+        return { data: makePendingRow({ status: "active", merchant_account_number_id: "501" }) }
+      }
+      return { data: null }
+    }) as unknown as Db
+    await expect(confirmTingeeBankLinkWebhook(activeReplayDb, validParsed, client, noopSleep)).resolves.toEqual({
+      outcome: "already_active",
+      linkId: LINK_ID,
+      receivingAccountId: ACCOUNT_ID,
+    })
+    const wrongBankReplay = parseTingeeBankLinkWebhook({ ...validBankLinkPayload, bankBin: "970422" })
+    await expect(
+      confirmTingeeBankLinkWebhook(activeReplayDb, wrongBankReplay, client, noopSleep)
+    ).rejects.toMatchObject({
+      code: "TINGEE_LINK_ALREADY_ACTIVE_MISMATCH",
+      final: false,
+    })
+  })
+
+  it("retries once on get-va-paging indexing lag and handles bank-delete-va unlinking", async () => {
+    const calls: Call[] = []
+    const handle: Handler = (call) => {
+      if (call.target === "tingee_links") return { data: makePendingRow() }
+      if (call.target === "rpc:activate_tingee_link") {
+        return { data: { outcome: "activated", link_id: LINK_ID, receiving_account_id: ACCOUNT_ID } }
+      }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      return { data: null }
+    }
+    const db = fakeDb(handle, calls) as unknown as Db
+
+    const sleepSpy = vi.fn(async () => {})
+    const getVaPaging = vi
+      .fn()
+      .mockResolvedValueOnce({ totalCount: 0, items: [] })
+      .mockResolvedValueOnce({ totalCount: 1, items: [makeVaRecord()] })
+    const client = makeMockClient({ getVaPaging })
+
+    const parsedPayload = parseTingeeBankLinkWebhook(validBankLinkPayload)
+    const recovered = await confirmTingeeBankLinkWebhook(db, parsedPayload, client, {
+      retryDelayMs: 10,
+      sleep: sleepSpy,
+    })
+    expect(recovered.outcome).toBe("activated")
+    expect(sleepSpy).toHaveBeenCalledTimes(1)
+    expect(getVaPaging).toHaveBeenCalledTimes(2)
+
+    // bank-delete-va unlinks once unfiltered get-va-paging confirms the VA is no longer active
+    const activeRow = makePendingRow({ status: "active", merchant_account_number_id: "501" })
+    const deleteCalls: Call[] = []
+    const deleteDb = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [activeRow] }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      return { data: null }
+    }, deleteCalls) as unknown as Db
+    const deleteGetVaPaging = vi.fn().mockResolvedValueOnce({ totalCount: 0, items: [] })
+    const deleteClient = makeMockClient({ getVaPaging: deleteGetVaPaging })
+
+    const deletePayload = parseTingeeBankLinkWebhook({
+      type: "bank-delete-va",
+      merchantAccountNumberId: 501,
+      bankBin: TINGEE_ACB_BIN,
+      vaAccountNumber: "16888899",
+    })
+    const unlinked = await confirmTingeeBankLinkWebhook(deleteDb, deletePayload, deleteClient, noopSleep)
+    expect(deleteGetVaPaging).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: undefined }),
+      expect.any(AbortSignal)
+    )
+    expect(unlinked).toEqual({
+      outcome: "unlinked",
+      linkId: LINK_ID,
+      receivingAccountId: ACCOUNT_ID,
+    })
+    const deleteUnlinkRpc = deleteCalls.find((c) => c.target === "rpc:unlink_tingee_link")
+    expect(op(deleteUnlinkRpc, "args")?.[0]).toEqual({
+      p_link_id: LINK_ID,
+      p_reason: "tingee_webhook_delete_va",
+    })
+
+    // Direct organizer unlink helper: ACB skips OTP-triggering deleteVa; non-OTP bank revokes via deleteVa first
+    const acbUnlinkCalls: Call[] = []
+    const acbUnlinkDb = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: activeRow }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      return { data: null }
+    }, acbUnlinkCalls) as unknown as Db
+    const deleteVaMock = vi.fn().mockResolvedValue({ deletedImmediately: true })
+    expect(
+      await unlinkOrganizerTingeeLink(acbUnlinkDb, LINK_ID, "organizer_unlinked", {
+        client: makeMockClient({ deleteVa: deleteVaMock }),
+      })
+    ).toEqual({ unlinked: true, providerRevoked: false, requiresBankAppRevocation: true })
+    expect(deleteVaMock).not.toHaveBeenCalled()
+    const acbUnlinkRpc = acbUnlinkCalls.find((c) => c.target === "rpc:unlink_tingee_link")
+    expect(op(acbUnlinkRpc, "args")?.[0]).toEqual({
+      p_link_id: LINK_ID,
+      p_reason: "organizer_unlinked",
+    })
+
+    const mbUnlinkDb = fakeDb((call) => {
+      if (call.target === "tingee_links") {
+        return {
+          data: makePendingRow({ status: "active", bank_bin: "970422", link_mode: "va", va_account_number: "VQ99" }),
+        }
+      }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      return { data: null }
+    }) as unknown as Db
+    expect(
+      await unlinkOrganizerTingeeLink(mbUnlinkDb, LINK_ID, "organizer_unlinked", {
+        client: makeMockClient({ deleteVa: deleteVaMock }),
+      })
+    ).toEqual({ unlinked: true, providerRevoked: true, requiresBankAppRevocation: false })
+    expect(deleteVaMock).toHaveBeenCalledWith(
+      { bankBin: "970422", vaAccountNumber: "VQ99", merchantId: 1042 },
+      undefined
+    )
+  })
+})

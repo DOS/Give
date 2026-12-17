@@ -12,6 +12,66 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v45 (2026-12-17)
+
+Changes on `dev` since Give v44 (`67d0bf84`, Backer Pledge, Monthly Plan &
+Campaign Launch VND Input Fix + `<InfoTip>` Progressive Disclosure Parity,
+Privacy Policy `/bao-mat` & `/tro-ly` `"AI Gateway"` Removal, Decree 93 Article
+8.2 Alignment, Plain Vietnamese Copy & HTTP 301 Legal Aliases, Source-Truth
+Plain Vietnamese in Statement Export & Public Jargon Cleanup, Expired-Live
+Campaign Defense, Poster Share OpenGraph & 44px Mobile Touch Targets, and Give
+v44 Docs Sync — 100% App & Docs release, zero database schema changes, zero new
+npm dependencies):
+
+- Backer Pledge, Monthly Plan & Campaign Launch VND Input Fix + `<InfoTip>`
+  Progressive Disclosure Parity: extends `VndAmountField` with
+  `CAMPAIGN_GOAL_PRESETS` (`10tr`–`200tr`), controlled `value`/`syncKey`
+  updates, `44px` mobile preset touch targets, and `<Field info>` forwarding,
+  adopts `VndAmountField` in `PledgeForm` (preserving Early Bird badges) and
+  `StartCampaignForm` for live Vietnamese dot formatting, `VND`/`VNĐ`/`₫` paste
+  sanitization, and clean integer hidden submission, moves multi-sentence
+  helper paragraphs on `PledgeForm` and `MonthlyForm` into accessible
+  `<InfoTip>` disclosures matching `DonateForm` and `DESIGN.md` Rule 4, and
+  replaces `"Zero-Custody"` with `"Give không giữ tiền"` on
+  `PublicLaunchStepPreview` (`#837` / `#842`, `5d31fc95`).
+- Privacy Policy `/bao-mat` (`17/12/2026`) & `/tro-ly` `"AI Gateway"` Removal,
+  Decree 93 Article 8.2 Alignment, Plain Vietnamese Legal Copy & HTTP 301 Legal
+  Aliases: removes obsolete `"AI Gateway"` claims from `/bao-mat` and live
+  `/tro-ly` (`guided-fallback.ts`) in favor of truthful `DOSafe` + `DOS Claw` +
+  deterministic local fallback AI architecture and Decree 13/2023/NĐ-CP
+  disclosures (100% browser-local tools vs ephemeral non-stored server
+  processing), aligns `/tro-ly` and `dosclaw-chat` 90-day guidance with
+  `Khoản 2 Điều 8` Nghị định 93/2021/NĐ-CP (disaster, epidemic, and incident
+  campaigns with contributor-commitment exception, `Khoản 2 Điều 17` individual
+  notice rules, and Articles 22–24 serious-illness / non-Decree-93 exclusions),
+  replaces remaining engineering jargon across `/bao-mat`, `/dieu-khoan`,
+  `/tro-ly`, `/nghi-dinh-93`, `decree-93-checklist.ts`, and `budget-planner.ts`
+  with natural Vietnamese, and adds 3 root-only permanent HTTP 301 legal
+  aliases (`/quyen-rieng-tu` -> `/bao-mat`, `/chinh-sach-bao-mat` ->
+  `/bao-mat`, `/dieu-khoan-su-dung` -> `/dieu-khoan`) (`#838` / `#843`,
+  `18e130d3`).
+- Source-Truth Plain Vietnamese in Statement Export & Public Jargon Cleanup:
+  emits plain-Vietnamese `"Nội dung đã che dữ liệu cá nhân"` CSV headers and A4
+  print verification model labels directly from `statement-checker/export.ts`
+  (deleting the `toPlainVietnamesePrintModel` UI post-processor in
+  `StatementCheckerClient.tsx`), and removes remaining engineering jargon
+  across `/minh-bach` (`DossierIntegrityVerifier.tsx`), Decree 93 dossier
+  exports (`decree-93-dossier-files.ts`, `dossier-manifest.ts`), `/kiem-tra-ai`
+  (`ImageDropzoneScanner.tsx`), and `og-cards.ts` (`#839` / `#844`,
+  `a7b586da`).
+- Expired-Live Campaign Defense, Dynamic Poster Share OpenGraph & 44px Mobile
+  Touch Targets: adds defense-in-depth `ends_at` filtering across `/`,
+  `/danh-muc/[slug]`, and `/u/[handle]` so `status = "live"` rows past
+  `ends_at` before the 5-minute `finalize-ended` cron tick move out of active
+  lists into `"Đã kết thúc"` with synchronized organizer scorecard counts, adds
+  dynamic campaign OpenGraph and Twitter share metadata on
+  `/chien-dich/[slug]/ap-phich`, and enforces `44px` (`max-sm:min-h-11`) mobile
+  touch targets on `/danh-muc/[slug]` and `/donations/[code]` (`#840` / `#841`,
+  `e0a1161c`).
+- Give v44 Docs Sync: syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7 only) through Give v44 (`PR #834`,
+  `67d0bf84`) (`#835` / `#836`, `ac1d7d29`).
+
 ### Give v44 (2026-12-17)
 
 Changes on `dev` since Give v43 (`30c98e0a`, Decree 93/2021 Article 8.2
@@ -4702,3 +4762,30 @@ Promoted with JOY's approval:
   truthful Decree 13 disclosures for `/kiem-tra-sao-ke` and `/kiem-tra-ai`
   (`#828` / `PR #832`, `d04e08e2`), plus Give v43 docs sync (`#827` /
   `PR #829`, `d58d7cec`).
+
+- **Give v45 (`#835`, `#837`–`#840`, 100% App & Docs release):** Give `main`
+  merged `dev` through `PR #845` (merge commit
+  `3a4041ef51ad63b870e1f436b06f8aba274162de`, Vercel deployment
+  `DkyxDfrthKbxXi6gVsDbxz2pnfGk`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying `VndAmountField` (`10tr`–`200tr` goal presets,
+  live dot formatting, `VND`/`VNĐ`/`₫` paste sanitization, 44px mobile preset
+  targets) on `PledgeForm` & `StartCampaignForm`, `<InfoTip>` progressive
+  disclosure parity on `PledgeForm` & `MonthlyForm`, and `"Give không giữ tiền"`
+  copy on `PublicLaunchStepPreview` (`#837` / `PR #842`, `5d31fc95`), removal of
+  obsolete `"AI Gateway"` claims on `/bao-mat` (`17/12/2026`) & live `/tro-ly`
+  (`guided-fallback.ts`) with truthful `DOSafe` + `DOS Claw` + local fallback &
+  Decree 13 disclosures, `/tro-ly` Decree 93 Article 8.2 (`Khoản 2 Điều 8`)
+  90-day scope alignment, plain Vietnamese across legal & pre-launch tools, and
+  3 root-only HTTP 301 legal aliases (`/quyen-rieng-tu`, `/chinh-sach-bao-mat`,
+  `/dieu-khoan-su-dung`) (`#838` / `PR #843`, `18e130d3`), source-truth plain
+  Vietnamese in `statement-checker/export.ts`
+  (`"Nội dung đã che dữ liệu cá nhân"` CSV header + print model, deleting
+  `toPlainVietnamesePrintModel`) plus `/minh-bach`, dossier exports,
+  `/kiem-tra-ai`, and `og-cards.ts` jargon cleanup (`#839` / `PR #844`,
+  `a7b586da`), expired-live campaign defense across `/`, `/danh-muc/[slug]`,
+  and `/u/[handle]` (moving expired rows to `"Đã kết thúc"` + scorecard sync),
+  dynamic campaign OG/Twitter metadata on `/chien-dich/[slug]/ap-phich`, and
+  44px mobile touch targets on `/danh-muc/[slug]` & `/donations/[code]`
+  (`#840` / `PR #841`, `e0a1161c`), plus Give v44 docs sync (`#835` /
+  `PR #836`, `ac1d7d29`).

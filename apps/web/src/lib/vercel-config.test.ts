@@ -19,7 +19,7 @@ interface VercelConfig {
 }
 
 describe("apps/web/vercel.json configuration (DOS/Give#766)", () => {
-  it("pins Vercel Functions to Singapore (sin1) next to Supabase and preserves all 11 cron schedules", () => {
+  it("pins Vercel Functions to Singapore (sin1) next to Supabase and preserves all 12 cron schedules", () => {
     const raw = readFileSync(VERCEL_JSON_PATH, "utf8")
     const config = JSON.parse(raw) as VercelConfig
 
@@ -42,6 +42,7 @@ describe("apps/web/vercel.json configuration (DOS/Give#766)", () => {
       { path: "/api/cron/purge-outbox", schedule: "15 3 * * *" },
       { path: "/api/cron/issue-plan-donations", schedule: "10 * * * *" },
       { path: "/api/cron/plan-notices", schedule: "*/10 * * * *" },
+      { path: "/api/cron/reconcile-accounts", schedule: "0 19 * * *" },
     ])
   })
 })

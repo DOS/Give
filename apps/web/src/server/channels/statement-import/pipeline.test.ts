@@ -157,6 +157,25 @@ describe("importStatementFile", () => {
     expect(args("complete_inbound_event")).toEqual({ p_inbound_event_id: EVENT, p_error: null, p_final: false })
   })
 
+  it("accepts a tingee account while recording inbound_events as statement_import (DOS/Give#57)", async () => {
+    account = { data: { id: ACCOUNT, channel: "tingee", bank_bin: "970436" } }
+    const result = await upload()
+    expect(result).toMatchObject({
+      status: "imported",
+      inboundEventId: EVENT,
+      importBatchId: BATCH,
+      imported: 2,
+    })
+    expect(args("record_inbound_event")).toMatchObject({
+      p_channel: "statement_import",
+      p_signature_valid: true,
+    })
+    expect(args("stage_statement_import")).toMatchObject({
+      p_receiving_account_id: ACCOUNT,
+      p_actor_id: ACTOR,
+    })
+  })
+
   it("resumes a parked event as the current uploader and imports it", async () => {
     // The first uploader lost access, so the cron's attempts failed and the
     // event was parked; begin_inbound_attempt (p_resume) gives one more.

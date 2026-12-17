@@ -14,6 +14,7 @@ import {
   StatementCheckerError,
   type StatementCheckResult,
 } from "@/lib/statement-checker"
+import type { StatementUploadChannel } from "@/lib/statement-import"
 import { cn } from "@/lib/utils"
 
 import type { UploadResult } from "./actions"
@@ -24,6 +25,7 @@ const COUNT = new Intl.NumberFormat("vi-VN")
 
 export interface UploadChoice {
   id: string
+  channel?: StatementUploadChannel
   label: string
   /** Formats of the account's bank in priority order (dedicated parser first, universal-vn fallback last). */
   parsers: { name: string; label: string }[]
@@ -90,7 +92,8 @@ export function UploadForm({
     }
   }, [])
 
-  const parsers = accounts.find((a) => a.id === accountId)?.parsers ?? []
+  const selectedAccount = accounts.find((a) => a.id === accountId)
+  const parsers = selectedAccount?.parsers ?? []
   const defaultParser = parsers[0]?.name ?? ""
   const activeManualParser =
     selectedParsers[accountId] && parsers.some((p) => p.name === selectedParsers[accountId])
@@ -234,6 +237,15 @@ export function UploadForm({
             </option>
           ))}
         </select>
+        {selectedAccount?.channel === "tingee" && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted" data-tingee-upload-hint>
+            <span>Tài khoản liên kết Tingee: tải sao kê để bổ sung giao dịch chi ra và số dư chạy.</span>
+            <InfoTip label="Cách ghép sao kê với giao dịch Tingee" variant="info">
+              Các giao dịch đã được Tingee ghi nhận tự động sẽ được ghép nối và bỏ qua trùng lặp, không ghi hai lần; các
+              khoản chi ra, số dư chạy và giao dịch còn thiếu sẽ được bổ sung vào sao kê công khai.
+            </InfoTip>
+          </div>
+        )}
       </div>
 
       {parsers.length === 0 ? (

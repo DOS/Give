@@ -47,7 +47,8 @@ export const ROW_STATUS_LABELS: Record<RowStatus, string> = {
 /** Why a row went to staff, in the words a finance reviewer needs. */
 export const AMBIGUOUS_REASON_LABELS: Record<AmbiguousReason, string> = {
   provider_id_repeated: "Mã giao dịch ngân hàng xuất hiện hai lần trong cùng file.",
-  provider_id_conflict: "Mã giao dịch ngân hàng đã được ghi trước đó, nhưng chiều, số tiền hoặc ngày khác.",
+  provider_id_conflict:
+    "Mã giao dịch ngân hàng đã được ghi trước đó (hoặc trùng với giao dịch đã ghép qua Tingee), nhưng chiều, số tiền, ngày hoặc thông tin không khớp.",
   overlap_mismatch: "Các dòng của ngày này không khớp với lần tải sao kê trước của cùng ngày.",
   group_without_balance:
     "Có nhiều dòng giống hệt nhau mà file không ghi số dư sau giao dịch, nên không phân biệt được.",
@@ -56,7 +57,8 @@ export const AMBIGUOUS_REASON_LABELS: Record<AmbiguousReason, string> = {
     "Số dư chạy không liền mạch ở dòng này (có thể thiếu dòng, hoặc ngân hàng đã chuyển dòng sang ngày khác).",
   file_mismatch:
     "Một ngày khác trong file không khớp với lần tải trước (ngân hàng có thể đã chuyển dòng sang ngày khác).",
-  possible_recorded: "Có thể đã được ghi nhận: đã có giao dịch cùng chiều, cùng số tiền vào khoảng ngày này.",
+  possible_recorded:
+    "Có thể đã được ghi nhận: đã có giao dịch cùng chiều, cùng số tiền vào khoảng ngày này (từ sao kê trước hoặc Tingee).",
   event_dismissed:
     "Dòng của một lần tải sao kê mà đội tài chính đã bỏ qua. Đối chiếu với sao kê của ngân hàng: nhập nếu đây là giao dịch thật chưa được ghi, đánh dấu là giao dịch đã ghi nếu bị trùng, hoặc đánh dấu không phải giao dịch thật (ví dụ file thử, tải nhầm tài khoản).",
   finance_review:
@@ -192,7 +194,7 @@ export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024
 const UPLOAD_MESSAGES: Record<string, string> = {
   STATEMENT_FILE_INVALID: "File trống hoặc quá lớn (tối đa 4 MB).",
   STATEMENT_ACCOUNT_NOT_FOUND: dbErrorMessage({ message: "GIVE_ACCOUNT_NOT_FOUND" }),
-  STATEMENT_CHANNEL_NOT_SUPPORTED: "Tài khoản này không nhận tiền qua sao kê tải lên.",
+  STATEMENT_CHANNEL_NOT_SUPPORTED: "Tài khoản này không hỗ trợ tải sao kê ngân hàng lên.",
   STATEMENT_PARSER_UNKNOWN: "Định dạng sao kê này chưa được hỗ trợ.",
   STATEMENT_FORMAT_UNSUPPORTED: "Định dạng sao kê này chưa được hỗ trợ.",
   STATEMENT_PARSER_WRONG_BANK: "Định dạng sao kê này không phải của ngân hàng của tài khoản đã chọn.",
@@ -213,7 +215,7 @@ const UPLOAD_MESSAGES: Record<string, string> = {
   GIVE_INBOUND_EVENT_DISMISSED: `Đội tài chính đã bỏ qua file này (hoặc một phần của nó), nên Give không nhập nữa. Nếu cần nhập lại, hãy liên hệ đội tài chính của Give ${VIA_CONTACT_EMAIL}.`,
   STATEMENT_PART_PREVIOUS_FAILED: "Phần trước của file không nhập được, nên phần này cũng không được nhập.",
   STATEMENT_TOO_LARGE: `Sao kê có một ngày nhiều giao dịch quá mức Give nhập được trong một lần. Hãy liên hệ đội tài chính của Give ${VIA_CONTACT_EMAIL}.`,
-  GIVE_IMPORT_CHANNEL_NOT_SUPPORTED: "Tài khoản này không nhận tiền qua sao kê tải lên.",
+  GIVE_IMPORT_CHANNEL_NOT_SUPPORTED: "Tài khoản này không hỗ trợ tải sao kê ngân hàng lên.",
   GIVE_IMPORT_PARSER_INVALID: "Định dạng sao kê này chưa được hỗ trợ.",
   GIVE_IMPORT_PARSER_FLAGS_CHANGED: `Định dạng sao kê này đã đổi cách ghi so với các lần tải trước của tài khoản. Hãy báo đội ngũ Give ${VIA_CONTACT_EMAIL}.`,
   GIVE_IMPORT_PERIOD_INVALID: "Khoảng thời gian của sao kê không hợp lệ (ngày kết thúc không được sau hôm nay).",
@@ -256,9 +258,19 @@ export function importSummary(counts: ImportCounts): string {
 // Accounts a statement can be uploaded for
 // ---------------------------------------------------------------------------
 
+/** Receiving-account channels that accept uploaded bank statements (DOS/Give#57). */
+export const STATEMENT_UPLOAD_CHANNELS = ["statement_import", "tingee"] as const
+export type StatementUploadChannel = (typeof STATEMENT_UPLOAD_CHANNELS)[number]
+
+/** True when a receiving account's channel supports uploading bank statements. */
+export function supportsStatementUpload(channel: string | null | undefined): channel is StatementUploadChannel {
+  return channel === "statement_import" || channel === "tingee"
+}
+
 export interface UploadAccount {
   id: string
   owner_user_id: string
+  channel?: StatementUploadChannel
   bank_bin: string | null
   account_number: string | null
   account_name: string | null
@@ -266,16 +278,16 @@ export interface UploadAccount {
 }
 
 /**
- * statement_import accounts the caller may upload for: their own, plus every
- * verified one for finance/admin staff. Rejected accounts never received
- * money.
+ * Receiving accounts the caller may upload bank statements for (`statement_import`
+ * and `tingee`, DOS/Give#57): their own, plus every verified one for finance/admin
+ * staff. Rejected accounts never received money.
  */
 export async function listUploadAccounts(db: Db, userId: string, staff: boolean): Promise<UploadAccount[]> {
   if (!isUuid(userId)) return []
   let query = db
     .from("receiving_accounts")
-    .select("id, owner_user_id, bank_bin, account_number, account_name, verification_status")
-    .eq("channel", "statement_import")
+    .select("id, owner_user_id, channel, bank_bin, account_number, account_name, verification_status")
+    .in("channel", [...STATEMENT_UPLOAD_CHANNELS])
     .neq("verification_status", "rejected")
   query = staff
     ? query.or(`owner_user_id.eq.${userId},verification_status.eq.verified`)
@@ -561,6 +573,78 @@ export async function listDuplicateTargets(
   return { shown, total: Math.max(total, shown.length) }
 }
 
+/**
+ * Staff-only Tingee provenance context for `/admin/statements` (`dbService()`
+ * only, after `isStaff(db, FINANCE_ROLES)` has succeeded; DOS/Give#57).
+ */
+export interface TingeeQueueContext {
+  /** Unique queued `receiving_account_id`s that have any `source = 'tingee'` provenance row. */
+  tingeeAccountIds: Set<string>
+  /** Shown duplicate-target `bank_transaction_id`s that have a `source = 'tingee'` provenance row. */
+  tingeeSourceTxIds: Set<string>
+}
+
+const TINGEE_TX_CHUNK_SIZE = 100
+
+/**
+ * Reads bounded Tingee provenance for the queued `/admin/statements` page:
+ * one `limit(1)` probe per unique queued account, plus chunked `.in()` lookups
+ * for shown duplicate-target transaction IDs (catching statement-first,
+ * Tingee-second paired rows whose `bank_transactions.source` is still
+ * `'statement_import'`).
+ */
+export async function getTingeeQueueContext(
+  service: Db,
+  accountIds: readonly string[],
+  shownTxIds: readonly string[]
+): Promise<TingeeQueueContext> {
+  const uniqueAccounts = [...new Set(accountIds.filter(isUuid))]
+  const uniqueTxIds = [...new Set(shownTxIds.filter(isUuid))]
+
+  const txChunks: string[][] = []
+  for (let i = 0; i < uniqueTxIds.length; i += TINGEE_TX_CHUNK_SIZE) {
+    txChunks.push(uniqueTxIds.slice(i, i + TINGEE_TX_CHUNK_SIZE))
+  }
+
+  const [accountFlags, txSourceChunks] = await Promise.all([
+    Promise.all(
+      uniqueAccounts.map(async (accountId) => {
+        const { data, error } = await service
+          .from("bank_transaction_sources")
+          .select("receiving_account_id")
+          .eq("receiving_account_id", accountId)
+          .eq("source", "tingee")
+          .limit(1)
+        if (error) {
+          console.error("bank_transaction_sources account lookup failed:", error.code ?? "unknown")
+          // Table not migrated yet: fail open; transient DB error: fail closed so staff still confirm.
+          return error.code === "42P01" || error.code === "PGRST205" ? null : accountId
+        }
+        return Array.isArray(data) && data.length > 0 ? accountId : null
+      })
+    ),
+    Promise.all(
+      txChunks.map(async (chunk) => {
+        const { data, error } = await service
+          .from("bank_transaction_sources")
+          .select("bank_transaction_id")
+          .in("bank_transaction_id", chunk)
+          .eq("source", "tingee")
+        if (error) {
+          console.error("bank_transaction_sources tx lookup failed:", error.code ?? "unknown")
+          return [] as string[]
+        }
+        return ((data ?? []) as { bank_transaction_id: string }[]).map((row) => row.bank_transaction_id)
+      })
+    ),
+  ])
+
+  return {
+    tingeeAccountIds: new Set(accountFlags.filter((id): id is string => id !== null)),
+    tingeeSourceTxIds: new Set(txSourceChunks.flat()),
+  }
+}
+
 /** "+200.000 ₫" or "−50.000 ₫" */
 export function signedAmount(direction: "in" | "out", amount: number): string {
   return `${direction === "in" ? "+" : "−"}${formatVnd(amount)}`
@@ -588,10 +672,13 @@ export const RECONCILIATION_AUDIT_ACTIONS = [
   // An explanation corrected to a contribution (DOS/Give#71) or returned to unmatched (DOS/Give#196).
   "bank_transaction.correct_explanation",
   "bank_transaction.return_explanation",
-  // DOS/Give#57: rows the system imported once a gap was filled, and threshold changes.
+  // DOS/Give#57: rows the system imported once a gap was filled, threshold changes,
+  // and Tingee cross-channel bank ID rules / bank reference enrichment.
   "statement_import_row.balance_confirmed",
   "statement_review_settings.update",
   "campaign_statement_trust.restore",
+  "tingee_bank_id_rule.set",
+  "bank_transaction_source.enrich_bank_reference",
 ] as const
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -603,6 +690,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "statement_import_row.balance_confirmed": "Tự nhập dòng sao kê khi số dư đã khớp",
   "statement_review_settings.update": "Đổi ngưỡng duyệt sao kê",
   "campaign_statement_trust.restore": "Khôi phục tin cậy sao kê của chiến dịch",
+  "tingee_bank_id_rule.set": "Cập nhật quy tắc khớp mã ngân hàng Tingee",
+  "bank_transaction_source.enrich_bank_reference": "Bổ sung mã tham chiếu ngân hàng từ Tingee",
 }
 
 /** The latest reconciliation audit entries. give.audit_log is readable by admins only; others get none. */
@@ -641,6 +730,18 @@ export function reconciliationAuditSummary(entry: AuditEntry): string {
     const before = entry.before ?? {}
     const note = typeof after.note === "string" ? after.note : ""
     return `Chiến dịch ${entry.entity_id} được khôi phục sau ${String(before.rejected_rows ?? "—")} dòng bị từ chối: ${note}`
+  }
+  if (entry.action === "tingee_bank_id_rule.set") {
+    const bank = bankByBin(entry.entity_id)?.shortName ?? entry.entity_id
+    const proven =
+      after.id_equality_proven === true ? "đã chứng minh trùng mã giao dịch" : "chưa chứng minh trùng mã giao dịch"
+    const note = typeof after.evidence_note === "string" ? after.evidence_note : ""
+    return note ? `${bank}: ${proven}: ${note}` : `${bank}: ${proven}`
+  }
+  if (entry.action === "bank_transaction_source.enrich_bank_reference") {
+    const ref = typeof after.bank_reference === "string" ? after.bank_reference : "—"
+    const via = after.via === "reconcile" ? "đối soát Tingee" : after.via === "webhook" ? "webhook Tingee" : "Tingee"
+    return `Bổ sung mã tham chiếu ${ref} cho giao dịch ${String(after.bank_transaction_id ?? "—")} qua ${via}`
   }
   if (entry.action === "bank_transaction.manual_match") {
     return `${formatVnd(Number(after.amount ?? 0))} chuyển từ "chưa khớp" sang "đã khớp", lượt ủng hộ ${String(after.contribution_id ?? "—")}`

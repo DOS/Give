@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { z } from "zod"
 
 import type { Db } from "@/lib/campaigns"
+import { supportsStatementUpload } from "@/lib/statement-import"
 import {
   failureCode,
   InboundError,
@@ -313,7 +314,7 @@ export function statementPartDedupeKey(
 }
 
 /**
- * Imports one uploaded statement file for a statement_import account. A
+ * Imports one uploaded statement file for a statement_import or tingee account. A
  * file is checked and parsed before anything is recorded; problems found then
  * throw StatementImportError (with the row number when one row is at fault).
  * A file too large for one inbound event, or too long for one attempt, is
@@ -348,7 +349,7 @@ export async function importStatementFile(
   if (error) throw new Error(`receiving_accounts read failed: ${error.code ?? "unknown"}`)
   const account = data as { id: string; channel: string; bank_bin: string | null } | null
   if (!account) throw new StatementImportError("STATEMENT_ACCOUNT_NOT_FOUND")
-  if (account.channel !== "statement_import") throw new StatementImportError("STATEMENT_CHANNEL_NOT_SUPPORTED")
+  if (!supportsStatementUpload(account.channel)) throw new StatementImportError("STATEMENT_CHANNEL_NOT_SUPPORTED")
 
   const requestedParser = (upload.parser ?? "").trim()
   const isAuto = requestedParser === "" || requestedParser === AUTO_PARSER_NAME

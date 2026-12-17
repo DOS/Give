@@ -3,7 +3,12 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { POLL_INTERVAL_MS } from "@/lib/contributions"
+import {
+  POLL_FAST_WINDOW_MS,
+  POLL_INTERVAL_MS,
+  POLL_SLOW_INTERVAL_MS,
+  nextDonationPollDelayMs,
+} from "@/lib/contributions"
 
 import { DonationStatus } from "./DonationStatus"
 
@@ -240,5 +245,319 @@ describe("DonationStatus verified receipt unlock (DOS/Give#395)", () => {
       })
       expect(container.querySelector("article[data-verified-receipt]")).toBeNull()
     }
+  })
+})
+
+describe("DonationStatus live status watcher (DOS/Give#29)", () => {
+  function setDocumentHidden(hidden: boolean) {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    })
+  }
+
+  afterEach(() => {
+    setDocumentHidden(false)
+  })
+
+  it("computes 5s polling for the first 3 minutes and 15s backoff afterwards", () => {
+    expect(nextDonationPollDelayMs(0)).toBe(POLL_INTERVAL_MS)
+    expect(nextDonationPollDelayMs(POLL_FAST_WINDOW_MS - 1)).toBe(POLL_INTERVAL_MS)
+    expect(nextDonationPollDelayMs(POLL_FAST_WINDOW_MS)).toBe(POLL_SLOW_INTERVAL_MS)
+    expect(nextDonationPollDelayMs(10 * 60 * 1000)).toBe(POLL_SLOW_INTERVAL_MS)
+  })
+
+  it("polls /api/donations/[code]/status, backs off after 3 minutes, and stops immediately once received", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-17T08:00:00.000Z"))
+    setDocumentHidden(false)
+
+    let calls = 0
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      calls += 1
+      if (calls < 38) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "awaiting_transfer", received_amount: 0, confirmed_at: null }),
+        } as Response
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "received",
+          received_amount: 250_000,
+          confirmed_at: "2026-12-17T08:03:20.000Z",
+        }),
+      } as Response
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+            receipt: { ...RECEIPT_CONTEXT, issuedAt: null },
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const statusEl = container.querySelector('[role="status"]')!
+    expect(statusEl.getAttribute("aria-live")).toBe("polite")
+    expect(statusEl.getAttribute("aria-atomic")).toBe("true")
+
+    // First poll happens at 5s against the dedicated live status endpoint.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/donations/GVABCDEFG/status")
+    expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({
+      cache: "no-store",
+      credentials: "same-origin",
+    })
+
+    // Advance to the end of the 3-minute fast window (36 polls total at 5s each).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_FAST_WINDOW_MS - POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(36)
+
+    // At 3m + 5s (still within 15s slow interval), no poll fires yet.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(36)
+
+    // At 3m + 15s, poll #37 fires (still awaiting_transfer).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_SLOW_INTERVAL_MS - POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(37)
+
+    // Next 15s poll (#38) flips to received and announces confirmation in the live region.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_SLOW_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(38)
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nhận khoản ủng hộ của bạn")
+    expect(container.querySelector("article[data-verified-receipt]")).not.toBeNull()
+
+    // Polling stops immediately once received.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(38)
+  })
+
+  it("pauses polling when document.hidden is true and checks immediately on visibilitychange", async () => {
+    vi.useFakeTimers()
+    setDocumentHidden(false)
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "awaiting_transfer", received_amount: 0, confirmed_at: null }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "received",
+          received_amount: 100_000,
+          confirmed_at: "2026-12-17T08:01:00.000Z",
+        }),
+      } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // Hide the tab: zero fetches fire while hidden.
+    setDocumentHidden(true)
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // Return to the tab: checks immediately and flips to Đã nhận.
+    setDocumentHidden(false)
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nhận khoản ủng hộ của bạn")
+  })
+
+  it("continues polling at 15s when expired so late transfers still flip to received, and stops immediately on terminal statuses", async () => {
+    vi.useFakeTimers()
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "expired", received_amount: 0, confirmed_at: null }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "received",
+          received_amount: 150_000,
+          confirmed_at: "2026-12-17T08:05:00.000Z",
+        }),
+      } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    // First poll at 5s returns expired -> shows expiredNote and slows to 15s.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(container.textContent).toContain("Expired")
+
+    // At +5s no poll yet (slow 15s cadence for expired donations).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // At +15s late transfer arrives and flips live to Đã nhận, then stops polling.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_SLOW_INTERVAL_MS - POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nhận khoản ủng hộ của bạn")
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+
+    // Terminal status (cancelled) stops polling immediately.
+    fetchSpy.mockClear()
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "cancelled", received_amount: 0, confirmed_at: null }),
+    } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            key: "terminal-test",
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the original 30-minute poll budget when status flips from awaiting_transfer to expired", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-17T08:00:00.000Z"))
+    const startMs = Date.now()
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const elapsed = Date.now() - startMs
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: elapsed >= 25 * 60_000 ? "expired" : "awaiting_transfer",
+          received_amount: 0,
+          confirmed_at: null,
+        }),
+      } as Response
+    })
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 30 * 60_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    // Advance 30 minutes total (flips to expired at 25m); budget must NOT reset for another 30m.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30 * 60_000 + POLL_SLOW_INTERVAL_MS)
+    })
+    const callsAt30m = fetchSpy.mock.calls.length
+    expect(container.textContent).toContain("Kiểm tra lại")
+
+    // Advancing another 5 minutes must issue zero additional polls.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+    })
+    expect(fetchSpy.mock.calls.length).toBe(callsAt30m)
   })
 })
