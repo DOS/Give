@@ -79,11 +79,14 @@ export function DonationStatus({
   const canWatch = status.status === "awaiting_transfer" || status.status === "expired"
   const isExpiredStatus = status.status === "expired"
   const isExpiredRef = useRef(isExpiredStatus)
-  isExpiredRef.current = isExpiredStatus
   const [issuedAt, setIssuedAt] = useState<string | null>(receipt?.issuedAt ?? null)
   const [watch, setWatch] = useState<Watch>(canWatch ? "watching" : "paused")
   const [qrExpired, setQrExpired] = useState(qrExpiredAtRender)
   const resumeNow = useRef(false)
+
+  useEffect(() => {
+    isExpiredRef.current = isExpiredStatus
+  }, [isExpiredStatus])
 
   const check = useCallback(
     async (signal: AbortSignal): Promise<ContributionStatus | Watch | null> => {
