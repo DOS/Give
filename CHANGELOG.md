@@ -12,6 +12,50 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v44 (2026-12-17)
+
+Changes on `dev` since Give v43 (`30c98e0a`, Decree 93/2021 Article 8.2
+Citation & 90-Day Disaster/Epidemic/Incident Statutory Scope Fix across
+`/tao-poster-qr`, `/nghi-dinh-93`, `/de-xuat-csr` & `campaign-preflight.ts`,
+Plain Vietnamese Jargon Cleanup on `/kiem-tra-sao-ke` with Truthful Decree 13
+Disclosures, and Give v43 Docs Sync — 100% App & Docs release, zero database
+schema changes, zero new npm dependencies):
+
+- Decree 93/2021 Article 8.2 (`Khoản 2 Điều 8`) Citation, 90-Day Statutory Scope
+  & UI Jargon Cleanup: replaces `Điều 7` / `Điều 17` 90-day receiving-limit
+  citations with `Khoản 2 Điều 8` Nghị định 93/2021/NĐ-CP across Poster Studio
+  (`/tao-poster-qr`, `vietqr-poster.ts`), the Decree 93 checklist
+  (`/nghi-dinh-93`, `decree-93-checklist.ts`), and the CSR 1:1 proposal builder
+  (`/de-xuat-csr`, `csr-proposal.ts`), scopes the 90-day statutory cap to
+  organizations campaigning for natural disasters, epidemics, and incidents
+  (with contributor-commitment exception, Appendix notice form &
+  `Khoản 2 Điều 17` guidance for individuals, and no 90-day statutory cap for
+  serious-illness patient campaigns under Articles 22–24 or non-Decree-93
+  charity causes), stops stamping `>90 ngày` warning badges onto donor-facing
+  SVG/PNG posters and social captions, and removes remaining `Zero-Custody` and
+  `(RAM)` jargon on `/tao-poster-qr` and `/de-xuat-csr` (`#795` / `#830`,
+  `ea585835`).
+- `campaign-preflight.ts` & AI Preflight Coach Decree 93 Article 8.2 Alignment:
+  aligns preflight timeline checks, deterministic story outline, FAQ #3, the
+  Decree 93 disclosure snippet, and AI coach prompt guidance
+  (`preflight-service.ts`) from `Khoản 2 Điều 17` to `Khoản 2 Điều 8` with
+  accurate disaster, epidemic, and incident scoping while citing
+  `Khoản 1 & 2 Điều 17` alongside `Khoản 5 Điều 6`, `Khoản 7 Điều 9`, and
+  `Khoản 2 Điều 8` on receiving-timeline commitments (`#831` / `#833`,
+  `2c8e5930`).
+- Plain Vietnamese Copy & Truthful Decree 13 Disclosures on `/kiem-tra-sao-ke`:
+  eliminates remaining user-facing `BigInt`, `RAM`, `PII`, `Web Crypto`,
+  `64 ký tự hex`, `byte gốc`, and `digital PDF` engineering jargon across
+  rendered UI copy, `<InfoTip>` disclosures, `aria-live` announcements, the A4
+  print verification view-model (`toPlainVietnamesePrintModel`), metadata, and
+  `FAQPage` JSON-LD on `/kiem-tra-sao-ke` while preserving 100% accurate Decree
+  13/2023/NĐ-CP disclosures for browser-local statement parsing on
+  `/kiem-tra-sao-ke` and ephemeral non-stored AI Vision analysis on
+  `/kiem-tra-ai` (`#828` / `#832`, `d04e08e2`).
+- Give v43 Docs Sync: syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7 only) through Give v43 (`PR #826`,
+  `30c98e0a`) (`#827` / `#829`, `d58d7cec`).
+
 ### Give v43 (2026-12-17)
 
 Changes on `dev` since Give v42 (`78547d51`, `/kiem-tra-sao-ke` O(n) Date
@@ -4582,6 +4626,8 @@ Promoted with JOY's approval:
   across all 8 remaining client share/embed/poster/invite components (`#799` /
   `PR #801`, `be4bfec3`).
 
+### On Production (2026-12-17)
+
 - **Give v42 (`#805`, `#807`–`#810`, 100% App & Docs release):** Give `main`
   merged `dev` through `PR #815` (merge commit
   `78547d512141d029958ad5be03e6291228d8d0de`, Vercel deployment
@@ -4636,3 +4682,23 @@ Promoted with JOY's approval:
   polish & 4 root-only Vietnamese 301 aliases (`/ve-give`, `/sao-ke`,
   `/huong-dan`, `/dong-hanh`) (`#821` / `PR #825`, `60a64b7e`), plus Give v42
   docs sync (`#816` / `PR #817`, `c85e08ab`).
+
+- **Give v44 (`#795`, `#827`–`#828`, `#831`, 100% App & Docs release):** Give
+  `main` merged `dev` through `PR #834` (merge commit
+  `67d0bf849fd0c31947ccae1caf78ec30625d1c96`, Vercel deployment
+  `A1SU6zfEn8x8LcD9SfNws8dvqh1S`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying Decree 93/2021 Article 8.2 (`Khoản 2 Điều 8`)
+  90-day receiving-limit citations & disaster/epidemic/incident statutory
+  scoping across Poster Studio (`/tao-poster-qr`, `vietqr-poster.ts`), the
+  Decree 93 checklist (`/nghi-dinh-93`, `decree-93-checklist.ts`), and the CSR
+  1:1 proposal builder (`/de-xuat-csr`, `csr-proposal.ts`) plus removal of
+  donor-facing `>90 ngày` poster warning badges and `Zero-Custody` / `(RAM)`
+  jargon (`#795` / `PR #830`, `ea585835`), `Khoản 2 Điều 8` 90-day citation &
+  scope alignment across `campaign-preflight.ts` and `preflight-service.ts`
+  (`#831` / `PR #833`, `2c8e5930`), plain-Vietnamese user-facing copy on
+  `/kiem-tra-sao-ke` removing remaining `BigInt`, `RAM`, `PII`, `Web Crypto`,
+  `64 ký tự hex`, `byte gốc`, and `digital PDF` jargon while preserving
+  truthful Decree 13 disclosures for `/kiem-tra-sao-ke` and `/kiem-tra-ai`
+  (`#828` / `PR #832`, `d04e08e2`), plus Give v43 docs sync (`#827` /
+  `PR #829`, `d58d7cec`).
