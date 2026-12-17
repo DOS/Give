@@ -1,6 +1,7 @@
 import "server-only"
 
 import { statementImportProcessor } from "@/server/channels/statement-import/pipeline"
+import { tingeeProcessor } from "@/server/channels/tingee/processor"
 
 import type { InboundProcessors } from "."
 
@@ -11,4 +12,5 @@ import type { InboundProcessors } from "."
  */
 export const inboundProcessors: InboundProcessors = {
   statement_import: statementImportProcessor,
+  tingee: tingeeProcessor,
 }

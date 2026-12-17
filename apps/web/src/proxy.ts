@@ -112,6 +112,6 @@ export const config = {
   // exports, crawlers, and anonymous analytics ignore the session, so they must never
   // trigger token refresh or carry rotated session cookies.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|chien-dich|danh-muc|to-chuc)/opengraph-image|(?:u|chien-dich|danh-muc)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt(?:\\?|$)|sitemap\\.xml(?:\\?|$)|api/cron|api/webhooks/|api/analytics/|auth/|media/public/|chien-dich/[^/]+/sao-ke/export/?(?:\\?|$)|chien-dich/[a-z0-9-]+/bao-cao/export/?(?:\\?|$)|minh-bach/(?:export|ledger\\.json)/?(?:\\?|$)|u/[a-z0-9-]+/ledger\\.csv/?(?:\\?|$)|(?:opengraph-image|(?:minh-bach|doanh-nghiep|don-vi-to-chuc|trai-nghiem|kiem-tra-sao-ke|nghi-dinh-93|gioi-thieu|kiem-tra-ai|du-toan|de-xuat-csr|tro-ly|tao-poster-qr|chien-dich|danh-muc|to-chuc)/opengraph-image|(?:u|chien-dich|danh-muc)/[a-z0-9-]+/opengraph-image)/?(?:\\?|$)).*)",
   ],
 }
