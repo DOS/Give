@@ -836,7 +836,28 @@ async function reconcileSingleLink(
   }
 
   // Step 2: Snapshot existing Give Tingee-sourced transactions in [since, now] prior to writes.
-  const preRun = await loadExistingGiveTingeeSnapshot(db, link, since, now, options.signal)
+  let preRun: ExistingGiveTingeeSnapshot
+  try {
+    preRun = await loadExistingGiveTingeeSnapshot(db, link, since, now, options.signal)
+  } catch (error) {
+    failed = true
+    report.incomplete = true
+    if (options.signal?.aborted) {
+      report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+      return { report, alerts, inactiveDetected, lapsedPlanDetected, failed, aborted: true }
+    }
+    const reason = error instanceof TingeeRpcError ? error.code : "TINGEE_DB_SNAPSHOT_FAILED"
+    report.error = reason
+    alerts.push({
+      code: "rpc_error",
+      severity: "error",
+      linkId: link.id,
+      receivingAccountId: link.receivingAccountId,
+      bankBin: link.bankBin,
+      reason,
+    })
+    return { report, alerts, inactiveDetected, lapsedPlanDetected, failed, aborted: false }
+  }
   const trackedIncomingTxIds = new Set<string>(preRun.incomingTxIds)
   const autoMatchedIncomingTxIds = new Set<string>(preRun.autoMatchedIncomingTxIds)
   const manualMatchedIncomingTxIds = new Set<string>(preRun.manualMatchedIncomingTxIds)
@@ -1149,9 +1170,29 @@ async function reconcileSingleLink(
   if (!aborted) {
     const uncheckedIncoming = [...trackedIncomingTxIds].filter((id) => !checkedMatchTxIds.has(id))
     if (uncheckedIncoming.length > 0) {
-      const extraMatches = await fetchMatchProvenance(db, uncheckedIncoming, options.signal)
-      for (const id of extraMatches.autoIds) autoMatchedIncomingTxIds.add(id)
-      for (const id of extraMatches.manualIds) manualMatchedIncomingTxIds.add(id)
+      try {
+        const extraMatches = await fetchMatchProvenance(db, uncheckedIncoming, options.signal)
+        for (const id of extraMatches.autoIds) autoMatchedIncomingTxIds.add(id)
+        for (const id of extraMatches.manualIds) manualMatchedIncomingTxIds.add(id)
+      } catch (error) {
+        failed = true
+        report.incomplete = true
+        if (options.signal?.aborted) {
+          aborted = true
+          report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+        } else {
+          const reason = error instanceof TingeeRpcError ? error.code : "TINGEE_DB_READ_TX_MATCHES_FAILED"
+          report.error = report.error ?? reason
+          alerts.push({
+            code: "rpc_error",
+            severity: "error",
+            linkId: link.id,
+            receivingAccountId: link.receivingAccountId,
+            bankBin: link.bankBin,
+            reason,
+          })
+        }
+      }
     }
   }
 
