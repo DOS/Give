@@ -38,7 +38,7 @@ const MAX_MALFORMED_LINE_DISPLAY_CHARS = 120
 const PRIVACY_INFOTIP_TEXT = `Mọi tệp chỉ được đọc và băm SHA-256 trực tiếp trong bộ nhớ trình duyệt theo Nghị định 13/2023 (0 gửi dữ liệu ra ngoài). Hỗ trợ gói .zip tối đa ${MAX_ARCHIVE_MB} MB hoặc tối đa ${ZIP_MAX_ENTRIES} tệp rời (tổng ≤ ${MAX_TOTAL_MB} MB), tự bỏ qua tệp hệ thống như .DS_Store và __MACOSX.`
 
 const SAMPLE_DEMO_INFOTIP_TEXT =
-  "Hai gói .zip minh họa không chứa dữ liệu cá nhân (zero-PII), được tạo trực tiếp trên trình duyệt. Bản bị sửa chỉ đổi duy nhất 1 chữ số trong tổng giải ngân (120000000 → 120000001) sau khi lập MANIFEST.txt để bạn thấy SHA-256 phát hiện sai lệch ngay lập tức."
+  "Hai gói .zip minh họa hoàn toàn không chứa dữ liệu cá nhân, được tạo trực tiếp trên trình duyệt. Bản bị sửa chỉ đổi duy nhất 1 chữ số trong tổng giải ngân (120000000 → 120000001) sau khi lập MANIFEST.txt để bạn thấy SHA-256 phát hiện sai lệch ngay lập tức."
 
 const CRYPTO_SCOPE_INFOTIP_TEXT =
   "SHA-256 chứng minh từng byte tệp trong hồ sơ giữ nguyên như thời điểm xuất MANIFEST.txt, nhưng không thay thế việc xem số dư hoặc giao dịch mới phát sinh. Hãy đối chiếu trực tuyến trên trang Báo cáo và Sao kê công khai của chiến dịch trên Give."
@@ -290,7 +290,7 @@ export function DossierIntegrityVerifier() {
       setAnnouncement(`${STATUS_PRESENTATION[verificationResult.status].title}. ${verificationResult.message}`)
     } catch {
       if (runIdRef.current !== currentRunId) return
-      const fallbackMessage = "Trình duyệt hiện tại không thể chạy Web Crypto SHA-256 cho hồ sơ mẫu."
+      const fallbackMessage = "Trình duyệt hiện tại chưa hỗ trợ tính mã băm SHA-256 cục bộ cho hồ sơ mẫu."
       setRunState(null)
       setClientError(fallbackMessage)
       setAnnouncement("")
@@ -401,7 +401,7 @@ export function DossierIntegrityVerifier() {
                 </p>
                 <div id={fileHintId} className="flex flex-wrap items-center gap-2 text-sm text-muted">
                   <LockIcon width={16} height={16} className="shrink-0 text-primary" />
-                  <span>100% cục bộ bằng Web Crypto · 0 tải lên máy chủ</span>
+                  <span>100% cục bộ trên trình duyệt · 0 tải lên máy chủ</span>
                   <InfoTip label="Chi tiết bảo mật Nghị định 13 và giới hạn kiểm chứng cục bộ">
                     {PRIVACY_INFOTIP_TEXT}
                   </InfoTip>

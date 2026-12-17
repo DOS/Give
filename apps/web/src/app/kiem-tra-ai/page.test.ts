@@ -50,13 +50,13 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
 
-    // Hero feature highlight badges cover AI Vision, DOSafe, RAM-only Decree 13, and shareable result cards
+    // Hero feature highlight badges cover AI Vision, DOSafe, ephemeral non-stored Decree 13 processing, and shareable result cards
     const hero = sections[0]
     const highlights = hero.querySelector("[data-ai-checker-highlights]")
     expect(highlights).not.toBeNull()
     expect(highlights?.textContent).toContain("Quét ảnh bài kêu gọi & biên nhận (AI Vision)")
     expect(highlights?.textContent).toContain("Tra cứu DOSafe (SĐT & 47 ngân hàng)")
-    expect(highlights?.textContent).toContain("Ảnh chỉ đọc tạm trên RAM (Nghị định 13)")
+    expect(highlights?.textContent).toContain("Ảnh chỉ xử lý tạm thời, không lưu trữ (Nghị định 13)")
     expect(highlights?.textContent).toContain("Thẻ kết quả ẩn danh chia sẻ Zalo / Facebook")
 
     // Hero has 1 primary CTA + quiet links with min-h-11
@@ -89,7 +89,7 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     expect(doc.querySelector('a[href="/bao-mat"]')).not.toBeNull()
     expect(doc.querySelectorAll('[data-slot="infotip"]').length).toBeGreaterThanOrEqual(5)
 
-    // FAQ accordion keeps all answers (including Decree 13 RAM-only image privacy FAQ) in SSR HTML & emits valid FAQPage JSON-LD
+    // FAQ accordion keeps all answers (including Decree 13 ephemeral non-stored image privacy FAQ) in SSR HTML & emits valid FAQPage JSON-LD
     expect(AI_CHECKER_FAQS).toHaveLength(4)
     for (const faq of AI_CHECKER_FAQS) {
       expect(html).toContain(faq.question)
@@ -97,7 +97,8 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     }
     const imageFaqQuestion = "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?"
     expect(html).toContain(imageFaqQuestion)
-    expect(html).toContain("bộ nhớ RAM")
+    expect(html).toContain("máy chủ xử lý tạm thời trong phiên yêu cầu")
+    expect(html).toContain("tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ")
     expect(html).toContain("09****678")
     expect(html).toContain("****1234")
     expect(html).toContain("Nghị định 13/2023/NĐ-CP")
@@ -112,10 +113,29 @@ describe("PublicAiCheckerPage (/kiem-tra-ai, DOS/Give#555, DOS/Give#617)", () =>
     expect(jsonLd.mainEntity).toHaveLength(AI_CHECKER_FAQS.length + 1)
     const imageFaqLd = jsonLd.mainEntity?.find((entry) => entry.name === imageFaqQuestion)
     expect(imageFaqLd).toBeDefined()
-    expect(imageFaqLd?.acceptedAnswer?.text).toContain("RAM")
+    expect(imageFaqLd?.acceptedAnswer?.text).toContain("máy chủ xử lý tạm thời trong phiên yêu cầu")
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("09****678")
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("****1234")
     expect(imageFaqLd?.acceptedAnswer?.text).toContain("Nghị định 13/2023/NĐ-CP")
+
+    const jargonRe = /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    const ariaAndAltLabels = Array.from(doc.querySelectorAll("[aria-label], [alt], [placeholder], [title]"))
+      .flatMap((el) => [
+        el.getAttribute("aria-label") ?? "",
+        el.getAttribute("alt") ?? "",
+        el.getAttribute("placeholder") ?? "",
+        el.getAttribute("title") ?? "",
+      ])
+      .join(" ")
+    for (const copy of [
+      doc.body.textContent ?? "",
+      ariaAndAltLabels,
+      String(metadata.title ?? ""),
+      String(metadata.description ?? ""),
+      jsonLdScript!.textContent ?? "",
+    ]) {
+      expect(copy).not.toMatch(jargonRe)
+    }
 
     // Canonical Vietnamese slugs only (zero legacy English routes)
     const hrefs = Array.from(doc.querySelectorAll("a[href]")).map((el) => el.getAttribute("href") ?? "")

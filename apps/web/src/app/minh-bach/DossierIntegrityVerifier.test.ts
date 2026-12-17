@@ -216,6 +216,18 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
       const label = trigger.getAttribute("aria-label") ?? ""
       expect(label.length).toBeGreaterThan(10)
     }
+
+    const initialCopy = normalizeText(
+      [
+        container.textContent ?? "",
+        ...Array.from(container.querySelectorAll("[aria-label]")).map((el) => el.getAttribute("aria-label") ?? ""),
+      ].join(" ")
+    )
+    expect(initialCopy).toContain("100% cục bộ trên trình duyệt")
+    expect(initialCopy).toContain("hoàn toàn không chứa dữ liệu cá nhân")
+    expect(initialCopy).not.toMatch(
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    )
   })
 
   it("verifies valid & tampered sample demos with zero fetch, copies manifest hash, and resets", async () => {
@@ -506,5 +518,22 @@ describe("DossierIntegrityVerifier interactive flows (DOS/Give#709)", () => {
     })
     expect(container.querySelector('[data-dossier-result][data-verification-status="valid"]')).not.toBeNull()
     expect(normalizeText(container.querySelector("[data-dossier-campaign-slug]")?.textContent)).toBe("chien-dich-moi")
+  })
+
+  it("surfaces plain-Vietnamese SHA-256 fallback without Web Crypto jargon when crypto.subtle is unavailable during sample demo (DOS/Give#839)", async () => {
+    vi.stubGlobal("crypto", {})
+    renderVerifier()
+
+    const validBtn = container.querySelector<HTMLButtonElement>('[data-dossier-demo="valid"]')!
+    act(() => {
+      validBtn.click()
+    })
+    await waitForCondition(() => container.querySelector('[data-dossier-error][role="alert"]') !== null)
+
+    const errorCopy = normalizeText(container.querySelector("[data-dossier-error]")?.textContent)
+    expect(errorCopy).toContain("Trình duyệt hiện tại chưa hỗ trợ tính mã băm SHA-256 cục bộ cho hồ sơ mẫu.")
+    expect(errorCopy).not.toMatch(
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    )
   })
 })

@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -2147,9 +2150,15 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
     }
   })
 
-  it("keeps rendered copy, InfoTips, aria-labels, live announcements, and A4 print report free of BigInt, RAM, PII, and Web Crypto jargon across all states (DOS/Give#828)", async () => {
+  it("keeps rendered copy, InfoTips, aria-labels, live announcements, exported CSV, and A4 print report free of BigInt, RAM, PII, Web Crypto, and UTF-8 BOM jargon directly from export.ts (DOS/Give#828, DOS/Give#839)", async () => {
     const jargonPattern =
-      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc/iu
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM|64\s*ký\s*tự\s*hex|byte\s*gốc/iu
+    const clientSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "StatementCheckerClient.tsx"),
+      "utf8"
+    )
+    expect(clientSource).not.toContain("toPlainVietnamesePrintModel")
+
     const collectUserFacingCopy = () => {
       const textParts: string[] = []
       const collectTextNodes = (node: Node) => {
@@ -2204,9 +2213,13 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       "ngay trên trình duyệt của bạn"
     )
 
-    // 4. Redacted CSV export keeps canonical sao-ke-da-che-pii-* filename while live announcement stays jargon-free
+    // 4. Redacted CSV export keeps canonical sao-ke-da-che-pii-* filename while CSV header/cells and live announcement stay jargon-free
     let capturedDownloadName = ""
-    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://give.vn/redacted-828")
+    const capturedBlobs: Blob[] = []
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockImplementation((obj) => {
+      if (obj instanceof Blob) capturedBlobs.push(obj)
+      return "blob:https://give.vn/redacted-828"
+    })
     const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
     function captureDownloadName(this: HTMLAnchorElement) {
       capturedDownloadName = this.download
@@ -2217,6 +2230,12 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
         container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!.click()
       })
       expect(capturedDownloadName).toMatch(/^sao-ke-da-che-pii-agribank-\d{4}-\d{2}-\d{2}\.csv$/)
+      expect(capturedBlobs).toHaveLength(1)
+      const downloadedCsv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        new Uint8Array(await capturedBlobs[0].arrayBuffer())
+      )
+      expect(downloadedCsv.split("\r\n")[0]).toContain("Nội dung đã che dữ liệu cá nhân")
+      expect(downloadedCsv).not.toMatch(jargonPattern)
       expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
     } finally {
       createObjectUrlSpy.mockRestore()

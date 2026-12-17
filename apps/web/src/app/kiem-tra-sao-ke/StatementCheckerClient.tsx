@@ -95,20 +95,6 @@ function getServerDateSnapshot(): null {
 const SHA256_INFOTIP_COPY =
   "Mã vân tay số SHA-256 là chuỗi 64 ký tự duy nhất đại diện cho nội dung nguyên bản của tệp sao kê, được tính trực tiếp ngay trên trình duyệt của bạn (0 tải tệp lên máy chủ). Công bố mã này kèm biên bản giúp bất kỳ ai kiểm chứng tệp sao kê ngân hàng gốc chưa từng bị chỉnh sửa dù chỉ 1 ký tự."
 
-function toPlainVietnamesePrintModel(model: ReconciliationPrintModel): ReconciliationPrintModel {
-  return {
-    ...model,
-    detectionMethodLabel: model.detectionMethodLabel.replace(/\s*BigInt\b/gi, " chính xác tuyệt đối"),
-    balanceVerdictDetail: model.balanceVerdictDetail
-      .replace(/Đã kiểm chứng\s+BigInt\b/gi, "Đã kiểm chứng chính xác tuyệt đối")
-      .replace(/\bBigInt\b/gi, "chính xác tuyệt đối"),
-    sha256Display: model.sha256Display
-      .replace(/\(thiếu Web Crypto SHA-256\)/gi, "(trình duyệt chưa hỗ trợ tạo mã SHA-256 cục bộ)")
-      .replace(/\bWeb\s*Crypto\b/gi, "trình duyệt"),
-    piiSummaryText: model.piiSummaryText.replace(/\bPII\b/g, "thông tin cá nhân"),
-  }
-}
-
 function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
   description: string
   subtitle: string
@@ -554,14 +540,12 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
   const printModel = useMemo(
     () =>
-      toPlainVietnamesePrintModel(
-        buildReconciliationPrintModel(result, {
-          sha256Hex: fileSha256,
-          printedAt: effectivePrintedAt,
-          fileKind: localFileKind,
-          samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
-        })
-      ),
+      buildReconciliationPrintModel(result, {
+        sha256Hex: fileSha256,
+        printedAt: effectivePrintedAt,
+        fileKind: localFileKind,
+        samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
+      }),
     [result, fileSha256, effectivePrintedAt, localFileKind, activePreset.periodLabel]
   )
   const printQrCopy = resolvePrintVerificationQrCopy(printModel)

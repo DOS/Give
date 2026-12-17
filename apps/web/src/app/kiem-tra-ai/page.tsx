@@ -15,7 +15,7 @@ import { AI_CHECKER_FAQS, type AiCheckerFaqItem } from "./checker-shared"
 
 const PAGE_TITLE = "Kiểm tra độ tin cậy & quét ảnh kêu gọi thiện nguyện bằng AI & DOSafe"
 const PAGE_DESCRIPTION =
-  "Công cụ cộng đồng miễn phí quét ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản (AI Vision) và sàng lọc 4 lớp rủi ro thiện nguyện qua DOSafe (SĐT & 47 ngân hàng NAPAS) theo Nghị định 93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
+  "Công cụ cộng đồng miễn phí quét ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản (AI Vision) và sàng lọc 4 lớp rủi ro thiện nguyện qua DOSafe (SĐT & 47 ngân hàng NAPAS) theo Nghị định 93/2021. Ảnh chỉ xử lý tạm thời, không lưu trữ theo Nghị định 13/2023, kèm thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo và Facebook."
 
 export const maxDuration = 90
 
@@ -90,9 +90,9 @@ const HERO_FEATURE_BADGES: readonly {
     label: "Tra cứu DOSafe (SĐT & 47 ngân hàng)",
   },
   {
-    id: "ram-only-decree-13",
+    id: "ephemeral-decree-13",
     icon: <LockIcon width={16} height={16} />,
-    label: "Ảnh chỉ đọc tạm trên RAM (Nghị định 13)",
+    label: "Ảnh chỉ xử lý tạm thời, không lưu trữ (Nghị định 13)",
   },
   {
     id: "shareable-card",
@@ -102,10 +102,10 @@ const HERO_FEATURE_BADGES: readonly {
 ]
 
 const IMAGE_PRIVACY_FAQ: AiCheckerFaqItem = {
-  id: "decree-13-image-ram-only",
+  id: "decree-13-ephemeral-image",
   question: "Ảnh chụp bài kêu gọi hoặc biên nhận tải lên /kiem-tra-ai có bị lưu lại không?",
   answer:
-    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra-ai chỉ được xử lý tạm thời trên bộ nhớ RAM để trích xuất thông tin và đối chiếu DOSafe — tuyệt đối không lưu xuống ổ đĩa, cơ sở dữ liệu hay kho lưu trữ (bucket). Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
+    "Không. Ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản bạn dán hoặc tải lên /kiem-tra-ai chỉ được máy chủ xử lý tạm thời trong phiên yêu cầu để AI trích xuất thông tin và đối chiếu DOSafe rồi hủy ngay — tuyệt đối không lưu vào cơ sở dữ liệu, tệp tin hay kho lưu trữ. Khi tạo thẻ kết quả kiểm tra để chia sẻ lên Zalo hoặc Facebook, hệ thống tự động che ẩn số điện thoại (09****678) và số tài khoản ngân hàng (****1234) theo Nghị định 13/2023/NĐ-CP.",
 }
 
 const PAGE_FAQS: readonly AiCheckerFaqItem[] = [...AI_CHECKER_FAQS, IMAGE_PRIVACY_FAQ]
@@ -143,8 +143,8 @@ export default function PublicAiCheckerPage() {
               </p>
               <InfoTip label="Giải thích cơ chế 4 lớp sàng lọc và quyền riêng tư Nghị định 13">
                 Công cụ đối chiếu SĐT, 47 ngân hàng NAPAS qua DOSafe, hồ sơ người tổ chức và nội dung theo Nghị định
-                93/2021. Ảnh chỉ đọc tạm trên RAM theo Nghị định 13/2023 và cho phép tạo thẻ kết quả ẩn danh chia sẻ
-                nhanh lên Zalo, Facebook.
+                93/2021. Ảnh chỉ được xử lý tạm thời để phân tích, không lưu trữ theo Nghị định 13/2023 và cho phép tạo
+                thẻ kết quả ẩn danh chia sẻ nhanh lên Zalo, Facebook.
               </InfoTip>
             </div>
 

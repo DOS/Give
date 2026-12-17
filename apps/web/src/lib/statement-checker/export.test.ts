@@ -95,7 +95,12 @@ describe("buildRedactedStatementCsv Decree 13 & Excel formula invariants (DOS/Gi
     expect(exported.csv.startsWith("\uFEFF")).toBe(true)
 
     const lines = exported.csv.slice(1).split("\r\n")
+    expect(REDACTED_STATEMENT_CSV_HEADERS[5]).toBe("Nội dung đã che dữ liệu cá nhân")
     expect(lines[0]).toBe(REDACTED_STATEMENT_CSV_HEADERS.join(","))
+    expect(lines[0]).toContain("Nội dung đã che dữ liệu cá nhân")
+    expect(exported.csv).not.toMatch(
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    )
     expect(lines).toHaveLength(3)
 
     // CRITICAL PRIVACY INVARIANT: ZERO raw PII or local filename anywhere in CSV or download filename
@@ -677,5 +682,42 @@ describe("buildReconciliationPrintModel A4 report builder (DOS/Give#797)", () =>
     expect(printModel.periodLabel).toBe("01/11/2026 – 28/11/2026")
     expect(printModel.discrepancies).toHaveLength(1)
     expect(printModel.discrepancies[0]?.dateText).toBe("12/11/2026 08:15")
+  })
+
+  it("emits source-truth plain Vietnamese across content-math detection, continuous balance, SHA-256 unavailable fallback, and zero-redacted-item summary with zero jargon (DOS/Give#839)", () => {
+    const jargonRe = /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    const crypticZeroRedactionCsv = [
+      "AGRIBANK - SAO KE TAI KHOAN",
+      "D,Ref,Dr,Cr,Bal,Txt",
+      '01/11/2026,AG01,0,2.000.000,12.000.000,"UNG HO DOT 1"',
+      '02/11/2026,AG02,0,3.000.000,15.000.000,"UNG HO DOT 2"',
+      '03/11/2026,AG03,4.000.000,0,11.000.000,"CHI VAT TU"',
+      '04/11/2026,AG04,0,1.000.000,12.000.000,"UNG HO DOT 3"',
+    ].join("\n")
+
+    const contentMathResult = analyzeStatementCsv(crypticZeroRedactionCsv, {
+      sourceKind: "local_file",
+      sourceLabel: "Tệp từ máy của bạn (chỉ xử lý cục bộ)",
+    })
+    expect(contentMathResult.layout.detectionMethod).toBe("content-math")
+
+    const noCryptoModel = buildReconciliationPrintModel(contentMathResult, {
+      sha256Hex: null,
+      printedAt: new Date("2026-12-17T03:00:00.000Z"),
+      fileKind: "csv",
+    })
+    expect(noCryptoModel.detectionMethodLabel).toBe("Suy luận cấu trúc cột bằng toán học chính xác tuyệt đối")
+    expect(noCryptoModel.balanceVerdictDetail).toContain("Đã kiểm chứng chính xác tuyệt đối qua")
+    expect(noCryptoModel.sha256Display).toBe(
+      "Không khả dụng trên trình duyệt hiện tại (trình duyệt chưa hỗ trợ tạo mã SHA-256 cục bộ)"
+    )
+    expect(noCryptoModel.piiSummaryText).toContain("(0 mục thông tin cá nhân phát hiện).")
+    expect(JSON.stringify(noCryptoModel)).not.toMatch(jargonRe)
+
+    const redactedSampleModel = buildReconciliationPrintModel(analyzeSampleBank("mb"), {
+      printedAt: new Date("2026-12-17T03:00:00.000Z"),
+    })
+    expect(redactedSampleModel.piiSummaryText).toContain("mục SĐT/CCCD/STK")
+    expect(JSON.stringify(redactedSampleModel)).not.toMatch(jargonRe)
   })
 })

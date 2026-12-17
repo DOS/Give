@@ -816,8 +816,8 @@ export function buildAiCheckerOgCardModel(): BrandOgCardModel {
     eyebrow: "Give + DOSafe · Quét ảnh AI Vision & Sàng lọc 4 lớp",
     headline: "Quét ảnh kêu gọi, biên nhận & kiểm tra độ tin cậy bằng AI & DOSafe",
     subtitle:
-      "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Ảnh đọc tạm RAM (Nghị định 13)",
-    stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Đọc tạm RAM · Nghị định 13"],
+      "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Xử lý tạm, không lưu (Nghị định 13)",
+    stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Xử lý tạm · Nghị định 13"],
     footer: "give.vn/kiem-tra-ai",
     footerNote: "Give.vn · Không lưu ảnh · Minh bạch từng đồng",
   })

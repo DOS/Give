@@ -357,6 +357,28 @@ describe("AiCheckerClient interactive behavior (DOS/Give#555, DOS/Give#616)", ()
     const sentImage = (requestInit?.body as FormData).get("image")
     expect(sentImage).toBeInstanceOf(File)
 
+    // Verify truthful plain-Vietnamese Decree 13 banner, InfoTip, and browser preview strip with zero RAM/PII/Web Crypto jargon (DOS/Give#839)
+    const decree13Banner = container.querySelector("[data-decree-13-banner]")!
+    expect(decree13Banner).not.toBeNull()
+    expect(decree13Banner.textContent).toContain("Xử lý tạm thời để phân tích, không lưu trữ")
+    expect(decree13Banner.textContent).toContain("hoàn toàn không lưu lại trên máy chủ hay cơ sở dữ liệu")
+    const previewImg = container.querySelector<HTMLImageElement>("img[data-image-scan-preview]")!
+    expect(previewImg).not.toBeNull()
+    expect(previewImg.alt).toBe("Xem trước ảnh chụp đang chọn trên trình duyệt")
+    expect(container.textContent).toContain("Ảnh xem trước tạm thời ngay trên trình duyệt (không lưu trữ)")
+    const renderedScannerCopy = [
+      container.textContent ?? "",
+      ...Array.from(container.querySelectorAll("[aria-label], [alt], [placeholder], [title]")).flatMap((el) => [
+        el.getAttribute("aria-label") ?? "",
+        el.getAttribute("alt") ?? "",
+        el.getAttribute("placeholder") ?? "",
+        el.getAttribute("title") ?? "",
+      ]),
+    ].join(" ")
+    expect(renderedScannerCopy).not.toMatch(
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    )
+
     // Verify extracted Decree 13 summary card + visual red flags + full 4-layer report
     const extractionCard = container.querySelector("[data-image-extraction-card]")!
     expect(extractionCard).not.toBeNull()

@@ -172,13 +172,20 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     }
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
+    expect(doc.querySelector("#kiem-chung-ho-so")?.textContent).toContain("100% cục bộ ngay trên trình duyệt của bạn")
+    const ariaLabels = Array.from(doc.querySelectorAll("[aria-label]"))
+      .map((el) => el.getAttribute("aria-label") ?? "")
+      .join(" ")
     for (const copy of [
       doc.body.textContent ?? "",
+      ariaLabels,
       String(metadata.title ?? ""),
       String(metadata.description ?? ""),
       doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
     ]) {
-      expect(copy).not.toMatch(/zero-custody|append-only|all-or-nothing|\bRAM\b/i)
+      expect(copy).not.toMatch(
+        /zero-custody|append-only|all-or-nothing|zero-PII|Web\s*Crypto|UTF-8\s*BOM|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])/iu
+      )
     }
 
     // FAQPage JSON-LD matches visible FAQs

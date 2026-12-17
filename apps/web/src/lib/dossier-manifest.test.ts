@@ -12,9 +12,11 @@ import {
   verifyDossierZip,
   WebCryptoUnavailableError,
 } from "./dossier-manifest"
-import { buildZipStore } from "./zip-store"
+import { buildZipStore, readZipArchive } from "./zip-store"
 
 const UTF8_ENCODER = new TextEncoder()
+const UTF8_DECODER = new TextDecoder()
+const JARGON_RE = /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
 
 describe("dossier-manifest", () => {
   it("computes exact NIST SHA-256 hex vectors for strings and byte views", async () => {
@@ -27,11 +29,19 @@ describe("dossier-manifest", () => {
     )
   })
 
-  it("throws WebCryptoUnavailableError when crypto.subtle is unavailable", async () => {
+  it("throws WebCryptoUnavailableError with plain Vietnamese message when crypto.subtle is unavailable", async () => {
     const originalCrypto = globalThis.crypto
     vi.stubGlobal("crypto", {})
     try {
-      await expect(sha256Hex("abc")).rejects.toBeInstanceOf(WebCryptoUnavailableError)
+      let caught: unknown
+      try {
+        await sha256Hex("abc")
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toBeInstanceOf(WebCryptoUnavailableError)
+      expect((caught as Error).message).toContain("tính mã băm SHA-256 cục bộ")
+      expect((caught as Error).message).not.toMatch(JARGON_RE)
     } finally {
       vi.stubGlobal("crypto", originalCrypto)
     }
@@ -238,6 +248,18 @@ describe("dossier-manifest", () => {
       statementPath: "/chien-dich/mau-xay-truong-ban-may/sao-ke",
     })
 
+    const unpackedValid = await readZipArchive(validSampleA.bytes)
+    expect(unpackedValid.ok).toBe(true)
+    if (unpackedValid.ok) {
+      const sampleReadmeEntry = unpackedValid.entries.find((entry) => entry.name === "README.txt")
+      expect(sampleReadmeEntry).toBeDefined()
+      const sampleReadmeText = UTF8_DECODER.decode(sampleReadmeEntry!.bytes)
+      expect(sampleReadmeText).toContain("hoan toan khong chua thong tin ca nhan")
+      for (const entry of unpackedValid.entries) {
+        expect(UTF8_DECODER.decode(entry.bytes)).not.toMatch(JARGON_RE)
+      }
+    }
+
     const tamperedSample = await buildSampleDossierZip("tampered")
     expect(tamperedSample.filename).toBe("ho-so-nd93-mau-bi-sua-doi.zip")
 
@@ -283,6 +305,8 @@ describe("dossier-manifest", () => {
       ])
       expect(res.status).toBe("invalid_manifest")
       expect(res.errorCode).toBe("web_crypto_unavailable")
+      expect(res.message).toContain("tính mã băm SHA-256 cục bộ")
+      expect(res.message).not.toMatch(JARGON_RE)
     } finally {
       vi.stubGlobal("crypto", originalCrypto)
     }

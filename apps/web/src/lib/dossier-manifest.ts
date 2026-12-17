@@ -39,7 +39,7 @@ const SAMPLE_REPORT_FILENAME = "bao-cao-nd93-mau-xay-truong-ban-may-2026-12-14.j
 const SAMPLE_STATEMENT_FILENAME = "sao-ke-cong-khai-mau-xay-truong-ban-may-2026-12-14.csv"
 const SAMPLE_README_FILENAME = "README.txt"
 
-const WEB_CRYPTO_UNAVAILABLE_MESSAGE = "Trình duyệt không hỗ trợ Web Crypto API để xác minh SHA-256."
+const WEB_CRYPTO_UNAVAILABLE_MESSAGE = "Trình duyệt hiện tại chưa hỗ trợ tính mã băm SHA-256 cục bộ để xác minh hồ sơ."
 
 export class WebCryptoUnavailableError extends Error {
   readonly code = "web_crypto_unavailable" as const
@@ -790,7 +790,7 @@ function buildSampleReadmeText(): string {
     "HO SO KIEM CHUNG MAU THEO NGHI DINH 93/2021/ND-CP (GIVE)",
     "========================================================",
     "",
-    "Day la ho so du lieu minh hoa khong chua thong tin ca nhan (zero-PII).",
+    "Day la ho so du lieu minh hoa hoan toan khong chua thong tin ca nhan.",
     "Moi tep trong goi .zip duoc ghi nhan ma bam SHA-256 trong MANIFEST.txt.",
     "",
     "Cach tu kiem tra tren may tinh:",
