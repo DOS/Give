@@ -62,6 +62,7 @@ EXPECTED_CRONS = [
     {"path": "/api/cron/purge-outbox", "schedule": "15 3 * * *"},
     {"path": "/api/cron/issue-plan-donations", "schedule": "10 * * * *"},
     {"path": "/api/cron/plan-notices", "schedule": "*/10 * * * *"},
+    {"path": "/api/cron/reconcile-accounts", "schedule": "0 19 * * *"},
 ]
 
 
@@ -78,7 +79,7 @@ def _vercel_deployment_enabled(rules: dict[str, bool], branch: str) -> bool:
 
 
 class VercelPrebuiltTests(unittest.TestCase):
-    def test_vercel_json_enforces_branch_whitelist_and_preserves_all_11_crons(self) -> None:
+    def test_vercel_json_enforces_branch_whitelist_and_preserves_all_12_crons(self) -> None:
         config = json.loads(VERCEL_JSON.read_text(encoding="utf-8"))
         self.assertEqual("https://openapi.vercel.sh/vercel.json", config.get("$schema"))
         self.assertEqual(["sin1"], config.get("regions"))
