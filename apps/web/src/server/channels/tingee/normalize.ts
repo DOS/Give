@@ -217,7 +217,8 @@ function extractBillId(payload: Record<string, unknown>): string | null {
 }
 
 function normalizeScrubKey(rawKey: string): string {
-  return rawKey.trim().toLowerCase().replace(/[\s_-]+/g, "")
+  const lower = rawKey.trim().toLowerCase()
+  return lower.replace(/[\s_-]+/g, "")
 }
 
 function isForbiddenSecretKey(normalizedKey: string, keepClientId: boolean): boolean {
