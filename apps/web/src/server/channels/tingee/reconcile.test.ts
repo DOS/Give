@@ -853,4 +853,38 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(summary.accounts[0].windowStart).toBe(expectedSince.toISOString())
     expect(getTransactionsPaging).toHaveBeenCalledTimes(1)
   })
+
+  it("refuses ambiguous active links sharing the same bankBin and VA with zero RPC calls", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            makeLinkRow({ id: LINK_1_ID, receiving_account_id: ACCT_1_ID }),
+            makeLinkRow({ id: LINK_2_ID, receiving_account_id: ACCT_2_ID }),
+          ],
+        }
+      }
+      return undefined
+    }, calls) as unknown as Db
+
+    const getVaPaging = vi.fn(async () => ({ totalCount: 1, items: [makeVaRecord()] }))
+    const getTransactionsPaging = vi.fn(async () => ({ totalCount: 1, items: [makeApiTx()] }))
+    const summary = await reconcileTingeeAccounts(db, {
+      client: makeClient({ getVaPaging, getTransactionsPaging }),
+      now: new Date("2026-12-17T19:00:00.000Z"),
+      rotateDaily: false,
+    })
+
+    expect(summary.ok).toBe(false)
+    expect(summary.accountsScanned).toBe(2)
+    expect(summary.accountsFailed).toBe(2)
+    expect(getVaPaging).not.toHaveBeenCalled()
+    expect(getTransactionsPaging).not.toHaveBeenCalled()
+    expect(calls.filter((c) => c.target === "rpc:record_tingee_transaction")).toHaveLength(0)
+    expect(summary.alerts).toEqual([
+      expect.objectContaining({ code: "ambiguous_link", severity: "error", linkId: LINK_1_ID }),
+      expect.objectContaining({ code: "ambiguous_link", severity: "error", linkId: LINK_2_ID }),
+    ])
+  })
 })

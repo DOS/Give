@@ -40,9 +40,15 @@ function parseHop(raw: string | null): number | null {
   return value
 }
 
-function isSafeContinuationOrigin(origin: string): boolean {
-  if (origin.startsWith("https://")) return true
-  return process.env.VERCEL_ENV !== "production" && process.env.NODE_ENV !== "production"
+function resolveContinuationOrigin(requestOrigin: string): string | null {
+  const configured = siteOrigin()
+  if (!configured) return null
+  if (process.env.VERCEL_ENV === "production") {
+    return configured.startsWith("https://") ? configured : null
+  }
+  // Outside Production (e.g. Preview deployments), only self-continue when the configured
+  // origin matches the current request origin so a Preview secret is never sent to Production.
+  return configured === requestOrigin ? configured : null
 }
 
 /**
@@ -90,14 +96,10 @@ export async function GET(request: NextRequest) {
       result.nextCursor !== null &&
       result.nextCursor !== startFromLinkId &&
       result.accounts.some((account) => !account.incomplete)
-    const trustedOrigin = siteOrigin()
+    const trustedOrigin = resolveContinuationOrigin(request.nextUrl.origin)
     const cronSecret = process.env.CRON_SECRET?.trim() ?? ""
     const continuationScheduled =
-      madeProgress &&
-      hop < MAX_CONTINUATION_HOPS &&
-      trustedOrigin !== undefined &&
-      isSafeContinuationOrigin(trustedOrigin) &&
-      cronSecret !== ""
+      madeProgress && hop < MAX_CONTINUATION_HOPS && trustedOrigin !== null && cronSecret !== ""
 
     if (continuationScheduled && result.nextCursor && trustedOrigin) {
       const nextUrl = new URL("/api/cron/reconcile-accounts", trustedOrigin)

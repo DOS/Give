@@ -92,6 +92,7 @@ beforeEach(() => {
   vi.stubEnv("TINGEE_CLIENT_ID", "give-client-id")
   vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-super-secret-token-value")
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+  vi.stubEnv("VERCEL_ENV", "production")
   state.reconcileMock.mockReset()
   state.createClientMock.mockClear()
   state.dbServiceMock.mockClear()
@@ -271,6 +272,51 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
       request(`Bearer ${CRON_SECRET}`, `?cursor=${pivotedCursor}&hop=${MAX_CONTINUATION_HOPS}`)
     )
     expect(resMaxHop.status).toBe(503)
+    expect(afterTasks).toHaveLength(0)
+
+    // On a Preview deployment whose NEXT_PUBLIC_SITE_URL points at Production, never dispatch CRON_SECRET cross-origin.
+    vi.stubEnv("VERCEL_ENV", "preview")
+    state.reconcileMock.mockResolvedValue(
+      makeSummary({
+        ok: false,
+        accountsScanned: 2,
+        accountsFailed: 1,
+        accountsSkipped: 1,
+        nextCursor: pivotedCursor,
+        accounts: [
+          {
+            linkId: "33333333-3333-4333-8333-333333333333",
+            receivingAccountId: "acct-1",
+            bankBin: "970416",
+            linkHealth: "active",
+            windowStart: "2026-12-14T19:00:00.000Z",
+            windowEnd: "2026-12-17T19:00:00.000Z",
+            windowsFetched: 1,
+            truncated: false,
+            incomplete: false,
+            fetchedCount: 0,
+            recordedCount: 0,
+            duplicateCount: 0,
+            pairedExistingCount: 0,
+            conflictCount: 0,
+            ambiguousCount: 0,
+            cardRefusedCount: 0,
+            nonVndRefusedCount: 0,
+            rejectedCount: 0,
+            autoMatchedCount: 0,
+            manualMatchedCount: 0,
+            matchedCount: 0,
+            unmatchedCount: 0,
+            autoMatchRate: null,
+            missingInGiveBeforeRun: 0,
+            missingInTingee: 0,
+            dailyDiscrepancies: [],
+          },
+        ],
+      })
+    )
+    const resPreview = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(resPreview.status).toBe(503)
     expect(afterTasks).toHaveLength(0)
   })
 

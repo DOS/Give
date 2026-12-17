@@ -46,6 +46,7 @@ import { VN_UTC_OFFSET_MS } from "./signature"
 
 export const RECONCILE_DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1_000
 export const RECONCILE_OVERLAP_MS = 2 * 24 * 60 * 60 * 1_000
+export const RECONCILE_AUTO_BACKFILL_MAX_MS = MAX_TINGEE_PAGING_WINDOW_MS
 export const RECONCILE_MAX_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_PAGES_PER_WINDOW = 50
 export const RECONCILE_DEFAULT_CONCURRENCY = 4
@@ -73,6 +74,7 @@ export type TingeeLinkHealth = "active" | "inactive" | "lock" | "missing" | "unk
 
 export type TingeeReconcileAlertCode =
   | "invalid_link_config"
+  | "ambiguous_link"
   | "inactive_link"
   | "lapsed_plan_suspected"
   | "tingee_api_error"
@@ -455,6 +457,31 @@ function doesRawBelongToLink(raw: unknown, link: TingeeLink): boolean {
   return true
 }
 
+function linkRoutingKey(link: TingeeLink): string {
+  const targetAccount = link.linkMode === "va" ? link.vaAccountNumber : link.accountNumber
+  return `${link.bankBin}:${targetAccount}`
+}
+
+function findAmbiguousLinkIds(links: readonly TingeeLink[]): Set<string> {
+  const groups = new Map<string, string[]>()
+  for (const link of links) {
+    const key = linkRoutingKey(link)
+    const ids = groups.get(key)
+    if (ids) {
+      ids.push(link.id)
+    } else {
+      groups.set(key, [link.id])
+    }
+  }
+  const ambiguous = new Set<string>()
+  for (const ids of groups.values()) {
+    if (ids.length > 1) {
+      for (const id of ids) ambiguous.add(id)
+    }
+  }
+  return ambiguous
+}
+
 async function getLastTingeeActivityAt(db: Db, receivingAccountId: string, signal?: AbortSignal): Promise<Date | null> {
   let query = db
     .from("bank_transaction_sources")
@@ -744,13 +771,16 @@ async function reconcileSingleLink(
     try {
       const lastActivityAt = await getLastTingeeActivityAt(db, link.receivingAccountId, options.signal)
       if (lastActivityAt) {
+        // Automatic gap expansion is capped to one 10-day Tingee window so quiet campaigns never trigger
+        // multi-window 30-day sweeps every night; explicit `?lookbackDays=1..30` handles longer backfills.
+        const autoMaxMs = Math.min(options.maxLookbackMs, RECONCILE_AUTO_BACKFILL_MAX_MS)
         since = computeReconcileSince(now, lastActivityAt, {
           defaultLookbackMs: options.defaultLookbackMs,
           overlapMs: options.overlapMs,
-          maxLookbackMs: options.maxLookbackMs,
+          maxLookbackMs: autoMaxMs,
         })
       }
-    } catch (error) {
+    } catch {
       if (options.signal?.aborted) {
         const abortReport: TingeeAccountReconcileReport = {
           linkId: link.id,
@@ -1343,6 +1373,7 @@ export async function reconcileTingeeAccounts(
   })
 
   const activeLinks = await listActiveTingeeLinks(db, options.signal)
+  const ambiguousLinkIds = findAmbiguousLinkIds(activeLinks)
   const parsedInputCursor = parseReconcileCursor(options.startFromLinkId)
   const orderedLinks = orderLinksForSweep(activeLinks, now, {
     startFromLinkId: options.startFromLinkId,
@@ -1404,6 +1435,56 @@ export async function reconcileTingeeAccounts(
       if (idx >= orderedLinks.length) break
       nextIndex += 1
       const link = orderedLinks[idx]
+      // Mirror the webhook invariant (rpc.ts / processor.ts): refuse to record when multiple active
+      // links share the same `(bankBin, va/account)` so one transfer can never be double-counted.
+      if (ambiguousLinkIds.has(link.id)) {
+        slotOutcomes[idx] = {
+          report: {
+            linkId: link.id,
+            receivingAccountId: link.receivingAccountId,
+            bankBin: link.bankBin,
+            linkHealth: "error",
+            windowStart: since.toISOString(),
+            windowEnd: now.toISOString(),
+            windowsFetched: 0,
+            truncated: false,
+            incomplete: true,
+            fetchedCount: 0,
+            recordedCount: 0,
+            duplicateCount: 0,
+            pairedExistingCount: 0,
+            conflictCount: 0,
+            ambiguousCount: 0,
+            cardRefusedCount: 0,
+            nonVndRefusedCount: 0,
+            rejectedCount: 0,
+            autoMatchedCount: 0,
+            manualMatchedCount: 0,
+            matchedCount: 0,
+            unmatchedCount: 0,
+            autoMatchRate: null,
+            missingInGiveBeforeRun: 0,
+            missingInTingee: 0,
+            dailyDiscrepancies: [],
+            error: "TINGEE_AMBIGUOUS_LINK",
+          },
+          alerts: [
+            {
+              code: "ambiguous_link",
+              severity: "error",
+              linkId: link.id,
+              receivingAccountId: link.receivingAccountId,
+              bankBin: link.bankBin,
+              reason: "TINGEE_AMBIGUOUS_LINK",
+            },
+          ],
+          inactiveDetected: false,
+          lapsedPlanDetected: false,
+          failed: true,
+          aborted: false,
+        }
+        continue
+      }
       try {
         slotOutcomes[idx] = await reconcileSingleLink(db, link, options.client, now, since, {
           hasExplicitLookback,
