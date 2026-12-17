@@ -40,6 +40,8 @@ export interface TingeeConfig {
   secretToken: string
   webhookSecret: string
   webhookVerifySecret: string
+  /** Optional separate Client ID for Tingee webhook URL-validation challenges (2-key portal model). */
+  webhookVerifyClientId?: string
   webhookMaxBodyBytes: number
   /** Gates new organizer bank-link onboarding (Phase 2); active links continue reconciling. */
   enabledBankBins: ReadonlySet<string>
@@ -132,6 +134,8 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
   const webhookSecret = explicitWebhookSecret !== "" ? explicitWebhookSecret : secretToken
   const explicitVerifySecret = (env.TINGEE_WEBHOOK_VERIFY_SECRET ?? "").trim()
   const webhookVerifySecret = explicitVerifySecret !== "" ? explicitVerifySecret : webhookSecret
+  const explicitVerifyClientId = (env.TINGEE_WEBHOOK_VERIFY_CLIENT_ID ?? "").trim()
+  const webhookVerifyClientId = explicitVerifyClientId !== "" ? explicitVerifyClientId : undefined
   const webhookMaxBodyBytes = parseMaxBodyBytes(env.TINGEE_WEBHOOK_MAX_BODY_BYTES)
   const enabledBankBins = parseEnabledBanks(env.TINGEE_ENABLED_BANKS)
   const merchantId = parseOptionalPositiveInt(
@@ -147,6 +151,7 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     secretToken,
     webhookSecret,
     webhookVerifySecret,
+    ...(webhookVerifyClientId !== undefined ? { webhookVerifyClientId } : {}),
     webhookMaxBodyBytes,
     enabledBankBins,
     ...(merchantId !== undefined ? { merchantId } : {}),

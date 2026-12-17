@@ -80,6 +80,7 @@ describe("Tingee bank capability registry & config", () => {
     expect(loaded.apiBaseUrl).toBe("https://open-api.tingee.vn")
     expect(loaded.webhookSecret).toBe("sec-1")
     expect(loaded.webhookVerifySecret).toBe("sec-1")
+    expect(loaded.webhookVerifyClientId).toBeUndefined()
     expect(loaded.webhookMaxBodyBytes).toBe(65536)
     expect([...loaded.enabledBankBins]).toEqual([TINGEE_ACB_BIN])
 
@@ -87,8 +88,17 @@ describe("Tingee bank capability registry & config", () => {
       TINGEE_CLIENT_ID: "cid-1",
       TINGEE_SECRET_TOKEN: "sec-1",
       TINGEE_WEBHOOK_VERIFY_SECRET: "verify-sec-2",
+      TINGEE_WEBHOOK_VERIFY_CLIENT_ID: "  verify-cid-2  ",
     })
     expect(separateVerify.webhookVerifySecret).toBe("verify-sec-2")
+    expect(separateVerify.webhookVerifyClientId).toBe("verify-cid-2")
+
+    const blankVerifyClient = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+      TINGEE_WEBHOOK_VERIFY_CLIENT_ID: "   ",
+    })
+    expect(blankVerifyClient.webhookVerifyClientId).toBeUndefined()
 
     expect(() =>
       loadTingeeConfig({

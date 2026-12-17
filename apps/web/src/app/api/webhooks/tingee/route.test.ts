@@ -110,7 +110,7 @@ describe("POST /api/webhooks/tingee", () => {
     expect(afterTasks).toHaveLength(0)
   })
 
-  it("answers 200 Success with encryptedToken on valid url-validation without inserting an inbound event", async () => {
+  it("answers 200 with exact plainToken/encryptedToken on valid url-validation without DB writes", async () => {
     const body = JSON.stringify({
       event: "url-validation",
       plainToken: "token-123",
@@ -124,17 +124,16 @@ describe("POST /api/webhooks/tingee", () => {
       })
     )
     expect(res.status).toBe(200)
+    expect(res.headers.get("cache-control")).toBe("no-store")
     const expectedEncrypted = createHmac("sha256", SECRET).update("token-123", "utf8").digest("hex")
     expect(await res.json()).toEqual({
-      code: "00",
-      message: "Success",
       plainToken: "token-123",
       encryptedToken: expectedEncrypted,
     })
     expect(state.calls).toHaveLength(0)
     expect(afterTasks).toHaveLength(0)
 
-    // Header-only url-validation ping without plainToken still answers 200 { code: "00", message: "Success" }.
+    // Header-only signed url-validation ping without plainToken still answers 200 { code: "00", message: "Success" }.
     const pingBody = JSON.stringify({ event: "url-validation" })
     const pingRes = await POST(
       new Request("https://give.vn/api/webhooks/tingee", {
@@ -146,6 +145,134 @@ describe("POST /api/webhooks/tingee", () => {
     expect(pingRes.status).toBe(200)
     expect(await pingRes.json()).toEqual({ code: "00", message: "Success" })
     expect(state.calls).toHaveLength(0)
+  })
+
+  it("handles unsigned Tingee Portal url-validation under 2-key separation and rejects abuse", async () => {
+    const verifyClientId = "5683469466d7e0bbacf5f614b8317b44"
+    const verifySecret = "tingee-verify-only-secret-abcdef0123456789"
+    vi.stubEnv("TINGEE_WEBHOOK_VERIFY_CLIENT_ID", verifyClientId)
+    vi.stubEnv("TINGEE_WEBHOOK_VERIFY_SECRET", verifySecret)
+
+    const uatHeaders = {
+      "content-type": "application/json",
+      "webhook-type": "url-validation",
+      "x-request-id": "22222222-2222-4222-8222-222222222222",
+      "x-request-timestamp": "20261120103000123",
+    }
+    const plainToken = "uatToken_123.+/=-"
+    const uatBody = JSON.stringify({
+      event: "url-validation",
+      plainToken,
+      timestamp: 1763609400123,
+      clientId: verifyClientId,
+    })
+    const okRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: uatHeaders,
+        body: uatBody,
+      })
+    )
+    expect(okRes.status).toBe(200)
+    expect(okRes.headers.get("cache-control")).toBe("no-store")
+    expect(await okRes.json()).toEqual({
+      plainToken,
+      encryptedToken: createHmac("sha256", verifySecret).update(plainToken, "utf8").digest("hex"),
+    })
+    expect(state.calls).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+
+    // Wrong or missing clientId when TINGEE_WEBHOOK_VERIFY_CLIENT_ID is set -> 401 with zero DB writes.
+    for (const badBody of [
+      JSON.stringify({ event: "url-validation", plainToken, clientId: CLIENT_ID }),
+      JSON.stringify({ event: "url-validation", plainToken }),
+    ]) {
+      const badClientRes = await POST(
+        new Request("https://give.vn/api/webhooks/tingee", {
+          method: "POST",
+          headers: uatHeaders,
+          body: badBody,
+        })
+      )
+      expect(badClientRes.status).toBe(401)
+      expect(state.calls).toHaveLength(0)
+    }
+
+    // Malformed / oracle-like plainToken (contains ':', '{', empty, or > 256 chars) -> 400.
+    for (const badToken of ['20261120103000123:{"amount":1}', "{evil}", "", "a".repeat(257)]) {
+      const badTokenRes = await POST(
+        new Request("https://give.vn/api/webhooks/tingee", {
+          method: "POST",
+          headers: uatHeaders,
+          body: JSON.stringify({ event: "url-validation", plainToken: badToken, clientId: verifyClientId }),
+        })
+      )
+      expect(badTokenRes.status).toBe(400)
+      expect(state.calls).toHaveLength(0)
+    }
+
+    // Non-matching event value -> 400.
+    const badEventRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: uatHeaders,
+        body: JSON.stringify({ event: "bank-link", plainToken, clientId: verifyClientId }),
+      })
+    )
+    expect(badEventRes.status).toBe(400)
+
+    // Body-only url-validation WITHOUT webhook-type: url-validation header -> 401.
+    const noHeaderRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: uatBody,
+      })
+    )
+    expect(noHeaderRes.status).toBe(401)
+    expect(state.calls).toHaveLength(0)
+
+    // Unsigned payment & bank-link webhooks remain strictly 401.
+    for (const unsignedPayload of [
+      { transactionCode: "FT1", amount: 100000, clientId: CLIENT_ID },
+      { type: "bank-link", merchantAccountNumberId: 501, status: "success", clientId: CLIENT_ID },
+    ]) {
+      const unsignedRes = await POST(
+        new Request("https://give.vn/api/webhooks/tingee", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(unsignedPayload),
+        })
+      )
+      expect(unsignedRes.status).toBe(401)
+      expect(state.calls).toHaveLength(0)
+      expect(afterTasks).toHaveLength(0)
+    }
+
+    // Single-key mode (no verify clientId or explicit verify secret): binds payload.clientId to config.clientId.
+    vi.stubEnv("TINGEE_WEBHOOK_VERIFY_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_WEBHOOK_VERIFY_SECRET", "")
+    const wrongSingleKeyRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: uatHeaders,
+        body: JSON.stringify({ event: "url-validation", plainToken, clientId: verifyClientId }),
+      })
+    )
+    expect(wrongSingleKeyRes.status).toBe(401)
+
+    const okSingleKeyRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: uatHeaders,
+        body: JSON.stringify({ event: "url-validation", plainToken, clientId: CLIENT_ID }),
+      })
+    )
+    expect(okSingleKeyRes.status).toBe(200)
+    expect(await okSingleKeyRes.json()).toEqual({
+      plainToken,
+      encryptedToken: createHmac("sha256", SECRET).update(plainToken, "utf8").digest("hex"),
+    })
   })
 
   it("rejects url-validation with 401 and records signature_valid = false when signature is invalid", async () => {
