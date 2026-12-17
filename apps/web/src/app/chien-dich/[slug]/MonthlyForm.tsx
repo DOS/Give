@@ -1,6 +1,7 @@
 import { ActionForm, SubmitButton } from "@/components/forms"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { VndAmountField } from "@/components/VndAmountField"
 import { PLAN_ANONYMITY_WARNING, PLAN_MAX_AMOUNT, PLAN_MIN_AMOUNT } from "@/lib/plans"
 
@@ -40,16 +41,11 @@ export function MonthlyForm({
       <Field
         htmlFor="monthly-day"
         label="Ngày nhắc hằng tháng"
-        hint="Từ ngày 1 đến 28, để tháng nào cũng có ngày đó."
-        hintId="monthly-day-hint"
+        info="Từ ngày 1 đến 28, để tháng nào cũng có ngày đó."
+        infoId="monthly-day-info"
+        infoLabel="Giải thích cách chọn ngày nhắc ủng hộ hằng tháng"
       >
-        <select
-          id="monthly-day"
-          name="day_of_month"
-          defaultValue={String(defaultDay)}
-          aria-describedby="monthly-day-hint"
-          className="field"
-        >
+        <select id="monthly-day" name="day_of_month" defaultValue={String(defaultDay)} className="field">
           {DAYS.map((day) => (
             <option key={day} value={day}>
               Ngày {day}
@@ -67,22 +63,36 @@ export function MonthlyForm({
           className="field"
         />
       </Field>
-      <div>
-        <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+      <div className="flex min-h-11 items-center gap-1.5">
+        <label htmlFor="monthly-anonymous" className="inline-flex min-h-11 cursor-pointer items-center gap-3 py-2">
           <input
+            id="monthly-anonymous"
             type="checkbox"
             name="anonymous"
             aria-describedby="monthly-anonymous-hint"
-            className="mt-1 size-5 shrink-0 accent-primary"
+            className="size-5 shrink-0 accent-primary"
           />
           <span className="font-medium text-fg">Ủng hộ ẩn danh</span>
         </label>
-        <p id="monthly-anonymous-hint" className="hint">
+        <InfoTip id="monthly-anonymous-hint" label="Lưu ý về quyền riêng tư khi ủng hộ hằng tháng ẩn danh">
           {PLAN_ANONYMITY_WARNING}
-        </p>
+        </InfoTip>
       </div>
-      <Field htmlFor="monthly-message" label="Lời nhắn (không bắt buộc)">
-        <textarea id="monthly-message" name="message" rows={3} maxLength={500} className="field" />
+      <Field
+        htmlFor="monthly-message"
+        label="Lời nhắn (không bắt buộc)"
+        info="Hiển thị công khai trên Tường lời chúc sau khi khoản ủng hộ hằng tháng được chuyển khoản và khớp sao kê (tối đa 500 ký tự)."
+        infoId="monthly-message-info"
+        infoLabel="Giải thích hiển thị lời nhắn ủng hộ hằng tháng"
+      >
+        <textarea
+          id="monthly-message"
+          name="message"
+          rows={3}
+          maxLength={500}
+          placeholder="Ví dụ: Chúc chiến dịch duy trì bền bỉ và mang lại nhiều điều tốt đẹp mỗi tháng!"
+          className="field"
+        />
       </Field>
       <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
         <input type="checkbox" name="consent" required className="mt-1 size-5 shrink-0 accent-primary" />

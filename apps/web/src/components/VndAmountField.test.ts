@@ -6,11 +6,13 @@
 import { act, createElement } from "react"
 import { createRoot, hydrateRoot, type Root } from "react-dom/client"
 import { renderToString, renderToStaticMarkup } from "react-dom/server"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { parseVnd } from "@/lib/format"
 import { VND_AMOUNT_PRESETS } from "@/lib/vnd-amount"
 
 import {
+  CAMPAIGN_GOAL_PRESETS,
   computeDonateImpactPreview,
   DonateImpactPreview,
   PREFILL_DONATE_AMOUNT_EVENT,
@@ -672,5 +674,126 @@ describe("VndAmountField (DOS/Give#357)", () => {
       container.querySelector("form")!.reset()
     })
     expect(container.querySelector("[data-donate-impact-preview]")?.getAttribute("data-active")).toBeNull()
+  })
+
+  it("renders CAMPAIGN_GOAL_PRESETS (10tr–200tr) with min-h-11 chips and VND pastes (DOS/Give#837)", () => {
+    act(() => {
+      root.render(
+        createElement(
+          "form",
+          null,
+          createElement(VndAmountField, {
+            id: "goal_amount",
+            name: "goal_amount",
+            label: "Mục tiêu (₫)",
+            presetGroupLabel: "Chọn nhanh mức mục tiêu",
+            presets: CAMPAIGN_GOAL_PRESETS,
+            minAmount: 10_000,
+            info: "Mục tiêu gợi ý theo mẫu.",
+            infoId: "goal_amount_hint",
+            infoLabel: "Giải thích mục tiêu gợi ý theo mẫu",
+          })
+        )
+      )
+    })
+
+    const form = container.querySelector("form")!
+    const input = container.querySelector<HTMLInputElement>("input#goal_amount")!
+    const group = container.querySelector('[role="group"][aria-label="Chọn nhanh mức mục tiêu"]')!
+    const buttons = [...group.querySelectorAll<HTMLButtonElement>('button[type="button"]')]
+
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "10.000.000\u00a0₫",
+      "20.000.000\u00a0₫",
+      "50.000.000\u00a0₫",
+      "100.000.000\u00a0₫",
+      "200.000.000\u00a0₫",
+    ])
+    for (const btn of buttons) {
+      expect([...btn.classList]).toContain("min-h-11")
+      expect([...btn.classList]).toContain("sm:min-h-9")
+      expect([...btn.classList]).toContain("motion-reduce:transition-none")
+    }
+
+    // Forwards info/infoId to Field's InfoTip and wires aria-describedby onto #goal_amount
+    expect(input.getAttribute("aria-describedby")).toBe("goal_amount_hint")
+    expect(container.querySelector("#goal_amount_hint")?.getAttribute("data-slot")).toBe("infotip-popover")
+
+    act(() => {
+      buttons[2].click()
+    })
+    expect(input.value).toBe("50.000.000")
+    expect(buttons[2].getAttribute("aria-pressed")).toBe("true")
+    expect(new FormData(form).getAll("goal_amount")).toEqual(["50000000"])
+    expect(parseVnd(String(new FormData(form).get("goal_amount")))).toBe(50_000_000)
+
+    // Pasting "500.000 VND", "500.000 VNĐ", and "500.000 ₫" all sanitize and submit clean digits
+    input.focus()
+    for (const pasted of ["500.000 VND", "500.000 VNĐ", "500.000 ₫"]) {
+      input.setSelectionRange(0, input.value.length)
+      act(() => {
+        dispatchPaste(input, pasted)
+      })
+      expect(input.value).toBe("500.000")
+      const submitted = String(new FormData(form).get("goal_amount"))
+      expect(submitted).toBe("500000")
+      expect(parseVnd(submitted)).toBe(500_000)
+    }
+  })
+
+  it("syncs controlled value and syncKey updates while preserving mid-edit leading zeros (DOS/Give#837)", () => {
+    const onAmountChange = vi.fn()
+
+    const renderControlled = (value: number | null, syncKey: number) => {
+      act(() => {
+        root.render(
+          createElement(
+            "form",
+            null,
+            createElement(VndAmountField, {
+              id: "pledge-amount",
+              label: "Số tiền cam kết (đồng)",
+              minAmount: 100_000,
+              value,
+              syncKey,
+              onAmountChange,
+            })
+          )
+        )
+      })
+    }
+
+    renderControlled(200_000, 0)
+    const form = container.querySelector("form")!
+    const input = container.querySelector<HTMLInputElement>("input#pledge-amount")!
+    expect(input.value).toBe("200.000")
+    expect(new FormData(form).get("amount")).toBe("200000")
+
+    // User types with a stateless spy: typed value is preserved (never reverted to stale prop)
+    input.focus()
+    act(() => {
+      setInputValue(input, "350000", 6)
+    })
+    expect(onAmountChange).toHaveBeenLastCalledWith(350_000)
+    expect(input.value).toBe("350.000")
+    expect(new FormData(form).get("amount")).toBe("350000")
+
+    // Mid-edit leading zeros ("00.000") emit null and remain editable when echoed back by stateful parent
+    act(() => {
+      setInputValue(input, "00.000", 0)
+    })
+    expect(onAmountChange).toHaveBeenLastCalledWith(null)
+    renderControlled(null, 0)
+    expect(input.value).toBe("00.000")
+
+    // External tier/template switch bumps syncKey and updates visible + hidden values cleanly
+    renderControlled(500_000, 1)
+    expect(input.value).toBe("500.000")
+    expect(new FormData(form).get("amount")).toBe("500000")
+
+    // External clear via syncKey bump clears to empty string
+    renderControlled(null, 2)
+    expect(input.value).toBe("")
+    expect(new FormData(form).get("amount")).toBe("")
   })
 })
