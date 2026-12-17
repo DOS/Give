@@ -106,6 +106,9 @@ function makeClient(overrides: Partial<TingeeClient> = {}): TingeeClient {
     getTransactionsPaging: vi.fn(async () => ({ totalCount: 0, items: [] })),
     getVaPaging: vi.fn(async () => ({ totalCount: 1, items: [makeVaRecord()] })),
     createDebit: vi.fn(async () => ({ rawData: {} })),
+    createMerchant: vi.fn(async () => ({ merchantId: 10042 })),
+    createBankLinkSession: vi.fn(async () => ({ url: "https://uat-bank-link.tingee.vn?token=test" })),
+    deleteVa: vi.fn(async () => ({ deletedImmediately: true })),
     ...overrides,
   }
 }

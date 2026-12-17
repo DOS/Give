@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto"
+import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import { after, NextResponse } from "next/server"
 
 import { dbService } from "@/lib/supabase"
@@ -27,9 +27,16 @@ const SAFE_TX_ID_RE = /^[A-Za-z0-9._:-]{1,160}$/
 const SAFE_TX_CODE_RE = /^[A-Za-z0-9._:-]{1,120}$/
 const SAFE_ACCT_RE = /^[0-9A-Z]{1,34}$/
 const SAFE_LINK_TOKEN_RE = /^[A-Za-z0-9._:-]{1,64}$/
+const SAFE_PLAIN_TOKEN_RE = /^[A-Za-z0-9+/=._-]{1,256}$/
 
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+function timingSafeEqualStrings(a: string, b: string): boolean {
+  const digestA = createHash("sha256").update(a, "utf8").digest()
+  const digestB = createHash("sha256").update(b, "utf8").digest()
+  return timingSafeEqual(digestA, digestB)
 }
 
 function extractClientIp(request: Request): string {
@@ -199,6 +206,47 @@ function buildStoredPayload(
   return scrubTingeeWebhookPayload(payloadObj, { keepClientId: true })
 }
 
+function handleUrlValidationChallenge(
+  payloadObj: Record<string, unknown>,
+  config: ReturnType<typeof loadTingeeConfig>,
+  verificationValid: boolean
+): NextResponse {
+  if (!verificationValid) {
+    // Unsigned Tingee Portal 2-key url-validation challenges require BOTH a
+    // dedicated TINGEE_WEBHOOK_VERIFY_SECRET (isolated from secretToken and
+    // webhookSecret) AND an explicit TINGEE_WEBHOOK_VERIFY_CLIENT_ID.
+    if (
+      !config.webhookVerifyClientId ||
+      config.webhookVerifySecret === config.webhookSecret ||
+      config.webhookVerifySecret === config.secretToken
+    ) {
+      return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+    }
+
+    const rawPayloadClientId = typeof payloadObj.clientId === "string" ? payloadObj.clientId.trim() : ""
+    if (rawPayloadClientId === "" || !timingSafeEqualStrings(rawPayloadClientId, config.webhookVerifyClientId)) {
+      return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+    }
+  }
+
+  if (
+    "event" in payloadObj &&
+    payloadObj.event !== undefined &&
+    payloadObj.event !== null &&
+    (typeof payloadObj.event !== "string" || payloadObj.event.trim().toLowerCase() !== "url-validation")
+  ) {
+    return jsonNoStore({ code: "400", message: "Invalid event" }, 400)
+  }
+
+  if (typeof payloadObj.plainToken !== "string" || !SAFE_PLAIN_TOKEN_RE.test(payloadObj.plainToken)) {
+    return jsonNoStore({ code: "400", message: "Invalid plainToken" }, 400)
+  }
+
+  const plainToken = payloadObj.plainToken
+  const encryptedToken = createHmac("sha256", config.webhookVerifySecret).update(plainToken, "utf8").digest("hex")
+  return jsonNoStore({ plainToken, encryptedToken }, 200)
+}
+
 export async function POST(request: Request): Promise<NextResponse> {
   if (!isTingeeConfigured()) {
     return jsonNoStore({ code: "503", message: "Service Unavailable" }, 503)
@@ -238,17 +286,18 @@ export async function POST(request: Request): Promise<NextResponse> {
     webhookSecret: config.webhookSecret,
   })
 
+  const webhookTypeHeader = request.headers.get("webhook-type")?.trim().toLowerCase() ?? ""
+  const hasSignatureHeader = (signatureHeader ?? "").trim() !== ""
   const isUrlValidation = isTingeeUrlValidation(request.headers, payloadObj ?? undefined)
+  if (
+    payloadObj &&
+    "plainToken" in payloadObj &&
+    ((isUrlValidation && verification.valid) || (webhookTypeHeader === "url-validation" && !hasSignatureHeader))
+  ) {
+    return handleUrlValidationChallenge(payloadObj, config, verification.valid)
+  }
+
   if (isUrlValidation && verification.valid) {
-    if (payloadObj && "plainToken" in payloadObj) {
-      if (typeof payloadObj.plainToken !== "string" || payloadObj.plainToken.trim() === "") {
-        return jsonNoStore({ code: "400", message: "Invalid plainToken" }, 400)
-      }
-      const plainToken = payloadObj.plainToken
-      const mac = createHmac("sha256", config.webhookVerifySecret)
-      const encryptedToken = mac.update(plainToken, "utf8").digest("hex")
-      return jsonNoStore({ code: "00", message: "Success", plainToken, encryptedToken }, 200)
-    }
     return jsonNoStore({ code: "00", message: "Success" }, 200)
   }
 
