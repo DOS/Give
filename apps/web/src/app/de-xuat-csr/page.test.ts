@@ -63,6 +63,10 @@ describe("CsrProposalPage (/de-xuat-csr, DOS/Give#552)", () => {
     expect(doc.querySelector("[data-non-binding-disclaimer]")?.textContent).toContain(
       "KHÔNG phải hợp đồng cam kết pháp lý ràng buộc"
     )
+    expect(html).toContain("Khoản 2 Điều 8")
+    expect(html).not.toContain("Điều 7")
+    expect(doc.body.textContent ?? "").not.toMatch(/zero-custody/i)
+    expect(doc.body.textContent ?? "").not.toContain("≤ 90 ngày NĐ 93")
 
     // FAQ accordion keeps all answers in SSR HTML and emits valid FAQPage JSON-LD via safeJsonLd
     for (const faq of CSR_PROPOSAL_FAQS) {

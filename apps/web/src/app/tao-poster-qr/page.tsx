@@ -13,7 +13,7 @@ import { PosterStudioClient } from "./PosterStudioClient"
 
 const PAGE_TITLE = "Tạo Poster VietQR gây quỹ minh bạch chuẩn Nghị định 93/2021"
 const PAGE_DESCRIPTION =
-  "Studio tạo Poster VietQR chuẩn EMVCo / NAPAS247 hoàn toàn trên trình duyệt (100% RAM theo Nghị định 13/2023): không giữ tiền, kiểm tra hạn 90 ngày Nghị định 93/2021, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
+  "Studio tạo Poster VietQR chuẩn EMVCo / NAPAS247 hoàn toàn trên trình duyệt (xử lý cục bộ theo Nghị định 13/2023): không giữ tiền, nhắc mốc 90 ngày Khoản 2 Điều 8 Nghị định 93/2021 cho đợt cứu trợ thiên tai, dịch bệnh, sự cố, xuất ảnh PNG 1080px, SVG sắc nét, in A4 và bộ bài đăng Facebook/Zalo miễn phí."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -48,10 +48,10 @@ const POSTER_TRUST_PILLARS: readonly {
   {
     id: "zero-custody",
     icon: <BankIcon width={24} height={24} />,
-    badge: "Zero-Custody",
+    badge: "Không giữ tiền",
     title: "Tiền chuyển thẳng tài khoản nhận",
     summary: "Give.vn không thu hộ và không giữ tiền.",
-    detailLabel: "Chi tiết nguyên tắc không giữ tiền Zero-Custody",
+    detailLabel: "Chi tiết nguyên tắc không giữ tiền của Give.vn",
     detail:
       "Mã VietQR trỏ trực tiếp tới số tài khoản ngân hàng do người gây quỹ khai báo. Give.vn không thu hộ, không giữ tiền và gắn sẵn lưu ý đối chiếu sao kê độc lập trên mọi poster.",
     href: "/tao-chien-dich",
@@ -61,11 +61,11 @@ const POSTER_TRUST_PILLARS: readonly {
     id: "decree-93-standard",
     icon: <LedgerIcon width={24} height={24} />,
     badge: "Nghị định 93/2021",
-    title: "Nhắc hạn 90 ngày & chuẩn sao kê",
-    summary: "Tự kiểm tra hạn tiếp nhận và chuẩn hóa nội dung chuyển khoản.",
+    title: "Nhắc mốc 90 ngày & chuẩn sao kê",
+    summary: "Tự rà soát hạn tiếp nhận theo loại vận động và chuẩn hóa nội dung chuyển khoản.",
     detailLabel: "Chi tiết kiểm tra theo Nghị định 93/2021",
     detail:
-      "Tự động cảnh báo nếu thời hạn tiếp nhận vượt quá 90 ngày (Điều 7), nhắc tách tài khoản ngân hàng riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản ASCII ≤ 25 ký tự để lọc sao kê nhanh.",
+      "Tự động nhắc mốc tiếp nhận tối đa 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8 với tổ chức, trừ khi theo cam kết với bên đóng góp; Mẫu thông báo phụ lục với cá nhân — không áp dụng cho hỗ trợ bệnh hiểm nghèo hay mục đích thiện nguyện khác), nhắc tách tài khoản riêng (Điều 17) và chuẩn hóa nội dung chuyển khoản ASCII ≤ 25 ký tự.",
     href: "/nghi-dinh-93",
     linkLabel: "Rà soát Nghị định 93/2021 →",
   },
@@ -77,7 +77,7 @@ const POSTER_TRUST_PILLARS: readonly {
     summary: "Không gửi máy chủ và tự xóa sạch khi đóng trang.",
     detailLabel: "Chi tiết xử lý cục bộ theo Nghị định 13/2023",
     detail:
-      "Toàn bộ số tài khoản, tên chủ tài khoản, mã QR và tệp ảnh PNG/SVG được kết xuất hoàn toàn trong bộ nhớ tạm (RAM) trên máy của bạn, không truyền qua mạng hay lưu lại khi đóng trang.",
+      "Toàn bộ số tài khoản, tên chủ tài khoản, mã QR và tệp ảnh PNG/SVG được kết xuất hoàn toàn trong bộ nhớ tạm trên thiết bị của bạn, không truyền qua mạng hay lưu lại khi đóng trang.",
     href: "/kiem-tra-sao-ke",
     linkLabel: "Kiểm tra sao kê cục bộ →",
   },
@@ -94,13 +94,13 @@ const POSTER_STUDIO_FAQS: readonly { readonly id: string; readonly question: str
     id: "zero-custody-and-privacy",
     question: "Give.vn có thu hộ, giữ tiền hay lưu lại số tài khoản của tôi không?",
     answer:
-      "Không. Give.vn theo nguyên tắc không giữ tiền (zero-custody) và công cụ này chạy 100% cục bộ trong bộ nhớ tạm (RAM) trên trình duyệt theo Nghị định 13/2023/NĐ-CP. Thông tin bạn nhập không được gửi lên máy chủ và không lưu lại trên trình duyệt sau khi đóng trang hoặc bấm Xóa sạch thông tin.",
+      "Không. Give.vn theo nguyên tắc không giữ tiền và công cụ này chạy 100% cục bộ trong bộ nhớ tạm trên trình duyệt theo Nghị định 13/2023/NĐ-CP. Thông tin bạn nhập không được gửi lên máy chủ và không lưu lại trên trình duyệt sau khi đóng trang hoặc bấm Xóa trắng.",
   },
   {
     id: "decree-93-and-demo-watermark",
     question: "Vì sao poster hiển thị dấu 'MẪU MINH HỌA — KHÔNG CHUYỂN TIỀN' hoặc cảnh báo quá 90 ngày?",
     answer:
-      "4 mẫu khởi động nhanh sử dụng số tài khoản giả định để bạn xem thử bố cục an toàn nên poster tự đóng dấu cảnh báo không chuyển tiền cho tới khi bạn nhập số tài khoản thật. Đồng thời, theo Điều 7 Nghị định 93/2021/NĐ-CP, thời gian tiếp nhận đóng góp không quá 90 ngày nên công cụ sẽ nhắc ngay nếu ngày hết hạn vượt mốc này.",
+      "4 mẫu khởi động nhanh sử dụng số tài khoản giả định để bạn xem thử bố cục an toàn nên poster tự đóng dấu cảnh báo không chuyển tiền cho tới khi bạn nhập số tài khoản thật. Riêng cảnh báo 90 ngày là lời nhắc theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP: tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố tiếp nhận tối đa 90 ngày kể từ ngày phát động (trừ trường hợp theo cam kết với tổ chức, cá nhân đóng góp; cá nhân áp dụng theo Mẫu thông báo phụ lục). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc thiện nguyện giáo dục, cộng đồng không bị áp trần 90 ngày này.",
   },
   {
     id: "static-vs-dynamic-vietqr",

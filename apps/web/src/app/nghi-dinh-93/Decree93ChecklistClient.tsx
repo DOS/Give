@@ -591,7 +591,7 @@ export function Decree93ChecklistClient() {
             </div>
 
             <div className="min-w-0">
-              <Label htmlFor="nd93-end-date">Ngày kết thúc tiếp nhận (tối đa 90 ngày)</Label>
+              <Label htmlFor="nd93-end-date">Ngày kết thúc tiếp nhận (≤ 90 ngày với thiên tai, sự cố)</Label>
               <Input
                 id="nd93-end-date"
                 type="text"

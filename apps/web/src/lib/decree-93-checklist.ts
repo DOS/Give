@@ -93,8 +93,9 @@ export const DECREE_93_PHASES: readonly Decree93Phase[] = [
     order: 2,
     title: "Giai đoạn 2: Trong vận động",
     shortTitle: "Trong vận động",
-    subtitle: "Tiếp nhận tập trung có mã đối soát, ghi chép sổ theo dõi và đóng nhận đúng hạn tối đa 90 ngày.",
-    articleSummary: "Điều 17 & Điều 19 NĐ 93/2021",
+    subtitle:
+      "Tiếp nhận tập trung có mã đối soát, ghi chép sổ theo dõi và dừng nhận đúng hạn (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố).",
+    articleSummary: "Điều 8, 17 & 19 NĐ 93/2021",
   },
   {
     id: "after",
@@ -179,14 +180,14 @@ export const DECREE_93_CRITERIA: readonly Decree93Criterion[] = [
     id: "stop-within-90-days",
     phase: "during",
     order: 6,
-    articleRef: "Khoản 2 Điều 17 NĐ 93/2021",
-    title: "Dừng tiếp nhận đúng thời hạn (tối đa 90 ngày) & khóa nhận thêm sau khi đóng",
+    articleRef: "Khoản 2 Điều 8 & Khoản 2 Điều 17 NĐ 93/2021",
+    title: "Dừng tiếp nhận đúng hạn (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố) & khóa nhận thêm",
     explanation:
-      "Thời gian tiếp nhận đóng góp không quá 90 ngày kể từ ngày phát động (trừ trường hợp kéo dài theo quy định/cam kết cụ thể); phải công bố kết thúc và khóa tài khoản nhận thêm khi hết hạn.",
+      "Với đợt vận động thiên tai, dịch bệnh, sự cố: tổ chức nhận tối đa 90 ngày (Khoản 2 Điều 8, trừ khi theo cam kết với bên đóng góp; cá nhân theo Mẫu thông báo phụ lục) và báo ngân hàng dừng nhận khi hết hạn (Khoản 2 Điều 17). Hỗ trợ bệnh hiểm nghèo hoặc mục đích khác không áp trần 90 ngày.",
     giveAutomation:
       "Give.vn tự động dừng nhận ủng hộ mới khi đến mốc đóng chiến dịch, tắt mã VietQR và hiển thị công khai thời điểm kết thúc tiếp nhận.",
     actionHint:
-      "Ấn định hạn chót nhận quyên góp không vượt quá 90 ngày kể từ ngày phát động, thông báo đóng đợt và khóa tiếp nhận thêm trên tài khoản ngay khi hết hạn.",
+      "Ấn định rõ ngày kết thúc tiếp nhận (không quá 90 ngày với đợt vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8, trừ khi có cam kết riêng với bên đóng góp), thông báo đóng đợt và báo ngân hàng dừng nhận thêm ngay khi hết hạn.",
   },
 
   // Phase 3: Giải ngân & Công khai sao kê (4 items)
@@ -263,7 +264,7 @@ export const DECREE_93_FAQS: readonly Decree93FaqItem[] = [
     id: "nd93-90-day-limit",
     question: "Thời gian tiếp nhận quyên góp tối đa theo Nghị định 93/2021 là bao lâu?",
     answer:
-      "Theo quy định về thời gian tiếp nhận đóng góp tại Điều 17 Nghị định 93/2021/NĐ-CP, thời gian tiếp nhận đóng góp không quá 90 ngày kể từ ngày bắt đầu phát động cuộc vận động (trừ trường hợp thực hiện kéo dài theo cam kết/quy định cụ thể). Hết thời hạn đã thông báo, ban vận động cần đóng tài khoản tiếp nhận thêm và chuyển sang phân phối, công khai kết quả.",
+      "Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP quy định thời gian tiếp nhận không quá 90 ngày kể từ ngày phát động đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; với cá nhân vận động thiên tai, dịch bệnh, sự cố, mốc tối đa 90 ngày được ghi tại chú thích Mẫu thông báo kèm theo Nghị định). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác ngoài phạm vi Nghị định 93 (giáo dục, môi trường, dự án cộng đồng) không bị áp trần 90 ngày này, nhưng khi hết thời hạn đã cam kết vẫn phải dừng tiếp nhận và công khai kết quả.",
   },
   {
     id: "nd93-public-disclosure",
@@ -427,7 +428,10 @@ export function buildOpeningNoticeTemplate(input: NoticeTemplateInput = {}): str
   const campaign = cleanPlainField(input.campaignTitle, "[Tên đợt vận động / chiến dịch quyên góp]")
   const locality = cleanPlainField(input.targetLocality, "[Xã/Phường, Quận/Huyện, Tỉnh/Thành phố thụ hưởng]")
   const startDate = cleanPlainField(input.startDate, "[Ngày/Tháng/Năm bắt đầu]")
-  const endDate = cleanPlainField(input.endDate, "[Ngày/Tháng/Năm kết thúc — tối đa 90 ngày]")
+  const endDate = cleanPlainField(
+    input.endDate,
+    "[Ngày/Tháng/Năm kết thúc — tối đa 90 ngày với thiên tai, dịch bệnh, sự cố]"
+  )
   const disbursementDeadline = cleanPlainField(
     input.disbursementDeadline,
     "[Dự kiến hoàn tất trong vòng ... ngày sau khi đóng tiếp nhận]"
@@ -454,7 +458,7 @@ export function buildOpeningNoticeTemplate(input: NoticeTemplateInput = {}): str
     `   - Tài khoản ngân hàng riêng cho đợt vận động: ${bankAccount}`,
     "   - Nội dung chuyển khoản khuyến nghị: [Tên đợt vận động / Mã đối soát GV]",
     "   - Tiếp nhận hiện vật (nếu có): [Ghi rõ địa điểm, người phụ trách và sổ theo dõi hiện vật]",
-    `5. Thời gian tiếp nhận đóng góp: Từ ${startDate} đến ${endDate} (bảo đảm không vượt quá 90 ngày theo Khoản 2 Điều 17 NĐ 93/2021/NĐ-CP; khóa nhận thêm ngay khi hết hạn).`,
+    `5. Thời gian tiếp nhận đóng góp: Từ ${startDate} đến ${endDate} (không vượt quá 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 và Mẫu thông báo kèm theo NĐ 93/2021/NĐ-CP, trừ trường hợp theo cam kết với bên đóng góp; thông báo ngân hàng dừng nhận thêm ngay khi hết hạn theo Khoản 2 Điều 17).`,
     `6. Thời gian cam kết phân phối, giải ngân: ${disbursementDeadline}.`,
     "7. Cam kết phối hợp & công khai minh bạch:",
     "   - Phối hợp UBND / UBMTTQ địa phương nơi thụ hưởng để xác định đúng đối tượng nhận hỗ trợ (Điều 18).",

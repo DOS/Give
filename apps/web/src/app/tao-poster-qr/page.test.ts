@@ -17,7 +17,10 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
   it("exports canonical Vietnamese metadata with openGraph and twitter fields", () => {
     expect(metadata.title).toContain("Poster VietQR")
     expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.description).toContain("Khoản 2 Điều 8")
     expect(metadata.description).toContain("Nghị định 13/2023")
+    expect(metadata.description).not.toContain("RAM")
+    expect(metadata.description).not.toContain("Điều 7")
     expect(metadata.alternates?.canonical).toBe("/tao-poster-qr")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -54,13 +57,19 @@ describe("VietQrPosterStudioPage (/tao-poster-qr, DOS/Give#586)", () => {
       /^data:image\/svg\+xml;charset=utf-8,/
     )
 
-    // 3 trust pillars rendered in the pillars section
+    // 3 trust pillars rendered in the pillars section (plain Vietnamese, zero engineering jargon or wrong Article 7)
     const pillarsSection = doc.querySelector("#nguyen-tac-minh-bach-poster")
     expect(pillarsSection).not.toBeNull()
     expect(pillarsSection?.querySelectorAll("ul > li")).toHaveLength(3)
-    expect(pillarsSection?.textContent).toContain("Zero-Custody")
+    expect(pillarsSection?.textContent).toContain("Không giữ tiền")
     expect(pillarsSection?.textContent).toContain("Nghị định 93/2021")
+    expect(pillarsSection?.textContent).toContain("Khoản 2 Điều 8")
+    expect(pillarsSection?.textContent).toContain("thiên tai, dịch bệnh, sự cố")
     expect(pillarsSection?.textContent).toContain("Nghị định 13/2023")
+    expect(html).toContain("Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP")
+    expect(html).not.toContain("Điều 7")
+    expect(doc.body.textContent ?? "").not.toMatch(/zero-custody/i)
+    expect(doc.body.textContent ?? "").not.toContain("(RAM)")
 
     // Contextual cross-links at bottom (zero broken / legacy English links)
     const bottomSection = topSections[topSections.length - 1]

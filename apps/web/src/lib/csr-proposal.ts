@@ -226,7 +226,7 @@ export const CSR_SECTOR_PRESETS: readonly CsrSectorPreset[] = [
   },
 ] as const
 
-export const CSR_ZERO_CUSTODY_TITLE = "Nguyên tắc Không giữ tiền (Zero-custody) & Đối soát Nghị định 93/2021"
+export const CSR_ZERO_CUSTODY_TITLE = "Nguyên tắc Không giữ tiền & Đối soát Nghị định 93/2021"
 
 export const CSR_ZERO_CUSTODY_DISCLOSURE =
   "Give.vn KHÔNG thu hộ và KHÔNG giữ tiền trung gian. 100% tiền quyên góp từ cộng đồng qua VietQR và khoản tài trợ đối ứng của doanh nghiệp được chuyển trực tiếp vào tài khoản ngân hàng riêng của chiến dịch. Khoản cam kết đối ứng của doanh nghiệp luôn được theo dõi tách biệt khỏi số dư thực nhận và chỉ được ghi nhận là tiền thực nhận sau khi doanh nghiệp chuyển khoản trực tiếp và đối soát khớp trên sao kê ngân hàng công khai theo tinh thần minh bạch của Nghị định 93/2021/NĐ-CP."
@@ -250,7 +250,7 @@ export const CSR_PROPOSAL_FAQS: readonly CsrProposalFaqItem[] = [
     id: "csr-zero-custody-flow",
     question: "Give.vn có thu hộ hay giữ khoản tiền tài trợ đối ứng của doanh nghiệp không?",
     answer:
-      "Không. Give.vn vận hành theo mô hình không giữ tiền 100% (zero-custody) và thu 0% phí nền tảng từ tiền thiện nguyện. Tiền quyên góp của cộng đồng đi thẳng qua VietQR vào tài khoản ngân hàng riêng của chiến dịch. Khoản cam kết đối ứng của doanh nghiệp được theo dõi tách biệt trên giao diện để tránh cộng dồn ảo, và chỉ được tính là tiền thực nhận sau khi doanh nghiệp chuyển trực tiếp vào tài khoản chiến dịch và đối soát khớp bút toán trên sao kê ngân hàng.",
+      "Không. Give.vn vận hành theo mô hình không giữ tiền 100% và thu 0% phí nền tảng từ tiền thiện nguyện. Tiền quyên góp của cộng đồng đi thẳng qua VietQR vào tài khoản ngân hàng riêng của chiến dịch. Khoản cam kết đối ứng của doanh nghiệp được theo dõi tách biệt trên giao diện để tránh cộng dồn ảo, và chỉ được tính là tiền thực nhận sau khi doanh nghiệp chuyển trực tiếp vào tài khoản chiến dịch và đối soát khớp bút toán trên sao kê ngân hàng.",
   },
   {
     id: "csr-decree-93-audit",
@@ -268,7 +268,7 @@ export const CSR_PROPOSAL_FAQS: readonly CsrProposalFaqItem[] = [
     id: "csr-privacy-local",
     question: "Thông tin doanh nghiệp và đầu mối liên hệ tôi nhập có bị lưu trên máy chủ hay trình duyệt không?",
     answer:
-      "Tuyệt đối không. Toàn bộ phép tính và trình tạo văn bản chạy 100% cục bộ trên trình duyệt với 0 cuộc gọi mạng. Riêng tên doanh nghiệp mục tiêu, tên người liên hệ, email và số điện thoại chỉ nằm trong bộ nhớ RAM của phiên đang mở, không lưu vào localStorage và sẽ tự xóa sạch khi bạn đóng hoặc tải lại trang.",
+      "Tuyệt đối không. Toàn bộ phép tính và trình tạo văn bản chạy 100% cục bộ trên trình duyệt với 0 cuộc gọi mạng. Riêng tên doanh nghiệp mục tiêu, tên người liên hệ, email và số điện thoại chỉ nằm trong bộ nhớ tạm của phiên đang mở, không lưu vào localStorage và sẽ tự xóa sạch khi bạn đóng hoặc tải lại trang.",
   },
 ] as const
 
@@ -616,7 +616,7 @@ export function buildCsrOutreachPitch(input: CsrProposalInput = {}): string {
     `- Tổng nguồn lực dự kiến tới người thụ hưởng: ${formatBigIntVnd(math.totalProjectedImpactVnd)} (${math.effectiveMultiplierLabel} giá trị cộng đồng)`,
     `- Mục tiêu tác động: ${fields.impactSummary}`,
     "",
-    "Cam kết minh bạch tài chính (Zero-custody & Nghị định 93/2021):",
+    "Cam kết minh bạch tài chính (Không giữ tiền & Nghị định 93/2021):",
     "- Give.vn không thu hộ và không giữ tiền trung gian (0% phí nền tảng). Mọi khoản đóng góp cộng đồng qua VietQR và khoản đối ứng doanh nghiệp đều chuyển thẳng vào tài khoản ngân hàng riêng của chiến dịch.",
     "- Khoản cam kết đối ứng được theo dõi tách biệt và chỉ ghi nhận là tiền thực nhận sau khi đối soát khớp trên sao kê ngân hàng công khai; kèm bộ chứng từ CSV/PDF chuẩn Nghị định 93/2021 cho báo cáo ESG & kiểm toán.",
     "",
@@ -650,7 +650,7 @@ export function buildCsrA4ProposalText(input: CsrProposalInput = {}): string {
     `Kính gửi: Ban Lãnh đạo & Bộ phận CSR — ${fields.sponsorCompanyName}`,
     `Đơn vị đề xuất: ${fields.organizerName}`,
     `Lĩnh vực CSR: ${preset.label} (${preset.esgFocus})`,
-    `Thời gian vận động dự kiến: ${fields.durationDays} ngày (bảo đảm ≤ 90 ngày theo Điều 17 Nghị định 93/2021/NĐ-CP)`,
+    `Thời gian vận động dự kiến: ${fields.durationDays} ngày (phù hợp mốc tối đa 90 ngày theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP khi áp dụng cho tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố)`,
     "",
     "## 1. TỔNG QUAN CHIẾN DỊCH & MỤC TIÊU TÁC ĐỘNG",
     `- Tên chiến dịch: ${fields.campaignTitle}`,
@@ -666,7 +666,7 @@ export function buildCsrA4ProposalText(input: CsrProposalInput = {}): string {
     `- Ví dụ một lượt ủng hộ: Mỗi ${formatBigIntVnd(math.singleDonorExample.donationVnd)} cộng đồng đóng góp kích hoạt thêm ${formatBigIntVnd(math.singleDonorExample.sponsorMatchVnd)} đối ứng = ${formatBigIntVnd(math.singleDonorExample.totalImpactVnd)} tác động thực tế.`,
     `- Kiểm soát trần ngân sách: ${capNote}`,
     "",
-    "## 3. CAM KẾT KHÔNG GIỮ TIỀN (ZERO-CUSTODY) & ĐỐI SOÁT NGHỊ ĐỊNH 93/2021",
+    "## 3. CAM KẾT KHÔNG GIỮ TIỀN & ĐỐI SOÁT NGHỊ ĐỊNH 93/2021",
     `- ${CSR_ZERO_CUSTODY_DISCLOSURE}`,
     "- Quy trình 3 bước minh bạch: (1) Chốt hạn mức đối ứng & mở chiến dịch với 1 tài khoản ngân hàng riêng đã xác minh; (2) Cộng đồng ủng hộ trực tiếp qua VietQR gắn mã đối soát GV; (3) Doanh nghiệp chuyển khoản đối ứng trực tiếp vào tài khoản chiến dịch theo số thực nhận đã đối soát sao kê và nhận trọn bộ chứng từ công khai.",
     "- 0% phí nền tảng trên tiền thiện nguyện: 100% tiền cộng đồng và khoản đối ứng của doanh nghiệp đi thẳng tới người thụ hưởng.",

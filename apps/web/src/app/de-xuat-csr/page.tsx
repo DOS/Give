@@ -16,6 +16,9 @@ const PAGE_TITLE = "Tạo đề xuất tài trợ đối ứng CSR 1:1 (1 trang 
 const PAGE_DESCRIPTION =
   "Công cụ soạn đề xuất mời doanh nghiệp tài trợ đối ứng CSR 1:1 hoàn toàn trên trình duyệt: tính toán số nguyên VNĐ chính xác, 3 kịch bản lĩnh vực CSR Việt Nam, cam kết không giữ tiền & đối soát sao kê Nghị định 93/2021, sao chép tin nhắn Zalo/Email và in PDF A4 miễn phí."
 
+const CSR_HERO_SCOPE_DISCLOSURE =
+  "Công cụ chạy 100% trên trình duyệt với số nguyên VNĐ chính xác, tích hợp sẵn cam kết không giữ tiền và chuẩn sao kê Nghị định 93/2021 để sao chép gửi Zalo/Email hoặc in PDF 1 trang A4."
+
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -65,7 +68,7 @@ const CSR_TRUST_PILLARS: readonly {
     badge: "Chuẩn Nghị định 93/2021",
     title: "Hồ sơ sao kê & chứng từ sẵn sàng cho báo cáo ESG",
     description:
-      "Tài khoản ngân hàng tách biệt cho từng đợt vận động (≤ 90 ngày), công khai toàn bộ sao kê đầu vào – đầu ra dạng CSV/PDF kèm chứng từ giải ngân để bộ phận kiểm toán nội bộ tự đối chiếu độc lập.",
+      "Tài khoản ngân hàng tách biệt cho chiến dịch (khung đề xuất ≤ 90 ngày, phù hợp trần Khoản 2 Điều 8 NĐ 93/2021 đối với các đợt cứu trợ thiên tai, dịch bệnh, sự cố), công khai toàn bộ sao kê đầu vào – đầu ra dạng CSV/PDF kèm chứng từ giải ngân để kiểm toán nội bộ đối chiếu độc lập.",
     href: "/nghi-dinh-93",
     linkLabel: "Rà soát 10 tiêu chí Nghị định 93/2021 →",
   },
@@ -103,8 +106,7 @@ export default function CsrProposalPage() {
                 Soạn nhanh hồ sơ mời doanh nghiệp tài trợ đối ứng 1:1 kèm bài toán VNĐ và bản in A4 miễn phí.
               </p>
               <InfoTip label="Giải thích phạm vi và tính bảo mật của trình tạo đề xuất CSR">
-                Công cụ chạy 100% trên trình duyệt với số nguyên VNĐ chính xác, tích hợp sẵn cam kết không giữ tiền
-                (zero-custody) và chuẩn sao kê Nghị định 93/2021 để sao chép gửi Zalo/Email hoặc in PDF 1 trang A4.
+                {CSR_HERO_SCOPE_DISCLOSURE}
               </InfoTip>
             </div>
 

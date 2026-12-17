@@ -101,6 +101,9 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     const privacyNotice = container.querySelector("[data-privacy-notice]")
     expect(privacyNotice).not.toBeNull()
     expect(privacyNotice?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+    expect(privacyNotice?.textContent).not.toContain("(RAM)")
+    expect(container.textContent).not.toContain("Điều 7")
+    expect(container.textContent).not.toMatch(/zero-custody/i)
     expect(container.querySelector("[data-demo-warning]")).not.toBeNull()
 
     // 4 quick-start Vietnamese presets & 47 NAPAS banks
@@ -202,7 +205,7 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     expect(storageSetSpy).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()
 
-    // One-tap "Xóa sạch thông tin" resets all fields to empty clean state
+    // One-tap "Xóa trắng" resets all fields to empty clean state
     const clearBtn = container.querySelector<HTMLButtonElement>("[data-clear-all]")!
     act(() => {
       clearBtn.click()
@@ -217,8 +220,14 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     expect(window.sessionStorage.length).toBe(0)
   })
 
-  it("shows Decree 93 Article 7 (>90 days and past deadline) warnings and switches formats, themes, and preset amounts", () => {
+  it("shows Decree 93 Article 8.2 (>90 days scoped warning and past deadline) warnings and switches formats, themes, and preset amounts", () => {
     renderStudio()
+
+    // Deadline field InfoTip cites Khoản 2 Điều 8 with disaster/epidemic/incident scope (never Điều 7)
+    const deadlinePopover = container.querySelector("#poster-deadline-date-info")
+    expect(deadlinePopover?.textContent).toContain("Khoản 2 Điều 8")
+    expect(deadlinePopover?.textContent).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(deadlinePopover?.textContent).not.toContain("Điều 7")
 
     // Trigger Decree 93 >90-day warning
     const deadlineInput = container.querySelector<HTMLInputElement>("#poster-deadline-date")!
@@ -228,6 +237,9 @@ describe("PosterStudioClient (/tao-poster-qr, DOS/Give#586)", () => {
     const over90Warning = container.querySelector('[data-decree93-warning="decree93_exceeds_90_days"]')
     expect(over90Warning).not.toBeNull()
     expect(over90Warning?.textContent).toContain("90 ngày")
+    expect(over90Warning?.textContent).toContain("Khoản 2 Điều 8")
+    expect(over90Warning?.textContent).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(over90Warning?.textContent).not.toContain("Điều 7")
 
     // Trigger past deadline warning
     act(() => {
