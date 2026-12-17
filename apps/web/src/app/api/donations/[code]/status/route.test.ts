@@ -50,7 +50,6 @@ function guestRow(overrides: Record<string, unknown> = {}) {
     id: "33333333-3333-4333-8333-333333333333",
     status: "received",
     received_amount: 250000,
-    updated_at: "2026-12-17T08:30:00.000Z",
     status_token_hash: `\\x${TOKEN_SHA256}`,
     status_token_expires_at: "2999-01-01T00:00:00.000Z",
     guest_name: "Secret Donor",
@@ -73,8 +72,12 @@ beforeEach(() => {
 })
 
 describe("GET /api/donations/[code]/status (DOS/Give#29)", () => {
-  it("returns minimal non-PII live status with security headers for a valid guest status token header", async () => {
-    state.serviceHandler = (call) => (call.target === "contributions" ? { data: guestRow() } : undefined)
+  it("returns minimal non-PII live status with immutable matched_at and security headers for a valid guest token header", async () => {
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: guestRow() }
+      if (call.target === "transaction_matches") return { data: { matched_at: "2026-12-17T08:30:00.000Z" } }
+      return undefined
+    }
 
     const response = await GET(request("GVABCDEFG", { token: TOKEN }), ctx("GVABCDEFG"))
 
@@ -96,13 +99,15 @@ describe("GET /api/donations/[code]/status (DOS/Give#29)", () => {
     }
 
     const select = String(op(state.serviceCalls[0], "select")?.[0])
-    for (const piiCol of ["guest_name", "guest_email", "public_name", "message"]) {
-      expect(select).not.toContain(piiCol)
+    for (const col of ["guest_name", "guest_email", "public_name", "message", "updated_at"]) {
+      expect(select).not.toContain(col)
     }
+    expect(state.serviceCalls[1]?.target).toBe("transaction_matches")
+    expect(op(state.serviceCalls[1], "select")).toEqual(["matched_at"])
     expect(state.anonCalls).toHaveLength(0)
   })
 
-  it("returns confirmed_at as null while status is awaiting_transfer", async () => {
+  it("returns confirmed_at as null while status is awaiting_transfer without querying transaction_matches", async () => {
     state.serviceHandler = (call) =>
       call.target === "contributions"
         ? { data: guestRow({ status: "awaiting_transfer", received_amount: 0 }) }
@@ -116,6 +121,7 @@ describe("GET /api/donations/[code]/status (DOS/Give#29)", () => {
       received_amount: 0,
       confirmed_at: null,
     })
+    expect(state.serviceCalls.some((c) => c.target === "transaction_matches")).toBe(false)
   })
 
   it("never accepts a status token passed in the URL query string", async () => {
@@ -169,7 +175,11 @@ describe("GET /api/donations/[code]/status (DOS/Give#29)", () => {
   })
 
   it("authenticates a guest via httpOnly donation cookie for the matching code", async () => {
-    state.serviceHandler = (call) => (call.target === "contributions" ? { data: guestRow() } : undefined)
+    state.serviceHandler = (call) => {
+      if (call.target === "contributions") return { data: guestRow() }
+      if (call.target === "transaction_matches") return { data: { matched_at: "2026-12-17T08:30:00.000Z" } }
+      return undefined
+    }
 
     const response = await GET(request("GVABCDEFG", { cookie: `give_dn_GVABCDEFG=${TOKEN}` }), ctx("GVABCDEFG"))
 
@@ -187,12 +197,14 @@ describe("GET /api/donations/[code]/status (DOS/Give#29)", () => {
       call.target === "contributions"
         ? {
             data: {
+              id: "33333333-3333-4333-8333-333333333333",
               status: "received",
               received_amount: 500000,
-              updated_at: "2026-12-17T09:00:00.000Z",
             },
           }
         : undefined
+    state.serviceHandler = (call) =>
+      call.target === "transaction_matches" ? { data: { matched_at: "2026-12-17T09:00:00.000Z" } } : undefined
 
     const response = await GET(request("GVABCDEFG"), ctx("GVABCDEFG"))
 
@@ -202,10 +214,11 @@ describe("GET /api/donations/[code]/status (DOS/Give#29)", () => {
       received_amount: 500000,
       confirmed_at: "2026-12-17T09:00:00.000Z",
     })
-    expect(state.serviceCalls).toHaveLength(0)
-    expect(op(state.userCalls[0], "select")).toEqual(["status, received_amount, updated_at"])
+    expect(op(state.userCalls[0], "select")).toEqual(["id, status, received_amount"])
     expect(state.userCalls[0].ops).toContainEqual(["eq", "reference_code", "GVABCDEFG"])
     expect(state.userCalls[0].ops).toContainEqual(["eq", "contributor_user_id", USER])
+    expect(state.serviceCalls).toHaveLength(1)
+    expect(state.serviceCalls[0].target).toBe("transaction_matches")
   })
 
   it("returns 401 when PostgREST rejects the signed-in donor session", async () => {

@@ -5,6 +5,7 @@ import { STATUS_TOKEN_HEADER } from "@/lib/contributions"
 import { dbAs, dbService } from "@/lib/supabase"
 import {
   donationCookieToken,
+  firstContributionConfirmedAt,
   guestDonationLiveStatus,
   hostnameFrom,
   isSessionRejected,
@@ -79,11 +80,23 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   if (!result) return notFound()
+
+  let confirmedAt: string | null = null
+  if (result.status === "received") {
+    try {
+      confirmedAt = await firstContributionConfirmedAt(dbService(), result.id)
+    } catch (error) {
+      const { code: errCode, message } = (error ?? {}) as { code?: string; message?: string }
+      console.error("donation confirmed_at lookup failed", errCode, message)
+      confirmedAt = null
+    }
+  }
+
   return NextResponse.json(
     {
       status: result.status,
       received_amount: result.received_amount,
-      confirmed_at: result.confirmed_at,
+      confirmed_at: confirmedAt,
     },
     { headers: SECURITY_HEADERS }
   )

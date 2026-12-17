@@ -37,10 +37,10 @@ vi.mock("@/server/channels/tingee/reconcile", async (importOriginal) => {
 
 const { GET, dynamic, maxDuration } = await import("./route")
 
-function request(authorization?: string) {
+function request(authorization?: string, query = "") {
   const headers: Record<string, string> = {}
   if (authorization !== undefined) headers.authorization = authorization
-  return new NextRequest("http://localhost/api/cron/reconcile-accounts", { headers })
+  return new NextRequest(`http://localhost/api/cron/reconcile-accounts${query}`, { headers })
 }
 
 function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeReconcileSummary {
@@ -49,6 +49,8 @@ function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeRec
     ranAt: "2026-12-17T19:00:00.000Z",
     accountsScanned: 1,
     accountsFailed: 0,
+    accountsSkipped: 0,
+    nextCursor: null,
     fetchedCount: 2,
     recordedCount: 1,
     duplicateCount: 1,
@@ -62,6 +64,8 @@ function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeRec
     lapsedPlanErrors: 0,
     missingInGiveBeforeRun: 1,
     missingInTingee: 0,
+    autoMatchedCount: 2,
+    manualMatchedCount: 0,
     matchedCount: 2,
     unmatchedCount: 0,
     autoMatchRate: 1,
@@ -170,6 +174,35 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
       "reconcile-accounts staff warnings",
       expect.stringContaining("inactive_link")
     )
+  })
+
+  it("returns 503 with the diagnostic summary when reconciliation is incomplete or has failed accounts", async () => {
+    const failedSummary = makeSummary({
+      ok: false,
+      accountsFailed: 1,
+      accountsSkipped: 2,
+      nextCursor: "11111111-1111-4111-8111-111111111111",
+    })
+    state.reconcileMock.mockResolvedValue(failedSummary)
+
+    const response = await GET(
+      request(`Bearer ${CRON_SECRET}`, "?lookbackDays=14&cursor=11111111-1111-4111-8111-111111111111")
+    )
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual(failedSummary)
+    expect(state.reconcileMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        lookbackDays: 14,
+        startFromLinkId: "11111111-1111-4111-8111-111111111111",
+      })
+    )
+  })
+
+  it("rejects invalid lookbackDays or cursor query parameters with 400", async () => {
+    expect((await GET(request(`Bearer ${CRON_SECRET}`, "?lookbackDays=99"))).status).toBe(400)
+    expect((await GET(request(`Bearer ${CRON_SECRET}`, "?cursor=not-a-uuid"))).status).toBe(400)
+    expect(state.reconcileMock).not.toHaveBeenCalled()
   })
 
   it("returns 500 without leaking raw secrets or internal error text on failure", async () => {

@@ -9,6 +9,7 @@ import { ClockIcon } from "@/components/ui/icons"
 import {
   donationStatusLabel,
   nextDonationPollDelayMs,
+  POLL_SLOW_INTERVAL_MS,
   POLL_WINDOW_MS,
   type ContributionStatus,
 } from "@/lib/contributions"
@@ -73,9 +74,12 @@ export function DonationStatus({
 }) {
   const [status, setStatus] = useState(initial)
   const received = status.status === "received"
-  const isPending = status.status === "awaiting_transfer"
+  // Late bank transfers still match after the 24h QR display expires (lib/contributions.ts),
+  // so expired donations keep watching at the slow 15s cadence until received or 30m elapse.
+  const canWatch = status.status === "awaiting_transfer" || status.status === "expired"
+  const isExpiredStatus = status.status === "expired"
   const [issuedAt, setIssuedAt] = useState<string | null>(receipt?.issuedAt ?? null)
-  const [watch, setWatch] = useState<Watch>(isPending ? "watching" : "paused")
+  const [watch, setWatch] = useState<Watch>(canWatch ? "watching" : "paused")
   const [qrExpired, setQrExpired] = useState(qrExpiredAtRender)
   const resumeNow = useRef(false)
 
@@ -99,17 +103,18 @@ export function DonationStatus({
     [code]
   )
 
-  // Visibility-aware adaptive polling (5s for first 3m, then 15s up to 30m).
+  // Visibility-aware adaptive polling (5s for first 3m, then 15s up to 30m;
+  // expired donations poll at the slow 15s cadence so late transfers still flip live).
   // One request at a time; pauses while tab is hidden and resumes on return.
   useEffect(() => {
-    if (watch !== "watching" || !isPending) return
+    if (watch !== "watching" || !canWatch) return
     const startedAt = Date.now()
     let stopped = false
     let inFlight = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let controller: AbortController | undefined
 
-    const scheduleNext = (immediate: boolean) => {
+    const scheduleNext = (immediate: boolean, expired: boolean) => {
       clearTimeout(timer)
       timer = undefined
       if (stopped || inFlight || document.hidden) return
@@ -118,7 +123,7 @@ export function DonationStatus({
         setWatch("paused")
         return
       }
-      const delay = immediate ? 0 : nextDonationPollDelayMs(elapsed)
+      const delay = immediate ? 0 : expired ? POLL_SLOW_INTERVAL_MS : nextDonationPollDelayMs(elapsed)
       timer = setTimeout(() => {
         void round()
       }, delay)
@@ -137,18 +142,20 @@ export function DonationStatus({
         setWatch(next)
         return
       }
+      let nextExpired = isExpiredStatus
       if (next) {
         setStatus(next)
         if (isDonationReceiptEligible({ status: next.status, receivedAmount: next.received_amount })) {
           setIssuedAt((prev) => prev ?? next.confirmed_at ?? new Date().toISOString())
         }
-        if (next.status !== "awaiting_transfer") return
+        if (next.status !== "awaiting_transfer" && next.status !== "expired") return
+        nextExpired = next.status === "expired"
       }
       if (Date.now() - startedAt >= POLL_WINDOW_MS) {
         setWatch("paused")
         return
       }
-      if (!document.hidden) scheduleNext(false)
+      if (!document.hidden) scheduleNext(false, nextExpired)
     }
 
     const onVisibilityChange = () => {
@@ -178,7 +185,7 @@ export function DonationStatus({
     const shouldRunNow = resumeNow.current
     resumeNow.current = false
     if (!document.hidden) {
-      scheduleNext(shouldRunNow)
+      scheduleNext(shouldRunNow, isExpiredStatus)
     }
 
     return () => {
@@ -188,7 +195,7 @@ export function DonationStatus({
       document.removeEventListener("visibilitychange", onVisibilityChange)
       window.removeEventListener("online", onOnline)
     }
-  }, [watch, isPending, check])
+  }, [watch, canWatch, isExpiredStatus, check])
 
   // Counted from the server's figure, not the browser's clock.
   useEffect(() => {
@@ -244,7 +251,7 @@ export function DonationStatus({
         ) : (
           <>
             <span className="inline-flex items-center gap-2 font-semibold text-fg">
-              {watch === "watching" && isPending && showInstructions ? (
+              {watch === "watching" && canWatch && showInstructions ? (
                 <span className="relative flex size-2.5" aria-hidden>
                   <span className="absolute inline-flex size-full rounded bg-primary opacity-75 motion-safe:animate-pulse" />
                   <span className="relative inline-flex size-2.5 rounded bg-primary" />
@@ -254,13 +261,13 @@ export function DonationStatus({
               )}
               {showInstructions ? donationStatusLabel(status.status) : donationStatusLabel("expired")}
             </span>
-            {watch === "watching" && isPending && (
+            {watch === "watching" && canWatch && (
               <span className="text-fg">
                 Trang tự cập nhật khi tiền về (thường dưới 1 phút với tài khoản liên kết tự động, hoặc tới một ngày làm
                 việc nếu đối soát bằng sao kê).
               </span>
             )}
-            {watch === "paused" && isPending && (
+            {watch === "paused" && canWatch && (
               <>
                 <span className="text-fg">Trang đã ngừng tự kiểm tra.</span>
                 <button

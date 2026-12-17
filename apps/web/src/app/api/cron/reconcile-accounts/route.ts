@@ -12,6 +12,21 @@ export const maxDuration = 60
 
 const RECONCILE_TIMEOUT_MS = 50_000
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" }
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function parseLookbackDays(raw: string | null): number | undefined | null {
+  if (raw === null || raw === "") return undefined
+  if (!/^\d{1,2}$/.test(raw)) return null
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value) || value < 1 || value > 30) return null
+  return value
+}
+
+function parseCursor(raw: string | null): string | undefined | null {
+  if (raw === null || raw === "") return undefined
+  const trimmed = raw.trim()
+  return UUID_RE.test(trimmed) ? trimmed : null
+}
 
 /**
  * Daily Vercel Cron (`0 19 * * *` = 02:00 UTC+7, see apps/web/vercel.json):
@@ -19,10 +34,21 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store" }
  * with a 2-day overlap window, enforces zero-custody refusals (`card`/non-VND),
  * detects inactive links / lapsed plans, and records transactions atomically via
  * `give.record_tingee_transaction(..., p_via = 'reconcile')` (DOS/Give#29).
+ *
+ * Supports optional `?lookbackDays=1..30` (multi-day backfill) and `?cursor=<linkId>`
+ * (resume an unfinished sweep after a deadline abort). Returns HTTP 200 only when
+ * `result.ok === true`; returns HTTP 503 with the full diagnostic summary when any
+ * account failed, was skipped, or had incomplete/truncated paging.
  */
 export async function GET(request: NextRequest) {
   if (!isAuthorizedCron(request.headers.get("authorization"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE_HEADERS })
+  }
+
+  const lookbackDays = parseLookbackDays(request.nextUrl.searchParams.get("lookbackDays"))
+  const startFromLinkId = parseCursor(request.nextUrl.searchParams.get("cursor"))
+  if (lookbackDays === null || startFromLinkId === null) {
+    return NextResponse.json({ error: "invalid_params" }, { status: 400, headers: NO_STORE_HEADERS })
   }
 
   if (!isTingeeConfigured()) {
@@ -33,12 +59,17 @@ export async function GET(request: NextRequest) {
     const client = createTingeeClient(loadTingeeConfig())
     const result = await reconcileTingeeAccounts(dbService(), {
       client,
+      lookbackDays,
+      startFromLinkId,
       signal: AbortSignal.timeout(RECONCILE_TIMEOUT_MS),
     })
 
     const logSummary = {
+      ok: result.ok,
       accountsScanned: result.accountsScanned,
       accountsFailed: result.accountsFailed,
+      accountsSkipped: result.accountsSkipped,
+      nextCursor: result.nextCursor,
       fetchedCount: result.fetchedCount,
       recordedCount: result.recordedCount,
       duplicateCount: result.duplicateCount,
@@ -51,6 +82,8 @@ export async function GET(request: NextRequest) {
       lapsedPlanErrors: result.lapsedPlanErrors,
       missingInGiveBeforeRun: result.missingInGiveBeforeRun,
       missingInTingee: result.missingInTingee,
+      autoMatchedCount: result.autoMatchedCount,
+      manualMatchedCount: result.manualMatchedCount,
       autoMatchRate: result.autoMatchRate,
     }
     console.info("reconcile-accounts completed", JSON.stringify(logSummary))
@@ -64,7 +97,10 @@ export async function GET(request: NextRequest) {
       console.warn("reconcile-accounts staff warnings", JSON.stringify(warningAlerts))
     }
 
-    return NextResponse.json(result, { headers: NO_STORE_HEADERS })
+    return NextResponse.json(result, {
+      status: result.ok ? 200 : 503,
+      headers: NO_STORE_HEADERS,
+    })
   } catch (err) {
     const safeCode =
       err instanceof TingeeConfigError || err instanceof TingeeApiError || err instanceof TingeeRpcError

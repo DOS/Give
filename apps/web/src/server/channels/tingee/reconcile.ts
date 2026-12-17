@@ -24,18 +24,24 @@ import { VN_UTC_OFFSET_MS } from "./signature"
  * Daily Tingee reconciliation engine (DOS/Give#29, docs/research/tingee.md §8.6).
  *
  * Sweeps every active `give.tingee_links` row:
- * 1. Checks link health via `POST /v1/get-va-paging` to flag inactive/locked/missing
- *    links or lapsed-plan API errors for finance/admin staff.
- * 2. Computes a lookback window with a 2-day overlap from the account's last
- *    reconcile checkpoint (or 24h default, clamped to 30 days) and slices it into
- *    `<= 10-day` windows paged at `MAX_TINGEE_PAGE_SIZE` (100) rows per page.
+ * 1. Validates link merchant/shop IDs fail-closed and checks link health via
+ *    `POST /v1/get-va-paging` to flag inactive/locked/missing links or lapsed-plan
+ *    API errors for finance/admin staff.
+ * 2. Computes a rolling lookback window with a 2-day overlap (default 24h + 2d = 3d,
+ *    or explicit backfill `lookbackDays` / `lastReconcileAt` clamped to 30 days)
+ *    and slices it into `<= 10-day` windows paged at `MAX_TINGEE_PAGE_SIZE` (100)
+ *    until Tingee's `totalCount` is exhausted.
  * 3. Enforces zero-custody refusals (`cashFlowSource === "card"` and non-VND rows
- *    are refused and alerted with zero RPC/ledger writes) and account-binding checks.
- * 4. Calls `give.record_tingee_transaction(..., p_via = 'reconcile')` atomically so
- *    duplicate webhooks, cross-channel statement rows (`paired_existing`), conflicts,
- *    and ambiguous matches never double-count balances.
- * 5. Reports per-account & per-Vietnam-day discrepancies and auto-match rates with
- *    zero PII, zero secrets, and zero raw account numbers in outputs.
+ *    are refused and alerted with zero RPC/ledger writes) and exact merchant/bank/
+ *    account binding checks.
+ * 4. Skips redundant RPCs for transactions already recorded under `(account, 'tingee', txId)`
+ *    and calls `give.record_tingee_transaction(..., p_via = 'reconcile')` atomically
+ *    for new or cross-channel rows (`recorded`, `duplicate`, `paired_existing`,
+ *    `conflict_for_staff`, `ambiguous_for_staff`).
+ * 5. Prevents starvation across invocations via deterministic daily link rotation
+ *    and resumable `startFromLinkId` cursors when the shared deadline aborts.
+ * 6. Reports truthful completion (`ok`), per-account & per-Vietnam-day discrepancies,
+ *    and accurate `auto_reference` match rates with zero PII, secrets, or raw accounts.
  */
 
 export const RECONCILE_DEFAULT_LOOKBACK_MS = 24 * 60 * 60 * 1_000
@@ -46,6 +52,7 @@ export const RECONCILE_MAX_PAGES_PER_WINDOW = 50
 const ACTIVE_LINK_PAGE_SIZE = 200
 const DB_PAGE_SIZE = 500
 const DB_IN_BATCH_SIZE = 200
+const DAY_MS = 24 * 60 * 60 * 1_000
 
 const ACTIVE_TINGEE_LINK_COLUMNS =
   "id, receiving_account_id, tingee_merchant_id, tingee_shop_id, merchant_account_number_id, bank_bin, account_number, va_account_number, link_mode, notifies_debit, status"
@@ -61,6 +68,7 @@ export interface ReconcileWindow {
 export type TingeeLinkHealth = "active" | "inactive" | "lock" | "missing" | "unknown" | "error"
 
 export type TingeeReconcileAlertCode =
+  | "invalid_link_config"
   | "inactive_link"
   | "lapsed_plan_suspected"
   | "tingee_api_error"
@@ -72,6 +80,8 @@ export type TingeeReconcileAlertCode =
   | "reconcile_conflict_for_staff"
   | "reconcile_ambiguous_for_staff"
   | "reconcile_page_limit_reached"
+  | "reconcile_incomplete_paging"
+  | "reconcile_deadline_exceeded"
   | "give_tx_missing_in_tingee"
   | "rpc_error"
 
@@ -91,6 +101,7 @@ export interface TingeeReconcileAlert {
   existingBankTransactionId?: string | null
   candidateCount?: number | null
   missingCount?: number
+  skippedCount?: number
   day?: string
 }
 
@@ -112,6 +123,7 @@ export interface TingeeAccountReconcileReport {
   windowEnd: string
   windowsFetched: number
   truncated: boolean
+  incomplete: boolean
   fetchedCount: number
   recordedCount: number
   duplicateCount: number
@@ -121,6 +133,8 @@ export interface TingeeAccountReconcileReport {
   cardRefusedCount: number
   nonVndRefusedCount: number
   rejectedCount: number
+  autoMatchedCount: number
+  manualMatchedCount: number
   matchedCount: number
   unmatchedCount: number
   autoMatchRate: number | null
@@ -135,6 +149,8 @@ export interface TingeeReconcileSummary {
   ranAt: string
   accountsScanned: number
   accountsFailed: number
+  accountsSkipped: number
+  nextCursor: string | null
   fetchedCount: number
   recordedCount: number
   duplicateCount: number
@@ -148,6 +164,8 @@ export interface TingeeReconcileSummary {
   lapsedPlanErrors: number
   missingInGiveBeforeRun: number
   missingInTingee: number
+  autoMatchedCount: number
+  manualMatchedCount: number
   matchedCount: number
   unmatchedCount: number
   autoMatchRate: number | null
@@ -159,6 +177,14 @@ export interface ReconcileTingeeAccountsOptions {
   client: TingeeClient
   now?: Date
   signal?: AbortSignal
+  /** Explicit checkpoint override (for callers/backfills tracking a completion watermark). */
+  lastReconcileAt?: Date | null
+  /** Explicit lookback window in whole days (1..30) before applying the 2-day overlap clamp. */
+  lookbackDays?: number
+  /** Inclusive link ID cursor to resume an unfinished batch without rotation. */
+  startFromLinkId?: string | null
+  /** Deterministically rotate link order daily when not resuming from a cursor (default true). */
+  rotateDaily?: boolean
   defaultLookbackMs?: number
   overlapMs?: number
   maxLookbackMs?: number
@@ -175,12 +201,11 @@ function optIdString(value: unknown): string | null {
   return null
 }
 
-function parseOptionalInt(raw: string | null | undefined): number | undefined {
-  if (!raw) return undefined
+function parseStrictPositiveInt(raw: string): number | null {
   const trimmed = raw.trim()
-  if (!/^\d+$/.test(trimmed)) return undefined
+  if (!/^[1-9]\d*$/.test(trimmed)) return null
   const parsed = Number(trimmed)
-  return Number.isSafeInteger(parsed) ? parsed : undefined
+  return Number.isSafeInteger(parsed) ? parsed : null
 }
 
 function parseTingeeLinkRow(raw: unknown): TingeeLink | null {
@@ -226,8 +251,8 @@ export function vietnamCalendarDay(date: Date): string {
 
 /**
  * Computes the inclusive start of the reconcile lookback window:
- * `max(anchor - overlapMs, now - maxLookbackMs)` where `anchor` is the last
- * successful reconcile timestamp (when valid and `<= now`), or `now - defaultLookbackMs`.
+ * `max(anchor - overlapMs, now - maxLookbackMs)` where `anchor` is `lastReconcileAt`
+ * (when valid and `<= now`), or `now - defaultLookbackMs`.
  */
 export function computeReconcileSince(
   now: Date,
@@ -288,6 +313,32 @@ export function isLapsedPlanOrSubscriptionError(error: unknown): boolean {
 }
 
 /**
+ * Orders active links for fair sweeping:
+ * - When resuming from `startFromLinkId`, starts at the first link with `id >= startFromLinkId`
+ *   without rotating.
+ * - Otherwise, rotates the starting index by the Vietnam calendar day so no link at the end
+ *   of UUID order can be permanently starved if an earlier account exhausts the deadline.
+ */
+export function orderLinksForSweep(
+  links: readonly TingeeLink[],
+  now: Date,
+  options?: { startFromLinkId?: string | null; rotateDaily?: boolean }
+): TingeeLink[] {
+  if (links.length === 0) return []
+  const sorted = [...links].sort((a, b) => a.id.localeCompare(b.id))
+  const cursor = options?.startFromLinkId?.trim() ?? ""
+  if (cursor !== "") {
+    return sorted.filter((link) => link.id.localeCompare(cursor) >= 0)
+  }
+  if (options?.rotateDaily === false || sorted.length <= 1) {
+    return sorted
+  }
+  const vnDayIndex = Math.floor((now.getTime() + VN_UTC_OFFSET_MS) / DAY_MS)
+  const offset = ((vnDayIndex % sorted.length) + sorted.length) % sorted.length
+  return offset === 0 ? sorted : [...sorted.slice(offset), ...sorted.slice(0, offset)]
+}
+
+/**
  * Reads all active `give.tingee_links` rows using explicit column projection
  * (never selects `*`, never reads `give.tingee_credentials`).
  */
@@ -318,31 +369,43 @@ export async function listActiveTingeeLinks(db: Db, signal?: AbortSignal): Promi
   return links
 }
 
-async function getLastReconcileAt(db: Db, receivingAccountId: string, signal?: AbortSignal): Promise<Date | null> {
-  let query = db
-    .from("bank_transaction_sources")
-    .select("created_at")
-    .eq("receiving_account_id", receivingAccountId)
-    .eq("source", "tingee")
-    .eq("via", "reconcile")
-    .order("created_at", { ascending: false })
-    .limit(1)
-  if (signal) query = query.abortSignal(signal)
-  const { data, error } = await query.maybeSingle()
-  if (error) throw new TingeeRpcError("TINGEE_DB_READ_RECONCILE_CHECKPOINT_FAILED", true)
-  const createdAt = isPlainRecord(data) && typeof data.created_at === "string" ? data.created_at : null
-  if (!createdAt) return null
-  const parsed = new Date(createdAt)
-  return Number.isFinite(parsed.getTime()) ? parsed : null
-}
-
 interface ExistingGiveTingeeSnapshot {
-  /** Existing Tingee `source_record_id` -> Vietnam calendar day (`YYYY-MM-DD`). */
-  sourceDays: Map<string, string>
+  /** Existing Tingee `source_record_id` -> `{ bankTransactionId, day }` in `[since, until]`. */
+  sourceRecords: Map<string, { bankTransactionId: string; day: string }>
   /** Incoming Tingee-sourced `bank_transactions.id` already in Give prior to this run. */
   incomingTxIds: Set<string>
-  /** Subset of `incomingTxIds` that already have a `transaction_matches` row. */
-  matchedIncomingTxIds: Set<string>
+  /** Subset of `incomingTxIds` matched automatically (`matched_by = 'auto_reference'`). */
+  autoMatchedIncomingTxIds: Set<string>
+  /** Subset of `incomingTxIds` matched manually (`matched_by = 'manual'`). */
+  manualMatchedIncomingTxIds: Set<string>
+}
+
+async function fetchMatchProvenance(
+  db: Db,
+  txIds: readonly string[],
+  signal?: AbortSignal
+): Promise<{ autoIds: Set<string>; manualIds: Set<string> }> {
+  const autoIds = new Set<string>()
+  const manualIds = new Set<string>()
+  for (let i = 0; i < txIds.length; i += DB_IN_BATCH_SIZE) {
+    const batchIds = txIds.slice(i, i + DB_IN_BATCH_SIZE)
+    let matchQuery = db
+      .from("transaction_matches")
+      .select("bank_transaction_id, matched_by")
+      .in("bank_transaction_id", batchIds)
+    if (signal) matchQuery = matchQuery.abortSignal(signal)
+    const { data, error } = await matchQuery
+    if (error) throw new TingeeRpcError("TINGEE_DB_READ_TX_MATCHES_FAILED", true)
+    for (const raw of Array.isArray(data) ? data : []) {
+      if (!isPlainRecord(raw) || typeof raw.bank_transaction_id !== "string") continue
+      if (raw.matched_by === "manual") {
+        manualIds.add(raw.bank_transaction_id)
+      } else if (raw.matched_by === "auto_reference") {
+        autoIds.add(raw.bank_transaction_id)
+      }
+    }
+  }
+  return { autoIds, manualIds }
 }
 
 async function loadExistingGiveTingeeSnapshot(
@@ -382,11 +445,15 @@ async function loadExistingGiveTingeeSnapshot(
     offset += batch.length
   }
 
-  const sourceDays = new Map<string, string>()
+  const sourceRecords = new Map<string, { bankTransactionId: string; day: string }>()
   const incomingTxIds = new Set<string>()
-  const matchedIncomingTxIds = new Set<string>()
   if (txRows.length === 0) {
-    return { sourceDays, incomingTxIds, matchedIncomingTxIds }
+    return {
+      sourceRecords,
+      incomingTxIds,
+      autoMatchedIncomingTxIds: new Set<string>(),
+      manualMatchedIncomingTxIds: new Set<string>(),
+    }
   }
 
   const txById = new Map(txRows.map((row) => [row.id, row]))
@@ -413,7 +480,7 @@ async function loadExistingGiveTingeeSnapshot(
         if (!tx) continue
         const booked = new Date(tx.booked_at)
         const day = Number.isFinite(booked.getTime()) ? vietnamCalendarDay(booked) : tx.booked_at.slice(0, 10)
-        sourceDays.set(raw.source_record_id.trim(), day)
+        sourceRecords.set(raw.source_record_id.trim(), { bankTransactionId: tx.id, day })
         if (tx.direction === "in") {
           incomingTxIds.add(tx.id)
         }
@@ -421,23 +488,17 @@ async function loadExistingGiveTingeeSnapshot(
     }
   }
 
-  if (incomingTxIds.size > 0) {
-    const incomingList = [...incomingTxIds]
-    for (let i = 0; i < incomingList.length; i += DB_IN_BATCH_SIZE) {
-      const batchIds = incomingList.slice(i, i + DB_IN_BATCH_SIZE)
-      let matchQuery = db.from("transaction_matches").select("bank_transaction_id").in("bank_transaction_id", batchIds)
-      if (signal) matchQuery = matchQuery.abortSignal(signal)
-      const { data: matchData, error: matchError } = await matchQuery
-      if (matchError) throw new TingeeRpcError("TINGEE_DB_READ_TX_MATCHES_FAILED", true)
-      for (const raw of Array.isArray(matchData) ? matchData : []) {
-        if (isPlainRecord(raw) && typeof raw.bank_transaction_id === "string") {
-          matchedIncomingTxIds.add(raw.bank_transaction_id)
-        }
-      }
-    }
-  }
+  const { autoIds, manualIds } =
+    incomingTxIds.size > 0
+      ? await fetchMatchProvenance(db, [...incomingTxIds], signal)
+      : { autoIds: new Set<string>(), manualIds: new Set<string>() }
 
-  return { sourceDays, incomingTxIds, matchedIncomingTxIds }
+  return {
+    sourceRecords,
+    incomingTxIds,
+    autoMatchedIncomingTxIds: autoIds,
+    manualMatchedIncomingTxIds: manualIds,
+  }
 }
 
 function matchesVaRecord(item: TingeeVaAccountRecord, link: TingeeLink): boolean {
@@ -461,6 +522,8 @@ function matchesVaRecord(item: TingeeVaAccountRecord, link: TingeeLink): boolean
 async function checkLinkHealth(
   client: TingeeClient,
   link: TingeeLink,
+  merchantId: number | undefined,
+  shopId: number | undefined,
   signal?: AbortSignal
 ): Promise<{
   health: TingeeLinkHealth
@@ -468,8 +531,6 @@ async function checkLinkHealth(
   lapsedPlan?: boolean
   apiError?: TingeeApiError
 }> {
-  const merchantId = parseOptionalInt(link.tingeeMerchantId)
-  const shopId = parseOptionalInt(link.tingeeShopId)
   try {
     const page = await client.getVaPaging(
       {
@@ -508,7 +569,7 @@ function doesApiRowMatchLink(apiRow: TingeeApiTransactionRecord, link: TingeeLin
   if (link.tingeeMerchantId) {
     const actualMerchant =
       apiRow.merchantId !== undefined && apiRow.merchantId !== null ? String(apiRow.merchantId).trim() : ""
-    if (actualMerchant !== "" && actualMerchant !== link.tingeeMerchantId) {
+    if (actualMerchant !== link.tingeeMerchantId) {
       return false
     }
   }
@@ -553,10 +614,8 @@ async function reconcileSingleLink(
   link: TingeeLink,
   client: TingeeClient,
   now: Date,
+  since: Date,
   options: {
-    defaultLookbackMs: number
-    overlapMs: number
-    maxLookbackMs: number
     maxPagesPerWindow: number
     signal?: AbortSignal
   }
@@ -566,18 +625,14 @@ async function reconcileSingleLink(
   inactiveDetected: boolean
   lapsedPlanDetected: boolean
   failed: boolean
+  aborted: boolean
 }> {
   const alerts: TingeeReconcileAlert[] = []
   let inactiveDetected = false
   let lapsedPlanDetected = false
   let failed = false
+  let aborted = false
 
-  const lastReconcileAt = await getLastReconcileAt(db, link.receivingAccountId, options.signal)
-  const since = computeReconcileSince(now, lastReconcileAt, {
-    defaultLookbackMs: options.defaultLookbackMs,
-    overlapMs: options.overlapMs,
-    maxLookbackMs: options.maxLookbackMs,
-  })
   const windows = sliceReconcileWindows(since, now, MAX_TINGEE_PAGING_WINDOW_MS)
 
   const report: TingeeAccountReconcileReport = {
@@ -589,6 +644,7 @@ async function reconcileSingleLink(
     windowEnd: now.toISOString(),
     windowsFetched: 0,
     truncated: false,
+    incomplete: false,
     fetchedCount: 0,
     recordedCount: 0,
     duplicateCount: 0,
@@ -598,6 +654,8 @@ async function reconcileSingleLink(
     cardRefusedCount: 0,
     nonVndRefusedCount: 0,
     rejectedCount: 0,
+    autoMatchedCount: 0,
+    manualMatchedCount: 0,
     matchedCount: 0,
     unmatchedCount: 0,
     autoMatchRate: null,
@@ -606,15 +664,63 @@ async function reconcileSingleLink(
     dailyDiscrepancies: [],
   }
 
+  // Step 0: Fail closed when stored Tingee merchant/shop identifiers cannot be sent to Tingee's API.
+  let merchantId: number | undefined
+  if (link.tingeeMerchantId !== null) {
+    const parsed = parseStrictPositiveInt(link.tingeeMerchantId)
+    if (parsed === null) {
+      report.linkHealth = "error"
+      report.incomplete = true
+      report.error = "TINGEE_LINK_INVALID_MERCHANT_ID"
+      alerts.push({
+        code: "invalid_link_config",
+        severity: "error",
+        linkId: link.id,
+        receivingAccountId: link.receivingAccountId,
+        bankBin: link.bankBin,
+        reason: "TINGEE_LINK_INVALID_MERCHANT_ID",
+      })
+      return { report, alerts, inactiveDetected, lapsedPlanDetected, failed: true, aborted: false }
+    }
+    merchantId = parsed
+  }
+
+  let shopId: number | undefined
+  if (link.tingeeShopId !== null) {
+    const parsed = parseStrictPositiveInt(link.tingeeShopId)
+    if (parsed === null) {
+      report.linkHealth = "error"
+      report.incomplete = true
+      report.error = "TINGEE_LINK_INVALID_SHOP_ID"
+      alerts.push({
+        code: "invalid_link_config",
+        severity: "error",
+        linkId: link.id,
+        receivingAccountId: link.receivingAccountId,
+        bankBin: link.bankBin,
+        reason: "TINGEE_LINK_INVALID_SHOP_ID",
+      })
+      return { report, alerts, inactiveDetected, lapsedPlanDetected, failed: true, aborted: false }
+    }
+    shopId = parsed
+  }
+
   // Step 1: Check link health via Tingee get-va-paging.
-  const healthCheck = await checkLinkHealth(client, link, options.signal)
+  const healthCheck = await checkLinkHealth(client, link, merchantId, shopId, options.signal)
   report.linkHealth = healthCheck.health
+
+  if (options.signal?.aborted) {
+    report.incomplete = true
+    report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+    return { report, alerts, inactiveDetected, lapsedPlanDetected, failed: true, aborted: true }
+  }
 
   if (healthCheck.health === "error" && healthCheck.apiError) {
     failed = true
     report.error = healthCheck.apiError.code
     if (healthCheck.lapsedPlan) {
       lapsedPlanDetected = true
+      report.incomplete = true
       alerts.push({
         code: "lapsed_plan_suspected",
         severity: "error",
@@ -625,7 +731,7 @@ async function reconcileSingleLink(
         tingeeCode: healthCheck.apiError.options?.tingeeCode,
         reason: healthCheck.apiError.code,
       })
-      return { report, alerts, inactiveDetected, lapsedPlanDetected, failed }
+      return { report, alerts, inactiveDetected, lapsedPlanDetected, failed, aborted: false }
     }
     alerts.push({
       code: "tingee_api_error",
@@ -652,16 +758,23 @@ async function reconcileSingleLink(
   // Step 2: Snapshot existing Give Tingee-sourced transactions in [since, now] prior to writes.
   const preRun = await loadExistingGiveTingeeSnapshot(db, link.receivingAccountId, since, now, options.signal)
   const trackedIncomingTxIds = new Set<string>(preRun.incomingTxIds)
-  const matchedIncomingTxIds = new Set<string>(preRun.matchedIncomingTxIds)
+  const autoMatchedIncomingTxIds = new Set<string>(preRun.autoMatchedIncomingTxIds)
+  const manualMatchedIncomingTxIds = new Set<string>(preRun.manualMatchedIncomingTxIds)
+  const checkedMatchTxIds = new Set<string>(preRun.incomingTxIds)
 
-  // Step 3: Fetch all pages across <= 10-day windows from Tingee Open API.
-  const merchantId = parseOptionalInt(link.tingeeMerchantId)
-  const shopId = parseOptionalInt(link.tingeeShopId)
+  // Step 3: Fetch all pages across <= 10-day windows from Tingee Open API until totalCount is exhausted.
   const targetAccount = link.linkMode === "va" ? link.vaAccountNumber : link.accountNumber
   const dedupedRows = new Map<string, TingeeApiTransactionRecord>()
   let txFetchError = false
 
   for (const window of windows) {
+    if (options.signal?.aborted) {
+      aborted = true
+      failed = true
+      report.incomplete = true
+      report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+      break
+    }
     let skipCount = 0
     let pagesFetched = 0
     try {
@@ -680,6 +793,21 @@ async function reconcileSingleLink(
           options.signal
         )
         pagesFetched += 1
+        if (page.items.length === 0) {
+          if (skipCount < page.totalCount) {
+            report.incomplete = true
+            failed = true
+            alerts.push({
+              code: "reconcile_incomplete_paging",
+              severity: "error",
+              linkId: link.id,
+              receivingAccountId: link.receivingAccountId,
+              bankBin: link.bankBin,
+              reason: `EMPTY_PAGE_BEFORE_TOTAL_${skipCount}_OF_${page.totalCount}`,
+            })
+          }
+          break
+        }
         for (const item of page.items) {
           const txId = item.transactionId.trim()
           if (txId !== "" && !dedupedRows.has(txId)) {
@@ -687,7 +815,7 @@ async function reconcileSingleLink(
           }
         }
         skipCount += page.items.length
-        if (page.items.length === 0 || skipCount >= page.totalCount || page.items.length < MAX_TINGEE_PAGE_SIZE) {
+        if (skipCount >= page.totalCount) {
           break
         }
         if (pagesFetched >= options.maxPagesPerWindow) {
@@ -706,6 +834,12 @@ async function reconcileSingleLink(
     } catch (error) {
       txFetchError = true
       failed = true
+      report.incomplete = true
+      if (options.signal?.aborted) {
+        aborted = true
+        report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+        break
+      }
       if (error instanceof TingeeApiError) {
         report.error = error.code
         if (isLapsedPlanOrSubscriptionError(error)) {
@@ -744,6 +878,14 @@ async function reconcileSingleLink(
 
   // Step 4: Validate zero-custody invariants and record atomically via `via: "reconcile"`.
   for (const [txId, apiRow] of dedupedRows) {
+    if (options.signal?.aborted) {
+      aborted = true
+      failed = true
+      report.incomplete = true
+      report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+      break
+    }
+
     if (!doesApiRowMatchLink(apiRow, link)) {
       report.rejectedCount += 1
       alerts.push({
@@ -819,6 +961,19 @@ async function reconcileSingleLink(
 
     seenValidTingeeIds.add(normalized.transactionId)
 
+    // Fast path: `(receiving_account_id, 'tingee', transactionId)` is already in
+    // `give.bank_transaction_sources`, where `record_tingee_transaction` returns
+    // `duplicate` immediately with zero writes. Skipping redundant RPCs prevents
+    // busy accounts from exhausting the 50s cron budget.
+    const existingSource = preRun.sourceRecords.get(normalized.transactionId)
+    if (existingSource) {
+      report.duplicateCount += 1
+      if (normalized.direction === "in") {
+        trackedIncomingTxIds.add(existingSource.bankTransactionId)
+      }
+      continue
+    }
+
     try {
       const result = await recordTingeeTransaction(
         db,
@@ -843,18 +998,19 @@ async function reconcileSingleLink(
 
       if (normalized.direction === "in" && result.bankTransactionId) {
         trackedIncomingTxIds.add(result.bankTransactionId)
-        if (result.contributionId !== null) {
-          matchedIncomingTxIds.add(result.bankTransactionId)
+        if (result.outcome === "recorded") {
+          checkedMatchTxIds.add(result.bankTransactionId)
+          if (result.contributionId !== null) {
+            autoMatchedIncomingTxIds.add(result.bankTransactionId)
+          }
         }
       }
 
       switch (result.outcome) {
         case "recorded":
           report.recordedCount += 1
-          if (!preRun.sourceDays.has(normalized.transactionId)) {
-            report.missingInGiveBeforeRun += 1
-            recordDayDelta(dailyMap, vietnamCalendarDay(normalized.bookedAt), "missingInGiveBeforeRun")
-          }
+          report.missingInGiveBeforeRun += 1
+          recordDayDelta(dailyMap, vietnamCalendarDay(normalized.bookedAt), "missingInGiveBeforeRun")
           break
         case "duplicate":
           report.duplicateCount += 1
@@ -889,6 +1045,12 @@ async function reconcileSingleLink(
       }
     } catch (error) {
       failed = true
+      if (options.signal?.aborted) {
+        aborted = true
+        report.incomplete = true
+        report.error = "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+        break
+      }
       alerts.push({
         code: "rpc_error",
         severity: "error",
@@ -901,12 +1063,23 @@ async function reconcileSingleLink(
     }
   }
 
+  // Step 4b: Query match provenance for any incoming transactions newly paired or
+  // concurrently deduplicated during Step 4 so `autoMatchRate` includes them accurately.
+  if (!aborted) {
+    const uncheckedIncoming = [...trackedIncomingTxIds].filter((id) => !checkedMatchTxIds.has(id))
+    if (uncheckedIncoming.length > 0) {
+      const extraMatches = await fetchMatchProvenance(db, uncheckedIncoming, options.signal)
+      for (const id of extraMatches.autoIds) autoMatchedIncomingTxIds.add(id)
+      for (const id of extraMatches.manualIds) manualMatchedIncomingTxIds.add(id)
+    }
+  }
+
   // Step 5: Detect Give Tingee-sourced rows missing from Tingee's response (only when paging completed cleanly).
-  if (!txFetchError && !report.truncated) {
-    for (const [sourceRecordId, day] of preRun.sourceDays) {
+  if (!txFetchError && !report.truncated && !report.incomplete && !aborted) {
+    for (const [sourceRecordId, info] of preRun.sourceRecords) {
       if (!seenValidTingeeIds.has(sourceRecordId)) {
         report.missingInTingee += 1
-        recordDayDelta(dailyMap, day, "missingInTingee")
+        recordDayDelta(dailyMap, info.day, "missingInTingee")
       }
     }
     if (report.missingInTingee > 0) {
@@ -921,9 +1094,12 @@ async function reconcileSingleLink(
     }
   }
 
-  report.matchedCount = matchedIncomingTxIds.size
-  report.unmatchedCount = Math.max(0, trackedIncomingTxIds.size - matchedIncomingTxIds.size)
-  report.autoMatchRate = computeRate(report.matchedCount, trackedIncomingTxIds.size)
+  const allMatchedIncomingTxIds = new Set<string>([...autoMatchedIncomingTxIds, ...manualMatchedIncomingTxIds])
+  report.autoMatchedCount = autoMatchedIncomingTxIds.size
+  report.manualMatchedCount = manualMatchedIncomingTxIds.size
+  report.matchedCount = allMatchedIncomingTxIds.size
+  report.unmatchedCount = Math.max(0, trackedIncomingTxIds.size - report.matchedCount)
+  report.autoMatchRate = computeRate(report.autoMatchedCount, trackedIncomingTxIds.size)
   report.dailyDiscrepancies = [...dailyMap.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, counts]) => ({
@@ -932,30 +1108,47 @@ async function reconcileSingleLink(
       missingInTingee: counts.missingInTingee,
     }))
 
-  return { report, alerts, inactiveDetected, lapsedPlanDetected, failed }
+  return { report, alerts, inactiveDetected, lapsedPlanDetected, failed, aborted }
 }
 
 /**
  * Reconciles every active Tingee link in Give against Tingee Open API v1.
- * Per-account failures are isolated so one broken link never blocks other campaigns.
+ * Per-account failures are isolated so one broken link never blocks other campaigns;
+ * if the shared abort signal fires, unfinished links are skipped cleanly with a
+ * resumable `nextCursor` and `ok: false`.
  */
 export async function reconcileTingeeAccounts(
   db: Db,
   options: ReconcileTingeeAccountsOptions
 ): Promise<TingeeReconcileSummary> {
   const now = options.now ?? new Date()
-  const defaultLookbackMs = options.defaultLookbackMs ?? RECONCILE_DEFAULT_LOOKBACK_MS
-  const overlapMs = options.overlapMs ?? RECONCILE_OVERLAP_MS
   const maxLookbackMs = options.maxLookbackMs ?? RECONCILE_MAX_LOOKBACK_MS
+  const overlapMs = options.overlapMs ?? RECONCILE_OVERLAP_MS
+  const defaultLookbackMs =
+    options.lookbackDays !== undefined
+      ? Math.min(Math.max(1, Math.floor(options.lookbackDays)), 30) * DAY_MS
+      : (options.defaultLookbackMs ?? RECONCILE_DEFAULT_LOOKBACK_MS)
   const maxPagesPerWindow = options.maxPagesPerWindow ?? RECONCILE_MAX_PAGES_PER_WINDOW
 
-  const links = await listActiveTingeeLinks(db, options.signal)
+  const since = computeReconcileSince(now, options.lastReconcileAt ?? null, {
+    defaultLookbackMs,
+    overlapMs,
+    maxLookbackMs,
+  })
+
+  const activeLinks = await listActiveTingeeLinks(db, options.signal)
+  const orderedLinks = orderLinksForSweep(activeLinks, now, {
+    startFromLinkId: options.startFromLinkId,
+    rotateDaily: options.rotateDaily,
+  })
 
   const summary: TingeeReconcileSummary = {
     ok: true,
     ranAt: now.toISOString(),
-    accountsScanned: links.length,
+    accountsScanned: 0,
     accountsFailed: 0,
+    accountsSkipped: 0,
+    nextCursor: null,
     fetchedCount: 0,
     recordedCount: 0,
     duplicateCount: 0,
@@ -969,6 +1162,8 @@ export async function reconcileTingeeAccounts(
     lapsedPlanErrors: 0,
     missingInGiveBeforeRun: 0,
     missingInTingee: 0,
+    autoMatchedCount: 0,
+    manualMatchedCount: 0,
     matchedCount: 0,
     unmatchedCount: 0,
     autoMatchRate: null,
@@ -976,12 +1171,26 @@ export async function reconcileTingeeAccounts(
     alerts: [],
   }
 
-  for (const link of links) {
+  for (let i = 0; i < orderedLinks.length; i += 1) {
+    const link = orderedLinks[i]
+    if (options.signal?.aborted) {
+      const remaining = orderedLinks.length - i
+      summary.accountsSkipped += remaining
+      summary.nextCursor = link.id
+      summary.alerts.push({
+        code: "reconcile_deadline_exceeded",
+        severity: "error",
+        linkId: link.id,
+        receivingAccountId: link.receivingAccountId,
+        bankBin: link.bankBin,
+        skippedCount: remaining,
+      })
+      break
+    }
+
+    summary.accountsScanned += 1
     try {
-      const outcome = await reconcileSingleLink(db, link, options.client, now, {
-        defaultLookbackMs,
-        overlapMs,
-        maxLookbackMs,
+      const outcome = await reconcileSingleLink(db, link, options.client, now, since, {
         maxPagesPerWindow,
         signal: options.signal,
       })
@@ -1002,25 +1211,43 @@ export async function reconcileTingeeAccounts(
       summary.rejectedCount += r.rejectedCount
       summary.missingInGiveBeforeRun += r.missingInGiveBeforeRun
       summary.missingInTingee += r.missingInTingee
+      summary.autoMatchedCount += r.autoMatchedCount
+      summary.manualMatchedCount += r.manualMatchedCount
       summary.matchedCount += r.matchedCount
       summary.unmatchedCount += r.unmatchedCount
+
+      if (outcome.aborted) {
+        const remaining = orderedLinks.length - i - 1
+        summary.accountsSkipped += remaining
+        summary.nextCursor = link.id
+        summary.alerts.push({
+          code: "reconcile_deadline_exceeded",
+          severity: "error",
+          linkId: link.id,
+          receivingAccountId: link.receivingAccountId,
+          bankBin: link.bankBin,
+          skippedCount: remaining + 1,
+        })
+        break
+      }
     } catch (error) {
       summary.accountsFailed += 1
-      const reason = error instanceof TingeeRpcError ? error.code : "ACCOUNT_RECONCILE_FAILED"
-      const fallbackSince = computeReconcileSince(now, null, {
-        defaultLookbackMs,
-        overlapMs,
-        maxLookbackMs,
-      })
+      const isAbort = options.signal?.aborted === true
+      const reason = isAbort
+        ? "TINGEE_RECONCILE_DEADLINE_EXCEEDED"
+        : error instanceof TingeeRpcError
+          ? error.code
+          : "ACCOUNT_RECONCILE_FAILED"
       summary.accounts.push({
         linkId: link.id,
         receivingAccountId: link.receivingAccountId,
         bankBin: link.bankBin,
         linkHealth: "error",
-        windowStart: fallbackSince.toISOString(),
+        windowStart: since.toISOString(),
         windowEnd: now.toISOString(),
         windowsFetched: 0,
         truncated: false,
+        incomplete: true,
         fetchedCount: 0,
         recordedCount: 0,
         duplicateCount: 0,
@@ -1030,6 +1257,8 @@ export async function reconcileTingeeAccounts(
         cardRefusedCount: 0,
         nonVndRefusedCount: 0,
         rejectedCount: 0,
+        autoMatchedCount: 0,
+        manualMatchedCount: 0,
         matchedCount: 0,
         unmatchedCount: 0,
         autoMatchRate: null,
@@ -1038,6 +1267,20 @@ export async function reconcileTingeeAccounts(
         dailyDiscrepancies: [],
         error: reason,
       })
+      if (isAbort) {
+        const remaining = orderedLinks.length - i - 1
+        summary.accountsSkipped += remaining
+        summary.nextCursor = link.id
+        summary.alerts.push({
+          code: "reconcile_deadline_exceeded",
+          severity: "error",
+          linkId: link.id,
+          receivingAccountId: link.receivingAccountId,
+          bankBin: link.bankBin,
+          skippedCount: remaining + 1,
+        })
+        break
+      }
       summary.alerts.push({
         code: "rpc_error",
         severity: "error",
@@ -1049,6 +1292,11 @@ export async function reconcileTingeeAccounts(
     }
   }
 
-  summary.autoMatchRate = computeRate(summary.matchedCount, summary.matchedCount + summary.unmatchedCount)
+  summary.autoMatchRate = computeRate(summary.autoMatchedCount, summary.matchedCount + summary.unmatchedCount)
+  summary.ok =
+    summary.accountsFailed === 0 &&
+    summary.accountsSkipped === 0 &&
+    summary.accounts.every((account) => !account.truncated && !account.incomplete)
+
   return summary
 }

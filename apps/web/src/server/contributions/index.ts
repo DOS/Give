@@ -345,19 +345,18 @@ export async function ownStatus(db: Db, userId: string, code: string): Promise<C
 
 /** Minimal non-PII live status payload for `/api/donations/[code]/status` (DOS/Give#29). */
 export interface DonationLiveStatus {
+  id: string
   status: string
   received_amount: number
-  confirmed_at: string | null
 }
 
 interface LiveStatusRow {
+  id: string
   status: string
   received_amount: number | string
-  updated_at: string | null
 }
 
 interface GuestLiveStatusRow extends LiveStatusRow {
-  id: string
   status_token_hash: string | null
   status_token_expires_at: string | null
 }
@@ -365,10 +364,27 @@ interface GuestLiveStatusRow extends LiveStatusRow {
 function toDonationLiveStatus(row: LiveStatusRow): DonationLiveStatus {
   const receivedAmount = Number(row.received_amount)
   return {
+    id: row.id,
     status: row.status,
     received_amount: Number.isFinite(receivedAmount) ? receivedAmount : 0,
-    confirmed_at: row.status === "received" && typeof row.updated_at === "string" ? row.updated_at : null,
   }
+}
+
+/**
+ * Earliest immutable `matched_at` timestamp from append-only `give.transaction_matches`
+ * for a confirmed donation (never uses mutable `contributions.updated_at`).
+ */
+export async function firstContributionConfirmedAt(service: Db, contributionId: string): Promise<string | null> {
+  const { data, error } = await service
+    .from("transaction_matches")
+    .select("matched_at")
+    .eq("contribution_id", contributionId)
+    .order("matched_at", { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  const matchedAt = (data as { matched_at?: unknown } | null)?.matched_at
+  return typeof matchedAt === "string" && matchedAt.trim() !== "" ? matchedAt : null
 }
 
 /** Live status of a signed-in donor's own donation under RLS (zero PII columns selected). */
@@ -376,7 +392,7 @@ export async function ownDonationLiveStatus(db: Db, userId: string, code: string
   if (!isDonationCode(code)) return null
   const { data, error } = await db
     .from("contributions")
-    .select("status, received_amount, updated_at")
+    .select("id, status, received_amount")
     .eq("reference_code", code)
     .eq("kind", "donation")
     .eq("contributor_user_id", userId)
@@ -389,7 +405,7 @@ export async function ownDonationLiveStatus(db: Db, userId: string, code: string
 /**
  * Live status of a guest donation verified by constant-time SHA-256 hash match
  * against its status token (or unexpired receipt tracking token). Strictly
- * selects status/amount/timestamp + hash columns only — zero PII.
+ * selects status/amount + hash columns only — zero PII.
  */
 export async function guestDonationLiveStatus(
   service: Db,
@@ -400,7 +416,7 @@ export async function guestDonationLiveStatus(
   if (!isDonationCode(code) || !isStatusToken(token)) return null
   const { data, error } = await service
     .from("contributions")
-    .select("id, status, received_amount, updated_at, status_token_hash, status_token_expires_at")
+    .select("id, status, received_amount, status_token_hash, status_token_expires_at")
     .eq("reference_code", code)
     .eq("kind", "donation")
     .is("contributor_user_id", null)

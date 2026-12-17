@@ -16,6 +16,7 @@ import {
 import {
   computeReconcileSince,
   isLapsedPlanOrSubscriptionError,
+  orderLinksForSweep,
   RECONCILE_DEFAULT_LOOKBACK_MS,
   RECONCILE_MAX_LOOKBACK_MS,
   RECONCILE_OVERLAP_MS,
@@ -23,11 +24,14 @@ import {
   sliceReconcileWindows,
   vietnamCalendarDay,
 } from "./reconcile"
+import type { TingeeLink } from "./rpc"
 
 const LINK_1_ID = "11111111-1111-4111-8111-111111111111"
 const ACCT_1_ID = "22222222-2222-4222-8222-222222222222"
 const LINK_2_ID = "33333333-3333-4333-8333-333333333333"
 const ACCT_2_ID = "44444444-4444-4444-8444-444444444444"
+const LINK_3_ID = "55555555-5555-4555-8555-555555555555"
+const ACCT_3_ID = "66666666-6666-4666-8666-666666666666"
 
 function makeLinkRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -43,6 +47,22 @@ function makeLinkRow(overrides: Record<string, unknown> = {}) {
     notifies_debit: false,
     status: "active",
     ...overrides,
+  }
+}
+
+function makeTingeeLink(id: string): TingeeLink {
+  return {
+    id,
+    receivingAccountId: ACCT_1_ID,
+    tingeeMerchantId: "10042",
+    tingeeShopId: "501",
+    merchantAccountNumberId: "va-rec-1",
+    bankBin: "970416",
+    accountNumber: "123456789",
+    vaAccountNumber: "9900123456789",
+    linkMode: "va",
+    notifiesDebit: false,
+    status: "active",
   }
 }
 
@@ -94,11 +114,11 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
   it("computes lookback window with 2-day overlap and 30-day safety clamp", () => {
     const now = new Date("2026-12-17T19:00:00.000Z")
 
-    // Default when no prior reconcile exists: 24h + 2d overlap = 3 days.
+    // Default rolling window: 24h + 2d overlap = 3 days.
     const defaultSince = computeReconcileSince(now, null)
     expect(now.getTime() - defaultSince.getTime()).toBe(RECONCILE_DEFAULT_LOOKBACK_MS + RECONCILE_OVERLAP_MS)
 
-    // With prior reconcile 12 days ago: 12d + 2d overlap = 14 days.
+    // With explicit prior checkpoint 12 days ago: 12d + 2d overlap = 14 days.
     const twelveDaysAgo = new Date(now.getTime() - 12 * 24 * 60 * 60 * 1_000)
     const fourteenDaysSince = computeReconcileSince(now, twelveDaysAgo)
     expect(now.getTime() - fourteenDaysSince.getTime()).toBe(14 * 24 * 60 * 60 * 1_000)
@@ -127,6 +147,22 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
     expect(vietnamCalendarDay(new Date("2026-12-16T17:00:00.000Z"))).toBe("2026-12-17")
   })
 
+  it("rotates active link sweep order daily by Vietnam day and honors startFromLinkId cursor", () => {
+    const links = [makeTingeeLink(LINK_3_ID), makeTingeeLink(LINK_1_ID), makeTingeeLink(LINK_2_ID)]
+
+    const day1 = orderLinksForSweep(links, new Date("2026-12-17T19:00:00.000Z"))
+    const day2 = orderLinksForSweep(links, new Date("2026-12-18T19:00:00.000Z"))
+    const day3 = orderLinksForSweep(links, new Date("2026-12-19T19:00:00.000Z"))
+
+    expect(new Set([day1[0].id, day2[0].id, day3[0].id])).toEqual(new Set([LINK_1_ID, LINK_2_ID, LINK_3_ID]))
+
+    // Resuming from a cursor preserves strict ascending order without rotation.
+    const resumed = orderLinksForSweep(links, new Date("2026-12-18T19:00:00.000Z"), {
+      startFromLinkId: LINK_2_ID,
+    })
+    expect(resumed.map((l) => l.id)).toEqual([LINK_2_ID, LINK_3_ID])
+  })
+
   it("classifies lapsed plan / subscription errors cleanly", () => {
     expect(isLapsedPlanOrSubscriptionError(new TingeeApiError("TINGEE_API_HTTP_ERROR", { httpStatus: 402 }))).toBe(true)
     expect(isLapsedPlanOrSubscriptionError(new TingeeApiError("TINGEE_API_HTTP_ERROR", { httpStatus: 403 }))).toBe(true)
@@ -141,21 +177,17 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
 })
 
 describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
-  it("chunks >10-day lookback windows with 2-day overlap, pages at MAX_TINGEE_PAGE_SIZE, and records via='reconcile'", async () => {
+  it("chunks >10-day lookback windows, fast-path skips pre-existing Tingee duplicates, classifies auto vs manual matches, and records via='reconcile'", async () => {
     const now = new Date("2026-12-17T19:00:00.000Z")
-    const lastReconcileAt = new Date(now.getTime() - 12 * 24 * 60 * 60 * 1_000).toISOString()
 
     const calls: Call[] = []
     const handler: Handler = (call) => {
       if (call.target === "tingee_links") return { data: [makeLinkRow()] }
-      if (call.target === "bank_transaction_sources" && op(call, "limit")?.[0] === 1) {
-        return { data: { created_at: lastReconcileAt } }
-      }
       if (call.target === "bank_transactions") {
         return {
           data: [
             { id: "btx-existing-wh", direction: "in", booked_at: "2026-12-16T03:00:00.000Z" },
-            { id: "btx-missing-in-tingee", direction: "in", booked_at: "2026-12-15T03:00:00.000Z" },
+            { id: "btx-manual-wh", direction: "in", booked_at: "2026-12-15T03:00:00.000Z" },
           ],
         }
       }
@@ -163,20 +195,31 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
         return {
           data: [
             { bank_transaction_id: "btx-existing-wh", source_record_id: "tx-dup-webhook" },
-            { bank_transaction_id: "btx-missing-in-tingee", source_record_id: "tx-gone-from-tingee" },
+            { bank_transaction_id: "btx-manual-wh", source_record_id: "tx-gone-from-tingee" },
           ],
         }
       }
       if (call.target === "transaction_matches") {
-        return { data: [{ bank_transaction_id: "btx-existing-wh" }] }
+        const ids = (op(call, "in")?.[1] ?? []) as string[]
+        const rows: Array<{ bank_transaction_id: string; matched_by: string }> = []
+        if (ids.includes("btx-existing-wh")) {
+          rows.push({ bank_transaction_id: "btx-existing-wh", matched_by: "auto_reference" })
+        }
+        if (ids.includes("btx-manual-wh")) {
+          rows.push({ bank_transaction_id: "btx-manual-wh", matched_by: "manual" })
+        }
+        if (ids.includes("btx-csv-1")) {
+          rows.push({ bank_transaction_id: "btx-csv-1", matched_by: "auto_reference" })
+        }
+        return { data: rows }
       }
       if (call.target === "rpc:record_tingee_transaction") {
         const args = op(call, "args")?.[0] as Record<string, unknown>
-        if (args.p_source_record_id === "tx-dup-webhook") {
-          return { data: { outcome: "duplicate", bank_transaction_id: "btx-existing-wh" } }
-        }
         if (args.p_source_record_id === "tx-paired-csv") {
           return { data: { outcome: "paired_existing", bank_transaction_id: "btx-csv-1" } }
+        }
+        if (args.p_source_record_id === "tx-concurrent-dup") {
+          return { data: { outcome: "duplicate", bank_transaction_id: "btx-concurrent-1" } }
         }
         if (args.p_source_record_id === "tx-new-missed") {
           return {
@@ -193,53 +236,72 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     const db = fakeDb(handler, calls) as unknown as Db
 
     const getTransactionsPaging = vi.fn(async (input: TingeeGetTransactionsPagingInput) => {
-      // Window 1 returns a duplicate webhook row and a paired CSV row; window 2 returns a missed webhook row.
       const isSecondWindow = input.endTime.getTime() === now.getTime()
       if (!isSecondWindow) {
+        // Return a short page first (1 item while totalCount=2) to verify pagination does NOT stop early.
+        if (input.skipCount === 0) {
+          return {
+            totalCount: 2,
+            items: [makeApiTx({ transactionId: "tx-dup-webhook", transactionDate: "20261216100000" })],
+          }
+        }
         return {
           totalCount: 2,
-          items: [
-            makeApiTx({ transactionId: "tx-dup-webhook", transactionDate: "20261216100000" }),
-            makeApiTx({ transactionId: "tx-paired-csv", transactionDate: "20261216110000" }),
-          ],
+          items: [makeApiTx({ transactionId: "tx-paired-csv", transactionDate: "20261216110000" })],
         }
       }
       return {
-        totalCount: 1,
-        items: [makeApiTx({ transactionId: "tx-new-missed", transactionDate: "20261217120000" })],
+        totalCount: 2,
+        items: [
+          makeApiTx({ transactionId: "tx-concurrent-dup", transactionDate: "20261217110000" }),
+          makeApiTx({ transactionId: "tx-new-missed", transactionDate: "20261217120000" }),
+        ],
       }
     })
     const client = makeClient({ getTransactionsPaging })
 
-    const summary = await reconcileTingeeAccounts(db, { client, now })
+    // lookbackDays: 12 + 2d overlap = 14d => sliced into 2 windows (10d + 4d).
+    const summary = await reconcileTingeeAccounts(db, { client, now, lookbackDays: 12 })
 
     expect(summary.ok).toBe(true)
     expect(summary.accountsScanned).toBe(1)
     expect(summary.accountsFailed).toBe(0)
-    expect(summary.fetchedCount).toBe(3)
+    expect(summary.accountsSkipped).toBe(0)
+    expect(summary.nextCursor).toBeNull()
+    expect(summary.fetchedCount).toBe(4)
     expect(summary.recordedCount).toBe(1)
-    expect(summary.duplicateCount).toBe(1)
+    expect(summary.duplicateCount).toBe(2) // 1 fast-path preRun skip + 1 concurrent RPC duplicate
     expect(summary.pairedExistingCount).toBe(1)
     expect(summary.missingInGiveBeforeRun).toBe(1)
     expect(summary.missingInTingee).toBe(1)
-    // Incoming tracked: btx-existing-wh (matched), btx-missing-in-tingee (unmatched), btx-csv-1 (unmatched), btx-new-1 (matched) => 2/4 = 0.5
-    expect(summary.matchedCount).toBe(2)
-    expect(summary.unmatchedCount).toBe(2)
-    expect(summary.autoMatchRate).toBe(0.5)
 
-    // Verify 2 <=10-day windows were queried with MAX_TINGEE_PAGE_SIZE and merchantId.
-    expect(getTransactionsPaging).toHaveBeenCalledTimes(2)
+    // Tracked incoming (5 total):
+    // - btx-existing-wh (auto_reference)
+    // - btx-manual-wh (manual - NOT counted in autoMatchedCount!)
+    // - btx-csv-1 (auto_reference via Step 4b post-run lookup)
+    // - btx-concurrent-1 (unmatched via Step 4b)
+    // - btx-new-1 (auto_reference via recorded contributionId)
+    // => autoMatchedCount = 3, manualMatchedCount = 1, matchedCount = 4, unmatchedCount = 1, autoMatchRate = 3/5 = 0.6
+    expect(summary.autoMatchedCount).toBe(3)
+    expect(summary.manualMatchedCount).toBe(1)
+    expect(summary.matchedCount).toBe(4)
+    expect(summary.unmatchedCount).toBe(1)
+    expect(summary.autoMatchRate).toBe(0.6)
+
+    // Verify 3 paging calls (2 pages in window 1 + 1 page in window 2) with MAX_TINGEE_PAGE_SIZE and merchantId.
+    expect(getTransactionsPaging).toHaveBeenCalledTimes(3)
     for (const [input] of getTransactionsPaging.mock.calls) {
       expect(input.maxResultCount).toBe(MAX_TINGEE_PAGE_SIZE)
       expect(input.merchantId).toBe(10042)
       expect(input.endTime.getTime() - input.startTime.getTime()).toBeLessThanOrEqual(MAX_TINGEE_PAGING_WINDOW_MS)
     }
 
-    // Verify every RPC call passes via="reconcile" (never "api_poll") and masks counterparty accounts.
+    // Verify fast-path skipped RPC for `tx-dup-webhook`, so only 3 RPCs ran, all with via="reconcile".
     const rpcCalls = calls.filter((c) => c.target === "rpc:record_tingee_transaction")
     expect(rpcCalls).toHaveLength(3)
     for (const rpcCall of rpcCalls) {
       const args = op(rpcCall, "args")?.[0] as Record<string, unknown>
+      expect(args.p_source_record_id).not.toBe("tx-dup-webhook")
       expect(args.p_via).toBe("reconcile")
       expect(args.p_inbound_event_id).toBeNull()
       expect(args.p_counterparty_account_masked).toBe("****8777")
@@ -263,22 +325,22 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(serialized).not.toContain("0999888777")
   })
 
-  it("refuses cashFlowSource='card', non-VND rows, and account mismatches with zero RPC mutations", async () => {
+  it("refuses cashFlowSource='card', non-VND rows, account mismatches, and missing merchantId with zero RPC mutations", async () => {
     const calls: Call[] = []
     const db = fakeDb((call) => {
       if (call.target === "tingee_links") return { data: [makeLinkRow()] }
-      if (call.target === "bank_transaction_sources" && op(call, "limit")?.[0] === 1) return { data: null }
       if (call.target === "bank_transactions") return { data: [] }
       return undefined
     }, calls) as unknown as Db
 
     const client = makeClient({
       getTransactionsPaging: vi.fn(async () => ({
-        totalCount: 3,
+        totalCount: 4,
         items: [
           makeApiTx({ transactionId: "tx-card-1", cashFlowSource: "card" }),
           makeApiTx({ transactionId: "tx-usd-1", currency: "USD" }),
           makeApiTx({ transactionId: "tx-other-va", vaAccountNumber: "9999999999999" }),
+          makeApiTx({ transactionId: "tx-no-merchant", merchantId: undefined }),
         ],
       })),
     })
@@ -288,9 +350,10 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
       now: new Date("2026-12-17T19:00:00.000Z"),
     })
 
+    expect(summary.ok).toBe(true)
     expect(summary.cardRefusedCount).toBe(1)
     expect(summary.nonVndRefusedCount).toBe(1)
-    expect(summary.rejectedCount).toBe(1)
+    expect(summary.rejectedCount).toBe(2)
     expect(summary.recordedCount).toBe(0)
     expect(calls.filter((c) => c.target === "rpc:record_tingee_transaction")).toHaveLength(0)
 
@@ -313,14 +376,92 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
           severity: "warning",
           transactionId: "tx-other-va",
         }),
+        expect.objectContaining({
+          code: "account_mismatch",
+          severity: "warning",
+          transactionId: "tx-no-merchant",
+        }),
       ])
+    )
+  })
+
+  it("fails closed with invalid_link_config when a link has a non-numeric merchantId or shopId", async () => {
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") {
+        return { data: [makeLinkRow({ tingee_merchant_id: "not-a-number" })] }
+      }
+      return undefined
+    }) as unknown as Db
+
+    const getVaPaging = vi.fn(async () => ({ totalCount: 0, items: [] }))
+    const getTransactionsPaging = vi.fn(async () => ({ totalCount: 0, items: [] }))
+    const client = makeClient({ getVaPaging, getTransactionsPaging })
+
+    const summary = await reconcileTingeeAccounts(db, {
+      client,
+      now: new Date("2026-12-17T19:00:00.000Z"),
+    })
+
+    expect(summary.ok).toBe(false)
+    expect(summary.accountsFailed).toBe(1)
+    expect(getVaPaging).not.toHaveBeenCalled()
+    expect(getTransactionsPaging).not.toHaveBeenCalled()
+    expect(summary.accounts[0]).toMatchObject({
+      linkHealth: "error",
+      incomplete: true,
+      error: "TINGEE_LINK_INVALID_MERCHANT_ID",
+    })
+    expect(summary.alerts).toContainEqual(
+      expect.objectContaining({
+        code: "invalid_link_config",
+        severity: "error",
+        reason: "TINGEE_LINK_INVALID_MERCHANT_ID",
+      })
+    )
+  })
+
+  it("flags incomplete paging when Tingee returns an empty page before totalCount and skips missingInTingee false positives", async () => {
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [makeLinkRow()] }
+      if (call.target === "bank_transactions") {
+        return { data: [{ id: "btx-1", direction: "in", booked_at: "2026-12-17T03:00:00.000Z" }] }
+      }
+      if (call.target === "bank_transaction_sources") {
+        return { data: [{ bank_transaction_id: "btx-1", source_record_id: "tx-on-page-2" }] }
+      }
+      if (call.target === "transaction_matches") return { data: [] }
+      return undefined
+    }) as unknown as Db
+
+    const client = makeClient({
+      getTransactionsPaging: vi.fn(async (input: TingeeGetTransactionsPagingInput) => {
+        if (input.skipCount === 0) {
+          return { totalCount: 5, items: [] }
+        }
+        return { totalCount: 5, items: [] }
+      }),
+    })
+
+    const summary = await reconcileTingeeAccounts(db, {
+      client,
+      now: new Date("2026-12-17T19:00:00.000Z"),
+    })
+
+    expect(summary.ok).toBe(false)
+    expect(summary.accountsFailed).toBe(1)
+    expect(summary.accounts[0].incomplete).toBe(true)
+    expect(summary.missingInTingee).toBe(0)
+    expect(summary.alerts).toContainEqual(
+      expect.objectContaining({
+        code: "reconcile_incomplete_paging",
+        severity: "error",
+      })
     )
   })
 
   it("surfaces conflict_for_staff and ambiguous_for_staff outcomes as structured staff alerts", async () => {
     const db = fakeDb((call) => {
       if (call.target === "tingee_links") return { data: [makeLinkRow()] }
-      if (call.target === "bank_transaction_sources" && op(call, "limit")?.[0] === 1) return { data: null }
       if (call.target === "bank_transactions") return { data: [] }
       if (call.target === "rpc:record_tingee_transaction") {
         const args = op(call, "args")?.[0] as Record<string, unknown>
@@ -344,6 +485,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
       now: new Date("2026-12-17T19:00:00.000Z"),
     })
 
+    expect(summary.ok).toBe(true)
     expect(summary.conflictCount).toBe(1)
     expect(summary.ambiguousCount).toBe(1)
     expect(summary.alerts).toEqual(
@@ -362,7 +504,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     )
   })
 
-  it("detects inactive links via getVaPaging while still sweeping lookback transactions, and isolates lapsed-plan errors", async () => {
+  it("detects inactive links via getVaPaging while still sweeping lookback transactions, isolates lapsed-plan errors, and reports ok=false", async () => {
     const db = fakeDb((call) => {
       if (call.target === "tingee_links") {
         return {
@@ -378,7 +520,6 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
           ],
         }
       }
-      if (call.target === "bank_transaction_sources" && op(call, "limit")?.[0] === 1) return { data: null }
       if (call.target === "bank_transactions") return { data: [] }
       if (call.target === "rpc:record_tingee_transaction") {
         return { data: { outcome: "recorded", bank_transaction_id: "btx-final-1" } }
@@ -424,8 +565,10 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     const summary = await reconcileTingeeAccounts(db, {
       client,
       now: new Date("2026-12-17T19:00:00.000Z"),
+      rotateDaily: false,
     })
 
+    expect(summary.ok).toBe(false)
     expect(summary.accountsScanned).toBe(2)
     expect(summary.accountsFailed).toBe(1)
     expect(summary.lapsedPlanErrors).toBe(1)
@@ -435,6 +578,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(summary.accounts[0]).toMatchObject({
       linkId: LINK_1_ID,
       linkHealth: "error",
+      incomplete: true,
       error: "TINGEE_API_HTTP_ERROR",
     })
     expect(summary.accounts[1]).toMatchObject({
@@ -458,6 +602,66 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
           tingeeStatus: "inactive",
         }),
       ])
+    )
+  })
+
+  it("stops dispatching links when the shared AbortSignal fires and returns a resumable nextCursor", async () => {
+    const controller = new AbortController()
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            makeLinkRow({ id: LINK_1_ID, receiving_account_id: ACCT_1_ID, tingee_merchant_id: "10042" }),
+            makeLinkRow({
+              id: LINK_2_ID,
+              receiving_account_id: ACCT_2_ID,
+              tingee_merchant_id: "20099",
+              account_number: "987654321",
+              va_account_number: "9900987654321",
+            }),
+            makeLinkRow({
+              id: LINK_3_ID,
+              receiving_account_id: ACCT_3_ID,
+              tingee_merchant_id: "30099",
+              account_number: "555666777",
+              va_account_number: "9900555666777",
+            }),
+          ],
+        }
+      }
+      if (call.target === "bank_transactions") return { data: [] }
+      return undefined
+    }) as unknown as Db
+
+    const getVaPaging = vi.fn(async (input: TingeeGetVaPagingInput) => {
+      if (input.merchantId === 10042) {
+        // Abort right after the first link's health check completes so link 2 & 3 are never dispatched.
+        controller.abort()
+      }
+      return { totalCount: 1, items: [makeVaRecord({ merchantId: input.merchantId })] }
+    })
+    const client = makeClient({ getVaPaging })
+
+    const summary = await reconcileTingeeAccounts(db, {
+      client,
+      now: new Date("2026-12-17T19:00:00.000Z"),
+      signal: controller.signal,
+      rotateDaily: false,
+    })
+
+    expect(summary.ok).toBe(false)
+    expect(summary.accountsScanned).toBe(1)
+    expect(summary.accountsFailed).toBe(1)
+    expect(summary.accountsSkipped).toBe(2)
+    expect(summary.nextCursor).toBe(LINK_1_ID)
+    expect(getVaPaging).toHaveBeenCalledTimes(1)
+    expect(summary.alerts).toContainEqual(
+      expect.objectContaining({
+        code: "reconcile_deadline_exceeded",
+        severity: "error",
+        linkId: LINK_1_ID,
+        skippedCount: 3,
+      })
     )
   })
 })

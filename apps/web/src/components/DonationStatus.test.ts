@@ -417,13 +417,24 @@ describe("DonationStatus live status watcher (DOS/Give#29)", () => {
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nhận khoản ủng hộ của bạn")
   })
 
-  it("stops polling immediately when status becomes expired and never polls non-pending initial states", async () => {
+  it("continues polling at 15s when expired so late transfers still flip to received, and stops immediately on terminal statuses", async () => {
     vi.useFakeTimers()
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ status: "expired", received_amount: 0, confirmed_at: null }),
-    } as Response)
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "expired", received_amount: 0, confirmed_at: null }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status: "received",
+          received_amount: 150_000,
+          confirmed_at: "2026-12-17T08:05:00.000Z",
+        }),
+      } as Response)
 
     await act(async () => {
       root.render(
@@ -441,11 +452,60 @@ describe("DonationStatus live status watcher (DOS/Give#29)", () => {
       )
     })
 
+    // First poll at 5s returns expired -> shows expiredNote and slows to 15s.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
     })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain("Expired")
+
+    // At +5s no poll yet (slow 15s cadence for expired donations).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // At +15s late transfer arrives and flips live to Đã nhận, then stops polling.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_SLOW_INTERVAL_MS - POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã nhận khoản ủng hộ của bạn")
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+
+    // Terminal status (cancelled) stops polling immediately.
+    fetchSpy.mockClear()
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "cancelled", received_amount: 0, confirmed_at: null }),
+    } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            key: "terminal-test",
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 600_000,
+            expiredNote: createElement("p", null, "Expired"),
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
