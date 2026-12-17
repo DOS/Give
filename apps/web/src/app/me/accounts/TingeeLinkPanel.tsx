@@ -12,19 +12,19 @@ import {
   TINGEE_ACCOUNT_TYPE_OPTIONS,
   type OrganizerTingeeAccountType,
   type OrganizerTingeeLink,
+  type StartTingeeLinkResult,
   type TingeeUiConfig,
 } from "@/lib/tingee-links"
 
-import { startTingeeBankLink, unlinkTingeeBankLink } from "./actions"
-
 export interface TingeeLinkPanelProps {
-  accountId: string
   bankBin: string | null
   bankName: string
   isCrypto: boolean
   isVerifiedAndUsable: boolean
   link: OrganizerTingeeLink | null
   tingeeUiConfig: TingeeUiConfig
+  startAction: (accountType: OrganizerTingeeAccountType) => Promise<StartTingeeLinkResult>
+  unlinkAction: (state: ActionResult, formData: FormData) => Promise<ActionResult>
 }
 
 function isSafeHttpsUrl(raw: string): boolean {
@@ -47,13 +47,14 @@ function isSafeHttpsUrl(raw: string): boolean {
  * explanation lives inside `<InfoTip>` for progressive disclosure.
  */
 export function TingeeLinkPanel({
-  accountId,
   bankBin,
   bankName,
   isCrypto,
   isVerifiedAndUsable,
   link,
   tingeeUiConfig,
+  startAction,
+  unlinkAction,
 }: TingeeLinkPanelProps) {
   const selectId = useId()
   const confirmTitleId = useId()
@@ -67,7 +68,7 @@ export function TingeeLinkPanel({
 
   const [unlinkState, unlinkFormAction, isUnlinking] = useActionState<ActionResult, FormData>(
     async (prevState, formData) => {
-      const result = await unlinkTingeeBankLink(accountId, prevState, formData)
+      const result = await unlinkAction(prevState, formData)
       setDismissedUnlinkNotice(false)
       setConfirmUnlinkOpen(false)
       return result
@@ -85,7 +86,7 @@ export function TingeeLinkPanel({
     setStartError(null)
     setDismissedUnlinkNotice(true)
     startTransition(async () => {
-      const result = await startTingeeBankLink(accountId, accountType)
+      const result = await startAction(accountType)
       if (!result.ok) {
         setStartError(result.message)
         return

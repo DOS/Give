@@ -32,7 +32,7 @@ import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { ACCOUNT_KIND_LABELS, VERIFICATION_TRANSFER_AMOUNT } from "@/lib/receiving-accounts"
 import type { OrganizerTingeeLink, TingeeUiConfig } from "@/lib/tingee-links"
 
-import { bindAccount, releaseAccount } from "./actions"
+import { bindAccount, releaseAccount, startTingeeBankLink, unlinkTingeeBankLink } from "./actions"
 import { TingeeLinkPanel } from "./TingeeLinkPanel"
 
 export interface BindChoice {
@@ -358,13 +358,14 @@ function AccountCard({
       {unusableReason && <Callout tone="warning">Tài khoản tạm không dùng được: {unusableReason}</Callout>}
 
       <TingeeLinkPanel
-        accountId={account.id}
         bankBin={account.bank_bin}
         bankName={item.bankName}
         isCrypto={account.channel === "crypto"}
         isVerifiedAndUsable={account.verification_status === "verified" && unusableReason === null}
         link={tingeeLink}
         tingeeUiConfig={tingeeUiConfig}
+        startAction={startTingeeBankLink.bind(null, account.id)}
+        unlinkAction={unlinkTingeeBankLink.bind(null, account.id)}
       />
 
       {canBind &&

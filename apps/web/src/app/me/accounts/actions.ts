@@ -22,7 +22,12 @@ import {
   registerAccountSchema,
 } from "@/lib/receiving-accounts"
 import { dbAs, dbService } from "@/lib/supabase"
-import { fetchMyTingeeLinks, TINGEE_ACCOUNT_TYPE_OPTIONS, type OrganizerTingeeAccountType } from "@/lib/tingee-links"
+import {
+  fetchMyTingeeLinks,
+  TINGEE_ACCOUNT_TYPE_OPTIONS,
+  type OrganizerTingeeAccountType,
+  type StartTingeeLinkResult,
+} from "@/lib/tingee-links"
 import { firstError, formFields } from "@/lib/validation"
 import { isTechcombankBin, tingeeBankByBin } from "@/server/channels/tingee/banks"
 import { TingeeApiError } from "@/server/channels/tingee/client"
@@ -199,8 +204,7 @@ export async function releaseAccount(accountId: string, _state: ActionResult, _f
   return done("Đã nhả tài khoản khỏi chiến dịch. Bạn có thể gắn tài khoản này với chiến dịch khác.")
 }
 
-export type StartTingeeLinkResult =
-  { ok: true; url: string; linkId: string; message: string } | { ok: false; message: string }
+export type { StartTingeeLinkResult }
 
 const VALID_ACCOUNT_TYPES: ReadonlySet<string> = new Set(TINGEE_ACCOUNT_TYPE_OPTIONS.map((o) => o.value))
 

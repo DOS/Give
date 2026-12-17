@@ -33,6 +33,9 @@ export interface TingeeUiConfig {
   enabledBankBins: readonly string[]
 }
 
+export type StartTingeeLinkResult =
+  { ok: true; url: string; linkId: string; message: string } | { ok: false; message: string }
+
 export const TINGEE_ACCOUNT_TYPE_OPTIONS: readonly {
   value: OrganizerTingeeAccountType
   label: string
