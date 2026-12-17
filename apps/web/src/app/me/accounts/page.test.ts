@@ -519,4 +519,124 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     const resetRender = await render()
     expect(resetRender.doc.body.textContent ?? "").toContain("Ngắt kết nối tự động")
   })
+
+  it("hides Tingee UI and suppresses ?tingee=returned banner in Safe Mode when TINGEE_* env vars are unset (DOS/Give#25)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    const { doc } = await render({ tingee: "returned" })
+    const text = doc.body.textContent ?? ""
+
+    expect(text).not.toContain("Đã quay lại từ trang xác nhận ngân hàng")
+    expect(text).not.toContain("Kết nối xác nhận tự động (Tingee)")
+    expect(text).not.toContain("Chưa kết nối")
+    expect(text).not.toContain(
+      "Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật xác nhận chuyển khoản tự động tại đây."
+    )
+    // Regular accounts workbench content still renders cleanly
+    expect(text).toContain("0011012345678")
+    expect(text).toContain("88881234")
+  })
+
+  it("degrades cleanly without 500 when give.tingee_links is unmigrated (42P01 / PGRST205) while preserving auth/DB error handling", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    for (const code of ["42P01", "PGRST205"]) {
+      state.handler = (call) => {
+        if (call.target === "organizers") return { data: organizer }
+        if (call.target === "receiving_accounts") return { data: accountsFixture }
+        if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+        if (call.target === "account_swap_requests") return { data: swapsFixture }
+        if (call.target === "tingee_links") return { error: { code, message: "missing table" } }
+        return { data: [] }
+      }
+      const { doc } = await render()
+      const text = doc.body.textContent ?? ""
+      expect(text).toContain("0011012345678")
+      expect(text).not.toContain("Kết nối xác nhận tự động (Tingee)")
+    }
+
+    // Auth errors on tingee_links still redirect to login
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: accountsFixture }
+      if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+      if (call.target === "account_swap_requests") return { data: swapsFixture }
+      if (call.target === "tingee_links") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return { data: [] }
+    }
+    await expect(render()).rejects.toThrow(
+      `NEXT_REDIRECT:/auth/login?return_path=${encodeURIComponent("/me/accounts")}`
+    )
+
+    // Other DB errors on tingee_links still fail closed
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: accountsFixture }
+      if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+      if (call.target === "account_swap_requests") return { data: swapsFixture }
+      if (call.target === "tingee_links") return { error: { code: "57014", message: "statement timeout" } }
+      return { data: [] }
+    }
+    await expect(render()).rejects.toMatchObject({ code: "57014" })
+  })
+
+  it("keeps unlink controls accessible in Safe Mode when an account already has an active or pending Tingee link", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: accountsFixture }
+      if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            {
+              id: "77777777-7777-4777-8777-777777777781",
+              receiving_account_id: ACC_1,
+              bank_bin: "970436",
+              account_number: "0011012345678",
+              va_account_number: "",
+              link_mode: "real_account",
+              notifies_debit: false,
+              status: "active",
+              linked_at: "2026-12-17T08:00:00.000Z",
+              unlinked_at: null,
+              created_at: "2026-12-17T07:55:00.000Z",
+            },
+            {
+              id: "77777777-7777-4777-8777-777777777782",
+              receiving_account_id: ACC_2,
+              bank_bin: "970422",
+              account_number: "998877665544",
+              va_account_number: "",
+              link_mode: "real_account",
+              notifies_debit: false,
+              status: "pending",
+              linked_at: null,
+              unlinked_at: null,
+              created_at: "2026-12-17T08:05:00.000Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render({ tingee: "returned" })
+    const text = doc.body.textContent ?? ""
+
+    expect(text).not.toContain("Đã quay lại từ trang xác nhận ngân hàng")
+    expect(text).toContain("Ngắt kết nối tự động")
+    expect(text).toContain("Hủy kết nối đang chờ")
+    expect(text).not.toContain("Mở lại trang xác nhận ngân hàng")
+    // Unlinked pending account (ACC_3) does not render Tingee panel in Safe Mode
+    expect(text).not.toContain("Chưa kết nối")
+  })
 })

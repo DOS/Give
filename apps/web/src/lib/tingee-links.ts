@@ -99,7 +99,11 @@ export async function fetchMyTingeeLinks(
     .select(ORGANIZER_TINGEE_LINK_COLUMNS)
     .in("receiving_account_id", uniqueIds)
     .order("created_at", { ascending: false })
-  if (error) throw error
+  if (error) {
+    // Defense-in-depth for Safe Mode / pre-migration deploys where give.tingee_links does not exist yet.
+    if (error.code === "42P01" || error.code === "PGRST205") return {}
+    throw error
+  }
 
   const rows = (Array.isArray(data) ? data : []) as unknown as OrganizerTingeeLink[]
   return selectDisplayTingeeLinks(rows)
