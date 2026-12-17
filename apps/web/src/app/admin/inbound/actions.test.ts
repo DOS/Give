@@ -26,7 +26,7 @@ vi.mock("@/lib/supabase", () => ({
   dbService: () => fakeDb((call) => state.serviceHandler(call), state.serviceCalls),
 }))
 
-const { dismissInboundEvent, retryInboundEvent } = await import("./actions")
+const { dismissInboundEvent, dismissTingeeReconcileAlert, retryInboundEvent } = await import("./actions")
 
 function form(values: Record<string, string> = {}) {
   const data = new FormData()
@@ -196,5 +196,86 @@ describe("dismissInboundEvent", () => {
     )
     state.serviceHandler = () => ({ error: { code: "23514", message: "GIVE_DISMISS_NOTE_REQUIRED" } })
     expect((await dismissInboundEvent(EVENT, null, form({ note: "x" })))?.message).toBe("Ghi lý do bỏ qua sự kiện này.")
+  })
+})
+
+describe("dismissTingeeReconcileAlert (DOS/Give#855)", () => {
+  const ALERT_ID = "77777777-7777-4777-8777-777777777777"
+
+  it("dismisses an open alert with trimmed note as the authenticated finance/admin actor", async () => {
+    const result = await dismissTingeeReconcileAlert(
+      ALERT_ID,
+      null,
+      form({ note: "  Đã đối chiếu sao kê\r\nvà khớp thủ công  " })
+    )
+
+    expect(result?.ok).toBe(true)
+    expect(result?.message).toContain("Đã đánh dấu xử lý cảnh báo đối soát Tingee")
+    expect(state.userCalls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    expect(op(state.userCalls[0], "args")?.[0]).toEqual({ p_roles: ["finance", "admin"] })
+    expect(state.serviceCalls.map((c) => c.target)).toEqual(["rpc:dismiss_tingee_reconcile_alert"])
+    expect(op(state.serviceCalls[0], "args")).toEqual([
+      { p_alert_id: ALERT_ID, p_actor_id: FINANCE, p_note: "Đã đối chiếu sao kê\nvà khớp thủ công" },
+    ])
+    expect(revalidatePath).toHaveBeenCalledWith("/admin/inbound")
+  })
+
+  it("validates required note (1..1000 characters), session, and UUID before touching the DB", async () => {
+    expect(await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "   " }))).toEqual({
+      ok: false,
+      message: "Ghi rõ cách đã xử lý cảnh báo đối soát này.",
+    })
+    expect(await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "ệ".repeat(1001) }))).toEqual({
+      ok: false,
+      message: "Ghi chú tối đa 1000 ký tự.",
+    })
+    state.session = false
+    expect(await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "ok" }))).toEqual({
+      ok: false,
+      message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại.",
+    })
+    state.session = true
+    expect((await dismissTingeeReconcileAlert("not-a-uuid", null, form({ note: "ok" })))?.ok).toBe(false)
+    expect(state.userCalls).toEqual([])
+    expect(state.serviceCalls).toEqual([])
+
+    expect((await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "ệ".repeat(1000) })))?.ok).toBe(true)
+  })
+
+  it("refuses non-finance staff and surfaces expired JWT errors before calling service role", async () => {
+    state.responses["rpc:is_admin"] = { data: false }
+    const denied = await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "checked" }))
+    expect(denied).toEqual({
+      ok: false,
+      message: "Chỉ nhân viên tài chính hoặc quản trị viên mới xử lý được sự kiện bị dừng.",
+    })
+    expect(state.serviceCalls).toEqual([])
+
+    state.responses["rpc:is_admin"] = { error: { code: "PGRST301", message: "JWT expired" } }
+    const expired = await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "checked" }))
+    expect(expired).toEqual({
+      ok: false,
+      message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại.",
+    })
+    expect(state.serviceCalls).toEqual([])
+  })
+
+  it("maps every DB error code from dismiss_tingee_reconcile_alert into plain Vietnamese", async () => {
+    const cases: Array<[string, string, string]> = [
+      ["42501", "GIVE_SELF_REVIEW", "tài khoản nhận tiền của chính mình"],
+      ["P0002", "GIVE_RECONCILE_ALERT_NOT_FOUND", "không tồn tại hoặc đã được nhân viên khác"],
+      ["23514", "GIVE_RECONCILE_ALERT_ALREADY_DISMISSED", "đã được đánh dấu xử lý từ trước"],
+      ["23514", "GIVE_NOTE_REQUIRED", "Ghi rõ cách đã xử lý"],
+      ["23514", "GIVE_NOTE_TOO_LONG", "tối đa 1000 ký tự"],
+      ["42501", "GIVE_NOT_ALLOWED", "Chỉ nhân viên tài chính hoặc quản trị viên"],
+    ]
+
+    for (const [pgCode, giveCode, expectedSubstring] of cases) {
+      state.serviceHandler = () => ({ error: { code: pgCode, message: giveCode } })
+      const result = await dismissTingeeReconcileAlert(ALERT_ID, null, form({ note: "Đã kiểm tra" }))
+      expect(result?.ok).toBe(false)
+      expect(result?.message).toContain(expectedSubstring)
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
   })
 })

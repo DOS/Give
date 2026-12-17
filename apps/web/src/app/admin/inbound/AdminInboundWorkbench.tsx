@@ -25,11 +25,19 @@ import {
   type OpsHealthStatus,
 } from "@/lib/admin-ops-health-workbench"
 import { formatDateTime } from "@/lib/format"
-import { INBOUND_AUDIT_LABELS, INBOUND_CHANNEL_LABELS, MAX_DISMISS_NOTE_LENGTH, PARKED_PAGE } from "@/lib/inbound"
+import {
+  INBOUND_AUDIT_LABELS,
+  INBOUND_CHANNEL_LABELS,
+  MAX_DISMISS_NOTE_LENGTH,
+  PARKED_PAGE,
+  reconcileAlertLabel,
+  type TingeeReconcileAlert,
+} from "@/lib/inbound"
 import type { AuditEntry } from "@/lib/statement-import"
 
 import { AdminSection, DataTable, ItemActions, ItemCard, ItemList } from "../_components/ui"
 import { dismissInboundEvent, retryInboundEvent } from "./actions"
+import { TingeeReconcileAlertsSection } from "./TingeeReconcileAlertsSection"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
@@ -62,6 +70,8 @@ function ageTone(severity: InboundAgeSeverity): BadgeTone {
  * Security invariant: `auditEntries` and `staffNames` are ONLY provided when
  * `isAdmin === true`; finance-only staff never receive or render audit logs.
  */
+const EMPTY_ACCOUNT_LABELS: ReadonlyMap<string, string> = new Map()
+
 export function AdminInboundWorkbench({
   workbench,
   filters,
@@ -69,6 +79,8 @@ export function AdminInboundWorkbench({
   isAdmin,
   auditEntries,
   staffNames,
+  reconcileAlerts = [],
+  reconcileAlertAccountLabels = EMPTY_ACCOUNT_LABELS,
 }: {
   workbench: AdminInboundWorkbenchData
   filters: AdminInboundFilters
@@ -76,6 +88,8 @@ export function AdminInboundWorkbench({
   isAdmin: boolean
   auditEntries: readonly AuditEntry[]
   staffNames: ReadonlyMap<string, string>
+  reconcileAlerts?: readonly TingeeReconcileAlert[]
+  reconcileAlertAccountLabels?: ReadonlyMap<string, string>
 }) {
   const { summary } = workbench
   const hasFilters = hasActiveAdminInboundFilters(filters)
@@ -97,8 +111,24 @@ export function AdminInboundWorkbench({
 
   const formKey = [filters.channel, filters.error, filters.q, filters.sort].join("\0")
 
+  const hasErrorReconcileAlerts = reconcileAlerts.some((alert) => alert.severity === "error")
+
   return (
     <div className="space-y-12">
+      {reconcileAlerts.length > 0 && (
+        <Callout
+          tone={hasErrorReconcileAlerts ? "danger" : "warning"}
+          title={`Có ${COUNT.format(reconcileAlerts.length)} cảnh báo đối soát Tingee đang chờ xử lý`}
+        >
+          <p className="text-sm">
+            Phiên đối soát tự động phát hiện giao dịch hoặc kết nối Tingee cần nhân viên tài chính kiểm tra.{" "}
+            <a href="#tingee-reconcile-alerts" className="link font-medium">
+              Xem danh sách cảnh báo
+            </a>
+          </p>
+        </Callout>
+      )}
+
       {summary.isTruncated && (
         <Callout tone="warning" title={`Hàng đợi vượt quá giới hạn hiển thị ${COUNT.format(PARKED_PAGE)} sự kiện`}>
           <p className="text-sm">
@@ -311,6 +341,8 @@ export function AdminInboundWorkbench({
         )}
       </AdminSection>
 
+      <TingeeReconcileAlertsSection alerts={reconcileAlerts} accountLabels={reconcileAlertAccountLabels} />
+
       {isAdmin && <AuditTrail entries={auditEntries} names={staffNames} />}
     </div>
   )
@@ -387,6 +419,13 @@ function ParkedEventCard({ item }: { item: AdminInboundMonitorItem }) {
 function auditSummary(entry: AuditEntry): string {
   const before = entry.before ?? {}
   const after = entry.after ?? {}
+  if (entry.action === "tingee_reconcile_alert.dismiss") {
+    const note = typeof after.dismiss_note === "string" ? after.dismiss_note : ""
+    const code = typeof before.alert_code === "string" ? before.alert_code : null
+    const count = typeof before.occurrence_count === "number" ? before.occurrence_count : null
+    const meta = `${reconcileAlertLabel(code)}${count !== null ? `, ${count} lần ghi nhận` : ""}`
+    return note ? `${note} (${meta})` : meta
+  }
   const error = typeof before.error === "string" ? before.error : "—"
   const attempts = typeof before.attempts === "number" ? before.attempts : null
   const lastState = `lỗi cuối ${error}${attempts !== null ? `, ${attempts} lần thử` : ""}`

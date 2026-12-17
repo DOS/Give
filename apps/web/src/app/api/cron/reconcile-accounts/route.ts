@@ -150,6 +150,9 @@ export async function GET(request: NextRequest) {
       autoMatchedCount: result.autoMatchedCount,
       manualMatchedCount: result.manualMatchedCount,
       autoMatchRate: result.autoMatchRate,
+      alertsPersisted: result.alertsPersisted,
+      alertsSuppressedByWebhook: result.alertsSuppressedByWebhook,
+      alertsPersistenceFailed: result.alertsPersistenceFailed,
     }
     console.info("reconcile-accounts completed", JSON.stringify(logSummary))
 

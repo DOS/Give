@@ -17,7 +17,15 @@ import {
   TingeeNormalizeError,
   type NormalizedTingeeTx,
 } from "./normalize"
-import { recordTingeeTransaction, TingeeRpcError, type TingeeLink, type TingeeLinkStatus } from "./rpc"
+import {
+  recordTingeeReconcileAlert,
+  recordTingeeTransaction,
+  TingeeRpcError,
+  type RecordTingeeReconcileAlertInput,
+  type TingeeLink,
+  type TingeeLinkStatus,
+  type TingeeReconcileDbAlertCode,
+} from "./rpc"
 import { VN_UTC_OFFSET_MS } from "./signature"
 
 /**
@@ -51,6 +59,7 @@ export const RECONCILE_MAX_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_PAGES_PER_WINDOW = 50
 export const RECONCILE_DEFAULT_CONCURRENCY = 4
 export const MISSING_IN_TINGEE_EDGE_TOLERANCE_MS = 10 * 60 * 1_000
+export const RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN = 100
 
 const ACTIVE_LINK_PAGE_SIZE = 200
 const DB_PAGE_SIZE = 500
@@ -175,6 +184,9 @@ export interface TingeeReconcileSummary {
   matchedCount: number
   unmatchedCount: number
   autoMatchRate: number | null
+  alertsPersisted: number
+  alertsSuppressedByWebhook: number
+  alertsPersistenceFailed: number
   accounts: TingeeAccountReconcileReport[]
   alerts: TingeeReconcileAlert[]
 }
@@ -1317,14 +1329,20 @@ async function reconcileSingleLink(
       }
     }
     if (report.missingInTingee > 0) {
-      alerts.push({
-        code: "give_tx_missing_in_tingee",
-        severity: "warning",
-        linkId: link.id,
-        receivingAccountId: link.receivingAccountId,
-        bankBin: link.bankBin,
-        missingCount: report.missingInTingee,
-      })
+      const missingDays = [...dailyMap.entries()]
+        .filter(([, counts]) => counts.missingInTingee > 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+      for (const [day, counts] of missingDays) {
+        alerts.push({
+          code: "give_tx_missing_in_tingee",
+          severity: "warning",
+          linkId: link.id,
+          receivingAccountId: link.receivingAccountId,
+          bankBin: link.bankBin,
+          missingCount: counts.missingInTingee,
+          day,
+        })
+      }
     }
   }
 
@@ -1343,6 +1361,141 @@ async function reconcileSingleLink(
     }))
 
   return { report, alerts, inactiveDetected, lapsedPlanDetected, failed, aborted }
+}
+
+const ALERT_TOKEN_CONTROL_RE = /[\u0000-\u001f\u007f]/g
+
+function mapAlertCodeToDbCode(code: TingeeReconcileAlertCode): TingeeReconcileDbAlertCode {
+  switch (code) {
+    case "reconcile_conflict_for_staff":
+    case "reconcile_ambiguous_for_staff":
+    case "card_payment_refused":
+    case "non_vnd_refused":
+    case "unsupported_cash_flow_source":
+    case "account_mismatch":
+    case "normalize_failed":
+    case "inactive_link":
+    case "rpc_error":
+    case "give_tx_missing_in_tingee":
+      return code
+    case "lapsed_plan_suspected":
+      return "plan_lapsed"
+    case "tingee_api_error":
+      return "api_error"
+    case "reconcile_incomplete_paging":
+    case "reconcile_page_limit_reached":
+    case "reconcile_deadline_exceeded":
+      return "incomplete_paging"
+    case "invalid_link_config":
+      return "inactive_link"
+    case "ambiguous_link":
+      return "account_mismatch"
+  }
+}
+
+/**
+ * Converts an in-memory reconcile alert to the exact DB RPC contract for
+ * `give.record_tingee_reconcile_alert`, with deterministic `dedupeRef` and
+ * strictly safe operational metadata (zero raw payloads, tokens, or PII).
+ */
+export function toPersistedReconcileAlertInput(
+  alert: TingeeReconcileAlert,
+  vietnamToday: string
+): RecordTingeeReconcileAlertInput {
+  const alertCode = mapAlertCodeToDbCode(alert.code)
+  const tingeeLinkId = alert.linkId?.trim() || null
+  const scopeId = tingeeLinkId ?? alert.receivingAccountId
+  const rawTxId = alert.transactionId?.replace(ALERT_TOKEN_CONTROL_RE, "").trim() ?? ""
+  const transactionId = rawTxId !== "" ? [...rawTxId].slice(0, 128).join("") : null
+  const day = alert.day?.replace(ALERT_TOKEN_CONTROL_RE, "").trim() ?? ""
+
+  const dedupeRef = transactionId
+    ? `tx:${transactionId}`
+    : alertCode === "give_tx_missing_in_tingee" && day !== ""
+      ? `link:${scopeId}:day:${day}`
+      : `link:${scopeId}:day:${vietnamToday}`
+
+  const details: Record<string, unknown> = {
+    bankBin: alert.bankBin,
+  }
+  if (alert.existingBankTransactionId) details.existingBankTransactionId = alert.existingBankTransactionId
+  if (typeof alert.candidateCount === "number") details.candidateCount = alert.candidateCount
+  if (alert.cashFlowSource) details.cashFlowSource = alert.cashFlowSource
+  if (alert.currency) details.currency = alert.currency
+  if (alert.reason) details.reason = alert.reason
+  if (typeof alert.missingCount === "number") details.missingCount = alert.missingCount
+  if (typeof alert.skippedCount === "number") details.skippedCount = alert.skippedCount
+  if (day !== "") details.day = day
+  if (typeof alert.httpStatus === "number") details.httpStatus = alert.httpStatus
+  if (alert.tingeeStatus) details.tingeeStatus = alert.tingeeStatus
+  if (alert.tingeeCode) details.tingeeCode = alert.tingeeCode
+  if (alert.code !== alertCode) details.sourceCode = alert.code
+
+  return {
+    receivingAccountId: alert.receivingAccountId,
+    tingeeLinkId,
+    alertCode,
+    severity: alert.severity,
+    dedupeRef,
+    transactionId,
+    details,
+  }
+}
+
+async function persistReconcileAlerts(
+  db: Db,
+  alerts: readonly TingeeReconcileAlert[],
+  now: Date,
+  signal?: AbortSignal
+): Promise<{
+  alertsPersisted: number
+  alertsSuppressedByWebhook: number
+  alertsPersistenceFailed: number
+}> {
+  if (alerts.length === 0 || signal?.aborted) {
+    return { alertsPersisted: 0, alertsSuppressedByWebhook: 0, alertsPersistenceFailed: 0 }
+  }
+
+  const vietnamToday = vietnamCalendarDay(now)
+  const deduped = new Map<string, RecordTingeeReconcileAlertInput>()
+  for (const alert of alerts) {
+    const input = toPersistedReconcileAlertInput(alert, vietnamToday)
+    const key = `${input.receivingAccountId}\0${input.alertCode}\0${input.dedupeRef}`
+    const existing = deduped.get(key)
+    if (existing) {
+      existing.severity = existing.severity === "error" || input.severity === "error" ? "error" : "warning"
+      existing.details = { ...(existing.details ?? {}), ...(input.details ?? {}) }
+      existing.tingeeLinkId = existing.tingeeLinkId ?? input.tingeeLinkId
+      existing.transactionId = existing.transactionId ?? input.transactionId
+    } else if (deduped.size < RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN) {
+      deduped.set(key, input)
+    }
+  }
+
+  let alertsPersisted = 0
+  let alertsSuppressedByWebhook = 0
+  let alertsPersistenceFailed = 0
+
+  for (const input of deduped.values()) {
+    if (signal?.aborted) break
+    try {
+      const result = await recordTingeeReconcileAlert(db, input, signal)
+      if (result.outcome === "unavailable") {
+        // Pre-migration deploy (`give.record_tingee_reconcile_alert` absent): skip remaining writes cleanly.
+        break
+      }
+      if (result.outcome === "inserted" || result.outcome === "updated") {
+        alertsPersisted += 1
+      } else if (result.outcome === "suppressed_by_parked_webhook") {
+        alertsSuppressedByWebhook += 1
+      }
+    } catch {
+      if (signal?.aborted) break
+      alertsPersistenceFailed += 1
+    }
+  }
+
+  return { alertsPersisted, alertsSuppressedByWebhook, alertsPersistenceFailed }
 }
 
 /**
@@ -1411,6 +1564,9 @@ export async function reconcileTingeeAccounts(
     matchedCount: 0,
     unmatchedCount: 0,
     autoMatchRate: null,
+    alertsPersisted: 0,
+    alertsSuppressedByWebhook: 0,
+    alertsPersistenceFailed: 0,
     accounts: [],
     alerts: [],
   }
@@ -1613,6 +1769,11 @@ export async function reconcileTingeeAccounts(
     summary.accountsFailed === 0 &&
     summary.accountsSkipped === 0 &&
     summary.accounts.every((account) => !account.truncated && !account.incomplete)
+
+  const persistence = await persistReconcileAlerts(db, summary.alerts, now, options.signal)
+  summary.alertsPersisted = persistence.alertsPersisted
+  summary.alertsSuppressedByWebhook = persistence.alertsSuppressedByWebhook
+  summary.alertsPersistenceFailed = persistence.alertsPersistenceFailed
 
   return summary
 }

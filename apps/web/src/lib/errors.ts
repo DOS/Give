@@ -318,6 +318,12 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_BANK_REFERENCE_TOO_LONG: "Mã tham chiếu ngân hàng quá dài.",
   GIVE_BOOKED_AT_INVALID: "Thời điểm ghi nhận giao dịch không hợp lệ.",
   GIVE_TINGEE_LINK_INACTIVE: "Tài khoản nhận này hiện không có liên kết Tingee đang hoạt động.",
+  // Durable Tingee reconcile staff alerts (DOS/Give#855).
+  GIVE_RECONCILE_ALERT_NOT_FOUND:
+    "Cảnh báo đối soát này không tồn tại hoặc đã được nhân viên khác đánh dấu xử lý. Hãy tải lại trang.",
+  GIVE_RECONCILE_ALERT_ALREADY_DISMISSED: "Cảnh báo đối soát này đã được đánh dấu xử lý từ trước. Hãy tải lại trang.",
+  GIVE_NOTE_REQUIRED: "Ghi rõ cách đã xử lý cảnh báo đối soát này.",
+  GIVE_NOTE_TOO_LONG: "Ghi chú tối đa 1000 ký tự.",
 }
 
 const PG_MESSAGES: Record<string, string> = {
