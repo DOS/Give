@@ -133,6 +133,21 @@ describe("POST /api/webhooks/tingee", () => {
     expect(state.calls).toHaveLength(0)
     expect(afterTasks).toHaveLength(0)
 
+    // Signed body-only url-validation challenge (without webhook-type header) still returns encryptedToken.
+    const bodyOnlySignedRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(body),
+        body,
+      })
+    )
+    expect(bodyOnlySignedRes.status).toBe(200)
+    expect(await bodyOnlySignedRes.json()).toEqual({
+      plainToken: "token-123",
+      encryptedToken: expectedEncrypted,
+    })
+    expect(state.calls).toHaveLength(0)
+
     // Header-only signed url-validation ping without plainToken still answers 200 { code: "00", message: "Success" }.
     const pingBody = JSON.stringify({ event: "url-validation" })
     const pingRes = await POST(
@@ -249,30 +264,24 @@ describe("POST /api/webhooks/tingee", () => {
       expect(afterTasks).toHaveLength(0)
     }
 
-    // Single-key mode (no verify clientId or explicit verify secret): binds payload.clientId to config.clientId.
+    // Single-key mode (no distinct TINGEE_WEBHOOK_VERIFY_SECRET): NEVER allow unsigned url-validation
+    // so TINGEE_SECRET_TOKEN / TINGEE_WEBHOOK_SECRET cannot be used as an unauthenticated HMAC oracle.
     vi.stubEnv("TINGEE_WEBHOOK_VERIFY_CLIENT_ID", "")
     vi.stubEnv("TINGEE_WEBHOOK_VERIFY_SECRET", "")
-    const wrongSingleKeyRes = await POST(
-      new Request("https://give.vn/api/webhooks/tingee", {
-        method: "POST",
-        headers: uatHeaders,
-        body: JSON.stringify({ event: "url-validation", plainToken, clientId: verifyClientId }),
-      })
-    )
-    expect(wrongSingleKeyRes.status).toBe(401)
-
-    const okSingleKeyRes = await POST(
-      new Request("https://give.vn/api/webhooks/tingee", {
-        method: "POST",
-        headers: uatHeaders,
-        body: JSON.stringify({ event: "url-validation", plainToken, clientId: CLIENT_ID }),
-      })
-    )
-    expect(okSingleKeyRes.status).toBe(200)
-    expect(await okSingleKeyRes.json()).toEqual({
-      plainToken,
-      encryptedToken: createHmac("sha256", SECRET).update(plainToken, "utf8").digest("hex"),
-    })
+    for (const singleKeyBody of [
+      JSON.stringify({ event: "url-validation", plainToken }),
+      JSON.stringify({ event: "url-validation", plainToken, clientId: CLIENT_ID }),
+    ]) {
+      const singleKeyRes = await POST(
+        new Request("https://give.vn/api/webhooks/tingee", {
+          method: "POST",
+          headers: uatHeaders,
+          body: singleKeyBody,
+        })
+      )
+      expect(singleKeyRes.status).toBe(401)
+      expect(state.calls).toHaveLength(0)
+    }
   })
 
   it("rejects url-validation with 401 and records signature_valid = false when signature is invalid", async () => {

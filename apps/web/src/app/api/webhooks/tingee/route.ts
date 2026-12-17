@@ -212,19 +212,20 @@ function handleUrlValidationChallenge(
   verificationValid: boolean
 ): NextResponse {
   if (!verificationValid) {
+    // Never expose the API or payment-webhook secret as an unauthenticated HMAC oracle:
+    // unsigned url-validation challenges are only allowed when a dedicated
+    // TINGEE_WEBHOOK_VERIFY_SECRET distinct from secretToken/webhookSecret is configured.
+    if (config.webhookVerifySecret === config.webhookSecret || config.webhookVerifySecret === config.secretToken) {
+      return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+    }
+
     const rawPayloadClientId = typeof payloadObj.clientId === "string" ? payloadObj.clientId.trim() : ""
     if (config.webhookVerifyClientId) {
       if (rawPayloadClientId === "" || !timingSafeEqualStrings(rawPayloadClientId, config.webhookVerifyClientId)) {
         return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
       }
-    } else if (
-      config.webhookVerifySecret === config.webhookSecret &&
-      "clientId" in payloadObj &&
-      payloadObj.clientId !== undefined
-    ) {
-      if (rawPayloadClientId === "" || !timingSafeEqualStrings(rawPayloadClientId, config.clientId)) {
-        return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
-      }
+    } else if (rawPayloadClientId === "") {
+      return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
     }
   }
 
@@ -287,16 +288,15 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const webhookTypeHeader = request.headers.get("webhook-type")?.trim().toLowerCase() ?? ""
   const hasSignatureHeader = (signatureHeader ?? "").trim() !== ""
+  const isUrlValidation = isTingeeUrlValidation(request.headers, payloadObj ?? undefined)
   if (
-    webhookTypeHeader === "url-validation" &&
     payloadObj &&
     "plainToken" in payloadObj &&
-    (verification.valid || !hasSignatureHeader)
+    ((isUrlValidation && verification.valid) || (webhookTypeHeader === "url-validation" && !hasSignatureHeader))
   ) {
     return handleUrlValidationChallenge(payloadObj, config, verification.valid)
   }
 
-  const isUrlValidation = isTingeeUrlValidation(request.headers, payloadObj ?? undefined)
   if (isUrlValidation && verification.valid) {
     return jsonNoStore({ code: "00", message: "Success" }, 200)
   }
