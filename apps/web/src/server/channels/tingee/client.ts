@@ -1,6 +1,6 @@
 import "server-only"
 
-import { TINGEE_ACB_BIN } from "./banks"
+import { isExplicitlyUnsupportedTingeeBank, TINGEE_ACB_BIN, TINGEE_BAOKIM_CODE } from "./banks"
 import type { TingeeConfig } from "./config"
 import { formatTingeeDateTimeUtc7, signTingeeRequest } from "./signature"
 
@@ -24,6 +24,8 @@ export type TingeeApiErrorCode =
   | "TINGEE_API_ACCOUNT_MISMATCH"
   | "TINGEE_API_DEBIT_BANK_UNSUPPORTED"
   | "TINGEE_API_INVALID_DEBIT_INPUT"
+  | "TINGEE_API_INVALID_MERCHANT_INPUT"
+  | "TINGEE_API_INVALID_BANK_LINK_INPUT"
   | "TINGEE_API_TIMEOUT"
   | "TINGEE_API_NETWORK_ERROR"
   | "TINGEE_API_HTTP_ERROR"
@@ -103,6 +105,8 @@ export interface TingeeVaAccountRecord {
   accountName?: string | null
   vaAccountNumber: string
   status: string
+  accountType?: string | null
+  transactionType?: string | null
 }
 
 export interface TingeeGetVaPagingInput {
@@ -141,6 +145,49 @@ export interface TingeeCreateDebitResult {
   rawData: Record<string, unknown>
 }
 
+export interface TingeeCreateMerchantInput {
+  name: string
+  phoneNumber: string
+  password?: string
+  email?: string
+  website?: string
+  code?: string
+  businessSectorIds?: readonly number[]
+  provinceId?: string
+  districtId?: string
+  communeId?: string
+  address?: string
+  fullAddress?: string
+  referralCode?: string
+}
+
+export interface TingeeCreateMerchantResult {
+  merchantId: number
+}
+
+export type TingeeBankLinkSessionType = "bank-link" | "bank-config"
+
+export interface TingeeCreateBankLinkSessionInput {
+  type?: TingeeBankLinkSessionType
+  shopId?: number
+  /** Tingee bank short codes (e.g. `["ACB"]`), never 6-digit BINs or wallets. */
+  allowedBanks?: readonly string[]
+  disallowedBanks?: readonly string[]
+  /** Lock the hosted bank-link UI to a single Tingee bank short code (e.g. `"ACB"`). */
+  bankName?: string
+  bankAccountType?: TingeeAccountType
+  redirectUrl?: string
+  /** Custom correlation string echoed back in `bank-link` webhooks (max 1000 chars). */
+  metadata?: string
+  isEnableQRScan?: boolean
+  /** Numeric sub-merchant ID when operating under Master Merchant credentials. */
+  merchantId?: number
+}
+
+export interface TingeeCreateBankLinkSessionResult {
+  url: string
+}
+
 export interface TingeeClientOptions {
   fetchImpl?: typeof fetch
   now?: () => Date
@@ -154,6 +201,11 @@ export interface TingeeClient {
   ): Promise<TingeePagedResult<TingeeApiTransactionRecord>>
   getVaPaging(input: TingeeGetVaPagingInput, signal?: AbortSignal): Promise<TingeePagedResult<TingeeVaAccountRecord>>
   createDebit(input: TingeeCreateDebitInput, signal?: AbortSignal): Promise<TingeeCreateDebitResult>
+  createMerchant(input: TingeeCreateMerchantInput, signal?: AbortSignal): Promise<TingeeCreateMerchantResult>
+  createBankLinkSession(
+    input: TingeeCreateBankLinkSessionInput,
+    signal?: AbortSignal
+  ): Promise<TingeeCreateBankLinkSessionResult>
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -257,7 +309,71 @@ function parseVaItem(row: Record<string, unknown>): TingeeVaAccountRecord {
     accountName: asOptString(row.accountName),
     vaAccountNumber,
     status,
+    accountType: asOptString(row.accountType),
+    transactionType: asOptString(row.transactionType),
   }
+}
+
+const MAX_BANK_LINK_METADATA_LEN = 1_000
+const SAFE_BANK_CODE_RE = /^[A-Z0-9]{2,20}$/
+
+function parsePositiveSafeInt(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? value : null
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim())
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+  }
+  return null
+}
+
+function validateHttpsUrl(raw: string, errorCode: TingeeApiErrorCode): string {
+  const trimmed = raw.trim()
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    throw new TingeeApiError(errorCode)
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new TingeeApiError(errorCode)
+  }
+  return trimmed
+}
+
+function validateTingeeHostedUrl(raw: unknown, apiBaseUrl: string): string {
+  const candidate =
+    typeof raw === "string" ? raw.trim() : isPlainRecord(raw) && typeof raw.url === "string" ? raw.url.trim() : ""
+  if (candidate === "") {
+    throw new TingeeApiError("TINGEE_API_MALFORMED_RESPONSE", { retryable: true })
+  }
+  let parsed: URL
+  let apiHost: string
+  try {
+    parsed = new URL(candidate)
+    apiHost = new URL(apiBaseUrl).hostname.toLowerCase()
+  } catch {
+    throw new TingeeApiError("TINGEE_API_MALFORMED_RESPONSE", { retryable: true })
+  }
+  const host = parsed.hostname.toLowerCase()
+  const hostAllowed = host === "tingee.vn" || host.endsWith(".tingee.vn") || host === apiHost
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || !hostAllowed) {
+    throw new TingeeApiError("TINGEE_API_MALFORMED_RESPONSE", { retryable: true })
+  }
+  return candidate
+}
+
+function normalizeBankCode(raw: string): string {
+  const code = raw.trim().toUpperCase()
+  if (
+    !SAFE_BANK_CODE_RE.test(code) ||
+    code === TINGEE_BAOKIM_CODE ||
+    isExplicitlyUnsupportedTingeeBank(code)
+  ) {
+    throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+  }
+  return code
 }
 
 function validatePaging(skipCount: number, maxResultCount: number): void {
@@ -446,6 +562,131 @@ export function createTingeeClient(
         status: asOptString(rawData.status),
         rawData,
       }
+    },
+
+    async createMerchant(input, signal) {
+      const name = input.name.trim()
+      const phoneNumber = input.phoneNumber.trim()
+      if (name === "" || name.length > 500 || !/^0\d{9}$/.test(phoneNumber)) {
+        throw new TingeeApiError("TINGEE_API_INVALID_MERCHANT_INPUT")
+      }
+
+      const body: Record<string, unknown> = {
+        name,
+        phoneNumber,
+      }
+      if (input.password !== undefined && input.password.trim() !== "") {
+        body.password = input.password
+      }
+      if (input.email !== undefined && input.email.trim() !== "") {
+        body.email = input.email.trim()
+      }
+      if (input.website !== undefined && input.website.trim() !== "") {
+        const website = input.website.trim()
+        if (website.length > 256) throw new TingeeApiError("TINGEE_API_INVALID_MERCHANT_INPUT")
+        body.website = website
+      }
+      if (input.code !== undefined && input.code.trim() !== "") {
+        const code = input.code.trim()
+        if (code.length > 20) throw new TingeeApiError("TINGEE_API_INVALID_MERCHANT_INPUT")
+        body.code = code
+      }
+      if (input.businessSectorIds && input.businessSectorIds.length > 0) {
+        if (input.businessSectorIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+          throw new TingeeApiError("TINGEE_API_INVALID_MERCHANT_INPUT")
+        }
+        body.businessSectorIds = [...input.businessSectorIds]
+      }
+      if (input.provinceId !== undefined && input.provinceId.trim() !== "") {
+        body.provinceId = input.provinceId.trim().slice(0, 20)
+      }
+      if (input.districtId !== undefined && input.districtId.trim() !== "") {
+        body.districtId = input.districtId.trim().slice(0, 20)
+      }
+      if (input.communeId !== undefined && input.communeId.trim() !== "") {
+        body.communeId = input.communeId.trim().slice(0, 20)
+      }
+      if (input.address !== undefined && input.address.trim() !== "") {
+        body.address = input.address.trim().slice(0, 125)
+      }
+      if (input.fullAddress !== undefined && input.fullAddress.trim() !== "") {
+        body.fullAddress = input.fullAddress.trim().slice(0, 250)
+      }
+      if (input.referralCode !== undefined && input.referralCode.trim() !== "") {
+        body.referralCode = input.referralCode.trim().slice(0, 50)
+      }
+
+      const data = await postJson("/v1/merchant/create", body, signal)
+      const merchantId = isPlainRecord(data) ? parsePositiveSafeInt(data.merchantId) : null
+      if (merchantId === null) {
+        throw new TingeeApiError("TINGEE_API_MALFORMED_RESPONSE", { retryable: true })
+      }
+      return { merchantId }
+    },
+
+    async createBankLinkSession(input, signal) {
+      const sessionType = input.type ?? "bank-link"
+      if (sessionType !== "bank-link" && sessionType !== "bank-config") {
+        throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+      }
+
+      const body: Record<string, unknown> = {
+        type: sessionType,
+      }
+
+      if (input.merchantId !== undefined) {
+        if (!Number.isSafeInteger(input.merchantId) || input.merchantId <= 0) {
+          throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+        }
+        body.merchantId = input.merchantId
+      }
+      if (input.shopId !== undefined) {
+        if (!Number.isSafeInteger(input.shopId) || input.shopId <= 0) {
+          throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+        }
+        body.shopId = input.shopId
+      }
+      if (input.allowedBanks && input.allowedBanks.length > 0) {
+        body.allowedBanks = input.allowedBanks.map(normalizeBankCode)
+      }
+      if (input.disallowedBanks && input.disallowedBanks.length > 0) {
+        body.disallowedBanks = input.disallowedBanks.map((code) => {
+          const upper = code.trim().toUpperCase()
+          if (!SAFE_BANK_CODE_RE.test(upper)) {
+            throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+          }
+          return upper
+        })
+      }
+      if (input.bankName !== undefined && input.bankName.trim() !== "") {
+        body.bankName = normalizeBankCode(input.bankName)
+      }
+      if (input.bankAccountType !== undefined) {
+        if (
+          input.bankAccountType !== "personal-account" &&
+          input.bankAccountType !== "business-account" &&
+          input.bankAccountType !== "business-household-account"
+        ) {
+          throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+        }
+        body.bankAccountType = input.bankAccountType
+      }
+      if (input.redirectUrl !== undefined && input.redirectUrl.trim() !== "") {
+        body.redirectUrl = validateHttpsUrl(input.redirectUrl, "TINGEE_API_INVALID_BANK_LINK_INPUT")
+      }
+      if (input.metadata !== undefined && input.metadata !== "") {
+        if (input.metadata.length > MAX_BANK_LINK_METADATA_LEN || input.metadata.includes("\u0000")) {
+          throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+        }
+        body.metadata = input.metadata
+      }
+      if (input.isEnableQRScan !== undefined) {
+        body.isEnableQRScan = input.isEnableQRScan
+      }
+
+      const data = await postJson("/v1/create-bank-link-session", body, signal)
+      const url = validateTingeeHostedUrl(data, config.apiBaseUrl)
+      return { url }
     },
   }
 }

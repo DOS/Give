@@ -387,4 +387,60 @@ describe("POST /api/webhooks/tingee", () => {
     expect(state.calls).toHaveLength(0)
     expect(afterTasks).toHaveLength(0)
   })
+
+  it("accepts signed bank-link webhooks with a dedicated dedupe key and isolates forged bank-link events", async () => {
+    const bankLinkBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-link",
+      merchantId: 1042,
+      merchantAccountNumberId: 501,
+      accountType: "personal-account",
+      vaAccountNumber: "16888899",
+      bankName: "ACB",
+      bankBin: "970416",
+      status: "success",
+      metadata: "give:v1:33333333-3333-4333-8333-333333333333:abcdef0123456789abcdef0123456789",
+    })
+
+    const res = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(bankLinkBody),
+        body: bankLinkBody,
+      })
+    )
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ code: "00", message: "Success" })
+    expect(state.calls).toHaveLength(1)
+    const args = op(state.calls[0], "args")?.[0] as {
+      p_dedupe_key: string
+      p_signature_valid: boolean
+      p_payload: Record<string, unknown>
+    }
+    expect(args.p_dedupe_key).toMatch(/^tingee:bank-link:bank-link:501:success:[0-9a-f]{16}$/)
+    expect(args.p_signature_valid).toBe(true)
+    expect(args.p_payload.metadata).toBe(
+      "give:v1:33333333-3333-4333-8333-333333333333:abcdef0123456789abcdef0123456789"
+    )
+    expect(afterTasks).toHaveLength(1)
+
+    // Forged bank-link webhook returns 401, stays isolated under tingee:invalid:*, and never runs after().
+    state.calls.length = 0
+    afterTasks.length = 0
+    const forgedHeaders = signedHeaders(bankLinkBody)
+    forgedHeaders["x-signature"] = "0".repeat(128)
+    const forgedRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: forgedHeaders,
+        body: bankLinkBody,
+      })
+    )
+    expect(forgedRes.status).toBe(401)
+    expect(afterTasks).toHaveLength(0)
+    expect(op(state.calls[0], "args")?.[0]).toMatchObject({
+      p_signature_valid: false,
+      p_dedupe_key: expect.stringMatching(/^tingee:invalid:[0-9a-f]{64}$/),
+    })
+  })
 })

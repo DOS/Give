@@ -79,6 +79,7 @@ function makeEvent(payload: unknown = webhookPayload()): InboundEvent {
 function mockClient(rowsSequence: TingeeApiTransactionRecord[][]): {
   client: TingeeClient
   getTransactionsPaging: ReturnType<typeof vi.fn>
+  getVaPaging: ReturnType<typeof vi.fn>
 } {
   const getTransactionsPaging = vi.fn()
   for (const rows of rowsSequence) {
@@ -87,12 +88,16 @@ function mockClient(rowsSequence: TingeeApiTransactionRecord[][]): {
       items: rows,
     })
   }
+  const getVaPaging = vi.fn()
   return {
     getTransactionsPaging,
+    getVaPaging,
     client: {
       getTransactionsPaging,
-      getVaPaging: vi.fn(),
+      getVaPaging,
       createDebit: vi.fn(),
+      createMerchant: vi.fn(),
+      createBankLinkSession: vi.fn(),
     },
   }
 }
@@ -533,5 +538,91 @@ describe("tingeeProcessor", () => {
       final: true,
     })
     warnSpy.mockRestore()
+  })
+
+  it("routes signed bank-link webhooks through get-va-paging + activate_tingee_link and refuses unsigned ones", async () => {
+    const NONCE = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718"
+    const bankLinkPayload = {
+      clientId: "tingee-client-01",
+      type: "bank-link",
+      merchantId: 1042,
+      merchantAccountNumberId: 501,
+      accountType: "personal-account",
+      vaAccountNumber: "16888899",
+      bankName: "ACB",
+      bankBin: "970416",
+      shopId: 88,
+      status: "success",
+      metadata: `give:v1:${LINK_ID}:${NONCE}`,
+    }
+
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") {
+        return {
+          data: {
+            ...ACTIVE_ACB_LINK_ROW,
+            merchant_account_number_id: null,
+            notifies_debit: false,
+            status: "pending",
+            session_nonce: NONCE,
+          },
+        }
+      }
+      if (call.target === "rpc:activate_tingee_link") {
+        return {
+          data: { outcome: "activated", link_id: LINK_ID, receiving_account_id: ACCOUNT_ID },
+        }
+      }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const { client, getTransactionsPaging, getVaPaging } = mockClient([])
+    getVaPaging.mockResolvedValueOnce({
+      totalCount: 1,
+      items: [
+        {
+          id: 501,
+          merchantAccountNumberId: 501,
+          merchantId: 1042,
+          shopId: 88,
+          bankBin: "970416",
+          accountNumber: "16888899",
+          accountName: "NGUYEN THI DAO",
+          vaAccountNumber: "16888899",
+          status: "active",
+        },
+      ],
+    })
+
+    const processor = createTingeeProcessor({ client, sleep: async () => {} })
+    await expect(processor(db, makeEvent(bankLinkPayload), new AbortController().signal)).resolves.toBeUndefined()
+    expect(getVaPaging).toHaveBeenCalledTimes(1)
+    expect(getTransactionsPaging).not.toHaveBeenCalled()
+    expect(calls.find((c) => c.target === "rpc:activate_tingee_link")).toBeDefined()
+    expect(calls.find((c) => c.target === "rpc:record_tingee_transaction")).toBeUndefined()
+
+    // Unsigned / forged bank-link webhook is strictly refused before getVaPaging or activate_tingee_link
+    const forgedCalls: Call[] = []
+    const forgedDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: false } }
+      }
+      return { data: null }
+    }, forgedCalls) as unknown as Db
+    const { client: forgedClient, getVaPaging: forgedVaPaging } = mockClient([])
+    const forgedProcessor = createTingeeProcessor({ client: forgedClient, sleep: async () => {} })
+
+    await expect(
+      forgedProcessor(forgedDb, makeEvent(bankLinkPayload), new AbortController().signal)
+    ).rejects.toMatchObject({
+      code: "TINGEE_SIGNATURE_INVALID",
+      final: true,
+    })
+    expect(forgedVaPaging).not.toHaveBeenCalled()
+    expect(forgedCalls.find((c) => c.target === "rpc:activate_tingee_link")).toBeUndefined()
   })
 })

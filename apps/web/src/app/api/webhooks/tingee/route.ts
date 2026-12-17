@@ -5,6 +5,7 @@ import { dbService } from "@/lib/supabase"
 import { resolveTingeeBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import {
+  isTingeeBankLinkWebhook,
   isTingeeUrlValidation,
   normalizeAccountToken,
   scrubTingeeWebhookPayload,
@@ -25,6 +26,7 @@ export const maxDuration = 30
 const SAFE_TX_ID_RE = /^[A-Za-z0-9._:-]{1,160}$/
 const SAFE_TX_CODE_RE = /^[A-Za-z0-9._:-]{1,120}$/
 const SAFE_ACCT_RE = /^[0-9A-Z]{1,34}$/
+const SAFE_LINK_TOKEN_RE = /^[A-Za-z0-9._:-]{1,64}$/
 
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex")
@@ -124,6 +126,34 @@ function computeDedupeKey(input: DedupeKeyInput): string {
   }
 
   const payload = input.payloadObj
+  if (isTingeeBankLinkWebhook(payload)) {
+    const eventType = String(payload?.type ?? "bank-link")
+      .trim()
+      .toLowerCase()
+    const rawLinkAcctId =
+      typeof payload?.merchantAccountNumberId === "number" || typeof payload?.merchantAccountNumberId === "string"
+        ? String(payload.merchantAccountNumberId).trim()
+        : ""
+    const rawStatus =
+      typeof payload?.status === "string" && payload.status.trim() !== ""
+        ? payload.status.trim().toLowerCase()
+        : "unknown"
+    if (
+      rawLinkAcctId !== "" &&
+      SAFE_LINK_TOKEN_RE.test(rawLinkAcctId) &&
+      SAFE_LINK_TOKEN_RE.test(rawStatus)
+    ) {
+      const discriminator =
+        typeof payload?.metadata === "string" && payload.metadata.trim() !== ""
+          ? payload.metadata.trim()
+          : typeof payload?.vaAccountNumber === "string" && payload.vaAccountNumber.trim() !== ""
+            ? payload.vaAccountNumber.trim()
+            : input.rawBodySha256
+      return `tingee:bank-link:${eventType}:${rawLinkAcctId}:${rawStatus}:${sha256Hex(discriminator).slice(0, 16)}`
+    }
+    return `tingee:bank-link:sha256:${input.rawBodySha256}`
+  }
+
   const rawTxId = typeof payload?.transactionId === "string" ? payload.transactionId.trim() : ""
   if (rawTxId !== "" && SAFE_TX_ID_RE.test(rawTxId)) {
     return `tingee:tx:${rawTxId}`

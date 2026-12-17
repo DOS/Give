@@ -19,6 +19,9 @@ import { MAX_TINGEE_VND_AMOUNT, normalizeAccountToken } from "./normalize"
 const TINGEE_LINK_COLUMNS =
   "id, receiving_account_id, tingee_merchant_id, tingee_shop_id, merchant_account_number_id, bank_bin, account_number, va_account_number, link_mode, notifies_debit, status"
 
+/** Service-role ONLY column list including `session_nonce` for `bank-link` webhook correlation. */
+const TINGEE_LINK_SERVICE_COLUMNS = `${TINGEE_LINK_COLUMNS}, session_nonce`
+
 const GIVE_CODE_RE = /^GIVE_[A-Z0-9_]{1,59}/
 
 interface DbErrorLike {
@@ -135,6 +138,10 @@ export interface TingeeLink {
   status: TingeeLinkStatus
 }
 
+export interface TingeeLinkWithNonce extends TingeeLink {
+  sessionNonce: string | null
+}
+
 function parseTingeeLinkRow(raw: unknown): TingeeLink | null {
   if (!isPlainRecord(raw)) return null
   const id = typeof raw.id === "string" ? raw.id.trim() : ""
@@ -237,6 +244,17 @@ export async function findActiveTingeeLinkForWebhook(
   return { kind: "none" }
 }
 
+function parseTingeeLinkWithNonceRow(raw: unknown): TingeeLinkWithNonce | null {
+  const base = parseTingeeLinkRow(raw)
+  if (!base || !isPlainRecord(raw)) return null
+  const sessionNonce =
+    typeof raw.session_nonce === "string" && raw.session_nonce.trim() !== "" ? raw.session_nonce.trim() : null
+  return {
+    ...base,
+    sessionNonce,
+  }
+}
+
 export async function findActiveTingeeLinkByReceivingAccount(
   db: Db,
   receivingAccountId: string,
@@ -254,6 +272,266 @@ export async function findActiveTingeeLinkByReceivingAccount(
   const link = parseTingeeLinkRow(data)
   if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
   return link
+}
+
+export async function findTingeeLinksByReceivingAccount(
+  db: Db,
+  receivingAccountId: string,
+  signal?: AbortSignal
+): Promise<TingeeLink[]> {
+  let query = db
+    .from("tingee_links")
+    .select(TINGEE_LINK_COLUMNS)
+    .eq("receiving_account_id", receivingAccountId)
+    .order("created_at", { ascending: false })
+    .limit(20)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw toRpcError("read_tingee_links", error)
+  const rows = Array.isArray(data) ? data : []
+  const parsed: TingeeLink[] = []
+  for (const item of rows) {
+    const link = parseTingeeLinkRow(item)
+    if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
+    parsed.push(link)
+  }
+  return parsed
+}
+
+export async function findTingeeLinkById(
+  db: Db,
+  linkId: string,
+  signal?: AbortSignal
+): Promise<TingeeLinkWithNonce | null> {
+  let query = db.from("tingee_links").select(TINGEE_LINK_SERVICE_COLUMNS).eq("id", linkId)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query.maybeSingle()
+  if (error) throw toRpcError("read_tingee_links", error)
+  if (!data) return null
+  const link = parseTingeeLinkWithNonceRow(data)
+  if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
+  return link
+}
+
+export async function findPendingTingeeLinkByNonce(
+  db: Db,
+  sessionNonce: string,
+  signal?: AbortSignal
+): Promise<TingeeLinkWithNonce | null> {
+  let query = db
+    .from("tingee_links")
+    .select(TINGEE_LINK_SERVICE_COLUMNS)
+    .eq("status", "pending")
+    .eq("session_nonce", sessionNonce)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query.maybeSingle()
+  if (error) throw toRpcError("read_tingee_links", error)
+  if (!data) return null
+  const link = parseTingeeLinkWithNonceRow(data)
+  if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
+  return link
+}
+
+export async function findPendingTingeeLinkForWebhook(
+  db: Db,
+  input: FindTingeeLinkQuery,
+  signal?: AbortSignal
+): Promise<TingeeLinkLookupResult> {
+  const trimmedBin = (input.bankBin ?? "").trim()
+  const bankBin = trimmedBin !== "" ? trimmedBin : null
+  const va = normalizeAccountToken(input.vaAccountNumber) ?? ""
+  const acct = normalizeAccountToken(input.accountNumber) ?? ""
+
+  const queryPending = async (column: "va_account_number" | "account_number", value: string): Promise<TingeeLink[]> => {
+    let query = db.from("tingee_links").select(TINGEE_LINK_COLUMNS).eq("status", "pending").eq(column, value)
+    if (bankBin) query = query.eq("bank_bin", bankBin)
+    query = query.limit(2)
+    if (signal) query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error) throw toRpcError("read_tingee_links", error)
+    const rows = Array.isArray(data) ? data : []
+    const parsed: TingeeLink[] = []
+    for (const item of rows) {
+      const link = parseTingeeLinkRow(item)
+      if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
+      parsed.push(link)
+    }
+    return parsed
+  }
+
+  if (va !== "") {
+    const byVa = await queryPending("va_account_number", va)
+    if (byVa.length > 1) return { kind: "ambiguous" }
+    if (byVa.length === 1) return { kind: "found", link: byVa[0] }
+  }
+
+  const fallbackTarget = acct !== "" ? acct : va
+  if (fallbackTarget !== "") {
+    const byAcct = await queryPending("account_number", fallbackTarget)
+    if (byAcct.length > 1) return { kind: "ambiguous" }
+    if (byAcct.length === 1) return { kind: "found", link: byAcct[0] }
+  }
+
+  return { kind: "none" }
+}
+
+export async function findActiveTingeeLinkByMerchantAccountNumberId(
+  db: Db,
+  merchantAccountNumberId: string,
+  signal?: AbortSignal
+): Promise<TingeeLink | null> {
+  let query = db
+    .from("tingee_links")
+    .select(TINGEE_LINK_COLUMNS)
+    .eq("status", "active")
+    .eq("merchant_account_number_id", merchantAccountNumberId)
+    .limit(2)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw toRpcError("read_tingee_links", error)
+  const rows = Array.isArray(data) ? data : []
+  if (rows.length !== 1) return null
+  const link = parseTingeeLinkRow(rows[0])
+  if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
+  return link
+}
+
+export interface CreatePendingTingeeLinkInput {
+  receivingAccountId: string
+  tingeeMerchantId: string
+  tingeeShopId?: string | null
+  bankBin: string
+  accountNumber: string
+  vaAccountNumber: string
+  linkMode: TingeeLinkMode
+  notifiesDebit?: boolean
+  sessionNonce?: string | null
+}
+
+/** Calls `#24`'s `give.create_pending_tingee_link` SECURITY DEFINER RPC (`service_role` ONLY). */
+export async function createPendingTingeeLink(
+  db: Db,
+  input: CreatePendingTingeeLinkInput,
+  signal?: AbortSignal
+): Promise<string> {
+  let query = db.rpc("create_pending_tingee_link", {
+    p_receiving_account_id: input.receivingAccountId,
+    p_tingee_merchant_id: input.tingeeMerchantId,
+    p_tingee_shop_id: input.tingeeShopId ?? null,
+    p_bank_bin: input.bankBin,
+    p_account_number: input.accountNumber,
+    p_va_account_number: input.vaAccountNumber,
+    p_link_mode: input.linkMode,
+    p_notifies_debit: input.notifiesDebit === true,
+    p_session_nonce: input.sessionNonce ?? null,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw toRpcError("create_pending_tingee_link", error)
+  const linkId = typeof data === "string" ? data.trim() : ""
+  if (linkId === "") {
+    throw new TingeeRpcError("TINGEE_DB_CREATE_LINK_MALFORMED", true)
+  }
+  return linkId
+}
+
+export type TingeeLinkMismatchReason = "bank_bin_mismatch" | "account_number_mismatch" | "account_name_mismatch"
+
+export interface ActivateTingeeLinkInput {
+  linkId: string
+  merchantAccountNumberId: string
+  verifiedBankBin: string
+  verifiedAccountNumber: string
+  verifiedAccountName: string
+  vaAccountNumber?: string | null
+  notifiesDebit?: boolean | null
+}
+
+export type ActivateTingeeLinkResult =
+  | {
+      outcome: "activated"
+      linkId: string
+      receivingAccountId: string
+      alreadyActive: boolean
+    }
+  | {
+      outcome: "mismatch"
+      reason: TingeeLinkMismatchReason
+      linkId: string
+      receivingAccountId: string
+    }
+
+function isMismatchReason(value: unknown): value is TingeeLinkMismatchReason {
+  return value === "bank_bin_mismatch" || value === "account_number_mismatch" || value === "account_name_mismatch"
+}
+
+/** Calls `#24`'s `give.activate_tingee_link` SECURITY DEFINER RPC (`service_role` ONLY). */
+export async function activateTingeeLink(
+  db: Db,
+  input: ActivateTingeeLinkInput,
+  signal?: AbortSignal
+): Promise<ActivateTingeeLinkResult> {
+  let query = db.rpc("activate_tingee_link", {
+    p_link_id: input.linkId,
+    p_merchant_account_number_id: input.merchantAccountNumberId,
+    p_verified_bank_bin: input.verifiedBankBin,
+    p_verified_account_number: input.verifiedAccountNumber,
+    p_verified_account_name: input.verifiedAccountName,
+    p_va_account_number: input.vaAccountNumber ?? null,
+    p_notifies_debit: input.notifiesDebit ?? null,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw toRpcError("activate_tingee_link", error)
+
+  const raw = Array.isArray(data) ? (data[0] as unknown) : (data as unknown)
+  if (!isPlainRecord(raw)) {
+    throw new TingeeRpcError("TINGEE_DB_ACTIVATE_LINK_MALFORMED", true)
+  }
+
+  const linkId = typeof raw.link_id === "string" && raw.link_id.trim() !== "" ? raw.link_id.trim() : input.linkId
+  const receivingAccountId =
+    typeof raw.receiving_account_id === "string" ? raw.receiving_account_id.trim() : ""
+
+  if (raw.outcome === "activated" && receivingAccountId !== "") {
+    return {
+      outcome: "activated",
+      linkId,
+      receivingAccountId,
+      alreadyActive: raw.already_active === true,
+    }
+  }
+
+  if (raw.outcome === "mismatch" && isMismatchReason(raw.reason) && receivingAccountId !== "") {
+    return {
+      outcome: "mismatch",
+      reason: raw.reason,
+      linkId,
+      receivingAccountId,
+    }
+  }
+
+  throw new TingeeRpcError("TINGEE_DB_ACTIVATE_LINK_MALFORMED", true)
+}
+
+/** Calls `#24`'s `give.unlink_tingee_link` SECURITY DEFINER RPC (`service_role` ONLY). */
+export async function unlinkTingeeLink(
+  db: Db,
+  linkId: string,
+  reason?: string | null,
+  signal?: AbortSignal
+): Promise<boolean> {
+  let query = db.rpc("unlink_tingee_link", {
+    p_link_id: linkId,
+    p_reason: reason ?? null,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw toRpcError("unlink_tingee_link", error)
+  if (typeof data !== "boolean") {
+    throw new TingeeRpcError("TINGEE_DB_UNLINK_MALFORMED", true)
+  }
+  return data
 }
 
 export const TINGEE_RECORD_OUTCOMES = [

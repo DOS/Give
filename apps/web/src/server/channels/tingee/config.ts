@@ -21,6 +21,8 @@ export type TingeeConfigErrorCode =
   | "TINGEE_CONFIG_INVALID_BASE_URL"
   | "TINGEE_CONFIG_INVALID_MAX_BODY_BYTES"
   | "TINGEE_CONFIG_INVALID_ENABLED_BANKS"
+  | "TINGEE_CONFIG_INVALID_MERCHANT_ID"
+  | "TINGEE_CONFIG_INVALID_SHOP_ID"
 
 export class TingeeConfigError extends Error {
   constructor(
@@ -41,6 +43,10 @@ export interface TingeeConfig {
   webhookMaxBodyBytes: number
   /** Gates new organizer bank-link onboarding (Phase 2); active links continue reconciling. */
   enabledBankBins: ReadonlySet<string>
+  /** Optional default numeric Tingee merchantId (Master Merchant sub-merchant or configured merchant). */
+  merchantId?: number
+  /** Optional default numeric Tingee shopId for bank-link sessions. */
+  shopId?: number
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>
@@ -95,6 +101,23 @@ function parseEnabledBanks(raw: string | undefined): ReadonlySet<string> {
   return bins
 }
 
+function parseOptionalPositiveInt(
+  raw: string | undefined,
+  code: "TINGEE_CONFIG_INVALID_MERCHANT_ID" | "TINGEE_CONFIG_INVALID_SHOP_ID",
+  variable: string
+): number | undefined {
+  const trimmed = (raw ?? "").trim()
+  if (trimmed === "") return undefined
+  if (!/^\d+$/.test(trimmed)) {
+    throw new TingeeConfigError(code, variable)
+  }
+  const value = Number(trimmed)
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new TingeeConfigError(code, variable)
+  }
+  return value
+}
+
 export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
   const apiBaseUrl = parseApiBaseUrl(env.TINGEE_API_BASE_URL)
   const clientId = (env.TINGEE_CLIENT_ID ?? "").trim()
@@ -111,6 +134,12 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
   const webhookVerifySecret = explicitVerifySecret !== "" ? explicitVerifySecret : webhookSecret
   const webhookMaxBodyBytes = parseMaxBodyBytes(env.TINGEE_WEBHOOK_MAX_BODY_BYTES)
   const enabledBankBins = parseEnabledBanks(env.TINGEE_ENABLED_BANKS)
+  const merchantId = parseOptionalPositiveInt(
+    env.TINGEE_MERCHANT_ID,
+    "TINGEE_CONFIG_INVALID_MERCHANT_ID",
+    "TINGEE_MERCHANT_ID"
+  )
+  const shopId = parseOptionalPositiveInt(env.TINGEE_SHOP_ID, "TINGEE_CONFIG_INVALID_SHOP_ID", "TINGEE_SHOP_ID")
 
   return {
     apiBaseUrl,
@@ -120,6 +149,8 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     webhookVerifySecret,
     webhookMaxBodyBytes,
     enabledBankBins,
+    ...(merchantId !== undefined ? { merchantId } : {}),
+    ...(shopId !== undefined ? { shopId } : {}),
   }
 }
 

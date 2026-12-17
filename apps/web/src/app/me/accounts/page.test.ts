@@ -4,10 +4,10 @@ import { Writable } from "node:stream"
 import { Window } from "happy-dom"
 import { createElement, type ReactNode } from "react"
 import { renderToPipeableStream } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNTS_MAX_ROWS, DECREE_93_ADVISORY_NOTE } from "@/lib/accounts-workbench"
-import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
 const ACC_1 = "44444444-4444-4444-8444-444444444441"
@@ -65,6 +65,13 @@ vi.mock("./actions", () => ({
   registerAccount: vi.fn(async () => ({ ok: true, message: "ok" })),
   bindAccount: vi.fn(async () => ({ ok: true, message: "ok" })),
   releaseAccount: vi.fn(async () => ({ ok: true, message: "ok" })),
+  startTingeeBankLink: vi.fn(async () => ({
+    ok: true,
+    url: "https://uat-bank-link.tingee.vn?token=test",
+    linkId: "77777777-7777-4777-8777-777777777777",
+    message: "ok",
+  })),
+  unlinkTingeeBankLink: vi.fn(async () => ({ ok: true, message: "ok" })),
 }))
 
 const { default: MyAccountsPage, dynamic, metadata } = await import("./page")
@@ -256,6 +263,10 @@ beforeEach(() => {
   }
 })
 
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe("/me/accounts page (DOS/Give#454)", () => {
   it("exports force-dynamic and noindex/nofollow metadata", () => {
     expect(dynamic).toBe("force-dynamic")
@@ -380,5 +391,119 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     }
     const over = await render()
     expect(over.html).toContain("Dữ liệu hiển thị đang được giới hạn")
+  })
+
+  it("loads Tingee links via dbAs without selecting session_nonce and renders all organizer states cleanly (DOS/Give#25)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "tingee-client")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-secret")
+
+    const acbVerified = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444444",
+      bank_bin: "970416",
+      account_number: "11223344",
+    }
+    const acbPendingLink = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444445",
+      bank_bin: "970416",
+      account_number: "22334455",
+    }
+    const acbFailedLink = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444446",
+      bank_bin: "970416",
+      account_number: "33445566",
+    }
+    const acbReadyLink = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444447",
+      bank_bin: "970416",
+      account_number: "44556677",
+    }
+    const tcbVerified = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444448",
+      bank_bin: "970407",
+      account_number: "55667788",
+    }
+
+    const tingeeLinks = [
+      {
+        id: "77777777-7777-4777-8777-777777777771",
+        receiving_account_id: acbVerified.id,
+        bank_bin: "970416",
+        account_number: "11223344",
+        va_account_number: null,
+        link_mode: "real_account",
+        notifies_debit: true,
+        status: "active",
+        linked_at: "2026-12-17T08:00:00.000Z",
+        unlinked_at: null,
+        created_at: "2026-12-17T07:55:00.000Z",
+        updated_at: "2026-12-17T08:00:00.000Z",
+      },
+      {
+        id: "77777777-7777-4777-8777-777777777772",
+        receiving_account_id: acbPendingLink.id,
+        bank_bin: "970416",
+        account_number: "22334455",
+        va_account_number: null,
+        link_mode: "real_account",
+        notifies_debit: false,
+        status: "pending",
+        linked_at: null,
+        unlinked_at: null,
+        created_at: "2026-12-17T08:05:00.000Z",
+        updated_at: "2026-12-17T08:05:00.000Z",
+      },
+      {
+        id: "77777777-7777-4777-8777-777777777773",
+        receiving_account_id: acbFailedLink.id,
+        bank_bin: "970416",
+        account_number: "33445566",
+        va_account_number: null,
+        link_mode: "real_account",
+        notifies_debit: false,
+        status: "failed",
+        linked_at: null,
+        unlinked_at: null,
+        created_at: "2026-12-17T08:10:00.000Z",
+        updated_at: "2026-12-17T08:10:00.000Z",
+      },
+    ]
+
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") {
+        return { data: [acbVerified, acbPendingLink, acbFailedLink, acbReadyLink, tcbVerified] }
+      }
+      if (call.target === "rpc:managed_campaigns") return { data: campaignsFixture }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: tingeeLinks }
+      return { data: [] }
+    }
+
+    const { doc } = await render({ tingee: "returned" })
+    const text = doc.body.textContent ?? ""
+
+    expect(state.dbServiceCalls).toBe(0)
+    const tingeeCall = state.calls.find((c) => c.target === "tingee_links")
+    expect(tingeeCall).toBeDefined()
+    const selectArg = String(op(tingeeCall, "select")?.[0] ?? "")
+    expect(selectArg).not.toContain("session_nonce")
+    expect(selectArg).not.toContain("*")
+
+    expect(text).toContain("Đã quay lại từ trang xác nhận ngân hàng")
+    expect(text).toContain("Kết nối xác nhận tự động (Tingee)")
+    expect(text).toContain("Đã kết nối tự động")
+    expect(text).toContain("Tự động ghi nhận cả tiền ra (ACB)")
+    expect(text).toContain("Ngắt kết nối tự động")
+    expect(text).toContain("Đang chờ xác nhận ngân hàng")
+    expect(text).toContain("Kết nối không khớp — cần thử lại")
+    expect(text).toContain("Thử kết nối lại")
+    expect(text).toContain("Kết nối ngân hàng tự động")
+    expect(text).toContain("Dùng tải sao kê")
+    expect(text).toContain("Techcombank hiện chưa hỗ trợ kết nối tự động")
   })
 })

@@ -30,8 +30,10 @@ import type { SwapStatus } from "@/lib/account-swaps"
 import { bankLabel } from "@/lib/banks"
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format"
 import { ACCOUNT_KIND_LABELS, VERIFICATION_TRANSFER_AMOUNT } from "@/lib/receiving-accounts"
+import type { OrganizerTingeeLink, TingeeUiConfig } from "@/lib/tingee-links"
 
 import { bindAccount, releaseAccount } from "./actions"
+import { TingeeLinkPanel } from "./TingeeLinkPanel"
 
 export interface BindChoice {
   id: string
@@ -65,6 +67,11 @@ const SWAP_TONES: Record<SwapStatus, BadgeTone> = {
   cancelled: "neutral",
 }
 
+const DEFAULT_TINGEE_UI_CONFIG: TingeeUiConfig = {
+  configured: false,
+  enabledBankBins: [],
+}
+
 /**
  * Multi-bank receiving accounts workbench with allowlisted status/binding/bank
  * filters, clean "Tất cả" reset, active & historical binding lifecycle panels,
@@ -82,6 +89,8 @@ export function AccountLifecycleWorkbench({
   summary,
   filters,
   bindChoices,
+  tingeeLinksByAccount = {},
+  tingeeUiConfig = DEFAULT_TINGEE_UI_CONFIG,
 }: {
   items: readonly AccountWorkbenchItem[]
   filteredItems: readonly AccountWorkbenchItem[]
@@ -89,6 +98,8 @@ export function AccountLifecycleWorkbench({
   summary: AccountsWorkbenchSummary
   filters: AccountsWorkbenchFilters
   bindChoices: readonly BindChoice[]
+  tingeeLinksByAccount?: Readonly<Record<string, OrganizerTingeeLink>>
+  tingeeUiConfig?: TingeeUiConfig
 }) {
   const isFiltered = hasActiveAccountsFilters(filters)
 
@@ -200,7 +211,13 @@ export function AccountLifecycleWorkbench({
         ) : (
           <ul className="space-y-4">
             {filteredItems.map((item) => (
-              <AccountCard key={item.account.id} item={item} bindChoices={bindChoices} />
+              <AccountCard
+                key={item.account.id}
+                item={item}
+                bindChoices={bindChoices}
+                tingeeLink={tingeeLinksByAccount[item.account.id] ?? null}
+                tingeeUiConfig={tingeeUiConfig}
+              />
             ))}
           </ul>
         )}
@@ -211,7 +228,17 @@ export function AccountLifecycleWorkbench({
   )
 }
 
-function AccountCard({ item, bindChoices }: { item: AccountWorkbenchItem; bindChoices: readonly BindChoice[] }) {
+function AccountCard({
+  item,
+  bindChoices,
+  tingeeLink,
+  tingeeUiConfig,
+}: {
+  item: AccountWorkbenchItem
+  bindChoices: readonly BindChoice[]
+  tingeeLink: OrganizerTingeeLink | null
+  tingeeUiConfig: TingeeUiConfig
+}) {
   const { account, activeBinding: holder, historicalBindings, legalNameParity, unusableReason, canBind } = item
   const anyBindable = bindChoices.some((c) => !c.disabledReason)
 
@@ -329,6 +356,16 @@ function AccountCard({ item, bindChoices }: { item: AccountWorkbenchItem; bindCh
       )}
 
       {unusableReason && <Callout tone="warning">Tài khoản tạm không dùng được: {unusableReason}</Callout>}
+
+      <TingeeLinkPanel
+        accountId={account.id}
+        bankBin={account.bank_bin}
+        bankName={item.bankName}
+        isCrypto={account.channel === "crypto"}
+        isVerifiedAndUsable={account.verification_status === "verified" && unusableReason === null}
+        link={tingeeLink}
+        tingeeUiConfig={tingeeUiConfig}
+      />
 
       {canBind &&
         (bindChoices.length === 0 ? (

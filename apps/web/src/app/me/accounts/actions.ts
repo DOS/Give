@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache"
 
+import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
+import { bankLabel } from "@/lib/banks"
 import { getCampaignById, getOrganizer } from "@/lib/campaigns"
 import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
 import { isUuid } from "@/lib/ids"
@@ -20,7 +22,21 @@ import {
   registerAccountSchema,
 } from "@/lib/receiving-accounts"
 import { dbAs, dbService } from "@/lib/supabase"
+import {
+  fetchMyTingeeLinks,
+  TINGEE_ACCOUNT_TYPE_OPTIONS,
+  type OrganizerTingeeAccountType,
+} from "@/lib/tingee-links"
 import { firstError, formFields } from "@/lib/validation"
+import { isTechcombankBin } from "@/server/channels/tingee/banks"
+import { TingeeApiError } from "@/server/channels/tingee/client"
+import { isTingeeBankEnabled, isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
+import {
+  startTingeeBankLinkSession,
+  TingeeLinkError,
+  unlinkOrganizerTingeeLink,
+} from "@/server/channels/tingee/links"
+import { TingeeRpcError } from "@/server/channels/tingee/rpc"
 
 /**
  * Organizer actions on receiving accounts.
@@ -183,4 +199,162 @@ export async function releaseAccount(accountId: string, _state: ActionResult, _f
   revalidatePath("/me/accounts")
   revalidatePath(`/me/campaigns/${holder.campaign_id}`)
   return done("Đã nhả tài khoản khỏi chiến dịch. Bạn có thể gắn tài khoản này với chiến dịch khác.")
+}
+
+export type StartTingeeLinkResult =
+  | { ok: true; url: string; linkId: string; message: string }
+  | { ok: false; message: string }
+
+const VALID_ACCOUNT_TYPES: ReadonlySet<string> = new Set(TINGEE_ACCOUNT_TYPE_OPTIONS.map((o) => o.value))
+
+function buildTingeeReturnUrl(): string | undefined {
+  const origin = siteOrigin()
+  if (!origin || !origin.startsWith("https://")) return undefined
+  return `${origin}/me/accounts?tingee=returned`
+}
+
+/**
+ * Starts a hosted Tingee Bank Link session so the organizer can authorize
+ * automatic transfer notifications directly with their bank (Give never sees
+ * bank credentials or OTPs). Strictly owner-only: rejects co-organizers and
+ * staff acting on another user's receiving account.
+ */
+export async function startTingeeBankLink(
+  accountId: string,
+  accountType: OrganizerTingeeAccountType = "personal-account"
+): Promise<StartTingeeLinkResult> {
+  const session = await getSession()
+  if (!session) return { ok: false, message: SIGNED_OUT }
+  if (!isUuid(accountId)) {
+    return { ok: false, message: dbErrorMessage({ message: "GIVE_ACCOUNT_NOT_FOUND" }) }
+  }
+  if (!VALID_ACCOUNT_TYPES.has(accountType)) {
+    return { ok: false, message: "Hãy chọn loại tài khoản ngân hàng hợp lệ." }
+  }
+
+  const db = dbAs(session.accessToken)
+  let account, organizer
+  try {
+    ;[account, organizer] = await Promise.all([getAccount(db, accountId), getOrganizer(db, session.user.id)])
+  } catch (error) {
+    return { ok: false, message: dbErrorMessage(error as { message?: string; code?: string }) }
+  }
+
+  // Strictly owner-only: staff and co-organizers cannot link someone else's receiving account.
+  if (!account || account.owner_user_id !== session.user.id) {
+    return { ok: false, message: dbErrorMessage({ message: "GIVE_ACCOUNT_NOT_FOUND" }) }
+  }
+  if (account.channel === "crypto" || !account.bank_bin || !account.account_number) {
+    return { ok: false, message: "Chỉ tài khoản ngân hàng nội địa mới hỗ trợ kết nối xác nhận tự động." }
+  }
+  const unusable = accountUnusableReason(account, organizer)
+  if (unusable) {
+    return { ok: false, message: unusable }
+  }
+
+  if (!isTingeeConfigured()) {
+    return {
+      ok: false,
+      message: "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
+    }
+  }
+
+  const config = loadTingeeConfig()
+  const bankName = bankLabel(account.bank_bin)
+  if (isTechcombankBin(account.bank_bin) || !isTingeeBankEnabled(account.bank_bin, config)) {
+    return {
+      ok: false,
+      message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
+    }
+  }
+
+  try {
+    const started = await startTingeeBankLinkSession(dbService(), {
+      receivingAccountId: account.id,
+      bankBin: account.bank_bin,
+      accountNumber: account.account_number,
+      accountType,
+      redirectUrl: buildTingeeReturnUrl(),
+    })
+
+    revalidatePath("/me/accounts")
+    return {
+      ok: true,
+      url: started.sessionUrl,
+      linkId: started.linkId,
+      message: "Đang chuyển đến trang xác nhận của ngân hàng…",
+    }
+  } catch (error) {
+    if (error instanceof TingeeLinkError) {
+      if (error.code === "TINGEE_LINK_ALREADY_ACTIVE") {
+        return { ok: false, message: "Tài khoản này đã được kết nối tự động." }
+      }
+      if (error.code === "TINGEE_BANK_UNSUPPORTED" || error.code === "TINGEE_BANK_NOT_ENABLED") {
+        return {
+          ok: false,
+          message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
+        }
+      }
+      if (error.code === "TINGEE_NOT_CONFIGURED") {
+        return {
+          ok: false,
+          message: "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
+        }
+      }
+    }
+    if (error instanceof TingeeRpcError) {
+      return { ok: false, message: dbErrorMessage({ message: error.code }) }
+    }
+    if (error instanceof TingeeApiError) {
+      return {
+        ok: false,
+        message: "Chưa kết nối được tới cổng xác nhận ngân hàng lúc này. Hãy thử lại sau ít phút.",
+      }
+    }
+    return { ok: false, message: "Có lỗi xảy ra khi bắt đầu kết nối ngân hàng. Hãy thử lại sau." }
+  }
+}
+
+/**
+ * Unlinks an active or pending Tingee connection for one of the organizer's
+ * own receiving accounts, cleanly falling back to `statement_import`.
+ */
+export async function unlinkTingeeBankLink(
+  accountId: string,
+  _state: ActionResult,
+  _form: FormData
+): Promise<ActionResult> {
+  const session = await getSession()
+  if (!session) return fail(SIGNED_OUT)
+  if (!isUuid(accountId)) return fail(dbErrorMessage({ message: "GIVE_ACCOUNT_NOT_FOUND" }))
+
+  const db = dbAs(session.accessToken)
+  let account, linksByAccount
+  try {
+    ;[account, linksByAccount] = await Promise.all([getAccount(db, accountId), fetchMyTingeeLinks(db, [accountId])])
+  } catch (error) {
+    return fail(dbErrorMessage(error as { message?: string; code?: string }))
+  }
+
+  // Strictly owner-only: staff and co-organizers cannot unlink someone else's receiving account.
+  if (!account || account.owner_user_id !== session.user.id) {
+    return fail(dbErrorMessage({ message: "GIVE_ACCOUNT_NOT_FOUND" }))
+  }
+
+  const link = linksByAccount[account.id]
+  if (!link || (link.status !== "active" && link.status !== "pending")) {
+    return fail(dbErrorMessage({ message: "GIVE_TINGEE_LINK_NOT_FOUND" }))
+  }
+
+  try {
+    await unlinkOrganizerTingeeLink(dbService(), link.id, "organizer_unlinked")
+  } catch (error) {
+    if (error instanceof TingeeRpcError) {
+      return fail(dbErrorMessage({ message: error.code }))
+    }
+    return fail("Chưa ngắt được kết nối tự động lúc này. Hãy thử lại sau.")
+  }
+
+  revalidatePath("/me/accounts")
+  return done("Đã ngắt kết nối tự động. Tài khoản tiếp tục dùng hình thức tải sao kê ngân hàng.")
 }

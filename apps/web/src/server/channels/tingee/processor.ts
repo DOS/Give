@@ -13,9 +13,12 @@ import {
   type TingeeClient,
 } from "./client"
 import { isTingeeConfigured, loadTingeeConfig, TingeeConfigError, type TingeeConfig } from "./config"
+import { confirmTingeeBankLinkWebhook } from "./links"
 import {
+  isTingeeBankLinkWebhook,
   isZeroCustodyRefusalCode,
   normalizeTingeeApiTransaction,
+  parseTingeeBankLinkWebhook,
   parseTingeeWebhookPayload,
   TingeeNormalizeError,
   verifyWebhookAgainstApiTransaction,
@@ -171,6 +174,33 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
       }
       if (!authenticity.signatureValid) {
         throw new InboundError("TINGEE_SIGNATURE_INVALID", true)
+      }
+
+      if (isTingeeBankLinkWebhook(event.payload)) {
+        const bankLinkWebhook = parseTingeeBankLinkWebhook(event.payload)
+        let client = deps.client
+        if (!client) {
+          if (!checkConfigured()) {
+            throw new InboundError("TINGEE_NOT_CONFIGURED", false)
+          }
+          const cfg = loadCfg()
+          if (bankLinkWebhook.clientId && bankLinkWebhook.clientId !== cfg.clientId) {
+            throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", false)
+          }
+          client = createTingeeClient(cfg, { timeoutMs: PROCESSOR_CONFIRM_TIMEOUT_MS })
+        } else if (deps.loadConfig) {
+          const cfg = deps.loadConfig()
+          if (bankLinkWebhook.clientId && bankLinkWebhook.clientId !== cfg.clientId) {
+            throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", false)
+          }
+        }
+
+        await confirmTingeeBankLinkWebhook(db, bankLinkWebhook, client, {
+          retryDelayMs,
+          sleep: sleepFn,
+          signal,
+        })
+        return
       }
 
       const webhookTx = parseTingeeWebhookPayload(event.payload)

@@ -63,6 +63,26 @@ export function isZeroCustodyRefusalCode(code: string): boolean {
   return code === "TINGEE_UNSUPPORTED_CASH_FLOW_SOURCE" || code === "TINGEE_UNSUPPORTED_CURRENCY"
 }
 
+export const TINGEE_BANK_LINK_EVENT_TYPES = ["bank-link", "bank-delete-va"] as const
+export type TingeeBankLinkEventType = (typeof TINGEE_BANK_LINK_EVENT_TYPES)[number]
+
+export interface ParsedTingeeBankLinkWebhook {
+  eventType: TingeeBankLinkEventType
+  clientId: string | null
+  merchantId: string | null
+  shopId: string | null
+  merchantAccountNumberId: string | null
+  accountType: string | null
+  vaAccountNumber: string | null
+  accountNumber: string | null
+  accountName: string | null
+  rawBank: string | null
+  bankBin: string | null
+  status: string | null
+  metadata: string | null
+  sanitizedRaw: Record<string, unknown>
+}
+
 export interface ParsedTingeeWebhook {
   clientId: string | null
   transactionId: string | null
@@ -115,6 +135,71 @@ function headerValue(headers: Headers | Readonly<Record<string, string | undefin
     }
   }
   return null
+}
+
+/** Detects Tingee `bank-link` or `bank-delete-va` webhook events (distinct from payment & url-validation webhooks). */
+export function isTingeeBankLinkWebhook(payload: unknown): boolean {
+  if (!isPlainRecord(payload)) return false
+  if (payload.transactionCode !== undefined && payload.transactionCode !== null) return false
+  const rawType = typeof payload.type === "string" ? payload.type.trim().toLowerCase() : ""
+  return rawType === "bank-link" || rawType === "bank-delete-va"
+}
+
+function optionalIdToken(value: unknown): string | null {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) {
+    return String(value)
+  }
+  if (typeof value === "string") {
+    if (hasNullByte(value)) throw new TingeeNormalizeError("TINGEE_PAYLOAD_INVALID")
+    const trimmed = value.trim()
+    return trimmed === "" ? null : trimmed
+  }
+  if (value === undefined || value === null) return null
+  throw new TingeeNormalizeError("TINGEE_PAYLOAD_INVALID")
+}
+
+export function parseTingeeBankLinkWebhook(payload: unknown): ParsedTingeeBankLinkWebhook {
+  if (!isPlainRecord(payload) || !isTingeeBankLinkWebhook(payload)) {
+    throw new TingeeNormalizeError("TINGEE_PAYLOAD_INVALID")
+  }
+
+  const eventType = String(payload.type).trim().toLowerCase() as TingeeBankLinkEventType
+  const clientId = optionalCleanString(payload.clientId)
+  const merchantId = optionalIdToken(payload.merchantId)
+  const shopId = optionalIdToken(payload.shopId)
+  const merchantAccountNumberId = optionalIdToken(payload.merchantAccountNumberId)
+  const accountType = optionalCleanString(payload.accountType)
+  const vaAccountNumber = normalizeAccountToken(optionalCleanString(payload.vaAccountNumber))
+  const accountNumber = normalizeAccountToken(optionalCleanString(payload.accountNumber))
+  const accountName = optionalCleanString(payload.accountName)
+  const rawBank =
+    optionalCleanString(payload.bankBin) ??
+    optionalCleanString(payload.bankName) ??
+    optionalCleanString(payload.bank)
+  const bankBin = rawBank ? resolveTingeeBankBin(rawBank) : null
+  const rawStatus = optionalCleanString(payload.status)
+  const status = rawStatus ? rawStatus.toLowerCase() : null
+  const metadata = optionalCleanString(payload.metadata)
+  if (metadata && metadata.length > 1_000) {
+    throw new TingeeNormalizeError("TINGEE_PAYLOAD_INVALID")
+  }
+
+  return {
+    eventType,
+    clientId,
+    merchantId,
+    shopId,
+    merchantAccountNumberId,
+    accountType,
+    vaAccountNumber,
+    accountNumber,
+    accountName,
+    rawBank,
+    bankBin,
+    status,
+    metadata,
+    sanitizedRaw: scrubRawRecord(payload),
+  }
 }
 
 /** Detects Tingee's `webhook-type: url-validation` endpoint verification challenge. */
