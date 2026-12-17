@@ -43,6 +43,12 @@ import { TingeeRpcError } from "@/server/channels/tingee/rpc"
  */
 
 const SIGNED_OUT = "Phiên đăng nhập đã hết. Hãy đăng nhập lại."
+const TINGEE_NOT_ENABLED_MESSAGE =
+  "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường."
+
+function bankNotEnabledMessage(bankName: string): string {
+  return `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`
+}
 
 /** Declares a bank account for receiving money; the page then shows its verification code. */
 export async function registerAccount(_state: ActionResult, form: FormData): Promise<ActionResult> {
@@ -245,18 +251,12 @@ export async function startTingeeBankLink(
   }
 
   if (!isTingeeConfigured()) {
-    return {
-      ok: false,
-      message: "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
-    }
+    return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
   }
 
   const config = loadTingeeConfig()
   if (config.merchantId === undefined) {
-    return {
-      ok: false,
-      message: "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
-    }
+    return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
   }
 
   const bankName = bankLabel(account.bank_bin)
@@ -267,10 +267,7 @@ export async function startTingeeBankLink(
     bankCap.linkMode !== "real_account" ||
     !isTingeeBankEnabled(account.bank_bin, config)
   ) {
-    return {
-      ok: false,
-      message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
-    }
+    return { ok: false, message: bankNotEnabledMessage(bankName) }
   }
 
   try {
@@ -299,27 +296,17 @@ export async function startTingeeBankLink(
         error.code === "TINGEE_BANK_NOT_ENABLED" ||
         error.code === "TINGEE_VA_LINK_NOT_READY"
       ) {
-        return {
-          ok: false,
-          message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
-        }
+        return { ok: false, message: bankNotEnabledMessage(bankName) }
       }
       if (error.code === "TINGEE_NOT_CONFIGURED" || error.code === "TINGEE_MERCHANT_ID_REQUIRED") {
-        return {
-          ok: false,
-          message:
-            "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
-        }
+        return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
       }
     }
     if (error instanceof TingeeRpcError) {
       return { ok: false, message: dbErrorMessage({ message: error.code }) }
     }
     if (error instanceof TingeeApiError) {
-      return {
-        ok: false,
-        message: "Chưa kết nối được tới cổng xác nhận ngân hàng lúc này. Hãy thử lại sau ít phút.",
-      }
+      return { ok: false, message: "Chưa kết nối được tới cổng xác nhận ngân hàng lúc này. Hãy thử lại sau ít phút." }
     }
     return { ok: false, message: "Có lỗi xảy ra khi bắt đầu kết nối ngân hàng. Hãy thử lại sau." }
   }
@@ -343,9 +330,10 @@ export async function unlinkTingeeBankLink(
   }
 
   const db = dbAs(session.accessToken)
+  const targetIds = [accountId]
   let account, linksByAccount
   try {
-    ;[account, linksByAccount] = await Promise.all([getAccount(db, accountId), fetchMyTingeeLinks(db, [accountId])])
+    ;[account, linksByAccount] = await Promise.all([getAccount(db, accountId), fetchMyTingeeLinks(db, targetIds)])
   } catch (error) {
     return fail(dbErrorMessage(error as { message?: string; code?: string }))
   }
