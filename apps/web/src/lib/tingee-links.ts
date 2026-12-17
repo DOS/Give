@@ -61,9 +61,7 @@ const STATUS_PRIORITY: Record<OrganizerTingeeLinkStatus, number> = {
  * account (`active` > `pending` > most recent `failed` only when no newer
  * `unlinked` row superseded it; `rows` are ordered newest-first).
  */
-export function selectDisplayTingeeLinks(
-  rows: readonly OrganizerTingeeLink[]
-): Record<string, OrganizerTingeeLink> {
+export function selectDisplayTingeeLinks(rows: readonly OrganizerTingeeLink[]): Record<string, OrganizerTingeeLink> {
   const result: Record<string, OrganizerTingeeLink> = {}
   const sawNewerUnlinked = new Set<string>()
   for (const row of rows) {

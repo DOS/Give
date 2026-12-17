@@ -495,8 +495,7 @@ export async function activateTingeeLink(
   }
 
   const linkId = typeof raw.link_id === "string" && raw.link_id.trim() !== "" ? raw.link_id.trim() : input.linkId
-  const receivingAccountId =
-    typeof raw.receiving_account_id === "string" ? raw.receiving_account_id.trim() : ""
+  const receivingAccountId = typeof raw.receiving_account_id === "string" ? raw.receiving_account_id.trim() : ""
 
   if (raw.outcome === "activated" && receivingAccountId !== "") {
     return {

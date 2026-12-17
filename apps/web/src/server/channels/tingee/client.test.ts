@@ -376,9 +376,7 @@ describe("TingeeClient", () => {
     await expect(client.createBankLinkSession({ allowedBanks: ["TCB"] })).rejects.toMatchObject({
       code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
     })
-    await expect(
-      client.createBankLinkSession({ redirectUrl: "http://insecure.example/cb" })
-    ).rejects.toMatchObject({
+    await expect(client.createBankLinkSession({ redirectUrl: "http://insecure.example/cb" })).rejects.toMatchObject({
       code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
     })
     await expect(client.createBankLinkSession({ metadata: "a".repeat(1001) })).rejects.toMatchObject({

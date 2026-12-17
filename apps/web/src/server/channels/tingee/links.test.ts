@@ -314,7 +314,8 @@ describe("startTingeeBankLinkSession", () => {
       { name: "Quỹ Minh Bạch", phoneNumber: "0901234567", email: undefined },
       undefined
     )
-    expect(op(calls.find((c) => c.target === "rpc:create_pending_tingee_link"), "args")?.[0]).toMatchObject({
+    const createRpc = calls.find((c) => c.target === "rpc:create_pending_tingee_link")
+    expect(op(createRpc, "args")?.[0]).toMatchObject({
       p_tingee_merchant_id: "7788",
     })
   })
@@ -333,6 +334,8 @@ describe("confirmTingeeBankLinkWebhook", () => {
     status: "success",
     metadata: encodeTingeeLinkMetadata(LINK_ID, NONCE),
   }
+
+  const noopSleep = { sleep: async () => {} }
 
   it("verifies nonce, confirms real account via get-va-paging (with ACB debit detection), and activates link", async () => {
     const calls: Call[] = []
@@ -353,7 +356,7 @@ describe("confirmTingeeBankLinkWebhook", () => {
     const client = makeMockClient({ getVaPaging })
 
     const parsed = parseTingeeBankLinkWebhook(validBankLinkPayload)
-    const outcome = await confirmTingeeBankLinkWebhook(db, parsed, client, { sleep: async () => {} })
+    const outcome = await confirmTingeeBankLinkWebhook(db, parsed, client, noopSleep)
 
     expect(outcome).toEqual({
       outcome: "activated",
@@ -361,7 +364,8 @@ describe("confirmTingeeBankLinkWebhook", () => {
       receivingAccountId: ACCOUNT_ID,
     })
     expect(getVaPaging).toHaveBeenCalledTimes(1)
-    expect(op(calls.find((c) => c.target === "rpc:activate_tingee_link"), "args")?.[0]).toEqual({
+    const activateRpc = calls.find((c) => c.target === "rpc:activate_tingee_link")
+    expect(op(activateRpc, "args")?.[0]).toEqual({
       p_link_id: LINK_ID,
       p_merchant_account_number_id: "501",
       p_verified_bank_bin: TINGEE_ACB_BIN,
@@ -457,25 +461,22 @@ describe("confirmTingeeBankLinkWebhook", () => {
 
     // Missing metadata cannot bypass session_nonce verification to activate a pending link
     const noMetaPayload = parseTingeeBankLinkWebhook({ ...validBankLinkPayload, metadata: undefined })
-    await expect(
-      confirmTingeeBankLinkWebhook(
-        fakeDb(() => ({ data: [] })) as unknown as Db,
-        noMetaPayload,
-        client,
-        { sleep: async () => {} }
-      )
-    ).rejects.toMatchObject({ code: "TINGEE_LINK_METADATA_REQUIRED", final: false })
+    const noMetaDb = fakeDb(() => ({ data: [] })) as unknown as Db
+    await expect(confirmTingeeBankLinkWebhook(noMetaDb, noMetaPayload, client, noopSleep)).rejects.toMatchObject({
+      code: "TINGEE_LINK_METADATA_REQUIRED",
+      final: false,
+    })
 
     // Closed/unlinked session webhook ends final=true so abandoned sessions never pile up in staff queue
     const closedDb = fakeDb((call) => {
       if (call.target === "tingee_links") return { data: makePendingRow({ status: "unlinked" }) }
       return { data: null }
     }) as unknown as Db
-    await expect(
-      confirmTingeeBankLinkWebhook(closedDb, parseTingeeBankLinkWebhook(validBankLinkPayload), client, {
-        sleep: async () => {},
-      })
-    ).rejects.toMatchObject({ code: "TINGEE_LINK_SESSION_CLOSED", final: true })
+    const validParsed = parseTingeeBankLinkWebhook(validBankLinkPayload)
+    await expect(confirmTingeeBankLinkWebhook(closedDb, validParsed, client, noopSleep)).rejects.toMatchObject({
+      code: "TINGEE_LINK_SESSION_CLOSED",
+      final: true,
+    })
 
     // Conflicting webhook merchantId is refused before calling get-va-paging
     const wrongMerchantPayload = parseTingeeBankLinkWebhook({ ...validBankLinkPayload, merchantId: 9999 })
@@ -504,12 +505,11 @@ describe("confirmTingeeBankLinkWebhook", () => {
       .mockResolvedValueOnce({ totalCount: 1, items: [makeVaRecord()] })
     const client = makeMockClient({ getVaPaging })
 
-    const recovered = await confirmTingeeBankLinkWebhook(
-      db,
-      parseTingeeBankLinkWebhook(validBankLinkPayload),
-      client,
-      { retryDelayMs: 10, sleep: sleepSpy }
-    )
+    const parsedPayload = parseTingeeBankLinkWebhook(validBankLinkPayload)
+    const recovered = await confirmTingeeBankLinkWebhook(db, parsedPayload, client, {
+      retryDelayMs: 10,
+      sleep: sleepSpy,
+    })
     expect(recovered.outcome).toBe("activated")
     expect(sleepSpy).toHaveBeenCalledTimes(1)
     expect(getVaPaging).toHaveBeenCalledTimes(2)
@@ -525,17 +525,13 @@ describe("confirmTingeeBankLinkWebhook", () => {
     const deleteGetVaPaging = vi.fn().mockResolvedValueOnce({ totalCount: 0, items: [] })
     const deleteClient = makeMockClient({ getVaPaging: deleteGetVaPaging })
 
-    const unlinked = await confirmTingeeBankLinkWebhook(
-      deleteDb,
-      parseTingeeBankLinkWebhook({
-        type: "bank-delete-va",
-        merchantAccountNumberId: 501,
-        bankBin: TINGEE_ACB_BIN,
-        vaAccountNumber: "16888899",
-      }),
-      deleteClient,
-      { sleep: async () => {} }
-    )
+    const deletePayload = parseTingeeBankLinkWebhook({
+      type: "bank-delete-va",
+      merchantAccountNumberId: 501,
+      bankBin: TINGEE_ACB_BIN,
+      vaAccountNumber: "16888899",
+    })
+    const unlinked = await confirmTingeeBankLinkWebhook(deleteDb, deletePayload, deleteClient, noopSleep)
     expect(deleteGetVaPaging).toHaveBeenCalledWith(
       expect.objectContaining({ filter: undefined }),
       expect.any(AbortSignal)
@@ -545,7 +541,8 @@ describe("confirmTingeeBankLinkWebhook", () => {
       linkId: LINK_ID,
       receivingAccountId: ACCOUNT_ID,
     })
-    expect(op(deleteCalls.find((c) => c.target === "rpc:unlink_tingee_link"), "args")?.[0]).toEqual({
+    const deleteUnlinkRpc = deleteCalls.find((c) => c.target === "rpc:unlink_tingee_link")
+    expect(op(deleteUnlinkRpc, "args")?.[0]).toEqual({
       p_link_id: LINK_ID,
       p_reason: "tingee_webhook_delete_va",
     })
@@ -564,7 +561,8 @@ describe("confirmTingeeBankLinkWebhook", () => {
       })
     ).toEqual({ unlinked: true, providerRevoked: false, requiresBankAppRevocation: true })
     expect(deleteVaMock).not.toHaveBeenCalled()
-    expect(op(acbUnlinkCalls.find((c) => c.target === "rpc:unlink_tingee_link"), "args")?.[0]).toEqual({
+    const acbUnlinkRpc = acbUnlinkCalls.find((c) => c.target === "rpc:unlink_tingee_link")
+    expect(op(acbUnlinkRpc, "args")?.[0]).toEqual({
       p_link_id: LINK_ID,
       p_reason: "organizer_unlinked",
     })

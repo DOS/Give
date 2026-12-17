@@ -470,7 +470,7 @@ describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     bank_bin: "970416",
     account_number: "1234567890",
     va_account_number: null,
-    link_mode: "real_account",
+    link_mode: "real_account" as const,
     notifies_debit: true,
     status: "active",
     linked_at: "2026-12-17T08:00:00.000Z",

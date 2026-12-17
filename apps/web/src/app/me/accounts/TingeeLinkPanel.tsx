@@ -143,12 +143,7 @@ export function TingeeLinkPanel({
             )}
           </div>
           <div>
-            <Button
-              ref={unlinkTriggerRef}
-              type="button"
-              variant="secondary"
-              onClick={() => setConfirmUnlinkOpen(true)}
-            >
+            <Button ref={unlinkTriggerRef} type="button" variant="secondary" onClick={() => setConfirmUnlinkOpen(true)}>
               Ngắt kết nối tự động
             </Button>
           </div>
@@ -191,12 +186,7 @@ export function TingeeLinkPanel({
             </div>
           )}
           <div>
-            <Button
-              ref={unlinkTriggerRef}
-              type="button"
-              variant="ghost"
-              onClick={() => setConfirmUnlinkOpen(true)}
-            >
+            <Button ref={unlinkTriggerRef} type="button" variant="ghost" onClick={() => setConfirmUnlinkOpen(true)}>
               Hủy kết nối đang chờ
             </Button>
           </div>
@@ -221,9 +211,7 @@ export function TingeeLinkPanel({
             </p>
           ) : !bankEnabled ? (
             <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-              <span>
-                {bankName} hiện chưa hỗ trợ kết nối tự động — bạn vẫn tải sao kê ngân hàng như bình thường.
-              </span>
+              <span>{bankName} hiện chưa hỗ trợ kết nối tự động — bạn vẫn tải sao kê ngân hàng như bình thường.</span>
               <InfoTip label="Giải thích phạm vi ngân hàng hỗ trợ kết nối tự động">
                 Hiện Give mở kết nối tự động trước cho ngân hàng ACB. Các ngân hàng khác như Techcombank vẫn dùng tải
                 sao kê ngân hàng đầy đủ và minh bạch như bình thường.
@@ -295,12 +283,7 @@ export function TingeeLinkPanel({
             : "Give sẽ ngừng nhận và không lưu thêm thông báo chuyển khoản tự động cho tài khoản này. Các giao dịch đã ghi nhận vẫn giữ nguyên, và bạn tiếp tục cập nhật bằng cách tải sao kê ngân hàng. Nếu muốn hủy hoàn toàn quyền chia sẻ biến động phía ngân hàng, bạn có thể tắt thêm trong ứng dụng ngân hàng của mình."}
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={isUnlinking}
-            onClick={() => setConfirmUnlinkOpen(false)}
-          >
+          <Button type="button" variant="secondary" disabled={isUnlinking} onClick={() => setConfirmUnlinkOpen(false)}>
             Giữ nguyên
           </Button>
           <form action={unlinkFormAction}>

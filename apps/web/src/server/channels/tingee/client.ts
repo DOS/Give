@@ -383,11 +383,7 @@ function validateTingeeHostedUrl(raw: unknown, apiBaseUrl: string): string {
 
 function normalizeBankCode(raw: string): string {
   const code = raw.trim().toUpperCase()
-  if (
-    !SAFE_BANK_CODE_RE.test(code) ||
-    code === TINGEE_BAOKIM_CODE ||
-    isExplicitlyUnsupportedTingeeBank(code)
-  ) {
+  if (!SAFE_BANK_CODE_RE.test(code) || code === TINGEE_BAOKIM_CODE || isExplicitlyUnsupportedTingeeBank(code)) {
     throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
   }
   return code

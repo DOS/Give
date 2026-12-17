@@ -81,7 +81,8 @@ export default async function MyAccountsPage({
   try {
     data = await fetchAccountsWorkbenchData(db, session.user.id)
     if (data.organizer && data.accounts.length > 0) {
-      tingeeLinksByAccount = await fetchMyTingeeLinks(db, data.accounts.map((a) => a.id))
+      const accountIds = data.accounts.map((a) => a.id)
+      tingeeLinksByAccount = await fetchMyTingeeLinks(db, accountIds)
     }
   } catch (error) {
     if (isSessionRejected(error)) {

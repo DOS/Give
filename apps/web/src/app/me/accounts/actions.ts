@@ -301,8 +301,7 @@ export async function startTingeeBankLink(
       ) {
         return {
           ok: false,
-          message:
-            `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
+          message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
         }
       }
       if (error.code === "TINGEE_NOT_CONFIGURED" || error.code === "TINGEE_MERCHANT_ID_REQUIRED") {

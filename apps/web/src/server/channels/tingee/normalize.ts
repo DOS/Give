@@ -173,9 +173,7 @@ export function parseTingeeBankLinkWebhook(payload: unknown): ParsedTingeeBankLi
   const accountNumber = normalizeAccountToken(optionalCleanString(payload.accountNumber))
   const accountName = optionalCleanString(payload.accountName)
   const rawBank =
-    optionalCleanString(payload.bankBin) ??
-    optionalCleanString(payload.bankName) ??
-    optionalCleanString(payload.bank)
+    optionalCleanString(payload.bankBin) ?? optionalCleanString(payload.bankName) ?? optionalCleanString(payload.bank)
   const bankBin = rawBank ? resolveTingeeBankBin(rawBank) : null
   const rawStatus = optionalCleanString(payload.status)
   const status = rawStatus ? rawStatus.toLowerCase() : null

@@ -371,7 +371,7 @@ function vaRecordMatchesWebhook(
     vaAccountNumber: string | null
     accountNumber: string | null
     merchantAccountNumberId: string | null
-    merchantId: number | undefined
+    merchantId?: number
   }
 ): boolean {
   if (row.status.trim().toLowerCase() !== "active") return false
