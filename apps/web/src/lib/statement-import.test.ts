@@ -27,6 +27,8 @@ import {
   reconciliationAuditSummary,
   resolutionLabel,
   rowStatusLabel,
+  STATEMENT_UPLOAD_CHANNELS,
+  supportsStatementUpload,
   uploadErrorMessage,
   withoutVoidCandidates,
   type AccountBindingView,
@@ -56,6 +58,8 @@ describe("labels", () => {
       ].sort()
     )
     expect(ambiguousReasonLabel("balance_break")).toContain("Số dư chạy")
+    expect(ambiguousReasonLabel("provider_id_conflict")).toContain("Tingee")
+    expect(ambiguousReasonLabel("possible_recorded")).toContain("Tingee")
     expect(ambiguousReasonLabel("event_dismissed")).toContain("không phải giao dịch thật")
     expect(ambiguousReasonLabel("event_dismissed")).not.toContain("chưa xử lý được ở đây")
     expect(ambiguousReasonLabel("something_new")).toBe("something_new")
@@ -81,6 +85,12 @@ describe("labels", () => {
       "Có một dòng giao dịch không hợp lệ (số tiền, ngày hoặc mã giao dịch) (dòng 7 của file)."
     )
     expect(uploadErrorMessage("GIVE_NOT_ALLOWED")).toBe("Bạn không có quyền thực hiện thao tác này.")
+    expect(uploadErrorMessage("STATEMENT_CHANNEL_NOT_SUPPORTED")).toBe(
+      "Tài khoản này không hỗ trợ tải sao kê ngân hàng lên."
+    )
+    expect(uploadErrorMessage("GIVE_IMPORT_CHANNEL_NOT_SUPPORTED")).toBe(
+      "Tài khoản này không hỗ trợ tải sao kê ngân hàng lên."
+    )
     expect(uploadErrorMessage("processing_failed")).toBe("Có lỗi xảy ra. Hãy thử lại sau.")
     // Not raised on this path today; worded in case it is (DOS/Give#148).
     expect(uploadErrorMessage("GIVE_ACCOUNT_OWNER_MISMATCH", 4)).toBe(
@@ -105,13 +115,35 @@ describe("labels", () => {
 })
 
 describe("listUploadAccounts", () => {
-  it("lists the caller's own statement accounts", async () => {
+  it("accepts statement_import and tingee channels and refuses all others (DOS/Give#57)", () => {
+    expect(STATEMENT_UPLOAD_CHANNELS).toEqual(["statement_import", "tingee"])
+    expect(supportsStatementUpload("statement_import")).toBe(true)
+    expect(supportsStatementUpload("tingee")).toBe(true)
+    for (const channel of ["bank_api", "payos", "crypto", "", null, undefined]) {
+      expect(supportsStatementUpload(channel), String(channel)).toBe(false)
+    }
+  })
+
+  it("lists the caller's own statement_import and tingee accounts", async () => {
     const calls: Call[] = []
-    const db = fakeDb(() => ({ data: [] }), calls) as unknown as Db
-    await listUploadAccounts(db, USER, false)
+    const db = fakeDb(
+      () => ({
+        data: [
+          { id: "a", owner_user_id: USER, channel: "tingee", verification_status: "verified" },
+          { id: "b", owner_user_id: USER, channel: "statement_import", verification_status: "verified" },
+        ],
+      }),
+      calls
+    ) as unknown as Db
+    const accounts = await listUploadAccounts(db, USER, false)
+    expect(accounts.map((a) => [a.id, a.channel])).toEqual([
+      ["a", "tingee"],
+      ["b", "statement_import"],
+    ])
+    expect(String(op(calls[0], "select")?.[0])).toContain("channel")
     expect(calls[0].ops).toEqual(
       expect.arrayContaining([
-        ["eq", "channel", "statement_import"],
+        ["in", "channel", ["statement_import", "tingee"]],
         ["neq", "verification_status", "rejected"],
         ["eq", "owner_user_id", USER],
       ])
@@ -285,9 +317,15 @@ describe("listReconciliationAudit", () => {
         "statement_import_row.balance_confirmed",
         "statement_review_settings.update",
         "campaign_statement_trust.restore",
+        "tingee_bank_id_rule.set",
+        "bank_transaction_source.enrich_bank_reference",
       ],
     ])
     expect(AUDIT_ACTION_LABELS["bank_transaction.explain_inbound"]).toBe("Giải trình tiền vào không phải tiền ủng hộ")
+    expect(AUDIT_ACTION_LABELS["tingee_bank_id_rule.set"]).toBe("Cập nhật quy tắc khớp mã ngân hàng Tingee")
+    expect(AUDIT_ACTION_LABELS["bank_transaction_source.enrich_bank_reference"]).toBe(
+      "Bổ sung mã tham chiếu ngân hàng từ Tingee"
+    )
   })
 
   it("formats audit entries including not_a_transaction resolutions (DOS/Give#78)", () => {
@@ -610,6 +648,26 @@ describe("finance review threshold (DOS/Give#57)", () => {
         after: { daily_limit_vnd: 40000000, note: "JOY" },
       })
     ).toMatch(/^Giới hạn mỗi ngày từ .*100\.000\.000.* thành .*40\.000\.000.*: JOY$/)
+    expect(
+      reconciliationAuditSummary({
+        ...base,
+        entity: "tingee_bank_id_rule",
+        entity_id: "970436",
+        action: "tingee_bank_id_rule.set",
+        before: null,
+        after: { id_equality_proven: true, evidence_note: "Khớp 100% mã FT trên sao kê VCB" },
+      })
+    ).toBe("Vietcombank: đã chứng minh trùng mã giao dịch: Khớp 100% mã FT trên sao kê VCB")
+    expect(
+      reconciliationAuditSummary({
+        ...base,
+        entity: "bank_transaction_source",
+        entity_id: "s1",
+        action: "bank_transaction_source.enrich_bank_reference",
+        before: null,
+        after: { bank_reference: "FT263001", bank_transaction_id: "tx-1", via: "reconcile" },
+      })
+    ).toBe("Bổ sung mã tham chiếu FT263001 cho giao dịch tx-1 qua đối soát Tingee")
   })
 })
 

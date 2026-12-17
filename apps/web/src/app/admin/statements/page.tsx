@@ -214,6 +214,11 @@ function QueueCard({
   targets: DuplicateTargets
 }) {
   const candidateTx = candidate?.bank_transaction_id ?? null
+  const hasStatementCandidate = Boolean(row.candidate_row_id && !voidCandidate)
+  const hasTingeeTarget = targets.shown.some((tx) => tx.source === "tingee")
+  const needsExternalCandidateOverride =
+    !hasStatementCandidate &&
+    (hasTingeeTarget || row.ambiguous_reason === "provider_id_conflict" || row.ambiguous_reason === "possible_recorded")
   return (
     <ItemCard>
       <div className="space-y-3">
@@ -276,6 +281,7 @@ function QueueCard({
                         {tx.description ?? "—"}
                         {tx.counterparty_name ? ` · ${tx.counterparty_name}` : ""}{" "}
                         <MachineId className="text-muted">{tx.provider_tx_id}</MachineId>
+                        {tx.source === "tingee" && <span className="text-muted"> (Tingee)</span>}
                         {tx.id === candidateTx && (
                           <span className="text-muted"> (dòng trước ứng với giao dịch này)</span>
                         )}
@@ -305,9 +311,11 @@ function QueueCard({
             <p className="text-sm text-muted">
               Chỉ chọn khi bạn đã thấy giao dịch này trên sao kê của ngân hàng và nó chưa được ghi.
             </p>
-            {/* A void candidate is no earlier transaction: the import says so by itself. */}
-            {voidCandidate && <input type="hidden" name="override_candidate" value="on" />}
-            {row.candidate_row_id && !voidCandidate && (
+            {/* A void candidate is no earlier transaction, unless an external Tingee match still needs confirmation. */}
+            {voidCandidate && !needsExternalCandidateOverride && (
+              <input type="hidden" name="override_candidate" value="on" />
+            )}
+            {hasStatementCandidate ? (
               <label className="flex cursor-pointer items-start gap-3 text-sm">
                 <input
                   type="checkbox"
@@ -320,7 +328,21 @@ function QueueCard({
                   trước.
                 </span>
               </label>
-            )}
+            ) : needsExternalCandidateOverride ? (
+              <label className="flex cursor-pointer items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  name="override_candidate"
+                  required
+                  className="mt-1 size-4 shrink-0 accent-primary"
+                />
+                <span className="min-w-0">
+                  {hasTingeeTarget
+                    ? "Tôi đã đối chiếu: đây là giao dịch mới, khác với giao dịch đã ghi qua Tingee."
+                    : "Tôi đã đối chiếu: đây là giao dịch mới, khác với giao dịch đã ghi trước đó."}
+                </span>
+              </label>
+            ) : null}
             <NoteField id={`import-note-${row.id}`} />
             <SubmitButton>Nhập thành giao dịch mới</SubmitButton>
           </ActionForm>

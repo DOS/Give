@@ -8,7 +8,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { QueueRow } from "@/lib/statement-import"
+import type { DuplicateTargets, QueueRow } from "@/lib/statement-import"
 
 const VIEWER = "11111111-1111-4111-8111-111111111111"
 const ACCOUNT = "bbbbbbbb-0000-4000-8000-000000000001"
@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   } | null,
   queue: [] as unknown[],
   blocks: [] as unknown[] | null,
+  targets: { shown: [], total: 0 } as DuplicateTargets,
 }))
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
@@ -48,7 +49,7 @@ vi.mock("@/lib/statement-import", async (original) => ({
   getCandidateRows: vi.fn(async () => ({ rows: new Map(), voidIds: new Set() })),
   accountOwners: vi.fn(async () => new Map()),
   listAccountBindings: vi.fn(async () => []),
-  listDuplicateTargets: vi.fn(async () => ({ shown: [], total: 0 })),
+  listDuplicateTargets: vi.fn(async () => state.targets),
   accountLabels: vi.fn(async () => new Map()),
   listReconciliationAudit: vi.fn(async () => []),
   listTrustBlocks: vi.fn(async () => state.blocks),
@@ -108,6 +109,7 @@ beforeEach(() => {
   state.settings = { thresholdVnd: 20000000, dailyLimitVnd: 100000000 }
   state.queue = []
   state.blocks = []
+  state.targets = { shown: [], total: 0 }
 })
 
 describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
@@ -186,5 +188,41 @@ describe("AdminStatementsPage finance review (DOS/Give#57)", () => {
     const text = (await render()).querySelector('section[aria-labelledby="trust-blocks"]')?.textContent ?? ""
     expect(text).toContain("Chưa đọc được danh sách")
     expect(text).not.toContain("Không có chiến dịch nào bị chặn")
+  })
+
+  it("labels Tingee targets and requires override_candidate on import (DOS/Give#57)", async () => {
+    state.queue = [row({ ambiguous_reason: "possible_recorded", candidate_row_id: null })]
+    state.targets = {
+      shown: [
+        {
+          id: "eeeeeeee-0000-4000-8000-000000000001",
+          provider_tx_id: "TINGEE-TX-99",
+          booked_at: "2026-10-01T02:01:00Z",
+          booked_date_only: false,
+          amount: 25000000,
+          description: "ung ho",
+          counterparty_name: "NGUYEN B",
+          source: "tingee",
+        },
+      ],
+      total: 1,
+    }
+    const doc = await render()
+    const body = doc.body.textContent ?? ""
+    expect(body).toContain("(Tingee)")
+    expect(body).toContain("khác với giao dịch đã ghi qua Tingee")
+
+    const overrideCheckbox = doc.querySelector<HTMLInputElement>('input[type="checkbox"][name="override_candidate"]')
+    expect(overrideCheckbox).not.toBeNull()
+    expect(overrideCheckbox?.hasAttribute("required")).toBe(true)
+  })
+
+  it("shows override_candidate for provider_id_conflict without a statement candidate (DOS/Give#57)", async () => {
+    state.queue = [row({ ambiguous_reason: "provider_id_conflict", candidate_row_id: null })]
+    state.targets = { shown: [], total: 0 }
+    const doc = await render()
+    const overrideCheckbox = doc.querySelector<HTMLInputElement>('input[type="checkbox"][name="override_candidate"]')
+    expect(overrideCheckbox).not.toBeNull()
+    expect(overrideCheckbox?.hasAttribute("required")).toBe(true)
   })
 })

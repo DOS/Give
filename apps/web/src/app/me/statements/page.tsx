@@ -154,13 +154,18 @@ export default async function StatementsPage({
       "Tài khoản đã chọn")
     : null
 
-  const choices: UploadChoice[] = accounts.map((account) => ({
-    id: account.id,
-    label: `${accountLabel(account)}${account.owner_user_id === session.user.id ? "" : " (của người tổ chức khác)"}`,
-    parsers: account.bank_bin
-      ? statementParsers.forBank(account.bank_bin).map((p) => ({ name: p.name, label: p.label }))
-      : [],
-  }))
+  const choices: UploadChoice[] = accounts.map((account) => {
+    const channelSuffix = account.channel === "tingee" ? " · Tingee" : ""
+    const ownerSuffix = account.owner_user_id === session.user.id ? "" : " (của người tổ chức khác)"
+    return {
+      id: account.id,
+      channel: account.channel,
+      label: `${accountLabel(account)}${channelSuffix}${ownerSuffix}`,
+      parsers: account.bank_bin
+        ? statementParsers.forBank(account.bank_bin).map((p) => ({ name: p.name, label: p.label }))
+        : [],
+    }
+  })
 
   const formKey = [filters.account ?? "", filters.state].join("\0")
 
@@ -192,7 +197,7 @@ export default async function StatementsPage({
       >
         {choices.length === 0 ? (
           <EmptyState
-            title="Bạn chưa có tài khoản nhận nào nhận tiền qua sao kê."
+            title="Bạn chưa có tài khoản nhận nào hỗ trợ tải sao kê."
             action={<ButtonLink href="/me/accounts">Khai báo tài khoản</ButtonLink>}
           />
         ) : (
