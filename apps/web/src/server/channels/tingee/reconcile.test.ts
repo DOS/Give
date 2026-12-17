@@ -118,7 +118,12 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
     const defaultSince = computeReconcileSince(now, null)
     expect(now.getTime() - defaultSince.getTime()).toBe(RECONCILE_DEFAULT_LOOKBACK_MS + RECONCILE_OVERLAP_MS)
 
-    // With explicit prior checkpoint 12 days ago: 12d + 2d overlap = 14 days.
+    // With fresh activity 1h ago: still guarantees full 24h + 2d = 3d rolling window.
+    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1_000)
+    const freshSince = computeReconcileSince(now, oneHourAgo)
+    expect(now.getTime() - freshSince.getTime()).toBe(RECONCILE_DEFAULT_LOOKBACK_MS + RECONCILE_OVERLAP_MS)
+
+    // With prior activity 12 days ago (e.g. after outage): 12d + 2d overlap = 14 days.
     const twelveDaysAgo = new Date(now.getTime() - 12 * 24 * 60 * 60 * 1_000)
     const fourteenDaysSince = computeReconcileSince(now, twelveDaysAgo)
     expect(now.getTime() - fourteenDaysSince.getTime()).toBe(14 * 24 * 60 * 60 * 1_000)
@@ -825,5 +830,27 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(summary.accounts[0].dailyDiscrepancies).toEqual([
       { day: "2026-12-16", missingInGiveBeforeRun: 0, missingInTingee: 1 },
     ])
+  })
+
+  it("automatically expands lookback up to 30 days after multi-day outages using latest Tingee activity", async () => {
+    const now = new Date("2026-12-17T19:00:00.000Z")
+    const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1_000)
+
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [makeLinkRow()] }
+      if (call.target === "bank_transaction_sources" && op(call, "limit")?.[0] === 1) {
+        return { data: { created_at: sixDaysAgo.toISOString() } }
+      }
+      if (call.target === "bank_transactions") return { data: [] }
+      return undefined
+    }) as unknown as Db
+
+    const getTransactionsPaging = vi.fn(async () => ({ totalCount: 0, items: [] }))
+    const summary = await reconcileTingeeAccounts(db, { client: makeClient({ getTransactionsPaging }), now })
+
+    expect(summary.ok).toBe(true)
+    const expectedSince = new Date(sixDaysAgo.getTime() - RECONCILE_OVERLAP_MS)
+    expect(summary.accounts[0].windowStart).toBe(expectedSince.toISOString())
+    expect(getTransactionsPaging).toHaveBeenCalledTimes(1)
   })
 })

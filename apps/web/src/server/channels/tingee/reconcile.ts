@@ -257,8 +257,11 @@ export function vietnamCalendarDay(date: Date): string {
 
 /**
  * Computes the inclusive start of the reconcile lookback window:
- * `max(anchor - overlapMs, now - maxLookbackMs)` where `anchor` is `lastReconcileAt`
- * (when valid and `<= now`), or `now - defaultLookbackMs`.
+ * `max(anchor - overlapMs, now - maxLookbackMs)` where `anchor` is
+ * `min(lastReconcileAt, now - defaultLookbackMs)` when `lastReconcileAt` is valid
+ * and `<= now`, or `now - defaultLookbackMs` otherwise. This guarantees at least
+ * `defaultLookbackMs + overlapMs` (3 days by default) during normal operation while
+ * automatically expanding up to `maxLookbackMs` (30 days) after multi-day outages.
  */
 export function computeReconcileSince(
   now: Date,
@@ -274,8 +277,9 @@ export function computeReconcileSince(
   const overlapMs = options?.overlapMs ?? RECONCILE_OVERLAP_MS
   const maxLookbackMs = options?.maxLookbackMs ?? RECONCILE_MAX_LOOKBACK_MS
 
+  const defaultAnchorMs = nowMs - defaultLookbackMs
   const lastMs = lastReconcileAt ? lastReconcileAt.getTime() : Number.NaN
-  const anchorMs = Number.isFinite(lastMs) && lastMs <= nowMs ? lastMs : nowMs - defaultLookbackMs
+  const anchorMs = Number.isFinite(lastMs) && lastMs <= nowMs ? Math.min(lastMs, defaultAnchorMs) : defaultAnchorMs
   const rawSinceMs = anchorMs - overlapMs
   const minAllowedMs = nowMs - maxLookbackMs
   return new Date(Math.min(nowMs, Math.max(rawSinceMs, minAllowedMs)))
@@ -449,6 +453,24 @@ function doesRawBelongToLink(raw: unknown, link: TingeeLink): boolean {
   if (rawAcct !== null && rawAcct !== link.accountNumber) return false
   if (rawVa !== null && rawVa !== link.vaAccountNumber && rawVa !== link.accountNumber) return false
   return true
+}
+
+async function getLastTingeeActivityAt(db: Db, receivingAccountId: string, signal?: AbortSignal): Promise<Date | null> {
+  let query = db
+    .from("bank_transaction_sources")
+    .select("created_at")
+    .eq("receiving_account_id", receivingAccountId)
+    .eq("source", "tingee")
+    .order("created_at", { ascending: false })
+    .limit(1)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query.maybeSingle()
+  if (error) {
+    throw new TingeeRpcError("TINGEE_DB_READ_LAST_ACTIVITY_FAILED", true)
+  }
+  if (!isPlainRecord(data) || typeof data.created_at !== "string") return null
+  const parsed = new Date(data.created_at)
+  return Number.isFinite(parsed.getTime()) ? parsed : null
 }
 
 async function fetchMatchProvenance(
@@ -694,8 +716,12 @@ async function reconcileSingleLink(
   link: TingeeLink,
   client: TingeeClient,
   now: Date,
-  since: Date,
+  defaultSince: Date,
   options: {
+    hasExplicitLookback: boolean
+    defaultLookbackMs: number
+    overlapMs: number
+    maxLookbackMs: number
     maxPagesPerWindow: number
     signal?: AbortSignal
   }
@@ -712,6 +738,54 @@ async function reconcileSingleLink(
   let lapsedPlanDetected = false
   let failed = false
   let aborted = false
+
+  let since = defaultSince
+  if (!options.hasExplicitLookback) {
+    try {
+      const lastActivityAt = await getLastTingeeActivityAt(db, link.receivingAccountId, options.signal)
+      if (lastActivityAt) {
+        since = computeReconcileSince(now, lastActivityAt, {
+          defaultLookbackMs: options.defaultLookbackMs,
+          overlapMs: options.overlapMs,
+          maxLookbackMs: options.maxLookbackMs,
+        })
+      }
+    } catch (error) {
+      if (options.signal?.aborted) {
+        const abortReport: TingeeAccountReconcileReport = {
+          linkId: link.id,
+          receivingAccountId: link.receivingAccountId,
+          bankBin: link.bankBin,
+          linkHealth: "error",
+          windowStart: since.toISOString(),
+          windowEnd: now.toISOString(),
+          windowsFetched: 0,
+          truncated: false,
+          incomplete: true,
+          fetchedCount: 0,
+          recordedCount: 0,
+          duplicateCount: 0,
+          pairedExistingCount: 0,
+          conflictCount: 0,
+          ambiguousCount: 0,
+          cardRefusedCount: 0,
+          nonVndRefusedCount: 0,
+          rejectedCount: 0,
+          autoMatchedCount: 0,
+          manualMatchedCount: 0,
+          matchedCount: 0,
+          unmatchedCount: 0,
+          autoMatchRate: null,
+          missingInGiveBeforeRun: 0,
+          missingInTingee: 0,
+          dailyDiscrepancies: [],
+          error: "TINGEE_RECONCILE_DEADLINE_EXCEEDED",
+        }
+        return { report: abortReport, alerts, inactiveDetected, lapsedPlanDetected, failed: true, aborted: true }
+      }
+      // Best-effort outage lookback expansion: fall back to the default rolling window if lookup fails.
+    }
+  }
 
   const windows = sliceReconcileWindows(since, now, MAX_TINGEE_PAGING_WINDOW_MS)
 
@@ -1261,6 +1335,7 @@ export async function reconcileTingeeAccounts(
   const maxPagesPerWindow = options.maxPagesPerWindow ?? RECONCILE_MAX_PAGES_PER_WINDOW
   const concurrency = Math.min(Math.max(1, Math.floor(options.concurrency ?? RECONCILE_DEFAULT_CONCURRENCY)), 10)
 
+  const hasExplicitLookback = options.lookbackDays !== undefined || options.lastReconcileAt != null
   const since = computeReconcileSince(now, options.lastReconcileAt ?? null, {
     defaultLookbackMs,
     overlapMs,
@@ -1331,6 +1406,10 @@ export async function reconcileTingeeAccounts(
       const link = orderedLinks[idx]
       try {
         slotOutcomes[idx] = await reconcileSingleLink(db, link, options.client, now, since, {
+          hasExplicitLookback,
+          defaultLookbackMs,
+          overlapMs,
+          maxLookbackMs,
           maxPagesPerWindow,
           signal: options.signal,
         })

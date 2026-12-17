@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server"
+import { after, NextResponse, type NextRequest } from "next/server"
 
+import { siteOrigin } from "@/lib/auth/origin"
 import { isAuthorizedCron } from "@/lib/cron"
 import { dbService } from "@/lib/supabase"
 import { createTingeeClient, TingeeApiError } from "@/server/channels/tingee/client"
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
 const RECONCILE_TIMEOUT_MS = 50_000
+const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
+export const MAX_CONTINUATION_HOPS = 10
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" }
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 const CURSOR_RE = new RegExp(`^(?:${UUID_PATTERN}:)?${UUID_PATTERN}$`, "i")
@@ -29,17 +32,34 @@ function parseCursor(raw: string | null): string | undefined | null {
   return CURSOR_RE.test(trimmed) ? trimmed : null
 }
 
+function parseHop(raw: string | null): number | null {
+  if (raw === null || raw === "") return 0
+  if (!/^\d{1,2}$/.test(raw)) return null
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_CONTINUATION_HOPS) return null
+  return value
+}
+
+function isSafeContinuationOrigin(origin: string): boolean {
+  if (origin.startsWith("https://")) return true
+  return process.env.VERCEL_ENV !== "production" && process.env.NODE_ENV !== "production"
+}
+
 /**
  * Daily Vercel Cron (`0 19 * * *` = 02:00 UTC+7, see apps/web/vercel.json):
  * reconciles every active `give.tingee_links` account against Tingee Open API v1
- * with a 2-day overlap window, enforces zero-custody refusals (`card`/non-VND),
- * detects inactive links / lapsed plans, and records transactions atomically via
+ * with a 2-day overlap window (automatically expanding up to 30 days after multi-day
+ * outages), enforces zero-custody refusals (`card`/non-VND), detects inactive links /
+ * lapsed plans, and records transactions atomically via
  * `give.record_tingee_transaction(..., p_via = 'reconcile')` (DOS/Give#29).
  *
- * Supports optional `?lookbackDays=1..30` (multi-day backfill) and `?cursor=<linkId>`
- * (resume an unfinished sweep after a deadline abort). Returns HTTP 200 only when
- * `result.ok === true`; returns HTTP 503 with the full diagnostic summary when any
- * account failed, was skipped, or had incomplete/truncated paging.
+ * When a large fleet hits the 50s execution deadline after making forward progress,
+ * schedules a bounded Next.js `after()` continuation hop to the trusted `siteOrigin()`
+ * with `?cursor=<nextCursor>&hop=<hop+1>` (up to `MAX_CONTINUATION_HOPS`) so every
+ * remaining link finishes cleanly without manual intervention.
+ *
+ * Returns HTTP 200 only when `result.ok === true`; returns HTTP 503 with the full
+ * diagnostic summary when any account failed, was skipped, or had incomplete paging.
  */
 export async function GET(request: NextRequest) {
   if (!isAuthorizedCron(request.headers.get("authorization"), process.env.CRON_SECRET)) {
@@ -48,7 +68,8 @@ export async function GET(request: NextRequest) {
 
   const lookbackDays = parseLookbackDays(request.nextUrl.searchParams.get("lookbackDays"))
   const startFromLinkId = parseCursor(request.nextUrl.searchParams.get("cursor"))
-  if (lookbackDays === null || startFromLinkId === null) {
+  const hop = parseHop(request.nextUrl.searchParams.get("hop"))
+  if (lookbackDays === null || startFromLinkId === null || hop === null) {
     return NextResponse.json({ error: "invalid_params" }, { status: 400, headers: NO_STORE_HEADERS })
   }
 
@@ -65,8 +86,49 @@ export async function GET(request: NextRequest) {
       signal: AbortSignal.timeout(RECONCILE_TIMEOUT_MS),
     })
 
+    const madeProgress =
+      result.nextCursor !== null &&
+      result.nextCursor !== startFromLinkId &&
+      result.accounts.some((account) => !account.incomplete)
+    const trustedOrigin = siteOrigin()
+    const cronSecret = process.env.CRON_SECRET?.trim() ?? ""
+    const continuationScheduled =
+      madeProgress &&
+      hop < MAX_CONTINUATION_HOPS &&
+      trustedOrigin !== undefined &&
+      isSafeContinuationOrigin(trustedOrigin) &&
+      cronSecret !== ""
+
+    if (continuationScheduled && result.nextCursor && trustedOrigin) {
+      const nextUrl = new URL("/api/cron/reconcile-accounts", trustedOrigin)
+      nextUrl.searchParams.set("cursor", result.nextCursor)
+      nextUrl.searchParams.set("hop", String(hop + 1))
+      if (lookbackDays !== undefined) {
+        nextUrl.searchParams.set("lookbackDays", String(lookbackDays))
+      }
+      after(async () => {
+        try {
+          await fetch(nextUrl.toString(), {
+            method: "GET",
+            headers: { Authorization: `Bearer ${cronSecret}` },
+            signal: AbortSignal.timeout(CONTINUATION_DISPATCH_TIMEOUT_MS),
+          })
+        } catch (err) {
+          const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")
+          if (!isTimeout) {
+            console.error(
+              "reconcile-accounts continuation dispatch failed",
+              err instanceof Error ? err.name : "UnknownError"
+            )
+          }
+        }
+      })
+    }
+
     const logSummary = {
       ok: result.ok,
+      hop,
+      continuationScheduled,
       accountsScanned: result.accountsScanned,
       accountsFailed: result.accountsFailed,
       accountsSkipped: result.accountsSkipped,

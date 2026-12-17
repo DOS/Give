@@ -4,6 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { TingeeReconcileSummary } from "@/server/channels/tingee/reconcile"
 
 const CRON_SECRET = "0123456789abcdef0123"
+const afterTasks = vi.hoisted(() => [] as Array<() => Promise<unknown> | unknown>)
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>()
+  return {
+    ...actual,
+    after: vi.fn((task: () => Promise<unknown> | unknown) => {
+      afterTasks.push(task)
+    }),
+  }
+})
 
 const state = vi.hoisted(() => ({
   reconcileMock: vi.fn<(...args: unknown[]) => Promise<TingeeReconcileSummary>>(),
@@ -35,7 +46,7 @@ vi.mock("@/server/channels/tingee/reconcile", async (importOriginal) => {
   }
 })
 
-const { GET, dynamic, maxDuration } = await import("./route")
+const { GET, MAX_CONTINUATION_HOPS, dynamic, maxDuration } = await import("./route")
 
 function request(authorization?: string, query = "") {
   const headers: Record<string, string> = {}
@@ -76,9 +87,11 @@ function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeRec
 }
 
 beforeEach(() => {
+  afterTasks.length = 0
   vi.stubEnv("CRON_SECRET", CRON_SECRET)
   vi.stubEnv("TINGEE_CLIENT_ID", "give-client-id")
   vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-super-secret-token-value")
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
   state.reconcileMock.mockReset()
   state.createClientMock.mockClear()
   state.dbServiceMock.mockClear()
@@ -176,34 +189,98 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
     )
   })
 
-  it("returns 503 with the diagnostic summary when reconciliation is incomplete or has failed accounts", async () => {
+  it("returns 503 and schedules a bounded after() continuation hop when forward progress was made", async () => {
     const pivotedCursor = "33333333-3333-4333-8333-333333333333:11111111-1111-4111-8111-111111111111"
     const failedSummary = makeSummary({
       ok: false,
+      accountsScanned: 2,
       accountsFailed: 1,
       accountsSkipped: 2,
       nextCursor: pivotedCursor,
+      accounts: [
+        {
+          linkId: "33333333-3333-4333-8333-333333333333",
+          receivingAccountId: "acct-1",
+          bankBin: "970416",
+          linkHealth: "active",
+          windowStart: "2026-12-14T19:00:00.000Z",
+          windowEnd: "2026-12-17T19:00:00.000Z",
+          windowsFetched: 1,
+          truncated: false,
+          incomplete: false,
+          fetchedCount: 0,
+          recordedCount: 0,
+          duplicateCount: 0,
+          pairedExistingCount: 0,
+          conflictCount: 0,
+          ambiguousCount: 0,
+          cardRefusedCount: 0,
+          nonVndRefusedCount: 0,
+          rejectedCount: 0,
+          autoMatchedCount: 0,
+          manualMatchedCount: 0,
+          matchedCount: 0,
+          unmatchedCount: 0,
+          autoMatchRate: null,
+          missingInGiveBeforeRun: 0,
+          missingInTingee: 0,
+          dailyDiscrepancies: [],
+        },
+      ],
     })
     state.reconcileMock.mockResolvedValue(failedSummary)
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200 } as Response)
 
-    const response = await GET(request(`Bearer ${CRON_SECRET}`, `?lookbackDays=14&cursor=${pivotedCursor}`))
+    const response = await GET(request(`Bearer ${CRON_SECRET}`, "?lookbackDays=14"))
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual(failedSummary)
     expect(state.reconcileMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         lookbackDays: 14,
-        startFromLinkId: pivotedCursor,
       })
     )
+
+    expect(afterTasks).toHaveLength(1)
+    await afterTasks[0]()
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchSpy.mock.calls[0]
+    expect(String(url)).toBe(
+      `https://give.vn/api/cron/reconcile-accounts?cursor=${encodeURIComponent(pivotedCursor)}&hop=1&lookbackDays=14`
+    )
+    expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${CRON_SECRET}`)
   })
 
-  it("rejects invalid lookbackDays or cursor query parameters with 400", async () => {
+  it("does not chain continuation when zero forward progress was made or MAX_CONTINUATION_HOPS is reached", async () => {
+    const pivotedCursor = "33333333-3333-4333-8333-333333333333:11111111-1111-4111-8111-111111111111"
+    state.reconcileMock.mockResolvedValue(
+      makeSummary({
+        ok: false,
+        accountsFailed: 1,
+        accountsSkipped: 1,
+        nextCursor: pivotedCursor,
+        accounts: [],
+      })
+    )
+
+    const resNoProgress = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(resNoProgress.status).toBe(503)
+    expect(afterTasks).toHaveLength(0)
+
+    const resMaxHop = await GET(
+      request(`Bearer ${CRON_SECRET}`, `?cursor=${pivotedCursor}&hop=${MAX_CONTINUATION_HOPS}`)
+    )
+    expect(resMaxHop.status).toBe(503)
+    expect(afterTasks).toHaveLength(0)
+  })
+
+  it("rejects invalid lookbackDays, cursor, or hop query parameters with 400", async () => {
     expect((await GET(request(`Bearer ${CRON_SECRET}`, "?lookbackDays=99"))).status).toBe(400)
     expect((await GET(request(`Bearer ${CRON_SECRET}`, "?cursor=not-a-uuid"))).status).toBe(400)
     expect(
       (await GET(request(`Bearer ${CRON_SECRET}`, "?cursor=not-a-uuid:11111111-1111-4111-8111-111111111111"))).status
     ).toBe(400)
+    expect((await GET(request(`Bearer ${CRON_SECRET}`, `?hop=${MAX_CONTINUATION_HOPS + 1}`))).status).toBe(400)
     expect(state.reconcileMock).not.toHaveBeenCalled()
   })
 
