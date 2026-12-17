@@ -118,27 +118,41 @@ export function reconcileAlertLabel(code: string | null | undefined): string {
   return "Cảnh báo đối soát Tingee cần bộ phận tài chính kiểm tra."
 }
 
+export interface OpenTingeeReconcileAlertsResult {
+  alerts: TingeeReconcileAlert[]
+  isTruncated: boolean
+}
+
 /**
  * Open (undismissed) Tingee reconciliation staff alerts, most recently seen
  * first (`give.tingee_reconcile_alerts` RLS restricts reads to finance/admin).
+ * Fetches `RECONCILE_ALERTS_PAGE + 1` rows so callers can detect truncation
+ * without an extra exact-count query.
  *
- * Pre-migration safe: returns `[]` ONLY on missing-table codes (`42P01`,
- * `PGRST205`); rethrows JWT (`PGRST301`/`PGRST303`) and other DB errors so
- * callers fail closed.
+ * Pre-migration safe: returns `{ alerts: [], isTruncated: false }` ONLY on
+ * missing-table codes (`42P01`, `PGRST205`); rethrows JWT (`PGRST301`/`PGRST303`)
+ * and other DB errors so callers fail closed.
  */
-export async function listOpenTingeeReconcileAlerts(db: Db): Promise<TingeeReconcileAlert[]> {
+export async function listOpenTingeeReconcileAlerts(db: Db): Promise<OpenTingeeReconcileAlertsResult> {
   const { data, error } = await db
     .from("tingee_reconcile_alerts")
     .select(TINGEE_RECONCILE_ALERT_COLUMNS)
     .is("dismissed_at", null)
     .order("last_seen_at", { ascending: false })
     .order("id", { ascending: false })
-    .limit(RECONCILE_ALERTS_PAGE)
+    .limit(RECONCILE_ALERTS_PAGE + 1)
   if (error) {
-    if (error.code === "42P01" || error.code === "PGRST205") return []
+    if (error.code === "42P01" || error.code === "PGRST205") {
+      return { alerts: [], isTruncated: false }
+    }
     throw error
   }
-  return (data ?? []) as unknown as TingeeReconcileAlert[]
+  const rows = (data ?? []) as unknown as TingeeReconcileAlert[]
+  const isTruncated = rows.length > RECONCILE_ALERTS_PAGE
+  return {
+    alerts: isTruncated ? rows.slice(0, RECONCILE_ALERTS_PAGE) : rows,
+    isTruncated,
+  }
 }
 
 /**

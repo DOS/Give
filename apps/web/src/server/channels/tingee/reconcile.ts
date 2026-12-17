@@ -58,6 +58,7 @@ export const RECONCILE_AUTO_BACKFILL_MAX_MS = MAX_TINGEE_PAGING_WINDOW_MS
 export const RECONCILE_MAX_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1_000
 export const RECONCILE_MAX_PAGES_PER_WINDOW = 50
 export const RECONCILE_DEFAULT_CONCURRENCY = 4
+export const RECONCILE_ALERT_PERSIST_TIMEOUT_MS = 7_000
 export const MISSING_IN_TINGEE_EDGE_TOLERANCE_MS = 10 * 60 * 1_000
 export const RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN = 100
 
@@ -187,6 +188,7 @@ export interface TingeeReconcileSummary {
   alertsPersisted: number
   alertsSuppressedByWebhook: number
   alertsPersistenceFailed: number
+  alertsDroppedByCap: number
   accounts: TingeeAccountReconcileReport[]
   alerts: TingeeReconcileAlert[]
 }
@@ -195,6 +197,8 @@ export interface ReconcileTingeeAccountsOptions {
   client: TingeeClient
   now?: Date
   signal?: AbortSignal
+  /** Dedicated abort signal for the post-sweep alert flush (defaults to a fresh 7s timeout independent of `signal`). */
+  alertPersistSignal?: AbortSignal
   /** Explicit checkpoint override (for callers/backfills tracking a completion watermark). */
   lastReconcileAt?: Date | null
   /** Explicit lookback window in whole days (1..30) before applying the 2-day overlap clamp. */
@@ -1442,18 +1446,30 @@ export function toPersistedReconcileAlertInput(
   }
 }
 
+function alertPriorityRank(input: RecordTingeeReconcileAlertInput): number {
+  const severityRank = input.severity === "error" ? 0 : 2
+  const scopeRank = input.transactionId === null || input.transactionId === undefined ? 0 : 1
+  return severityRank + scopeRank
+}
+
 async function persistReconcileAlerts(
   db: Db,
   alerts: readonly TingeeReconcileAlert[],
   now: Date,
-  signal?: AbortSignal
+  persistSignal?: AbortSignal
 ): Promise<{
   alertsPersisted: number
   alertsSuppressedByWebhook: number
   alertsPersistenceFailed: number
+  alertsDroppedByCap: number
 }> {
-  if (alerts.length === 0 || signal?.aborted) {
-    return { alertsPersisted: 0, alertsSuppressedByWebhook: 0, alertsPersistenceFailed: 0 }
+  if (alerts.length === 0) {
+    return {
+      alertsPersisted: 0,
+      alertsSuppressedByWebhook: 0,
+      alertsPersistenceFailed: 0,
+      alertsDroppedByCap: 0,
+    }
   }
 
   const vietnamToday = vietnamCalendarDay(now)
@@ -1467,19 +1483,34 @@ async function persistReconcileAlerts(
       existing.details = { ...(existing.details ?? {}), ...(input.details ?? {}) }
       existing.tingeeLinkId = existing.tingeeLinkId ?? input.tingeeLinkId
       existing.transactionId = existing.transactionId ?? input.transactionId
-    } else if (deduped.size < RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN) {
+    } else {
       deduped.set(key, input)
     }
   }
+
+  // Prioritize `error` over `warning`, and link/day-scoped alerts (e.g.
+  // `incomplete_paging`, `inactive_link`, `plan_lapsed`, `give_tx_missing_in_tingee`)
+  // ahead of per-transaction alerts so systemic alerts are never evicted by the cap.
+  const prioritized = Array.from(deduped.values()).sort((a, b) => alertPriorityRank(a) - alertPriorityRank(b))
+  const toPersist = prioritized.slice(0, RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN)
+  const alertsDroppedByCap = Math.max(0, prioritized.length - toPersist.length)
+
+  // Always run alert persistence under its own bounded budget (default 7s),
+  // decoupled from the sweep deadline `options.signal`, so alerts from finished
+  // links and `reconcile_deadline_exceeded` are still persisted when the sweep aborts.
+  const effectiveSignal = persistSignal ?? AbortSignal.timeout(RECONCILE_ALERT_PERSIST_TIMEOUT_MS)
 
   let alertsPersisted = 0
   let alertsSuppressedByWebhook = 0
   let alertsPersistenceFailed = 0
 
-  for (const input of deduped.values()) {
-    if (signal?.aborted) break
+  for (let i = 0; i < toPersist.length; i += 1) {
+    if (effectiveSignal.aborted) {
+      alertsPersistenceFailed += toPersist.length - i
+      break
+    }
     try {
-      const result = await recordTingeeReconcileAlert(db, input, signal)
+      const result = await recordTingeeReconcileAlert(db, toPersist[i], effectiveSignal)
       if (result.outcome === "unavailable") {
         // Pre-migration deploy (`give.record_tingee_reconcile_alert` absent): skip remaining writes cleanly.
         break
@@ -1490,12 +1521,15 @@ async function persistReconcileAlerts(
         alertsSuppressedByWebhook += 1
       }
     } catch {
-      if (signal?.aborted) break
+      if (effectiveSignal.aborted) {
+        alertsPersistenceFailed += toPersist.length - i
+        break
+      }
       alertsPersistenceFailed += 1
     }
   }
 
-  return { alertsPersisted, alertsSuppressedByWebhook, alertsPersistenceFailed }
+  return { alertsPersisted, alertsSuppressedByWebhook, alertsPersistenceFailed, alertsDroppedByCap }
 }
 
 /**
@@ -1567,6 +1601,7 @@ export async function reconcileTingeeAccounts(
     alertsPersisted: 0,
     alertsSuppressedByWebhook: 0,
     alertsPersistenceFailed: 0,
+    alertsDroppedByCap: 0,
     accounts: [],
     alerts: [],
   }
@@ -1770,10 +1805,11 @@ export async function reconcileTingeeAccounts(
     summary.accountsSkipped === 0 &&
     summary.accounts.every((account) => !account.truncated && !account.incomplete)
 
-  const persistence = await persistReconcileAlerts(db, summary.alerts, now, options.signal)
+  const persistence = await persistReconcileAlerts(db, summary.alerts, now, options.alertPersistSignal)
   summary.alertsPersisted = persistence.alertsPersisted
   summary.alertsSuppressedByWebhook = persistence.alertsSuppressedByWebhook
   summary.alertsPersistenceFailed = persistence.alertsPersistenceFailed
+  summary.alertsDroppedByCap = persistence.alertsDroppedByCap
 
   return summary
 }

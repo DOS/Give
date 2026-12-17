@@ -69,16 +69,20 @@ export default async function AdminInboundPage({
   let workbench: AdminInboundWorkbenchData
   let isAdmin = false
   let reconcileAlerts: TingeeReconcileAlert[] = []
+  let reconcileAlertsTruncated = false
   let reconcileAlertAccountLabels = new Map<string, string>()
   let audit: AuditEntry[] = []
   let staffNames = new Map<string, string>()
 
   try {
-    ;[workbench, isAdmin, reconcileAlerts] = await Promise.all([
+    let reconcileAlertResult: { alerts: TingeeReconcileAlert[]; isTruncated: boolean }
+    ;[workbench, isAdmin, reconcileAlertResult] = await Promise.all([
       fetchAdminInboundWorkbench(db),
       isAdminOnlyStrict(db),
       listOpenTingeeReconcileAlerts(db),
     ])
+    reconcileAlerts = reconcileAlertResult.alerts
+    reconcileAlertsTruncated = reconcileAlertResult.isTruncated
 
     const alertAccountIds = reconcileAlerts.map((alert) => alert.receiving_account_id)
     if (isAdmin) {
@@ -140,6 +144,7 @@ export default async function AdminInboundPage({
         auditEntries={audit}
         staffNames={staffNames}
         reconcileAlerts={reconcileAlerts}
+        reconcileAlertsTruncated={reconcileAlertsTruncated}
         reconcileAlertAccountLabels={reconcileAlertAccountLabels}
       />
     </AdminPage>

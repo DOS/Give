@@ -105,9 +105,9 @@ describe("Tingee reconcile alerts helpers (DOS/Give#855)", () => {
       dismiss_note: null,
     }
     const db = fakeDb(() => ({ data: [alertRow] }), calls) as unknown as Db
-    const rows = await listOpenTingeeReconcileAlerts(db)
+    const result = await listOpenTingeeReconcileAlerts(db)
 
-    expect(rows).toEqual([alertRow])
+    expect(result).toEqual({ alerts: [alertRow], isTruncated: false })
     expect(calls[0].target).toBe("tingee_reconcile_alerts")
     expect(op(calls[0], "select")).toEqual([TINGEE_RECONCILE_ALERT_COLUMNS])
     expect(op(calls[0], "is")).toEqual(["dismissed_at", null])
@@ -115,13 +115,36 @@ describe("Tingee reconcile alerts helpers (DOS/Give#855)", () => {
       ["last_seen_at", { ascending: false }],
       ["id", { ascending: false }],
     ])
-    expect(op(calls[0], "limit")).toEqual([RECONCILE_ALERTS_PAGE])
+    expect(op(calls[0], "limit")).toEqual([RECONCILE_ALERTS_PAGE + 1])
   })
 
-  it("degrades to [] only on missing-table codes (42P01, PGRST205)", async () => {
+  it("marks isTruncated=true and slices to RECONCILE_ALERTS_PAGE when more rows exist", async () => {
+    const extraRows = Array.from({ length: RECONCILE_ALERTS_PAGE + 1 }, (_, idx) => ({
+      id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(idx).padStart(12, "0")}`,
+      receiving_account_id: ACCOUNT,
+      tingee_link_id: null,
+      alert_code: "card_payment_refused",
+      severity: "error",
+      dedupe_ref: `tx:tx-${idx}`,
+      transaction_id: `tx-${idx}`,
+      details: {},
+      occurrence_count: 1,
+      first_seen_at: "2026-12-17T01:00:00Z",
+      last_seen_at: "2026-12-17T02:00:00Z",
+      dismissed_at: null,
+      dismissed_by: null,
+      dismiss_note: null,
+    }))
+    const db = fakeDb(() => ({ data: extraRows })) as unknown as Db
+    const result = await listOpenTingeeReconcileAlerts(db)
+    expect(result.isTruncated).toBe(true)
+    expect(result.alerts).toHaveLength(RECONCILE_ALERTS_PAGE)
+  })
+
+  it("degrades to empty result only on missing-table codes (42P01, PGRST205)", async () => {
     for (const code of ["42P01", "PGRST205"]) {
       const db = fakeDb(() => ({ error: { code, message: "missing table" } })) as unknown as Db
-      expect(await listOpenTingeeReconcileAlerts(db)).toEqual([])
+      expect(await listOpenTingeeReconcileAlerts(db)).toEqual({ alerts: [], isTruncated: false })
     }
   })
 

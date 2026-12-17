@@ -315,6 +315,35 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
     expect(html).toContain("Đã hoàn tiền thẻ ngoài hệ thống")
   })
 
+  it("indicates truncation clearly when more than RECONCILE_ALERTS_PAGE open alerts exist", async () => {
+    const extraAlerts: TingeeReconcileAlert[] = Array.from({ length: 101 }, (_, idx) => ({
+      id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(idx).padStart(12, "0")}`,
+      receiving_account_id: ACCOUNT_1,
+      tingee_link_id: null,
+      alert_code: "reconcile_conflict_for_staff",
+      severity: "error",
+      dedupe_ref: `tx:tx-trunc-${idx}`,
+      transaction_id: `tx-trunc-${idx}`,
+      details: { bankBin: "970436" },
+      occurrence_count: 1,
+      first_seen_at: "2026-12-17T01:00:00.000Z",
+      last_seen_at: "2026-12-17T02:00:00.000Z",
+      dismissed_at: null,
+      dismissed_by: null,
+      dismiss_note: null,
+    }))
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "tingee_reconcile_alerts") return { data: extraAlerts }
+      return baseHandler(call)
+    }
+
+    const { html } = await renderPage()
+    expect(html).toContain("Có hơn 100 cảnh báo đối soát Tingee đang chờ xử lý")
+    expect(html).toContain("Danh sách vượt quá giới hạn hiển thị 100 cảnh báo")
+    expect(html).toContain("100+")
+  })
+
   it("degrades cleanly on 42P01 / PGRST205 for tingee_reconcile_alerts while failing closed on other DB errors", async () => {
     const baseHandler = state.handler
     for (const code of ["42P01", "PGRST205"]) {

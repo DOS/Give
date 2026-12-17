@@ -30,6 +30,7 @@ import {
   INBOUND_CHANNEL_LABELS,
   MAX_DISMISS_NOTE_LENGTH,
   PARKED_PAGE,
+  RECONCILE_ALERTS_PAGE,
   reconcileAlertLabel,
   type TingeeReconcileAlert,
 } from "@/lib/inbound"
@@ -80,6 +81,7 @@ export function AdminInboundWorkbench({
   auditEntries,
   staffNames,
   reconcileAlerts = [],
+  reconcileAlertsTruncated = false,
   reconcileAlertAccountLabels = EMPTY_ACCOUNT_LABELS,
 }: {
   workbench: AdminInboundWorkbenchData
@@ -89,6 +91,7 @@ export function AdminInboundWorkbench({
   auditEntries: readonly AuditEntry[]
   staffNames: ReadonlyMap<string, string>
   reconcileAlerts?: readonly TingeeReconcileAlert[]
+  reconcileAlertsTruncated?: boolean
   reconcileAlertAccountLabels?: ReadonlyMap<string, string>
 }) {
   const { summary } = workbench
@@ -118,7 +121,11 @@ export function AdminInboundWorkbench({
       {reconcileAlerts.length > 0 && (
         <Callout
           tone={hasErrorReconcileAlerts ? "danger" : "warning"}
-          title={`Có ${COUNT.format(reconcileAlerts.length)} cảnh báo đối soát Tingee đang chờ xử lý`}
+          title={
+            reconcileAlertsTruncated
+              ? `Có hơn ${COUNT.format(RECONCILE_ALERTS_PAGE)} cảnh báo đối soát Tingee đang chờ xử lý`
+              : `Có ${COUNT.format(reconcileAlerts.length)} cảnh báo đối soát Tingee đang chờ xử lý`
+          }
         >
           <p className="text-sm">
             Phiên đối soát tự động phát hiện giao dịch hoặc kết nối Tingee cần nhân viên tài chính kiểm tra.{" "}
@@ -341,7 +348,11 @@ export function AdminInboundWorkbench({
         )}
       </AdminSection>
 
-      <TingeeReconcileAlertsSection alerts={reconcileAlerts} accountLabels={reconcileAlertAccountLabels} />
+      <TingeeReconcileAlertsSection
+        alerts={reconcileAlerts}
+        isTruncated={reconcileAlertsTruncated}
+        accountLabels={reconcileAlertAccountLabels}
+      />
 
       {isAdmin && <AuditTrail entries={auditEntries} names={staffNames} />}
     </div>

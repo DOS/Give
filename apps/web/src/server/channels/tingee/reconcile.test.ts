@@ -1208,27 +1208,50 @@ describe("Tingee reconcile alert persistence (DOS/Give#855)", () => {
     expect(resErr.alertsPersistenceFailed).toBe(2)
   })
 
-  it("caps persisted alert writes at RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN per run", async () => {
+  it("caps persisted alert writes at RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN, prioritizing errors and link-scoped alerts, and counts drops", async () => {
     const calls: Call[] = []
+    // 115 tx-scoped `reconcile_ambiguous_for_staff` warnings + 5 tx-scoped `card_payment_refused` errors + 1 link/day-scoped warning.
+    const manyRows = [
+      ...Array.from({ length: RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN + 15 }, (_, i) =>
+        makeApiTx({ transactionId: `tx-ambig-cap-${i}` })
+      ),
+      ...Array.from({ length: 5 }, (_, i) => makeApiTx({ transactionId: `tx-card-cap-${i}`, cashFlowSource: "card" })),
+    ]
     const db = fakeDb((call) => {
       if (call.target === "tingee_links") return { data: [makeLinkRow()] }
-      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "bank_transactions") {
+        // Inject a Give-only row so link/day-scoped `give_tx_missing_in_tingee` (warning) is pushed after tx alerts.
+        return {
+          data: [
+            {
+              id: "btx-give-only-cap",
+              direction: "in",
+              booked_at: "2026-12-16T05:00:00.000Z",
+              raw: { api: { merchantId: 10042, vaAccountNumber: "9900123456789", accountNumber: "123456789" } },
+            },
+          ],
+        }
+      }
+      if (call.target === "bank_transaction_sources") {
+        return { data: [{ bank_transaction_id: "btx-give-only-cap", source_record_id: "tx-missing-on-tingee" }] }
+      }
+      if (call.target === "transaction_matches") return { data: [] }
+      if (call.target === "rpc:record_tingee_transaction") {
+        return { data: { outcome: "ambiguous_for_staff", candidate_count: 2 } }
+      }
       if (call.target === "rpc:record_tingee_reconcile_alert") {
         return { data: { id: "alert-id", outcome: "inserted" } }
       }
       return undefined
     }, calls) as unknown as Db
 
-    const manyCardRows = Array.from({ length: RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN + 20 }, (_, i) =>
-      makeApiTx({ transactionId: `tx-card-cap-${i}`, cashFlowSource: "card" })
-    )
     const client = makeClient({
       getTransactionsPaging: vi.fn(async (input: TingeeGetTransactionsPagingInput) => {
         const skip = input.skipCount ?? 0
-        const limit = input.maxResultCount ?? manyCardRows.length
+        const limit = input.maxResultCount ?? manyRows.length
         return {
-          totalCount: manyCardRows.length,
-          items: manyCardRows.slice(skip, skip + limit),
+          totalCount: manyRows.length,
+          items: manyRows.slice(skip, skip + limit),
         }
       }),
     })
@@ -1239,10 +1262,98 @@ describe("Tingee reconcile alert persistence (DOS/Give#855)", () => {
     })
 
     expect(summary.ok).toBe(true)
-    expect(summary.cardRefusedCount).toBe(RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN + 20)
+    expect(summary.cardRefusedCount).toBe(5)
     expect(summary.alertsPersisted).toBe(RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN)
-    expect(calls.filter((c) => c.target === "rpc:record_tingee_reconcile_alert")).toHaveLength(
-      RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN
-    )
+    // Total unique alerts = 115 ambiguous + 5 card errors + 1 give_tx_missing_in_tingee = 121 -> 21 dropped by cap.
+    expect(summary.alertsDroppedByCap).toBe(21)
+
+    const alertCalls = calls
+      .filter((c) => c.target === "rpc:record_tingee_reconcile_alert")
+      .map((c) => op(c, "args")?.[0] as Record<string, unknown>)
+    expect(alertCalls).toHaveLength(RECONCILE_MAX_PERSISTED_ALERTS_PER_RUN)
+    // All 5 `card_payment_refused` errors come first, then the link/day-scoped `give_tx_missing_in_tingee` warning, before tx-scoped warnings!
+    expect(alertCalls.slice(0, 5).map((a) => a.p_alert_code)).toEqual(Array(5).fill("card_payment_refused"))
+    expect(alertCalls[5]?.p_alert_code).toBe("give_tx_missing_in_tingee")
+    expect(alertCalls[6]?.p_alert_code).toBe("reconcile_ambiguous_for_staff")
+  })
+
+  it("still persists finished-link alerts and incomplete_paging when the sweep deadline signal aborts mid-run", async () => {
+    const controller = new AbortController()
+    const calls: Call[] = []
+    const link1 = makeLinkRow({ id: LINK_1_ID, receiving_account_id: ACCT_1_ID, va_account_number: "99001111" })
+    const link2 = makeLinkRow({
+      id: LINK_2_ID,
+      receiving_account_id: ACCT_2_ID,
+      va_account_number: "99002222",
+    })
+
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [link1, link2] }
+      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "rpc:record_tingee_reconcile_alert") {
+        return { data: { id: "alert-aborted-sweep", outcome: "inserted" } }
+      }
+      return undefined
+    }, calls) as unknown as Db
+
+    let vaCalls = 0
+    const client = makeClient({
+      getVaPaging: vi.fn(async () => {
+        vaCalls += 1
+        if (vaCalls === 2) {
+          // Abort the sweep signal as link 2 begins so link 1 finished cleanly while link 2 aborts.
+          controller.abort()
+          throw new DOMException("The operation was aborted", "AbortError")
+        }
+        return {
+          totalCount: 1,
+          items: [makeVaRecord({ vaAccountNumber: "99001111", bankBin: "970416", status: "ACTIVE" })],
+        }
+      }),
+      getTransactionsPaging: vi.fn(async () => ({
+        totalCount: 1,
+        items: [
+          makeApiTx({
+            transactionId: "tx-card-before-abort",
+            cashFlowSource: "card",
+            vaAccountNumber: "99001111",
+          }),
+        ],
+      })),
+    })
+
+    const summary = await reconcileTingeeAccounts(db, {
+      client,
+      now: new Date("2026-12-17T19:00:00.000Z"),
+      concurrency: 1,
+      rotateDaily: false,
+      signal: controller.signal,
+    })
+
+    expect(summary.ok).toBe(false)
+    expect(summary.accountsScanned).toBe(2)
+    expect(summary.accountsFailed).toBe(1)
+    expect(summary.nextCursor).toBe(link2.id)
+    expect(summary.alertsPersisted).toBe(2)
+    expect(summary.alertsPersistenceFailed).toBe(0)
+
+    const alertCalls = calls
+      .filter((c) => c.target === "rpc:record_tingee_reconcile_alert")
+      .map((c) => op(c, "args")?.[0] as Record<string, unknown>)
+    // Link-scoped `incomplete_paging` error is prioritized first, followed by link 1's tx-scoped `card_payment_refused` error!
+    expect(alertCalls.map((a) => a.p_alert_code)).toEqual(["incomplete_paging", "card_payment_refused"])
+    expect(alertCalls[0]).toMatchObject({
+      p_receiving_account_id: link2.receiving_account_id,
+      p_tingee_link_id: link2.id,
+      p_alert_code: "incomplete_paging",
+      p_severity: "error",
+      p_dedupe_ref: `link:${link2.id}:day:2026-12-18`,
+    })
+    expect(alertCalls[1]).toMatchObject({
+      p_receiving_account_id: link1.receiving_account_id,
+      p_alert_code: "card_payment_refused",
+      p_dedupe_ref: "tx:tx-card-before-abort",
+      p_transaction_id: "tx-card-before-abort",
+    })
   })
 })

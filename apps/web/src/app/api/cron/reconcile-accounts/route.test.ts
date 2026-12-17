@@ -83,6 +83,7 @@ function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeRec
     alertsPersisted: 0,
     alertsSuppressedByWebhook: 0,
     alertsPersistenceFailed: 0,
+    alertsDroppedByCap: 0,
     accounts: [],
     alerts: [],
     ...overrides,

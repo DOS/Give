@@ -3,7 +3,12 @@ import { Badge } from "@/components/ui/Badge"
 import { Callout } from "@/components/ui/Callout"
 import { MachineId } from "@/components/ui/RefCode"
 import { formatDateTime } from "@/lib/format"
-import { MAX_DISMISS_NOTE_LENGTH, reconcileAlertLabel, type TingeeReconcileAlert } from "@/lib/inbound"
+import {
+  MAX_DISMISS_NOTE_LENGTH,
+  RECONCILE_ALERTS_PAGE,
+  reconcileAlertLabel,
+  type TingeeReconcileAlert,
+} from "@/lib/inbound"
 
 import { AdminSection, ItemCard, ItemList } from "../_components/ui"
 import { dismissTingeeReconcileAlert } from "./actions"
@@ -178,22 +183,35 @@ function ReconcileAlertCard({
  */
 export function TingeeReconcileAlertsSection({
   alerts,
+  isTruncated = false,
   accountLabels,
 }: {
   alerts: readonly TingeeReconcileAlert[]
+  isTruncated?: boolean
   accountLabels: ReadonlyMap<string, string>
 }) {
   return (
     <AdminSection
       id="tingee-reconcile-alerts"
       title="Cảnh báo đối soát Tingee"
-      count={alerts.length}
+      count={isTruncated ? `${COUNT.format(alerts.length)}+` : alerts.length}
       lead={
         alerts.length > 0
           ? "Các giao dịch hoặc kết nối Tingee cần bộ phận tài chính kiểm tra từ phiên đối soát hằng ngày. Ghi rõ cách đã xử lý để đóng cảnh báo."
           : undefined
       }
     >
+      {isTruncated && (
+        <Callout
+          tone="warning"
+          title={`Danh sách vượt quá giới hạn hiển thị ${COUNT.format(RECONCILE_ALERTS_PAGE)} cảnh báo`}
+        >
+          <p className="text-sm">
+            Trang hiển thị {COUNT.format(alerts.length)} cảnh báo xuất hiện gần nhất. Hãy xử lý bớt để hiển thị các cảnh
+            báo còn lại.
+          </p>
+        </Callout>
+      )}
       {alerts.length === 0 ? (
         <p className="text-sm text-muted">Không có cảnh báo đối soát Tingee nào đang chờ xử lý.</p>
       ) : (

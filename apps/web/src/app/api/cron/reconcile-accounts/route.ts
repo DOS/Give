@@ -153,6 +153,7 @@ export async function GET(request: NextRequest) {
       alertsPersisted: result.alertsPersisted,
       alertsSuppressedByWebhook: result.alertsSuppressedByWebhook,
       alertsPersistenceFailed: result.alertsPersistenceFailed,
+      alertsDroppedByCap: result.alertsDroppedByCap,
     }
     console.info("reconcile-accounts completed", JSON.stringify(logSummary))
 
