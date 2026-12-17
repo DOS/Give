@@ -75,9 +75,9 @@ function buildStatementCheckerGuidance(): string {
   return [
     "### Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ trên trình duyệt",
     "",
-    "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn SĐT/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục (`BigInt`) diễn ra ngay trong bộ nhớ trình duyệt, tuyệt đối không tải lên máy chủ.",
+    "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn số điện thoại/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục chính xác đến từng đồng VNĐ diễn ra ngay trên trình duyệt, tuyệt đối không tải lên máy chủ.",
     "2. **Tự động nhận diện 47 ngân hàng NAPAS:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác.",
-    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
+    "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để nhận diện ảnh bằng AI và đối chiếu cảnh báo DOSafe (ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay sau khi trả kết quả, không lưu trữ).",
     "4. **Lưu ý tệp PDF đặt mật khẩu:** Nếu ngân hàng đặt mật khẩu cho tệp PDF, hãy mở khóa/lưu bản PDF không mật khẩu trên thiết bị cá nhân hoặc xuất định dạng Excel (`.xlsx`) / CSV từ ngân hàng trước khi đối soát.",
     "",
     "Mở công cụ đối soát cục bộ tại `/kiem-tra-sao-ke` hoặc quét ảnh tại `/kiem-tra-ai`.",
@@ -88,10 +88,10 @@ function buildDecree93ReportGuidance(): string {
   return [
     "### In / Xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & Mã QR đối chiếu",
     "",
-    "1. **Đường dẫn báo cáo chuẩn khổ A4:** Truy cập trực tiếp `/chien-dich/[slug]/bao-cao` trên bất kỳ chiến dịch công khai nào (hoặc xem trước bản mẫu tại `/trai-nghiem`) để mở Báo cáo công khai thu chi theo Nghị định 93/2021/NĐ-CP.",
-    "2. **In giấy & xuất PDF 100% cục bộ trên trình duyệt (`window.print()`):** Bấm in hoặc lưu PDF khổ A4 ngay trên trình duyệt — máy chủ Give.vn không tạo và không lưu tệp PDF báo cáo. Bạn cũng có thể tải tệp JSON tóm tắt không chứa PII được tạo cục bộ bằng `Blob`.",
-    "3. **Mã QR vector đối chiếu trực tiếp:** Mỗi bản in đều gắn mã QR vector trỏ trực tiếp về sổ cái công khai (`/chien-dich/[slug]/sao-ke`) và đường dẫn báo cáo chính tắc (`/chien-dich/[slug]/bao-cao`) để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu số liệu trực tuyến bất kỳ lúc nào (chỉ chứa liên kết đối chiếu công khai trên Give.vn, tuyệt đối không phải mã QR chuyển khoản / VietQR thanh toán).",
-    "4. **Đối soát VNĐ chính xác (`BigInt`) & loại bỏ PII theo Nghị định 13/2023:** Tổng hợp số liệu bằng số nguyên chính xác (`BigInt`: tổng thực nhận, tổng đã giải ngân, tổng hoàn trả, số dư còn lại; tỷ lệ giải trình khoản chi tối đa 99% nếu vẫn còn giao dịch chi chưa giải trình) và tuyệt đối loại bỏ số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ cùng thông tin liên hệ riêng của ban tổ chức.",
+    "1. **Trang báo cáo chuẩn khổ A4 của từng chiến dịch:** Mở trực tiếp **trang báo cáo minh bạch công khai** trên bất kỳ chiến dịch nào tại `/chien-dich` (hoặc xem trước bản mẫu tại `/trai-nghiem`) để xem Báo cáo công khai thu chi theo Nghị định 93/2021/NĐ-CP.",
+    "2. **In giấy & xuất PDF 100% cục bộ trên trình duyệt:** Bấm in hoặc lưu PDF khổ A4 bằng chức năng in tích hợp ngay trên trình duyệt — máy chủ Give.vn không tạo và không lưu tệp PDF báo cáo. Bạn cũng có thể tải tệp JSON tóm tắt không chứa dữ liệu cá nhân được tạo trực tiếp trên trình duyệt.",
+    "3. **Mã QR vector đối chiếu trực tiếp:** Mỗi bản in đều gắn mã QR vector trỏ trực tiếp về **sổ cái sao kê công khai** và **trang báo cáo minh bạch** của chiến dịch để nhà hảo tâm, doanh nghiệp tài trợ và cơ quan quản lý quét đối chiếu số liệu trực tuyến bất kỳ lúc nào (chỉ chứa liên kết đối chiếu công khai trên Give.vn, tuyệt đối không phải mã QR chuyển khoản / VietQR thanh toán).",
+    "4. **Đối soát VNĐ chính xác đến từng đồng & loại bỏ dữ liệu cá nhân theo Nghị định 13/2023:** Tổng hợp số liệu chính xác đến từng đồng VNĐ (tổng thực nhận, tổng đã giải ngân, tổng hoàn trả, số dư còn lại; tỷ lệ giải trình khoản chi tối đa 99% nếu vẫn còn giao dịch chi chưa giải trình) và tuyệt đối loại bỏ số tài khoản ngân hàng thô, danh tính cá nhân người ủng hộ cùng thông tin liên hệ riêng của ban tổ chức.",
     "",
     "Xem thêm hướng dẫn thực hành tại `/nghi-dinh-93`, kiểm chứng toàn vẹn hồ sơ SHA-256 cục bộ tại `/minh-bach#kiem-chung-ho-so`, cam kết bảo vệ dữ liệu tại `/bao-mat`, hoặc xem thử bản mẫu tại `/trai-nghiem`.",
   ].join("\n")
@@ -102,10 +102,10 @@ function buildDecree93Guidance(): string {
     "### Hướng dẫn tuân thủ Nghị định 93/2021/NĐ-CP",
     "",
     "1. **Tài khoản tiếp nhận chuyên biệt (Điều 17):** Mở tài khoản ngân hàng riêng cho từng đợt vận động thiện nguyện, không dùng chung với tài khoản chi tiêu cá nhân và không nhận chuyển khoản ngoài tài khoản đã công bố.",
-    "2. **Thời hạn tiếp nhận (tối đa 90 ngày):** Công bố rõ ngày bắt đầu và ngày kết thúc vận động (không vượt quá 90 ngày kể từ ngày phát động đối với vận động hỗ trợ thiên tai, dịch bệnh, sự cố; chỉ kéo dài khi có cam kết/thông báo minh bạch theo quy định).",
+    "2. **Phạm vi mốc tiếp nhận tối đa 90 ngày (Khoản 2 Điều 8 & Khoản 2 Điều 17):** Theo **Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP**, giới hạn thời gian tiếp nhận không quá **90 ngày** kể từ ngày phát động áp dụng đối với tổ chức vận động khắc phục **thiên tai, dịch bệnh, sự cố** (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp). Với cá nhân vận động thiên tai, dịch bệnh, sự cố, mốc tối đa 90 ngày được hướng dẫn tại Mẫu thông báo phụ lục và phải thông báo ngân hàng dừng nhận khi hết hạn cam kết theo **Khoản 2 Điều 17**. Các đợt hỗ trợ **bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24)** và các mục đích thiện nguyện ngoài phạm vi Nghị định 93 không chịu trần 90 ngày này, nhưng vẫn phải dừng nhận đúng thời hạn đã công bố.",
     "3. **Giải ngân & phối hợp địa phương (Điều 18–20):** Giải ngân đúng đối tượng thụ hưởng, phối hợp với UBND hoặc tổ chức tiếp nhận tại địa phương khi cần xác nhận, và lưu đầy đủ hóa đơn, biên bản bàn giao.",
     "4. **Công khai sao kê minh bạch:** Đăng tải sao kê đầu vào/đầu ra và chứng từ giải ngân để nhà hảo tâm đối chiếu trực tiếp.",
-    "5. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Khi soạn chiến dịch tại `/tao-chien-dich` hoặc chỉnh sửa tại `/me/campaigns/[id]`, Give chấm điểm sẵn sàng Nghị định 93 (0–100) cục bộ theo thời gian thực ngay khi gõ và hỗ trợ gợi ý 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13).",
+    "5. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Khi soạn chiến dịch tại `/tao-chien-dich` hoặc chỉnh sửa trong trang quản lý chiến dịch của ban tổ chức, Give chấm điểm sẵn sàng Nghị định 93 (0–100) cục bộ theo thời gian thực ngay khi gõ và hỗ trợ gợi ý 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13).",
     "",
     "Xem chi tiết hướng dẫn thực hành tại `/nghi-dinh-93`, hoặc bắt đầu ngay tại `/tao-chien-dich`.",
   ].join("\n")
@@ -126,7 +126,7 @@ function buildBudgetMilestonesGuidance(): string {
 
 function buildCsrZeroCustodyGuidance(): string {
   return [
-    "### Mô hình không giữ tiền (Zero-Custody) & Tài trợ đối ứng CSR 1:1",
+    "### Mô hình nền tảng không giữ tiền quyên góp & Tài trợ đối ứng CSR 1:1",
     "",
     "1. **Give không giữ tiền quyên góp:** Toàn bộ khoản đóng góp đi trực tiếp từ nhà hảo tâm tới tài khoản chuyên biệt đã xác minh của chiến dịch thông qua mã VietQR và đối soát sao kê minh bạch.",
     "2. **Cơ chế đối ứng CSR 1:1:** Doanh nghiệp cam kết ngân sách đối ứng theo tỷ lệ (ví dụ 1:1) với mỗi khoản đóng góp hợp lệ từ cộng đồng, sau đó chuyển khoản trực tiếp vào tài khoản chiến dịch và được đối soát công khai.",
@@ -144,8 +144,8 @@ function buildFraudDosafeGuidance(): string {
     "   - Yêu cầu chuyển tiền vào tài khoản cá nhân khác với tài khoản công bố trên trang chiến dịch.",
     "   - Thiếu thông tin cụ thể về đối tượng thụ hưởng, địa điểm, dự toán hoặc thời hạn giải ngân.",
     "   - Nội dung thúc giục chuyển tiền khẩn cấp nhưng không có giấy tờ y tế/xác nhận địa phương hoặc lịch sử sao kê.",
-    "2. **Kiểm tra chéo tự động (AI & DOSafe):** Dùng công cụ rà soát số điện thoại, số tài khoản (47 ngân hàng NAPAS) và nội dung chiến dịch trước khi đóng góp hoặc trước khi gửi duyệt.",
-    "3. **Quét ảnh chụp bài kêu gọi & biên nhận (AI Vision):** Bạn cũng có thể dán hoặc thả trực tiếp ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản tại `/kiem-tra-ai` — ảnh chỉ được đọc tạm trên bộ nhớ RAM (không lưu trữ theo Nghị định 13/2023) và tự động trích xuất SĐT, số tài khoản để đối chiếu cảnh báo DOSafe.",
+    "2. **Kiểm tra chéo tự động (DOSafe & DOS Claw):** Dùng công cụ rà soát số điện thoại, số tài khoản (47 ngân hàng NAPAS) và nội dung chiến dịch trước khi đóng góp hoặc trước khi gửi duyệt.",
+    "3. **Quét ảnh chụp bài kêu gọi & biên nhận chuyển khoản:** Bạn cũng có thể dán hoặc thả trực tiếp ảnh chụp màn hình bài kêu gọi Facebook/Zalo hoặc biên nhận chuyển khoản tại `/kiem-tra-ai` — ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay (không lưu trữ theo Nghị định 13/2023, không qua cổng chuyển tiếp AI bên thứ ba) và tự động trích xuất số điện thoại, số tài khoản để đối chiếu cảnh báo DOSafe.",
     "4. **Theo dõi minh bạch trực tiếp:** Luôn đối chiếu sao kê và chứng từ giải ngân công khai trên Give thay vì tin ảnh chụp màn hình rời rạc.",
     "",
     "Kiểm tra nhanh tại `/kiem-tra-ai` và xem chuẩn minh bạch tại `/minh-bach`.",
@@ -154,11 +154,11 @@ function buildFraudDosafeGuidance(): string {
 
 function buildCampaignUpdateCoachGuidance(): string {
   return [
-    "### Soạn bản tin cập nhật chiến dịch, Bảo vệ PII Nghị định 13 & Trợ lý biên tập AI",
+    "### Soạn bản tin cập nhật chiến dịch, Bảo vệ dữ liệu cá nhân Nghị định 13 & Trợ lý biên tập AI",
     "",
-    "1. **Mở cho cả chủ chiến dịch và đồng tổ chức biên tập viên (`/me/campaigns/[id]#updates`):** Cả **chủ chiến dịch** lẫn **đồng tổ chức biên tập viên đã chấp nhận lời mời** đều có thể soạn và đăng bản tin cập nhật tiến độ cho người ủng hộ ngay tại mục cập nhật `/me/campaigns/[id]` (`#updates`).",
-    "2. **Quét PII & tự động che ẩn 1 chạm 100% cục bộ trên trình duyệt (Nghị định 13/2023):** Ngay khi đang soạn bản nháp, Give quét và hỗ trợ nút tự động che ẩn 1 chạm SĐT, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân **100% cục bộ trên trình duyệt** (0 cuộc gọi mạng khi gõ hoặc bấm che ẩn) **trước khi đăng vĩnh viễn**, đồng thời vẫn **giữ nguyên các con số tiền VNĐ** để bảo đảm minh bạch tài chính.",
-    "3. **Tùy chọn Trợ lý biên tập AI 1 chạm (`POST /api/campaigns/update-ai-check`):** Tính năng hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Hệ thống lọc bỏ toàn bộ PII trước khi gọi mô hình AI, chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký PII — mọi gợi ý biên tập chỉ áp dụng khi bạn bấm chọn 1 chạm, có nút **Hoàn tác** và tuyệt đối không tự ghi đè.",
+    "1. **Mở cho cả chủ chiến dịch và đồng tổ chức biên tập viên:** Cả **chủ chiến dịch** lẫn **đồng tổ chức biên tập viên đã chấp nhận lời mời** đều có thể soạn và đăng bản tin cập nhật tiến độ cho người ủng hộ ngay tại **mục bản tin cập nhật trong trang quản lý chiến dịch**.",
+    "2. **Quét dữ liệu cá nhân & tự động che ẩn 1 chạm 100% cục bộ trên trình duyệt (Nghị định 13/2023):** Ngay khi đang soạn bản nháp, Give quét và hỗ trợ nút tự động che ẩn 1 chạm số điện thoại, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân **100% cục bộ trên trình duyệt** (0 cuộc gọi mạng khi gõ hoặc bấm che ẩn) **trước khi đăng vĩnh viễn**, đồng thời vẫn **giữ nguyên các con số tiền VNĐ** để bảo đảm minh bạch tài chính.",
+    "3. **Tùy chọn Trợ lý biên tập AI 1 chạm:** Tính năng hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Hệ thống lọc bỏ toàn bộ dữ liệu cá nhân trước khi gửi tới **trợ lý AI DOS Claw** (kèm bộ hướng dẫn cục bộ tất định dự phòng, không qua cổng chuyển tiếp AI bên thứ ba), chỉ đọc nội dung và các mốc của chiến dịch (tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân), không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký dữ liệu cá nhân — mọi gợi ý biên tập chỉ áp dụng khi bạn bấm chọn 1 chạm, có nút **Hoàn tác** và tuyệt đối không tự ghi đè.",
     "4. **Nhắc minh bạch Nghị định 93 với bản tin tài chính/giải ngân:** Với chiến dịch thiện nguyện, các bản tin cập nhật về thu chi, giải ngân hoặc tiến độ sử dụng quỹ nên được đăng ở chế độ **Công khai** để nhà hảo tâm và cộng đồng dễ dàng đối chiếu theo Nghị định 93/2021/NĐ-CP.",
     "",
     "Xem thêm cam kết bảo vệ dữ liệu tại `/bao-mat` và quy chuẩn công khai tại `/nghi-dinh-93`.",
@@ -167,14 +167,14 @@ function buildCampaignUpdateCoachGuidance(): string {
 
 function buildClosingImpactReportCoachGuidance(): string {
   return [
-    "### Soạn Báo cáo tổng kết tác động, Quyết toán cuối đợt & Bảo vệ PII Nghị định 13",
+    "### Soạn Báo cáo tổng kết tác động, Quyết toán cuối đợt & Bảo vệ dữ liệu cá nhân Nghị định 13",
     "",
-    "1. **Mở cho cả chủ chiến dịch và đồng tổ chức biên tập viên (`/me/campaigns/[id]#impact-report`):** Cả **chủ chiến dịch** lẫn **đồng tổ chức biên tập viên đã chấp nhận lời mời** đều có thể soạn **báo cáo tổng kết tác động** cuối chiến dịch và **tóm tắt tri ân** chia sẻ công khai ngay tại `/me/campaigns/[id]#impact-report` — đồng tổ chức biên tập viên luôn bị tách biệt hoàn toàn với tài khoản ngân hàng và số điện thoại cá nhân của chủ chiến dịch.",
-    "2. **Đối soát số dư quyết toán chính xác (`BigInt`) & gắn kết hồ sơ A4/PDF (`/chien-dich/[slug]/bao-cao`):** Báo cáo tổng kết đối soát số dư quyết toán bằng số nguyên chính xác (`BigInt`: tổng thực nhận, tổng đã giải ngân, hoàn trả và số dư còn lại) theo Điều 19 & Điều 20 Nghị định 93/2021/NĐ-CP, đồng thời liên kết trực tiếp tới trang Báo cáo minh bạch chuẩn khổ A4/PDF có mã QR đối chiếu tại `/chien-dich/[slug]/bao-cao`.",
-    "3. **Quét PII & tự động che ẩn 1 chạm 100% cục bộ trên trình duyệt (Nghị định 13/2023):** Ngay khi đang soạn bản nháp, Give quét và hỗ trợ nút tự động che ẩn 1 chạm SĐT, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân **100% cục bộ trên trình duyệt** (**0 cuộc gọi mạng** khi gõ hoặc bấm che ẩn), đồng thời vẫn **giữ nguyên các con số tiền VNĐ, ngày tháng và liên kết `@give.vn`**.",
-    "4. **Tùy chọn Trợ lý AI báo cáo tổng kết 1 chạm (`POST /api/campaigns/impact-report-ai-check`):** Tính năng hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Hệ thống lọc bỏ toàn bộ PII trước khi gọi **DOS Claw / AI Gateway**, không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký PII — mọi gợi ý biên tập và tóm tắt tri ân chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút **Hoàn tác** và **tuyệt đối không tự ghi đè hay tự động đăng công khai**.",
+    "1. **Mở cho cả chủ chiến dịch và đồng tổ chức biên tập viên:** Cả **chủ chiến dịch** lẫn **đồng tổ chức biên tập viên đã chấp nhận lời mời** đều có thể soạn **báo cáo tổng kết tác động** cuối chiến dịch và **tóm tắt tri ân** chia sẻ công khai ngay tại **mục báo cáo tổng kết tác động trong trang quản lý chiến dịch** — đồng tổ chức biên tập viên luôn bị tách biệt hoàn toàn với tài khoản ngân hàng và số điện thoại cá nhân của chủ chiến dịch.",
+    "2. **Đối soát số dư quyết toán chính xác đến từng đồng & gắn kết hồ sơ A4/PDF:** Báo cáo tổng kết đối soát số dư quyết toán chính xác đến từng đồng VNĐ (tổng thực nhận, tổng đã giải ngân, hoàn trả và số dư còn lại) theo Điều 19 & Điều 20 Nghị định 93/2021/NĐ-CP, đồng thời liên kết trực tiếp tới trang Báo cáo minh bạch chuẩn khổ A4/PDF có mã QR đối chiếu của chiến dịch.",
+    "3. **Quét dữ liệu cá nhân & tự động che ẩn 1 chạm 100% cục bộ trên trình duyệt (Nghị định 13/2023):** Ngay khi đang soạn bản nháp, Give quét và hỗ trợ nút tự động che ẩn 1 chạm số điện thoại, CCCD/CMND, số tài khoản ngân hàng, email và mã bệnh nhân **100% cục bộ trên trình duyệt** (**0 cuộc gọi mạng** khi gõ hoặc bấm che ẩn), đồng thời vẫn **giữ nguyên các con số tiền VNĐ, ngày tháng và liên kết `@give.vn`**.",
+    "4. **Tùy chọn Trợ lý AI báo cáo tổng kết 1 chạm:** Tính năng hoàn toàn tắt mặc định và chỉ chạy khi bạn chủ động bấm. Hệ thống lọc bỏ toàn bộ dữ liệu cá nhân trước khi gửi tới **trợ lý AI DOS Claw** (kèm bộ hướng dẫn cục bộ tất định dự phòng, không đi qua cổng chuyển tiếp AI bên thứ ba), không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp và không ghi nhật ký dữ liệu cá nhân — mọi gợi ý biên tập và tóm tắt tri ân chỉ áp dụng khi bạn bấm chọn 1 chạm, luôn có nút **Hoàn tác** và **tuyệt đối không tự ghi đè hay tự động đăng công khai**.",
     "",
-    "Xem thêm cam kết bảo vệ dữ liệu tại `/bao-mat`, quy chuẩn quyết toán tại `/nghi-dinh-93` và bản in A4/PDF tại `/chien-dich/[slug]/bao-cao`.",
+    "Xem thêm cam kết bảo vệ dữ liệu tại `/bao-mat`, quy chuẩn quyết toán tại `/nghi-dinh-93` và xem mẫu báo cáo A4/PDF tại `/trai-nghiem`.",
   ].join("\n")
 }
 
@@ -183,8 +183,8 @@ function buildDisbursementEvidenceRedactionGuidance(mode: ChatMode, scope?: Orga
     return [
       "### Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân",
       "",
-      "1. **Che thông tin cá nhân 100% cục bộ trên trình duyệt (Canvas 2D):** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh WebP.",
-      "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền (`BigInt`) trên RAM máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trên bộ nhớ RAM máy chủ (không lưu ảnh gốc chưa che, không ghi nhật ký PII) để đối chiếu số tiền bằng số nguyên chính xác (`BigInt`) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi chủ chiến dịch bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
+      "1. **Che thông tin cá nhân 100% cục bộ ngay trên trình duyệt:** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, số điện thoại, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR trực tiếp ngay trên trình duyệt; đồng thời hệ thống tự động xóa toàn bộ thông tin vị trí chụp và thiết bị ẩn trong tệp ảnh khi lưu sang định dạng WebP.",
+      "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền không lưu trữ trên máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trong bộ nhớ xử lý tạm thời của máy chủ rồi xóa ngay sau khi trả kết quả (không lưu ảnh gốc chưa che, không ghi nhật ký dữ liệu cá nhân) để đối chiếu số tiền chính xác đến từng đồng VNĐ và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi chủ chiến dịch bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
       "3. **Lưu ý quyền biên tập viên:** Toàn bộ thao tác quản lý giải ngân, tải lên/che ảnh chứng từ và đối chiếu hóa đơn chỉ dành riêng cho **chủ chiến dịch**; vai trò đồng tổ chức biên tập viên bị tách biệt hoàn toàn khỏi tài khoản ngân hàng, dữ liệu tài chính và màn hình giải ngân.",
       "",
       "Xem chi tiết cam kết bảo mật tại `/bao-mat` và quy chuẩn công khai Điều 19 tại `/nghi-dinh-93`.",
@@ -195,9 +195,9 @@ function buildDisbursementEvidenceRedactionGuidance(mode: ChatMode, scope?: Orga
     return [
       "### Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân",
       "",
-      "1. **Che thông tin cá nhân 100% cục bộ trên trình duyệt (Canvas 2D):** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao tại `/me/campaigns/[id]/disbursements`, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh WebP.",
-      "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền (`BigInt`) trên RAM máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trên bộ nhớ RAM máy chủ (không lưu ảnh gốc chưa che, không ghi nhật ký PII) để đối chiếu số tiền bằng số nguyên chính xác (`BigInt`) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi bạn bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
-      "3. **Ranh giới quyền truy cập chỉ dành cho chủ chiến dịch:** Màn hình quản lý giải ngân `/me/campaigns/[id]/disbursements` và mọi thao tác đối chiếu/tải chứng từ chỉ dành riêng cho **chủ chiến dịch**; đồng tổ chức biên tập viên hoàn toàn không truy cập được tài khoản ngân hàng hay chứng từ tài chính.",
+      "1. **Che thông tin cá nhân 100% cục bộ ngay trên trình duyệt:** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao tại **màn hình quản lý chứng từ giải ngân trong trang quản lý chiến dịch**, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, số điện thoại, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR trực tiếp ngay trên trình duyệt; đồng thời hệ thống tự động xóa toàn bộ thông tin vị trí chụp và thiết bị ẩn trong tệp ảnh khi lưu sang định dạng WebP.",
+      "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền không lưu trữ trên máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trong bộ nhớ xử lý tạm thời của máy chủ rồi xóa ngay sau khi trả kết quả (không lưu ảnh gốc chưa che, không ghi nhật ký dữ liệu cá nhân) để đối chiếu số tiền chính xác đến từng đồng VNĐ và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi bạn bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
+      "3. **Ranh giới quyền truy cập chỉ dành cho chủ chiến dịch:** Màn hình quản lý chứng từ giải ngân của chiến dịch và mọi thao tác đối chiếu/tải chứng từ chỉ dành riêng cho **chủ chiến dịch**; đồng tổ chức biên tập viên hoàn toàn không truy cập được tài khoản ngân hàng hay chứng từ tài chính.",
       "",
       "Xem chi tiết cam kết bảo mật tại `/bao-mat` và quy chuẩn công khai Điều 19 tại `/nghi-dinh-93`.",
     ].join("\n")
@@ -206,8 +206,8 @@ function buildDisbursementEvidenceRedactionGuidance(mode: ChatMode, scope?: Orga
   return [
     "### Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân",
     "",
-    "1. **Che thông tin cá nhân 100% cục bộ trên trình duyệt (Canvas 2D):** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, SĐT, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR ngay trên trình duyệt bằng Canvas 2D; đồng thời hệ thống tự động xóa siêu dữ liệu EXIF/GPS khi lưu ảnh WebP.",
-    "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền (`BigInt`) trên RAM máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trên bộ nhớ RAM máy chủ (không lưu ảnh gốc chưa che, không ghi nhật ký PII) để đối chiếu số tiền bằng số nguyên chính xác (`BigInt`) và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi chủ chiến dịch bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
+    "1. **Che thông tin cá nhân 100% cục bộ ngay trên trình duyệt:** Trước khi công khai hóa đơn, ủy nhiệm chi hay biên bản bàn giao, chủ chiến dịch có thể bôi đen hoặc làm mờ CCCD/CMND, số điện thoại, địa chỉ nhà riêng, số tài khoản cá nhân và mã QR trực tiếp ngay trên trình duyệt; đồng thời hệ thống tự động xóa toàn bộ thông tin vị trí chụp và thiết bị ẩn trong tệp ảnh khi lưu sang định dạng WebP.",
+    "2. **Tùy chọn AI đọc hóa đơn & đối chiếu số tiền không lưu trữ trên máy chủ:** Tính năng hoàn toàn tắt mặc định, chỉ chạy khi chủ chiến dịch chủ động bấm. Ảnh chỉ được đọc tạm trong bộ nhớ xử lý tạm thời của máy chủ rồi xóa ngay sau khi trả kết quả (không lưu ảnh gốc chưa che, không ghi nhật ký dữ liệu cá nhân) để đối chiếu số tiền chính xác đến từng đồng VNĐ và cảnh báo vùng dữ liệu cá nhân cần che theo Nghị định 13/2023. Mọi gợi ý chỉ áp dụng khi chủ chiến dịch bấm chọn, luôn có nút **Hoàn tác** và tuyệt đối không tự ghi đè dữ liệu.",
     "3. **Ranh giới quyền truy cập chỉ dành cho chủ chiến dịch:** Thao tác quản lý giải ngân, tải chứng từ và đối chiếu hóa đơn chỉ dành riêng cho **chủ chiến dịch**; đồng tổ chức biên tập viên hoàn toàn không truy cập được tài khoản ngân hàng hay chứng từ tài chính.",
     "",
     "Xem chi tiết cam kết bảo mật tại `/bao-mat` và quy chuẩn công khai Điều 19 tại `/nghi-dinh-93`.",
@@ -224,8 +224,8 @@ function buildOrganizerGuidance(scope: OrganizerChatScope | undefined, includeDi
     scope === "content_only"
       ? "3. **Chứng từ giải ngân & tuân thủ Nghị định 93:** Chuẩn bị kế hoạch công khai hóa đơn/chứng từ thanh toán và biên bản bàn giao có xác nhận theo `/nghi-dinh-93` (thao tác che ảnh chứng từ, đối chiếu khoản chi và sao kê tài khoản chuyên biệt chỉ dành cho chủ chiến dịch)."
       : includeDisbursementsRoute
-        ? "3. **Chứng từ giải ngân, che PII Nghị định 13 & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán, biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`; tại `/me/campaigns/[id]/disbursements`, chủ chiến dịch có thể che CCCD/SĐT/địa chỉ/STK/mã QR 100% cục bộ bằng Canvas 2D (tự xóa EXIF/GPS khi lưu WebP) và bật tùy chọn AI đọc hóa đơn đối chiếu số tiền (`BigInt`) trên RAM (áp dụng chủ động, có Hoàn tác, không tự ghi đè) theo `/bao-mat`."
-        : "3. **Chứng từ giải ngân, che PII Nghị định 13 & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán (hỗ trợ che CCCD/SĐT cục bộ bằng Canvas 2D, tự xóa EXIF/GPS khi lưu WebP và tùy chọn AI đối chiếu hóa đơn trên RAM theo `/bao-mat`), biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`."
+        ? "3. **Chứng từ giải ngân, bảo vệ dữ liệu cá nhân Nghị định 13 & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán, biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`; tại **màn hình quản lý chứng từ giải ngân trong trang quản lý chiến dịch**, chủ chiến dịch có thể che CCCD, số điện thoại, địa chỉ, số tài khoản và mã QR 100% cục bộ ngay trên trình duyệt (tự xóa thông tin vị trí chụp ẩn trong ảnh khi lưu WebP) và bật tùy chọn AI đọc hóa đơn đối chiếu số tiền chính xác đến từng đồng trong bộ nhớ xử lý tạm thời không lưu trữ (áp dụng chủ động, có Hoàn tác, không tự ghi đè) theo `/bao-mat`."
+        : "3. **Chứng từ giải ngân, bảo vệ dữ liệu cá nhân Nghị định 13 & tuân thủ Nghị định 93:** Chuẩn bị hóa đơn/chứng từ thanh toán (hỗ trợ che CCCD, số điện thoại trực tiếp trên trình duyệt, tự xóa thông tin vị trí chụp ẩn trong ảnh khi lưu WebP và tùy chọn AI đối chiếu hóa đơn không lưu trữ theo `/bao-mat`), biên bản bàn giao có xác nhận và sao kê tài khoản chuyên biệt theo `/nghi-dinh-93`."
 
   return [
     "### Gợi ý cho Người tổ chức chiến dịch trên Give",
@@ -233,7 +233,7 @@ function buildOrganizerGuidance(scope: OrganizerChatScope | undefined, includeDi
     "1. **Cấu trúc câu chuyện thuyết phục & minh bạch:** Nêu rõ hoàn cảnh/nhu cầu thực tế, đối tượng thụ hưởng cụ thể, cách sử dụng từng đồng quyên góp và mốc thời gian bàn giao.",
     "2. **Dự toán & mốc giải ngân:** Xây dựng bảng dự toán rõ hạng mục tại `/du-toan` và chia mốc giải ngân gắn với chứng từ kiểm chứng.",
     disbursementBullet,
-    "4. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Mở `/tao-chien-dich` hoặc trang chỉnh sửa `/me/campaigns/[id]` để xem thang điểm sẵn sàng Nghị định 93 (0–100) chạy cục bộ khi đang gõ, bật tùy chọn gợi ý viết bài và mốc giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) và kiểm tra chéo DOSafe (47 ngân hàng NAPAS) trước khi gửi duyệt; hoặc chuẩn bị đề xuất tài trợ tại `/de-xuat-csr`." +
+    "4. **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe tích hợp sẵn:** Mở `/tao-chien-dich` hoặc trang chỉnh sửa chiến dịch của ban tổ chức để xem thang điểm sẵn sàng Nghị định 93 (0–100) chạy cục bộ khi đang gõ, bật tùy chọn gợi ý viết bài và mốc giải ngân áp dụng 1 chạm có nút Hoàn tác (không tự ghi đè, tự che ẩn dữ liệu cá nhân theo Nghị định 13) và kiểm tra chéo DOSafe (47 ngân hàng NAPAS) trước khi gửi duyệt; hoặc chuẩn bị đề xuất tài trợ tại `/de-xuat-csr`." +
       scopeNote,
   ].join("\n")
 }
@@ -244,7 +244,7 @@ function buildAdminChecklistGuidance(): string {
     "",
     "1. **Định danh & tài khoản chuyên biệt:** Xác minh hồ sơ người tổ chức, đối chiếu chủ tài khoản nhận tiền trùng khớp pháp lý và tuân thủ Điều 17 Nghị định 93 (`/nghi-dinh-93`).",
     "2. **Tính hợp lý của dự toán & mốc giải ngân:** Kiểm tra đơn giá, mốc giải ngân và kế hoạch chứng từ (tham chiếu `/du-toan`).",
-    "3. **Rà soát cờ đỏ & DOSafe:** Kiểm tra tín hiệu rủi ro nội dung, kênh nhận tiền ngoài nền tảng, thời hạn vận động ≤ 90 ngày và cảnh báo từ `/kiem-tra-ai`.",
+    "3. **Rà soát cờ đỏ, phạm vi thời hạn 90 ngày & DOSafe:** Kiểm tra tín hiệu rủi ro nội dung, kênh nhận tiền ngoài nền tảng, cảnh báo từ `/kiem-tra-ai` và thời hạn tiếp nhận đúng quy định (trần tối đa 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP trừ khi thực hiện theo cam kết với bên đóng góp; cá nhân dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài Nghị định 93 không chịu trần 90 ngày này).",
     "4. **Xử lý báo cáo bảo mật danh tính:** Khi xem báo cáo người dùng, chỉ dựa trên nhóm lý do và bằng chứng khách quan; tuyệt đối bảo vệ ẩn danh người báo cáo và không suy đoán định danh.",
     "5. **Quy tắc minh bạch:** Mọi quyết định yêu cầu bổ sung hoặc tạm dừng cần nêu rõ hạng mục thiếu và đường dẫn tham chiếu (`/minh-bach`).",
   ].join("\n")
@@ -260,16 +260,16 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
   return [
     "### Trợ lý hướng dẫn Give",
     "",
-    "Give là nền tảng gây quỹ minh bạch theo **mô hình không giữ tiền (zero-custody)** — tiền quyên góp đi thẳng vào tài khoản chuyên biệt đã xác minh của chiến dịch.",
+    "Give là nền tảng gây quỹ minh bạch theo **mô hình nền tảng không giữ tiền quyên góp** — tiền ủng hộ đi thẳng vào tài khoản chuyên biệt đã xác minh của chiến dịch.",
     "",
     "Bạn có thể hỏi mình về:",
-    "- **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe cho Người tổ chức** (chấm điểm sẵn sàng 0–100 cục bộ, gợi ý 1 chạm có nút Hoàn tác, không tự ghi đè, che ẩn PII theo Nghị định 13): `/tao-chien-dich` và `/me/campaigns/[id]`",
+    "- **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe cho Người tổ chức** (chấm điểm sẵn sàng 0–100 cục bộ, gợi ý 1 chạm có nút Hoàn tác, không tự ghi đè, che ẩn dữ liệu cá nhân theo Nghị định 13): `/tao-chien-dich` và trang quản lý chiến dịch",
     "- **Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ** (47 ngân hàng NAPAS, 0 tải lên máy chủ theo Nghị định 13): `/kiem-tra-sao-ke`",
-    "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20): `/nghi-dinh-93`",
-    "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ bằng `window.print()`, không lưu PDF trên máy chủ, đối soát `BigInt`, loại bỏ PII theo Nghị định 13): `/chien-dich/[slug]/bao-cao` và `/trai-nghiem`",
+    "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, phạm vi trần 90 ngày với thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8, phân biệt hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24, giải ngân Điều 18–20): `/nghi-dinh-93`",
+    "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ ngay trên trình duyệt, không lưu PDF trên máy chủ, đối soát chính xác đến từng đồng VNĐ, loại bỏ dữ liệu cá nhân theo Nghị định 13): xem chiến dịch tại `/chien-dich` hoặc bản mẫu tại `/trai-nghiem`",
     "- **Lập dự toán & mốc giải ngân**: `/du-toan`",
     "- **Tài trợ đối ứng CSR 1:1 cho doanh nghiệp**: `/de-xuat-csr` và `/doanh-nghiep`",
-    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ đọc tạm trên RAM), hoặc **kiểm chứng toàn vẹn hồ sơ Nghị định 93 (.zip + SHA-256) cục bộ**: `/kiem-tra-ai` và `/minh-bach#kiem-chung-ho-so`",
+    "- **Kiểm tra cờ đỏ, quét ảnh bài kêu gọi/biên nhận & đối chiếu DOSafe** (ảnh chỉ xử lý tạm thời không lưu trữ trên máy chủ), hoặc **kiểm chứng toàn vẹn hồ sơ Nghị định 93 (.zip + SHA-256) cục bộ**: `/kiem-tra-ai` và `/minh-bach#kiem-chung-ho-so`",
   ].join("\n")
 }
 

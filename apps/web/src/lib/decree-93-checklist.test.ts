@@ -14,6 +14,9 @@ import {
   serializeChecklistState,
 } from "./decree-93-checklist"
 
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+
 describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
   it("defines exactly 10 statutory Decree 93/2021 criteria distributed 3 / 3 / 4 across 3 phases", () => {
     expect(DECREE_93_PHASES).toHaveLength(3)
@@ -191,32 +194,32 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     const faqIds = DECREE_93_FAQS.map((f) => f.id)
     expect(new Set(faqIds).size).toBe(faqIds.length)
 
-    // Item #8 & #10 + FAQs highlight browser-local A4/PDF Decree 93 transparency report & live verification QR (DOS/Give#649)
+    // Item #8 & #10 + FAQs highlight browser-local A4/PDF Decree 93 transparency report & live verification QR (DOS/Give#649, #838)
     const statementCriterion = DECREE_93_CRITERIA.find((c) => c.id === "full-bank-statement-disclosure")
     expect(statementCriterion?.order).toBe(8)
-    expect(statementCriterion?.giveAutomation).toContain("/chien-dich/[slug]/bao-cao")
-    expect(statementCriterion?.giveAutomation).toContain("window.print()")
-    expect(statementCriterion?.giveAutomation).toContain("BigInt")
+    expect(statementCriterion?.giveAutomation).toContain("trang báo cáo công khai của chiến dịch")
+    expect(statementCriterion?.giveAutomation).toContain("trực tiếp ngay trên trình duyệt")
+    expect(statementCriterion?.giveAutomation).toContain("chính xác đến từng đồng")
     expect(statementCriterion?.giveAutomation).toContain("99%")
-    expect(statementCriterion?.giveAutomation).toContain("/sao-ke")
+    expect(statementCriterion?.giveAutomation).toContain("sổ cái sao kê và trang báo cáo công khai")
     expect(statementCriterion?.giveAutomation).toContain("QR")
 
     const archivingCriterion = DECREE_93_CRITERIA.find((c) => c.id === "document-archiving")
     expect(archivingCriterion?.order).toBe(10)
-    expect(archivingCriterion?.giveAutomation).toContain("/chien-dich/[slug]/bao-cao")
+    expect(archivingCriterion?.giveAutomation).toContain("trang Báo cáo minh bạch chuẩn khổ A4 của chiến dịch")
     expect(archivingCriterion?.giveAutomation).toContain("100% cục bộ trên trình duyệt")
-    expect(archivingCriterion?.giveAutomation).toContain("window.print()")
+    expect(archivingCriterion?.giveAutomation).toContain("in giấy hoặc xuất PDF 100% cục bộ trên trình duyệt")
     expect(archivingCriterion?.giveAutomation).toContain("không tạo hay lưu tệp PDF trên máy chủ")
-    expect(archivingCriterion?.giveAutomation).toContain("/sao-ke")
-    expect(archivingCriterion?.giveAutomation).toContain("/bao-cao")
+    expect(archivingCriterion?.giveAutomation).toContain("sổ cái sao kê công khai")
+    expect(archivingCriterion?.giveAutomation).toContain("trang báo cáo chính tắc của chiến dịch")
     expect(archivingCriterion?.giveAutomation).toContain("Nghị định 13/2023/NĐ-CP")
-    // Item #10 also covers Closing Impact Report with BigInt balance reconciliation, Decree 13 PII masking & thank-you summary (DOS/Give#665)
-    expect(archivingCriterion?.giveAutomation).toContain("/me/campaigns/[id]#impact-report")
+    // Item #10 also covers Closing Impact Report with exact VND balance reconciliation, Decree 13 personal data masking & thank-you summary (DOS/Give#665, #838)
+    expect(archivingCriterion?.giveAutomation).toContain("mục báo cáo tổng kết trong trang quản lý chiến dịch")
     expect(archivingCriterion?.giveAutomation).toContain("báo cáo tổng kết tác động")
     expect(archivingCriterion?.giveAutomation).toContain("tóm tắt tri ân")
-    expect(archivingCriterion?.giveAutomation).toContain("BigInt")
+    expect(archivingCriterion?.giveAutomation).toContain("chính xác đến từng đồng VNĐ")
     expect(archivingCriterion?.giveAutomation).toContain("@give.vn")
-    expect(archivingCriterion?.giveAutomation).toContain("POST /api/campaigns/impact-report-ai-check")
+    expect(archivingCriterion?.giveAutomation).toContain("Trợ lý AI báo cáo tổng kết")
 
     const ninetyDayFaq = DECREE_93_FAQS.find((f) => f.id === "nd93-90-day-limit")
     expect(ninetyDayFaq?.answer).toContain("Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP")
@@ -225,51 +228,51 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(ninetyDayFaq?.answer).not.toContain("Điều 7")
 
     const publicDisclosureFaq = DECREE_93_FAQS.find((f) => f.id === "nd93-public-disclosure")
-    expect(publicDisclosureFaq?.answer).toContain("/me/campaigns/[id]#impact-report")
+    expect(publicDisclosureFaq?.answer).toContain("mục báo cáo tổng kết trong trang quản lý chiến dịch")
     expect(publicDisclosureFaq?.answer).toContain("báo cáo tổng kết tác động")
     expect(publicDisclosureFaq?.answer).toContain("tóm tắt tri ân")
-    expect(publicDisclosureFaq?.answer).toContain("/chien-dich/[slug]/bao-cao")
-    expect(publicDisclosureFaq?.answer).toContain("BigInt")
+    expect(publicDisclosureFaq?.answer).toContain("trang Báo cáo minh bạch khổ A4 công khai của chiến dịch")
+    expect(publicDisclosureFaq?.answer).toContain("chính xác đến từng đồng")
     expect(publicDisclosureFaq?.answer).toContain("99%")
-    expect(publicDisclosureFaq?.answer).toContain("window.print()")
-    expect(publicDisclosureFaq?.answer).toContain("/sao-ke")
+    expect(publicDisclosureFaq?.answer).toContain("100% cục bộ trên trình duyệt")
+    expect(publicDisclosureFaq?.answer).toContain("sổ cái sao kê và trang báo cáo công khai")
     expect(publicDisclosureFaq?.answer).toContain("Nghị định 13/2023/NĐ-CP")
 
     const automationFaq = DECREE_93_FAQS.find((f) => f.id === "nd93-give-automation")
-    expect(automationFaq?.answer).toContain("/chien-dich/[slug]/bao-cao")
-    expect(automationFaq?.answer).toContain("window.print()")
-    expect(automationFaq?.answer).toContain("BigInt")
+    expect(automationFaq?.answer).toContain("trang báo cáo công khai của từng chiến dịch")
+    expect(automationFaq?.answer).toContain("in hoặc xuất PDF cục bộ ngay trên trình duyệt")
+    expect(automationFaq?.answer).toContain("chính xác đến từng đồng")
     expect(automationFaq?.answer).toContain("QR")
-    expect(automationFaq?.answer).toContain("/sao-ke")
+    expect(automationFaq?.answer).toContain("sổ cái sao kê và trang báo cáo công khai")
 
-    // Item #5 (receipt-ledger-recording) & #9 (disbursement-vouchers-disclosure) + FAQs include campaign update PII guard & public financial-update reminder (DOS/Give#657)
+    // Item #5 (receipt-ledger-recording) & #9 (disbursement-vouchers-disclosure) + FAQs include campaign update personal data guard & public financial-update reminder (DOS/Give#657, #838)
     const ledgerCriterion = DECREE_93_CRITERIA.find((c) => c.id === "receipt-ledger-recording")
     expect(ledgerCriterion?.order).toBe(5)
-    expect(ledgerCriterion?.giveAutomation).toContain("/me/campaigns/[id]")
-    expect(ledgerCriterion?.giveAutomation).toContain("#updates")
+    expect(ledgerCriterion?.giveAutomation).toContain("trang quản lý chiến dịch")
+    expect(ledgerCriterion?.giveAutomation).toContain("bản tin cập nhật tiến độ hoặc giải ngân")
     expect(ledgerCriterion?.giveAutomation).toContain("Nghị định 13/2023")
     expect(ledgerCriterion?.giveAutomation).toContain("100% cục bộ trên trình duyệt")
     expect(ledgerCriterion?.giveAutomation).toContain("mã bệnh nhân")
     expect(ledgerCriterion?.giveAutomation).toContain("giữ nguyên các con số tiền VNĐ")
     expect(ledgerCriterion?.giveAutomation).toContain("Công khai")
 
-    // Item #9 (disbursement-vouchers-disclosure) & new Decree 13 evidence redaction FAQ (DOS/Give#641, #657)
+    // Item #9 (disbursement-vouchers-disclosure) & Decree 13 evidence redaction FAQ (DOS/Give#641, #657, #838)
     const voucherCriterion = DECREE_93_CRITERIA.find((c) => c.id === "disbursement-vouchers-disclosure")
     expect(voucherCriterion?.order).toBe(9)
     expect(voucherCriterion?.giveAutomation).toContain("Nghị định 13/2023")
     expect(voucherCriterion?.giveAutomation).toContain("100% cục bộ trên trình duyệt")
-    expect(voucherCriterion?.giveAutomation).toContain("EXIF/GPS")
-    expect(voucherCriterion?.giveAutomation).toContain("RAM")
-    expect(voucherCriterion?.giveAutomation).toContain("/me/campaigns/[id]")
+    expect(voucherCriterion?.giveAutomation).toContain("thông tin vị trí chụp")
+    expect(voucherCriterion?.giveAutomation).toContain("bộ nhớ xử lý tạm thời không lưu trữ")
+    expect(voucherCriterion?.giveAutomation).toContain("trang quản lý chiến dịch")
     expect(voucherCriterion?.giveAutomation).toContain("mã bệnh nhân")
     expect(voucherCriterion?.giveAutomation).toContain("giữ nguyên số tiền VNĐ")
 
-    expect(automationFaq?.answer).toContain("/me/campaigns/[id]")
-    expect(automationFaq?.answer).toContain("#updates")
+    expect(automationFaq?.answer).toContain("trang quản lý chiến dịch")
+    expect(automationFaq?.answer).toContain("bản tin cập nhật tiến độ")
     expect(automationFaq?.answer).toContain("mã bệnh nhân")
     expect(automationFaq?.answer).toContain("Công khai")
     expect(automationFaq?.answer).toContain("Trợ lý biên tập AI")
-    expect(automationFaq?.answer).toContain("/me/campaigns/[id]#impact-report")
+    expect(automationFaq?.answer).toContain("soạn báo cáo tổng kết tác động & tóm tắt tri ân cuối chiến dịch")
     expect(automationFaq?.answer).toContain("báo cáo tổng kết tác động")
     expect(automationFaq?.answer).toContain("tóm tắt tri ân")
     expect(automationFaq?.answer).toContain("Trợ lý AI báo cáo tổng kết")
@@ -278,16 +281,16 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(decree13Faq?.question).toBe(
       "Làm sao công khai hóa đơn, biên nhận giải ngân theo Điều 19 mà không làm lộ CCCD, số điện thoại người thụ hưởng theo Nghị định 13/2023?"
     )
-    expect(decree13Faq?.answer).toContain("/me/campaigns/[id]/disbursements")
-    expect(decree13Faq?.answer).toContain("Canvas 2D")
-    expect(decree13Faq?.answer).toContain("EXIF/GPS")
+    expect(decree13Faq?.answer).toContain("mục quản lý chứng từ giải ngân dành riêng cho chủ chiến dịch")
+    expect(decree13Faq?.answer).toContain("100% cục bộ ngay trên trình duyệt")
+    expect(decree13Faq?.answer).toContain("thông tin vị trí chụp")
     expect(decree13Faq?.answer).toContain("WebP")
-    expect(decree13Faq?.answer).toContain("BigInt")
-    expect(decree13Faq?.answer).toContain("RAM")
+    expect(decree13Faq?.answer).toContain("chính xác đến từng đồng VNĐ")
+    expect(decree13Faq?.answer).toContain("bộ nhớ xử lý tạm thời của máy chủ")
     expect(decree13Faq?.answer).toContain("Hoàn tác")
-    expect(decree13Faq?.answer).toContain("/me/campaigns/[id]")
-    expect(decree13Faq?.answer).toContain("#updates")
-    expect(decree13Faq?.answer).toContain("/me/campaigns/[id]#impact-report")
+    expect(decree13Faq?.answer).toContain("trang quản lý chiến dịch")
+    expect(decree13Faq?.answer).toContain("bản tin cập nhật tiến độ hoặc giải ngân")
+    expect(decree13Faq?.answer).toContain("soạn báo cáo tổng kết tác động")
     expect(decree13Faq?.answer).toContain("báo cáo tổng kết tác động")
     expect(decree13Faq?.answer).toContain("@give.vn")
     expect(decree13Faq?.answer).toContain("đồng tổ chức biên tập viên")
@@ -314,6 +317,25 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
       "Sacombank",
     ]) {
       expect(allChecklistText).toContain(bank)
+    }
+  })
+
+  it("eliminates raw engineering jargon, internal API routes, and bracket route templates across all checklist copy (DOS/Give#838)", () => {
+    const userFacingTexts = [
+      DECREE_93_LEGAL_DISCLAIMER_TITLE,
+      DECREE_93_LEGAL_DISCLAIMER,
+      ...DECREE_93_PHASES.flatMap((p) => [p.title, p.shortTitle, p.subtitle, p.articleSummary]),
+      ...DECREE_93_CRITERIA.flatMap((c) => [c.articleRef, c.title, c.explanation, c.giveAutomation, c.actionHint]),
+      ...DECREE_93_FAQS.flatMap((f) => [f.question, f.answer]),
+      evaluateDecree93Checklist([]).tierDescription,
+      evaluateDecree93Checklist(DECREE_93_CRITERIA.slice(0, 7).map((c) => c.id)).tierDescription,
+      evaluateDecree93Checklist(DECREE_93_CRITERIA.map((c) => c.id)).tierDescription,
+      buildOpeningNoticeTemplate(),
+      buildClosingReportTemplate(),
+    ]
+
+    for (const entry of userFacingTexts) {
+      expect(entry).not.toMatch(FORBIDDEN_JARGON_REGEX)
     }
   })
 })

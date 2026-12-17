@@ -3,7 +3,12 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { QUICK_PROMPTS_BY_MODE } from "@/lib/dosclaw-chat/types"
+
 import PublicAssistantPage, { ASSISTANT_PAGE_FAQS, metadata } from "./page"
+
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 function renderPublicAssistantPage() {
   const html = renderToStaticMarkup(createElement(PublicAssistantPage)).replace(/\u00a0/g, " ")
@@ -140,6 +145,43 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(headingLevels[0]).toBe(1)
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it("aligns 90-day guidance with Decree 93 Article 8.2, documents truthful DOS Claw + deterministic fallback, and eliminates raw engineering jargon (DOS/Give#838)", () => {
+    const { doc } = renderPublicAssistantPage()
+    const text = doc.body.textContent ?? ""
+
+    expect(text).toContain("Khoản 2 Điều 8")
+    expect(text).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(text).toContain("Khoản 2 Điều 17")
+    expect(text).toContain("Điều 22–24")
+    expect(text).toContain("bệnh hiểm nghèo")
+    expect(text).toContain("mô hình nền tảng không giữ tiền quyên góp")
+    expect(text).toContain("bộ hướng dẫn cục bộ tất định")
+    expect(text).toContain("không đi qua cổng chuyển tiếp AI bên thứ ba")
+
+    const publicDecree93Prompt = QUICK_PROMPTS_BY_MODE.public.find((p) => p.id === "public-decree93")
+    expect(publicDecree93Prompt?.promptVi).toContain("Khoản 2 Điều 8")
+    expect(publicDecree93Prompt?.promptVi).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(publicDecree93Prompt?.promptVi).toContain("Điều 22–24")
+
+    const publicZeroCustodyPrompt = QUICK_PROMPTS_BY_MODE.public.find((p) => p.id === "public-zero-custody")
+    expect(publicZeroCustodyPrompt?.promptVi).toContain("Mô hình nền tảng không giữ tiền quyên góp")
+
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
+
+    for (const faq of ASSISTANT_PAGE_FAQS) {
+      expect(faq.question).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      expect(faq.answer).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    }
+
+    for (const prompts of Object.values(QUICK_PROMPTS_BY_MODE)) {
+      for (const prompt of prompts) {
+        expect(prompt.labelVi).not.toMatch(FORBIDDEN_JARGON_REGEX)
+        expect(prompt.promptVi).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      }
     }
   })
 })

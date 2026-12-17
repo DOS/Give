@@ -7,6 +7,9 @@ import { DECREE_93_FAQS } from "@/lib/decree-93-checklist"
 
 import Decree93ChecklistPage, { metadata } from "./page"
 
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+
 function renderDecree93Page() {
   const html = renderToStaticMarkup(createElement(Decree93ChecklistPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -85,17 +88,16 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(bottomSection.textContent).toContain("DOSafe")
     expect(bottomSection.textContent).toContain("Trợ lý AI")
     expect(bottomSection.textContent).toContain("mốc giải ngân")
-    expect(bottomSection.textContent).toContain("/chien-dich/[slug]/bao-cao")
+    expect(bottomSection.textContent).toContain("trang báo cáo công khai của từng chiến dịch")
     expect(bottomSection.textContent).toContain("A4/PDF")
     expect(bottomSection.textContent).toContain("mã QR đối chiếu")
-    expect(bottomSection.textContent).toContain("/sao-ke")
-    expect(bottomSection.textContent).toContain("/me/campaigns/[id]")
-    expect(bottomSection.textContent).toContain("che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023")
+    expect(bottomSection.textContent).toContain("sổ cái sao kê công khai")
+    expect(bottomSection.textContent).toContain("trang quản lý chiến dịch")
+    expect(bottomSection.textContent).toContain("che ẩn dữ liệu cá nhân 1 chạm cục bộ theo Nghị định 13/2023")
     expect(bottomSection.textContent).toContain("Công khai")
-    expect(bottomSection.textContent).toContain("/me/campaigns/[id]#impact-report")
     expect(bottomSection.textContent).toContain("báo cáo tổng kết tác động")
     expect(bottomSection.textContent).toContain("tóm tắt tri ân")
-    expect(bottomSection.textContent).toContain("BigInt")
+    expect(bottomSection.textContent).toContain("chính xác đến từng đồng")
     const bottomPreviewLink = bottomSection.querySelector('a[href="/trai-nghiem"]')
     expect(bottomPreviewLink).not.toBeNull()
     expect(bottomPreviewLink?.textContent).toContain("Báo cáo A4/PDF")
@@ -169,22 +171,22 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     expect(pillars[0].querySelector("details > summary")).not.toBeNull()
     expect(html).not.toContain("Điều 7")
 
-    // Pillar 3 highlights Decree 13/2023 redaction, opt-in AI receipt reconciliation, and browser-local A4/PDF report + live QR (DOS/Give#641, #649)
+    // Pillar 3 highlights Decree 13/2023 redaction, opt-in AI receipt reconciliation, and browser-local A4/PDF report + live QR (DOS/Give#641, #649, #838)
     expect(pillars[2].textContent).toContain("Nghị định 13/2023")
     expect(pillars[2].textContent).toContain("CCCD/SĐT")
     expect(pillars[2].textContent).toContain("AI đối chiếu hóa đơn")
-    expect(pillars[2].textContent).toContain("/chien-dich/[slug]/bao-cao")
+    expect(pillars[2].textContent).toContain("trang báo cáo minh bạch của từng chiến dịch")
     expect(pillars[2].textContent).toContain("A4")
     expect(pillars[2].textContent).toContain("mã QR đối chiếu")
-    expect(pillars[2].textContent).toContain("/sao-ke")
+    expect(pillars[2].textContent).toContain("trang sao kê công khai")
     expect(pillars[2].textContent).toContain("không tạo hay lưu tệp PDF trên máy chủ")
-    expect(pillars[2].textContent).toContain("/me/campaigns/[id]")
+    expect(pillars[2].textContent).toContain("trang quản lý chiến dịch")
     expect(pillars[2].textContent).toContain("mã bệnh nhân")
     expect(pillars[2].textContent).toContain("giữ nguyên số tiền VNĐ")
-    expect(pillars[2].textContent).toContain("/me/campaigns/[id]#impact-report")
+    expect(pillars[2].textContent).toContain("mục báo cáo tổng kết tác động")
     expect(pillars[2].textContent).toContain("báo cáo tổng kết tác động")
     expect(pillars[2].textContent).toContain("tóm tắt tri ân")
-    expect(pillars[2].textContent).toContain("BigInt")
+    expect(pillars[2].textContent).toContain("chính xác đến từng đồng VNĐ")
 
     // Progressive disclosure via native InfoTip popovers and native <details> disclosures (DOS/Give#698)
     const infoPopovers = doc.querySelectorAll('[data-slot="infotip-popover"][popover="auto"]')
@@ -215,5 +217,13 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
     }
+  })
+
+  it("uses plain Vietnamese without raw engineering jargon or route bracket templates (DOS/Give#838)", () => {
+    const { doc } = renderDecree93Page()
+    const text = doc.body.textContent ?? ""
+
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 })

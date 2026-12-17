@@ -151,7 +151,7 @@ async function resolveRedirectForPath(
 describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Give#537)", () => {
   it("uses explicit statusCode: 301 on every redirect entry", async () => {
     const rules = (await nextConfig.redirects?.()) ?? []
-    expect(rules.length).toBe(50)
+    expect(rules.length).toBe(53)
     for (const rule of rules) {
       expect("statusCode" in rule ? rule.statusCode : undefined, rule.source).toBe(301)
       expect("permanent" in rule ? rule.permanent : undefined, rule.source).toBeUndefined()
@@ -188,7 +188,10 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
     ["/demo/statement-checker/opengraph-image", "/kiem-tra-sao-ke/opengraph-image"],
     ["/about", "/gioi-thieu"],
     ["/terms", "/dieu-khoan"],
+    ["/dieu-khoan-su-dung", "/dieu-khoan"],
     ["/privacy", "/bao-mat"],
+    ["/quyen-rieng-tu", "/bao-mat"],
+    ["/chinh-sach-bao-mat", "/bao-mat"],
     ["/contact", "/lien-he"],
     ["/decree-93", "/nghi-dinh-93"],
     ["/nd-93", "/nghi-dinh-93"],
@@ -257,12 +260,18 @@ describe("permanent HTTP 301 redirects from legacy English public routes (DOS/Gi
       "/dieu-khoan",
       "/bao-mat",
       "/lien-he",
+      "/quyen-rieng-tu/nested",
+      "/chinh-sach-bao-mat/nested",
+      "/dieu-khoan-su-dung/nested",
       "/u/quy-ban-may",
       "/u/quy-ban-may/report",
       "/u/quy-ban-may/ledger.csv",
       "/u/quy-ban-may/opengraph-image",
       "/u/dong-hanh",
       "/u/sao-ke",
+      "/u/quyen-rieng-tu",
+      "/u/chinh-sach-bao-mat",
+      "/u/dieu-khoan-su-dung",
       "/embed/xay-truong-ban-may",
       "/me/campaigns",
       "/me/campaigns/123",

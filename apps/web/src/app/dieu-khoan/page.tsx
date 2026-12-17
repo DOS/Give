@@ -11,9 +11,9 @@ import { safeJsonLd } from "@/lib/jsonld"
 const PAGE_TITLE = "Điều khoản sử dụng"
 const PAGE_DESCRIPTION =
   "Điều khoản sử dụng nền tảng gây quỹ minh bạch Give.vn: vai trò nền tảng công nghệ không giữ tiền, nghĩa vụ của đơn vị tổ chức theo Nghị định 93/2021/NĐ-CP, quyền lợi người ủng hộ, kiểm duyệt gian lận và giải quyết tranh chấp theo pháp luật Việt Nam."
-const LAST_UPDATED_LABEL = "11/12/2026"
-const LAST_UPDATED_ISO = "2026-12-11"
-const TERMS_VERSION = "1.0"
+const LAST_UPDATED_LABEL = "17/12/2026"
+const LAST_UPDATED_ISO = "2026-12-17"
+const TERMS_VERSION = "1.1"
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -226,11 +226,13 @@ export default function TermsPage() {
                 tiếp với Đơn vị tổ chức kèm biên lai ngân hàng.
               </li>
               <li>
-                <strong className="font-semibold">Chính sách chế độ Dự án sáng tạo all-or-nothing (Back):</strong> Khi
-                đồng hành cùng dự án sáng tạo, bạn chỉ tạo cam kết trong thời gian gọi vốn và chưa chuyển tiền ngay. Chỉ
-                khi dự án đạt đủ 100% mục tiêu trước thời hạn, hệ thống mới mở đợt thanh toán trực tiếp qua VietQR. Nếu
-                dự án không đạt mục tiêu, toàn bộ cam kết tự động hủy bỏ và bạn không phát sinh nghĩa vụ chuyển tiền.
-                Đơn vị sáng tạo chịu trách nhiệm trực tiếp về tiến độ và việc bàn giao phần thưởng đã cam kết.
+                <strong className="font-semibold">
+                  Chính sách chế độ Dự án sáng tạo đạt đủ mục tiêu mới thu tiền (Back):
+                </strong>{" "}
+                Khi đồng hành cùng dự án sáng tạo, bạn chỉ tạo cam kết trong thời gian gọi vốn và chưa chuyển tiền ngay.
+                Chỉ khi dự án đạt đủ 100% mục tiêu trước thời hạn, hệ thống mới mở đợt thanh toán trực tiếp qua VietQR.
+                Nếu dự án không đạt mục tiêu, toàn bộ cam kết tự động hủy bỏ và bạn không phát sinh nghĩa vụ chuyển
+                tiền. Đơn vị sáng tạo chịu trách nhiệm trực tiếp về tiến độ và việc bàn giao phần thưởng đã cam kết.
               </li>
               <li>
                 <strong className="font-semibold">Quyền theo dõi và phản ánh:</strong> Bạn có quyền tra cứu sao kê thực

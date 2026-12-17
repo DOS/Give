@@ -2,26 +2,43 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
-import type { ChatStreamEvent } from "@/lib/dosclaw-chat/types"
+import { QUICK_PROMPTS_BY_MODE, type ChatStreamEvent } from "@/lib/dosclaw-chat/types"
 
 import { buildGuidedVietnameseResponse, streamGuidedVietnameseFallback } from "./guided-fallback"
 
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+
+const OWNER_DISBURSEMENT_SCREEN_MARKER = "màn hình quản lý chứng từ giải ngân trong trang quản lý chiến dịch"
+const REPORT_A4_MARKER = "Trang báo cáo chuẩn khổ A4 của từng chiến dịch"
+const REPORT_PRINT_MARKER = "chức năng in tích hợp ngay trên trình duyệt"
+const UPDATE_SECTION_MARKER = "mục bản tin cập nhật trong trang quản lý chiến dịch"
+const UPDATE_AI_MARKER = "Trợ lý biên tập AI 1 chạm"
+const IMPACT_REPORT_SECTION_MARKER = "mục báo cáo tổng kết tác động trong trang quản lý chiến dịch"
+const IMPACT_REPORT_AI_MARKER = "Trợ lý AI báo cáo tổng kết 1 chạm"
+
 describe("guided-fallback", () => {
-  it("answers Decree 93 questions with Article 17/18-20, 90-day rule, and /nghi-dinh-93", () => {
+  it("answers Decree 93 questions with Article 17/18-20, Article 8.2 90-day scope, and /nghi-dinh-93", () => {
     const answer = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Nghị định 93 quy định tài khoản chuyên biệt và mốc 90 ngày thế nào?",
     })
     expect(answer).toContain("Điều 17")
+    expect(answer).toContain("Khoản 2 Điều 8")
+    expect(answer).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(answer).toContain("cam kết với tổ chức, cá nhân đóng góp")
+    expect(answer).toContain("Khoản 2 Điều 17")
+    expect(answer).toContain("Điều 22–24")
+    expect(answer).toContain("bệnh hiểm nghèo")
     expect(answer).toContain("90 ngày")
     expect(answer).toContain("Điều 18–20")
     expect(answer).toContain("/nghi-dinh-93")
     expect(answer).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
     expect(answer).toContain("/tao-chien-dich")
-    expect(answer).toContain("/me/campaigns/[id]")
+    expect(answer).toContain("trang quản lý chiến dịch")
   })
 
-  it("answers budget/milestone, CSR zero-custody, and fraud/DOSafe questions with real Give routes", () => {
+  it("answers budget/milestone, CSR non-custodial, and fraud/DOSafe questions with real Give routes", () => {
     const budget = buildGuidedVietnameseResponse({ mode: "organizer", text: "Cách lập dự toán và chia mốc giải ngân" })
     expect(budget).toContain("/du-toan")
 
@@ -41,7 +58,7 @@ describe("guided-fallback", () => {
     expect(fraud).toContain("/minh-bach")
     expect(fraud).toContain("Facebook/Zalo")
     expect(fraud).toContain("biên nhận")
-    expect(fraud).toContain("RAM")
+    expect(fraud).toContain("bộ nhớ xử lý của máy chủ")
     expect(fraud).toContain("DOSafe")
 
     const screenshotPrompt = buildGuidedVietnameseResponse({
@@ -49,7 +66,7 @@ describe("guided-fallback", () => {
       text: "Mình chỉ có ảnh chụp bài kêu gọi Facebook và biên nhận chuyển khoản thì kiểm tra thế nào?",
     })
     expect(screenshotPrompt).toContain("/kiem-tra-ai")
-    expect(screenshotPrompt).toContain("RAM")
+    expect(screenshotPrompt).toContain("bộ nhớ xử lý của máy chủ")
     expect(screenshotPrompt).toContain("DOSafe")
     expect(screenshotPrompt).toContain("Nghị định 13/2023")
 
@@ -59,14 +76,16 @@ describe("guided-fallback", () => {
     })
     expect(defaultPublic).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
     expect(defaultPublic).toContain("/tao-chien-dich")
-    expect(defaultPublic).toContain("/me/campaigns/[id]")
+    expect(defaultPublic).toContain("trang quản lý chiến dịch")
     expect(defaultPublic).toContain("/kiem-tra-sao-ke")
     expect(defaultPublic).toContain("PDF / CSV / Excel")
     expect(defaultPublic).toContain("47 ngân hàng NAPAS")
+    expect(defaultPublic).toContain("Khoản 2 Điều 8")
+    expect(defaultPublic).toContain("Điều 22–24")
     expect(defaultPublic).toContain("Nghị định 13")
     expect(defaultPublic).toContain("/kiem-tra-ai")
     expect(defaultPublic).toContain("quét ảnh")
-    expect(defaultPublic).toContain("RAM")
+    expect(defaultPublic).toContain("không lưu trữ trên máy chủ")
   })
 
   it("answers PDF & bank statement verification queries with /kiem-tra-sao-ke, 47 NAPAS banks, Decree 13 zero-upload, and /kiem-tra-ai for scans", () => {
@@ -86,7 +105,7 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).toContain("47 ngân hàng NAPAS")
       expect(answer, `Prompt: ${text}`).toContain("0 tải lên máy chủ")
       expect(answer, `Prompt: ${text}`).toContain("Nghị định 13/2023")
-      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("chính xác đến từng đồng VNĐ")
       expect(answer, `Prompt: ${text}`).toContain("JPEG/PNG/WebP")
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
       expect(answer, `Prompt: ${text}`).toContain("mật khẩu")
@@ -141,7 +160,7 @@ describe("guided-fallback", () => {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
       expect(answer, `Prompt: ${text}`).toContain("/tao-chien-dich")
-      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]")
+      expect(answer, `Prompt: ${text}`).toContain("trang chỉnh sửa chiến dịch của ban tổ chức")
       expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
       expect(answer, `Prompt: ${text}`).toContain("Nghị định 13")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
@@ -154,7 +173,7 @@ describe("guided-fallback", () => {
     })
     expect(pdfStatementQuery).toContain("/kiem-tra-sao-ke")
     expect(pdfStatementQuery).not.toContain("/tao-chien-dich")
-    expect(pdfStatementQuery).not.toContain("/me/campaigns/[id]")
+    expect(pdfStatementQuery).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
     const organizerPdfQuery = buildGuidedVietnameseResponse({
       mode: "organizer",
@@ -170,7 +189,7 @@ describe("guided-fallback", () => {
     })
     expect(donorScamQuery).toContain("/kiem-tra-ai")
     expect(donorScamQuery).not.toContain("/tao-chien-dich")
-    expect(donorScamQuery).not.toContain("/me/campaigns/[id]")
+    expect(donorScamQuery).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
     const donorBeforeSendingMoney = buildGuidedVietnameseResponse({
       mode: "public",
@@ -178,7 +197,7 @@ describe("guided-fallback", () => {
     })
     expect(donorBeforeSendingMoney).toContain("/kiem-tra-ai")
     expect(donorBeforeSendingMoney).not.toContain("/tao-chien-dich")
-    expect(donorBeforeSendingMoney).not.toContain("/me/campaigns/[id]")
+    expect(donorBeforeSendingMoney).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
     const donorBeforeSendingScam = buildGuidedVietnameseResponse({
       mode: "public",
@@ -186,7 +205,7 @@ describe("guided-fallback", () => {
     })
     expect(donorBeforeSendingScam).toContain("/kiem-tra-ai")
     expect(donorBeforeSendingScam).not.toContain("/tao-chien-dich")
-    expect(donorBeforeSendingScam).not.toContain("/me/campaigns/[id]")
+    expect(donorBeforeSendingScam).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
     const donorAboutCreatorScam = buildGuidedVietnameseResponse({
       mode: "public",
@@ -194,14 +213,14 @@ describe("guided-fallback", () => {
     })
     expect(donorAboutCreatorScam).toContain("/kiem-tra-ai")
     expect(donorAboutCreatorScam).not.toContain("/tao-chien-dich")
-    expect(donorAboutCreatorScam).not.toContain("/me/campaigns/[id]")
+    expect(donorAboutCreatorScam).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
     const violationReportQuery = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Kiểm tra trước khi gửi báo cáo vi phạm chiến dịch",
     })
     expect(violationReportQuery).not.toContain("/tao-chien-dich")
-    expect(violationReportQuery).not.toContain("/me/campaigns/[id]")
+    expect(violationReportQuery).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
 
     const organizerPdfBeforeSubmit = buildGuidedVietnameseResponse({
       mode: "organizer",
@@ -209,10 +228,10 @@ describe("guided-fallback", () => {
     })
     expect(organizerPdfBeforeSubmit).toContain("/kiem-tra-sao-ke")
     expect(organizerPdfBeforeSubmit).not.toContain("/tao-chien-dich")
-    expect(organizerPdfBeforeSubmit).not.toContain("/me/campaigns/[id]")
+    expect(organizerPdfBeforeSubmit).not.toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
   })
 
-  it("routes disbursement evidence Decree 13 PII redaction & AI receipt reconciliation queries cleanly without hijacking /kiem-tra-ai, /kiem-tra-sao-ke, /tao-chien-dich, or report queries (DOS/Give#641)", () => {
+  it("routes disbursement evidence Decree 13 PII redaction & AI receipt reconciliation queries cleanly without hijacking /kiem-tra-ai, /kiem-tra-sao-ke, /tao-chien-dich, or report queries (DOS/Give#641, #838)", () => {
     const positivePrompts = [
       "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
       "Đối chiếu hóa đơn giải ngân bằng AI ở đâu?",
@@ -222,37 +241,37 @@ describe("guided-fallback", () => {
 
     for (const text of positivePrompts) {
       const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
-      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
-      expect(answer, `Prompt: ${text}`).toContain("Canvas 2D")
-      expect(answer, `Prompt: ${text}`).toContain("EXIF/GPS")
-      expect(answer, `Prompt: ${text}`).toContain("RAM")
-      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain("100% cục bộ ngay trên trình duyệt")
+      expect(answer, `Prompt: ${text}`).toContain("thông tin vị trí chụp")
+      expect(answer, `Prompt: ${text}`).toContain("bộ nhớ xử lý tạm thời của máy chủ")
+      expect(answer, `Prompt: ${text}`).toContain("chính xác đến từng đồng VNĐ")
       expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
       expect(answer, `Prompt: ${text}`).toContain("chủ chiến dịch")
       expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
       expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
     }
 
-    // Co-organizer content_only boundary (#264): disbursement route is never exposed in general organizer guidance
+    // Co-organizer content_only boundary (#264): owner disbursement screen is never exposed in general organizer guidance
     const editorGeneral = buildGuidedVietnameseResponse({
       mode: "organizer",
       scope: "content_only",
       text: "Gợi ý chuẩn bị nội dung chiến dịch giúp mình",
     })
     expect(editorGeneral).toContain("chỉ dành cho chủ chiến dịch")
-    expect(editorGeneral).not.toContain("/disbursements")
+    expect(editorGeneral).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
 
-    // Owner organizer general guidance includes /me/campaigns/[id]/disbursements + Decree 13 redaction
+    // Owner organizer general guidance includes owner disbursement screen + Decree 13 redaction
     const ownerGeneral = buildGuidedVietnameseResponse({
       mode: "organizer",
       scope: "owner",
       text: "Gợi ý chuẩn bị nội dung chiến dịch giúp mình",
     })
-    expect(ownerGeneral).toContain("/me/campaigns/[id]/disbursements")
-    expect(ownerGeneral).toContain("Canvas 2D")
-    expect(ownerGeneral).toContain("EXIF/GPS")
+    expect(ownerGeneral).toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
+    expect(ownerGeneral).toContain("100% cục bộ ngay trên trình duyệt")
+    expect(ownerGeneral).toContain("thông tin vị trí chụp")
 
-    // Co-organizer asking directly about receipt redaction gets explicit owner-only boundary note (NO /disbursements, NO raw enum)
+    // Co-organizer asking directly about receipt redaction gets explicit owner-only boundary note (NO owner screen navigation, NO raw enum)
     const editorAskingDisbursement = buildGuidedVietnameseResponse({
       mode: "organizer",
       scope: "content_only",
@@ -263,54 +282,54 @@ describe("guided-fallback", () => {
     expect(editorAskingDisbursement).toContain("chủ chiến dịch")
     expect(editorAskingDisbursement).toContain("/bao-mat")
     expect(editorAskingDisbursement).toContain("/nghi-dinh-93")
-    expect(editorAskingDisbursement).not.toContain("/disbursements")
+    expect(editorAskingDisbursement).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
     expect(editorAskingDisbursement).not.toContain("content_only")
 
-    // Public mode asking about receipt redaction describes third-person feature without surfacing organizer-only /disbursements action URL
+    // Public mode asking about receipt redaction describes third-person feature without surfacing organizer-only disbursement screen
     const publicAskingDisbursement = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Làm sao che CCCD, SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
     })
-    expect(publicAskingDisbursement).toContain("Canvas 2D")
-    expect(publicAskingDisbursement).toContain("EXIF/GPS")
-    expect(publicAskingDisbursement).toContain("RAM máy chủ")
+    expect(publicAskingDisbursement).toContain("100% cục bộ ngay trên trình duyệt")
+    expect(publicAskingDisbursement).toContain("thông tin vị trí chụp")
+    expect(publicAskingDisbursement).toContain("bộ nhớ xử lý tạm thời của máy chủ")
     expect(publicAskingDisbursement).toContain("/bao-mat")
     expect(publicAskingDisbursement).toContain("/nghi-dinh-93")
-    expect(publicAskingDisbursement).not.toContain("/disbursements")
+    expect(publicAskingDisbursement).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
     expect(publicAskingDisbursement).not.toContain("content_only")
 
-    // Negative regression: donor receipt screenshot scam check -> /kiem-tra-ai (NO /disbursements)
+    // Negative regression: donor receipt screenshot scam check -> /kiem-tra-ai (NO disbursement redaction builder)
     const donorReceiptScam = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Quét ảnh biên nhận chuyển khoản bài kêu gọi này có lừa đảo không?",
     })
     expect(donorReceiptScam).toContain("/kiem-tra-ai")
-    expect(donorReceiptScam).not.toContain("/disbursements")
+    expect(donorReceiptScam).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
 
-    // Negative regression: bank statement PDF check -> /kiem-tra-sao-ke (NO /disbursements)
+    // Negative regression: bank statement PDF check -> /kiem-tra-sao-ke
     const bankStatementPdf = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Kiểm tra sao kê PDF ngân hàng ở đâu?",
     })
     expect(bankStatementPdf).toContain("/kiem-tra-sao-ke")
-    expect(bankStatementPdf).not.toContain("/disbursements")
+    expect(bankStatementPdf).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
 
-    // Negative regression: bank statement PDF PII masking question -> /kiem-tra-sao-ke (NO /disbursements)
+    // Negative regression: bank statement PDF PII masking question -> /kiem-tra-sao-ke
     const bankStatementPdfPii = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Mình muốn kiểm tra sao kê PDF có ẩn CCCD/SĐT không?",
     })
     expect(bankStatementPdfPii).toContain("/kiem-tra-sao-ke")
-    expect(bankStatementPdfPii).not.toContain("/disbursements")
+    expect(bankStatementPdfPii).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
 
-    // Negative regression: donor trust/authenticity queries about creator disbursement claims -> /kiem-tra-ai & /minh-bach (NO /disbursements, NO /tao-chien-dich)
+    // Negative regression: donor trust/authenticity queries about creator disbursement claims -> /kiem-tra-ai & /minh-bach
     const donorCreatorTrust = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Người tạo chiến dịch giải trình khoản chi có uy tín không?",
     })
     expect(donorCreatorTrust).toContain("/kiem-tra-ai")
     expect(donorCreatorTrust).toContain("/minh-bach")
-    expect(donorCreatorTrust).not.toContain("/disbursements")
+    expect(donorCreatorTrust).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(donorCreatorTrust).not.toContain("/tao-chien-dich")
 
     const donorVerifyInvoiceReal = buildGuidedVietnameseResponse({
@@ -319,7 +338,7 @@ describe("guided-fallback", () => {
     })
     expect(donorVerifyInvoiceReal).toContain("/kiem-tra-ai")
     expect(donorVerifyInvoiceReal).toContain("/minh-bach")
-    expect(donorVerifyInvoiceReal).not.toContain("/disbursements")
+    expect(donorVerifyInvoiceReal).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(donorVerifyInvoiceReal).not.toContain("/tao-chien-dich")
 
     const donorCrossCheckInvoiceReal = buildGuidedVietnameseResponse({
@@ -328,34 +347,34 @@ describe("guided-fallback", () => {
     })
     expect(donorCrossCheckInvoiceReal).toContain("/kiem-tra-ai")
     expect(donorCrossCheckInvoiceReal).toContain("/minh-bach")
-    expect(donorCrossCheckInvoiceReal).not.toContain("/disbursements")
+    expect(donorCrossCheckInvoiceReal).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(donorCrossCheckInvoiceReal).not.toContain("/tao-chien-dich")
 
-    // Negative regression: campaign creation preflight -> /tao-chien-dich (NO /disbursements hijack)
+    // Negative regression: campaign creation preflight -> /tao-chien-dich
     const campaignCreateDecree93 = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Tạo chiến dịch từ thiện chuẩn Nghị định 93",
     })
     expect(campaignCreateDecree93).toContain("/tao-chien-dich")
-    expect(campaignCreateDecree93).not.toContain("/disbursements")
+    expect(campaignCreateDecree93).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
 
-    // Negative regression: violation report queries -> NOT hijacked by /disbursements or /tao-chien-dich
+    // Negative regression: violation report queries -> NOT hijacked by disbursement redaction or /tao-chien-dich
     const violationReport = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Kiểm tra trước khi gửi báo cáo vi phạm",
     })
-    expect(violationReport).not.toContain("/disbursements")
+    expect(violationReport).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(violationReport).not.toContain("/tao-chien-dich")
 
     const violationReportRedact = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Làm sao che CCCD trên ảnh hóa đơn khi gửi báo cáo vi phạm?",
     })
-    expect(violationReportRedact).not.toContain("/disbursements")
+    expect(violationReportRedact).not.toContain("Che dữ liệu cá nhân (Nghị định 13) & Đối chiếu hóa đơn giải ngân")
     expect(violationReportRedact).not.toContain("/tao-chien-dich")
   })
 
-  it("routes Decree 93 A4/PDF transparency report & live QR verification queries cleanly with #264 content_only isolation and zero intent hijacking (DOS/Give#649)", () => {
+  it("routes Decree 93 A4/PDF transparency report & live QR verification queries cleanly with #264 content_only isolation and zero intent hijacking (DOS/Give#649, #838)", () => {
     const positivePrompts = [
       "Cách in báo cáo Nghị định 93 cho chiến dịch?",
       "Hướng dẫn xuất PDF báo cáo thu chi khổ A4",
@@ -366,33 +385,33 @@ describe("guided-fallback", () => {
 
     for (const text of positivePrompts) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).toContain(REPORT_A4_MARKER)
       expect(answer, `Prompt: ${text}`).toContain("/trai-nghiem")
-      expect(answer, `Prompt: ${text}`).toContain("window.print()")
+      expect(answer, `Prompt: ${text}`).toContain(REPORT_PRINT_MARKER)
       expect(answer, `Prompt: ${text}`).toContain("máy chủ Give.vn không tạo và không lưu tệp PDF báo cáo")
-      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/sao-ke")
-      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("sổ cái sao kê công khai")
+      expect(answer, `Prompt: ${text}`).toContain("chính xác đến từng đồng VNĐ")
       expect(answer, `Prompt: ${text}`).toContain("99%")
       expect(answer, `Prompt: ${text}`).toContain("Nghị định 13/2023")
-      expect(answer, `Prompt: ${text}`).toContain("Blob")
+      expect(answer, `Prompt: ${text}`).toContain("tệp JSON tóm tắt")
       expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
       expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
-      expect(answer, `Prompt: ${text}`).not.toContain("/disbursements")
+      expect(answer, `Prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
       expect(answer, `Prompt: ${text}`).not.toContain("content_only")
     }
 
-    // #264 content_only isolation: co-organizer asking about Decree 93 A4/PDF report gets public report guidance, NEVER /disbursements or raw enum
+    // #264 content_only isolation: co-organizer asking about Decree 93 A4/PDF report gets public report guidance, NEVER owner disbursement screen or raw enum
     const editorAskingReport = buildGuidedVietnameseResponse({
       mode: "organizer",
       scope: "content_only",
       text: "Cách in báo cáo Nghị định 93 và tổng kết thu chi nộp cơ quan?",
     })
-    expect(editorAskingReport).toContain("/chien-dich/[slug]/bao-cao")
+    expect(editorAskingReport).toContain(REPORT_A4_MARKER)
     expect(editorAskingReport).toContain("/nghi-dinh-93")
-    expect(editorAskingReport).toContain("window.print()")
-    expect(editorAskingReport).not.toContain("/disbursements")
+    expect(editorAskingReport).toContain(REPORT_PRINT_MARKER)
+    expect(editorAskingReport).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
     expect(editorAskingReport).not.toContain("content_only")
 
     // Negative regression 1: Statement verification (/kiem-tra-sao-ke) must NEVER be hijacked
@@ -401,7 +420,7 @@ describe("guided-fallback", () => {
       text: "Kiểm tra sao kê PDF ngân hàng trước khi làm báo cáo thu chi ở đâu?",
     })
     expect(bankStatementPdf).toContain("/kiem-tra-sao-ke")
-    expect(bankStatementPdf).not.toContain("/chien-dich/[slug]/bao-cao")
+    expect(bankStatementPdf).not.toContain(REPORT_A4_MARKER)
 
     // Negative regression 2: AI scam/screenshot check (/kiem-tra-ai, DOSafe donor trust) must NEVER be hijacked
     const scamReportFake = buildGuidedVietnameseResponse({
@@ -409,7 +428,7 @@ describe("guided-fallback", () => {
       text: "Ảnh chụp báo cáo minh bạch này có phải lừa đảo giả mạo không? Kiểm tra DOSafe ở đâu?",
     })
     expect(scamReportFake).toContain("/kiem-tra-ai")
-    expect(scamReportFake).not.toContain("/chien-dich/[slug]/bao-cao")
+    expect(scamReportFake).not.toContain(REPORT_A4_MARKER)
 
     // Negative regression 3: Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
     const campaignCreatePreflight = buildGuidedVietnameseResponse({
@@ -417,9 +436,9 @@ describe("guided-fallback", () => {
       text: "Tạo chiến dịch từ thiện chuẩn Nghị định 93 như thế nào?",
     })
     expect(campaignCreatePreflight).toContain("/tao-chien-dich")
-    expect(campaignCreatePreflight).not.toContain("/chien-dich/[slug]/bao-cao")
+    expect(campaignCreatePreflight).not.toContain(REPORT_A4_MARKER)
 
-    // Negative regression 4: Disbursement receipt AI & PII redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
+    // Negative regression 4: Disbursement receipt AI & PII redaction must NEVER be hijacked
     const redactionPrompts = [
       "Làm sao che mờ CCCD/SĐT trên ảnh hóa đơn giải ngân theo Nghị định 13?",
       "che mờ CCCD hóa đơn giải ngân",
@@ -431,9 +450,9 @@ describe("guided-fallback", () => {
         scope: "owner",
         text,
       })
-      expect(receiptRedaction, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
-      expect(receiptRedaction, `Prompt: ${text}`).toContain("Canvas 2D")
-      expect(receiptRedaction, `Prompt: ${text}`).not.toContain("/chien-dich/[slug]/bao-cao")
+      expect(receiptRedaction, `Prompt: ${text}`).toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
+      expect(receiptRedaction, `Prompt: ${text}`).toContain("100% cục bộ ngay trên trình duyệt")
+      expect(receiptRedaction, `Prompt: ${text}`).not.toContain(REPORT_A4_MARKER)
     }
 
     // Negative regression 5: Violation reporting ("báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo") must NEVER match Decree 93 report intent
@@ -445,12 +464,12 @@ describe("guided-fallback", () => {
     ]
     for (const text of violationPrompts) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).not.toContain("/chien-dich/[slug]/bao-cao")
-      expect(answer, `Prompt: ${text}`).not.toContain("window.print()")
+      expect(answer, `Prompt: ${text}`).not.toContain(REPORT_A4_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(REPORT_PRINT_MARKER)
     }
   })
 
-  it("routes campaign update drafting & pre-publish Decree 13 PII guard queries cleanly with #264 content_only isolation and zero hijacking of all 6 existing intents (DOS/Give#657)", () => {
+  it("routes campaign update drafting & pre-publish Decree 13 PII guard queries cleanly with #264 content_only isolation and zero hijacking of all 6 existing intents (DOS/Give#657, #838)", () => {
     const positivePrompts = [
       "soạn bài cập nhật chiến dịch",
       "kiểm tra lộ thông tin trước khi đăng cập nhật tiến độ",
@@ -463,27 +482,27 @@ describe("guided-fallback", () => {
 
     for (const text of positivePrompts) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]")
-      expect(answer, `Prompt: ${text}`).toContain("#updates")
+      expect(answer, `Prompt: ${text}`).toContain(UPDATE_SECTION_MARKER)
       expect(answer, `Prompt: ${text}`).toContain("chủ chiến dịch")
       expect(answer, `Prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
       expect(answer, `Prompt: ${text}`).toContain("100% cục bộ trên trình duyệt")
       expect(answer, `Prompt: ${text}`).toContain("mã bệnh nhân")
       expect(answer, `Prompt: ${text}`).toContain("giữ nguyên các con số tiền VNĐ")
-      expect(answer, `Prompt: ${text}`).toContain("POST /api/campaigns/update-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain(UPDATE_AI_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain("trợ lý AI DOS Claw")
       expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
       expect(answer, `Prompt: ${text}`).toContain("Công khai")
       expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
       expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
-      expect(answer, `Prompt: ${text}`).not.toContain("/disbursements")
+      expect(answer, `Prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain("content_only")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
       expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
-      expect(answer, `Prompt: ${text}`).not.toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).not.toContain(REPORT_A4_MARKER)
     }
 
-    // #264 content_only isolation: co-organizer editor asking about campaign updates gets full #updates guidance, NEVER /disbursements or raw "content_only" enum
+    // #264 content_only isolation: co-organizer editor asking about campaign updates gets full update guidance, NEVER owner disbursement screen or raw "content_only" enum
     for (const text of [
       "soạn bài cập nhật chiến dịch",
       "cách che SĐT CCCD trong bài cập nhật chiến dịch",
@@ -494,11 +513,10 @@ describe("guided-fallback", () => {
         scope: "content_only",
         text,
       })
-      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/me/campaigns/[id]")
-      expect(editorAnswer, `Editor prompt: ${text}`).toContain("#updates")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain(UPDATE_SECTION_MARKER)
       expect(editorAnswer, `Editor prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
       expect(editorAnswer, `Editor prompt: ${text}`).toContain("Công khai")
-      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("/disbursements")
+      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("content_only")
     }
 
@@ -510,27 +528,27 @@ describe("guided-fallback", () => {
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
     // Negative regression 2: AI scam/screenshot check (/kiem-tra-ai) must NEVER be hijacked
     for (const text of ["kiểm tra lừa đảo", "check ảnh chụp chuyển khoản", "kiểm tra STK DOSafe"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
     // Negative regression 3: Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
     for (const text of ["tạo chiến dịch mới", "trợ lý viết chiến dịch"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/tao-chien-dich")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
-    // Negative regression 4: Disbursement receipt AI & PII redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
+    // Negative regression 4: Disbursement receipt AI & PII redaction must NEVER be hijacked
     for (const text of [
       "che mờ CCCD hóa đơn giải ngân",
       "Làm sao che mờ CCCD trên ảnh hóa đơn trước khi in báo cáo Nghị định 93?",
@@ -539,26 +557,26 @@ describe("guided-fallback", () => {
       "Mình đang cập nhật chứng từ và muốn che CCCD theo Nghị định 13",
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
-      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
-      expect(answer, `Prompt: ${text}`).toContain("Canvas 2D")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain("100% cục bộ ngay trên trình duyệt")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
-    // Negative regression 5: Decree 93 A4/PDF report & live QR (/chien-dich/[slug]/bao-cao) must NEVER be hijacked
+    // Negative regression 5: Decree 93 A4/PDF report & live QR must NEVER be hijacked
     for (const text of ["in báo cáo Nghị định 93", "xuất PDF báo cáo thu chi", "mã QR đối chiếu trên báo cáo"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
-      expect(answer, `Prompt: ${text}`).toContain("window.print()")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain(REPORT_A4_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain(REPORT_PRINT_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
     // Negative regression 6: Violation reporting must NEVER be hijacked
     for (const text of ["báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo chiến dịch"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
     // Negative regression 7: Bare "đang cập nhật" / "sửa cập nhật" / "cập nhật sao kê" must NEVER hijack Decree 93, Statement Checker, Budget, or Organizer guidance
@@ -569,8 +587,8 @@ describe("guided-fallback", () => {
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
-      expect(answer, `Prompt: ${text}`).not.toContain("update-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_AI_MARKER)
     }
 
     const statementBankUpdate = buildGuidedVietnameseResponse({
@@ -578,8 +596,8 @@ describe("guided-fallback", () => {
       text: "cập nhật sao kê ngân hàng",
     })
     expect(statementBankUpdate).toContain("/kiem-tra-sao-ke")
-    expect(statementBankUpdate).not.toContain("#updates")
-    expect(statementBankUpdate).not.toContain("update-ai-check")
+    expect(statementBankUpdate).not.toContain(UPDATE_SECTION_MARKER)
+    expect(statementBankUpdate).not.toContain(UPDATE_AI_MARKER)
 
     const budgetMilestoneUpdate = buildGuidedVietnameseResponse({
       mode: "organizer",
@@ -587,19 +605,19 @@ describe("guided-fallback", () => {
       text: "sửa cập nhật mốc giải ngân",
     })
     expect(budgetMilestoneUpdate).toContain("/du-toan")
-    expect(budgetMilestoneUpdate).not.toContain("#updates")
-    expect(budgetMilestoneUpdate).not.toContain("update-ai-check")
+    expect(budgetMilestoneUpdate).not.toContain(UPDATE_SECTION_MARKER)
+    expect(budgetMilestoneUpdate).not.toContain(UPDATE_AI_MARKER)
 
     const organizerDescEdit = buildGuidedVietnameseResponse({
       mode: "organizer",
       scope: "owner",
       text: "chỉnh sửa cập nhật nội dung mô tả chiến dịch",
     })
-    expect(organizerDescEdit).not.toContain("#updates")
-    expect(organizerDescEdit).not.toContain("update-ai-check")
+    expect(organizerDescEdit).not.toContain(UPDATE_SECTION_MARKER)
+    expect(organizerDescEdit).not.toContain(UPDATE_AI_MARKER)
   })
 
-  it("routes Closing Impact Report Coach & Decree 13 PII guard queries cleanly with #264 content_only isolation and zero collisions across all existing intents (DOS/Give#665)", () => {
+  it("routes Closing Impact Report Coach & Decree 13 PII guard queries cleanly with #264 content_only isolation and zero collisions across all existing intents (DOS/Give#665, #838)", () => {
     const positivePrompts = [
       "viết báo cáo tổng kết tác động chiến dịch",
       "hướng dẫn làm tổng kết tác động cuối chiến dịch",
@@ -613,30 +631,31 @@ describe("guided-fallback", () => {
 
     for (const text of positivePrompts) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]#impact-report")
-      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(answer, `Prompt: ${text}`).toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain("Báo cáo minh bạch chuẩn khổ A4/PDF có mã QR đối chiếu")
       expect(answer, `Prompt: ${text}`).toContain("/bao-mat")
       expect(answer, `Prompt: ${text}`).toContain("/nghi-dinh-93")
-      expect(answer, `Prompt: ${text}`).toContain("BigInt")
+      expect(answer, `Prompt: ${text}`).toContain("chính xác đến từng đồng VNĐ")
       expect(answer, `Prompt: ${text}`).toContain("100% cục bộ trên trình duyệt")
       expect(answer, `Prompt: ${text}`).toContain("0 cuộc gọi mạng")
       expect(answer, `Prompt: ${text}`).toContain("mã bệnh nhân")
       expect(answer, `Prompt: ${text}`).toContain("ngày tháng")
       expect(answer, `Prompt: ${text}`).toContain("@give.vn")
-      expect(answer, `Prompt: ${text}`).toContain("POST /api/campaigns/impact-report-ai-check")
-      expect(answer, `Prompt: ${text}`).toContain("DOS Claw / AI Gateway")
+      expect(answer, `Prompt: ${text}`).toContain(IMPACT_REPORT_AI_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain("trợ lý AI DOS Claw")
+      expect(answer, `Prompt: ${text}`).toContain("không đi qua cổng chuyển tiếp AI bên thứ ba")
       expect(answer, `Prompt: ${text}`).toContain("Hoàn tác")
       expect(answer, `Prompt: ${text}`).toContain("tuyệt đối không tự ghi đè hay tự động đăng công khai")
       expect(answer, `Prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
-      expect(answer, `Prompt: ${text}`).not.toContain("/disbursements")
+      expect(answer, `Prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(answer, `Prompt: ${text}`).not.toContain("content_only")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-sao-ke")
       expect(answer, `Prompt: ${text}`).not.toContain("/kiem-tra-ai")
       expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
-      expect(answer, `Prompt: ${text}`).not.toContain("#updates")
+      expect(answer, `Prompt: ${text}`).not.toContain(UPDATE_SECTION_MARKER)
     }
 
-    // #264 content_only isolation: co-organizer editor asking about closing impact report gets full #impact-report guidance, NEVER /disbursements or raw "content_only" enum
+    // #264 content_only isolation: co-organizer editor asking about closing impact report gets full impact-report guidance, NEVER owner disbursement screen or raw "content_only" enum
     for (const text of [
       "viết báo cáo tổng kết tác động",
       "soạn tóm tắt tri ân cuối chiến dịch",
@@ -647,28 +666,28 @@ describe("guided-fallback", () => {
         scope: "content_only",
         text,
       })
-      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/me/campaigns/[id]#impact-report")
-      expect(editorAnswer, `Editor prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(editorAnswer, `Editor prompt: ${text}`).toContain("Báo cáo minh bạch chuẩn khổ A4/PDF có mã QR đối chiếu")
       expect(editorAnswer, `Editor prompt: ${text}`).toContain("đồng tổ chức biên tập viên")
       expect(editorAnswer, `Editor prompt: ${text}`).toContain("/bao-mat")
-      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("/disbursements")
+      expect(editorAnswer, `Editor prompt: ${text}`).not.toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
       expect(editorAnswer, `Editor prompt: ${text}`).not.toContain("content_only")
     }
 
-    // Non-collision 1 (v31A): Disbursement receipt redaction (/me/campaigns/[id]/disbursements) must NEVER be hijacked
+    // Non-collision 1 (v31A): Disbursement receipt redaction must NEVER be hijacked
     for (const text of [
       "che mờ CCCD hóa đơn giải ngân",
       "Làm sao che mờ CCCD trên ảnh hóa đơn trước khi viết báo cáo tổng kết?",
       "che mờ CCCD trên chứng từ giải ngân trước khi quyết toán cuối đợt",
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "organizer", scope: "owner", text })
-      expect(answer, `Prompt: ${text}`).toContain("/me/campaigns/[id]/disbursements")
-      expect(answer, `Prompt: ${text}`).toContain("Canvas 2D")
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain(OWNER_DISBURSEMENT_SCREEN_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain("100% cục bộ ngay trên trình duyệt")
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
-    // Non-collision 2 (v31B): Printable A4/PDF Decree 93 dossier (/chien-dich/[slug]/bao-cao) must NEVER be hijacked
+    // Non-collision 2 (v31B): Printable A4/PDF Decree 93 dossier must NEVER be hijacked
     for (const text of [
       "in báo cáo Nghị định 93",
       "xuất PDF báo cáo thu chi",
@@ -677,13 +696,13 @@ describe("guided-fallback", () => {
       "mã QR đối chiếu trên báo cáo",
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("/chien-dich/[slug]/bao-cao")
-      expect(answer, `Prompt: ${text}`).toContain("window.print()")
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain(REPORT_A4_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain(REPORT_PRINT_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
-    // Non-collision 3 (v31C): Campaign progress update (/me/campaigns/[id]#updates) must NEVER be hijacked
+    // Non-collision 3 (v31C): Campaign progress update must NEVER be hijacked
     for (const text of [
       "soạn bài cập nhật chiến dịch",
       "đăng bản tin cập nhật cho người ủng hộ",
@@ -691,39 +710,39 @@ describe("guided-fallback", () => {
       "cách che SĐT CCCD trong bài cập nhật chiến dịch",
     ]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).toContain("#updates")
-      expect(answer, `Prompt: ${text}`).toContain("update-ai-check")
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).toContain(UPDATE_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).toContain(UPDATE_AI_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
     // Non-collision 4 (v30): Campaign creation / AI pre-flight (/tao-chien-dich) must NEVER be hijacked
     for (const text of ["tạo chiến dịch mới", "trợ lý viết chiến dịch", "kiểm tra trước khi gửi duyệt chiến dịch"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/tao-chien-dich")
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
     // Non-collision 5: Statement checker (/kiem-tra-sao-ke), AI scam check (/kiem-tra-ai), and violation reports must NEVER be hijacked
     for (const text of ["kiểm tra sao kê PDF ngân hàng trước khi làm báo cáo tổng kết", "đối soát sao kê ngân hàng"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
     for (const text of ["Báo cáo tổng kết này có phải lừa đảo giả mạo không?", "kiểm tra STK DOSafe"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
       expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-ai")
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
 
     for (const text of ["báo cáo vi phạm", "báo cáo chiến dịch lừa đảo", "tố cáo chiến dịch"]) {
       const answer = buildGuidedVietnameseResponse({ mode: "public", text })
-      expect(answer, `Prompt: ${text}`).not.toContain("#impact-report")
-      expect(answer, `Prompt: ${text}`).not.toContain("impact-report-ai-check")
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_SECTION_MARKER)
+      expect(answer, `Prompt: ${text}`).not.toContain(IMPACT_REPORT_AI_MARKER)
     }
   })
 
@@ -806,5 +825,56 @@ describe("guided-fallback", () => {
     )
     expect(abortedRes.status).toBe("aborted")
     expect(abortedEvents).toHaveLength(0)
+  })
+
+  it("aligns all 90-day guidance with Decree 93 Article 8.2 and keeps every fallback builder free of AI Gateway claims, raw jargon, and route bracket templates (DOS/Give#838)", () => {
+    const adminAudit = buildGuidedVietnameseResponse({
+      mode: "admin",
+      text: "Danh sách kiểm tra thẩm định chiến dịch",
+    })
+    expect(adminAudit).toContain("Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP")
+    expect(adminAudit).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(adminAudit).toContain("cam kết với bên đóng góp")
+    expect(adminAudit).toContain("Khoản 2 Điều 17")
+    expect(adminAudit).toContain("Điều 22–24")
+    expect(adminAudit).toContain("bệnh hiểm nghèo")
+
+    const representativeInputs = [
+      { mode: "public" as const, text: "Xin chào, Give hỗ trợ những gì?" },
+      { mode: "public" as const, text: "Cách đọc sao kê PDF từ app ngân hàng?" },
+      { mode: "public" as const, text: "In báo cáo Nghị định 93 khổ A4 và mã QR đối chiếu" },
+      { mode: "public" as const, text: "Nghị định 93 quy định mốc 90 ngày và tài khoản chuyên biệt thế nào?" },
+      { mode: "public" as const, text: "Cách lập dự toán và chia mốc giải ngân" },
+      { mode: "public" as const, text: "Mô hình không giữ tiền và CSR 1:1" },
+      { mode: "public" as const, text: "Kiểm tra cờ đỏ gian lận và quét ảnh biên nhận DOSafe" },
+      { mode: "public" as const, text: "Soạn bản tin cập nhật chiến dịch cho người ủng hộ" },
+      { mode: "public" as const, text: "Viết báo cáo tổng kết tác động và tóm tắt tri ân cuối chiến dịch" },
+      { mode: "public" as const, text: "Làm sao che CCCD trên ảnh hóa đơn giải ngân theo Nghị định 13?" },
+      { mode: "organizer" as const, scope: "owner" as const, text: "Gợi ý chuẩn bị nội dung chiến dịch" },
+      { mode: "organizer" as const, scope: "content_only" as const, text: "Gợi ý chuẩn bị nội dung chiến dịch" },
+      {
+        mode: "organizer" as const,
+        scope: "owner" as const,
+        text: "Làm sao che CCCD trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+      },
+      {
+        mode: "organizer" as const,
+        scope: "content_only" as const,
+        text: "Làm sao che CCCD trên ảnh hóa đơn giải ngân theo Nghị định 13?",
+      },
+      { mode: "admin" as const, text: "Danh sách kiểm tra thẩm định chiến dịch" },
+      ...QUICK_PROMPTS_BY_MODE.public.map((p) => ({ mode: "public" as const, text: p.promptVi })),
+      ...QUICK_PROMPTS_BY_MODE.organizer.map((p) => ({
+        mode: "organizer" as const,
+        scope: "owner" as const,
+        text: p.promptVi,
+      })),
+      ...QUICK_PROMPTS_BY_MODE.admin.map((p) => ({ mode: "admin" as const, text: p.promptVi })),
+    ]
+
+    for (const input of representativeInputs) {
+      const answer = buildGuidedVietnameseResponse(input)
+      expect(answer, `${input.mode}: ${input.text}`).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    }
   })
 })

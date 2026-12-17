@@ -12,6 +12,9 @@ const RAW_PALETTE_REGEX =
 
 const LEGACY_EN_ROUTES = new Set(["/about", "/terms", "/privacy", "/contact", "/campaigns", "/demo", "/transparency"])
 
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+
 function renderTermsPage() {
   const html = renderToStaticMarkup(createElement(TermsPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -50,9 +53,9 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
     const text = doc.body.textContent ?? ""
 
     // Effective date & version stamp.
-    expect(text).toContain("Cập nhật lần cuối: 11/12/2026")
-    const timeEl = doc.querySelector('time[datetime="2026-12-11"]')
-    expect(timeEl?.textContent?.trim()).toBe("11/12/2026")
+    expect(text).toContain("Cập nhật lần cuối: 17/12/2026")
+    const timeEl = doc.querySelector('time[datetime="2026-12-17"]')
+    expect(timeEl?.textContent?.trim()).toBe("17/12/2026")
 
     // TOC nav with 5 min-h-11 anchor links that resolve to existing section IDs.
     const tocNav = doc.querySelector('nav[aria-label="Mục lục điều khoản"]')!
@@ -71,7 +74,7 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
     expect(text).toContain("Nghị định 93/2021/NĐ-CP")
     expect(text).toContain("tài khoản ngân hàng riêng")
     expect(text).toContain("Từ thiện linh hoạt (Give)")
-    expect(text).toContain("all-or-nothing (Back)")
+    expect(text).toContain("đạt đủ mục tiêu mới thu tiền (Back)")
     expect(text).toContain("pháp luật nước Cộng hòa Xã hội Chủ nghĩa Việt Nam")
 
     // Contact email via lib/contact and cross-links.
@@ -121,6 +124,15 @@ describe("TermsPage (/dieu-khoan, DOS/Give#544)", () => {
     expect(parsed.name).toBe("Điều khoản sử dụng")
     expect(parsed.url).toMatch(/\/dieu-khoan$/)
     expect(parsed.inLanguage).toBe("vi-VN")
-    expect(parsed.dateModified).toBe("2026-12-11")
+    expect(parsed.dateModified).toBe("2026-12-17")
+    expect(parsed.version).toBe("1.1")
+  })
+
+  it("uses plain Vietnamese legal terminology without raw engineering jargon (DOS/Give#838)", () => {
+    const { doc } = renderTermsPage()
+    const text = doc.body.textContent ?? ""
+
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 })
