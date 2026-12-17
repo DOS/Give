@@ -13,6 +13,7 @@ import {
   countWaitingRows,
   getCandidateRows,
   getReviewSettings,
+  getTingeeQueueContext,
   importSummary,
   isOwnStatementRow,
   isVoidRow,
@@ -692,5 +693,62 @@ describe("listTrustBlocks (DOS/Give#57)", () => {
   it("gives null, not an empty list, when the list cannot be read", async () => {
     const failing = fakeDb(() => ({ error: { code: "PGRST202" } })) as unknown as Db
     expect(await listTrustBlocks(failing, "11111111-1111-4111-8111-111111111111")).toBeNull()
+  })
+})
+
+describe("getTingeeQueueContext (DOS/Give#57)", () => {
+  const ACC_TINGEE = "33333333-3333-4333-8333-333333333333"
+  const ACC_STMT = "44444444-4444-4444-8444-444444444444"
+  const TX_PAIRED = "55555555-5555-4555-8555-555555555555"
+  const TX_OTHER = "66666666-6666-4666-8666-666666666666"
+
+  it("queries unique accounts with limit(1) and shown txs with .in() for source='tingee'", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (op(call, "in")) {
+        return { data: [{ bank_transaction_id: TX_PAIRED }] }
+      }
+      const eqAccount = call.ops.find(([name, col]) => name === "eq" && col === "receiving_account_id")?.[2]
+      return { data: eqAccount === ACC_TINGEE ? [{ receiving_account_id: ACC_TINGEE }] : [] }
+    }, calls) as unknown as Db
+
+    const ctx = await getTingeeQueueContext(db, [ACC_TINGEE, ACC_TINGEE, ACC_STMT], [TX_PAIRED, TX_OTHER, TX_PAIRED])
+    expect([...ctx.tingeeAccountIds]).toEqual([ACC_TINGEE])
+    expect([...ctx.tingeeSourceTxIds]).toEqual([TX_PAIRED])
+    expect(calls).toHaveLength(3)
+    expect(calls[0].target).toBe("bank_transaction_sources")
+    expect(calls[0].ops).toEqual(
+      expect.arrayContaining([
+        ["eq", "receiving_account_id", ACC_TINGEE],
+        ["eq", "source", "tingee"],
+        ["limit", 1],
+      ])
+    )
+    expect(calls[2].ops).toEqual(
+      expect.arrayContaining([
+        ["in", "bank_transaction_id", [TX_PAIRED, TX_OTHER]],
+        ["eq", "source", "tingee"],
+      ])
+    )
+  })
+
+  it("makes zero queries when inputs are empty", async () => {
+    const calls: Call[] = []
+    const db = fakeDb(() => ({ data: [] }), calls) as unknown as Db
+    const ctx = await getTingeeQueueContext(db, [], [])
+    expect(ctx.tingeeAccountIds.size).toBe(0)
+    expect(ctx.tingeeSourceTxIds.size).toBe(0)
+    expect(calls).toHaveLength(0)
+  })
+
+  it("fails closed on transient lookup errors and fails open when the table is not yet migrated", async () => {
+    const transientDb = fakeDb(() => ({ error: { code: "08006" } })) as unknown as Db
+    const transient = await getTingeeQueueContext(transientDb, [ACC_TINGEE], [TX_PAIRED])
+    expect([...transient.tingeeAccountIds]).toEqual([ACC_TINGEE])
+    expect(transient.tingeeSourceTxIds.size).toBe(0)
+
+    const unmigratedDb = fakeDb(() => ({ error: { code: "42P01" } })) as unknown as Db
+    const unmigrated = await getTingeeQueueContext(unmigratedDb, [ACC_TINGEE], [TX_PAIRED])
+    expect(unmigrated.tingeeAccountIds.size).toBe(0)
   })
 })

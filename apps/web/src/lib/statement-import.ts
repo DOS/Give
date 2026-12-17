@@ -573,6 +573,78 @@ export async function listDuplicateTargets(
   return { shown, total: Math.max(total, shown.length) }
 }
 
+/**
+ * Staff-only Tingee provenance context for `/admin/statements` (`dbService()`
+ * only, after `isStaff(db, FINANCE_ROLES)` has succeeded; DOS/Give#57).
+ */
+export interface TingeeQueueContext {
+  /** Unique queued `receiving_account_id`s that have any `source = 'tingee'` provenance row. */
+  tingeeAccountIds: Set<string>
+  /** Shown duplicate-target `bank_transaction_id`s that have a `source = 'tingee'` provenance row. */
+  tingeeSourceTxIds: Set<string>
+}
+
+const TINGEE_TX_CHUNK_SIZE = 100
+
+/**
+ * Reads bounded Tingee provenance for the queued `/admin/statements` page:
+ * one `limit(1)` probe per unique queued account, plus chunked `.in()` lookups
+ * for shown duplicate-target transaction IDs (catching statement-first,
+ * Tingee-second paired rows whose `bank_transactions.source` is still
+ * `'statement_import'`).
+ */
+export async function getTingeeQueueContext(
+  service: Db,
+  accountIds: readonly string[],
+  shownTxIds: readonly string[]
+): Promise<TingeeQueueContext> {
+  const uniqueAccounts = [...new Set(accountIds.filter(isUuid))]
+  const uniqueTxIds = [...new Set(shownTxIds.filter(isUuid))]
+
+  const txChunks: string[][] = []
+  for (let i = 0; i < uniqueTxIds.length; i += TINGEE_TX_CHUNK_SIZE) {
+    txChunks.push(uniqueTxIds.slice(i, i + TINGEE_TX_CHUNK_SIZE))
+  }
+
+  const [accountFlags, txSourceChunks] = await Promise.all([
+    Promise.all(
+      uniqueAccounts.map(async (accountId) => {
+        const { data, error } = await service
+          .from("bank_transaction_sources")
+          .select("receiving_account_id")
+          .eq("receiving_account_id", accountId)
+          .eq("source", "tingee")
+          .limit(1)
+        if (error) {
+          console.error("bank_transaction_sources account lookup failed:", error.code ?? "unknown")
+          // Table not migrated yet: fail open; transient DB error: fail closed so staff still confirm.
+          return error.code === "42P01" || error.code === "PGRST205" ? null : accountId
+        }
+        return Array.isArray(data) && data.length > 0 ? accountId : null
+      })
+    ),
+    Promise.all(
+      txChunks.map(async (chunk) => {
+        const { data, error } = await service
+          .from("bank_transaction_sources")
+          .select("bank_transaction_id")
+          .in("bank_transaction_id", chunk)
+          .eq("source", "tingee")
+        if (error) {
+          console.error("bank_transaction_sources tx lookup failed:", error.code ?? "unknown")
+          return [] as string[]
+        }
+        return ((data ?? []) as { bank_transaction_id: string }[]).map((row) => row.bank_transaction_id)
+      })
+    ),
+  ])
+
+  return {
+    tingeeAccountIds: new Set(accountFlags.filter((id): id is string => id !== null)),
+    tingeeSourceTxIds: new Set(txSourceChunks.flat()),
+  }
+}
+
 /** "+200.000 ₫" or "−50.000 ₫" */
 export function signedAmount(direction: "in" | "out", amount: number): string {
   return `${direction === "in" ? "+" : "−"}${formatVnd(amount)}`

@@ -20,6 +20,7 @@ import {
   DUPLICATE_WINDOW_DAYS,
   getCandidateRows,
   getReviewSettings,
+  getTingeeQueueContext,
   isOwnStatementRow,
   listAccountBindings,
   listAmbiguousRows,
@@ -94,6 +95,11 @@ export default async function AdminStatementsPage() {
     isAdmin ? listReconciliationAudit(db) : Promise.resolve([]),
     isAdmin ? listStaff(db) : Promise.resolve([]),
   ])
+  const { tingeeAccountIds, tingeeSourceTxIds } = await getTingeeQueueContext(
+    dbService(),
+    accountIds,
+    targets.flatMap((t) => t.shown.map((tx) => tx.id))
+  )
   const staffEmails = new Map(staff.map((s) => [s.user_id, s.email ?? s.display_name ?? s.user_id]))
 
   return (
@@ -134,6 +140,8 @@ export default async function AdminStatementsPage() {
                 voidCandidate={row.candidate_row_id !== null && voidIds.has(row.candidate_row_id)}
                 own={isOwnStatementRow(row, row.batch.receiving_account_id, session.user.id, owners, bindings)}
                 targets={targets[i]}
+                hasTingeeHistory={tingeeAccountIds.has(row.batch.receiving_account_id)}
+                tingeeSourceTxIds={tingeeSourceTxIds}
               />
             ))}
           </ItemList>
@@ -203,6 +211,8 @@ function QueueCard({
   voidCandidate,
   own,
   targets,
+  hasTingeeHistory,
+  tingeeSourceTxIds,
 }: {
   row: QueueRow
   account: string | undefined
@@ -212,13 +222,21 @@ function QueueCard({
   /** The viewer owns the account or organizes its campaign (GIVE_SELF_REVIEW). */
   own: boolean
   targets: DuplicateTargets
+  /** True when the account has any `source = 'tingee'` row in `bank_transaction_sources`. */
+  hasTingeeHistory: boolean
+  /** Shown target IDs that carry a `source = 'tingee'` row in `bank_transaction_sources`. */
+  tingeeSourceTxIds: ReadonlySet<string>
 }) {
   const candidateTx = candidate?.bank_transaction_id ?? null
+  const isTingeeTx = (tx: { id: string; source: string }) => tx.source === "tingee" || tingeeSourceTxIds.has(tx.id)
   const hasStatementCandidate = Boolean(row.candidate_row_id && !voidCandidate)
-  const hasTingeeTarget = targets.shown.some((tx) => tx.source === "tingee")
+  const hasTingeeTarget = targets.shown.some(isTingeeTx)
   const needsExternalCandidateOverride =
     !hasStatementCandidate &&
-    (hasTingeeTarget || row.ambiguous_reason === "provider_id_conflict" || row.ambiguous_reason === "possible_recorded")
+    (hasTingeeTarget ||
+      row.ambiguous_reason === "provider_id_conflict" ||
+      row.ambiguous_reason === "possible_recorded" ||
+      (hasTingeeHistory && (voidCandidate || targets.total > targets.shown.length || Boolean(row.provider_tx_id))))
   return (
     <ItemCard>
       <div className="space-y-3">
@@ -281,7 +299,7 @@ function QueueCard({
                         {tx.description ?? "—"}
                         {tx.counterparty_name ? ` · ${tx.counterparty_name}` : ""}{" "}
                         <MachineId className="text-muted">{tx.provider_tx_id}</MachineId>
-                        {tx.source === "tingee" && <span className="text-muted"> (Tingee)</span>}
+                        {isTingeeTx(tx) && <span className="text-muted"> (Tingee)</span>}
                         {tx.id === candidateTx && (
                           <span className="text-muted"> (dòng trước ứng với giao dịch này)</span>
                         )}
@@ -311,8 +329,8 @@ function QueueCard({
             <p className="text-sm text-muted">
               Chỉ chọn khi bạn đã thấy giao dịch này trên sao kê của ngân hàng và nó chưa được ghi.
             </p>
-            {/* A void candidate is no earlier transaction, unless an external Tingee match still needs confirmation. */}
-            {voidCandidate && !needsExternalCandidateOverride && (
+            {/* Void candidate has no earlier tx, unless Tingee history or an external match needs confirmation. */}
+            {voidCandidate && !hasTingeeHistory && !needsExternalCandidateOverride && (
               <input type="hidden" name="override_candidate" value="on" />
             )}
             {hasStatementCandidate ? (
@@ -337,7 +355,7 @@ function QueueCard({
                   className="mt-1 size-4 shrink-0 accent-primary"
                 />
                 <span className="min-w-0">
-                  {hasTingeeTarget
+                  {hasTingeeTarget || hasTingeeHistory
                     ? "Tôi đã đối chiếu: đây là giao dịch mới, khác với giao dịch đã ghi qua Tingee."
                     : "Tôi đã đối chiếu: đây là giao dịch mới, khác với giao dịch đã ghi trước đó."}
                 </span>
