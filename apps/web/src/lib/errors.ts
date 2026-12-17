@@ -322,7 +322,7 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_RECONCILE_ALERT_NOT_FOUND:
     "Cảnh báo đối soát này không tồn tại hoặc đã được nhân viên khác đánh dấu xử lý. Hãy tải lại trang.",
   GIVE_RECONCILE_ALERT_ALREADY_DISMISSED: "Cảnh báo đối soát này đã được đánh dấu xử lý từ trước. Hãy tải lại trang.",
-  GIVE_NOTE_REQUIRED: "Ghi rõ cách đã xử lý cảnh báo đối soát này.",
+  GIVE_NOTE_REQUIRED: "Hãy nhập ghi chú.",
   GIVE_NOTE_TOO_LONG: "Ghi chú tối đa 1000 ký tự.",
 }
 
