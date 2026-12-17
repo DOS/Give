@@ -355,8 +355,8 @@ export default async function TransparencyPage() {
           </h2>
           <InfoTip label="Giải thích kiểm chứng SHA-256 cục bộ và bảo mật Nghị định 13">
             Kiểm tra xem gói hồ sơ .zip hoặc các tệp kèm MANIFEST.txt có bị chỉnh sửa dù chỉ 1 ký tự kể từ lúc xuất hay
-            không. Toàn bộ phép băm SHA-256 chạy 100% cục bộ bằng Web Crypto trên trình duyệt (0 tải lên máy chủ theo
-            Nghị định 13/2023).
+            không. Toàn bộ phép băm SHA-256 chạy 100% cục bộ ngay trên trình duyệt của bạn (0 tải lên máy chủ theo Nghị
+            định 13/2023).
           </InfoTip>
         </div>
         <p className="mt-2 max-w-[68ch] text-muted">

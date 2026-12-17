@@ -456,14 +456,14 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.footer).toBe("give.vn/gioi-thieu")
   })
 
-  it("builds the Vietnamese AI Vision screenshot & DOSafe trust checker card model (DOS/Give#558, DOS/Give#617)", () => {
+  it("builds the Vietnamese AI Vision screenshot & DOSafe trust checker card model (DOS/Give#558, DOS/Give#617, DOS/Give#839)", () => {
     const model = buildAiCheckerOgCardModel()
     expect(model).toEqual({
       eyebrow: "Give + DOSafe · Quét ảnh AI Vision & Sàng lọc 4 lớp",
       headline: "Quét ảnh kêu gọi, biên nhận & kiểm tra độ tin cậy bằng AI & DOSafe",
       subtitle:
-        "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Ảnh đọc tạm RAM (Nghị định 13)",
-      stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Đọc tạm RAM · Nghị định 13"],
+        "Quét ảnh bài kêu gọi & biên nhận (AI Vision) · Đối chiếu DOSafe 47 ngân hàng NAPAS & SĐT · DOS Claw · Xử lý tạm, không lưu (Nghị định 13)",
+      stats: ["Quét ảnh AI Vision", "DOSafe 47 ngân hàng & SĐT", "Xử lý tạm · Nghị định 13"],
       footer: "give.vn/kiem-tra-ai",
       footerNote: "Give.vn · Không lưu ảnh · Minh bạch từng đồng",
     })
@@ -471,8 +471,11 @@ describe("static brand & landing OG card builders and renderBrandOgCard (DOS/Giv
     expect(model.subtitle).toContain("AI Vision")
     expect(model.subtitle).toContain("DOSafe 47 ngân hàng NAPAS & SĐT")
     expect(model.subtitle).toContain("DOS Claw")
-    expect(model.subtitle).toContain("RAM")
+    expect(model.subtitle).toContain("Xử lý tạm, không lưu (Nghị định 13)")
     expect(model.subtitle).toContain("Nghị định 13")
+    expect(JSON.stringify(model)).not.toMatch(
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    )
     expect(model.subtitle).not.toContain("…")
     expect(model.headline).not.toContain("…")
     for (const stat of model.stats) {

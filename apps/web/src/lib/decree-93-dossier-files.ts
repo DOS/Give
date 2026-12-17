@@ -818,9 +818,9 @@ function buildReadmeTxtContent(
     "",
     "1. DANH MỤC TỆP TRONG GÓI HỒ SƠ",
     "-------------------------------",
-    `- ${DECREE_93_DOSSIER_FILES.SUMMARY_JSON}: Tóm tắt sổ cái công khai (số tiền VND dạng chuỗi số nguyên BigInt, không chứa PII).`,
+    `- ${DECREE_93_DOSSIER_FILES.SUMMARY_JSON}: Tóm tắt sổ cái công khai (số tiền VND ghi chính xác từng đồng dạng chuỗi số nguyên, không chứa dữ liệu cá nhân).`,
     `- ${DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN}: Báo cáo minh bạch tài chính định dạng Markdown.`,
-    `- ${DECREE_93_DOSSIER_FILES.STATEMENT_CSV}: Sao kê giao dịch công khai UTF-8 BOM, chống công thức CSV${statementSuffix}.`,
+    `- ${DECREE_93_DOSSIER_FILES.STATEMENT_CSV}: Sao kê giao dịch công khai chuẩn tiếng Việt cho Excel, đã vô hiệu hóa công thức bảng tính${statementSuffix}.`,
     `- ${DECREE_93_DOSSIER_FILES.ALLOCATION_CSV}: Phân bổ giải ngân theo danh mục chi và mốc mục tiêu.`,
   ]
 

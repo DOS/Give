@@ -31,7 +31,7 @@ export const REDACTED_STATEMENT_CSV_HEADERS = [
   "Số tiền VND",
   "Số dư sau GD",
   "Mã đối chiếu GV",
-  "Nội dung đã che PII",
+  "Nội dung đã che dữ liệu cá nhân",
   "Tài khoản đối ứng đã che",
 ] as const
 
@@ -579,7 +579,7 @@ function formatDetectionMethodVi(result: StatementCheckResult): string {
     case "dedicated":
       return "Mẫu chuẩn ngân hàng"
     case "content-math":
-      return "Suy luận cấu trúc cột bằng toán học BigInt"
+      return "Suy luận cấu trúc cột bằng toán học chính xác tuyệt đối"
     case "ai-override":
       return "AI hỗ trợ nhận diện cột · Đối soát toán học cục bộ"
     case "header-generic":
@@ -650,7 +650,7 @@ function resolveBalanceVerdict(summary: StatementCheckResult["summary"]): {
       const orderText = formatBalanceOrderVi(balanceOrder)
       return {
         label: "Khớp số dư liên tục 100%",
-        detail: `Đã kiểm chứng BigInt qua ${balanceCheckedTransitions} bước chuyển số dư (${orderText}): 0 sai lệch.`,
+        detail: `Đã kiểm chứng chính xác tuyệt đối qua ${balanceCheckedTransitions} bước chuyển số dư (${orderText}): 0 sai lệch.`,
       }
     }
     case "discrepancy": {
@@ -729,7 +729,7 @@ export function buildReconciliationPrintModel(
   const sha256Display =
     result.sourceKind === "sample"
       ? "Không áp dụng (bộ dữ liệu mẫu minh họa dựng sẵn)"
-      : (sha256Hex ?? "Không khả dụng trên trình duyệt hiện tại (thiếu Web Crypto SHA-256)")
+      : (sha256Hex ?? "Không khả dụng trên trình duyệt hiện tại (trình duyệt chưa hỗ trợ tạo mã SHA-256 cục bộ)")
 
   const piiItems = Math.max(0, Math.trunc(result.summary.piiRedactedItemsCount))
   const piiRows = Math.max(0, Math.trunc(result.summary.piiRedactedRowsCount))
@@ -737,7 +737,7 @@ export function buildReconciliationPrintModel(
   const piiSummaryText =
     piiItems > 0
       ? `Đã tự động che ${piiItems} mục SĐT/CCCD/STK trên ${piiRows} giao dịch (NĐ 13/2023). ${piiGuardNote}`
-      : `Đã quét tự động SĐT/CCCD/STK theo Nghị định 13/2023/NĐ-CP (0 mục PII phát hiện). ${piiGuardNote}`
+      : `Đã quét tự động SĐT/CCCD/STK theo Nghị định 13/2023/NĐ-CP (0 mục thông tin cá nhân phát hiện). ${piiGuardNote}`
 
   const truncationNotes: string[] = []
   if (result.pdfMeta?.truncatedByPages) {
