@@ -151,10 +151,13 @@ describe("Decree93ChecklistClient interactive flow (DOS/Give#543)", () => {
       const titleInput = container.querySelector<HTMLInputElement>("#nd93-campaign-title")!
       const localityInput = container.querySelector<HTMLInputElement>("#nd93-target-locality")!
 
-      // Labels are explicitly associated via htmlFor
+      // Labels are explicitly associated via htmlFor, and end-date label qualifies the 90-day scope
       expect(container.querySelector('label[for="nd93-organizer-name"]')).not.toBeNull()
       expect(container.querySelector('label[for="nd93-campaign-title"]')).not.toBeNull()
       expect(container.querySelector('label[for="nd93-target-locality"]')).not.toBeNull()
+      expect(container.querySelector('label[for="nd93-end-date"]')?.textContent).toContain("thiên tai")
+      expect(container.textContent).toContain("Khoản 2 Điều 8")
+      expect(container.textContent).not.toContain("Điều 7")
 
       act(() => {
         setInputValue(organizerInput, "CLB Tình Nguyện Ánh Dương")

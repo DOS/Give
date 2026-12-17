@@ -757,7 +757,7 @@ export interface VietQrPosterEvaluation {
  * - Account number & holder normalization
  * - Exact `BigInt` target & preset VND parsing
  * - Transfer note ASCII normalization (`<= 25` chars)
- * - Decree 93/2021 Article 7 checks (`> 90` days and past deadline warnings)
+ * - Decree 93/2021 Article 8.2 checks (`> 90` days scoped reminder and past deadline warnings)
  * - Synthetic demo placeholder account detection (`isDemoPlaceholder`)
  * - Deterministic VietQR payload & QR module matrix generation
  */
@@ -937,8 +937,8 @@ export function evaluatePosterInput(input: VietQrPosterInput, todayIso?: string)
           code: "decree93_exceeds_90_days",
           severity: "warning",
           field: "deadlineDate",
-          title: "Thời gian tiếp nhận vượt quá 90 ngày (Điều 7 NĐ 93/2021)",
-          message: `Nghị định 93/2021/NĐ-CP (Điều 7) quy định thời gian tiếp nhận không quá 90 ngày kể từ ngày phát động (hiện tại: ${durationDays} ngày).`,
+          title: "Thời gian tiếp nhận vượt mốc 90 ngày (Khoản 2 Điều 8 NĐ 93/2021)",
+          message: `Hiện tại: ${durationDays} ngày. Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP giới hạn tiếp nhận không quá 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân áp dụng theo Mẫu thông báo kèm theo Nghị định). Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác không bị áp trần 90 ngày này.`,
         })
       }
     }
@@ -1200,7 +1200,7 @@ function getDeadlineSummaryText(model: VietQrPosterModel): string {
   if (!model.deadlineDateDisplay) return "Chưa đặt hạn cụ thể"
   if (model.isPastDeadline) return `${model.deadlineDateDisplay} (Đã quá hạn)`
   if (model.exceedsDecree93Limit && model.durationDays !== null) {
-    return `${model.deadlineDateDisplay} (${model.durationDays} ngày · >90 ngày)`
+    return `${model.deadlineDateDisplay} (${model.durationDays} ngày)`
   }
   return model.deadlineDateDisplay
 }
@@ -1418,7 +1418,7 @@ export function buildPosterSvg(model: VietQrPosterModel, options: PosterRenderOp
   const colGap = 24
   const colW = Math.floor((decInnerW - colGap * 2) / 3)
   const colY = decTitleY + (isCompact ? 26 : 34)
-  const deadlineColor = model.isPastDeadline || model.exceedsDecree93Limit ? theme.warningText : theme.text
+  const deadlineColor = model.isPastDeadline ? theme.warningText : theme.text
   const dedicatedColor = model.dedicatedAccountDeclared ? theme.text : theme.warningText
 
   const decreeColumns = [
@@ -1750,7 +1750,7 @@ export function renderPosterToCanvas(
     {
       label: "Hạn tiếp nhận",
       value: deadlineText,
-      color: model.isPastDeadline || model.exceedsDecree93Limit ? theme.warningText : theme.text,
+      color: model.isPastDeadline ? theme.warningText : theme.text,
     },
     {
       label: "Nguyên tắc tài khoản",
