@@ -32,6 +32,7 @@ interface FixtureRow {
   backers?: number
   lastStatementAt?: string
   coverPath?: string | null
+  endsAt?: string | null
 }
 
 function campaignRow(
@@ -39,7 +40,8 @@ function campaignRow(
   type: CampaignType = "give",
   goal_amount = 100_000_000,
   status = "live",
-  coverPath: string | null = null
+  coverPath: string | null = null,
+  ends_at: string | null = "2999-01-01T00:00:00.000Z"
 ) {
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
@@ -48,7 +50,7 @@ function campaignRow(
     title: `Chiến dịch số ${n}`,
     goal_amount,
     starts_at: "2026-01-01T00:00:00.000Z",
-    ends_at: "2999-01-01T00:00:00.000Z",
+    ends_at,
     status,
     prelaunch_public: false,
     display_options: { progress_bar: true, backers_count: true, time_remaining: true },
@@ -97,7 +99,14 @@ function setupHome(
   }
   const rowsById = new Map(
     [...allFixtures.values()].map((f) => {
-      const row = campaignRow(f.n, f.type ?? "give", f.goal ?? 100_000_000, f.status ?? "live", f.coverPath ?? null)
+      const row = campaignRow(
+        f.n,
+        f.type ?? "give",
+        f.goal ?? 100_000_000,
+        f.status ?? "live",
+        f.coverPath ?? null,
+        f.endsAt
+      )
       return [row.id, { row, fixture: f }] as const
     })
   )
@@ -107,10 +116,10 @@ function setupHome(
       throw new Error("HomePage must not query categories sequentially before discovery RPCs")
     }
     if (call.target === "rpc:discover_campaigns") {
-      const args = (op(call, "args")?.[0] ?? {}) as { p_sort?: keyof typeof bySort }
+      const args = (op(call, "args")?.[0] ?? {}) as { p_sort?: keyof typeof bySort; p_limit?: number }
       const selected = bySort[args.p_sort ?? "newest"] ?? []
       return {
-        data: selected.map((f) => ({
+        data: selected.slice(0, args.p_limit).map((f) => ({
           campaign_id: `00000000-0000-4000-8000-${String(f.n).padStart(12, "0")}`,
           total_count: selected.length,
         })),
@@ -541,6 +550,64 @@ describe("HomePage (/, DOS/Give#233)", () => {
       const transitionNames = transitionEls.map((el) => el.getAttribute("data-view-transition"))
       expect(transitionNames).toHaveLength(3)
       expect(new Set(transitionNames).size).toBe(transitionNames.length)
+    })
+  })
+
+  describe("expired campaigns still marked live (DOS/Give#840)", () => {
+    const EXPIRED = "2026-01-01T00:00:00.000Z"
+    const cardHrefs = (doc: Awaited<ReturnType<typeof renderHome>>["doc"], headingId: string) =>
+      Array.from(doc.querySelectorAll(`section[aria-labelledby="${headingId}"] article h3 a`)).map((a) =>
+        a.getAttribute("href")
+      )
+    const limitsFor = (sort: string) =>
+      state.calls
+        .filter((c) => c.target === "rpc:discover_campaigns")
+        .map((c) => op(c, "args")?.[0] as { p_sort: string; p_limit: number })
+        .filter((args) => args.p_sort === sort)
+        .map((args) => args.p_limit)
+
+    it("keeps them out of the hero, 'Đang được quan tâm' and 'Sắp đạt mục tiêu'", async () => {
+      const expired: FixtureRow = { n: 1, raised: 99_000_000, endsAt: EXPIRED }
+      setupHome([expired, { n: 2, raised: 50_000_000 }, { n: 3, raised: 10_000_000, endsAt: null }], {
+        almostFunded: [expired, { n: 2, raised: 50_000_000 }],
+      })
+
+      const { html, doc } = await renderHome()
+
+      expect(doc.querySelector("section")!.innerHTML).toContain("/chien-dich/chien-dich-2/sao-ke")
+      expect(cardHrefs(doc, "quan-tam-heading")).toEqual(["/chien-dich/chien-dich-3"])
+      expect(cardHrefs(doc, "sap-dat-muc-tieu-heading")).toEqual(["/chien-dich/chien-dich-2"])
+      expect(html).not.toContain("chien-dich-1")
+      // Every row was already read, so a second read could not find more.
+      expect(limitsFor("newest")).toEqual([10])
+      expect(limitsFor("almost_funded")).toEqual([3])
+    })
+
+    it("reads a list once more when expired rows crowd out running campaigns", async () => {
+      const expired = Array.from({ length: 10 }, (_, i): FixtureRow => ({ n: i + 1, endsAt: EXPIRED }))
+      setupHome([...expired, { n: 11, raised: 5_000_000 }], {
+        almostFunded: [...expired.slice(0, 2), { n: 11, raised: 5_000_000 }, { n: 12, raised: 4_000_000 }],
+      })
+
+      const { doc } = await renderHome()
+
+      expect(limitsFor("newest")).toEqual([10, 20])
+      expect(limitsFor("almost_funded")).toEqual([3, 5])
+      expect(doc.querySelector("section")!.innerHTML).toContain("/chien-dich/chien-dich-11")
+      expect(cardHrefs(doc, "sap-dat-muc-tieu-heading")).toEqual([
+        "/chien-dich/chien-dich-11",
+        "/chien-dich/chien-dich-12",
+      ])
+    })
+
+    it("shows the no-campaign home page when every live row has expired", async () => {
+      setupHome([{ n: 1, endsAt: EXPIRED }], { almostFunded: [{ n: 1, endsAt: EXPIRED }] })
+
+      const { doc } = await renderHome()
+
+      expect(doc.querySelector("[data-sample-featured-receipt]")).toBeTruthy()
+      expect(doc.querySelector("#quan-tam-heading")).toBeNull()
+      expect(doc.querySelector("#sap-dat-muc-tieu-heading")).toBeNull()
     })
   })
 

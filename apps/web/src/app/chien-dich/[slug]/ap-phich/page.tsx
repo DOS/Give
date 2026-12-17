@@ -85,13 +85,38 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       robots: { index: false, follow: true },
     }
   }
+  const { campaign } = loaded
+  const canonicalPath = campaignPosterHref(campaign.slug)
+  const ogImageUrl = `/chien-dich/${encodeURIComponent(campaign.slug)}/opengraph-image`
+  const title = `Bản in poster: ${campaign.title}`
+  const description =
+    "Poster sự kiện in khổ A4/A5 gồm mã QR ủng hộ và mã QR sao kê công khai trực tiếp trên Give theo tinh thần Nghị định 93/2021/NĐ-CP."
   return {
-    title: `Bản in poster: ${loaded.campaign.title}`,
-    description:
-      "Poster sự kiện in khổ A4/A5 gồm mã QR ủng hộ và mã QR sao kê công khai trực tiếp trên Give theo tinh thần Nghị định 93/2021/NĐ-CP.",
+    title,
+    description,
     robots: { index: false, follow: true },
-    alternates: {
-      canonical: campaignPosterHref(loaded.campaign.slug),
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title,
+      description,
+      url: canonicalPath,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: campaign.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImageUrl],
     },
   }
 }

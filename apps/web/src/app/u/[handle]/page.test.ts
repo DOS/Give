@@ -216,6 +216,33 @@ describe("OrganizerProfilePage (/u/[handle], DOS/Give#251)", () => {
     ).toEqual(["id", [LIVE_ID, PAST_ID]])
   })
 
+  it("lists a campaign past its deadline under 'Đã kết thúc' while its status is still live (DOS/Give#840)", async () => {
+    state.handler = (call) => {
+      const base = defaultHandler(call)
+      if (call.target !== "rpc:list_organizer_public_campaigns") return base
+      const rows = (base as { data: { id: string; ends_at: string }[] }).data
+      return { data: rows.map((row) => (row.id === LIVE_ID ? { ...row, ends_at: "2026-01-01T00:00:00Z" } : row)) }
+    }
+
+    const html = renderToStaticMarkup(
+      await OrganizerProfilePage({ params: Promise.resolve({ handle: "quy-ban-may" }) })
+    ).replace(/\u00a0/g, " ")
+    const doc = new Window().document
+    doc.body.innerHTML = html
+
+    expect(doc.querySelector("#live-campaigns")).toBeNull()
+    expect(doc.querySelector("#past-campaigns")?.textContent).toContain("(2)")
+    const past = doc.querySelector('section[aria-labelledby="past-campaigns"]')!
+    expect([...past.querySelectorAll("article h3 a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/chien-dich/xay-truong-ban-may",
+      "/chien-dich/tu-sach-vung-cao",
+    ])
+    expect(past.textContent).toContain("Đã hết hạn")
+    // Its ledger totals stay, and the scorecard no longer counts it as running.
+    expect(past.textContent).toContain("70.000.000 ₫")
+    expect(html).not.toContain("đang gây quỹ")
+  })
+
   it("falls back to initials tile when avatar_url is missing or unsafe", async () => {
     state.handler = (call) => {
       if (call.target === "rpc:public_organizer_profile") {

@@ -36,6 +36,7 @@ import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement
 import { dbAs } from "@/lib/supabase"
 import { listPublishedImpactReportCampaignIds } from "@/lib/transparency"
 
+import { isActiveLiveCampaign } from "../../chien-dich/explore-filters"
 import { toggleOrganizerFollow } from "./actions"
 
 const loadOrganizerProfile = cache(async (rawHandle: string): Promise<PublicOrganizerProfile | null> => {
@@ -148,12 +149,19 @@ export default async function OrganizerProfilePage({ params }: { params: Promise
         ])
       : [new Map<string, MoneyTotals>(), new Set<string>()]
 
-  const scorecard = computeOrganizerScorecard(campaigns, totals, impactReportIds, {
-    campaignLimitReached: campaigns.length >= ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
-  })
-  const liveCampaigns = campaigns.filter((c) => c.status === "live")
+  // A campaign past `ends_at` keeps `status = 'live'` until the finalize cron runs. It no longer takes
+  // donations, so it belongs under "Đã kết thúc".
+  const liveCampaigns = campaigns.filter((c) => isActiveLiveCampaign(c))
+  const liveIds = new Set(liveCampaigns.map((c) => c.id))
   const prelaunchCampaigns = campaigns.filter((c) => c.status === "approved")
-  const pastCampaigns = campaigns.filter((c) => isPublicStatus(c.status) && c.status !== "live")
+  const pastCampaigns = campaigns.filter((c) => isPublicStatus(c.status) && !liveIds.has(c.id))
+  const scorecard = {
+    ...computeOrganizerScorecard(campaigns, totals, impactReportIds, {
+      campaignLimitReached: campaigns.length >= ORGANIZER_SCORECARD_CAMPAIGN_LIMIT,
+    }),
+    // The scorecard counts by status only; keep its "đang gây quỹ" figure equal to the section below.
+    liveCampaignCount: liveCampaigns.length,
+  }
   const bio = profile.bio?.trim() || null
   const loginHref = `/auth/login?return_path=${encodeURIComponent(organizerProfileHref(profile.handle))}`
   const origin = siteOrigin()

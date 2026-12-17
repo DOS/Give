@@ -15,6 +15,8 @@ import {
   discoveryHref,
   listCampaignStatementFreshness,
   listPublicCampaigns,
+  type Db,
+  type DiscoverySort,
   type ListedCampaign,
 } from "@/lib/campaigns"
 import { DEMO_CAMPAIGN } from "@/lib/demo-campaign"
@@ -22,6 +24,8 @@ import { homeSections } from "@/lib/home"
 import { buildOrganizationJsonLd, buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
+
+import { filterActiveLiveCampaigns } from "./chien-dich/explore-filters"
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -49,6 +53,31 @@ const HOME_CAMPAIGNS = 10
 /** Cards in "Đang được quan tâm" and each Discovery 2.0 highlight strip (DESIGN.md 8). */
 const INTERESTING = 3
 
+/** Live campaigns the hero and "Đang được quan tâm" need between them. */
+const HOME_LIVE_NEEDED = INTERESTING + 1
+
+/**
+ * Live campaigns still inside their deadline. A campaign keeps `status = 'live'`
+ * after `ends_at` until `/api/cron/finalize-ended` runs, so those rows are
+ * dropped here. When that leaves fewer than `needed` and more rows exist, the
+ * list is read once more with room for the dropped ones (as `/chien-dich` does).
+ */
+async function listActiveLiveCampaigns(
+  db: Db,
+  sort: DiscoverySort,
+  limit: number,
+  needed: number
+): Promise<ListedCampaign[]> {
+  const filters = { ...DEFAULT_DISCOVERY, sort }
+  // DEFAULT_DISCOVERY.category is null, so listPublicCampaigns never inspects categories;
+  // passing [] skips a sequential categories query before the parallel discovery RPCs.
+  const page = await listPublicCampaigns(db, filters, [], limit)
+  const active = filterActiveLiveCampaigns(page.campaigns, "live")
+  if (active.droppedCount === 0 || active.campaigns.length >= needed || page.total <= limit) return active.campaigns
+  const topUp = await listPublicCampaigns(db, filters, [], limit + active.droppedCount)
+  return filterActiveLiveCampaigns(topUp.campaigns, "live").campaigns
+}
+
 /**
  * Home (DESIGN.md 8): hero with the statement card, "Đang được quan tâm",
  * dynamic Discovery 2.0 highlight strips ("Sắp đạt mục tiêu" and "Minh bạch
@@ -58,14 +87,12 @@ const INTERESTING = 3
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ login_error?: string }> }) {
   const { login_error: loginError } = await searchParams
   const db = dbAs()
-  // DEFAULT_DISCOVERY.category is null, so listPublicCampaigns never inspects categories;
-  // passing [] skips a sequential categories query before the parallel discovery RPCs.
-  const [{ campaigns }, almostFundedPage, recentlyAuditedPage] = await Promise.all([
-    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, sort: "newest" }, [], HOME_CAMPAIGNS),
-    listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, sort: "almost_funded" }, [], INTERESTING),
+  const [campaigns, almostFundedLive, recentlyAuditedPage] = await Promise.all([
+    listActiveLiveCampaigns(db, "newest", HOME_CAMPAIGNS, HOME_LIVE_NEEDED),
+    listActiveLiveCampaigns(db, "almost_funded", INTERESTING, INTERESTING),
     listPublicCampaigns(db, { ...DEFAULT_DISCOVERY, status: "all", sort: "recently_audited" }, [], INTERESTING),
   ])
-  const almostFunded = almostFundedPage.campaigns.filter((c) => c.status !== "approved").slice(0, INTERESTING)
+  const almostFunded = almostFundedLive.slice(0, INTERESTING)
   const recentlyAudited = recentlyAuditedPage.campaigns.filter((c) => c.status !== "approved").slice(0, INTERESTING)
   const publicIds = [
     ...new Set(
