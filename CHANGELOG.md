@@ -12,6 +12,57 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v43 (2026-12-17)
+
+Changes on `dev` since Give v42 (`78547d51`, `/kiem-tra-sao-ke` O(n) Date
+Extraction & Decree 13 Privacy Hardening, Browser-Local `sessionStorage` Launch
+Draft Handoff & Dotted-Phone Date Bypass Fix, Public Backer Pledge Preview &
+Dynamic Campaign OG on `/chien-dich/[slug]/dong-hanh`, Sitewide
+`/kiem-tra-sao-ke` Discovery, Plain-Language Trust Polish, 44px Mobile Toolbars
+& Vietnamese 301 Aliases, and Give v42 Docs Sync — 100% App & Docs release,
+zero database schema changes, zero new npm dependencies):
+
+- `/kiem-tra-sao-ke` O(n) Single-Pass Date Extraction & Decree 13 Privacy
+  Hardening: optimizes CSV export date extraction and A4 print preparation to
+  single-pass `O(n)`, enforces strict `GV-DEMO-` boundaries closing glued phone,
+  CCCD, and bank-account PII leaks across `privacy-masker.ts`,
+  `reconciliation-matcher.ts`, and CSV exports, enforces checksum-valid mod-31
+  `GV` codes on local-file exports, converts valid ISO 8601 `±HH` offsets to
+  Vietnam `UTC+7` while failing closed on truncated offsets, clarifies Zero-Memo
+  and conditional sample A4 QR copy, and reuses Firefox-safe
+  `triggerBlobDownload` (`#818` / `#822`, `d5718348`).
+- Zero-PII Browser-Local `sessionStorage` Launch Draft Handoff & Dotted-Phone
+  Date Bypass Fix: moves pre-launch campaign draft title handoff from
+  `/nghi-dinh-93` and `/du-toan` into `/tao-chien-dich` to same-tab
+  browser-local `sessionStorage` (`writeLaunchDraftSession`,
+  `readLaunchDraftSession`, `clearLaunchDraftSession` with 2-hour TTL and
+  hydration-safe `useSyncExternalStore`, zero `?title=` in generated
+  `/tao-chien-dich` or `/auth/login?return_path=` URLs, and legacy `?title=` URL
+  scrubbing via `history.replaceState`), and tightens `SAFE_CALENDAR_DATE_RE`
+  boundaries in `Decree93ChecklistClient` so dotted/dashed/spaced phone numbers
+  cannot bypass PII scrubbing (`#819` / `#823`, `8760c6cc`).
+- Public Backer Pledge Preview & Dynamic Campaign OpenGraph Metadata on
+  `/chien-dich/[slug]/dong-hanh`: serves HTTP 200 `PublicPledgePreview`
+  (`PublicPledgePreview.tsx`) to unauthenticated visitors on public `back`
+  campaigns with truthful status and reward-tier summaries, `0 ₫` upfront
+  guarantee `<InfoTip>` progressive disclosure, and safe DOS.Me login
+  `return_path` (preserving open `?tier=` and DB-verified `?ref=`), adds dynamic
+  campaign OpenGraph/Twitter metadata (`robots: noindex, nofollow`), and
+  enforces strict fail-closed privacy and campaign-kind boundaries for private,
+  draft, `give`, or closed campaigns (`#820` / `#824`, `9f34b26c`).
+- Sitewide `/kiem-tra-sao-ke` Discovery, Plain-Language Trust Polish, 44px
+  Mobile Toolbars & Vietnamese 301 Aliases: links `/kiem-tra-sao-ke` across
+  `SiteFooter`, `/minh-bach`, and `/chien-dich/[slug]/sao-ke`, removes remaining
+  engineering jargon across `/doanh-nghiep`, `/minh-bach`, and `/gioi-thieu`
+  (with truthful Decree 13 ephemeral AI Vision analysis disclosure for
+  `/kiem-tra-ai`), enforces `44px` (`max-sm:min-h-11`) mobile toolbar touch
+  targets, polishes `/to-chuc` card hover states and bottom bridge, and adds 4
+  root-only Vietnamese HTTP 301 aliases (`/ve-give`, `/sao-ke`, `/huong-dan`,
+  `/dong-hanh`) (`#821` / `#825`, `60a64b7e`).
+- Give v42 Docs Sync: syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7 only) through Give v42 (`PR #815`,
+  `78547d51`) (`#816` / `#817`, `c85e08ab`).
+
 ### Give v42 (2026-12-17)
 
 Changes on `dev` since Give v41 (`ec98652d`, `/kiem-tra-sao-ke` Decree 13
@@ -4558,3 +4609,30 @@ Promoted with JOY's approval:
   deadline/`payments_stopped_at`-aware `organizer-launch-kit.ts` (`#810` /
   `PR #813`, `3e95f10b`), plus Give v40.3 & Give v41 docs sync (`#805` /
   `PR #806`, `f0af15fb`).
+
+- **Give v43 (`#816`, `#818`–`#821`, 100% App & Docs release):** Give `main`
+  merged `dev` through `PR #826` (merge commit
+  `30c98e0a971736898641ecaae8972d1e9df25201`, Vercel deployment
+  `5M287KCvDux28CSWAc6E955KTsVu`, zero new database migrations, zero new npm
+  dependencies, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`), deploying `/kiem-tra-sao-ke` single-pass `O(n)` export
+  date extraction & print loop, strict `GV-DEMO-` glued phone/CCCD/account PII
+  redaction across `privacy-masker.ts`, `reconciliation-matcher.ts` & CSV
+  exports, local-file checksum-valid mod-31 `GV` enforcement, ISO 8601 `±HH`
+  conversion with fail-closed truncated offsets, honest Zero-Memo & conditional
+  sample A4 QR copy, and Firefox-safe `triggerBlobDownload` reuse (`#818` /
+  `PR #822`, `d5718348`), zero-PII browser-local `sessionStorage` pre-launch
+  draft handoff (`/nghi-dinh-93` & `/du-toan` -> `/tao-chien-dich`, zero
+  `?title=` in generated launch/login URLs, `history.replaceState` legacy
+  `?title=` scrubbing) and `SAFE_CALENDAR_DATE_RE` dotted-phone bypass fix
+  (`#819` / `PR #823`, `8760c6cc`), unauthenticated `PublicPledgePreview`
+  (`PublicPledgePreview.tsx`) & dynamic campaign OG metadata
+  (`robots: noindex, nofollow`) on `/chien-dich/[slug]/dong-hanh` with strict
+  fail-closed privacy & campaign-kind boundaries (`#820` / `PR #824`,
+  `9f34b26c`), sitewide `/kiem-tra-sao-ke` discovery (`SiteFooter`,
+  `/minh-bach`, `/chien-dich/[slug]/sao-ke`), plain-language jargon cleanup
+  (`/doanh-nghiep`, `/minh-bach`, `/gioi-thieu` with truthful Decree 13
+  `/kiem-tra-ai` disclosure), `max-sm:min-h-11` mobile toolbars, `/to-chuc`
+  polish & 4 root-only Vietnamese 301 aliases (`/ve-give`, `/sao-ke`,
+  `/huong-dan`, `/dong-hanh`) (`#821` / `PR #825`, `60a64b7e`), plus Give v42
+  docs sync (`#816` / `PR #817`, `c85e08ab`).
