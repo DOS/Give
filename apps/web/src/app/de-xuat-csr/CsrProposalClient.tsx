@@ -438,9 +438,9 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
                 <Field
                   htmlFor="csr-duration-days"
                   label="Thời gian vận động (ngày)"
-                  info={`Giới hạn từ ${MIN_CAMPAIGN_DURATION_DAYS} đến ${MAX_CAMPAIGN_DURATION_DAYS} ngày (chuẩn Nghị định 93/2021).`}
+                  info={`Khung đề xuất CSR từ ${MIN_CAMPAIGN_DURATION_DAYS} đến ${MAX_CAMPAIGN_DURATION_DAYS} ngày (tương thích trần 90 ngày tại Khoản 2 Điều 8 NĐ 93/2021 đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố; các chiến dịch giáo dục, môi trường hoặc hỗ trợ bệnh hiểm nghèo không bị áp trần 90 ngày theo Nghị định 93).`}
                   infoId="csr-duration-hint"
-                  infoLabel="Giải thích giới hạn thời gian vận động theo Nghị định 93"
+                  infoLabel="Giải thích khung thời gian vận động và phạm vi mốc 90 ngày Nghị định 93"
                   className="min-w-0"
                 >
                   <Input
@@ -666,9 +666,7 @@ export function CsrProposalClient({ initialSearch }: CsrProposalClientProps = {}
                   </Badge>
                   <Badge tone="neutral">{preset.shortLabel}</Badge>
                 </div>
-                <span className="text-sm text-muted tabular-nums">
-                  Dự kiến {normalized.durationDays} ngày (≤ 90 ngày NĐ 93)
-                </span>
+                <span className="text-sm text-muted tabular-nums">Dự kiến {normalized.durationDays} ngày</span>
               </div>
 
               <h4 className="text-h2 text-fg" data-preview-title>

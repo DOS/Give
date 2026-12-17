@@ -2106,7 +2106,7 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
 
       const localQrCard = container.querySelector("[data-statement-print-report] [data-verification-qr-card]")!
       expect(normalizeText(localQrCard.textContent)).toContain(
-        "thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư BigInt"
+        "thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư liên tục chính xác tuyệt đối"
       )
 
       const exportBtn = container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!
@@ -2145,5 +2145,92 @@ describe("StatementCheckerClient interactive flow (DOS/Give#528, DOS/Give#594, D
       revokeObjectUrlSpy.mockRestore()
       anchorClickSpy.mockRestore()
     }
+  })
+
+  it("keeps rendered copy, InfoTips, aria-labels, live announcements, and A4 print report free of BigInt, RAM, PII, and Web Crypto jargon across all states (DOS/Give#828)", async () => {
+    const jargonPattern =
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc/iu
+    const collectUserFacingCopy = () => {
+      const textParts: string[] = []
+      const collectTextNodes = (node: Node) => {
+        if (node.nodeType === 3) {
+          const value = node.nodeValue?.trim()
+          if (value) textParts.push(value)
+          return
+        }
+        for (const child of Array.from(node.childNodes)) {
+          collectTextNodes(child)
+        }
+      }
+      collectTextNodes(container)
+      const labels = Array.from(container.querySelectorAll("[aria-label], [placeholder], [title], [alt]"))
+        .flatMap((el) => [
+          el.getAttribute("aria-label") ?? "",
+          el.getAttribute("placeholder") ?? "",
+          el.getAttribute("title") ?? "",
+          el.getAttribute("alt") ?? "",
+        ])
+        .filter(Boolean)
+      return normalizeText([...textParts, ...labels].join(" "))
+    }
+
+    // 1. Preloaded 0-click sample state (including hidden A4 print report)
+    renderChecker()
+    expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!
+
+    // 2. Unrecognized header state mounting [data-ai-mapper-panel]
+    await selectFile(
+      fileInput,
+      new File(["ColA,ColB,ColC\n01/11/2026,100000,NOTE"], "exotic-828.csv", { type: "text/csv" })
+    )
+    await waitForCondition(() => Boolean(container.querySelector("[data-ai-mapper-panel]")))
+    expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
+
+    // 3. Local cryptic bank CSV (content-math detection, 0 redacted items, SHA-256 row + InfoTip + A4 QR)
+    const crypticZeroPersonalCsv = [
+      "AGRIBANK - SAO KE TAI KHOAN",
+      "D,Ref,Dr,Cr,Bal,Txt",
+      '01/11/2026,AG01,0,2.000.000,12.000.000,"UNG HO DOT 1"',
+      '02/11/2026,AG02,0,3.000.000,15.000.000,"UNG HO DOT 2"',
+      '03/11/2026,AG03,4.000.000,0,11.000.000,"CHI VAT TU"',
+      '04/11/2026,AG04,0,1.000.000,12.000.000,"UNG HO DOT 3"',
+    ].join("\n")
+    await selectFile(fileInput, new File([crypticZeroPersonalCsv], "agribank-828.csv", { type: "text/csv" }))
+    await waitForCondition(() => Boolean(container.querySelector("[data-file-sha256-row]")))
+    expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
+    expect(normalizeText(container.querySelector("[data-file-sha256-row]")?.textContent)).toContain(
+      "ngay trên trình duyệt của bạn"
+    )
+
+    // 4. Redacted CSV export keeps canonical sao-ke-da-che-pii-* filename while live announcement stays jargon-free
+    let capturedDownloadName = ""
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:https://give.vn/redacted-828")
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    function captureDownloadName(this: HTMLAnchorElement) {
+      capturedDownloadName = this.download
+    }
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(captureDownloadName)
+    try {
+      act(() => {
+        container.querySelector<HTMLButtonElement>("[data-export-redacted-csv]")!.click()
+      })
+      expect(capturedDownloadName).toMatch(/^sao-ke-da-che-pii-agribank-\d{4}-\d{2}-\d{2}\.csv$/)
+      expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
+    } finally {
+      createObjectUrlSpy.mockRestore()
+      revokeObjectUrlSpy.mockRestore()
+      anchorClickSpy.mockRestore()
+    }
+
+    // 5. Fallback local-file state when crypto.subtle is unavailable (zero "Web Crypto" or "BigInt" in A4 report)
+    vi.stubGlobal("crypto", { subtle: undefined })
+    await selectFile(fileInput, new File([crypticZeroPersonalCsv], "agribank-no-crypto-828.csv", { type: "text/csv" }))
+    await waitForCondition(() =>
+      Boolean(container.querySelector("[data-local-file-name]")?.textContent?.includes("agribank-no-crypto-828.csv"))
+    )
+    expect(container.querySelector("[data-file-sha256-row]")).toBeNull()
+    expect(collectUserFacingCopy()).not.toMatch(jargonPattern)
   })
 })

@@ -72,6 +72,11 @@ describe("CsrProposalClient interactive & privacy flow (/de-xuat-csr, DOS/Give#5
     expect(container.querySelector("[data-non-binding-disclaimer]")?.textContent).toContain(
       "KHÔNG phải hợp đồng cam kết pháp lý ràng buộc"
     )
+    expect(container.querySelector("#csr-duration-hint")?.textContent).toContain("Khoản 2 Điều 8")
+    expect(container.querySelector("#csr-duration-hint")?.textContent).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(container.querySelector("[data-a4-proposal-preview]")?.textContent).not.toContain("≤ 90 ngày NĐ 93")
+    expect(container.textContent ?? "").not.toContain("Điều 7")
+    expect(container.textContent ?? "").not.toMatch(/zero-custody/i)
 
     // Switch to Nước sạch & Môi trường (150M + 150M = 300M)
     const envBtn = container.querySelector<HTMLButtonElement>('[data-sector-preset="nuoc-sach-moi-truong"]')!

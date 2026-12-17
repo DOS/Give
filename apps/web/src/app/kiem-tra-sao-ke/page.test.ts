@@ -5,6 +5,9 @@ import { describe, expect, it } from "vitest"
 
 import StatementCheckerPage, { metadata } from "./page"
 
+const ENGINEERING_JARGON_REGEX =
+  /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|Web\s*Crypto|64\s*ký\s*tự\s*hex|byte\s*gốc|digital\s*PDF|zero-custody|append-only|all-or-nothing/iu
+
 function renderCheckerPage() {
   const html = renderToStaticMarkup(createElement(StatementCheckerPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -21,7 +24,7 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(metadata.description).toContain("Nghị định 13/2023")
     expect(metadata.description).toContain("0 tải lên máy chủ")
     expect(metadata.description).toContain("SHA-256")
-    expect(metadata.description).toContain("tải CSV ẩn PII")
+    expect(metadata.description).toContain("tải CSV đã ẩn thông tin cá nhân")
     expect(metadata.description).toContain("in biên bản A4")
     for (const bank of [
       "MB Bank",
@@ -72,11 +75,12 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     const privacyGuarantee = workspaceSection.querySelector("[data-privacy-guarantee]")!
     expect(privacyGuarantee).not.toBeNull()
     expect(privacyGuarantee.textContent).toContain("47 ngân hàng NAPAS · 100% trên trình duyệt · NĐ13")
-    expect(privacyGuarantee.textContent).toContain("100% xử lý ngay trong bộ nhớ trình duyệt (kể cả bộ đọc PDF)")
+    expect(privacyGuarantee.textContent).toContain("100% xử lý ngay trên trình duyệt của bạn (kể cả bộ đọc PDF)")
     expect(privacyGuarantee.textContent).toContain("KHÔNG bao giờ được tải lên máy chủ")
     expect(privacyGuarantee.textContent).toContain("Nghị định 13/2023/NĐ-CP")
     expect(privacyGuarantee.textContent).toContain("PDF gốc kỹ thuật số (≤ 15 MB · 150 trang)")
-    expect(privacyGuarantee.textContent).toContain("BigInt")
+    expect(privacyGuarantee.textContent).toContain("tính toán chính xác tuyệt đối đến từng đồng")
+    expect(privacyGuarantee.textContent).toContain("tải CSV đã ẩn thông tin cá nhân")
     for (const bank of [
       "MB Bank",
       "Vietcombank",
@@ -199,8 +203,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(aiCrosslink).not.toBeNull()
     expect(checkerWorkspace.compareDocumentPosition(aiCrosslink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(aiCrosslink.textContent).toContain("Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?")
-    expect(aiCrosslink.textContent).toContain("47 ngân hàng")
-    expect(aiCrosslink.textContent).toContain("RAM")
+    expect(aiCrosslink.textContent).toContain("AI Vision")
+    expect(aiCrosslink.textContent).toContain("47 ngân hàng NAPAS")
+    expect(aiCrosslink.textContent).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
     const aiCrosslinkAnchor = aiCrosslink.querySelector('a[href="/kiem-tra-ai"]')
     expect(aiCrosslinkAnchor).not.toBeNull()
     expect(aiCrosslinkAnchor?.textContent?.trim()).toBe("Quét ảnh tại /kiem-tra-ai →")
@@ -233,7 +238,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(faqSection.textContent).toContain("/kiem-tra-ai")
     expect(faqSection.textContent).toContain("mật khẩu")
     expect(faqSection.textContent).toContain("47 ngân hàng NAPAS")
-    expect(faqSection.textContent).toContain("BigInt")
+    expect(faqSection.textContent).toContain("ngay trên trình duyệt của bạn")
+    expect(faqSection.textContent).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
+    expect(faqSection.textContent).toContain("chính xác tuyệt đối đến từng đồng")
     expect(faqSection.textContent).toContain("tổng tối đa 15 dòng")
     expect(faqSection.textContent).toContain("8 KB")
 
@@ -254,7 +261,9 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(combinedFaqLdText).toContain("JPEG/PNG/WebP")
     expect(combinedFaqLdText).toContain("/kiem-tra-ai")
     expect(combinedFaqLdText).toContain("mật khẩu")
-    expect(combinedFaqLdText).toContain("BigInt")
+    expect(combinedFaqLdText).toContain("ngay trên trình duyệt của bạn")
+    expect(combinedFaqLdText).toContain("chỉ phân tích tạm thời, không lưu ảnh trên máy chủ")
+    expect(combinedFaqLdText).toContain("chính xác tuyệt đối đến từng đồng")
     expect(combinedFaqLdText).toContain("tổng tối đa 15 dòng")
     expect(combinedFaqLdText).toContain("8 KB")
 
@@ -316,6 +325,44 @@ describe("StatementCheckerPage (/kiem-tra-sao-ke, DOS/Give#528, DOS/Give#607, DO
     expect(headingLevels[0]).toBe(1)
     for (let i = 1; i < headingLevels.length; i += 1) {
       expect(headingLevels[i] - headingLevels[i - 1]).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it("eliminates BigInt, RAM, PII, Web Crypto, and hex/byte engineering jargon across rendered UI, accessible labels, metadata, and FAQ JSON-LD (DOS/Give#828)", () => {
+    const { doc } = renderCheckerPage()
+
+    const bodyTextParts: string[] = []
+    const collectTextNodes = (node: Node) => {
+      if (node.nodeType === 3) {
+        const value = node.nodeValue?.trim()
+        if (value) bodyTextParts.push(value)
+        return
+      }
+      for (const child of Array.from(node.childNodes)) {
+        collectTextNodes(child)
+      }
+    }
+    collectTextNodes(doc.body)
+
+    const accessibleLabels = Array.from(doc.querySelectorAll("[aria-label], [placeholder], [title], [alt]"))
+      .flatMap((el) => [
+        el.getAttribute("aria-label") ?? "",
+        el.getAttribute("placeholder") ?? "",
+        el.getAttribute("title") ?? "",
+        el.getAttribute("alt") ?? "",
+      ])
+      .filter(Boolean)
+      .join(" ")
+
+    for (const surface of [
+      bodyTextParts.join(" "),
+      accessibleLabels,
+      String(metadata.title ?? ""),
+      String(metadata.description ?? ""),
+      JSON.stringify(metadata.openGraph ?? {}),
+      doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
+    ]) {
+      expect(surface).not.toMatch(ENGINEERING_JARGON_REGEX)
     }
   })
 })

@@ -29,17 +29,25 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(DECREE_93_CRITERIA.map((c) => c.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
 
     const allArticles = DECREE_93_CRITERIA.map((c) => c.articleRef).join(" | ")
+    expect(allArticles).toContain("Khoản 2 Điều 8")
     expect(allArticles).toContain("Điều 17")
     expect(allArticles).toContain("Điều 18")
     expect(allArticles).toContain("Điều 19")
     expect(allArticles).toContain("Điều 20")
+    expect(allArticles).not.toContain("Điều 7")
 
     for (const criterion of DECREE_93_CRITERIA) {
       expect(criterion.title.length).toBeGreaterThan(10)
       expect(criterion.explanation.length).toBeGreaterThan(20)
+      expect(criterion.explanation.length).toBeLessThan(320)
       expect(criterion.giveAutomation.length).toBeGreaterThan(20)
       expect(criterion.actionHint.length).toBeGreaterThan(20)
     }
+
+    const ninetyDayCriterion = DECREE_93_CRITERIA.find((c) => c.id === "stop-within-90-days")
+    expect(ninetyDayCriterion?.articleRef).toContain("Khoản 2 Điều 8")
+    expect(ninetyDayCriterion?.explanation).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(ninetyDayCriterion?.explanation).toContain("bệnh hiểm nghèo")
   })
 
   it("evaluates compliance score, percentage, per-phase sub-scores, tier thresholds, and action plan", () => {
@@ -132,7 +140,10 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     const defaultOpening = buildOpeningNoticeTemplate()
     expect(defaultOpening).toContain("THÔNG BÁO CÔNG KHAI")
     expect(defaultOpening).toContain("Điều 17 Nghị định 93/2021/NĐ-CP")
+    expect(defaultOpening).toContain("Khoản 2 Điều 8")
+    expect(defaultOpening).toContain("thiên tai, dịch bệnh, sự cố")
     expect(defaultOpening).toContain("90 ngày")
+    expect(defaultOpening).not.toContain("Điều 7")
     expect(defaultOpening).toContain("UBND")
     expect(defaultOpening).toContain("[Họ tên cá nhân / Tên tổ chức vận động]")
 
@@ -206,6 +217,12 @@ describe("decree-93-checklist pure compliance engine (DOS/Give#543)", () => {
     expect(archivingCriterion?.giveAutomation).toContain("BigInt")
     expect(archivingCriterion?.giveAutomation).toContain("@give.vn")
     expect(archivingCriterion?.giveAutomation).toContain("POST /api/campaigns/impact-report-ai-check")
+
+    const ninetyDayFaq = DECREE_93_FAQS.find((f) => f.id === "nd93-90-day-limit")
+    expect(ninetyDayFaq?.answer).toContain("Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP")
+    expect(ninetyDayFaq?.answer).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(ninetyDayFaq?.answer).toContain("bệnh hiểm nghèo")
+    expect(ninetyDayFaq?.answer).not.toContain("Điều 7")
 
     const publicDisclosureFaq = DECREE_93_FAQS.find((f) => f.id === "nd93-public-disclosure")
     expect(publicDisclosureFaq?.answer).toContain("/me/campaigns/[id]#impact-report")

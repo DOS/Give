@@ -148,6 +148,9 @@ function buildExportFilename(format: PosterFormatId, theme: PosterThemeId, ext: 
   return `give-poster-vietqr-${formatSlug}-${theme}.${ext}`
 }
 
+const POSTER_PRIVACY_TOOLTIP =
+  "100% xử lý trong bộ nhớ tạm theo Nghị định 13/2023/NĐ-CP. Số tài khoản, tên chủ tài khoản, mã VietQR và tệp ảnh PNG/SVG được tạo trực tiếp trên thiết bị của bạn; Give.vn không gửi máy chủ, không lưu lại khi đóng trang và không thu hộ / không giữ tiền."
+
 export interface PosterStudioClientProps {
   /** Optional ISO date (`YYYY-MM-DD`) used for deterministic initial preset deadlines and Decree 93 checks. */
   initialTodayIso?: string
@@ -339,9 +342,7 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
             id="poster-privacy-details"
             label="Chi tiết bảo mật Nghị định 13/2023 và nguyên tắc không lưu dữ liệu"
           >
-            100% xử lý trong bộ nhớ tạm (RAM) theo Nghị định 13/2023/NĐ-CP. Số tài khoản, tên chủ tài khoản, mã VietQR
-            và tệp ảnh PNG/SVG được tạo trực tiếp trên thiết bị của bạn; Give.vn không gửi máy chủ, không lưu lại khi
-            đóng trang và không thu hộ / không giữ tiền.
+            {POSTER_PRIVACY_TOOLTIP}
           </InfoTip>
         </div>
         <Button
@@ -682,8 +683,8 @@ export function PosterStudioClient({ initialTodayIso }: PosterStudioClientProps)
               <Field
                 htmlFor="poster-deadline-date"
                 label="Hạn kết thúc tiếp nhận"
-                info="Theo Điều 7 Nghị định 93/2021/NĐ-CP, thời gian tiếp nhận đóng góp không quá 90 ngày kể từ ngày phát động. Studio sẽ tự động cảnh báo nếu vượt mốc này."
-                infoLabel="Quy định hạn tiếp nhận 90 ngày theo Nghị định 93/2021"
+                info="Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP giới hạn tiếp nhận không quá 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp theo cam kết với bên đóng góp; cá nhân theo Mẫu thông báo phụ lục). Hỗ trợ bệnh nhân hiểm nghèo hoặc thiện nguyện khác không bị áp trần 90 ngày này."
+                infoLabel="Quy định hạn tiếp nhận 90 ngày theo Khoản 2 Điều 8 Nghị định 93/2021"
                 infoVariant="help"
                 error={deadlineError?.message}
               >

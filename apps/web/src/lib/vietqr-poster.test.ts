@@ -310,7 +310,7 @@ describe("vietqr-poster browser-local engine (DOS/Give#585)", () => {
     })
   })
 
-  describe("evaluatePosterInput, Decree 93 Article 7 checks & demo detection", () => {
+  describe("evaluatePosterInput, Decree 93 Article 8.2 checks & demo detection", () => {
     it("evaluates a complete real campaign cleanly with zero errors/warnings and valid QR matrix", () => {
       const result = evaluatePosterInput(REAL_VALID_INPUT, "2026-12-01")
       expect(result.isValid).toBe(true)
@@ -333,7 +333,7 @@ describe("vietqr-poster browser-local engine (DOS/Give#585)", () => {
       expect(result.model!.isPastDeadline).toBe(false)
     })
 
-    it("enforces Decree 93 Article 7 (>90 days) and past-deadline warnings precisely", () => {
+    it("enforces Decree 93 Article 8.2 (>90 days scoped warning) and past-deadline warnings precisely", () => {
       // Exactly 90 days -> allowed without Decree 93 warning
       const day90 = evaluatePosterInput(
         { ...REAL_VALID_INPUT, deadlineDate: addCalendarDaysIso("2026-12-01", 90) },
@@ -342,14 +342,28 @@ describe("vietqr-poster browser-local engine (DOS/Give#585)", () => {
       expect(day90.diagnostics.some((d) => d.code === "decree93_exceeds_90_days")).toBe(false)
       expect(day90.model!.exceedsDecree93Limit).toBe(false)
 
-      // 91 days -> Decree 93 warning
+      // 91 days -> Decree 93 Article 8.2 warning with accurate disaster/epidemic/incident scope (never Article 7)
       const day91 = evaluatePosterInput(
         { ...REAL_VALID_INPUT, deadlineDate: addCalendarDaysIso("2026-12-01", 91) },
         "2026-12-01"
       )
-      expect(day91.diagnostics.some((d) => d.code === "decree93_exceeds_90_days")).toBe(true)
+      const over90Diag = day91.diagnostics.find((d) => d.code === "decree93_exceeds_90_days")
+      expect(over90Diag).toBeDefined()
+      expect(over90Diag!.title).toContain("Khoản 2 Điều 8")
+      expect(over90Diag!.title).not.toContain("Điều 7")
+      expect(over90Diag!.message).toContain("Khoản 2 Điều 8")
+      expect(over90Diag!.message).toContain("thiên tai, dịch bệnh, sự cố")
+      expect(over90Diag!.message).toContain("cam kết")
+      expect(over90Diag!.message).toContain("bệnh hiểm nghèo")
+      expect(over90Diag!.message).not.toContain("Điều 7")
       expect(day91.model!.exceedsDecree93Limit).toBe(true)
       expect(day91.hasWarnings).toBe(true)
+      const day91Svg = buildPosterSvg(day91.model!, { format: "feed_4x5", theme: "emerald" })
+      const day91Captions = buildPosterCaptions(day91.model!)
+      expect(day91Svg).toContain("(91 ngày)")
+      expect(day91Svg).not.toContain(">90 ngày")
+      expect(day91Captions.facebook).toContain("(91 ngày)")
+      expect(day91Captions.facebook).not.toContain(">90 ngày")
 
       // Past deadline -> warning
       const past = evaluatePosterInput({ ...REAL_VALID_INPUT, deadlineDate: "2026-11-30" }, "2026-12-01")

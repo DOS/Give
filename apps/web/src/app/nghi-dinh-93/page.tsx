@@ -44,10 +44,13 @@ const PRACTICAL_PILLARS: readonly {
   {
     id: "separate-account",
     icon: <BankIcon width={24} height={24} />,
-    article: "Điều 17 NĐ 93/2021",
-    title: "Tài khoản ngân hàng riêng & giới hạn 90 ngày",
+    article: "Điều 8 & Điều 17 NĐ 93/2021",
+    title: "Tài khoản ngân hàng riêng & mốc tiếp nhận 90 ngày",
     description:
-      "Mở 1 tài khoản riêng cho mỗi đợt, gửi thông báo tới UBND cấp xã trước khi kêu gọi và khóa nhận sau tối đa 90 ngày.",
+      "Mở 1 tài khoản riêng cho mỗi đợt, thông báo UBND cấp xã trước khi kêu gọi và dừng nhận đúng hạn (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố).",
+    detailsSummary: "Xem phạm vi áp dụng mốc 90 ngày",
+    details:
+      "Khoản 2 Điều 8 Nghị định 93/2021/NĐ-CP giới hạn thời gian tiếp nhận không quá 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp). Với cá nhân vận động khắc phục thiên tai, dịch bệnh, sự cố, mốc tối đa 90 ngày được hướng dẫn tại Mẫu thông báo phụ lục và phải thông báo ngân hàng dừng nhận khi hết hạn cam kết theo Khoản 2 Điều 17. Các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác ngoài phạm vi Nghị định 93 không bị áp trần 90 ngày này, nhưng vẫn nên dừng nhận đúng thời hạn đã công bố để minh bạch với người đóng góp.",
     href: "/don-vi-to-chuc",
     linkLabel: "Xem quy trình 0% phí cho ban tổ chức →",
   },

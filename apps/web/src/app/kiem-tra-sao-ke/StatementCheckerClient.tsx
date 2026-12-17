@@ -92,6 +92,23 @@ function getServerDateSnapshot(): null {
   return null
 }
 
+const SHA256_INFOTIP_COPY =
+  "Mã vân tay số SHA-256 là chuỗi 64 ký tự duy nhất đại diện cho nội dung nguyên bản của tệp sao kê, được tính trực tiếp ngay trên trình duyệt của bạn (0 tải tệp lên máy chủ). Công bố mã này kèm biên bản giúp bất kỳ ai kiểm chứng tệp sao kê ngân hàng gốc chưa từng bị chỉnh sửa dù chỉ 1 ký tự."
+
+function toPlainVietnamesePrintModel(model: ReconciliationPrintModel): ReconciliationPrintModel {
+  return {
+    ...model,
+    detectionMethodLabel: model.detectionMethodLabel.replace(/\s*BigInt\b/gi, " chính xác tuyệt đối"),
+    balanceVerdictDetail: model.balanceVerdictDetail
+      .replace(/Đã kiểm chứng\s+BigInt\b/gi, "Đã kiểm chứng chính xác tuyệt đối")
+      .replace(/\bBigInt\b/gi, "chính xác tuyệt đối"),
+    sha256Display: model.sha256Display
+      .replace(/\(thiếu Web Crypto SHA-256\)/gi, "(trình duyệt chưa hỗ trợ tạo mã SHA-256 cục bộ)")
+      .replace(/\bWeb\s*Crypto\b/gi, "trình duyệt"),
+    piiSummaryText: model.piiSummaryText.replace(/\bPII\b/g, "thông tin cá nhân"),
+  }
+}
+
 function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
   description: string
   subtitle: string
@@ -100,7 +117,7 @@ function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
   if (printModel.sha256Hex) {
     return {
       description:
-        "Give.vn không lưu tệp sao kê này trên máy chủ. Bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập, thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư BigInt.",
+        "Give.vn không lưu tệp sao kê này trên máy chủ. Bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập, thả lại tệp gốc trên trình duyệt và đối chiếu khớp mã băm SHA-256 cùng chuỗi số dư liên tục chính xác tuyệt đối.",
       subtitle:
         "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại mã vân tay SHA-256 của tệp gốc",
       noteText:
@@ -110,7 +127,7 @@ function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
   if (printModel.sourceKind === "sample") {
     return {
       description:
-        "Bản in này được xuất từ bộ dữ liệu mẫu minh họa dựng sẵn trên Give.vn (không có tệp gốc cục bộ hay mã băm SHA-256). Quét mã QR để mở công cụ đối soát độc lập trên trình duyệt, xem lại bộ mẫu hoặc thả tệp sao kê thực tế để kiểm chứng chuỗi số dư BigInt.",
+        "Bản in này được xuất từ bộ dữ liệu mẫu minh họa dựng sẵn trên Give.vn (không có tệp gốc cục bộ hay mã băm SHA-256). Quét mã QR để mở công cụ đối soát độc lập trên trình duyệt, xem lại bộ mẫu hoặc thả tệp sao kê thực tế để kiểm chứng chuỗi số dư liên tục chính xác tuyệt đối.",
       subtitle:
         "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt, xem dữ liệu mẫu hoặc tự kiểm tra tệp sao kê thực tế",
       noteText:
@@ -119,9 +136,9 @@ function resolvePrintVerificationQrCopy(printModel: ReconciliationPrintModel): {
   }
   return {
     description:
-      "Give.vn không lưu tệp sao kê này trên máy chủ. Trình duyệt hiện tại không cấp được mã băm SHA-256 cho bản in này; bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập trên trình duyệt hỗ trợ Web Crypto và tự kiểm chứng lại chuỗi số dư BigInt.",
+      "Give.vn không lưu tệp sao kê này trên máy chủ. Trình duyệt hiện tại chưa tạo được mã băm SHA-256 cho bản in này; bất kỳ ai giữ tệp sao kê gốc đều có thể quét mã QR để mở công cụ độc lập trên trình duyệt tiêu chuẩn và tự kiểm chứng lại chuỗi số dư liên tục chính xác tuyệt đối.",
     subtitle:
-      "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại chuỗi số dư BigInt của tệp gốc",
+      "Quét để mở công cụ đối soát cục bộ 100% trên trình duyệt và tự kiểm chứng lại chuỗi số dư liên tục của tệp gốc",
     noteText:
       "Chỉ dùng để mở công cụ đối soát sao kê cục bộ tại give.vn/kiem-tra-sao-ke (0 tải tệp lên máy chủ) — không phải mã QR chuyển tiền.",
   }
@@ -537,12 +554,14 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
   const printModel = useMemo(
     () =>
-      buildReconciliationPrintModel(result, {
-        sha256Hex: fileSha256,
-        printedAt: effectivePrintedAt,
-        fileKind: localFileKind,
-        samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
-      }),
+      toPlainVietnamesePrintModel(
+        buildReconciliationPrintModel(result, {
+          sha256Hex: fileSha256,
+          printedAt: effectivePrintedAt,
+          fileKind: localFileKind,
+          samplePeriodLabel: result.sourceKind === "sample" ? activePreset.periodLabel : null,
+        })
+      ),
     [result, fileSha256, effectivePrintedAt, localFileKind, activePreset.periodLabel]
   )
   const printQrCopy = resolvePrintVerificationQrCopy(printModel)
@@ -914,8 +933,8 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
 
     setAnnouncement(
       zeroMemoCsv
-        ? `Đã tải tệp CSV đã ẩn toàn bộ lời nhắn tự do (${exported.rowCount} giao dịch): ${exported.filename}.`
-        : `Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch): ${exported.filename}.`
+        ? `Đã tải tệp CSV đã ẩn toàn bộ lời nhắn tự do (${exported.rowCount} giao dịch).`
+        : `Đã tải tệp CSV đã ẩn thông tin cá nhân (${exported.rowCount} giao dịch).`
     )
   }
 
@@ -1031,7 +1050,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                       : "Đang mở tệp PDF cục bộ..."}
                   </p>
                   <p className="text-sm text-muted">
-                    Dữ liệu đang được tách bảng trực tiếp trong bộ nhớ trình duyệt (0 tải lên máy chủ).
+                    Dữ liệu đang được tách bảng trực tiếp ngay trên trình duyệt của bạn (0 tải lên máy chủ).
                   </p>
                 </div>
               </div>
@@ -1130,7 +1149,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                   </InfoTip>
                 </div>
                 <p className="max-w-[68ch] text-sm text-muted">
-                  Chỉ gửi 3 dòng mẫu đã ẩn PII (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục bộ.
+                  Chỉ gửi 3 dòng mẫu đã ẩn thông tin cá nhân (≤ 8 KB); phép toán đối soát số dư vẫn chạy 100% cục bộ.
                 </p>
               </div>
             </div>
@@ -1400,9 +1419,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
                   <LockIcon width={16} height={16} className="shrink-0 text-primary" />
                   <span>Mã vân tay tệp gốc (SHA-256 cục bộ)</span>
                   <InfoTip label="Ý nghĩa mã vân tay tệp gốc SHA-256 khi đối chiếu sao kê">
-                    Mã băm SHA-256 (64 ký tự hex) được tính trực tiếp từ byte gốc của tệp ngay trong RAM trình duyệt
-                    bằng Web Crypto (0 tải lên máy chủ). Công bố mã này kèm biên bản giúp bất kỳ ai kiểm chứng tệp sao
-                    kê ngân hàng gốc chưa từng bị chỉnh sửa dù chỉ 1 ký tự.
+                    {SHA256_INFOTIP_COPY}
                   </InfoTip>
                 </div>
                 <p data-file-sha256-value className="min-w-0 text-fg">
@@ -1854,7 +1871,7 @@ export function StatementCheckerClient({ origin = "https://give.vn" }: { origin?
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-h3 text-fg">2. Kiểm chứng chuỗi số dư liên tục (BigInt)</h3>
+          <h3 className="text-h3 text-fg">2. Kiểm chứng chuỗi số dư liên tục chính xác tuyệt đối</h3>
           <div
             data-print-balance-verdict={printModel.balanceStatus}
             className="rounded-md border border-border bg-surface p-3 print:break-inside-avoid"

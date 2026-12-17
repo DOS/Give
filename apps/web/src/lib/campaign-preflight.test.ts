@@ -114,7 +114,12 @@ describe("evaluateCampaignPreflightLocal", () => {
     expect(result.checks.every((c) => c.status === "pass")).toBe(true)
 
     const timelineCheck = result.checks.find((c) => c.id === "timeline")
+    expect(timelineCheck?.labelVi).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(timelineCheck?.articleRef).toContain("Khoản 2 Điều 8")
     expect(timelineCheck?.articleRef).toContain("Điều 17")
+    expect(timelineCheck?.articleRef).not.toContain("Điều 7")
+    expect(timelineCheck?.detailVi).toContain("Khoản 2 Điều 8 NĐ 93/2021")
+    expect(timelineCheck?.detailVi).not.toContain("Điều 7")
   })
 
   it("scores a complete reward crowdfunding (back) draft as ready with tailored checks", () => {
@@ -146,16 +151,44 @@ describe("evaluateCampaignPreflightLocal", () => {
     expect(result.checks.find((c) => c.id === "title")?.status).toBe("missing")
     expect(result.checks.find((c) => c.id === "story_depth")?.status).toBe("missing")
     expect(result.checks.find((c) => c.id === "goal_and_milestones")?.status).toBe("missing")
-    expect(result.checks.find((c) => c.id === "timeline")?.status).toBe("missing")
+    const missingTimeline = result.checks.find((c) => c.id === "timeline")
+    expect(missingTimeline?.status).toBe("missing")
+    expect(missingTimeline?.articleRef).toContain("Khoản 2 Điều 8")
+    expect(missingTimeline?.articleRef).toContain("Điều 17")
+    expect(missingTimeline?.detailVi).toContain("Khoản 1 & 2 Điều 17")
+    expect(missingTimeline?.detailVi).toContain("Khoản 5 Điều 6")
+    expect(missingTimeline?.detailVi).toContain("Khoản 7 Điều 9")
+    expect(missingTimeline?.detailVi).toContain("Khoản 2 Điều 8")
+    expect(missingTimeline?.detailVi).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(missingTimeline?.detailVi).toContain("Mẫu thông báo phụ lục")
+    expect(missingTimeline?.detailVi).not.toContain("Điều 7")
   })
 
-  it("flags timeline exceeding 90 days for give and 60 days for back, plus past/invalid dates", () => {
+  it("flags timeline > 90 days for give (Khoản 2 Điều 8) and > 60 days for back, plus invalid dates", () => {
     const giveTooLong = evaluateCampaignPreflightLocal(
       makeStrongGiveDraft({ endsAt: "2027-03-15T00:00:00.000Z" }), // 134 days > 90
       { nowMs: FIXED_NOW_MS }
     )
-    expect(giveTooLong.checks.find((c) => c.id === "timeline")?.status).toBe("warn")
+    const giveTimeline = giveTooLong.checks.find((c) => c.id === "timeline")
+    expect(giveTimeline?.status).toBe("warn")
+    expect(giveTimeline?.articleRef).toBe("Khoản 2 Điều 8 NĐ 93/2021")
+    expect(giveTimeline?.articleRef).not.toContain("Điều 17")
+    expect(giveTimeline?.articleRef).not.toContain("Điều 7")
+    expect(giveTimeline?.detailVi).toContain("Khoản 2 Điều 8 NĐ 93/2021")
+    expect(giveTimeline?.detailVi).toContain("tổ chức")
+    expect(giveTimeline?.detailVi).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(giveTimeline?.detailVi).toContain("cam kết")
+    expect(giveTimeline?.detailVi).toContain("Mẫu thông báo phụ lục")
+    expect(giveTimeline?.detailVi).toContain("bệnh hiểm nghèo")
+    expect(giveTimeline?.detailVi).toContain("Điều 22–24")
+    expect(giveTimeline?.detailVi).not.toContain("Điều 17")
+    expect(giveTimeline?.detailVi).not.toContain("Điều 7")
     expect(giveTooLong.riskHighlightsVi.some((h) => h.includes("90 ngày"))).toBe(true)
+    expect(giveTooLong.riskHighlightsVi.some((h) => h.includes("Khoản 2 Điều 8 NĐ 93/2021"))).toBe(true)
+    expect(giveTooLong.riskHighlightsVi.some((h) => h.includes("thiên tai, dịch bệnh, sự cố"))).toBe(true)
+    expect(giveTooLong.riskHighlightsVi.some((h) => h.includes("bệnh hiểm nghèo"))).toBe(true)
+    expect(giveTooLong.riskHighlightsVi.some((h) => h.includes("Điều 17"))).toBe(false)
+    expect(giveTooLong.riskHighlightsVi.some((h) => h.includes("Điều 7"))).toBe(false)
 
     const backTooLong = evaluateCampaignPreflightLocal(
       makeStrongBackDraft({ endsAt: "2027-01-20T00:00:00.000Z" }), // 80 days > 60
@@ -289,15 +322,29 @@ describe("buildDeterministicPreflightFallback", () => {
     expect(coach.improvedTitle).toBeNull()
     expect(coach.improvedSummary).toBeNull()
     expect(coach.polishedStoryOutline).toContain("[điền")
+    expect(coach.polishedStoryOutline).toContain("thiên tai, dịch bệnh, sự cố")
     expect(coach.topFixesVi.length).toBeGreaterThan(0)
     expect(coach.suggestedMilestones).toHaveLength(3)
     expect(coach.suggestedFaqs).toHaveLength(3)
     expect(coach.suggestedFaqs[0].question).toContain("tài khoản")
     expect(coach.suggestedFaqs[1].answer).toContain("Nghị định 93")
+    expect(coach.suggestedFaqs[2].answer).toContain("Khoản 2 Điều 8")
+    expect(coach.suggestedFaqs[2].answer).toContain("thiên tai, dịch bệnh, sự cố")
     expect(coach.decree93DisclosureSnippetVi).toContain(DECREE93_DISCLOSURE_HEADING_VI)
+    expect(coach.decree93DisclosureSnippetVi).toContain("Khoản 2 Điều 8")
+    expect(coach.decree93DisclosureSnippetVi).toContain("thiên tai, dịch bệnh, sự cố")
     expect(coach.decree93DisclosureSnippetVi).toContain("Điều 17")
     expect(coach.decree93DisclosureSnippetVi).toContain("Điều 19")
     expect(coach.decree93DisclosureSnippetVi).toContain("kinh phí dư")
+
+    const combinedCoachText = [
+      coach.coachSummaryVi,
+      coach.polishedStoryOutline ?? "",
+      coach.decree93DisclosureSnippetVi,
+      ...coach.topFixesVi,
+      ...coach.suggestedFaqs.map((f) => `${f.question} ${f.answer}`),
+    ].join("\n")
+    expect(combinedCoachText).not.toMatch(/Điều\s*7\b/)
 
     const sum = coach.suggestedMilestones.reduce((acc, m) => acc + BigInt(m.targetAmountVnd), 0n)
     expect(sum).toBe(120_000_001n)

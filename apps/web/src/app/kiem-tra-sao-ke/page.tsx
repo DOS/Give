@@ -14,7 +14,16 @@ import { StatementCheckerClient } from "./StatementCheckerClient"
 
 const PAGE_TITLE = "Thử đọc & đối soát sao kê ngân hàng trong 5 giây"
 const PAGE_DESCRIPTION =
-  "Công cụ kiểm tra & đối soát sao kê ngân hàng PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx) 100% trên trình duyệt của Give.vn: tự động nhận diện cả 47 ngân hàng NAPAS Việt Nam (9 mẫu chuẩn chuyên biệt MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học), tự động ẩn SĐT/CCCD, khớp mã GV, kiểm tra số dư liên tục, tạo mã vân tay SHA-256, tải CSV ẩn PII và in biên bản A4 — 0 tải lên máy chủ theo Nghị định 13/2023."
+  "Công cụ kiểm tra & đối soát sao kê ngân hàng PDF (gốc kỹ thuật số), CSV, TSV và Excel (.xlsx) 100% trên trình duyệt của Give.vn: tự động nhận diện cả 47 ngân hàng NAPAS Việt Nam (9 mẫu chuẩn chuyên biệt MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học), tự động ẩn SĐT/CCCD, khớp mã GV, kiểm tra số dư liên tục, tạo mã vân tay SHA-256, tải CSV đã ẩn thông tin cá nhân và in biên bản A4 — 0 tải lên máy chủ theo Nghị định 13/2023."
+
+const PRIVACY_GUARANTEE_INFOTIP =
+  "100% xử lý ngay trên trình duyệt của bạn (kể cả bộ đọc PDF) — tệp sao kê KHÔNG bao giờ được tải lên máy chủ hay lưu trữ ở bất kỳ đâu theo Nghị định 13/2023/NĐ-CP. Hỗ trợ PDF gốc kỹ thuật số (≤ 15 MB · 150 trang), CSV, TSV và Excel (.xlsx, ≤ 5 MB · 5.000 dòng); tự nhận diện 47 ngân hàng NAPAS (9 mẫu chuẩn MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học), tính toán chính xác tuyệt đối đến từng đồng, tạo mã vân tay SHA-256, tải CSV đã ẩn thông tin cá nhân và in biên bản đối soát A4."
+
+const HERO_SUBTITLE =
+  "Tự động ẩn SĐT/CCCD, khớp mã ủng hộ GV và kiểm chứng chuỗi số dư liên tục chính xác tuyệt đối đến từng đồng mà không tải tệp lên máy chủ."
+
+const AI_IMAGE_CROSSLINK_DESCRIPTION =
+  "Dán ảnh vào AI Vision + DOSafe để trích xuất SĐT, số tài khoản (47 ngân hàng NAPAS) và cảnh báo rủi ro — chỉ phân tích tạm thời, không lưu ảnh trên máy chủ."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -39,13 +48,13 @@ const STATEMENT_CHECKER_FAQS: readonly {
     id: "decree-13-zero-upload",
     question: "Tệp PDF, CSV hay Excel (.xlsx) có bị tải lên máy chủ Give không?",
     answer:
-      "Không. Toàn bộ quá trình đọc và đối soát tệp sao kê — kể cả bộ đọc PDF (chạy hoàn toàn cục bộ trong bộ nhớ RAM trình duyệt), CSV, TSV và Excel (.xlsx) — diễn ra 100% trên thiết bị của bạn. Tệp sao kê tuyệt đối không được tải lên máy chủ hay lưu trữ ở bất kỳ đâu, tuân thủ nguyên tắc bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.",
+      "Không. Toàn bộ quá trình đọc và đối soát tệp sao kê — kể cả bộ đọc PDF (chạy hoàn toàn cục bộ ngay trên trình duyệt của bạn), CSV, TSV và Excel (.xlsx) — diễn ra 100% trên thiết bị của bạn. Tệp sao kê tuyệt đối không được tải lên máy chủ hay lưu trữ ở bất kỳ đâu, tuân thủ nguyên tắc bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.",
   },
   {
     id: "digital-pdf-vs-scanned",
     question: "Tệp PDF bản scan hoặc ảnh chụp có đối soát trực tiếp được không?",
     answer:
-      "Công cụ /kiem-tra-sao-ke đọc trực tiếp tệp PDF sao kê gốc kỹ thuật số (digital PDF) tải từ ứng dụng hoặc Internet Banking của ngân hàng vì dữ liệu văn bản và bảng biểu còn nguyên vẹn. Với tệp PDF bản scan (quét từ giấy in) hoặc ảnh chụp màn hình bài kêu gọi, biên nhận chuyển khoản không có lớp văn bản, bạn hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ /kiem-tra-ai để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (ảnh chỉ đọc tạm trên RAM).",
+      "Công cụ /kiem-tra-sao-ke đọc trực tiếp tệp PDF sao kê gốc kỹ thuật số tải từ ứng dụng hoặc Internet Banking của ngân hàng vì dữ liệu văn bản và bảng biểu còn nguyên vẹn. Với tệp PDF bản scan (quét từ giấy in) hoặc ảnh chụp màn hình bài kêu gọi, biên nhận chuyển khoản không có lớp văn bản, bạn hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ /kiem-tra-ai để quét ảnh bằng AI Vision và đối chiếu cảnh báo DOSafe (chỉ phân tích tạm thời, không lưu ảnh trên máy chủ).",
   },
   {
     id: "password-protected-pdf",
@@ -54,10 +63,10 @@ const STATEMENT_CHECKER_FAQS: readonly {
       "Nhiều ngân hàng đặt mật khẩu mặc định cho tệp PDF sao kê gửi qua email (thường là số CCCD, ngày sinh hoặc mã khách hàng). Vì công cụ xử lý 100% cục bộ và không giải mã mật khẩu hộ trên máy chủ, bạn hãy mở tệp trên thiết bị cá nhân, lưu hoặc in lại thành bản PDF không đặt mật khẩu, hoặc xuất trực tiếp tệp PDF không khóa, Excel (.xlsx) hay CSV từ ứng dụng/Internet Banking rồi kéo thả vào khung đối soát.",
   },
   {
-    id: "napas-banks-bigint-ai-mapping",
+    id: "napas-banks-ai-mapping",
     question: "Give hỗ trợ bao nhiêu ngân hàng và tùy chọn AI ghép cột hoạt động ra sao?",
     answer:
-      "Công cụ tự động nhận diện cả 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt cho MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học cho các định dạng khác) và đối soát chuỗi số dư liên tục chính xác tuyệt đối bằng số nguyên BigInt. Với định dạng bảng lạ chưa nhận diện tự động, tùy chọn nhờ AI nhận diện cột hoàn toàn tự nguyện — chỉ khi bạn chủ động bấm chọn, hệ thống mới gửi phần tiêu đề và tối đa 3 dòng dữ liệu mẫu (tổng tối đa 15 dòng, ≤ 8 KB) đã che kín SĐT, CCCD và số tài khoản.",
+      "Công cụ tự động nhận diện cả 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt cho MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cấu trúc cột bằng toán học cho các định dạng khác) và đối soát chuỗi số dư liên tục chính xác tuyệt đối đến từng đồng (không sai số làm tròn). Với định dạng bảng lạ chưa nhận diện tự động, tùy chọn nhờ AI nhận diện cột hoàn toàn tự nguyện — chỉ khi bạn chủ động bấm chọn, hệ thống mới gửi phần tiêu đề và tối đa 3 dòng dữ liệu mẫu (tổng tối đa 15 dòng, ≤ 8 KB) đã che kín SĐT, CCCD và số tài khoản.",
   },
 ]
 
@@ -103,21 +112,14 @@ export default function StatementCheckerPage() {
               47 ngân hàng NAPAS · 100% trên trình duyệt · NĐ13
             </Badge>
             <InfoTip label="Cam kết bảo mật 0 tải lên máy chủ theo Nghị định 13/2023 và định dạng sao kê hỗ trợ">
-              100% xử lý ngay trong bộ nhớ trình duyệt (kể cả bộ đọc PDF) — tệp sao kê KHÔNG bao giờ được tải lên máy
-              chủ hay lưu trữ ở bất kỳ đâu theo Nghị định 13/2023/NĐ-CP. Hỗ trợ PDF gốc kỹ thuật số (≤ 15 MB · 150
-              trang), CSV, TSV và Excel (.xlsx, ≤ 5 MB · 5.000 dòng); tự nhận diện 47 ngân hàng NAPAS (9 mẫu chuẩn MB
-              Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank cùng suy luận cột bằng
-              toán học BigInt), tạo mã vân tay SHA-256, tải CSV đã ẩn PII và in biên bản đối soát A4.
+              {PRIVACY_GUARANTEE_INFOTIP}
             </InfoTip>
           </div>
 
           <h1 id="statement-checker-heading" className="mt-3 text-h1-phone tracking-tight text-balance sm:text-h1">
             {PAGE_TITLE}
           </h1>
-          <p className="mt-2 max-w-[68ch] text-muted">
-            Tự động ẩn SĐT/CCCD, khớp mã ủng hộ GV và kiểm chứng chuỗi số dư liên tục bằng BigInt mà không tải tệp lên
-            máy chủ.
-          </p>
+          <p className="mt-2 max-w-[68ch] text-muted">{HERO_SUBTITLE}</p>
         </div>
 
         <div className="mt-6 print:mt-0">
@@ -138,10 +140,7 @@ export default function StatementCheckerPage() {
               <h2 id="statement-screenshot-crosslink-heading" className="text-h3 text-fg">
                 Chỉ có ảnh chụp bài kêu gọi hoặc biên nhận chuyển khoản?
               </h2>
-              <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                Dán ảnh vào AI + DOSafe để trích xuất SĐT, số tài khoản (47 ngân hàng) và cảnh báo rủi ro — ảnh chỉ đọc
-                tạm trên RAM.
-              </p>
+              <p className="mt-1 max-w-[68ch] text-sm text-muted">{AI_IMAGE_CROSSLINK_DESCRIPTION}</p>
             </div>
           </div>
           <Link href="/kiem-tra-ai" className="btn-secondary shrink-0 text-primary max-sm:w-full">

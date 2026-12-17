@@ -161,6 +161,14 @@ describe("Decree93ChecklistPage (/nghi-dinh-93, DOS/Give#543)", () => {
         expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
       )
     }
+    // Pillar 1 qualifies the 90-day cap under Article 8.2 for disaster/epidemic/incident campaigns (DOS/Give#795)
+    expect(pillars[0].textContent).toContain("Điều 8 & Điều 17")
+    expect(pillars[0].textContent).toContain("Khoản 2 Điều 8")
+    expect(pillars[0].textContent).toContain("thiên tai, dịch bệnh, sự cố")
+    expect(pillars[0].textContent).toContain("bệnh hiểm nghèo")
+    expect(pillars[0].querySelector("details > summary")).not.toBeNull()
+    expect(html).not.toContain("Điều 7")
+
     // Pillar 3 highlights Decree 13/2023 redaction, opt-in AI receipt reconciliation, and browser-local A4/PDF report + live QR (DOS/Give#641, #649)
     expect(pillars[2].textContent).toContain("Nghị định 13/2023")
     expect(pillars[2].textContent).toContain("CCCD/SĐT")
