@@ -284,4 +284,36 @@ describe("UploadForm auto-detect dropzone & inline preflight preview (DOS/Give#7
     const submitBtn = container.querySelector<HTMLButtonElement>('button[type="submit"]')!
     expect(submitBtn.disabled).toBe(false)
   })
+
+  it("shows the Tingee pairing hint and InfoTip only when a tingee account is selected (DOS/Give#57)", () => {
+    const tingeeAccount: UploadChoice = {
+      ...VCB_ACCOUNT,
+      id: "33333333-3333-4333-8333-333333333333",
+      channel: "tingee",
+      label: "Vietcombank · ****5678 · Tingee",
+    }
+    const statementAccount: UploadChoice = {
+      ...AGRIBANK_ACCOUNT,
+      channel: "statement_import",
+    }
+
+    act(() => {
+      root.render(
+        createElement(UploadForm, {
+          action: async () => null,
+          accounts: [tingeeAccount, statementAccount],
+          maxBytes: 4 * 1024 * 1024,
+        })
+      )
+    })
+
+    const hint = container.querySelector("[data-tingee-upload-hint]")
+    expect(hint).not.toBeNull()
+    expect(hint?.textContent).toContain("bổ sung giao dịch chi ra và số dư chạy")
+    expect(hint?.querySelector('[data-slot="infotip"]')).not.toBeNull()
+
+    const accountSelect = container.querySelector<HTMLSelectElement>("select#account_id")!
+    setSelectValue(accountSelect, statementAccount.id)
+    expect(container.querySelector("[data-tingee-upload-hint]")).toBeNull()
+  })
 })

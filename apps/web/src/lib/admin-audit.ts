@@ -77,8 +77,10 @@ export const ADMIN_AUDIT_BUCKET_LABELS: Record<AdminAuditBucket, string> = {
 /** Allowlisted `give.audit_log.entity` values written across the Give schema. */
 export const ADMIN_AUDIT_ENTITIES = [
   "bank_transaction",
+  "bank_transaction_source",
   "statement_import_row",
   "statement_review_settings",
+  "tingee_bank_id_rule",
   "own_account_transfer",
   "campaign",
   "campaign_ambassador",
@@ -106,8 +108,10 @@ export type AdminAuditEntity = (typeof ADMIN_AUDIT_ENTITIES)[number]
 
 export const ADMIN_AUDIT_ENTITY_LABELS: Record<AdminAuditEntity, string> = {
   bank_transaction: "Giao dịch ngân hàng",
+  bank_transaction_source: "Nguồn giao dịch ngân hàng",
   statement_import_row: "Dòng sao kê",
   statement_review_settings: "Ngưỡng duyệt sao kê",
+  tingee_bank_id_rule: "Quy tắc khớp mã Tingee",
   own_account_transfer: "Chuyển giữa tài khoản cùng chủ",
   campaign: "Chiến dịch",
   campaign_ambassador: "Đại sứ chiến dịch",
@@ -133,8 +137,10 @@ export const ADMIN_AUDIT_ENTITY_LABELS: Record<AdminAuditEntity, string> = {
 
 const RECONCILIATION_ENTITIES = [
   "bank_transaction",
+  "bank_transaction_source",
   "statement_import_row",
   "statement_review_settings",
+  "tingee_bank_id_rule",
   "own_account_transfer",
 ] as const
 

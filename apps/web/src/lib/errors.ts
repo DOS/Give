@@ -309,6 +309,15 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_TINGEE_BANK_BIN_MISMATCH: "Ngân hàng đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
   GIVE_TINGEE_ACCOUNT_NUMBER_MISMATCH: "Số tài khoản đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
   GIVE_TINGEE_LINK_NOT_ACTIVE: "Tài khoản này chưa có kết nối tự động đang hoạt động.",
+  // Cross-channel Tingee <-> statement pairing & bank ID proof rules (DOS/Give#57).
+  GIVE_BANK_BIN_INVALID: "Mã ngân hàng (BIN 6 chữ số) không hợp lệ.",
+  GIVE_SETTING_INVALID: "Giá trị cấu hình không hợp lệ.",
+  GIVE_SETTING_NOTE_REQUIRED: "Ghi chú là bắt buộc khi thay đổi cấu hình hoặc bằng chứng đối soát.",
+  GIVE_TINGEE_VIA_INVALID: "Nguồn đồng bộ Tingee không hợp lệ.",
+  GIVE_SOURCE_RECORD_ID_REQUIRED: "Thiếu mã giao dịch từ nguồn đối soát.",
+  GIVE_BANK_REFERENCE_TOO_LONG: "Mã tham chiếu ngân hàng quá dài.",
+  GIVE_BOOKED_AT_INVALID: "Thời điểm ghi nhận giao dịch không hợp lệ.",
+  GIVE_TINGEE_LINK_INACTIVE: "Tài khoản nhận này hiện không có liên kết Tingee đang hoạt động.",
 }
 
 const PG_MESSAGES: Record<string, string> = {
@@ -508,7 +517,7 @@ export const STATEMENT_ROW_MESSAGES: Record<string, string> = {
   GIVE_SELF_REVIEW:
     "Bạn không xử lý được dòng này: tài khoản nhận là của bạn, hoặc dòng thuộc thời gian tài khoản gắn với chiến dịch do bạn tổ chức. Một nhân viên tài chính khác cần xử lý.",
   GIVE_RESOLUTION_CANDIDATE:
-    "Dòng này khớp với một dòng sao kê đã tải trước. Hãy đánh dấu là giao dịch đã ghi, hoặc tích xác nhận đây là giao dịch khác rồi mới nhập.",
+    "Dòng này khớp với một dòng sao kê đã tải trước hoặc một giao dịch đã ghi qua Tingee. Hãy đánh dấu là giao dịch đã ghi, hoặc tích xác nhận đây là giao dịch khác rồi mới nhập.",
   GIVE_DUPLICATE_TARGET_INVALID:
     "Giao dịch đã chọn không cùng tài khoản, chiều hoặc số tiền với dòng này, hoặc một dòng khác trong cùng file đã ứng với nó.",
   GIVE_RESOLUTION_NOT_FOR_REASON:

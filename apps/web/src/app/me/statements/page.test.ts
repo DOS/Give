@@ -45,10 +45,15 @@ vi.mock("./actions", () => ({ uploadStatement: vi.fn(async () => null) }))
 
 const { default: StatementsPage } = await import("./page")
 
-function account(owner: string, bankBin = "970407"): UploadAccount {
+function account(
+  owner: string,
+  bankBin = "970407",
+  channel: UploadAccount["channel"] = "statement_import"
+): UploadAccount {
   return {
     id: "bbbbbbbb-0000-4000-8000-000000000001",
     owner_user_id: owner,
+    channel,
     bank_bin: bankBin,
     account_number: "19000000000001",
     account_name: "NGUYEN VAN A",
@@ -156,5 +161,17 @@ describe("StatementsPage finance review notice (DOS/Give#57)", () => {
     expect(countCell.className).toContain("text-right")
     expect(countCell.className).toContain("tabular-nums")
     expect(countCell.textContent).toBe("142")
+  })
+
+  it("shows Tingee accounts with a Tingee label and pairing hint (DOS/Give#57)", async () => {
+    state.accounts = [account(VIEWER, "970436", "tingee")]
+    const html = renderToStaticMarkup(await StatementsPage())
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const option = doc.querySelector("select#account_id option")
+    expect(option?.textContent).toContain("· Tingee")
+    const hint = doc.querySelector("[data-tingee-upload-hint]")
+    expect(hint).not.toBeNull()
+    expect(hint?.textContent).toContain("Tài khoản liên kết Tingee")
   })
 })

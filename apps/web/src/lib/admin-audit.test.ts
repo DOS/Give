@@ -12,8 +12,10 @@ import {
   adminAuditExportHref,
   adminAuditHref,
   applyAdminAuditFilters,
+  auditActionLabel,
   auditActorLabel,
   auditDomainOf,
+  auditEntityLabel,
   buildAdminAuditCsv,
   buildStaffLabelMap,
   formatStaffOptionLabel,
@@ -144,6 +146,16 @@ describe("auditDomainOf", () => {
   it("maps every domain and cross-entity action consistently", () => {
     expect(auditDomainOf({ entity: "bank_transaction", action: "bank_transaction.manual_match" })).toBe(
       "reconciliation"
+    )
+    expect(
+      auditDomainOf({ entity: "bank_transaction_source", action: "bank_transaction_source.enrich_bank_reference" })
+    ).toBe("reconciliation")
+    expect(auditDomainOf({ entity: "tingee_bank_id_rule", action: "tingee_bank_id_rule.set" })).toBe("reconciliation")
+    expect(auditEntityLabel("bank_transaction_source")).toBe("Nguồn giao dịch ngân hàng")
+    expect(auditEntityLabel("tingee_bank_id_rule")).toBe("Quy tắc khớp mã Tingee")
+    expect(auditActionLabel("tingee_bank_id_rule.set")).toBe("Cập nhật quy tắc khớp mã ngân hàng Tingee")
+    expect(auditActionLabel("bank_transaction_source.enrich_bank_reference")).toBe(
+      "Bổ sung mã tham chiếu ngân hàng từ Tingee"
     )
     expect(auditDomainOf({ entity: "campaign", action: "campaign_statement_trust.restore" })).toBe("reconciliation")
     expect(auditDomainOf({ entity: "campaign", action: "campaign.transition" })).toBe("campaigns")
@@ -338,7 +350,7 @@ describe("PostgREST query builders, PGRST103 pagination, and bounded keyset CSV 
     expect(op(calls[0], "select")?.[0]).toBe(ADMIN_AUDIT_COLUMNS)
     expect(calls[0]!.ops).toContainEqual([
       "or",
-      'entity.in.(bank_transaction,statement_import_row,statement_review_settings,own_account_transfer),action.in.("campaign_statement_trust.restore")',
+      'entity.in.(bank_transaction,bank_transaction_source,statement_import_row,statement_review_settings,tingee_bank_id_rule,own_account_transfer),action.in.("campaign_statement_trust.restore")',
     ])
     expect(calls[0]!.ops).toContainEqual(["eq", "entity", "bank_transaction"])
     expect(calls[0]!.ops).toContainEqual(["eq", "entity_id", UUID_B])

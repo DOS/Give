@@ -260,6 +260,30 @@ describe("STATEMENT_ROW_MESSAGES (DOS/Give#78)", () => {
   it("tells staff why their own money is refused and who can resolve it", () => {
     expect(STATEMENT_ROW_MESSAGES.GIVE_SELF_REVIEW).toContain("tài khoản nhận là của bạn")
     expect(STATEMENT_ROW_MESSAGES.GIVE_SELF_REVIEW).toContain("Một nhân viên tài chính khác cần xử lý")
+    expect(STATEMENT_ROW_MESSAGES.GIVE_RESOLUTION_CANDIDATE).toContain("Tingee")
+  })
+})
+
+describe("Tingee cross-channel statement pairing error codes (DOS/Give#57)", () => {
+  const generic = dbErrorMessage(null)
+
+  const CODES = [
+    "GIVE_BANK_BIN_INVALID",
+    "GIVE_SETTING_INVALID",
+    "GIVE_SETTING_NOTE_REQUIRED",
+    "GIVE_TINGEE_VIA_INVALID",
+    "GIVE_SOURCE_RECORD_ID_REQUIRED",
+    "GIVE_BANK_REFERENCE_TOO_LONG",
+    "GIVE_BOOKED_AT_INVALID",
+    "GIVE_TINGEE_LINK_INACTIVE",
+  ] as const
+
+  it("maps every cross-channel pairing GIVE_* code to plain Vietnamese without leaking internals", () => {
+    for (const code of CODES) {
+      const msg = dbErrorMessage({ code: "23514", message: `${code}: internal_detail` })
+      expect(msg, code).not.toBe(generic)
+      expect(msg, code).not.toMatch(/GIVE_|[a-z]+_[a-z]+/)
+    }
   })
 })
 
