@@ -6,11 +6,12 @@ import type { TingeeLinkMode } from "./banks"
 import { MAX_TINGEE_VND_AMOUNT, normalizeAccountToken } from "./normalize"
 
 /**
- * Isolated Supabase adapter for Tingee's `give` schema objects (DOS/Give#24 & #25):
+ * Isolated Supabase adapter for Tingee's `give` schema objects (DOS/Give#24, #25 & #855):
  * - `give.record_inbound_event` (`channel = "tingee"`)
  * - `give.inbound_events` authenticity check (`signature_valid`)
  * - `give.tingee_links` active link lookups (explicit column lists, never `*`)
  * - `give.record_tingee_transaction` account-locked SECURITY DEFINER RPC
+ * - `give.record_tingee_reconcile_alert` durable staff alert SECURITY DEFINER RPC
  *
  * All untyped PostgREST calls are isolated in this file with strict TypeScript
  * input/output contracts and runtime validation.
@@ -669,5 +670,165 @@ export async function recordTingeeTransaction(
     existingBankTransactionId:
       typeof raw.existing_bank_transaction_id === "string" ? raw.existing_bank_transaction_id : null,
     candidateCount: typeof raw.candidate_count === "number" ? raw.candidate_count : null,
+  }
+}
+
+export const TINGEE_RECONCILE_DB_ALERT_CODES = [
+  "reconcile_conflict_for_staff",
+  "reconcile_ambiguous_for_staff",
+  "card_payment_refused",
+  "non_vnd_refused",
+  "unsupported_cash_flow_source",
+  "account_mismatch",
+  "normalize_failed",
+  "inactive_link",
+  "plan_lapsed",
+  "api_error",
+  "rpc_error",
+  "give_tx_missing_in_tingee",
+  "incomplete_paging",
+] as const
+
+export type TingeeReconcileDbAlertCode = (typeof TINGEE_RECONCILE_DB_ALERT_CODES)[number]
+export type TingeeReconcileAlertSeverity = "warning" | "error"
+export type RecordTingeeReconcileAlertOutcome =
+  "inserted" | "updated" | "already_dismissed" | "suppressed_by_parked_webhook" | "unavailable"
+
+export interface RecordTingeeReconcileAlertInput {
+  receivingAccountId: string
+  tingeeLinkId?: string | null
+  alertCode: TingeeReconcileDbAlertCode
+  severity: TingeeReconcileAlertSeverity
+  dedupeRef: string
+  transactionId?: string | null
+  details?: Record<string, unknown> | null
+}
+
+export interface RecordTingeeReconcileAlertResult {
+  id: string | null
+  outcome: RecordTingeeReconcileAlertOutcome
+}
+
+const SCHEMA_UNAVAILABLE_CODES = new Set(["42P01", "PGRST205", "42883", "PGRST202"])
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/g
+const MAX_ALERT_DEDUPE_REF_LEN = 160
+const MAX_ALERT_TX_ID_LEN = 128
+const MAX_ALERT_DETAIL_STRING_LEN = 200
+const MAX_ALERT_DETAILS_BYTES = 4096
+
+const ALLOWED_ALERT_DETAIL_KEYS = new Set([
+  "bankBin",
+  "existingBankTransactionId",
+  "candidateCount",
+  "cashFlowSource",
+  "currency",
+  "reason",
+  "missingCount",
+  "skippedCount",
+  "day",
+  "httpStatus",
+  "tingeeStatus",
+  "tingeeCode",
+  "sourceCode",
+])
+
+const VALID_ALERT_RPC_OUTCOMES = new Set<RecordTingeeReconcileAlertOutcome>([
+  "inserted",
+  "updated",
+  "already_dismissed",
+  "suppressed_by_parked_webhook",
+])
+
+function sanitizeAlertToken(value: string | null | undefined, maxLen: number): string | null {
+  if (typeof value !== "string") return null
+  const cleaned = value.replace(CONTROL_CHARS_RE, "").trim()
+  if (cleaned === "") return null
+  return [...cleaned].slice(0, maxLen).join("")
+}
+
+/**
+ * Keeps strictly allowlisted operational scalar fields within PostgreSQL's
+ * 4096-byte JSONB limit so raw payloads, credentials, or PII are never written
+ * to `give.tingee_reconcile_alerts.details`.
+ */
+export function sanitizeReconcileAlertDetails(
+  details: Record<string, unknown> | null | undefined
+): Record<string, string | number | boolean> {
+  if (!isPlainRecord(details)) return {}
+  const out: Record<string, string | number | boolean> = {}
+  for (const [key, value] of Object.entries(details)) {
+    if (!ALLOWED_ALERT_DETAIL_KEYS.has(key)) continue
+    if (typeof value === "string") {
+      const cleaned = sanitizeAlertToken(value, MAX_ALERT_DETAIL_STRING_LEN)
+      if (cleaned !== null) out[key] = cleaned
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      out[key] = value
+    } else if (typeof value === "boolean") {
+      out[key] = value
+    }
+  }
+  if (Buffer.byteLength(JSON.stringify(out), "utf8") <= MAX_ALERT_DETAILS_BYTES) {
+    return out
+  }
+  const bounded: Record<string, string | number | boolean> = {}
+  for (const [key, value] of Object.entries(out)) {
+    const candidate = { ...bounded, [key]: value }
+    if (Buffer.byteLength(JSON.stringify(candidate), "utf8") <= MAX_ALERT_DETAILS_BYTES) {
+      bounded[key] = value
+    }
+  }
+  return bounded
+}
+
+/**
+ * Persists a durable Tingee reconciliation staff alert via
+ * `give.record_tingee_reconcile_alert` (`service_role` ONLY, DOS/Give#855).
+ *
+ * Pre-migration safe: returns `{ id: null, outcome: "unavailable" }` on
+ * missing table/function codes (`42P01`, `PGRST205`, `42883`, `PGRST202`) so
+ * deploys ahead of the DOS.Me migration never crash cron runs.
+ */
+export async function recordTingeeReconcileAlert(
+  db: Db,
+  input: RecordTingeeReconcileAlertInput,
+  signal?: AbortSignal
+): Promise<RecordTingeeReconcileAlertResult> {
+  const dedupeRef = sanitizeAlertToken(input.dedupeRef, MAX_ALERT_DEDUPE_REF_LEN)
+  if (!dedupeRef) {
+    throw new TingeeRpcError("GIVE_ALERT_DEDUPE_REF_INVALID", false)
+  }
+  const transactionId = sanitizeAlertToken(input.transactionId, MAX_ALERT_TX_ID_LEN)
+  const details = sanitizeReconcileAlertDetails(input.details)
+
+  let query = db.rpc("record_tingee_reconcile_alert", {
+    p_receiving_account_id: input.receivingAccountId,
+    p_tingee_link_id: input.tingeeLinkId ?? null,
+    p_alert_code: input.alertCode,
+    p_severity: input.severity,
+    p_dedupe_ref: dedupeRef,
+    p_transaction_id: transactionId,
+    p_details: details,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) {
+    if (typeof error.code === "string" && SCHEMA_UNAVAILABLE_CODES.has(error.code)) {
+      return { id: null, outcome: "unavailable" }
+    }
+    throw toRpcError("record_tingee_reconcile_alert", error)
+  }
+
+  const raw = Array.isArray(data) ? (data[0] as unknown) : (data as unknown)
+  if (
+    !isPlainRecord(raw) ||
+    typeof raw.outcome !== "string" ||
+    !VALID_ALERT_RPC_OUTCOMES.has(raw.outcome as RecordTingeeReconcileAlertOutcome)
+  ) {
+    throw new TingeeRpcError("TINGEE_DB_RECORD_RECONCILE_ALERT_MALFORMED", true)
+  }
+
+  return {
+    id: typeof raw.id === "string" && raw.id.trim() !== "" ? raw.id.trim() : null,
+    outcome: raw.outcome as RecordTingeeReconcileAlertOutcome,
   }
 }

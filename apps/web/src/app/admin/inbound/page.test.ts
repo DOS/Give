@@ -3,7 +3,7 @@ import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { ParkedInboundEvent } from "@/lib/inbound"
+import type { ParkedInboundEvent, TingeeReconcileAlert } from "@/lib/inbound"
 import { FINANCE_ROLES } from "@/lib/receiving-accounts"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
@@ -13,6 +13,8 @@ const MOD_ID = "33333333-3333-4333-8333-333333333333"
 const ACCOUNT_1 = "44444444-4444-4444-8444-444444444444"
 const EVENT_1 = "55555555-5555-4555-8555-555555555555"
 const EVENT_2 = "66666666-6666-4666-8666-666666666666"
+const ALERT_1 = "77777777-7777-4777-8777-777777777777"
+const ALERT_2 = "88888888-8888-4888-8888-888888888888"
 const SHA = "cd".repeat(32)
 
 const NOT_FOUND = Symbol("notFound")
@@ -238,5 +240,125 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
   it("renders filter-empty state cleanly with reset action", async () => {
     const { html } = await renderPage({ channel: "crypto" })
     expect(html).toContain("Không có sự kiện tiền vào nào khớp bộ lọc hiện tại.")
+  })
+
+  it("surfaces open Tingee reconcile alerts for finance and admin staff with dismiss form and operational metadata", async () => {
+    const openAlerts: TingeeReconcileAlert[] = [
+      {
+        id: ALERT_1,
+        receiving_account_id: ACCOUNT_1,
+        tingee_link_id: null,
+        alert_code: "card_payment_refused",
+        severity: "error",
+        dedupe_ref: "tx:tx-card-99",
+        transaction_id: "tx-card-99",
+        details: { bankBin: "970436", cashFlowSource: "card" },
+        occurrence_count: 3,
+        first_seen_at: "2026-12-16T01:00:00.000Z",
+        last_seen_at: "2026-12-17T02:00:00.000Z",
+        dismissed_at: null,
+        dismissed_by: null,
+        dismiss_note: null,
+      },
+      {
+        id: ALERT_2,
+        receiving_account_id: ACCOUNT_1,
+        tingee_link_id: null,
+        alert_code: "reconcile_ambiguous_for_staff",
+        severity: "warning",
+        dedupe_ref: "tx:tx-ambig-42",
+        transaction_id: "tx-ambig-42",
+        details: { bankBin: "970436", candidateCount: 2 },
+        occurrence_count: 1,
+        first_seen_at: "2026-12-17T02:00:00.000Z",
+        last_seen_at: "2026-12-17T02:00:00.000Z",
+        dismissed_at: null,
+        dismissed_by: null,
+        dismiss_note: null,
+      },
+    ]
+
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "tingee_reconcile_alerts") return { data: openAlerts }
+      if (call.target === "audit_log") {
+        return {
+          data: [
+            {
+              id: 202,
+              actor_id: ADMIN_ID,
+              action: "tingee_reconcile_alert.dismiss",
+              entity: "tingee_reconcile_alert",
+              entity_id: ALERT_1,
+              before: { alert_code: "card_payment_refused", occurrence_count: 3 },
+              after: { dismiss_note: "Đã hoàn tiền thẻ ngoài hệ thống" },
+              created_at: "2026-12-17T12:00:00.000Z",
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const { html, doc } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(html).toContain("Có 2 cảnh báo đối soát Tingee đang chờ xử lý")
+    expect(html).toContain("Cảnh báo đối soát Tingee")
+    expect(html).toContain("Từ chối giao dịch thanh toán bằng thẻ qua Tingee")
+    expect(html).toContain("tx-card-99")
+    expect(html).toContain("3 lần ghi nhận")
+    expect(html).toContain("tx-ambig-42")
+    expect(html).toContain("Số giao dịch trùng khả dĩ: 2")
+    expect(doc.querySelector(`textarea#reconcile-alert-note-${ALERT_1}[name="note"]`)).not.toBeNull()
+    expect(html).toContain("Đánh dấu đã xử lý")
+    expect(html).toContain("Đánh dấu đã xử lý cảnh báo đối soát Tingee")
+    expect(html).toContain("Đã hoàn tiền thẻ ngoài hệ thống")
+  })
+
+  it("indicates truncation clearly when more than RECONCILE_ALERTS_PAGE open alerts exist", async () => {
+    const extraAlerts: TingeeReconcileAlert[] = Array.from({ length: 101 }, (_, idx) => ({
+      id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(idx).padStart(12, "0")}`,
+      receiving_account_id: ACCOUNT_1,
+      tingee_link_id: null,
+      alert_code: "reconcile_conflict_for_staff",
+      severity: "error",
+      dedupe_ref: `tx:tx-trunc-${idx}`,
+      transaction_id: `tx-trunc-${idx}`,
+      details: { bankBin: "970436" },
+      occurrence_count: 1,
+      first_seen_at: "2026-12-17T01:00:00.000Z",
+      last_seen_at: "2026-12-17T02:00:00.000Z",
+      dismissed_at: null,
+      dismissed_by: null,
+      dismiss_note: null,
+    }))
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "tingee_reconcile_alerts") return { data: extraAlerts }
+      return baseHandler(call)
+    }
+
+    const { html } = await renderPage()
+    expect(html).toContain("Có hơn 100 cảnh báo đối soát Tingee đang chờ xử lý")
+    expect(html).toContain("Danh sách vượt quá giới hạn hiển thị 100 cảnh báo")
+    expect(html).toContain("100+")
+  })
+
+  it("degrades cleanly on 42P01 / PGRST205 for tingee_reconcile_alerts while failing closed on other DB errors", async () => {
+    const baseHandler = state.handler
+    for (const code of ["42P01", "PGRST205"]) {
+      state.handler = (call) => {
+        if (call.target === "tingee_reconcile_alerts") return { error: { code, message: "missing" } }
+        return baseHandler(call)
+      }
+      const { html } = await renderPage()
+      expect(html).toContain("Không có cảnh báo đối soát Tingee nào đang chờ xử lý.")
+    }
+
+    state.handler = (call) => {
+      if (call.target === "tingee_reconcile_alerts") return { error: { code: "57014", message: "timeout" } }
+      return baseHandler(call)
+    }
+    await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
   })
 })

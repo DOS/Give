@@ -11,7 +11,7 @@ import { TingeeRpcError } from "@/server/channels/tingee/rpc"
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-const RECONCILE_TIMEOUT_MS = 50_000
+const RECONCILE_TIMEOUT_MS = 43_000
 const CONTINUATION_DISPATCH_TIMEOUT_MS = 8_000
 export const MAX_CONTINUATION_HOPS = 10
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" }
@@ -59,9 +59,10 @@ function resolveContinuationOrigin(requestOrigin: string): string | null {
  * lapsed plans, and records transactions atomically via
  * `give.record_tingee_transaction(..., p_via = 'reconcile')` (DOS/Give#29).
  *
- * When a large fleet hits the 50s execution deadline after making forward progress,
- * schedules a bounded Next.js `after()` continuation hop to the trusted `siteOrigin()`
- * with `?cursor=<nextCursor>&hop=<hop+1>` (up to `MAX_CONTINUATION_HOPS`) so every
+ * When a large fleet hits the 43s sweep deadline after making forward progress,
+ * leaves bounded headroom for the 7s alert flush and schedules an 8s Next.js `after()`
+ * continuation hop to the trusted `siteOrigin()` within `maxDuration = 60`s
+ * (`?cursor=<nextCursor>&hop=<hop+1>`, up to `MAX_CONTINUATION_HOPS`) so every
  * remaining link finishes cleanly without manual intervention.
  *
  * Returns HTTP 200 only when `result.ok === true`; returns HTTP 503 with the full
@@ -150,6 +151,10 @@ export async function GET(request: NextRequest) {
       autoMatchedCount: result.autoMatchedCount,
       manualMatchedCount: result.manualMatchedCount,
       autoMatchRate: result.autoMatchRate,
+      alertsPersisted: result.alertsPersisted,
+      alertsSuppressedByWebhook: result.alertsSuppressedByWebhook,
+      alertsPersistenceFailed: result.alertsPersistenceFailed,
+      alertsDroppedByCap: result.alertsDroppedByCap,
     }
     console.info("reconcile-accounts completed", JSON.stringify(logSummary))
 

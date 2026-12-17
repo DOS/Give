@@ -80,6 +80,10 @@ function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeRec
     matchedCount: 2,
     unmatchedCount: 0,
     autoMatchRate: 1,
+    alertsPersisted: 0,
+    alertsSuppressedByWebhook: 0,
+    alertsPersistenceFailed: 0,
+    alertsDroppedByCap: 0,
     accounts: [],
     alerts: [],
     ...overrides,
@@ -168,6 +172,9 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
       ],
       inactiveLinksDetected: 1,
       cardRefusedCount: 1,
+      alertsPersisted: 2,
+      alertsSuppressedByWebhook: 1,
+      alertsPersistenceFailed: 0,
     })
     state.reconcileMock.mockResolvedValue(summary)
 
@@ -179,7 +186,18 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
     expect(JSON.stringify(body)).not.toContain("tingee-super-secret-token-value")
     expect(state.createClientMock).toHaveBeenCalledTimes(1)
     expect(state.reconcileMock).toHaveBeenCalledTimes(1)
-    expect(console.info).toHaveBeenCalledWith("reconcile-accounts completed", expect.any(String))
+    expect(console.info).toHaveBeenCalledWith(
+      "reconcile-accounts completed",
+      expect.stringContaining('"alertsPersisted":2')
+    )
+    expect(console.info).toHaveBeenCalledWith(
+      "reconcile-accounts completed",
+      expect.stringContaining('"alertsSuppressedByWebhook":1')
+    )
+    expect(console.info).toHaveBeenCalledWith(
+      "reconcile-accounts completed",
+      expect.stringContaining('"alertsPersistenceFailed":0')
+    )
     expect(console.error).toHaveBeenCalledWith(
       "reconcile-accounts staff alerts",
       expect.stringContaining("card_payment_refused")
