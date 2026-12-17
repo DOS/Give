@@ -141,4 +141,71 @@ describe("MonthlyForm quick-pick VND amounts & formatting (DOS/Give#357)", () =>
     expect(amountInputs[0].id).toBe("monthly-amount")
     expect(div.querySelector('label[for="monthly-amount"]')?.textContent).toBe("Số tiền mỗi tháng (đồng)")
   })
+
+  it("places day, anonymity, and message helper copy inside InfoTip disclosures (DOS/Give#837)", async () => {
+    act(() => {
+      root.render(
+        createElement(MonthlyForm, {
+          campaignId: CAMPAIGN_ID,
+          defaultName: "Lan",
+          defaultDay: 15,
+        })
+      )
+    })
+
+    const form = container.querySelector("form")!
+    expect(form.querySelectorAll(".hint")).toHaveLength(0)
+
+    // 1. Day selector uses Field InfoTip
+    const daySelect = form.querySelector<HTMLSelectElement>("select#monthly-day")!
+    expect(daySelect.getAttribute("aria-describedby")).toBe("monthly-day-info")
+    const dayInfo = form.querySelector("#monthly-day-info")!
+    expect(dayInfo.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(dayInfo.getAttribute("role")).toBe("tooltip")
+    expect(dayInfo.textContent).toContain("Từ ngày 1 đến 28")
+
+    // 2. Anonymous checkbox uses sibling InfoTip (#monthly-anonymous-hint) outside <label>
+    const anonCheckbox = form.querySelector<HTMLInputElement>("input#monthly-anonymous")!
+    expect(anonCheckbox.getAttribute("aria-describedby")).toBe("monthly-anonymous-hint")
+    const anonInfo = form.querySelector("#monthly-anonymous-hint")!
+    expect(anonInfo.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(anonInfo.getAttribute("role")).toBe("tooltip")
+    expect(anonInfo.textContent).toContain("mỗi tháng một lần")
+
+    const anonTrigger = anonInfo.parentElement?.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+    expect(anonTrigger.closest("label")).toBeNull()
+    expect(anonCheckbox.checked).toBe(false)
+    act(() => {
+      anonTrigger.click()
+    })
+    expect(anonCheckbox.checked).toBe(false)
+
+    // 3. Message textarea uses Field InfoTip + Vietnamese placeholder matching DonateForm
+    const messageArea = form.querySelector<HTMLTextAreaElement>("textarea#monthly-message")!
+    expect(messageArea.getAttribute("aria-describedby")).toBe("monthly-message-info")
+    expect(messageArea.getAttribute("placeholder")).toContain("Ví dụ:")
+    const messageInfo = form.querySelector("#monthly-message-info")!
+    expect(messageInfo.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(messageInfo.textContent).toContain("Tường lời chúc")
+
+    // 4. Pasting "500.000 VND" into #monthly-amount formats cleanly and submits "500000"
+    const amountInput = form.querySelector<HTMLInputElement>("input#monthly-amount")!
+    amountInput.focus()
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: { getData: (type: string) => (type === "text" ? "500.000 VND" : "") },
+    })
+    act(() => {
+      amountInput.dispatchEvent(pasteEvent)
+    })
+    expect(amountInput.value).toBe("500.000")
+
+    const consent = form.querySelector<HTMLInputElement>('input[name="consent"]')!
+    consent.checked = true
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }))
+    })
+    expect(startMonthlyPlanMock).toHaveBeenCalledTimes(1)
+    expect(startMonthlyPlanMock.mock.calls[0][2].getAll("amount")).toEqual(["500000"])
+  })
 })

@@ -8,6 +8,7 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Field } from "@/components/ui/Field"
 import { HeartIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
+import { CAMPAIGN_GOAL_PRESETS, VndAmountField } from "@/components/VndAmountField"
 import {
   CAMPAIGN_TEMPLATES,
   formatTemplateGoal,
@@ -18,6 +19,8 @@ import {
 import type { CampaignType } from "@/lib/campaigns"
 import type { ActionResult } from "@/lib/errors"
 import { formatVnd } from "@/lib/format"
+import { MIN_GOAL } from "@/lib/validation"
+import { MAX_VND_AMOUNT } from "@/lib/vnd-amount"
 
 import {
   clearLaunchDraftSession,
@@ -120,22 +123,21 @@ export function StartCampaignForm({
 
   const [selectedId, setSelectedId] = useState<CampaignTemplateId>("blank")
   const [userSelectedType, setUserSelectedType] = useState<CampaignType | null>(null)
+  const [goalOverride, setGoalOverride] = useState<{ amount: number | null; syncKey: number } | null>(null)
   const selectedType: CampaignType = userSelectedType ?? hydratedDraft.campaignType
+  const effectiveGoalVnd: number | null = goalOverride ? goalOverride.amount : hydratedDraft.goalVnd
+  const goalSyncKey: number = goalOverride?.syncKey ?? 0
 
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
   const giveRadioRef = useRef<HTMLInputElement>(null)
   const backRadioRef = useRef<HTMLInputElement>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
-  const goalInputRef = useRef<HTMLInputElement>(null)
   const appliedHydrationRef = useRef(false)
 
   useEffect(() => {
     if (!isHydrated || appliedHydrationRef.current) return
 
-    const hasDiff =
-      hydratedDraft.title !== initialTitle ||
-      hydratedDraft.formattedGoal !== initialFormattedGoal ||
-      hydratedDraft.campaignType !== initialType
+    const hasDiff = hydratedDraft.title !== initialTitle || hydratedDraft.campaignType !== initialType
     if (!hasDiff) return
     appliedHydrationRef.current = true
 
@@ -143,12 +145,6 @@ export function StartCampaignForm({
     if (titleEl && titleEl.value === initialTitle && hydratedDraft.title) {
       titleEl.value = hydratedDraft.title
       titleEl.dispatchEvent(new Event("input", { bubbles: true }))
-    }
-
-    const goalEl = goalInputRef.current
-    if (goalEl && goalEl.value === initialFormattedGoal && hydratedDraft.formattedGoal) {
-      goalEl.value = hydratedDraft.formattedGoal
-      goalEl.dispatchEvent(new Event("input", { bubbles: true }))
     }
 
     const giveEl = giveRadioRef.current
@@ -162,7 +158,7 @@ export function StartCampaignForm({
         activeRadio.dispatchEvent(new Event("change", { bubbles: true }))
       }
     }
-  }, [hydratedDraft, initialFormattedGoal, initialTitle, initialType, isHydrated])
+  }, [hydratedDraft, initialTitle, initialType, isHydrated])
 
   useEffect(() => {
     if (!isHydrated) return
@@ -210,8 +206,9 @@ export function StartCampaignForm({
       campaignType: selectedType,
       summary: active?.summary ?? "",
       story: active?.story ?? "",
+      goalAmountVnd: effectiveGoalVnd !== null ? formatTemplateGoal(effectiveGoalVnd) : "",
     }
-  }, [selectedId, selectedType])
+  }, [effectiveGoalVnd, selectedId, selectedType])
 
   function selectTemplate(template: CampaignTemplate) {
     if (template.id === selectedId) return
@@ -222,18 +219,20 @@ export function StartCampaignForm({
     if (giveRadioRef.current) giveRadioRef.current.checked = template.type === "give"
     if (backRadioRef.current) backRadioRef.current.checked = template.type === "back"
 
-    const goalInput = goalInputRef.current
-    if (!goalInput) return
     if (template.suggestedGoal !== null) {
-      goalInput.value = formatTemplateGoal(template.suggestedGoal)
-      goalInput.dispatchEvent(new Event("input", { bubbles: true }))
+      setGoalOverride((prev) => ({
+        amount: template.suggestedGoal,
+        syncKey: (prev?.syncKey ?? 0) + 1,
+      }))
     } else if (
       previous?.suggestedGoal !== null &&
       previous?.suggestedGoal !== undefined &&
-      goalInput.value === formatTemplateGoal(previous.suggestedGoal)
+      effectiveGoalVnd === previous.suggestedGoal
     ) {
-      goalInput.value = ""
-      goalInput.dispatchEvent(new Event("input", { bubbles: true }))
+      setGoalOverride((prev) => ({
+        amount: null,
+        syncKey: (prev?.syncKey ?? 0) + 1,
+      }))
     }
   }
 
@@ -241,14 +240,11 @@ export function StartCampaignForm({
     setUserSelectedType(nextType)
     if (activeTemplate && !isTemplateCompatibleWithType(activeTemplate, nextType)) {
       setSelectedId("blank")
-      const goalInput = goalInputRef.current
-      if (
-        goalInput &&
-        activeTemplate.suggestedGoal !== null &&
-        goalInput.value === formatTemplateGoal(activeTemplate.suggestedGoal)
-      ) {
-        goalInput.value = ""
-        goalInput.dispatchEvent(new Event("input", { bubbles: true }))
+      if (activeTemplate.suggestedGoal !== null && effectiveGoalVnd === activeTemplate.suggestedGoal) {
+        setGoalOverride((prev) => ({
+          amount: null,
+          syncKey: (prev?.syncKey ?? 0) + 1,
+        }))
       }
     }
   }
@@ -430,9 +426,20 @@ export function StartCampaignForm({
         />
       </Field>
 
-      <Field
-        htmlFor="goal_amount"
+      <VndAmountField
+        id="goal_amount"
+        name="goal_amount"
         label="Mục tiêu (₫)"
+        presetGroupLabel="Chọn nhanh mức mục tiêu"
+        presets={CAMPAIGN_GOAL_PRESETS}
+        minAmount={MIN_GOAL}
+        maxAmount={MAX_VND_AMOUNT}
+        placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
+        value={effectiveGoalVnd}
+        syncKey={goalSyncKey}
+        onAmountChange={(nextAmount) =>
+          setGoalOverride((prev) => ({ amount: nextAmount, syncKey: prev?.syncKey ?? 0 }))
+        }
         info={
           suggestedGoal !== null
             ? `Mục tiêu gợi ý cho mẫu này (${formatVnd(suggestedGoal)}). Bạn có thể sửa lại bất kỳ mức nào từ 10.000 ₫.`
@@ -440,18 +447,7 @@ export function StartCampaignForm({
         }
         infoId="goal_amount_hint"
         infoLabel="Giải thích mục tiêu gợi ý theo mẫu"
-      >
-        <input
-          ref={goalInputRef}
-          id="goal_amount"
-          name="goal_amount"
-          className="field tabular-nums"
-          inputMode="numeric"
-          defaultValue={initialFormattedGoal}
-          placeholder={suggestedGoal !== null ? formatTemplateGoal(suggestedGoal) : "50.000.000"}
-          required
-        />
-      </Field>
+      />
 
       <CampaignPreflightAssistant
         surface="create"

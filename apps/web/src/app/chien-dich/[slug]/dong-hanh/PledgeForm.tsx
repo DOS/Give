@@ -7,18 +7,19 @@ import { ActionForm, SubmitButton } from "@/components/forms"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
+import { InfoTip } from "@/components/ui/InfoTip"
+import { VndAmountField } from "@/components/VndAmountField"
 import type { ActionResult } from "@/lib/errors"
-import { formatDateTime, formatVnd, parseVnd } from "@/lib/format"
+import { formatDateTime, formatVnd } from "@/lib/format"
 import {
   deliveryMonth,
   isSoldOut,
   isTierExpired,
+  MAX_PLEDGE,
   NO_REWARD,
   type PublicRewardTier,
   type ShippingAddress,
 } from "@/lib/pledges"
-
-const plain = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 })
 
 export interface PledgeDefaults {
   tier: string
@@ -75,16 +76,24 @@ export function PledgeForm({
   const [tierId, setTierId] = useState(defaults.tier)
   const minimumFor = (id: string) =>
     Math.max(minContribution, tiers.find((t) => t.id === id)?.min_amount ?? minContribution)
-  const [amount, setAmount] = useState(plain.format(defaults.amount ?? minimumFor(defaults.tier)))
+  const [amountState, setAmountState] = useState<{ value: number | null; syncKey: number }>(() => ({
+    value: defaults.amount ?? minimumFor(defaults.tier),
+    syncKey: 0,
+  }))
   const tier = tiers.find((t) => t.id === tierId) ?? null
   const minimum = minimumFor(tierId)
 
   function choose(id: string) {
+    const prevMinimum = minimumFor(tierId)
+    const nextMinimum = minimumFor(id)
     setTierId(id)
     // Raise the amount to the new minimum; keep a larger amount the backer typed.
-    const typed = parseVnd(amount)
-    if (typed === null || typed < minimumFor(id) || typed === minimumFor(tierId))
-      setAmount(plain.format(minimumFor(id)))
+    setAmountState((prev) => {
+      if (prev.value === null || prev.value < nextMinimum || prev.value === prevMinimum) {
+        return { value: nextMinimum, syncKey: prev.syncKey + 1 }
+      }
+      return prev
+    })
   }
 
   return (
@@ -168,25 +177,19 @@ export function PledgeForm({
         </label>
       </fieldset>
 
-      <div>
-        <label htmlFor="pledge-amount" className="label">
-          Số tiền cam kết (đồng)
-        </label>
-        <input
-          id="pledge-amount"
-          name="amount"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          aria-describedby="pledge-amount-hint"
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          className="field font-semibold tabular-nums"
-        />
-        <p id="pledge-amount-hint" className="hint">
-          Tối thiểu {formatVnd(minimum)} cho lựa chọn này.
-        </p>
-      </div>
+      <VndAmountField
+        id="pledge-amount"
+        name="amount"
+        label="Số tiền cam kết (đồng)"
+        presetGroupLabel="Chọn nhanh số tiền cam kết"
+        minAmount={minimum}
+        maxAmount={MAX_PLEDGE}
+        value={amountState.value}
+        syncKey={amountState.syncKey}
+        onAmountChange={(nextAmount) => setAmountState((prev) => ({ ...prev, value: nextAmount }))}
+        hint={`Tối thiểu ${formatVnd(minimum)} cho lựa chọn này.`}
+        hintId="pledge-amount-hint"
+      />
 
       {tier?.requires_shipping && (
         <fieldset className="space-y-6">
@@ -215,10 +218,13 @@ export function PledgeForm({
               className="field"
             />
           </Field>
-          <div>
-            <label htmlFor="ship-address" className="label">
-              Địa chỉ
-            </label>
+          <Field
+            htmlFor="ship-address"
+            label="Địa chỉ"
+            info="Chỉ người tạo dự án thấy địa chỉ này, để gửi quà. Give không tính phí vận chuyển; nếu có, người tạo dự án ghi rõ ở phần quà."
+            infoId="ship-address-info"
+            infoLabel="Lưu ý về quyền riêng tư địa chỉ nhận quà và phí vận chuyển"
+          >
             <textarea
               id="ship-address"
               name="ship_address"
@@ -226,15 +232,10 @@ export function PledgeForm({
               rows={2}
               maxLength={300}
               autoComplete="shipping street-address"
-              aria-describedby="ship-address-hint"
               defaultValue={defaults.shipping?.address ?? ""}
               className="field"
             />
-            <p id="ship-address-hint" className="hint">
-              Chỉ người tạo dự án thấy địa chỉ này, để gửi quà. Give không tính phí vận chuyển; nếu có, người tạo dự án
-              ghi rõ ở phần quà.
-            </p>
-          </div>
+          </Field>
         </fieldset>
       )}
 
@@ -250,30 +251,31 @@ export function PledgeForm({
             className="field"
           />
         </Field>
-        <div>
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+        <div className="flex min-h-11 items-center gap-1.5">
+          <label htmlFor="pledge-anonymous" className="inline-flex min-h-11 cursor-pointer items-center gap-3 py-2">
             <input
+              id="pledge-anonymous"
               type="checkbox"
               name="anonymous"
               defaultChecked={defaults.anonymous}
-              aria-describedby="pledge-anonymous-hint"
-              className="mt-1 size-5 shrink-0 accent-primary"
+              aria-describedby="pledge-anonymous-info"
+              className="size-5 shrink-0 accent-primary"
             />
             <span className="font-medium text-fg">Ủng hộ ẩn danh</span>
           </label>
-          <p id="pledge-anonymous-hint" className="hint">
+          <InfoTip id="pledge-anonymous-info" label="Lưu ý về quyền riêng tư khi ủng hộ ẩn danh">
             Give sẽ không hiện tên bạn trên Give. Trang sao kê công khai của ngân hàng vẫn có thể hiện tên người chuyển.
-          </p>
+          </InfoTip>
         </div>
         <Field
           htmlFor="pledge-message"
-          hintId="pledge-message-hint"
           label="Lời chúc gửi dự án (không bắt buộc)"
-          hint="Hiển thị công khai trên Tường lời chúc sau khi cam kết được thanh toán và khớp sao kê (tối đa 500 ký tự)."
+          info="Hiển thị công khai trên Tường lời chúc sau khi cam kết được thanh toán và khớp sao kê (tối đa 500 ký tự)."
+          infoId="pledge-message-info"
+          infoLabel="Giải thích hiển thị lời chúc gửi dự án"
         >
           <textarea
             id="pledge-message"
-            aria-describedby="pledge-message-hint"
             name="message"
             rows={3}
             maxLength={500}
