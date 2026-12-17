@@ -396,6 +396,7 @@ describe("/me/accounts page (DOS/Give#454)", () => {
   it("loads Tingee links via dbAs without selecting session_nonce and renders all organizer states cleanly (DOS/Give#25)", async () => {
     vi.stubEnv("TINGEE_CLIENT_ID", "tingee-client")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-secret")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
 
     const acbVerified = {
       ...accountsFixture[1],
@@ -505,5 +506,17 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     expect(text).toContain("Kết nối ngân hàng tự động")
     expect(text).toContain("Dùng tải sao kê")
     expect(text).toContain("Techcombank hiện chưa hỗ trợ kết nối tự động")
+
+    // Unlink control remains available even when organizer verification resets
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: { ...organizer, verification_status: "pending" } }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [tingeeLinks[0]] }
+      return { data: [] }
+    }
+    const resetRender = await render()
+    expect(resetRender.doc.body.textContent ?? "").toContain("Ngắt kết nối tự động")
   })
 })

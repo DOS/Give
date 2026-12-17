@@ -299,15 +299,12 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_TRANSACTION_ALREADY_RECONCILED:
     "Giao dịch ngân hàng này đã được đối soát (khớp ủng hộ, giải trình, chuyển nội bộ, hoàn trả hoặc gắn đợt tài trợ khác). Hãy tải lại trang.",
   // Tingee automatic bank transfer confirmation links (DOS/Give#24, #25).
-  GIVE_TINGEE_ACCOUNT_ALREADY_LINKED:
-    "Tài khoản này đã được kết nối tự động hoặc đang chờ xác nhận ngân hàng.",
-  GIVE_TINGEE_VA_ALREADY_LINKED:
-    "Số tài khoản nhận này đã được gắn kết nối tự động với một tài khoản khác.",
+  GIVE_TINGEE_ACCOUNT_ALREADY_LINKED: "Tài khoản này đã được kết nối tự động hoặc đang chờ xác nhận ngân hàng.",
+  GIVE_TINGEE_VA_ALREADY_LINKED: "Số tài khoản nhận này đã được gắn kết nối tự động với một tài khoản khác.",
   GIVE_TINGEE_LINK_NOT_FOUND: "Không tìm thấy kết nối tự động của tài khoản này. Hãy tải lại trang.",
   GIVE_TINGEE_LINK_NOT_PENDING:
     "Phiên kết nối ngân hàng này đã hoàn tất hoặc không còn hiệu lực. Hãy bắt đầu kết nối lại.",
-  GIVE_TINGEE_LINK_ALREADY_ACTIVE_MISMATCH:
-    "Tài khoản này đã được kết nối tự động với một tài khoản ngân hàng khác.",
+  GIVE_TINGEE_LINK_ALREADY_ACTIVE_MISMATCH: "Tài khoản này đã được kết nối tự động với một tài khoản ngân hàng khác.",
   GIVE_TINGEE_VA_INVALID: "Thông tin tài khoản nhận không hợp lệ. Hãy thử lại.",
   GIVE_TINGEE_BANK_BIN_MISMATCH: "Ngân hàng đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
   GIVE_TINGEE_ACCOUNT_NUMBER_MISMATCH: "Số tài khoản đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",

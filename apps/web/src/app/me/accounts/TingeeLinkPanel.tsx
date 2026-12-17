@@ -61,12 +61,14 @@ export function TingeeLinkPanel({
 
   const [accountType, setAccountType] = useState<OrganizerTingeeAccountType>("personal-account")
   const [startError, setStartError] = useState<string | null>(null)
+  const [dismissedUnlinkNotice, setDismissedUnlinkNotice] = useState(false)
   const [isStarting, startTransition] = useTransition()
   const [confirmUnlinkOpen, setConfirmUnlinkOpen] = useState(false)
 
   const [unlinkState, unlinkFormAction, isUnlinking] = useActionState<ActionResult, FormData>(
     async (prevState, formData) => {
       const result = await unlinkTingeeBankLink(accountId, prevState, formData)
+      setDismissedUnlinkNotice(false)
       setConfirmUnlinkOpen(false)
       return result
     },
@@ -77,10 +79,11 @@ export function TingeeLinkPanel({
 
   const bankEnabled = tingeeUiConfig.configured && tingeeUiConfig.enabledBankBins.includes(bankBin)
   const canStart = isVerifiedAndUsable && bankEnabled
-  const isUnlinkSuccess = unlinkState?.ok === true
+  const isUnlinkSuccess = !dismissedUnlinkNotice && unlinkState?.ok === true
 
   const handleStartLink = () => {
     setStartError(null)
+    setDismissedUnlinkNotice(true)
     startTransition(async () => {
       const result = await startTingeeBankLink(accountId, accountType)
       if (!result.ok) {
@@ -122,11 +125,7 @@ export function TingeeLinkPanel({
         )}
       </div>
 
-      {!isVerifiedAndUsable ? (
-        <p className="text-sm text-muted">
-          Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật xác nhận chuyển khoản tự động tại đây.
-        </p>
-      ) : link?.status === "active" && !isUnlinkSuccess ? (
+      {link?.status === "active" && !isUnlinkSuccess ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>
@@ -160,12 +159,38 @@ export function TingeeLinkPanel({
             Hãy hoàn tất bước xác nhận OTP trực tiếp trên trang ngân hàng; trạng thái sẽ tự cập nhật sau khi ngân hàng
             xác nhận.
           </p>
-          <div className="flex flex-wrap items-center gap-3">
-            {canStart && (
-              <Button type="button" variant="secondary" disabled={isStarting} onClick={handleStartLink}>
+          {canStart && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="sm:min-w-60">
+                <label htmlFor={selectId} className="label text-sm">
+                  Loại tài khoản ngân hàng
+                </label>
+                <select
+                  id={selectId}
+                  value={accountType}
+                  onChange={(e) => setAccountType(e.target.value as OrganizerTingeeAccountType)}
+                  className="field"
+                  disabled={isStarting}
+                >
+                  {TINGEE_ACCOUNT_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isStarting}
+                onClick={handleStartLink}
+                className="shrink-0"
+              >
                 {isStarting ? "Đang mở trang ngân hàng…" : "Mở lại trang xác nhận ngân hàng"}
               </Button>
-            )}
+            </div>
+          )}
+          <div>
             <Button
               ref={unlinkTriggerRef}
               type="button"
@@ -176,6 +201,10 @@ export function TingeeLinkPanel({
             </Button>
           </div>
         </div>
+      ) : !isVerifiedAndUsable ? (
+        <p className="text-sm text-muted">
+          Sau khi tài khoản và hồ sơ người tổ chức được xác minh, bạn có thể bật xác nhận chuyển khoản tự động tại đây.
+        </p>
       ) : (
         <div className="space-y-3">
           {link?.status === "failed" && (
@@ -243,7 +272,7 @@ export function TingeeLinkPanel({
           {startError}
         </p>
       )}
-      {unlinkState && (
+      {!dismissedUnlinkNotice && unlinkState && (
         <p
           role={unlinkState.ok ? "status" : "alert"}
           aria-live={unlinkState.ok ? "polite" : "assertive"}
@@ -263,19 +292,19 @@ export function TingeeLinkPanel({
         <p className="text-sm text-fg">
           {link?.status === "pending"
             ? "Phiên chờ xác nhận ngân hàng hiện tại sẽ bị hủy. Bạn có thể bắt đầu kết nối lại bất cứ lúc nào."
-            : "Give sẽ ngừng nhận thông báo chuyển khoản tự động cho tài khoản này. Các giao dịch đã ghi nhận vẫn giữ nguyên, và bạn tiếp tục cập nhật bằng cách tải sao kê ngân hàng."}
+            : "Give sẽ ngừng nhận và không lưu thêm thông báo chuyển khoản tự động cho tài khoản này. Các giao dịch đã ghi nhận vẫn giữ nguyên, và bạn tiếp tục cập nhật bằng cách tải sao kê ngân hàng. Nếu muốn hủy hoàn toàn quyền chia sẻ biến động phía ngân hàng, bạn có thể tắt thêm trong ứng dụng ngân hàng của mình."}
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <Button
             type="button"
             variant="secondary"
-            autoFocus
             disabled={isUnlinking}
             onClick={() => setConfirmUnlinkOpen(false)}
           >
             Giữ nguyên
           </Button>
           <form action={unlinkFormAction}>
+            {link && <input type="hidden" name="link_id" value={link.id} />}
             <Button type="submit" variant="danger" disabled={isUnlinking}>
               {isUnlinking
                 ? "Đang ngắt kết nối…"

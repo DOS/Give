@@ -385,6 +385,72 @@ describe("TingeeClient", () => {
       code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
     })
   })
+
+  it("calls POST /v1/delete-va with query params and keeps get-va-paging row.id separate from merchantAccountNumberId", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: "00", message: "Success", data: {} }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "00",
+            message: "Success",
+            data: { confirmId: "DEL_CONFIRM_123" },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "00",
+            message: "Success",
+            data: {
+              totalCount: 1,
+              items: [
+                {
+                  id: 99999,
+                  merchantId: 1042,
+                  bankBin: "970416",
+                  accountNumber: "16888899",
+                  vaAccountNumber: "16888899",
+                  accountName: "NGUYEN THI DAO",
+                  status: "active",
+                },
+              ],
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }
+        )
+      )
+
+    const client = createTingeeClient(CONFIG, { fetchImpl: fetchMock, now: () => FIXED_NOW })
+
+    const instant = await client.deleteVa({ bankBin: "970422", vaAccountNumber: "VQRs23GG4", merchantId: 1042 })
+    expect(instant).toEqual({ deletedImmediately: true })
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://open-api.tingee.vn/v1/delete-va?bankBin=970422&vaAccountNumber=VQRs23GG4&merchantId=1042"
+    )
+    expect(fetchMock.mock.calls[0][1]?.body).toBe("{}")
+
+    const otpDelete = await client.deleteVa({ bankBin: "970416", vaAccountNumber: "16888899" })
+    expect(otpDelete).toEqual({ deletedImmediately: false, confirmId: "DEL_CONFIRM_123" })
+
+    const vaPage = await client.getVaPaging({ bankBin: "970416", skipCount: 0, maxResultCount: 10 })
+    expect(vaPage.items[0].id).toBe(99999)
+    expect(vaPage.items[0].merchantAccountNumberId).toBeUndefined()
+  })
 })
 
 describe("tingeeChannel", () => {
@@ -480,6 +546,7 @@ describe("tingeeChannel", () => {
         createDebit: vi.fn(),
         createMerchant: vi.fn(),
         createBankLinkSession: vi.fn(),
+        deleteVa: vi.fn(),
       },
       now: () => FIXED_NOW,
     })
@@ -538,6 +605,7 @@ describe("tingeeChannel", () => {
           createDebit: vi.fn(),
           createMerchant: vi.fn(),
           createBankLinkSession: vi.fn(),
+          deleteVa: vi.fn(),
         },
         now: () => FIXED_NOW,
       })

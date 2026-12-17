@@ -22,20 +22,12 @@ import {
   registerAccountSchema,
 } from "@/lib/receiving-accounts"
 import { dbAs, dbService } from "@/lib/supabase"
-import {
-  fetchMyTingeeLinks,
-  TINGEE_ACCOUNT_TYPE_OPTIONS,
-  type OrganizerTingeeAccountType,
-} from "@/lib/tingee-links"
+import { fetchMyTingeeLinks, TINGEE_ACCOUNT_TYPE_OPTIONS, type OrganizerTingeeAccountType } from "@/lib/tingee-links"
 import { firstError, formFields } from "@/lib/validation"
-import { isTechcombankBin } from "@/server/channels/tingee/banks"
+import { isTechcombankBin, tingeeBankByBin } from "@/server/channels/tingee/banks"
 import { TingeeApiError } from "@/server/channels/tingee/client"
 import { isTingeeBankEnabled, isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
-import {
-  startTingeeBankLinkSession,
-  TingeeLinkError,
-  unlinkOrganizerTingeeLink,
-} from "@/server/channels/tingee/links"
+import { startTingeeBankLinkSession, TingeeLinkError, unlinkOrganizerTingeeLink } from "@/server/channels/tingee/links"
 import { TingeeRpcError } from "@/server/channels/tingee/rpc"
 
 /**
@@ -260,8 +252,21 @@ export async function startTingeeBankLink(
   }
 
   const config = loadTingeeConfig()
+  if (config.merchantId === undefined) {
+    return {
+      ok: false,
+      message: "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
+    }
+  }
+
   const bankName = bankLabel(account.bank_bin)
-  if (isTechcombankBin(account.bank_bin) || !isTingeeBankEnabled(account.bank_bin, config)) {
+  const bankCap = tingeeBankByBin(account.bank_bin)
+  if (
+    isTechcombankBin(account.bank_bin) ||
+    !bankCap ||
+    bankCap.linkMode !== "real_account" ||
+    !isTingeeBankEnabled(account.bank_bin, config)
+  ) {
     return {
       ok: false,
       message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
@@ -289,16 +294,22 @@ export async function startTingeeBankLink(
       if (error.code === "TINGEE_LINK_ALREADY_ACTIVE") {
         return { ok: false, message: "Tài khoản này đã được kết nối tự động." }
       }
-      if (error.code === "TINGEE_BANK_UNSUPPORTED" || error.code === "TINGEE_BANK_NOT_ENABLED") {
+      if (
+        error.code === "TINGEE_BANK_UNSUPPORTED" ||
+        error.code === "TINGEE_BANK_NOT_ENABLED" ||
+        error.code === "TINGEE_VA_LINK_NOT_READY"
+      ) {
         return {
           ok: false,
-          message: `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
+          message:
+            `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`,
         }
       }
-      if (error.code === "TINGEE_NOT_CONFIGURED") {
+      if (error.code === "TINGEE_NOT_CONFIGURED" || error.code === "TINGEE_MERCHANT_ID_REQUIRED") {
         return {
           ok: false,
-          message: "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
+          message:
+            "Tính năng xác nhận chuyển khoản tự động hiện chưa bật. Bạn vẫn tải sao kê ngân hàng như bình thường.",
         }
       }
     }
@@ -322,11 +333,15 @@ export async function startTingeeBankLink(
 export async function unlinkTingeeBankLink(
   accountId: string,
   _state: ActionResult,
-  _form: FormData
+  form: FormData
 ): Promise<ActionResult> {
   const session = await getSession()
   if (!session) return fail(SIGNED_OUT)
   if (!isUuid(accountId)) return fail(dbErrorMessage({ message: "GIVE_ACCOUNT_NOT_FOUND" }))
+  const rawExpectedLinkId = String(form.get("link_id") ?? "").trim()
+  if (rawExpectedLinkId !== "" && !isUuid(rawExpectedLinkId)) {
+    return fail(dbErrorMessage({ message: "GIVE_TINGEE_LINK_NOT_FOUND" }))
+  }
 
   const db = dbAs(session.accessToken)
   let account, linksByAccount
@@ -345,16 +360,28 @@ export async function unlinkTingeeBankLink(
   if (!link || (link.status !== "active" && link.status !== "pending")) {
     return fail(dbErrorMessage({ message: "GIVE_TINGEE_LINK_NOT_FOUND" }))
   }
+  if (rawExpectedLinkId !== "" && link.id !== rawExpectedLinkId) {
+    return fail("Trạng thái kết nối đã thay đổi ở phiên khác. Hãy tải lại trang trước khi thử lại.")
+  }
 
+  let unlinkResult
   try {
-    await unlinkOrganizerTingeeLink(dbService(), link.id, "organizer_unlinked")
+    unlinkResult = await unlinkOrganizerTingeeLink(dbService(), link.id, "organizer_unlinked")
   } catch (error) {
     if (error instanceof TingeeRpcError) {
       return fail(dbErrorMessage({ message: error.code }))
+    }
+    if (error instanceof TingeeApiError) {
+      return fail("Chưa ngắt được kết nối phía cổng ngân hàng lúc này. Hãy thử lại sau ít phút.")
     }
     return fail("Chưa ngắt được kết nối tự động lúc này. Hãy thử lại sau.")
   }
 
   revalidatePath("/me/accounts")
+  if (unlinkResult.requiresBankAppRevocation) {
+    return done(
+      "Đã ngắt kết nối tự động trên Give. Tài khoản tiếp tục dùng hình thức tải sao kê; bạn có thể tắt thêm chia sẻ biến động trong ứng dụng ngân hàng nếu muốn."
+    )
+  }
   return done("Đã ngắt kết nối tự động. Tài khoản tiếp tục dùng hình thức tải sao kê ngân hàng.")
 }

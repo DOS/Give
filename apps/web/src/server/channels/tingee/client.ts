@@ -188,6 +188,22 @@ export interface TingeeCreateBankLinkSessionResult {
   url: string
 }
 
+/**
+ * Verified against `developers.tingee.vn/openapi.json` (`POST /v1/delete-va`).
+ * Query params: `bankBin`, `vaAccountNumber`, optional `merchantId`.
+ */
+export interface TingeeDeleteVaInput {
+  bankBin: string
+  vaAccountNumber: string
+  merchantId?: number
+}
+
+export interface TingeeDeleteVaResult {
+  deletedImmediately: boolean
+  confirmId?: string
+  authorizeLink?: string
+}
+
 export interface TingeeClientOptions {
   fetchImpl?: typeof fetch
   now?: () => Date
@@ -206,6 +222,7 @@ export interface TingeeClient {
     input: TingeeCreateBankLinkSessionInput,
     signal?: AbortSignal
   ): Promise<TingeeCreateBankLinkSessionResult>
+  deleteVa(input: TingeeDeleteVaInput, signal?: AbortSignal): Promise<TingeeDeleteVaResult>
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -301,7 +318,7 @@ function parseVaItem(row: Record<string, unknown>): TingeeVaAccountRecord {
   }
   return {
     id: asOptId(row.id) ?? undefined,
-    merchantAccountNumberId: asOptId(row.merchantAccountNumberId ?? row.id) ?? undefined,
+    merchantAccountNumberId: asOptId(row.merchantAccountNumberId) ?? undefined,
     merchantId: asOptId(row.merchantId),
     shopId: asOptId(row.shopId),
     bankBin,
@@ -687,6 +704,30 @@ export function createTingeeClient(
       const data = await postJson("/v1/create-bank-link-session", body, signal)
       const url = validateTingeeHostedUrl(data, config.apiBaseUrl)
       return { url }
+    },
+
+    async deleteVa(input, signal) {
+      const bankBin = input.bankBin.trim()
+      const vaAccountNumber = input.vaAccountNumber.trim()
+      if (!/^\d{6}$/.test(bankBin) || vaAccountNumber === "" || vaAccountNumber.length > 64) {
+        throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+      }
+      const params = new URLSearchParams({ bankBin, vaAccountNumber })
+      if (input.merchantId !== undefined) {
+        if (!Number.isSafeInteger(input.merchantId) || input.merchantId <= 0) {
+          throw new TingeeApiError("TINGEE_API_INVALID_BANK_LINK_INPUT")
+        }
+        params.set("merchantId", String(input.merchantId))
+      }
+
+      const data = await postJson(`/v1/delete-va?${params.toString()}`, {}, signal)
+      const confirmId = isPlainRecord(data) ? (asOptString(data.confirmId) ?? undefined) : undefined
+      const authorizeLink = isPlainRecord(data) ? (asOptString(data.authorizeLink) ?? undefined) : undefined
+      return {
+        deletedImmediately: !confirmId && !authorizeLink,
+        ...(confirmId ? { confirmId } : {}),
+        ...(authorizeLink ? { authorizeLink } : {}),
+      }
     },
   }
 }

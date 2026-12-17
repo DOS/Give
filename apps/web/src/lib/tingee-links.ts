@@ -58,15 +58,22 @@ const STATUS_PRIORITY: Record<OrganizerTingeeLinkStatus, number> = {
 
 /**
  * Picks the single most relevant Tingee link state to display per receiving
- * account (`active` > `pending` > latest `failed`; `unlinked` history is
- * ignored so the account calmly shows as not connected).
+ * account (`active` > `pending` > most recent `failed` only when no newer
+ * `unlinked` row superseded it; `rows` are ordered newest-first).
  */
 export function selectDisplayTingeeLinks(
   rows: readonly OrganizerTingeeLink[]
 ): Record<string, OrganizerTingeeLink> {
   const result: Record<string, OrganizerTingeeLink> = {}
+  const sawNewerUnlinked = new Set<string>()
   for (const row of rows) {
-    if (row.status === "unlinked") continue
+    if (row.status === "unlinked") {
+      sawNewerUnlinked.add(row.receiving_account_id)
+      continue
+    }
+    if (row.status === "failed" && sawNewerUnlinked.has(row.receiving_account_id)) {
+      continue
+    }
     const existing = result[row.receiving_account_id]
     if (!existing || STATUS_PRIORITY[row.status] > STATUS_PRIORITY[existing.status]) {
       result[row.receiving_account_id] = row

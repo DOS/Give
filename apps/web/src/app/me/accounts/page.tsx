@@ -32,6 +32,7 @@ import {
 } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
 import { fetchMyTingeeLinks, type OrganizerTingeeLink, type TingeeUiConfig } from "@/lib/tingee-links"
+import { tingeeBankByBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -80,10 +81,7 @@ export default async function MyAccountsPage({
   try {
     data = await fetchAccountsWorkbenchData(db, session.user.id)
     if (data.organizer && data.accounts.length > 0) {
-      tingeeLinksByAccount = await fetchMyTingeeLinks(
-        db,
-        data.accounts.map((a) => a.id)
-      )
+      tingeeLinksByAccount = await fetchMyTingeeLinks(db, data.accounts.map((a) => a.id))
     }
   } catch (error) {
     if (isSessionRejected(error)) {
@@ -92,9 +90,16 @@ export default async function MyAccountsPage({
     throw error
   }
 
-  const tingeeUiConfig: TingeeUiConfig = isTingeeConfigured()
-    ? { configured: true, enabledBankBins: [...loadTingeeConfig().enabledBankBins] }
-    : { configured: false, enabledBankBins: [] }
+  const tingeeConfig = isTingeeConfigured() ? loadTingeeConfig() : null
+  const tingeeUiConfig: TingeeUiConfig =
+    tingeeConfig && tingeeConfig.merchantId !== undefined
+      ? {
+          configured: true,
+          enabledBankBins: [...tingeeConfig.enabledBankBins].filter(
+            (bin) => tingeeBankByBin(bin)?.linkMode === "real_account"
+          ),
+        }
+      : { configured: false, enabledBankBins: [] }
   const rawTingeeParam = Array.isArray(resolvedSearch.tingee) ? resolvedSearch.tingee[0] : resolvedSearch.tingee
   const returnedFromTingee = rawTingeeParam === "returned"
 

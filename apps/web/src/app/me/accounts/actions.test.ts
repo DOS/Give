@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { selectDisplayTingeeLinks, type OrganizerTingeeLink } from "@/lib/tingee-links"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -361,6 +362,7 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
   function stubTingeeEnv(extra: Record<string, string> = {}) {
     vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
     for (const [key, value] of Object.entries(extra)) {
       vi.stubEnv(key, value)
@@ -498,22 +500,61 @@ describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     expect(state.serviceCalls).toHaveLength(0)
   })
 
-  it("unlinks the organizer's own active Tingee link via the service-role RPC", async () => {
+  it("unlinks the organizer's own active Tingee link via the service-role RPC and rejects stale link_id", async () => {
     state.userHandler = (call) => {
       if (call.target === "receiving_accounts") return { data: account() }
       if (call.target === "tingee_links") return { data: [activeLinkRow] }
       return undefined
     }
     state.serviceHandler = (call) => {
+      if (call.target === "tingee_links") {
+        return {
+          data: {
+            ...activeLinkRow,
+            tingee_merchant_id: "1042",
+            tingee_shop_id: null,
+            merchant_account_number_id: "501",
+            va_account_number: "1234567890",
+            session_nonce: null,
+          },
+        }
+      }
       if (call.target === "rpc:unlink_tingee_link") return { data: true }
       return undefined
     }
 
-    const result = await unlinkTingeeBankLink(ACCOUNT, null, new FormData())
+    const staleForm = new FormData()
+    staleForm.set("link_id", "88888888-8888-4888-8888-888888888888")
+    const staleResult = await unlinkTingeeBankLink(ACCOUNT, null, staleForm)
+    expect(staleResult?.ok).toBe(false)
+    expect(staleResult?.message).toContain("tải lại trang")
+    expect(state.serviceCalls).toHaveLength(0)
+
+    const validForm = new FormData()
+    validForm.set("link_id", LINK_ID)
+    const result = await unlinkTingeeBankLink(ACCOUNT, null, validForm)
 
     expect(result?.ok).toBe(true)
-    expect(result?.message).toContain("tải sao kê ngân hàng")
+    expect(result?.message).toContain("tải sao kê")
+    expect(result?.message).toContain("ứng dụng ngân hàng")
     const rpc = state.serviceCalls.find((c) => c.target === "rpc:unlink_tingee_link")
     expect(op(rpc, "args")).toEqual([{ p_link_id: LINK_ID, p_reason: "organizer_unlinked" }])
+
+    // selectDisplayTingeeLinks never resurrects an older failed row after a newer unlink
+    const history: OrganizerTingeeLink[] = [
+      {
+        ...activeLinkRow,
+        id: "77777777-7777-4777-8777-777777777779",
+        va_account_number: "1234567890",
+        status: "unlinked",
+      },
+      {
+        ...activeLinkRow,
+        id: "77777777-7777-4777-8777-777777777778",
+        va_account_number: "1234567890",
+        status: "failed",
+      },
+    ]
+    expect(selectDisplayTingeeLinks(history)[ACCOUNT]).toBeUndefined()
   })
 })

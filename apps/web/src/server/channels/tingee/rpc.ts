@@ -278,10 +278,10 @@ export async function findTingeeLinksByReceivingAccount(
   db: Db,
   receivingAccountId: string,
   signal?: AbortSignal
-): Promise<TingeeLink[]> {
+): Promise<TingeeLinkWithNonce[]> {
   let query = db
     .from("tingee_links")
-    .select(TINGEE_LINK_COLUMNS)
+    .select(TINGEE_LINK_SERVICE_COLUMNS)
     .eq("receiving_account_id", receivingAccountId)
     .order("created_at", { ascending: false })
     .limit(20)
@@ -289,9 +289,9 @@ export async function findTingeeLinksByReceivingAccount(
   const { data, error } = await query
   if (error) throw toRpcError("read_tingee_links", error)
   const rows = Array.isArray(data) ? data : []
-  const parsed: TingeeLink[] = []
+  const parsed: TingeeLinkWithNonce[] = []
   for (const item of rows) {
-    const link = parseTingeeLinkRow(item)
+    const link = parseTingeeLinkWithNonceRow(item)
     if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
     parsed.push(link)
   }
@@ -332,47 +332,52 @@ export async function findPendingTingeeLinkByNonce(
   return link
 }
 
-export async function findPendingTingeeLinkForWebhook(
+/**
+ * True iff a bank account has NO active Tingee link on Give AND has at least
+ * one `unlinked` row. Used by `/api/webhooks/tingee` and `tingeeProcessor` so
+ * private bank activity (including ACB debits) sent by Tingee after an
+ * organizer unlinks is dropped immediately and never persisted in
+ * `give.inbound_events` or parked in `/admin/inbound`.
+ */
+export async function isUnlinkedOnlyTingeeAccount(
   db: Db,
   input: FindTingeeLinkQuery,
   signal?: AbortSignal
-): Promise<TingeeLinkLookupResult> {
+): Promise<boolean> {
   const trimmedBin = (input.bankBin ?? "").trim()
   const bankBin = trimmedBin !== "" ? trimmedBin : null
   const va = normalizeAccountToken(input.vaAccountNumber) ?? ""
   const acct = normalizeAccountToken(input.accountNumber) ?? ""
 
-  const queryPending = async (column: "va_account_number" | "account_number", value: string): Promise<TingeeLink[]> => {
-    let query = db.from("tingee_links").select(TINGEE_LINK_COLUMNS).eq("status", "pending").eq(column, value)
+  const queryStatuses = async (column: "va_account_number" | "account_number", value: string): Promise<string[]> => {
+    let query = db.from("tingee_links").select("id, status").in("status", ["active", "unlinked"]).eq(column, value)
     if (bankBin) query = query.eq("bank_bin", bankBin)
-    query = query.limit(2)
+    query = query.limit(10)
     if (signal) query = query.abortSignal(signal)
     const { data, error } = await query
     if (error) throw toRpcError("read_tingee_links", error)
     const rows = Array.isArray(data) ? data : []
-    const parsed: TingeeLink[] = []
-    for (const item of rows) {
-      const link = parseTingeeLinkRow(item)
-      if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
-      parsed.push(link)
-    }
-    return parsed
+    return rows
+      .filter(isPlainRecord)
+      .map((row) => (typeof row.status === "string" ? row.status : ""))
+      .filter((status) => status !== "")
   }
 
+  let sawUnlinked = false
   if (va !== "") {
-    const byVa = await queryPending("va_account_number", va)
-    if (byVa.length > 1) return { kind: "ambiguous" }
-    if (byVa.length === 1) return { kind: "found", link: byVa[0] }
+    const statuses = await queryStatuses("va_account_number", va)
+    if (statuses.includes("active")) return false
+    if (statuses.includes("unlinked")) sawUnlinked = true
   }
 
   const fallbackTarget = acct !== "" ? acct : va
   if (fallbackTarget !== "") {
-    const byAcct = await queryPending("account_number", fallbackTarget)
-    if (byAcct.length > 1) return { kind: "ambiguous" }
-    if (byAcct.length === 1) return { kind: "found", link: byAcct[0] }
+    const statuses = await queryStatuses("account_number", fallbackTarget)
+    if (statuses.includes("active")) return false
+    if (statuses.includes("unlinked")) sawUnlinked = true
   }
 
-  return { kind: "none" }
+  return sawUnlinked
 }
 
 export async function findActiveTingeeLinkByMerchantAccountNumberId(

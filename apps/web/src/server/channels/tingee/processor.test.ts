@@ -98,6 +98,7 @@ function mockClient(rowsSequence: TingeeApiTransactionRecord[][]): {
       createDebit: vi.fn(),
       createMerchant: vi.fn(),
       createBankLinkSession: vi.fn(),
+      deleteVa: vi.fn(),
     },
   }
 }
@@ -624,5 +625,32 @@ describe("tingeeProcessor", () => {
     })
     expect(forgedVaPaging).not.toHaveBeenCalled()
     expect(forgedCalls.find((c) => c.target === "rpc:activate_tingee_link")).toBeUndefined()
+  })
+
+  it("drops post-unlink payment webhooks as final=true (TINGEE_LINK_UNLINKED) so private bank activity is never parked", async () => {
+    const calls: Call[] = []
+    const db = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") {
+        const eqStatus = op(call, "eq")
+        if (eqStatus?.includes("active")) return { data: [] }
+        return { data: [{ id: LINK_ID, status: "unlinked" }] }
+      }
+      return { data: null }
+    }, calls) as unknown as Db
+
+    const { client, getTransactionsPaging } = mockClient([])
+    const processor = createTingeeProcessor({ client, sleep: async () => {} })
+
+    await expect(
+      processor(db, makeEvent(webhookPayload({ type: "debit" })), new AbortController().signal)
+    ).rejects.toMatchObject({
+      code: "TINGEE_LINK_UNLINKED",
+      final: true,
+    })
+    expect(getTransactionsPaging).not.toHaveBeenCalled()
+    expect(calls.find((c) => c.target === "rpc:record_tingee_transaction")).toBeUndefined()
   })
 })

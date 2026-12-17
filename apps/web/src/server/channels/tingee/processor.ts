@@ -28,6 +28,7 @@ import {
   findActiveTingeeLinkForWebhook,
   getTingeeInboundEventAuthenticity,
   isPermanentGiveRefusal,
+  isUnlinkedOnlyTingeeAccount,
   recordTingeeTransaction,
   TingeeRpcError,
   type TingeeLink,
@@ -235,6 +236,19 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
         signal
       )
       if (linkLookup.kind === "none") {
+        const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(
+          db,
+          {
+            bankBin: webhookTx.bankBin,
+            vaAccountNumber: webhookTx.vaAccountNumber,
+            accountNumber: webhookTx.accountNumber,
+          },
+          signal
+        )
+        if (unlinkedOnly) {
+          // Organizer withdrew consent on Give: drop as final so private bank activity is never parked.
+          throw new InboundError("TINGEE_LINK_UNLINKED", true)
+        }
         throw new InboundError(webhookTx.bankBin ? "TINGEE_UNKNOWN_ACCOUNT" : "TINGEE_UNSUPPORTED_BANK", false)
       }
       if (linkLookup.kind === "ambiguous") {

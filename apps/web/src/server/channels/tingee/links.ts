@@ -6,7 +6,13 @@ import { setTimeout as delay } from "node:timers/promises"
 import type { Db } from "@/lib/campaigns"
 import { InboundError } from "@/server/inbound"
 
-import { isTechcombankBin, TINGEE_ACB_BIN, tingeeBankByBin, type TingeeLinkMode } from "./banks"
+import {
+  isTechcombankBin,
+  TINGEE_ACB_BIN,
+  tingeeBankByBin,
+  tingeeBankRequiresOtpToDelete,
+  type TingeeLinkMode,
+} from "./banks"
 import {
   createTingeeClient,
   MAX_TINGEE_PAGE_SIZE,
@@ -22,7 +28,6 @@ import {
   findActiveTingeeLinkByMerchantAccountNumberId,
   findActiveTingeeLinkForWebhook,
   findPendingTingeeLinkByNonce,
-  findPendingTingeeLinkForWebhook,
   findTingeeLinkById,
   findTingeeLinksByReceivingAccount,
   unlinkTingeeLink,
@@ -58,8 +63,10 @@ const PROVIDER_FAILED_STATUSES = new Set(["failed", "fail", "cancelled", "cancel
 
 export type TingeeLinkErrorCode =
   | "TINGEE_NOT_CONFIGURED"
+  | "TINGEE_MERCHANT_ID_REQUIRED"
   | "TINGEE_BANK_UNSUPPORTED"
   | "TINGEE_BANK_NOT_ENABLED"
+  | "TINGEE_VA_LINK_NOT_READY"
   | "TINGEE_INVALID_ACCOUNT"
   | "TINGEE_LINK_ALREADY_ACTIVE"
   | "TINGEE_LINK_ALREADY_PENDING"
@@ -210,6 +217,10 @@ export async function startTingeeBankLinkSession(
   if (!isTingeeBankEnabled(bankBin, config)) {
     throw new TingeeLinkError("TINGEE_BANK_NOT_ENABLED")
   }
+  if (bankCap.linkMode !== "real_account") {
+    // Gate VA-only banks until donor VietQR and payment instructions resolve the active VA.
+    throw new TingeeLinkError("TINGEE_VA_LINK_NOT_READY")
+  }
 
   const accountNumber = normalizeAccountToken(input.accountNumber)
   if (!accountNumber) {
@@ -223,17 +234,8 @@ export async function startTingeeBankLinkSession(
     throw new TingeeLinkError("TINGEE_LINK_ALREADY_ACTIVE")
   }
 
-  const pendingLinks = existingLinks.filter((link) => link.status === "pending")
-  if (pendingLinks.length > 0) {
-    if (input.replacePending === false) {
-      throw new TingeeLinkError("TINGEE_LINK_ALREADY_PENDING")
-    }
-    for (const pending of pendingLinks) {
-      await unlinkTingeeLink(db, pending.id, "replaced_by_new_session", deps.signal)
-    }
-  }
-
-  // Resolve merchantId / shopId (supports both Master Merchant sub-merchants and single-merchant credentials).
+  // Resolve real numeric Tingee merchantId / shopId (never fall back to API clientId,
+  // which would fail TINGEE_MISMATCH_MERCHANT when confirming live payments).
   const priorMerchantInt = existingLinks
     .map((l) => toOptionalPositiveInt(l.tingeeMerchantId))
     .find((id): id is number => id !== undefined)
@@ -261,20 +263,56 @@ export async function startTingeeBankLinkSession(
     numericMerchantId = created.merchantId
   }
 
-  const dbMerchantId =
-    numericMerchantId !== undefined
-      ? String(numericMerchantId)
-      : typeof input.tingeeMerchantId === "string" && input.tingeeMerchantId.trim() !== ""
-        ? input.tingeeMerchantId.trim()
-        : config.clientId
+  if (numericMerchantId === undefined) {
+    throw new TingeeLinkError("TINGEE_MERCHANT_ID_REQUIRED")
+  }
 
+  const dbMerchantId = String(numericMerchantId)
   const numericShopId = toOptionalPositiveInt(input.tingeeShopId) ?? priorShopInt ?? config.shopId
-  const dbShopId =
-    numericShopId !== undefined
-      ? String(numericShopId)
-      : typeof input.tingeeShopId === "string" && input.tingeeShopId.trim() !== ""
-        ? input.tingeeShopId.trim()
-        : null
+  const dbShopId = numericShopId !== undefined ? String(numericShopId) : null
+
+  const pendingLinks = existingLinks.filter((link) => link.status === "pending")
+  if (pendingLinks.length > 0) {
+    if (input.replacePending === false) {
+      throw new TingeeLinkError("TINGEE_LINK_ALREADY_PENDING")
+    }
+    // Reuse a matching pending row's linkId + session_nonce instead of unlinking it so a
+    // late bank-link webhook from an earlier tab still activates cleanly and reopening
+    // cannot race with an activation already in flight.
+    const reusable = pendingLinks.find(
+      (pending) =>
+        pending.sessionNonce !== null &&
+        pending.bankBin === bankBin &&
+        pending.accountNumber === accountNumber &&
+        pending.tingeeMerchantId === dbMerchantId &&
+        (pending.tingeeShopId ?? null) === dbShopId
+    )
+    if (reusable && reusable.sessionNonce) {
+      const session = await client.createBankLinkSession(
+        {
+          type: "bank-link",
+          allowedBanks: [bankCap.code],
+          bankName: bankCap.code,
+          bankAccountType: input.accountType ?? "personal-account",
+          redirectUrl: toSafeHttpsRedirectUrl(input.redirectUrl),
+          metadata: encodeTingeeLinkMetadata(reusable.id, reusable.sessionNonce),
+          merchantId: numericMerchantId,
+          shopId: numericShopId,
+        },
+        deps.signal
+      )
+      return {
+        linkId: reusable.id,
+        sessionUrl: session.url,
+        bankCode: bankCap.code,
+        linkMode: bankCap.linkMode,
+      }
+    }
+
+    for (const pending of pendingLinks) {
+      await unlinkTingeeLink(db, pending.id, "replaced_by_new_session", deps.signal)
+    }
+  }
 
   const sessionNonce = (deps.generateNonce ?? generateTingeeSessionNonce)()
   const linkId = await createPendingTingeeLink(
@@ -315,8 +353,13 @@ export async function startTingeeBankLinkSession(
       linkMode: bankCap.linkMode,
     }
   } catch (error) {
-    // Roll back the pending row so a transient Tingee API outage never locks out retry.
-    await unlinkTingeeLink(db, linkId, "session_creation_failed").catch(() => {})
+    // Roll back the newly created pending row so a transient Tingee API outage never locks out retry.
+    await unlinkTingeeLink(db, linkId, "session_creation_failed", deps.signal).catch((rollbackError) => {
+      console.error("[tingee] failed to roll back pending link after session creation error", {
+        linkId,
+        error: rollbackError instanceof Error ? rollbackError.message : "unknown",
+      })
+    })
     throw error
   }
 }
@@ -371,9 +414,10 @@ async function queryMatchingActiveVaRows(
     useFilter: boolean
   },
   signal: AbortSignal
-): Promise<TingeeVaAccountRecord[]> {
+): Promise<{ rows: TingeeVaAccountRecord[]; complete: boolean }> {
   const matched: TingeeVaAccountRecord[] = []
   let skipCount = 0
+  let complete = false
   const filterValue = query.useFilter ? (query.vaAccountNumber ?? query.accountNumber ?? undefined) : undefined
 
   for (let page = 0; page < MAX_VA_CONFIRM_PAGES; page += 1) {
@@ -399,11 +443,12 @@ async function queryMatchingActiveVaRows(
 
     skipCount += paged.items.length
     if (paged.items.length < MAX_TINGEE_PAGE_SIZE || skipCount >= paged.totalCount) {
+      complete = true
       break
     }
   }
 
-  return matched
+  return { rows: matched, complete }
 }
 
 function isSameConfirmedBankAccount(a: TingeeVaAccountRecord, b: TingeeVaAccountRecord): boolean {
@@ -420,10 +465,7 @@ async function resolveLinkForBankLinkWebhook(
   db: Db,
   webhook: ParsedTingeeBankLinkWebhook,
   signal: AbortSignal
-): Promise<
-  | { kind: "pending"; link: TingeeLink }
-  | { kind: "already_active"; link: TingeeLink }
-> {
+): Promise<{ kind: "pending"; link: TingeeLink } | { kind: "already_active"; link: TingeeLink }> {
   if (webhook.metadata !== null) {
     const parsedMeta = parseTingeeLinkMetadata(webhook.metadata)
     if (!parsedMeta.sessionNonce) {
@@ -434,7 +476,11 @@ async function resolveLinkForBankLinkWebhook(
       ? await findTingeeLinkById(db, parsedMeta.linkId, signal)
       : await findPendingTingeeLinkByNonce(db, parsedMeta.sessionNonce, signal)
 
-    if (link && link.status === "active") {
+    if (!link) {
+      throw new InboundError("TINGEE_LINK_NONCE_NOT_FOUND", true)
+    }
+
+    if (link.status === "active") {
       const sameAcctNumId =
         webhook.merchantAccountNumberId !== null && link.merchantAccountNumberId === webhook.merchantAccountNumberId
       const sameVa = !webhook.vaAccountNumber || link.vaAccountNumber === webhook.vaAccountNumber
@@ -444,31 +490,19 @@ async function resolveLinkForBankLinkWebhook(
       throw new InboundError("TINGEE_LINK_ALREADY_ACTIVE_MISMATCH", false)
     }
 
-    if (!link || link.status !== "pending") {
-      throw new InboundError("TINGEE_LINK_NONCE_NOT_FOUND", false)
+    if (link.status === "unlinked" || link.status === "failed") {
+      // Authentic late webhook from an abandoned or cancelled session: mark final so it does not park.
+      throw new InboundError("TINGEE_LINK_SESSION_CLOSED", true)
     }
+
     if (!link.sessionNonce || !timingSafeEqualStrings(link.sessionNonce, parsedMeta.sessionNonce)) {
       throw new InboundError("TINGEE_LINK_NONCE_MISMATCH", false)
     }
     return { kind: "pending", link }
   }
 
-  const pendingLookup = await findPendingTingeeLinkForWebhook(
-    db,
-    {
-      bankBin: webhook.bankBin,
-      vaAccountNumber: webhook.vaAccountNumber,
-      accountNumber: webhook.accountNumber,
-    },
-    signal
-  )
-  if (pendingLookup.kind === "ambiguous") {
-    throw new InboundError("TINGEE_LINK_AMBIGUOUS", false)
-  }
-  if (pendingLookup.kind === "found") {
-    return { kind: "pending", link: pendingLookup.link }
-  }
-
+  // Never activate a pending link when metadata/session_nonce is omitted; only allow
+  // idempotent replay when an already-active link matches the confirmed merchantAccountNumberId.
   if (webhook.merchantAccountNumberId) {
     const active = await findActiveTingeeLinkByMerchantAccountNumberId(db, webhook.merchantAccountNumberId, signal)
     if (
@@ -480,7 +514,7 @@ async function resolveLinkForBankLinkWebhook(
     }
   }
 
-  throw new InboundError("TINGEE_LINK_NOT_FOUND", false)
+  throw new InboundError("TINGEE_LINK_METADATA_REQUIRED", false)
 }
 
 /**
@@ -536,12 +570,15 @@ export async function confirmTingeeBankLinkWebhook(
         vaAccountNumber: activeLink.vaAccountNumber,
         accountNumber: activeLink.accountNumber,
         merchantAccountNumberId: activeLink.merchantAccountNumberId,
-        useFilter: true,
+        useFilter: false,
       },
       signal
     )
-    if (stillActive.length > 0) {
+    if (stillActive.rows.length > 0) {
       throw new InboundError("TINGEE_LINK_DELETE_NOT_REFLECTED", false)
+    }
+    if (!stillActive.complete) {
+      throw new InboundError("TINGEE_VA_DELETE_INCONCLUSIVE", false)
     }
 
     await unlinkTingeeLink(db, activeLink.id, "tingee_webhook_delete_va", signal)
@@ -587,11 +624,24 @@ export async function confirmTingeeBankLinkWebhook(
   }
   const link = resolved.link
 
-  const queryBankBin = webhook.bankBin ?? link.bankBin
-  const merchantId = toOptionalPositiveInt(webhook.merchantId ?? link.tingeeMerchantId)
-  const shopId = toOptionalPositiveInt(webhook.shopId ?? link.tingeeShopId)
+  const expectedMerchantId = toOptionalPositiveInt(link.tingeeMerchantId)
+  const expectedShopId = toOptionalPositiveInt(link.tingeeShopId)
+  if (
+    expectedMerchantId !== undefined &&
+    webhook.merchantId !== null &&
+    webhook.merchantId !== String(expectedMerchantId)
+  ) {
+    throw new InboundError("TINGEE_MISMATCH_MERCHANT", false)
+  }
+  if (expectedShopId !== undefined && webhook.shopId !== null && webhook.shopId !== String(expectedShopId)) {
+    throw new InboundError("TINGEE_MISMATCH_SHOP", false)
+  }
 
-  let matchedRows = await queryMatchingActiveVaRows(
+  const queryBankBin = webhook.bankBin ?? link.bankBin
+  const merchantId = expectedMerchantId
+  const shopId = expectedShopId
+
+  let matchedResult = await queryMatchingActiveVaRows(
     client,
     {
       merchantId,
@@ -605,9 +655,9 @@ export async function confirmTingeeBankLinkWebhook(
     signal
   )
 
-  if (matchedRows.length === 0) {
+  if (matchedResult.rows.length === 0) {
     await sleepFn(retryDelayMs, signal)
-    matchedRows = await queryMatchingActiveVaRows(
+    matchedResult = await queryMatchingActiveVaRows(
       client,
       {
         merchantId,
@@ -622,6 +672,7 @@ export async function confirmTingeeBankLinkWebhook(
     )
   }
 
+  const matchedRows = matchedResult.rows
   if (matchedRows.length === 0) {
     throw new InboundError("TINGEE_VA_NOT_INDEXED_YET", false)
   }
@@ -629,6 +680,14 @@ export async function confirmTingeeBankLinkWebhook(
   const primary = matchedRows[0]
   if (matchedRows.some((row) => !isSameConfirmedBankAccount(primary, row))) {
     throw new InboundError("TINGEE_VA_AMBIGUOUS", false)
+  }
+  if (
+    expectedMerchantId !== undefined &&
+    primary.merchantId !== undefined &&
+    primary.merchantId !== null &&
+    String(primary.merchantId).trim() !== String(expectedMerchantId)
+  ) {
+    throw new InboundError("TINGEE_MISMATCH_MERCHANT", false)
   }
 
   const verifiedAccountName = (primary.accountName ?? "").trim()
@@ -670,15 +729,63 @@ export async function confirmTingeeBankLinkWebhook(
   }
 }
 
+export interface UnlinkOrganizerTingeeResult {
+  unlinked: boolean
+  providerRevoked: boolean
+  requiresBankAppRevocation: boolean
+}
+
+export interface UnlinkOrganizerTingeeDeps {
+  client?: TingeeClient
+  isConfigured?: () => boolean
+  loadConfig?: () => TingeeConfig
+  signal?: AbortSignal
+}
+
 /**
  * Unlinks an organizer's Tingee link cleanly so the receiving account falls
  * back to `statement_import` without altering any recorded transactions.
+ *
+ * - For banks whose Tingee `POST /v1/delete-va` deletes immediately without a
+ *   bank OTP, revokes on Tingee first before updating Give's DB.
+ * - For banks that require a bank SMS OTP to delete (e.g. ACB), Give never
+ *   triggers unsolicited bank OTPs; Give unlinks locally and drops any future
+ *   post-unlink payment webhooks before storing them in `inbound_events`.
  */
 export async function unlinkOrganizerTingeeLink(
   db: Db,
   linkId: string,
   reason = "organizer_unlinked",
-  signal?: AbortSignal
-): Promise<boolean> {
-  return unlinkTingeeLink(db, linkId, reason, signal)
+  deps: UnlinkOrganizerTingeeDeps = {}
+): Promise<UnlinkOrganizerTingeeResult> {
+  const link = await findTingeeLinkById(db, linkId, deps.signal)
+  let providerRevoked = false
+  let requiresBankAppRevocation = false
+
+  if (link?.status === "active") {
+    if (tingeeBankRequiresOtpToDelete(link.bankBin)) {
+      requiresBankAppRevocation = true
+    } else {
+      const checkConfigured = deps.isConfigured ?? isTingeeConfigured
+      const loadCfg = deps.loadConfig ?? loadTingeeConfig
+      const client = deps.client ?? (checkConfigured() ? createTingeeClient(loadCfg()) : null)
+      if (client) {
+        const deleted = await client.deleteVa(
+          {
+            bankBin: link.bankBin,
+            vaAccountNumber: link.vaAccountNumber,
+            merchantId: toOptionalPositiveInt(link.tingeeMerchantId),
+          },
+          deps.signal
+        )
+        providerRevoked = deleted.deletedImmediately
+        requiresBankAppRevocation = !deleted.deletedImmediately
+      } else {
+        requiresBankAppRevocation = true
+      }
+    }
+  }
+
+  const unlinked = await unlinkTingeeLink(db, linkId, reason, deps.signal)
+  return { unlinked, providerRevoked, requiresBankAppRevocation }
 }

@@ -208,8 +208,9 @@ describe("POST /api/webhooks/tingee", () => {
       })
     )
     expect(genuineRes.status).toBe(200)
-    expect(state.calls).toHaveLength(2)
-    expect(op(state.calls[1], "args")?.[0]).toMatchObject({
+    const recordCalls = state.calls.filter((c) => c.target === "rpc:record_inbound_event")
+    expect(recordCalls).toHaveLength(2)
+    expect(op(recordCalls[1], "args")?.[0]).toMatchObject({
       p_channel: "tingee",
       p_dedupe_key: "tingee:tx:tx-shared-001",
       p_signature_valid: true,
@@ -287,8 +288,9 @@ describe("POST /api/webhooks/tingee", () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ code: "00", message: "Success" })
-    expect(state.calls).toHaveLength(1)
-    expect(op(state.calls[0], "args")?.[0]).toEqual({
+    const validRecordCalls = state.calls.filter((c) => c.target === "rpc:record_inbound_event")
+    expect(validRecordCalls).toHaveLength(1)
+    expect(op(validRecordCalls[0], "args")?.[0]).toEqual({
       p_channel: "tingee",
       p_dedupe_key: "tingee:tx:tx-valid-001",
       p_signature_valid: true,
@@ -327,7 +329,8 @@ describe("POST /api/webhooks/tingee", () => {
       })
     )
     expect(noIdRes.status).toBe(200)
-    expect(op(state.calls[0], "args")?.[0]).toMatchObject({
+    const noIdRecordCall = state.calls.find((c) => c.target === "rpc:record_inbound_event")
+    expect(op(noIdRecordCall, "args")?.[0]).toMatchObject({
       p_dedupe_key: "tingee:pay:970416:16888899:FT26296081245799",
       p_signature_valid: true,
     })
@@ -442,5 +445,72 @@ describe("POST /api/webhooks/tingee", () => {
       p_signature_valid: false,
       p_dedupe_key: expect.stringMatching(/^tingee:invalid:[0-9a-f]{64}$/),
     })
+
+    // Repeated bank-delete-va events for the same merchantAccountNumberId with different request IDs get distinct keys.
+    state.calls.length = 0
+    afterTasks.length = 0
+    const deleteBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-delete-va",
+      merchantAccountNumberId: 501,
+      bankBin: "970416",
+      vaAccountNumber: "16888899",
+    })
+    const del1 = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(deleteBody, { "x-request-id": "req-del-1" }),
+        body: deleteBody,
+      })
+    )
+    const del2 = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(deleteBody, { "x-request-id": "req-del-2" }),
+        body: deleteBody,
+      })
+    )
+    expect(del1.status).toBe(200)
+    expect(del2.status).toBe(200)
+    const delKeys = state.calls
+      .filter((c) => c.target === "rpc:record_inbound_event")
+      .map((c) => (op(c, "args")?.[0] as { p_dedupe_key: string }).p_dedupe_key)
+    expect(delKeys).toHaveLength(2)
+    expect(delKeys[0]).not.toBe(delKeys[1])
+  })
+
+  it("drops post-unlink payment webhooks without storing private bank activity in inbound_events", async () => {
+    state.handler = (call) => {
+      if (call.target === "tingee_links") {
+        return { data: [{ id: "33333333-3333-4333-8333-333333333333", status: "unlinked" }] }
+      }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+
+    const debitBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionCode: "FT26296081249999",
+      amount: 1200000,
+      content: "CHI TIEU CA NHAN",
+      bank: "ACB",
+      accountNumber: "16888899",
+      transactionDate: "20261217160000",
+      type: "debit",
+    })
+
+    const res = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(debitBody),
+        body: debitBody,
+      })
+    )
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ code: "00", message: "Success" })
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
   })
 })

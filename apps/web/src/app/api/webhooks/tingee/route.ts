@@ -11,7 +11,7 @@ import {
   scrubTingeeWebhookPayload,
 } from "@/server/channels/tingee/normalize"
 import { tingeeProcessor } from "@/server/channels/tingee/processor"
-import { recordTingeeInboundEvent } from "@/server/channels/tingee/rpc"
+import { isUnlinkedOnlyTingeeAccount, recordTingeeInboundEvent } from "@/server/channels/tingee/rpc"
 import {
   consumeInvalidSignatureAuditQuota,
   verifyTingeeWebhookSignature,
@@ -116,6 +116,7 @@ interface DedupeKeyInput {
   rawBodySha256: string
   timestampHeader: string
   signatureHeader: string
+  requestIdHeader: string
   payloadObj: Record<string, unknown> | null
 }
 
@@ -138,17 +139,17 @@ function computeDedupeKey(input: DedupeKeyInput): string {
       typeof payload?.status === "string" && payload.status.trim() !== ""
         ? payload.status.trim().toLowerCase()
         : "unknown"
-    if (
-      rawLinkAcctId !== "" &&
-      SAFE_LINK_TOKEN_RE.test(rawLinkAcctId) &&
-      SAFE_LINK_TOKEN_RE.test(rawStatus)
-    ) {
+    if (rawLinkAcctId !== "" && SAFE_LINK_TOKEN_RE.test(rawLinkAcctId) && SAFE_LINK_TOKEN_RE.test(rawStatus)) {
       const discriminator =
-        typeof payload?.metadata === "string" && payload.metadata.trim() !== ""
-          ? payload.metadata.trim()
-          : typeof payload?.vaAccountNumber === "string" && payload.vaAccountNumber.trim() !== ""
-            ? payload.vaAccountNumber.trim()
-            : input.rawBodySha256
+        eventType === "bank-delete-va"
+          ? input.requestIdHeader.trim() !== ""
+            ? input.requestIdHeader.trim()
+            : `${input.timestampHeader}:${input.rawBodySha256}`
+          : typeof payload?.metadata === "string" && payload.metadata.trim() !== ""
+            ? payload.metadata.trim()
+            : typeof payload?.vaAccountNumber === "string" && payload.vaAccountNumber.trim() !== ""
+              ? payload.vaAccountNumber.trim()
+              : input.rawBodySha256
       return `tingee:bank-link:${eventType}:${rawLinkAcctId}:${rawStatus}:${sha256Hex(discriminator).slice(0, 16)}`
     }
     return `tingee:bank-link:sha256:${input.rawBodySha256}`
@@ -256,17 +257,48 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const rawBodySha256 = sha256Hex(rawBody)
+  const requestIdHeader = request.headers.get("x-request-id") ?? ""
   const dedupeKey = computeDedupeKey({
     signatureValid: verification.valid,
     rawBody,
     rawBodySha256,
     timestampHeader: timestampHeader ?? "",
     signatureHeader: signatureHeader ?? "",
+    requestIdHeader,
     payloadObj,
   })
   const storedPayload = buildStoredPayload(verification.valid, payloadObj, rawBodySha256, byteLength)
 
   const service = dbService()
+
+  // Privacy guard: if an organizer has unlinked this bank account on Give and no
+  // active Tingee link remains, drop signed payment webhooks immediately without
+  // storing private bank activity (including ACB debits) in `give.inbound_events`.
+  if (verification.valid && payloadObj && !isTingeeBankLinkWebhook(payloadObj)) {
+    const rawBank =
+      typeof payloadObj.bankBin === "string" && payloadObj.bankBin.trim() !== ""
+        ? payloadObj.bankBin
+        : typeof payloadObj.bank === "string" && payloadObj.bank.trim() !== ""
+          ? payloadObj.bank
+          : null
+    const vaAccountNumber = typeof payloadObj.vaAccountNumber === "string" ? payloadObj.vaAccountNumber : null
+    const accountNumber = typeof payloadObj.accountNumber === "string" ? payloadObj.accountNumber : null
+    if (vaAccountNumber || accountNumber) {
+      try {
+        const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(service, {
+          bankBin: resolveTingeeBankBin(rawBank),
+          vaAccountNumber,
+          accountNumber,
+        })
+        if (unlinkedOnly) {
+          return jsonNoStore({ code: "00", message: "Success" }, 200)
+        }
+      } catch {
+        // Fail open to durable recording on transient lookup error so active donations are never lost.
+      }
+    }
+  }
+
   let recorded
   try {
     recorded = await recordTingeeInboundEvent(service, {
