@@ -21,17 +21,30 @@ export function donationStatusLabel(status: string): string {
   return DONATION_STATUS_LABELS[status as DonationStatus] ?? status
 }
 
-/** What GET /api/contributions/status returns. */
+/** What GET /api/contributions/status and GET /api/donations/[code]/status return. */
 export interface ContributionStatus {
   status: string
   received_amount: number
+  /** ISO timestamp when status became `received`, or null while awaiting transfer. */
+  confirmed_at?: string | null
 }
 
 /** The VietQR code is shown for 24 hours (section 2.3); money that arrives later still matches. */
 export const QR_DISPLAY_MS = 24 * 60 * 60 * 1000
-/** The waiting page asks for the status every 5 seconds for up to 30 minutes (section 4.1 step 9). */
+/**
+ * Live status watcher schedule (section 4.1 step 9, DOS/Give#29):
+ * polls every 5s during the first 3 minutes (active transfer window, < 60s),
+ * then backs off to 15s for the remainder of the 30-minute watch window.
+ */
 export const POLL_INTERVAL_MS = 5_000
+export const POLL_FAST_WINDOW_MS = 3 * 60 * 1000
+export const POLL_SLOW_INTERVAL_MS = 15_000
 export const POLL_WINDOW_MS = 30 * 60 * 1000
+
+/** Returns the next polling delay based on elapsed watching time. */
+export function nextDonationPollDelayMs(elapsedMs: number): number {
+  return elapsedMs < POLL_FAST_WINDOW_MS ? POLL_INTERVAL_MS : POLL_SLOW_INTERVAL_MS
+}
 
 /** Header that carries a guest's status token to the status route, so it never sits in a URL. */
 export const STATUS_TOKEN_HEADER = "x-give-status-token"

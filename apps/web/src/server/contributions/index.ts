@@ -343,6 +343,85 @@ export async function ownStatus(db: Db, userId: string, code: string): Promise<C
   return data as ContributionStatus | null
 }
 
+/** Minimal non-PII live status payload for `/api/donations/[code]/status` (DOS/Give#29). */
+export interface DonationLiveStatus {
+  status: string
+  received_amount: number
+  confirmed_at: string | null
+}
+
+interface LiveStatusRow {
+  status: string
+  received_amount: number | string
+  updated_at: string | null
+}
+
+interface GuestLiveStatusRow extends LiveStatusRow {
+  id: string
+  status_token_hash: string | null
+  status_token_expires_at: string | null
+}
+
+function toDonationLiveStatus(row: LiveStatusRow): DonationLiveStatus {
+  const receivedAmount = Number(row.received_amount)
+  return {
+    status: row.status,
+    received_amount: Number.isFinite(receivedAmount) ? receivedAmount : 0,
+    confirmed_at: row.status === "received" && typeof row.updated_at === "string" ? row.updated_at : null,
+  }
+}
+
+/** Live status of a signed-in donor's own donation under RLS (zero PII columns selected). */
+export async function ownDonationLiveStatus(db: Db, userId: string, code: string): Promise<DonationLiveStatus | null> {
+  if (!isDonationCode(code)) return null
+  const { data, error } = await db
+    .from("contributions")
+    .select("status, received_amount, updated_at")
+    .eq("reference_code", code)
+    .eq("kind", "donation")
+    .eq("contributor_user_id", userId)
+    .maybeSingle()
+  if (error) throw error
+  const row = data as LiveStatusRow | null
+  return row ? toDonationLiveStatus(row) : null
+}
+
+/**
+ * Live status of a guest donation verified by constant-time SHA-256 hash match
+ * against its status token (or unexpired receipt tracking token). Strictly
+ * selects status/amount/timestamp + hash columns only — zero PII.
+ */
+export async function guestDonationLiveStatus(
+  service: Db,
+  code: string,
+  token: string | null | undefined,
+  now = new Date()
+): Promise<DonationLiveStatus | null> {
+  if (!isDonationCode(code) || !isStatusToken(token)) return null
+  const { data, error } = await service
+    .from("contributions")
+    .select("id, status, received_amount, updated_at, status_token_hash, status_token_expires_at")
+    .eq("reference_code", code)
+    .eq("kind", "donation")
+    .is("contributor_user_id", null)
+    .maybeSingle()
+  if (error) throw error
+  const row = data as GuestLiveStatusRow | null
+  if (!row) return null
+  const hash = statusTokenHash(token)
+  const stored = BYTEA_SHA256.exec(row.status_token_hash ?? "")?.[1]
+  const statusExpiry = row.status_token_expires_at ? new Date(row.status_token_expires_at) : null
+  const statusTokenValid =
+    !!stored &&
+    !!statusExpiry &&
+    !Number.isNaN(statusExpiry.getTime()) &&
+    statusExpiry > now &&
+    timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(hash, "hex"))
+  const expiresAt = statusTokenValid ? statusExpiry : await receiptTokenExpiry(service, row.id, hash, now)
+  if (!expiresAt) return null
+  return toDonationLiveStatus(row)
+}
+
 /** PostgREST rejected the session token (expired or invalid). */
 export function isSessionRejected(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code

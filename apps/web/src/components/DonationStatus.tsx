@@ -6,7 +6,12 @@ import { VerifiedReceiptCard } from "@/app/(public)/donations/[code]/VerifiedRec
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { buttonClass } from "@/components/ui/Button"
 import { ClockIcon } from "@/components/ui/icons"
-import { donationStatusLabel, POLL_INTERVAL_MS, POLL_WINDOW_MS, type ContributionStatus } from "@/lib/contributions"
+import {
+  donationStatusLabel,
+  nextDonationPollDelayMs,
+  POLL_WINDOW_MS,
+  type ContributionStatus,
+} from "@/lib/contributions"
 import { buildDonationReceiptModel, isDonationReceiptEligible, type DonationReceiptInput } from "@/lib/donation-receipt"
 import { formatVnd } from "@/lib/format"
 import type { ThankYouCardInput } from "@/lib/viral-sharing"
@@ -31,10 +36,13 @@ function CheckIcon(props: SVGProps<SVGSVGElement>) {
 type Watch = "watching" | "paused" | "lost" | "signed_out"
 
 /**
- * The waiting part of the payment page: asks GET /api/contributions/status
- * every 5 seconds for up to 30 minutes until the donation is received, then
- * thanks the donor. The route recognises the donor by their session or by
- * the guest's status token cookie, so the token never reaches this script.
+ * Live status watcher for `/donations/[code]` (DOS/Give#29): polls read-only
+ * `GET /api/donations/[code]/status` every 5 seconds for the first 3 minutes
+ * and then every 15 seconds for up to 30 minutes while `status === "awaiting_transfer"`.
+ * Pauses while the tab is hidden (`document.hidden`), resumes immediately on
+ * `visibilitychange` / `online`, and stops as soon as the status leaves
+ * `awaiting_transfer`. Both signed-in donors and guests authenticate via
+ * `httpOnly` cookies, so neither session JWTs nor status tokens reach client JS.
  *
  * The payment instructions (children) are shown only while the QR code is
  * still valid: once its 24 hours pass, or the donation turns `expired`, the
@@ -65,53 +73,122 @@ export function DonationStatus({
 }) {
   const [status, setStatus] = useState(initial)
   const received = status.status === "received"
+  const isPending = status.status === "awaiting_transfer"
   const [issuedAt, setIssuedAt] = useState<string | null>(receipt?.issuedAt ?? null)
-  const [watch, setWatch] = useState<Watch>(received ? "paused" : "watching")
+  const [watch, setWatch] = useState<Watch>(isPending ? "watching" : "paused")
   const [qrExpired, setQrExpired] = useState(qrExpiredAtRender)
   const resumeNow = useRef(false)
 
-  const check = useCallback(async (): Promise<ContributionStatus | Watch | null> => {
-    try {
-      const response = await fetch(`/api/contributions/status?code=${encodeURIComponent(code)}`, {
-        cache: "no-store",
-      })
-      if (response.status === 401) return "signed_out"
-      if (response.status === 404) return "lost"
-      if (!response.ok) return null
-      return (await response.json()) as ContributionStatus
-    } catch {
-      // Offline for a moment: try again on the next round.
-      return null
-    }
-  }, [code])
+  const check = useCallback(
+    async (signal: AbortSignal): Promise<ContributionStatus | Watch | null> => {
+      try {
+        const response = await fetch(`/api/donations/${encodeURIComponent(code)}/status`, {
+          cache: "no-store",
+          credentials: "same-origin",
+          signal,
+        })
+        if (response.status === 401) return "signed_out"
+        if (response.status === 404) return "lost"
+        if (!response.ok) return null
+        return (await response.json()) as ContributionStatus
+      } catch {
+        // Offline for a moment or aborted on unmount: retry on the next round.
+        return null
+      }
+    },
+    [code]
+  )
 
-  // One request at a time: the next check is scheduled after the previous
-  // one answers. Resuming checks at once.
+  // Visibility-aware adaptive polling (5s for first 3m, then 15s up to 30m).
+  // One request at a time; pauses while tab is hidden and resumes on return.
   useEffect(() => {
-    if (watch !== "watching" || received) return
+    if (watch !== "watching" || !isPending) return
     const startedAt = Date.now()
     let stopped = false
+    let inFlight = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let controller: AbortController | undefined
+
+    const scheduleNext = (immediate: boolean) => {
+      clearTimeout(timer)
+      timer = undefined
+      if (stopped || inFlight || document.hidden) return
+      const elapsed = Date.now() - startedAt
+      if (!immediate && elapsed >= POLL_WINDOW_MS) {
+        setWatch("paused")
+        return
+      }
+      const delay = immediate ? 0 : nextDonationPollDelayMs(elapsed)
+      timer = setTimeout(() => {
+        void round()
+      }, delay)
+    }
+
     const round = async () => {
-      const next = await check()
+      if (stopped || inFlight || document.hidden) return
+      clearTimeout(timer)
+      timer = undefined
+      inFlight = true
+      controller = new AbortController()
+      const next = await check(controller.signal)
+      inFlight = false
       if (stopped) return
-      if (typeof next === "string") return setWatch(next)
+      if (typeof next === "string") {
+        setWatch(next)
+        return
+      }
       if (next) {
         setStatus(next)
         if (isDonationReceiptEligible({ status: next.status, receivedAmount: next.received_amount })) {
-          setIssuedAt((prev) => prev ?? new Date().toISOString())
+          setIssuedAt((prev) => prev ?? next.confirmed_at ?? new Date().toISOString())
         }
+        if (next.status !== "awaiting_transfer") return
       }
-      if (Date.now() - startedAt >= POLL_WINDOW_MS) return setWatch("paused")
-      timer = setTimeout(round, POLL_INTERVAL_MS)
+      if (Date.now() - startedAt >= POLL_WINDOW_MS) {
+        setWatch("paused")
+        return
+      }
+      if (!document.hidden) scheduleNext(false)
     }
-    timer = setTimeout(round, resumeNow.current ? 0 : POLL_INTERVAL_MS)
+
+    const onVisibilityChange = () => {
+      if (stopped) return
+      if (document.hidden) {
+        clearTimeout(timer)
+        timer = undefined
+        return
+      }
+      if (!inFlight) {
+        clearTimeout(timer)
+        timer = undefined
+        void round()
+      }
+    }
+
+    const onOnline = () => {
+      if (stopped || document.hidden || inFlight) return
+      clearTimeout(timer)
+      timer = undefined
+      void round()
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    window.addEventListener("online", onOnline)
+
+    const shouldRunNow = resumeNow.current
     resumeNow.current = false
+    if (!document.hidden) {
+      scheduleNext(shouldRunNow)
+    }
+
     return () => {
       stopped = true
       clearTimeout(timer)
+      controller?.abort()
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+      window.removeEventListener("online", onOnline)
     }
-  }, [watch, received, check])
+  }, [watch, isPending, check])
 
   // Counted from the server's figure, not the browser's clock.
   useEffect(() => {
@@ -131,89 +208,91 @@ export function DonationStatus({
       })
     : null
 
-  if (received) {
-    return (
-      <div className="space-y-6 print:space-y-0">
-        <div
-          role="status"
-          className={
-            receiptModel
-              ? "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6 print:hidden"
-              : "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6"
-          }
-        >
-          <span className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
-            <CheckIcon width={24} height={24} strokeWidth={2} />
-          </span>
-          <p className="mt-4 text-h2 text-fg">
-            Đã nhận {formatVnd(Number.isFinite(normalizedReceivedAmount) ? normalizedReceivedAmount : 0)}. Cảm ơn bạn!
-          </p>
-          <p className="mt-2 max-w-[68ch] text-fg">Khoản ủng hộ đã vào tài khoản nhận của chiến dịch.</p>
-          {thankYou && hasPositiveReceivedAmount && (
-            <div className="mt-6">
-              <ThankYouCardButton
-                card={{
-                  ...thankYou,
-                  referenceCode: code,
-                  amount: normalizedReceivedAmount,
-                }}
-              />
-            </div>
-          )}
-        </div>
-        {receiptModel && <VerifiedReceiptCard receipt={receiptModel} />}
-      </div>
-    )
-  }
+  const showInstructions = !received && !qrExpired && status.status !== "expired"
+  const statusBannerClass = received
+    ? receiptModel
+      ? "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6 print:hidden"
+      : "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6"
+    : "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-surface px-4 py-3"
 
-  const showInstructions = !qrExpired && status.status !== "expired"
   return (
-    <div className="space-y-6">
-      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-surface px-4 py-3">
-        <span className="inline-flex items-center gap-2 font-semibold text-fg">
-          {watch === "watching" && showInstructions ? (
-            <span className="relative flex size-2.5" aria-hidden>
-              <span className="absolute inline-flex size-full rounded bg-primary opacity-75 motion-safe:animate-pulse" />
-              <span className="relative inline-flex size-2.5 rounded bg-primary" />
-            </span>
-          ) : (
-            <ClockIcon width={20} height={20} className="text-muted" />
-          )}
-          {showInstructions ? donationStatusLabel(status.status) : donationStatusLabel("expired")}
-        </span>
-        {watch === "watching" && (
-          <span className="text-fg">
-            Trang tự cập nhật khi tiền về. Thường mất vài phút; nếu chiến dịch đối soát bằng sao kê thì có thể tới một
-            ngày làm việc.
-          </span>
-        )}
-        {watch === "paused" && (
+    <div className={received ? "space-y-6 print:space-y-0" : "space-y-6"}>
+      <div role="status" aria-live="polite" aria-atomic="true" className={statusBannerClass}>
+        {received ? (
           <>
-            <span className="text-fg">Trang đã ngừng tự kiểm tra.</span>
-            <button
-              type="button"
-              className={buttonClass({ variant: "secondary" })}
-              onClick={() => {
-                resumeNow.current = true
-                setWatch("watching")
-              }}
-            >
-              Kiểm tra lại
-            </button>
+            <span className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
+              <CheckIcon width={24} height={24} strokeWidth={2} />
+            </span>
+            <p className="mt-4 text-h2 text-fg">
+              Đã nhận {formatVnd(Number.isFinite(normalizedReceivedAmount) ? normalizedReceivedAmount : 0)}. Cảm ơn bạn!
+            </p>
+            <p className="mt-2 max-w-[68ch] text-fg">
+              Đã nhận khoản ủng hộ của bạn. Tiền đã vào tài khoản nhận của chiến dịch.
+            </p>
+            {thankYou && hasPositiveReceivedAmount && (
+              <div className="mt-6">
+                <ThankYouCardButton
+                  card={{
+                    ...thankYou,
+                    referenceCode: code,
+                    amount: normalizedReceivedAmount,
+                  }}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-2 font-semibold text-fg">
+              {watch === "watching" && isPending && showInstructions ? (
+                <span className="relative flex size-2.5" aria-hidden>
+                  <span className="absolute inline-flex size-full rounded bg-primary opacity-75 motion-safe:animate-pulse" />
+                  <span className="relative inline-flex size-2.5 rounded bg-primary" />
+                </span>
+              ) : (
+                <ClockIcon width={20} height={20} className="text-muted" />
+              )}
+              {showInstructions ? donationStatusLabel(status.status) : donationStatusLabel("expired")}
+            </span>
+            {watch === "watching" && isPending && (
+              <span className="text-fg">
+                Trang tự cập nhật khi tiền về (thường dưới 1 phút với tài khoản liên kết tự động, hoặc tới một ngày làm
+                việc nếu đối soát bằng sao kê).
+              </span>
+            )}
+            {watch === "paused" && isPending && (
+              <>
+                <span className="text-fg">Trang đã ngừng tự kiểm tra.</span>
+                <button
+                  type="button"
+                  className={buttonClass({ variant: "secondary" })}
+                  onClick={() => {
+                    resumeNow.current = true
+                    setWatch("watching")
+                  }}
+                >
+                  Kiểm tra lại
+                </button>
+              </>
+            )}
+            {watch === "signed_out" && (
+              <span className="text-fg">
+                Phiên đăng nhập đã hết.{" "}
+                <a href={`/auth/login?return_path=${encodeURIComponent(`/donations/${code}`)}`} className="link">
+                  Đăng nhập lại
+                </a>{" "}
+                để xem trạng thái.
+              </span>
+            )}
+            {watch === "lost" && <span className="text-fg">Không còn xem được trạng thái khoản này ở đây.</span>}
           </>
         )}
-        {watch === "signed_out" && (
-          <span className="text-fg">
-            Phiên đăng nhập đã hết.{" "}
-            <a href={`/auth/login?return_path=${encodeURIComponent(`/donations/${code}`)}`} className="link">
-              Đăng nhập lại
-            </a>{" "}
-            để xem trạng thái.
-          </span>
-        )}
-        {watch === "lost" && <span className="text-fg">Không còn xem được trạng thái khoản này ở đây.</span>}
       </div>
-      {showInstructions ? children : expiredNote}
+      {received
+        ? receiptModel && <VerifiedReceiptCard receipt={receiptModel} />
+        : showInstructions
+          ? children
+          : expiredNote}
     </div>
   )
 }

@@ -1,0 +1,185 @@
+import { NextRequest } from "next/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { TingeeReconcileSummary } from "@/server/channels/tingee/reconcile"
+
+const CRON_SECRET = "0123456789abcdef0123"
+
+const state = vi.hoisted(() => ({
+  reconcileMock: vi.fn<(...args: unknown[]) => Promise<TingeeReconcileSummary>>(),
+  createClientMock: vi.fn((..._args: unknown[]) => ({
+    getTransactionsPaging: vi.fn(),
+    getVaPaging: vi.fn(),
+    createDebit: vi.fn(),
+  })),
+  dbServiceMock: vi.fn(() => ({ from: vi.fn(), rpc: vi.fn() })),
+}))
+
+vi.mock("@/lib/supabase", () => ({
+  dbService: () => state.dbServiceMock(),
+}))
+
+vi.mock("@/server/channels/tingee/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/channels/tingee/client")>()
+  return {
+    ...actual,
+    createTingeeClient: (...args: unknown[]) => state.createClientMock(...args),
+  }
+})
+
+vi.mock("@/server/channels/tingee/reconcile", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/channels/tingee/reconcile")>()
+  return {
+    ...actual,
+    reconcileTingeeAccounts: (...args: unknown[]) => state.reconcileMock(...args),
+  }
+})
+
+const { GET, dynamic, maxDuration } = await import("./route")
+
+function request(authorization?: string) {
+  const headers: Record<string, string> = {}
+  if (authorization !== undefined) headers.authorization = authorization
+  return new NextRequest("http://localhost/api/cron/reconcile-accounts", { headers })
+}
+
+function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeReconcileSummary {
+  return {
+    ok: true,
+    ranAt: "2026-12-17T19:00:00.000Z",
+    accountsScanned: 1,
+    accountsFailed: 0,
+    fetchedCount: 2,
+    recordedCount: 1,
+    duplicateCount: 1,
+    pairedExistingCount: 0,
+    conflictCount: 0,
+    ambiguousCount: 0,
+    cardRefusedCount: 0,
+    nonVndRefusedCount: 0,
+    rejectedCount: 0,
+    inactiveLinksDetected: 0,
+    lapsedPlanErrors: 0,
+    missingInGiveBeforeRun: 1,
+    missingInTingee: 0,
+    matchedCount: 2,
+    unmatchedCount: 0,
+    autoMatchRate: 1,
+    accounts: [],
+    alerts: [],
+    ...overrides,
+  }
+}
+
+beforeEach(() => {
+  vi.stubEnv("CRON_SECRET", CRON_SECRET)
+  vi.stubEnv("TINGEE_CLIENT_ID", "give-client-id")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-super-secret-token-value")
+  state.reconcileMock.mockReset()
+  state.createClientMock.mockClear()
+  state.dbServiceMock.mockClear()
+  vi.spyOn(console, "info").mockImplementation(() => {})
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  vi.spyOn(console, "error").mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
+  it("exports dynamic=force-dynamic and maxDuration=60", () => {
+    expect(dynamic).toBe("force-dynamic")
+    expect(maxDuration).toBe(60)
+  })
+
+  it.each([
+    ["no authorization header", undefined],
+    ["a wrong bearer secret", `Bearer ${CRON_SECRET}x`],
+    ["raw secret without Bearer prefix", CRON_SECRET],
+  ])("rejects %s with 401 without touching Tingee or the database", async (_label, authorization) => {
+    const response = await GET(request(authorization))
+    expect(response.status).toBe(401)
+    expect(response.headers.get("cache-control")).toBe("no-store")
+    expect(await response.json()).toEqual({ error: "unauthorized" })
+    expect(state.createClientMock).not.toHaveBeenCalled()
+    expect(state.reconcileMock).not.toHaveBeenCalled()
+  })
+
+  it("rejects requests when CRON_SECRET is unset or too short", async () => {
+    vi.stubEnv("CRON_SECRET", "")
+    expect((await GET(request("Bearer "))).status).toBe(401)
+
+    vi.stubEnv("CRON_SECRET", "short")
+    expect((await GET(request("Bearer short"))).status).toBe(401)
+    expect(state.reconcileMock).not.toHaveBeenCalled()
+  })
+
+  it("gracefully no-ops with 200 skipped when Tingee is not configured", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+
+    const response = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true, skipped: "tingee_not_configured" })
+    expect(state.createClientMock).not.toHaveBeenCalled()
+    expect(state.reconcileMock).not.toHaveBeenCalled()
+  })
+
+  it("runs reconcileTingeeAccounts and returns the structured summary", async () => {
+    const summary = makeSummary({
+      alerts: [
+        {
+          code: "inactive_link",
+          severity: "warning",
+          linkId: "link-1",
+          receivingAccountId: "acct-1",
+          bankBin: "970416",
+          tingeeStatus: "inactive",
+        },
+        {
+          code: "card_payment_refused",
+          severity: "error",
+          linkId: "link-1",
+          receivingAccountId: "acct-1",
+          bankBin: "970416",
+          transactionId: "tx-card-1",
+          cashFlowSource: "card",
+        },
+      ],
+      inactiveLinksDetected: 1,
+      cardRefusedCount: 1,
+    })
+    state.reconcileMock.mockResolvedValue(summary)
+
+    const response = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe("no-store")
+    const body = await response.json()
+    expect(body).toEqual(summary)
+    expect(JSON.stringify(body)).not.toContain("tingee-super-secret-token-value")
+    expect(state.createClientMock).toHaveBeenCalledTimes(1)
+    expect(state.reconcileMock).toHaveBeenCalledTimes(1)
+    expect(console.info).toHaveBeenCalledWith("reconcile-accounts completed", expect.any(String))
+    expect(console.error).toHaveBeenCalledWith(
+      "reconcile-accounts staff alerts",
+      expect.stringContaining("card_payment_refused")
+    )
+    expect(console.warn).toHaveBeenCalledWith(
+      "reconcile-accounts staff warnings",
+      expect.stringContaining("inactive_link")
+    )
+  })
+
+  it("returns 500 without leaking raw secrets or internal error text on failure", async () => {
+    state.reconcileMock.mockRejectedValue(new Error("internal secret tingee-super-secret-token-value"))
+
+    const response = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(response.status).toBe(500)
+    const body = await response.json()
+    expect(body).toEqual({ error: "reconcile_failed" })
+    expect(JSON.stringify(body)).not.toContain("tingee-super-secret-token-value")
+    expect(console.error).toHaveBeenCalledWith("reconcile-accounts failed", "Error")
+  })
+})
