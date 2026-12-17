@@ -12,6 +12,85 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Unreleased (Give v47 — `dev`, `ready-for-prod`)
+
+Changes on `dev` since Give v46 (`c5109d8f`, durable Tingee reconciliation staff
+alerts surfaced on `/admin/inbound`, paired with `DOS/DOS.Me#2926`):
+
+- Durable Tingee Reconcile Staff Alerts on `/admin/inbound` (`#855` / `#858`,
+  `99f0e5fd`, paired with `DOS/DOS.Me#2926` / `PR #2927` + `PR #2930`
+  `20270119000000_give_tingee_reconcile_alerts.sql`): persists all 13
+  DB-allowlisted operational alert codes emitted by `reconcileTingeeAccounts`
+  into `give.tingee_reconcile_alerts` via `give.record_tingee_reconcile_alert`
+  with deterministic `dedupeRef`, strict operational metadata sanitization
+  (`<= 4096` bytes, allowlisted scalars only, zero raw payloads/PII/tokens), a
+  bounded `7s` alert-flush budget decoupled from the `43s` sweep deadline
+  (leaving headroom for `after()` cursor continuation inside `maxDuration = 60`s),
+  severity/scope-prioritized `100`-write run cap, structured cron persistence
+  metrics, and pre-migration safe degradation (`42P01`/`PGRST205`/`42883`/`PGRST202`);
+  surfaces open alerts on `/admin/inbound` (`TingeeReconcileAlertsSection`,
+  caller-authenticated `dbAs` reads, plain-Vietnamese labels, truncation notice)
+  with finance/admin `dismissTingeeReconcileAlert` (`give.dismiss_tingee_reconcile_alert`,
+  required `1..1000`-char audit note recorded as `tingee_reconcile_alert.dismiss`
+  in `give.audit_log`).
+
+### Give v46 (2026-12-17)
+
+Changes on `dev` since Give v45 (`3a4041ef`, Production Safe Mode — M2 Tingee
+Auto-Reconciliation `#24`, `#25`, `#29`, `#57`, Safe-Mode `/me/accounts`
+hardening `#856`, security lockfile bump `#846`, and Give v45 docs sync `#847`,
+paired with 4 additive DB migrations in `DOS/DOS.Me#2920`:
+`20270118100000_give_tingee_channels.sql`,
+`20270118150000_give_tingee_channels_p1_hardening.sql`,
+`20270118160000_give_cross_channel_pairing.sql`,
+`20270118190000_give_tingee_batch3b_p1_hardening.sql`):
+
+- Safe-Mode & Pre-Migration `/me/accounts` Tingee Guard: hides
+  `TingeeLinkPanel` and suppresses `?tingee=returned` on `/me/accounts` when
+  `isTingeeConfigured()` is `false` (Production Safe Mode with `0` `TINGEE_*`
+  env vars), and degrades `listTingeeLinks` cleanly on `42P01`/`PGRST205`
+  pre-migration deploys (`#25` / `#856`, `9b7c9f5b`).
+- Cross-Channel Tingee ↔ Statement-Import Pairing & Upload UI: allows
+  Tingee-linked receiving accounts to upload fallback bank statements on
+  `/me/statements`, pairs statement-import rows against Tingee webhook/reconcile
+  transactions via `give.bank_transaction_sources` (`DOS/DOS.Me#2906` / `#2920`,
+  `20270118160000_give_cross_channel_pairing.sql`) without double-counting the
+  ledger, aligns `override_candidate` checks on `/admin/statements`, and adds
+  duplicate confirmation & Tingee transaction labels (`#57` / `#854`,
+  `ad9cf878`).
+- Tingee 2-Key Unsigned URL-Validation Challenge & Reconcile Mock Alignment:
+  supports Tingee UAT unsigned 2-key `url-validation` webhook challenges gated
+  behind an isolated verification secret and explicit
+  `TINGEE_WEBHOOK_VERIFY_CLIENT_ID` while preserving signed body-only challenges
+  and updating `reconcile.test.ts` `TingeeClient` mocks (`#25` / `#853`,
+  `843189f3`).
+- Tingee Bank Link SDK, Bank-Link Webhook Activation & Organizer Settings UI
+  (Phase 2): integrates Tingee `create-bank-link-session` Bank Link SDK flow,
+  bank-link webhook activation with nonce/merchant parity, pending-link reuse,
+  post-unlink webhook drop, and organizer `TingeeLinkPanel` on `/me/accounts`
+  with bank eligibility differentiation (ACB vs non-supported banks) (`#25` /
+  `#851`, `c4a2ad98`).
+- Realtime `<60s` Donor Confirmation & Daily `reconcile-accounts` Cron: adds
+  `GET /api/donations/[code]/status` and `DonationStatus` live polling (including
+  post-expiry confirmations) for `<60s` donor feedback, plus daily
+  `GET /api/cron/reconcile-accounts` (`reconcileTingeeAccounts` with
+  low-discrepancy daily link rotation, bounded concurrency, 10-day outage
+  auto-backfill, bounded `after()` cursor continuation, fail-closed `401`
+  without `CRON_SECRET`, and Safe-Mode `200 { ok: true, skipped: "tingee_not_configured" }`)
+  (`#29` / `#852`, `d3467bf2`).
+- M2 Tingee Core Channel, Open API Client, HMAC-SHA512 Verifier & Webhook Route:
+  adds the `tingee` channel adapter (`apps/web/src/server/channels/tingee/`),
+  Open API client, HMAC-SHA512 signature verifier, `POST /api/webhooks/tingee`
+  (failing closed with `503` when unconfigured), inbound processor & `reprocess-inbound`
+  wiring, backed by `give.tingee_links`, `give.tingee_credentials` (Vault
+  isolation), and `give.tingee_bank_id_rules` (`#24` / `#25` / `#850`,
+  `60429ffc`, `DOS/DOS.Me#2886` / `#2907` / `#2918` / `#2920`).
+- Security Lockfile Hygiene: bumps `vite` to `8.4.4` and `semver` to `7.8.6` in
+  `pnpm-lock.yaml` (`#846` / `#848`, `87e37904`).
+- Give v45 Docs Sync: syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7 only) through Give v45 (`PR #845`,
+  `3a4041ef`) (`#847` / `#849`, `c626d9a8`).
+
 ### Give v45 (2026-12-17)
 
 Changes on `dev` since Give v44 (`67d0bf84`, Backer Pledge, Monthly Plan &
@@ -4789,3 +4868,33 @@ Promoted with JOY's approval:
   44px mobile touch targets on `/danh-muc/[slug]` & `/donations/[code]`
   (`#840` / `PR #841`, `e0a1161c`), plus Give v44 docs sync (`#835` /
   `PR #836`, `ac1d7d29`).
+
+- **Give v46 (`#24`, `#25`, `#29`, `#57`, `#846`, `#847`, Production Safe Mode —
+  M2 Tingee Auto-Reconciliation & Security Hygiene):** Give `main` merged `dev`
+  through `PR #857` (merge commit `c5109d8f5ab8f0ef37041b9d5f69efc045af0e0d`,
+  Vercel deployment `dpl_J4kZeDtQW82MsDvPaaJ8TZEbmiea`, `$0` Vercel AI Gateway
+  spend, verified live on `https://give.vn`) after selective DB promotion
+  `DOS/DOS.Me#2920` (merge commit `c5d74430888031b98dcf27ff2b0d3f7e21a470cd`,
+  4 additive M2 Tingee migrations live on Supabase Production
+  `gulptwduchsjcsbndmua`: `20270118100000_give_tingee_channels.sql`,
+  `20270118150000_give_tingee_channels_p1_hardening.sql`,
+  `20270118160000_give_cross_channel_pairing.sql`,
+  `20270118190000_give_tingee_batch3b_p1_hardening.sql` adding
+  `give.tingee_links`, `give.tingee_credentials`,
+  `give.bank_transaction_sources`, and `give.tingee_bank_id_rules`). Runs in
+  **Production Safe Mode** (`0` `TINGEE_*` env vars on Vercel Production;
+  `isTingeeConfigured() = false`; `POST /api/webhooks/tingee` fails closed with
+  `503`; `GET /api/cron/reconcile-accounts` skips cleanly with `200`;
+  `/me/accounts` hides `TingeeLinkPanel` cleanly), deploying M2 Tingee core
+  channel, Open API client, HMAC-SHA512 verifier & webhook route (`#25` /
+  `PR #850`, `60429ffc`), realtime `<60s` donor confirmation & daily
+  `reconcile-accounts` cron (`#29` / `PR #852`, `d3467bf2`), Bank Link SDK &
+  organizer settings UI (`#25` / `PR #851`, `c4a2ad98`), 2-key unsigned
+  `url-validation` challenge support (`#25` / `PR #853`, `843189f3`),
+  cross-channel Tingee ↔ statement-import pairing & upload UI (`#57` /
+  `PR #854`, `ad9cf878`), Safe-Mode `/me/accounts` hardening (`#25` /
+  `PR #856`, `9b7c9f5b`), `vite` `8.4.4` / `semver` `7.8.6` lockfile security
+  bump (`#846` / `PR #848`, `87e37904`), and Give v45 docs sync (`#847` /
+  `PR #849`, `c626d9a8`). Live UAT E2E verified on Beta (`https://beta.give.vn`);
+  Production activation awaits only Tingee Production Master Merchant enablement
+  for `Công Ty TNHH DOS` (`baas.tingee.vn`).
