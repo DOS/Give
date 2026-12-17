@@ -26,6 +26,9 @@ import {
   serializeBudgetDraft,
 } from "./budget-planner"
 
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+
 describe("budget-planner engine (DOS/Give#551)", () => {
   it("provides 4 rich Vietnamese presets that are balanced, within <= 15% contingency, and ready to publish", () => {
     expect(BUDGET_PLANNER_PRESETS).toHaveLength(4)
@@ -397,5 +400,76 @@ describe("budget-planner engine (DOS/Give#551)", () => {
     expect(recovered?.items[0].unitCostVnd).toBe("0")
     expect(recovered?.milestones[0].percent).toBe(100)
     expect(recovered?.milestones[0].proofType).toBe("bank_statement")
+  })
+
+  it("keeps all user-facing budget planner FAQs, reminders, presets, diagnostics, and exports free of raw engineering jargon (DOS/Give#838)", () => {
+    const privacyFaq = BUDGET_PLANNER_FAQS.find((f) => f.id === "budget-privacy-local")
+    expect(privacyFaq?.answer).toContain("ngay trên trình duyệt của thiết bị bạn đang dùng")
+
+    const emptyEval = evaluateBudgetPlan({
+      presetId: "scholarship",
+      campaignTitle: "Dự toán kiểm tra",
+      campaignType: "charity",
+      items: [],
+      milestones: [],
+    })
+    const highContingencyOverEval = evaluateBudgetPlan({
+      presetId: "scholarship",
+      campaignTitle: "Dự toán kiểm tra vượt mức",
+      campaignType: "charity",
+      items: [
+        { id: "1", category: "direct_aid", label: "Học bổng", quantity: 1, unitCostVnd: "70000000", notes: "" },
+        { id: "2", category: "contingency", label: "Dự phòng", quantity: 1, unitCostVnd: "30000000", notes: "" },
+      ],
+      milestones: [
+        {
+          id: "m1",
+          title: "Đợt 1",
+          allocationMode: "percent",
+          percent: 60,
+          amountVnd: "0",
+          plannedPhase: "Q1",
+          proofType: "red_invoice",
+        },
+        {
+          id: "m2",
+          title: "Đợt 2",
+          allocationMode: "percent",
+          percent: 60,
+          amountVnd: "0",
+          plannedPhase: "Q2",
+          proofType: "bank_statement",
+        },
+      ],
+    })
+
+    const sampleDraft = createDraftFromPreset("scholarship")
+    const userFacingStrings = [
+      ...BUDGET_CATEGORIES.flatMap((c) => [c.label, c.shortLabel, c.description]),
+      ...PROOF_TYPES.flatMap((p) => [p.label, p.shortLabel]),
+      ...BUDGET_DECREE93_REMINDERS.flatMap((r) => [r.articleRef, r.title, r.description]),
+      ...BUDGET_PLANNER_PRESETS.flatMap((p) => [
+        p.name,
+        p.shortName,
+        p.badgeLabel,
+        p.summary,
+        p.draft.campaignTitle,
+        ...p.draft.items.flatMap((i) => [i.label, i.notes]),
+        ...p.draft.milestones.flatMap((m) => [m.title, m.plannedPhase]),
+      ]),
+      ...BUDGET_PLANNER_FAQS.flatMap((f) => [f.question, f.answer]),
+      emptyEval.statusLabel,
+      emptyEval.statusDescription,
+      ...emptyEval.diagnostics.flatMap((d) => [d.title, d.message]),
+      highContingencyOverEval.statusLabel,
+      highContingencyOverEval.statusDescription,
+      ...highContingencyOverEval.diagnostics.flatMap((d) => [d.title, d.message]),
+      buildPlainTextBudgetSummary(sampleDraft),
+      buildMarkdownBudgetSummary(sampleDraft),
+    ]
+
+    for (const entry of userFacingStrings) {
+      expect(entry).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    }
   })
 })

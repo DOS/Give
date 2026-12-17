@@ -12,10 +12,11 @@ import {
   type CompositionEvent,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react"
 
 import { Field } from "@/components/ui/Field"
-import { InfoTip } from "@/components/ui/InfoTip"
+import { InfoTip, type InfoTipVariant } from "@/components/ui/InfoTip"
 import { formatVnd, progressPercent } from "@/lib/format"
 import { computeSponsorMatchPreview, formatSponsorMatchRatio } from "@/lib/sponsor-matching"
 import {
@@ -42,6 +43,9 @@ const INVALID_PASTE_MESSAGE = "Không thể dán định dạng này. Hãy nhậ
  * without a full page reload (DOS/Give#796).
  */
 export const PREFILL_DONATE_AMOUNT_EVENT = "give:prefill-donate-amount"
+
+/** Quick-pick VND goal presets (10tr–200tr) for campaign creation (`/tao-chien-dich`, DOS/Give#837). */
+export const CAMPAIGN_GOAL_PRESETS = [10_000_000, 20_000_000, 50_000_000, 100_000_000, 200_000_000] as const
 
 const VND_FIELD_CHANGE_EVENT = "give:vnd-field-change"
 
@@ -92,6 +96,19 @@ function isValidFieldAmount(amount: unknown, minAmount: number, maxAmount: numbe
     amount <= maxAmount &&
     amount <= MAX_VND_AMOUNT
   )
+}
+
+function parseCanonicalDigits(digits: string): number | null {
+  if (digits === "") return null
+  const parsed = Number(digits)
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_VND_AMOUNT ? parsed : null
+}
+
+function withEmittedAmount<T extends { value: number | null | undefined; emitted: number | null | undefined }>(
+  prev: T,
+  nextAmount: number | null
+): T {
+  return { ...prev, emitted: Object.is(nextAmount, prev.value) ? undefined : nextAmount }
 }
 
 /**
@@ -213,8 +230,15 @@ export function VndAmountField({
   minAmount = 1,
   maxAmount = MAX_VND_AMOUNT,
   defaultAmount,
+  value,
+  syncKey,
+  onAmountChange,
   hint,
   hintId,
+  info,
+  infoLabel,
+  infoVariant,
+  infoId,
   prefillEvent,
 }: {
   id: string
@@ -226,14 +250,28 @@ export function VndAmountField({
   minAmount?: number
   maxAmount?: number
   defaultAmount?: number
+  value?: number | null
+  syncKey?: string | number
+  onAmountChange?: (amountVnd: number | null) => void
   hint?: string
   hintId?: string
+  info?: ReactNode
+  infoLabel?: string
+  infoVariant?: InfoTipVariant
+  infoId?: string
   prefillEvent?: string | null
 }) {
-  const initialDigits = isValidFieldAmount(defaultAmount, minAmount, maxAmount)
-    ? sanitizeVndDigits(String(defaultAmount))
-    : ""
-  const initialFormatted = formatVndDigits(initialDigits)
+  const hasExternalControl = value !== undefined
+  const initialCandidate = hasExternalControl ? value : defaultAmount
+  const computedInitialDigits = hasExternalControl
+    ? isValidFieldAmount(initialCandidate, 1, MAX_VND_AMOUNT)
+      ? sanitizeVndDigits(String(initialCandidate))
+      : ""
+    : isValidFieldAmount(initialCandidate, minAmount, maxAmount)
+      ? sanitizeVndDigits(String(initialCandidate))
+      : ""
+  const [mountDigits] = useState(computedInitialDigits)
+  const [mountFormatted] = useState(() => formatVndDigits(computedInitialDigits))
   const resolvedPrefillEvent =
     prefillEvent === undefined ? (id === "donate-amount" ? PREFILL_DONATE_AMOUNT_EVENT : null) : prefillEvent
 
@@ -242,14 +280,38 @@ export function VndAmountField({
     () => true,
     () => false
   )
-  const [rawDigits, setRawDigits] = useState(initialDigits)
+  const [rawDigits, setRawDigits] = useState(computedInitialDigits)
   const [unparsedFallback, setUnparsedFallback] = useState<string | null>(null)
   const [pasteError, setPasteError] = useState<string | null>(null)
+  const [externalSyncEpoch, setExternalSyncEpoch] = useState(0)
+  const [prevControl, setPrevControl] = useState<{
+    value: number | null | undefined
+    syncKey: string | number | undefined
+    emitted: number | null | undefined
+  }>(() => ({ value, syncKey, emitted: undefined }))
+
+  if (hasExternalControl && (value !== prevControl.value || syncKey !== prevControl.syncKey)) {
+    const syncKeyChanged = syncKey !== prevControl.syncKey
+    const isEchoOfInternalEdit =
+      !syncKeyChanged && prevControl.emitted !== undefined && Object.is(value, prevControl.emitted)
+    setPrevControl({ value, syncKey, emitted: undefined })
+    if (!isEchoOfInternalEdit) {
+      const nextDigits = isValidFieldAmount(value, 1, MAX_VND_AMOUNT) ? sanitizeVndDigits(String(value)) : ""
+      setRawDigits(nextDigits)
+      setUnparsedFallback(null)
+      setPasteError(null)
+      setExternalSyncEpoch((epoch) => epoch + 1)
+    }
+  }
 
   const inputRef = useRef<HTMLInputElement>(null)
-  const lastFormattedRef = useRef(initialFormatted)
+  const lastFormattedRef = useRef(mountFormatted)
   const lastInputTypeRef = useRef<string | null>(null)
   const isComposingRef = useRef(false)
+  const didCheckPreHydrationRef = useRef(false)
+  const appliedSyncEpochRef = useRef(0)
+  const onAmountChangeRef = useRef(onAmountChange)
+  const hasExternalControlRef = useRef(hasExternalControl)
 
   const validPresets = getValidVndPresets({ min: minAmount, max: maxAmount, presets })
   const submittedValue = unparsedFallback ?? rawDigits
@@ -257,24 +319,36 @@ export function VndAmountField({
     ? null
     : matchVndPreset(rawDigits, validPresets, { min: minAmount, max: maxAmount })
 
-  const parsedAmountVnd =
-    unparsedFallback !== null || rawDigits === ""
-      ? null
-      : Number.isSafeInteger(Number(rawDigits)) && Number(rawDigits) >= 1
-        ? Number(rawDigits)
-        : null
+  const parsedAmountVnd = unparsedFallback !== null ? null : parseCanonicalDigits(rawDigits)
+
+  useIsomorphicLayoutEffect(() => {
+    onAmountChangeRef.current = onAmountChange
+    hasExternalControlRef.current = hasExternalControl
+  })
 
   // Preserve any value the donor typed (or browser autofilled) before JS hydrated.
   useIsomorphicLayoutEffect(() => {
+    if (didCheckPreHydrationRef.current) return
+    didCheckPreHydrationRef.current = true
     const input = inputRef.current
     if (!input) return
     const domValue = input.value
-    if (domValue === initialFormatted) return
+    if (domValue === mountFormatted) return
+
+    const emitPreHydration = (nextAmount: number | null) => {
+      const cb = onAmountChangeRef.current
+      if (!cb) return
+      if (hasExternalControlRef.current) {
+        setPrevControl((prev) => withEmittedAmount(prev, nextAmount))
+      }
+      cb(nextAmount)
+    }
 
     if (domValue === "") {
       lastFormattedRef.current = ""
       setUnparsedFallback(null)
       setRawDigits("")
+      emitPreHydration(null)
       return
     }
 
@@ -285,14 +359,31 @@ export function VndAmountField({
       lastFormattedRef.current = formatted
       setUnparsedFallback(null)
       setRawDigits(parsed)
+      emitPreHydration(parseCanonicalDigits(parsed))
     } else {
       // Never silently coerce a malformed pre-hydration value (e.g. "1.5" -> "15");
       // forward it as-is so server-side parseVnd rejects it transparently.
       lastFormattedRef.current = domValue
       setUnparsedFallback(domValue)
       setRawDigits("")
+      emitPreHydration(null)
     }
-  }, [initialFormatted])
+  }, [mountFormatted])
+
+  // Sync uncontrolled DOM input when external controlled `value` or `syncKey` changes (e.g. tier/template switch or restored draft).
+  useIsomorphicLayoutEffect(() => {
+    if (appliedSyncEpochRef.current === externalSyncEpoch) return
+    appliedSyncEpochRef.current = externalSyncEpoch
+
+    const formatted = formatVndDigits(rawDigits)
+    lastFormattedRef.current = formatted
+    lastInputTypeRef.current = null
+    isComposingRef.current = false
+    const input = inputRef.current
+    if (input && input.value !== formatted) {
+      input.value = formatted
+    }
+  }, [externalSyncEpoch, rawDigits])
 
   // Broadcast clean integer VND changes to sibling form components (such as `DonateImpactPreview`).
   useEffect(() => {
@@ -322,6 +413,13 @@ export function VndAmountField({
       setUnparsedFallback(null)
       setPasteError(null)
       setRawDigits(nextDigits)
+      const cb = onAmountChangeRef.current
+      if (cb) {
+        if (hasExternalControlRef.current) {
+          setPrevControl((prev) => withEmittedAmount(prev, candidate))
+        }
+        cb(candidate)
+      }
     }
     window.addEventListener(resolvedPrefillEvent, handlePrefill)
     return () => window.removeEventListener(resolvedPrefillEvent, handlePrefill)
@@ -339,12 +437,20 @@ export function VndAmountField({
 
     const form = input.form
     const handleReset = () => {
-      lastFormattedRef.current = initialFormatted
+      lastFormattedRef.current = mountFormatted
       lastInputTypeRef.current = null
       isComposingRef.current = false
       setUnparsedFallback(null)
       setPasteError(null)
-      setRawDigits(initialDigits)
+      setRawDigits(mountDigits)
+      const cb = onAmountChangeRef.current
+      if (cb) {
+        const resetAmount = parseCanonicalDigits(mountDigits)
+        if (hasExternalControlRef.current) {
+          setPrevControl((prev) => withEmittedAmount(prev, resetAmount))
+        }
+        cb(resetAmount)
+      }
     }
     form?.addEventListener("reset", handleReset)
 
@@ -352,7 +458,15 @@ export function VndAmountField({
       input.removeEventListener("beforeinput", handleBeforeInput)
       form?.removeEventListener("reset", handleReset)
     }
-  }, [initialDigits, initialFormatted])
+  }, [mountDigits, mountFormatted])
+
+  function notifyAmountChange(nextAmountVnd: number | null) {
+    if (!onAmountChange) return
+    if (hasExternalControl) {
+      setPrevControl((prev) => withEmittedAmount(prev, nextAmountVnd))
+    }
+    onAmountChange(nextAmountVnd)
+  }
 
   function applyDomEdit(formatted: string, caret: number, nextRawDigits: string) {
     const input = inputRef.current
@@ -368,6 +482,7 @@ export function VndAmountField({
     setUnparsedFallback(null)
     setPasteError(null)
     setRawDigits(nextRawDigits)
+    notifyAmountChange(parseCanonicalDigits(nextRawDigits))
   }
 
   function applyValidatedTextInsertion(input: HTMLInputElement, insertedText: string) {
@@ -466,13 +581,28 @@ export function VndAmountField({
     setUnparsedFallback(null)
     setPasteError(null)
     setRawDigits(nextDigits)
+    notifyAmountChange(parseCanonicalDigits(nextDigits))
   }
 
+  const hasInfo =
+    typeof info === "string" ? info.trim().length > 0 : info !== undefined && info !== null && info !== false
+  const resolvedInfoId = hasInfo ? (infoId ?? `${id}-info`) : null
   const pasteErrorId = `${id}-paste-error`
-  const describedBy = [hint && hintId ? hintId : null, pasteError ? pasteErrorId : null].filter(Boolean).join(" ")
+  const describedBy = [hint && hintId ? hintId : null, resolvedInfoId, pasteError ? pasteErrorId : null]
+    .filter(Boolean)
+    .join(" ")
 
   return (
-    <Field htmlFor={id} label={label} hint={hint} hintId={hintId}>
+    <Field
+      htmlFor={id}
+      label={label}
+      hint={hint}
+      hintId={hintId}
+      info={info}
+      infoLabel={infoLabel}
+      infoVariant={infoVariant}
+      infoId={infoId}
+    >
       {validPresets.length > 0 && (
         <div role="group" aria-label={presetGroupLabel} className="mb-3 flex flex-wrap gap-2">
           {validPresets.map((preset) => {
@@ -484,7 +614,7 @@ export function VndAmountField({
                 aria-pressed={selected}
                 onClick={() => handlePresetClick(preset)}
                 className={clsx(
-                  "hit-area inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded px-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors duration-150",
+                  "hit-area inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded px-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors duration-150 motion-reduce:transition-none sm:min-h-9",
                   selected ? "bg-primary-soft text-primary" : "bg-surface text-fg hover:bg-border"
                 )}
               >
@@ -505,7 +635,7 @@ export function VndAmountField({
         placeholder={placeholder}
         aria-describedby={describedBy || undefined}
         aria-invalid={pasteError ? true : undefined}
-        defaultValue={initialFormatted}
+        defaultValue={mountFormatted}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}

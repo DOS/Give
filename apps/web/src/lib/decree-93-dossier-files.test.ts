@@ -787,8 +787,15 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     expect(readme).toContain("https://give.vn/minh-bach#kiem-chung-ho-so")
     expect(readme).toContain(REPORT_URL)
     expect(readme).toContain(STATEMENT_URL)
+    expect(readme).toContain("số tiền VND ghi chính xác từng đồng dạng chuỗi số nguyên, không chứa dữ liệu cá nhân")
+    expect(readme).toContain(
+      "Sao kê giao dịch công khai chuẩn tiếng Việt cho Excel, đã vô hiệu hóa công thức bảng tính"
+    )
 
     const combined = files.map((f) => f.content).join("\n")
+    expect(combined).not.toMatch(
+      /(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])|zero-PII|Web\s*Crypto|UTF-8\s*BOM/iu
+    )
     for (const forbidden of [
       CAMPAIGN_ID,
       MILESTONE_1,

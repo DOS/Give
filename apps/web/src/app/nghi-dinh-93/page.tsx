@@ -73,7 +73,7 @@ const PRACTICAL_PILLARS: readonly {
       "Công khai sao kê đầu vào – đầu ra, chứng từ đã che CCCD/SĐT theo Nghị định 13/2023 và xuất Báo cáo A4/PDF kèm mã QR đối chiếu.",
     detailsSummary: "Xem chi tiết quy trình",
     details:
-      "Bản tin cập nhật tài chính tại /me/campaigns/[id] có bộ quét PII cục bộ bảo vệ SĐT/CCCD/mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ; hóa đơn và biên bản giao nhận che CCCD/SĐT cục bộ trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn; soạn báo cáo tổng kết tác động và tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán chính xác bằng BigInt, quét & che ẩn PII 1 chạm cục bộ theo Nghị định 13/2023); đồng thời in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR đối chiếu trực tiếp về /sao-ke (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
+      "Bản tin cập nhật tài chính trong trang quản lý chiến dịch có bộ quét dữ liệu cá nhân cục bộ bảo vệ số điện thoại, CCCD và mã bệnh nhân mà vẫn giữ nguyên số tiền VNĐ; hóa đơn và biên bản giao nhận được che CCCD, số điện thoại trực tiếp ngay trên trình duyệt kèm tùy chọn AI đối chiếu hóa đơn; mục báo cáo tổng kết tác động hỗ trợ soạn báo cáo kết thúc chiến dịch và tóm tắt tri ân (đối soát số dư quyết toán chính xác đến từng đồng VNĐ, quét & che ẩn dữ liệu cá nhân 1 chạm cục bộ theo Nghị định 13/2023); đồng thời trang báo cáo minh bạch của từng chiến dịch cho phép in hoặc xuất PDF khổ A4 trực tiếp trên trình duyệt kèm mã QR đối chiếu về trang sao kê công khai (không tạo hay lưu tệp PDF trên máy chủ) và lưu trữ bản gốc.",
     href: "/minh-bach",
     linkLabel: "Xem sổ cái minh bạch trực tiếp →",
   },
@@ -240,11 +240,11 @@ export default function Decree93ChecklistPage() {
             <p className="mt-1 max-w-[68ch] text-sm text-muted">
               Tích hợp sẵn thang điểm sẵn sàng Nghị định 93 theo thời gian thực (0–100) ngay khi soạn thảo, kiểm tra
               chéo DOSafe và Trợ lý AI gợi ý viết câu chuyện, chia mốc giải ngân (áp dụng 1 chạm, không tự ghi đè); đăng
-              bản tin cập nhật tiến độ tại /me/campaigns/[id] có bộ quét &amp; che ẩn PII 1 chạm cục bộ theo Nghị định
-              13/2023 (giữ nguyên số tiền VNĐ, nhắc đặt Công khai với cập nhật tài chính); soạn báo cáo tổng kết tác
-              động &amp; tóm tắt tri ân tại /me/campaigns/[id]#impact-report (đối soát số dư quyết toán bằng BigInt); in
-              / xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt tại /chien-dich/[slug]/bao-cao kèm mã QR
-              đối chiếu trực tiếp về /sao-ke.
+              bản tin cập nhật tiến độ trong trang quản lý chiến dịch có bộ quét &amp; che ẩn dữ liệu cá nhân 1 chạm cục
+              bộ theo Nghị định 13/2023 (giữ nguyên số tiền VNĐ, nhắc đặt Công khai với cập nhật tài chính); soạn báo
+              cáo tổng kết tác động &amp; tóm tắt tri ân cuối chiến dịch (đối soát số dư quyết toán chính xác đến từng
+              đồng); đồng thời in hoặc xuất Báo cáo minh bạch khổ A4/PDF trực tiếp trên trình duyệt trên trang báo cáo
+              công khai của từng chiến dịch kèm mã QR đối chiếu trực tiếp về sổ cái sao kê công khai.
             </p>
           </details>
 

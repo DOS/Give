@@ -132,7 +132,10 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(doc.querySelector('input[type="radio"][name="kind"][value="creative"]')?.hasAttribute("checked")).toBe(false)
     expect(doc.querySelector("#preview_title")).not.toBeNull()
     expect(doc.querySelector("#preview_goal")).not.toBeNull()
-    expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("0% giữ hộ tiền")
+    expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain(
+      "0% giữ hộ tiền (Give không giữ tiền):"
+    )
+    expect(doc.body.textContent).not.toMatch(/zero-custody/i)
     expect(doc.querySelector("[data-zero-custody-preview]")?.textContent).toContain("Nghị định 93/2021")
 
     const loginCta = doc.querySelector("[data-launch-login-cta]")
@@ -292,6 +295,10 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     expect(formDoc.querySelector('input[type="radio"][name="type"][value="give"]')?.hasAttribute("checked")).toBe(false)
     expect(formDoc.querySelector("#title")?.getAttribute("value")).toBe("Kỳ Sử Đại Việt mùa 2")
     expect(formDoc.querySelector("#goal_amount")?.getAttribute("value")).toBe("80.000.000")
+    expect(formDoc.querySelectorAll('input[name="goal_amount"]')).toHaveLength(1)
+    expect(
+      formDoc.querySelectorAll('[role="group"][aria-label="Chọn nhanh mức mục tiêu"] button[type="button"]')
+    ).toHaveLength(5)
   })
 
   it.each([

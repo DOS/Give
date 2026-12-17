@@ -329,8 +329,8 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
             <li className="flex items-start gap-3">
               <CheckIcon width={16} height={16} className="mt-1 shrink-0 text-primary" />
               <span>
-                <strong className="font-semibold">0% giữ hộ tiền (Zero-Custody):</strong> Chuyển khoản trực tiếp qua
-                VietQR vào tài khoản riêng đứng tên bạn; miễn phí nền tảng 0% cho chiến dịch từ thiện.
+                <strong className="font-semibold">0% giữ hộ tiền (Give không giữ tiền):</strong> Chuyển khoản trực tiếp
+                qua VietQR vào tài khoản riêng đứng tên bạn; miễn phí nền tảng 0% cho chiến dịch từ thiện.
               </span>
             </li>
             <li className="flex items-start gap-3">

@@ -13,7 +13,7 @@ import { AssistantPageClient } from "./AssistantPageClient"
 
 const PAGE_TITLE = "Trợ lý AI Give · Hỏi đáp minh bạch thiện nguyện & Nghị định 93"
 const PAGE_DESCRIPTION =
-  "Trợ lý AI tiếng Việt (powered by DOS Claw) giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình không giữ tiền (zero-custody), lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và cách nhận diện chiến dịch rủi ro trên Give."
+  "Trợ lý AI tiếng Việt do DOS Claw vận hành giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và cách nhận diện chiến dịch rủi ro trên Give."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -36,9 +36,9 @@ export const ASSISTANT_PAGE_FAQS: readonly {
 }[] = [
   {
     id: "assistant-what-it-helps",
-    question: "Trợ lý AI Give (powered by DOS Claw) hỗ trợ được những nội dung nào?",
+    question: "Trợ lý AI Give (vận hành bởi DOS Claw) hỗ trợ được những nội dung nào?",
     answer:
-      "Trợ lý AI Give giải đáp nhanh bằng tiếng Việt các quy định chính của Nghị định 93/2021/NĐ-CP (tài khoản chuyên biệt Điều 17, thời hạn 90 ngày, giải ngân Điều 18–20), cách hoạt động của mô hình không giữ tiền (zero-custody), cách lập bảng dự toán và mốc giải ngân, chương trình tài trợ đối ứng CSR 1:1 cho doanh nghiệp, cũng như các dấu hiệu cờ đỏ cần kiểm tra trước khi quyên góp.",
+      "Trợ lý AI Give giải đáp nhanh bằng tiếng Việt các quy định chính của Nghị định 93/2021/NĐ-CP: tài khoản chuyên biệt (Điều 17), trần tiếp nhận không quá 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân thực hiện thông báo và dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài phạm vi Nghị định 93 không chịu trần 90 ngày này), giải ngân và công khai sao kê (Điều 18–20). Ngoài ra trợ lý còn hướng dẫn về mô hình nền tảng không giữ tiền quyên góp, lập bảng dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện dấu hiệu cờ đỏ với DOSafe.",
   },
   {
     id: "assistant-not-legal-advice",
@@ -50,13 +50,13 @@ export const ASSISTANT_PAGE_FAQS: readonly {
     id: "assistant-privacy-decree13",
     question: "Hội thoại với Trợ lý AI có bị lưu dữ liệu cá nhân theo Nghị định 13/2023 không?",
     answer:
-      "Hội thoại trên trình duyệt chỉ lưu tạm trong bộ nhớ phiên hiện tại (RAM) và bị xóa hoàn toàn khi bạn bấm “Cuộc trò chuyện mới” hoặc tải lại trang; Give không ghi lịch sử hội thoại hay mã phiên vào localStorage/sessionStorage. Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hay hồ sơ y tế nhạy cảm.",
+      "Hội thoại chỉ lưu tạm ngay trong phiên trang web đang mở và bị xóa hoàn toàn khi bạn bấm “Cuộc trò chuyện mới” hoặc tải lại trang; Give không ghi lịch sử hội thoại hay mã phiên vào bộ nhớ lưu trữ của trình duyệt. Trên máy chủ, câu hỏi được lọc dữ liệu cá nhân và xử lý tạm thời không lưu trữ qua trợ lý AI DOS Claw hoặc bộ hướng dẫn cục bộ tất định (không đi qua cổng chuyển tiếp AI bên thứ ba và không lưu nội dung trò chuyện vào cơ sở dữ liệu). Để bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP, vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hay hồ sơ y tế nhạy cảm.",
   },
   {
     id: "assistant-availability-fallback",
-    question: "Điều gì xảy ra nếu DOS Claw Agent đang khởi động lại hoặc tạm bận?",
+    question: "Điều gì xảy ra nếu dịch vụ trợ lý AI DOS Claw đang khởi động lại hoặc tạm bận?",
     answer:
-      "Khi DOS Claw Agent đang khởi động lại hoặc tạm thời quá tải, hệ thống sẽ tự động chuyển sang chế độ Hướng dẫn chuẩn Give bằng tiếng Việt hoặc hiển thị thời gian chờ đề xuất để bạn thử lại câu hỏi vừa gửi mà không bị trùng lặp yêu cầu.",
+      "Khi dịch vụ trợ lý AI DOS Claw đang khởi động lại hoặc tạm thời quá tải, hệ thống sẽ tự động chuyển liền mạch sang bộ hướng dẫn cục bộ tất định bằng tiếng Việt ngay trên Give (không phụ thuộc cổng trung gian AI bên ngoài) hoặc hiển thị thời gian chờ đề xuất để bạn thử lại câu hỏi vừa gửi mà không bị trùng lặp yêu cầu.",
   },
 ]
 
@@ -75,7 +75,7 @@ const ASSISTANT_TOPICS: readonly {
     badge: "Nghị định 93/2021",
     title: "Tuân thủ tài khoản chuyên biệt & công khai sao kê",
     description:
-      "Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, mốc thời hạn tiếp nhận 90 ngày, quy trình phối hợp UBND địa phương và chuẩn công khai sao kê trên Give.",
+      "Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24), phối hợp UBND địa phương và chuẩn công khai sao kê.",
     href: "/nghi-dinh-93",
     linkLabel: "Mở công cụ tự kiểm tra Nghị định 93 →",
   },
@@ -95,7 +95,7 @@ const ASSISTANT_TOPICS: readonly {
     badge: "AI & DOSafe",
     title: "Nhận diện cờ đỏ gian lận & kiểm tra an toàn",
     description:
-      "Rà soát các dấu hiệu giả mạo kêu gọi từ thiện, hiểu mô hình không giữ tiền (zero-custody) và chuyển sang công cụ kiểm tra 4 lớp AI & DOSafe.",
+      "Rà soát các dấu hiệu giả mạo kêu gọi từ thiện, hiểu mô hình nền tảng không giữ tiền quyên góp và chuyển sang công cụ kiểm tra 4 lớp AI & DOSafe.",
     href: "/kiem-tra-ai",
     linkLabel: "Kiểm tra chiến dịch bằng AI & DOSafe →",
   },
@@ -123,13 +123,13 @@ export default function PublicAssistantPage() {
         <div className="container-page pt-12 pb-16 sm:pt-16 lg:py-24">
           <div className="min-w-0">
             <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
-              Trợ lý AI Give · Powered by DOS Claw
+              Trợ lý AI Give · Vận hành bởi DOS Claw
             </Badge>
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Hỏi đáp tức thì bằng tiếng Việt về quy định Nghị định 93/2021/NĐ-CP, mô hình gây quỹ không giữ tiền
-              (zero-custody), cách lập dự toán &amp; mốc giải ngân, tài trợ đối ứng CSR 1:1 và cách kiểm tra độ tin cậy
-              chiến dịch trên Give.
+              Hỏi đáp tức thì bằng tiếng Việt về quy định Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên
+              góp, cách lập dự toán &amp; mốc giải ngân, tài trợ đối ứng CSR 1:1 và cách kiểm tra độ tin cậy chiến dịch
+              trên Give.
             </p>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
@@ -176,9 +176,9 @@ export default function PublicAssistantPage() {
           data-assistant-disclaimer
         >
           <p className="max-w-[68ch] text-sm text-fg">
-            Nội dung do Trợ lý AI Give (powered by DOS Claw) cung cấp chỉ mang tính hướng dẫn tham khảo về quy trình
-            minh bạch thiện nguyện, không thay thế tư vấn pháp lý chính thức hoặc kết luận thẩm định của cơ quan chức
-            năng.
+            Nội dung do Trợ lý AI Give (vận hành bởi DOS Claw kèm bộ hướng dẫn cục bộ tất định) cung cấp chỉ mang tính
+            hướng dẫn tham khảo về quy trình minh bạch thiện nguyện, không thay thế tư vấn pháp lý chính thức hoặc kết
+            luận thẩm định của cơ quan chức năng.
           </p>
           <p className="max-w-[68ch] text-sm text-muted">
             Vui lòng không nhập số CCCD, số tài khoản ngân hàng đầy đủ, số điện thoại cá nhân hoặc dữ liệu nhạy cảm. Hội

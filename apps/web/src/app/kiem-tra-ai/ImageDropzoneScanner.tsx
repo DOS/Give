@@ -473,11 +473,11 @@ export function ImageDropzoneScanner({
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted" data-decree-13-banner>
                 <LockIcon width={16} height={16} className="shrink-0 text-primary" />
-                <span>JPEG, PNG, WebP (≤ 4,5 MB) · Ảnh chỉ đọc tạm trên RAM, không lưu máy chủ</span>
-                <InfoTip label="Chi tiết định dạng ảnh và bảo mật RAM theo Nghị định 13">
-                  Hỗ trợ ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản hoặc ảnh sao kê. Ảnh chỉ đọc tạm
-                  trên bộ nhớ RAM để AI trích xuất và tự động tra cứu DOSafe (47 ngân hàng NAPAS), không lưu xuống đĩa
-                  hay máy chủ theo Nghị định 13/2023.
+                <span>JPEG, PNG, WebP (≤ 4,5 MB) · Xử lý tạm thời để phân tích, không lưu trữ</span>
+                <InfoTip label="Chi tiết định dạng ảnh và cơ chế xử lý tạm thời theo Nghị định 13">
+                  Hỗ trợ ảnh chụp bài kêu gọi Facebook/Zalo, biên nhận chuyển khoản hoặc ảnh sao kê. Ảnh chỉ được gửi xử
+                  lý tạm thời để AI trích xuất thông tin và tự động tra cứu DOSafe (47 ngân hàng NAPAS), hoàn toàn không
+                  lưu lại trên máy chủ hay cơ sở dữ liệu theo Nghị định 13/2023.
                 </InfoTip>
               </div>
             </div>
@@ -512,7 +512,7 @@ export function ImageDropzoneScanner({
           </div>
         </div>
 
-        {/* RAM-only Preview Strip */}
+        {/* Ephemeral Preview Strip */}
         {(previewUrl || selectedFileMeta) && (
           <div className="mt-6 flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-4">
@@ -520,7 +520,7 @@ export function ImageDropzoneScanner({
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={previewUrl}
-                  alt="Xem trước ảnh chụp đang xử lý tạm trên RAM"
+                  alt="Xem trước ảnh chụp đang chọn trên trình duyệt"
                   className="size-20 shrink-0 rounded border border-border bg-raised object-cover"
                   data-image-scan-preview
                 />
@@ -531,7 +531,7 @@ export function ImageDropzoneScanner({
                 </p>
                 <p className="text-sm text-muted tabular-nums">
                   {selectedFileMeta?.sizeLabel ? `${selectedFileMeta.sizeLabel} · ` : ""}
-                  Chỉ lưu tạm trên bộ nhớ RAM trình duyệt
+                  Ảnh xem trước tạm thời ngay trên trình duyệt (không lưu trữ)
                 </p>
                 {scanning && (
                   <p

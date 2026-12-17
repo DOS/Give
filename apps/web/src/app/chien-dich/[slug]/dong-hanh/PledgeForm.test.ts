@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { formatVnd } from "@/lib/format"
-import { NO_REWARD, type PublicRewardTier } from "@/lib/pledges"
+import { NO_REWARD, pledgeSchema, type PublicRewardTier } from "@/lib/pledges"
 
 import { PledgeForm, type PledgeDefaults } from "./PledgeForm"
 
@@ -83,13 +83,27 @@ function amountInput() {
   return container.querySelector<HTMLInputElement>("#pledge-amount")!
 }
 
-function typeAmount(value: string) {
+function typeAmount(value: string, caret: number = value.length) {
   // Use the native setter so React observes a user edit rather than updating its value tracker.
   act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(amountInput(), value)
-    amountInput().dispatchEvent(new Event("input", { bubbles: true }))
+    const input = amountInput()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value)
+    input.setSelectionRange(caret, caret)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
   })
-  expect(amountInput().value).toBe(value)
+}
+
+function pasteAmount(text: string) {
+  const input = amountInput()
+  input.focus()
+  input.setSelectionRange(0, input.value.length)
+  const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent
+  Object.defineProperty(event, "clipboardData", {
+    value: { getData: (type: string) => (type === "text" ? text : "") },
+  })
+  act(() => {
+    input.dispatchEvent(event)
+  })
 }
 
 function expectAmount(amount: number) {
@@ -188,18 +202,20 @@ describe("PledgeForm (DOS/Give#216)", () => {
       expectHint(300_000)
     })
 
-    it("preserves a typed custom amount above both minimums, including its input formatting", () => {
+    it("preserves a typed custom amount above both minimums with live Vietnamese dot formatting", () => {
       renderForm()
       typeAmount("500,000")
+      expect(amountInput().value).toBe("500.000")
       choose(HIGH)
-      expect(amountInput().value).toBe("500,000")
+      expect(amountInput().value).toBe("500.000")
       expectHint(300_000)
       choose(LOW)
-      expect(amountInput().value).toBe("500,000")
+      expect(amountInput().value).toBe("500.000")
       expectHint(100_000)
       choose(NO_REWARD)
-      expect(amountInput().value).toBe("500,000")
+      expect(amountInput().value).toBe("500.000")
       expectHint(20_000)
+      expect(new FormData(container.querySelector("form")!).getAll("amount")).toEqual(["500000"])
     })
 
     it("uses the campaign minimum when it exceeds a reward tier's minimum", () => {
@@ -224,7 +240,7 @@ describe("PledgeForm (DOS/Give#216)", () => {
       expect(shippingFieldset()).toBeUndefined()
       expect(
         container.querySelector(
-          '[name="ship_recipient"], [name="ship_phone"], [name="ship_address"], #ship-address-hint'
+          '[name="ship_recipient"], [name="ship_phone"], [name="ship_address"], #ship-address-info'
         )
       ).toBeNull()
     })
@@ -252,11 +268,11 @@ describe("PledgeForm (DOS/Give#216)", () => {
           expect(fieldset.querySelector(`label[for="${id}"]`)?.textContent).toBe(label)
         }
         expect(fieldset.querySelector('[name="ship_address"]')?.getAttribute("aria-describedby")).toBe(
-          "ship-address-hint"
+          "ship-address-info"
         )
-        expect(fieldset.querySelector("#ship-address-hint")?.textContent).toContain(
-          "Chỉ người tạo dự án thấy địa chỉ này"
-        )
+        const shipAddressInfo = fieldset.querySelector("#ship-address-info")
+        expect(shipAddressInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+        expect(shipAddressInfo?.textContent).toContain("Chỉ người tạo dự án thấy địa chỉ này")
         const note = Array.from(fieldset.querySelectorAll("p")).find((p) => p.textContent === shippingNote)
         expect(!!note).toBe(shippingNote !== null)
       }
@@ -270,9 +286,90 @@ describe("PledgeForm (DOS/Give#216)", () => {
       expect(shippingFieldset()).toBeUndefined()
       expect(
         container.querySelector(
-          '[name="ship_recipient"], [name="ship_phone"], [name="ship_address"], #ship-address-hint'
+          '[name="ship_recipient"], [name="ship_phone"], [name="ship_address"], #ship-address-info'
         )
       ).toBeNull()
+    })
+  })
+
+  describe("VndAmountField live editing, paste safety, and InfoTip progressive disclosure (DOS/Give#837)", () => {
+    it("re-formats edits, chips, and VND pastes cleanly and submits digits for pledgeSchema", () => {
+      renderForm({ defaults: { tier: LOW, amount: 200_000 } })
+      const form = container.querySelector("form")!
+      expectAmount(200_000)
+
+      // Backspace last zero on "200.000" -> "20.000" (clean integer "20000")
+      amountInput().focus()
+      typeAmount("200.00", 6)
+      expect(amountInput().value).toBe("20.000")
+      expect(new FormData(form).getAll("amount")).toEqual(["20000"])
+
+      // Restore 200.000 via quick-pick chip, then append digit -> "2.000.000" ("2000000")
+      const chips = [...container.querySelectorAll<HTMLButtonElement>('[role="group"] button[type="button"]')]
+      const chip200k = chips.find((btn) => btn.textContent === "200.000\u00a0₫")!
+      expect(chip200k.classList.contains("min-h-11")).toBe(true)
+      act(() => chip200k.click())
+      expect(amountInput().value).toBe("200.000")
+
+      typeAmount("200.0000", 8)
+      expect(amountInput().value).toBe("2.000.000")
+      expect(new FormData(form).getAll("amount")).toEqual(["2000000"])
+
+      // Reset to 200.000 then prepend "1" -> "1.200.000" ("1200000")
+      act(() => chip200k.click())
+      typeAmount("1200.000", 1)
+      expect(amountInput().value).toBe("1.200.000")
+      expect(new FormData(form).getAll("amount")).toEqual(["1200000"])
+
+      // Pasting "500.000 VND" / "500.000 VNĐ" / "500.000 ₫" produces valid pledgeSchema payload
+      for (const pasted of ["500.000 VND", "500.000 VNĐ", "500.000 ₫"]) {
+        pasteAmount(pasted)
+        expect(amountInput().value).toBe("500.000")
+        const data = new FormData(form)
+        const parsed = pledgeSchema.safeParse({
+          tier: String(data.get("tier") ?? ""),
+          amount: String(data.get("amount") ?? ""),
+          anonymous: String(data.get("anonymous") ?? ""),
+          public_name: String(data.get("public_name") ?? ""),
+          message: String(data.get("message") ?? ""),
+        })
+        expect(parsed.success).toBe(true)
+        if (parsed.success) {
+          expect(parsed.data.amount).toBe(500_000)
+        }
+      }
+    })
+
+    it("moves multi-sentence helper copy into InfoTip disclosures without toggling checkbox", () => {
+      renderForm({ defaults: { tier: HIGH, shipping: SHIPPING } })
+      const form = container.querySelector("form")!
+
+      // Only the 1-line dynamic tier minimum hint uses .hint; zero multi-sentence inline text walls
+      const hints = [...form.querySelectorAll(".hint")]
+      expect(hints.map((el) => el.id)).toEqual(["pledge-amount-hint"])
+      expect(form.querySelector("#ship-address-hint")).toBeNull()
+      expect(form.querySelector("#pledge-anonymous-hint")).toBeNull()
+      expect(form.querySelector("#pledge-message-hint")).toBeNull()
+
+      // Anonymous checkbox has sibling InfoTip outside <label for="pledge-anonymous">
+      const anonInput = form.querySelector<HTMLInputElement>("#pledge-anonymous")!
+      expect(anonInput.getAttribute("aria-describedby")).toBe("pledge-anonymous-info")
+      const anonPopover = form.querySelector("#pledge-anonymous-info")!
+      expect(anonPopover.getAttribute("data-slot")).toBe("infotip-popover")
+      expect(anonPopover.getAttribute("role")).toBe("tooltip")
+      expect(anonPopover.textContent).toContain("Trang sao kê công khai của ngân hàng")
+
+      const anonTrigger = anonPopover.parentElement!.querySelector<HTMLButtonElement>('[data-slot="infotip-trigger"]')!
+      expect(anonTrigger.closest("label")).toBeNull()
+      expect(anonInput.checked).toBe(false)
+      act(() => anonTrigger.click())
+      expect(anonInput.checked).toBe(false)
+
+      // Message textarea carries Field InfoTip disclosure
+      const messageField = form.querySelector<HTMLTextAreaElement>("#pledge-message")!
+      expect(messageField.getAttribute("aria-describedby")).toBe("pledge-message-info")
+      expect(form.querySelector("#pledge-message-info")?.getAttribute("data-slot")).toBe("infotip-popover")
+      expect(form.querySelector("#pledge-message-info")?.textContent).toContain("Tường lời chúc")
     })
   })
 

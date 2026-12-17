@@ -285,6 +285,22 @@ const nextConfig: NextConfig = {
         destination: "/doanh-nghiep",
         statusCode: 301,
       },
+      // Intuitive Vietnamese legal shortcut aliases → canonical legal slugs (DOS/Give#838).
+      {
+        source: "/quyen-rieng-tu",
+        destination: "/bao-mat",
+        statusCode: 301,
+      },
+      {
+        source: "/chinh-sach-bao-mat",
+        destination: "/bao-mat",
+        statusCode: 301,
+      },
+      {
+        source: "/dieu-khoan-su-dung",
+        destination: "/dieu-khoan",
+        statusCode: 301,
+      },
     ]
   },
   async headers() {

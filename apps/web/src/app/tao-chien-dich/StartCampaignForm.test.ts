@@ -434,6 +434,67 @@ describe("StartCampaignForm (DOS/Give#338 & #761)", () => {
       })
     }
   })
+
+  it("supports 10tr–200tr goal presets, live dot formatting, and VND pastes in FormData (DOS/Give#837)", () => {
+    renderForm()
+
+    const form = container.querySelector<HTMLFormElement>("form")!
+    const group = container.querySelector('[role="group"][aria-label="Chọn nhanh mức mục tiêu"]')!
+    expect(group).toBeTruthy()
+    const presetButtons = [...group.querySelectorAll<HTMLButtonElement>('button[type="button"]')]
+    expect(presetButtons.map((b) => b.textContent)).toEqual([
+      "10.000.000\u00a0₫",
+      "20.000.000\u00a0₫",
+      "50.000.000\u00a0₫",
+      "100.000.000\u00a0₫",
+      "200.000.000\u00a0₫",
+    ])
+    for (const btn of presetButtons) {
+      expect(btn.classList.contains("min-h-11")).toBe(true)
+    }
+
+    const emptyScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+    setInputValue(titleInput(), "Xây cầu dân sinh bản Nậm Pồ")
+
+    // Tap 50.000.000 ₫ preset chip -> formats #goal_amount, submits "50000000", and updates CampaignPreflightAssistant
+    act(() => {
+      presetButtons[2].click()
+    })
+    expect(goalInput().value).toBe("50.000.000")
+    expect(presetButtons[2].getAttribute("aria-pressed")).toBe("true")
+    expect(new FormData(form).getAll("goal_amount")).toEqual(["50000000"])
+    const chipScore = Number.parseInt(container.querySelector("[data-preflight-score]")?.textContent ?? "0", 10)
+    expect(chipScore).toBeGreaterThan(emptyScore)
+
+    // Backspace last zero on "50.000.000" -> "5.000.000" ("5000000")
+    goalInput().focus()
+    setInputValue(goalInput(), "50.000.00")
+    expect(goalInput().value).toBe("5.000.000")
+    expect(new FormData(form).getAll("goal_amount")).toEqual(["5000000"])
+
+    // Paste "150.000.000 VNĐ" -> "150.000.000" ("150000000") accepted by newCampaignSchema
+    goalInput().setSelectionRange(0, goalInput().value.length)
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: { getData: (type: string) => (type === "text" ? "150.000.000 VNĐ" : "") },
+    })
+    act(() => {
+      goalInput().dispatchEvent(pasteEvent)
+    })
+    expect(goalInput().value).toBe("150.000.000")
+    const formData = new FormData(form)
+    expect(formData.getAll("goal_amount")).toEqual(["150000000"])
+
+    const parsed = newCampaignSchema.safeParse({
+      type: String(formData.get("type") ?? ""),
+      title: String(formData.get("title") ?? ""),
+      goal_amount: String(formData.get("goal_amount") ?? ""),
+    })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) {
+      expect(parsed.data.goal_amount).toBe(150_000_000)
+    }
+  })
 })
 
 describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", () => {
@@ -481,7 +542,10 @@ describe("PublicLaunchStepPreview & launch-draft sanitization (DOS/Give#761)", (
 
     const loginCta = container.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")!
     expect(loginCta.getAttribute("href")).toBe("/auth/login?return_path=%2Ftao-chien-dich")
-    expect(container.querySelector("[data-zero-custody-preview]")?.textContent).toContain("Nghị định 93/2021")
+    const zeroCustodyText = container.querySelector("[data-zero-custody-preview]")?.textContent ?? ""
+    expect(zeroCustodyText).toContain("0% giữ hộ tiền (Give không giữ tiền):")
+    expect(zeroCustodyText).not.toMatch(/zero-custody/i)
+    expect(zeroCustodyText).toContain("Nghị định 93/2021")
 
     // Switch to Dự án sáng tạo (creative)
     const creativeRadio = container.querySelector<HTMLInputElement>('input[name="kind"][value="creative"]')!

@@ -12,6 +12,9 @@ const RAW_PALETTE_REGEX =
 
 const LEGACY_EN_ROUTES = new Set(["/about", "/terms", "/privacy", "/contact", "/campaigns", "/demo", "/transparency"])
 
+const FORBIDDEN_JARGON_REGEX =
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+
 function renderPrivacyPage() {
   const html = renderToStaticMarkup(createElement(PrivacyPage)).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
@@ -44,12 +47,12 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     })
   })
 
-  it("covers Decree 13/2023/NĐ-CP, PII masking, zero-upload local tools, DOS.Me OAuth 2.1 PKCE, and Article 9 rights", () => {
+  it("covers Decree 13/2023/NĐ-CP, personal data masking, browser-local tools, truthful DOSafe + DOS Claw AI architecture, DOS.Me OAuth 2.1, and Article 9 rights", () => {
     const { doc } = renderPrivacyPage()
     const text = doc.body.textContent ?? ""
 
     // Effective date & Decree 13 alignment.
-    expect(text).toContain("Cập nhật lần cuối: 11/12/2026")
+    expect(text).toContain("Cập nhật lần cuối: 17/12/2026")
     expect(text).toContain("Nghị định 13/2023/NĐ-CP")
     expect(text).toContain("tối thiểu hóa dữ liệu")
 
@@ -66,48 +69,55 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     }
     expect(minimizationSection?.textContent).toContain("Google Analytics Opt-out Browser Add-on")
 
-    // PII masking & anonymous donation guarantee.
-    expect(text).toContain("PII Masking")
+    // Personal data masking & anonymous donation guarantee.
+    expect(text).toContain("ẩn danh dữ liệu cá nhân nhạy cảm trên sao kê")
     expect(text).toContain("****XXXX")
     expect(text).toContain("CCCD")
     expect(text).toContain("ủng hộ ẩn danh")
 
-    // Decree 13 disbursement evidence browser-local PII redaction & opt-in RAM-only AI check (DOS/Give#641).
+    // Decree 13 disbursement evidence browser-local redaction & opt-in ephemeral AI check (DOS/Give#641, #838).
     const maskingSection = doc.getElementById("an-danh-sao-ke")
-    expect(maskingSection?.textContent).toContain("Canvas 2D")
-    expect(maskingSection?.textContent).toContain("EXIF/GPS")
+    expect(maskingSection?.textContent).toContain("ngay trên trình duyệt của thiết bị đang dùng")
+    expect(maskingSection?.textContent).toContain("tọa độ vị trí chụp")
     expect(maskingSection?.textContent).toContain("WebP")
-    // Decree 93 public A4/PDF transparency report zero-PII & public-URL-only QR guarantees (DOS/Give#649)
-    expect(maskingSection?.textContent).toContain("/chien-dich/[slug]/bao-cao")
+    // Decree 93 public A4/PDF transparency report zero-personal-data & public-URL-only QR guarantees (DOS/Give#649)
+    expect(maskingSection?.textContent).toContain("trang báo cáo công khai của từng chiến dịch")
     expect(maskingSection?.textContent).toContain("số tài khoản ngân hàng thô")
     expect(maskingSection?.textContent).toContain("danh tính cá nhân người ủng hộ")
     expect(maskingSection?.textContent).toContain("liên hệ riêng của ban tổ chức")
     expect(maskingSection?.textContent).toContain("Mã QR vector")
     expect(maskingSection?.textContent).toContain("tuyệt đối không phải mã QR chuyển khoản hay VietQR thanh toán")
-    // Campaign update browser-local Decree 13 PII guard & opt-in AI editorial coach (DOS/Give#657)
-    expect(maskingSection?.textContent).toContain("/me/campaigns/[id]#updates")
+    // Campaign update browser-local Decree 13 guard & opt-in AI editorial coach (DOS/Give#657, #838)
+    expect(maskingSection?.textContent).toContain("mục bản tin cập nhật trong trang quản lý chiến dịch")
     expect(maskingSection?.textContent).toContain("100% cục bộ trên trình duyệt")
     expect(maskingSection?.textContent).toContain("0 cuộc gọi mạng")
     expect(maskingSection?.textContent).toContain("mã bệnh nhân")
     expect(maskingSection?.textContent).toContain("giữ nguyên các con số tiền VNĐ")
-    expect(maskingSection?.textContent).toContain("POST /api/campaigns/update-ai-check")
+    expect(maskingSection?.textContent).toContain("Trợ lý biên tập AI")
+    expect(maskingSection?.textContent).toContain("DOS Claw")
+    expect(maskingSection?.textContent).toContain("bộ hướng dẫn cục bộ tất định")
     expect(maskingSection?.textContent).toContain("đồng tổ chức biên tập viên")
     expect(maskingSection?.textContent).toContain("tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân")
     expect(maskingSection?.textContent).toContain("không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp")
-    expect(maskingSection?.textContent).toContain("không ghi nhật ký PII")
-    // Closing Impact Report browser-local Decree 13 PII guard & opt-in AI Coach (DOS/Give#665)
-    expect(maskingSection?.textContent).toContain("/me/campaigns/[id]#impact-report")
+    expect(maskingSection?.textContent).toContain("không ghi nhật ký dữ liệu cá nhân")
+    // Closing Impact Report browser-local Decree 13 guard & opt-in AI Coach (DOS/Give#665, #838)
+    expect(maskingSection?.textContent).toContain("mục báo cáo tổng kết tác động trong trang quản lý chiến dịch")
     expect(maskingSection?.textContent).toContain("báo cáo tổng kết tác động")
     expect(maskingSection?.textContent).toContain("ngày tháng")
     expect(maskingSection?.textContent).toContain("@give.vn")
-    expect(maskingSection?.textContent).toContain("POST /api/campaigns/impact-report-ai-check")
-    expect(maskingSection?.textContent).toContain("DOS Claw / AI Gateway")
+    expect(maskingSection?.textContent).toContain("Trợ lý AI báo cáo tổng kết")
     expect(maskingSection?.textContent).toContain("không bao giờ tự động đăng công khai")
 
     const localSection = doc.getElementById("xu-ly-cuc-bo")
-    expect(localSection?.textContent).toContain("/chien-dich/[slug]/bao-cao")
-    expect(localSection?.textContent).toContain("window.print()")
-    expect(localSection?.textContent).toContain("Blob")
+    expect(localSection?.textContent).toContain("DOSafe")
+    expect(localSection?.textContent).toContain("DOS Claw")
+    expect(localSection?.textContent).toContain("bộ hướng dẫn cục bộ tất định")
+    expect(localSection?.textContent).toContain("không sử dụng dịch vụ cổng chuyển tiếp AI trung gian của bên thứ ba")
+    expect(localSection?.textContent).toContain("/kiem-tra-ai")
+    expect(localSection?.textContent).toContain("/tro-ly")
+    expect(localSection?.textContent).toContain("trang báo cáo công khai của từng chiến dịch")
+    expect(localSection?.textContent).toContain("hộp thoại in của trình duyệt")
+    expect(localSection?.textContent).toContain("tệp JSON tóm tắt")
     expect(localSection?.textContent).toContain("không tạo và không lưu trữ tệp PDF báo cáo")
     expect(localSection?.textContent).toContain("chỉ chứa đường dẫn đối chiếu công khai trên Give.vn")
     expect(localSection?.textContent).toContain("không chứa mã QR chuyển khoản / VietQR thanh toán")
@@ -116,36 +126,34 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(localSection?.textContent).toContain(
       "Công cụ che thông tin cá nhân trên ảnh chứng từ giải ngân (100% cục bộ trên trình duyệt)"
     )
-    expect(localSection?.textContent).toContain("Canvas 2D")
-    expect(localSection?.textContent).toContain("EXIF/GPS")
+    expect(localSection?.textContent).toContain("tọa độ vị trí chụp")
     expect(localSection?.textContent).toContain("WebP")
     expect(localSection?.textContent).toContain("Ngoại lệ tùy chọn — AI đọc hóa đơn & đối chiếu khoản chi giải ngân")
     expect(localSection?.textContent).toContain("chủ động bấm")
-    expect(localSection?.textContent).toContain("RAM máy chủ")
+    expect(localSection?.textContent).toContain("bộ nhớ tạm thời của máy chủ")
     expect(localSection?.textContent).toContain("không lưu ảnh gốc")
-    expect(localSection?.textContent).toContain("không ghi nhật ký PII")
-    expect(localSection?.textContent).toContain("BigInt")
+    expect(localSection?.textContent).toContain("không ghi nhật ký dữ liệu cá nhân")
+    expect(localSection?.textContent).toContain("chính xác tuyệt đối đến từng đồng VNĐ")
     expect(localSection?.textContent).toContain("Nghị định 13/2023")
     expect(localSection?.textContent).toContain("áp dụng chủ động, có Hoàn tác, không tự ghi đè")
-    // Campaign update browser-local PII guard & opt-in AI editorial coach in #xu-ly-cuc-bo (DOS/Give#657)
-    expect(localSection?.textContent).toContain("/me/campaigns/[id]#updates")
+    // Campaign update browser-local guard & opt-in AI editorial coach in #xu-ly-cuc-bo (DOS/Give#657, #838)
+    expect(localSection?.textContent).toContain("mục bản tin cập nhật trong trang quản lý chiến dịch")
     expect(localSection?.textContent).toContain("0 cuộc gọi mạng")
     expect(localSection?.textContent).toContain("mã bệnh nhân")
     expect(localSection?.textContent).toContain("giữ nguyên các con số tiền VNĐ")
-    expect(localSection?.textContent).toContain("POST /api/campaigns/update-ai-check")
+    expect(localSection?.textContent).toContain("Ngoại lệ tùy chọn — Trợ lý biên tập AI cho bản tin cập nhật")
     expect(localSection?.textContent).toContain("chủ chiến dịch hoặc đồng tổ chức biên tập viên chủ động bấm")
     expect(localSection?.textContent).toContain("chỉ đọc nội dung và các mốc của chiến dịch")
     expect(localSection?.textContent).toContain("tuyệt đối không đọc tài khoản ngân hàng hay số điện thoại cá nhân")
     expect(localSection?.textContent).toContain("không lưu trữ trong cơ sở dữ liệu/bộ nhớ tệp")
-    expect(localSection?.textContent).toContain("không ghi nhật ký PII")
-    // Closing Impact Report browser-local Decree 13 PII guard & opt-in AI Coach in #xu-ly-cuc-bo (DOS/Give#665)
-    expect(localSection?.textContent).toContain("/me/campaigns/[id]#impact-report")
+    expect(localSection?.textContent).toContain("không ghi nhật ký dữ liệu cá nhân")
+    // Closing Impact Report browser-local Decree 13 guard & opt-in AI Coach in #xu-ly-cuc-bo (DOS/Give#665, #838)
+    expect(localSection?.textContent).toContain("mục báo cáo tổng kết tác động trong trang quản lý chiến dịch")
     expect(localSection?.textContent).toContain("báo cáo tổng kết tác động")
     expect(localSection?.textContent).toContain("tóm tắt tri ân")
     expect(localSection?.textContent).toContain("ngày tháng")
     expect(localSection?.textContent).toContain("@give.vn")
-    expect(localSection?.textContent).toContain("POST /api/campaigns/impact-report-ai-check")
-    expect(localSection?.textContent).toContain("DOS Claw / AI Gateway")
+    expect(localSection?.textContent).toContain("Ngoại lệ tùy chọn — Trợ lý AI báo cáo tổng kết tác động")
     expect(localSection?.textContent).toContain("không lưu trữ bản nháp trong cơ sở dữ liệu/bộ nhớ tệp")
     expect(localSection?.textContent).toContain("tuyệt đối không tự động đăng công khai")
 
@@ -171,10 +179,11 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
       expect(text).toContain(bank)
     }
 
-    // DOS.Me OAuth 2.1 (PKCE) & audit retention.
+    // DOS.Me OAuth 2.1 & audit retention in plain Vietnamese.
     expect(text).toContain("DOS.Me")
     expect(text).toContain("OAuth 2.1")
-    expect(text).toContain("PKCE")
+    expect(text).toContain("khóa xác thực chống đánh cắp mã đăng nhập")
+    expect(text).toContain("phân quyền cô lập từng bản ghi dữ liệu")
 
     // Data subject rights per Article 9 Decree 13/2023 & contact channel.
     expect(text).toContain("Điều 9 Nghị định 13/2023/NĐ-CP")
@@ -240,6 +249,15 @@ describe("PrivacyPage (/bao-mat, DOS/Give#544)", () => {
     expect(parsed.name).toBe("Chính sách bảo mật & Bảo vệ dữ liệu cá nhân")
     expect(parsed.url).toMatch(/\/bao-mat$/)
     expect(parsed.inLanguage).toBe("vi-VN")
-    expect(parsed.dateModified).toBe("2026-12-11")
+    expect(parsed.dateModified).toBe("2026-12-17")
+    expect(parsed.version).toBe("1.1")
+  })
+
+  it("removes obsolete AI Gateway claims, raw engineering jargon, and raw route bracket templates (DOS/Give#838)", () => {
+    const { doc } = renderPrivacyPage()
+    const text = doc.body.textContent ?? ""
+
+    expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
   })
 })

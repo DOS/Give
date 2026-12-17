@@ -611,7 +611,7 @@ export const BUDGET_PLANNER_FAQS: readonly BudgetPlannerFaqItem[] = [
     id: "budget-privacy-local",
     question: "Dữ liệu dự toán tôi nhập trên /du-toan có bị gửi lên máy chủ không?",
     answer:
-      "Không. Công cụ lập dự toán hoạt động 100% cục bộ trên trình duyệt của bạn với không một yêu cầu mạng nào. Bản nháp dự toán (không chứa dữ liệu cá nhân nhạy cảm như số tài khoản, SĐT hay CCCD) chỉ được lưu tạm trong bộ nhớ trình duyệt (localStorage) để tránh mất khi tải lại trang, và bạn có thể xóa sạch chỉ bằng một chạm vào nút Đặt lại dự toán.",
+      "Không. Công cụ lập dự toán hoạt động 100% cục bộ trên trình duyệt của bạn với không một yêu cầu mạng nào. Bản nháp dự toán (không chứa dữ liệu cá nhân nhạy cảm như số tài khoản, số điện thoại hay CCCD) chỉ được lưu tạm ngay trên trình duyệt của thiết bị bạn đang dùng để tránh mất khi tải lại trang, và bạn có thể xóa sạch chỉ bằng một chạm vào nút Đặt lại dự toán.",
   },
   {
     id: "budget-export-usage",
