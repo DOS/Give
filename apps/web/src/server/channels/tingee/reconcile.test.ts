@@ -156,13 +156,14 @@ describe("Tingee reconcile pure helpers (DOS/Give#29)", () => {
 
     expect(new Set([day1[0].id, day2[0].id, day3[0].id])).toEqual(new Set([LINK_1_ID, LINK_2_ID, LINK_3_ID]))
 
-    // Resuming from a rotated cursor preserves wrapped links after the cursor.
+    // Resuming from a pivoted cursor preserves wrapped links even if the active link set changes.
     const dayWithWrap = new Date("2026-12-18T19:00:00.000Z") // VN 2026-12-19 => [L2, L3, L1]
     expect(orderLinksForSweep(links, dayWithWrap).map((l) => l.id)).toEqual([LINK_2_ID, LINK_3_ID, LINK_1_ID])
-    const resumedRotated = orderLinksForSweep(links, new Date("2026-12-20T19:00:00.000Z"), {
-      startFromLinkId: `2026-12-19:${LINK_3_ID}`,
+    const link4 = makeTingeeLink("77777777-7777-4777-8777-777777777777")
+    const resumedRotated = orderLinksForSweep([...links, link4], new Date("2026-12-20T19:00:00.000Z"), {
+      startFromLinkId: `${LINK_2_ID}:${LINK_3_ID}`,
     })
-    expect(resumedRotated.map((l) => l.id)).toEqual([LINK_3_ID, LINK_1_ID])
+    expect(resumedRotated.map((l) => l.id)).toEqual([LINK_3_ID, link4.id, LINK_1_ID])
 
     // Resuming from a plain linkId cursor preserves ascending order without rotation.
     const resumedPlain = orderLinksForSweep(links, dayWithWrap, {
@@ -731,9 +732,9 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(run1.ok).toBe(false)
     expect(run1.accounts.map((a) => a.linkId)).toEqual([LINK_2_ID, LINK_3_ID])
     expect(run1.accountsSkipped).toBe(1)
-    expect(run1.nextCursor).toBe(`2026-12-19:${LINK_3_ID}`)
+    expect(run1.nextCursor).toBe(`${LINK_2_ID}:${LINK_3_ID}`)
 
-    // Resuming even on a later calendar day replays exact 2026-12-19 rotation from L3 -> [L3, L1].
+    // Resuming even on a later calendar day replays exact pivoted order from L3 -> [L3, L1].
     const run2Client = makeClient({
       getVaPaging: vi.fn(async (input: TingeeGetVaPagingInput) => ({
         totalCount: 1,
@@ -753,7 +754,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
     expect(run2.nextCursor).toBeNull()
   })
 
-  it("ignores older-VA rows and window-edge rows when computing missingInTingee", async () => {
+  it("ignores older-VA rows (nested normalize raw shape) and window-edge rows when computing missingInTingee", async () => {
     const now = new Date("2026-12-17T19:00:00.000Z")
     // Default rolling window is 3 days: 2026-12-14T19:00:00Z .. 2026-12-17T19:00:00Z.
     const db = fakeDb((call) => {
@@ -761,12 +762,12 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
       if (call.target === "bank_transactions") {
         return {
           data: [
-            // Older unlinked VA on the same receiving account -> must NOT be flagged missingInTingee.
+            // Older unlinked VA on the same receiving account (real `{ api: {...} }` raw shape from normalize.ts).
             {
               id: "btx-old-va",
               direction: "in",
               booked_at: "2026-12-16T10:00:00.000Z",
-              raw: { vaAccountNumber: "9900OLDVA0000", accountNumber: "123456789" },
+              raw: { api: { merchantId: 10042, vaAccountNumber: "9900OLDVA0000", accountNumber: "123456789" } },
             },
             // Within 10-minute edge tolerance of window start and end -> must NOT be flagged missingInTingee.
             { id: "btx-edge-start", direction: "in", booked_at: "2026-12-14T19:02:00.000Z" },
@@ -776,7 +777,7 @@ describe("reconcileTingeeAccounts (DOS/Give#29)", () => {
               id: "btx-genuine-missing",
               direction: "in",
               booked_at: "2026-12-16T12:00:00.000Z",
-              raw: { vaAccountNumber: "9900123456789", accountNumber: "123456789" },
+              raw: { api: { merchantId: 10042, vaAccountNumber: "9900123456789", accountNumber: "123456789" } },
             },
           ],
         }

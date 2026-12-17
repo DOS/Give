@@ -177,23 +177,23 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
   })
 
   it("returns 503 with the diagnostic summary when reconciliation is incomplete or has failed accounts", async () => {
-    const rotatedCursor = "2026-12-19:11111111-1111-4111-8111-111111111111"
+    const pivotedCursor = "33333333-3333-4333-8333-333333333333:11111111-1111-4111-8111-111111111111"
     const failedSummary = makeSummary({
       ok: false,
       accountsFailed: 1,
       accountsSkipped: 2,
-      nextCursor: rotatedCursor,
+      nextCursor: pivotedCursor,
     })
     state.reconcileMock.mockResolvedValue(failedSummary)
 
-    const response = await GET(request(`Bearer ${CRON_SECRET}`, `?lookbackDays=14&cursor=${rotatedCursor}`))
+    const response = await GET(request(`Bearer ${CRON_SECRET}`, `?lookbackDays=14&cursor=${pivotedCursor}`))
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual(failedSummary)
     expect(state.reconcileMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         lookbackDays: 14,
-        startFromLinkId: rotatedCursor,
+        startFromLinkId: pivotedCursor,
       })
     )
   })
@@ -202,7 +202,7 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
     expect((await GET(request(`Bearer ${CRON_SECRET}`, "?lookbackDays=99"))).status).toBe(400)
     expect((await GET(request(`Bearer ${CRON_SECRET}`, "?cursor=not-a-uuid"))).status).toBe(400)
     expect(
-      (await GET(request(`Bearer ${CRON_SECRET}`, "?cursor=2026-02-30:11111111-1111-4111-8111-111111111111"))).status
+      (await GET(request(`Bearer ${CRON_SECRET}`, "?cursor=not-a-uuid:11111111-1111-4111-8111-111111111111"))).status
     ).toBe(400)
     expect(state.reconcileMock).not.toHaveBeenCalled()
   })

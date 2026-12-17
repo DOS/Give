@@ -54,7 +54,7 @@ const ACTIVE_LINK_PAGE_SIZE = 200
 const DB_PAGE_SIZE = 500
 const DB_IN_BATCH_SIZE = 200
 const DAY_MS = 24 * 60 * 60 * 1_000
-const ROTATED_CURSOR_RE = /^(\d{4}-\d{2}-\d{2}):([^\s:]+)$/
+const PIVOTED_CURSOR_RE = /^([^\s:]+):([^\s:]+)$/
 
 const ACTIVE_TINGEE_LINK_COLUMNS =
   "id, receiving_account_id, tingee_merchant_id, tingee_shop_id, merchant_account_number_id, bank_bin, account_number, va_account_number, link_mode, notifies_debit, status"
@@ -314,46 +314,40 @@ export function isLapsedPlanOrSubscriptionError(error: unknown): boolean {
   return false
 }
 
-function parseCalendarDayIndex(day: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
-  if (!match) return null
-  const y = Number(match[1])
-  const m = Number(match[2])
-  const d = Number(match[3])
-  const utc = Date.UTC(y, m - 1, d)
-  const check = new Date(utc)
-  if (check.getUTCFullYear() !== y || check.getUTCMonth() + 1 !== m || check.getUTCDate() !== d) {
-    return null
-  }
-  return Math.floor(utc / DAY_MS)
-}
-
-function parseReconcileCursor(raw: string | null | undefined): { rotationDay: string | null; linkId: string } | null {
+function parseReconcileCursor(raw: string | null | undefined): { pivotLinkId: string | null; linkId: string } | null {
   const trimmed = raw?.trim() ?? ""
   if (trimmed === "") return null
-  const rotatedMatch = ROTATED_CURSOR_RE.exec(trimmed)
-  if (rotatedMatch) {
-    const [, day, linkId] = rotatedMatch
-    if (parseCalendarDayIndex(day) !== null) {
-      return { rotationDay: day, linkId }
-    }
+  const pivotedMatch = PIVOTED_CURSOR_RE.exec(trimmed)
+  if (pivotedMatch) {
+    return { pivotLinkId: pivotedMatch[1], linkId: pivotedMatch[2] }
   }
-  return { rotationDay: null, linkId: trimmed }
+  return { pivotLinkId: null, linkId: trimmed }
 }
 
-function rotateSortedLinks(sorted: readonly TingeeLink[], rotationDay: string): TingeeLink[] {
-  if (sorted.length <= 1) return [...sorted]
-  const dayIndex = parseCalendarDayIndex(rotationDay)
-  if (dayIndex === null) return [...sorted]
-  const offset = ((dayIndex % sorted.length) + sorted.length) % sorted.length
-  return offset === 0 ? [...sorted] : [...sorted.slice(offset), ...sorted.slice(0, offset)]
+interface PivotedLinkSegments {
+  segmentA: TingeeLink[]
+  segmentB: TingeeLink[]
+}
+
+function orderByPivot(sorted: readonly TingeeLink[], pivotLinkId: string): PivotedLinkSegments {
+  const segmentA: TingeeLink[] = []
+  const segmentB: TingeeLink[] = []
+  for (const link of sorted) {
+    if (link.id.localeCompare(pivotLinkId) >= 0) {
+      segmentA.push(link)
+    } else {
+      segmentB.push(link)
+    }
+  }
+  return { segmentA, segmentB }
 }
 
 /**
  * Orders active links for fair sweeping:
- * - When resuming from a rotated cursor (`YYYY-MM-DD:<linkId>`), reconstructs the
- *   exact rotated order for that Vietnam day and slices from `<linkId>` so wrapped
- *   links after the cursor are never skipped.
+ * - When resuming from a pivoted cursor (`<pivotLinkId>:<resumeLinkId>`), rebuilds
+ *   the exact wrap partition (`id >= pivot` then `id < pivot`) independent of whether
+ *   active links were added or removed between runs, and slices from `<resumeLinkId>`
+ *   so wrapped links are never skipped.
  * - When resuming from a plain `<linkId>` cursor, starts at `id >= cursor` in
  *   ascending order.
  * - Otherwise, rotates the starting index by the Vietnam calendar day so no link at
@@ -368,17 +362,21 @@ export function orderLinksForSweep(
   const sorted = [...links].sort((a, b) => a.id.localeCompare(b.id))
   const parsedCursor = parseReconcileCursor(options?.startFromLinkId)
   if (parsedCursor) {
-    if (parsedCursor.rotationDay) {
-      const rotated = rotateSortedLinks(sorted, parsedCursor.rotationDay)
-      const idx = rotated.findIndex((link) => link.id === parsedCursor.linkId)
-      return idx >= 0 ? rotated.slice(idx) : rotated
+    if (parsedCursor.pivotLinkId) {
+      const { segmentA, segmentB } = orderByPivot(sorted, parsedCursor.pivotLinkId)
+      if (parsedCursor.linkId.localeCompare(parsedCursor.pivotLinkId) >= 0) {
+        return [...segmentA.filter((link) => link.id.localeCompare(parsedCursor.linkId) >= 0), ...segmentB]
+      }
+      return segmentB.filter((link) => link.id.localeCompare(parsedCursor.linkId) >= 0)
     }
     return sorted.filter((link) => link.id.localeCompare(parsedCursor.linkId) >= 0)
   }
   if (options?.rotateDaily === false || sorted.length <= 1) {
     return sorted
   }
-  return rotateSortedLinks(sorted, vietnamCalendarDay(now))
+  const vnDayIndex = Math.floor((now.getTime() + VN_UTC_OFFSET_MS) / DAY_MS)
+  const offset = ((vnDayIndex % sorted.length) + sorted.length) % sorted.length
+  return offset === 0 ? sorted : [...sorted.slice(offset), ...sorted.slice(0, offset)]
 }
 
 /**
@@ -425,12 +423,14 @@ interface ExistingGiveTingeeSnapshot {
 
 function doesRawBelongToLink(raw: unknown, link: TingeeLink): boolean {
   if (!isPlainRecord(raw)) return true
-  const rawMerchant = optIdString(raw.merchantId)
+  // `normalizeTingeeApiTransaction` stores `{ api: {...} }` or `{ api: {...}, webhook: {...} }`.
+  const payload = isPlainRecord(raw.api) ? raw.api : isPlainRecord(raw.webhook) ? raw.webhook : raw
+  const rawMerchant = optIdString(payload.merchantId)
   if (link.tingeeMerchantId && rawMerchant !== null && rawMerchant !== link.tingeeMerchantId) {
     return false
   }
-  const rawVa = normalizeAccountToken(typeof raw.vaAccountNumber === "string" ? raw.vaAccountNumber : null)
-  const rawAcct = normalizeAccountToken(typeof raw.accountNumber === "string" ? raw.accountNumber : null)
+  const rawVa = normalizeAccountToken(typeof payload.vaAccountNumber === "string" ? payload.vaAccountNumber : null)
+  const rawAcct = normalizeAccountToken(typeof payload.accountNumber === "string" ? payload.accountNumber : null)
   if (link.linkMode === "va") {
     if (rawVa !== null && rawVa !== link.vaAccountNumber) return false
     if (rawAcct !== null && rawAcct !== link.accountNumber) return false
@@ -1216,16 +1216,16 @@ export async function reconcileTingeeAccounts(
 
   const activeLinks = await listActiveTingeeLinks(db, options.signal)
   const parsedInputCursor = parseReconcileCursor(options.startFromLinkId)
-  const activeRotationDay = parsedInputCursor
-    ? parsedInputCursor.rotationDay
-    : options.rotateDaily === false
-      ? null
-      : vietnamCalendarDay(now)
-  const formatCursor = (linkId: string) => (activeRotationDay ? `${activeRotationDay}:${linkId}` : linkId)
   const orderedLinks = orderLinksForSweep(activeLinks, now, {
     startFromLinkId: options.startFromLinkId,
     rotateDaily: options.rotateDaily,
   })
+  const activePivotLinkId = parsedInputCursor
+    ? parsedInputCursor.pivotLinkId
+    : options.rotateDaily === false
+      ? null
+      : (orderedLinks[0]?.id ?? null)
+  const formatCursor = (linkId: string) => (activePivotLinkId ? `${activePivotLinkId}:${linkId}` : linkId)
 
   const summary: TingeeReconcileSummary = {
     ok: true,
