@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   total: 0,
   lastDiscoverFilters: null as Record<string, unknown> | null,
   lastDiscoverLimit: 0,
+  discoverLimits: [] as number[],
   totals: new Map<string, MoneyTotals>(),
   totalsRequestedIds: [] as string[],
   freshness: new Map<string, string>(),
@@ -56,7 +57,8 @@ vi.mock("@/lib/campaigns", async (importOriginal) => {
     listPublicCampaigns: async (_db: unknown, filters: Record<string, unknown>, _cats: unknown, limit: number) => {
       state.lastDiscoverFilters = filters
       state.lastDiscoverLimit = limit
-      return { campaigns: state.campaigns, total: state.total }
+      state.discoverLimits.push(limit)
+      return { campaigns: state.campaigns.slice(0, limit), total: state.total }
     },
     listCampaignStatementFreshness: async (_db: unknown, ids: readonly string[]) => {
       state.freshnessRequestedIds = [...ids]
@@ -121,7 +123,7 @@ function makeCampaign(overrides: Partial<ListedCampaign> = {}): ListedCampaign {
     title: "Xây điểm trường Bản Mây",
     goal_amount: 100_000_000,
     starts_at: "2026-10-01T00:00:00Z",
-    ends_at: "2027-01-01T00:00:00Z",
+    ends_at: "2999-01-01T00:00:00Z",
     status: "live",
     prelaunch_public: false,
     display_options: { progress_bar: true, backers_count: true, time_remaining: true },
@@ -228,6 +230,7 @@ beforeEach(() => {
   state.total = 0
   state.lastDiscoverFilters = null
   state.lastDiscoverLimit = 0
+  state.discoverLimits = []
   state.totals = new Map()
   state.totalsRequestedIds = []
   state.freshness = new Map()
@@ -426,5 +429,60 @@ describe("CategoryHubPage (/danh-muc/[slug], DOS/Give#442)", () => {
     expect(html).toContain("Không có chiến dịch nào khớp bộ lọc")
     const clearFilterBtn = [...doc.querySelectorAll("a")].find((a) => a.textContent?.trim() === "Xoá bộ lọc")
     expect(clearFilterBtn?.getAttribute("href")).toBe("/danh-muc/giao-duc")
+  })
+
+  describe("expired campaigns still marked live (DOS/Give#840)", () => {
+    const EXPIRED = "2026-01-01T00:00:00Z"
+    const numbered = (n: number, overrides: Partial<ListedCampaign> = {}) =>
+      makeCampaign({ id: `camp-${n}`, slug: `chien-dich-so-${n}`, title: `Chiến dịch số ${n}`, ...overrides })
+
+    it("drops them from 'Đang gây quỹ' cards, count, totals query and JSON-LD", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+      state.campaigns = [numbered(1, { ends_at: EXPIRED }), numbered(2), numbered(3, { ends_at: null })]
+      state.total = 3
+
+      const { html, doc } = await renderPage("giao-duc")
+
+      expect(doc.querySelectorAll("article")).toHaveLength(2)
+      expect(html).not.toContain("chien-dich-so-1")
+      expect(html).toContain("Đang xem 2 trên 2 chiến dịch")
+      expect(state.totalsRequestedIds).toEqual(["camp-2", "camp-3"])
+      expect(state.discoverLimits).toEqual([24])
+    })
+
+    it("tops the page up once so it stays full and keeps 'Xem thêm' accurate", async () => {
+      state.campaigns = Array.from({ length: 30 }, (_, i) => numbered(i + 1, i < 2 ? { ends_at: EXPIRED } : {}))
+      state.total = 30
+
+      const { html, doc } = await renderPage("giao-duc")
+
+      expect(state.discoverLimits).toEqual([24, 26])
+      expect(doc.querySelectorAll("article")).toHaveLength(24)
+      expect(html).toContain("Đang xem 24 trên 28 chiến dịch")
+      const more = [...doc.querySelectorAll("a")].find((a) => a.textContent?.trim() === "Xem thêm")
+      expect(more?.getAttribute("href")).toBe("/danh-muc/giao-duc?page=2#chien-dich-25")
+    })
+
+    it("shows the empty state when every live row has expired, and keeps the rows under 'Tất cả'", async () => {
+      state.campaigns = [numbered(1, { ends_at: EXPIRED })]
+      state.total = 1
+
+      const live = await renderPage("giao-duc")
+      expect(live.doc.querySelectorAll("article")).toHaveLength(0)
+      expect(live.html).toContain("Chưa có chiến dịch nào đang gây quỹ")
+
+      const all = await renderPage("giao-duc", { status: "all" })
+      expect(all.doc.querySelectorAll("article")).toHaveLength(1)
+      expect(all.html).toContain("Đã hết hạn")
+    })
+  })
+
+  it("gives the breadcrumb links 44px touch targets on phones (DOS/Give#840)", async () => {
+    const { doc } = await renderPage("giao-duc")
+    const links = [...doc.querySelectorAll('nav[aria-label="Đường dẫn"] a')]
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/", "/danh-muc"])
+    for (const link of links) {
+      expect(link.className.split(/\s+/)).toEqual(expect.arrayContaining(["inline-flex", "max-sm:min-h-11"]))
+    }
   })
 })

@@ -51,6 +51,8 @@ import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 
+import { filterActiveLiveCampaigns } from "../../chien-dich/explore-filters"
+
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // public transparency ledger benchmarks are cached for 300s at the data layer via unstable_cache.
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -337,21 +339,41 @@ export default async function CategoryHubPage({
   const filters = constrainCategoryHubFilters(parsedFilters, category)
   const db = dbAs()
 
-  const [{ campaigns, total }, ledger] = await Promise.all([
-    listPublicCampaigns(
-      db,
-      {
-        type: filters.type,
-        category: category.slug,
-        q: null,
-        status: filters.status,
-        sort: filters.sort,
-      },
-      categories,
-      filters.page * CATEGORY_HUB_PAGE_SIZE
-    ),
+  const discovery = {
+    type: filters.type,
+    category: category.slug,
+    q: null,
+    status: filters.status,
+    sort: filters.sort,
+  }
+  const requestedLimit = filters.page * CATEGORY_HUB_PAGE_SIZE
+  const [firstPage, ledger] = await Promise.all([
+    listPublicCampaigns(db, discovery, categories, requestedLimit),
     loadOpenTransparencyLedger(),
   ])
+  // A campaign keeps `status = 'live'` after `ends_at` until the finalize cron runs, so "Đang gây quỹ"
+  // drops those rows here and tops the page up once, with the same counts as `/chien-dich`.
+  let rawPage = firstPage
+  let activeLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
+  if (
+    activeLive.droppedCount > 0 &&
+    rawPage.campaigns.length >= requestedLimit &&
+    rawPage.total > rawPage.campaigns.length
+  ) {
+    const topUpLimit = Math.min(
+      CATEGORY_HUB_MAX_PAGE * CATEGORY_HUB_PAGE_SIZE,
+      requestedLimit + activeLive.droppedCount
+    )
+    if (topUpLimit > requestedLimit) {
+      rawPage = await listPublicCampaigns(db, discovery, categories, topUpLimit)
+      activeLive = filterActiveLiveCampaigns(rawPage.campaigns, filters.status)
+    }
+  }
+  const campaigns = activeLive.campaigns.slice(0, requestedLimit)
+  const total =
+    rawPage.campaigns.length >= rawPage.total
+      ? activeLive.campaigns.length
+      : Math.max(campaigns.length, rawPage.total - activeLive.droppedCount)
 
   const nonPrelaunchIds = campaigns.filter((c) => isPublicStatus(c.status)).map((c) => c.id)
   const [totals, statementFreshness] =
@@ -406,13 +428,13 @@ export default async function CategoryHubPage({
       <nav aria-label="Đường dẫn" className="text-sm text-muted">
         <ol className="flex flex-wrap items-center gap-2">
           <li>
-            <Link href="/" className="hover:text-fg hover:underline">
+            <Link href="/" className="inline-flex items-center hover:text-fg hover:underline max-sm:min-h-11">
               Trang chủ
             </Link>
           </li>
           <li aria-hidden>/</li>
           <li>
-            <Link href="/danh-muc" className="hover:text-fg hover:underline">
+            <Link href="/danh-muc" className="inline-flex items-center hover:text-fg hover:underline max-sm:min-h-11">
               {CATEGORIES_INDEX_TITLE}
             </Link>
           </li>
