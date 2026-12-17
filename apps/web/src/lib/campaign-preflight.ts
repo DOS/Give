@@ -488,6 +488,11 @@ export function evaluateCampaignPreflightLocal(
 
   // 4. Timeline & Decree 93 / Platform cap (max 12 pts)
   const maxDays = isGive ? PREFLIGHT_GIVE_MAX_DAYS : PREFLIGHT_BACK_MAX_DAYS
+  const timelineLabelVi = isGive
+    ? "Thời hạn tiếp nhận (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố)"
+    : "Thời hạn gọi vốn (tối đa 60 ngày)"
+  const timelineCommitmentRef = "Khoản 2 Điều 8 & Khoản 1, 2 Điều 17 NĐ 93/2021"
+  const timelineCapRef = "Khoản 2 Điều 8 NĐ 93/2021"
   const hasEndsAtInput = Boolean(input.endsAt && input.endsAt.trim() !== "")
   const startsAtMs = parseDateTimestampMs(input.startsAt)
   const endsAtMs = parseDateTimestampMs(input.endsAt)
@@ -496,39 +501,39 @@ export function evaluateCampaignPreflightLocal(
   if (!hasEndsAtInput) {
     checks.push({
       id: "timeline",
-      labelVi: isGive ? "Thời hạn tiếp nhận (tối đa 90 ngày)" : "Thời hạn gọi vốn (tối đa 60 ngày)",
+      labelVi: timelineLabelVi,
       detailVi: isGive
-        ? "Chưa ấn định ngày kết thúc tiếp nhận quyên góp. Khoản 2 Điều 17 NĐ 93/2021 yêu cầu công bố rõ thời gian tiếp nhận (tối đa 90 ngày)."
+        ? "Chưa ấn định ngày kết thúc tiếp nhận quyên góp. Cần công bố rõ thời hạn tiếp nhận và dừng nhận khi hết hạn cam kết (Khoản 1 & 2 Điều 17, Khoản 5 Điều 6, Khoản 7 Điều 9 NĐ 93/2021; với đợt vận động thiên tai, dịch bệnh, sự cố thì tối đa 90 ngày đối với tổ chức theo Khoản 2 Điều 8, trừ khi theo cam kết với bên đóng góp, và theo Mẫu thông báo phụ lục đối với cá nhân)."
         : "Chưa ấn định ngày kết thúc gọi vốn (chiến dịch gọi vốn trên Give có thời hạn tối đa 60 ngày).",
       status: "missing",
-      ...(isGive ? { articleRef: "Khoản 2 Điều 17 NĐ 93/2021" } : {}),
+      ...(isGive ? { articleRef: timelineCommitmentRef } : {}),
     })
   } else if (endsAtMs === null || hasInvalidStartsAt) {
     riskHighlightsVi.push("Mốc thời gian bắt đầu hoặc kết thúc không đúng định dạng ngày hợp lệ.")
     checks.push({
       id: "timeline",
-      labelVi: isGive ? "Thời hạn tiếp nhận (tối đa 90 ngày)" : "Thời hạn gọi vốn (tối đa 60 ngày)",
+      labelVi: timelineLabelVi,
       detailVi: "Định dạng ngày bắt đầu hoặc ngày kết thúc chưa hợp lệ; vui lòng chọn lại mốc ngày rõ ràng.",
       status: "missing",
-      ...(isGive ? { articleRef: "Khoản 2 Điều 17 NĐ 93/2021" } : {}),
+      ...(isGive ? { articleRef: timelineCommitmentRef } : {}),
     })
   } else if (endsAtMs <= nowMs) {
     riskHighlightsVi.push("Ngày kết thúc chiến dịch đang nằm trong quá khứ.")
     checks.push({
       id: "timeline",
-      labelVi: isGive ? "Thời hạn tiếp nhận (tối đa 90 ngày)" : "Thời hạn gọi vốn (tối đa 60 ngày)",
+      labelVi: timelineLabelVi,
       detailVi: "Ngày kết thúc đã qua thời điểm hiện tại. Hãy chọn ngày kết thúc trong tương lai.",
       status: "missing",
-      ...(isGive ? { articleRef: "Khoản 2 Điều 17 NĐ 93/2021" } : {}),
+      ...(isGive ? { articleRef: timelineCommitmentRef } : {}),
     })
   } else if (startsAtMs !== null && endsAtMs <= startsAtMs) {
     riskHighlightsVi.push("Ngày kết thúc đang sớm hơn hoặc trùng với ngày bắt đầu.")
     checks.push({
       id: "timeline",
-      labelVi: isGive ? "Thời hạn tiếp nhận (tối đa 90 ngày)" : "Thời hạn gọi vốn (tối đa 60 ngày)",
+      labelVi: timelineLabelVi,
       detailVi: "Ngày kết thúc phải nằm sau ngày bắt đầu chiến dịch.",
       status: "missing",
-      ...(isGive ? { articleRef: "Khoản 2 Điều 17 NĐ 93/2021" } : {}),
+      ...(isGive ? { articleRef: timelineCommitmentRef } : {}),
     })
   } else {
     const baseStartMs = startsAtMs ?? nowMs
@@ -537,26 +542,28 @@ export function evaluateCampaignPreflightLocal(
       score += 4
       riskHighlightsVi.push(
         isGive
-          ? `Thời gian tiếp nhận dự kiến (${durationDays} ngày) vượt giới hạn 90 ngày theo Khoản 2 Điều 17 NĐ 93/2021.`
+          ? `Thời gian tiếp nhận dự kiến (${durationDays} ngày) vượt mốc 90 ngày: Khoản 2 Điều 8 NĐ 93/2021 giới hạn tối đa 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ khi thực hiện theo cam kết với bên đóng góp; cá nhân theo Mẫu thông báo phụ lục). Chiến dịch hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác ngoài Nghị định 93 không bị áp trần 90 ngày này.`
           : `Thời gian gọi vốn dự kiến (${durationDays} ngày) vượt giới hạn 60 ngày của chiến dịch gọi vốn trên Give.`
       )
       checks.push({
         id: "timeline",
-        labelVi: isGive ? "Thời hạn tiếp nhận (tối đa 90 ngày)" : "Thời hạn gọi vốn (tối đa 60 ngày)",
+        labelVi: timelineLabelVi,
         detailVi: isGive
-          ? `Thời gian tiếp nhận hiện là ${durationDays} ngày, vượt trần 90 ngày của Khoản 2 Điều 17 NĐ 93/2021. Nên rút ngắn về trong phạm vi ≤ 90 ngày.`
+          ? `Thời gian tiếp nhận hiện là ${durationDays} ngày (> 90 ngày). Lưu ý: Khoản 2 Điều 8 NĐ 93/2021 quy định trần 90 ngày đối với tổ chức vận động khắc phục thiên tai, dịch bệnh, sự cố (trừ trường hợp theo cam kết với tổ chức, cá nhân đóng góp; cá nhân tham chiếu Mẫu thông báo phụ lục). Hỗ trợ bệnh nhân mắc bệnh hiểm nghèo (Điều 22–24) hoặc mục đích thiện nguyện khác ngoài Nghị định 93 không có trần 90 ngày theo luật định, nhưng vẫn nên ấn định mốc kết thúc hợp lý.`
           : `Thời gian gọi vốn hiện là ${durationDays} ngày, vượt trần 60 ngày của Give. Hãy điều chỉnh ngày kết thúc về trong phạm vi ≤ 60 ngày.`,
         status: "warn",
-        ...(isGive ? { articleRef: "Khoản 2 Điều 17 NĐ 93/2021" } : {}),
+        ...(isGive ? { articleRef: timelineCapRef } : {}),
       })
     } else {
       score += 12
       checks.push({
         id: "timeline",
-        labelVi: isGive ? "Thời hạn tiếp nhận (tối đa 90 ngày)" : "Thời hạn gọi vốn (tối đa 60 ngày)",
-        detailVi: `Thời hạn chiến dịch rõ ràng (${durationDays} ngày, nằm trong giới hạn tối đa ${maxDays} ngày).`,
+        labelVi: timelineLabelVi,
+        detailVi: isGive
+          ? `Thời hạn tiếp nhận rõ ràng (${durationDays} ngày; phù hợp mốc tối đa 90 ngày tại Khoản 2 Điều 8 NĐ 93/2021 nếu vận động khắc phục thiên tai, dịch bệnh, sự cố).`
+          : `Thời hạn chiến dịch rõ ràng (${durationDays} ngày, nằm trong giới hạn tối đa ${maxDays} ngày).`,
         status: "pass",
-        ...(isGive ? { articleRef: "Khoản 2 Điều 17 NĐ 93/2021" } : {}),
+        ...(isGive ? { articleRef: timelineCommitmentRef } : {}),
       })
     }
   }
@@ -826,7 +833,7 @@ function buildDeterministicStoryOutline(campaignType: CampaignPreflightType): st
       "- Đơn vị phối hợp xác nhận: [điền tên bệnh viện / nhà trường / UBND xã / UBMTTQ địa phương].",
       "",
       "## 3. Kế hoạch sử dụng ngân sách & thời hạn tiếp nhận",
-      "- Thời gian tiếp nhận đóng góp: từ [điền ngày bắt đầu] đến [điền ngày kết thúc, tối đa 90 ngày].",
+      "- Thời gian tiếp nhận đóng góp: từ [điền ngày bắt đầu] đến [điền ngày kết thúc — tối đa 90 ngày nếu vận động khắc phục thiên tai, dịch bệnh, sự cố].",
       "- Phân bổ chi tiêu theo từng đợt giải ngân cụ thể và thời gian dự kiến hoàn tất trao tặng.",
       "",
       "## 4. Cam kết minh bạch & sao kê (Điều 17 & Điều 19 NĐ 93/2021)",
@@ -881,7 +888,7 @@ export function buildDeterministicFaqDrafts(input: CampaignPreflightInput): Sugg
       {
         question: "Thời hạn phân phối và phương án xử lý kinh phí dư được thực hiện thế nào?",
         answer:
-          "Việc tiếp nhận kết thúc đúng thời hạn công bố (tối đa 90 ngày) và giải ngân theo các cột mốc ngân sách đã đăng ký. Trường hợp còn kinh phí dư sau khi hoàn tất các hạng mục chính, ban tổ chức sẽ thống nhất với đơn vị phối hợp/địa phương để mở rộng hỗ trợ cùng nhóm thụ hưởng theo đúng quy định tại Nghị định 93/2021/NĐ-CP và công bố báo cáo quyết toán công khai.",
+          "Việc tiếp nhận kết thúc đúng thời hạn đã công bố (không quá 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 và Mẫu thông báo kèm theo Nghị định 93/2021/NĐ-CP, trừ trường hợp theo cam kết với bên đóng góp) và giải ngân theo các cột mốc ngân sách đã đăng ký. Trường hợp còn kinh phí dư sau khi hoàn tất các hạng mục chính, ban tổ chức sẽ thống nhất phương án xử lý cùng bên đóng góp hoặc đơn vị phối hợp/UBMTTQ địa phương theo đúng quy định tại Nghị định 93/2021/NĐ-CP và công bố báo cáo quyết toán công khai.",
       },
     ]
   }
@@ -928,7 +935,7 @@ export function buildDeterministicDecree93DisclosureSnippet(input: CampaignPrefl
     DECREE93_DISCLOSURE_HEADING_VI,
     `- **Tài khoản tiếp nhận chuyên biệt (Điều 17 NĐ 93/2021):** Toàn bộ khoản quyên góp cho ${beneficiaryTarget} được tiếp nhận duy nhất qua tài khoản ngân hàng chuyên biệt đã xác minh trên Give, đối soát VietQR tự động theo thời gian thực và tuyệt đối không nhận qua tài khoản cá nhân ngoài nền tảng.`,
     "- **Công khai sao kê, hóa đơn & biên bản bàn giao (Điều 19 NĐ 93/2021):** Sau từng đợt giải ngân, ban tổ chức cam kết đăng tải đầy đủ sao kê ngân hàng đầu vào – đầu ra, hóa đơn/chứng từ mua sắm hợp lệ và biên bản bàn giao có chữ ký xác nhận của đơn vị phối hợp hoặc chính quyền địa phương.",
-    "- **Thời hạn tiếp nhận & tiến độ phân phối (Điều 17 & Điều 18 NĐ 93/2021):** Thời gian tiếp nhận đóng góp không quá 90 ngày; kinh phí được phân phối đúng các cột mốc giải ngân đã đăng ký dưới sự phối hợp, xác nhận của cơ quan/địa phương nơi tiếp nhận hỗ trợ.",
+    "- **Thời hạn tiếp nhận & tiến độ phân phối (Khoản 2 Điều 8, Điều 17 & Điều 18 NĐ 93/2021):** Ban tổ chức dừng tiếp nhận ngay khi hết thời hạn đã công bố (tối đa 90 ngày đối với đợt vận động khắc phục thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 và Mẫu thông báo phụ lục, trừ khi theo cam kết với bên đóng góp); kinh phí được phân phối đúng các cột mốc giải ngân đã đăng ký dưới sự phối hợp, xác nhận của cơ quan/địa phương nơi tiếp nhận hỗ trợ.",
     "- **Phương án xử lý kinh phí dư (Điều 18 & Điều 19 NĐ 93/2021):** Trường hợp còn khoản tiền dư sau khi hoàn thành các hạng mục đã cam kết, ban tổ chức sẽ thống nhất với đơn vị phối hợp/địa phương để mở rộng hỗ trợ cùng nhóm đối tượng thụ hưởng theo đúng Nghị định 93/2021/NĐ-CP và công bố báo cáo tổng kết quyết toán công khai.",
   ].join("\n")
 }

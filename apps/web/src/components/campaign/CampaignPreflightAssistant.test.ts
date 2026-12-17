@@ -130,7 +130,7 @@ function makePreflightResponse(overrides?: Partial<CampaignPreflightResponse>): 
         "## Cam kết minh bạch & sao kê theo Nghị định 93/2021/NĐ-CP",
         "- **Tài khoản tiếp nhận chuyên biệt (Điều 17 NĐ 93/2021):** Tiếp nhận duy nhất qua tài khoản chuyên biệt đã xác minh trên Give, đối soát VietQR tự động.",
         "- **Công khai sao kê, hóa đơn & biên bản bàn giao (Điều 19 NĐ 93/2021):** Đăng tải đầy đủ sao kê đầu vào – đầu ra, hóa đơn và biên bản bàn giao sau mỗi đợt giải ngân.",
-        "- **Thời hạn tiếp nhận & xử lý kinh phí dư (Điều 17–19 NĐ 93/2021):** Tiếp nhận tối đa 90 ngày; kinh phí dư được mở rộng hỗ trợ cùng nhóm thụ hưởng có xác nhận địa phương.",
+        "- **Thời hạn tiếp nhận & xử lý kinh phí dư (Khoản 2 Điều 8, Điều 17–19 NĐ 93/2021):** Dừng tiếp nhận đúng hạn công bố (tối đa 90 ngày với thiên tai, dịch bệnh, sự cố); kinh phí dư được mở rộng hỗ trợ cùng nhóm thụ hưởng có xác nhận địa phương.",
       ].join("\n"),
       topFixesVi: [
         "Bổ sung tên đơn vị phối hợp tại địa phương theo Điều 18 NĐ 93/2021.",
