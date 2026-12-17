@@ -33,10 +33,7 @@ function ctx(code: string) {
   return { params: Promise.resolve({ code }) }
 }
 
-function request(
-  code: string,
-  options: { token?: string; cookie?: string; queryToken?: string; host?: string } = {}
-) {
+function request(code: string, options: { token?: string; cookie?: string; queryToken?: string; host?: string } = {}) {
   const url = new URL(`http://${options.host ?? "localhost"}/api/donations/${code}/status`)
   if (options.queryToken !== undefined) url.searchParams.set("t", options.queryToken)
   const headers: Record<string, string> = {}

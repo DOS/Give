@@ -230,7 +230,10 @@ export function DonationStatus({
       <div role="status" aria-live="polite" aria-atomic="true" className={statusBannerClass}>
         {received ? (
           <>
-            <span className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg" aria-hidden>
+            <span
+              className="flex size-12 items-center justify-center rounded-md bg-primary text-primary-fg"
+              aria-hidden
+            >
               <CheckIcon width={24} height={24} strokeWidth={2} />
             </span>
             <p className="mt-4 text-h2 text-fg">
