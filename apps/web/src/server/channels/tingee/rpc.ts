@@ -334,10 +334,18 @@ export async function findPendingTingeeLinkByNonce(
 
 /**
  * True iff a bank account has NO active Tingee link on Give AND has at least
- * one `unlinked` row. Used by `/api/webhooks/tingee` and `tingeeProcessor` so
- * private bank activity (including ACB debits) sent by Tingee after an
- * organizer unlinks is dropped immediately and never persisted in
- * `give.inbound_events` or parked in `/admin/inbound`.
+ * one `unlinked` row for the same resolved `bank_bin`. Used by
+ * `/api/webhooks/tingee` and `tingeeProcessor` so private bank activity
+ * (including ACB debits) sent by Tingee after an organizer unlinks is dropped
+ * immediately and never persisted in `give.inbound_events` or parked in
+ * `/admin/inbound`.
+ *
+ * Security / money-safety invariants:
+ * - Resolves active links FIRST via `findActiveTingeeLinkForWebhook`
+ *   (`.eq("status", "active").limit(2)`), so any number of historical
+ *   `unlinked` rows can never crowd out an active link.
+ * - Requires a non-null `bankBin` so an unmapped/missing bank code can never
+ *   match an unlinked account at a different bank and silently drop a donation.
  */
 export async function isUnlinkedOnlyTingeeAccount(
   db: Db,
@@ -349,35 +357,51 @@ export async function isUnlinkedOnlyTingeeAccount(
   const va = normalizeAccountToken(input.vaAccountNumber) ?? ""
   const acct = normalizeAccountToken(input.accountNumber) ?? ""
 
-  const queryStatuses = async (column: "va_account_number" | "account_number", value: string): Promise<string[]> => {
-    let query = db.from("tingee_links").select("id, status").in("status", ["active", "unlinked"]).eq(column, value)
-    if (bankBin) query = query.eq("bank_bin", bankBin)
-    query = query.limit(10)
+  if (!bankBin || (va === "" && acct === "")) {
+    return false
+  }
+
+  const activeLookup = await findActiveTingeeLinkForWebhook(
+    db,
+    { bankBin, vaAccountNumber: va, accountNumber: acct },
+    signal
+  )
+  if (activeLookup.kind !== "none") {
+    return false
+  }
+
+  const hasUnlinkedByColumn = async (
+    column: "va_account_number" | "account_number",
+    value: string
+  ): Promise<boolean> => {
+    let query = db
+      .from("tingee_links")
+      .select("id")
+      .eq("status", "unlinked")
+      .eq("bank_bin", bankBin)
+      .eq(column, value)
+      .limit(1)
     if (signal) query = query.abortSignal(signal)
     const { data, error } = await query
     if (error) throw toRpcError("read_tingee_links", error)
-    const rows = Array.isArray(data) ? data : []
-    return rows
-      .filter(isPlainRecord)
-      .map((row) => (typeof row.status === "string" ? row.status : ""))
-      .filter((status) => status !== "")
+    return Array.isArray(data) && data.length > 0
   }
 
-  let sawUnlinked = false
-  if (va !== "") {
-    const statuses = await queryStatuses("va_account_number", va)
-    if (statuses.includes("active")) return false
-    if (statuses.includes("unlinked")) sawUnlinked = true
+  if (va !== "" && (await hasUnlinkedByColumn("va_account_number", va))) {
+    return true
   }
 
   const fallbackTarget = acct !== "" ? acct : va
   if (fallbackTarget !== "") {
-    const statuses = await queryStatuses("account_number", fallbackTarget)
-    if (statuses.includes("active")) return false
-    if (statuses.includes("unlinked")) sawUnlinked = true
+    if (await hasUnlinkedByColumn("account_number", fallbackTarget)) {
+      return true
+    }
+    if (acct !== "" && acct !== va && (await hasUnlinkedByColumn("va_account_number", acct))) {
+      return true
+    }
   }
 
-  return sawUnlinked
+  return false
 }
 
 export async function findActiveTingeeLinkByMerchantAccountNumberId(

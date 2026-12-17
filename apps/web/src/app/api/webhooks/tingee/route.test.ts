@@ -76,6 +76,20 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function queryLinkRows(rows: Array<Record<string, unknown>>, call: Call): Array<Record<string, unknown>> {
+  let filtered = rows
+  for (const [name, col, val] of call.ops) {
+    if (name === "eq" && typeof col === "string") {
+      filtered = filtered.filter((row) => row[col] === val)
+    } else if (name === "in" && typeof col === "string" && Array.isArray(val)) {
+      filtered = filtered.filter((row) => val.includes(row[col]))
+    } else if (name === "limit" && typeof col === "number") {
+      filtered = filtered.slice(0, col)
+    }
+  }
+  return filtered
+}
+
 describe("POST /api/webhooks/tingee", () => {
   it("exports maxDuration = 30 so Next.js after() confirmation has sufficient execution budget", () => {
     expect(maxDuration).toBe(30)
@@ -480,9 +494,32 @@ describe("POST /api/webhooks/tingee", () => {
   })
 
   it("drops post-unlink payment webhooks without storing private bank activity in inbound_events", async () => {
+    const linkRows: Array<Record<string, unknown>> = [
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        receiving_account_id: "44444444-4444-4444-8444-444444444444",
+        bank_bin: "970416",
+        account_number: "16888899",
+        va_account_number: "16888899",
+        link_mode: "real_account",
+        notifies_debit: true,
+        status: "unlinked",
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333334",
+        receiving_account_id: "44444444-4444-4444-8444-444444444445",
+        bank_bin: "970422",
+        account_number: "99001122",
+        va_account_number: "VA889900",
+        link_mode: "va",
+        notifies_debit: false,
+        status: "unlinked",
+      },
+    ]
+
     state.handler = (call) => {
       if (call.target === "tingee_links") {
-        return { data: [{ id: "33333333-3333-4333-8333-333333333333", status: "unlinked" }] }
+        return { data: queryLinkRows(linkRows, call) }
       }
       if (call.target === "rpc:record_inbound_event") {
         return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
@@ -512,5 +549,134 @@ describe("POST /api/webhooks/tingee", () => {
     expect(await res.json()).toEqual({ code: "00", message: "Success" })
     expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
     expect(afterTasks).toHaveLength(0)
+
+    const linkQueries = state.calls.filter((c) => c.target === "tingee_links")
+    expect(linkQueries.some((c) => c.ops.some(([name]) => name === "in"))).toBe(false)
+    const queriedActive = linkQueries.some((c) =>
+      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "active")
+    )
+    expect(queriedActive).toBe(true)
+    const unlinkedQuery = linkQueries.find((c) =>
+      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "unlinked")
+    )
+    expect(unlinkedQuery).toBeDefined()
+    expect(unlinkedQuery?.ops).toContainEqual(["eq", "bank_bin", "970416"])
+    expect(unlinkedQuery?.ops).toContainEqual(["limit", 1])
+
+    // Cross-column match (accountNumber carries unlinked va_account_number) is also dropped cleanly.
+    state.calls.length = 0
+    afterTasks.length = 0
+    const vaBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionCode: "FT26296081249998",
+      amount: 50000,
+      content: "POST UNLINK VA",
+      bankBin: "970422",
+      accountNumber: "VA889900",
+      transactionDate: "20261217160100",
+      type: "credit",
+    })
+    const vaRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(vaBody),
+        body: vaBody,
+      })
+    )
+    expect(vaRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+  })
+
+  it("keeps active donations after >= 10 unlinked rows and never drops when bankBin is null", async () => {
+    const historicalUnlinked: Array<Record<string, unknown>> = Array.from({ length: 12 }, (_, idx) => ({
+      id: `33333333-3333-4333-8333-3333333333${String(idx + 10)}`,
+      receiving_account_id: "44444444-4444-4444-8444-444444444444",
+      bank_bin: "970416",
+      account_number: "16888899",
+      va_account_number: "16888899",
+      link_mode: "real_account",
+      notifies_debit: true,
+      status: "unlinked",
+    }))
+    const activeLinkRow: Record<string, unknown> = {
+      id: "33333333-3333-4333-8333-333333333399",
+      receiving_account_id: "44444444-4444-4444-8444-444444444444",
+      tingee_merchant_id: "1042",
+      tingee_shop_id: "88",
+      merchant_account_number_id: "501",
+      bank_bin: "970416",
+      account_number: "16888899",
+      va_account_number: "16888899",
+      link_mode: "real_account",
+      notifies_debit: true,
+      status: "active",
+    }
+
+    // Active row appears AFTER 12 unlinked rows; isolated status='active' lookup must find it without truncation.
+    let tableRows = [...historicalUnlinked, activeLinkRow]
+    state.handler = (call) => {
+      if (call.target === "tingee_links") {
+        return { data: queryLinkRows(tableRows, call) }
+      }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+
+    const donationBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionCode: "FT26296081250001",
+      amount: 500000,
+      content: "UNG HO GIVE-ABCD12",
+      bank: "ACB",
+      accountNumber: "16888899",
+      transactionDate: "20261217160500",
+      type: "credit",
+    })
+    const activeRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(donationBody),
+        body: donationBody,
+      })
+    )
+    expect(activeRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
+    const activeLinkQueries = state.calls.filter((c) => c.target === "tingee_links")
+    expect(activeLinkQueries.length).toBeGreaterThan(0)
+    const allActiveOnly = activeLinkQueries.every((c) =>
+      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "active")
+    )
+    expect(allActiveOnly).toBe(true)
+    expect(activeLinkQueries.some((c) => c.ops.some(([name]) => name === "in"))).toBe(false)
+
+    // When bankBin resolves to null (unknown/missing bank), NEVER drop pre-insert even if only unlinked rows exist.
+    tableRows = [...historicalUnlinked]
+    state.calls.length = 0
+    afterTasks.length = 0
+    const nullBankBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionCode: "FT26296081250002",
+      amount: 250000,
+      content: "UNG HO GIVE-WXYZ99",
+      bank: "Unknown Partner Label",
+      accountNumber: "16888899",
+      transactionDate: "20261217160600",
+      type: "credit",
+    })
+    const nullBankRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(nullBankBody),
+        body: nullBankBody,
+      })
+    )
+    expect(nullBankRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "tingee_links")).toHaveLength(0)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
   })
 })

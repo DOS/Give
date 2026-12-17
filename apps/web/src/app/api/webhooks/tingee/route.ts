@@ -281,12 +281,13 @@ export async function POST(request: Request): Promise<NextResponse> {
         : typeof payloadObj.bank === "string" && payloadObj.bank.trim() !== ""
           ? payloadObj.bank
           : null
+    const resolvedBankBin = resolveTingeeBankBin(rawBank)
     const vaAccountNumber = typeof payloadObj.vaAccountNumber === "string" ? payloadObj.vaAccountNumber : null
     const accountNumber = typeof payloadObj.accountNumber === "string" ? payloadObj.accountNumber : null
-    if (vaAccountNumber || accountNumber) {
+    if (resolvedBankBin && (vaAccountNumber || accountNumber)) {
       try {
         const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(service, {
-          bankBin: resolveTingeeBankBin(rawBank),
+          bankBin: resolvedBankBin,
           vaAccountNumber,
           accountNumber,
         })

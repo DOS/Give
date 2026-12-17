@@ -483,8 +483,9 @@ async function resolveLinkForBankLinkWebhook(
     if (link.status === "active") {
       const sameAcctNumId =
         webhook.merchantAccountNumberId !== null && link.merchantAccountNumberId === webhook.merchantAccountNumberId
+      const sameBankBin = !webhook.bankBin || link.bankBin === webhook.bankBin
       const sameVa = !webhook.vaAccountNumber || link.vaAccountNumber === webhook.vaAccountNumber
-      if (sameAcctNumId && sameVa) {
+      if (sameAcctNumId && sameBankBin && sameVa) {
         return { kind: "already_active", link }
       }
       throw new InboundError("TINGEE_LINK_ALREADY_ACTIVE_MISMATCH", false)

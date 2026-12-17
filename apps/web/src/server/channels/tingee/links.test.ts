@@ -484,6 +484,26 @@ describe("confirmTingeeBankLinkWebhook", () => {
       confirmTingeeBankLinkWebhook(db, wrongMerchantPayload, client, { sleep: async () => {} })
     ).rejects.toMatchObject({ code: "TINGEE_MISMATCH_MERCHANT", final: false })
     expect(getVaPaging).not.toHaveBeenCalled()
+
+    // Already-active metadata replay verifies bankBin in addition to merchantAccountNumberId and vaAccountNumber
+    const activeReplayDb = fakeDb((call) => {
+      if (call.target === "tingee_links") {
+        return { data: makePendingRow({ status: "active", merchant_account_number_id: "501" }) }
+      }
+      return { data: null }
+    }) as unknown as Db
+    await expect(confirmTingeeBankLinkWebhook(activeReplayDb, validParsed, client, noopSleep)).resolves.toEqual({
+      outcome: "already_active",
+      linkId: LINK_ID,
+      receivingAccountId: ACCOUNT_ID,
+    })
+    const wrongBankReplay = parseTingeeBankLinkWebhook({ ...validBankLinkPayload, bankBin: "970422" })
+    await expect(
+      confirmTingeeBankLinkWebhook(activeReplayDb, wrongBankReplay, client, noopSleep)
+    ).rejects.toMatchObject({
+      code: "TINGEE_LINK_ALREADY_ACTIVE_MISMATCH",
+      final: false,
+    })
   })
 
   it("retries once on get-va-paging indexing lag and handles bank-delete-va unlinking", async () => {
