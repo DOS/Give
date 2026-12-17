@@ -13,9 +13,12 @@ import {
   type TingeeClient,
 } from "./client"
 import { isTingeeConfigured, loadTingeeConfig, TingeeConfigError, type TingeeConfig } from "./config"
+import { confirmTingeeBankLinkWebhook } from "./links"
 import {
+  isTingeeBankLinkWebhook,
   isZeroCustodyRefusalCode,
   normalizeTingeeApiTransaction,
+  parseTingeeBankLinkWebhook,
   parseTingeeWebhookPayload,
   TingeeNormalizeError,
   verifyWebhookAgainstApiTransaction,
@@ -25,6 +28,7 @@ import {
   findActiveTingeeLinkForWebhook,
   getTingeeInboundEventAuthenticity,
   isPermanentGiveRefusal,
+  isUnlinkedOnlyTingeeAccount,
   recordTingeeTransaction,
   TingeeRpcError,
   type TingeeLink,
@@ -173,6 +177,33 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
         throw new InboundError("TINGEE_SIGNATURE_INVALID", true)
       }
 
+      if (isTingeeBankLinkWebhook(event.payload)) {
+        const bankLinkWebhook = parseTingeeBankLinkWebhook(event.payload)
+        let client = deps.client
+        if (!client) {
+          if (!checkConfigured()) {
+            throw new InboundError("TINGEE_NOT_CONFIGURED", false)
+          }
+          const cfg = loadCfg()
+          if (bankLinkWebhook.clientId && bankLinkWebhook.clientId !== cfg.clientId) {
+            throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", false)
+          }
+          client = createTingeeClient(cfg, { timeoutMs: PROCESSOR_CONFIRM_TIMEOUT_MS })
+        } else if (deps.loadConfig) {
+          const cfg = deps.loadConfig()
+          if (bankLinkWebhook.clientId && bankLinkWebhook.clientId !== cfg.clientId) {
+            throw new InboundError("TINGEE_CLIENT_ID_MISMATCH", false)
+          }
+        }
+
+        await confirmTingeeBankLinkWebhook(db, bankLinkWebhook, client, {
+          retryDelayMs,
+          sleep: sleepFn,
+          signal,
+        })
+        return
+      }
+
       const webhookTx = parseTingeeWebhookPayload(event.payload)
       if (!webhookTx.bankBin && isExplicitlyUnsupportedTingeeBank(webhookTx.rawBank)) {
         throw new InboundError("TINGEE_UNSUPPORTED_BANK", false)
@@ -205,6 +236,19 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
         signal
       )
       if (linkLookup.kind === "none") {
+        const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(
+          db,
+          {
+            bankBin: webhookTx.bankBin,
+            vaAccountNumber: webhookTx.vaAccountNumber,
+            accountNumber: webhookTx.accountNumber,
+          },
+          signal
+        )
+        if (unlinkedOnly) {
+          // Organizer withdrew consent on Give: drop as final so private bank activity is never parked.
+          throw new InboundError("TINGEE_LINK_UNLINKED", true)
+        }
         throw new InboundError(webhookTx.bankBin ? "TINGEE_UNKNOWN_ACCOUNT" : "TINGEE_UNSUPPORTED_BANK", false)
       }
       if (linkLookup.kind === "ambiguous") {

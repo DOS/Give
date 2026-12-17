@@ -31,6 +31,9 @@ import {
   normalizePersonName,
 } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
+import { fetchMyTingeeLinks, type OrganizerTingeeLink, type TingeeUiConfig } from "@/lib/tingee-links"
+import { tingeeBankByBin } from "@/server/channels/tingee/banks"
+import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "../_components/MePage"
@@ -74,14 +77,32 @@ export default async function MyAccountsPage({
 
   const db = dbAs(session.accessToken)
   let data: AccountsWorkbenchData
+  let tingeeLinksByAccount: Record<string, OrganizerTingeeLink> = {}
   try {
     data = await fetchAccountsWorkbenchData(db, session.user.id)
+    if (data.organizer && data.accounts.length > 0) {
+      const accountIds = data.accounts.map((a) => a.id)
+      tingeeLinksByAccount = await fetchMyTingeeLinks(db, accountIds)
+    }
   } catch (error) {
     if (isSessionRejected(error)) {
       redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
     }
     throw error
   }
+
+  const tingeeConfig = isTingeeConfigured() ? loadTingeeConfig() : null
+  const tingeeUiConfig: TingeeUiConfig =
+    tingeeConfig && tingeeConfig.merchantId !== undefined
+      ? {
+          configured: true,
+          enabledBankBins: [...tingeeConfig.enabledBankBins].filter(
+            (bin) => tingeeBankByBin(bin)?.linkMode === "real_account"
+          ),
+        }
+      : { configured: false, enabledBankBins: [] }
+  const rawTingeeParam = Array.isArray(resolvedSearch.tingee) ? resolvedSearch.tingee[0] : resolvedSearch.tingee
+  const returnedFromTingee = rawTingeeParam === "returned"
 
   const { organizer, accounts, campaigns, swaps, items, summary, isTruncated, truncationFlags } = data
 
@@ -140,6 +161,15 @@ export default async function MyAccountsPage({
         Tiền ủng hộ đi thẳng vào tài khoản ngân hàng của bạn; Give không giữ tiền. Mỗi tài khoản cần được xác minh là
         của bạn, rồi gắn với một chiến dịch.
       </PageHeader>
+
+      {returnedFromTingee && (
+        <Callout tone="info" title="Đã quay lại từ trang xác nhận ngân hàng">
+          <p>
+            Give đang chờ ngân hàng gửi xác nhận kết nối tự động. Trạng thái sẽ tự cập nhật sau ít phút — bạn có thể tải
+            lại trang để kiểm tra.
+          </p>
+        </Callout>
+      )}
 
       {isTruncated && (
         <Callout tone="warning" title="Dữ liệu hiển thị đang được giới hạn">
@@ -207,6 +237,8 @@ export default async function MyAccountsPage({
         summary={summary}
         filters={filters}
         bindChoices={bindChoices}
+        tingeeLinksByAccount={tingeeLinksByAccount}
+        tingeeUiConfig={tingeeUiConfig}
       />
 
       <section aria-labelledby="new-account-heading" className="min-w-0 border-t border-border pt-8">

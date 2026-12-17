@@ -113,6 +113,23 @@ describe("Tingee bank capability registry & config", () => {
         TINGEE_ENABLED_BANKS: "BAOKIM",
       })
     ).toThrowError(TingeeConfigError)
+
+    const withMerchant = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+      TINGEE_MERCHANT_ID: "1042",
+      TINGEE_SHOP_ID: "88",
+    })
+    expect(withMerchant.merchantId).toBe(1042)
+    expect(withMerchant.shopId).toBe(88)
+
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_MERCHANT_ID: "not-a-number",
+      })
+    ).toThrowError(TingeeConfigError)
   })
 })
 
@@ -280,6 +297,158 @@ describe("TingeeClient", () => {
     expect(caught).toBeInstanceOf(TingeeApiError)
     expect(String(caught)).not.toContain(CONFIG.secretToken)
   })
+
+  it("calls POST /v1/merchant/create and POST /v1/create-bank-link-session with strict validation", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        code: "00",
+        message: "Success",
+        data: { merchantId: 4096 },
+      })
+    )
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        code: "00",
+        message: "Success",
+        data: "https://uat-bank-link.tingee.vn?token=tok123&s=sig456",
+      })
+    )
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        code: "00",
+        message: "Success",
+        data: "https://phishing.evil.example/steal-otp",
+      })
+    )
+
+    const client = createTingeeClient(CONFIG, { fetchImpl: fetchMock, now: () => FIXED_NOW })
+
+    const created = await client.createMerchant({
+      name: "Quỹ Minh Bạch",
+      phoneNumber: "0901234567",
+      email: "quy@example.vn",
+    })
+    expect(created).toEqual({ merchantId: 4096 })
+    expect(fetchMock.mock.calls[0][0]).toBe("https://open-api.tingee.vn/v1/merchant/create")
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      name: "Quỹ Minh Bạch",
+      phoneNumber: "0901234567",
+      email: "quy@example.vn",
+    })
+
+    const session = await client.createBankLinkSession({
+      merchantId: 4096,
+      shopId: 88,
+      allowedBanks: ["ACB"],
+      bankName: "ACB",
+      bankAccountType: "personal-account",
+      redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+      metadata: "give:v1:33333333-3333-4333-8333-333333333333:abcdef",
+    })
+    expect(session).toEqual({ url: "https://uat-bank-link.tingee.vn?token=tok123&s=sig456" })
+    expect(fetchMock.mock.calls[1][0]).toBe("https://open-api.tingee.vn/v1/create-bank-link-session")
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      type: "bank-link",
+      merchantId: 4096,
+      shopId: 88,
+      allowedBanks: ["ACB"],
+      bankName: "ACB",
+      bankAccountType: "personal-account",
+      redirectUrl: "https://give.vn/me/accounts?tingee=returned",
+      metadata: "give:v1:33333333-3333-4333-8333-333333333333:abcdef",
+    })
+
+    // Rejects non-Tingee redirect URL returned by upstream
+    await expect(
+      client.createBankLinkSession({
+        allowedBanks: ["ACB"],
+      })
+    ).rejects.toMatchObject({ code: "TINGEE_API_MALFORMED_RESPONSE" })
+
+    // Rejects invalid merchant phone, Bảo Kim wallet, Techcombank, non-HTTPS redirectUrl, and oversized metadata
+    await expect(client.createMerchant({ name: "Test", phoneNumber: "12345" })).rejects.toMatchObject({
+      code: "TINGEE_API_INVALID_MERCHANT_INPUT",
+    })
+    await expect(client.createBankLinkSession({ allowedBanks: ["BAOKIM"] })).rejects.toMatchObject({
+      code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
+    })
+    await expect(client.createBankLinkSession({ allowedBanks: ["TCB"] })).rejects.toMatchObject({
+      code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
+    })
+    await expect(client.createBankLinkSession({ redirectUrl: "http://insecure.example/cb" })).rejects.toMatchObject({
+      code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
+    })
+    await expect(client.createBankLinkSession({ metadata: "a".repeat(1001) })).rejects.toMatchObject({
+      code: "TINGEE_API_INVALID_BANK_LINK_INPUT",
+    })
+  })
+
+  it("calls POST /v1/delete-va with query params and keeps get-va-paging row.id separate from merchantAccountNumberId", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: "00", message: "Success", data: {} }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "00",
+            message: "Success",
+            data: { confirmId: "DEL_CONFIRM_123" },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "00",
+            message: "Success",
+            data: {
+              totalCount: 1,
+              items: [
+                {
+                  id: 99999,
+                  merchantId: 1042,
+                  bankBin: "970416",
+                  accountNumber: "16888899",
+                  vaAccountNumber: "16888899",
+                  accountName: "NGUYEN THI DAO",
+                  status: "active",
+                },
+              ],
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }
+        )
+      )
+
+    const client = createTingeeClient(CONFIG, { fetchImpl: fetchMock, now: () => FIXED_NOW })
+
+    const instant = await client.deleteVa({ bankBin: "970422", vaAccountNumber: "VQRs23GG4", merchantId: 1042 })
+    expect(instant).toEqual({ deletedImmediately: true })
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://open-api.tingee.vn/v1/delete-va?bankBin=970422&vaAccountNumber=VQRs23GG4&merchantId=1042"
+    )
+    expect(fetchMock.mock.calls[0][1]?.body).toBe("{}")
+
+    const otpDelete = await client.deleteVa({ bankBin: "970416", vaAccountNumber: "16888899" })
+    expect(otpDelete).toEqual({ deletedImmediately: false, confirmId: "DEL_CONFIRM_123" })
+
+    const vaPage = await client.getVaPaging({ bankBin: "970416", skipCount: 0, maxResultCount: 10 })
+    expect(vaPage.items[0].id).toBe(99999)
+    expect(vaPage.items[0].merchantAccountNumberId).toBeUndefined()
+  })
 })
 
 describe("tingeeChannel", () => {
@@ -373,6 +542,9 @@ describe("tingeeChannel", () => {
         getTransactionsPaging,
         getVaPaging: vi.fn(),
         createDebit: vi.fn(),
+        createMerchant: vi.fn(),
+        createBankLinkSession: vi.fn(),
+        deleteVa: vi.fn(),
       },
       now: () => FIXED_NOW,
     })
@@ -429,6 +601,9 @@ describe("tingeeChannel", () => {
           }),
           getVaPaging: vi.fn(),
           createDebit: vi.fn(),
+          createMerchant: vi.fn(),
+          createBankLinkSession: vi.fn(),
+          deleteVa: vi.fn(),
         },
         now: () => FIXED_NOW,
       })

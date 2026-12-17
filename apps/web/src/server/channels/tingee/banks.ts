@@ -313,3 +313,26 @@ export function resolveTingeeBankBin(bankOrBin: string | null | undefined): stri
 export function defaultEnabledTingeeBankBins(): string[] {
   return TINGEE_BANKS.filter((bank) => bank.enabledByDefault && !bank.isWallet).map((bank) => bank.bankBin)
 }
+
+/**
+ * Banks whose Tingee `POST /v1/delete-va` endpoint requires a bank OTP
+ * (`confirmId` + `/v1/confirm-delete-va`) or TPBank BIZ web login
+ * (`authorizeLink`). Per Give's zero-OTP rule, Give never triggers unsolicited
+ * bank OTPs for these banks when unlinking; Give immediately stops storing
+ * webhooks for unlinked accounts and guides the organizer if they also want to
+ * revoke notification sharing inside their bank app.
+ */
+const OTP_OR_WEB_DELETE_BANK_BINS: ReadonlySet<string> = new Set([
+  TINGEE_ACB_BIN, // ACB (970416)
+  "970448", // OCB
+  "970430", // PGBank
+  TINGEE_VIETINBANK_BIN, // VietinBank (970415)
+  "970403", // Sacombank
+  "970441", // VIB
+  "970423", // TPBank (BIZ authorizeLink)
+])
+
+export function tingeeBankRequiresOtpToDelete(bankBin: string | null | undefined): boolean {
+  if (!bankBin) return true
+  return OTP_OR_WEB_DELETE_BANK_BINS.has(bankBin.trim())
+}

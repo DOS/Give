@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { selectDisplayTingeeLinks, type OrganizerTingeeLink } from "@/lib/tingee-links"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -24,7 +25,8 @@ vi.mock("@/lib/supabase", () => ({
   dbService: () => fakeDb((call) => state.serviceHandler(call), state.serviceCalls),
 }))
 
-const { bindAccount, registerAccount, releaseAccount } = await import("./actions")
+const { bindAccount, registerAccount, releaseAccount, startTingeeBankLink, unlinkTingeeBankLink } =
+  await import("./actions")
 
 function registerForm(overrides: Record<string, string> = {}) {
   const form = new FormData()
@@ -93,6 +95,11 @@ beforeEach(() => {
   state.serviceCalls.length = 0
   state.userHandler = () => undefined
   state.serviceHandler = () => undefined
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe("registerAccount", () => {
@@ -337,5 +344,217 @@ describe("releaseAccount", () => {
     state.serviceHandler = () => ({ error: { code: "23514", message: "GIVE_BINDING_HAS_OPEN_TRANSACTIONS" } })
     const result = await releaseAccount(ACCOUNT, null, new FormData())
     expect(result?.message).toContain("chưa được đối chiếu")
+  })
+})
+
+describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
+  const LINK_ID = "77777777-7777-4777-8777-777777777777"
+
+  function acbAccount(overrides: Record<string, unknown> = {}) {
+    return account({
+      channel: "statement_import",
+      bank_bin: "970416",
+      account_number: "1234567890",
+      ...overrides,
+    })
+  }
+
+  function stubTingeeEnv(extra: Record<string, string> = {}) {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+    for (const [key, value] of Object.entries(extra)) {
+      vi.stubEnv(key, value)
+    }
+  }
+
+  it("refuses another user's receiving account (staff/co-organizer boundary) with zero service calls", async () => {
+    stubTingeeEnv()
+    state.userHandler = bindReads({ acc: acbAccount({ owner_user_id: OTHER }) })
+
+    const result = await startTingeeBankLink(ACCOUNT, "personal-account")
+
+    expect(result.ok).toBe(false)
+    expect(result.message).toContain("Không tìm thấy tài khoản nhận")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("stops before the service role when the user's JWT is rejected", async () => {
+    stubTingeeEnv()
+    state.userHandler = () => ({ error: { code: "PGRST301", message: "JWT invalid" } })
+
+    const result = await startTingeeBankLink(ACCOUNT, "personal-account")
+
+    expect(result).toEqual({ ok: false, message: "Phiên đăng nhập đã hết. Hãy đăng nhập lại." })
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("refuses unverified accounts, crypto accounts, invalid account types, and invalid ids", async () => {
+    stubTingeeEnv()
+    expect((await startTingeeBankLink("bad-id", "personal-account")).ok).toBe(false)
+    expect((await startTingeeBankLink(ACCOUNT, "invalid-type" as never)).ok).toBe(false)
+
+    state.userHandler = bindReads({ acc: acbAccount({ verification_status: "pending" }) })
+    expect((await startTingeeBankLink(ACCOUNT, "personal-account")).message).toContain("chưa được xác minh")
+
+    state.userHandler = bindReads({ acc: acbAccount({ channel: "crypto", bank_bin: null, account_number: null }) })
+    expect((await startTingeeBankLink(ACCOUNT, "personal-account")).message).toContain("ngân hàng nội địa")
+
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("degrades calmly when Tingee is unconfigured or when the bank is Techcombank / not enabled", async () => {
+    state.userHandler = bindReads({ acc: acbAccount() })
+    const unconfigured = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(unconfigured.ok).toBe(false)
+    expect(unconfigured.message).toContain("tải sao kê ngân hàng")
+
+    stubTingeeEnv()
+    state.userHandler = bindReads({ acc: acbAccount({ bank_bin: "970407" }) })
+    const tcb = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(tcb.ok).toBe(false)
+    expect(tcb.message).toContain("Techcombank")
+    expect(tcb.message).toContain("tải sao kê ngân hàng")
+
+    state.userHandler = bindReads({ acc: acbAccount({ bank_bin: "970415" }) })
+    const vietin = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(vietin.ok).toBe(false)
+    expect(vietin.message).toContain("VietinBank")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("starts a hosted Tingee Bank Link session for a verified owner ACB account", async () => {
+    stubTingeeEnv()
+    state.userHandler = bindReads({ acc: acbAccount() })
+    state.serviceHandler = (call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return undefined
+    }
+
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      expect(String(url)).toBe("https://open-api.tingee.vn/v1/create-bank-link-session")
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      expect(body.allowedBanks).toEqual(["ACB"])
+      expect(body.bankName).toBe("ACB")
+      expect(body.bankAccountType).toBe("personal-account")
+      expect(body.redirectUrl).toBe("https://give.dos.me/me/accounts?tingee=returned")
+      expect(String(body.metadata)).toMatch(new RegExp(`^give:v1:${LINK_ID}:[0-9a-f]{48}$`))
+      return new Response(
+        JSON.stringify({ code: "00", message: "Success", data: "https://uat-bank-link.tingee.vn?token=abc" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const result = await startTingeeBankLink(ACCOUNT, "personal-account")
+
+    expect(result).toEqual({
+      ok: true,
+      url: "https://uat-bank-link.tingee.vn?token=abc",
+      linkId: LINK_ID,
+      message: "Đang chuyển đến trang xác nhận của ngân hàng…",
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const createRpc = state.serviceCalls.find((c) => c.target === "rpc:create_pending_tingee_link")
+    expect(createRpc).toBeDefined()
+  })
+})
+
+describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {
+  const LINK_ID = "77777777-7777-4777-8777-777777777777"
+  const activeLinkRow = {
+    id: LINK_ID,
+    receiving_account_id: ACCOUNT,
+    bank_bin: "970416",
+    account_number: "1234567890",
+    va_account_number: null,
+    link_mode: "real_account" as const,
+    notifies_debit: true,
+    status: "active",
+    linked_at: "2026-12-17T08:00:00.000Z",
+    unlinked_at: null,
+    created_at: "2026-12-17T07:55:00.000Z",
+    updated_at: "2026-12-17T08:00:00.000Z",
+  }
+
+  it("refuses another user's receiving account and missing active/pending links with zero service calls", async () => {
+    state.userHandler = (call) => {
+      if (call.target === "receiving_accounts") return { data: account({ owner_user_id: OTHER }) }
+      if (call.target === "tingee_links") return { data: [activeLinkRow] }
+      return undefined
+    }
+    const foreign = await unlinkTingeeBankLink(ACCOUNT, null, new FormData())
+    expect(foreign?.ok).toBe(false)
+    expect(foreign?.message).toContain("Không tìm thấy tài khoản nhận")
+
+    state.userHandler = (call) => {
+      if (call.target === "receiving_accounts") return { data: account() }
+      if (call.target === "tingee_links") return { data: [] }
+      return undefined
+    }
+    const missing = await unlinkTingeeBankLink(ACCOUNT, null, new FormData())
+    expect(missing?.ok).toBe(false)
+    expect(missing?.message).toContain("Không tìm thấy kết nối")
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("unlinks the organizer's own active Tingee link via the service-role RPC and rejects stale link_id", async () => {
+    state.userHandler = (call) => {
+      if (call.target === "receiving_accounts") return { data: account() }
+      if (call.target === "tingee_links") return { data: [activeLinkRow] }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "tingee_links") {
+        return {
+          data: {
+            ...activeLinkRow,
+            tingee_merchant_id: "1042",
+            tingee_shop_id: null,
+            merchant_account_number_id: "501",
+            va_account_number: "1234567890",
+            session_nonce: null,
+          },
+        }
+      }
+      if (call.target === "rpc:unlink_tingee_link") return { data: true }
+      return undefined
+    }
+
+    const staleForm = new FormData()
+    staleForm.set("link_id", "88888888-8888-4888-8888-888888888888")
+    const staleResult = await unlinkTingeeBankLink(ACCOUNT, null, staleForm)
+    expect(staleResult?.ok).toBe(false)
+    expect(staleResult?.message).toContain("tải lại trang")
+    expect(state.serviceCalls).toHaveLength(0)
+
+    const validForm = new FormData()
+    validForm.set("link_id", LINK_ID)
+    const result = await unlinkTingeeBankLink(ACCOUNT, null, validForm)
+
+    expect(result?.ok).toBe(true)
+    expect(result?.message).toContain("tải sao kê")
+    expect(result?.message).toContain("ứng dụng ngân hàng")
+    const rpc = state.serviceCalls.find((c) => c.target === "rpc:unlink_tingee_link")
+    expect(op(rpc, "args")).toEqual([{ p_link_id: LINK_ID, p_reason: "organizer_unlinked" }])
+
+    // selectDisplayTingeeLinks never resurrects an older failed row after a newer unlink
+    const history: OrganizerTingeeLink[] = [
+      {
+        ...activeLinkRow,
+        id: "77777777-7777-4777-8777-777777777779",
+        va_account_number: "1234567890",
+        status: "unlinked",
+      },
+      {
+        ...activeLinkRow,
+        id: "77777777-7777-4777-8777-777777777778",
+        va_account_number: "1234567890",
+        status: "failed",
+      },
+    ]
+    expect(selectDisplayTingeeLinks(history)[ACCOUNT]).toBeUndefined()
   })
 })

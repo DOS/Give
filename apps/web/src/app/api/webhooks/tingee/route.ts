@@ -5,12 +5,13 @@ import { dbService } from "@/lib/supabase"
 import { resolveTingeeBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import {
+  isTingeeBankLinkWebhook,
   isTingeeUrlValidation,
   normalizeAccountToken,
   scrubTingeeWebhookPayload,
 } from "@/server/channels/tingee/normalize"
 import { tingeeProcessor } from "@/server/channels/tingee/processor"
-import { recordTingeeInboundEvent } from "@/server/channels/tingee/rpc"
+import { isUnlinkedOnlyTingeeAccount, recordTingeeInboundEvent } from "@/server/channels/tingee/rpc"
 import {
   consumeInvalidSignatureAuditQuota,
   verifyTingeeWebhookSignature,
@@ -25,6 +26,7 @@ export const maxDuration = 30
 const SAFE_TX_ID_RE = /^[A-Za-z0-9._:-]{1,160}$/
 const SAFE_TX_CODE_RE = /^[A-Za-z0-9._:-]{1,120}$/
 const SAFE_ACCT_RE = /^[0-9A-Z]{1,34}$/
+const SAFE_LINK_TOKEN_RE = /^[A-Za-z0-9._:-]{1,64}$/
 
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex")
@@ -114,6 +116,7 @@ interface DedupeKeyInput {
   rawBodySha256: string
   timestampHeader: string
   signatureHeader: string
+  requestIdHeader: string
   payloadObj: Record<string, unknown> | null
 }
 
@@ -124,6 +127,34 @@ function computeDedupeKey(input: DedupeKeyInput): string {
   }
 
   const payload = input.payloadObj
+  if (isTingeeBankLinkWebhook(payload)) {
+    const eventType = String(payload?.type ?? "bank-link")
+      .trim()
+      .toLowerCase()
+    const rawLinkAcctId =
+      typeof payload?.merchantAccountNumberId === "number" || typeof payload?.merchantAccountNumberId === "string"
+        ? String(payload.merchantAccountNumberId).trim()
+        : ""
+    const rawStatus =
+      typeof payload?.status === "string" && payload.status.trim() !== ""
+        ? payload.status.trim().toLowerCase()
+        : "unknown"
+    if (rawLinkAcctId !== "" && SAFE_LINK_TOKEN_RE.test(rawLinkAcctId) && SAFE_LINK_TOKEN_RE.test(rawStatus)) {
+      const discriminator =
+        eventType === "bank-delete-va"
+          ? input.requestIdHeader.trim() !== ""
+            ? input.requestIdHeader.trim()
+            : `${input.timestampHeader}:${input.rawBodySha256}`
+          : typeof payload?.metadata === "string" && payload.metadata.trim() !== ""
+            ? payload.metadata.trim()
+            : typeof payload?.vaAccountNumber === "string" && payload.vaAccountNumber.trim() !== ""
+              ? payload.vaAccountNumber.trim()
+              : input.rawBodySha256
+      return `tingee:bank-link:${eventType}:${rawLinkAcctId}:${rawStatus}:${sha256Hex(discriminator).slice(0, 16)}`
+    }
+    return `tingee:bank-link:sha256:${input.rawBodySha256}`
+  }
+
   const rawTxId = typeof payload?.transactionId === "string" ? payload.transactionId.trim() : ""
   if (rawTxId !== "" && SAFE_TX_ID_RE.test(rawTxId)) {
     return `tingee:tx:${rawTxId}`
@@ -226,17 +257,49 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const rawBodySha256 = sha256Hex(rawBody)
+  const requestIdHeader = request.headers.get("x-request-id") ?? ""
   const dedupeKey = computeDedupeKey({
     signatureValid: verification.valid,
     rawBody,
     rawBodySha256,
     timestampHeader: timestampHeader ?? "",
     signatureHeader: signatureHeader ?? "",
+    requestIdHeader,
     payloadObj,
   })
   const storedPayload = buildStoredPayload(verification.valid, payloadObj, rawBodySha256, byteLength)
 
   const service = dbService()
+
+  // Privacy guard: if an organizer has unlinked this bank account on Give and no
+  // active Tingee link remains, drop signed payment webhooks immediately without
+  // storing private bank activity (including ACB debits) in `give.inbound_events`.
+  if (verification.valid && payloadObj && !isTingeeBankLinkWebhook(payloadObj)) {
+    const rawBank =
+      typeof payloadObj.bankBin === "string" && payloadObj.bankBin.trim() !== ""
+        ? payloadObj.bankBin
+        : typeof payloadObj.bank === "string" && payloadObj.bank.trim() !== ""
+          ? payloadObj.bank
+          : null
+    const resolvedBankBin = resolveTingeeBankBin(rawBank)
+    const vaAccountNumber = typeof payloadObj.vaAccountNumber === "string" ? payloadObj.vaAccountNumber : null
+    const accountNumber = typeof payloadObj.accountNumber === "string" ? payloadObj.accountNumber : null
+    if (resolvedBankBin && (vaAccountNumber || accountNumber)) {
+      try {
+        const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(service, {
+          bankBin: resolvedBankBin,
+          vaAccountNumber,
+          accountNumber,
+        })
+        if (unlinkedOnly) {
+          return jsonNoStore({ code: "00", message: "Success" }, 200)
+        }
+      } catch {
+        // Fail open to durable recording on transient lookup error so active donations are never lost.
+      }
+    }
+  }
+
   let recorded
   try {
     recorded = await recordTingeeInboundEvent(service, {
