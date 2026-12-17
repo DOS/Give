@@ -467,6 +467,12 @@ describe("proxy matcher exclusions", () => {
         url: "https://give.example/sitemap.xml",
       })
     ).toBe(false)
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: "https://give.example/api/webhooks/tingee",
+      })
+    ).toBe(false)
 
     expect(
       unstable_doesMiddlewareMatch({

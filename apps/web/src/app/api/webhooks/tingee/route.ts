@@ -1,0 +1,277 @@
+import { createHash, createHmac } from "node:crypto"
+import { after, NextResponse } from "next/server"
+
+import { dbService } from "@/lib/supabase"
+import { resolveTingeeBankBin } from "@/server/channels/tingee/banks"
+import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
+import {
+  isTingeeUrlValidation,
+  normalizeAccountToken,
+  scrubTingeeWebhookPayload,
+} from "@/server/channels/tingee/normalize"
+import { tingeeProcessor } from "@/server/channels/tingee/processor"
+import { recordTingeeInboundEvent } from "@/server/channels/tingee/rpc"
+import {
+  consumeInvalidSignatureAuditQuota,
+  verifyTingeeWebhookSignature,
+  type VerifyTingeeWebhookResult,
+} from "@/server/channels/tingee/signature"
+import { failureCode, processInboundEvent } from "@/server/inbound"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+const SAFE_TX_ID_RE = /^[A-Za-z0-9._:-]{1,160}$/
+const SAFE_TX_CODE_RE = /^[A-Za-z0-9._:-]{1,120}$/
+const SAFE_ACCT_RE = /^[0-9A-Z]{1,34}$/
+
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+function extractClientIp(request: Request): string {
+  const raw = request.headers.get("x-vercel-forwarded-for") ?? request.headers.get("x-forwarded-for") ?? ""
+  const firstHop = raw.split(",")[0]?.trim() ?? ""
+  return firstHop !== "" ? firstHop.slice(0, 64) : "unknown"
+}
+
+function shouldAuditInvalidSignature(
+  verification: VerifyTingeeWebhookResult,
+  payloadObj: Record<string, unknown> | null,
+  request: Request
+): boolean {
+  if (!payloadObj) return false
+  const isHmacFailure =
+    verification.reason === "signature_mismatch" || verification.reason === "invalid_signature_format"
+  if (!isHmacFailure) return false
+  return consumeInvalidSignatureAuditQuota(extractClientIp(request))
+}
+function jsonNoStore(body: Record<string, unknown>, status: number): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  })
+}
+
+interface BoundedBodyOk {
+  kind: "ok"
+  rawBody: string
+  byteLength: number
+}
+
+type BoundedBodyRead = BoundedBodyOk | { kind: "too_large" } | { kind: "invalid_length" }
+
+async function readBoundedRawBody(request: Request, maxBytes: number): Promise<BoundedBodyRead> {
+  const rawLength = request.headers.get("content-length")
+  if (rawLength !== null && rawLength.trim() !== "") {
+    const trimmed = rawLength.trim()
+    if (!/^\d+$/.test(trimmed)) {
+      await request.body?.cancel().catch(() => {})
+      return { kind: "invalid_length" }
+    }
+    const declared = Number(trimmed)
+    if (!Number.isSafeInteger(declared) || declared > maxBytes) {
+      await request.body?.cancel().catch(() => {})
+      return { kind: "too_large" }
+    }
+  }
+
+  if (!request.body) {
+    return { kind: "ok", rawBody: "", byteLength: 0 }
+  }
+
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      totalBytes += value.byteLength
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {})
+        return { kind: "too_large" }
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return {
+    kind: "ok",
+    rawBody: Buffer.concat(chunks, totalBytes).toString("utf8"),
+    byteLength: totalBytes,
+  }
+}
+
+interface DedupeKeyInput {
+  signatureValid: boolean
+  rawBody: string
+  rawBodySha256: string
+  timestampHeader: string
+  signatureHeader: string
+  payloadObj: Record<string, unknown> | null
+}
+
+function computeDedupeKey(input: DedupeKeyInput): string {
+  if (!input.signatureValid) {
+    const invalidDigest = sha256Hex(`${input.timestampHeader}:${input.signatureHeader}:${input.rawBody}`)
+    return `tingee:invalid:${invalidDigest}`
+  }
+
+  const payload = input.payloadObj
+  const rawTxId = typeof payload?.transactionId === "string" ? payload.transactionId.trim() : ""
+  if (rawTxId !== "" && SAFE_TX_ID_RE.test(rawTxId)) {
+    return `tingee:tx:${rawTxId}`
+  }
+
+  let rawBank: string | null = null
+  if (typeof payload?.bankBin === "string" && payload.bankBin.trim() !== "") {
+    rawBank = payload.bankBin
+  } else if (typeof payload?.bank === "string" && payload.bank.trim() !== "") {
+    rawBank = payload.bank
+  }
+
+  let rawAcct: string | null = null
+  if (typeof payload?.vaAccountNumber === "string" && payload.vaAccountNumber.trim() !== "") {
+    rawAcct = payload.vaAccountNumber
+  } else if (typeof payload?.accountNumber === "string" && payload.accountNumber.trim() !== "") {
+    rawAcct = payload.accountNumber
+  }
+
+  const bankBin = resolveTingeeBankBin(rawBank)
+  const acct = normalizeAccountToken(rawAcct)
+  const txCode = typeof payload?.transactionCode === "string" ? payload.transactionCode.trim() : ""
+  if (bankBin && acct && SAFE_ACCT_RE.test(acct) && txCode !== "" && SAFE_TX_CODE_RE.test(txCode)) {
+    return `tingee:pay:${bankBin}:${acct}:${txCode}`
+  }
+
+  return `tingee:sha256:${input.rawBodySha256}`
+}
+
+function buildStoredPayload(
+  signatureValid: boolean,
+  payloadObj: Record<string, unknown> | null,
+  rawBodySha256: string,
+  byteLength: number
+): Record<string, unknown> {
+  if (!signatureValid) {
+    return { invalidSignature: true, sha256: rawBodySha256, byteLength }
+  }
+  if (!payloadObj) {
+    return { invalidJson: true, sha256: rawBodySha256, byteLength }
+  }
+  return scrubTingeeWebhookPayload(payloadObj, { keepClientId: true })
+}
+
+export async function POST(request: Request): Promise<NextResponse> {
+  if (!isTingeeConfigured()) {
+    return jsonNoStore({ code: "503", message: "Service Unavailable" }, 503)
+  }
+
+  const config = loadTingeeConfig()
+  const bodyRead = await readBoundedRawBody(request, config.webhookMaxBodyBytes)
+  if (bodyRead.kind === "too_large") {
+    return jsonNoStore({ code: "413", message: "Payload Too Large" }, 413)
+  }
+  if (bodyRead.kind === "invalid_length") {
+    return jsonNoStore({ code: "400", message: "Invalid Content-Length" }, 400)
+  }
+
+  const { rawBody, byteLength } = bodyRead
+  let payloadObj: Record<string, unknown> | null = null
+  if (rawBody.trim() !== "") {
+    try {
+      const parsed: unknown = JSON.parse(rawBody)
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        payloadObj = parsed as Record<string, unknown>
+      }
+    } catch {
+      payloadObj = null
+    }
+  }
+
+  const signatureHeader = request.headers.get("x-signature")
+  const timestampHeader = request.headers.get("x-request-timestamp")
+  const verification = verifyTingeeWebhookSignature({
+    rawBody,
+    signatureHeader,
+    timestampHeader,
+    clientIdHeader: request.headers.get("x-client-id"),
+    payloadClientId: payloadObj?.clientId,
+    expectedClientId: config.clientId,
+    webhookSecret: config.webhookSecret,
+  })
+
+  const isUrlValidation = isTingeeUrlValidation(request.headers, payloadObj ?? undefined)
+  if (isUrlValidation && verification.valid) {
+    if (payloadObj && "plainToken" in payloadObj) {
+      if (typeof payloadObj.plainToken !== "string" || payloadObj.plainToken.trim() === "") {
+        return jsonNoStore({ code: "400", message: "Invalid plainToken" }, 400)
+      }
+      const plainToken = payloadObj.plainToken
+      const mac = createHmac("sha256", config.webhookVerifySecret)
+      const encryptedToken = mac.update(plainToken, "utf8").digest("hex")
+      return jsonNoStore({ code: "00", message: "Success", plainToken, encryptedToken }, 200)
+    }
+    return jsonNoStore({ code: "00", message: "Success" }, 200)
+  }
+
+  if (!verification.valid && !shouldAuditInvalidSignature(verification, payloadObj, request)) {
+    return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+  }
+
+  const rawBodySha256 = sha256Hex(rawBody)
+  const dedupeKey = computeDedupeKey({
+    signatureValid: verification.valid,
+    rawBody,
+    rawBodySha256,
+    timestampHeader: timestampHeader ?? "",
+    signatureHeader: signatureHeader ?? "",
+    payloadObj,
+  })
+  const storedPayload = buildStoredPayload(verification.valid, payloadObj, rawBodySha256, byteLength)
+
+  const service = dbService()
+  let recorded
+  try {
+    recorded = await recordTingeeInboundEvent(service, {
+      dedupeKey,
+      signatureValid: verification.valid,
+      payload: storedPayload,
+    })
+  } catch (error) {
+    console.error("tingee webhook record_inbound_event failed", failureCode(error))
+    return jsonNoStore({ code: "500", message: "Internal Server Error" }, 500)
+  }
+
+  if (!verification.valid) {
+    return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+  }
+
+  if (recorded.processedAt === null) {
+    const receivedAt = new Date().toISOString()
+    after(async () => {
+      try {
+        await processInboundEvent(
+          service,
+          {
+            id: recorded.inboundEventId,
+            channel: "tingee",
+            dedupe_key: dedupeKey,
+            received_at: receivedAt,
+            payload: storedPayload,
+          },
+          tingeeProcessor
+        )
+      } catch (error) {
+        console.error("tingee webhook inline processing failed", recorded.inboundEventId, failureCode(error))
+      }
+    })
+  }
+
+  return jsonNoStore({ code: "00", message: "Success" }, 200)
+}

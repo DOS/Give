@@ -27,6 +27,7 @@ export const MAX_DISMISS_NOTE_LENGTH = 1000
 
 export const INBOUND_CHANNEL_LABELS: Record<string, string> = {
   statement_import: "Sao kê tải lên",
+  tingee: "Tingee",
   bank_api: "API ngân hàng",
   payos: "PayOS",
   crypto: "Tiền mã hóa",
@@ -103,6 +104,24 @@ export function parkedReasonLabel(code: string | null): string {
   if (code === "GIVE_ACCOUNT_NOT_FOUND") return "Không tìm thấy tài khoản nhận của sao kê."
   if (code === "STATEMENT_PART_WAITING") {
     return "Phần trước của cùng file sao kê chưa được nhập, nên phần này chờ. Xử lý phần trước (gửi lại hoặc bỏ qua) trước."
+  }
+  if (code === "TINGEE_TX_NOT_INDEXED_YET") {
+    return "Tingee Open API chưa trả về giao dịch khớp với webhook này sau khi thử lại."
+  }
+  if (code === "TINGEE_UNKNOWN_ACCOUNT") {
+    return "Không tìm thấy liên kết tài khoản Tingee đang hoạt động khớp với webhook này."
+  }
+  if (code === "TINGEE_UNSUPPORTED_CASH_FLOW_SOURCE" || code === "TINGEE_UNSUPPORTED_CURRENCY") {
+    return "Giao dịch Tingee không phải chuyển khoản ngân hàng VND trực tiếp vào tài khoản tổ chức."
+  }
+  if (code === "TINGEE_API_MISMATCH" || code.startsWith("TINGEE_MISMATCH_")) {
+    return "Dữ liệu webhook Tingee không khớp với bản ghi đối chiếu trên Tingee Open API."
+  }
+  if (code === "TINGEE_CONFLICT_FOR_STAFF" || code === "TINGEE_AMBIGUOUS_FOR_STAFF") {
+    return "Giao dịch Tingee trùng tham chiếu hoặc mâu thuẫn với sao kê, cần bộ phận tài chính đối soát."
+  }
+  if (code.startsWith("TINGEE_")) {
+    return "Sự kiện Tingee không hợp lệ hoặc cần bộ phận tài chính kiểm tra."
   }
   if (isUploadCode(code) || code.startsWith("GIVE_")) return uploadErrorMessage(code)
   return "Lỗi khác."

@@ -9,7 +9,7 @@ const ACCOUNT = { bank_bin: "970436", account_number: "0011004455667", account_n
 
 describe("statementImportChannel", () => {
   it("is the M1 channel", () => {
-    expect(paymentChannels).toEqual({ statement_import: statementImportChannel })
+    expect(paymentChannels.statement_import).toBe(statementImportChannel)
     expect(statementImportChannel.kind).toBe("statement_import")
   })
 

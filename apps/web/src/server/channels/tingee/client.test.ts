@@ -1,0 +1,349 @@
+import { describe, expect, it, vi } from "vitest"
+
+import { paymentChannels } from "@/server/channels"
+import { hasValidCrc } from "@/server/vietqr"
+
+import {
+  defaultEnabledTingeeBankBins,
+  isTechcombankBin,
+  isTingeeSupportedBankBin,
+  resolveTingeeBankBin,
+  TINGEE_ACB_BIN,
+  TINGEE_BAOKIM_CODE,
+  TINGEE_BANKS,
+  TINGEE_TECHCOMBANK_BIN,
+  TINGEE_UNSUPPORTED_BANKS,
+  TINGEE_VIETINBANK_BIN,
+  tingeeBankByBin,
+} from "./banks"
+import { createTingeeChannel, tingeeChannel } from "./channel"
+import { createTingeeClient, TingeeApiError } from "./client"
+import { isTingeeConfigured, loadTingeeConfig, TingeeConfigError } from "./config"
+import { computeTingeeSignature } from "./signature"
+
+const CONFIG = {
+  apiBaseUrl: "https://open-api.tingee.vn",
+  clientId: "tingee-client-01",
+  secretToken: "tingee-secret-0123456789abcdef",
+  webhookSecret: "tingee-secret-0123456789abcdef",
+  webhookMaxBodyBytes: 65536,
+  enabledBankBins: new Set([TINGEE_ACB_BIN]),
+}
+
+const FIXED_NOW = new Date("2026-12-17T03:00:00.000Z")
+
+describe("Tingee bank capability registry & config", () => {
+  it("defines the 16 supported Tingee banks plus disabled Bảo Kim wallet and excludes Techcombank", () => {
+    expect(TINGEE_BANKS).toHaveLength(17)
+    expect(TINGEE_BANKS.filter((b) => !b.isWallet)).toHaveLength(16)
+
+    const acb = tingeeBankByBin(TINGEE_ACB_BIN)
+    expect(acb).toMatchObject({
+      bankBin: "970416",
+      code: "ACB",
+      linkMode: "real_account",
+      supportsDebitWebhook: true,
+      enabledByDefault: true,
+    })
+
+    const vietin = tingeeBankByBin(TINGEE_VIETINBANK_BIN)
+    expect(vietin?.enabledByDefault).toBe(false)
+
+    const baokim = tingeeBankByBin(TINGEE_BAOKIM_CODE)
+    expect(baokim?.isWallet).toBe(true)
+    expect(baokim?.enabledByDefault).toBe(false)
+    expect(isTingeeSupportedBankBin(TINGEE_BAOKIM_CODE)).toBe(false)
+    expect(resolveTingeeBankBin("Bảo Kim")).toBeNull()
+
+    expect(TINGEE_UNSUPPORTED_BANKS[0]).toMatchObject({
+      bankBin: TINGEE_TECHCOMBANK_BIN,
+      fallbackChannel: "statement_import",
+    })
+    expect(isTechcombankBin(TINGEE_TECHCOMBANK_BIN)).toBe(true)
+    expect(isTingeeSupportedBankBin(TINGEE_TECHCOMBANK_BIN)).toBe(false)
+    expect(resolveTingeeBankBin("Techcombank")).toBeNull()
+
+    expect(defaultEnabledTingeeBankBins()).toEqual([TINGEE_ACB_BIN])
+    expect(resolveTingeeBankBin("Ngân hàng TMCP Á Châu")).toBe(TINGEE_ACB_BIN)
+    expect(resolveTingeeBankBin("Ngân hàng TMCP Á Châu (ACB)")).toBe(TINGEE_ACB_BIN)
+    expect(resolveTingeeBankBin("Ngân hàng TMCP Kỹ Thương Việt Nam (TCB)")).toBeNull()
+    expect(resolveTingeeBankBin("Vietcombank")).toBe("970436")
+  })
+
+  it("loads config fail-closed and degrades gracefully when TINGEE_* env vars are unset", () => {
+    expect(isTingeeConfigured({})).toBe(false)
+
+    const loaded = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+    })
+    expect(loaded.apiBaseUrl).toBe("https://open-api.tingee.vn")
+    expect(loaded.webhookSecret).toBe("sec-1")
+    expect(loaded.webhookVerifySecret).toBe("sec-1")
+    expect(loaded.webhookMaxBodyBytes).toBe(65536)
+    expect([...loaded.enabledBankBins]).toEqual([TINGEE_ACB_BIN])
+
+    const separateVerify = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+      TINGEE_WEBHOOK_VERIFY_SECRET: "verify-sec-2",
+    })
+    expect(separateVerify.webhookVerifySecret).toBe("verify-sec-2")
+
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_API_BASE_URL: "http://insecure.example",
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+      })
+    ).toThrowError(TingeeConfigError)
+
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_ENABLED_BANKS: "970416,970407",
+      })
+    ).toThrowError(TingeeConfigError)
+
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_ENABLED_BANKS: "BAOKIM",
+      })
+    ).toThrowError(TingeeConfigError)
+  })
+})
+
+describe("TingeeClient", () => {
+  it("signs getTransactionsPaging, getVaPaging, and ACB createDebit calls with HMAC-SHA512", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        code: "00",
+        message: "Success",
+        data: {
+          totalCount: 1,
+          items: [
+            {
+              transactionId: "tx-001",
+              merchantId: 1042,
+              bankBin: "970416",
+              code: "FT001",
+              amount: 150000,
+              type: "credit",
+              content: "GV2468AC",
+              currency: "VND",
+              accountNumber: "16888899",
+              vaAccountNumber: "16888899",
+              transactionDate: "20261217100000",
+              cashFlowSource: "bank-transfer",
+            },
+          ],
+        },
+      })
+    )
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        code: "00",
+        data: {
+          totalCount: 1,
+          items: [
+            {
+              id: 77,
+              merchantId: 1042,
+              bankBin: "970416",
+              accountNumber: "16888899",
+              accountName: "QUY BAN MAY",
+              vaAccountNumber: "16888899",
+              status: "active",
+            },
+          ],
+        },
+      })
+    )
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        code: "00",
+        data: {
+          confirmId: "confirm-acb-01",
+          status: "pending",
+        },
+      })
+    )
+
+    const client = createTingeeClient(CONFIG, {
+      fetchImpl: fetchMock,
+      now: () => FIXED_NOW,
+    })
+
+    const txPage = await client.getTransactionsPaging({
+      merchantId: 1042,
+      bankBin: "970416",
+      vaAccountNumbers: ["16888899"],
+      startTime: new Date("2026-12-16T03:00:00Z"),
+      endTime: new Date("2026-12-17T03:00:00Z"),
+    })
+    expect(txPage.totalCount).toBe(1)
+    expect(txPage.items[0].transactionId).toBe("tx-001")
+
+    const [txUrl, txInit] = fetchMock.mock.calls[0]
+    expect(txUrl).toBe("https://open-api.tingee.vn/v1/transaction/get-paging")
+    const headers = txInit?.headers as Record<string, string>
+    expect(headers["x-client-id"]).toBe(CONFIG.clientId)
+    expect(headers["x-request-timestamp"]).toBe("20261217100000000")
+    expect(headers["x-signature"]).toBe(
+      computeTingeeSignature(CONFIG.secretToken, "20261217100000000", String(txInit?.body))
+    )
+
+    const vaPage = await client.getVaPaging({ merchantId: 1042, bankBin: "970416", status: "active" })
+    expect(vaPage.items[0].accountName).toBe("QUY BAN MAY")
+
+    const debit = await client.createDebit({
+      merchantId: 1042,
+      bankBin: "970416",
+      accountNumber: "16888899",
+    })
+    expect(debit.confirmId).toBe("confirm-acb-01")
+
+    await expect(
+      client.createDebit({
+        bankBin: "970436",
+        accountNumber: "0011004455667",
+      })
+    ).rejects.toMatchObject({ code: "TINGEE_API_DEBIT_BANK_UNSUPPORTED" })
+  })
+
+  it("refuses paging windows longer than 10 days and never leaks secrets in errors", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    fetchMock.mockResolvedValueOnce(Response.json({ code: "1081", message: "Account error" }))
+    const client = createTingeeClient(CONFIG, { fetchImpl: fetchMock, now: () => FIXED_NOW })
+
+    await expect(
+      client.getTransactionsPaging({
+        startTime: new Date("2026-12-01T00:00:00Z"),
+        endTime: new Date("2026-12-15T00:00:00Z"),
+      })
+    ).rejects.toMatchObject({ code: "TINGEE_API_INVALID_PAGING_WINDOW" })
+
+    let caught: unknown
+    try {
+      await client.getVaPaging({ bankBin: "970416" })
+    } catch (err) {
+      caught = err
+    }
+    expect(caught).toBeInstanceOf(TingeeApiError)
+    expect(String(caught)).not.toContain(CONFIG.secretToken)
+  })
+})
+
+describe("tingeeChannel", () => {
+  it("is registered in paymentChannels and generates local VietQR for real_account and VA modes", async () => {
+    expect(paymentChannels.tingee).toBe(tingeeChannel)
+    expect(tingeeChannel.kind).toBe("tingee")
+
+    const acbQr = await tingeeChannel.buildInstruction(
+      {
+        bank_bin: "970416",
+        account_number: "16888899",
+        account_name: "QUY BAN MAY",
+        va_account_number: "16888899",
+        link_mode: "real_account",
+      },
+      { intended_amount: 200000, reference_code: "GV2468AC" }
+    )
+    expect(acbQr.kind).toBe("vietqr")
+    expect(acbQr.vietqr?.accountNumber).toBe("16888899")
+    expect(hasValidCrc(acbQr.vietqr?.emvPayload ?? "")).toBe(true)
+
+    const vcbVaQr = await tingeeChannel.buildInstruction(
+      {
+        bank_bin: "970436",
+        account_number: "0011004455667",
+        account_name: "QUY BAN MAY",
+        va_account_number: "968600112233",
+        link_mode: "va",
+      },
+      { intended_amount: 200000, reference_code: "GV2468AC" }
+    )
+    expect(vcbVaQr.vietqr?.accountNumber).toBe("968600112233")
+    expect(hasValidCrc(vcbVaQr.vietqr?.emvPayload ?? "")).toBe(true)
+  })
+
+  it("fetches and normalizes transactions across 10-day paging windows", async () => {
+    const getTransactionsPaging = vi.fn()
+    getTransactionsPaging
+      .mockResolvedValueOnce({
+        totalCount: 2,
+        items: [
+          {
+            transactionId: "tx-win-1",
+            bankBin: "970416",
+            code: "FT1",
+            amount: 100000,
+            type: "credit",
+            content: "GV2468AC",
+            currency: "VND",
+            accountNumber: "16888899",
+            vaAccountNumber: "16888899",
+            transactionDate: "20261205100000",
+            cashFlowSource: "bank-transfer",
+          },
+          {
+            transactionId: "tx-card-ignored",
+            bankBin: "970416",
+            code: "CARD1",
+            amount: 99000,
+            type: "credit",
+            content: "CARD",
+            currency: "VND",
+            accountNumber: "16888899",
+            vaAccountNumber: "16888899",
+            transactionDate: "20261205110000",
+            cashFlowSource: "card",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        totalCount: 1,
+        items: [
+          {
+            transactionId: "tx-win-2",
+            bankBin: "970416",
+            code: "FT2",
+            amount: 250000,
+            type: "debit",
+            content: "GIAI NGAN",
+            currency: "VND",
+            accountNumber: "16888899",
+            vaAccountNumber: "16888899",
+            transactionDate: "20261216100000",
+            cashFlowSource: "bank-transfer",
+          },
+        ],
+      })
+
+    const channel = createTingeeChannel({
+      client: {
+        getTransactionsPaging,
+        getVaPaging: vi.fn(),
+        createDebit: vi.fn(),
+      },
+      now: () => FIXED_NOW,
+    })
+
+    const txs = await channel.fetchTransactions!(
+      { bank_bin: "970416", account_number: "16888899", account_name: "QUY BAN MAY" },
+      new Date("2026-12-02T03:00:00Z")
+    )
+
+    expect(getTransactionsPaging).toHaveBeenCalledTimes(2)
+    expect(getTransactionsPaging.mock.calls[0][0]).toMatchObject({ sorting: "transactionDate asc" })
+    expect(txs).toHaveLength(2)
+    expect(txs[0].providerTxId).toBe("tx-win-1")
+    expect(txs[0].direction).toBe("in")
+    expect(txs[1].providerTxId).toBe("tx-win-2")
+    expect(txs[1].direction).toBe("out")
+  })
+})

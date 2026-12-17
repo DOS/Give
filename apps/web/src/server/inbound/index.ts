@@ -26,7 +26,7 @@ import type { Db } from "@/lib/campaigns"
  * processor itself.
  */
 
-export type InboundChannel = "bank_api" | "payos" | "statement_import" | "crypto"
+export type InboundChannel = "bank_api" | "payos" | "tingee" | "statement_import" | "crypto"
 
 export interface InboundEvent {
   id: string

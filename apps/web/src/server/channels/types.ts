@@ -7,7 +7,7 @@ import type { PaymentAccount, PaymentContribution } from "@/server/contributions
  * to pay the campaign's own account and mirrors what the bank reports.
  */
 
-export type ChannelKind = "bank_api" | "payos" | "statement_import" | "crypto"
+export type ChannelKind = "bank_api" | "payos" | "tingee" | "statement_import" | "crypto"
 
 /** One transaction as a channel reports it, before it is staged or recorded. */
 export interface NormalizedTx {
@@ -51,8 +51,16 @@ export interface PaymentInstruction {
   expiresAt?: Date
 }
 
-/** The account a donor pays into, as paymentAccount() returns it. */
-export type InstructionAccount = PaymentAccount
+/**
+ * The account a donor pays into, as paymentAccount() returns it, plus optional
+ * automatic-channel link metadata (VA target and merchant/shop identifiers).
+ */
+export interface InstructionAccount extends PaymentAccount {
+  va_account_number?: string | null
+  link_mode?: "real_account" | "va" | null
+  tingee_merchant_id?: string | number | null
+  tingee_shop_id?: string | number | null
+}
 /** The contribution being paid. */
 export type InstructionContribution = Pick<PaymentContribution, "intended_amount" | "reference_code">
 
