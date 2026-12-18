@@ -29,11 +29,12 @@ Vitest tests across `576` files):
   RLS, zero `dbService()`, strict `isDonationCode(code)` validation, explicit
   `contributor_user_id` check returning `401`/`404` without leaking existence,
   minimal non-PII payload, `Cache-Control: no-store, private`) and
-  visibility-aware client watcher `PledgeLiveStatus.tsx` (also mounted in
-  `nothing_due` view while keeping honest statement-reconciliation copy and
-  skipping `<60s` checks for overdue pledges) that automatically triggers
-  `router.refresh()` to reveal the verified receipt and `#khao-sat` survey once
-  payment settles (`6,694/6,694` Vitest tests across `576` files).
+  visibility-aware client watcher `PledgeLiveStatus.tsx` (intentionally omitted
+  in `nothing_due` view to preserve honest statement-reconciliation copy when no
+  transfer is expected, and skipping `<60s` realtime checks for overdue or
+  payment-stopped pledges) that automatically triggers `router.refresh()` to
+  reveal the verified receipt and `#khao-sat` survey once payment settles
+  (`6,694/6,694` Vitest tests across `576` files).
 - M2 Tingee Live SLA Health Panel & CSV Export on `/admin/inbound` (`#892` /
   `#898`, `f28c2ae7`): adds caller-authenticated `dbAs` SLA metrics aggregator
   `apps/web/src/server/channels/tingee/sla-metrics.ts` (unconditional
