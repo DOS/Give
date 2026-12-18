@@ -141,7 +141,7 @@ describe("TingeeSlaPanel (/admin/inbound, DOS/Give#892)", () => {
     expect(text7d).toContain("Sức khỏe đối soát Tingee (M2)")
     expect(text7d).toContain("Cần kiểm tra")
     expect(text7d).toContain("TK thực: 2 · VA: 1")
-    expect(text7d).toContain("Chờ: 1 · Lỗi: 0 · Tạm dừng: 1")
+    expect(text7d).toContain("Chờ: 1 · Lỗi: 0 · Tạm dừng / đã ngắt: 1")
     expect(text7d).toContain("Cảnh báo mở: 2")
     expect(text7d).toContain("80%")
     expect(text7d).toContain("100%")
@@ -272,7 +272,7 @@ describe("TingeeSlaPanel (/admin/inbound, DOS/Give#892)", () => {
     expect(container.querySelector("details")).toBeNull()
   })
 
-  it("shows truncation callout when live metrics hit scan cap", () => {
+  it("shows truncation callout when live metrics hit scan cap and renders schema_unavailable missing tables as '—'", () => {
     const base = makeMetrics()
     renderPanel({
       ...base,
@@ -283,5 +283,42 @@ describe("TingeeSlaPanel (/admin/inbound, DOS/Give#892)", () => {
     })
 
     expect(container.textContent).toContain("Chỉ số tính trên tập mẫu giới hạn gần nhất")
+
+    renderPanel({
+      ...base,
+      availability: "schema_unavailable",
+      missingTables: ["tingee_links", "tingee_reconcile_alerts"],
+    })
+    const partialText = container.textContent ?? ""
+    expect(partialText).toContain("Chưa sẵn sàng bảng M2")
+    expect(partialText).toContain("Cảnh báo mở: —")
+    expect(container.querySelector("details")).toBeNull()
+  })
+
+  it("displays non-Tingee other source coverage on the source line even when tingeeIncomingCount is 0", () => {
+    const base = makeMetrics()
+    renderPanel({
+      ...base,
+      windows: {
+        ...base.windows,
+        "7d": {
+          ...base.windows["7d"],
+          incomingCount: 12,
+          tingeeIncomingCount: 0,
+          sourceCoverage: {
+            tingeeOnly: 0,
+            statementOnly: 0,
+            crossPaired: 0,
+            other: 12,
+            tingeeViaWebhook: 0,
+            tingeeViaReconcile: 0,
+          },
+        },
+      },
+    })
+
+    const text = container.textContent ?? ""
+    expect(text).toContain("Chỉ Tingee: 0 · Chỉ sao kê: 0 · Ghép chéo: 0 · Khác: 12")
+    expect(text).not.toContain("Webhook:")
   })
 })

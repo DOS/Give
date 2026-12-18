@@ -29,7 +29,9 @@ export const TINGEE_SLA_TARGET_SECONDS = 60
 export const TINGEE_SLA_MAX_LINKS_SCAN = 1_000
 export const TINGEE_SLA_MAX_TX_SCAN = 2_000
 export const TINGEE_SLA_MAX_ALERTS_SCAN = 500
+export const TINGEE_SLA_DB_PAGE_SIZE = 500
 export const TINGEE_SLA_IN_BATCH_SIZE = 200
+const TINGEE_SLA_MAX_SOURCE_PAGES_PER_BATCH = 10
 
 const DAY_MS = 24 * 60 * 60 * 1_000
 const PRE_MIGRATION_TABLE_CODES = new Set(["42P01", "PGRST205"])
@@ -129,7 +131,15 @@ export interface FetchTingeeSlaMetricsOptions {
   maxLinksScan?: number
   maxTxScan?: number
   maxAlertsScan?: number
+  dbPageSize?: number
   inBatchSize?: number
+  /**
+   * Set to `true` ONLY when the caller has ALREADY verified
+   * `isFinanceOrAdminStrict(db)` on the same request (e.g. `/admin/inbound`
+   * `page.tsx`), avoiding a duplicate `rpc:is_admin` round-trip. Defaults to
+   * `false` so standalone callers always enforce strict RBAC.
+   */
+  preAuthorized?: boolean
 }
 
 export interface RawSlaLinkRow {
@@ -335,7 +345,7 @@ function aggregateWindow(
     metrics.incomingCount += 1
 
     const srcInfo = sourcesByTx.get(tx.id)
-    const hasTingee = srcInfo?.sources.has("tingee") === true
+    const hasTingee = srcInfo?.sources.has("tingee") === true || tx.source === "tingee"
     const hasStatement = srcInfo?.sources.has("statement_import") === true || tx.source === "statement_import"
 
     if (hasTingee) {
@@ -574,14 +584,26 @@ function classifyQueryError(table: string, error: unknown): QueryOutcome<never> 
   return { kind: "error", code }
 }
 
-async function queryTingeeLinks(db: Db, limit: number): Promise<QueryOutcome<RawSlaLinkRow[]>> {
-  const { data, error } = await db
-    .from("tingee_links")
-    .select(SLA_LINK_COLUMNS)
-    .order("id", { ascending: true })
-    .limit(limit + 1)
-  if (error) return classifyQueryError("tingee_links", error)
-  return { kind: "ok", data: parseLinkRows(data), count: null }
+async function queryTingeeLinks(db: Db, limit: number, dbPageSize: number): Promise<QueryOutcome<RawSlaLinkRow[]>> {
+  const targetRows = limit + 1
+  const collected: RawSlaLinkRow[] = []
+  let offset = 0
+
+  while (collected.length < targetRows) {
+    const pageSize = Math.min(dbPageSize, targetRows - collected.length)
+    const { data, error } = await db
+      .from("tingee_links")
+      .select(SLA_LINK_COLUMNS)
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) return classifyQueryError("tingee_links", error)
+    const rawCount = Array.isArray(data) ? data.length : 0
+    collected.push(...parseLinkRows(data))
+    if (rawCount < pageSize) break
+    offset += rawCount
+  }
+
+  return { kind: "ok", data: collected, count: null }
 }
 
 async function queryOpenAlerts(db: Db, limit: number): Promise<QueryOutcome<RawSlaAlertRow[]>> {
@@ -599,34 +621,56 @@ async function queryOpenAlerts(db: Db, limit: number): Promise<QueryOutcome<RawS
 async function queryRecentIncomingTransactions(
   db: Db,
   sinceIso: string,
-  limit: number
+  limit: number,
+  dbPageSize: number
 ): Promise<QueryOutcome<RawSlaBankTxRow[]>> {
-  const { data, error } = await db
-    .from("bank_transactions")
-    .select(SLA_TX_COLUMNS)
-    .eq("direction", "in")
-    .gte("booked_at", sinceIso)
-    .order("booked_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(limit + 1)
-  if (error) return classifyQueryError("bank_transactions", error)
-  return { kind: "ok", data: parseBankTxRows(data), count: null }
+  const targetRows = limit + 1
+  const collected: RawSlaBankTxRow[] = []
+  let offset = 0
+
+  while (collected.length < targetRows) {
+    const pageSize = Math.min(dbPageSize, targetRows - collected.length)
+    const { data, error } = await db
+      .from("bank_transactions")
+      .select(SLA_TX_COLUMNS)
+      .eq("direction", "in")
+      .gte("booked_at", sinceIso)
+      .order("booked_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(offset, offset + pageSize - 1)
+    if (error) return classifyQueryError("bank_transactions", error)
+    const rawCount = Array.isArray(data) ? data.length : 0
+    collected.push(...parseBankTxRows(data))
+    if (rawCount < pageSize) break
+    offset += rawCount
+  }
+
+  return { kind: "ok", data: collected, count: null }
 }
 
 async function queryTransactionSourcesBatched(
   db: Db,
   txIds: readonly string[],
-  batchSize: number
+  batchSize: number,
+  dbPageSize: number
 ): Promise<QueryOutcome<RawSlaSourceRow[]>> {
   const allRows: RawSlaSourceRow[] = []
   for (let i = 0; i < txIds.length; i += batchSize) {
     const batch = txIds.slice(i, i + batchSize)
-    const { data, error } = await db
-      .from("bank_transaction_sources")
-      .select(SLA_SOURCE_COLUMNS)
-      .in("bank_transaction_id", batch)
-    if (error) return classifyQueryError("bank_transaction_sources", error)
-    allRows.push(...parseSourceRows(data))
+    let offset = 0
+    for (let page = 0; page < TINGEE_SLA_MAX_SOURCE_PAGES_PER_BATCH; page += 1) {
+      const { data, error } = await db
+        .from("bank_transaction_sources")
+        .select(SLA_SOURCE_COLUMNS)
+        .in("bank_transaction_id", batch)
+        .order("id", { ascending: true })
+        .range(offset, offset + dbPageSize - 1)
+      if (error) return classifyQueryError("bank_transaction_sources", error)
+      const rawCount = Array.isArray(data) ? data.length : 0
+      allRows.push(...parseSourceRows(data))
+      if (rawCount < dbPageSize) break
+      offset += rawCount
+    }
   }
   return { kind: "ok", data: allRows, count: null }
 }
@@ -658,9 +702,11 @@ export async function fetchTingeeSlaMetrics(
   options: FetchTingeeSlaMetricsOptions = {}
 ): Promise<TingeeSlaMetrics> {
   const now = options.now ?? new Date()
-  const allowed = await isFinanceOrAdminStrict(db)
-  if (!allowed) {
-    throw new TingeeSlaAccessError()
+  if (options.preAuthorized !== true) {
+    const allowed = await isFinanceOrAdminStrict(db)
+    if (!allowed) {
+      throw new TingeeSlaAccessError()
+    }
   }
 
   const checkConfigured = options.isConfigured ?? isTingeeConfigured
@@ -671,14 +717,15 @@ export async function fetchTingeeSlaMetrics(
   const maxLinksScan = clampPositiveInt(options.maxLinksScan, TINGEE_SLA_MAX_LINKS_SCAN)
   const maxTxScan = clampPositiveInt(options.maxTxScan, TINGEE_SLA_MAX_TX_SCAN)
   const maxAlertsScan = clampPositiveInt(options.maxAlertsScan, TINGEE_SLA_MAX_ALERTS_SCAN)
-  const inBatchSize = clampPositiveInt(options.inBatchSize, TINGEE_SLA_IN_BATCH_SIZE)
+  const dbPageSize = Math.min(clampPositiveInt(options.dbPageSize, TINGEE_SLA_DB_PAGE_SIZE), 1_000)
+  const inBatchSize = Math.min(clampPositiveInt(options.inBatchSize, TINGEE_SLA_IN_BATCH_SIZE), dbPageSize)
 
   const since30dIso = new Date(now.getTime() - 30 * DAY_MS).toISOString()
 
   const [linksRes, alertsRes, txRes] = await Promise.all([
-    queryTingeeLinks(db, maxLinksScan),
+    queryTingeeLinks(db, maxLinksScan, dbPageSize),
     queryOpenAlerts(db, maxAlertsScan),
-    queryRecentIncomingTransactions(db, since30dIso, maxTxScan),
+    queryRecentIncomingTransactions(db, since30dIso, maxTxScan, dbPageSize),
   ])
 
   const missingTables: string[] = []
@@ -713,7 +760,7 @@ export async function fetchTingeeSlaMetrics(
   if (transactions.length > 0) {
     const txIds = transactions.map((tx) => tx.id)
     const [sourcesRes, matchesRes] = await Promise.all([
-      queryTransactionSourcesBatched(db, txIds, inBatchSize),
+      queryTransactionSourcesBatched(db, txIds, inBatchSize, dbPageSize),
       queryTransactionMatchesBatched(db, txIds, inBatchSize),
     ])
 

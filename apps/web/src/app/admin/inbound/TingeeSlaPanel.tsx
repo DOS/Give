@@ -82,7 +82,16 @@ export function TingeeSlaPanel({ metrics }: { metrics: TingeeSlaMetrics }) {
 
   const win = metrics.windows[windowKey]
   const windowLabel = windowKey === "7d" ? "7 ngày" : "30 ngày"
+  const missing = new Set(metrics.missingTables)
+
   const isError = metrics.availability === "error"
+  const linksUnavailable = isError || missing.has("tingee_links")
+  const alertsUnavailable = isError || missing.has("tingee_reconcile_alerts")
+  const txUnavailable = isError || missing.has("bank_transactions")
+  const reconcileUnavailable = txUnavailable || missing.has("transaction_matches")
+  const sourcesUnavailable = txUnavailable || missing.has("bank_transaction_sources")
+  const latencyUnavailable = reconcileUnavailable || sourcesUnavailable
+
   const anyTruncated = win.isTruncated || metrics.links.isTruncated || metrics.alerts.isTruncated
   const tingeeCoverageRate = win.incomingCount > 0 ? win.tingeeIncomingCount / win.incomingCount : null
   const otherModeCount = Math.max(
@@ -169,7 +178,7 @@ export function TingeeSlaPanel({ metrics }: { metrics: TingeeSlaMetrics }) {
         </Callout>
       )}
 
-      {metrics.availability === "live" && anyTruncated && (
+      {metrics.availability !== "error" && metrics.availability !== "safe_mode" && anyTruncated && (
         <Callout tone="warning" title="Chỉ số tính trên tập mẫu giới hạn gần nhất">
           <p className="text-sm">
             Số lượng bản ghi vượt ngưỡng quét an toàn nên chỉ số phản ánh nhóm mới nhất; tệp CSV xuất ra có đánh dấu cờ
@@ -180,176 +189,185 @@ export function TingeeSlaPanel({ metrics }: { metrics: TingeeSlaMetrics }) {
 
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
         <div className="card p-4 sm:p-6">
-          <div className="flex items-center justify-between gap-2">
-            <dt className="flex items-center gap-1.5 text-sm text-muted">
-              <span>Liên kết Tingee</span>
-              <InfoTip label="Giải thích chỉ số liên kết Tingee và cảnh báo đối soát">
-                Số liên kết ngân hàng đang hoạt động qua Tingee (phân tách tài khoản thực và tài khoản ảo VA) cùng số
-                cảnh báo đối soát đang mở.
-              </InfoTip>
-            </dt>
-          </div>
-          <dd className="mt-2 text-figure text-fg tabular-nums">
-            {isError ? (
-              "—"
-            ) : (
-              <>
-                {COUNT.format(metrics.links.active)}
-                <span className="text-base font-normal text-muted"> / {COUNT.format(metrics.links.total)}</span>
-              </>
-            )}
+          <dt className="flex items-center gap-2 text-sm text-muted">
+            <span>Liên kết Tingee</span>
+            <InfoTip label="Giải thích chỉ số liên kết Tingee và cảnh báo đối soát">
+              Số liên kết ngân hàng đang hoạt động qua Tingee (phân tách tài khoản thực và tài khoản ảo VA) cùng số cảnh
+              báo đối soát đang mở.
+            </InfoTip>
+          </dt>
+          <dd className="mt-2 space-y-2 tabular-nums">
+            <p className="text-figure text-fg">
+              {linksUnavailable ? (
+                "—"
+              ) : (
+                <>
+                  {COUNT.format(metrics.links.active)}
+                  <span className="text-base font-normal text-muted"> / {COUNT.format(metrics.links.total)}</span>
+                </>
+              )}
+            </p>
+            <div className="space-y-1 text-sm text-muted">
+              {linksUnavailable ? (
+                <p>Chưa có dữ liệu</p>
+              ) : (
+                <>
+                  <p>
+                    TK thực: {COUNT.format(metrics.links.byMode.realAccount.active)} · VA:{" "}
+                    {COUNT.format(metrics.links.byMode.va.active)}
+                  </p>
+                  <p>
+                    Chờ: {COUNT.format(metrics.links.pending)} · Lỗi: {COUNT.format(metrics.links.failed)} · Tạm dừng /
+                    đã ngắt: {COUNT.format(metrics.links.paused)}
+                  </p>
+                </>
+              )}
+              <p>
+                {alertsUnavailable ? (
+                  "Cảnh báo mở: —"
+                ) : metrics.alerts.openCount > 0 ? (
+                  <a
+                    href="#tingee-reconcile-alerts"
+                    className={cn("link font-medium", metrics.alerts.errorCount > 0 ? "text-danger" : "text-warning")}
+                  >
+                    Cảnh báo mở: {COUNT.format(metrics.alerts.openCount)}
+                  </a>
+                ) : (
+                  "Cảnh báo mở: 0"
+                )}
+              </p>
+            </div>
           </dd>
-          <div className="mt-2 space-y-1 text-sm text-muted tabular-nums">
-            {isError ? (
-              <p>Chưa có dữ liệu</p>
-            ) : (
-              <>
-                <p>
-                  TK thực: {COUNT.format(metrics.links.byMode.realAccount.active)} · VA:{" "}
-                  {COUNT.format(metrics.links.byMode.va.active)}
-                </p>
-                <p>
-                  Chờ: {COUNT.format(metrics.links.pending)} · Lỗi: {COUNT.format(metrics.links.failed)} · Tạm dừng:{" "}
-                  {COUNT.format(metrics.links.paused)}
-                </p>
-                <p>
-                  {metrics.alerts.openCount > 0 ? (
-                    <a
-                      href="#tingee-reconcile-alerts"
-                      className={cn("link font-medium", metrics.alerts.errorCount > 0 ? "text-danger" : "text-warning")}
-                    >
-                      Cảnh báo mở: {COUNT.format(metrics.alerts.openCount)}
-                    </a>
-                  ) : (
-                    "Cảnh báo mở: 0"
-                  )}
-                </p>
-              </>
-            )}
-          </div>
         </div>
 
         <div className="card p-4 sm:p-6">
-          <dt className="flex items-center gap-1.5 text-sm text-muted">
+          <dt className="flex items-center gap-2 text-sm text-muted">
             <span>Khớp tự động ({windowLabel})</span>
             <InfoTip label="Giải thích tỷ lệ khớp tự động">
               Tỷ lệ giao dịch tiền vào được hệ thống tự động khớp mã tham chiếu (auto_reference) trên tổng số giao dịch
               tiền vào trong khung {windowLabel}.
             </InfoTip>
           </dt>
-          <dd className="mt-2 tabular-nums">
-            {isError ? (
-              <span className="text-figure text-fg">—</span>
-            ) : win.incomingCount === 0 ? (
-              <span className="text-lg font-semibold text-muted">Chưa có giao dịch</span>
-            ) : (
-              <span className="text-figure text-fg">{formatPercentVi(win.autoMatchRate)}</span>
-            )}
+          <dd className="mt-2 space-y-2 tabular-nums">
+            <p>
+              {reconcileUnavailable ? (
+                <span className="text-figure text-fg">—</span>
+              ) : win.incomingCount === 0 ? (
+                <span className="text-lg font-semibold text-muted">Chưa có giao dịch</span>
+              ) : (
+                <span className="text-figure text-fg">{formatPercentVi(win.autoMatchRate)}</span>
+              )}
+            </p>
+            <div className="space-y-1 text-sm text-muted">
+              {reconcileUnavailable ? (
+                <p>Chưa có dữ liệu</p>
+              ) : win.incomingCount === 0 ? (
+                <p>Tổng tiền vào: 0 giao dịch</p>
+              ) : (
+                <>
+                  <p>
+                    Tự động: {COUNT.format(win.autoMatchedCount)} · Thủ công: {COUNT.format(win.manualMatchedCount)}
+                  </p>
+                  <p>
+                    Chưa khớp: {COUNT.format(win.unmatchedCount)} / {COUNT.format(win.incomingCount)} giao dịch
+                  </p>
+                </>
+              )}
+            </div>
           </dd>
-          <div className="mt-2 space-y-1 text-sm text-muted tabular-nums">
-            {isError ? (
-              <p>Chưa có dữ liệu</p>
-            ) : win.incomingCount === 0 ? (
-              <p>Tổng tiền vào: 0 giao dịch</p>
-            ) : (
-              <>
-                <p>
-                  Tự động: {COUNT.format(win.autoMatchedCount)} · Thủ công: {COUNT.format(win.manualMatchedCount)}
-                </p>
-                <p>
-                  Chưa khớp: {COUNT.format(win.unmatchedCount)} / {COUNT.format(win.incomingCount)} giao dịch
-                </p>
-              </>
-            )}
-          </div>
         </div>
 
         <div className="card p-4 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <dt className="flex items-center gap-1.5 text-sm text-muted">
+          <dt className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+            <span className="flex items-center gap-2">
               <span>Độ trễ xác nhận (≤ {win.latency.targetSeconds}s)</span>
               <InfoTip label="Giải thích độ trễ xác nhận Tingee">
                 Thời gian từ lúc ngân hàng ghi có (booked_at) đến khi Give khớp tự động giao dịch qua Tingee. Chỉ tính
                 các giao dịch có đủ dấu thời gian, loại trừ dòng chỉ có ngày sao kê.
               </InfoTip>
-            </dt>
-            {!isError && latencySlaBadge(win.latency.withinSlaRate)}
-          </div>
-          <dd className="mt-2 tabular-nums">
-            {isError ? (
-              <span className="text-figure text-fg">—</span>
-            ) : win.latency.sampleCount === 0 ? (
-              <span className="text-lg font-semibold text-muted">Chưa có giao dịch</span>
-            ) : (
-              <span className="text-figure text-fg">{formatPercentVi(win.latency.withinSlaRate)}</span>
-            )}
+            </span>
+            {!latencyUnavailable && latencySlaBadge(win.latency.withinSlaRate)}
+          </dt>
+          <dd className="mt-2 space-y-2 tabular-nums">
+            <p>
+              {latencyUnavailable ? (
+                <span className="text-figure text-fg">—</span>
+              ) : win.latency.sampleCount === 0 ? (
+                <span className="text-lg font-semibold text-muted">Chưa có giao dịch</span>
+              ) : (
+                <span className="text-figure text-fg">{formatPercentVi(win.latency.withinSlaRate)}</span>
+              )}
+            </p>
+            <div className="space-y-1 text-sm text-muted">
+              {latencyUnavailable ? (
+                <p>Chưa có dữ liệu</p>
+              ) : win.latency.sampleCount === 0 ? (
+                <p>p50: — · p95: —</p>
+              ) : (
+                <>
+                  <p>
+                    p50: {formatSecondsVi(win.latency.p50Seconds)} · p95: {formatSecondsVi(win.latency.p95Seconds)}
+                  </p>
+                  <p>
+                    Đạt ≤ {win.latency.targetSeconds}s: {COUNT.format(win.latency.withinSlaCount)} /{" "}
+                    {COUNT.format(win.latency.sampleCount)} mẫu
+                  </p>
+                </>
+              )}
+            </div>
           </dd>
-          <div className="mt-2 space-y-1 text-sm text-muted tabular-nums">
-            {isError ? (
-              <p>Chưa có dữ liệu</p>
-            ) : win.latency.sampleCount === 0 ? (
-              <p>p50: — · p95: —</p>
-            ) : (
-              <>
-                <p>
-                  p50: {formatSecondsVi(win.latency.p50Seconds)} · p95: {formatSecondsVi(win.latency.p95Seconds)}
-                </p>
-                <p>
-                  Đạt ≤ {win.latency.targetSeconds}s: {COUNT.format(win.latency.withinSlaCount)} /{" "}
-                  {COUNT.format(win.latency.sampleCount)} mẫu
-                </p>
-              </>
-            )}
-          </div>
         </div>
 
         <div className="card p-4 sm:p-6">
-          <dt className="flex items-center gap-1.5 text-sm text-muted">
+          <dt className="flex items-center gap-2 text-sm text-muted">
             <span>Phủ nguồn Tingee ({windowLabel})</span>
             <InfoTip label="Giải thích tỷ lệ phủ nguồn giao dịch">
               Tỷ lệ giao dịch tiền vào có nguồn từ Tingee (bao gồm chỉ Tingee và ghép chéo với sao kê tải lên) trên tổng
               giao dịch tiền vào trong khung {windowLabel}.
             </InfoTip>
           </dt>
-          <dd className="mt-2 tabular-nums">
-            {isError ? (
-              <span className="text-figure text-fg">—</span>
-            ) : win.incomingCount === 0 ? (
-              <span className="text-lg font-semibold text-muted">Chưa có giao dịch</span>
-            ) : (
-              <span className="text-figure text-fg">{formatPercentVi(tingeeCoverageRate)}</span>
-            )}
-          </dd>
-          <div className="mt-2 space-y-1 text-sm text-muted tabular-nums">
-            {isError ? (
-              <p>Chưa có dữ liệu</p>
-            ) : (
-              <>
-                <p>
-                  Chỉ Tingee: {COUNT.format(win.sourceCoverage.tingeeOnly)} · Chỉ sao kê:{" "}
-                  {COUNT.format(win.sourceCoverage.statementOnly)} · Ghép chéo:{" "}
-                  {COUNT.format(win.sourceCoverage.crossPaired)}
-                </p>
-                {win.tingeeIncomingCount > 0 && (
+          <dd className="mt-2 space-y-2 tabular-nums">
+            <p>
+              {sourcesUnavailable ? (
+                <span className="text-figure text-fg">—</span>
+              ) : win.incomingCount === 0 ? (
+                <span className="text-lg font-semibold text-muted">Chưa có giao dịch</span>
+              ) : (
+                <span className="text-figure text-fg">{formatPercentVi(tingeeCoverageRate)}</span>
+              )}
+            </p>
+            <div className="space-y-1 text-sm text-muted">
+              {sourcesUnavailable ? (
+                <p>Chưa có dữ liệu</p>
+              ) : (
+                <>
                   <p>
-                    Webhook: {COUNT.format(win.sourceCoverage.tingeeViaWebhook)} · Đối soát bù:{" "}
-                    {COUNT.format(win.sourceCoverage.tingeeViaReconcile)}
+                    Chỉ Tingee: {COUNT.format(win.sourceCoverage.tingeeOnly)} · Chỉ sao kê:{" "}
+                    {COUNT.format(win.sourceCoverage.statementOnly)} · Ghép chéo:{" "}
+                    {COUNT.format(win.sourceCoverage.crossPaired)}
                     {win.sourceCoverage.other > 0 ? ` · Khác: ${COUNT.format(win.sourceCoverage.other)}` : ""}
                   </p>
-                )}
-              </>
-            )}
-          </div>
+                  {win.tingeeIncomingCount > 0 && (
+                    <p>
+                      Webhook: {COUNT.format(win.sourceCoverage.tingeeViaWebhook)} · Đối soát bù:{" "}
+                      {COUNT.format(win.sourceCoverage.tingeeViaReconcile)}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          </dd>
         </div>
       </dl>
 
-      {!isError && metrics.links.total > 0 && (
+      {!linksUnavailable && metrics.links.total > 0 && (
         <details className="min-w-0 space-y-3">
           <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             Chi tiết liên kết theo loại tài khoản (TK thực / VA)
           </summary>
           <Table
             regionLabel="Phân bổ liên kết Tingee theo loại tài khoản và trạng thái"
+            scrollHint="Vuốt ngang để xem đầy đủ các cột"
             wrapperClassName="card"
             className="min-w-[32rem]"
           >
@@ -359,7 +377,7 @@ export function TingeeSlaPanel({ metrics }: { metrics: TingeeSlaMetrics }) {
                 <TableHead numeric>Hoạt động</TableHead>
                 <TableHead numeric>Đang chờ</TableHead>
                 <TableHead numeric>Lỗi</TableHead>
-                <TableHead numeric>Tạm dừng</TableHead>
+                <TableHead numeric>Tạm dừng / đã ngắt</TableHead>
                 <TableHead numeric>Tổng</TableHead>
               </TableRow>
             </TableHeader>

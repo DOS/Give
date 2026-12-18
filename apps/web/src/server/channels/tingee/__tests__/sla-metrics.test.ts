@@ -459,6 +459,84 @@ describe("fetchTingeeSlaMetrics (DOS/Give#892)", () => {
     expect(result.windows["7d"].isTruncated).toBe(true)
     expect(result.windows["30d"].isTruncated).toBe(true)
   })
+
+  it("paginates under PostgREST max_rows=1000 cap so 2,001 transactions, 1,001 links, and >1,000 source rows do not silently clip", async () => {
+    const POSTGREST_MAX_ROWS = 1_000
+    const allLinks = Array.from({ length: 1_001 }, (_, idx) => ({
+      id: `link-${String(idx).padStart(4, "0")}`,
+      link_mode: idx % 2 === 0 ? "real_account" : "va",
+      status: "active",
+    }))
+    const allTxs = Array.from({ length: 2_001 }, (_, idx) => ({
+      id: `tx-${String(idx).padStart(4, "0")}`,
+      booked_at: hoursAgo(1),
+      booked_date_only: false,
+      recorded_at: hoursAgo(1),
+      source: "tingee",
+    }))
+    // Simulate 6 source rows per transaction for the first 200 txs (= 1,200 source rows in one 200-ID batch!)
+    const allSources = allTxs.flatMap((tx, idx) =>
+      idx < 200
+        ? [
+            { bank_transaction_id: tx.id, source: "tingee", via: "webhook", created_at: hoursAgo(1) },
+            ...Array.from({ length: 5 }, (_, dup) => ({
+              bank_transaction_id: tx.id,
+              source: "statement_import",
+              via: `csv-${dup}`,
+              created_at: hoursAgo(1),
+            })),
+          ]
+        : [{ bank_transaction_id: tx.id, source: "tingee", via: "webhook", created_at: hoursAgo(1) }]
+    )
+    const sourcesByTxId = new Map<string, typeof allSources>()
+    for (const row of allSources) {
+      const list = sourcesByTxId.get(row.bank_transaction_id) ?? []
+      list.push(row)
+      sourcesByTxId.set(row.bank_transaction_id, list)
+    }
+
+    const db = makeDb((call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      const rangeArgs = op(call, "range") as [number, number] | undefined
+      const sliceByPostgrest = <T>(rows: readonly T[]): T[] => {
+        if (!rangeArgs) return rows.slice(0, POSTGREST_MAX_ROWS)
+        const [from, to] = rangeArgs
+        const cappedEnd = Math.min(to + 1, from + POSTGREST_MAX_ROWS)
+        return rows.slice(from, cappedEnd)
+      }
+      if (call.target === "tingee_links") {
+        return { data: sliceByPostgrest(allLinks) }
+      }
+      if (call.target === "tingee_reconcile_alerts") {
+        return { data: [], count: 0 }
+      }
+      if (call.target === "bank_transactions") {
+        return { data: sliceByPostgrest(allTxs) }
+      }
+      if (call.target === "bank_transaction_sources") {
+        const ids = (op(call, "in")?.[1] as string[] | undefined) ?? []
+        const matched = ids.flatMap((id) => sourcesByTxId.get(id) ?? [])
+        return { data: sliceByPostgrest(matched) }
+      }
+      if (call.target === "transaction_matches") {
+        return { data: [] }
+      }
+      return { data: [] }
+    })
+
+    const result = await fetchTingeeSlaMetrics(db, { now: NOW, isConfigured: () => true })
+    expect(result.availability).toBe("live")
+    // 1,001 links -> collects 1,000 and marks links.isTruncated = true despite max_rows=1000
+    expect(result.links.total).toBe(1_000)
+    expect(result.links.isTruncated).toBe(true)
+    // 2,001 txs -> collects 2,000 and marks window isTruncated = true despite max_rows=1000
+    expect(result.windows["30d"].incomingCount).toBe(2_000)
+    expect(result.windows["30d"].isTruncated).toBe(true)
+    expect(result.windows["7d"].isTruncated).toBe(true)
+    // All 200 cross-paired transactions in the 1,200-row batch were paginated without silent clipping
+    expect(result.windows["7d"].sourceCoverage.crossPaired).toBe(200)
+    expect(result.windows["7d"].sourceCoverage.tingeeOnly).toBe(1_800)
+  })
 })
 
 describe("Tingee SLA CSV serializer (formula-safe, zero-PII, UTF-8 BOM)", () => {
@@ -493,31 +571,54 @@ describe("Tingee SLA CSV serializer (formula-safe, zero-PII, UTF-8 BOM)", () => 
     expect(tingeeSlaExportFilename("30d", NOW.toISOString())).toBe("give-tingee-sla-30d-2026-12-18.csv")
   })
 
-  it("leaves numeric cells blank when availability is error so failed snapshots never look like 0", () => {
+  it("leaves numeric cells blank on error without exposing raw DB error codes, and flags links/alerts truncation", () => {
     const metrics = createEmptyTingeeSlaMetrics("error", NOW, { errorCode: "57014" })
     const csv = buildTingeeSlaCsv(metrics, "30d")
     expect(csv).toContain("status,availability,Trạng thái dữ liệu SLA,30d,error,status,")
-    expect(csv).toContain("status,error_code,Mã lỗi truy vấn (nếu có),30d,57014,code,")
+    expect(csv).not.toContain("57014")
+    expect(csv).not.toContain("error_code")
     expect(csv).toContain("links,links_active,Liên kết đang hoạt động,snapshot,,links,")
     expect(csv).toContain("reconciliation,incoming_transactions,Tổng giao dịch tiền vào,30d,,transactions,")
+
+    const truncatedAlerts = createEmptyTingeeSlaMetrics("live", NOW)
+    truncatedAlerts.alerts.isTruncated = true
+    expect(buildTingeeSlaCsv(truncatedAlerts, "7d")).toContain(
+      "status,is_truncated,Dữ liệu bị giới hạn ngưỡng quét,7d,true,bool,"
+    )
+  })
+
+  it("leaves missing-table metrics blank on schema_unavailable while keeping available tables populated", () => {
+    const partial = createEmptyTingeeSlaMetrics("schema_unavailable", NOW, {
+      missingTables: ["tingee_links", "tingee_reconcile_alerts"],
+    })
+    partial.windows["7d"].incomingCount = 5
+    partial.windows["7d"].autoMatchedCount = 4
+    partial.windows["7d"].matchedCount = 4
+    partial.windows["7d"].autoMatchRate = 0.8
+
+    const csv = buildTingeeSlaCsv(partial, "7d")
+    expect(csv).toContain("links,links_active,Liên kết đang hoạt động,snapshot,,links,")
+    expect(csv).toContain("alerts,open_alerts_total,Cảnh báo đối soát đang mở,snapshot,,alerts,")
+    expect(csv).toContain("reconciliation,incoming_transactions,Tổng giao dịch tiền vào,7d,5,transactions,")
+    expect(csv).toContain("reconciliation,auto_match_rate_pct,Tỷ lệ khớp tự động trên tổng tiền vào,7d,80,percent,")
   })
 
   it("neutralizes spreadsheet formula injection across =, +, -, @, tab, CR, LF, and invisible prefix chars", () => {
     const injected = createEmptyTingeeSlaMetrics("schema_unavailable", NOW, {
       missingTables: ["=CMD|' /C calc'!A0", "+SUM(1,2)"],
-      errorCode: '\n=HYPERLINK("https://evil.example")',
     })
     injected.generatedAt = "\u200B@SUM(A1:A9)"
+    injected.windows["7d"].since = '\n=HYPERLINK("https://evil.example")'
 
     const csv = buildTingeeSlaCsv(injected, "7d")
     expect(csv).toContain("'=CMD|' /C calc'!A0;+SUM(1,2)")
     expect(csv).toContain("\"'\\n".replace("\\n", "\n") + '=HYPERLINK(""https://evil.example"")"')
     expect(csv).toContain("'\u200B@SUM(A1:A9)")
 
-    const minusInjected = createEmptyTingeeSlaMetrics("error", NOW, { errorCode: "-1+1" })
+    const minusInjected = createEmptyTingeeSlaMetrics("schema_unavailable", NOW, { missingTables: ["-1+1"] })
     expect(buildTingeeSlaCsv(minusInjected, "7d")).toContain("'-1+1")
 
-    const tabInjected = createEmptyTingeeSlaMetrics("error", NOW, { errorCode: "\t=1+1" })
+    const tabInjected = createEmptyTingeeSlaMetrics("schema_unavailable", NOW, { missingTables: ["\t=1+1"] })
     expect(buildTingeeSlaCsv(tabInjected, "7d")).toContain("'\t=1+1")
   })
 })

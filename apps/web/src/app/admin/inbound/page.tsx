@@ -90,7 +90,7 @@ export default async function AdminInboundPage({
       fetchAdminInboundWorkbench(db),
       isAdminOnlyStrict(db),
       listOpenTingeeReconcileAlerts(db),
-      fetchTingeeSlaMetrics(db),
+      fetchTingeeSlaMetrics(db, { preAuthorized: true }),
     ])
     reconcileAlerts = reconcileAlertResult.alerts
     reconcileAlertsTruncated = reconcileAlertResult.isTruncated
