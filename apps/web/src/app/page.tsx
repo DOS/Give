@@ -23,11 +23,8 @@ import {
 import { DEMO_CAMPAIGN } from "@/lib/demo-campaign"
 import { homeSections } from "@/lib/home"
 import { buildOrganizationJsonLd, buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
-import {
-  filterSponsorMatchCandidateIds,
-  listPublicSponsorMatchBadges,
-  type PublicSponsorMatchBadge,
-} from "@/lib/sponsor-matching"
+import type { PublicSponsorMatchBadge } from "@/lib/sponsor-matching"
+import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"

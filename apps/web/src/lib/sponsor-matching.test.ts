@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { describe, expect, it, vi } from "vitest"
 
 import { fakeDb, op, type Call } from "@/test/fake-db"
@@ -5,13 +9,8 @@ import { fakeDb, op, type Call } from "@/test/fake-db"
 import {
   computePublicCsrShowcase,
   computeSponsorMatchPreview,
-  fetchPublicCsrShowcaseStrict,
-  fetchPublicSponsorMatchBadgesStrict,
-  filterSponsorMatchCandidateIds,
   formatSponsorMatchRatio,
   listPublicCampaignSponsorMatches,
-  listPublicSponsorMatchBadges,
-  loadPublicCsrShowcase,
   parsePublicSponsorMatchRow,
   partitionSponsorMatches,
   sanitizeSponsorExternalUrl,
@@ -24,6 +23,13 @@ import {
   summarizeCampaignSponsorMatchBadge,
   type PublicCampaignSponsorMatch,
 } from "./sponsor-matching"
+import {
+  fetchPublicCsrShowcaseStrict,
+  fetchPublicSponsorMatchBadgesStrict,
+  filterSponsorMatchCandidateIds,
+  listPublicSponsorMatchBadges,
+  loadPublicCsrShowcase,
+} from "./sponsor-matching.server"
 
 const CAMPAIGN_ID = "33333333-3333-4333-8333-333333333333"
 const MATCH_ID_1 = "11111111-1111-4111-8111-111111111111"
@@ -311,8 +317,31 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
       { id: "c-closed", type: "give", status: "closed" },
       { id: "  ", type: "give", status: "live" },
     ])
-    expect(ids).toEqual(["c-closed", "c-live-a", "c-live-b"])
+    // Preserves caller display order (c-live-b appeared first above).
+    expect(ids).toEqual(["c-live-b", "c-live-a", "c-closed"])
+    // Caps to maxIds in caller order so top visible cards are never evicted by lexicographic UUIDs.
+    expect(
+      filterSponsorMatchCandidateIds(
+        [
+          { id: "z-top-card", type: "give", status: "live" },
+          { id: "m-second-card", type: "give", status: "live" },
+          { id: "a-tail-card", type: "give", status: "live" },
+        ],
+        2
+      )
+    ).toEqual(["z-top-card", "m-second-card"])
     expect(filterSponsorMatchCandidateIds([{ id: "c-back", type: "back", status: "live" }])).toEqual([])
+  })
+
+  it("keeps sponsor-matching.ts client-bundle-safe and guards sponsor-matching.server.ts with server-only", () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const pureSource = readFileSync(join(dir, "sponsor-matching.ts"), "utf8")
+    const serverSource = readFileSync(join(dir, "sponsor-matching.server.ts"), "utf8")
+
+    expect(serverSource).toMatch(/^import "server-only"/m)
+    expect(pureSource).not.toMatch(/next\/cache/)
+    expect(pureSource).not.toMatch(/^\s*import\s+(?!type\b)[^;]*from\s+["']\.\/campaigns["']/m)
+    expect(pureSource).not.toMatch(/import ["']server-only["']/)
   })
 
   it("summarizeCampaignSponsorMatchBadge computes active & fulfilled badge summaries accurately", () => {
@@ -390,12 +419,14 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
       isActive: true,
     })
 
-    // Strict fetcher MUST throw on DB error (preventing unstable_cache empty-map poisoning),
-    // while listPublicSponsorMatchBadges catches outside cache and fails closed cleanly.
-    const errDb = fakeDb(() => ({ error: { code: "57014", message: "statement timeout" } }))
-    await expect(fetchPublicSponsorMatchBadgesStrict(errDb as never, [ids[0]])).rejects.toMatchObject({
+    // Strict fetcher MUST throw on DB error (preventing unstable_cache empty-map poisoning)
+    // and short-circuit sibling workers instead of firing all remaining RPCs against a failing DB.
+    const errCalls: Call[] = []
+    const errDb = fakeDb(() => ({ error: { code: "57014", message: "statement timeout" } }), errCalls)
+    await expect(fetchPublicSponsorMatchBadgesStrict(errDb as never, ids, { concurrency: 2 })).rejects.toMatchObject({
       code: "57014",
     })
+    expect(errCalls.length).toBeLessThanOrEqual(2)
 
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     try {
@@ -412,6 +443,7 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
   it("registers compact SHA-256 unstable_cache key with 180s TTL and never caches transient DB errors", async () => {
     const cacheRegistrations: { keyParts?: string[]; revalidate?: number }[] = []
     let failNext = true
+    vi.resetModules()
     vi.doMock("next/cache", () => ({
       unstable_cache: <T extends (...args: unknown[]) => Promise<unknown>>(
         fn: T,
@@ -424,7 +456,8 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
     }))
 
     try {
-      const mod = await import("./sponsor-matching")
+      const mod = await import("./sponsor-matching.server")
+      const otherId = "44444444-4444-4444-8444-444444444444"
       const flakyDb = fakeDb(() => {
         if (failNext) return { error: { code: "57014", message: "transient" } }
         return { data: [rawRow({ campaign_id: CAMPAIGN_ID, status: "active" })] }
@@ -432,23 +465,26 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
 
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
       try {
-        const failedResult = await mod.listPublicSponsorMatchBadges(flakyDb as never, [CAMPAIGN_ID])
+        const failedResult = await mod.listPublicSponsorMatchBadges(flakyDb as never, [CAMPAIGN_ID, otherId])
         expect(failedResult.size).toBe(0)
       } finally {
         errorSpy.mockRestore()
       }
 
       failNext = false
-      const recovered = await mod.listPublicSponsorMatchBadges(flakyDb as never, [CAMPAIGN_ID])
+      // Reversed order produces the exact same canonical cache-key digest.
+      const recovered = await mod.listPublicSponsorMatchBadges(flakyDb as never, [otherId, CAMPAIGN_ID])
       expect(recovered.get(CAMPAIGN_ID)?.isActive).toBe(true)
 
-      expect(cacheRegistrations.length).toBeGreaterThanOrEqual(2)
+      expect(cacheRegistrations).toHaveLength(2)
       expect(cacheRegistrations[0].revalidate).toBe(SPONSOR_MATCH_BADGE_REVALIDATE_SECONDS)
       expect(cacheRegistrations[0].keyParts?.[0]).toBe("give-public-sponsor-match-badges-v1")
       expect(cacheRegistrations[0].keyParts?.[1]).toMatch(/^[a-f0-9]{24}$/)
+      expect(cacheRegistrations[1].keyParts?.[1]).toBe(cacheRegistrations[0].keyParts?.[1])
       expect(SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS).toBe(180)
     } finally {
       vi.doUnmock("next/cache")
+      vi.resetModules()
     }
   })
 

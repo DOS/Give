@@ -14,13 +14,13 @@ import { formatVnd, progressPercent } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import {
   formatSponsorMatchRatio,
-  loadPublicCsrShowcase,
   SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
   sponsorMatchStatusMeta,
   sponsorMonogram,
   type PublicCsrShowcase,
   type PublicCsrShowcaseCampaign,
 } from "@/lib/sponsor-matching"
+import { loadPublicCsrShowcase } from "@/lib/sponsor-matching.server"
 import { dbAs } from "@/lib/supabase"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -271,21 +271,21 @@ function LiveCsrShowcaseSection({ showcase }: { showcase: PublicCsrShowcase | nu
                 <dd className="mt-1 text-figure text-fg tabular-nums">
                   {COUNT.format(showcase.totals.matchedCampaignCount)}
                 </dd>
-                <p className="mt-1 text-sm text-muted tabular-nums">
+                <dd className="mt-1 text-sm text-muted tabular-nums">
                   {COUNT.format(showcase.totals.activeCampaignCount)} đang mở ·{" "}
                   {COUNT.format(showcase.totals.distinctSponsorCount)} doanh nghiệp đồng hành
-                </p>
+                </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-sm text-muted">Tổng hạn mức cam kết 1:1</dt>
                 <dd className="mt-1 text-figure text-primary tabular-nums">
                   {formatVnd(showcase.totals.totalMatchCapVnd)}
                 </dd>
-                <p className="mt-1 text-sm text-muted tabular-nums">
+                <dd className="mt-1 text-sm text-muted tabular-nums">
                   {showcase.totals.totalOpenCommitmentVnd > 0
                     ? `Đang kích hoạt theo sao kê: ${formatVnd(showcase.totals.totalOpenCommitmentVnd)}`
                     : `Từ ${COUNT.format(showcase.totals.totalMatchRounds)} đợt tài trợ công khai`}
-                </p>
+                </dd>
               </div>
               <div className="min-w-0">
                 <dt className="flex items-center gap-1 text-sm text-muted">
@@ -301,9 +301,9 @@ function LiveCsrShowcaseSection({ showcase }: { showcase: PublicCsrShowcase | nu
                 <dd className="mt-1 text-figure text-fg tabular-nums">
                   {formatVnd(showcase.totals.totalVerifiedMatchedVnd)}
                 </dd>
-                <p className="mt-1 text-sm text-muted tabular-nums">
+                <dd className="mt-1 text-sm text-muted tabular-nums">
                   Cộng đồng đủ điều kiện: {formatVnd(showcase.totals.totalEligibleCommunityVnd)}
-                </p>
+                </dd>
               </div>
             </dl>
             {showcase.isTruncated && (
@@ -354,6 +354,15 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
   const statusMeta = sponsorMatchStatusMeta(primaryMatch.status)
   const ratioLabel = formatSponsorMatchRatio(primaryMatch.ratio_num, primaryMatch.ratio_den)
   const isFulfilled = primaryMatch.status === "fulfilled"
+  const showsRemainingCap = primaryMatch.status === "active" || primaryMatch.status === "paused"
+  const progressStatusLabel =
+    primaryMatch.status === "fulfilled"
+      ? "đã đối soát"
+      : primaryMatch.status === "paused"
+        ? "tạm dừng đối ứng"
+        : primaryMatch.status === "closed_pending_transfer"
+          ? "đã chốt, chờ chuyển khoản"
+          : "đang đối ứng"
   const progressValue = isFulfilled ? (primaryMatch.verified_amount_vnd ?? 0) : primaryMatch.matched_commitment_vnd
   const matchPercent = progressPercent(progressValue, primaryMatch.match_cap_vnd)
 
@@ -406,12 +415,12 @@ function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) 
         <p className="mt-2 text-sm tabular-nums">
           <span className="font-semibold text-fg">{formatVnd(progressValue)}</span>{" "}
           <span className="text-muted">
-            {isFulfilled ? "đã đối soát" : "đang đối ứng"} · {matchPercent}%
+            {progressStatusLabel} · {matchPercent}%
           </span>
         </p>
         <p className="mt-1 text-sm text-muted tabular-nums">
           Hạn mức {formatVnd(primaryMatch.match_cap_vnd)}
-          {!isFulfilled && ` · Còn lại ${formatVnd(primaryMatch.remaining_cap_vnd)}`}
+          {showsRemainingCap && ` · Còn lại ${formatVnd(primaryMatch.remaining_cap_vnd)}`}
         </p>
       </div>
 

@@ -28,7 +28,7 @@ import {
   type Db,
   type DiscoveryFilters,
 } from "@/lib/campaigns"
-import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching"
+import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching.server"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
