@@ -363,11 +363,13 @@ export async function startTingeeBankLinkSession(
     numericMerchantId = created.merchantId
 
     // Cross-product adoption guard (DOS/Give#869): Tingee `POST /v1/merchant/create`
-    // is idempotent by phone across the entire Master Merchant. Probe `getVaPaging`
-    // before persisting `organizers.tingee_merchant_id` so we never adopt a
-    // pre-existing external sub-merchant that already has linked bank accounts
-    // belonging to another product/account. Transient API errors propagate and
-    // fail closed without persisting or opening a bank-link session.
+    // is idempotent by phone across the entire Master Merchant and returns only
+    // `{ merchantId }` (an empty pre-existing sub-merchant with 0 VAs is
+    // indistinguishable via API — accepted boundary, DOS/Give#875). Probe
+    // `getVaPaging` before persisting `organizers.tingee_merchant_id` so we never
+    // adopt a pre-existing external sub-merchant that already has linked bank
+    // accounts belonging to another product/account. Transient API errors propagate
+    // and fail closed without persisting or opening a bank-link session.
     const existingVa = await client.getVaPaging(
       {
         merchantId: numericMerchantId,
@@ -376,8 +378,21 @@ export async function startTingeeBankLinkSession(
       },
       deps.signal
     )
+    let alreadyPersistedByConcurrentRequest = false
     if (existingVa.totalCount > 0 || existingVa.items.length > 0) {
-      throw new TingeeLinkError("TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT")
+      // Concurrent double-click race guard (DOS/Give#875): if another request from
+      // this same organizer won the race, persisted `created.merchantId`, and linked
+      // a bank account before this slower request reached `getVaPaging`, reuse it
+      // cleanly and skip the redundant persist write. Otherwise (`null`, different
+      // `merchantId`, or transient DB error) fail closed without persisting or
+      // opening a bank-link session.
+      const recheckedMerchantId = toOptionalPositiveInt(
+        await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal)
+      )
+      if (recheckedMerchantId !== numericMerchantId) {
+        throw new TingeeLinkError("TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT")
+      }
+      alreadyPersistedByConcurrentRequest = true
     }
 
     // Fail closed on missing RPC (`unavailable` on 42883/PGRST202), cross-organizer
@@ -386,21 +401,28 @@ export async function startTingeeBankLinkSession(
     // is idempotent by phone, so retries are safe and never bypass the DB uniqueness guard).
     // Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
     // re-reads and adopts the winning canonical `tingee_merchant_id` if present.
-    try {
-      const persisted = await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
-      if (persisted.outcome === "unavailable") {
-        throw new TingeeLinkError("TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY")
-      }
-    } catch (error) {
-      if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
-        const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
-        if (winnerId !== undefined) {
-          numericMerchantId = winnerId
+    if (!alreadyPersistedByConcurrentRequest) {
+      try {
+        const persisted = await setOrganizerTingeeMerchantId(
+          db,
+          organizerUserId,
+          String(numericMerchantId),
+          deps.signal
+        )
+        if (persisted.outcome === "unavailable") {
+          throw new TingeeLinkError("TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY")
+        }
+      } catch (error) {
+        if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
+          const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
+          if (winnerId !== undefined) {
+            numericMerchantId = winnerId
+          } else {
+            throw error
+          }
         } else {
           throw error
         }
-      } else {
-        throw error
       }
     }
   }

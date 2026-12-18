@@ -4,6 +4,7 @@ import { Callout } from "@/components/ui/Callout"
 import { MachineId } from "@/components/ui/RefCode"
 import { formatDateTime } from "@/lib/format"
 import {
+  formatTingeeReconcileReason,
   MAX_DISMISS_NOTE_LENGTH,
   RECONCILE_ALERTS_PAGE,
   reconcileAlertLabel,
@@ -30,9 +31,11 @@ function numDetail(details: Record<string, unknown>, key: string): number | null
 function ReconcileAlertCard({
   alert,
   accountLabel,
+  resumeAccountLabels,
 }: {
   alert: TingeeReconcileAlert
   accountLabel: string | undefined
+  resumeAccountLabels: ReadonlyMap<string, string>
 }) {
   const details =
     alert.details && typeof alert.details === "object" && !Array.isArray(alert.details) ? alert.details : {}
@@ -47,7 +50,7 @@ function ReconcileAlertCard({
   const tingeeStatus = strDetail(details, "tingeeStatus")
   const tingeeCode = strDetail(details, "tingeeCode")
   const skippedCount = numDetail(details, "skippedCount")
-  const reason = strDetail(details, "reason")
+  const formattedReason = formatTingeeReconcileReason(strDetail(details, "reason"), resumeAccountLabels)
 
   const isError = alert.severity === "error"
   const noteFieldId = `reconcile-alert-note-${alert.id}`
@@ -92,8 +95,8 @@ function ReconcileAlertCard({
               tingeeStatus ||
               tingeeCode ||
               skippedCount !== null ||
-              reason) && (
-              <p className="text-muted">
+              formattedReason) && (
+              <p className="break-words text-muted">
                 {[
                   existingBankTxId ? (
                     <span key="existing">
@@ -129,10 +132,26 @@ function ReconcileAlertCard({
                       Chưa quét xong: {COUNT.format(skippedCount)} liên kết
                     </span>
                   ) : null,
-                  reason ? (
-                    <span key="reason">
-                      Chi tiết: <MachineId className="text-muted">{reason}</MachineId>
-                    </span>
+                  formattedReason ? (
+                    formattedReason.kind === "resume_account" ? (
+                      <span key="reason">
+                        Tạm dừng tại tài khoản:{" "}
+                        <span className="font-medium text-fg tabular-nums">{formattedReason.accountLabel}</span>
+                      </span>
+                    ) : formattedReason.kind === "resume_link_fallback" ? (
+                      <span key="reason">
+                        Tạm dừng tại liên kết:{" "}
+                        <MachineId className="text-muted">{formattedReason.shortLinkId}</MachineId>
+                      </span>
+                    ) : formattedReason.kind === "raw_code" ? (
+                      <span key="reason">
+                        Chi tiết: <MachineId className="text-muted">{formattedReason.code}</MachineId>
+                      </span>
+                    ) : (
+                      <span key="reason" className="tabular-nums">
+                        Chi tiết: {formattedReason.text}
+                      </span>
+                    )
                   ) : null,
                 ]
                   .filter(Boolean)
@@ -177,6 +196,8 @@ function ReconcileAlertCard({
   )
 }
 
+const EMPTY_RESUME_ACCOUNT_LABELS: ReadonlyMap<string, string> = new Map()
+
 /**
  * Open Tingee daily reconciliation alerts for finance/admin staff
  * (`/admin/inbound#tingee-reconcile-alerts`, DOS/Give#855).
@@ -185,10 +206,12 @@ export function TingeeReconcileAlertsSection({
   alerts,
   isTruncated = false,
   accountLabels,
+  resumeAccountLabels = EMPTY_RESUME_ACCOUNT_LABELS,
 }: {
   alerts: readonly TingeeReconcileAlert[]
   isTruncated?: boolean
   accountLabels: ReadonlyMap<string, string>
+  resumeAccountLabels?: ReadonlyMap<string, string>
 }) {
   return (
     <AdminSection
@@ -221,6 +244,7 @@ export function TingeeReconcileAlertsSection({
               key={alert.id}
               alert={alert}
               accountLabel={accountLabels.get(alert.receiving_account_id)}
+              resumeAccountLabels={resumeAccountLabels}
             />
           ))}
         </ItemList>

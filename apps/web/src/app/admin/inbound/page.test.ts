@@ -361,4 +361,164 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
     }
     await expect(renderPage()).rejects.toMatchObject({ code: "57014" })
   })
+
+  it("resolves resume_link:<uuid> paused account details cleanly on /admin/inbound with fallback and PII-safe reason formatting (DOS/Give#875)", async () => {
+    const ACCOUNT_PAUSED = "44444444-4444-4444-8444-444444444499"
+    const RESUME_LINK_FOUND = "99999999-9999-4999-8999-999999999999"
+    const RESUME_LINK_MISSING = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const ALERT_DEADLINE_FOUND = "77777777-7777-4777-8777-777777777701"
+    const ALERT_DEADLINE_MISSING = "77777777-7777-4777-8777-777777777702"
+    const ALERT_API_ERR = "77777777-7777-4777-8777-777777777703"
+    const ALERT_UNSAFE_REASON = "77777777-7777-4777-8777-777777777704"
+
+    const alerts: TingeeReconcileAlert[] = [
+      {
+        id: ALERT_DEADLINE_FOUND,
+        receiving_account_id: ACCOUNT_1,
+        tingee_link_id: null,
+        alert_code: "incomplete_paging",
+        severity: "error",
+        dedupe_ref: "link:pivot:deadline:2026-12-18",
+        transaction_id: null,
+        details: {
+          bankBin: "970436",
+          skippedCount: 4,
+          sourceCode: "reconcile_deadline_exceeded",
+          reason: `resume_link:${RESUME_LINK_FOUND}`,
+        },
+        occurrence_count: 1,
+        first_seen_at: "2026-12-18T01:00:00.000Z",
+        last_seen_at: "2026-12-18T01:00:00.000Z",
+        dismissed_at: null,
+        dismissed_by: null,
+        dismiss_note: null,
+      },
+      {
+        id: ALERT_DEADLINE_MISSING,
+        receiving_account_id: ACCOUNT_1,
+        tingee_link_id: null,
+        alert_code: "incomplete_paging",
+        severity: "error",
+        dedupe_ref: "link:pivot-2:deadline:2026-12-18",
+        transaction_id: null,
+        details: {
+          bankBin: "970436",
+          skippedCount: 2,
+          sourceCode: "reconcile_deadline_exceeded",
+          reason: `resume_link:${RESUME_LINK_MISSING}`,
+        },
+        occurrence_count: 1,
+        first_seen_at: "2026-12-18T01:05:00.000Z",
+        last_seen_at: "2026-12-18T01:05:00.000Z",
+        dismissed_at: null,
+        dismissed_by: null,
+        dismiss_note: null,
+      },
+      {
+        id: ALERT_API_ERR,
+        receiving_account_id: ACCOUNT_1,
+        tingee_link_id: null,
+        alert_code: "api_error",
+        severity: "warning",
+        dedupe_ref: "link:api:day:2026-12-18",
+        transaction_id: null,
+        details: {
+          bankBin: "970436",
+          reason: "TINGEE_API_TIMEOUT",
+        },
+        occurrence_count: 1,
+        first_seen_at: "2026-12-18T01:10:00.000Z",
+        last_seen_at: "2026-12-18T01:10:00.000Z",
+        dismissed_at: null,
+        dismissed_by: null,
+        dismiss_note: null,
+      },
+      {
+        id: ALERT_UNSAFE_REASON,
+        receiving_account_id: ACCOUNT_1,
+        tingee_link_id: null,
+        alert_code: "rpc_error",
+        severity: "error",
+        dedupe_ref: "link:rpc:day:2026-12-18",
+        transaction_id: null,
+        details: {
+          bankBin: "970436",
+          reason: "Error: leak alice@example.com 0011009998888\n    at internal.ts:99",
+        },
+        occurrence_count: 1,
+        first_seen_at: "2026-12-18T01:15:00.000Z",
+        last_seen_at: "2026-12-18T01:15:00.000Z",
+        dismissed_at: null,
+        dismissed_by: null,
+        dismiss_note: null,
+      },
+    ]
+
+    // Test as finance-only staff to confirm paused account resolution works without admin role or dbService().
+    state.session = {
+      user: { id: FINANCE_ID, email: "finance@dos.me", name: "Tài chính" },
+      accessToken: "finance-jwt",
+    }
+    const baseHandler = state.handler
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const arg = op(call, "args")?.[0] as { p_roles?: string[] } | undefined
+        return { data: Boolean(arg?.p_roles?.includes("finance")) }
+      }
+      if (call.target === "tingee_reconcile_alerts") return { data: alerts }
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            {
+              id: RESUME_LINK_FOUND,
+              receiving_account_id: ACCOUNT_PAUSED,
+              bank_bin: "970416",
+              account_number: "16881234",
+            },
+          ],
+        }
+      }
+      if (call.target === "receiving_accounts") {
+        return {
+          data: [
+            { id: ACCOUNT_1, bank_bin: "970436", account_number: "0011009998888", account_name: "QUY GIVE" },
+            { id: ACCOUNT_PAUSED, bank_bin: "970416", account_number: "16881234", account_name: "QUY MINH BACH" },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const { html } = await renderPage()
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.calls.some((c) => c.target === "tingee_links")).toBe(true)
+    expect(html).toContain("Chưa quét xong: 4 liên kết")
+    expect(html).toContain("Tạm dừng tại tài khoản:")
+    expect(html).toContain("ACB · ****1234 · QUY MINH BACH")
+    // Unresolved link falls back cleanly to short link ID instead of leaking raw `resume_link:<uuid>`
+    expect(html).toContain("Tạm dừng tại liên kết:")
+    expect(html).toContain("aaaaaaaa")
+    expect(html).not.toContain(`resume_link:${RESUME_LINK_FOUND}`)
+    expect(html).not.toContain(`resume_link:${RESUME_LINK_MISSING}`)
+    // Known reason renders in plain Vietnamese
+    expect(html).toContain("Quá thời gian phản hồi từ hệ thống Tingee")
+    // Raw stack trace and PII are never exposed
+    expect(html).toContain("Chi tiết kỹ thuật đã được ẩn để bảo vệ dữ liệu")
+    expect(html).not.toContain("alice@example.com")
+    expect(html).not.toContain("0011009998888")
+    expect(html).not.toContain("internal.ts:99")
+
+    // Expired JWT on tingee_links lookup redirects cleanly to login.
+    state.handler = (call) => {
+      if (call.target === "rpc:is_admin") {
+        const arg = op(call, "args")?.[0] as { p_roles?: string[] } | undefined
+        return { data: Boolean(arg?.p_roles?.includes("finance")) }
+      }
+      if (call.target === "tingee_reconcile_alerts") return { data: [alerts[0]] }
+      if (call.target === "tingee_links") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return baseHandler(call)
+    }
+    await expect(renderPage()).rejects.toBe(REDIRECT)
+    expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/inbound")}`)
+  })
 })
