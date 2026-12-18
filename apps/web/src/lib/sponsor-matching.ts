@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/Badge"
-import type { Db } from "./campaigns"
+import type { CampaignStatus, CampaignType, Db, ListedCampaign } from "./campaigns"
 
 /**
  * Public corporate sponsor matching (1:1 matching rounds) for `give` campaigns
@@ -60,6 +60,81 @@ export interface SponsorMatchStatusMeta {
 
 export const SPONSOR_WEBSITE_MAX_LENGTH = 300
 export const SPONSOR_LOGO_MAX_LENGTH = 500
+
+/** Cache lifetime (seconds) for batched anonymous sponsor-match badges on `/` and `/chien-dich`. */
+export const SPONSOR_MATCH_BADGE_REVALIDATE_SECONDS = 180
+
+/** Cache lifetime (seconds) for the public CSR 1:1 showcase snapshot on `/doanh-nghiep`. */
+export const SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS = 180
+
+/** Max concurrent anonymous `list_public_campaign_sponsor_matches` RPC calls per batch. */
+export const SPONSOR_MATCH_BATCH_CONCURRENCY = 6
+
+/** Hard upper bound on distinct public `give` campaign IDs queried per badge batch. */
+export const SPONSOR_MATCH_BATCH_MAX_IDS = 48
+
+/** Bounded scan of recent public `give` campaigns for the `/doanh-nghiep` live CSR showcase. */
+export const SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT = 24
+
+/** Max matched campaigns displayed as showcase cards on `/doanh-nghiep`. */
+export const SPONSOR_MATCH_SHOWCASE_DISPLAY_LIMIT = 6
+
+export interface PublicSponsorMatchBadge {
+  ratioLabel: string
+  maxCapVnd: number
+  sponsorCount: number
+  isActive: boolean
+}
+
+export interface SponsorMatchCandidateCampaign {
+  id: string
+  type: CampaignType
+  status: CampaignStatus
+}
+
+export interface PublicCsrShowcaseCampaign {
+  campaignId: string
+  slug: string
+  title: string
+  campaignStatus: CampaignStatus
+  organizerName: string | null
+  organizerVerified: boolean
+  primaryMatch: PublicCampaignSponsorMatch
+  matchCount: number
+  totalCapVnd: number
+  totalVerifiedMatchedVnd: number
+  totalOpenCommitmentVnd: number
+}
+
+export interface PublicCsrShowcaseTotals {
+  matchedCampaignCount: number
+  activeCampaignCount: number
+  totalMatchRounds: number
+  distinctSponsorCount: number
+  totalMatchCapVnd: number
+  totalVerifiedMatchedVnd: number
+  totalOpenCommitmentVnd: number
+  totalEligibleCommunityVnd: number
+}
+
+export interface PublicCsrShowcase {
+  campaigns: PublicCsrShowcaseCampaign[]
+  totals: PublicCsrShowcaseTotals
+  isTruncated: boolean
+}
+
+export interface PublicSponsorMatchBatchOptions {
+  concurrency?: number
+  maxIds?: number
+  useCache?: boolean
+}
+
+export interface PublicCsrShowcaseOptions {
+  scanLimit?: number
+  displayLimit?: number
+  concurrency?: number
+  useCache?: boolean
+}
 
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
 const IPV4_LITERAL_RE = /^\d{1,3}(\.\d{1,3}){3}$/
@@ -424,4 +499,182 @@ export async function listPublicCampaignSponsorMatches(
     if (parsed) rows.push(parsed)
   }
   return rows
+}
+
+const PUBLIC_CAMPAIGN_STATUS_SET: ReadonlySet<CampaignStatus> = new Set([
+  "live",
+  "settling",
+  "succeeded",
+  "failed",
+  "closed",
+])
+
+function normalizePositiveLimit(raw: number | undefined, fallback: number, max = 100): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback
+  return Math.min(max, Math.max(1, Math.trunc(raw)))
+}
+
+/**
+ * Summarizes public sponsor matching rounds for a single campaign into a compact
+ * discovery badge payload (`ratioLabel`, `maxCapVnd`, `sponsorCount`, `isActive`),
+ * or `null` when the campaign has no public sponsor matches.
+ */
+export function summarizeCampaignSponsorMatchBadge(
+  matches: readonly PublicCampaignSponsorMatch[]
+): PublicSponsorMatchBadge | null {
+  const { primary } = partitionSponsorMatches(matches)
+  if (!primary) return null
+
+  const activeMatches = matches.filter((m) => m.status === "active")
+  const isActive = activeMatches.length > 0
+  const capSource = isActive ? activeMatches : matches
+  let maxCapVnd = 0
+  for (const match of capSource) {
+    if (match.match_cap_vnd > maxCapVnd) maxCapVnd = match.match_cap_vnd
+  }
+
+  const distinctSponsors = new Set<string>()
+  for (const match of matches) {
+    const key = match.sponsor_name.trim().toLocaleLowerCase("vi-VN")
+    if (key) distinctSponsors.add(key)
+  }
+
+  return {
+    ratioLabel: formatSponsorMatchRatio(primary.ratio_num, primary.ratio_den),
+    maxCapVnd,
+    sponsorCount: Math.max(1, distinctSponsors.size),
+    isActive,
+  }
+}
+
+export interface ShowcaseMatchEntry {
+  campaign: Pick<ListedCampaign, "id" | "slug" | "title" | "type" | "status" | "organizer">
+  matches: readonly PublicCampaignSponsorMatch[]
+}
+
+export const EMPTY_PUBLIC_CSR_SHOWCASE_TOTALS: PublicCsrShowcaseTotals = {
+  matchedCampaignCount: 0,
+  activeCampaignCount: 0,
+  totalMatchRounds: 0,
+  distinctSponsorCount: 0,
+  totalMatchCapVnd: 0,
+  totalVerifiedMatchedVnd: 0,
+  totalOpenCommitmentVnd: 0,
+  totalEligibleCommunityVnd: 0,
+}
+
+function parseTimestampMs(iso: string | null | undefined): number {
+  if (!iso) return 0
+  const parsed = Date.parse(iso)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+/**
+ * Pure aggregation for `/doanh-nghiep`'s live CSR 1:1 showcase.
+ * Strictly separates verified bank-reconciled transfers (`fulfilled` only) from
+ * open community-triggered commitments (`active` / `paused` / `closed_pending_transfer`),
+ * never fabricates totals, and prioritizes active campaigns first.
+ */
+export function computePublicCsrShowcase(
+  entries: readonly ShowcaseMatchEntry[],
+  options: { displayLimit?: number; isTruncated?: boolean } = {}
+): PublicCsrShowcase {
+  const displayLimit = normalizePositiveLimit(options.displayLimit, SPONSOR_MATCH_SHOWCASE_DISPLAY_LIMIT, 24)
+  const seenCampaignIds = new Set<string>()
+  const distinctSponsors = new Set<string>()
+  const matchedCampaigns: PublicCsrShowcaseCampaign[] = []
+
+  let activeCampaignCount = 0
+  let totalMatchRounds = 0
+  let totalMatchCapVnd = 0
+  let totalVerifiedMatchedVnd = 0
+  let totalOpenCommitmentVnd = 0
+  let totalEligibleCommunityVnd = 0
+
+  for (const entry of entries) {
+    const campaign = entry.campaign
+    if (!campaign || campaign.type !== "give" || !PUBLIC_CAMPAIGN_STATUS_SET.has(campaign.status)) continue
+    if (!campaign.id || seenCampaignIds.has(campaign.id)) continue
+    seenCampaignIds.add(campaign.id)
+
+    const { primary } = partitionSponsorMatches(entry.matches)
+    if (!primary) continue
+
+    let campaignCapVnd = 0
+    let campaignVerifiedVnd = 0
+    let campaignOpenCommitmentVnd = 0
+    let hasActive = false
+
+    for (const match of entry.matches) {
+      totalMatchRounds += 1
+      campaignCapVnd += match.match_cap_vnd
+      totalMatchCapVnd += match.match_cap_vnd
+
+      const sponsorKey = match.sponsor_name.trim().toLocaleLowerCase("vi-VN")
+      if (sponsorKey) distinctSponsors.add(sponsorKey)
+
+      if (match.status === "active") {
+        hasActive = true
+      }
+
+      if (match.status === "fulfilled") {
+        const verified = match.verified_amount_vnd ?? 0
+        campaignVerifiedVnd += verified
+        totalVerifiedMatchedVnd += verified
+        totalEligibleCommunityVnd += match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd
+      } else {
+        campaignOpenCommitmentVnd += match.matched_commitment_vnd
+        totalOpenCommitmentVnd += match.matched_commitment_vnd
+        totalEligibleCommunityVnd += match.eligible_community_vnd
+      }
+    }
+
+    if (hasActive) activeCampaignCount += 1
+
+    matchedCampaigns.push({
+      campaignId: campaign.id,
+      slug: campaign.slug,
+      title: campaign.title,
+      campaignStatus: campaign.status,
+      organizerName: campaign.organizer?.display_name ?? null,
+      organizerVerified: campaign.organizer?.verification_status === "verified",
+      primaryMatch: primary,
+      matchCount: entry.matches.length,
+      totalCapVnd: campaignCapVnd,
+      totalVerifiedMatchedVnd: campaignVerifiedVnd,
+      totalOpenCommitmentVnd: campaignOpenCommitmentVnd,
+    })
+  }
+
+  matchedCampaigns.sort((a, b) => {
+    const priorityDiff = STATUS_DISPLAY_PRIORITY[a.primaryMatch.status] - STATUS_DISPLAY_PRIORITY[b.primaryMatch.status]
+    if (priorityDiff !== 0) return priorityDiff
+    const timeA = parseTimestampMs(a.primaryMatch.fulfilled_at ?? a.primaryMatch.starts_at)
+    const timeB = parseTimestampMs(b.primaryMatch.fulfilled_at ?? b.primaryMatch.starts_at)
+    if (timeB !== timeA) return timeB - timeA
+    return a.campaignId.localeCompare(b.campaignId)
+  })
+
+  if (matchedCampaigns.length === 0) {
+    return {
+      campaigns: [],
+      totals: { ...EMPTY_PUBLIC_CSR_SHOWCASE_TOTALS },
+      isTruncated: Boolean(options.isTruncated),
+    }
+  }
+
+  return {
+    campaigns: matchedCampaigns.slice(0, displayLimit),
+    totals: {
+      matchedCampaignCount: matchedCampaigns.length,
+      activeCampaignCount,
+      totalMatchRounds,
+      distinctSponsorCount: distinctSponsors.size,
+      totalMatchCapVnd,
+      totalVerifiedMatchedVnd,
+      totalOpenCommitmentVnd,
+      totalEligibleCommunityVnd,
+    },
+    isTruncated: Boolean(options.isTruncated),
+  }
 }

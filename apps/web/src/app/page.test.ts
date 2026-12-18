@@ -792,4 +792,77 @@ describe("HomePage (/, DOS/Give#233)", () => {
       }
     })
   })
+
+  describe("1:1 Sponsor Match badges on home strips (DOS/Give#901)", () => {
+    it("surfaces non-interactive 'Đối ứng 1:1' badges on matched give cards, skips back campaigns with 0 RPC calls, and fails closed on RPC error", async () => {
+      setupHome([
+        { n: 1, type: "give", raised: 90_000_000 },
+        { n: 2, type: "give", raised: 50_000_000 },
+        { n: 3, type: "back", raised: 40_000_000 },
+      ])
+      const baseHandler = state.handler
+      const matchedId = "00000000-0000-4000-8000-000000000002"
+      const backId = "00000000-0000-4000-8000-000000000003"
+      state.handler = (call) => {
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+          if (arg === matchedId) {
+            return {
+              data: [
+                {
+                  id: "m-home-1",
+                  campaign_id: matchedId,
+                  sponsor_name: "Công ty Ánh Dương",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-11-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "10000000",
+                  matched_commitment_vnd: "10000000",
+                  remaining_cap_vnd: "40000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          return { data: [] }
+        }
+        return baseHandler(call)
+      }
+
+      const { doc } = await renderHome()
+      const sponsorCalls = state.calls.filter((c) => c.target === "rpc:list_public_campaign_sponsor_matches")
+      const queriedIds = sponsorCalls.map((c) => (op(c, "args")?.[0] as { p_campaign_id?: string })?.p_campaign_id)
+      expect(queriedIds).toContain(matchedId)
+      expect(queriedIds).not.toContain(backId)
+
+      const badges = doc.querySelectorAll("[data-sponsor-match-badge]")
+      expect(badges).toHaveLength(1)
+      expect(badges[0].textContent).toBe("Đối ứng 1:1")
+
+      // Fails closed cleanly on DB error without crashing `/`
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        state.handler = (call) => {
+          if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+            return { error: { code: "57014", message: "timeout" } }
+          }
+          return baseHandler(call)
+        }
+        const degraded = await renderHome()
+        expect(degraded.doc.querySelectorAll("[data-sponsor-match-badge]")).toHaveLength(0)
+        expect(degraded.html).toContain("Chiến dịch số 2")
+      } finally {
+        errorSpy.mockRestore()
+      }
+    })
+  })
 })
