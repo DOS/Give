@@ -1011,4 +1011,84 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     expect(linkedRender.doc.querySelector('a[href="/tao-chien-dich"]')?.className ?? "").toContain("btn-secondary")
     expect(linkedRender.doc.querySelector(".card .card")).toBeNull()
   })
+
+  it("does not count active or pending Tingee links for bank BINs excluded from TINGEE_ENABLED_BANKS (DOS/Give#923)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-923")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-923")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    // Only ACB (970416) is runtime-enabled; VCB (970436) and MBBank (970422) are excluded.
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+
+    const excludedLinks = [
+      {
+        id: "77777777-7777-4777-8777-777777777921",
+        receiving_account_id: ACC_1, // VCB 970436
+        bank_bin: "970436",
+        account_number: "0011012345678",
+        va_account_number: "VQR923000111",
+        link_mode: "va",
+        notifies_debit: false,
+        status: "active",
+        linked_at: "2026-12-17T08:00:00.000Z",
+        unlinked_at: null,
+        created_at: "2026-12-17T07:55:00.000Z",
+      },
+      {
+        id: "77777777-7777-4777-8777-777777777922",
+        receiving_account_id: ACC_2, // MBBank 970422
+        bank_bin: "970422",
+        account_number: "998877665544",
+        va_account_number: null,
+        link_mode: "va",
+        notifies_debit: false,
+        status: "pending",
+        linked_at: null,
+        unlinked_at: null,
+        created_at: "2026-12-17T08:05:00.000Z",
+      },
+    ]
+
+    // 1. Only excluded-BIN linked accounts (active VCB + pending MBBank): Step 3 falls back to statement-only.
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0], accountsFixture[1]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: excludedLinks }
+      return { data: [] }
+    }
+
+    const excludedOnly = await render()
+    const excludedChecklistText =
+      excludedOnly.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')?.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(excludedChecklistText).toContain(`Sao kê ${BANKS.length} ngân hàng`)
+    expect(excludedChecklistText).not.toContain("TK tự động <60 giây")
+    expect(excludedChecklistText).not.toContain("Đang chờ xác nhận ngân hàng")
+    // Unlink controls remain accessible on the account cards themselves
+    expect(excludedOnly.doc.body.textContent ?? "").toContain("Ngắt kết nối tự động")
+
+    // 2. Adding an unlinked ACB (970416) verified account surfaces "Có thể bật <60 giây" instead of false active count.
+    const acbUnlinked = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444923",
+      bank_bin: "970416",
+      account_number: "923923923",
+      bindings: [],
+    }
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0], acbUnlinked] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [excludedLinks[0]] }
+      return { data: [] }
+    }
+
+    const mixedRender = await render()
+    const mixedChecklistText =
+      mixedRender.doc.querySelector('[aria-labelledby="readiness-checklist-heading"]')?.textContent ?? ""
+    expect(mixedChecklistText).toContain("Có thể bật <60 giây")
+    expect(mixedChecklistText).not.toContain("TK tự động <60 giây")
+  })
 })

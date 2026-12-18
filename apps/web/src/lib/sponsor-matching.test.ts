@@ -688,4 +688,78 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
       errorSpy.mockRestore()
     }
   })
+
+  it("excludes active matches with remaining_cap_vnd === 0 from computePublicCsrShowcase totals.activeCampaignCount (DOS/Give#923)", () => {
+    const exhaustedActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_1,
+        campaign_id: "camp-exhausted",
+        sponsor_name: "Công ty Ánh Dương",
+        status: "active",
+        match_cap_vnd: "50000000",
+        eligible_community_vnd: "50000000",
+        matched_commitment_vnd: "50000000",
+        remaining_cap_vnd: "0",
+      })
+    )!
+    const openActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_2,
+        campaign_id: "camp-mixed",
+        sponsor_name: "Tập đoàn Sao Mai",
+        status: "active",
+        match_cap_vnd: "30000000",
+        eligible_community_vnd: "10000000",
+        matched_commitment_vnd: "10000000",
+        remaining_cap_vnd: "20000000",
+      })
+    )!
+
+    // Exhausted-only active campaign is counted in matchedCampaignCount & openCommitment, NOT activeCampaignCount.
+    const exhaustedOnly = computePublicCsrShowcase([
+      {
+        campaign: {
+          id: "camp-exhausted",
+          slug: "het-han-muc-doi-ung",
+          title: "Chiến dịch đã kín hạn mức đối ứng",
+          type: "give",
+          status: "live",
+          organizer: null,
+        },
+        matches: [exhaustedActive],
+      },
+    ])
+    expect(summarizeCampaignSponsorMatchBadge([exhaustedActive])?.isActive).toBe(false)
+    expect(exhaustedOnly.totals.matchedCampaignCount).toBe(1)
+    expect(exhaustedOnly.totals.activeCampaignCount).toBe(0)
+    expect(exhaustedOnly.totals.totalOpenCommitmentVnd).toBe(50_000_000)
+
+    // Mixed campaign with an exhausted active round + an open active round counts as 1 active campaign.
+    const mixed = computePublicCsrShowcase([
+      {
+        campaign: {
+          id: "camp-exhausted",
+          slug: "het-han-muc-doi-ung",
+          title: "Chiến dịch đã kín hạn mức đối ứng",
+          type: "give",
+          status: "live",
+          organizer: null,
+        },
+        matches: [exhaustedActive],
+      },
+      {
+        campaign: {
+          id: "camp-mixed",
+          slug: "con-han-muc-doi-ung",
+          title: "Chiến dịch còn hạn mức đối ứng",
+          type: "give",
+          status: "live",
+          organizer: null,
+        },
+        matches: [{ ...exhaustedActive, campaign_id: "camp-mixed" }, openActive],
+      },
+    ])
+    expect(mixed.totals.matchedCampaignCount).toBe(2)
+    expect(mixed.totals.activeCampaignCount).toBe(1)
+  })
 })
