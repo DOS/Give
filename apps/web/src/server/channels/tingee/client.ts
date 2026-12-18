@@ -166,6 +166,13 @@ export interface TingeeCreateMerchantInput {
   referralCode?: string
 }
 
+/**
+ * Response from Tingee `POST /v1/merchant/create`.
+ *
+ * Accepted API boundary (DOS/Give#875): Tingee's response returns only the
+ * numeric `merchantId` and does not indicate whether the phone already belonged
+ * to a pre-existing empty sub-merchant with zero linked VAs.
+ */
 export interface TingeeCreateMerchantResult {
   merchantId: number
 }

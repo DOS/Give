@@ -16,7 +16,14 @@ import {
   type AdminInboundWorkbenchData,
 } from "@/lib/admin-ops-health-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { listInboundAudit, listOpenTingeeReconcileAlerts, type TingeeReconcileAlert } from "@/lib/inbound"
+import {
+  buildTingeeReconcileResumeAccountLabels,
+  extractTingeeReconcileResumeLinkIds,
+  listInboundAudit,
+  listOpenTingeeReconcileAlerts,
+  listTingeeReconcileResumeLinks,
+  type TingeeReconcileAlert,
+} from "@/lib/inbound"
 import { listStaff } from "@/lib/staff"
 import { accountLabels, type AuditEntry } from "@/lib/statement-import"
 import { dbAs } from "@/lib/supabase"
@@ -71,6 +78,7 @@ export default async function AdminInboundPage({
   let reconcileAlerts: TingeeReconcileAlert[] = []
   let reconcileAlertsTruncated = false
   let reconcileAlertAccountLabels = new Map<string, string>()
+  let reconcileAlertResumeAccountLabels = new Map<string, string>()
   let audit: AuditEntry[] = []
   let staffNames = new Map<string, string>()
 
@@ -85,18 +93,31 @@ export default async function AdminInboundPage({
     reconcileAlertsTruncated = reconcileAlertResult.isTruncated
 
     const alertAccountIds = reconcileAlerts.map((alert) => alert.receiving_account_id)
+    const resumeLinkIds = extractTingeeReconcileResumeLinkIds(reconcileAlerts)
+
+    const resolveAlertAccountData = async () => {
+      const resumeLinks = resumeLinkIds.length > 0 ? await listTingeeReconcileResumeLinks(db, resumeLinkIds) : new Map()
+      const allAccountIds = [...alertAccountIds, ...[...resumeLinks.values()].map((link) => link.receivingAccountId)]
+      const labelsMap = allAccountIds.length > 0 ? await accountLabels(db, allAccountIds) : new Map<string, string>()
+      const resumeLabelsMap = buildTingeeReconcileResumeAccountLabels(resumeLinks, labelsMap)
+      return { labelsMap, resumeLabelsMap }
+    }
+
     if (isAdmin) {
       // give.audit_log and the staff list are strictly readable by admins only.
-      const [auditRows, staffRows, labelsMap] = await Promise.all([
+      const [auditRows, staffRows, alertAccountData] = await Promise.all([
         listInboundAudit(db),
         listStaff(db),
-        alertAccountIds.length > 0 ? accountLabels(db, alertAccountIds) : Promise.resolve(new Map<string, string>()),
+        resolveAlertAccountData(),
       ])
       audit = auditRows
       staffNames = new Map(staffRows.map((s) => [s.user_id, s.email ?? s.display_name ?? s.user_id]))
-      reconcileAlertAccountLabels = labelsMap
-    } else if (alertAccountIds.length > 0) {
-      reconcileAlertAccountLabels = await accountLabels(db, alertAccountIds)
+      reconcileAlertAccountLabels = alertAccountData.labelsMap
+      reconcileAlertResumeAccountLabels = alertAccountData.resumeLabelsMap
+    } else if (alertAccountIds.length > 0 || resumeLinkIds.length > 0) {
+      const alertAccountData = await resolveAlertAccountData()
+      reconcileAlertAccountLabels = alertAccountData.labelsMap
+      reconcileAlertResumeAccountLabels = alertAccountData.resumeLabelsMap
     }
   } catch (error) {
     if (isSessionRejected(error)) {
@@ -146,6 +167,7 @@ export default async function AdminInboundPage({
         reconcileAlerts={reconcileAlerts}
         reconcileAlertsTruncated={reconcileAlertsTruncated}
         reconcileAlertAccountLabels={reconcileAlertAccountLabels}
+        reconcileAlertResumeAccountLabels={reconcileAlertResumeAccountLabels}
       />
     </AdminPage>
   )

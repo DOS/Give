@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/campaigns"
-import { isUploadCode, uploadErrorMessage, type AuditEntry } from "@/lib/statement-import"
+import { isUuid } from "@/lib/ids"
+import { accountLabel, isUploadCode, uploadErrorMessage, type AuditEntry } from "@/lib/statement-import"
 
 /**
  * Parked inbound events for finance/admin staff (DOS/Give#73): events whose
@@ -121,6 +122,204 @@ export function reconcileAlertLabel(code: string | null | undefined): string {
 export interface OpenTingeeReconcileAlertsResult {
   alerts: TingeeReconcileAlert[]
   isTruncated: boolean
+}
+
+/** Explicit columns granted to `authenticated` on `give.tingee_links` for resume-link resolution. */
+export const TINGEE_RECONCILE_RESUME_LINK_COLUMNS = "id, receiving_account_id, bank_bin, account_number"
+
+const RESUME_LINK_REASON_RE = /^resume_link:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
+const EMPTY_PAGE_BEFORE_TOTAL_RE = /^EMPTY_PAGE_BEFORE_TOTAL_(\d+)_OF_(\d+)$/
+const SAFE_RECONCILE_REASON_CODE_RE = /^[A-Za-z][A-Za-z0-9_.-]{1,63}$/
+const RESUME_LINK_BATCH_SIZE = 100
+const REASON_COUNT = new Intl.NumberFormat("vi-VN")
+
+const RECONCILE_REASON_LABELS: Record<string, string> = {
+  TINGEE_LINK_INVALID_MERCHANT_ID: "Thiếu hoặc sai mã đơn vị Tingee của liên kết",
+  TINGEE_LINK_INVALID_SHOP_ID: "Sai mã cửa hàng Tingee của liên kết",
+  TINGEE_AMBIGUOUS_LINK: "Nhiều liên kết Tingee đang hoạt động cho cùng một tài khoản",
+  TINGEE_API_TIMEOUT: "Quá thời gian phản hồi từ hệ thống Tingee",
+  TINGEE_API_NETWORK_ERROR: "Lỗi kết nối mạng tới hệ thống Tingee",
+  TINGEE_API_HTTP_ERROR: "Hệ thống Tingee trả về lỗi HTTP",
+  TINGEE_API_INVALID_JSON: "Phản hồi từ hệ thống Tingee không đọc được định dạng JSON",
+  TINGEE_API_MALFORMED_RESPONSE: "Dữ liệu phản hồi từ hệ thống Tingee không đúng cấu trúc",
+  TINGEE_API_BUSINESS_ERROR: "Hệ thống Tingee từ chối yêu cầu truy vấn",
+  TINGEE_API_PAGE_LIMIT_EXCEEDED: "Vượt giới hạn số trang truy vấn trên Tingee",
+  TINGEE_API_INVALID_PAGING_WINDOW: "Khoảng thời gian truy vấn Tingee không hợp lệ",
+  TINGEE_API_INVALID_PAGE_SIZE: "Kích thước trang truy vấn Tingee không hợp lệ",
+  TINGEE_RECONCILE_DEADLINE_EXCEEDED: "Phiên đối soát chạm giới hạn thời gian chạy",
+  ACCOUNT_RECONCILE_FAILED: "Không thể hoàn tất đối soát cho tài khoản này",
+  NORMALIZE_ERROR: "Không chuẩn hóa được dữ liệu giao dịch từ Tingee",
+  RPC_ERROR: "Lỗi cơ sở dữ liệu khi ghi nhận giao dịch đối soát",
+}
+
+export interface ResolvedTingeeReconcileResumeLink {
+  linkId: string
+  receivingAccountId: string
+  bankBin: string
+  accountNumber: string
+}
+
+export type FormattedTingeeReconcileReason =
+  | { kind: "resume_account"; linkId: string; shortLinkId: string; accountLabel: string }
+  | { kind: "resume_link_fallback"; linkId: string; shortLinkId: string }
+  | { kind: "text"; text: string }
+  | { kind: "raw_code"; code: string }
+
+/** Extracts the lowercase `give.tingee_links.id` UUID from `details.reason` (`resume_link:<uuid>`), or `null`. */
+export function parseTingeeReconcileResumeLinkId(reason: string | null | undefined): string | null {
+  if (typeof reason !== "string") return null
+  const match = RESUME_LINK_REASON_RE.exec(reason.trim())
+  return match ? match[1].toLowerCase() : null
+}
+
+/** Collects unique valid `resume_link:<uuid>` IDs referenced across open reconcile alerts. */
+export function extractTingeeReconcileResumeLinkIds(
+  alerts: readonly Pick<TingeeReconcileAlert, "details">[]
+): string[] {
+  const ids = new Set<string>()
+  for (const alert of alerts) {
+    if (!alert.details || typeof alert.details !== "object" || Array.isArray(alert.details)) continue
+    const rawReason = alert.details.reason
+    const linkId = typeof rawReason === "string" ? parseTingeeReconcileResumeLinkId(rawReason) : null
+    if (linkId) ids.add(linkId)
+  }
+  return [...ids]
+}
+
+/**
+ * Resolves paused `give.tingee_links` rows referenced by `resume_link:<uuid>`
+ * using caller-authenticated `dbAs(session.accessToken)` (RLS grants SELECT to
+ * finance/admin staff; explicit column list excludes `session_nonce`).
+ *
+ * Auth errors (`PGRST301`/`PGRST303`) are rethrown so `/admin/inbound` redirects
+ * to login; missing-table codes (`42P01`/`PGRST205`) and non-auth lookup errors
+ * degrade gracefully to an empty map so alerts still render with short link IDs.
+ */
+export async function listTingeeReconcileResumeLinks(
+  db: Db,
+  linkIds: readonly string[]
+): Promise<Map<string, ResolvedTingeeReconcileResumeLink>> {
+  const uniqueIds = [...new Set(linkIds.map((id) => id.trim().toLowerCase()).filter(isUuid))]
+  const resolved = new Map<string, ResolvedTingeeReconcileResumeLink>()
+  if (uniqueIds.length === 0) return resolved
+
+  for (let i = 0; i < uniqueIds.length; i += RESUME_LINK_BATCH_SIZE) {
+    const batch = uniqueIds.slice(i, i + RESUME_LINK_BATCH_SIZE)
+    const { data, error } = await db.from("tingee_links").select(TINGEE_RECONCILE_RESUME_LINK_COLUMNS).in("id", batch)
+    if (error) {
+      if (error.code === "PGRST301" || error.code === "PGRST303") {
+        throw error
+      }
+      if (error.code === "42P01" || error.code === "PGRST205") {
+        return new Map()
+      }
+      console.error("tingee_links resume_link lookup failed:", error.code ?? "unknown")
+      return resolved
+    }
+    const rows = Array.isArray(data) ? data : []
+    for (const raw of rows) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue
+      const row = raw as Record<string, unknown>
+      const linkId = typeof row.id === "string" ? row.id.trim().toLowerCase() : ""
+      const receivingAccountId = typeof row.receiving_account_id === "string" ? row.receiving_account_id.trim() : ""
+      const bankBin = typeof row.bank_bin === "string" ? row.bank_bin.trim() : ""
+      const accountNumber = typeof row.account_number === "string" ? row.account_number.trim() : ""
+      if (!linkId || !receivingAccountId) continue
+      resolved.set(linkId, { linkId, receivingAccountId, bankBin, accountNumber })
+    }
+  }
+
+  return resolved
+}
+
+/**
+ * Maps each resolved `resume_link:<uuid>` to its human-readable receiving
+ * account label (`bank · ****last4 · holder`), falling back to the link's own
+ * masked bank/account when the `receiving_accounts` row is unavailable.
+ */
+export function buildTingeeReconcileResumeAccountLabels(
+  resumeLinks: ReadonlyMap<string, ResolvedTingeeReconcileResumeLink>,
+  receivingAccountLabels: ReadonlyMap<string, string>
+): Map<string, string> {
+  const labels = new Map<string, string>()
+  for (const [linkId, link] of resumeLinks) {
+    const fromAccount = receivingAccountLabels.get(link.receivingAccountId)?.trim()
+    if (fromAccount) {
+      labels.set(linkId, fromAccount)
+      continue
+    }
+    if (link.bankBin || link.accountNumber) {
+      labels.set(
+        linkId,
+        accountLabel({
+          bank_bin: link.bankBin || null,
+          account_number: link.accountNumber || null,
+          account_name: null,
+        })
+      )
+    }
+  }
+  return labels
+}
+
+/**
+ * Formats `give.tingee_reconcile_alerts.details.reason` for `/admin/inbound`
+ * in plain Vietnamese without exposing raw stack traces, emails, phones, or
+ * unmasked bank account numbers.
+ */
+export function formatTingeeReconcileReason(
+  reason: string | null | undefined,
+  resumeAccountLabels?: ReadonlyMap<string, string>
+): FormattedTingeeReconcileReason | null {
+  if (typeof reason !== "string") return null
+  const trimmed = reason.trim()
+  if (trimmed === "") return null
+
+  const resumeLinkId = parseTingeeReconcileResumeLinkId(trimmed)
+  if (resumeLinkId) {
+    const shortLinkId = resumeLinkId.slice(0, 8)
+    const resolvedLabel = resumeAccountLabels?.get(resumeLinkId)?.trim()
+    if (resolvedLabel) {
+      return { kind: "resume_account", linkId: resumeLinkId, shortLinkId, accountLabel: resolvedLabel }
+    }
+    return { kind: "resume_link_fallback", linkId: resumeLinkId, shortLinkId }
+  }
+
+  if (/^resume_link:/i.test(trimmed)) {
+    return { kind: "text", text: "Tạm dừng giữa chừng do chạm giới hạn thời gian đối soát" }
+  }
+
+  const emptyPageMatch = EMPTY_PAGE_BEFORE_TOTAL_RE.exec(trimmed)
+  if (emptyPageMatch) {
+    const readCount = Number(emptyPageMatch[1])
+    const totalCount = Number(emptyPageMatch[2])
+    if (Number.isSafeInteger(readCount) && Number.isSafeInteger(totalCount)) {
+      return {
+        kind: "text",
+        text: `Tingee trả về trang trống sớm (đã đọc ${REASON_COUNT.format(readCount)}/${REASON_COUNT.format(totalCount)} giao dịch)`,
+      }
+    }
+  }
+
+  if (Object.hasOwn(RECONCILE_REASON_LABELS, trimmed)) {
+    return { kind: "text", text: RECONCILE_REASON_LABELS[trimmed] }
+  }
+
+  if (trimmed.startsWith("TINGEE_DB_")) {
+    return { kind: "text", text: "Lỗi truy vấn cơ sở dữ liệu trong phiên đối soát" }
+  }
+  if (trimmed.startsWith("TINGEE_NORMALIZE_")) {
+    return { kind: "text", text: "Dữ liệu giao dịch từ Tingee không đúng định dạng" }
+  }
+  if (trimmed.startsWith("GIVE_")) {
+    return { kind: "text", text: "Hệ thống Give từ chối ghi nhận giao dịch đối soát" }
+  }
+
+  if (SAFE_RECONCILE_REASON_CODE_RE.test(trimmed) && !/\d{6,}/.test(trimmed)) {
+    return { kind: "raw_code", code: trimmed }
+  }
+
+  return { kind: "text", text: "Chi tiết kỹ thuật đã được ẩn để bảo vệ dữ liệu" }
 }
 
 /**
