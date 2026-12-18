@@ -93,7 +93,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function queryLinkRows(rows: Array<Record<string, unknown>>, call: Call): Array<Record<string, unknown>> {
+function queryLinkRows(
+  rows: Array<Record<string, unknown>>,
+  call: Call
+): Array<Record<string, unknown>> | Record<string, unknown> | null {
   let filtered = rows
   for (const [name, col, val] of call.ops) {
     if (name === "eq" && typeof col === "string") {
@@ -103,6 +106,9 @@ function queryLinkRows(rows: Array<Record<string, unknown>>, call: Call): Array<
     } else if (name === "limit" && typeof col === "number") {
       filtered = filtered.slice(0, col)
     }
+  }
+  if (call.ops.some(([name]) => name === "maybeSingle")) {
+    return filtered[0] ?? null
   }
   return filtered
 }
@@ -994,6 +1000,100 @@ describe("POST /api/webhooks/tingee", () => {
     expect(afterTasks).toHaveLength(1)
   })
 
+  it("allows bare-nonce bank-link webhooks matching an active pending row while dropping unmatched bare nonces and foreign metadata (DOS/Give#869)", async () => {
+    const bareNonce = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718"
+    const unmatchedNonce = "ffffffffffffffffffffffffffffffffffffffffffffffff"
+    const pendingRow: Record<string, unknown> = {
+      ...DEFAULT_ACTIVE_LINK_ROW,
+      status: "pending",
+      merchant_account_number_id: null,
+      session_nonce: bareNonce,
+    }
+    let tableRows: Array<Record<string, unknown>> = [pendingRow]
+    state.handler = (call) => {
+      if (call.target === "tingee_links") {
+        return { data: queryLinkRows(tableRows, call) }
+      }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+
+    // (a) Bare-nonce bank-link matching an active pending row (no merchant_account_number_id stored yet) -> allowed & recorded.
+    const matchedBareBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-link",
+      merchantId: 1042,
+      merchantAccountNumberId: 9090,
+      bankBin: "970416",
+      vaAccountNumber: "16888899",
+      status: "success",
+      metadata: bareNonce,
+    })
+    const matchedRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(matchedBareBody),
+        body: matchedBareBody,
+      })
+    )
+    expect(matchedRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
+
+    // (b) Bare-nonce bank-link NOT matching any pending row (and unknown merchantAccountNumberId) -> dropped with zero DB writes.
+    state.calls.length = 0
+    afterTasks.length = 0
+    const unmatchedBareBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-link",
+      merchantId: 9999,
+      merchantAccountNumberId: 9091,
+      bankBin: "970416",
+      vaAccountNumber: "7777666655",
+      status: "success",
+      metadata: unmatchedNonce,
+    })
+    const unmatchedRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(unmatchedBareBody),
+        body: unmatchedBareBody,
+      })
+    )
+    expect(unmatchedRes.status).toBe(200)
+    expect(await unmatchedRes.json()).toEqual({ code: "00", message: "Success" })
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+
+    // (c) Non-Give metadata (not give:v1: and not a valid bare hex nonce, unknown merchantAccountNumberId) -> dropped with zero DB writes.
+    tableRows = [pendingRow]
+    state.calls.length = 0
+    afterTasks.length = 0
+    const foreignMetaBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-link",
+      merchantId: 9999,
+      bankBin: "970416",
+      vaAccountNumber: "7777666655",
+      status: "success",
+      metadata: "other-product:session-456",
+    })
+    const foreignRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignMetaBody),
+        body: foreignMetaBody,
+      })
+    )
+    expect(foreignRes.status).toBe(200)
+    expect(await foreignRes.json()).toEqual({ code: "00", message: "Success" })
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(state.calls.filter((c) => c.target === "tingee_links")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+  })
+
   it("fails open to durable recording when pre-insert allowlist DB lookup hits a transient error", async () => {
     state.handler = (call) => {
       if (call.target === "tingee_links") {
@@ -1017,6 +1117,12 @@ describe("POST /api/webhooks/tingee", () => {
         clientId: CLIENT_ID,
         type: "bank-link",
         merchantAccountNumberId: 501,
+        status: "success",
+      }),
+      JSON.stringify({
+        clientId: CLIENT_ID,
+        type: "bank-link",
+        metadata: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718",
         status: "success",
       }),
       JSON.stringify({

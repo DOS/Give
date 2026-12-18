@@ -77,6 +77,7 @@ export type TingeeLinkErrorCode =
   | "TINGEE_MERCHANT_ID_REQUIRED"
   | "TINGEE_ORGANIZER_NOT_VERIFIED"
   | "TINGEE_ORGANIZER_PHONE_REQUIRED"
+  | "TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT"
   | "TINGEE_BANK_UNSUPPORTED"
   | "TINGEE_BANK_NOT_ENABLED"
   | "TINGEE_ACCOUNT_TYPE_UNSUPPORTED"
@@ -360,6 +361,24 @@ export async function startTingeeBankLinkSession(
       deps.signal
     )
     numericMerchantId = created.merchantId
+
+    // Cross-product adoption guard (DOS/Give#869): Tingee `POST /v1/merchant/create`
+    // is idempotent by phone across the entire Master Merchant. Probe `getVaPaging`
+    // before persisting `organizers.tingee_merchant_id` so we never adopt a
+    // pre-existing external sub-merchant that already has linked bank accounts
+    // belonging to another product/account. Transient API errors propagate and
+    // fail closed without persisting or opening a bank-link session.
+    const existingVa = await client.getVaPaging(
+      {
+        merchantId: numericMerchantId,
+        skipCount: 0,
+        maxResultCount: 1,
+      },
+      deps.signal
+    )
+    if (existingVa.totalCount > 0 || existingVa.items.length > 0) {
+      throw new TingeeLinkError("TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT")
+    }
 
     // Fail closed on missing RPC (`unavailable` on 42883/PGRST202), cross-organizer
     // collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`), and transient DB errors before

@@ -4,6 +4,7 @@ import { after, NextResponse } from "next/server"
 import { dbService } from "@/lib/supabase"
 import { resolveTingeeBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
+import { parseTingeeLinkMetadata } from "@/server/channels/tingee/links"
 import {
   isTingeeBankLinkWebhook,
   isTingeeUrlValidation,
@@ -13,6 +14,7 @@ import {
 import { tingeeProcessor } from "@/server/channels/tingee/processor"
 import {
   findActiveTingeeLinkForWebhook,
+  findPendingTingeeLinkByNonce,
   hasActiveOrPendingTingeeLinkForDeleteWebhook,
   hasPendingTingeeLinkForWebhook,
   hasTingeeLinkByMerchantAccountNumberId,
@@ -372,11 +374,18 @@ export async function POST(request: Request): Promise<NextResponse> {
       } else {
         const rawMetadata = typeof payloadObj.metadata === "string" ? payloadObj.metadata.trim() : ""
         if (!rawMetadata.startsWith("give:v1:")) {
-          if (merchantAccountNumberId === "") {
+          const { sessionNonce } = parseTingeeLinkMetadata(rawMetadata)
+          if (!sessionNonce && merchantAccountNumberId === "") {
             return jsonNoStore({ code: "00", message: "Success" }, 200)
           }
           try {
-            const knownLink = await hasTingeeLinkByMerchantAccountNumberId(service, merchantAccountNumberId)
+            let knownLink = false
+            if (sessionNonce) {
+              knownLink = (await findPendingTingeeLinkByNonce(service, sessionNonce)) !== null
+            }
+            if (!knownLink && merchantAccountNumberId !== "") {
+              knownLink = await hasTingeeLinkByMerchantAccountNumberId(service, merchantAccountNumberId)
+            }
             if (!knownLink) {
               return jsonNoStore({ code: "00", message: "Success" }, 200)
             }
