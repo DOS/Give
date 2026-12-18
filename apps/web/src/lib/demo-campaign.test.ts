@@ -8,17 +8,22 @@ import { SAMPLE_PROJECT_COVERS } from "@/components/demo/SampleProjectCover"
 
 import {
   countStatementRowsByFilter,
+  createInitialDemoSimulationState,
   DEMO_BANK_ACCOUNT,
   DEMO_CAMPAIGN,
   DEMO_DISCLAIMER_BODY,
+  DEMO_MAX_SIMULATED_STEPS,
+  DEMO_SAMPLE_BADGE,
   DEMO_SAMPLE_SAFE_NOTICE,
   demoCampaignHref,
   filterDemoStatementRows,
   filterSampleCampaigns,
   getDemoCampaignBySlug,
   normalizeVietnameseSearch,
+  resetDemoSimulationState,
   SAMPLE_CAMPAIGNS,
   SAMPLE_CAMPAIGN_SLUGS,
+  simulateDemoContribution,
 } from "./demo-campaign"
 
 const MODULE_PATH = resolve(dirname(fileURLToPath(import.meta.url)), "demo-campaign.ts")
@@ -265,5 +270,96 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
 
     const emptyResults = filterDemoStatementRows(DEMO_CAMPAIGN.statementRows, "all", "khong-ton-tai-xyz")
     expect(emptyResults).toEqual([])
+  })
+
+  it("simulates client-only <60s contributions & 1:1 CSR match commitments with exact reconciliation and clean reset (DOS/Give#912)", () => {
+    const initial = createInitialDemoSimulationState(DEMO_CAMPAIGN)
+    expect(initial.entries).toEqual([])
+    expect(initial.statementRows).toHaveLength(DEMO_CAMPAIGN.statementRows.length)
+    expect(initial.overview.totalResourcesVnd).toBe(300_000_000)
+    expect(initial.simulatorMatch?.remaining_cap_vnd).toBe(30_000_000)
+
+    // Step 1: 500.000 ₫ -> +500.000 ₫ community, +500.000 ₫ CSR commitment (NOT double-counted in sponsorMatchedVnd)
+    const afterStep1 = simulateDemoContribution(initial, 500_000)
+    expect(afterStep1.entries).toHaveLength(1)
+    expect(afterStep1.entries[0].refCode).toBe("GV-DEMO-901")
+    expect(afterStep1.entries[0].reconciledInSeconds).toBeLessThan(60)
+    expect(afterStep1.entries[0].donationVnd).toBe(500_000)
+    expect(afterStep1.entries[0].sponsorMatchVnd).toBe(500_000)
+    expect(afterStep1.entries[0].totalImpactVnd).toBe(1_000_000)
+    expect(afterStep1.entries[0].cappedByRemaining).toBe(false)
+    expect(afterStep1.entries[0].row.isSimulated).toBe(true)
+    expect(afterStep1.entries[0].row.counterpartyLabel).toContain(DEMO_SAMPLE_BADGE)
+
+    // Totals reconcile to the exact dong without double-counting un-transferred 1:1 commitment
+    expect(afterStep1.overview.communityRaisedVnd).toBe(180_500_000)
+    expect(afterStep1.overview.communityMatchedVnd).toBe(175_500_000)
+    expect(afterStep1.overview.sponsorMatchedVnd).toBe(120_000_000)
+    expect(afterStep1.overview.totalResourcesVnd).toBe(300_500_000)
+    expect(afterStep1.overview.remainingVnd).toBe(90_500_000)
+    expect(afterStep1.overview.supportersCount).toBe(DEMO_CAMPAIGN.overview.supportersCount + 1)
+    expect(afterStep1.statementRows).toHaveLength(DEMO_CAMPAIGN.statementRows.length + 1)
+    expect(afterStep1.statementRows[0].refCode).toBe("GV-DEMO-901")
+
+    const inSum = afterStep1.statementRows.filter((r) => r.direction === "in").reduce((s, r) => s + r.amountVnd, 0)
+    const outSum = afterStep1.statementRows.filter((r) => r.direction === "out").reduce((s, r) => s + r.amountVnd, 0)
+    expect(inSum).toBe(afterStep1.overview.totalResourcesVnd)
+    expect(inSum - outSum).toBe(afterStep1.overview.remainingVnd)
+
+    // Simulator 1:1 match cap decrements accurately
+    expect(afterStep1.simulatorMatch?.matched_commitment_vnd).toBe(20_500_000)
+    expect(afterStep1.simulatorMatch?.remaining_cap_vnd).toBe(29_500_000)
+    expect(afterStep1.simulatorMatch?.eligible_community_vnd).toBe(20_500_000)
+
+    // Step 2: amount exceeding remaining cap (40.000.000 ₫ > 29.500.000 ₫) caps cleanly at 29.500.000 ₫
+    const afterStep2 = simulateDemoContribution(afterStep1, 40_000_000)
+    expect(afterStep2.entries[0].refCode).toBe("GV-DEMO-902")
+    expect(afterStep2.entries[0].sponsorMatchVnd).toBe(29_500_000)
+    expect(afterStep2.entries[0].cappedByRemaining).toBe(true)
+    expect(afterStep2.simulatorMatch?.matched_commitment_vnd).toBe(50_000_000)
+    expect(afterStep2.simulatorMatch?.remaining_cap_vnd).toBe(0)
+
+    // Step 3: once cap is 0, donation still reconciles into statement while sponsorMatchVnd is 0
+    const afterStep3 = simulateDemoContribution(afterStep2, 100_000)
+    expect(afterStep3.entries[0].refCode).toBe("GV-DEMO-903")
+    expect(afterStep3.entries[0].sponsorMatchVnd).toBe(0)
+    expect(afterStep3.entries[0].cappedByRemaining).toBe(true)
+
+    // Zero real bank names / BINs / EMVCo payloads in simulated rows
+    const serialized = JSON.stringify(afterStep3.entries)
+    expect(serialized).not.toMatch(/000201/)
+    expect(serialized).not.toMatch(/\b9704\d{2}\b/)
+    expect(serialized).not.toMatch(
+      /\b(?:Vietcombank|Techcombank|MBBank|BIDV|VietinBank|Agribank|VPBank|ACB|TPBank|Sacombank|HDBank|VIB|MSB|OCB|SHB)\b/i
+    )
+
+    // Reset restores exact initial snapshot
+    const reset = resetDemoSimulationState(afterStep3)
+    expect(reset.entries).toEqual([])
+    expect(reset.overview).toEqual(DEMO_CAMPAIGN.overview)
+    expect(reset.simulatorMatch).toEqual(DEMO_CAMPAIGN.simulatorMatch)
+    expect(reset.statementRows).toEqual(DEMO_CAMPAIGN.statementRows)
+
+    // Invalid inputs & overflow fail closed without mutating state
+    expect(simulateDemoContribution(initial, 0)).toBe(initial)
+    expect(simulateDemoContribution(initial, -50_000)).toBe(initial)
+    expect(simulateDemoContribution(initial, Number.NaN)).toBe(initial)
+    expect(simulateDemoContribution(initial, Number.POSITIVE_INFINITY)).toBe(initial)
+    expect(simulateDemoContribution(initial, Number.MAX_SAFE_INTEGER)).toBe(initial)
+
+    // Step cap enforcement
+    let stepped = initial
+    for (let i = 0; i < DEMO_MAX_SIMULATED_STEPS; i += 1) {
+      stepped = simulateDemoContribution(stepped, 10_000)
+    }
+    expect(stepped.entries).toHaveLength(DEMO_MAX_SIMULATED_STEPS)
+    expect(simulateDemoContribution(stepped, 10_000)).toBe(stepped)
+
+    // Back project (simulatorMatch === null) simulates cleanly with sponsorMatchVnd === 0
+    const backInit = createInitialDemoSimulationState(getDemoCampaignBySlug("ky-su-dai-viet"))
+    const backAfter = simulateDemoContribution(backInit, 450_000)
+    expect(backAfter.entries[0].refCode).toBe("GV-DEMO-901")
+    expect(backAfter.entries[0].sponsorMatchVnd).toBe(0)
+    expect(backAfter.overview.totalResourcesVnd).toBe(backInit.overview.totalResourcesVnd + 450_000)
   })
 })

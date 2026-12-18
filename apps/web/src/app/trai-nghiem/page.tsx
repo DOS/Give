@@ -9,7 +9,8 @@ import { SampleProjectCover } from "@/components/demo/SampleProjectCover"
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { CheckBadgeIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { CheckBadgeIcon, ClockIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { ScrollRow } from "@/components/ui/ScrollRow"
 import {
   DEMO_CAMPAIGN,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/demo-campaign"
 import { formatDateTime, formatVnd, progressPercent } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { DemoMobileActionBar, DemoShowcase } from "./DemoShowcase"
 
@@ -37,7 +39,11 @@ export async function generateMetadata({
   const { overview } = dataset
   const isDefault = overview.slug === DEMO_CAMPAIGN.overview.slug
   const canonicalUrl = isDefault ? "/trai-nghiem" : demoCampaignHref(overview.slug)
-  const description = isDefault ? PAGE_DESCRIPTION : overview.summary
+  const realtime = getPublicTingeeRealtimeSummary()
+  const defaultDescription = realtime.isRealtimeEnabled
+    ? `Trải nghiệm trực tiếp cơ chế minh bạch của Give.vn trong 60 giây: mô phỏng đối soát tự động dưới 60 giây (${realtime.scopePhrase}) & tài trợ đối ứng CSR 1:1, lọc sao kê ngân hàng tức thì, chứng từ giải ngân theo mốc và Hồ sơ Nghị định 93/2021.`
+    : PAGE_DESCRIPTION
+  const description = isDefault ? defaultDescription : overview.summary
 
   return {
     title: overview.title,
@@ -83,6 +89,7 @@ export default async function DemoPage({
   const rawSlug = Array.isArray(resolved["du-an"]) ? resolved["du-an"][0] : resolved["du-an"]
   const dataset = getDemoCampaignBySlug(rawSlug)
   const { overview, statementRows, milestones, rewardTiers } = dataset
+  const realtime = getPublicTingeeRealtimeSummary()
   const isGive = overview.type === "give"
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
   const disbursedPct = progressPercent(overview.disbursedVnd, overview.totalResourcesVnd)
@@ -332,12 +339,39 @@ export default async function DemoPage({
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
             {isGive
-              ? "Chuyển qua từng thẻ bên dưới để thử tính đối ứng 1:1, lọc sao kê ngân hàng theo thời gian thực, kiểm tra chứng từ theo mốc và xem cấu trúc Hồ sơ Nghị định 93/2021."
-              : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, lọc sao kê minh bạch, kiểm tra chứng từ sản xuất theo mốc và xem báo cáo minh bạch dự án."}
+              ? "Chuyển qua từng thẻ bên dưới để thử mô phỏng đối soát <60 giây & đối ứng 1:1, lọc sao kê ngân hàng tức thì, kiểm tra chứng từ theo mốc và xem Hồ sơ Nghị định 93/2021."
+              : "Chuyển qua từng thẻ bên dưới để chọn gói quà tri ân, thử mô phỏng đối soát <60 giây, lọc sao kê minh bạch và xem báo cáo dự án."}
           </p>
 
+          <div data-demo-realtime-scope className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
+            {realtime.isRealtimeEnabled ? (
+              <>
+                <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                  Đối soát tự động &lt;60 giây · {realtime.scopeShort}
+                </Badge>
+                <span>
+                  Chiến dịch thật khớp tự động cho {realtime.scopePhrase} và đối soát chéo sao kê 47 ngân hàng NAPAS.
+                </span>
+                {realtime.infoTipLabel && realtime.infoTipText && (
+                  <InfoTip label={realtime.infoTipLabel}>{realtime.infoTipText}</InfoTip>
+                )}
+              </>
+            ) : (
+              <>
+                <Badge tone="neutral">Sao kê công khai · {realtime.scopeShort}</Badge>
+                <span>
+                  Chiến dịch thật đối soát sao kê CSV/Excel cho {realtime.scopePhrase}, không giữ tiền trung gian.
+                </span>
+                <InfoTip label="Giải thích cơ chế đối soát sao kê 47 ngân hàng NAPAS trên Give.vn">
+                  Toàn bộ 47 ngân hàng NAPAS hỗ trợ tải lên sao kê CSV/Excel để đối soát công khai theo mã chuyển khoản
+                  GV… mà không cần giữ tiền qua trung gian.
+                </InfoTip>
+              </>
+            )}
+          </div>
+
           <div className="mt-6">
-            <DemoShowcase key={overview.slug} dataset={dataset} />
+            <DemoShowcase key={overview.slug} dataset={dataset} realtimeSummary={realtime} />
           </div>
         </section>
 

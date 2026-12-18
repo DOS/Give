@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useId, useMemo, useState } from "react"
 
 import { ProgressBar } from "@/components/ProgressBar"
@@ -11,6 +12,8 @@ import {
   BankIcon,
   CheckBadgeIcon,
   ChevronDownIcon,
+  ClockIcon,
+  CodeIcon,
   LedgerIcon,
   PrinterIcon,
   QrCodeIcon,
@@ -18,6 +21,7 @@ import {
   ShieldIcon,
   SparkIcon,
 } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Input } from "@/components/ui/Input"
 import { Progress } from "@/components/ui/Progress"
 import { RefCode } from "@/components/ui/RefCode"
@@ -27,17 +31,24 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { buildVerificationQrSvgData } from "@/lib/decree-93-report"
 import {
   countStatementRowsByFilter,
+  createInitialDemoSimulationState,
   DEMO_CAMPAIGN,
+  DEMO_MAX_SIMULATED_STEPS,
+  DEMO_SAMPLE_BADGE,
   DEMO_STATEMENT_FILTERS,
   DEMO_ZERO_CUSTODY_NOTE,
   filterDemoStatementRows,
+  resetDemoSimulationState,
+  simulateDemoContribution,
   type DemoCampaignDataset,
+  type DemoSimulationState,
   type DemoStatementCategory,
   type DemoStatementFilter,
   type DemoStatementRow,
 } from "@/lib/demo-campaign"
 import { formatDate, formatDateTime, formatVnd, progressPercent } from "@/lib/format"
 import { computeSponsorMatchPreview, formatSponsorMatchRatio } from "@/lib/sponsor-matching"
+import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { cn } from "@/lib/utils"
 
 export const DEMO_SIMULATOR_PRESETS = [100_000, 200_000, 500_000, 1_000_000] as const
@@ -160,21 +171,34 @@ function IllustrativeNonScannableQr({ stampText }: { stampText: string }) {
 
 export interface DemoShowcaseProps {
   dataset?: DemoCampaignDataset
+  realtimeSummary?: PublicTingeeRealtimeSummary
 }
 
 /**
- * Interactive 4-tab 60-second transparency showcase for `/trai-nghiem` (DOS/Give#520 & #536).
+ * Interactive 4-tab 60-second transparency showcase for `/trai-nghiem` (DOS/Give#520, #536 & #912).
  *
- * Supports both `give` charity campaigns (CSR 1:1 simulator + Decree 93 dossier)
+ * Supports both `give` charity campaigns (client-only <60s auto-reconcile & CSR 1:1
+ * walkthrough + Decree 93 dossier + CSR A4 certificate / Embed Widget 2.0 highlights)
  * and `back` creative reward projects (interactive reward tier preview + production
  * milestones + transparency report).
  */
-export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
+export function DemoShowcase({
+  dataset = DEMO_CAMPAIGN,
+  realtimeSummary = SAFE_MODE_TINGEE_SUMMARY,
+}: DemoShowcaseProps) {
   const uid = useId()
   const [activeTab, setActiveTab] = useState<DemoTabValue>("overview")
 
-  const { overview, bankAccount, fulfilledSponsorMatch, simulatorMatch, rewardTiers, milestones, dossier } = dataset
+  // 100% client-only in-memory simulation state (zero network calls, synthetic GV-DEMO-9xx only)
+  const [simState, setSimState] = useState<DemoSimulationState>(() => createInitialDemoSimulationState(dataset))
+  const [simResetAnnounced, setSimResetAnnounced] = useState(false)
+
+  const { overview, simulatorMatch, statementRows, entries: simEntries } = simState
+  const { bankAccount, fulfilledSponsorMatch, rewardTiers, milestones, dossier } = dataset
   const isBack = overview.type === "back"
+  const latestSimEntry = simEntries[0] ?? null
+  const hasSimulated = simEntries.length > 0
+  const reachedSimLimit = simEntries.length >= DEMO_MAX_SIMULATED_STEPS
   const demoVerificationUrl = `https://give.vn/trai-nghiem?du-an=${encodeURIComponent(overview.slug)}`
   const demoVerificationQr = useMemo(() => buildVerificationQrSvgData(demoVerificationUrl), [demoVerificationUrl])
 
@@ -201,10 +225,10 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
   const [statementFilter, setStatementFilter] = useState<DemoStatementFilter>("all")
   const [searchQuery, setSearchQuery] = useState("")
 
-  const filterCounts = useMemo(() => countStatementRowsByFilter(dataset.statementRows), [dataset.statementRows])
+  const filterCounts = useMemo(() => countStatementRowsByFilter(statementRows), [statementRows])
   const filteredRows = useMemo(
-    () => filterDemoStatementRows(dataset.statementRows, statementFilter, searchQuery),
-    [dataset.statementRows, statementFilter, searchQuery]
+    () => filterDemoStatementRows(statementRows, statementFilter, searchQuery),
+    [statementRows, statementFilter, searchQuery]
   )
 
   // Tab 3: Expandable milestone proof disclosures (Milestone 1 open by default for instant clarity)
@@ -253,17 +277,31 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
     setExpandedMilestones((prev) => ({ ...prev, [milestoneId]: !prev[milestoneId] }))
   }
 
+  function handleRunSimulation(amountVnd: number) {
+    if (amountVnd <= 0 || reachedSimLimit) return
+    setSimState((prev) => simulateDemoContribution(prev, amountVnd))
+    setSimResetAnnounced(false)
+  }
+
+  function handleResetSimulation() {
+    setSimState((prev) => resetDemoSimulationState(prev))
+    setSimResetAnnounced(true)
+  }
+
   const hasActiveStatementFilter = statementFilter !== "all" || searchQuery.trim().length > 0
   const disbursedPct = progressPercent(overview.disbursedVnd, overview.totalResourcesVnd)
   const remainingPct = Math.max(0, 100 - disbursedPct)
   const goalPct = progressPercent(overview.totalResourcesVnd, overview.goalVnd)
+  const matchProgressPct = simulatorMatch
+    ? progressPercent(simulatorMatch.matched_commitment_vnd, simulatorMatch.match_cap_vnd)
+    : 0
 
   // Dynamic audit notes for Section 2 dossier summary
-  const matchedCommunityRows = dataset.statementRows.filter(
+  const matchedCommunityRows = statementRows.filter(
     (r) => r.category === "community_in" && r.reconciliationStatus === "reconciled"
   )
-  const needsReviewRows = dataset.statementRows.filter((r) => r.reconciliationStatus === "needs_review")
-  const sponsorRows = dataset.statementRows.filter((r) => r.category === "sponsor_match")
+  const needsReviewRows = statementRows.filter((r) => r.reconciliationStatus === "needs_review")
+  const sponsorRows = statementRows.filter((r) => r.category === "sponsor_match")
   const firstSponsorRef = sponsorRows[0]?.refCode ?? null
   const firstReviewRef = needsReviewRows[0]?.refCode ?? null
 
@@ -297,6 +335,9 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="accent" icon={<SparkIcon width={14} height={14} />}>
                       {rewardTiers.length} gói quà tri ân
+                    </Badge>
+                    <Badge tone="warning" data-demo-sample-badge>
+                      {DEMO_SAMPLE_BADGE}
                     </Badge>
                     <Badge tone="neutral">Chỉ chuyển tiền khi đạt mục tiêu</Badge>
                   </div>
@@ -355,6 +396,110 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     </div>
                   )}
 
+                  {selectedTier && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="md"
+                          data-demo-sim-run
+                          disabled={reachedSimLimit}
+                          onClick={() => handleRunSimulation(selectedTier.amountVnd)}
+                        >
+                          <ClockIcon width={20} height={20} />
+                          <span>Thử mô phỏng đối soát &lt;60 giây</span>
+                        </Button>
+                        {hasSimulated && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="md"
+                            data-demo-sim-reset
+                            onClick={handleResetSimulation}
+                          >
+                            Đặt lại mô phỏng
+                          </Button>
+                        )}
+                        <InfoTip label="Giải thích cơ chế mô phỏng đối soát dưới 60 giây trên trình duyệt">
+                          Mô phỏng chạy 100% trên bộ nhớ trình duyệt bằng mã giả lập GV-DEMO-*, không gọi máy chủ và
+                          không tạo giao dịch chuyển khoản thật.
+                        </InfoTip>
+                      </div>
+
+                      <div data-demo-sim-progress className="space-y-3 rounded-md bg-surface p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-fg">Tiến độ dự án mẫu sau mô phỏng</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
+                            {hasSimulated && (
+                              <span className="text-sm font-semibold text-primary tabular-nums">
+                                +{simEntries.length} lượt mô phỏng
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div data-demo-sim-raised-progress className="space-y-1.5">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
+                            <span className="text-muted">Tổng cam kết thực nhận mẫu</span>
+                            <span className="font-semibold text-fg">
+                              {formatVnd(overview.totalResourcesVnd)} / {formatVnd(overview.goalVnd)} ({goalPct}%) ·{" "}
+                              {overview.supportersCount} lượt đồng hành
+                            </span>
+                          </div>
+                          <ProgressBar
+                            percent={goalPct}
+                            label={`Tiến độ dự án mẫu ${overview.shortTitle}: ${goalPct}%`}
+                            size="sm"
+                          />
+                        </div>
+                        <p data-demo-sim-realtime-note className="text-sm text-muted">
+                          {realtimeSummary.isRealtimeEnabled
+                            ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase} (${realtimeSummary.breakdownSummary}) và sao kê 47 ngân hàng NAPAS.`
+                            : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopePhrase}, không giữ tiền trung gian.`}
+                        </p>
+                      </div>
+
+                      {latestSimEntry && (
+                        <div
+                          data-demo-sim-result
+                          className="space-y-2 rounded-md bg-primary-soft p-4 motion-safe:transition-colors motion-safe:duration-150 motion-reduce:transition-none"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                              Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
+                            </Badge>
+                            <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
+                          </div>
+                          <p className="text-sm text-fg tabular-nums">
+                            Mã mẫu <RefCode size="inline">{latestSimEntry.refCode}</RefCode> ghi nhận{" "}
+                            <strong className="font-semibold">+{formatVnd(latestSimEntry.donationVnd)}</strong> vào bảng
+                            sao kê ({statementRows.length} giao dịch).
+                          </p>
+                          <button
+                            type="button"
+                            data-demo-sim-jump-statement
+                            className={cn(
+                              "inline-flex min-h-11 cursor-pointer items-center text-sm link",
+                              FOCUS_RING_PILL
+                            )}
+                            onClick={() => jumpToStatement("all")}
+                          >
+                            Xem {latestSimEntry.refCode} trên bảng sao kê tức thì →
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-sim-status-live>
+                        {latestSimEntry
+                          ? `Đã mô phỏng đối soát tự động sau ${latestSimEntry.reconciledInSeconds} giây với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
+                          : simResetAnnounced
+                            ? "Đã đặt lại toàn bộ dữ liệu mô phỏng về trạng thái ban đầu."
+                            : ""}
+                      </div>
+                    </div>
+                  )}
+
                   <div
                     role="note"
                     data-demo-zero-custody
@@ -372,6 +517,9 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
                       Tài trợ đối ứng 1:1 · Mô phỏng
+                    </Badge>
+                    <Badge tone="warning" data-demo-sample-badge>
+                      {DEMO_SAMPLE_BADGE}
                     </Badge>
                     <Badge tone="neutral">Không giữ tiền trung gian</Badge>
                   </div>
@@ -538,6 +686,150 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                             <strong className="font-semibold">{formatVnd(simPreview.sponsorMatchVnd)}</strong>.
                           </p>
                         )}
+
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="md"
+                            data-demo-sim-run
+                            disabled={donationVnd <= 0 || reachedSimLimit}
+                            onClick={() => handleRunSimulation(donationVnd)}
+                          >
+                            <ClockIcon width={20} height={20} />
+                            <span>Thử mô phỏng đối soát &lt;60 giây &amp; đối ứng 1:1</span>
+                          </Button>
+                          {hasSimulated && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="md"
+                              data-demo-sim-reset
+                              onClick={handleResetSimulation}
+                            >
+                              Đặt lại mô phỏng
+                            </Button>
+                          )}
+                          <InfoTip label="Giải thích cơ chế mô phỏng đối soát dưới 60 giây và đối ứng 1:1 trên trình duyệt">
+                            Mô phỏng chạy 100% trong bộ nhớ trình duyệt bằng mã giả lập GV-DEMO-*, không gọi mạng, không
+                            tạo giao dịch ngân hàng thật và giữ nguyên tắc tách bạch cam kết đối ứng với tiền thực nhận
+                            trên sổ cái.
+                          </InfoTip>
+                        </div>
+
+                        {reachedSimLimit && (
+                          <p className="text-sm text-muted tabular-nums">
+                            Đã đạt giới hạn {DEMO_MAX_SIMULATED_STEPS} lượt mô phỏng trong phiên này — nhấn &ldquo;Đặt
+                            lại mô phỏng&rdquo; để thử lại từ đầu.
+                          </p>
+                        )}
+
+                        <div data-demo-sim-progress className="space-y-4 rounded-md bg-surface p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-fg">
+                              Tiến độ chiến dịch &amp; đối ứng 1:1 sau mô phỏng
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
+                              {hasSimulated && (
+                                <span className="text-sm font-semibold text-primary tabular-nums">
+                                  +{simEntries.length} lượt mô phỏng
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div data-demo-sim-raised-progress className="space-y-1.5">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
+                              <span className="text-muted">Tổng nguồn lực thực nhận mẫu</span>
+                              <span className="font-semibold text-fg">
+                                {formatVnd(overview.totalResourcesVnd)} / {formatVnd(overview.goalVnd)} ({goalPct}%) ·{" "}
+                                {overview.supportersCount} lượt ủng hộ
+                              </span>
+                            </div>
+                            <ProgressBar
+                              percent={goalPct}
+                              label={`Tiến độ quỹ mẫu ${overview.shortTitle}: ${goalPct}%`}
+                              size="sm"
+                            />
+                          </div>
+
+                          <div data-demo-sim-match-progress className="space-y-1.5">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
+                              <span className="text-muted">Cam kết đối ứng {ratioLabel} đợt mô phỏng</span>
+                              <span className="font-semibold text-primary">
+                                {formatVnd(simulatorMatch.matched_commitment_vnd)} /{" "}
+                                {formatVnd(simulatorMatch.match_cap_vnd)} ({matchProgressPct}%) · Còn lại{" "}
+                                {formatVnd(simulatorMatch.remaining_cap_vnd)}
+                              </span>
+                            </div>
+                            <Progress
+                              value={matchProgressPct}
+                              max={100}
+                              size="sm"
+                              tone="primary"
+                              aria-label={`Tiến độ cam kết đối ứng ${ratioLabel} mẫu: ${matchProgressPct}%`}
+                            />
+                          </div>
+
+                          <p data-demo-sim-realtime-note className="text-sm text-muted">
+                            {realtimeSummary.isRealtimeEnabled
+                              ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase} (${realtimeSummary.breakdownSummary}) và sao kê 47 ngân hàng NAPAS.`
+                              : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopePhrase} và tách bạch cam kết đối ứng 1:1.`}
+                          </p>
+                        </div>
+
+                        {latestSimEntry && (
+                          <div
+                            data-demo-sim-result
+                            className="space-y-3 rounded-md bg-primary-soft p-4 motion-safe:transition-colors motion-safe:duration-150 motion-reduce:transition-none"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                                Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
+                              </Badge>
+                              <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
+                            </div>
+                            <ol className="space-y-1.5 text-sm text-fg tabular-nums">
+                              <li>
+                                1. Tạo mã mẫu <RefCode size="inline">{latestSimEntry.refCode}</RefCode> với khoản đóng
+                                góp <strong className="font-semibold">+{formatVnd(latestSimEntry.donationVnd)}</strong>{" "}
+                                (không phát sinh chuyển tiền thật).
+                              </li>
+                              <li>
+                                2. Ghi nhận tức thì vào bảng sao kê công khai ({statementRows.length} giao dịch) và cập
+                                nhật tổng nguồn lực mẫu lên{" "}
+                                <strong className="font-semibold">{formatVnd(overview.totalResourcesVnd)}</strong>.
+                              </li>
+                              <li>
+                                3. Cam kết đối ứng {ratioLabel} ghi nhận{" "}
+                                <strong className="font-semibold text-primary">
+                                  +{formatVnd(latestSimEntry.sponsorMatchVnd)}
+                                </strong>{" "}
+                                (hạn mức đợt còn lại {formatVnd(simulatorMatch.remaining_cap_vnd)}).
+                              </li>
+                            </ol>
+                            <button
+                              type="button"
+                              data-demo-sim-jump-statement
+                              className={cn(
+                                "inline-flex min-h-11 cursor-pointer items-center text-sm link",
+                                FOCUS_RING_PILL
+                              )}
+                              onClick={() => jumpToStatement("all")}
+                            >
+                              Xem {latestSimEntry.refCode} trên bảng sao kê tức thì →
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-sim-status-live>
+                          {latestSimEntry
+                            ? `Đã mô phỏng đối soát tự động sau ${latestSimEntry.reconciledInSeconds} giây với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, cam kết đối ứng ${formatVnd(latestSimEntry.sponsorMatchVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
+                            : simResetAnnounced
+                              ? "Đã đặt lại toàn bộ dữ liệu mô phỏng về trạng thái ban đầu."
+                              : ""}
+                        </div>
                       </div>
                     </>
                   )}
@@ -621,8 +913,31 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
           <div className="space-y-6" data-demo-tab-statement>
             <div className="space-y-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-h3 text-fg">Sao kê đối soát tức thì ({dataset.statementRows.length} giao dịch)</h3>
-                <p className="text-sm text-muted tabular-nums">Cập nhật: {formatDateTime(overview.lastStatementAt)}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-h3 text-fg">Sao kê đối soát tức thì ({statementRows.length} giao dịch)</h3>
+                  {hasSimulated && (
+                    <Badge tone="warning">
+                      {DEMO_SAMPLE_BADGE} · +{simEntries.length} mô phỏng
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm text-muted tabular-nums">
+                    Cập nhật: {formatDateTime(overview.lastStatementAt)}
+                  </p>
+                  {hasSimulated && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-11"
+                      data-demo-stmt-reset
+                      onClick={handleResetSimulation}
+                    >
+                      Đặt lại mô phỏng
+                    </Button>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -678,7 +993,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted tabular-nums">
                 <p data-demo-stmt-count>
                   Đang hiển thị <strong className="font-semibold text-fg">{filteredRows.length}</strong> /{" "}
-                  {dataset.statementRows.length} giao dịch
+                  {statementRows.length} giao dịch
                 </p>
                 {hasActiveStatementFilter && (
                   <Button
@@ -696,7 +1011,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
               </div>
 
               <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-stmt-live>
-                Tìm thấy {filteredRows.length} trên {dataset.statementRows.length} giao dịch sao kê.
+                Tìm thấy {filteredRows.length} trên {statementRows.length} giao dịch sao kê.
               </div>
             </div>
 
@@ -706,8 +1021,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                   <LedgerIcon width={40} height={40} className="text-muted" />
                   <h4 className="mt-4 text-h3 text-fg">Không tìm thấy giao dịch phù hợp</h4>
                   <p className="mt-2 max-w-[46ch] text-sm text-muted">
-                    Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ xem tất cả {dataset.statementRows.length} giao dịch
-                    sao kê.
+                    Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ xem tất cả {statementRows.length} giao dịch sao kê.
                   </p>
                   <Button
                     variant="secondary"
@@ -747,7 +1061,12 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                       const isInbound = row.direction === "in"
 
                       return (
-                        <TableRow key={row.id} data-demo-stmt-row={row.refCode}>
+                        <TableRow
+                          key={row.id}
+                          data-demo-stmt-row={row.refCode}
+                          data-demo-stmt-simulated={row.isSimulated ? "true" : undefined}
+                          className={row.isSimulated ? "bg-primary-soft" : undefined}
+                        >
                           <TableCell className="whitespace-nowrap">
                             <div className="flex flex-col gap-1">
                               <RefCode size="inline">{row.refCode}</RefCode>
@@ -758,6 +1077,7 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                             <div className="flex flex-col items-start gap-1.5">
                               <Badge tone={cat.tone}>{cat.label}</Badge>
                               <Badge tone={status.tone}>{status.label}</Badge>
+                              {row.isSimulated && <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>}
                             </div>
                           </TableCell>
                           <TableCell className="min-w-[16rem] break-words">
@@ -1192,6 +1512,103 @@ export function DemoShowcase({ dataset = DEMO_CAMPAIGN }: DemoShowcaseProps) {
                     Chiến dịch thật trên Give.vn xuất tự động bản in A4 &amp; tệp CSV sao kê trực tiếp từ dữ liệu ngân
                     hàng.
                   </p>
+                </div>
+              </section>
+
+              <Separator />
+
+              {/* Section 4: Standalone CSR 1:1 Impact Certificate (/doi-ung) & Embed Widget 2.0 */}
+              <section aria-labelledby={`${uid}-dossier-s4`} className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 id={`${uid}-dossier-s4`} className="text-base font-semibold text-fg">
+                    4. Chứng nhận tác động CSR 1:1 (A4/PDF) &amp; Tiện ích nhúng Embed Widget 2.0
+                  </h4>
+                  <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
+                </div>
+
+                <div data-demo-dossier-ecosystem className="grid gap-4 sm:grid-cols-2">
+                  <div data-demo-dossier-csr-cert className="min-w-0 space-y-3 rounded-md bg-surface p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+                        Chứng nhận A4/PDF · /doi-ung
+                      </Badge>
+                      <InfoTip label="Giải thích Chứng nhận tác động CSR 1:1 độc lập trên Give.vn">
+                        Chiến dịch có tài trợ đối ứng 1:1 tự động sinh trang chứng nhận in A4/PDF độc lập tại
+                        /chien-dich/[slug]/doi-ung, tách bạch khoản doanh nghiệp đã chuyển khớp sao kê với cam kết đang
+                        tích lũy và đính kèm mã QR kiểm chứng sổ cái công khai.
+                      </InfoTip>
+                    </div>
+                    <p className="text-base font-semibold text-fg">Chứng nhận tác động CSR 1:1 độc lập</p>
+                    <p className="text-sm text-muted">
+                      Bản chứng nhận chuẩn in A4/PDF tại <span className="font-semibold text-fg">/doi-ung</span> giúp
+                      doanh nghiệp lưu hồ sơ ESG và đối chiếu trực tiếp với sao kê ngân hàng của chiến dịch.
+                    </p>
+                    <dl className="space-y-1.5 rounded bg-raised p-3 text-sm tabular-nums">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <dt className="text-muted">Đối ứng thực nhận đã khớp sao kê</dt>
+                        <dd className="font-semibold text-primary">{formatVnd(overview.sponsorMatchedVnd)}</dd>
+                      </div>
+                      {simulatorMatch && (
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <dt className="text-muted">Cam kết đợt {ratioLabel} đang tích lũy</dt>
+                          <dd className="font-semibold text-fg">
+                            {formatVnd(simulatorMatch.matched_commitment_vnd)} /{" "}
+                            {formatVnd(simulatorMatch.match_cap_vnd)}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+
+                  <div data-demo-dossier-embed-v2 className="min-w-0 space-y-3 rounded-md bg-surface p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge tone="info" icon={<CodeIcon width={14} height={14} />}>
+                        Embed Widget 2.0 · /embed
+                      </Badge>
+                      <InfoTip label="Giải thích tiện ích nhúng Embed Widget 2.0 trên Give.vn">
+                        Tiện ích nhúng iframe chỉ đọc tại /embed/[slug] và /embed/u/[handle] hỗ trợ giao diện
+                        sáng/tối/tự động, chế độ gọn, hiển thị tiến độ đối ứng CSR 1:1, huy hiệu đối soát tự động khi
+                        bật và hoàn toàn không đặt cookie theo dõi.
+                      </InfoTip>
+                    </div>
+                    <p className="text-base font-semibold text-fg">Tiện ích nhúng trực tiếp Embed Widget 2.0</p>
+                    <p className="text-sm text-muted">
+                      Nhúng thẻ tiến độ gây quỹ lên website tổ chức, trang nội bộ doanh nghiệp hoặc bài báo với giao
+                      diện sáng/tối tự động, chỉ đọc và liên kết thẳng tới sao kê công khai.
+                    </p>
+                    <div className="space-y-2 rounded bg-raised p-3 text-sm tabular-nums">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="font-semibold text-fg">{formatVnd(overview.totalResourcesVnd)}</span>
+                        <span className="font-semibold text-primary">{goalPct}% mục tiêu</span>
+                      </div>
+                      <ProgressBar
+                        percent={goalPct}
+                        label={`Minh họa Embed Widget 2.0 ${overview.shortTitle}: ${goalPct}%`}
+                        size="sm"
+                      />
+                      <p className="text-sm text-muted">
+                        {realtimeSummary.isRealtimeEnabled
+                          ? `Đối soát tự động <60 giây (${realtimeSummary.scopeShort}) · Không giữ tiền`
+                          : `Sao kê công khai (${realtimeSummary.scopeShort}) · Không giữ tiền`}
+                        {overview.hasSponsorMatch ? " · CSR 1:1" : ""}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  data-demo-dossier-links
+                  className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-sm print:hidden"
+                >
+                  <Link href="/doanh-nghiep" className="inline-flex min-h-11 items-center link">
+                    Tài trợ đối ứng CSR cho Doanh nghiệp
+                  </Link>
+                  <Link href="/de-xuat-csr" className="inline-flex min-h-11 items-center link">
+                    Tạo đề xuất CSR 1:1 (A4)
+                  </Link>
+                  <Link href="/tao-chien-dich" className="inline-flex min-h-11 items-center link">
+                    Tạo chiến dịch thật miễn phí
+                  </Link>
                 </div>
               </section>
             </CardContent>
