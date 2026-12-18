@@ -521,4 +521,120 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
     await expect(renderPage()).rejects.toBe(REDIRECT)
     expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/inbound")}`)
   })
+
+  it("renders M2 Tingee SLA panel in Safe Mode when credentials are unset and in live mode when configured without dbService() (DOS/Give#892)", async () => {
+    const prevClientId = process.env.TINGEE_CLIENT_ID
+    const prevSecret = process.env.TINGEE_SECRET_TOKEN
+    delete process.env.TINGEE_CLIENT_ID
+    delete process.env.TINGEE_SECRET_TOKEN
+
+    try {
+      const safeRendered = await renderPage()
+      expect(state.dbServiceCalls).toBe(0)
+      expect(safeRendered.html).toContain("Sức khỏe đối soát Tingee (M2)")
+      expect(safeRendered.html).toContain("Chế độ an toàn")
+      expect(safeRendered.html).toContain("Chưa có giao dịch")
+      expect(safeRendered.html).toContain("Tải CSV SLA (7 ngày)")
+
+      // Configure Tingee env vars and verify live caller-authenticated SLA aggregation for finance-only staff
+      process.env.TINGEE_CLIENT_ID = "client-live"
+      process.env.TINGEE_SECRET_TOKEN = "secret-live"
+
+      const nowMs = Date.now()
+      const recentBookedAt = new Date(nowMs - 2 * 3_600_000).toISOString()
+      const recentMatchedAt = new Date(nowMs - 2 * 3_600_000 + 25_000).toISOString()
+
+      state.session = {
+        user: { id: FINANCE_ID, email: "finance@dos.me", name: "Tài chính" },
+        accessToken: "finance-jwt",
+      }
+      state.calls.length = 0
+      const baseHandler = state.handler
+      state.handler = (call) => {
+        if (call.target === "rpc:is_admin") {
+          const arg = op(call, "args")?.[0] as { p_roles?: string[] } | undefined
+          return { data: Boolean(arg?.p_roles?.includes("finance")) }
+        }
+        if (call.target === "tingee_links") {
+          return {
+            data: [
+              { id: "link-1", link_mode: "real_account", status: "active" },
+              { id: "link-2", link_mode: "va", status: "active" },
+              { id: "link-3", link_mode: "va", status: "pending" },
+            ],
+          }
+        }
+        if (call.target === "bank_transactions") {
+          return {
+            data: [
+              {
+                id: "tx-1",
+                booked_at: recentBookedAt,
+                booked_date_only: false,
+                recorded_at: recentMatchedAt,
+                source: "webhook",
+              },
+              {
+                id: "tx-2",
+                booked_at: recentBookedAt,
+                booked_date_only: true,
+                recorded_at: recentMatchedAt,
+                source: "statement_import",
+              },
+            ],
+          }
+        }
+        if (call.target === "bank_transaction_sources") {
+          return {
+            data: [
+              { bank_transaction_id: "tx-1", source: "tingee", via: "webhook", created_at: recentMatchedAt },
+              { bank_transaction_id: "tx-2", source: "statement_import", via: "csv", created_at: recentMatchedAt },
+            ],
+          }
+        }
+        if (call.target === "transaction_matches") {
+          return {
+            data: [
+              { bank_transaction_id: "tx-1", matched_by: "auto_reference", matched_at: recentMatchedAt },
+              { bank_transaction_id: "tx-2", matched_by: "manual", matched_at: recentMatchedAt },
+            ],
+          }
+        }
+        return baseHandler(call)
+      }
+
+      const liveRendered = await renderPage()
+      expect(state.dbServiceCalls).toBe(0)
+      expect(liveRendered.html).toContain("Sức khỏe đối soát Tingee (M2)")
+      expect(liveRendered.html).toContain("TK thực: 1 · VA: 1")
+      expect(liveRendered.html).toContain("50%")
+      expect(liveRendered.html).toContain("p50: 25 giây · p95: 25 giây")
+      expect(liveRendered.html).toContain("Chỉ Tingee: 1 · Chỉ sao kê: 1 · Ghép chéo: 0")
+      // Never select session_nonce or wildcard columns from tingee_links
+      for (const call of state.calls.filter((c) => c.target === "tingee_links")) {
+        const selectCols = String(op(call, "select")?.[0] ?? "")
+        expect(selectCols).not.toContain("session_nonce")
+        expect(selectCols).not.toContain("*")
+      }
+
+      // Expired JWT (PGRST303) during SLA fetch redirects cleanly to /auth/login
+      state.handler = (call) => {
+        if (call.target === "rpc:is_admin") {
+          const arg = op(call, "args")?.[0] as { p_roles?: string[] } | undefined
+          return { data: Boolean(arg?.p_roles?.includes("finance")) }
+        }
+        if (call.target === "tingee_links") {
+          return { error: { code: "PGRST303", message: "JWT expired" } }
+        }
+        return baseHandler(call)
+      }
+      await expect(renderPage()).rejects.toBe(REDIRECT)
+      expect(state.redirectTo).toBe(`/auth/login?return_path=${encodeURIComponent("/admin/inbound")}`)
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
+  })
 })

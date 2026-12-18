@@ -27,6 +27,7 @@ import {
 import { listStaff } from "@/lib/staff"
 import { accountLabels, type AuditEntry } from "@/lib/statement-import"
 import { dbAs } from "@/lib/supabase"
+import { fetchTingeeSlaMetrics, type TingeeSlaMetrics } from "@/server/channels/tingee/sla-metrics"
 import { isSessionRejected } from "@/server/contributions"
 
 import { AdminPage } from "../_components/ui"
@@ -79,15 +80,17 @@ export default async function AdminInboundPage({
   let reconcileAlertsTruncated = false
   let reconcileAlertAccountLabels = new Map<string, string>()
   let reconcileAlertResumeAccountLabels = new Map<string, string>()
+  let tingeeSla: TingeeSlaMetrics
   let audit: AuditEntry[] = []
   let staffNames = new Map<string, string>()
 
   try {
     let reconcileAlertResult: { alerts: TingeeReconcileAlert[]; isTruncated: boolean }
-    ;[workbench, isAdmin, reconcileAlertResult] = await Promise.all([
+    ;[workbench, isAdmin, reconcileAlertResult, tingeeSla] = await Promise.all([
       fetchAdminInboundWorkbench(db),
       isAdminOnlyStrict(db),
       listOpenTingeeReconcileAlerts(db),
+      fetchTingeeSlaMetrics(db),
     ])
     reconcileAlerts = reconcileAlertResult.alerts
     reconcileAlertsTruncated = reconcileAlertResult.isTruncated
@@ -168,6 +171,7 @@ export default async function AdminInboundPage({
         reconcileAlertsTruncated={reconcileAlertsTruncated}
         reconcileAlertAccountLabels={reconcileAlertAccountLabels}
         reconcileAlertResumeAccountLabels={reconcileAlertResumeAccountLabels}
+        tingeeSla={tingeeSla}
       />
     </AdminPage>
   )
