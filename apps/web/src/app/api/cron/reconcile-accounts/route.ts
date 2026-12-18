@@ -1,3 +1,4 @@
+import { metric } from "@vercel/functions"
 import { after, NextResponse, type NextRequest } from "next/server"
 
 import { siteOrigin } from "@/lib/auth/origin"
@@ -68,8 +69,36 @@ function resolveContinuationOrigin(requestOrigin: string): string | null {
  * Returns HTTP 200 only when `result.ok === true`; returns HTTP 503 with the full
  * diagnostic summary when any account failed, was skipped, or had incomplete paging.
  */
+type TingeeReconcileOutcome =
+  "ok" | "partial_continued" | "partial_error" | "skipped_unconfigured" | "unauthorized" | "invalid_params" | "error"
+
+function safeMetricCount(value: number): number {
+  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0
+}
+
+function emitReconcileMetrics(
+  startedAt: number,
+  outcome: TingeeReconcileOutcome,
+  counts?: { autoMatchedCount: number; alertsCreated: number }
+): void {
+  const rawElapsed = performance.now() - startedAt
+  const durationMs = Number.isFinite(rawElapsed) ? Math.max(0, Math.round(rawElapsed * 100) / 100) : 0
+  try {
+    metric("tingee.reconcile.run", 1, { outcome })
+    metric("tingee.reconcile.duration_ms", durationMs, { outcome })
+    if (counts) {
+      metric("tingee.reconcile.matched", safeMetricCount(counts.autoMatchedCount), { mode: "auto" })
+      metric("tingee.reconcile.alerts", safeMetricCount(counts.alertsCreated), { outcome })
+    }
+  } catch {
+    // Metrics must never disrupt cron responses or continuation hops.
+  }
+}
+
 export async function GET(request: NextRequest) {
+  const startedAt = performance.now()
   if (!isAuthorizedCron(request.headers.get("authorization"), process.env.CRON_SECRET)) {
+    emitReconcileMetrics(startedAt, "unauthorized")
     return NextResponse.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE_HEADERS })
   }
 
@@ -77,10 +106,12 @@ export async function GET(request: NextRequest) {
   const startFromLinkId = parseCursor(request.nextUrl.searchParams.get("cursor"))
   const hop = parseHop(request.nextUrl.searchParams.get("hop"))
   if (lookbackDays === null || startFromLinkId === null || hop === null) {
+    emitReconcileMetrics(startedAt, "invalid_params")
     return NextResponse.json({ error: "invalid_params" }, { status: 400, headers: NO_STORE_HEADERS })
   }
 
   if (!isTingeeConfigured()) {
+    emitReconcileMetrics(startedAt, "skipped_unconfigured")
     return NextResponse.json({ ok: true, skipped: "tingee_not_configured" }, { headers: NO_STORE_HEADERS })
   }
 
@@ -168,6 +199,16 @@ export async function GET(request: NextRequest) {
       console.warn("reconcile-accounts staff warnings", JSON.stringify(warningAlerts))
     }
 
+    const outcome: TingeeReconcileOutcome = result.ok
+      ? "ok"
+      : continuationScheduled
+        ? "partial_continued"
+        : "partial_error"
+    emitReconcileMetrics(startedAt, outcome, {
+      autoMatchedCount: result.autoMatchedCount,
+      alertsCreated: result.alertsPersisted,
+    })
+
     return NextResponse.json(result, {
       status: result.ok ? 200 : 503,
       headers: NO_STORE_HEADERS,
@@ -180,6 +221,7 @@ export async function GET(request: NextRequest) {
           ? err.name
           : "UnknownError"
     console.error("reconcile-accounts failed", safeCode)
+    emitReconcileMetrics(startedAt, "error")
     return NextResponse.json({ error: "reconcile_failed" }, { status: 500, headers: NO_STORE_HEADERS })
   }
 }

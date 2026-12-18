@@ -10,10 +10,15 @@ import {
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const afterTasks = vi.hoisted(() => [] as Array<() => Promise<unknown> | unknown>)
+const metricMock = vi.hoisted(() => vi.fn<(name: string, value: number, tags?: Record<string, string>) => void>())
 
 const state = vi.hoisted(() => ({
   handler: (() => ({ data: null })) as Handler,
   calls: [] as Call[],
+}))
+
+vi.mock("@vercel/functions", () => ({
+  metric: (...args: [string, number, Record<string, string>?]) => metricMock(...args),
 }))
 
 vi.mock("next/server", async (importOriginal) => {
@@ -70,6 +75,7 @@ beforeEach(() => {
   vi.stubEnv("TINGEE_WEBHOOK_MAX_BODY_BYTES", "4096")
   afterTasks.length = 0
   state.calls.length = 0
+  metricMock.mockReset()
   state.handler = (call) => {
     if (call.target === "tingee_links") {
       return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
@@ -1146,5 +1152,160 @@ describe("POST /api/webhooks/tingee", () => {
       expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
       expect(afterTasks).toHaveLength(1)
     }
+  })
+
+  it("emits bounded zero-PII Vercel Custom Metrics on every webhook outcome without altering HTTP behavior (DOS/Give#893)", async () => {
+    const allowedTagKeys = new Set(["outcome", "event_type"])
+    const forbiddenValues = [CLIENT_ID, SECRET, "16888899", "9999888877", "tx-metric-001", "10.20.30.40"]
+
+    const assertMetricHygiene = (expectedOutcome: string, expectedEventType: string) => {
+      expect(metricMock).toHaveBeenCalledTimes(2)
+      expect(metricMock).toHaveBeenNthCalledWith(1, "tingee.webhook.processed", 1, {
+        outcome: expectedOutcome,
+        event_type: expectedEventType,
+      })
+      const [durName, durVal, durTags] = metricMock.mock.calls[1]
+      expect(durName).toBe("tingee.webhook.duration_ms")
+      expect(typeof durVal).toBe("number")
+      expect(Number.isFinite(durVal) && durVal >= 0).toBe(true)
+      expect(durTags).toEqual({ outcome: expectedOutcome })
+
+      for (const [, , tags] of metricMock.mock.calls) {
+        for (const [k, v] of Object.entries(tags ?? {})) {
+          expect(allowedTagKeys.has(k)).toBe(true)
+          for (const secret of forbiddenValues) {
+            expect(v).not.toContain(secret)
+          }
+        }
+      }
+    }
+
+    // 1. Accepted payment
+    metricMock.mockClear()
+    const payBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionId: "tx-metric-001",
+      amount: 100000,
+      bank: "ACB",
+      accountNumber: "16888899",
+    })
+    const payRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(payBody, { "x-forwarded-for": "10.20.30.40" }),
+        body: payBody,
+      })
+    )
+    expect(payRes.status).toBe(200)
+    assertMetricHygiene("accepted", "payment")
+
+    // 2. Duplicate payment (processedAt already set)
+    metricMock.mockClear()
+    state.handler = (call) => {
+      if (call.target === "tingee_links") return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: false, processed_at: "2026-12-18T00:00:00.000Z" } }
+      }
+      return { data: null }
+    }
+    const dupRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(payBody),
+        body: payBody,
+      })
+    )
+    expect(dupRes.status).toBe(200)
+    assertMetricHygiene("duplicate", "payment")
+
+    // 3. Ignored foreign payment (allowlist drop: 0 record_inbound_event writes)
+    metricMock.mockClear()
+    state.calls.length = 0
+    state.handler = (call) => {
+      if (call.target === "tingee_links") return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
+      return { data: null }
+    }
+    const foreignBody = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionId: "tx-metric-foreign",
+      amount: 50000,
+      bank: "ACB",
+      accountNumber: "9999888877",
+    })
+    const foreignRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignBody),
+        body: foreignBody,
+      })
+    )
+    expect(foreignRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    assertMetricHygiene("ignored_foreign", "payment")
+
+    // 4. Invalid signature (audited via record_inbound_event -> still returns 401)
+    metricMock.mockClear()
+    state.handler = (call) => {
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+    const badSigRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-client-id": CLIENT_ID,
+          "x-request-timestamp": formatTingeeTimestamp(new Date()),
+          "x-signature": "0".repeat(128),
+          "x-forwarded-for": "10.20.30.40",
+        },
+        body: payBody,
+      })
+    )
+    expect(badSigRes.status).toBe(401)
+    assertMetricHygiene("invalid_signature", "unknown")
+
+    // 5. DB record error -> 500 with outcome = record_error
+    metricMock.mockClear()
+    state.handler = (call) => {
+      if (call.target === "tingee_links") return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: null, error: { code: "57014", message: "timeout" } }
+      }
+      return { data: null }
+    }
+    const errRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(payBody),
+        body: payBody,
+      })
+    )
+    expect(errRes.status).toBe(500)
+    assertMetricHygiene("record_error", "payment")
+
+    // 6. Metric error never disrupts HTTP status or response body
+    metricMock.mockReset()
+    metricMock.mockImplementation(() => {
+      throw new Error("metrics transport unavailable")
+    })
+    state.handler = (call) => {
+      if (call.target === "tingee_links") return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+    const resilientRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(payBody),
+        body: payBody,
+      })
+    )
+    expect(resilientRes.status).toBe(200)
+    expect(await resilientRes.json()).toEqual({ code: "00", message: "Success" })
   })
 })
