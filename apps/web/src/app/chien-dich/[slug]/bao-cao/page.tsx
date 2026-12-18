@@ -622,12 +622,21 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
           {/* 2.1. Corporate Sponsor Matching Disclosure (DOS/Give#490) */}
           {dossier.sponsorMatches.length > 0 && (
             <div data-dossier-sponsor-matches className="mt-6 space-y-5 border-t border-border pt-6">
-              <div>
-                <h3 className="text-h3">2.1. Công bố tài trợ đối ứng doanh nghiệp (1:1)</h3>
-                <p className="mt-1 max-w-[68ch] text-sm text-muted">
-                  Tách bạch giữa các khoản tài trợ đối ứng đã chuyển khoản thực tế qua sao kê ngân hàng và các khoản cam
-                  kết đang mở hoặc chờ doanh nghiệp chuyển khoản.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-h3">2.1. Công bố tài trợ đối ứng doanh nghiệp (1:1)</h3>
+                  <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                    Tách bạch giữa các khoản tài trợ đối ứng đã chuyển khoản thực tế qua sao kê ngân hàng và các khoản
+                    cam kết đang mở hoặc chờ doanh nghiệp chuyển khoản.
+                  </p>
+                </div>
+                <Link
+                  href={`/chien-dich/${encodeURIComponent(dossier.slug)}/doi-ung`}
+                  data-dossier-sponsor-certificate-link
+                  className="inline-flex min-h-11 shrink-0 items-center text-sm link font-medium print:hidden"
+                >
+                  Xem &amp; in Chứng nhận Tác động Đối ứng 1:1 (A4) →
+                </Link>
               </div>
 
               {fulfilledSponsorMatches.length > 0 && (

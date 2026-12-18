@@ -1,0 +1,480 @@
+// @vitest-environment happy-dom
+/**
+ * Page-level tests for `/chien-dich/[slug]/doi-ung` (DOS/Give#902):
+ * - Strictly anonymous `dbAs()` ONLY (zero `dbService()`, zero tokens).
+ * - Strict 404 gating on invalid slugs, non-public campaigns, non-`give` campaigns,
+ *   and campaigns with zero public sponsor matches.
+ * - Honest money separation: committed cap vs eligible community total vs matched
+ *   commitment vs verified bank-reconciled settled VND (exact BigInt arithmetic).
+ * - Zero donor PII, Decree 13 text masking, `robots: { index: false, follow: false }`.
+ * - A4 print hygiene (`DECREE_93_A4_PRINT_CSS`, zero `.card` on long sections,
+ *   print-safe table wrapper, dual crisp SSR SVG QR codes pointing to `/sao-ke`
+ *   and `/doi-ung` using canonical origin, `<InfoTip>` verification notes).
+ */
+import { Window } from "happy-dom"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { CampaignStatus, CampaignType, PublicCampaign } from "@/lib/campaigns"
+import { fakeDb, type Call, type Handler } from "@/test/fake-db"
+
+const CAMPAIGN_ID = "55555555-5555-4555-8555-555555555555"
+const SLUG = "xay-truong-ban-may"
+
+const state = vi.hoisted(() => ({
+  anonHandler: (() => undefined) as Handler,
+  anonCalls: [] as Call[],
+  dbAsTokens: [] as (string | undefined)[],
+  dbServiceCalls: 0,
+}))
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>()
+  return { ...actual, cache: <T extends (...args: never[]) => unknown>(fn: T): T => fn }
+})
+
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn((): never => {
+    throw new Error("NEXT_NOT_FOUND")
+  }),
+}))
+
+vi.mock("@/lib/supabase", () => ({
+  dbAs: (token?: string) => {
+    state.dbAsTokens.push(token)
+    return fakeDb((call) => state.anonHandler(call), state.anonCalls)
+  },
+  dbService: () => {
+    state.dbServiceCalls += 1
+    throw new Error("dbService must never be called from /chien-dich/[slug]/doi-ung")
+  },
+}))
+
+const { default: CsrImpactCertificatePage, generateMetadata } = await import("./page")
+
+function campaignFixture(status: CampaignStatus = "live", type: CampaignType = "give"): PublicCampaign {
+  return {
+    id: CAMPAIGN_ID,
+    slug: SLUG,
+    type,
+    funding_model: "flexible",
+    category_id: "cat-1",
+    title: "Xây trường Bản Mây",
+    summary: "Dựng lớp học kiên cố cho trẻ em vùng cao.",
+    story: "Câu chuyện.",
+    beneficiary_name: "Điểm trường Bản Mây",
+    beneficiary_relation: "Trường học thụ hưởng",
+    cover_media_id: null,
+    asset: "VND",
+    goal_amount: 100_000_000,
+    min_contribution: 20_000,
+    stretch_goal_amount: null,
+    display_options: { progress_bar: true, backers_count: true, time_remaining: true },
+    starts_at: "2026-10-01T00:00:00.000Z",
+    ends_at: "2026-11-30T00:00:00.000Z",
+    payment_window_days: 7,
+    status,
+    submitted_at: "2026-09-25T00:00:00.000Z",
+    approved_at: "2026-09-28T00:00:00.000Z",
+    outcome_at: status === "closed" ? "2026-12-01T00:00:00.000Z" : null,
+    created_at: "2026-09-20T00:00:00.000Z",
+    updated_at: "2026-12-01T00:00:00.000Z",
+    category: { id: "cat-1", slug: "giao-duc", name: "Giáo dục", icon: null, color: null },
+    cover: null,
+  }
+}
+
+function defaultSponsorMatches() {
+  return [
+    {
+      id: "match-fulfilled-1",
+      campaign_id: CAMPAIGN_ID,
+      sponsor_name: "Tập đoàn Mùa Xuân",
+      sponsor_tagline: "Đồng hành giáo dục vùng cao",
+      sponsor_website_url: "https://muaxuan.vn",
+      sponsor_logo_url: null,
+      ratio_num: 1,
+      ratio_den: 1,
+      match_cap_vnd: 25_000_000,
+      starts_at: "2026-10-01T00:00:00.000Z",
+      ends_at: "2026-10-31T23:59:59.000Z",
+      status: "fulfilled",
+      eligible_community_vnd: 24_000_000,
+      matched_commitment_vnd: 22_000_000,
+      remaining_cap_vnd: 3_000_000,
+      verified_amount_vnd: 22_000_000,
+      eligible_at_fulfillment_vnd: 22_000_000,
+      fulfilled_at: "2026-11-01T10:00:00.000Z",
+      settlement_booked_at: "2026-11-01T08:30:00.000Z",
+    },
+    {
+      id: "match-open-2",
+      campaign_id: CAMPAIGN_ID,
+      sponsor_name: "Công ty Cổ phần Ánh Dương",
+      sponsor_tagline: "Quỹ phát triển cộng đồng",
+      sponsor_website_url: "javascript:alert(1)",
+      sponsor_logo_url: null,
+      ratio_num: 2,
+      ratio_den: 1,
+      match_cap_vnd: 40_000_000,
+      starts_at: "2026-11-05T00:00:00.000Z",
+      ends_at: null,
+      status: "closed_pending_transfer",
+      eligible_community_vnd: 9_000_000,
+      matched_commitment_vnd: 18_000_000,
+      remaining_cap_vnd: 22_000_000,
+      verified_amount_vnd: null,
+      eligible_at_fulfillment_vnd: null,
+      fulfilled_at: null,
+      settlement_booked_at: null,
+    },
+  ]
+}
+
+function parseDoc(html: string) {
+  const win = new Window()
+  win.document.body.innerHTML = html
+  return win.document
+}
+
+beforeEach(() => {
+  state.anonCalls.length = 0
+  state.dbAsTokens.length = 0
+  state.dbServiceCalls = 0
+  state.anonHandler = (call) => {
+    if (call.target === "campaigns") return { data: campaignFixture("live", "give") }
+    if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: defaultSponsorMatches() }
+    if (call.target === "rpc:public_organizer") {
+      return {
+        data: [
+          { display_name: "Quỹ Bản Mây", kind: "organization", verification_status: "verified", handle: "quy-ban-may" },
+        ],
+      }
+    }
+    if (call.target === "public_account_changes") {
+      return {
+        data: [
+          {
+            id: "swap-1",
+            campaign_id: CAMPAIGN_ID,
+            changed_at: "2026-10-15T04:00:00.000Z",
+            old_channel: "bank_api",
+            old_bank_bin: "970436",
+            old_chain: null,
+            old_account_masked: "****1234",
+            new_channel: "bank_api",
+            new_bank_bin: "970422",
+            new_chain: null,
+            new_account_masked: "****5678",
+            public_note: null,
+          },
+        ],
+      }
+    }
+    return undefined
+  }
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe("CsrImpactCertificatePage fail-closed security & gating (DOS/Give#902)", () => {
+  it.each(["INVALID_SLUG", "../etc/passwd", "a".repeat(81)])(
+    "calls notFound() without touching DB for invalid slug '%s'",
+    async (badSlug) => {
+      await expect(CsrImpactCertificatePage({ params: Promise.resolve({ slug: badSlug }) })).rejects.toThrow(
+        "NEXT_NOT_FOUND"
+      )
+      expect(state.anonCalls).toHaveLength(0)
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  )
+
+  it.each(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"] as CampaignStatus[])(
+    "returns 404 and noindex metadata for non-public status '%s'",
+    async (status) => {
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: campaignFixture(status, "give") }
+        return undefined
+      }
+      await expect(CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toThrow(
+        "NEXT_NOT_FOUND"
+      )
+      const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+      expect(meta.title).toBe("Không tìm thấy")
+      expect(meta.robots).toEqual({ index: false, follow: false })
+      expect(state.dbServiceCalls).toBe(0)
+    }
+  )
+
+  it("returns 404 for non-give (back) campaigns", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live", "back") }
+      return undefined
+    }
+    await expect(CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toThrow(
+      "NEXT_NOT_FOUND"
+    )
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("returns 404 when a public give campaign has zero public sponsor matches", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
+      return baseHandler(call)
+    }
+    await expect(CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toThrow(
+      "NEXT_NOT_FOUND"
+    )
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.robots).toEqual({ index: false, follow: false })
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("uses strictly anonymous dbAs() with zero tokens and zero dbService() calls", async () => {
+    await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })
+    expect(state.dbServiceCalls).toBe(0)
+    expect(state.dbAsTokens.length).toBeGreaterThan(0)
+    expect(state.dbAsTokens.every((token) => token === undefined)).toBe(true)
+  })
+})
+
+describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hygiene (DOS/Give#902)", () => {
+  it("sets robots noindex/nofollow metadata and ratio-neutral title for mixed-ratio CSR certificates", async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng: Xây trường Bản Mây")
+    expect(meta.robots).toEqual({ index: false, follow: false })
+    expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/doi-ung`)
+  })
+
+  it("includes shared ratio (e.g. 1:1) in title and H1 when all rounds share one ratio", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[0]] }
+      }
+      return baseHandler(call)
+    }
+
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng 1:1: Xây trường Bản Mây")
+    expect(meta.robots).toEqual({ index: false, follow: false })
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    expect(doc.querySelector("h1")?.textContent).toBe("Chứng nhận Tác động Tài trợ Đối ứng 1:1")
+    expect(doc.querySelector("[data-csr-print-letterhead]")?.textContent).toContain(
+      "CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG 1:1 — GIVE.VN"
+    )
+  })
+
+  it("distinguishes committed cap, eligible community total, pending commitment, and bank-reconciled settled VND honestly", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Exact headline totals: 22M reconciled settled (NOT 22M + 18M = 40M!), 18M pending, 65M cap
+    const verifiedTile = doc.querySelector("[data-csr-verified-total]")
+    expect(verifiedTile?.textContent).toContain("22.000.000")
+    expect(verifiedTile?.textContent).not.toContain("40.000.000")
+    expect(verifiedTile?.textContent).toContain("1/2 đợt đã ghi sổ ngân hàng")
+
+    const pendingTile = doc.querySelector("[data-csr-pending-total]")
+    expect(pendingTile?.textContent).toContain("18.000.000")
+    expect(pendingTile?.textContent).toContain("1 đợt đã chốt · chờ doanh nghiệp chuyển khoản")
+
+    const capTile = doc.querySelector("[data-csr-cap-total]")
+    expect(capTile?.textContent).toContain("65.000.000")
+
+    // Interim notice is shown because 1 round is closed awaiting bank transfer
+    expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
+      "Đang có 1 đợt tài trợ đối ứng đã chốt, chờ doanh nghiệp chuyển khoản"
+    )
+
+    // Per-sponsor breakdown rows
+    const settledRow = doc.querySelector('[data-csr-sponsor-row="match-fulfilled-1"]')
+    expect(settledRow?.textContent).toContain("Tập đoàn Mùa Xuân")
+    expect(settledRow?.textContent).toContain("Tỷ lệ 1:1")
+    expect(settledRow?.textContent).toContain("25.000.000") // cap
+    expect(settledRow?.textContent).toContain("22.000.000") // eligible_at_fulfillment & verified_amount
+    expect(settledRow?.textContent).toContain("Ghi sổ 01/11/2026")
+    expect(settledRow?.querySelector('a[href="https://muaxuan.vn/"]')?.textContent).toBe("muaxuan.vn")
+
+    const pendingRow = doc.querySelector('[data-csr-sponsor-row="match-open-2"]')
+    expect(pendingRow?.textContent).toContain("Công ty Cổ phần Ánh Dương")
+    expect(pendingRow?.textContent).toContain("Tỷ lệ 2:1")
+    expect(pendingRow?.textContent).toContain("40.000.000") // cap
+    expect(pendingRow?.textContent).toContain("9.000.000") // eligible community
+    expect(pendingRow?.textContent).toContain("18.000.000") // matched commitment
+    expect(pendingRow?.querySelector('[data-csr-row-settled="false"]')?.textContent).toContain("Chưa chuyển khoản")
+    // Unsafe javascript: website URL must never be rendered
+    expect(html).not.toContain("javascript:alert(1)")
+
+    // Organizer identity & verified check + masked receiving account
+    expect(html).toContain("Quỹ Bản Mây")
+    expect(html).toContain("Đã xác minh")
+    expect(html).toContain("MBBank ••••5678")
+    // Zero donor PII / Decree 13 notice present
+    expect(doc.querySelector("[data-csr-decree13-notice]")?.textContent).toContain("Nghị định 13/2023/NĐ-CP")
+
+    // InfoTip progressive-disclosure triggers present with descriptive labels
+    const infoTips = Array.from(doc.querySelectorAll('[data-slot="infotip-trigger"]'))
+    expect(infoTips.length).toBeGreaterThanOrEqual(4)
+    for (const tip of infoTips) {
+      const label = tip.getAttribute("aria-label") ?? ""
+      expect(label.length).toBeGreaterThan(10)
+    }
+  })
+
+  it("shows 0 ₫ verified settled and warning interim notice when all sponsor rounds are still open/pending", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[1]] }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toMatch(/0[\s\u00a0]₫/)
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toContain("0 đợt đã ghi sổ ngân hàng")
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain("18.000.000")
+    expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
+      "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
+    )
+  })
+
+  it("omits interim notice and displays full bank-reconciled badge when all rounds are fulfilled with verified_amount_vnd", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[0]] }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-csr-interim-notice]")).toBeNull()
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toContain("22.000.000")
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toContain("1/1 đợt đã ghi sổ ngân hàng")
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toMatch(/0[\s\u00a0]₫/)
+  })
+
+  it("treats malformed fulfilled row with null verified_amount_vnd as unsettled (fail-safe)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              ...defaultSponsorMatches()[0],
+              id: "match-malformed-fulfilled",
+              verified_amount_vnd: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toMatch(/0[\s\u00a0]₫/)
+    expect(doc.querySelector('[data-csr-row-settled="false"]')?.textContent).toContain("Chưa chuyển khoản")
+    // Row badge must NOT contradict "Chưa chuyển khoản" by claiming "Đã đối soát"
+    expect(doc.querySelector("[data-csr-row-badge]")?.textContent).toBe("Chờ đối soát")
+    expect(doc.querySelector("[data-csr-interim-notice]")).not.toBeNull()
+  })
+
+  it("distinguishes active accruing rounds from closed awaiting-transfer rounds in copy", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            defaultSponsorMatches()[0],
+            {
+              ...defaultSponsorMatches()[1],
+              id: "match-active-3",
+              status: "active",
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain(
+      "1 đợt đang mở (chưa chốt chuyển khoản)"
+    )
+    expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
+      "Đang có 1 đợt tài trợ đối ứng đang mở (chưa chốt chuyển khoản)"
+    )
+    expect(doc.querySelector('[data-csr-sponsor-row="match-active-3"]')?.textContent).toContain("Còn lại")
+  })
+
+  it("renders A4 print stylesheet, single H1, print-safe table, and dual crisp SSR SVG QR codes pointing to /sao-ke and /doi-ung", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "")
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Root & A4 print CSS
+    const root = doc.querySelector("[data-csr-impact-certificate]")
+    expect(root?.getAttribute("class")).toContain("decree93-report-root")
+    const printStyle = doc.querySelector("style[data-decree93-print-css]")?.textContent ?? ""
+    expect(printStyle).toContain("@page { size: A4 portrait;")
+    expect(printStyle).toContain(".decree93-section")
+
+    // Single H1 & print-only letterhead
+    expect(doc.querySelectorAll("h1")).toHaveLength(1)
+    expect(doc.querySelector("header")?.getAttribute("class")).toContain("print:hidden")
+    const printLetterhead = doc.querySelector("[data-csr-print-letterhead]")
+    expect(printLetterhead?.getAttribute("class")).toContain("hidden")
+    expect(printLetterhead?.getAttribute("class")).toContain("print:block")
+
+    // Print toolbar is print:hidden
+    expect(doc.querySelector("[data-csr-certificate-toolbar]")?.getAttribute("class")).toContain("print:hidden")
+
+    // Table wrapper prevents print clipping and has accessible region semantics
+    const table = doc.querySelector("[data-csr-sponsor-table]")
+    const wrap = table?.parentElement
+    expect(wrap?.getAttribute("role")).toBe("region")
+    expect(wrap?.getAttribute("tabindex")).toBe("0")
+    expect(wrap?.getAttribute("class")).toContain("overflow-x-auto")
+    expect(wrap?.getAttribute("class")).toContain("print:overflow-visible")
+    expect(wrap?.getAttribute("class")).toContain("decree93-table-wrap")
+
+    // Dual SSR vector SVG QRs in VerificationQrCard point to canonical /sao-ke and /doi-ung
+    expect(doc.querySelector('[data-verification-qr-url="statement"]')?.textContent).toBe(
+      `https://give.vn/chien-dich/${SLUG}/sao-ke`
+    )
+    expect(doc.querySelector('[data-verification-qr-url="report"]')?.textContent).toBe(
+      `https://give.vn/chien-dich/${SLUG}/doi-ung`
+    )
+
+    const qrSvgs = Array.from(doc.querySelectorAll('[data-verification-qr-card] svg[role="img"]'))
+    expect(qrSvgs).toHaveLength(2)
+    for (const svg of qrSvgs) {
+      expect(svg.getAttribute("shape-rendering")).toBe("crispEdges")
+      expect(svg.querySelector('rect[fill="#ffffff"]')).not.toBeNull()
+      expect(svg.querySelector('path[fill="#111318"]')).not.toBeNull()
+    }
+
+    // Print-only signature footer
+    const printFooter = doc.querySelector("[data-csr-print-footer]")
+    expect(printFooter?.getAttribute("class")).toContain("hidden")
+    expect(printFooter?.getAttribute("class")).toContain("print:block")
+    expect(printFooter?.textContent).toContain("Đại diện doanh nghiệp tài trợ")
+    expect(printFooter?.textContent).toContain("Đại diện đơn vị tổ chức chiến dịch")
+  })
+})
