@@ -340,9 +340,10 @@ describe("demo-campaign dataset & safety invariants (DOS/Give#520 & #536)", () =
     expect(reset.simulatorMatch).toEqual(DEMO_CAMPAIGN.simulatorMatch)
     expect(reset.statementRows).toEqual(DEMO_CAMPAIGN.statementRows)
 
-    // Invalid inputs & overflow fail closed without mutating state
+    // Invalid inputs, non-integer floats & overflow fail closed without mutating state
     expect(simulateDemoContribution(initial, 0)).toBe(initial)
     expect(simulateDemoContribution(initial, -50_000)).toBe(initial)
+    expect(simulateDemoContribution(initial, 100_000.75)).toBe(initial)
     expect(simulateDemoContribution(initial, Number.NaN)).toBe(initial)
     expect(simulateDemoContribution(initial, Number.POSITIVE_INFINITY)).toBe(initial)
     expect(simulateDemoContribution(initial, Number.MAX_SAFE_INTEGER)).toBe(initial)

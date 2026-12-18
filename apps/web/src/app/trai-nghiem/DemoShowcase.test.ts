@@ -372,13 +372,15 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
       expect(simRow.getAttribute("data-demo-stmt-simulated")).toBe("true")
       expect(normalizeText(simRow.textContent)).toContain(DEMO_SAMPLE_BADGE)
 
-      // Return to Tab 1 and reset simulation cleanly
+      // Return to Tab 1 and reset simulation cleanly (also restores focus to the run button)
       activateTab(0)
       const resetBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-reset]")!
       expect(resetBtn).not.toBeNull()
       act(() => {
+        resetBtn.focus()
         resetBtn.click()
       })
+      expect(document.activeElement).toBe(container.querySelector("[data-demo-sim-run]"))
       expect(container.querySelector("[data-demo-sim-result]")).toBeNull()
       expect(container.querySelector("[data-demo-sim-reset]")).toBeNull()
       expect(normalizeText(container.querySelector("[data-demo-sim-raised-progress]")?.textContent)).toContain(

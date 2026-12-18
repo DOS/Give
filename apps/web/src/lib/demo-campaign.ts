@@ -2075,10 +2075,9 @@ export function resetDemoSimulationState(state: DemoSimulationState): DemoSimula
  *   WITHOUT double-counting into `overview.sponsorMatchedVnd` or `totalResourcesVnd`.
  */
 export function simulateDemoContribution(state: DemoSimulationState, rawDonationVnd: number): DemoSimulationState {
-  if (!Number.isFinite(rawDonationVnd)) return state
-  const donationVnd = Math.trunc(rawDonationVnd)
-  if (!Number.isSafeInteger(donationVnd) || donationVnd <= 0) return state
+  if (!Number.isSafeInteger(rawDonationVnd) || rawDonationVnd <= 0) return state
   if (state.entries.length >= DEMO_MAX_SIMULATED_STEPS) return state
+  const donationVnd = rawDonationVnd
 
   const amountBig = BigInt(donationVnd)
   const step = state.entries.length + 1

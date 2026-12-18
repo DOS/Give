@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { ProgressBar } from "@/components/ProgressBar"
 import { Badge, type BadgeTone } from "@/components/ui/Badge"
@@ -38,7 +38,6 @@ import {
   DEMO_STATEMENT_FILTERS,
   DEMO_ZERO_CUSTODY_NOTE,
   filterDemoStatementRows,
-  resetDemoSimulationState,
   simulateDemoContribution,
   type DemoCampaignDataset,
   type DemoSimulationState,
@@ -192,13 +191,20 @@ export function DemoShowcase({
   // 100% client-only in-memory simulation state (zero network calls, synthetic GV-DEMO-9xx only)
   const [simState, setSimState] = useState<DemoSimulationState>(() => createInitialDemoSimulationState(dataset))
   const [simResetAnnounced, setSimResetAnnounced] = useState(false)
+  const simRunButtonRef = useRef<HTMLButtonElement>(null)
+  const stmtAllFilterRef = useRef<HTMLButtonElement>(null)
 
-  const { overview, simulatorMatch, statementRows, entries: simEntries } = simState
+  const activeSimState = useMemo(
+    () => (simState.baseDataset === dataset ? simState : createInitialDemoSimulationState(dataset)),
+    [simState, dataset]
+  )
+  const { overview, simulatorMatch, statementRows, entries: simEntries } = activeSimState
   const { bankAccount, fulfilledSponsorMatch, rewardTiers, milestones, dossier } = dataset
   const isBack = overview.type === "back"
   const latestSimEntry = simEntries[0] ?? null
   const hasSimulated = simEntries.length > 0
   const reachedSimLimit = simEntries.length >= DEMO_MAX_SIMULATED_STEPS
+  const realtimeBreakdownSuffix = realtimeSummary.breakdownSummary ? ` (${realtimeSummary.breakdownSummary})` : ""
   const demoVerificationUrl = `https://give.vn/trai-nghiem?du-an=${encodeURIComponent(overview.slug)}`
   const demoVerificationQr = useMemo(() => buildVerificationQrSvgData(demoVerificationUrl), [demoVerificationUrl])
 
@@ -279,13 +285,23 @@ export function DemoShowcase({
 
   function handleRunSimulation(amountVnd: number) {
     if (amountVnd <= 0 || reachedSimLimit) return
-    setSimState((prev) => simulateDemoContribution(prev, amountVnd))
+    setSimState((prev) =>
+      simulateDemoContribution(
+        prev.baseDataset === dataset ? prev : createInitialDemoSimulationState(dataset),
+        amountVnd
+      )
+    )
     setSimResetAnnounced(false)
   }
 
-  function handleResetSimulation() {
-    setSimState((prev) => resetDemoSimulationState(prev))
+  function handleResetSimulation(focusTarget: "sim" | "statement" = "sim") {
+    setSimState(createInitialDemoSimulationState(dataset))
     setSimResetAnnounced(true)
+    if (focusTarget === "statement") {
+      stmtAllFilterRef.current?.focus()
+    } else {
+      simRunButtonRef.current?.focus()
+    }
   }
 
   const hasActiveStatementFilter = statementFilter !== "all" || searchQuery.trim().length > 0
@@ -400,6 +416,7 @@ export function DemoShowcase({
                     <div className="space-y-4">
                       <div className="flex flex-wrap items-center gap-3">
                         <Button
+                          ref={simRunButtonRef}
                           type="button"
                           variant="primary"
                           size="md"
@@ -416,7 +433,7 @@ export function DemoShowcase({
                             variant="secondary"
                             size="md"
                             data-demo-sim-reset
-                            onClick={handleResetSimulation}
+                            onClick={() => handleResetSimulation("sim")}
                           >
                             Đặt lại mô phỏng
                           </Button>
@@ -426,6 +443,13 @@ export function DemoShowcase({
                           không tạo giao dịch chuyển khoản thật.
                         </InfoTip>
                       </div>
+
+                      {reachedSimLimit && (
+                        <p data-demo-sim-limit-notice className="text-sm text-muted tabular-nums">
+                          Đã đạt giới hạn {DEMO_MAX_SIMULATED_STEPS} lượt mô phỏng trong phiên này — nhấn &ldquo;Đặt lại
+                          mô phỏng&rdquo; để thử lại từ đầu.
+                        </p>
+                      )}
 
                       <div data-demo-sim-progress className="space-y-3 rounded-md bg-surface p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -439,7 +463,7 @@ export function DemoShowcase({
                             )}
                           </div>
                         </div>
-                        <div data-demo-sim-raised-progress className="space-y-1.5">
+                        <div data-demo-sim-raised-progress className="space-y-2">
                           <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
                             <span className="text-muted">Tổng cam kết thực nhận mẫu</span>
                             <span className="font-semibold text-fg">
@@ -455,7 +479,7 @@ export function DemoShowcase({
                         </div>
                         <p data-demo-sim-realtime-note className="text-sm text-muted">
                           {realtimeSummary.isRealtimeEnabled
-                            ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase} (${realtimeSummary.breakdownSummary}) và sao kê 47 ngân hàng NAPAS.`
+                            ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê 47 ngân hàng NAPAS.`
                             : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopePhrase}, không giữ tiền trung gian.`}
                         </p>
                       </div>
@@ -689,6 +713,7 @@ export function DemoShowcase({
 
                         <div className="flex flex-wrap items-center gap-3 pt-1">
                           <Button
+                            ref={simRunButtonRef}
                             type="button"
                             variant="primary"
                             size="md"
@@ -705,7 +730,7 @@ export function DemoShowcase({
                               variant="secondary"
                               size="md"
                               data-demo-sim-reset
-                              onClick={handleResetSimulation}
+                              onClick={() => handleResetSimulation("sim")}
                             >
                               Đặt lại mô phỏng
                             </Button>
@@ -718,7 +743,7 @@ export function DemoShowcase({
                         </div>
 
                         {reachedSimLimit && (
-                          <p className="text-sm text-muted tabular-nums">
+                          <p data-demo-sim-limit-notice className="text-sm text-muted tabular-nums">
                             Đã đạt giới hạn {DEMO_MAX_SIMULATED_STEPS} lượt mô phỏng trong phiên này — nhấn &ldquo;Đặt
                             lại mô phỏng&rdquo; để thử lại từ đầu.
                           </p>
@@ -739,7 +764,7 @@ export function DemoShowcase({
                             </div>
                           </div>
 
-                          <div data-demo-sim-raised-progress className="space-y-1.5">
+                          <div data-demo-sim-raised-progress className="space-y-2">
                             <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
                               <span className="text-muted">Tổng nguồn lực thực nhận mẫu</span>
                               <span className="font-semibold text-fg">
@@ -754,7 +779,7 @@ export function DemoShowcase({
                             />
                           </div>
 
-                          <div data-demo-sim-match-progress className="space-y-1.5">
+                          <div data-demo-sim-match-progress className="space-y-2">
                             <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm tabular-nums">
                               <span className="text-muted">Cam kết đối ứng {ratioLabel} đợt mô phỏng</span>
                               <span className="font-semibold text-primary">
@@ -774,7 +799,7 @@ export function DemoShowcase({
 
                           <p data-demo-sim-realtime-note className="text-sm text-muted">
                             {realtimeSummary.isRealtimeEnabled
-                              ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase} (${realtimeSummary.breakdownSummary}) và sao kê 47 ngân hàng NAPAS.`
+                              ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê 47 ngân hàng NAPAS.`
                               : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopePhrase} và tách bạch cam kết đối ứng 1:1.`}
                           </p>
                         </div>
@@ -790,7 +815,7 @@ export function DemoShowcase({
                               </Badge>
                               <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
                             </div>
-                            <ol className="space-y-1.5 text-sm text-fg tabular-nums">
+                            <ol className="space-y-2 text-sm text-fg tabular-nums">
                               <li>
                                 1. Tạo mã mẫu <RefCode size="inline">{latestSimEntry.refCode}</RefCode> với khoản đóng
                                 góp <strong className="font-semibold">+{formatVnd(latestSimEntry.donationVnd)}</strong>{" "}
@@ -932,7 +957,7 @@ export function DemoShowcase({
                       size="sm"
                       className="min-h-11"
                       data-demo-stmt-reset
-                      onClick={handleResetSimulation}
+                      onClick={() => handleResetSimulation("statement")}
                     >
                       Đặt lại mô phỏng
                     </Button>
@@ -951,6 +976,7 @@ export function DemoShowcase({
                       return (
                         <button
                           key={item.value}
+                          ref={item.value === "all" ? stmtAllFilterRef : undefined}
                           type="button"
                           aria-pressed={active}
                           data-demo-stmt-filter={item.value}
@@ -1065,7 +1091,7 @@ export function DemoShowcase({
                           key={row.id}
                           data-demo-stmt-row={row.refCode}
                           data-demo-stmt-simulated={row.isSimulated ? "true" : undefined}
-                          className={row.isSimulated ? "bg-primary-soft" : undefined}
+                          className={row.isSimulated ? "bg-surface" : undefined}
                         >
                           <TableCell className="whitespace-nowrap">
                             <div className="flex flex-col gap-1">
@@ -1280,6 +1306,11 @@ export function DemoShowcase({
                   <Badge tone={isBack ? "accent" : "brand"} icon={<BankIcon width={14} height={14} />}>
                     {dossier.decreeReference}
                   </Badge>
+                  {hasSimulated && (
+                    <Badge tone="warning">
+                      {DEMO_SAMPLE_BADGE} · +{simEntries.length} mô phỏng
+                    </Badge>
+                  )}
                 </div>
                 <span className="text-sm text-muted tabular-nums">Mã hồ sơ: {dossier.dossierCode}</span>
               </div>
@@ -1543,7 +1574,7 @@ export function DemoShowcase({
                       Bản chứng nhận chuẩn in A4/PDF tại <span className="font-semibold text-fg">/doi-ung</span> giúp
                       doanh nghiệp lưu hồ sơ ESG và đối chiếu trực tiếp với sao kê ngân hàng của chiến dịch.
                     </p>
-                    <dl className="space-y-1.5 rounded bg-raised p-3 text-sm tabular-nums">
+                    <dl className="space-y-2 rounded bg-raised p-3 text-sm tabular-nums">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <dt className="text-muted">Đối ứng thực nhận đã khớp sao kê</dt>
                         <dd className="font-semibold text-primary">{formatVnd(overview.sponsorMatchedVnd)}</dd>
