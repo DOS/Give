@@ -7,6 +7,8 @@ import { renderToPipeableStream } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ACCOUNTS_MAX_ROWS, DECREE_93_ADVISORY_NOTE } from "@/lib/accounts-workbench"
+import { BANKS } from "@/lib/banks"
+import { isTingeeLinkableBankBin, TINGEE_BANKS } from "@/lib/tingee-banks"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -788,5 +790,112 @@ describe("/me/accounts page (DOS/Give#454)", () => {
       expect(text).not.toContain(banned)
     }
     expect(text).not.toMatch(/\bVA\b/)
+  })
+
+  it("renders flat bank selector without Tingee InfoTip in Safe Mode (DOS/Give#880)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    const { doc } = await render()
+    const select = doc.querySelector("select#bank_bin")
+    expect(select).not.toBeNull()
+    expect(select?.getAttribute("aria-describedby")).toBeNull()
+    expect(select?.querySelectorAll("optgroup")).toHaveLength(0)
+
+    const bankOptions = [...(select?.querySelectorAll("option") ?? [])].filter(
+      (opt) => (opt.getAttribute("value") ?? "") !== ""
+    )
+    expect(bankOptions).toHaveLength(BANKS.length)
+    expect(bankOptions.map((opt) => opt.getAttribute("value"))).toEqual(BANKS.map((bank) => bank.bin))
+    expect(bankOptions.some((opt) => (opt.textContent ?? "").includes("chỉ TK cá nhân"))).toBe(false)
+    expect(doc.querySelector("#bank_bin_info")).toBeNull()
+  })
+
+  it("groups /me/accounts bank selector into 3 optgroups with dynamic personal-only hints and InfoTip in 15-bank Production config (DOS/Give#880)", async () => {
+    const all15Bins = TINGEE_BANKS.filter((bank) => isTingeeLinkableBankBin(bank.bankBin)).map((bank) => bank.bankBin)
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-prod-15")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-prod-15")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", all15Bins.join(","))
+
+    const { doc } = await render()
+    const select = doc.querySelector("select#bank_bin")
+    expect(select).not.toBeNull()
+    expect(select?.getAttribute("aria-describedby")).toBe("bank_bin_info")
+
+    const optgroups = [...(select?.querySelectorAll("optgroup") ?? [])]
+    expect(optgroups.map((group) => group.getAttribute("label"))).toEqual([
+      "Tự động đối soát <60 giây · tài khoản thực",
+      "Tự động đối soát <60 giây · tài khoản định danh VA",
+      "Đối soát qua sao kê CSV/Excel · các ngân hàng NAPAS khác",
+    ])
+
+    const [realGroup, vaGroup, statementGroup] = optgroups
+    const realBins = [...realGroup.querySelectorAll("option")].map((opt) => opt.getAttribute("value"))
+    const vaOptions = [...vaGroup.querySelectorAll("option")]
+    const statementBins = [...statementGroup.querySelectorAll("option")].map((opt) => opt.getAttribute("value"))
+
+    expect(realBins).toEqual(["970416", "970423", "970430", "970446"])
+    expect(vaOptions).toHaveLength(11)
+    expect(statementBins).toHaveLength(BANKS.length - 15)
+    expect(statementBins).toContain("970407") // Techcombank
+    expect(statementBins).toContain("970415") // VietinBank
+
+    // Exact partition across all rendered bank options
+    const allBankOptions = [...(select?.querySelectorAll("option") ?? [])].filter(
+      (opt) => (opt.getAttribute("value") ?? "") !== ""
+    )
+    expect(allBankOptions).toHaveLength(BANKS.length)
+    expect(new Set(allBankOptions.map((opt) => opt.getAttribute("value"))).size).toBe(BANKS.length)
+
+    // Personal-only annotations strictly on Vietcombank (970436) and VPBank (970432)
+    const annotatedBins = allBankOptions
+      .filter((opt) => (opt.textContent ?? "").includes("(chỉ TK cá nhân)"))
+      .map((opt) => opt.getAttribute("value"))
+    expect(new Set(annotatedBins)).toEqual(new Set(["970436", "970432"]))
+
+    // Progressive-disclosure InfoTip popover explains all 3 modes in plain natural Vietnamese
+    const infoPopover = doc.querySelector("#bank_bin_info")
+    expect(infoPopover).not.toBeNull()
+    const infoText = infoPopover?.textContent ?? ""
+    expect(infoText).toContain("tài khoản thực")
+    expect(infoText).toContain("tài khoản định danh")
+    expect(infoText).toContain("Give không giữ tiền")
+    expect(infoText).toContain("CSV/Excel")
+    expect(infoText).toContain("Vietcombank và VPBank")
+    for (const banned of [
+      "webhook",
+      "Master Merchant",
+      "sub-merchant",
+      "BIN",
+      "Virtual Account",
+      "Zero-Custody",
+      "1133",
+    ]) {
+      expect(infoText).not.toContain(banned)
+    }
+    expect(infoText).not.toMatch(/\bVA\b/)
+  })
+
+  it("renders 2 optgroups without an empty VA group in 1-bank ACB pilot mode (DOS/Give#880)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-pilot")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-pilot")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+
+    const { doc } = await render()
+    const select = doc.querySelector("select#bank_bin")
+    expect(select).not.toBeNull()
+    expect(select?.getAttribute("aria-describedby")).toBe("bank_bin_info")
+
+    const optgroups = [...(select?.querySelectorAll("optgroup") ?? [])]
+    expect(optgroups.map((group) => group.getAttribute("label"))).toEqual([
+      "Tự động đối soát <60 giây · tài khoản thực",
+      "Đối soát qua sao kê CSV/Excel · các ngân hàng NAPAS khác",
+    ])
+    expect([...optgroups[0].querySelectorAll("option")].map((opt) => opt.getAttribute("value"))).toEqual(["970416"])
+    expect([...optgroups[1].querySelectorAll("option")]).toHaveLength(BANKS.length - 1)
+    expect(doc.querySelector("#bank_bin_info")?.textContent ?? "").not.toContain("Vietcombank")
   })
 })
