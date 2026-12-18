@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SVGProps } from "react"
 
 import { VerifiedReceiptCard } from "@/app/(public)/donations/[code]/VerifiedReceiptCard"
@@ -15,7 +16,17 @@ import {
 } from "@/lib/contributions"
 import { buildDonationReceiptModel, isDonationReceiptEligible, type DonationReceiptInput } from "@/lib/donation-receipt"
 import { formatVnd } from "@/lib/format"
+import { SLUG_PATTERN } from "@/lib/slug"
 import type { ThankYouCardInput } from "@/lib/viral-sharing"
+
+/** Validates a relative public campaign statement href (`/chien-dich/<slug>/sao-ke[?...]`). */
+function isSafePublicStatementHref(href: string | null | undefined): href is string {
+  if (!href || !href.startsWith("/chien-dich/") || href.includes("//")) return false
+  const [pathname] = href.split("?", 1)
+  if (!pathname?.endsWith("/sao-ke")) return false
+  const slug = pathname.slice("/chien-dich/".length, -"/sao-ke".length)
+  return slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)
+}
 
 function CheckIcon(props: SVGProps<SVGSVGElement>) {
   return (
@@ -57,6 +68,8 @@ export function DonationStatus({
   expiredNote,
   thankYou,
   receipt,
+  isRealtimeReconciled = false,
+  publicStatementHref,
   children,
 }: {
   code: string
@@ -70,6 +83,10 @@ export function DonationStatus({
   thankYou?: Omit<ThankYouCardInput, "referenceCode" | "amount"> | null
   /** Safe reconciliation receipt context unlocked strictly when status === "received" and received_amount > 0 (DOS/Give#395). */
   receipt?: Omit<DonationReceiptInput, "status" | "receivedAmount"> | null
+  /** True only when Tingee realtime (<60s) auto-reconciliation is configured and active for this campaign (DOS/Give#924). */
+  isRealtimeReconciled?: boolean
+  /** Public campaign statement URL pre-filtered by donation reference code; omitted for non-public campaigns (DOS/Give#924). */
+  publicStatementHref?: string | null
   children?: ReactNode
 }) {
   const [status, setStatus] = useState(initial)
@@ -222,6 +239,7 @@ export function DonationStatus({
     : null
 
   const showInstructions = !received && !qrExpired && status.status !== "expired"
+  const safePublicStatementHref = isSafePublicStatementHref(publicStatementHref) ? publicStatementHref : null
   const statusBannerClass = received
     ? receiptModel
       ? "flex flex-col items-center rounded-md bg-primary-soft px-4 py-12 text-center sm:px-6 print:hidden"
@@ -245,15 +263,25 @@ export function DonationStatus({
             <p className="mt-2 max-w-[68ch] text-fg">
               Đã nhận khoản ủng hộ của bạn. Tiền đã vào tài khoản nhận của chiến dịch.
             </p>
-            {thankYou && hasPositiveReceivedAmount && (
-              <div className="mt-6">
-                <ThankYouCardButton
-                  card={{
-                    ...thankYou,
-                    referenceCode: code,
-                    amount: normalizedReceivedAmount,
-                  }}
-                />
+            {((thankYou && hasPositiveReceivedAmount) || safePublicStatementHref) && (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 print:hidden">
+                {thankYou && hasPositiveReceivedAmount && (
+                  <ThankYouCardButton
+                    card={{
+                      ...thankYou,
+                      referenceCode: code,
+                      amount: normalizedReceivedAmount,
+                    }}
+                  />
+                )}
+                {safePublicStatementHref && (
+                  <Link
+                    href={safePublicStatementHref}
+                    className={buttonClass({ variant: "secondary", className: "min-h-11 print:hidden" })}
+                  >
+                    Xem trên sao kê công khai →
+                  </Link>
+                )}
               </div>
             )}
           </>
@@ -272,8 +300,9 @@ export function DonationStatus({
             </span>
             {watch === "watching" && canWatch && (
               <span className="text-fg">
-                Trang tự cập nhật khi tiền về (thường dưới 1 phút với tài khoản liên kết tự động, hoặc tới một ngày làm
-                việc nếu đối soát bằng sao kê).
+                {isRealtimeReconciled
+                  ? "Trang tự cập nhật và xác nhận tự động trong <60 giây khi bạn chuyển khoản đúng mã."
+                  : "Trang tự cập nhật khi tiền về và người tổ chức nhập sao kê ngân hàng để đối soát tự động."}
               </span>
             )}
             {watch === "paused" && canWatch && (

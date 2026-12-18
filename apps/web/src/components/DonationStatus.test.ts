@@ -561,3 +561,129 @@ describe("DonationStatus live status watcher (DOS/Give#29)", () => {
     expect(fetchSpy.mock.calls.length).toBe(callsAt30m)
   })
 })
+
+describe("DonationStatus Safe-Mode <60s guidance & public ledger verify link (DOS/Give#924)", () => {
+  it("shows honest <60s guidance when isRealtimeReconciled=true and statement-import guidance when false or omitted", async () => {
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            key: "realtime",
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 60_000,
+            expiredNote: createElement("p", null, "Expired"),
+            isRealtimeReconciled: true,
+            publicStatementHref: "/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG",
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    const realtimeText = container.querySelector('[role="status"]')?.textContent ?? ""
+    expect(realtimeText).toContain("<60 giây")
+    expect(realtimeText).not.toContain("nhập sao kê ngân hàng")
+    expect(container.textContent).not.toContain("Xem trên sao kê công khai →")
+
+    for (const [key, isRealtimeReconciled] of [
+      ["safe-false", false],
+      ["safe-default", undefined],
+    ] as const) {
+      await act(async () => {
+        root.render(
+          createElement(
+            DonationStatus,
+            {
+              key,
+              code: "GVABCDEFG",
+              initial: { status: "awaiting_transfer", received_amount: 0 },
+              qrExpired: false,
+              qrMsLeft: 60_000,
+              expiredNote: createElement("p", null, "Expired"),
+              ...(isRealtimeReconciled !== undefined ? { isRealtimeReconciled } : {}),
+            },
+            createElement("p", null, "QR instructions")
+          )
+        )
+      })
+      const statementText = container.querySelector('[role="status"]')?.textContent ?? ""
+      expect(statementText).toContain("nhập sao kê ngân hàng")
+      expect(statementText).not.toContain("<60 giây")
+    }
+  })
+
+  it("reveals the print:hidden public statement verify link live once polling transitions to received", async () => {
+    vi.useFakeTimers()
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "received", received_amount: 250_000 }),
+    } as Response)
+
+    await act(async () => {
+      root.render(
+        createElement(
+          DonationStatus,
+          {
+            code: "GVABCDEFG",
+            initial: { status: "awaiting_transfer", received_amount: 0 },
+            qrExpired: false,
+            qrMsLeft: 60_000,
+            expiredNote: createElement("p", null, "Expired"),
+            receipt: { ...RECEIPT_CONTEXT, issuedAt: null },
+            isRealtimeReconciled: true,
+            publicStatementHref: "/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG",
+          },
+          createElement("p", null, "QR instructions")
+        )
+      )
+    })
+
+    expect(container.querySelector('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]')).toBeNull()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+
+    const verifyLink = container.querySelector('a[href="/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"]')
+    expect(verifyLink).not.toBeNull()
+    expect(verifyLink?.textContent).toBe("Xem trên sao kê công khai →")
+    expect(verifyLink?.className).toContain("min-h-11")
+    expect(verifyLink?.className).toContain("print:hidden")
+    expect(verifyLink?.parentElement?.className).toContain("print:hidden")
+  })
+
+  it("omits the public statement verify link when publicStatementHref is null or unsafe", async () => {
+    for (const [key, href] of [
+      ["null-href", null],
+      ["undefined-href", undefined],
+      ["external-href", "https://evil.example/chien-dich/nuoi-em/sao-ke?q=GVABCDEFG"],
+      ["js-href", "javascript:alert(1)"],
+      ["traversal-href", "/chien-dich/../admin/sao-ke?q=GVABCDEFG"],
+      ["protocol-rel-href", "//evil.example/chien-dich/nuoi-em/sao-ke"],
+    ] as const) {
+      await act(async () => {
+        root.render(
+          createElement(
+            DonationStatus,
+            {
+              key,
+              code: "GVABCDEFG",
+              initial: { status: "received", received_amount: 250_000 },
+              qrExpired: false,
+              qrMsLeft: 0,
+              expiredNote: createElement("p", null, "Expired"),
+              ...(href !== undefined ? { publicStatementHref: href } : {}),
+            },
+            createElement("p", null, "QR instructions")
+          )
+        )
+      })
+      expect(container.textContent).not.toContain("Xem trên sao kê công khai →")
+      expect(container.querySelector("a")).toBeNull()
+    }
+  })
+})

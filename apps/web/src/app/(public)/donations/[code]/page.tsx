@@ -4,6 +4,7 @@ import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 
 import { DonationStatus } from "@/components/DonationStatus"
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { TransferDetails } from "@/components/TransferDetails"
 import { Callout } from "@/components/ui/Callout"
 import { Money } from "@/components/ui/Money"
@@ -14,7 +15,10 @@ import { getPublicOrganizer, isPublicStatus, type CampaignStatus } from "@/lib/c
 import { donationTrackingPath, qrExpiresAt } from "@/lib/contributions"
 import { isDonationReceiptEligible } from "@/lib/donation-receipt"
 import { NEW_CODE_EVERY_MONTH, periodEnd, periodLabel, planDonationPayable, planQrUntil } from "@/lib/plans"
+import { SLUG_PATTERN } from "@/lib/slug"
 import { dbAs, dbService } from "@/lib/supabase"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 import {
   acceptsDonations,
   donationCookieToken,
@@ -112,10 +116,18 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
   // A received donation, or one on a closed campaign, shows no payment details,
   // so its page does not depend on the account lookup. Public organizer info
   // is fetched strictly through the anonymous client for public campaigns only.
-  const [account, organizer] = await Promise.all([
+  // Safe-Mode-gated realtime (<60s) reconciliation check fails closed to false.
+  const [account, organizer, isRealtimeReconciled] = await Promise.all([
     !received && open ? paymentAccount(service, donation.campaign_id) : Promise.resolve(null),
     isPublicCampaign ? getPublicOrganizer(dbAs(), campaign.id).catch(() => null) : Promise.resolve(null),
+    isTingeeConfigured()
+      ? hasCampaignRealtimeReconcile(service, campaign.id).catch(() => false)
+      : Promise.resolve(false),
   ])
+  const publicStatementHref =
+    isPublicCampaign && campaign.slug.length <= 80 && SLUG_PATTERN.test(campaign.slug)
+      ? `/chien-dich/${encodeURIComponent(campaign.slug)}/sao-ke?q=${encodeURIComponent(donation.reference_code)}`
+      : null
 
   const closedNote = (
     <Callout tone="warning" title="Chiến dịch hiện không nhận chuyển khoản">
@@ -305,6 +317,11 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
           )}
         </aside>
         <div className="min-w-0 lg:col-span-8 lg:row-start-1 print:w-full">
+          {isRealtimeReconciled && (
+            <div className="mb-3 print:hidden">
+              <RealtimeReconcileBadge showInfoTip />
+            </div>
+          )}
           <DonationStatus
             code={donation.reference_code}
             initial={{ status: donation.status, received_amount: Number(donation.received_amount) }}
@@ -313,6 +330,8 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
             expiredNote={expiredNote}
             thankYou={thankYou}
             receipt={receipt}
+            isRealtimeReconciled={isRealtimeReconciled}
+            publicStatementHref={publicStatementHref}
           >
             {instructions}
           </DonationStatus>
