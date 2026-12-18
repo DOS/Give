@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
@@ -9,6 +10,13 @@ import { campaignPledgeHref, type PublicAmbassadorRef } from "@/lib/ambassadors"
 import type { PublicCampaign } from "@/lib/campaigns"
 import { formatDateTime, formatVnd } from "@/lib/format"
 import { deliveryMonth, isSoldOut, isTierExpired, type PublicRewardTier } from "@/lib/pledges"
+
+/** Accessible name for the `<60s` pledge reconciliation `<InfoTip>` trigger (DESIGN.md 6). */
+export const PLEDGE_REALTIME_INFOTIP_LABEL = "Giải thích về đối soát tự động dưới 60 giây khi dự án đạt mục tiêu"
+
+/** Plain-Vietnamese explanation combining 0 ₫ upfront guarantee with post-100% `<60s` VietQR reconciliation. */
+export const PLEDGE_REALTIME_EXPLANATION =
+  "Trong thời gian gọi vốn bạn cam kết 0 ₫ thu trước. Khi dự án đạt 100% mục tiêu và mở đợt thanh toán, khoản chuyển khoản VietQR đúng mã cam kết sẽ được xác nhận tự động dưới 60 giây và tiền đi thẳng vào tài khoản ngân hàng của dự án."
 
 export interface PublicPledgePreviewProps {
   campaign: Pick<PublicCampaign, "slug" | "title" | "min_contribution" | "payment_window_days">
@@ -25,6 +33,8 @@ export interface PublicPledgePreviewProps {
   loginReturnPath: string
   /** Server render timestamp ISO string for deterministic Early Bird expiry checks. */
   nowIso: string
+  /** Whether the campaign's bound bank account has active `<60s` automatic reconciliation (DOS/Give#895). */
+  isRealtimeReconciled?: boolean
 }
 
 function formatTierQuota(tier: Pick<PublicRewardTier, "quantity_limit" | "quantity_remaining">): string | null {
@@ -79,6 +89,7 @@ export function PublicPledgePreview({
   activeAmbassadorRef,
   loginReturnPath,
   nowIso,
+  isRealtimeReconciled = false,
 }: PublicPledgePreviewProps) {
   const now = new Date(nowIso)
   const verifiedRefCode = activeAmbassadorRef?.ref_code ?? null
@@ -177,6 +188,15 @@ export function PublicPledgePreview({
             {campaign.payment_window_days} ngày; nếu dự án chưa đạt mục tiêu, cam kết tự động hủy.
           </InfoTip>
         </div>
+        {isRealtimeReconciled && (
+          <div data-pledge-realtime-reconcile className="flex flex-wrap items-center gap-2 text-sm">
+            <RealtimeReconcileBadge />
+            <span className="text-muted">Xác nhận VietQR tự động dưới 60 giây sau khi đạt 100% mục tiêu.</span>
+            <InfoTip id="pledge-preview-realtime-reconcile-info" label={PLEDGE_REALTIME_INFOTIP_LABEL} variant="info">
+              {PLEDGE_REALTIME_EXPLANATION}
+            </InfoTip>
+          </div>
+        )}
       </div>
 
       {activeAmbassadorRef && (

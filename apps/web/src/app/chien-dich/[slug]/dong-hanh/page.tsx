@@ -4,8 +4,10 @@ import { notFound, redirect } from "next/navigation"
 import { cache, type ReactNode } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Money } from "@/components/ui/Money"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { RefCode } from "@/components/ui/RefCode"
@@ -21,13 +23,15 @@ import { formatDateTime, formatVnd } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { acceptsPledges, isTierExpired, isTierUnavailable, NO_REWARD, readShippingAddress } from "@/lib/pledges"
 import { SLUG_PATTERN } from "@/lib/slug"
-import { dbAs } from "@/lib/supabase"
+import { dbAs, dbService } from "@/lib/supabase"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 import { isSessionRejected } from "@/server/contributions"
 import { listPublicTiers, organizesCampaign, ownPledgesOnCampaign } from "@/server/pledges"
 
 import { cancelPledge, savePledge } from "./actions"
 import { PledgeForm, type PledgeDefaults } from "./PledgeForm"
-import { PublicPledgePreview } from "./PublicPledgePreview"
+import { PLEDGE_REALTIME_EXPLANATION, PLEDGE_REALTIME_INFOTIP_LABEL, PublicPledgePreview } from "./PublicPledgePreview"
 
 const FALLBACK_METADATA: Metadata = {
   title: "Ủng hộ dự án",
@@ -40,6 +44,16 @@ const loadPublicCampaign = cache(async (slug: string) => {
   const campaign = await getCampaignBySlug(db, slug)
   return { campaign, db }
 })
+
+async function loadCampaignRealtimeReconcile(publicCampaignId: string): Promise<boolean> {
+  if (!isTingeeConfigured()) return false
+  try {
+    return await hasCampaignRealtimeReconcile(dbService(), publicCampaignId)
+  } catch (error: unknown) {
+    console.error("pledge page: realtime reconciliation status lookup failed", error)
+    return false
+  }
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params
@@ -165,9 +179,10 @@ export default async function PledgePage({
     const { campaign, db: anonDb } = loaded
     if (campaign.type !== "back") redirect(`/chien-dich/${slug}`)
 
-    const [tiers, activeAmbassadorRef] = await Promise.all([
+    const [tiers, activeAmbassadorRef, isRealtimeReconciled] = await Promise.all([
       listPublicTiers(anonDb, campaign.id),
       refParam ? getPublicAmbassadorRef(anonDb, campaign.id, refParam).catch(() => null) : Promise.resolve(null),
+      loadCampaignRealtimeReconcile(campaign.id),
     ])
 
     const now = new Date()
@@ -190,6 +205,7 @@ export default async function PledgePage({
           activeAmbassadorRef={activeAmbassadorRef}
           loginReturnPath={loginReturnPath}
           nowIso={now.toISOString()}
+          isRealtimeReconciled={isRealtimeReconciled}
         />
       </PledgePageShell>
     )
@@ -199,15 +215,17 @@ export default async function PledgePage({
 
   let campaign, tiers, pledges, own
   let activeAmbassadorRef: PublicAmbassadorRef | null = null
+  let isRealtimeReconciled = false
   try {
     campaign = await getCampaignBySlug(db, slug)
     if (!campaign || !isPublicStatus(campaign.status)) notFound()
     if (campaign.type !== "back") redirect(`/chien-dich/${slug}`)
-    ;[tiers, pledges, own, activeAmbassadorRef] = await Promise.all([
+    ;[tiers, pledges, own, activeAmbassadorRef, isRealtimeReconciled] = await Promise.all([
       listPublicTiers(db, campaign.id),
       ownPledgesOnCampaign(db, session.user.id, campaign.id),
       organizesCampaign(db, campaign.id, session.user.id),
       refParam ? getPublicAmbassadorRef(db, campaign.id, refParam).catch(() => null) : Promise.resolve(null),
+      loadCampaignRealtimeReconcile(campaign.id),
     ])
   } catch (error) {
     if (isSessionRejected(error)) redirect(`/auth/login?return_path=${encodeURIComponent(returnPath)}`)
@@ -235,6 +253,21 @@ export default async function PledgePage({
 
   return (
     <PledgePageShell campaign={campaign}>
+      {isRealtimeReconciled && (
+        <div
+          data-pledge-realtime-reconcile
+          className="flex flex-wrap items-center gap-2 rounded-md bg-surface px-4 py-3 text-sm text-fg"
+        >
+          <RealtimeReconcileBadge />
+          <span className="text-muted">
+            0 ₫ thu trước · Xác nhận VietQR tự động dưới 60 giây sau khi đạt 100% mục tiêu.
+          </span>
+          <InfoTip id="pledge-auth-realtime-reconcile-info" label={PLEDGE_REALTIME_INFOTIP_LABEL} variant="info">
+            {PLEDGE_REALTIME_EXPLANATION}
+          </InfoTip>
+        </div>
+      )}
+
       {later && (
         <Callout title="Bạn đã có cam kết cho dự án này">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">

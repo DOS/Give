@@ -2,7 +2,7 @@
 /** PledgePage RSC routing, public preview, OG metadata, defaults and visibility (DOS/Give#216 & #820). */
 import type { ComponentProps } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { PublicCampaign } from "@/lib/campaigns"
 import { formatVnd } from "@/lib/format"
@@ -24,7 +24,12 @@ interface MockSession {
   accessToken: string
 }
 
-const state = vi.hoisted(() => ({ handler: (() => undefined) as Handler, calls: [] as Call[] }))
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+  serviceHandler: (() => undefined) as Handler,
+  serviceCalls: [] as Call[],
+}))
 const getSessionMock = vi.hoisted(() =>
   vi.fn(async (): Promise<MockSession | null> => ({
     user: { id: USER, email: null, name: "Lan Nguyễn" },
@@ -33,6 +38,7 @@ const getSessionMock = vi.hoisted(() =>
 )
 const requireSessionMock = vi.hoisted(() => vi.fn())
 const dbAsMock = vi.hoisted(() => vi.fn((_token?: string) => fakeDb((call) => state.handler(call), state.calls)))
+const dbServiceMock = vi.hoisted(() => vi.fn(() => fakeDb((call) => state.serviceHandler(call), state.serviceCalls)))
 const notFoundMock = vi.hoisted(() =>
   vi.fn((): never => {
     throw new Error("NEXT_NOT_FOUND")
@@ -50,7 +56,7 @@ vi.mock("react", async (importOriginal) => {
 })
 vi.mock("next/navigation", () => ({ notFound: notFoundMock, redirect: redirectMock }))
 vi.mock("@/lib/auth/session", () => ({ getSession: getSessionMock, requireSession: requireSessionMock }))
-vi.mock("@/lib/supabase", () => ({ dbAs: dbAsMock }))
+vi.mock("@/lib/supabase", () => ({ dbAs: dbAsMock, dbService: dbServiceMock }))
 vi.mock("./actions", () => ({ savePledge: vi.fn(async () => null), cancelPledge: vi.fn(async () => null) }))
 // Keep the real form markup while observing the defaults the RSC passes across the client boundary.
 vi.mock("./PledgeForm", async (importOriginal) => {
@@ -172,11 +178,17 @@ function formProps(): ComponentProps<typeof PledgeForm> {
 beforeEach(() => {
   vi.clearAllMocks()
   state.calls.length = 0
+  state.serviceCalls.length = 0
+  state.serviceHandler = () => undefined
   getSessionMock.mockResolvedValue({
     user: { id: USER, email: null, name: "Lan Nguyễn" },
     accessToken: "backer-token",
   })
   setup()
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () => {
@@ -832,6 +844,125 @@ describe("PledgePage (/chien-dich/[slug]/dong-hanh, DOS/Give#216 & #820)", () =>
       expect(doc.querySelector('input[name="ambassador_ref"]')).toBeNull()
       expect(doc.body.textContent).not.toContain("qua lời kêu gọi của")
       expect(state.calls.some((c) => c.target === "rpc:public_ambassador_ref")).toBe(false)
+    })
+  })
+
+  describe("realtime (<60s) reconciliation badge (DOS/Give#895)", () => {
+    const ACC_ID = "99999999-9999-4999-8999-999999999999"
+
+    function enableActiveTingeeLink() {
+      vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
+        }
+        if (call.target === "tingee_links") {
+          return { data: [{ receiving_account_id: ACC_ID }] }
+        }
+        return undefined
+      }
+    }
+
+    it("surfaces RealtimeReconcileBadge with honest 0 ₫ + post-100% <60s context on unauthenticated PublicPledgePreview", async () => {
+      getSessionMock.mockResolvedValue(null)
+      enableActiveTingeeLink()
+
+      const { html, doc } = await renderPage()
+
+      const block = doc.querySelector("[data-pledge-realtime-reconcile]")
+      expect(block).not.toBeNull()
+      expect(block?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+      expect(block?.textContent).toContain("Xác nhận VietQR tự động dưới 60 giây sau khi đạt 100% mục tiêu.")
+
+      const tooltip = doc.querySelector("#pledge-preview-realtime-reconcile-info")
+      expect(tooltip?.getAttribute("role")).toBe("tooltip")
+      expect(tooltip?.textContent).toContain("0 ₫ thu trước")
+      expect(tooltip?.textContent).toContain("dưới 60 giây")
+
+      // Unique IDs, semantic tokens only, zero jargon, and zero leaked account IDs
+      const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+      expect(new Set(ids).size).toBe(ids.length)
+      expect(html).not.toContain(ACC_ID)
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|amber|red)-/
+      )
+      expect(doc.body.textContent).not.toMatch(/all-or-nothing|zero-custody|append-only|\bTingee\b/i)
+      expect(state.serviceCalls.map((c) => c.target)).toEqual(["account_bindings", "tingee_links"])
+    })
+
+    it("surfaces RealtimeReconcileBadge with honest 0 ₫ + post-100% <60s context on authenticated PledgePage", async () => {
+      enableActiveTingeeLink()
+
+      const { html, doc } = await renderPage()
+
+      const block = doc.querySelector("[data-pledge-realtime-reconcile]")
+      expect(block).not.toBeNull()
+      expect(block?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+      expect(block?.textContent).toContain("0 ₫ thu trước")
+      expect(block?.textContent).toContain("dưới 60 giây sau khi đạt 100% mục tiêu")
+
+      const tooltip = doc.querySelector("#pledge-auth-realtime-reconcile-info")
+      expect(tooltip?.getAttribute("role")).toBe("tooltip")
+      expect(tooltip?.textContent).toContain("0 ₫ thu trước")
+
+      const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+      expect(new Set(ids).size).toBe(ids.length)
+      expect(html).not.toContain(ACC_ID)
+      expect(state.serviceCalls.map((c) => c.target)).toEqual(["account_bindings", "tingee_links"])
+    })
+
+    it("omits the badge cleanly in Safe Mode without touching dbService (both signed-in and signed-out)", async () => {
+      vi.stubEnv("TINGEE_CLIENT_ID", "")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+
+      const authRes = await renderPage()
+      expect(authRes.doc.querySelector("[data-pledge-realtime-reconcile]")).toBeNull()
+      expect(authRes.html).not.toContain("Đối soát tự động")
+      expect(dbServiceMock).not.toHaveBeenCalled()
+
+      getSessionMock.mockResolvedValue(null)
+      const guestRes = await renderPage()
+      expect(guestRes.doc.querySelector("[data-pledge-realtime-reconcile]")).toBeNull()
+      expect(guestRes.html).not.toContain("Đối soát tự động")
+      expect(dbServiceMock).not.toHaveBeenCalled()
+    })
+
+    it("omits the badge cleanly when Tingee link is inactive or fails closed on pre-migration 42P01 error", async () => {
+      vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+
+      // 1. Bound account has no active Tingee link
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
+        }
+        if (call.target === "tingee_links") return { data: [] }
+        return undefined
+      }
+      const inactiveRes = await renderPage()
+      expect(inactiveRes.doc.querySelector("[data-pledge-realtime-reconcile]")).toBeNull()
+
+      // 2. Pre-migration 42P01 error -> fails closed without crashing /dong-hanh
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: ACC_ID }] }
+        }
+        if (call.target === "tingee_links") {
+          return { error: { code: "42P01", message: "missing table" } }
+        }
+        return undefined
+      }
+      try {
+        getSessionMock.mockResolvedValue(null)
+        const fallbackRes = await renderPage()
+        expect(fallbackRes.doc.querySelector("[data-public-pledge-preview]")).not.toBeNull()
+        expect(fallbackRes.doc.querySelector("[data-pledge-realtime-reconcile]")).toBeNull()
+        expect(warnSpy).toHaveBeenCalled()
+      } finally {
+        warnSpy.mockRestore()
+      }
     })
   })
 })
