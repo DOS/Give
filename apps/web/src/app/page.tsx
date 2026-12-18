@@ -9,6 +9,7 @@ import { FeaturedReceipt } from "@/components/home/FeaturedReceipt"
 import { MoneyFlowDiagram } from "@/components/home/MoneyFlowDiagram"
 import { ButtonLink } from "@/components/ui/Button"
 import { HeartIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
   DEFAULT_DISCOVERY,
@@ -34,7 +35,8 @@ export const metadata: Metadata = {
     siteName: "Give",
     locale: "vi_VN",
     title: "Give – Gây quỹ minh bạch",
-    description: "Gây quỹ từ thiện và dự án sáng tạo, minh bạch từng đồng. Một sản phẩm của DOS.",
+    description:
+      "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS.",
     url: "/",
   },
 }
@@ -138,8 +140,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
             </h1>
             <p className="mt-3 max-w-[52ch] text-base text-muted sm:mt-6 sm:text-lg">
-              Tiền đi thẳng vào tài khoản của chiến dịch. Give ghi lại từng giao dịch và công khai cho mọi người cùng
-              xem.
+              Tiền đi thẳng vào tài khoản của chiến dịch. Give đối soát tự động dưới 60 giây cho 15 ngân hàng, hỗ trợ
+              sao kê 47 ngân hàng NAPAS và công khai cho mọi người cùng xem.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}
@@ -253,11 +255,24 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         aria-labelledby="minh-bach-heading"
         className="container-page scroll-mt-20 py-16 lg:py-24"
       >
-        <h2 id="minh-bach-heading" className="text-h2 text-balance">
-          Tiền đi thẳng vào tài khoản chiến dịch
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="minh-bach-heading" className="text-h2 text-balance">
+            Tiền đi thẳng vào tài khoản chiến dịch
+          </h2>
+          <InfoTip
+            id="home-realtime-banks-info"
+            label="Danh sách 15 ngân hàng đối soát tự động dưới 60 giây và 47 ngân hàng NAPAS"
+          >
+            Đối soát tự động dưới 60 giây cho 15 ngân hàng: 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank,
+            Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV,
+            Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank). Toàn bộ 47
+            ngân hàng NAPAS (bao gồm Techcombank, VietinBank) đều hỗ trợ đối soát sao kê CSV/Excel kiêm đối soát chéo
+            chống trùng.
+          </InfoTip>
+        </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Không qua ví trung gian: mọi giao dịch VietQR được khớp mã tự động và công khai kèm chứng từ giải ngân.
+          Không qua ví trung gian, 0% phí nền tảng: mọi giao dịch VietQR được khớp tự động dưới 60 giây cho 15 ngân hàng
+          và đối soát sao kê cho 47 ngân hàng NAPAS, công khai kèm chứng từ giải ngân.
         </p>
         <MoneyFlowDiagram />
         <div className="mt-6">

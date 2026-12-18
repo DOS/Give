@@ -33,10 +33,11 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(metadata.title).toBe("Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền")
     expect(metadata.description).toContain("không giữ tiền")
     expect(metadata.description).toContain("0% phí nền tảng")
+    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(metadata.description).toContain("47 ngân hàng NAPAS")
     expect(metadata.description).toContain("PDF/CSV/Excel")
     expect(metadata.description).not.toContain("9 ngân hàng Việt Nam")
-    expect(metadata.description).not.toContain("5 ngân hàng")
+    expect(metadata.description).not.toMatch(/\b5 ngân hàng\b/)
     expect(metadata.alternates?.canonical).toBe("/gioi-thieu")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -62,9 +63,12 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(text).toContain("Nghị định 93/2021")
     expect(text).toContain("DOS Labs Vietnam")
     expect(text).toContain("47 ngân hàng NAPAS")
+    expect(text).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(text).toContain("đối soát chéo chống trùng")
     expect(text).toContain("PDF gốc kỹ thuật số")
     expect(text).toContain("9 mẫu sao kê")
-    expect(text).not.toContain("5 ngân hàng")
+    expect(text).not.toContain("Give chỉ tiếp nhận sao kê ngân hàng")
+    expect(text).not.toMatch(/\b5 ngân hàng\b/)
     expect(text).not.toContain("5 mẫu sao kê")
     expect(text).not.toContain("9 ngân hàng phổ biến")
 
@@ -78,6 +82,17 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       "TPBank",
       "VietinBank",
       "Sacombank",
+      "PGBank",
+      "Co-opBank",
+      "MBBank",
+      "Vietcombank cá nhân",
+      "OCB",
+      "VPBank cá nhân",
+      "Agribank",
+      "VIB",
+      "MSB",
+      "HDBank",
+      "ShinhanBank",
     ]) {
       expect(text).toContain(bank)
     }
@@ -181,14 +196,18 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       expect(label.length).toBeGreaterThan(10)
       expect(label).not.toMatch(/^[?i]$/i)
     }
-    expect(html).not.toMatch(/zero-custody|append-only|all-or-nothing/i)
+    expect(html).not.toMatch(
+      /zero-custody|append-only|all-or-nothing|webhook|HMAC-SHA512|sub-merchant|Master Merchant/i
+    )
     for (const copy of [
       doc.body.textContent ?? "",
       String(metadata.title ?? ""),
       String(metadata.description ?? ""),
       doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
     ]) {
-      expect(copy).not.toMatch(/zero-custody|append-only|all-or-nothing|\bRAM\b/i)
+      expect(copy).not.toMatch(
+        /zero-custody|append-only|all-or-nothing|webhook|HMAC-SHA512|sub-merchant|Master Merchant|\bRAM\b|\bBigInt\b/i
+      )
     }
 
     // Zero legacy English internal links.
@@ -206,5 +225,7 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(parsed["@type"]).toBe("FAQPage")
     expect(parsed.mainEntity).toHaveLength(ABOUT_FAQS.length)
     expect(parsed.mainEntity[0].name).toBe(ABOUT_FAQS[0].question)
+    expect(parsed.mainEntity[0].acceptedAnswer.text).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(parsed.mainEntity[0].acceptedAnswer.text).not.toContain("Give chỉ tiếp nhận sao kê ngân hàng")
   })
 })

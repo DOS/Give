@@ -7,13 +7,14 @@ import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { BankIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 import { AssistantPageClient } from "./AssistantPageClient"
 
 const PAGE_TITLE = "Trợ lý AI Give · Hỏi đáp minh bạch thiện nguyện & Nghị định 93"
 const PAGE_DESCRIPTION =
-  "Trợ lý AI tiếng Việt do DOS Claw vận hành giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và cách nhận diện chiến dịch rủi ro trên Give."
+  "Trợ lý AI tiếng Việt do DOS Claw vận hành giải đáp trực tiếp về Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên góp, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS, lập dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện chiến dịch rủi ro trên Give."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -38,7 +39,7 @@ export const ASSISTANT_PAGE_FAQS: readonly {
     id: "assistant-what-it-helps",
     question: "Trợ lý AI Give (vận hành bởi DOS Claw) hỗ trợ được những nội dung nào?",
     answer:
-      "Trợ lý AI Give giải đáp nhanh bằng tiếng Việt các quy định chính của Nghị định 93/2021/NĐ-CP: tài khoản chuyên biệt (Điều 17), trần tiếp nhận không quá 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân thực hiện thông báo và dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài phạm vi Nghị định 93 không chịu trần 90 ngày này), giải ngân và công khai sao kê (Điều 18–20). Ngoài ra trợ lý còn hướng dẫn về mô hình nền tảng không giữ tiền quyên góp, lập bảng dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện dấu hiệu cờ đỏ với DOSafe.",
+      "Trợ lý AI Give giải đáp nhanh bằng tiếng Việt các quy định chính của Nghị định 93/2021/NĐ-CP: tài khoản chuyên biệt (Điều 17), trần tiếp nhận không quá 90 ngày đối với tổ chức vận động thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8 (trừ trường hợp thực hiện theo cam kết với tổ chức, cá nhân đóng góp; cá nhân thực hiện thông báo và dừng nhận đúng hạn theo Khoản 2 Điều 17; các đợt hỗ trợ bệnh nhân mắc bệnh hiểm nghèo theo Điều 22–24 và mục đích thiện nguyện ngoài phạm vi Nghị định 93 không chịu trần 90 ngày này), giải ngân và công khai sao kê (Điều 18–20). Ngoài ra trợ lý còn hướng dẫn về mô hình nền tảng không giữ tiền quyên góp, đối soát tự động dưới 60 giây cho 15 ngân hàng (4 ngân hàng liên kết tài khoản thực và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch) kết hợp sao kê 47 ngân hàng NAPAS, lập bảng dự toán & mốc giải ngân, tài trợ đối ứng CSR 1:1 và nhận diện dấu hiệu cờ đỏ với DOSafe.",
   },
   {
     id: "assistant-not-legal-advice",
@@ -73,9 +74,9 @@ const ASSISTANT_TOPICS: readonly {
     id: "topic-decree-93",
     icon: <LedgerIcon width={24} height={24} />,
     badge: "Nghị định 93/2021",
-    title: "Tuân thủ tài khoản chuyên biệt & công khai sao kê",
+    title: "Tuân thủ tài khoản chuyên biệt, đối soát dưới 60 giây & sao kê",
     description:
-      "Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24), phối hợp UBND địa phương và chuẩn công khai sao kê.",
+      "Hỏi nhanh về Điều 17–20 Nghị định 93/2021/NĐ-CP, trần tiếp nhận tối đa 90 ngày đối với vận động thiên tai, dịch bệnh, sự cố (Khoản 2 Điều 8, phân biệt với hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24), đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS.",
     href: "/nghi-dinh-93",
     linkLabel: "Mở công cụ tự kiểm tra Nghị định 93 →",
   },
@@ -128,8 +129,8 @@ export default function PublicAssistantPage() {
             <h1 className="mt-4 max-w-[26ch] text-h1-phone tracking-tight sm:text-h1">{PAGE_TITLE}</h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Hỏi đáp tức thì bằng tiếng Việt về quy định Nghị định 93/2021/NĐ-CP, mô hình nền tảng không giữ tiền quyên
-              góp, cách lập dự toán &amp; mốc giải ngân, tài trợ đối ứng CSR 1:1 và cách kiểm tra độ tin cậy chiến dịch
-              trên Give.
+              góp, đối soát tự động dưới 60 giây cho 15 ngân hàng kèm sao kê 47 ngân hàng NAPAS, cách lập dự toán &amp;
+              mốc giải ngân, tài trợ đối ứng CSR 1:1 và kiểm tra độ tin cậy chiến dịch trên Give.
             </p>
 
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
@@ -197,9 +198,21 @@ export default function PublicAssistantPage() {
         aria-labelledby="assistant-topics-heading"
         className="container-page scroll-mt-24 pt-16 lg:pt-24"
       >
-        <h2 id="assistant-topics-heading" className="text-h2">
-          3 nhóm chủ đề Trợ lý AI Give hỗ trợ nhanh
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="assistant-topics-heading" className="text-h2">
+            3 nhóm chủ đề Trợ lý AI Give hỗ trợ nhanh
+          </h2>
+          <InfoTip
+            id="assistant-realtime-banks-info"
+            label="Danh sách 15 ngân hàng đối soát tự động dưới 60 giây và 47 ngân hàng NAPAS"
+          >
+            Đối soát tự động dưới 60 giây cho 15 ngân hàng: 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank,
+            Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV,
+            Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank), giữ nguyên
+            nguyên tắc không giữ tiền và 0% phí nền tảng. Toàn bộ 47 ngân hàng NAPAS (bao gồm Techcombank, VietinBank)
+            hỗ trợ tải lên sao kê CSV/Excel kiêm đối soát chéo chống trùng.
+          </InfoTip>
+        </div>
         <p className="mt-2 max-w-[68ch] text-muted">
           Mỗi câu trả lời đều bám sát bộ chuẩn minh bạch thực hành của Give và dẫn trực tiếp tới công cụ phù hợp để bạn
           kiểm tra hoặc lập hồ sơ ngay.

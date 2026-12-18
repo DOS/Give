@@ -46,6 +46,8 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
   it("omits dead route revalidate and exports canonical/OpenGraph metadata", () => {
     expect("revalidate" in pageModule).toBe(false)
     expect(metadata.title).toBe("Minh bạch & Sổ cái công khai")
+    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(metadata.description).toContain("47 ngân hàng NAPAS")
     expect(metadata.alternates?.canonical).toBe("/minh-bach")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -164,6 +166,32 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(mechanismSection?.querySelector("#mechanism-immutable-ledger-info")?.getAttribute("data-slot")).toBe(
       "infotip-popover"
     )
+    const realtimeBanksInfo = mechanismSection?.querySelector("#mechanism-realtime-15-banks-info")
+    expect(realtimeBanksInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+    for (const bank of [
+      "ACB",
+      "TPBank",
+      "PGBank",
+      "Co-opBank",
+      "MBBank",
+      "BIDV",
+      "Vietcombank cá nhân",
+      "OCB",
+      "VPBank cá nhân",
+      "Sacombank",
+      "Agribank",
+      "VIB",
+      "MSB",
+      "HDBank",
+      "ShinhanBank",
+      "Techcombank",
+      "VietinBank",
+    ]) {
+      expect(realtimeBanksInfo?.textContent).toContain(bank)
+    }
+    expect(html).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(html).toContain("đối soát chéo chống trùng")
+    expect(html).not.toContain("Give chỉ ghi nhận giao dịch từ sao kê ngân hàng")
     expect(verifySection?.querySelector("#verify-step-search-info")?.getAttribute("data-slot")).toBe("infotip-popover")
     for (const trigger of Array.from(doc.querySelectorAll('[data-slot="infotip-trigger"]'))) {
       const label = trigger.getAttribute("aria-label")?.trim() ?? ""
@@ -184,7 +212,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
     ]) {
       expect(copy).not.toMatch(
-        /zero-custody|append-only|all-or-nothing|zero-PII|Web\s*Crypto|UTF-8\s*BOM|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])/iu
+        /zero-custody|append-only|all-or-nothing|zero-PII|Web\s*Crypto|UTF-8\s*BOM|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])(?:BigInt|RAM|PII)(?![\p{L}\p{N}_])/iu
       )
     }
 

@@ -14,7 +14,7 @@ export function AssistantPageClient() {
       sendButtonVariant="primary"
       headingLevel="h3"
       titleVi="Trợ lý AI Give (powered by DOS Claw)"
-      subtitleVi="Đặt câu hỏi bằng tiếng Việt về Nghị định 93/2021, mô hình không giữ tiền, dự toán, đối ứng CSR 1:1 và phòng chống gian lận."
+      subtitleVi="Đặt câu hỏi bằng tiếng Việt về Nghị định 93/2021, mô hình không giữ tiền, đối soát tự động dưới 60 giây cho 15 ngân hàng, dự toán, đối ứng CSR 1:1 và phòng chống gian lận."
     />
   )
 }

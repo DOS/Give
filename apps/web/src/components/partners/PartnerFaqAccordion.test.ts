@@ -30,6 +30,12 @@ const FORBIDDEN_ENGINEERING_TOKENS = [
   "WebP",
   "AI Gateway",
   "mã QR vector",
+  "webhook",
+  "HMAC-SHA512",
+  "sub-merchant",
+  "Master Merchant",
+  "Zero-Custody",
+  "zero-custody",
 ] as const
 
 function countSentences(paragraph: string): number {
@@ -105,8 +111,14 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
     expect(organizerText).toContain("VietQR")
     expect(organizerText).toContain("xác minh")
     expect(organizerText).toContain("Nghị định 93")
+    expect(organizerText).toContain("dưới 60 giây")
+    expect(organizerText).toContain("15 ngân hàng")
+    expect(organizerText).toContain("PGBank")
+    expect(organizerText).toContain("Co-opBank")
+    expect(organizerText).toContain("ShinhanBank")
+    expect(organizerText).toContain("đối soát chéo chống trùng")
     expect(organizerText).toContain("47 ngân hàng NAPAS")
-    expect(organizerText).not.toContain("5 ngân hàng")
+    expect(organizerText).not.toMatch(/\b5 ngân hàng\b/)
     expect(organizerText).not.toContain("9 ngân hàng phổ biến")
     for (const bank of [
       "MB Bank",

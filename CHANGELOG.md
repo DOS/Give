@@ -12,6 +12,68 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v50 (2026-12-18)
+
+Changes on `dev` since Give v49 (`cc8fc6a0`, concurrent `createMerchant`
+double-click race guard, caller-authenticated `resume_link:<uuid>`
+paused-account display & redaction on `/admin/inbound`, and SHA-pinned
+`actions/setup-python` CI bump — pure app-layer & CI release, zero database
+migrations, zero new environment variables, `6,580/6,580` Vitest tests across
+`566` files):
+
+- Concurrent `createMerchant` Double-Click Race Guard & `/admin/inbound`
+  Paused-Account Display (`#875` / `#876`, `e34d6ef0`): re-checks
+  `findOrganizerTingeeMerchantId` right before throwing
+  `TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT` when post-`createMerchant`
+  `getVaPaging` detects existing VAs (reusing `created.merchantId` and skipping
+  redundant `setOrganizerTingeeMerchantId` on match; failing closed on `null`,
+  mismatch, or DB error) and documents the Tingee `/v1/merchant/create`
+  empty-sub-merchant API boundary in `client.ts`; resolves `resume_link:<uuid>`
+  alert reasons on `/admin/inbound` via caller-authenticated `dbAs`
+  (`listTingeeReconcileResumeLinks` — zero `dbService()`, never selects
+  `session_nonce`, rethrows expired JWT `PGRST301`/`PGRST303`, degrades cleanly
+  on missing table/lookup errors) to render plain-Vietnamese masked paused
+  receiving accounts (`Tạm dừng tại tài khoản: <bank> · ****1234 · <name>`,
+  `tabular-nums`, semantic tokens only) with safe fallback to short link ID and
+  redaction of raw stack traces, PII, and `>= 6`-digit runs (`6,580/6,580`
+  Vitest tests).
+- CI Action Dependency Update (`#873`, `0b51680c`, Dependabot): bumps
+  SHA-pinned `actions/setup-python` from `7.0.0` to `7.1.0`
+  (`6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`) in
+  `.github/workflows/deploy-vercel-prebuilt.yml`.
+
+### Give v49 (2026-12-18)
+
+Changes on `dev` since Give v48 (`b2db8936`, Give v47–v48 docs sync + Tingee
+Production 7 public webhook sender IPs and 3 Opus P2 hardening items — pure
+app-layer & docs release, zero database migrations, zero new environment
+variables):
+
+- Tingee Opus P2 Hardening — Reconcile Deadline Anchoring & Counters, Bare-Nonce
+  `bank-link` Allowlist & Cross-Product Sub-Merchant Guard (`#869` / `#871`,
+  `f1ab173a`): anchors `reconcile_deadline_exceeded` alerts in `reconcile.ts`
+  and `/api/cron/reconcile-accounts` to the sweep's daily pivot link across
+  continuation hops (`nextCursor = <pivotId>:<resumeId>`, non-colliding
+  `dedupeRef` `link:<scopeId>:deadline:<vietnamToday>`, always populating
+  `reason: "resume_link:<resumeLink.id>"`) and adds explicit
+  `alertsAlreadyDismissed` accounting; aligns the bare-nonce `bank-link`
+  pre-insert allowlist in `apps/web/src/app/api/webhooks/tingee/route.ts` with
+  `findPendingTingeeLinkByNonce` (preserving signature-first verification,
+  fail-open on transient DB lookup error, silent
+  `200 {"code":"00","message":"Success"}` drop with zero DB writes for
+  unmatched/foreign traffic); adds a post-`createMerchant` / pre-persist
+  `getVaPaging` cross-product conflict guard in `links.ts` &
+  `me/accounts/actions.ts` failing closed with
+  `TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT` (plain-Vietnamese user copy) before
+  `setOrganizerTingeeMerchantId` and failing closed on transient `getVaPaging`
+  errors while remaining retry-safe after transient persist failure.
+- Give v47–v48 Docs Sync & Tingee Production Webhook Sender IPs (`#868` /
+  `#870`, `cf252bc8`): syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`,
+  `docs/Give-Technical-Design.md` (Sections 5.3 & 7), and
+  `docs/research/tingee.md` (Section 11 with the 7 public Production webhook
+  sender IPs from `baas.tingee.vn/webhook`) through Give v47–v48 LIVE on
+  Production (`https://give.vn`).
+
 ### Give v48 (2026-12-18)
 
 Changes on `dev` since Give v47 (`8d77747f`, Per-Organizer Tingee Sub-Merchant
@@ -4945,6 +5007,8 @@ Promoted with JOY's approval:
   for `Công ty TNHH DOS` (`baas.tingee.vn`), which was subsequently activated
   in Give v47–v48 below.
 
+### On Production (2026-12-18)
+
 - **Give v47 (`#855`, `#859`, M2 Tingee Production Activation & Durable
   Reconcile Staff Alerts):** Give `main` merged `dev` through `PR #861` (merge
   commit `8d77747f3ab7f7e73f825d76ef8e88e97bda496b`, Vercel deployment
@@ -4980,3 +5044,46 @@ Promoted with JOY's approval:
   via `give.payment_account()` (`#863` / `PR #865`, `2fd27f11`). Updated
   Production webhook `Give Production M2` to `QR code` -> `Tất cả` +
   `Liên kết ngân hàng` ON, retry `10s / 5 / 60s`, Blacklist empty, auth `Give`.
+
+- **Give v49 (`#868`, `#869`, Give v47–v48 Docs Sync & Tingee Opus P2
+  Hardening):** Give `main` merged `dev` through `PR #872` (merge commit
+  `cc8fc6a09dd52e7b6ac772ae65e052a3f2b3e2b8`, Vercel deployment
+  `dpl_7ZbW3X58JQZksAD83LCMPD9fcWX8`, zero new database migrations, zero new
+  environment variables, `$0` Vercel AI Gateway spend, verified live on
+  `https://give.vn`, `2026-12-18`), deploying Give v47–v48 docs sync + Tingee
+  Production 7 public webhook sender IPs (`#868` / `PR #870`, `cf252bc8`) and
+  3 Opus P2 hardening items across `reconcile.ts` (pivot-anchored
+  `reconcile_deadline_exceeded` + `alertsAlreadyDismissed` counter),
+  `api/webhooks/tingee/route.ts` (bare-nonce `bank-link` pre-insert allowlist),
+  and `links.ts` (post-`createMerchant` `getVaPaging` cross-product conflict
+  guard `TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT`) (`#869` / `PR #871`,
+  `f1ab173a`).
+
+- **Give v50 (`#875`, `#873`, Concurrent `createMerchant` Race Guard,
+  `/admin/inbound` Paused-Account Display & CI Bump):** Give `main` merged `dev`
+  through `PR #877` (merge commit `f66433cc1d4b3b73cb1e16bff46e8dbefc09329a`,
+  Vercel deployment `dpl_6N2eadmZSAkfVVyhTycmYC82XnwQ`, zero new database
+  migrations, zero new environment variables, `$0` Vercel AI Gateway spend,
+  verified live on `https://give.vn`, `2026-12-18`), deploying the concurrent
+  `createMerchant` double-click race guard in `links.ts` + caller-authenticated
+  (`dbAs`) `resume_link:<uuid>` paused-account display & safe Vietnamese
+  redaction on `/admin/inbound` (`#875` / `PR #876`, `e34d6ef0`, `6,580/6,580`
+  Vitest tests) and Dependabot SHA-pinned `actions/setup-python` `7.0.0 -> 7.1.0`
+  (`PR #873`, `0b51680c`).
+
+- **Cross-Repo Production Closure (`#94`) & DOS Claw Production Pre-Staging
+  (`#874`) (`2026-12-18`):**
+  - Closed `DOS/Give#94` (`done:`) after confirming both halves of Give
+    account-deletion protection are LIVE on Production: Step 1 Give DB
+    tombstone trigger & `give.account_deletion_blockers(uuid)` (`DOS/DOS.Me#2255`
+    -> Prod `DOS/DOS.Me#2259`, `da8fadd4`) and Step 2 DOS.Me deletion preflight,
+    `DELETE /account` retry/409 blocker contract & `id.dos.me` UI
+    (`DOS/DOS.Me#2769`, `PR #2772` -> Prod `PR #2786`, `aebfd99d`, LIVE on
+    `https://id.dos.me` & `https://api.dos.me`).
+  - Pre-staged `DOS/Give#874` (DOS Claw Production `give-prod` activation):
+    EC P-256 `DOSCLAW_PRIVATE_KEY_PEM` (`kid: give-prod-2026-12`) stored
+    encrypted in Vercel Production (`metados/give`) alongside
+    `GIVE_ASSISTANT_SESSION_SECRET`; `parseDosClawConfig()` continues to fail
+    closed into `deterministic_fallback` (`$0` Vercel AI Gateway spend) until
+    `DOS/DOS.AI#10062` / `#7053` and `DOS/DOS.Me#2965` unblock Production
+    `agent_id` & `grant_id` issuance.

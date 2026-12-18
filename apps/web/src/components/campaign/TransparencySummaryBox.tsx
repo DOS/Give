@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { ShieldIcon } from "@/components/ui/icons"
 import { campaignReportHref } from "@/lib/campaign-dossier"
@@ -20,11 +21,14 @@ export function TransparencySummaryBox({
   slug,
   summary,
   showImpactReportLink = summary.has_impact_report,
+  isRealtimeReconciled = false,
 }: {
   slug: string
   summary: CampaignTransparencySummary
   /** Only render the `#bao-cao-tong-ket` anchor when the report section is actually mounted. */
   showImpactReportLink?: boolean
+  /** Renders the "Đối soát tự động <60 giây" trust badge with `<InfoTip>` when active (DOS/Give#879). */
+  isRealtimeReconciled?: boolean
 }) {
   const pct = disbursedPercent(summary)
   const unexplained = unexplainedTotal(summary)
@@ -40,10 +44,13 @@ export function TransparencySummaryBox({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <ShieldIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
-          <div>
-            <h2 id="transparency-summary-heading" className="text-base font-semibold text-fg">
-              Tóm tắt minh bạch sao kê
-            </h2>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="transparency-summary-heading" className="text-base font-semibold text-fg">
+                Tóm tắt minh bạch sao kê
+              </h2>
+              {isRealtimeReconciled && <RealtimeReconcileBadge showInfoTip />}
+            </div>
             <p className="mt-1 text-sm text-muted">
               {summary.last_statement_at
                 ? `Sao kê cập nhật lúc ${formatDateTime(summary.last_statement_at)}`

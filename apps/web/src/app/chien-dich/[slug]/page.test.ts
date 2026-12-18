@@ -11,7 +11,7 @@ import { Writable } from "node:stream"
 import { Window } from "happy-dom"
 import { cloneElement, createElement, isValidElement, type ReactElement, type ReactNode } from "react"
 import { renderToPipeableStream, renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { REPORT_REASON_LABELS, REPORT_REASONS } from "@/lib/campaign-reports"
 import type { CampaignStatus, PublicCampaign } from "@/lib/campaigns"
@@ -3861,5 +3861,116 @@ describe("CampaignPage ?amount= prefill & sponsor match DonateForm bridge (DOS/G
       expect(amountInput.getAttribute("value")).toBe("")
       expect(donateSection.querySelector("[data-donate-impact-preview]")?.getAttribute("data-active")).toBeNull()
     }
+  })
+})
+
+describe("CampaignPage realtime (<60s) reconciliation badge (DOS/Give#879)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  function setupTransparencySummary() {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:campaign_transparency_summary") {
+        return {
+          data: [
+            {
+              campaign_id: CAMPAIGN,
+              last_statement_at: "2026-11-20T08:00:00Z",
+              matched_incoming_total: 10_000_000,
+              disbursable_total: 10_000_000,
+              disbursed_total: 5_000_000,
+              refunded_total: 0,
+              evidence_count: 6,
+              unexplained_inbound_count: 0,
+              unexplained_out_count: 0,
+              has_impact_report: false,
+              impact_report_published_at: null,
+              milestone_rollups: [],
+            },
+          ],
+        }
+      }
+      return baseAnon(call)
+    }
+  }
+
+  it("derives realtime badge directly from paymentAccount().tingee_link_mode with zero extra DB calls and zero PII leakage", async () => {
+    setupTransparencySummary()
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "bank",
+            bank_bin: "970416",
+            account_number: "9988776655",
+            account_name: "QUY BAN MAY",
+            tingee_va_account_number: "VA9988776655",
+            tingee_link_mode: "va",
+          },
+        }
+      }
+      return undefined
+    }
+
+    const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    const box = doc.querySelector("[data-transparency-summary]")
+    expect(box).not.toBeNull()
+    expect(box?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+    expect(box?.querySelector('button[data-slot="infotip-trigger"]')).not.toBeNull()
+    expect(box?.textContent).toContain("trong vòng 60 giây, tiền vẫn đi thẳng vào tài khoản ngân hàng của chiến dịch.")
+    // Zero extra DB calls: only rpc:payment_account ran on service client
+    expect(state.serviceCalls.map((c) => c.target)).toEqual(["rpc:payment_account"])
+    // Zero PII or raw account numbers inside TransparencySummaryBox
+    expect(box?.innerHTML).not.toContain("9988776655")
+    expect(box?.innerHTML).not.toContain("VA9988776655")
+  })
+
+  it("hides realtime badge in Safe Mode (!isTingeeConfigured()) and when account has no tingee_link_mode", async () => {
+    setupTransparencySummary()
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "bank",
+            bank_bin: "970416",
+            account_number: "9988776655",
+            account_name: "QUY BAN MAY",
+            tingee_link_mode: "real_account",
+          },
+        }
+      }
+      return undefined
+    }
+
+    // Safe Mode: Tingee env unset -> badge hidden even if payment_account carries tingee_link_mode
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    const safeHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(safeHtml).not.toContain("Đối soát tự động")
+
+    // Tingee configured, but unlinked account -> badge hidden
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "bank",
+            bank_bin: "970436",
+            account_number: "0123456789",
+            account_name: "QUY BAN MAY",
+            tingee_link_mode: null,
+          },
+        }
+      }
+      return undefined
+    }
+    const unlinkedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    expect(unlinkedHtml).not.toContain("Đối soát tự động")
   })
 })

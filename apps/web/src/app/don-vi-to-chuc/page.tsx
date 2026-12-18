@@ -23,7 +23,7 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động"
 const PAGE_DESCRIPTION =
-  "Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát sao kê tự động và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
+  "Gây quỹ thiện nguyện 0% phí nền tảng trên Give.vn. Tiền ủng hộ đi thẳng về tài khoản ngân hàng qua VietQR, đối soát tự động dưới 60 giây cho 15 ngân hàng, sao kê 47 ngân hàng NAPAS và xuất Hồ sơ minh bạch theo Nghị định 93/2021."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -62,16 +62,21 @@ const CORE_PILLARS: readonly CorePillar[] = [
   {
     id: "direct-bank",
     icon: <QrCodeIcon width={24} height={24} />,
-    title: "Tiền về thẳng tài khoản qua VietQR",
+    title: "Tiền về thẳng tài khoản & đối soát tự động dưới 60 giây",
     description:
-      "Give.vn không giữ hộ tiền. Người ủng hộ quét mã VietQR kèm mã đối chiếu riêng để chuyển trực tiếp vào tài khoản ngân hàng đã xác minh của ban tổ chức.",
+      "Give.vn không giữ hộ tiền. Người ủng hộ quét mã VietQR kèm mã đối chiếu riêng để chuyển trực tiếp vào tài khoản ngân hàng đã xác minh của ban tổ chức; giao dịch được ghi nhận tự động dưới 60 giây cho 15 ngân hàng.",
+    info: {
+      id: "pillar-realtime-banks-info",
+      label: "Danh sách 15 ngân hàng đối soát tự động dưới 60 giây",
+      text: "Gồm 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank, Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV, Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank), giữ nguyên nguyên tắc không giữ tiền và 0% phí nền tảng. Techcombank, VietinBank và các ngân hàng NAPAS khác đối soát qua tải lên sao kê CSV/Excel.",
+    },
   },
   {
     id: "decree-93",
     icon: <LedgerIcon width={24} height={24} />,
     title: "Hồ sơ Nghị định 93 (A4/PDF + QR) & đối soát sao kê tự động",
     description:
-      "Nhập sao kê CSV/Excel tự động cho 47 ngân hàng NAPAS để khớp từng khoản thu và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",
+      "Nhập sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng NAPAS để khớp từng khoản thu, đối soát chéo chống trùng cho cả tài khoản đã bật tự động và công khai chứng từ giải ngân. In hoặc lưu Báo cáo minh bạch khổ A4/PDF ngay trên trình duyệt kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",
     info: {
       id: "pillar-decree-93-info",
       label: "Danh sách ngân hàng có mẫu sao kê chuyên biệt và quy trình báo cáo Nghị định 93",
@@ -110,8 +115,8 @@ export default function ForOrganizersPage() {
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Dành cho quỹ thiện nguyện, câu lạc bộ tình nguyện, tổ chức xã hội và cá nhân vận động cộng đồng. Nhận trọn
-              vẹn 100% số tiền ủng hộ qua VietQR, đối soát sao kê tự động và công khai minh bạch chuẩn Nghị định
-              93/2021.
+              vẹn 100% số tiền ủng hộ qua VietQR, đối soát tự động dưới 60 giây cho 15 ngân hàng kèm sao kê 47 ngân hàng
+              NAPAS và công khai minh bạch chuẩn Nghị định 93/2021.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
               <ButtonLink href="/tao-chien-dich" size="lg" className="max-sm:w-full">
@@ -133,7 +138,8 @@ export default function ForOrganizersPage() {
           Ba cam kết cốt lõi cho ban tổ chức trên Give.vn
         </h2>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền và giảm tải công việc tổng hợp sao kê thủ công.
+          Không khấu trừ tiền thiện nguyện, không giam giữ dòng tiền, đối soát tự động dưới 60 giây cho 15 ngân hàng và
+          hỗ trợ sao kê toàn bộ 47 ngân hàng NAPAS.
         </p>
 
         <ul className="mt-6 grid gap-6 md:grid-cols-3">
@@ -269,7 +275,7 @@ export default function ForOrganizersPage() {
       <PartnerFaqAccordion
         id="hoi-dap-to-chuc"
         heading="Câu hỏi thường gặp cho Tổ chức & Nhà vận động"
-        description="Giải đáp về chính sách 0% phí nền tảng, tài khoản nhận trực tiếp qua VietQR, quy trình xác minh và cơ hội kết nối tài trợ đối ứng 1:1."
+        description="Giải đáp về chính sách 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng, sao kê 47 ngân hàng NAPAS, quy trình xác minh và kết nối tài trợ đối ứng 1:1."
         items={ORGANIZER_FAQS}
         className="container-page pt-16 lg:pt-24"
       />
@@ -284,8 +290,9 @@ export default function ForOrganizersPage() {
             Đăng ký gói đồng hành xác minh cùng Give.vn
           </h2>
           <p className="mt-2 max-w-[68ch] text-muted">
-            Cần hỗ trợ xác minh pháp nhân, thiết lập mẫu nhập sao kê ngân hàng hoặc giới thiệu chiến dịch tới doanh
-            nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ Give.vn đồng hành từ ngày đầu.
+            Cần hỗ trợ xác minh pháp nhân, bật đối soát tự động dưới 60 giây cho 15 ngân hàng, thiết lập sao kê 47 ngân
+            hàng NAPAS hoặc giới thiệu chiến dịch tới doanh nghiệp tài trợ đối ứng 1:1? Để lại thông tin để đội ngũ
+            Give.vn đồng hành từ ngày đầu.
           </p>
           <div className="mt-6">
             <PilotInquiryForm track="organizer" id="organizer-pilot-form" />

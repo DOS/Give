@@ -8,7 +8,7 @@ import { QUICK_PROMPTS_BY_MODE } from "@/lib/dosclaw-chat/types"
 import PublicAssistantPage, { ASSISTANT_PAGE_FAQS, metadata } from "./page"
 
 const FORBIDDEN_JARGON_REGEX =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 function renderPublicAssistantPage() {
   const html = renderToStaticMarkup(createElement(PublicAssistantPage)).replace(/\u00a0/g, " ")
@@ -21,6 +21,8 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(metadata.title).toContain("Trợ lý AI Give")
     expect(metadata.description).toContain("DOS Claw")
     expect(metadata.description).toContain("Nghị định 93/2021")
+    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(metadata.description).toContain("47 ngân hàng NAPAS")
     expect(metadata.alternates?.canonical).toBe("/tro-ly")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -158,8 +160,39 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(text).toContain("Điều 22–24")
     expect(text).toContain("bệnh hiểm nghèo")
     expect(text).toContain("mô hình nền tảng không giữ tiền quyên góp")
+    expect(text).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(text).toContain("47 ngân hàng NAPAS")
     expect(text).toContain("bộ hướng dẫn cục bộ tất định")
     expect(text).toContain("không đi qua cổng chuyển tiếp AI bên thứ ba")
+
+    const realtimeInfo = doc.querySelector("#assistant-realtime-banks-info")
+    expect(realtimeInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+    for (const bank of [
+      "ACB",
+      "TPBank",
+      "PGBank",
+      "Co-opBank",
+      "MBBank",
+      "BIDV",
+      "Vietcombank cá nhân",
+      "OCB",
+      "VPBank cá nhân",
+      "Sacombank",
+      "Agribank",
+      "VIB",
+      "MSB",
+      "HDBank",
+      "ShinhanBank",
+      "Techcombank",
+      "VietinBank",
+    ]) {
+      expect(realtimeInfo?.textContent).toContain(bank)
+    }
+    for (const trigger of Array.from(doc.querySelectorAll<HTMLButtonElement>('[data-slot="infotip-trigger"]'))) {
+      const label = trigger.getAttribute("aria-label")?.trim() ?? ""
+      expect(label.length).toBeGreaterThan(10)
+      expect(label).not.toMatch(/^[?i]$/i)
+    }
 
     const publicDecree93Prompt = QUICK_PROMPTS_BY_MODE.public.find((p) => p.id === "public-decree93")
     expect(publicDecree93Prompt?.promptVi).toContain("Khoản 2 Điều 8")
