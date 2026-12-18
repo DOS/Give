@@ -1,11 +1,21 @@
 // @vitest-environment happy-dom
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
 
 import { QUICK_PROMPTS_BY_MODE } from "@/lib/dosclaw-chat/types"
+import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
-import PublicAssistantPage, { ASSISTANT_PAGE_FAQS, metadata } from "./page"
+import PublicAssistantPage, { ASSISTANT_PAGE_FAQS, buildAssistantPageFaqs, generateMetadata } from "./page"
+
+function stubTingeeEnv(config: { configured: boolean; enabledBanks?: string }): void {
+  vi.stubEnv("TINGEE_CLIENT_ID", config.configured ? "client-test" : "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", config.configured ? "secret-test" : "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", config.enabledBanks ?? "")
+}
 
 const FORBIDDEN_JARGON_REGEX =
   /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
@@ -16,20 +26,44 @@ function renderPublicAssistantPage() {
   return { html, doc }
 }
 
+beforeEach(() => {
+  stubTingeeEnv({ configured: false })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
-  it("exports canonical Vietnamese SEO metadata for /tro-ly", () => {
-    expect(metadata.title).toContain("Trợ lý AI Give")
-    expect(metadata.description).toContain("DOS Claw")
-    expect(metadata.description).toContain("Nghị định 93/2021")
-    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(metadata.description).toContain("47 ngân hàng NAPAS")
-    expect(metadata.alternates?.canonical).toBe("/tro-ly")
-    expect(metadata.openGraph).toMatchObject({
+  it("exports dynamic canonical Vietnamese SEO metadata for /tro-ly across runtime Tingee states", () => {
+    // Safe Mode
+    const safeMetadata = generateMetadata()
+    expect(safeMetadata.title).toContain("Trợ lý AI Give")
+    expect(safeMetadata.description).toContain("DOS Claw")
+    expect(safeMetadata.description).toContain("Nghị định 93/2021")
+    expect(safeMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(safeMetadata.description).not.toContain("dưới 60 giây")
+    expect(safeMetadata.description).not.toContain("15 ngân hàng")
+    expect(safeMetadata.alternates?.canonical).toBe("/tro-ly")
+    expect(safeMetadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
       url: "/tro-ly",
     })
+
+    // Prod default: ACB-only (1 bank)
+    stubTingeeEnv({ configured: true })
+    const acbMetadata = generateMetadata()
+    expect(acbMetadata.description).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(acbMetadata.description).not.toContain("15 ngân hàng")
+
+    // Full 15-bank rollout
+    stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
+    const fullMetadata = generateMetadata()
+    expect(fullMetadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(fullMetadata.description).toContain("47 ngân hàng NAPAS")
   })
 
   it("enforces DESIGN.md invariants: single H1, max 1 .btn-primary per section, zero nested .card .card, semantic tokens only, canonical Vietnamese links", () => {
@@ -151,6 +185,9 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
   })
 
   it("aligns 90-day guidance with Decree 93 Article 8.2, documents truthful DOS Claw + deterministic fallback, and eliminates raw engineering jargon (DOS/Give#838)", () => {
+    stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
+    const metadata = generateMetadata()
+    const fullFaqs = buildAssistantPageFaqs(getPublicTingeeRealtimeSummary())
     const { doc } = renderPublicAssistantPage()
     const text = doc.body.textContent ?? ""
 
@@ -174,9 +211,9 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
       "Co-opBank",
       "MBBank",
       "BIDV",
-      "Vietcombank cá nhân",
+      "Vietcombank (cá nhân)",
       "OCB",
-      "VPBank cá nhân",
+      "VPBank (cá nhân)",
       "Sacombank",
       "Agribank",
       "VIB",
@@ -205,7 +242,7 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
     expect(String(metadata.description ?? "")).not.toMatch(FORBIDDEN_JARGON_REGEX)
     expect(text).not.toMatch(FORBIDDEN_JARGON_REGEX)
 
-    for (const faq of ASSISTANT_PAGE_FAQS) {
+    for (const faq of [...ASSISTANT_PAGE_FAQS, ...fullFaqs]) {
       expect(faq.question).not.toMatch(FORBIDDEN_JARGON_REGEX)
       expect(faq.answer).not.toMatch(FORBIDDEN_JARGON_REGEX)
     }
@@ -216,5 +253,39 @@ describe("PublicAssistantPage (/tro-ly, DOS/Give#574)", () => {
         expect(prompt.promptVi).not.toMatch(FORBIDDEN_JARGON_REGEX)
       }
     }
+  })
+
+  it("gates /tro-ly copy truthfully across Safe Mode (0 banks), ACB-only (1 bank), and partial rollout (DOS/Give#886)", () => {
+    // 1. Safe Mode (0 banks)
+    stubTingeeEnv({ configured: false })
+    const safeRender = renderPublicAssistantPage()
+    expect(safeRender.html).toContain("47 ngân hàng NAPAS")
+    expect(safeRender.html).not.toContain("15 ngân hàng")
+    expect(safeRender.html).not.toContain("dưới 60 giây")
+    expect(safeRender.doc.querySelector("#assistant-realtime-banks-info")).toBeNull()
+    expect(ASSISTANT_PAGE_FAQS[0].answer).not.toContain("15 ngân hàng")
+    expect(ASSISTANT_PAGE_FAQS[0].answer).not.toContain("dưới 60 giây")
+
+    // 2. Prod default: ACB-only (1 bank)
+    stubTingeeEnv({ configured: true })
+    const acbRender = renderPublicAssistantPage()
+    expect(acbRender.html).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbRender.html).not.toContain("15 ngân hàng")
+    expect(acbRender.html).not.toContain("tài khoản định danh VA")
+    const acbInfo = acbRender.doc.querySelector("#assistant-realtime-banks-info")
+    expect(acbInfo).not.toBeNull()
+    expect(acbInfo?.textContent).toContain("ACB")
+    expect(acbInfo?.textContent).not.toContain("ShinhanBank")
+    expect(acbInfo?.textContent).not.toContain("Co-opBank")
+
+    // 3. Partial rollout (2 banks: ACB + VPBank)
+    stubTingeeEnv({ configured: true, enabledBanks: "970416,970432" })
+    const partialRender = renderPublicAssistantPage()
+    expect(partialRender.html).toContain("dưới 60 giây cho 2 ngân hàng")
+    expect(partialRender.html).not.toContain("15 ngân hàng")
+    const partialInfo = partialRender.doc.querySelector("#assistant-realtime-banks-info")
+    expect(partialInfo?.textContent).toContain("ACB")
+    expect(partialInfo?.textContent).toContain("VPBank (cá nhân)")
+    expect(partialInfo?.textContent).not.toContain("Vietcombank")
   })
 })

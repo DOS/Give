@@ -9,7 +9,10 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { discoveryHref, type CampaignType } from "@/lib/campaigns"
+import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
+
+vi.mock("server-only", () => ({}))
 
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
@@ -20,7 +23,7 @@ vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.handler(call), state.calls),
 }))
 
-const { default: HomePage, metadata } = await import("./page")
+const { default: HomePage, generateMetadata } = await import("./page")
 
 interface FixtureRow {
   n: number
@@ -178,6 +181,9 @@ async function renderHome(params: { login_error?: string } = {}) {
 beforeEach(() => {
   state.calls.length = 0
   setupHome([])
+  vi.stubEnv("TINGEE_CLIENT_ID", "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", "")
 })
 
 afterEach(() => {
@@ -185,8 +191,9 @@ afterEach(() => {
 })
 
 describe("HomePage (/, DOS/Give#233)", () => {
-  it("exports canonical and OpenGraph metadata for the front door", () => {
-    expect(metadata).toEqual({
+  it("generates runtime-accurate canonical and OpenGraph metadata for Safe Mode, ACB-only, partial, and 15-bank configs (DOS/Give#886)", () => {
+    // Safe Mode (default when Tingee env vars are unset)
+    expect(generateMetadata()).toEqual({
       alternates: { canonical: "/" },
       openGraph: {
         type: "website",
@@ -194,10 +201,28 @@ describe("HomePage (/, DOS/Give#233)", () => {
         locale: "vi_VN",
         title: "Give – Gây quỹ minh bạch",
         description:
-          "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS.",
+          "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS. Một sản phẩm của DOS.",
         url: "/",
       },
     })
+
+    // Prod default (ACB only, 1 bank)
+    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+    const acbMeta = generateMetadata()
+    expect(acbMeta.openGraph?.description).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbMeta.openGraph?.description).not.toContain("15 ngân hàng")
+
+    // Partial rollout (2 banks)
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423")
+    expect(generateMetadata().openGraph?.description).toContain("dưới 60 giây cho 2 ngân hàng")
+
+    // Full 15-bank rollout
+    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
+    expect(generateMetadata().openGraph?.description).toBe(
+      "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS."
+    )
   })
 
   describe("empty-site state (0 live campaigns, DOS/Give#536)", () => {
@@ -302,38 +327,19 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(wayLinks.every((l) => l.href?.startsWith("/chien-dich"))).toBe(true)
 
       // Visual Money-Flow diagram (with /minh-bach charter link) and bottom organizer band render cleanly.
+      // Default env has Tingee unconfigured (Safe Mode): 47 NAPAS statement-only, zero <60s claim, zero Tingee bank InfoTip.
       const trustStrip = doc.querySelector("#minh-bach")
       expect(trustStrip).toBeTruthy()
       expect(trustStrip!.querySelector("#minh-bach-heading")?.textContent.trim()).toBe(
         "Tiền đi thẳng vào tài khoản chiến dịch"
       )
-      expect(hero.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
       expect(hero.textContent).toContain("47 ngân hàng NAPAS")
-      expect(trustStrip!.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
+      expect(hero.textContent).not.toContain("dưới 60 giây")
+      expect(hero.textContent).not.toContain("15 ngân hàng")
       expect(trustStrip!.textContent).toContain("47 ngân hàng NAPAS")
-      const homeBanksInfo = trustStrip!.querySelector("#home-realtime-banks-info")
-      expect(homeBanksInfo?.getAttribute("data-slot")).toBe("infotip-popover")
-      for (const bank of [
-        "ACB",
-        "TPBank",
-        "PGBank",
-        "Co-opBank",
-        "MBBank",
-        "BIDV",
-        "Vietcombank cá nhân",
-        "OCB",
-        "VPBank cá nhân",
-        "Sacombank",
-        "Agribank",
-        "VIB",
-        "MSB",
-        "HDBank",
-        "ShinhanBank",
-        "Techcombank",
-        "VietinBank",
-      ]) {
-        expect(homeBanksInfo?.textContent).toContain(bank)
-      }
+      expect(trustStrip!.textContent).not.toContain("dưới 60 giây")
+      expect(trustStrip!.textContent).not.toContain("15 ngân hàng")
+      expect(trustStrip!.querySelector("#home-realtime-banks-info")).toBeNull()
       expect(html).not.toMatch(/webhook|HMAC-SHA512|sub-merchant|Master Merchant|zero-custody|BigInt/i)
       expect(trustStrip!.querySelector("[data-money-flow-diagram]")).toBeTruthy()
       expect(trustStrip!.querySelectorAll("[data-money-flow-step]")).toHaveLength(3)
@@ -349,6 +355,59 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(organizerBand.querySelector('a[href="/doanh-nghiep"]')?.textContent?.trim()).toBe(
         "Tài trợ đối ứng CSR 1:1 →"
       )
+    })
+
+    it("gates homepage realtime copy and #home-realtime-banks-info strictly on TINGEE_ENABLED_BANKS (ACB-only, partial, and full 15 banks, DOS/Give#886)", async () => {
+      // 1-bank Prod default (ACB only)
+      vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+      const acb = await renderHome()
+      expect(acb.html).toContain("dưới 60 giây cho ngân hàng ACB")
+      expect(acb.html).not.toContain("15 ngân hàng")
+      const acbInfo = acb.doc.querySelector("#home-realtime-banks-info")
+      expect(acbInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+      expect(acbInfo?.textContent).toContain("ACB (liên kết tài khoản thực)")
+      expect(acbInfo?.textContent).not.toMatch(/tài khoản định danh|\bVA\b|TPBank|VPBank|ShinhanBank/)
+
+      // Partial rollout (3 banks: ACB, TPBank, VPBank)
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423,970432")
+      const partial = await renderHome()
+      expect(partial.html).toContain("dưới 60 giây cho 3 ngân hàng")
+      expect(partial.html).not.toContain("15 ngân hàng")
+      const partialInfo = partial.doc.querySelector("#home-realtime-banks-info")
+      expect(partialInfo?.textContent).toContain("2 ngân hàng liên kết tài khoản thực (ACB, TPBank)")
+      expect(partialInfo?.textContent).toContain("VPBank (cá nhân)")
+      expect(partialInfo?.textContent).not.toContain("ShinhanBank")
+
+      // Full 15-bank rollout
+      vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
+      const full = await renderHome()
+      expect(full.html).toContain("dưới 60 giây cho 15 ngân hàng")
+      const fullInfo = full.doc.querySelector("#home-realtime-banks-info")
+      expect(fullInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+      for (const bank of [
+        "ACB",
+        "TPBank",
+        "PGBank",
+        "Co-opBank",
+        "MBBank",
+        "BIDV",
+        "Vietcombank (cá nhân)",
+        "OCB",
+        "VPBank (cá nhân)",
+        "Sacombank",
+        "Agribank",
+        "VIB",
+        "MSB",
+        "HDBank",
+        "ShinhanBank",
+        "Techcombank",
+        "VietinBank",
+      ]) {
+        expect(fullInfo?.textContent).toContain(bank)
+      }
+      expect(full.html).not.toMatch(/webhook|HMAC-SHA512|sub-merchant|Master Merchant|zero-custody|BigInt/i)
     })
   })
 
