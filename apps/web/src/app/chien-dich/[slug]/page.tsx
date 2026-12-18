@@ -68,6 +68,7 @@ import { listPublicCampaignSponsorMatches, type PublicCampaignSponsorMatch } fro
 import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { canEditImpactReport } from "@/lib/transparency"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
 import { acceptsDonations, paymentAccount } from "@/server/contributions"
 import { listPublicTiers, organizesCampaign } from "@/server/pledges"
 import { buildServerPosterData } from "@/server/viral-sharing"
@@ -364,6 +365,7 @@ export default async function CampaignPage({
   const pitchVideo =
     youtubeMedia.find((m): m is YoutubeMediaRow & { youtube_id: string } => isValidYoutubeId(m.youtube_id)) ?? null
   const canDonate = donationsOpen && account !== null
+  const isRealtimeReconciled = Boolean(account?.tingee_link_mode) && isTingeeConfigured()
   const ownProject = pledgesOpen && ownCampaign
   const canPledge = pledgesOpen && !ownProject
   // create_donation_plan also needs an end date and the usable account canDonate checked.
@@ -917,7 +919,11 @@ export default async function CampaignPage({
             <div className="min-w-0 space-y-8 max-lg:order-4 lg:col-span-8 lg:row-start-3 lg:pt-2">
               {isPublicLiveOrEnded && (
                 <Suspense fallback={<TransparencySummarySkeleton />}>
-                  <CampaignTransparencySection slug={campaign.slug} loaders={loaders} />
+                  <CampaignTransparencySection
+                    slug={campaign.slug}
+                    loaders={loaders}
+                    isRealtimeReconciled={isRealtimeReconciled}
+                  />
                 </Suspense>
               )}
               {sponsorMatches.length > 0 && (

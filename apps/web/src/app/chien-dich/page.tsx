@@ -29,7 +29,9 @@ import {
   type DiscoveryFilters,
 } from "@/lib/campaigns"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
-import { dbAs } from "@/lib/supabase"
+import { dbAs, dbService } from "@/lib/supabase"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { listRealtimeCampaignIds } from "@/server/channels/tingee/public-status"
 
 import { filterActiveLiveCampaigns, filterExploreSampleCampaigns } from "./explore-filters"
 import { ExploreFilterSheet } from "./ExploreFilterSheet"
@@ -153,6 +155,16 @@ function MenuSummary({
   )
 }
 
+async function loadRealtimeCampaignIds(publicCampaignIds: readonly string[]): Promise<Set<string>> {
+  if (publicCampaignIds.length === 0 || !isTingeeConfigured()) return new Set()
+  try {
+    return await listRealtimeCampaignIds(dbService(), publicCampaignIds)
+  } catch (error: unknown) {
+    console.error("campaigns page: realtime reconciliation status lookup failed", error)
+    return new Set()
+  }
+}
+
 async function loadDiscoveryData(db: Db, rawFilters: DiscoveryFilters, requestedLimit: number) {
   if (rawFilters.category === null) {
     // With no category filter, listPublicCampaigns never inspects categories, so
@@ -213,11 +225,12 @@ export default async function CampaignsPage({
       ? filteredLive.campaigns.length
       : Math.max(campaigns.length, rawPage.total - filteredLive.droppedCount)
   const nonPrelaunchIds = campaigns.filter((c) => c.status !== "approved").map((c) => c.id)
-  const [totals, statementFreshness] = await Promise.all([
+  const [totals, statementFreshness, realtimeCampaignIds] = await Promise.all([
     listMoneyTotals(db, nonPrelaunchIds),
     filters.sort === "recently_audited"
       ? listCampaignStatementFreshness(db, nonPrelaunchIds)
       : Promise.resolve(new Map<string, string>()),
+    loadRealtimeCampaignIds(nonPrelaunchIds),
   ])
   const status = DISCOVERY_STATUSES.find((s) => s.value === filters.status) ?? DISCOVERY_STATUSES[0]
   const sort = DISCOVERY_SORTS.find((s) => s.value === filters.sort) ?? DISCOVERY_SORTS[0]
@@ -384,6 +397,7 @@ export default async function CampaignsPage({
                   people={t ? (campaign.type === "give" ? t.supporters_count : t.backers_count) : undefined}
                   priority={index === 0}
                   lastStatementAt={statementFreshness.get(campaign.id) ?? null}
+                  isRealtimeReconciled={realtimeCampaignIds.has(campaign.id)}
                 />
               )
             })}

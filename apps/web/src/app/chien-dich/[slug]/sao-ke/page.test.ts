@@ -12,6 +12,8 @@ const SLUG = "xay-truong-ban-may"
 const state = vi.hoisted(() => ({
   anonHandler: (() => undefined) as Handler,
   anonCalls: [] as Call[],
+  serviceHandler: null as Handler | null,
+  serviceCalls: [] as Call[],
   session: null as { user: { id: string; email: string | null; name: string | null }; accessToken: string } | null,
 }))
 
@@ -33,7 +35,10 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.anonHandler(call), state.anonCalls),
   dbService: () => {
-    throw new Error("dbService must not be called on StatementPage")
+    if (!state.serviceHandler) {
+      throw new Error("dbService must not be called on StatementPage in Safe Mode")
+    }
+    return fakeDb((call) => state.serviceHandler!(call), state.serviceCalls)
   },
 }))
 vi.mock("./actions", () => ({ reportEvidence: vi.fn(async () => null) }))
@@ -102,8 +107,12 @@ function parseDoc(html: string) {
 
 beforeEach(() => {
   state.anonCalls.length = 0
+  state.serviceCalls.length = 0
+  state.serviceHandler = null
   state.session = null
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+  vi.stubEnv("TINGEE_CLIENT_ID", "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
   state.anonHandler = (call) => {
     if (call.target === "campaigns") return { data: campaignFixture("live") }
     if (call.target === "public_campaigns") return { data: TOTALS_ROW }
@@ -819,5 +828,75 @@ describe("StatementPage Decree 93 A4 print upgrade & QR verification letterhead 
     expect(doc.querySelector("[data-statement-print-footer]")?.getAttribute("class")).toContain(
       "print:break-inside-avoid"
     )
+  })
+})
+
+describe("StatementPage realtime (<60s) reconciliation badge (DOS/Give#879)", () => {
+  it("renders RealtimeReconcileBadge with <InfoTip> for active Tingee-linked campaigns and leaks zero account IDs", async () => {
+    const ACC_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: ACC_ID }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: ACC_ID }] }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+    const trigger = doc.querySelector('button[data-slot="infotip-trigger"]')
+    expect(trigger).not.toBeNull()
+    expect(trigger?.getAttribute("aria-label")).toBe("Giải thích về đối soát tự động dưới 60 giây")
+    expect(html).toContain("trong vòng 60 giây, tiền vẫn đi thẳng vào tài khoản ngân hàng của chiến dịch.")
+    expect(html).not.toContain(ACC_ID)
+    expect(state.serviceCalls.map((c) => c.target)).toEqual(["account_bindings", "tingee_links"])
+  })
+
+  it("hides badge cleanly on Safe Mode, non-active Tingee links, and pre-migration 42P01 errors", async () => {
+    // 1. Safe Mode: dbService is never invoked (serviceHandler stays null)
+    const safeHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    expect(safeHtml).not.toContain("Đối soát tự động")
+    expect(state.serviceCalls).toHaveLength(0)
+
+    // 2. Active Tingee config, but pre-migration 42P01 -> fail closed cleanly
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-1" }] }
+      }
+      if (call.target === "tingee_links") {
+        return { error: { code: "42P01", message: "missing table" } }
+      }
+      return undefined
+    }
+
+    const fallbackHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    expect(fallbackHtml).toContain("Sao kê chiến dịch")
+    expect(fallbackHtml).not.toContain("Đối soát tự động")
+    expect(warnSpy).toHaveBeenCalled()
+    warnSpy.mockRestore()
   })
 })

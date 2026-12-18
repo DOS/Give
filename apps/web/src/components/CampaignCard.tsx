@@ -4,6 +4,7 @@ import { ViewTransition } from "react"
 
 import { TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
 import { CheckIcon } from "@/components/ui/icons"
@@ -67,6 +68,7 @@ export function CampaignCard({
   priority,
   headingLevel = 3,
   hasImpactReport = false,
+  isRealtimeReconciled = false,
   lastStatementAt = null,
   viewTransition,
   id,
@@ -81,6 +83,8 @@ export function CampaignCard({
   headingLevel?: 2 | 3
   /** Shows a trust badge when the campaign has a published closing impact report (DOS/Give#314). */
   hasImpactReport?: boolean
+  /** Shows a non-interactive realtime (<60s) reconciliation badge when active Tingee link exists (DOS/Give#879). */
+  isRealtimeReconciled?: boolean
   /**
    * Verified bank statement import timestamp from give.public_campaign_statement_freshness
    * (DOS/Give#318). Strictly suppressed on non-public statuses (including pre-launch `approved`).
@@ -109,6 +113,7 @@ export function CampaignCard({
     isPublicStatus(campaign.status) && lastStatementAt && !Number.isNaN(Date.parse(lastStatementAt))
       ? lastStatementAt
       : null
+  const showRealtimeBadge = isPublicStatus(campaign.status) && isRealtimeReconciled
   const meta = prelaunch
     ? validStartsAt
       ? [`Mở ngày ${formatDate(validStartsAt)}`]
@@ -186,7 +191,10 @@ export function CampaignCard({
             {prelaunch ? (
               <Badge tone="info">Sắp ra mắt</Badge>
             ) : (
-              hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>
+              <>
+                {showRealtimeBadge && <RealtimeReconcileBadge />}
+                {hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>}
+              </>
             )}
           </div>
         </div>

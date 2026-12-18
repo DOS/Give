@@ -95,4 +95,28 @@ describe("TransparencySummaryBox (DOS/Give#314)", () => {
       expect(match[1].split(/\s+/)).toContain("min-h-11")
     }
   })
+
+  it("renders RealtimeReconcileBadge with accessible <InfoTip> when isRealtimeReconciled is true and hides it by default (DOS/Give#879)", () => {
+    const withoutRealtime = renderToStaticMarkup(
+      createElement(TransparencySummaryBox, {
+        slug: "xay-truong-ban-may",
+        summary: summaryFixture(),
+      })
+    )
+    expect(withoutRealtime).not.toContain("Đối soát tự động")
+    expect(withoutRealtime).not.toContain('data-slot="infotip-trigger"')
+
+    const withRealtime = renderToStaticMarkup(
+      createElement(TransparencySummaryBox, {
+        slug: "xay-truong-ban-may",
+        summary: summaryFixture(),
+        isRealtimeReconciled: true,
+      })
+    )
+    expect(withRealtime).toContain("Đối soát tự động &lt;60 giây")
+    expect(withRealtime).toContain('data-slot="infotip-trigger"')
+    expect(withRealtime).toContain('aria-label="Giải thích về đối soát tự động dưới 60 giây"')
+    expect(withRealtime).toContain("trong vòng 60 giây, tiền vẫn đi thẳng vào tài khoản ngân hàng của chiến dịch.")
+    expect(withRealtime).toContain("before:size-11")
+  })
 })
