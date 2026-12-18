@@ -12,13 +12,55 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
-### Unreleased (Give v47 — `dev`, `ready-for-prod`)
+### Give v48 (2026-12-18)
+
+Changes on `dev` since Give v47 (`8d77747f`, Per-Organizer Tingee Sub-Merchant
+Auto-Provisioning, Multi-Tenant Webhook Allowlist & 15-Bank Tingee Expansion
+with VA VietQR, paired with `DOS/DOS.Me#2943` / `PR #2949`, `3f60a6ae`,
+`20270120000000_give_tingee_submerchant_and_va.sql`, `58` new pgTAP tests,
+`5,060/5,060` total across `68` suites):
+
+- Multi-Tenant Tingee Webhook Allowlist & Per-Organizer Sub-Merchant
+  Auto-Provisioning (`#862` / `#864` `82050cb4` + promo hardening `#866`
+  `889d59b2`, paired with `DOS/DOS.Me#2943` / `PR #2949` `3f60a6ae`,
+  `20270120000000_give_tingee_submerchant_and_va.sql`): adds pre-insert
+  multi-tenant webhook allowlist on `POST /api/webhooks/tingee` (HMAC-SHA512
+  verified first; silently drops unknown or non-Give Master Merchant payment,
+  `bank-link`, and `bank-delete-va` events with `200 {"code":"00","message":"Success"}`
+  and zero writes to `give.inbound_events`, while preserving active/pending
+  link races and failing open on transient DB errors); adds automatic
+  per-organizer Tingee sub-merchant provisioning (`POST /v1/merchant/create`)
+  gated behind explicit opt-in (`TINGEE_AUTO_PROVISION_SUB_MERCHANT=true`,
+  fail-closed default `false`) with strong generated passwords,
+  `+84` → `0xxxxxxxxx` phone normalization, fail-closed pre-call DB schema
+  probe (`isSubMerchantSchemaReady`), and cross-organizer
+  `GIVE_TINGEE_MERCHANT_ID_IN_USE` collision guard.
+- 15-Bank Tingee Expansion & Automatic VA VietQR Rendering (`#863` / `#865`,
+  `2fd27f11`, paired with `20270120000000_give_tingee_submerchant_and_va.sql`):
+  expands supported Tingee banks (`TINGEE_ENABLED_BANKS`) to 15 banks — 4
+  real-account banks (ACB `970416`, TPBank `970423`, PGBank `970430`,
+  Co-opBank `970446`) and 11 VA-backed banks (MBBank `970422`, BIDV `970418`,
+  Vietcombank `970436` personal-only, OCB `970448`, VPBank `970432`
+  personal-only, Sacombank `970403`, Agribank `970405`, VIB `970441`, MSB
+  `970426`, HDBank `970437`, ShinhanBank `970424`) — while explicitly excluding
+  VietinBank `970415` (omits transfer content until Dynamic QR/`billId`
+  matching exists), Techcombank `970407` (remains on `statement_import`), and
+  Bảo Kim e-wallet (zero-custody invariant D3); renders VA-backed VietQR and
+  transfer instructions automatically via `give.payment_account()` and
+  `resolvePayableBankAccount()` on `/donations/[code]`, `/me/pledges/[code]`,
+  and `/me/campaigns/[id]` with plain-Vietnamese `<InfoTip>` disclosures
+  (static printable posters stay on real bank accounts).
+
+### Give v47 (2026-12-18)
 
 Changes on `dev` since Give v46 (`c5109d8f`, durable Tingee reconciliation staff
-alerts surfaced on `/admin/inbound`, paired with `DOS/DOS.Me#2926`):
+alerts surfaced on `/admin/inbound` and Give v46 docs sync, paired with
+`DOS/DOS.Me#2938`, `30eb5849`, closing `DOS/DOS.Me#2926`,
+`20270119000000_give_tingee_reconcile_alerts.sql`):
 
 - Durable Tingee Reconcile Staff Alerts on `/admin/inbound` (`#855` / `#858`,
-  `99f0e5fd`, paired with `DOS/DOS.Me#2926` / `PR #2927` + `PR #2930`
+  `99f0e5fd`, paired with `DOS/DOS.Me#2926` / `PR #2927` + `PR #2930`, promoted
+  via `DOS/DOS.Me#2938` `30eb5849`,
   `20270119000000_give_tingee_reconcile_alerts.sql`): persists all 13
   DB-allowlisted operational alert codes emitted by `reconcileTingeeAccounts`
   into `give.tingee_reconcile_alerts` via `give.record_tingee_reconcile_alert`
@@ -33,6 +75,9 @@ alerts surfaced on `/admin/inbound`, paired with `DOS/DOS.Me#2926`):
   with finance/admin `dismissTingeeReconcileAlert` (`give.dismiss_tingee_reconcile_alert`,
   required `1..1000`-char audit note recorded as `tingee_reconcile_alert.dismiss`
   in `give.audit_log`).
+- Give v46 Docs Sync: syncs `CHANGELOG.md`, `docs/Platform-Roadmap.md`, and
+  `docs/Give-Technical-Design.md` (Section 7) through Give v46 (`PR #857`,
+  `c5109d8f`) and `#855` (`#859` / `#860`, `c596ba11`).
 
 ### Give v46 (2026-12-17)
 
@@ -4896,5 +4941,42 @@ Promoted with JOY's approval:
   `PR #856`, `9b7c9f5b`), `vite` `8.4.4` / `semver` `7.8.6` lockfile security
   bump (`#846` / `PR #848`, `87e37904`), and Give v45 docs sync (`#847` /
   `PR #849`, `c626d9a8`). Live UAT E2E verified on Beta (`https://beta.give.vn`);
-  Production activation awaits only Tingee Production Master Merchant enablement
-  for `Công Ty TNHH DOS` (`baas.tingee.vn`).
+  initial Safe Mode awaited only Tingee Production Master Merchant enablement
+  for `Công ty TNHH DOS` (`baas.tingee.vn`), which was subsequently activated
+  in Give v47–v48 below.
+
+- **Give v47 (`#855`, `#859`, M2 Tingee Production Activation & Durable
+  Reconcile Staff Alerts):** Give `main` merged `dev` through `PR #861` (merge
+  commit `8d77747f3ab7f7e73f825d76ef8e88e97bda496b`, Vercel deployment
+  `dpl_EovuXN81XSJJE4wEj2SepHgM4ipW`, `$0` Vercel AI Gateway spend, verified
+  live on `https://give.vn`, `2026-12-18`) after DB promotion `DOS/DOS.Me#2938`
+  (merge commit `30eb5849`, closes `DOS/DOS.Me#2926`, migration
+  `20270119000000_give_tingee_reconcile_alerts.sql` verified live on Supabase
+  Production `gulptwduchsjcsbndmua`), deploying durable Tingee reconcile staff
+  alerts persistence + `/admin/inbound` admin alert UI (`#855` / `PR #858`,
+  `99f0e5fd`) and Give v46 docs sync (`#859` / `PR #860`, `c596ba11`). Activated
+  **M2 Tingee on Production** under Master Merchant `Công ty TNHH DOS` on
+  `https://baas.tingee.vn`, with DNS TXT `_tingee-verification.give.vn`
+  verified, isolated `Give` API credentials active, and `Give Production M2`
+  webhook (`https://give.vn/api/webhooks/tingee`) active.
+
+- **Give v48 (`#862`, `#863`, Per-Organizer Tingee Sub-Merchants, Multi-Tenant
+  Webhook Allowlist & 15-Bank VA VietQR):** Give `main` merged `dev` through
+  `PR #867` (merge commit `b2db8936cf856e3174629186da857215f0e9e78d`, Vercel
+  deployment `dpl_mVge4c9Z4W89WC6waiu5oetgDnUX`, `$0` Vercel AI Gateway spend,
+  verified live on `https://give.vn`, `2026-12-18`) after DB promotion
+  `DOS/DOS.Me#2949` (merge commit `3f60a6ae`, closes `DOS/DOS.Me#2943`,
+  migration `20270120000000_give_tingee_submerchant_and_va.sql`, `58` new pgTAP
+  tests, `5,060/5,060` total across `68` suites, verified live on Supabase Beta
+  & Production `gulptwduchsjcsbndmua`), deploying per-organizer Tingee
+  sub-merchant auto-provisioning (`TINGEE_AUTO_PROVISION_SUB_MERCHANT=true`,
+  fail-closed default `false`, pre-call schema probe) and multi-tenant webhook
+  allowlist silently dropping non-Give Master Merchant traffic with zero DB
+  writes (`#862` / `PR #864` `82050cb4` + promo hardening `PR #866` `889d59b2`),
+  plus 15-bank Tingee expansion (`TINGEE_ENABLED_BANKS`: 4 real-account banks
+  ACB/TPBank/PGBank/Co-opBank + 11 VA banks
+  MBBank/BIDV/Vietcombank/OCB/VPBank/Sacombank/Agribank/VIB/MSB/HDBank/ShinhanBank;
+  excluding VietinBank, Techcombank, Bảo Kim) and automatic VA VietQR rendering
+  via `give.payment_account()` (`#863` / `PR #865`, `2fd27f11`). Updated
+  Production webhook `Give Production M2` to `QR code` -> `Tất cả` +
+  `Liên kết ngân hàng` ON, retry `10s / 5 / 60s`, Blacklist empty, auth `Give`.
