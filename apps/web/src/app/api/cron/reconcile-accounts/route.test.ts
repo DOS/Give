@@ -5,6 +5,11 @@ import type { TingeeReconcileSummary } from "@/server/channels/tingee/reconcile"
 
 const CRON_SECRET = "0123456789abcdef0123"
 const afterTasks = vi.hoisted(() => [] as Array<() => Promise<unknown> | unknown>)
+const metricMock = vi.hoisted(() => vi.fn<(name: string, value: number, tags?: Record<string, string>) => void>())
+
+vi.mock("@vercel/functions", () => ({
+  metric: (...args: [string, number, Record<string, string>?]) => metricMock(...args),
+}))
 
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>()
@@ -101,6 +106,7 @@ beforeEach(() => {
   state.reconcileMock.mockReset()
   state.createClientMock.mockClear()
   state.dbServiceMock.mockClear()
+  metricMock.mockReset()
   vi.spyOn(console, "info").mockImplementation(() => {})
   vi.spyOn(console, "warn").mockImplementation(() => {})
   vi.spyOn(console, "error").mockImplementation(() => {})
@@ -363,5 +369,87 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
     expect(body).toEqual({ error: "reconcile_failed" })
     expect(JSON.stringify(body)).not.toContain("tingee-super-secret-token-value")
     expect(console.error).toHaveBeenCalledWith("reconcile-accounts failed", "Error")
+  })
+
+  it("emits bounded zero-PII Vercel Custom Metrics once per reconcile run without altering HTTP responses (DOS/Give#893)", async () => {
+    const allowedTagKeys = new Set(["outcome", "mode"])
+    const assertTagsClean = () => {
+      for (const [, , tags] of metricMock.mock.calls) {
+        for (const [k, v] of Object.entries(tags ?? {})) {
+          expect(allowedTagKeys.has(k)).toBe(true)
+          expect(v).not.toContain("tingee-super-secret-token-value")
+          expect(v).not.toContain(CRON_SECRET)
+          expect(v).not.toContain("link-1")
+          expect(v).not.toContain("acct-1")
+        }
+      }
+    }
+
+    // 1. Successful run -> 4 metrics total (run, duration_ms, matched, alerts)
+    state.reconcileMock.mockResolvedValue(
+      makeSummary({
+        ok: true,
+        autoMatchedCount: 14,
+        alertsPersisted: 3,
+      })
+    )
+    const okRes = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(okRes.status).toBe(200)
+    expect(metricMock).toHaveBeenCalledTimes(4)
+    expect(metricMock).toHaveBeenNthCalledWith(1, "tingee.reconcile.run", 1, { outcome: "ok" })
+    expect(metricMock.mock.calls[1][0]).toBe("tingee.reconcile.duration_ms")
+    expect(metricMock.mock.calls[1][1]).toBeGreaterThanOrEqual(0)
+    expect(metricMock.mock.calls[1][2]).toEqual({ outcome: "ok" })
+    expect(metricMock).toHaveBeenNthCalledWith(3, "tingee.reconcile.matched", 14, { mode: "auto" })
+    expect(metricMock).toHaveBeenNthCalledWith(4, "tingee.reconcile.alerts", 3, { outcome: "ok" })
+    assertTagsClean()
+
+    // 2. Partial error without continuation -> outcome = partial_error
+    metricMock.mockClear()
+    state.reconcileMock.mockResolvedValue(
+      makeSummary({
+        ok: false,
+        accountsFailed: 1,
+        autoMatchedCount: 5,
+        alertsPersisted: 2,
+      })
+    )
+    const partialRes = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(partialRes.status).toBe(503)
+    expect(metricMock).toHaveBeenCalledTimes(4)
+    expect(metricMock).toHaveBeenNthCalledWith(1, "tingee.reconcile.run", 1, { outcome: "partial_error" })
+    expect(metricMock).toHaveBeenNthCalledWith(3, "tingee.reconcile.matched", 5, { mode: "auto" })
+    expect(metricMock).toHaveBeenNthCalledWith(4, "tingee.reconcile.alerts", 2, { outcome: "partial_error" })
+    assertTagsClean()
+
+    // 3. Unauthorized -> 2 metrics (run + duration_ms)
+    metricMock.mockClear()
+    const unauthRes = await GET(request(undefined))
+    expect(unauthRes.status).toBe(401)
+    expect(metricMock).toHaveBeenCalledTimes(2)
+    expect(metricMock).toHaveBeenNthCalledWith(1, "tingee.reconcile.run", 1, { outcome: "unauthorized" })
+    assertTagsClean()
+
+    // 4. Skipped (Tingee unconfigured) -> 2 metrics
+    metricMock.mockClear()
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    const skipRes = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(skipRes.status).toBe(200)
+    expect(metricMock).toHaveBeenCalledTimes(2)
+    expect(metricMock).toHaveBeenNthCalledWith(1, "tingee.reconcile.run", 1, { outcome: "skipped_unconfigured" })
+    assertTagsClean()
+
+    // 5. Metric transport throwing never breaks HTTP 200 or summary payload
+    vi.stubEnv("TINGEE_CLIENT_ID", "give-client-id")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-super-secret-token-value")
+    metricMock.mockReset()
+    metricMock.mockImplementation(() => {
+      throw new Error("metrics transport unavailable")
+    })
+    state.reconcileMock.mockResolvedValue(makeSummary({ ok: true, autoMatchedCount: 1, alertsPersisted: 0 }))
+    const resilientRes = await GET(request(`Bearer ${CRON_SECRET}`))
+    expect(resilientRes.status).toBe(200)
+    expect((await resilientRes.json()).ok).toBe(true)
   })
 })

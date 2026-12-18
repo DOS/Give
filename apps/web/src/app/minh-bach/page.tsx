@@ -23,7 +23,11 @@ import { discoveryHref } from "@/lib/campaigns"
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
 import { formatVnd } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
-import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
+import {
+  loadOpenLedgerRealtimeCoverage,
+  loadOpenTransparencyLedger,
+  type OpenLedgerRealtimeCoverage,
+} from "@/lib/open-transparency-ledger"
 import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "@/lib/platform-stats"
 import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
@@ -123,6 +127,7 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
 export default async function TransparencyPage() {
   const [stats, openLedger] = await Promise.all([loadPlatformStats(), loadOpenTransparencyLedger()])
   const realtime = getPublicTingeeRealtimeSummary()
+  const realtimeCoverage = openLedger ? await loadOpenLedgerRealtimeCoverage(openLedger, realtime) : null
   const transparencyFaqs = buildTransparencyFaqs(realtime)
   const faqJsonLd = buildFaqPageJsonLd(transparencyFaqs)
 
@@ -151,7 +156,7 @@ export default async function TransparencyPage() {
             </div>
           </div>
 
-          <PlatformLedgerStrip stats={stats} />
+          <PlatformLedgerStrip stats={stats} realtime={realtime} realtimeCoverage={realtimeCoverage} />
         </div>
       </section>
 
@@ -456,7 +461,15 @@ export default async function TransparencyPage() {
   )
 }
 
-function PlatformLedgerStrip({ stats }: { stats: PlatformStats | null }) {
+function PlatformLedgerStrip({
+  stats,
+  realtime,
+  realtimeCoverage,
+}: {
+  stats: PlatformStats | null
+  realtime: PublicTingeeRealtimeSummary
+  realtimeCoverage: OpenLedgerRealtimeCoverage | null
+}) {
   const isUnavailable = stats === null
   const hasPublicCampaigns = (stats?.publicCampaignCount ?? 0) > 0
   const hasNonVnd = (stats?.excludedNonVndCampaignCount ?? 0) > 0
@@ -592,12 +605,70 @@ function PlatformLedgerStrip({ stats }: { stats: PlatformStats | null }) {
         </div>
       </dl>
 
+      {stats !== null &&
+        realtime.isRealtimeEnabled &&
+        realtimeCoverage !== null &&
+        realtimeCoverage.isRealtimeEnabled && <RealtimeCoverageStrip realtime={realtime} coverage={realtimeCoverage} />}
+
       {scopeNotes.length > 0 && (
         <p className="mt-4 border-t border-border pt-3 text-sm text-muted" data-ledger-scope-notes>
           {scopeNotes.join(" ")}
         </p>
       )}
     </section>
+  )
+}
+
+function RealtimeCoverageStrip({
+  realtime,
+  coverage,
+}: {
+  realtime: PublicTingeeRealtimeSummary
+  coverage: OpenLedgerRealtimeCoverage
+}) {
+  const hasLive = coverage.liveCampaignCount > 0
+  const hasLinked = coverage.realtimeLiveCampaignCount > 0
+  const state = hasLinked ? "active" : hasLive ? "zero" : "empty"
+  const allLinked = hasLive && coverage.realtimeLiveCampaignCount >= coverage.liveCampaignCount
+
+  const figureText = hasLinked
+    ? `${formatCount(coverage.realtimeLiveCampaignCount)}/${formatCount(coverage.liveCampaignCount)} chiến dịch đang gây quỹ (${coverage.realtimeLiveCampaignSharePercent}%)`
+    : hasLive
+      ? `0/${formatCount(coverage.liveCampaignCount)} chiến dịch đang gây quỹ`
+      : "0 chiến dịch đang gây quỹ"
+
+  const helperText = hasLinked
+    ? allLinked
+      ? `Đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) · Kết hợp đối soát chéo sao kê 47 ngân hàng NAPAS.`
+      : `Đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) · Các chiến dịch còn lại cập nhật qua sao kê 47 ngân hàng NAPAS.`
+    : hasLive
+      ? `Chưa có chiến dịch đang gây quỹ nào liên kết tài khoản đối soát tự động (${realtime.scopePhrase}); các chiến dịch hiện tại cập nhật qua sao kê 47 ngân hàng NAPAS.`
+      : `Sẵn sàng cho ${realtime.scopePhrase}; số liệu phủ sóng sẽ tự cập nhật ngay khi có chiến dịch đang gây quỹ liên kết.`
+
+  return (
+    <div className="mt-4 flex flex-col gap-1 border-t border-border pt-4" data-realtime-coverage={state}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-sm font-medium text-fg">Phủ sóng đối soát tự động dưới 60 giây</span>
+          <InfoTip
+            id="ledger-realtime-coverage-info"
+            label="Giải thích tỷ lệ chiến dịch đối soát tự động dưới 60 giây"
+            className="shrink-0"
+          >
+            Chỉ tính các chiến dịch đang gây quỹ có tài khoản nhận đã liên kết đối soát tự động dưới 60 giây với{" "}
+            {realtime.scopePhrase}. Tỷ lệ được làm tròn xuống (chỉ hiển thị 100% khi toàn bộ chiến dịch đang chạy đã
+            liên kết). Các chiến dịch khác vẫn công khai sao kê đầy đủ cho 47 ngân hàng NAPAS.
+          </InfoTip>
+        </div>
+        <span
+          className={clsx("text-sm font-semibold tabular-nums", hasLinked ? "text-primary" : "text-muted")}
+          data-ledger-metric="realtime-coverage"
+        >
+          {figureText}
+        </span>
+      </div>
+      <p className="max-w-[68ch] text-sm text-muted">{helperText}</p>
+    </div>
   )
 }
 

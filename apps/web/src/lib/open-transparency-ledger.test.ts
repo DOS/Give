@@ -10,10 +10,14 @@ import type { OpenLedgerCampaignMetaRow, OpenLedgerPublicCampaignRow } from "./o
 
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
+  serviceHandler: (() => undefined) as Handler,
   calls: [] as Call[],
+  serviceCalls: [] as Call[],
   dbAsArgs: [] as unknown[][],
   dbServiceCalled: false,
+  allowDbService: false,
   throwOnDbAs: false,
+  throwOnDbService: false,
   placeholderClient: false,
   cacheConfigs: [] as { keyParts?: string[]; options?: { revalidate?: number | false; tags?: string[] } }[],
 }))
@@ -44,7 +48,18 @@ vi.mock("./supabase", () => ({
   },
   dbService: () => {
     state.dbServiceCalled = true
-    throw new Error("dbService must never be called from open-transparency-ledger.ts")
+    if (state.throwOnDbService) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set")
+    if (!state.allowDbService) {
+      throw new Error("dbService must never be called from open-transparency-ledger.ts")
+    }
+    const db = fakeDb((call) => state.serviceHandler(call), state.serviceCalls)
+    if (state.placeholderClient) {
+      return Object.assign(db, {
+        supabaseUrl: "https://example.supabase.co",
+        supabaseKey: "ci-placeholder",
+      })
+    }
+    return db
   },
 }))
 
@@ -52,9 +67,12 @@ const {
   buildOpenLedgerCsv,
   buildOpenLedgerJsonPayload,
   computeDisbursementsExplainedPercent,
+  computeOpenLedgerRealtimeCoverage,
   computeOpenTransparencyLedger,
+  computeRealtimeCoverageSharePercent,
   fetchOpenTransparencyLedger,
   formatVietnamIsoDate,
+  loadOpenLedgerRealtimeCoverage,
   loadOpenTransparencyLedger,
   loadOpenTransparencyLedgerStrict,
   OPEN_LEDGER_CAMPAIGN_LIMIT,
@@ -65,6 +83,8 @@ const {
   OPEN_LEDGER_REVALIDATE_SECONDS,
   openLedgerCsvFilename,
 } = await import("./open-transparency-ledger")
+
+const { buildPublicTingeeRealtimeSummary, SAFE_MODE_TINGEE_SUMMARY } = await import("./tingee-public-copy")
 
 const window = new Window()
 const parser = new window.DOMParser()
@@ -119,14 +139,19 @@ function makeCategory(overrides: Partial<Category> = {}): Category {
 
 beforeEach(() => {
   state.calls.length = 0
+  state.serviceCalls.length = 0
   state.dbAsArgs.length = 0
   state.dbServiceCalled = false
+  state.allowDbService = false
   state.throwOnDbAs = false
+  state.throwOnDbService = false
   state.placeholderClient = false
   state.handler = () => ({ data: [] })
+  state.serviceHandler = () => ({ data: [] })
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -678,5 +703,154 @@ describe("OpenLedgerSection UI rendering (DOS/Give#429)", () => {
     expect(doc.querySelector("[data-open-ledger-types]")).toBeNull()
     expect(doc.querySelector("[data-open-ledger-categories]")).toBeNull()
     expect(html).not.toContain("0 ₫")
+  })
+})
+
+describe("M2 <60s realtime coverage in open-transparency-ledger (DOS/Give#893)", () => {
+  it("computes honest floored realtime coverage shares and fails closed in Safe Mode", () => {
+    expect(computeRealtimeCoverageSharePercent(4, 3, false)).toBeNull()
+    expect(computeRealtimeCoverageSharePercent(0, 0, true)).toBeNull()
+    expect(computeRealtimeCoverageSharePercent(4, 0, true)).toBe(0)
+    expect(computeRealtimeCoverageSharePercent(4, 3, true)).toBe(75)
+    expect(computeRealtimeCoverageSharePercent(1000, 999, true)).toBe(99)
+    expect(computeRealtimeCoverageSharePercent(4, 4, true)).toBe(100)
+    expect(computeRealtimeCoverageSharePercent(4, 10, true)).toBe(100)
+
+    const campaigns = [
+      { id: "c-live-1", status: "live" as const },
+      { id: "c-live-2", status: "live" as const },
+      { id: "c-live-3", status: "live" as const },
+      { id: "c-closed", status: "closed" as const },
+      { id: "c-draft", status: "draft" as const },
+    ]
+
+    const safe = computeOpenLedgerRealtimeCoverage({
+      campaigns,
+      realtimeSummary: SAFE_MODE_TINGEE_SUMMARY,
+      realtimeCampaignIds: new Set(["c-live-1", "c-live-2", "c-closed", "c-draft"]),
+    })
+    expect(safe).toMatchObject({
+      isRealtimeEnabled: false,
+      enabledBankCount: 0,
+      realAccountBankCount: 0,
+      vaBankCount: 0,
+      enabledBanks: [],
+      liveCampaignCount: 3,
+      realtimeLiveCampaignCount: 0,
+      realtimeLiveCampaignSharePercent: null,
+    })
+    expect(safe.realtimeCampaignIds.size).toBe(0)
+
+    const acbSummary = buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: ["970416"] })
+    const active = computeOpenLedgerRealtimeCoverage({
+      campaigns,
+      realtimeSummary: acbSummary,
+      // Non-live & non-public IDs must never inflate live realtime coverage
+      realtimeCampaignIds: new Set(["c-live-1", "c-live-2", "c-closed", "c-draft", "c-unknown"]),
+    })
+    expect(active).toMatchObject({
+      isRealtimeEnabled: true,
+      enabledBankCount: 1,
+      realAccountBankCount: 1,
+      vaBankCount: 0,
+      liveCampaignCount: 3,
+      realtimeLiveCampaignCount: 2,
+      realtimeLiveCampaignSharePercent: 66,
+    })
+    expect(active.enabledBanks).toEqual([
+      { bankBin: "970416", code: "ACB", name: "ACB", linkMode: "real_account", personalAccountOnly: false },
+    ])
+    expect([...active.realtimeCampaignIds]).toEqual(["c-live-1", "c-live-2"])
+  })
+
+  it("loads realtime coverage with 0 dbService calls in Safe Mode and queries only verified public live IDs when configured", async () => {
+    const ledger = computeOpenTransparencyLedger({
+      publicRows: [
+        makePublicRow({ id: "c-live-1", status: "live", paid_amount: 10_000_000 }),
+        makePublicRow({ id: "c-live-2", status: "live", paid_amount: 5_000_000 }),
+        makePublicRow({ id: "c-closed-1", status: "closed", paid_amount: 20_000_000 }),
+      ],
+      metaById: new Map([
+        ["c-live-1", makeMetaRow({ id: "c-live-1", slug: "live-1", status: "live" })],
+        ["c-live-2", makeMetaRow({ id: "c-live-2", slug: "live-2", status: "live" })],
+        ["c-closed-1", makeMetaRow({ id: "c-closed-1", slug: "closed-1", status: "closed" })],
+      ]),
+      categories: [],
+      organizersById: new Map(),
+      publishedImpactReportIds: new Set(),
+      generatedAt: "2026-12-18T12:00:00.000Z",
+    })
+
+    // 1. Safe Mode: zero dbService calls
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    const safeCoverage = await loadOpenLedgerRealtimeCoverage(ledger)
+    expect(state.dbServiceCalled).toBe(false)
+    expect(safeCoverage.isRealtimeEnabled).toBe(false)
+    expect(safeCoverage.realtimeLiveCampaignCount).toBe(0)
+    expect(safeCoverage.realtimeLiveCampaignSharePercent).toBeNull()
+
+    // 2. Configured: queries account_bindings + tingee_links with ONLY public live IDs
+    vi.stubEnv("TINGEE_CLIENT_ID", "tingee-client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-secret-test")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+    state.allowDbService = true
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return {
+          data: [
+            { campaign_id: "c-live-1", receiving_account_id: "acct-1" },
+            { campaign_id: "c-live-2", receiving_account_id: "acct-2" },
+          ],
+        }
+      }
+      if (call.target === "tingee_links") {
+        return {
+          data: [{ receiving_account_id: "acct-1" }],
+        }
+      }
+      return { data: [] }
+    }
+
+    const activeCoverage = await loadOpenLedgerRealtimeCoverage(ledger)
+    expect(state.dbServiceCalled).toBe(true)
+    const bindingsCall = state.serviceCalls.find((c) => c.target === "account_bindings")
+    expect(op(bindingsCall, "in")).toEqual(["campaign_id", ["c-live-1", "c-live-2"]])
+    expect(activeCoverage).toMatchObject({
+      isRealtimeEnabled: true,
+      enabledBankCount: 1,
+      liveCampaignCount: 2,
+      realtimeLiveCampaignCount: 1,
+      realtimeLiveCampaignSharePercent: 50,
+    })
+
+    const json = buildOpenLedgerJsonPayload(ledger, activeCoverage)
+    expect(json.summary.realtime_live_campaign_count).toBe(1)
+    expect(json.summary.realtime_live_campaign_share_percent).toBe(50)
+    expect(json.realtime_reconciliation).toEqual({
+      enabled: true,
+      sla_seconds: 60,
+      enabled_bank_count: 1,
+      real_account_bank_count: 1,
+      va_bank_count: 0,
+      enabled_banks: [
+        { bank_bin: "970416", code: "ACB", name: "ACB", link_mode: "real_account", personal_account_only: false },
+      ],
+      live_campaign_count: 2,
+      realtime_live_campaign_count: 1,
+      realtime_live_campaign_share_percent: 50,
+    })
+    expect(json.campaigns.find((c) => c.id === "c-live-1")?.realtime_reconcile_enabled).toBe(true)
+    expect(json.campaigns.find((c) => c.id === "c-live-2")?.realtime_reconcile_enabled).toBe(false)
+    expect(json.campaigns.find((c) => c.id === "c-closed-1")?.realtime_reconcile_enabled).toBe(false)
+
+    // 3. Fail-closed on missing service key / DB error without throwing
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.throwOnDbService = true
+    const degraded = await loadOpenLedgerRealtimeCoverage(ledger)
+    expect(degraded.isRealtimeEnabled).toBe(true)
+    expect(degraded.realtimeLiveCampaignCount).toBe(0)
+    expect(degraded.realtimeLiveCampaignSharePercent).toBe(0)
+    expect(errSpy).toHaveBeenCalledTimes(1)
   })
 })

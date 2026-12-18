@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
+import { metric } from "@vercel/functions"
 import { after, NextResponse } from "next/server"
 
 import { dbService } from "@/lib/supabase"
@@ -69,6 +70,41 @@ function jsonNoStore(body: Record<string, unknown>, status: number): NextRespons
     status,
     headers: { "Cache-Control": "no-store" },
   })
+}
+
+type TingeeWebhookEventType = "payment" | "bank_link" | "bank_delete_va" | "url_validation" | "unknown"
+
+type TingeeWebhookOutcome =
+  | "accepted"
+  | "duplicate"
+  | "ignored_foreign"
+  | "url_validation"
+  | "invalid_signature"
+  | "invalid_payload"
+  | "payload_too_large"
+  | "invalid_length"
+  | "unconfigured"
+  | "record_error"
+
+function emitWebhookMetrics(startedAt: number, outcome: TingeeWebhookOutcome, eventType: TingeeWebhookEventType): void {
+  const durationMs = Math.max(0, Math.round((performance.now() - startedAt) * 100) / 100)
+  try {
+    metric("tingee.webhook.processed", 1, { outcome, event_type: eventType })
+    metric("tingee.webhook.duration_ms", durationMs, { outcome })
+  } catch {
+    // Metrics must never disrupt webhook responses or HTTP status codes.
+  }
+}
+
+function classifyVerifiedWebhookEventType(payloadObj: Record<string, unknown> | null): TingeeWebhookEventType {
+  if (!payloadObj) return "unknown"
+  if (isTingeeBankLinkWebhook(payloadObj)) {
+    const rawType = String(payloadObj.type ?? "bank-link")
+      .trim()
+      .toLowerCase()
+    return rawType === "bank-delete-va" ? "bank_delete_va" : "bank_link"
+  }
+  return "payment"
 }
 
 interface BoundedBodyOk {
@@ -256,17 +292,28 @@ function handleUrlValidationChallenge(
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const startedAt = performance.now()
+  const respond = (
+    body: Record<string, unknown>,
+    status: number,
+    outcome: TingeeWebhookOutcome,
+    eventType: TingeeWebhookEventType
+  ): NextResponse => {
+    emitWebhookMetrics(startedAt, outcome, eventType)
+    return jsonNoStore(body, status)
+  }
+
   if (!isTingeeConfigured()) {
-    return jsonNoStore({ code: "503", message: "Service Unavailable" }, 503)
+    return respond({ code: "503", message: "Service Unavailable" }, 503, "unconfigured", "unknown")
   }
 
   const config = loadTingeeConfig()
   const bodyRead = await readBoundedRawBody(request, config.webhookMaxBodyBytes)
   if (bodyRead.kind === "too_large") {
-    return jsonNoStore({ code: "413", message: "Payload Too Large" }, 413)
+    return respond({ code: "413", message: "Payload Too Large" }, 413, "payload_too_large", "unknown")
   }
   if (bodyRead.kind === "invalid_length") {
-    return jsonNoStore({ code: "400", message: "Invalid Content-Length" }, 400)
+    return respond({ code: "400", message: "Invalid Content-Length" }, 400, "invalid_length", "unknown")
   }
 
   const { rawBody, byteLength } = bodyRead
@@ -302,16 +349,24 @@ export async function POST(request: Request): Promise<NextResponse> {
     "plainToken" in payloadObj &&
     ((isUrlValidation && verification.valid) || (webhookTypeHeader === "url-validation" && !hasSignatureHeader))
   ) {
-    return handleUrlValidationChallenge(payloadObj, config, verification.valid)
+    const response = handleUrlValidationChallenge(payloadObj, config, verification.valid)
+    const outcome: TingeeWebhookOutcome =
+      response.status === 200 ? "url_validation" : response.status === 401 ? "invalid_signature" : "invalid_payload"
+    emitWebhookMetrics(startedAt, outcome, "url_validation")
+    return response
   }
 
   if (isUrlValidation && verification.valid) {
-    return jsonNoStore({ code: "00", message: "Success" }, 200)
+    return respond({ code: "00", message: "Success" }, 200, "url_validation", "url_validation")
   }
 
   if (!verification.valid && !shouldAuditInvalidSignature(verification, payloadObj, request)) {
-    return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+    return respond({ code: "401", message: "Invalid signature" }, 401, "invalid_signature", "unknown")
   }
+
+  const metricEventType: TingeeWebhookEventType = verification.valid
+    ? classifyVerifiedWebhookEventType(payloadObj)
+    : "unknown"
 
   const rawBodySha256 = sha256Hex(rawBody)
   const requestIdHeader = request.headers.get("x-request-id") ?? ""
@@ -366,7 +421,7 @@ export async function POST(request: Request): Promise<NextResponse> {
             accountNumber,
           })
           if (!matchesLiveLink) {
-            return jsonNoStore({ code: "00", message: "Success" }, 200)
+            return respond({ code: "00", message: "Success" }, 200, "ignored_foreign", metricEventType)
           }
         } catch {
           // Fail open to durable recording on transient lookup error.
@@ -376,7 +431,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (!rawMetadata.startsWith("give:v1:")) {
           const { sessionNonce } = parseTingeeLinkMetadata(rawMetadata)
           if (!sessionNonce && merchantAccountNumberId === "") {
-            return jsonNoStore({ code: "00", message: "Success" }, 200)
+            return respond({ code: "00", message: "Success" }, 200, "ignored_foreign", metricEventType)
           }
           try {
             let knownLink = false
@@ -387,7 +442,7 @@ export async function POST(request: Request): Promise<NextResponse> {
               knownLink = await hasTingeeLinkByMerchantAccountNumberId(service, merchantAccountNumberId)
             }
             if (!knownLink) {
-              return jsonNoStore({ code: "00", message: "Success" }, 200)
+              return respond({ code: "00", message: "Success" }, 200, "ignored_foreign", metricEventType)
             }
           } catch {
             // Fail open to durable recording on transient lookup error.
@@ -405,7 +460,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (activeLookup.kind === "none") {
           const hasPending = await hasPendingTingeeLinkForWebhook(service, lookupQuery)
           if (!hasPending) {
-            return jsonNoStore({ code: "00", message: "Success" }, 200)
+            return respond({ code: "00", message: "Success" }, 200, "ignored_foreign", metricEventType)
           }
         }
       } catch {
@@ -423,11 +478,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     })
   } catch (error) {
     console.error("tingee webhook record_inbound_event failed", failureCode(error))
-    return jsonNoStore({ code: "500", message: "Internal Server Error" }, 500)
+    return respond({ code: "500", message: "Internal Server Error" }, 500, "record_error", metricEventType)
   }
 
   if (!verification.valid) {
-    return jsonNoStore({ code: "401", message: "Invalid signature" }, 401)
+    return respond({ code: "401", message: "Invalid signature" }, 401, "invalid_signature", "unknown")
   }
 
   if (recorded.processedAt === null) {
@@ -451,5 +506,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     })
   }
 
-  return jsonNoStore({ code: "00", message: "Success" }, 200)
+  return respond(
+    { code: "00", message: "Success" },
+    200,
+    recorded.processedAt === null ? "accepted" : "duplicate",
+    metricEventType
+  )
 }

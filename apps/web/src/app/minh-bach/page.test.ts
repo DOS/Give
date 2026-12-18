@@ -4,12 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
+import type { OpenLedgerRealtimeCoverage, OpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import type { PlatformStats } from "@/lib/platform-stats"
 import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 const state = vi.hoisted(() => ({
   stats: null as PlatformStats | null,
+  openLedger: null as OpenTransparencyLedger | null,
+  realtimeCoverage: null as OpenLedgerRealtimeCoverage | null,
   loadCalls: 0,
 }))
 
@@ -20,6 +23,31 @@ vi.mock("@/lib/platform-stats", async (importOriginal) => {
     loadPlatformStats: async () => {
       state.loadCalls += 1
       return state.stats
+    },
+  }
+})
+
+vi.mock("@/lib/open-transparency-ledger", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/open-transparency-ledger")>()
+  return {
+    ...actual,
+    loadOpenTransparencyLedger: async () => state.openLedger,
+    loadOpenLedgerRealtimeCoverage: async (
+      ledger: Pick<OpenTransparencyLedger, "campaigns">,
+      realtimeSummary = getPublicTingeeRealtimeSummary()
+    ) => {
+      if (state.realtimeCoverage) {
+        return actual.computeOpenLedgerRealtimeCoverage({
+          campaigns: ledger.campaigns,
+          realtimeSummary,
+          realtimeCampaignIds: state.realtimeCoverage.realtimeCampaignIds,
+        })
+      }
+      return actual.computeOpenLedgerRealtimeCoverage({
+        campaigns: ledger.campaigns,
+        realtimeSummary,
+        realtimeCampaignIds: new Set(),
+      })
     },
   }
 })
@@ -46,6 +74,8 @@ async function renderPage() {
 beforeEach(() => {
   state.loadCalls = 0
   state.stats = null
+  state.openLedger = null
+  state.realtimeCoverage = null
   stubTingeeEnv({ configured: false })
 })
 
@@ -366,5 +396,128 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     const note = doc.querySelector("[data-ledger-scope-notes]")?.textContent ?? ""
     expect(note).toContain("5.000 chiến dịch công khai đầu tiên")
     expect(note).toContain("3 chiến dịch dùng đơn vị tiền khác")
+  })
+
+  it("renders truthful M2 <60s live campaign coverage with InfoTip and fails closed in Safe Mode or 0 linked campaigns (DOS/Give#893)", async () => {
+    const baseStats: PlatformStats = {
+      publicCampaignCount: 6,
+      liveCampaignCount: 4,
+      giveCampaignCount: 5,
+      backCampaignCount: 1,
+      totalVerifiedInflowVnd: 120_000_000,
+      totalDisbursedVnd: 40_000_000,
+      totalExplainedOutVnd: 40_000_000,
+      totalUnexplainedOutCount: 0,
+      disbursementsExplainedPercent: 100,
+      totalSupportersCount: 80,
+      totalBackersCount: 10,
+      totalContributorsCount: 90,
+      excludedNonVndCampaignCount: 0,
+      isTruncated: false,
+    }
+    const sampleLedger: OpenTransparencyLedger = {
+      schemaVersion: "1.0",
+      generatedAt: "2026-12-18T12:00:00.000Z",
+      limit: 5000,
+      isTruncated: false,
+      summary: {
+        publicCampaignCount: 6,
+        liveCampaignCount: 4,
+        giveCampaignCount: 5,
+        backCampaignCount: 1,
+        totalVerifiedInflowVnd: 120_000_000,
+        totalDisbursedVnd: 40_000_000,
+        totalExplainedOutVnd: 40_000_000,
+        totalUnexplainedOutVnd: 0,
+        totalUnexplainedOutCount: 0,
+        disbursementsExplainedPercent: 100,
+        totalRefundedVnd: 0,
+        totalRefundOwedVnd: 0,
+        totalSupportersCount: 80,
+        totalBackersCount: 10,
+        totalContributorsCount: 90,
+        publishedImpactReportCount: 1,
+        excludedNonVndCampaignCount: 0,
+      },
+      byType: [],
+      byCategory: [],
+      campaigns: [
+        { id: "c-1", status: "live" },
+        { id: "c-2", status: "live" },
+        { id: "c-3", status: "live" },
+        { id: "c-4", status: "live" },
+        { id: "c-5", status: "closed" },
+        { id: "c-6", status: "succeeded" },
+      ] as OpenTransparencyLedger["campaigns"],
+    }
+
+    state.stats = baseStats
+    state.openLedger = sampleLedger
+    state.realtimeCoverage = {
+      isRealtimeEnabled: true,
+      enabledBankCount: 1,
+      realAccountBankCount: 1,
+      vaBankCount: 0,
+      enabledBanks: [],
+      liveCampaignCount: 4,
+      realtimeLiveCampaignCount: 3,
+      realtimeLiveCampaignSharePercent: 75,
+      realtimeCampaignIds: new Set(["c-1", "c-2", "c-3"]),
+    }
+
+    // 1. Safe Mode: omits realtime coverage strip completely
+    stubTingeeEnv({ configured: false })
+    const safeRender = await renderPage()
+    expect(safeRender.doc.querySelector("[data-realtime-coverage]")).toBeNull()
+    expect(safeRender.html).not.toContain("dưới 60 giây")
+
+    // 2. Configured (ACB-only) with 3/4 linked campaigns -> 75% + accessible InfoTip + plain Vietnamese
+    stubTingeeEnv({ configured: true })
+    const activeRender = await renderPage()
+    const activeStrip = activeRender.doc.querySelector('[data-realtime-coverage="active"]')
+    expect(activeStrip).not.toBeNull()
+    expect(activeStrip?.querySelector('[data-ledger-metric="realtime-coverage"]')?.textContent?.trim()).toBe(
+      "3/4 chiến dịch đang gây quỹ (75%)"
+    )
+    expect(activeStrip?.textContent).toContain("ngân hàng ACB")
+    expect(activeStrip?.textContent).not.toContain("15 ngân hàng")
+    expect(activeStrip?.textContent).not.toContain("tài khoản định danh VA")
+    const tip = activeStrip?.querySelector("#ledger-realtime-coverage-info")
+    expect(tip?.getAttribute("data-slot")).toBe("infotip-popover")
+    const tipTrigger = activeStrip?.querySelector('[data-slot="infotip-trigger"]')
+    expect((tipTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+    expect(activeStrip?.textContent ?? "").not.toMatch(
+      /zero-custody|append-only|zero-PII|webhook|HMAC-SHA512|sub-merchant|Master Merchant|(?<![\p{L}\p{N}_])PII(?![\p{L}\p{N}_])/iu
+    )
+
+    // 3. Configured with 0/4 linked campaigns -> fails closed to 0 without inflated claims
+    state.realtimeCoverage = {
+      ...state.realtimeCoverage,
+      realtimeLiveCampaignCount: 0,
+      realtimeLiveCampaignSharePercent: 0,
+      realtimeCampaignIds: new Set(),
+    }
+    const zeroRender = await renderPage()
+    const zeroStrip = zeroRender.doc.querySelector('[data-realtime-coverage="zero"]')
+    expect(zeroStrip).not.toBeNull()
+    expect(zeroStrip?.querySelector('[data-ledger-metric="realtime-coverage"]')?.textContent?.trim()).toBe(
+      "0/4 chiến dịch đang gây quỹ"
+    )
+    expect(zeroStrip?.querySelector('[data-ledger-metric="realtime-coverage"]')?.textContent).not.toContain("%")
+    expect(zeroStrip?.textContent).toContain("Chưa có chiến dịch đang gây quỹ nào liên kết")
+
+    // 4. Configured with 0 live campaigns -> honest empty state
+    state.openLedger = { ...sampleLedger, campaigns: [] }
+    const emptyRender = await renderPage()
+    const emptyStrip = emptyRender.doc.querySelector('[data-realtime-coverage="empty"]')
+    expect(emptyStrip).not.toBeNull()
+    expect(emptyStrip?.querySelector('[data-ledger-metric="realtime-coverage"]')?.textContent?.trim()).toBe(
+      "0 chiến dịch đang gây quỹ"
+    )
+
+    // 5. DB unavailable (openLedger === null) -> omits coverage strip cleanly
+    state.openLedger = null
+    const unavailableRender = await renderPage()
+    expect(unavailableRender.doc.querySelector("[data-realtime-coverage]")).toBeNull()
   })
 })
