@@ -898,4 +898,117 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     expect([...optgroups[1].querySelectorAll("option")]).toHaveLength(BANKS.length - 1)
     expect(doc.querySelector("#bank_bin_info")?.textContent ?? "").not.toContain("Vietcombank")
   })
+
+  it("wires Safe-Mode-gated readiness checklist with <60s guidance, InfoTip, and campaign CTAs (DOS/Give#915)", async () => {
+    // 1. Safe Mode: omits <60s promises and Tingee, keeps 47-bank statement guidance and campaign CTA
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    const safeRender = await render()
+    const safeText = safeRender.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(safeText).toContain("Lộ trình sẵn sàng nhận tiền")
+    expect(safeText).toContain("4/4 bước hoàn tất")
+    expect(safeText).not.toContain("<60 giây")
+    expect(safeText).not.toContain("dưới 60 giây")
+    expect(safeText).toContain(`${BANKS.length} ngân hàng NAPAS`)
+    expect(safeRender.doc.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(safeRender.doc.querySelector('a[href="/me/campaigns"]')).not.toBeNull()
+
+    // 2. Empty state (no accounts yet): guides organizer to add first account, zero campaign launch CTA
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const emptyRender = await render()
+    expect(emptyRender.doc.body.textContent ?? "").toContain("0/4 bước hoàn tất")
+    expect(emptyRender.doc.querySelector('a[href="#new-account-heading"]')).not.toBeNull()
+    expect(emptyRender.doc.querySelector('a[href="/tao-chien-dich"]')).toBeNull()
+
+    // 3. Pending-verification state: Step 1 done, Step 2 warning
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[2]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      return { data: [] }
+    }
+    const pendingRender = await render()
+    const pendingText = pendingRender.doc.body.textContent ?? ""
+    expect(pendingText).toContain("1/4 bước hoàn tất")
+    expect(pendingText).toContain("1 chờ xác minh")
+    expect(pendingRender.doc.querySelector('a[href="#accounts-heading"]')).not.toBeNull()
+
+    // 4. M2 15-bank mode with verified M1-only (Techcombank, unbound): Step 3 passes via NAPAS statements, CTA to /tao-chien-dich
+    const all15Bins = TINGEE_BANKS.filter((bank) => isTingeeLinkableBankBin(bank.bankBin)).map((bank) => bank.bankBin)
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-915")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-915")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", all15Bins.join(","))
+
+    const tcbVerifiedUnbound = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444915",
+      bank_bin: "970407",
+      account_number: "19030000915",
+      bindings: [],
+    }
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [tcbVerifiedUnbound] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+    const m1OnlyRender = await render()
+    const m1OnlyText = m1OnlyRender.doc.body.textContent ?? ""
+    expect(m1OnlyText).toContain("3/4 bước hoàn tất")
+    expect(m1OnlyText).toContain(`Sao kê ${BANKS.length} ngân hàng`)
+    expect(m1OnlyRender.doc.querySelector('a[href="/tao-chien-dich"]')?.className ?? "").toContain("btn-primary")
+
+    // 5. M2 15-bank mode with active Tingee link on verified bound account: marks all 4 steps complete
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [accountsFixture[0]] }
+      if (call.target === "rpc:managed_campaigns") return { data: [campaignsFixture[0]] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            {
+              id: "77777777-7777-4777-8777-777777777915",
+              receiving_account_id: ACC_1,
+              bank_bin: "970436",
+              account_number: "0011012345678",
+              va_account_number: "VQR915000111",
+              link_mode: "va",
+              notifies_debit: false,
+              status: "active",
+              linked_at: "2026-12-18T08:00:00.000Z",
+              unlinked_at: null,
+              created_at: "2026-12-18T07:55:00.000Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const linkedRender = await render()
+    const linkedText = linkedRender.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(linkedText).toContain("4/4 bước hoàn tất")
+    expect(linkedText).toContain("1 TK tự động <60 giây")
+    expect(linkedRender.doc.querySelector("#readiness-reconciliation-info")?.textContent ?? "").toContain(
+      `${all15Bins.length} ngân hàng`
+    )
+    expect(linkedRender.doc.querySelector('a[href="/me/campaigns"]')?.className ?? "").toContain("btn-primary")
+    expect(linkedRender.doc.querySelector('a[href="/tao-chien-dich"]')?.className ?? "").toContain("btn-secondary")
+    expect(linkedRender.doc.querySelector(".card .card")).toBeNull()
+  })
 })

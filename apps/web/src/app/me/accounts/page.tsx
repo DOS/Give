@@ -39,15 +39,17 @@ import {
   type OrganizerTingeeProfile,
   type TingeeUiConfig,
 } from "@/lib/tingee-links"
+import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { isTingeeLinkableBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 import { isSessionRejected } from "@/server/contributions"
 
 import { MePage } from "../_components/MePage"
 import { checkInputClass, checkLabelClass } from "../_components/Panel"
 
 import { AccountLifecycleWorkbench, type BindChoice } from "./AccountLifecycleWorkbench"
-import { AccountReadinessChecklist } from "./AccountReadinessChecklist"
+import { AccountReadinessChecklist, type AccountReadinessMetrics } from "./AccountReadinessChecklist"
 import { registerAccount } from "./actions"
 import { buildBankSelectInfoCopy, buildBankSelectModel } from "./bank-select-groups"
 
@@ -129,6 +131,9 @@ export default async function MyAccountsPage({
       : { configured: false, enabledBankBins: [] }
   const rawTingeeParam = Array.isArray(resolvedSearch.tingee) ? resolvedSearch.tingee[0] : resolvedSearch.tingee
   const returnedFromTingee = tingeeUiConfig.configured && rawTingeeParam === "returned"
+  const realtimeSummary: PublicTingeeRealtimeSummary = tingeeUiConfig.configured
+    ? getPublicTingeeRealtimeSummary()
+    : SAFE_MODE_TINGEE_SUMMARY
   const bankSelectModel = buildBankSelectModel(tingeeUiConfig)
   const bankSelectInfoCopy = buildBankSelectInfoCopy(bankSelectModel)
 
@@ -165,6 +170,52 @@ export default async function MyAccountsPage({
   const isFiltered = hasActiveAccountsFilters(filters)
   const exportHref = accountsExportHref(filters)
   const exportFilename = accountsExportFilename(filters)
+
+  const enabledRealtimeBins = new Set(realtimeSummary.enabledBanks.map((bank) => bank.bankBin))
+  let usableVerifiedAccounts = 0
+  let realtimeLinkedAccounts = 0
+  let realtimePendingAccounts = 0
+  let realtimeEligibleVerifiedAccounts = 0
+  let statementOnlyVerifiedAccounts = 0
+
+  for (const item of items) {
+    const isUsableVerified = item.account.verification_status === "verified" && item.unusableReason === null
+    if (!isUsableVerified) continue
+
+    usableVerifiedAccounts += 1
+    const link = tingeeLinksByAccount[item.account.id]
+    const bankEligible =
+      realtimeSummary.isRealtimeEnabled &&
+      item.account.channel !== "crypto" &&
+      item.account.bank_bin !== null &&
+      enabledRealtimeBins.has(item.account.bank_bin)
+
+    if (realtimeSummary.isRealtimeEnabled && link?.status === "active") {
+      realtimeLinkedAccounts += 1
+    } else if (realtimeSummary.isRealtimeEnabled && link?.status === "pending") {
+      realtimePendingAccounts += 1
+    }
+
+    if (bankEligible) {
+      realtimeEligibleVerifiedAccounts += 1
+    } else if (item.account.channel !== "crypto") {
+      statementOnlyVerifiedAccounts += 1
+    }
+  }
+
+  const readinessMetrics: AccountReadinessMetrics = {
+    totalAccounts: summary.totalAccounts,
+    verifiedAccounts: summary.verifiedCount,
+    usableVerifiedAccounts,
+    pendingAccounts: summary.pendingCount,
+    boundActiveAccounts: summary.boundActiveCount,
+    readyToBindAccounts: summary.readyToBindCount,
+    realtimeLinkedAccounts,
+    realtimePendingAccounts,
+    realtimeEligibleVerifiedAccounts,
+    statementOnlyVerifiedAccounts,
+    campaignCount: campaigns.length,
+  }
 
   return (
     <MePage section="accounts">
@@ -256,7 +307,12 @@ export default async function MyAccountsPage({
         )}
       </section>
 
-      <AccountReadinessChecklist organizer={organizer} summary={summary} />
+      <AccountReadinessChecklist
+        organizer={organizer}
+        summary={summary}
+        readiness={readinessMetrics}
+        realtimeSummary={realtimeSummary}
+      />
 
       <AccountLifecycleWorkbench
         items={items}
