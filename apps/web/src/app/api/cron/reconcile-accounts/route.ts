@@ -152,6 +152,7 @@ export async function GET(request: NextRequest) {
       manualMatchedCount: result.manualMatchedCount,
       autoMatchRate: result.autoMatchRate,
       alertsPersisted: result.alertsPersisted,
+      alertsAlreadyDismissed: result.alertsAlreadyDismissed,
       alertsSuppressedByWebhook: result.alertsSuppressedByWebhook,
       alertsPersistenceFailed: result.alertsPersistenceFailed,
       alertsDroppedByCap: result.alertsDroppedByCap,

@@ -186,6 +186,7 @@ export interface TingeeReconcileSummary {
   unmatchedCount: number
   autoMatchRate: number | null
   alertsPersisted: number
+  alertsAlreadyDismissed: number
   alertsSuppressedByWebhook: number
   alertsPersistenceFailed: number
   alertsDroppedByCap: number
@@ -1415,9 +1416,11 @@ export function toPersistedReconcileAlertInput(
 
   const dedupeRef = transactionId
     ? `tx:${transactionId}`
-    : alertCode === "give_tx_missing_in_tingee" && day !== ""
-      ? `link:${scopeId}:day:${day}`
-      : `link:${scopeId}:day:${vietnamToday}`
+    : alert.code === "reconcile_deadline_exceeded"
+      ? `link:${scopeId}:deadline:${vietnamToday}`
+      : alertCode === "give_tx_missing_in_tingee" && day !== ""
+        ? `link:${scopeId}:day:${day}`
+        : `link:${scopeId}:day:${vietnamToday}`
 
   const details: Record<string, unknown> = {
     bankBin: alert.bankBin,
@@ -1459,6 +1462,7 @@ async function persistReconcileAlerts(
   persistSignal?: AbortSignal
 ): Promise<{
   alertsPersisted: number
+  alertsAlreadyDismissed: number
   alertsSuppressedByWebhook: number
   alertsPersistenceFailed: number
   alertsDroppedByCap: number
@@ -1466,6 +1470,7 @@ async function persistReconcileAlerts(
   if (alerts.length === 0) {
     return {
       alertsPersisted: 0,
+      alertsAlreadyDismissed: 0,
       alertsSuppressedByWebhook: 0,
       alertsPersistenceFailed: 0,
       alertsDroppedByCap: 0,
@@ -1501,6 +1506,7 @@ async function persistReconcileAlerts(
   const effectiveSignal = persistSignal ?? AbortSignal.timeout(RECONCILE_ALERT_PERSIST_TIMEOUT_MS)
 
   let alertsPersisted = 0
+  let alertsAlreadyDismissed = 0
   let alertsSuppressedByWebhook = 0
   let alertsPersistenceFailed = 0
 
@@ -1517,6 +1523,8 @@ async function persistReconcileAlerts(
       }
       if (result.outcome === "inserted" || result.outcome === "updated") {
         alertsPersisted += 1
+      } else if (result.outcome === "already_dismissed") {
+        alertsAlreadyDismissed += 1
       } else if (result.outcome === "suppressed_by_parked_webhook") {
         alertsSuppressedByWebhook += 1
       }
@@ -1529,7 +1537,13 @@ async function persistReconcileAlerts(
     }
   }
 
-  return { alertsPersisted, alertsSuppressedByWebhook, alertsPersistenceFailed, alertsDroppedByCap }
+  return {
+    alertsPersisted,
+    alertsAlreadyDismissed,
+    alertsSuppressedByWebhook,
+    alertsPersistenceFailed,
+    alertsDroppedByCap,
+  }
 }
 
 /**
@@ -1599,6 +1613,7 @@ export async function reconcileTingeeAccounts(
     unmatchedCount: 0,
     autoMatchRate: null,
     alertsPersisted: 0,
+    alertsAlreadyDismissed: 0,
     alertsSuppressedByWebhook: 0,
     alertsPersistenceFailed: 0,
     alertsDroppedByCap: 0,
@@ -1788,14 +1803,22 @@ export async function reconcileTingeeAccounts(
 
   if (firstUnfinishedIdx !== null) {
     const resumeLink = orderedLinks[firstUnfinishedIdx]
+    // Anchor deadline alerts to the sweep's daily pivot link (carried across
+    // continuation hops via `nextCursor = <pivotId>:<resumeId>`) so every hop
+    // persists a durable alert on `/admin/inbound` (even if the continuation
+    // fails or times out) while upserting one single row per sweep day instead
+    // of duplicating rows across resume links.
+    const anchorLink =
+      (activePivotLinkId ? activeLinks.find((link) => link.id === activePivotLinkId) : undefined) ?? resumeLink
     summary.nextCursor = formatCursor(resumeLink.id)
     summary.alerts.push({
       code: "reconcile_deadline_exceeded",
       severity: "error",
-      linkId: resumeLink.id,
-      receivingAccountId: resumeLink.receivingAccountId,
-      bankBin: resumeLink.bankBin,
+      linkId: anchorLink.id,
+      receivingAccountId: anchorLink.receivingAccountId,
+      bankBin: anchorLink.bankBin,
       skippedCount: summary.accountsSkipped + abortedCount,
+      reason: `resume_link:${resumeLink.id}`,
     })
   }
 
@@ -1807,6 +1830,7 @@ export async function reconcileTingeeAccounts(
 
   const persistence = await persistReconcileAlerts(db, summary.alerts, now, options.alertPersistSignal)
   summary.alertsPersisted = persistence.alertsPersisted
+  summary.alertsAlreadyDismissed = persistence.alertsAlreadyDismissed
   summary.alertsSuppressedByWebhook = persistence.alertsSuppressedByWebhook
   summary.alertsPersistenceFailed = persistence.alertsPersistenceFailed
   summary.alertsDroppedByCap = persistence.alertsDroppedByCap

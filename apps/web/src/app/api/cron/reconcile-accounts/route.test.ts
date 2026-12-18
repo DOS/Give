@@ -81,6 +81,7 @@ function makeSummary(overrides: Partial<TingeeReconcileSummary> = {}): TingeeRec
     unmatchedCount: 0,
     autoMatchRate: 1,
     alertsPersisted: 0,
+    alertsAlreadyDismissed: 0,
     alertsSuppressedByWebhook: 0,
     alertsPersistenceFailed: 0,
     alertsDroppedByCap: 0,
@@ -173,6 +174,7 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
       inactiveLinksDetected: 1,
       cardRefusedCount: 1,
       alertsPersisted: 2,
+      alertsAlreadyDismissed: 3,
       alertsSuppressedByWebhook: 1,
       alertsPersistenceFailed: 0,
     })
@@ -189,6 +191,10 @@ describe("GET /api/cron/reconcile-accounts (DOS/Give#29)", () => {
     expect(console.info).toHaveBeenCalledWith(
       "reconcile-accounts completed",
       expect.stringContaining('"alertsPersisted":2')
+    )
+    expect(console.info).toHaveBeenCalledWith(
+      "reconcile-accounts completed",
+      expect.stringContaining('"alertsAlreadyDismissed":3')
     )
     expect(console.info).toHaveBeenCalledWith(
       "reconcile-accounts completed",
