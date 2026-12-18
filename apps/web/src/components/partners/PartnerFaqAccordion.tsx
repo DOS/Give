@@ -68,7 +68,11 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
     id: "organizer-direct-bank",
     question: "Tiền ủng hộ có về thẳng tài khoản ngân hàng của tổ chức hay phải chờ giải ngân?",
     answer:
-      "Tiền về thẳng tài khoản ngân hàng riêng mà tổ chức đã đăng ký và xác minh cho chiến dịch, không qua ví trung gian và không phải chờ chu kỳ giải ngân. Mỗi lượt ủng hộ tạo sẵn mã VietQR kèm mã đối chiếu riêng để người ủng hộ chuyển trực tiếp qua ứng dụng ngân hàng.",
+      "Tiền về thẳng tài khoản ngân hàng riêng mà tổ chức đã đăng ký và xác minh cho chiến dịch, không qua ví trung gian và không phải chờ chu kỳ giải ngân. Mỗi lượt ủng hộ tạo sẵn mã VietQR kèm mã đối chiếu riêng và có thể tự động ghi nhận dưới 60 giây với 15 ngân hàng hỗ trợ.",
+    bullets: [
+      "4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank, Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV, Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank).",
+      "Các ngân hàng NAPAS còn lại như Techcombank, VietinBank vẫn nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel.",
+    ],
   },
   {
     id: "organizer-verification",
@@ -78,9 +82,9 @@ export const ORGANIZER_FAQS: readonly PartnerFaqItem[] = [
   },
   {
     id: "organizer-decree-93",
-    question: "Tính năng nhập sao kê và xuất Hồ sơ Nghị định 93 hoạt động ra sao?",
+    question: "Tính năng đối soát tự động, nhập sao kê và xuất Hồ sơ Nghị định 93 hoạt động ra sao?",
     answer:
-      "Ban tổ chức tải lên tệp sao kê ngân hàng (CSV hoặc Excel) định kỳ; hệ thống tự nhận diện 47 ngân hàng NAPAS, khớp từng khoản thu theo mã ủng hộ và cập nhật sổ cái công khai. Từ số liệu đã đối soát, bạn có thể soạn báo cáo tổng kết tác động kèm tóm tắt tri ân và in hoặc lưu Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP ngay trên trình duyệt.",
+      "Give.vn hỗ trợ 2 lớp đối soát: tự động dưới 60 giây cho 15 ngân hàng và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng cho cả tài khoản đã bật tự động). Từ số liệu đã đối soát, bạn có thể soạn báo cáo tổng kết tác động kèm tóm tắt tri ân và in hoặc lưu Báo cáo minh bạch khổ A4 chuẩn Nghị định 93/2021/NĐ-CP ngay trên trình duyệt.",
     bullets: [
       "Hỗ trợ sẵn 9 mẫu sao kê chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank.",
       "Đối soát chính xác từng đồng thực nhận, giải ngân, hoàn trả và số dư còn lại (tỷ lệ giải trình khoản chi tối đa 99% khi còn giao dịch chi chưa đính kèm chứng từ), kèm mã QR đối chiếu trực tiếp với sổ cái công khai.",

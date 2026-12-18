@@ -193,7 +193,8 @@ describe("HomePage (/, DOS/Give#233)", () => {
         siteName: "Give",
         locale: "vi_VN",
         title: "Give – Gây quỹ minh bạch",
-        description: "Gây quỹ từ thiện và dự án sáng tạo, minh bạch từng đồng. Một sản phẩm của DOS.",
+        description:
+          "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS.",
         url: "/",
       },
     })
@@ -306,6 +307,34 @@ describe("HomePage (/, DOS/Give#233)", () => {
       expect(trustStrip!.querySelector("#minh-bach-heading")?.textContent.trim()).toBe(
         "Tiền đi thẳng vào tài khoản chiến dịch"
       )
+      expect(hero.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
+      expect(hero.textContent).toContain("47 ngân hàng NAPAS")
+      expect(trustStrip!.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
+      expect(trustStrip!.textContent).toContain("47 ngân hàng NAPAS")
+      const homeBanksInfo = trustStrip!.querySelector("#home-realtime-banks-info")
+      expect(homeBanksInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+      for (const bank of [
+        "ACB",
+        "TPBank",
+        "PGBank",
+        "Co-opBank",
+        "MBBank",
+        "BIDV",
+        "Vietcombank cá nhân",
+        "OCB",
+        "VPBank cá nhân",
+        "Sacombank",
+        "Agribank",
+        "VIB",
+        "MSB",
+        "HDBank",
+        "ShinhanBank",
+        "Techcombank",
+        "VietinBank",
+      ]) {
+        expect(homeBanksInfo?.textContent).toContain(bank)
+      }
+      expect(html).not.toMatch(/webhook|HMAC-SHA512|sub-merchant|Master Merchant|zero-custody|BigInt/i)
       expect(trustStrip!.querySelector("[data-money-flow-diagram]")).toBeTruthy()
       expect(trustStrip!.querySelectorAll("[data-money-flow-step]")).toHaveLength(3)
       expect(trustStrip!.textContent).toContain("0% qua ví trung gian")

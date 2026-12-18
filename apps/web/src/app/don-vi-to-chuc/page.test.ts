@@ -22,6 +22,8 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(metadata.title).toBe("Gây quỹ 0% phí nền tảng cho Tổ chức & Nhà vận động")
     expect(metadata.description).toContain("0% phí nền tảng")
     expect(metadata.description).toContain("VietQR")
+    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(metadata.description).toContain("47 ngân hàng NAPAS")
     expect(metadata.alternates?.canonical).toBe("/don-vi-to-chuc")
     expect(metadata.openGraph).toMatchObject({
       type: "website",
@@ -74,8 +76,31 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(pillarsSection.textContent).toContain("mã QR đối chiếu")
     expect(pillarsSection.textContent).toContain("sổ cái công khai")
     expect(pillarsSection.textContent).toContain("47 ngân hàng NAPAS")
+    expect(pillarsSection.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(pillarsSection.textContent).toContain("đối soát chéo chống trùng")
+    const realtimeBanksInfo = pillarsSection.querySelector("#pillar-realtime-banks-info")
+    expect(realtimeBanksInfo?.getAttribute("data-slot")).toBe("infotip-popover")
+    for (const bank of [
+      "ACB",
+      "TPBank",
+      "PGBank",
+      "Co-opBank",
+      "MBBank",
+      "BIDV",
+      "Vietcombank cá nhân",
+      "OCB",
+      "VPBank cá nhân",
+      "Sacombank",
+      "Agribank",
+      "VIB",
+      "MSB",
+      "HDBank",
+      "ShinhanBank",
+    ]) {
+      expect(realtimeBanksInfo?.textContent).toContain(bank)
+    }
     expect(pillarsSection.querySelector("#pillar-decree-93-info")?.getAttribute("data-slot")).toBe("infotip-popover")
-    expect(html).not.toContain("5 ngân hàng")
+    expect(html).not.toMatch(/\b5 ngân hàng\b/)
     expect(html).not.toContain("từ 9 ngân hàng")
     for (const bank of [
       "MB Bank",
@@ -203,6 +228,12 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
       "WebP",
       "AI Gateway",
       "mã QR vector",
+      "webhook",
+      "HMAC-SHA512",
+      "sub-merchant",
+      "Master Merchant",
+      "Zero-Custody",
+      "zero-custody",
     ]) {
       expect(html).not.toContain(forbidden)
     }
@@ -270,7 +301,9 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     const organizerDecree93Entry = parsed.mainEntity.find((entry: { name: string }) =>
       entry.name.includes("Hồ sơ Nghị định 93")
     ) as { acceptedAnswer?: { text?: string } } | undefined
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("dưới 60 giây cho 15 ngân hàng")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("47 ngân hàng NAPAS")
+    expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("đối soát chéo chống trùng")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("khổ A4")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("Nghị định 93/2021/NĐ-CP")
     expect(organizerDecree93Entry?.acceptedAnswer?.text).toContain("tóm tắt tri ân")

@@ -7,7 +7,7 @@ import { QUICK_PROMPTS_BY_MODE, type ChatStreamEvent } from "@/lib/dosclaw-chat/
 import { buildGuidedVietnameseResponse, streamGuidedVietnameseFallback } from "./guided-fallback"
 
 const FORBIDDEN_JARGON_REGEX =
-  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
+  /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
 
 const OWNER_DISBURSEMENT_SCREEN_MARKER = "màn hình quản lý chứng từ giải ngân trong trang quản lý chiến dịch"
 const REPORT_A4_MARKER = "Trang báo cáo chuẩn khổ A4 của từng chiến dịch"
@@ -77,6 +77,8 @@ describe("guided-fallback", () => {
     expect(defaultPublic).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
     expect(defaultPublic).toContain("/tao-chien-dich")
     expect(defaultPublic).toContain("trang quản lý chiến dịch")
+    expect(defaultPublic).toContain("Đối soát tự động dưới 60 giây (15 ngân hàng)")
+    expect(defaultPublic).toContain("/minh-bach")
     expect(defaultPublic).toContain("/kiem-tra-sao-ke")
     expect(defaultPublic).toContain("PDF / CSV / Excel")
     expect(defaultPublic).toContain("47 ngân hàng NAPAS")
@@ -746,6 +748,76 @@ describe("guided-fallback", () => {
     }
   })
 
+  it("routes live 15-bank realtime (<60s) Tingee reconciliation queries cleanly without colliding with existing intents (DOS/Give#878)", () => {
+    const realtimeMarker = "Đối soát tự động dưới 60 giây (15 ngân hàng) & Sao kê 47 ngân hàng NAPAS"
+    const positivePrompts = [
+      "Đối soát tự động dưới 60 giây trên Give hỗ trợ những ngân hàng nào?",
+      "Kết nối Tingee hoạt động như thế nào?",
+      "Tài khoản định danh VA có làm Give giữ tiền không?",
+      "15 ngân hàng đối soát tự động gồm những ngân hàng nào?",
+      "Techcombank và VietinBank có hỗ trợ đối soát tự động không?",
+      "Ví Bảo Kim có dùng được trên Give không?",
+      "Đối soát tự động 15 ngân hàng và sao kê khác nhau thế nào?",
+    ]
+
+    for (const text of positivePrompts) {
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      expect(answer, `Prompt: ${text}`).toContain(realtimeMarker)
+      expect(answer, `Prompt: ${text}`).toContain("Tingee")
+      expect(answer, `Prompt: ${text}`).toContain("ACB, TPBank, PGBank, Co-opBank")
+      expect(answer, `Prompt: ${text}`).toContain("Vietcombank (tài khoản cá nhân)")
+      expect(answer, `Prompt: ${text}`).toContain("VPBank (tài khoản cá nhân)")
+      expect(answer, `Prompt: ${text}`).toContain("ShinhanBank")
+      expect(answer, `Prompt: ${text}`).toContain("Techcombank, VietinBank")
+      expect(answer, `Prompt: ${text}`).toContain("47 ngân hàng NAPAS")
+      expect(answer, `Prompt: ${text}`).toContain("đối soát chéo chống trùng")
+      expect(answer, `Prompt: ${text}`).toContain("Bảo Kim")
+      expect(answer, `Prompt: ${text}`).toContain("/minh-bach")
+      expect(answer, `Prompt: ${text}`).toContain("/kiem-tra-sao-ke")
+      expect(answer, `Prompt: ${text}`).not.toContain("/tao-chien-dich")
+      expect(answer, `Prompt: ${text}`).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    }
+
+    // Explicit Decree 93 + realtime question combines both cleanly
+    const combined = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Đối soát tự động 15 ngân hàng có tuân thủ Nghị định 93 không?",
+    })
+    expect(combined).toContain(realtimeMarker)
+    expect(combined).toContain("/nghi-dinh-93")
+
+    // Non-collision: statement checker queries mentioning a bank must stay on /kiem-tra-sao-ke without hijacking
+    const statementMb = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Đọc sao kê PDF MB Bank không tải lên máy chủ thế nào?",
+    })
+    expect(statementMb).toContain("/kiem-tra-sao-ke")
+    expect(statementMb).not.toContain(realtimeMarker)
+
+    // Non-collision: donor scam check mentioning a bank stays on /kiem-tra-ai
+    const donorScamBank = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Kiểm tra số tài khoản Vietcombank này có lừa đảo trên DOSafe không?",
+    })
+    expect(donorScamBank).toContain("/kiem-tra-ai")
+    expect(donorScamBank).not.toContain(realtimeMarker)
+
+    // Non-collision: substring containing a short bank code ("vib" in "vibe") must not trigger realtime bank guidance
+    const substringWord = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Chia sẻ vibe ấm áp hỗ trợ học sinh vùng cao",
+    })
+    expect(substringWord).not.toContain(realtimeMarker)
+
+    // Generic "which banks support statements" query receives the 2-layer 15-bank + 47-NAPAS guidance
+    const supportedBanksForStatements = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Ngân hàng nào hỗ trợ sao kê trên Give?",
+    })
+    expect(supportedBanksForStatements).toContain(realtimeMarker)
+    expect(supportedBanksForStatements).toContain("47 ngân hàng NAPAS")
+  })
+
   it("includes sanitized campaign summary for organizer/admin without echoing raw PII", () => {
     const orgAnswer = buildGuidedVietnameseResponse({
       mode: "organizer",
@@ -841,6 +913,7 @@ describe("guided-fallback", () => {
 
     const representativeInputs = [
       { mode: "public" as const, text: "Xin chào, Give hỗ trợ những gì?" },
+      { mode: "public" as const, text: "Đối soát tự động dưới 60 giây hỗ trợ những ngân hàng nào?" },
       { mode: "public" as const, text: "Cách đọc sao kê PDF từ app ngân hàng?" },
       { mode: "public" as const, text: "In báo cáo Nghị định 93 khổ A4 và mã QR đối chiếu" },
       { mode: "public" as const, text: "Nghị định 93 quy định mốc 90 ngày và tài khoản chuyên biệt thế nào?" },
