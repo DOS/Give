@@ -11,7 +11,12 @@ import {
   scrubTingeeWebhookPayload,
 } from "@/server/channels/tingee/normalize"
 import { tingeeProcessor } from "@/server/channels/tingee/processor"
-import { isUnlinkedOnlyTingeeAccount, recordTingeeInboundEvent } from "@/server/channels/tingee/rpc"
+import {
+  findActiveTingeeLinkForWebhook,
+  hasActiveOrPendingTingeeLinkForDeleteWebhook,
+  hasTingeeLinkByMerchantAccountNumberId,
+  recordTingeeInboundEvent,
+} from "@/server/channels/tingee/rpc"
 import {
   consumeInvalidSignatureAuditQuota,
   verifyTingeeWebhookSignature,
@@ -320,10 +325,14 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const service = dbService()
 
-  // Privacy guard: if an organizer has unlinked this bank account on Give and no
-  // active Tingee link remains, drop signed payment webhooks immediately without
-  // storing private bank activity (including ACB debits) in `give.inbound_events`.
-  if (verification.valid && payloadObj && !isTingeeBankLinkWebhook(payloadObj)) {
+  // Multi-tenant pre-insert allowlist (DOS/Give#862): a shared Tingee Master
+  // Merchant forwards signed webhooks for every sub-merchant under the same
+  // clientId/secret. Drop events that do not belong to any Give `tingee_links`
+  // row BEFORE touching `give.inbound_events` so foreign-product traffic and
+  // unlinked organizer bank activity never leak into Give or spam /admin/inbound.
+  // Transient DB lookup errors fail open to durable recording so live donations
+  // are never lost.
+  if (verification.valid && payloadObj) {
     const rawBank =
       typeof payloadObj.bankBin === "string" && payloadObj.bankBin.trim() !== ""
         ? payloadObj.bankBin
@@ -333,14 +342,56 @@ export async function POST(request: Request): Promise<NextResponse> {
     const resolvedBankBin = resolveTingeeBankBin(rawBank)
     const vaAccountNumber = typeof payloadObj.vaAccountNumber === "string" ? payloadObj.vaAccountNumber : null
     const accountNumber = typeof payloadObj.accountNumber === "string" ? payloadObj.accountNumber : null
-    if (resolvedBankBin && (vaAccountNumber || accountNumber)) {
+
+    if (isTingeeBankLinkWebhook(payloadObj)) {
+      const eventType = String(payloadObj.type ?? "bank-link")
+        .trim()
+        .toLowerCase()
+      const merchantAccountNumberId =
+        typeof payloadObj.merchantAccountNumberId === "number" && Number.isFinite(payloadObj.merchantAccountNumberId)
+          ? String(payloadObj.merchantAccountNumberId)
+          : typeof payloadObj.merchantAccountNumberId === "string"
+            ? payloadObj.merchantAccountNumberId.trim()
+            : ""
+
+      if (eventType === "bank-delete-va") {
+        try {
+          const matchesLiveLink = await hasActiveOrPendingTingeeLinkForDeleteWebhook(service, {
+            merchantAccountNumberId,
+            bankBin: resolvedBankBin,
+            vaAccountNumber,
+            accountNumber,
+          })
+          if (!matchesLiveLink) {
+            return jsonNoStore({ code: "00", message: "Success" }, 200)
+          }
+        } catch {
+          // Fail open to durable recording on transient lookup error.
+        }
+      } else {
+        const rawMetadata = typeof payloadObj.metadata === "string" ? payloadObj.metadata.trim() : ""
+        if (!rawMetadata.startsWith("give:v1:")) {
+          if (merchantAccountNumberId === "") {
+            return jsonNoStore({ code: "00", message: "Success" }, 200)
+          }
+          try {
+            const knownLink = await hasTingeeLinkByMerchantAccountNumberId(service, merchantAccountNumberId)
+            if (!knownLink) {
+              return jsonNoStore({ code: "00", message: "Success" }, 200)
+            }
+          } catch {
+            // Fail open to durable recording on transient lookup error.
+          }
+        }
+      }
+    } else if (vaAccountNumber || accountNumber) {
       try {
-        const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(service, {
+        const activeLookup = await findActiveTingeeLinkForWebhook(service, {
           bankBin: resolvedBankBin,
           vaAccountNumber,
           accountNumber,
         })
-        if (unlinkedOnly) {
+        if (activeLookup.kind === "none") {
           return jsonNoStore({ code: "00", message: "Success" }, 200)
         }
       } catch {

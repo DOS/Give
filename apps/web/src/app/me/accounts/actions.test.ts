@@ -460,6 +460,94 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     const createRpc = state.serviceCalls.find((c) => c.target === "rpc:create_pending_tingee_link")
     expect(createRpc).toBeDefined()
   })
+
+  it("auto-provisions a per-organizer sub-merchant when TINGEE_MERCHANT_ID is unset and guides missing phone / collisions (DOS/Give#862)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+
+    // Missing valid phone returns clear plain-Vietnamese guidance without calling Tingee API.
+    state.userHandler = bindReads({
+      acc: acbAccount(),
+      org: { ...organizer, display_name: "Quỹ Đào", phone: "12345" },
+    })
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return undefined
+    }
+    const noPhoneResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(noPhoneResult.ok).toBe(false)
+    expect(noPhoneResult.message).toContain("số điện thoại di động Việt Nam hợp lệ")
+
+    // Valid +84 phone auto-provisions sub-merchant, persists it, and opens bank-link session.
+    state.serviceCalls.length = 0
+    state.userHandler = bindReads({
+      acc: acbAccount(),
+      org: { ...organizer, display_name: "Quỹ Đào", phone: "+84 901 234 567" },
+    })
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") return { data: null }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return undefined
+    }
+
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const target = String(url)
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      if (target === "https://open-api.tingee.vn/v1/merchant/create") {
+        expect(body.name).toBe("Quỹ Đào")
+        expect(body.phoneNumber).toBe("0901234567")
+        expect(typeof body.password).toBe("string")
+        expect((body.password as string).length).toBeGreaterThanOrEqual(24)
+        return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7788 } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      expect(target).toBe("https://open-api.tingee.vn/v1/create-bank-link-session")
+      expect(body.merchantId).toBe(7788)
+      return new Response(
+        JSON.stringify({ code: "00", message: "Success", data: "https://uat-bank-link.tingee.vn?token=auto" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const okResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(okResult).toMatchObject({ ok: true, url: "https://uat-bank-link.tingee.vn?token=auto", linkId: LINK_ID })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(true)
+
+    // Cross-organizer collision (GIVE_TINGEE_MERCHANT_ID_IN_USE) maps to clear plain-Vietnamese message.
+    state.serviceCalls.length = 0
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") {
+        return { error: { code: "23505", message: "GIVE_TINGEE_MERCHANT_ID_IN_USE" } }
+      }
+      return undefined
+    }
+    const collisionFetch = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7788 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    })
+    vi.stubGlobal("fetch", collisionFetch)
+
+    const collisionResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(collisionResult.ok).toBe(false)
+    expect(collisionResult.message).toContain("người tổ chức khác")
+    expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+  })
 })
 
 describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {

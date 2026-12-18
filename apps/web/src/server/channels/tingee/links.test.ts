@@ -10,14 +10,18 @@ import type { TingeeConfig } from "./config"
 import {
   confirmTingeeBankLinkWebhook,
   encodeTingeeLinkMetadata,
+  normalizeVnMobilePhone,
   parseTingeeLinkMetadata,
   startTingeeBankLinkSession,
   TingeeLinkError,
   unlinkOrganizerTingeeLink,
 } from "./links"
 import { parseTingeeBankLinkWebhook } from "./normalize"
+import { TingeeRpcError } from "./rpc"
 
 const ACCOUNT_ID = "22222222-2222-4222-8222-222222222222"
+const OTHER_ACCOUNT_ID = "22222222-2222-4222-8222-222222222299"
+const ORGANIZER_USER_ID = "11111111-1111-4111-8111-111111111111"
 const LINK_ID = "33333333-3333-4333-8333-333333333333"
 const OLD_PENDING_ID = "33333333-3333-4333-8333-333333333399"
 const NONCE = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718"
@@ -32,6 +36,7 @@ const CONFIG: TingeeConfig = {
   enabledBankBins: new Set([TINGEE_ACB_BIN]),
   merchantId: 1042,
   shopId: 88,
+  autoProvisionSubMerchant: false,
 }
 
 function makeMockClient(overrides: Partial<TingeeClient> = {}): TingeeClient {
@@ -278,10 +283,13 @@ describe("startTingeeBankLinkSession", () => {
     ).rejects.toMatchObject({ code: "TINGEE_BANK_NOT_ENABLED" })
   })
 
-  it("provisions a sub-merchant via createMerchant when provisionSubMerchant is enabled and no merchantId exists", async () => {
+  it("provisions a sub-merchant via createMerchant with a strong random password when auto-provisioning is enabled", async () => {
     const calls: Call[] = []
     const db = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
       if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") return { data: null }
       if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
       return { data: null }
     }, calls) as unknown as Db
@@ -291,10 +299,11 @@ describe("startTingeeBankLinkSession", () => {
       url: "https://bank-link.tingee.vn?token=sub",
     })
     const client = makeMockClient({ createMerchant, createBankLinkSession })
-    const configNoMerchant: TingeeConfig = {
+    const configAutoProvision: TingeeConfig = {
       ...CONFIG,
       merchantId: undefined,
       shopId: undefined,
+      autoProvisionSubMerchant: true,
     }
 
     await startTingeeBankLinkSession(
@@ -303,21 +312,269 @@ describe("startTingeeBankLinkSession", () => {
         receivingAccountId: ACCOUNT_ID,
         bankBin: TINGEE_ACB_BIN,
         accountNumber: "16888899",
+        organizerUserId: ORGANIZER_USER_ID,
+        organizerVerified: true,
         organizerName: "Quỹ Minh Bạch",
-        organizerPhone: "0901234567",
-        provisionSubMerchant: true,
+        organizerPhone: "+84 901-234.567",
+        organizerEmail: "quy@example.vn",
       },
-      { client, loadConfig: () => configNoMerchant, generateNonce: () => NONCE }
+      { client, loadConfig: () => configAutoProvision, generateNonce: () => NONCE }
     )
 
-    expect(createMerchant).toHaveBeenCalledWith(
-      { name: "Quỹ Minh Bạch", phoneNumber: "0901234567", email: undefined },
-      undefined
-    )
+    expect(createMerchant).toHaveBeenCalledTimes(1)
+    const [merchantArg] = createMerchant.mock.calls[0]
+    expect(merchantArg).toMatchObject({
+      name: "Quỹ Minh Bạch",
+      phoneNumber: "0901234567",
+      email: "quy@example.vn",
+    })
+    // Strong random base64url password (24 random bytes -> 32 base64url chars) is always generated.
+    expect(typeof merchantArg.password).toBe("string")
+    expect(merchantArg.password).toMatch(/^[A-Za-z0-9_-]{32}$/)
+
+    const persistRpc = calls.find((c) => c.target === "rpc:set_organizer_tingee_merchant_id")
+    expect(op(persistRpc, "args")?.[0]).toEqual({
+      p_user_id: ORGANIZER_USER_ID,
+      p_tingee_merchant_id: "7788",
+    })
     const createRpc = calls.find((c) => c.target === "rpc:create_pending_tingee_link")
     expect(op(createRpc, "args")?.[0]).toMatchObject({
       p_tingee_merchant_id: "7788",
     })
+  })
+
+  it("normalizes Vietnam mobile phones and rejects invalid or foreign numbers", () => {
+    expect(normalizeVnMobilePhone("0901234567")).toBe("0901234567")
+    expect(normalizeVnMobilePhone("+84 901 234 567")).toBe("0901234567")
+    expect(normalizeVnMobilePhone("84-901.234.567")).toBe("0901234567")
+    expect(normalizeVnMobilePhone("(+84) 912-345-678")).toBe("0912345678")
+    expect(normalizeVnMobilePhone("+840901234567")).toBeNull()
+    expect(normalizeVnMobilePhone("84090123456")).toBeNull()
+    expect(normalizeVnMobilePhone("090123456")).toBeNull()
+    expect(normalizeVnMobilePhone("+1 415 555 0199")).toBeNull()
+    expect(normalizeVnMobilePhone("   ")).toBeNull()
+    expect(normalizeVnMobilePhone(null)).toBeNull()
+  })
+
+  it("follows merchantId precedence: organizer column > cross-account prior tingee_links > auto-provision (never config.merchantId when auto-provisioning)", async () => {
+    // (1) Reuses give.organizers.tingee_merchant_id without calling createMerchant.
+    const createMerchant = vi.fn()
+    const createBankLinkSession = vi.fn().mockResolvedValue({
+      url: "https://bank-link.tingee.vn?token=reused",
+    })
+    const client = makeMockClient({ createMerchant, createBankLinkSession })
+    const configAutoWithFallback: TingeeConfig = {
+      ...CONFIG,
+      merchantId: 1042,
+      autoProvisionSubMerchant: true,
+    }
+
+    const orgColCalls: Call[] = []
+    const orgColDb = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: "5501" } }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, orgColCalls) as unknown as Db
+
+    await startTingeeBankLinkSession(
+      orgColDb,
+      {
+        receivingAccountId: ACCOUNT_ID,
+        bankBin: TINGEE_ACB_BIN,
+        accountNumber: "16888899",
+        organizerUserId: ORGANIZER_USER_ID,
+        organizerVerified: true,
+        organizerName: "Quỹ Minh Bạch",
+        organizerPhone: null,
+      },
+      { client, loadConfig: () => configAutoWithFallback, generateNonce: () => NONCE }
+    )
+    expect(createMerchant).not.toHaveBeenCalled()
+    expect(
+      op(
+        orgColCalls.find((c) => c.target === "rpc:create_pending_tingee_link"),
+        "args"
+      )?.[0]
+    ).toMatchObject({
+      p_tingee_merchant_id: "5501",
+    })
+
+    // (2) Pre-migration fallback: 42703 on organizers.tingee_merchant_id falls back to prior tingee_links on another account of the same organizer.
+    const crossAcctCalls: Call[] = []
+    const crossAcctDb = fakeDb((call) => {
+      if (call.target === "organizers") {
+        return { data: null, error: { code: "42703", message: "column organizers.tingee_merchant_id does not exist" } }
+      }
+      if (call.target === "receiving_accounts") {
+        return { data: [{ id: ACCOUNT_ID }, { id: OTHER_ACCOUNT_ID }] }
+      }
+      if (call.target === "tingee_links") {
+        // Current account has no links, but OTHER_ACCOUNT_ID has a prior link with merchant 6602.
+        const isInQuery = call.ops.some(([name]) => name === "in")
+        return { data: isInQuery ? [{ tingee_merchant_id: "6602", status: "unlinked" }] : [] }
+      }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, crossAcctCalls) as unknown as Db
+
+    await startTingeeBankLinkSession(
+      crossAcctDb,
+      {
+        receivingAccountId: ACCOUNT_ID,
+        bankBin: TINGEE_ACB_BIN,
+        accountNumber: "16888899",
+        organizerUserId: ORGANIZER_USER_ID,
+        organizerVerified: true,
+        organizerName: "Quỹ Minh Bạch",
+        organizerPhone: null,
+      },
+      { client, loadConfig: () => configAutoWithFallback, generateNonce: () => NONCE }
+    )
+    expect(createMerchant).not.toHaveBeenCalled()
+    expect(
+      op(
+        crossAcctCalls.find((c) => c.target === "rpc:create_pending_tingee_link"),
+        "args"
+      )?.[0]
+    ).toMatchObject({
+      p_tingee_merchant_id: "6602",
+    })
+
+    // (3) When autoProvisionSubMerchant is true and phone is missing/invalid, throws TINGEE_ORGANIZER_PHONE_REQUIRED instead of falling back to config.merchantId.
+    const noPhoneDb = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }) as unknown as Db
+
+    await expect(
+      startTingeeBankLinkSession(
+        noPhoneDb,
+        {
+          receivingAccountId: ACCOUNT_ID,
+          bankBin: TINGEE_ACB_BIN,
+          accountNumber: "16888899",
+          organizerUserId: ORGANIZER_USER_ID,
+          organizerVerified: true,
+          organizerName: "Quỹ Minh Bạch",
+          organizerPhone: "not-a-phone",
+        },
+        { client, loadConfig: () => configAutoWithFallback, generateNonce: () => NONCE }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_ORGANIZER_PHONE_REQUIRED" })
+
+    // Unverified organizer is refused before calling createMerchant.
+    await expect(
+      startTingeeBankLinkSession(
+        noPhoneDb,
+        {
+          receivingAccountId: ACCOUNT_ID,
+          bankBin: TINGEE_ACB_BIN,
+          accountNumber: "16888899",
+          organizerUserId: ORGANIZER_USER_ID,
+          organizerVerified: false,
+          organizerName: "Quỹ Minh Bạch",
+          organizerPhone: "0901234567",
+        },
+        { client, loadConfig: () => configAutoWithFallback, generateNonce: () => NONCE }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_ORGANIZER_NOT_VERIFIED" })
+    expect(createMerchant).not.toHaveBeenCalled()
+  })
+
+  it("degrades gracefully on pre-migration 42883/PGRST202 persist RPC, but fails closed on GIVE_TINGEE_MERCHANT_ID_IN_USE", async () => {
+    const createBankLinkSession = vi.fn().mockResolvedValue({
+      url: "https://bank-link.tingee.vn?token=pre-mig",
+    })
+    const configAuto: TingeeConfig = {
+      ...CONFIG,
+      merchantId: undefined,
+      autoProvisionSubMerchant: true,
+    }
+
+    for (const missingCode of ["42883", "PGRST202"]) {
+      const calls: Call[] = []
+      const createMerchant = vi.fn().mockResolvedValueOnce({ merchantId: 8899 })
+      const client = makeMockClient({ createMerchant, createBankLinkSession })
+      const preMigDb = fakeDb((call) => {
+        if (call.target === "organizers") {
+          return { data: null, error: { code: "42703", message: "column tingee_merchant_id does not exist" } }
+        }
+        if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+        if (call.target === "tingee_links") return { data: [] }
+        if (call.target === "rpc:set_organizer_tingee_merchant_id") {
+          return { data: null, error: { code: missingCode, message: "function not found" } }
+        }
+        if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+        return { data: null }
+      }, calls) as unknown as Db
+
+      const res = await startTingeeBankLinkSession(
+        preMigDb,
+        {
+          receivingAccountId: ACCOUNT_ID,
+          bankBin: TINGEE_ACB_BIN,
+          accountNumber: "16888899",
+          organizerUserId: ORGANIZER_USER_ID,
+          organizerVerified: true,
+          organizerName: "Quỹ Minh Bạch",
+          organizerPhone: "0901234567",
+        },
+        { client, loadConfig: () => configAuto, generateNonce: () => NONCE }
+      )
+      expect(res.linkId).toBe(LINK_ID)
+      expect(
+        op(
+          calls.find((c) => c.target === "rpc:create_pending_tingee_link"),
+          "args"
+        )?.[0]
+      ).toMatchObject({
+        p_tingee_merchant_id: "8899",
+      })
+    }
+
+    // Cross-organizer collision MUST fail closed BEFORE creating a pending link or bank-link session.
+    const collisionCalls: Call[] = []
+    const createMerchantCollision = vi.fn().mockResolvedValueOnce({ merchantId: 9001 })
+    const createBankLinkCollision = vi.fn()
+    const collisionClient = makeMockClient({
+      createMerchant: createMerchantCollision,
+      createBankLinkSession: createBankLinkCollision,
+    })
+    const collisionDb = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") {
+        return {
+          data: null,
+          error: { code: "23505", message: "GIVE_TINGEE_MERCHANT_ID_IN_USE: merchant already assigned" },
+        }
+      }
+      return { data: null }
+    }, collisionCalls) as unknown as Db
+
+    await expect(
+      startTingeeBankLinkSession(
+        collisionDb,
+        {
+          receivingAccountId: ACCOUNT_ID,
+          bankBin: TINGEE_ACB_BIN,
+          accountNumber: "16888899",
+          organizerUserId: ORGANIZER_USER_ID,
+          organizerVerified: true,
+          organizerName: "Quỹ Khác",
+          organizerPhone: "0901234567",
+        },
+        { client: collisionClient, loadConfig: () => configAuto, generateNonce: () => NONCE }
+      )
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof TingeeRpcError && err.code === "GIVE_TINGEE_MERCHANT_ID_IN_USE" && !err.retryable
+    )
+    expect(collisionCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+    expect(createBankLinkCollision).not.toHaveBeenCalled()
   })
 })
 

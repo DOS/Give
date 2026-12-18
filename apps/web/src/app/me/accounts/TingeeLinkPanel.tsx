@@ -3,7 +3,7 @@
 import { useActionState, useId, useRef, useState, useTransition } from "react"
 
 import { Badge } from "@/components/ui/Badge"
-import { Button } from "@/components/ui/Button"
+import { Button, ButtonLink } from "@/components/ui/Button"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { ModalDialog } from "@/components/ui/ModalDialog"
 import type { ActionResult } from "@/lib/errors"
@@ -79,7 +79,8 @@ export function TingeeLinkPanel({
   if (isCrypto || !bankBin) return null
 
   const bankEnabled = tingeeUiConfig.configured && tingeeUiConfig.enabledBankBins.includes(bankBin)
-  const canStart = isVerifiedAndUsable && bankEnabled
+  const needsValidPhone = tingeeUiConfig.needsValidPhone === true
+  const canStart = isVerifiedAndUsable && bankEnabled && !needsValidPhone
   const isUnlinkSuccess = !dismissedUnlinkNotice && unlinkState?.ok === true
   const hasLiveLink = link?.status === "active" || link?.status === "pending"
 
@@ -127,6 +128,8 @@ export function TingeeLinkPanel({
           <Badge tone="neutral">Chưa kết nối</Badge>
         ) : !bankEnabled ? (
           <Badge tone="neutral">Dùng tải sao kê</Badge>
+        ) : needsValidPhone ? (
+          <Badge tone="warning">Cần thêm số điện thoại</Badge>
         ) : (
           <Badge tone="neutral">Chưa kết nối</Badge>
         )}
@@ -223,6 +226,24 @@ export function TingeeLinkPanel({
                 Hiện Give mở kết nối tự động trước cho ngân hàng ACB. Các ngân hàng khác như Techcombank vẫn dùng tải
                 sao kê ngân hàng đầy đủ và minh bạch như bình thường.
               </InfoTip>
+            </div>
+          ) : needsValidPhone ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-fg">
+                <span>
+                  Cần cập nhật số điện thoại di động Việt Nam hợp lệ (10 chữ số, bắt đầu bằng 0) trong hồ sơ người tổ
+                  chức trước khi bật kết nối tự động.
+                </span>
+                <InfoTip label="Giải thích vì sao cần số điện thoại hợp lệ">
+                  Số điện thoại dùng để tạo hồ sơ kết nối tự động riêng cho bạn với đối tác ngân hàng, giúp tách biệt
+                  hoàn toàn dữ liệu giao dịch của bạn với các người tổ chức khác.
+                </InfoTip>
+              </div>
+              <div>
+                <ButtonLink href="/tao-chien-dich" variant="secondary" size="sm">
+                  Cập nhật số điện thoại trong hồ sơ
+                </ButtonLink>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">

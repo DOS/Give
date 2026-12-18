@@ -249,7 +249,11 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
           // Organizer withdrew consent on Give: drop as final so private bank activity is never parked.
           throw new InboundError("TINGEE_LINK_UNLINKED", true)
         }
-        throw new InboundError(webhookTx.bankBin ? "TINGEE_UNKNOWN_ACCOUNT" : "TINGEE_UNSUPPORTED_BANK", false)
+        // Mark TINGEE_UNKNOWN_ACCOUNT as final so stale/foreign webhook retries never re-queue 10x into parked_inbound_events.
+        throw new InboundError(
+          webhookTx.bankBin ? "TINGEE_UNKNOWN_ACCOUNT" : "TINGEE_UNSUPPORTED_BANK",
+          Boolean(webhookTx.bankBin)
+        )
       }
       if (linkLookup.kind === "ambiguous") {
         throw new InboundError("TINGEE_AMBIGUOUS_ACCOUNT", false)

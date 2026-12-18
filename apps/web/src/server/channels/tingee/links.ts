@@ -4,6 +4,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 
 import type { Db } from "@/lib/campaigns"
+import { normalizeVnMobilePhone } from "@/lib/tingee-links"
 import { InboundError } from "@/server/inbound"
 
 import {
@@ -27,14 +28,19 @@ import {
   createPendingTingeeLink,
   findActiveTingeeLinkByMerchantAccountNumberId,
   findActiveTingeeLinkForWebhook,
+  findOrganizerTingeeMerchantId,
   findPendingTingeeLinkByNonce,
+  findPriorTingeeMerchantIdForOrganizer,
   findTingeeLinkById,
   findTingeeLinksByReceivingAccount,
+  setOrganizerTingeeMerchantId,
   unlinkTingeeLink,
   type TingeeLink,
   type TingeeLinkMismatchReason,
   type TingeeLinkWithNonce,
 } from "./rpc"
+
+export { normalizeVnMobilePhone }
 
 /**
  * Tingee Bank Link lifecycle service (DOS/Give#25 Phase 2).
@@ -64,6 +70,8 @@ const PROVIDER_FAILED_STATUSES = new Set(["failed", "fail", "cancelled", "cancel
 export type TingeeLinkErrorCode =
   | "TINGEE_NOT_CONFIGURED"
   | "TINGEE_MERCHANT_ID_REQUIRED"
+  | "TINGEE_ORGANIZER_NOT_VERIFIED"
+  | "TINGEE_ORGANIZER_PHONE_REQUIRED"
   | "TINGEE_BANK_UNSUPPORTED"
   | "TINGEE_BANK_NOT_ENABLED"
   | "TINGEE_VA_LINK_NOT_READY"
@@ -87,7 +95,11 @@ export interface StartTingeeBankLinkInput {
   redirectUrl?: string
   tingeeMerchantId?: string | number | null
   tingeeShopId?: string | number | null
-  /** Optional organizer profile details used only when `provisionSubMerchant` is true. */
+  /** Organizer user id for reading/persisting `give.organizers.tingee_merchant_id` and reusing prior links across accounts. */
+  organizerUserId?: string | null
+  /** Organizer identity verification status; required (`true`) before auto-provisioning a new sub-merchant. */
+  organizerVerified?: boolean
+  /** Optional organizer profile details used when auto-provisioning a per-organizer sub-merchant. */
   organizerName?: string | null
   organizerPhone?: string | null
   organizerEmail?: string | null
@@ -108,6 +120,7 @@ export interface StartTingeeBankLinkDeps {
   isConfigured?: () => boolean
   loadConfig?: () => TingeeConfig
   generateNonce?: () => string
+  generatePassword?: () => string
   signal?: AbortSignal
 }
 
@@ -127,6 +140,10 @@ export interface ConfirmTingeeBankLinkOptions {
 
 export function generateTingeeSessionNonce(): string {
   return randomBytes(24).toString("hex")
+}
+
+function generateSubMerchantPassword(): string {
+  return randomBytes(24).toString("base64url")
 }
 
 export function encodeTingeeLinkMetadata(linkId: string, sessionNonce: string): string {
@@ -236,37 +253,78 @@ export async function startTingeeBankLinkSession(
 
   // Resolve real numeric Tingee merchantId / shopId (never fall back to API clientId,
   // which would fail TINGEE_MISMATCH_MERCHANT when confirming live payments).
-  const priorMerchantInt = existingLinks
+  // Precedence (DOS/Give#862):
+  // (1) explicit `input.tingeeMerchantId` or `give.organizers.tingee_merchant_id`
+  // (2) prior `tingee_merchant_id` on any `give.tingee_links` row owned by the same organizer
+  // (3) auto-provision per-organizer sub-merchant when `autoProvisionSubMerchant` (or `input.provisionSubMerchant === true`)
+  // (4) fallback `config.merchantId` ONLY when auto-provisioning is disabled.
+  const organizerUserId =
+    typeof input.organizerUserId === "string" && input.organizerUserId.trim() !== ""
+      ? input.organizerUserId.trim()
+      : null
+
+  let numericMerchantId = toOptionalPositiveInt(input.tingeeMerchantId)
+  if (numericMerchantId === undefined && organizerUserId) {
+    numericMerchantId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
+  }
+
+  const priorAccountMerchantInt = existingLinks
     .map((l) => toOptionalPositiveInt(l.tingeeMerchantId))
     .find((id): id is number => id !== undefined)
-  const priorShopInt = existingLinks
-    .map((l) => toOptionalPositiveInt(l.tingeeShopId))
-    .find((id): id is number => id !== undefined)
+  if (numericMerchantId === undefined) {
+    numericMerchantId = priorAccountMerchantInt
+  }
+  if (numericMerchantId === undefined && organizerUserId) {
+    numericMerchantId = toOptionalPositiveInt(
+      await findPriorTingeeMerchantIdForOrganizer(db, organizerUserId, deps.signal)
+    )
+  }
 
-  let numericMerchantId = toOptionalPositiveInt(input.tingeeMerchantId) ?? priorMerchantInt ?? config.merchantId
-  if (
-    numericMerchantId === undefined &&
-    input.provisionSubMerchant === true &&
-    input.organizerName &&
-    input.organizerName.trim() !== "" &&
-    input.organizerPhone &&
-    /^0\d{9}$/.test(input.organizerPhone.trim())
-  ) {
+  const shouldAutoProvision = input.provisionSubMerchant ?? config.autoProvisionSubMerchant
+  if (numericMerchantId === undefined && shouldAutoProvision) {
+    if (input.organizerVerified === false || (organizerUserId !== null && input.organizerVerified !== true)) {
+      throw new TingeeLinkError("TINGEE_ORGANIZER_NOT_VERIFIED")
+    }
+    const normalizedPhone = normalizeVnMobilePhone(input.organizerPhone)
+    if (!normalizedPhone) {
+      throw new TingeeLinkError("TINGEE_ORGANIZER_PHONE_REQUIRED")
+    }
+    const organizerName = (input.organizerName ?? "").trim()
+    if (organizerName === "") {
+      throw new TingeeLinkError("TINGEE_MERCHANT_ID_REQUIRED")
+    }
+
+    const password = (deps.generatePassword ?? generateSubMerchantPassword)()
     const created = await client.createMerchant(
       {
-        name: input.organizerName.trim(),
-        phoneNumber: input.organizerPhone.trim(),
+        name: organizerName,
+        phoneNumber: normalizedPhone,
+        password,
         email: input.organizerEmail ?? undefined,
       },
       deps.signal
     )
     numericMerchantId = created.merchantId
+
+    if (organizerUserId) {
+      // Pre-migration safe (`unavailable` on 42883/PGRST202), but fails closed on
+      // `GIVE_TINGEE_MERCHANT_ID_IN_USE` / `GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`
+      // BEFORE creating any pending link or bank-link session.
+      await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+    }
+  }
+
+  if (numericMerchantId === undefined && !shouldAutoProvision) {
+    numericMerchantId = config.merchantId
   }
 
   if (numericMerchantId === undefined) {
     throw new TingeeLinkError("TINGEE_MERCHANT_ID_REQUIRED")
   }
 
+  const priorShopInt = existingLinks
+    .map((l) => toOptionalPositiveInt(l.tingeeShopId))
+    .find((id): id is number => id !== undefined)
   const dbMerchantId = String(numericMerchantId)
   const numericShopId = toOptionalPositiveInt(input.tingeeShopId) ?? priorShopInt ?? config.shopId
   const dbShopId = numericShopId !== undefined ? String(numericShopId) : null

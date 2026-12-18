@@ -258,7 +258,7 @@ export async function startTingeeBankLink(
   }
 
   const config = loadTingeeConfig()
-  if (config.merchantId === undefined) {
+  if (config.merchantId === undefined && !config.autoProvisionSubMerchant) {
     return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
   }
 
@@ -280,6 +280,11 @@ export async function startTingeeBankLink(
       accountNumber: account.account_number,
       accountType,
       redirectUrl: buildTingeeReturnUrl(),
+      organizerUserId: session.user.id,
+      organizerVerified: organizer?.verification_status === "verified",
+      organizerName: organizer?.display_name || organizer?.legal_name,
+      organizerPhone: organizer?.phone,
+      organizerEmail: session.user.email,
     })
 
     revalidatePath("/me/accounts")
@@ -293,6 +298,16 @@ export async function startTingeeBankLink(
     if (error instanceof TingeeLinkError) {
       if (error.code === "TINGEE_LINK_ALREADY_ACTIVE") {
         return { ok: false, message: "Tài khoản này đã được kết nối tự động." }
+      }
+      if (error.code === "TINGEE_ORGANIZER_PHONE_REQUIRED") {
+        return {
+          ok: false,
+          message:
+            "Cần cập nhật số điện thoại di động Việt Nam hợp lệ (10 chữ số, bắt đầu bằng 0) trong hồ sơ người tổ chức tại mục Tạo chiến dịch trước khi bật kết nối tự động.",
+        }
+      }
+      if (error.code === "TINGEE_ORGANIZER_NOT_VERIFIED") {
+        return { ok: false, message: dbErrorMessage({ message: "GIVE_ORGANIZER_NOT_VERIFIED" }) }
       }
       if (
         error.code === "TINGEE_BANK_UNSUPPORTED" ||

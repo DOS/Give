@@ -405,12 +405,30 @@ describe("tingeeProcessor", () => {
     ).resolves.toBeUndefined()
     expect(getTransactionsPaging.mock.calls[0][0]).toMatchObject({ sorting: "transactionDate asc" })
 
-    // Explicitly unsupported bank (Techcombank) and unexpected amount format stay non-final so they park for staff.
+    // Explicitly unsupported bank (Techcombank) stays non-final, while unknown account on a known bank is final (DOS/Give#862).
     await expect(
       fallbackProcessor(db, makeEvent(webhookPayload({ bank: "Techcombank" })), new AbortController().signal)
     ).rejects.toMatchObject({
       code: "TINGEE_UNSUPPORTED_BANK",
       final: false,
+    })
+
+    const unknownAcctDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }) as unknown as Db
+    await expect(
+      fallbackProcessor(
+        unknownAcctDb,
+        makeEvent(webhookPayload({ bank: "ACB", accountNumber: "9999999999" })),
+        new AbortController().signal
+      )
+    ).rejects.toMatchObject({
+      code: "TINGEE_UNKNOWN_ACCOUNT",
+      final: true,
     })
 
     await expect(
@@ -513,6 +531,7 @@ describe("tingeeProcessor", () => {
         webhookVerifySecret: "sec-1",
         webhookMaxBodyBytes: 65536,
         enabledBankBins: new Set(["970416"]),
+        autoProvisionSubMerchant: false,
       }),
       sleep: async () => {},
     })

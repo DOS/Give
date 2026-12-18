@@ -23,6 +23,7 @@ export type TingeeConfigErrorCode =
   | "TINGEE_CONFIG_INVALID_ENABLED_BANKS"
   | "TINGEE_CONFIG_INVALID_MERCHANT_ID"
   | "TINGEE_CONFIG_INVALID_SHOP_ID"
+  | "TINGEE_CONFIG_INVALID_AUTO_PROVISION"
 
 export class TingeeConfigError extends Error {
   constructor(
@@ -49,6 +50,13 @@ export interface TingeeConfig {
   merchantId?: number
   /** Optional default numeric Tingee shopId for bank-link sessions. */
   shopId?: number
+  /**
+   * Auto-provision an isolated Tingee sub-merchant per verified organizer when
+   * they do not yet hold a `tingee_merchant_id`. Defaults to `true` iff
+   * `TINGEE_MERCHANT_ID` is unset; explicit `TINGEE_AUTO_PROVISION_SUB_MERCHANT`
+   * (`"true"`/`"1"` or `"false"`/`"0"`) overrides the default.
+   */
+  autoProvisionSubMerchant: boolean
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>
@@ -120,6 +128,14 @@ function parseOptionalPositiveInt(
   return value
 }
 
+function parseAutoProvisionSubMerchant(raw: string | undefined, merchantId: number | undefined): boolean {
+  const normalized = (raw ?? "").trim().toLowerCase()
+  if (normalized === "") return merchantId === undefined
+  if (normalized === "true" || normalized === "1") return true
+  if (normalized === "false" || normalized === "0") return false
+  throw new TingeeConfigError("TINGEE_CONFIG_INVALID_AUTO_PROVISION", "TINGEE_AUTO_PROVISION_SUB_MERCHANT")
+}
+
 export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
   const apiBaseUrl = parseApiBaseUrl(env.TINGEE_API_BASE_URL)
   const clientId = (env.TINGEE_CLIENT_ID ?? "").trim()
@@ -144,6 +160,7 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     "TINGEE_MERCHANT_ID"
   )
   const shopId = parseOptionalPositiveInt(env.TINGEE_SHOP_ID, "TINGEE_CONFIG_INVALID_SHOP_ID", "TINGEE_SHOP_ID")
+  const autoProvisionSubMerchant = parseAutoProvisionSubMerchant(env.TINGEE_AUTO_PROVISION_SUB_MERCHANT, merchantId)
 
   return {
     apiBaseUrl,
@@ -156,6 +173,7 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     enabledBankBins,
     ...(merchantId !== undefined ? { merchantId } : {}),
     ...(shopId !== undefined ? { shopId } : {}),
+    autoProvisionSubMerchant,
   }
 }
 
