@@ -124,7 +124,8 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   const shouldCheckRealtime =
     awaitsPayment(pledge.status) &&
     isPublicStatus(campaign.status as CampaignStatus) &&
-    !stopHoldsPledge(campaign, pledge)
+    !stopHoldsPledge(campaign, pledge) &&
+    !paymentWindowClosed(pledge)
   const [{ payment, balance }, survey, organizer, hasRealtimeReconcile] = await Promise.all([
     loadPledgeMoney(service, pledge, campaign, userId),
     canHaveSurvey
@@ -295,7 +296,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
             hãy tải lại trang sau ít phút. Hạn thanh toán là {formatDateTime(pledge.payment_due_at)}.
           </Note>
         )
-      } else if (!payment) {
+      } else if (view === "closed" || !payment) {
         body = (
           <Note tone="amber">
             Đã quá hạn thanh toán của cam kết này. Đừng chuyển thêm tiền. Nếu bạn đã chuyển, Give vẫn ghi nhận khi đối
@@ -305,21 +306,10 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       } else if (view === "nothing_due") {
         // amount_due is net of refunds, so this is only a pledge Give has not marked paid yet: no QR for 0 đồng.
         body = (
-          <>
-            <PledgeLiveStatus
-              code={payment.reference_code}
-              initialStatus={pledge.status}
-              initialPaidAmountVnd={payment.received_amount}
-              active
-              hasRealtimeReconcile={hasRealtimeReconcile}
-            />
-            <Note tone="amber">
-              Give ghi nhận cam kết này không còn thiếu tiền, nên không hiển thị mã chuyển khoản. Đừng chuyển thêm;{" "}
-              {hasRealtimeReconcile
-                ? "Give tự động cập nhật trạng thái trong vòng 60 giây."
-                : "Give cập nhật trạng thái khi đối soát sao kê."}
-            </Note>
-          </>
+          <Note tone="amber">
+            Give ghi nhận cam kết này không còn thiếu tiền, nên không hiển thị mã chuyển khoản. Đừng chuyển thêm; Give
+            cập nhật trạng thái khi đối soát sao kê.
+          </Note>
         )
       } else if (view === "no_account" || !payment.account) {
         body = (
