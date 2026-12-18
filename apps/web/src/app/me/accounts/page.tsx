@@ -7,6 +7,7 @@ import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout } from "@/components/ui/Callout"
 import { EmptyState } from "@/components/ui/EmptyState"
 import { DownloadIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { PageHeader } from "@/components/ui/PageHeader"
 import {
   ACCOUNTS_MAX_ROWS,
@@ -22,7 +23,6 @@ import {
   type AccountsWorkbenchData,
 } from "@/lib/accounts-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { BANKS } from "@/lib/banks"
 import {
   ACCOUNT_KIND_LABELS,
   activeBinding,
@@ -49,6 +49,7 @@ import { checkInputClass, checkLabelClass } from "../_components/Panel"
 import { AccountLifecycleWorkbench, type BindChoice } from "./AccountLifecycleWorkbench"
 import { AccountReadinessChecklist } from "./AccountReadinessChecklist"
 import { registerAccount } from "./actions"
+import { buildBankSelectInfoCopy, buildBankSelectModel } from "./bank-select-groups"
 
 export const dynamic = "force-dynamic"
 
@@ -128,6 +129,8 @@ export default async function MyAccountsPage({
       : { configured: false, enabledBankBins: [] }
   const rawTingeeParam = Array.isArray(resolvedSearch.tingee) ? resolvedSearch.tingee[0] : resolvedSearch.tingee
   const returnedFromTingee = tingeeUiConfig.configured && rawTingeeParam === "returned"
+  const bankSelectModel = buildBankSelectModel(tingeeUiConfig)
+  const bankSelectInfoCopy = buildBankSelectInfoCopy(bankSelectModel)
 
   const { organizer, accounts, campaigns, swaps, items, summary, isTruncated, truncationFlags } = data
 
@@ -276,18 +279,50 @@ export default async function MyAccountsPage({
         </p>
         <ActionForm action={registerAccount} resetOnSuccess className="mt-6 max-w-160 space-y-6">
           <div>
-            <label htmlFor="bank_bin" className="label">
-              Ngân hàng
-            </label>
-            <select id="bank_bin" name="bank_bin" className="field" required defaultValue="">
+            {bankSelectModel.grouped && bankSelectInfoCopy ? (
+              <div className="mb-2 flex items-center gap-1.5">
+                <label htmlFor="bank_bin" className="block text-sm font-medium text-fg">
+                  Ngân hàng
+                </label>
+                <InfoTip
+                  id="bank_bin_info"
+                  variant="help"
+                  label="Giải thích các nhóm ngân hàng tự động đối soát và tải sao kê"
+                >
+                  {bankSelectInfoCopy}
+                </InfoTip>
+              </div>
+            ) : (
+              <label htmlFor="bank_bin" className="label">
+                Ngân hàng
+              </label>
+            )}
+            <select
+              id="bank_bin"
+              name="bank_bin"
+              className="field"
+              required
+              defaultValue=""
+              aria-describedby={bankSelectModel.grouped && bankSelectInfoCopy ? "bank_bin_info" : undefined}
+            >
               <option value="" disabled>
                 Chọn ngân hàng
               </option>
-              {BANKS.map((bank) => (
-                <option key={bank.bin} value={bank.bin}>
-                  {bank.shortName} – {bank.name}
-                </option>
-              ))}
+              {bankSelectModel.grouped
+                ? bankSelectModel.groups.map((group) => (
+                    <optgroup key={group.key} label={group.label}>
+                      {group.options.map((option) => (
+                        <option key={option.bin} value={option.bin}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))
+                : bankSelectModel.flatOptions.map((option) => (
+                    <option key={option.bin} value={option.bin}>
+                      {option.label}
+                    </option>
+                  ))}
             </select>
           </div>
           <div>
