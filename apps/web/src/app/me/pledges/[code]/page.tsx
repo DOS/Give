@@ -4,11 +4,13 @@ import { notFound, redirect } from "next/navigation"
 import type { ReactNode } from "react"
 
 import { ActionForm, SubmitButton } from "@/components/forms"
+import { PledgeLiveStatus } from "@/components/PledgeLiveStatus"
 import { ThankYouCardButton } from "@/components/ThankYouCardButton"
 import { TransferDetails } from "@/components/TransferDetails"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { Callout, type CalloutTone } from "@/components/ui/Callout"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { Money } from "@/components/ui/Money"
 import { PledgeStatusBadge } from "@/components/ui/PledgeStatusBadge"
 import { siteOrigin } from "@/lib/auth/origin"
@@ -19,6 +21,7 @@ import { formatDateTime, formatVnd } from "@/lib/format"
 import { buildPledgeReceiptModel, isPledgeReceiptEligible, resolvePledgeThankYouAmount } from "@/lib/pledge-receipt"
 import {
   acceptsPledges,
+  awaitsPayment,
   overpaid,
   deliveryMonth,
   paymentWindowClosed,
@@ -40,6 +43,7 @@ import {
 } from "@/lib/surveys"
 import { isThankYouCardEligible } from "@/lib/viral-sharing"
 import { cancelPledge } from "@/app/chien-dich/[slug]/dong-hanh/actions"
+import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 import { isSessionRejected, paymentCampaign, resolvePayableBankAccount } from "@/server/contributions"
 import { getTierTitle, loadPledgeMoney, ownPledgeByCode, type OwnPledge } from "@/server/pledges"
 import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/vietqr"
@@ -117,7 +121,8 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   // Never asks for the payment details while payment requests are stopped.
   // Public organizer info is fetched strictly through the anonymous client for public campaigns only.
   const canHaveSurvey = pledge.status === "paid" && campaign.type === "back" && campaign.status === "succeeded"
-  const [{ payment, balance }, survey, organizer] = await Promise.all([
+  const shouldCheckRealtime = awaitsPayment(pledge.status) && isPublicStatus(campaign.status as CampaignStatus)
+  const [{ payment, balance }, survey, organizer, hasRealtimeReconcile] = await Promise.all([
     loadPledgeMoney(service, pledge, campaign, userId),
     canHaveSurvey
       ? getCampaignSurvey(userDb, pledge.campaign_id).catch((error: unknown) => {
@@ -128,6 +133,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
     receiptEligible && hasSafePublicCampaign
       ? getPublicOrganizer(dbAs(), campaign.id).catch(() => null)
       : Promise.resolve(null),
+    shouldCheckRealtime ? hasCampaignRealtimeReconcile(service, campaign.id) : Promise.resolve(false),
   ])
   const publishedSurvey = survey?.published_at ? survey : null
   let surveyResponse: PledgeSurveyResponse | null = null
@@ -297,8 +303,10 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         // amount_due is net of refunds, so this is only a pledge Give has not marked paid yet: no QR for 0 đồng.
         body = (
           <Note tone="amber">
-            Give ghi nhận cam kết này không còn thiếu tiền, nên không hiển thị mã chuyển khoản. Đừng chuyển thêm; Give
-            cập nhật trạng thái khi đối soát sao kê.
+            Give ghi nhận cam kết này không còn thiếu tiền, nên không hiển thị mã chuyển khoản. Đừng chuyển thêm;{" "}
+            {hasRealtimeReconcile
+              ? "Give tự động cập nhật trạng thái trong vòng 60 giây."
+              : "Give cập nhật trạng thái khi đối soát sao kê."}
           </Note>
         )
       } else if (view === "no_account" || !payment.account) {
@@ -321,6 +329,14 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
         )
         body = (
           <>
+            <PledgeLiveStatus
+              code={payment.reference_code}
+              initialStatus={pledge.status}
+              initialPaidAmountVnd={payment.received_amount}
+              pledgedAmountVnd={pledge.intended_amount}
+              active
+              hasRealtimeReconcile={hasRealtimeReconcile}
+            />
             <Note tone="green">
               <p>
                 Dự án đã đạt mục tiêu. Hãy chuyển {formatVnd(payment.amount_due)} trước{" "}
@@ -330,10 +346,16 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
                     refunded > 0 ? ` và đã hoàn lại ${formatVnd(refunded)}` : ""
                   }.`}
               </p>
-              <p>
-                Nếu bạn đã chuyển khoản, đừng chuyển lại: Give cập nhật trạng thái khi đối soát sao kê, có thể sau vài
-                ngày. Quá hạn mà chưa chuyển đủ, cam kết hết hiệu lực và suất quà được nhả; phần đã chuyển sẽ được hoàn
-                lại.
+              <p className="flex flex-wrap items-center gap-1.5">
+                <span>
+                  {hasRealtimeReconcile
+                    ? "Khoản chuyển đúng mã đối chiếu được xác nhận tự động dưới 60 giây — nếu bạn đã chuyển khoản, đừng chuyển lại."
+                    : "Nếu bạn đã chuyển khoản, đừng chuyển lại: Give cập nhật trạng thái khi đối soát sao kê (có thể mất vài ngày làm việc)."}
+                </span>
+                <InfoTip label="Quy định hạn thanh toán và hoàn tiền cam kết" variant="help">
+                  Quá hạn mà chưa chuyển đủ, cam kết sẽ hết hiệu lực và suất quà được nhả; phần bạn đã chuyển (nếu có)
+                  sẽ được người tạo dự án hoàn lại.
+                </InfoTip>
               </p>
             </Note>
             <TransferDetails
@@ -347,11 +369,18 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               amount={payment.amount_due}
               reference={payment.reference_code}
               footnote={
-                <>
-                  Giữ nguyên nội dung <RefCode>{payment.reference_code}</RefCode> để Give khớp khoản thanh toán. Tiền đi
-                  thẳng vào tài khoản của người tạo dự án; Give không giữ tiền. Give cập nhật trạng thái khi đối soát
-                  sao kê, có thể sau vài ngày.
-                </>
+                hasRealtimeReconcile ? (
+                  <>
+                    Giữ nguyên nội dung <RefCode>{payment.reference_code}</RefCode> để Give tự động xác nhận trong vòng
+                    60 giây. Tiền đi thẳng vào tài khoản của người tạo dự án; Give không giữ tiền.
+                  </>
+                ) : (
+                  <>
+                    Giữ nguyên nội dung <RefCode>{payment.reference_code}</RefCode> để Give khớp khoản thanh toán. Tiền
+                    đi thẳng vào tài khoản của người tạo dự án; Give không giữ tiền. Give cập nhật trạng thái khi đối
+                    soát sao kê.
+                  </>
+                )
               }
             />
           </>
