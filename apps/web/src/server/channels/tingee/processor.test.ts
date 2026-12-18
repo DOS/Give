@@ -7,6 +7,7 @@ import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 import type { TingeeApiTransactionRecord, TingeeClient } from "./client"
 import { createTingeeProcessor, tingeeProcessor } from "./processor"
+import { isUnlinkedOnlyTingeeAccount } from "./rpc"
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111"
 const ACCOUNT_ID = "22222222-2222-4222-8222-222222222222"
@@ -405,11 +406,61 @@ describe("tingeeProcessor", () => {
     ).resolves.toBeUndefined()
     expect(getTransactionsPaging.mock.calls[0][0]).toMatchObject({ sorting: "transactionDate asc" })
 
-    // Explicitly unsupported bank (Techcombank) and unexpected amount format stay non-final so they park for staff.
+    // Explicitly unsupported bank (Techcombank) stays non-final, while unknown account on a known bank is final (DOS/Give#862).
     await expect(
       fallbackProcessor(db, makeEvent(webhookPayload({ bank: "Techcombank" })), new AbortController().signal)
     ).rejects.toMatchObject({
       code: "TINGEE_UNSUPPORTED_BANK",
+      final: false,
+    })
+
+    const unknownAcctDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }) as unknown as Db
+    await expect(
+      fallbackProcessor(
+        unknownAcctDb,
+        makeEvent(webhookPayload({ bank: "ACB", accountNumber: "9999999999" })),
+        new AbortController().signal
+      )
+    ).rejects.toMatchObject({
+      code: "TINGEE_UNKNOWN_ACCOUNT",
+      final: true,
+    })
+
+    // When a matching `pending` link exists (bank-link activation still in flight), TINGEE_UNKNOWN_ACCOUNT stays retryable (final = false),
+    // even when historical `unlinked` rows also exist on the same account.
+    const pendingAndUnlinkedDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") {
+        const isPendingOrUnlinkedQuery = call.ops.some(
+          ([n, col, val]) => n === "eq" && col === "status" && (val === "pending" || val === "unlinked")
+        )
+        return { data: isPendingOrUnlinkedQuery ? [{ id: LINK_ID }] : [] }
+      }
+      return { data: null }
+    }) as unknown as Db
+    await expect(
+      isUnlinkedOnlyTingeeAccount(pendingAndUnlinkedDb, {
+        bankBin: "970416",
+        vaAccountNumber: "16888899",
+        accountNumber: "16888899",
+      })
+    ).resolves.toBe(false)
+    await expect(
+      fallbackProcessor(
+        pendingAndUnlinkedDb,
+        makeEvent(webhookPayload({ bank: "ACB", accountNumber: "16888899" })),
+        new AbortController().signal
+      )
+    ).rejects.toMatchObject({
+      code: "TINGEE_UNKNOWN_ACCOUNT",
       final: false,
     })
 
@@ -513,6 +564,7 @@ describe("tingeeProcessor", () => {
         webhookVerifySecret: "sec-1",
         webhookMaxBodyBytes: 65536,
         enabledBankBins: new Set(["970416"]),
+        autoProvisionSubMerchant: false,
       }),
       sleep: async () => {},
     })
@@ -634,9 +686,8 @@ describe("tingeeProcessor", () => {
         return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
       }
       if (call.target === "tingee_links") {
-        const eqStatus = op(call, "eq")
-        if (eqStatus?.includes("active")) return { data: [] }
-        return { data: [{ id: LINK_ID, status: "unlinked" }] }
+        const isUnlinkedQuery = call.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "unlinked")
+        return { data: isUnlinkedQuery ? [{ id: LINK_ID, status: "unlinked" }] : [] }
       }
       return { data: null }
     }, calls) as unknown as Db

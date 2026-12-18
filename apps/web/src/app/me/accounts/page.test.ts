@@ -639,4 +639,66 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     // Unlinked pending account (ACC_3) does not render Tingee panel in Safe Mode
     expect(text).not.toContain("Chưa kết nối")
   })
+
+  it("enables Tingee UI in auto-provision mode without TINGEE_MERCHANT_ID and shows phone guidance when phone is missing (DOS/Give#862)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-auto")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-auto")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    const acbVerified = {
+      ...accountsFixture[0],
+      id: "44444444-4444-4444-8444-444444444491",
+      bank_bin: "970416",
+      account_number: "91919191",
+      bindings: [],
+    }
+
+    // Pre-migration (42703 on tingee_merchant_id) + missing phone -> renders phone guidance with zero dbService calls.
+    state.handler = (call) => {
+      if (call.target === "organizers") {
+        const selected = String(op(call, "select")?.[0] ?? "")
+        if (selected.includes("tingee_merchant_id")) {
+          return { error: { code: "42703", message: "column tingee_merchant_id does not exist" } }
+        }
+        if (selected === "phone") {
+          return { data: { phone: null } }
+        }
+        return { data: organizer }
+      }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+
+    const missingPhone = await render()
+    const missingText = missingPhone.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(missingText).toContain("Cần thêm số điện thoại")
+    expect(missingText).toContain("Cập nhật số điện thoại trong hồ sơ")
+    expect(missingText).not.toContain("Kết nối ngân hàng tự động")
+
+    // Valid +84 phone lifts the phone guidance and shows the start button.
+    state.handler = (call) => {
+      if (call.target === "organizers") {
+        const selected = String(op(call, "select")?.[0] ?? "")
+        if (selected.includes("tingee_merchant_id")) {
+          return { data: { phone: "+84 901 234 567", tingee_merchant_id: null } }
+        }
+        return { data: organizer }
+      }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+
+    const validPhone = await render()
+    const validText = validPhone.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(validText).toContain("Kết nối ngân hàng tự động")
+    expect(validText).not.toContain("Cần thêm số điện thoại")
+  })
 })

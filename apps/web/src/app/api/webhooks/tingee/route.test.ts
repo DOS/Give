@@ -48,6 +48,20 @@ function signedHeaders(rawBody: string, extraHeaders: Record<string, string> = {
   }
 }
 
+const DEFAULT_ACTIVE_LINK_ROW: Record<string, unknown> = {
+  id: "33333333-3333-4333-8333-333333333301",
+  receiving_account_id: "44444444-4444-4444-8444-444444444401",
+  tingee_merchant_id: "1042",
+  tingee_shop_id: "88",
+  merchant_account_number_id: "501",
+  bank_bin: "970416",
+  account_number: "16888899",
+  va_account_number: "16888899",
+  link_mode: "real_account",
+  notifies_debit: true,
+  status: "active",
+}
+
 beforeEach(() => {
   resetInvalidSignatureAuditQuota()
   vi.stubEnv("TINGEE_CLIENT_ID", CLIENT_ID)
@@ -57,6 +71,9 @@ beforeEach(() => {
   afterTasks.length = 0
   state.calls.length = 0
   state.handler = (call) => {
+    if (call.target === "tingee_links") {
+      return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
+    }
     if (call.target === "rpc:record_inbound_event") {
       return {
         data: {
@@ -499,13 +516,18 @@ describe("POST /api/webhooks/tingee", () => {
 
     // Already-processed duplicate replay skips redundant after() scheduling.
     afterTasks.length = 0
-    state.handler = () => ({
-      data: {
-        inbound_event_id: EVENT_ID,
-        created: false,
-        processed_at: "2026-12-17T07:30:20.000Z",
-      },
-    })
+    state.handler = (call) => {
+      if (call.target === "tingee_links") {
+        return { data: queryLinkRows([DEFAULT_ACTIVE_LINK_ROW], call) }
+      }
+      return {
+        data: {
+          inbound_event_id: EVENT_ID,
+          created: false,
+          processed_at: "2026-12-17T07:30:20.000Z",
+        },
+      }
+    }
     const dupRes = await POST(
       new Request("https://give.vn/api/webhooks/tingee", {
         method: "POST",
@@ -698,17 +720,12 @@ describe("POST /api/webhooks/tingee", () => {
     expect(afterTasks).toHaveLength(0)
 
     const linkQueries = state.calls.filter((c) => c.target === "tingee_links")
+    expect(linkQueries.length).toBeGreaterThan(0)
     expect(linkQueries.some((c) => c.ops.some(([name]) => name === "in"))).toBe(false)
-    const queriedActive = linkQueries.some((c) =>
-      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "active")
+    const queriedActiveOrPendingOnly = linkQueries.every((c) =>
+      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && (val === "active" || val === "pending"))
     )
-    expect(queriedActive).toBe(true)
-    const unlinkedQuery = linkQueries.find((c) =>
-      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "unlinked")
-    )
-    expect(unlinkedQuery).toBeDefined()
-    expect(unlinkedQuery?.ops).toContainEqual(["eq", "bank_bin", "970416"])
-    expect(unlinkedQuery?.ops).toContainEqual(["limit", 1])
+    expect(queriedActiveOrPendingOnly).toBe(true)
 
     // Cross-column match (accountNumber carries unlinked va_account_number) is also dropped cleanly.
     state.calls.length = 0
@@ -800,11 +817,10 @@ describe("POST /api/webhooks/tingee", () => {
     expect(allActiveOnly).toBe(true)
     expect(activeLinkQueries.some((c) => c.ops.some(([name]) => name === "in"))).toBe(false)
 
-    // When bankBin resolves to null (unknown/missing bank), NEVER drop pre-insert even if only unlinked rows exist.
-    tableRows = [...historicalUnlinked]
+    // Unknown bank label STILL records when an active Give link matches the account number.
     state.calls.length = 0
     afterTasks.length = 0
-    const nullBankBody = JSON.stringify({
+    const nullBankActiveBody = JSON.stringify({
       clientId: CLIENT_ID,
       transactionCode: "FT26296081250002",
       amount: 250000,
@@ -814,16 +830,215 @@ describe("POST /api/webhooks/tingee", () => {
       transactionDate: "20261217160600",
       type: "credit",
     })
-    const nullBankRes = await POST(
+    const nullBankActiveRes = await POST(
       new Request("https://give.vn/api/webhooks/tingee", {
         method: "POST",
-        headers: signedHeaders(nullBankBody),
-        body: nullBankBody,
+        headers: signedHeaders(nullBankActiveBody),
+        body: nullBankActiveBody,
       })
     )
-    expect(nullBankRes.status).toBe(200)
-    expect(state.calls.filter((c) => c.target === "tingee_links")).toHaveLength(0)
+    expect(nullBankActiveRes.status).toBe(200)
     expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
     expect(afterTasks).toHaveLength(1)
+
+    // Unknown bank label with NO active Give link drops cleanly without inserting into inbound_events.
+    tableRows = [...historicalUnlinked]
+    state.calls.length = 0
+    afterTasks.length = 0
+    const nullBankUnlinkedRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(nullBankActiveBody),
+        body: nullBankActiveBody,
+      })
+    )
+    expect(nullBankUnlinkedRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+  })
+
+  it("drops foreign Master Merchant payment, bank-link, and bank-delete-va webhooks before inbound_events (DOS/Give#862)", async () => {
+    let tableRows: Array<Record<string, unknown>> = []
+    state.handler = (call) => {
+      if (call.target === "tingee_links") {
+        return { data: queryLinkRows(tableRows, call) }
+      }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+
+    // 1. Foreign sub-merchant payment webhook -> 200 Success, zero inbound_events writes.
+    const foreignPayment = JSON.stringify({
+      clientId: CLIENT_ID,
+      transactionId: "tx-foreign-001",
+      transactionCode: "FT-FOREIGN-1",
+      amount: 990000,
+      content: "POS ORDER 1234",
+      bank: "ACB",
+      accountNumber: "7777666655",
+      transactionDate: "20261218090000",
+      type: "credit",
+    })
+    const payRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignPayment),
+        body: foreignPayment,
+      })
+    )
+    expect(payRes.status).toBe(200)
+    expect(await payRes.json()).toEqual({ code: "00", message: "Success" })
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+
+    // 1b. Payment arriving while a Give link is still `pending` (bank-link activation in flight) IS durably recorded.
+    tableRows = [
+      { ...DEFAULT_ACTIVE_LINK_ROW, status: "pending", account_number: "7777666655", va_account_number: "7777666655" },
+    ]
+    state.calls.length = 0
+    afterTasks.length = 0
+    const pendingPayRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignPayment),
+        body: foreignPayment,
+      })
+    )
+    expect(pendingPayRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
+
+    // 2. Foreign bank-link webhook (no give:v1: metadata AND unknown merchantAccountNumberId) -> dropped cleanly.
+    tableRows = []
+    state.calls.length = 0
+    afterTasks.length = 0
+    const foreignBankLink = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-link",
+      merchantId: 9999,
+      merchantAccountNumberId: 8888,
+      bankBin: "970416",
+      vaAccountNumber: "7777666655",
+      status: "success",
+      metadata: "other-app:session-123",
+    })
+    const blRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignBankLink),
+        body: foreignBankLink,
+      })
+    )
+    expect(blRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+
+    // 3. bank-link without give:v1: metadata DOES record when merchantAccountNumberId exists in give.tingee_links.
+    tableRows = [{ ...DEFAULT_ACTIVE_LINK_ROW, merchant_account_number_id: "8888" }]
+    state.calls.length = 0
+    const matchedBlRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignBankLink),
+        body: foreignBankLink,
+      })
+    )
+    expect(matchedBlRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
+
+    // 4. Foreign or already-unlinked bank-delete-va webhook -> dropped cleanly.
+    tableRows = [{ ...DEFAULT_ACTIVE_LINK_ROW, status: "unlinked", merchant_account_number_id: "777" }]
+    state.calls.length = 0
+    afterTasks.length = 0
+    const foreignDelete = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-delete-va",
+      merchantAccountNumberId: 777,
+      bankBin: "970416",
+      vaAccountNumber: "16888899",
+    })
+    const delRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignDelete),
+        body: foreignDelete,
+      })
+    )
+    expect(delRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
+    expect(afterTasks).toHaveLength(0)
+
+    // 5. bank-delete-va matching a pending row by (bankBin, accountNumber) IS recorded.
+    tableRows = [
+      { ...DEFAULT_ACTIVE_LINK_ROW, status: "pending", merchant_account_number_id: null, account_number: "16888899" },
+    ]
+    state.calls.length = 0
+    const pendingDelete = JSON.stringify({
+      clientId: CLIENT_ID,
+      type: "bank-delete-va",
+      bankBin: "970416",
+      accountNumber: "16888899",
+    })
+    const pendingDelRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(pendingDelete),
+        body: pendingDelete,
+      })
+    )
+    expect(pendingDelRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
+  })
+
+  it("fails open to durable recording when pre-insert allowlist DB lookup hits a transient error", async () => {
+    state.handler = (call) => {
+      if (call.target === "tingee_links") {
+        return { data: null, error: { code: "57014", message: "statement timeout" } }
+      }
+      if (call.target === "rpc:record_inbound_event") {
+        return { data: { inbound_event_id: EVENT_ID, created: true, processed_at: null } }
+      }
+      return { data: null }
+    }
+
+    for (const rawBody of [
+      JSON.stringify({
+        clientId: CLIENT_ID,
+        transactionId: "tx-transient-001",
+        amount: 200000,
+        bank: "ACB",
+        accountNumber: "16888899",
+      }),
+      JSON.stringify({
+        clientId: CLIENT_ID,
+        type: "bank-link",
+        merchantAccountNumberId: 501,
+        status: "success",
+      }),
+      JSON.stringify({
+        clientId: CLIENT_ID,
+        type: "bank-delete-va",
+        merchantAccountNumberId: 501,
+        bankBin: "970416",
+        vaAccountNumber: "16888899",
+      }),
+    ]) {
+      state.calls.length = 0
+      afterTasks.length = 0
+      const res = await POST(
+        new Request("https://give.vn/api/webhooks/tingee", {
+          method: "POST",
+          headers: signedHeaders(rawBody),
+          body: rawBody,
+        })
+      )
+      expect(res.status).toBe(200)
+      expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+      expect(afterTasks).toHaveLength(1)
+    }
   })
 })

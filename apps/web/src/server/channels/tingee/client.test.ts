@@ -83,6 +83,59 @@ describe("Tingee bank capability registry & config", () => {
     expect(loaded.webhookVerifyClientId).toBeUndefined()
     expect(loaded.webhookMaxBodyBytes).toBe(65536)
     expect([...loaded.enabledBankBins]).toEqual([TINGEE_ACB_BIN])
+    // Auto-provisioning defaults to true iff TINGEE_MERCHANT_ID is unset.
+    expect(loaded.autoProvisionSubMerchant).toBe(true)
+
+    const withFixedMerchant = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+      TINGEE_MERCHANT_ID: "1042",
+    })
+    expect(withFixedMerchant.merchantId).toBe(1042)
+    expect(withFixedMerchant.autoProvisionSubMerchant).toBe(false)
+
+    // Explicit opt-in overrides fixed TINGEE_MERCHANT_ID.
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_MERCHANT_ID: "1042",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "true",
+      }).autoProvisionSubMerchant
+    ).toBe(true)
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_MERCHANT_ID: "1042",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "1",
+      }).autoProvisionSubMerchant
+    ).toBe(true)
+
+    // Explicit opt-out disables auto-provisioning even when TINGEE_MERCHANT_ID is unset.
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "false",
+      }).autoProvisionSubMerchant
+    ).toBe(false)
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "0",
+      }).autoProvisionSubMerchant
+    ).toBe(false)
+
+    // Invalid boolean fails closed.
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "maybe",
+      })
+    ).toThrowError(TingeeConfigError)
 
     const separateVerify = loadTingeeConfig({
       TINGEE_CLIENT_ID: "cid-1",

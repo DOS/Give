@@ -154,4 +154,20 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
     expect(html).toContain("Kết nối xác nhận tự động (Tingee)")
     expect(html).toContain("Kết nối ngân hàng tự động")
   })
+
+  it("renders plain-Vietnamese phone guidance with link to /tao-chien-dich when needsValidPhone is true (DOS/Give#862)", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TingeeLinkPanel,
+        makeProps({
+          tingeeUiConfig: { ...ENABLED_CONFIG, needsValidPhone: true },
+          link: null,
+        })
+      )
+    )
+    expect(html).toContain("Cần thêm số điện thoại")
+    expect(html).toContain("số điện thoại di động Việt Nam hợp lệ")
+    expect(html).toContain('href="/tao-chien-dich"')
+    expect(html).not.toContain("Kết nối ngân hàng tự động")
+  })
 })
