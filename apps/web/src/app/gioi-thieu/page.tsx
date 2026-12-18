@@ -22,7 +22,7 @@ import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 
 const PAGE_TITLE = "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền"
 const PAGE_DESCRIPTION =
-  "Tìm hiểu mô hình Give không giữ tiền (không giữ hộ tiền) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo chỉ thu khi đạt đủ 100% mục tiêu), hỗ trợ sao kê 47 ngân hàng NAPAS Việt Nam (CSV/Excel cho chiến dịch và PDF/CSV/Excel ngay trên trình duyệt) và Hồ sơ Nghị định 93/2021."
+  "Tìm hiểu mô hình Give không giữ tiền (không giữ hộ tiền) và 0% phí nền tảng của Give.vn: tiền đi thẳng tới tài khoản chiến dịch qua VietQR, đối soát tự động dưới 60 giây cho 15 ngân hàng, hai hình thức Give (Từ thiện linh hoạt) & Back (Dự án sáng tạo chỉ thu khi đạt đủ 100% mục tiêu), hỗ trợ sao kê 47 ngân hàng NAPAS Việt Nam (CSV/Excel cho chiến dịch và PDF/CSV/Excel ngay trên trình duyệt) và Hồ sơ Nghị định 93/2021."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -68,13 +68,13 @@ const ARCHITECTURE_PILLARS: readonly ArchitecturePillar[] = [
   {
     id: "auto-reconcile",
     icon: <LedgerIcon width={24} height={24} />,
-    title: "Đối soát sao kê 47 ngân hàng NAPAS & Nghị định 93/2021",
+    title: "Đối soát tự động dưới 60 giây (15 ngân hàng) & sao kê 47 ngân hàng NAPAS",
     description:
-      "Hỗ trợ nhập sao kê CSV/Excel (.xlsx) tự động cho 47 ngân hàng NAPAS tại Việt Nam, công khai chứng từ giải ngân và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
+      "Tự động ghi nhận giao dịch dưới 60 giây cho 15 ngân hàng, kết hợp tải lên sao kê CSV/Excel (.xlsx) cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng) và xuất Hồ sơ công khai thu chi chuẩn Nghị định 93/2021/NĐ-CP.",
     info: {
       id: "about-pillar-napas-info",
-      label: "Danh sách 9 ngân hàng có mẫu sao kê chuyên biệt trên Give",
-      text: "Tích hợp sẵn 9 mẫu sao kê chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cho toàn bộ 47 ngân hàng thành viên NAPAS.",
+      label: "Danh sách 15 ngân hàng đối soát tự động dưới 60 giây và 9 mẫu sao kê chuyên biệt",
+      text: "15 ngân hàng đối soát tự động dưới 60 giây gồm 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank, Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV, Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank). Ngoài ra tích hợp sẵn 9 mẫu sao kê chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cho toàn bộ 47 ngân hàng thành viên NAPAS.",
     },
   },
 ] as const
@@ -96,7 +96,7 @@ export const ABOUT_FAQS: readonly PartnerFaqItem[] = [
     id: "about-direct-bank",
     question: "“Give không giữ tiền” hoạt động như thế nào trong thực tế?",
     answer:
-      "Mỗi chiến dịch trên Give.vn sử dụng một tài khoản ngân hàng riêng đứng tên ban tổ chức và đã qua bước xác minh quyền sở hữu. Khi bạn ủng hộ, hệ thống tạo mã VietQR kèm mã đối chiếu riêng để bạn chuyển khoản trực tiếp vào tài khoản của chiến dịch. Give chỉ tiếp nhận sao kê ngân hàng để tự động khớp giao dịch và công khai cho cộng đồng cùng kiểm chứng.",
+      "Mỗi chiến dịch trên Give.vn sử dụng một tài khoản ngân hàng riêng đứng tên ban tổ chức và đã qua bước xác minh quyền sở hữu. Khi bạn ủng hộ, hệ thống tạo mã VietQR kèm mã đối chiếu riêng để bạn chuyển khoản trực tiếp vào tài khoản của chiến dịch; Give đối soát theo 2 lớp — tự động dưới 60 giây cho 15 ngân hàng và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng) — rồi công khai cho cộng đồng cùng kiểm chứng.",
   },
   {
     id: "about-zero-fee-sustainability",
@@ -114,7 +114,11 @@ export const ABOUT_FAQS: readonly PartnerFaqItem[] = [
     id: "about-banks-decree-93",
     question: "Give hỗ trợ những ngân hàng nào và có đáp ứng Nghị định 93/2021 không?",
     answer:
-      "Trình đọc sao kê tự động của Give hỗ trợ cả 47 ngân hàng NAPAS tại Việt Nam (gồm 9 mẫu chuẩn chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank và Sacombank): nhập sao kê chiến dịch bằng CSV/Excel (.xlsx), còn công cụ kiểm tra cục bộ trên trình duyệt tại /kiem-tra-sao-ke hỗ trợ cả PDF gốc kỹ thuật số, CSV, TSV và Excel (.xlsx). Nền tảng thiết kế theo nguyên tắc mỗi chiến dịch một tài khoản riêng, tự động ẩn thông tin cá nhân nhạy cảm và cung cấp bộ công cụ lập Hồ sơ công khai thu chi tham chiếu Nghị định 93/2021/NĐ-CP.",
+      "Give hỗ trợ 2 lớp đối soát: tự động dưới 60 giây cho 15 ngân hàng (4 ngân hàng liên kết tài khoản thực và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch) và tải lên sao kê CSV/Excel (.xlsx) cho toàn bộ 47 ngân hàng NAPAS tại Việt Nam. Nền tảng thiết kế theo nguyên tắc mỗi chiến dịch một tài khoản riêng, tự động ẩn thông tin cá nhân nhạy cảm và cung cấp bộ công cụ lập Hồ sơ công khai thu chi tham chiếu Nghị định 93/2021/NĐ-CP.",
+    bullets: [
+      "15 ngân hàng đối soát tự động dưới 60 giây: ACB, TPBank, PGBank, Co-opBank (tài khoản thực) và MBBank, BIDV, Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank (tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch, 0% phí nền tảng).",
+      "Toàn bộ 47 ngân hàng NAPAS (bao gồm Techcombank, VietinBank và 9 mẫu sao kê chuyên biệt: MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) hỗ trợ nhập sao kê CSV/Excel kiêm lớp đối soát chéo chống trùng; riêng /kiem-tra-sao-ke hỗ trợ kiểm tra cục bộ trên trình duyệt với PDF gốc kỹ thuật số, CSV, TSV và Excel (.xlsx).",
+    ],
   },
   {
     id: "about-dos-labs",
@@ -151,8 +155,8 @@ export default function AboutPage() {
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
               Give.vn được xây dựng với một nguyên tắc nhất quán: Give không giữ tiền — tiền đi thẳng tới tài khoản
-              chiến dịch qua VietQR, với 0% phí nền tảng và sổ cái sao kê đối soát tự động để bất kỳ ai cũng có thể tự
-              kiểm chứng từng khoản thu, chi.
+              chiến dịch qua VietQR, với 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sổ cái sao
+              kê 47 ngân hàng NAPAS để bất kỳ ai cũng có thể tự kiểm chứng từng khoản thu, chi.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
               <ButtonLink href="/chien-dich" size="lg" className="max-sm:w-full">
@@ -259,19 +263,23 @@ export default function AboutPage() {
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="cong-cu-minh-bach-heading" className="text-h2 text-balance">
-            Bộ công cụ minh bạch &amp; 47 ngân hàng NAPAS hỗ trợ tự động
+            Bộ công cụ minh bạch, đối soát dưới 60 giây &amp; 47 ngân hàng NAPAS
           </h2>
           <InfoTip
             id="about-supported-banks-info"
-            label="Danh sách 9 mẫu ngân hàng chuyên biệt và định dạng sao kê hỗ trợ"
+            label="Danh sách 15 ngân hàng đối soát dưới 60 giây, 9 mẫu sao kê chuyên biệt và định dạng hỗ trợ"
           >
-            Hỗ trợ 9 mẫu sao kê chuyên biệt ({SUPPORTED_BANKS.join(", ")}): nhập sao kê chiến dịch bằng CSV/Excel
-            (.xlsx), và kiểm tra trực tiếp trên trình duyệt với PDF gốc kỹ thuật số, CSV, TSV, Excel (.xlsx).
+            15 ngân hàng đối soát tự động dưới 60 giây gồm 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank,
+            Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV,
+            Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank). Ngoài ra hỗ
+            trợ 9 mẫu sao kê chuyên biệt ({SUPPORTED_BANKS.join(", ")}) cho toàn bộ 47 ngân hàng NAPAS: nhập sao kê
+            chiến dịch bằng CSV/Excel (.xlsx), và kiểm tra trực tiếp trên trình duyệt với PDF gốc kỹ thuật số, CSV, TSV,
+            Excel (.xlsx).
           </InfoTip>
         </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Trình phân tích sao kê tự động nhận diện 47 ngân hàng NAPAS tại Việt Nam, kết hợp bộ công cụ kiểm chứng độc
-          lập cho người ủng hộ và ban tổ chức.
+          Kết hợp đối soát tự động dưới 60 giây cho 15 ngân hàng, trình phân tích sao kê 47 ngân hàng NAPAS và bộ công
+          cụ kiểm chứng độc lập cho người ủng hộ cùng ban tổ chức.
         </p>
 
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">

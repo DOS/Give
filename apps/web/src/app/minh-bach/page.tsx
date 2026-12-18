@@ -33,7 +33,7 @@ import { OpenLedgerSection } from "./OpenLedgerSection"
 // loadPlatformStats() and loadOpenTransparencyLedger() cache for 300s via unstable_cache.
 const PAGE_TITLE = "Minh bạch & Sổ cái công khai"
 const PAGE_DESCRIPTION =
-  "Give không giữ tiền. Tìm hiểu cách đối soát sao kê tự động qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."
+  "Give không giữ tiền. Tìm hiểu cách đối soát 2 lớp — tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -60,7 +60,7 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
     id: "no-fund-holding",
     question: "Give có giữ tiền hay thu phí từ khoản ủng hộ không?",
     answer:
-      "Không. Give không giữ tiền hộ và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give chỉ ghi nhận giao dịch từ sao kê ngân hàng, đối soát tự động và công khai cho cộng đồng cùng theo dõi.",
+      "Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát theo 2 lớp: tự động dưới 60 giây cho 15 ngân hàng (4 ngân hàng liên kết tài khoản thực và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch) và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng) để công khai cho cộng đồng cùng theo dõi.",
   },
   {
     id: "missing-code",
@@ -119,8 +119,9 @@ export default async function TransparencyPage() {
               Give không giữ tiền. Mọi đồng vào và ra đều có sao kê.
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give chỉ ghi nhận,
-              đối soát tự động với dữ liệu ngân hàng và công khai toàn bộ để ai cũng có thể tự kiểm chứng.
+              Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát theo
+              2 lớp — tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS (kiêm đối soát chéo chống
+              trùng) — rồi công khai toàn bộ để ai cũng có thể tự kiểm chứng.
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               <ButtonLink href="/chien-dich" size="lg" className="max-sm:w-full">
@@ -170,11 +171,12 @@ export default async function TransparencyPage() {
                 body: "Bạn chuyển tiền từ ứng dụng ngân hàng của mình. Tiền đi thẳng tới tài khoản chiến dịch, không qua trung gian Give.",
               },
               {
-                title: "Đối soát tự động và giải trình mọi khoản chi",
+                title: "Đối soát tự động dưới 60 giây hoặc sao kê và giải trình khoản chi",
                 body: (
                   <>
-                    Giao dịch xuất hiện trên sao kê công khai và tự khớp theo mã <RefCode>GV…</RefCode>. Mọi khoản tiền
-                    ra đều phải công khai mục đích chi và chứng từ.
+                    Giao dịch khớp tự động dưới 60 giây với 15 ngân hàng hoặc cập nhật từ sao kê CSV/Excel cho toàn bộ
+                    47 ngân hàng NAPAS theo mã <RefCode>GV…</RefCode>. Mọi khoản tiền ra đều phải công khai mục đích chi
+                    và chứng từ.
                   </>
                 ),
               },
@@ -220,10 +222,17 @@ export default async function TransparencyPage() {
         </p>
 
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
-          <MechanismPoint icon={<QrCodeIcon width={24} height={24} />} title="Đối soát VietQR bằng mã GV…">
+          <MechanismPoint
+            icon={<QrCodeIcon width={24} height={24} />}
+            title="Đối soát VietQR bằng mã GV… (dưới 60 giây & sao kê)"
+            infoId="mechanism-realtime-15-banks-info"
+            infoLabel="Danh sách 15 ngân hàng đối soát tự động dưới 60 giây và 47 ngân hàng NAPAS"
+            infoText="15 ngân hàng đối soát tự động dưới 60 giây gồm 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank, Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV, Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank), giữ nguyên nguyên tắc không giữ tiền và 0% phí nền tảng. Toàn bộ 47 ngân hàng NAPAS (bao gồm Techcombank, VietinBank) hỗ trợ tải lên sao kê CSV/Excel kiêm lớp đối soát chéo chống trùng."
+          >
             Mỗi khoản đóng góp có một mã riêng (ví dụ <RefCode>GVA7K3M9P</RefCode>) không chứa ký tự dễ nhầm (0/O,
-            1/I/L). Give chỉ ghi nhận &ldquo;đã nhận&rdquo; khi giao dịch có trong sao kê ngân hàng — không bao giờ xác
-            nhận chỉ vì ai đó bấm &ldquo;tôi đã chuyển&rdquo;.
+            1/I/L). Give chỉ ghi nhận &ldquo;đã nhận&rdquo; khi khớp giao dịch thực tế từ ngân hàng — tự động dưới 60
+            giây cho 15 ngân hàng hoặc qua sao kê CSV/Excel 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng) — không
+            bao giờ xác nhận chỉ vì ai đó bấm &ldquo;tôi đã chuyển&rdquo;.
           </MechanismPoint>
 
           <MechanismPoint
@@ -242,8 +251,8 @@ export default async function TransparencyPage() {
             infoLabel="Giải thích quy tắc sổ cái chỉ ghi thêm và tách riêng khoản tự nạp"
             infoText="Khi cần điều chỉnh hoặc hoàn trả, hệ thống luôn ghi thêm một giao dịch đối ứng mới thay vì sửa dòng cũ. Khoản người tổ chức tự nạp thêm hoặc lãi ngân hàng cũng được tách riêng khỏi tổng tiền ủng hộ."
           >
-            Mọi giao dịch vào và ra chỉ được ghi nối tiếp theo sao kê ngân hàng, không ai có thể xóa hay sửa tay con số
-            tổng.
+            Mọi giao dịch vào và ra chỉ được ghi nối tiếp theo dữ liệu đối soát và sao kê ngân hàng, không ai có thể xóa
+            hay sửa tay con số tổng.
           </MechanismPoint>
 
           <MechanismPoint icon={<EyeIcon width={24} height={24} />} title="Giải trình và chứng từ chi công khai">

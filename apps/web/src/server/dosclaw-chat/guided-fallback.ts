@@ -71,12 +71,30 @@ function buildSanitizedCampaignHeader(
   return `> ${parts.join(" · ")}`
 }
 
+function buildRealtimeBankReconciliationGuidance(): string {
+  return [
+    "### Đối soát tự động dưới 60 giây (15 ngân hàng) & Sao kê 47 ngân hàng NAPAS",
+    "",
+    "Give đang vận hành **2 lớp đối soát** song song trên nguyên tắc **không giữ tiền** và **0% phí nền tảng**:",
+    "",
+    "1. **Lớp 1 — Đối soát tự động dưới 60 giây cho 15 ngân hàng (kết nối Tingee):**",
+    "   - **4 ngân hàng liên kết tài khoản thực:** ACB, TPBank, PGBank, Co-opBank.",
+    "   - **11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch:** MBBank, BIDV, Vietcombank (tài khoản cá nhân), OCB, VPBank (tài khoản cá nhân), Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank — giữ nguyên 100% nguyên tắc Give không giữ tiền và 0% phí nền tảng.",
+    "2. **Lớp 2 — Đối soát sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng):**",
+    "   - **Techcombank, VietinBank** và các ngân hàng NAPAS còn lại vẫn nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel (.xlsx).",
+    "   - Với tài khoản đã bật đối soát tự động, chủ chiến dịch vẫn có thể tải sao kê CSV/Excel làm **lớp đối soát chéo chống trùng**; bất kỳ ai cũng có thể tự kiểm tra sao kê PDF/CSV/Excel 100% cục bộ trên trình duyệt tại `/kiem-tra-sao-ke`.",
+    "3. **Lưu ý loại trừ:** Vietcombank và VPBank hiện áp dụng đối soát tự động cho **tài khoản cá nhân**; **ví điện tử Bảo Kim** không được hỗ trợ để đảm bảo nguyên tắc không giữ tiền trung gian.",
+    "",
+    "Xem cơ chế đối soát công khai tại `/minh-bach` hoặc thử đọc sao kê cục bộ tại `/kiem-tra-sao-ke`.",
+  ].join("\n")
+}
+
 function buildStatementCheckerGuidance(): string {
   return [
     "### Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ trên trình duyệt",
     "",
     "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn số điện thoại/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục chính xác đến từng đồng VNĐ diễn ra ngay trên trình duyệt, tuyệt đối không tải lên máy chủ.",
-    "2. **Tự động nhận diện 47 ngân hàng NAPAS:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác.",
+    "2. **Tự động nhận diện 47 ngân hàng NAPAS & bổ trợ lớp đối soát tự động:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác; với chiến dịch đã bật đối soát tự động dưới 60 giây cho 15 ngân hàng (`/minh-bach`), tải lên sao kê CSV/Excel đóng vai trò lớp đối soát chéo chống trùng.",
     "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để nhận diện ảnh bằng AI và đối chiếu cảnh báo DOSafe (ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay sau khi trả kết quả, không lưu trữ).",
     "4. **Lưu ý tệp PDF đặt mật khẩu:** Nếu ngân hàng đặt mật khẩu cho tệp PDF, hãy mở khóa/lưu bản PDF không mật khẩu trên thiết bị cá nhân hoặc xuất định dạng Excel (`.xlsx`) / CSV từ ngân hàng trước khi đối soát.",
     "",
@@ -128,7 +146,7 @@ function buildCsrZeroCustodyGuidance(): string {
   return [
     "### Mô hình nền tảng không giữ tiền quyên góp & Tài trợ đối ứng CSR 1:1",
     "",
-    "1. **Give không giữ tiền quyên góp:** Toàn bộ khoản đóng góp đi trực tiếp từ nhà hảo tâm tới tài khoản chuyên biệt đã xác minh của chiến dịch thông qua mã VietQR và đối soát sao kê minh bạch.",
+    "1. **Give không giữ tiền quyên góp:** Toàn bộ khoản đóng góp đi trực tiếp từ nhà hảo tâm tới tài khoản chuyên biệt đã xác minh của chiến dịch thông qua mã VietQR, kết hợp đối soát tự động dưới 60 giây cho 15 ngân hàng và đối soát sao kê 47 ngân hàng NAPAS minh bạch.",
     "2. **Cơ chế đối ứng CSR 1:1:** Doanh nghiệp cam kết ngân sách đối ứng theo tỷ lệ (ví dụ 1:1) với mỗi khoản đóng góp hợp lệ từ cộng đồng, sau đó chuyển khoản trực tiếp vào tài khoản chiến dịch và được đối soát công khai.",
     "3. **Hồ sơ đề xuất CSR:** Chiến dịch cần có mục tiêu đo lường được, dự toán rõ ràng, tiến độ giải ngân theo mốc và cam kết báo cáo tác động.",
     "",
@@ -264,6 +282,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "",
     "Bạn có thể hỏi mình về:",
     "- **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe cho Người tổ chức** (chấm điểm sẵn sàng 0–100 cục bộ, gợi ý 1 chạm có nút Hoàn tác, không tự ghi đè, che ẩn dữ liệu cá nhân theo Nghị định 13): `/tao-chien-dich` và trang quản lý chiến dịch",
+    "- **Đối soát tự động dưới 60 giây (15 ngân hàng) & sao kê 47 ngân hàng NAPAS** (4 ngân hàng liên kết tài khoản thực + 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch, 0% phí nền tảng): `/minh-bach`",
     "- **Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ** (47 ngân hàng NAPAS, 0 tải lên máy chủ theo Nghị định 13): `/kiem-tra-sao-ke`",
     "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, phạm vi trần 90 ngày với thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8, phân biệt hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24, giải ngân Điều 18–20): `/nghi-dinh-93`",
     "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ ngay trên trình duyệt, không lưu PDF trên máy chủ, đối soát chính xác đến từng đồng VNĐ, loại bỏ dữ liệu cá nhân theo Nghị định 13): xem chiến dịch tại `/chien-dich` hoặc bản mẫu tại `/trai-nghiem`",
@@ -294,11 +313,14 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     /(sao ke pdf|kiem tra sao ke|doi soat sao ke|sao ke ngan hang|kiem toan sao ke|doc sao ke|(?:file|tep)\s+pdf\b.*(?:sao ke|ngan hang)|(?:sao ke|ngan hang).*\bpdf\b)/.test(
       normalized
     )
+  const matchesRawRealtimeBanks =
+    /(?:\btingee\b|doi soat\s+(?:tu dong|thoi gian thuc|real\s*-?\s*time|tuc thi)|(?:tu dong|cap nhat|ghi nhan|doi soat).*(?:duoi\s*60\s*giay|<\s*60\s*(?:s|giay)|60\s*giay|real\s*-?\s*time|thoi gian thuc)|\b15\s+ngan hang\b|tai khoan\s+(?:dinh danh|ao)\s*\bva\b|\btai khoan\s+va\b|\bngan hang\s+(?:nao|gi)\s+(?:ho tro|duoc ho tro|bat duoc|lien ket)\b|(?:ho tro|lien ket)\s+(?:nhung\s+)?ngan hang\s+nao|\b(?:pgbank|co-?opbank|shinhan\s*bank|bao\s*kim)\b|\b(?:techcombank|vietinbank|vietcombank|vpbank|mbbank|bidv|acb|tpbank|ocb|sacombank|agribank|vib|msb|hdbank)\b.*(?:doi soat|tu dong|60\s*giay|real\s*-?\s*time|thoi gian thuc|tai khoan\s+va|lien ket|ho tro|tingee))/.test(
+      normalized
+    )
   const matchesExplicitDecree93 =
     /(nghi dinh 93|nd 93|nd93|93\/2021|dieu 17|dieu 18|dieu 19|dieu 20|90 ngay|tai khoan chuyen biet|phap ly)/.test(
       normalized
     )
-  const matchesDecree93 = matchesExplicitDecree93 || (!matchesStatementChecker && /\bsao ke\b/.test(normalized))
   const matchesBudget = /(du toan|moc giai ngan|ngan sach|ke hoach chi|chia moc|bang chi phi)/.test(normalized)
   const matchesCsr = /(csr|doi ung|1:1|doanh nghiep|khong giu tien|zero.?custody|tai tro)/.test(normalized)
   const matchesScamOrDonorTrustCheck =
@@ -371,17 +393,31 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     !matchesCampaignPreflight &&
     !matchesDisbursementEvidenceRedaction &&
     !matchesViolationReport
+  const matchesRealtimeBanks =
+    matchesRawRealtimeBanks &&
+    !matchesStatementChecker &&
+    !matchesScamOrDonorTrustCheck &&
+    !matchesCampaignPreflight &&
+    !matchesDisbursementEvidenceRedaction &&
+    !matchesRawDecree93Report &&
+    !matchesCampaignUpdateCoach &&
+    !matchesClosingImpactReportCoach &&
+    !matchesViolationReport
+  const matchesDecree93 =
+    matchesExplicitDecree93 || (!matchesStatementChecker && !matchesRealtimeBanks && /\bsao ke\b/.test(normalized))
   const matchesFraud =
     matchesScamOrDonorTrustCheck ||
     (!matchesDecree93Report &&
       !matchesCampaignUpdateCoach &&
       !matchesClosingImpactReportCoach &&
+      !matchesRealtimeBanks &&
       /\bminh bach\b/.test(normalized))
   const matchesOrganizerStory =
     /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
 
   const matchedBodies: string[] = []
   if (matchesStatementChecker) matchedBodies.push(buildStatementCheckerGuidance())
+  if (matchesRealtimeBanks) matchedBodies.push(buildRealtimeBankReconciliationGuidance())
   if (matchesClosingImpactReportCoach) matchedBodies.push(buildClosingImpactReportCoachGuidance())
   if (matchesCampaignUpdateCoach) matchedBodies.push(buildCampaignUpdateCoachGuidance())
   if (matchesDisbursementEvidenceRedaction) {
@@ -409,6 +445,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
         matchesOrganizerStory &&
         !matchesBudget &&
         !matchesStatementChecker &&
+        !matchesRealtimeBanks &&
         !matchesCampaignUpdateCoach &&
         !matchesClosingImpactReportCoach &&
         !matchesDisbursementEvidenceRedaction &&
