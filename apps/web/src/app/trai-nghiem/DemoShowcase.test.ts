@@ -3,7 +3,18 @@ import { act, createElement, Fragment } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { DEMO_BANK_ACCOUNT, DEMO_CAMPAIGN, getDemoCampaignBySlug, type DemoCampaignDataset } from "@/lib/demo-campaign"
+import {
+  DEMO_BANK_ACCOUNT,
+  DEMO_CAMPAIGN,
+  DEMO_SAMPLE_BADGE,
+  getDemoCampaignBySlug,
+  type DemoCampaignDataset,
+} from "@/lib/demo-campaign"
+import {
+  buildPublicTingeeRealtimeSummary,
+  SAFE_MODE_TINGEE_SUMMARY,
+  type PublicTingeeRealtimeSummary,
+} from "@/lib/tingee-public-copy"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 import { DemoMobileActionBar, DemoShowcase } from "./DemoShowcase"
@@ -30,9 +41,14 @@ afterEach(() => {
   restorePolyfills()
 })
 
-function renderShowcase(dataset?: DemoCampaignDataset) {
+function renderShowcase(dataset?: DemoCampaignDataset, realtimeSummary?: PublicTingeeRealtimeSummary) {
   act(() => {
-    root.render(createElement(DemoShowcase, dataset ? { dataset } : undefined))
+    root.render(
+      createElement(DemoShowcase, {
+        ...(dataset ? { dataset } : {}),
+        ...(realtimeSummary ? { realtimeSummary } : {}),
+      })
+    )
   })
 }
 
@@ -280,5 +296,168 @@ describe("DemoShowcase interactive 4-tab experience (DOS/Give#520, #536 & #761)"
       heroCta.click()
     })
     expect(tabs[0].getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("runs 100% client-only <60s & CSR 1:1 simulation with zero network calls, live statement/progress updates, reduced-motion markup, and clean reset (DOS/Give#912)", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+    try {
+      const enabledSummary = buildPublicTingeeRealtimeSummary({
+        configured: true,
+        enabledBankBins: ["970416", "970436"],
+      })
+      renderShowcase(DEMO_CAMPAIGN, enabledSummary)
+
+      // Visible "Dữ liệu mẫu minh họa" badge and dynamic runtime bank scope note
+      expect(normalizeText(container.querySelector("[data-demo-sample-badge]")?.textContent)).toBe(DEMO_SAMPLE_BADGE)
+      expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).toContain(
+        "2 ngân hàng"
+      )
+      expect(container.querySelector("[data-demo-sim-reset]")).toBeNull()
+      expect(container.querySelector("[data-demo-sim-result]")).toBeNull()
+
+      // Select 500.000 ₫ preset and trigger simulation
+      const preset500k = container.querySelector<HTMLButtonElement>('[data-demo-sim-preset="500000"]')!
+      const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
+      expect(normalizeText(runBtn.textContent)).toContain("Thử mô phỏng đối soát <60 giây & đối ứng 1:1")
+
+      act(() => {
+        preset500k.click()
+      })
+      act(() => {
+        runBtn.click()
+      })
+
+      // Strictly zero network requests
+      expect(fetchSpy).not.toHaveBeenCalled()
+
+      // Live raised progress and 1:1 match progress update in real time
+      expect(normalizeText(container.querySelector("[data-demo-sim-raised-progress]")?.textContent)).toContain(
+        "300.500.000 ₫"
+      )
+      expect(normalizeText(container.querySelector("[data-demo-sim-raised-progress]")?.textContent)).toContain(
+        "9 lượt ủng hộ"
+      )
+      expect(normalizeText(container.querySelector("[data-demo-sim-match-progress]")?.textContent)).toContain(
+        "20.500.000 ₫"
+      )
+      expect(normalizeText(container.querySelector("[data-demo-sim-match-progress]")?.textContent)).toContain(
+        "29.500.000 ₫"
+      )
+
+      // Result receipt shows synthetic GV-DEMO-901, sample badge, reduced-motion classes, and polite live status
+      const resultBox = container.querySelector("[data-demo-sim-result]")!
+      expect(resultBox).not.toBeNull()
+      expect(resultBox.className).toContain("motion-reduce:transition-none")
+      expect(normalizeText(resultBox.textContent)).toContain("GV-DEMO-901")
+      expect(normalizeText(resultBox.textContent)).toContain(DEMO_SAMPLE_BADGE)
+      expect(normalizeText(container.querySelector("[data-demo-sim-status-live]")?.textContent)).toContain(
+        "GV-DEMO-901"
+      )
+
+      // Non-scannable QR invariant stays intact
+      const qrBlock = container.querySelector("[data-demo-illustrative-qr]")!
+      expect(normalizeText(qrBlock.textContent)).toContain(DEMO_BANK_ACCOUNT.qrStampText)
+      expect(container.innerHTML).not.toMatch(/000201/)
+
+      // Jump directly to Tab 2 statement and verify synthetic row prepended (12 -> 13 rows)
+      const jumpBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-jump-statement]")!
+      act(() => {
+        jumpBtn.click()
+      })
+      const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      expect(tabs[1].getAttribute("aria-selected")).toBe("true")
+      expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(DEMO_CAMPAIGN.statementRows.length + 1)
+      const simRow = container.querySelector('[data-demo-stmt-row="GV-DEMO-901"]')!
+      expect(simRow).not.toBeNull()
+      expect(simRow.getAttribute("data-demo-stmt-simulated")).toBe("true")
+      expect(normalizeText(simRow.textContent)).toContain(DEMO_SAMPLE_BADGE)
+
+      // Return to Tab 1 and reset simulation cleanly (also restores focus to the run button)
+      activateTab(0)
+      const resetBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-reset]")!
+      expect(resetBtn).not.toBeNull()
+      act(() => {
+        resetBtn.focus()
+        resetBtn.click()
+      })
+      expect(document.activeElement).toBe(container.querySelector("[data-demo-sim-run]"))
+      expect(container.querySelector("[data-demo-sim-result]")).toBeNull()
+      expect(container.querySelector("[data-demo-sim-reset]")).toBeNull()
+      expect(normalizeText(container.querySelector("[data-demo-sim-raised-progress]")?.textContent)).toContain(
+        "300.000.000 ₫"
+      )
+      expect(normalizeText(container.querySelector("[data-demo-sim-match-progress]")?.textContent)).toContain(
+        "20.000.000 ₫"
+      )
+      expect(normalizeText(container.querySelector("[data-demo-sim-status-live]")?.textContent)).toContain(
+        "Đã đặt lại toàn bộ dữ liệu mô phỏng"
+      )
+
+      // Statement table also returned to original 12 rows
+      activateTab(1)
+      expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(DEMO_CAMPAIGN.statementRows.length)
+      expect(container.querySelector('[data-demo-stmt-row="GV-DEMO-901"]')).toBeNull()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it("highlights standalone CSR 1:1 A4 certificate (/doi-ung), Embed Widget 2.0, Safe Mode copy, and action links in Tab 4 without nested cards (DOS/Give#912)", () => {
+    renderShowcase(DEMO_CAMPAIGN, SAFE_MODE_TINGEE_SUMMARY)
+
+    // Safe Mode copy in Tab 1 never claims live <60s banks
+    expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).toContain(
+      "47 ngân hàng NAPAS"
+    )
+    expect(normalizeText(container.querySelector("[data-demo-sim-realtime-note]")?.textContent)).not.toContain(
+      "đối soát tự động <60 giây"
+    )
+
+    // Switch to Tab 4 Dossier
+    activateTab(3)
+    const dossier = container.querySelector("[data-demo-tab-dossier]")!
+    expect(dossier.querySelector(".card .card")).toBeNull()
+
+    const csrCertBlock = dossier.querySelector("[data-demo-dossier-csr-cert]")!
+    expect(csrCertBlock).not.toBeNull()
+    expect(normalizeText(csrCertBlock.textContent)).toContain("/doi-ung")
+    expect(normalizeText(csrCertBlock.textContent)).toContain("A4/PDF")
+    expect(csrCertBlock.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+
+    const embedBlock = dossier.querySelector("[data-demo-dossier-embed-v2]")!
+    expect(embedBlock).not.toBeNull()
+    expect(normalizeText(embedBlock.textContent)).toContain("Embed Widget 2.0")
+    expect(normalizeText(embedBlock.textContent)).toContain("47 ngân hàng NAPAS")
+    expect(embedBlock.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+
+    const linksBox = dossier.querySelector("[data-demo-dossier-links]")!
+    for (const href of ["/doanh-nghiep", "/de-xuat-csr", "/tao-chien-dich"]) {
+      const link = linksBox.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)
+      expect(link, href).not.toBeNull()
+      expect(link?.className, href).toContain("min-h-11")
+    }
+  })
+
+  it("supports client-only <60s simulation and reset for back creative projects (DOS/Give#912)", () => {
+    const backDataset = getDemoCampaignBySlug("ky-su-dai-viet")
+    renderShowcase(backDataset, SAFE_MODE_TINGEE_SUMMARY)
+
+    const runBtn = container.querySelector<HTMLButtonElement>("[data-demo-sim-run]")!
+    expect(normalizeText(runBtn.textContent)).toContain("Thử mô phỏng đối soát <60 giây")
+
+    act(() => {
+      runBtn.click()
+    })
+    expect(normalizeText(container.querySelector("[data-demo-sim-result]")?.textContent)).toContain("GV-DEMO-901")
+
+    activateTab(1)
+    expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length + 1)
+
+    const stmtResetBtn = container.querySelector<HTMLButtonElement>("[data-demo-stmt-reset]")!
+    act(() => {
+      stmtResetBtn.click()
+    })
+    expect(container.querySelectorAll("[data-demo-stmt-row]")).toHaveLength(backDataset.statementRows.length)
   })
 })
