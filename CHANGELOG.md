@@ -12,6 +12,76 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v51.1 (2026-12-18)
+
+Changes on `dev` since Give v51 (`6b61c904`, runtime-driven single-source-of-truth
+Tingee public bank copy & dynamic `generateMetadata()` — pure app-layer release,
+zero database migrations, zero new environment variables, `6,624/6,624` Vitest
+tests across `571` files):
+
+- Runtime-Driven Tingee Public Bank Copy & Dynamic `generateMetadata()` (`#886` /
+  `#888`, `1a4f71a0`): replaces all hardcoded `"15 ngân hàng"` strings and
+  hand-copied bank lists across public pages, SEO metadata, FAQs, and `/tro-ly`
+  assistant surfaces with a single source of truth derived strictly from
+  `TINGEE_BANKS` filtered by runtime `isTingeeConfigured()` and
+  `loadTingeeConfig().enabledBankBins` (`apps/web/src/lib/tingee-public-copy.ts`
+  pure client/server-safe formatter +
+  `apps/web/src/server/channels/tingee/public-copy.ts` `server-only` reader,
+  failing closed to Safe Mode `0` banks when unconfigured or invalid); handles
+  Safe Mode (`0` banks), ACB-only (`1` bank), partial, and full 15-bank
+  (4 real-account + 11 VA) rollouts truthfully without overclaiming unenabled
+  banks or VA flows; converts static `metadata` exports to dynamic
+  `generateMetadata()` on `/`, `/don-vi-to-chuc`, `/gioi-thieu`, `/minh-bach`,
+  and `/tro-ly` so runtime env drives SEO metadata without build-time staleness;
+  wires runtime env into DOS Claw Turn-1 knowledge primer (`chat-service.ts`)
+  and deterministic Vietnamese fallback responses (`guided-fallback.ts`)
+  (`6,624/6,624` Vitest tests across `571` files).
+
+### Give v51 (2026-12-18)
+
+Changes on `dev` since Give v50 (`f66433cc`, 15-bank realtime GTM public copy &
+`/tro-ly`, `"Đối soát tự động <60 giây"` campaign trust badges, grouped 15-bank
+selector on `/me/accounts`, and Give v49–v50 docs sync — pure app-layer & docs
+release, zero database migrations, zero new environment variables, `6,605/6,605`
+Vitest tests across `569` files):
+
+- 15-Bank Realtime Reconciliation GTM Public Copy & `/tro-ly` (`#878` / `#885`,
+  `ccd69781`): highlights Give's 2-layer reconciliation model — automatic `<60s`
+  reconciliation across 15 Tingee banks (4 real-account: ACB, TPBank, PGBank,
+  Co-opBank; 11 VA: MBBank, BIDV, Vietcombank personal, OCB, VPBank personal,
+  Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank; excluding Bảo Kim per D3
+  zero-custody) alongside 47-bank NAPAS CSV/Excel/PDF statements & cross-channel
+  deduplication — on `/`, `/don-vi-to-chuc` (`PartnerFaqAccordion`),
+  `/gioi-thieu`, `/minh-bach`, and `/tro-ly` (`AssistantPageClient.tsx`,
+  `chat-service.ts`, `guided-fallback.ts`), using `<InfoTip>` progressive
+  disclosure, plain natural Vietnamese (scrubbing raw engineering jargon), and
+  preserving Decree 93/13 disclosures (subsequently upgraded to runtime-driven
+  config in Give v51.1 `#886`).
+- `"Đối soát tự động <60 giây"` Trust Badge on Public Campaign Surfaces (`#879` /
+  `#884`, `c25de451`): adds server-only zero-PII lookup helper
+  `apps/web/src/server/channels/tingee/public-status.ts`
+  (`listRealtimeCampaignIds`, `hasCampaignRealtimeReconcile` querying minimal
+  columns on `give.account_bindings` `released_at IS NULL` & `give.tingee_links`
+  `status = 'active'` in 100-item chunks, failing closed on Safe Mode,
+  pre-migration `42P01`/`PGRST205`, or DB errors) and reusable
+  `RealtimeReconcileBadge.tsx` (`<Badge tone="brand">`, semantic tokens only)
+  rendered on `/chien-dich` cards (non-interactive inside clickable `<Link>`,
+  preserving 5-track CSS subgrid), `/chien-dich/[slug]` (`TransparencySummaryBox`
+  with zero extra DB calls reusing `payment_account()`), and
+  `/chien-dich/[slug]/sao-ke` (`print:hidden`, `<InfoTip>` with 44×44px target).
+- Grouped 15-Bank Selector on `/me/accounts` (`#880` / `#883`, `41bc9877`): adds
+  pure deterministic `apps/web/src/app/me/accounts/bank-select-groups.ts`
+  partitioning `BANKS` via `tingeeUiConfig.enabledBankBins` & `TINGEE_BANKS`
+  into up to 3 `<optgroup>` sections (real-account `<60s`, VA `<60s` with
+  dynamic `(chỉ TK cá nhân)` annotation from `allowedAccountTypes`, and
+  CSV/Excel NAPAS banks) plus a single plain-Vietnamese `<InfoTip>`, enforcing
+  exact partition (`sum === BANKS.length`) and Safe Mode flat `<option>`
+  fallback invariants.
+- Give v49–v50 Docs Sync (`#881` / `#882`, `6a6a5c21`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v49–v50 LIVE on Production (`https://give.vn`), `#94` closed
+  (`done:`), and `#874` DOS Claw Production pre-staging.
+
 ### Give v50 (2026-12-18)
 
 Changes on `dev` since Give v49 (`cc8fc6a0`, concurrent `createMerchant`
@@ -5071,6 +5141,33 @@ Promoted with JOY's approval:
   Vitest tests) and Dependabot SHA-pinned `actions/setup-python` `7.0.0 -> 7.1.0`
   (`PR #873`, `0b51680c`).
 
+- **Give v51 (`#878`–`#881`, 15-Bank Realtime GTM, Campaign Trust Badges,
+  `/me/accounts` Bank Grouping & Give v49–v50 Docs Sync):** Give `main` merged
+  `dev` through `PR #887` (merge commit
+  `6b61c9043cb90102e259d2b91bc513feaf83ce57`, initial Vercel deployment
+  `dpl_28Ke2535uuEiunrLRQ5ouYPkjavE` -> verified 15-bank `TINGEE_ENABLED_BANKS`
+  Production redeploy `dpl_CpkCFKgVWxPUGHmg68hZtDFwtoL4`, zero new database
+  migrations, zero new environment variables, `$0` Vercel AI Gateway spend,
+  `6,605/6,605` Vitest tests across `569` files, verified live on
+  `https://give.vn`, `2026-12-18`), deploying 15-bank realtime reconciliation
+  public copy & `/tro-ly` updates (`#878` / `PR #885`, `ccd69781`), `"Đối soát
+tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, and
+  `/chien-dich/[slug]/sao-ke` (`#879` / `PR #884`, `c25de451`), grouped 15-bank
+  `<optgroup>` selector on `/me/accounts` (`#880` / `PR #883`, `41bc9877`), and
+  Give v49–v50 docs sync (`#881` / `PR #882`, `6a6a5c21`).
+
+- **Give v51.1 (`#886`, Runtime-Driven Tingee Realtime Bank Copy & Dynamic
+  `generateMetadata()`):** Give `main` merged `dev` through `PR #889` (merge
+  commit `8f161c7035c278b19fbd675431a5e465aaa9b339`, Vercel deployment
+  `dpl_5x6YV5sDs8cgcnywnxqTiAW6hHp1`, zero new database migrations, zero new
+  environment variables, `$0` Vercel AI Gateway spend, `6,624/6,624` Vitest
+  tests across `571` files, verified live on `https://give.vn`, `2026-12-18`),
+  deploying runtime `TINGEE_ENABLED_BANKS` single-source-of-truth public copy
+  (`tingee-public-copy.ts` + `public-copy.ts`) and dynamic `generateMetadata()`
+  (`#886` / `PR #888`, `1a4f71a0`), with live Production SSR runtime proof of
+  exact 15-bank / 4 real-account / 11 VA dynamic copy across `/`,
+  `/don-vi-to-chuc`, `/gioi-thieu`, `/minh-bach`, and `/tro-ly`.
+
 - **Cross-Repo Production Closure (`#94`) & DOS Claw Production Pre-Staging
   (`#874`) (`2026-12-18`):**
   - Closed `DOS/Give#94` (`done:`) after confirming both halves of Give
@@ -5083,7 +5180,9 @@ Promoted with JOY's approval:
   - Pre-staged `DOS/Give#874` (DOS Claw Production `give-prod` activation):
     EC P-256 `DOSCLAW_PRIVATE_KEY_PEM` (`kid: give-prod-2026-12`) stored
     encrypted in Vercel Production (`metados/give`) alongside
-    `GIVE_ASSISTANT_SESSION_SECRET`; `parseDosClawConfig()` continues to fail
-    closed into `deterministic_fallback` (`$0` Vercel AI Gateway spend) until
-    `DOS/DOS.AI#10062` / `#7053` and `DOS/DOS.Me#2965` unblock Production
-    `agent_id` & `grant_id` issuance.
+    `GIVE_ASSISTANT_SESSION_SECRET`; `DOS/DOS.Me#2967` (8
+    `dosai.admin_app_chat_*_v1` RPCs for `DOS/DOS.Me#2965`) has merged to
+    `DOS.Me` `dev`, while `parseDosClawConfig()` continues to fail closed into
+    `deterministic_fallback` (`$0` Vercel AI Gateway spend) until
+    `DOS/DOS.AI#10062` / `#7053` and `DOS.Me` Production promotion unblock
+    Production `agent_id` & `grant_id` issuance.
