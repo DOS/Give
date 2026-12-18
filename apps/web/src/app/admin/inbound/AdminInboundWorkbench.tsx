@@ -83,6 +83,7 @@ export function AdminInboundWorkbench({
   reconcileAlerts = [],
   reconcileAlertsTruncated = false,
   reconcileAlertAccountLabels = EMPTY_ACCOUNT_LABELS,
+  reconcileAlertResumeAccountLabels = EMPTY_ACCOUNT_LABELS,
 }: {
   workbench: AdminInboundWorkbenchData
   filters: AdminInboundFilters
@@ -93,6 +94,7 @@ export function AdminInboundWorkbench({
   reconcileAlerts?: readonly TingeeReconcileAlert[]
   reconcileAlertsTruncated?: boolean
   reconcileAlertAccountLabels?: ReadonlyMap<string, string>
+  reconcileAlertResumeAccountLabels?: ReadonlyMap<string, string>
 }) {
   const { summary } = workbench
   const hasFilters = hasActiveAdminInboundFilters(filters)
@@ -352,6 +354,7 @@ export function AdminInboundWorkbench({
         alerts={reconcileAlerts}
         isTruncated={reconcileAlertsTruncated}
         accountLabels={reconcileAlertAccountLabels}
+        resumeAccountLabels={reconcileAlertResumeAccountLabels}
       />
 
       {isAdmin && <AuditTrail entries={auditEntries} names={staffNames} />}

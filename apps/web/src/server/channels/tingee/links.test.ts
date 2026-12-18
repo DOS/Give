@@ -1001,6 +1001,165 @@ describe("startTingeeBankLinkSession", () => {
     expect(retryCreateBankLink).toHaveBeenCalledTimes(1)
     expect(retryCreateBankLink.mock.calls[0][0].merchantId).toBe(9502)
   })
+
+  it("handles concurrent double-click race after createMerchant while failing closed on real external conflicts and re-check DB errors (DOS/Give#875)", async () => {
+    const configAuto: TingeeConfig = {
+      ...CONFIG,
+      merchantId: undefined,
+      shopId: undefined,
+      autoProvisionSubMerchant: true,
+    }
+    const baseInput = {
+      receivingAccountId: ACCOUNT_ID,
+      bankBin: TINGEE_ACB_BIN,
+      accountNumber: "16888899",
+      organizerUserId: ORGANIZER_USER_ID,
+      organizerVerified: true,
+      organizerName: "Quỹ Minh Bạch",
+      organizerPhone: "0901234567",
+    }
+
+    // 1. Concurrent double-click recovery: `getVaPaging` returns `totalCount > 0` because a parallel
+    //    request from THIS SAME organizer won the race, persisted `created.merchantId`, and linked a bank
+    //    account. Re-check finds `created.merchantId` -> reuses it, skips redundant `set_organizer_tingee_merchant_id`,
+    //    and proceeds directly to creating the pending link and opening `createBankLinkSession`.
+    let raceOrgReads = 0
+    const raceCalls: Call[] = []
+    const raceDb = fakeDb((call) => {
+      if (call.target === "organizers") {
+        // Call 1: initial findOrganizerTingeeMerchantId (null)
+        // Call 2: assertSubMerchantSchemaReady probe (has limit(1))
+        // Call 3: re-check findOrganizerTingeeMerchantId after getVaPaging ("9600")
+        const isSchemaProbe = call.ops.some(([name]) => name === "limit")
+        if (isSchemaProbe) return { data: { tingee_merchant_id: null } }
+        raceOrgReads += 1
+        return { data: { tingee_merchant_id: raceOrgReads === 1 ? null : "9600" } }
+      }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, raceCalls) as unknown as Db
+
+    const raceCreateMerchant = vi.fn().mockResolvedValueOnce({ merchantId: 9600 })
+    const raceGetVaPaging = vi.fn().mockResolvedValueOnce({
+      totalCount: 1,
+      items: [makeVaRecord({ merchantId: 9600 })],
+    })
+    const raceCreateBankLink = vi.fn().mockResolvedValueOnce({
+      url: "https://bank-link.tingee.vn?token=double-click-recovered",
+    })
+    const raceClient = makeMockClient({
+      createMerchant: raceCreateMerchant,
+      getVaPaging: raceGetVaPaging,
+      createBankLinkSession: raceCreateBankLink,
+    })
+
+    const recovered = await startTingeeBankLinkSession(raceDb, baseInput, {
+      client: raceClient,
+      loadConfig: () => configAuto,
+      generateNonce: () => NONCE,
+    })
+    expect(recovered).toMatchObject({
+      linkId: LINK_ID,
+      sessionUrl: "https://bank-link.tingee.vn?token=double-click-recovered",
+      bankCode: "ACB",
+      linkMode: "real_account",
+    })
+    expect(raceOrgReads).toBe(2)
+    expect(raceCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
+    expect(
+      op(
+        raceCalls.find((c) => c.target === "rpc:create_pending_tingee_link"),
+        "args"
+      )?.[0]
+    ).toMatchObject({ p_tingee_merchant_id: "9600" })
+    expect(raceCreateBankLink).toHaveBeenCalledTimes(1)
+    expect(raceCreateBankLink.mock.calls[0][0].merchantId).toBe(9600)
+
+    // 2. Real external conflict: `getVaPaging` returns `totalCount > 0` and re-check returns either `null`
+    //    or a DIFFERENT organizer `merchantId` -> MUST fail closed with `TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT`
+    //    without calling `set_organizer_tingee_merchant_id`, `create_pending_tingee_link`, or `createBankLinkSession`.
+    for (const recheckedValue of [null, "9999"]) {
+      let conflictOrgReads = 0
+      const conflictCalls: Call[] = []
+      const conflictDb = fakeDb((call) => {
+        if (call.target === "organizers") {
+          const isSchemaProbe = call.ops.some(([name]) => name === "limit")
+          if (isSchemaProbe) return { data: { tingee_merchant_id: null } }
+          conflictOrgReads += 1
+          return { data: { tingee_merchant_id: conflictOrgReads === 1 ? null : recheckedValue } }
+        }
+        if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+        if (call.target === "tingee_links") return { data: [] }
+        return { data: null }
+      }, conflictCalls) as unknown as Db
+      const conflictCreateBankLink = vi.fn()
+      const conflictClient = makeMockClient({
+        createMerchant: vi.fn().mockResolvedValueOnce({ merchantId: 9601 }),
+        getVaPaging: vi.fn().mockResolvedValueOnce({
+          totalCount: 1,
+          items: [makeVaRecord({ merchantId: 9601 })],
+        }),
+        createBankLinkSession: conflictCreateBankLink,
+      })
+
+      await expect(
+        startTingeeBankLinkSession(conflictDb, baseInput, {
+          client: conflictClient,
+          loadConfig: () => configAuto,
+          generateNonce: () => NONCE,
+        })
+      ).rejects.toSatisfy(
+        (err: unknown) => err instanceof TingeeLinkError && err.code === "TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT"
+      )
+      expect(conflictOrgReads).toBe(2)
+      expect(conflictCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
+      expect(conflictCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+      expect(conflictCreateBankLink).not.toHaveBeenCalled()
+    }
+
+    // 3. Transient DB error during `findOrganizerTingeeMerchantId` re-check MUST fail closed
+    //    (never adopt blindly, never call `set_organizer_tingee_merchant_id` or `createBankLinkSession`).
+    let errOrgReads = 0
+    const errCalls: Call[] = []
+    const errDb = fakeDb((call) => {
+      if (call.target === "organizers") {
+        const isSchemaProbe = call.ops.some(([name]) => name === "limit")
+        if (isSchemaProbe) return { data: { tingee_merchant_id: null } }
+        errOrgReads += 1
+        if (errOrgReads === 1) return { data: { tingee_merchant_id: null } }
+        return { data: null, error: { code: "57014", message: "statement timeout" } }
+      }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }, errCalls) as unknown as Db
+    const errCreateBankLink = vi.fn()
+    const errClient = makeMockClient({
+      createMerchant: vi.fn().mockResolvedValueOnce({ merchantId: 9602 }),
+      getVaPaging: vi.fn().mockResolvedValueOnce({
+        totalCount: 1,
+        items: [makeVaRecord({ merchantId: 9602 })],
+      }),
+      createBankLinkSession: errCreateBankLink,
+    })
+
+    await expect(
+      startTingeeBankLinkSession(errDb, baseInput, {
+        client: errClient,
+        loadConfig: () => configAuto,
+        generateNonce: () => NONCE,
+      })
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof TingeeRpcError && err.code === "TINGEE_DB_READ_ORGANIZER_TINGEE_MERCHANT_FAILED" && err.retryable
+    )
+    expect(errOrgReads).toBe(2)
+    expect(errCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
+    expect(errCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+    expect(errCreateBankLink).not.toHaveBeenCalled()
+  })
 })
 
 describe("confirmTingeeBankLinkWebhook", () => {

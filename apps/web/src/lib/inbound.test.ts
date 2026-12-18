@@ -4,17 +4,23 @@ import { fakeDb, op, type Call } from "@/test/fake-db"
 
 import type { Db } from "./campaigns"
 import {
+  buildTingeeReconcileResumeAccountLabels,
+  extractTingeeReconcileResumeLinkIds,
+  formatTingeeReconcileReason,
   INBOUND_AUDIT_ACTIONS,
   INBOUND_AUDIT_LABELS,
   listOpenTingeeReconcileAlerts,
   listParkedInbound,
+  listTingeeReconcileResumeLinks,
   parkedReasonLabel,
   PARKED_PAGE,
+  parseTingeeReconcileResumeLinkId,
   RECONCILE_ALERTS_PAGE,
   reconcileAlertLabel,
   statementEventRef,
   TINGEE_RECONCILE_ALERT_CODES,
   TINGEE_RECONCILE_ALERT_COLUMNS,
+  TINGEE_RECONCILE_RESUME_LINK_COLUMNS,
 } from "./inbound"
 
 const ACCOUNT = "11111111-1111-4111-8111-111111111111"
@@ -153,5 +159,137 @@ describe("Tingee reconcile alerts helpers (DOS/Give#855)", () => {
       const db = fakeDb(() => ({ error: { code, message: "db failure" } })) as unknown as Db
       await expect(listOpenTingeeReconcileAlerts(db)).rejects.toMatchObject({ code })
     }
+  })
+
+  it("parses and extracts valid resume_link:<uuid> reasons and ignores malformed values (DOS/Give#875)", () => {
+    const linkA = "99999999-9999-4999-8999-999999999999"
+    const linkB = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
+    expect(parseTingeeReconcileResumeLinkId(`resume_link:${linkA}`)).toBe(linkA)
+    expect(parseTingeeReconcileResumeLinkId(`  resume_link:${linkB}  `)).toBe(linkB.toLowerCase())
+    expect(parseTingeeReconcileResumeLinkId("resume_link:not-a-uuid")).toBeNull()
+    expect(parseTingeeReconcileResumeLinkId("TINGEE_API_TIMEOUT")).toBeNull()
+    expect(parseTingeeReconcileResumeLinkId("")).toBeNull()
+    expect(parseTingeeReconcileResumeLinkId(null)).toBeNull()
+
+    expect(
+      extractTingeeReconcileResumeLinkIds([
+        { details: { reason: `resume_link:${linkA}` } },
+        { details: { reason: `resume_link:${linkA.toUpperCase()}` } },
+        { details: { reason: `resume_link:${linkB}` } },
+        { details: { reason: "resume_link:bad-id" } },
+        { details: { reason: "TINGEE_API_TIMEOUT" } },
+        { details: {} },
+      ])
+    ).toEqual([linkA, linkB.toLowerCase()])
+  })
+
+  it("resolves resume_link rows via explicit authenticated columns, degrades gracefully on missing/DB errors, and rethrows expired JWTs", async () => {
+    const linkId = "99999999-9999-4999-8999-999999999999"
+    const calls: Call[] = []
+    const db = fakeDb(
+      () => ({
+        data: [
+          {
+            id: linkId,
+            receiving_account_id: ACCOUNT,
+            bank_bin: "970416",
+            account_number: "16888899",
+          },
+        ],
+      }),
+      calls
+    ) as unknown as Db
+
+    const resolved = await listTingeeReconcileResumeLinks(db, [linkId, "not-a-uuid", linkId.toUpperCase()])
+    expect(calls).toHaveLength(1)
+    expect(calls[0].target).toBe("tingee_links")
+    expect(op(calls[0], "select")).toEqual([TINGEE_RECONCILE_RESUME_LINK_COLUMNS])
+    expect(String(op(calls[0], "select")?.[0])).not.toContain("session_nonce")
+    expect(op(calls[0], "in")).toEqual(["id", [linkId]])
+    expect(resolved.get(linkId)).toEqual({
+      linkId,
+      receivingAccountId: ACCOUNT,
+      bankBin: "970416",
+      accountNumber: "16888899",
+    })
+
+    // Builds account labels preferring receiving_accounts label and falling back to masked link bank/account.
+    const withAcct = buildTingeeReconcileResumeAccountLabels(
+      resolved,
+      new Map([[ACCOUNT, "ACB · ****8899 · QUY MINH BACH"]])
+    )
+    expect(withAcct.get(linkId)).toBe("ACB · ****8899 · QUY MINH BACH")
+
+    const fallbackOnly = buildTingeeReconcileResumeAccountLabels(resolved, new Map())
+    expect(fallbackOnly.get(linkId)).toBe("ACB · ****8899")
+
+    // Empty / invalid input performs zero DB queries.
+    const emptyCalls: Call[] = []
+    const emptyDb = fakeDb(() => ({ data: [] }), emptyCalls) as unknown as Db
+    expect((await listTingeeReconcileResumeLinks(emptyDb, ["bad"])).size).toBe(0)
+    expect(emptyCalls).toHaveLength(0)
+
+    // Missing table (42P01/PGRST205) and non-auth DB error degrade cleanly to empty map.
+    for (const code of ["42P01", "PGRST205", "57014"]) {
+      const degradedDb = fakeDb(() => ({ error: { code, message: "unavailable" } })) as unknown as Db
+      expect((await listTingeeReconcileResumeLinks(degradedDb, [linkId])).size).toBe(0)
+    }
+
+    // Expired/invalid JWT MUST still rethrow so /admin/inbound redirects to login.
+    for (const code of ["PGRST301", "PGRST303"]) {
+      const expiredDb = fakeDb(() => ({ error: { code, message: "JWT expired" } })) as unknown as Db
+      await expect(listTingeeReconcileResumeLinks(expiredDb, [linkId])).rejects.toMatchObject({ code })
+    }
+  })
+
+  it("formats details.reason cleanly in Vietnamese and redacts stack traces or PII", () => {
+    const linkId = "99999999-9999-4999-8999-999999999999"
+    const labels = new Map([[linkId, "ACB · ****8899 · QUY MINH BACH"]])
+
+    expect(formatTingeeReconcileReason(`resume_link:${linkId}`, labels)).toEqual({
+      kind: "resume_account",
+      linkId,
+      shortLinkId: "99999999",
+      accountLabel: "ACB · ****8899 · QUY MINH BACH",
+    })
+    expect(formatTingeeReconcileReason(`resume_link:${linkId}`)).toEqual({
+      kind: "resume_link_fallback",
+      linkId,
+      shortLinkId: "99999999",
+    })
+    expect(formatTingeeReconcileReason("resume_link:invalid-0901234567")).toEqual({
+      kind: "text",
+      text: "Tạm dừng giữa chừng do chạm giới hạn thời gian đối soát",
+    })
+    expect(formatTingeeReconcileReason("EMPTY_PAGE_BEFORE_TOTAL_100_OF_250")).toEqual({
+      kind: "text",
+      text: "Tingee trả về trang trống sớm (đã đọc 100/250 giao dịch)",
+    })
+    expect(formatTingeeReconcileReason("TINGEE_API_TIMEOUT")).toEqual({
+      kind: "text",
+      text: "Quá thời gian phản hồi từ hệ thống Tingee",
+    })
+    expect(formatTingeeReconcileReason("TINGEE_DB_READ_TX_MATCHES_FAILED")).toEqual({
+      kind: "text",
+      text: "Lỗi truy vấn cơ sở dữ liệu trong phiên đối soát",
+    })
+    expect(formatTingeeReconcileReason("CUSTOM_SAFE_CODE")).toEqual({
+      kind: "raw_code",
+      code: "CUSTOM_SAFE_CODE",
+    })
+
+    // Never expose stack traces, emails, phone numbers, or raw bank account numbers.
+    for (const unsafe of [
+      "Error: connect ECONNREFUSED\n    at TCPConnectWrap.afterConnect (/app/server.ts:42:10)",
+      "failed for organizer alice@example.com account 0011009998888",
+      "ACCOUNT_0011009998888",
+    ]) {
+      expect(formatTingeeReconcileReason(unsafe)).toEqual({
+        kind: "text",
+        text: "Chi tiết kỹ thuật đã được ẩn để bảo vệ dữ liệu",
+      })
+    }
+    expect(formatTingeeReconcileReason("")).toBeNull()
+    expect(formatTingeeReconcileReason(null)).toBeNull()
   })
 })
