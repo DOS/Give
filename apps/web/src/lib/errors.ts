@@ -309,6 +309,9 @@ const GIVE_MESSAGES: Record<string, string> = {
   GIVE_TINGEE_BANK_BIN_MISMATCH: "Ngân hàng đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
   GIVE_TINGEE_ACCOUNT_NUMBER_MISMATCH: "Số tài khoản đã chọn không khớp với tài khoản bạn đã khai báo trên Give.",
   GIVE_TINGEE_LINK_NOT_ACTIVE: "Tài khoản này chưa có kết nối tự động đang hoạt động.",
+  GIVE_TINGEE_MERCHANT_ID_IN_USE: `Số điện thoại này đã được gắn với hồ sơ kết nối ngân hàng tự động của một người tổ chức khác trên Give. Hãy dùng số điện thoại riêng của bạn hoặc liên hệ đội ngũ Give ${VIA_CONTACT_EMAIL} để được hỗ trợ.`,
+  GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE: `Hồ sơ người tổ chức của bạn đã gắn với một mã kết nối ngân hàng tự động khác. Hãy tải lại trang hoặc liên hệ đội ngũ Give ${VIA_CONTACT_EMAIL} để được hỗ trợ.`,
+  GIVE_INVALID_TINGEE_MERCHANT_ID: "Mã kết nối ngân hàng tự động không hợp lệ. Hãy thử lại sau.",
   // Cross-channel Tingee <-> statement pairing & bank ID proof rules (DOS/Give#57).
   GIVE_BANK_BIN_INVALID: "Mã ngân hàng (BIN 6 chữ số) không hợp lệ.",
   GIVE_SETTING_INVALID: "Giá trị cấu hình không hợp lệ.",

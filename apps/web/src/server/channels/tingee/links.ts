@@ -4,10 +4,14 @@ import { randomBytes, timingSafeEqual } from "node:crypto"
 import { setTimeout as delay } from "node:timers/promises"
 
 import type { Db } from "@/lib/campaigns"
+import { normalizeVnMobilePhone } from "@/lib/tingee-links"
 import { InboundError } from "@/server/inbound"
 
 import {
   isTechcombankBin,
+  isTingeeAccountTypeAllowedForBank,
+  isTingeeLinkableBankBin,
+  isVietinBankBin,
   TINGEE_ACB_BIN,
   tingeeBankByBin,
   tingeeBankRequiresOtpToDelete,
@@ -27,14 +31,21 @@ import {
   createPendingTingeeLink,
   findActiveTingeeLinkByMerchantAccountNumberId,
   findActiveTingeeLinkForWebhook,
+  findOrganizerTingeeMerchantId,
   findPendingTingeeLinkByNonce,
+  findPriorTingeeMerchantIdForOrganizer,
   findTingeeLinkById,
   findTingeeLinksByReceivingAccount,
+  isSubMerchantSchemaReady,
+  setOrganizerTingeeMerchantId,
+  TingeeRpcError,
   unlinkTingeeLink,
   type TingeeLink,
   type TingeeLinkMismatchReason,
   type TingeeLinkWithNonce,
 } from "./rpc"
+
+export { normalizeVnMobilePhone }
 
 /**
  * Tingee Bank Link lifecycle service (DOS/Give#25 Phase 2).
@@ -64,9 +75,13 @@ const PROVIDER_FAILED_STATUSES = new Set(["failed", "fail", "cancelled", "cancel
 export type TingeeLinkErrorCode =
   | "TINGEE_NOT_CONFIGURED"
   | "TINGEE_MERCHANT_ID_REQUIRED"
+  | "TINGEE_ORGANIZER_NOT_VERIFIED"
+  | "TINGEE_ORGANIZER_PHONE_REQUIRED"
   | "TINGEE_BANK_UNSUPPORTED"
   | "TINGEE_BANK_NOT_ENABLED"
-  | "TINGEE_VA_LINK_NOT_READY"
+  | "TINGEE_ACCOUNT_TYPE_UNSUPPORTED"
+  | "TINGEE_VA_SCHEMA_NOT_READY"
+  | "TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY"
   | "TINGEE_INVALID_ACCOUNT"
   | "TINGEE_LINK_ALREADY_ACTIVE"
   | "TINGEE_LINK_ALREADY_PENDING"
@@ -87,7 +102,11 @@ export interface StartTingeeBankLinkInput {
   redirectUrl?: string
   tingeeMerchantId?: string | number | null
   tingeeShopId?: string | number | null
-  /** Optional organizer profile details used only when `provisionSubMerchant` is true. */
+  /** Organizer user id for reading/persisting `give.organizers.tingee_merchant_id` and reusing prior links across accounts. */
+  organizerUserId?: string | null
+  /** Organizer identity verification status; required (`true`) before auto-provisioning a new sub-merchant. */
+  organizerVerified?: boolean
+  /** Optional organizer profile details used when auto-provisioning a per-organizer sub-merchant. */
   organizerName?: string | null
   organizerPhone?: string | null
   organizerEmail?: string | null
@@ -108,6 +127,7 @@ export interface StartTingeeBankLinkDeps {
   isConfigured?: () => boolean
   loadConfig?: () => TingeeConfig
   generateNonce?: () => string
+  generatePassword?: () => string
   signal?: AbortSignal
 }
 
@@ -127,6 +147,10 @@ export interface ConfirmTingeeBankLinkOptions {
 
 export function generateTingeeSessionNonce(): string {
   return randomBytes(24).toString("hex")
+}
+
+function generateSubMerchantPassword(): string {
+  return randomBytes(24).toString("base64url")
 }
 
 export function encodeTingeeLinkMetadata(linkId: string, sessionNonce: string): string {
@@ -190,6 +214,41 @@ async function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
   }
 }
 
+const ZERO_UUID = "00000000-0000-0000-0000-000000000000"
+
+/**
+ * Verifies that the connected Supabase database has `DOS/DOS.Me` migration
+ * `20270120000000_give_tingee_submerchant_and_va.sql` applied so donors actually
+ * receive `tingee_va_account_number` / `tingee_link_mode` from `give.payment_account`.
+ * Fails closed (`TINGEE_VA_SCHEMA_NOT_READY`) before creating a VA link if the
+ * migration has not landed yet, preventing organizers from activating a VA link
+ * while donor VietQR still routes to their real account number.
+ */
+async function assertVaPaymentAccountSchemaReady(db: Db, signal?: AbortSignal): Promise<void> {
+  const base = db
+    .rpc("payment_account", { p_campaign_id: ZERO_UUID })
+    .select("tingee_va_account_number, tingee_link_mode")
+    .limit(1)
+  const query = signal ? base.abortSignal(signal) : base
+  const { error } = await query
+  if (error) {
+    throw new TingeeLinkError("TINGEE_VA_SCHEMA_NOT_READY")
+  }
+}
+
+/**
+ * Verifies that `DOS/DOS.Me` migration `20270120000000_give_tingee_submerchant_and_va.sql`
+ * (`give.organizers.tingee_merchant_id` + `give.set_organizer_tingee_merchant_id`) is
+ * deployed BEFORE calling Tingee `POST /v1/merchant/create`. Fails closed so we never
+ * provision an unpersisted, unguarded sub-merchant on a pre-migration database.
+ */
+async function assertSubMerchantSchemaReady(db: Db, signal?: AbortSignal): Promise<void> {
+  const ready = await isSubMerchantSchemaReady(db, signal)
+  if (!ready) {
+    throw new TingeeLinkError("TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY")
+  }
+}
+
 /**
  * Starts a hosted Tingee Bank Link session for an organizer's verified
  * receiving account. Creates a `pending` `give.tingee_links` row with a
@@ -211,20 +270,31 @@ export async function startTingeeBankLinkSession(
 
   const bankBin = input.bankBin.trim()
   const bankCap = tingeeBankByBin(bankBin)
-  if (!bankCap || bankCap.isWallet || isTechcombankBin(bankBin)) {
+  if (
+    !bankCap ||
+    bankCap.isWallet ||
+    isTechcombankBin(bankBin) ||
+    isVietinBankBin(bankBin) ||
+    !isTingeeLinkableBankBin(bankBin)
+  ) {
     throw new TingeeLinkError("TINGEE_BANK_UNSUPPORTED")
   }
   if (!isTingeeBankEnabled(bankBin, config)) {
     throw new TingeeLinkError("TINGEE_BANK_NOT_ENABLED")
   }
-  if (bankCap.linkMode !== "real_account") {
-    // Gate VA-only banks until donor VietQR and payment instructions resolve the active VA.
-    throw new TingeeLinkError("TINGEE_VA_LINK_NOT_READY")
+
+  const resolvedAccountType: TingeeAccountType = input.accountType ?? "personal-account"
+  if (!isTingeeAccountTypeAllowedForBank(bankBin, resolvedAccountType)) {
+    throw new TingeeLinkError("TINGEE_ACCOUNT_TYPE_UNSUPPORTED")
   }
 
   const accountNumber = normalizeAccountToken(input.accountNumber)
   if (!accountNumber) {
     throw new TingeeLinkError("TINGEE_INVALID_ACCOUNT")
+  }
+
+  if (bankCap.linkMode === "va") {
+    await assertVaPaymentAccountSchemaReady(db, deps.signal)
   }
 
   const client = deps.client ?? createTingeeClient(config)
@@ -236,31 +306,88 @@ export async function startTingeeBankLinkSession(
 
   // Resolve real numeric Tingee merchantId / shopId (never fall back to API clientId,
   // which would fail TINGEE_MISMATCH_MERCHANT when confirming live payments).
-  const priorMerchantInt = existingLinks
+  // Precedence (DOS/Give#862):
+  // (1) explicit `input.tingeeMerchantId` or `give.organizers.tingee_merchant_id`
+  // (2) prior `tingee_merchant_id` on any `give.tingee_links` row owned by the same organizer
+  // (3) auto-provision per-organizer sub-merchant when `autoProvisionSubMerchant` (or `input.provisionSubMerchant === true`)
+  // (4) fallback `config.merchantId` ONLY when auto-provisioning is disabled.
+  const organizerUserId =
+    typeof input.organizerUserId === "string" && input.organizerUserId.trim() !== ""
+      ? input.organizerUserId.trim()
+      : null
+
+  let numericMerchantId = toOptionalPositiveInt(input.tingeeMerchantId)
+  if (numericMerchantId === undefined && organizerUserId) {
+    numericMerchantId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
+  }
+
+  const priorAccountMerchantInt = existingLinks
     .map((l) => toOptionalPositiveInt(l.tingeeMerchantId))
     .find((id): id is number => id !== undefined)
-  const priorShopInt = existingLinks
-    .map((l) => toOptionalPositiveInt(l.tingeeShopId))
-    .find((id): id is number => id !== undefined)
+  if (numericMerchantId === undefined) {
+    numericMerchantId = priorAccountMerchantInt
+  }
+  if (numericMerchantId === undefined && organizerUserId) {
+    numericMerchantId = toOptionalPositiveInt(
+      await findPriorTingeeMerchantIdForOrganizer(db, organizerUserId, deps.signal)
+    )
+  }
 
-  let numericMerchantId = toOptionalPositiveInt(input.tingeeMerchantId) ?? priorMerchantInt ?? config.merchantId
-  if (
-    numericMerchantId === undefined &&
-    input.provisionSubMerchant === true &&
-    input.organizerName &&
-    input.organizerName.trim() !== "" &&
-    input.organizerPhone &&
-    /^0\d{9}$/.test(input.organizerPhone.trim())
-  ) {
+  const shouldAutoProvision = input.provisionSubMerchant ?? config.autoProvisionSubMerchant
+  if (numericMerchantId === undefined && shouldAutoProvision) {
+    if (!organizerUserId || input.organizerVerified !== true) {
+      throw new TingeeLinkError("TINGEE_ORGANIZER_NOT_VERIFIED")
+    }
+    const normalizedPhone = normalizeVnMobilePhone(input.organizerPhone)
+    if (!normalizedPhone) {
+      throw new TingeeLinkError("TINGEE_ORGANIZER_PHONE_REQUIRED")
+    }
+    const organizerName = (input.organizerName ?? "").trim()
+    if (organizerName === "") {
+      throw new TingeeLinkError("TINGEE_MERCHANT_ID_REQUIRED")
+    }
+
+    await assertSubMerchantSchemaReady(db, deps.signal)
+
+    const password = (deps.generatePassword ?? generateSubMerchantPassword)()
     const created = await client.createMerchant(
       {
-        name: input.organizerName.trim(),
-        phoneNumber: input.organizerPhone.trim(),
+        name: organizerName,
+        phoneNumber: normalizedPhone,
+        password,
         email: input.organizerEmail ?? undefined,
       },
       deps.signal
     )
     numericMerchantId = created.merchantId
+
+    // Fail closed on missing RPC (`unavailable` on 42883/PGRST202), cross-organizer
+    // collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`), and transient DB errors before
+    // creating any pending link or bank-link session (Tingee `POST /v1/merchant/create`
+    // is idempotent by phone, so retries are safe and never bypass the DB uniqueness guard).
+    // Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
+    // re-reads and adopts the winning canonical `tingee_merchant_id` if present.
+    try {
+      const persisted = await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+      if (persisted.outcome === "unavailable") {
+        throw new TingeeLinkError("TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY")
+      }
+    } catch (error) {
+      if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
+        const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
+        if (winnerId !== undefined) {
+          numericMerchantId = winnerId
+        } else {
+          throw error
+        }
+      } else {
+        throw error
+      }
+    }
+  }
+
+  if (numericMerchantId === undefined && !shouldAutoProvision) {
+    numericMerchantId = config.merchantId
   }
 
   if (numericMerchantId === undefined) {
@@ -268,7 +395,15 @@ export async function startTingeeBankLinkSession(
   }
 
   const dbMerchantId = String(numericMerchantId)
-  const numericShopId = toOptionalPositiveInt(input.tingeeShopId) ?? priorShopInt ?? config.shopId
+  // Couple shopId strictly to the resolved merchantId so a per-organizer
+  // sub-merchant never inherits the Master Merchant's or another merchant's shopId.
+  const priorShopInt = existingLinks
+    .filter((l) => l.tingeeMerchantId === dbMerchantId)
+    .map((l) => toOptionalPositiveInt(l.tingeeShopId))
+    .find((id): id is number => id !== undefined)
+  const fallbackShopId =
+    config.merchantId !== undefined && numericMerchantId === config.merchantId ? config.shopId : undefined
+  const numericShopId = toOptionalPositiveInt(input.tingeeShopId) ?? priorShopInt ?? fallbackShopId
   const dbShopId = numericShopId !== undefined ? String(numericShopId) : null
 
   const pendingLinks = existingLinks.filter((link) => link.status === "pending")
@@ -293,7 +428,7 @@ export async function startTingeeBankLinkSession(
           type: "bank-link",
           allowedBanks: [bankCap.code],
           bankName: bankCap.code,
-          bankAccountType: input.accountType ?? "personal-account",
+          bankAccountType: resolvedAccountType,
           redirectUrl: toSafeHttpsRedirectUrl(input.redirectUrl),
           metadata: encodeTingeeLinkMetadata(reusable.id, reusable.sessionNonce),
           merchantId: numericMerchantId,
@@ -337,7 +472,7 @@ export async function startTingeeBankLinkSession(
         type: "bank-link",
         allowedBanks: [bankCap.code],
         bankName: bankCap.code,
-        bankAccountType: input.accountType ?? "personal-account",
+        bankAccountType: resolvedAccountType,
         redirectUrl: toSafeHttpsRedirectUrl(input.redirectUrl),
         metadata: encodeTingeeLinkMetadata(linkId, sessionNonce),
         merchantId: numericMerchantId,

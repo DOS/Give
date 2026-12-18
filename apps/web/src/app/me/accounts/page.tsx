@@ -31,8 +31,15 @@ import {
   normalizePersonName,
 } from "@/lib/receiving-accounts"
 import { dbAs } from "@/lib/supabase"
-import { fetchMyTingeeLinks, type OrganizerTingeeLink, type TingeeUiConfig } from "@/lib/tingee-links"
-import { tingeeBankByBin } from "@/server/channels/tingee/banks"
+import {
+  fetchMyOrganizerTingeeProfile,
+  fetchMyTingeeLinkSummary,
+  normalizeVnMobilePhone,
+  type OrganizerTingeeLink,
+  type OrganizerTingeeProfile,
+  type TingeeUiConfig,
+} from "@/lib/tingee-links"
+import { isTingeeLinkableBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -75,14 +82,26 @@ export default async function MyAccountsPage({
   const returnPath = accountsWorkbenchHref(filters)
   const session = await requireSession(returnPath)
 
+  const tingeeConfig = isTingeeConfigured() ? loadTingeeConfig() : null
+
   const db = dbAs(session.accessToken)
   let data: AccountsWorkbenchData
   let tingeeLinksByAccount: Record<string, OrganizerTingeeLink> = {}
+  let hasAnyTingeeLink = false
+  let organizerTingeeProfile: OrganizerTingeeProfile | null = null
   try {
     data = await fetchAccountsWorkbenchData(db, session.user.id)
     if (data.organizer && data.accounts.length > 0) {
       const accountIds = data.accounts.map((a) => a.id)
-      tingeeLinksByAccount = await fetchMyTingeeLinks(db, accountIds)
+      const [linkSummary, profile] = await Promise.all([
+        fetchMyTingeeLinkSummary(db, accountIds),
+        tingeeConfig?.autoProvisionSubMerchant
+          ? fetchMyOrganizerTingeeProfile(db, session.user.id)
+          : Promise.resolve(null),
+      ])
+      tingeeLinksByAccount = linkSummary.linksByAccount
+      hasAnyTingeeLink = linkSummary.hasAnyLink
+      organizerTingeeProfile = profile
     }
   } catch (error) {
     if (isSessionRejected(error)) {
@@ -91,14 +110,20 @@ export default async function MyAccountsPage({
     throw error
   }
 
-  const tingeeConfig = isTingeeConfigured() ? loadTingeeConfig() : null
+  const hasExistingSubMerchant = Boolean(organizerTingeeProfile?.tingeeMerchantId) || hasAnyTingeeLink
+  const needsValidPhone = Boolean(
+    tingeeConfig?.autoProvisionSubMerchant &&
+    data.organizer &&
+    data.accounts.length > 0 &&
+    !hasExistingSubMerchant &&
+    normalizeVnMobilePhone(organizerTingeeProfile?.phone) === null
+  )
   const tingeeUiConfig: TingeeUiConfig =
-    tingeeConfig && tingeeConfig.merchantId !== undefined
+    tingeeConfig && (tingeeConfig.merchantId !== undefined || tingeeConfig.autoProvisionSubMerchant)
       ? {
           configured: true,
-          enabledBankBins: [...tingeeConfig.enabledBankBins].filter(
-            (bin) => tingeeBankByBin(bin)?.linkMode === "real_account"
-          ),
+          enabledBankBins: [...tingeeConfig.enabledBankBins].filter((bin) => isTingeeLinkableBankBin(bin)),
+          ...(needsValidPhone ? { needsValidPhone: true } : {}),
         }
       : { configured: false, enabledBankBins: [] }
   const rawTingeeParam = Array.isArray(resolvedSearch.tingee) ? resolvedSearch.tingee[0] : resolvedSearch.tingee

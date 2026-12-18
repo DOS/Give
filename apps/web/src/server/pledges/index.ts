@@ -2,6 +2,7 @@ import "server-only"
 
 import type { Db } from "@/lib/campaigns"
 import { awaitsPayment, PUBLIC_TIER_COLUMNS, type PublicRewardTier } from "@/lib/pledges"
+import type { OrganizerTingeeLinkMode } from "@/lib/tingee-links"
 
 /**
  * Server side of the pledge flow (section 4.2). Backers are always signed in:
@@ -160,6 +161,14 @@ export async function getTierTitle(
   return data as { title: string; estimated_delivery: string | null } | null
 }
 
+export interface PledgePaymentAccount {
+  bank_bin: string
+  account_number: string
+  account_name: string
+  tingee_va_account_number?: string | null
+  tingee_link_mode?: OrganizerTingeeLinkMode | null
+}
+
 export interface PledgePayment {
   reference_code: string
   status: string
@@ -168,7 +177,7 @@ export interface PledgePayment {
   amount_due: number
   payment_due_at: string
   /** NULL when the campaign has no usable bank account right now. */
-  account: { bank_bin: string; account_number: string; account_name: string } | null
+  account: PledgePaymentAccount | null
 }
 
 interface PledgePaymentRow {
@@ -182,6 +191,24 @@ interface PledgePaymentRow {
   bank_bin: string | null
   account_number: string | null
   account_name: string | null
+  tingee_va_account_number?: unknown
+  tingee_link_mode?: unknown
+}
+
+const MISSING_COLUMN_CODES = new Set(["42703", "PGRST204"])
+const PLEDGE_PAYMENT_BASE_SELECT =
+  "reference_code, status, intended_amount, received_amount, amount_due, payment_due_at, channel, bank_bin, " +
+  "account_number, account_name"
+const PLEDGE_PAYMENT_SELECT = `${PLEDGE_PAYMENT_BASE_SELECT}, tingee_va_account_number, tingee_link_mode`
+
+function parseTingeeLinkMode(raw: unknown): OrganizerTingeeLinkMode | null {
+  return raw === "real_account" || raw === "va" ? raw : null
+}
+
+function parseTingeeVaAccountNumber(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  return trimmed !== "" ? trimmed : null
 }
 
 /**
@@ -190,21 +217,32 @@ interface PledgePaymentRow {
  * the campaign's usable bank account (the creator's own, verified, in their
  * legal name), or null when it has none; a wallet counts as none, since Give
  * shows bank transfers only.
+ *
+ * Pre-migration resilience (DOS/Give#863): tolerates databases before
+ * `20270120000000_give_tingee_submerchant_and_va.sql` where
+ * `tingee_va_account_number` / `tingee_link_mode` are absent (`42703`/`PGRST204`).
  */
 export async function pledgePayment(
   service: Db,
   contributionId: string,
   userId: string
 ): Promise<PledgePayment | null> {
-  const { data, error } = await service
+  const primary = await service
     .rpc("pledge_payment", { p_contribution_id: contributionId, p_user_id: userId })
-    .select(
-      "reference_code, status, intended_amount, received_amount, amount_due, payment_due_at, channel, bank_bin, " +
-        "account_number, account_name"
-    )
+    .select(PLEDGE_PAYMENT_SELECT)
     .maybeSingle()
-  if (error) throw error
-  const row = data as PledgePaymentRow | null
+  let rawData: unknown = primary.data
+  let rawError = primary.error
+  if (rawError && typeof rawError.code === "string" && MISSING_COLUMN_CODES.has(rawError.code)) {
+    const fallback = await service
+      .rpc("pledge_payment", { p_contribution_id: contributionId, p_user_id: userId })
+      .select(PLEDGE_PAYMENT_BASE_SELECT)
+      .maybeSingle()
+    rawData = fallback.data
+    rawError = fallback.error
+  }
+  if (rawError) throw rawError
+  const row = rawData as PledgePaymentRow | null
   if (!row) return null
   const usable = row.channel !== "crypto" && !!row.bank_bin && !!row.account_number
   return {
@@ -219,6 +257,8 @@ export async function pledgePayment(
           bank_bin: row.bank_bin as string,
           account_number: row.account_number as string,
           account_name: row.account_name ?? "",
+          tingee_va_account_number: parseTingeeVaAccountNumber(row.tingee_va_account_number),
+          tingee_link_mode: parseTingeeLinkMode(row.tingee_link_mode),
         }
       : null,
   }

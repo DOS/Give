@@ -20,6 +20,7 @@ import {
   type CampaignRef,
   type ReceivingAccount,
 } from "./receiving-accounts"
+import { fetchMyTingeeLinks, type OrganizerTingeeLink } from "./tingee-links"
 
 /**
  * The receiving account as the campaign editor sees it (DOS/Give#32): which of
@@ -150,6 +151,8 @@ export function canPickAccount(status: CampaignStatus, bound: ReceivingAccount |
 
 export interface EditorAccounts {
   bound: ReceivingAccount | null
+  /** Active Tingee link for `bound` when present (caller-authenticated RLS read; null if none or unavailable). */
+  boundTingeeLink?: OrganizerTingeeLink | null
   /** Why the bound account cannot receive money, or null. */
   boundUnusable: string | null
   /** Whether the bound account recorded a bank transaction (money history: never released early). */
@@ -204,7 +207,7 @@ export async function loadEditorAccounts(
   // swap (which the database turns into "release instead" if wrong) rather
   // than a release it refuses; where no swap exists, it leaves the release
   // button visible.
-  const [refs, boundHasTransactions, hasPaymentsDue, swaps] = await Promise.all([
+  const [refs, boundHasTransactions, hasPaymentsDue, swaps, boundTingeeLink] = await Promise.all([
     campaignRefs(db, holders),
     binding && isEditableStatus(status)
       ? bindingHasTransactions(db, binding.id).catch(() => canAskSwap(status, type, true))
@@ -213,9 +216,18 @@ export async function loadEditorAccounts(
       ? campaignHasPaymentsDue(db, campaignId, paymentsStoppedAt).catch(() => false)
       : Promise.resolve(false),
     maySwapStatus ? listCampaignSwaps(db, campaignId).catch(() => []) : Promise.resolve([]),
+    bound
+      ? fetchMyTingeeLinks(db, [bound.id])
+          .then((links) => {
+            const link = links[bound.id]
+            return link?.status === "active" ? link : null
+          })
+          .catch(() => null)
+      : Promise.resolve(null),
   ])
   return {
     bound,
+    boundTingeeLink,
     boundUnusable: bound ? accountUnusableReason(bound, organizer) : null,
     boundHasTransactions,
     hasPaymentsDue,

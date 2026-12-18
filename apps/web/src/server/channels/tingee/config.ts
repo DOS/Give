@@ -1,6 +1,6 @@
 import "server-only"
 
-import { isTechcombankBin, isTingeeSupportedBankBin, TINGEE_ACB_BIN, TINGEE_BAOKIM_CODE } from "./banks"
+import { isTechcombankBin, isTingeeLinkableBankBin, isVietinBankBin, TINGEE_ACB_BIN, TINGEE_BAOKIM_CODE } from "./banks"
 
 /**
  * Fail-closed server configuration for Tingee Open API v1 and webhooks
@@ -23,6 +23,7 @@ export type TingeeConfigErrorCode =
   | "TINGEE_CONFIG_INVALID_ENABLED_BANKS"
   | "TINGEE_CONFIG_INVALID_MERCHANT_ID"
   | "TINGEE_CONFIG_INVALID_SHOP_ID"
+  | "TINGEE_CONFIG_INVALID_AUTO_PROVISION"
 
 export class TingeeConfigError extends Error {
   constructor(
@@ -49,6 +50,12 @@ export interface TingeeConfig {
   merchantId?: number
   /** Optional default numeric Tingee shopId for bank-link sessions. */
   shopId?: number
+  /**
+   * Auto-provision an isolated Tingee sub-merchant per verified organizer when
+   * they do not yet hold a `tingee_merchant_id`. Defaults to `false` (explicit
+   * opt-in only via `TINGEE_AUTO_PROVISION_SUB_MERCHANT="true"` or `"1"`).
+   */
+  autoProvisionSubMerchant: boolean
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>
@@ -95,7 +102,12 @@ function parseEnabledBanks(raw: string | undefined): ReadonlySet<string> {
   }
   const bins = new Set<string>()
   for (const bin of items) {
-    if (bin.toUpperCase() === TINGEE_BAOKIM_CODE || isTechcombankBin(bin) || !isTingeeSupportedBankBin(bin)) {
+    if (
+      bin.toUpperCase() === TINGEE_BAOKIM_CODE ||
+      isTechcombankBin(bin) ||
+      isVietinBankBin(bin) ||
+      !isTingeeLinkableBankBin(bin)
+    ) {
       throw new TingeeConfigError("TINGEE_CONFIG_INVALID_ENABLED_BANKS", "TINGEE_ENABLED_BANKS")
     }
     bins.add(bin)
@@ -118,6 +130,13 @@ function parseOptionalPositiveInt(
     throw new TingeeConfigError(code, variable)
   }
   return value
+}
+
+function parseAutoProvisionSubMerchant(raw: string | undefined): boolean {
+  const normalized = (raw ?? "").trim().toLowerCase()
+  if (normalized === "" || normalized === "false" || normalized === "0") return false
+  if (normalized === "true" || normalized === "1") return true
+  throw new TingeeConfigError("TINGEE_CONFIG_INVALID_AUTO_PROVISION", "TINGEE_AUTO_PROVISION_SUB_MERCHANT")
 }
 
 export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
@@ -144,6 +163,7 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     "TINGEE_MERCHANT_ID"
   )
   const shopId = parseOptionalPositiveInt(env.TINGEE_SHOP_ID, "TINGEE_CONFIG_INVALID_SHOP_ID", "TINGEE_SHOP_ID")
+  const autoProvisionSubMerchant = parseAutoProvisionSubMerchant(env.TINGEE_AUTO_PROVISION_SUB_MERCHANT)
 
   return {
     apiBaseUrl,
@@ -156,6 +176,7 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     enabledBankBins,
     ...(merchantId !== undefined ? { merchantId } : {}),
     ...(shopId !== undefined ? { shopId } : {}),
+    autoProvisionSubMerchant,
   }
 }
 
@@ -176,5 +197,6 @@ export function isTingeeConfigured(env: EnvSource = process.env): boolean {
 }
 
 export function isTingeeBankEnabled(bankBin: string, config: Pick<TingeeConfig, "enabledBankBins">): boolean {
-  return config.enabledBankBins.has(bankBin.trim())
+  const trimmed = bankBin.trim()
+  return isTingeeLinkableBankBin(trimmed) && config.enabledBankBins.has(trimmed)
 }

@@ -563,4 +563,51 @@ describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Giv
       expect(state.anonCalls.some((c) => c.target === "rpc:public_organizer")).toBe(false)
     }
   })
+
+  it("routes backer payment_due VietQR and transfer details to the active Tingee VA receiving number with InfoTip (DOS/Give#863)", async () => {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: makePledge({
+            status: "payment_due",
+            received_amount: 0,
+            payment_due_at: "2099-12-31T00:00:00Z",
+          }),
+        }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: makeCampaign() }
+      if (call.target === "rpc:pledge_payment") {
+        return {
+          data: {
+            reference_code: CODE,
+            status: "payment_due",
+            intended_amount: 350_000,
+            received_amount: 0,
+            amount_due: 350_000,
+            payment_due_at: "2099-12-31T00:00:00Z",
+            channel: "statement_import",
+            bank_bin: "970436",
+            account_number: "0011012345678",
+            account_name: "XUONG DEN GO",
+            tingee_va_account_number: "VQR963388002",
+            tingee_link_mode: "va",
+          },
+        }
+      }
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      return undefined
+    }
+
+    const html = await renderPage()
+    expect(html).toContain("VQR963388002")
+    expect(html).not.toContain("0011012345678")
+    expect(html).toContain("Giải thích số tài khoản nhận xác nhận tự động")
+    expect(html).toContain("XUONG DEN GO")
+    expect(html).toContain("Give không giữ tiền")
+    expect(html).not.toMatch(/\bVA\b/)
+  })
 })

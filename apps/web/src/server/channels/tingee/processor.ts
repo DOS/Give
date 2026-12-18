@@ -27,6 +27,7 @@ import {
 import {
   findActiveTingeeLinkForWebhook,
   getTingeeInboundEventAuthenticity,
+  hasPendingTingeeLinkForWebhook,
   isPermanentGiveRefusal,
   isUnlinkedOnlyTingeeAccount,
   recordTingeeTransaction,
@@ -236,6 +237,21 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
         signal
       )
       if (linkLookup.kind === "none") {
+        // Check pending links FIRST so a re-linked account with historical `unlinked`
+        // rows never drops a real donation while bank-link activation is still in flight.
+        const hasPending = await hasPendingTingeeLinkForWebhook(
+          db,
+          {
+            bankBin: webhookTx.bankBin,
+            vaAccountNumber: webhookTx.vaAccountNumber,
+            accountNumber: webhookTx.accountNumber,
+          },
+          signal
+        )
+        if (hasPending) {
+          // Bank-link activation may still be in flight in after(): keep retryable so real donations are never dropped.
+          throw new InboundError("TINGEE_UNKNOWN_ACCOUNT", false)
+        }
         const unlinkedOnly = await isUnlinkedOnlyTingeeAccount(
           db,
           {
@@ -249,7 +265,11 @@ export function createTingeeProcessor(deps: TingeeProcessorDeps = {}): InboundPr
           // Organizer withdrew consent on Give: drop as final so private bank activity is never parked.
           throw new InboundError("TINGEE_LINK_UNLINKED", true)
         }
-        throw new InboundError(webhookTx.bankBin ? "TINGEE_UNKNOWN_ACCOUNT" : "TINGEE_UNSUPPORTED_BANK", false)
+        // Mark TINGEE_UNKNOWN_ACCOUNT as final when no active or pending link exists so stale/foreign webhook retries never re-queue 10x into parked_inbound_events.
+        throw new InboundError(
+          webhookTx.bankBin ? "TINGEE_UNKNOWN_ACCOUNT" : "TINGEE_UNSUPPORTED_BANK",
+          Boolean(webhookTx.bankBin)
+        )
       }
       if (linkLookup.kind === "ambiguous") {
         throw new InboundError("TINGEE_AMBIGUOUS_ACCOUNT", false)

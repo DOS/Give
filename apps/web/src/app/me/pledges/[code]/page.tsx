@@ -40,7 +40,7 @@ import {
 } from "@/lib/surveys"
 import { isThankYouCardEligible } from "@/lib/viral-sharing"
 import { cancelPledge } from "@/app/chien-dich/[slug]/dong-hanh/actions"
-import { isSessionRejected, paymentCampaign } from "@/server/contributions"
+import { isSessionRejected, paymentCampaign, resolvePayableBankAccount } from "@/server/contributions"
 import { getTierTitle, loadPledgeMoney, ownPledgeByCode, type OwnPledge } from "@/server/pledges"
 import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/vietqr"
 import { RefCode } from "@/components/ui/RefCode"
@@ -310,10 +310,11 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
           </Note>
         )
       } else {
+        const payableAccount = resolvePayableBankAccount(payment.account)
         const svg = renderVietQrSvg(
           buildDonationPayload({
-            bankBin: payment.account.bank_bin,
-            accountNumber: payment.account.account_number,
+            bankBin: payableAccount.bankBin,
+            accountNumber: payableAccount.accountNumber,
             amount: payment.amount_due,
             addInfo: payment.reference_code,
           })
@@ -339,9 +340,10 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               svg={svg}
               filename={`give-${payment.reference_code}.png`}
               qrCaption="Mã đã điền sẵn số tiền và nội dung chuyển khoản."
-              bankBin={payment.account.bank_bin}
-              accountNumber={payment.account.account_number}
-              accountName={payment.account.account_name}
+              bankBin={payableAccount.bankBin}
+              accountNumber={payableAccount.accountNumber}
+              accountName={payableAccount.accountName}
+              isAutomatedReceivingNumber={payableAccount.isAutomatedReceivingNumber}
               amount={payment.amount_due}
               reference={payment.reference_code}
               footnote={

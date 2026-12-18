@@ -639,4 +639,154 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     // Unlinked pending account (ACC_3) does not render Tingee panel in Safe Mode
     expect(text).not.toContain("Chưa kết nối")
   })
+
+  it("requires explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT opt-in when TINGEE_MERCHANT_ID is unset and shows phone guidance when phone is missing (DOS/Give#862)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-auto")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-auto")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "")
+
+    const acbVerified = {
+      ...accountsFixture[0],
+      id: "44444444-4444-4444-8444-444444444491",
+      bank_bin: "970416",
+      account_number: "91919191",
+      bindings: [],
+    }
+
+    // Without explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT="true" and with empty TINGEE_MERCHANT_ID, Tingee UI stays disabled.
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+    const disabledByDefault = await render()
+    const disabledText = disabledByDefault.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(disabledText).not.toContain("Kết nối ngân hàng tự động")
+    expect(disabledText).not.toContain("Cần thêm số điện thoại")
+
+    // Explicit opt-in enables auto-provision UI.
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "true")
+
+    // Pre-migration (42703 on tingee_merchant_id) + missing phone -> renders phone guidance with zero dbService calls.
+    state.handler = (call) => {
+      if (call.target === "organizers") {
+        const selected = String(op(call, "select")?.[0] ?? "")
+        if (selected.includes("tingee_merchant_id")) {
+          return { error: { code: "42703", message: "column tingee_merchant_id does not exist" } }
+        }
+        if (selected === "phone") {
+          return { data: { phone: null } }
+        }
+        return { data: organizer }
+      }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+
+    const missingPhone = await render()
+    const missingText = missingPhone.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(missingText).toContain("Cần thêm số điện thoại")
+    expect(missingText).toContain("Cập nhật số điện thoại trong hồ sơ")
+    expect(missingText).not.toContain("Kết nối ngân hàng tự động")
+
+    // Valid +84 phone lifts the phone guidance and shows the start button.
+    state.handler = (call) => {
+      if (call.target === "organizers") {
+        const selected = String(op(call, "select")?.[0] ?? "")
+        if (selected.includes("tingee_merchant_id")) {
+          return { data: { phone: "+84 901 234 567", tingee_merchant_id: null } }
+        }
+        return { data: organizer }
+      }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+
+    const validPhone = await render()
+    const validText = validPhone.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(validText).toContain("Kết nối ngân hàng tự động")
+    expect(validText).not.toContain("Cần thêm số điện thoại")
+  })
+
+  it("enables multi-bank Tier 1 + Tier 2 VA accounts in /me/accounts with VCB personal-only guard and zero dbService calls (DOS/Give#863)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-multi")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-multi")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970422,970436")
+
+    const vcbVerified = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444492",
+      bank_bin: "970436",
+      account_number: "0011012345678",
+    }
+    const mbActiveVa = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444493",
+      bank_bin: "970422",
+      account_number: "998877665544",
+    }
+    const tcbVerified = {
+      ...accountsFixture[1],
+      id: "44444444-4444-4444-8444-444444444494",
+      bank_bin: "970407",
+      account_number: "190312345678",
+    }
+
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [vcbVerified, mbActiveVa, tcbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            {
+              id: "77777777-7777-4777-8777-777777777795",
+              receiving_account_id: mbActiveVa.id,
+              bank_bin: "970422",
+              account_number: "998877665544",
+              va_account_number: "VQR963388555",
+              link_mode: "va",
+              notifies_debit: false,
+              status: "active",
+              linked_at: "2026-12-17T08:00:00.000Z",
+              unlinked_at: null,
+              created_at: "2026-12-17T07:55:00.000Z",
+            },
+          ],
+        }
+      }
+      return { data: [] }
+    }
+
+    const { doc } = await render()
+    const text = doc.body.textContent ?? ""
+
+    expect(state.dbServiceCalls).toBe(0)
+    // Active VA link displays its automated receiving number cleanly
+    expect(text).toContain("Số nhận tự động: VQR963388555")
+    // VCB is enabled for linking and explains personal-only support
+    expect(text).toContain("Với Vietcombank, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân.")
+    // Dynamic enabled-bank list on Techcombank card lists ACB, MBBank, Vietcombank
+    expect(text).toContain("ACB, MBBank, Vietcombank")
+    // Zero banned engineering jargon in rendered UI
+    for (const banned of ["Virtual Account", "Zero-Custody", "webhook", "1133", "Master Merchant"]) {
+      expect(text).not.toContain(banned)
+    }
+    expect(text).not.toMatch(/\bVA\b/)
+  })
 })

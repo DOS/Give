@@ -46,7 +46,11 @@ export function isPermanentGiveRefusal(code: string): boolean {
     code === "GIVE_INBOUND_SIGNATURE_INVALID" ||
     code === "GIVE_INBOUND_CHANNEL_MISMATCH" ||
     code === "GIVE_INBOUND_EVENT_INVALID" ||
-    code === "GIVE_INBOUND_EVENT_DISMISSED"
+    code === "GIVE_INBOUND_EVENT_DISMISSED" ||
+    code === "GIVE_TINGEE_MERCHANT_ID_IN_USE" ||
+    code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE" ||
+    code === "GIVE_INVALID_TINGEE_MERCHANT_ID" ||
+    code === "GIVE_ORGANIZER_NOT_FOUND"
   )
 }
 
@@ -245,6 +249,55 @@ export async function findActiveTingeeLinkForWebhook(
   return { kind: "none" }
 }
 
+/**
+ * True iff a `pending` `give.tingee_links` row matches an incoming payment
+ * webhook by `(bank_bin, va_account_number / account_number)`. Used alongside
+ * `findActiveTingeeLinkForWebhook` so a real donation arriving while a newly
+ * authorized `bank-link` webhook is still activating in `after()` is recorded
+ * and retried rather than dropped as foreign traffic.
+ */
+export async function hasPendingTingeeLinkForWebhook(
+  db: Db,
+  input: FindTingeeLinkQuery,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const trimmedBin = (input.bankBin ?? "").trim()
+  const bankBin = trimmedBin !== "" ? trimmedBin : null
+  const va = normalizeAccountToken(input.vaAccountNumber) ?? ""
+  const acct = normalizeAccountToken(input.accountNumber) ?? ""
+
+  const hasPendingByColumn = async (
+    column: "va_account_number" | "account_number",
+    value: string
+  ): Promise<boolean> => {
+    let query = db.from("tingee_links").select("id").eq("status", "pending").eq(column, value)
+    if (bankBin && bankBin !== "") {
+      query = query.eq("bank_bin", bankBin)
+    }
+    query = query.limit(1)
+    if (signal) query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error) throw toRpcError("read_tingee_links", error)
+    return Array.isArray(data) && data.length > 0
+  }
+
+  if (va !== "" && (await hasPendingByColumn("va_account_number", va))) {
+    return true
+  }
+
+  const fallbackTarget = acct !== "" ? acct : va
+  if (fallbackTarget !== "") {
+    if (await hasPendingByColumn("account_number", fallbackTarget)) {
+      return true
+    }
+    if (acct !== "" && acct !== va && (await hasPendingByColumn("va_account_number", acct))) {
+      return true
+    }
+  }
+
+  return false
+}
+
 function parseTingeeLinkWithNonceRow(raw: unknown): TingeeLinkWithNonce | null {
   const base = parseTingeeLinkRow(raw)
   if (!base || !isPlainRecord(raw)) return null
@@ -371,6 +424,15 @@ export async function isUnlinkedOnlyTingeeAccount(
     return false
   }
 
+  const hasPending = await hasPendingTingeeLinkForWebhook(
+    db,
+    { bankBin, vaAccountNumber: va, accountNumber: acct },
+    signal
+  )
+  if (hasPending) {
+    return false
+  }
+
   const hasUnlinkedByColumn = async (
     column: "va_account_number" | "account_number",
     value: string
@@ -424,6 +486,226 @@ export async function findActiveTingeeLinkByMerchantAccountNumberId(
   const link = parseTingeeLinkRow(rows[0])
   if (!link) throw new TingeeRpcError("TINGEE_DB_LINK_MALFORMED", true)
   return link
+}
+
+/**
+ * True iff any `give.tingee_links` row matches `merchant_account_number_id`.
+ * Used by the `/api/webhooks/tingee` pre-insert allowlist to drop foreign
+ * Master Merchant `bank-link` webhooks before touching `give.inbound_events`.
+ */
+export async function hasTingeeLinkByMerchantAccountNumberId(
+  db: Db,
+  merchantAccountNumberId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const trimmed = merchantAccountNumberId.trim()
+  if (trimmed === "") return false
+  let query = db.from("tingee_links").select("id").eq("merchant_account_number_id", trimmed).limit(1)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw toRpcError("read_tingee_links", error)
+  return Array.isArray(data) && data.length > 0
+}
+
+export interface DeleteWebhookAllowlistQuery {
+  merchantAccountNumberId?: string | null
+  bankBin?: string | null
+  vaAccountNumber?: string | null
+  accountNumber?: string | null
+}
+
+/**
+ * True iff an `active` or `pending` `give.tingee_links` row matches a signed
+ * `bank-delete-va` webhook by `merchant_account_number_id` or by
+ * `(bank_bin, va_account_number / account_number)`. Used by
+ * `/api/webhooks/tingee` to drop foreign sub-merchant delete notifications
+ * cleanly without inserting into `give.inbound_events`.
+ */
+export async function hasActiveOrPendingTingeeLinkForDeleteWebhook(
+  db: Db,
+  input: DeleteWebhookAllowlistQuery,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const merchantAccountNumberId = (input.merchantAccountNumberId ?? "").trim()
+  if (merchantAccountNumberId !== "") {
+    let byIdQuery = db
+      .from("tingee_links")
+      .select("id")
+      .in("status", ["active", "pending"])
+      .eq("merchant_account_number_id", merchantAccountNumberId)
+      .limit(1)
+    if (signal) byIdQuery = byIdQuery.abortSignal(signal)
+    const { data, error } = await byIdQuery
+    if (error) throw toRpcError("read_tingee_links", error)
+    if (Array.isArray(data) && data.length > 0) return true
+  }
+
+  const trimmedBin = (input.bankBin ?? "").trim()
+  const bankBin = trimmedBin !== "" ? trimmedBin : null
+  const va = normalizeAccountToken(input.vaAccountNumber) ?? ""
+  const acct = normalizeAccountToken(input.accountNumber) ?? ""
+
+  const hasLiveByColumn = async (column: "va_account_number" | "account_number", value: string): Promise<boolean> => {
+    let query = db.from("tingee_links").select("id").in("status", ["active", "pending"]).eq(column, value)
+    if (bankBin) {
+      query = query.eq("bank_bin", bankBin)
+    }
+    query = query.limit(1)
+    if (signal) query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error) throw toRpcError("read_tingee_links", error)
+    return Array.isArray(data) && data.length > 0
+  }
+
+  if (va !== "" && (await hasLiveByColumn("va_account_number", va))) {
+    return true
+  }
+
+  const fallbackTarget = acct !== "" ? acct : va
+  if (fallbackTarget !== "") {
+    if (await hasLiveByColumn("account_number", fallbackTarget)) {
+      return true
+    }
+    if (acct !== "" && acct !== va && (await hasLiveByColumn("va_account_number", acct))) {
+      return true
+    }
+  }
+
+  return false
+}
+
+const COLUMN_UNAVAILABLE_CODES = new Set(["42703", "PGRST204"])
+const SUB_MERCHANT_SCHEMA_UNAVAILABLE_CODES = new Set(["42703", "PGRST204", "42P01", "PGRST205"])
+const POSITIVE_INT_STRING_RE = /^[1-9]\d{0,18}$/
+
+/**
+ * Probes whether `DOS/DOS.Me` migration `20270120000000_give_tingee_submerchant_and_va.sql`
+ * (`give.organizers.tingee_merchant_id`) is deployed before calling Tingee's
+ * `POST /v1/merchant/create`. Returns `false` on schema-missing error codes
+ * (`42703`/`PGRST204`/`42P01`/`PGRST205`) and throws `TingeeRpcError` on
+ * transient DB failures so callers fail closed before any external API call.
+ */
+export async function isSubMerchantSchemaReady(db: Db, signal?: AbortSignal): Promise<boolean> {
+  let query = db.from("organizers").select("tingee_merchant_id").limit(1)
+  if (signal) query = query.abortSignal(signal)
+  const { error } = await query
+  if (error) {
+    if (typeof error.code === "string" && SUB_MERCHANT_SCHEMA_UNAVAILABLE_CODES.has(error.code)) {
+      return false
+    }
+    throw toRpcError("check_sub_merchant_schema", error)
+  }
+  return true
+}
+
+/**
+ * Reads `give.organizers.tingee_merchant_id` (`service_role`). Pre-migration
+ * resilient: returns `null` when the column has not yet been deployed (`42703`
+ * / `PGRST204`).
+ */
+export async function findOrganizerTingeeMerchantId(
+  db: Db,
+  userId: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  let query = db.from("organizers").select("tingee_merchant_id").eq("user_id", userId)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query.maybeSingle()
+  if (error) {
+    if (typeof error.code === "string" && COLUMN_UNAVAILABLE_CODES.has(error.code)) {
+      return null
+    }
+    throw toRpcError("read_organizer_tingee_merchant", error)
+  }
+  if (!isPlainRecord(data)) return null
+  const id = optIdString(data.tingee_merchant_id)
+  return id && POSITIVE_INT_STRING_RE.test(id) ? id : null
+}
+
+/**
+ * Finds a prior valid numeric `tingee_merchant_id` across any `give.tingee_links`
+ * row belonging to `ownerUserId`'s receiving accounts (backfill-safe across
+ * multiple accounts even before `give.organizers.tingee_merchant_id` is migrated).
+ */
+export async function findPriorTingeeMerchantIdForOrganizer(
+  db: Db,
+  ownerUserId: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  let acctQuery = db
+    .from("receiving_accounts")
+    .select("id")
+    .eq("owner_user_id", ownerUserId)
+    .order("created_at", { ascending: false })
+    .limit(100)
+  if (signal) acctQuery = acctQuery.abortSignal(signal)
+  const { data: accounts, error: acctError } = await acctQuery
+  if (acctError) throw toRpcError("read_receiving_accounts", acctError)
+  if (!Array.isArray(accounts) || accounts.length === 0) return null
+
+  const accountIds = accounts
+    .map((row) => (isPlainRecord(row) && typeof row.id === "string" ? row.id.trim() : ""))
+    .filter((id) => id !== "")
+  if (accountIds.length === 0) return null
+
+  let linkQuery = db
+    .from("tingee_links")
+    .select("tingee_merchant_id, status")
+    .in("receiving_account_id", accountIds)
+    .order("created_at", { ascending: false })
+    .limit(50)
+  if (signal) linkQuery = linkQuery.abortSignal(signal)
+  const { data: links, error: linkError } = await linkQuery
+  if (linkError) throw toRpcError("read_tingee_links", linkError)
+  if (!Array.isArray(links) || links.length === 0) return null
+
+  let fallbackId: string | null = null
+  for (const row of links) {
+    if (!isPlainRecord(row)) continue
+    const candidate = optIdString(row.tingee_merchant_id)
+    if (!candidate || !POSITIVE_INT_STRING_RE.test(candidate)) continue
+    if (row.status === "active") return candidate
+    if (fallbackId === null) fallbackId = candidate
+  }
+  return fallbackId
+}
+
+export type SetOrganizerTingeeMerchantIdResult = { outcome: "persisted" } | { outcome: "unavailable" }
+
+const RPC_UNAVAILABLE_CODES = new Set(["42883", "PGRST202"])
+
+/**
+ * Persists a per-organizer Tingee sub-merchant ID via
+ * `give.set_organizer_tingee_merchant_id` (`service_role` ONLY, DOS/DOS.Me#2943).
+ *
+ * Pre-migration resilient: returns `{ outcome: "unavailable" }` when the RPC
+ * does not exist yet (`42883` / `PGRST202`), while NEVER swallowing `GIVE_*`
+ * domain refusals such as `GIVE_TINGEE_MERCHANT_ID_IN_USE` or
+ * `GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`.
+ */
+export async function setOrganizerTingeeMerchantId(
+  db: Db,
+  userId: string,
+  tingeeMerchantId: string,
+  signal?: AbortSignal
+): Promise<SetOrganizerTingeeMerchantIdResult> {
+  let query = db.rpc("set_organizer_tingee_merchant_id", {
+    p_user_id: userId,
+    p_tingee_merchant_id: tingeeMerchantId,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const { error } = await query
+  if (error) {
+    const message = (error.message ?? "").trim()
+    if (GIVE_CODE_RE.test(message)) {
+      throw toRpcError("set_organizer_tingee_merchant_id", error)
+    }
+    if (typeof error.code === "string" && RPC_UNAVAILABLE_CODES.has(error.code)) {
+      return { outcome: "unavailable" }
+    }
+    throw toRpcError("set_organizer_tingee_merchant_id", error)
+  }
+  return { outcome: "persisted" }
 }
 
 export interface CreatePendingTingeeLinkInput {

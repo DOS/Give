@@ -4,9 +4,13 @@ import { paymentChannels } from "@/server/channels"
 import { hasValidCrc } from "@/server/vietqr"
 
 import {
+  allowedTingeeAccountTypesForBank,
   defaultEnabledTingeeBankBins,
   isTechcombankBin,
+  isTingeeAccountTypeAllowedForBank,
+  isTingeeLinkableBankBin,
   isTingeeSupportedBankBin,
+  isVietinBankBin,
   resolveTingeeBankBin,
   TINGEE_ACB_BIN,
   TINGEE_BAOKIM_CODE,
@@ -18,7 +22,7 @@ import {
 } from "./banks"
 import { createTingeeChannel, tingeeChannel } from "./channel"
 import { createTingeeClient, MAX_TINGEE_PAGE_SIZE, TingeeApiError } from "./client"
-import { isTingeeConfigured, loadTingeeConfig, TingeeConfigError } from "./config"
+import { isTingeeBankEnabled, isTingeeConfigured, loadTingeeConfig, TingeeConfigError } from "./config"
 import { computeTingeeSignature } from "./signature"
 
 const CONFIG = {
@@ -48,6 +52,46 @@ describe("Tingee bank capability registry & config", () => {
 
     const vietin = tingeeBankByBin(TINGEE_VIETINBANK_BIN)
     expect(vietin?.enabledByDefault).toBe(false)
+    expect(isVietinBankBin(TINGEE_VIETINBANK_BIN)).toBe(true)
+    expect(isTingeeLinkableBankBin(TINGEE_VIETINBANK_BIN)).toBe(false)
+    expect(allowedTingeeAccountTypesForBank(TINGEE_VIETINBANK_BIN)).toEqual([])
+
+    // Vietcombank (970436) and VPBank (970432) restrict bank-link to personal accounts (code 1133 on DN/HKD).
+    for (const restrictedBin of ["970436", "970432"]) {
+      expect(isTingeeLinkableBankBin(restrictedBin)).toBe(true)
+      expect(allowedTingeeAccountTypesForBank(restrictedBin)).toEqual(["personal-account"])
+      expect(isTingeeAccountTypeAllowedForBank(restrictedBin, "personal-account")).toBe(true)
+      expect(isTingeeAccountTypeAllowedForBank(restrictedBin, "business-account")).toBe(false)
+      expect(isTingeeAccountTypeAllowedForBank(restrictedBin, "business-household-account")).toBe(false)
+    }
+    // Other Tier 1 & Tier 2 linkable banks allow all 3 account types.
+    for (const openBin of [TINGEE_ACB_BIN, "970423", "970422", "970418", "970448"]) {
+      expect(isTingeeLinkableBankBin(openBin)).toBe(true)
+      expect(allowedTingeeAccountTypesForBank(openBin)).toHaveLength(3)
+      expect(isTingeeAccountTypeAllowedForBank(openBin, "business-account")).toBe(true)
+    }
+
+    // Config rejects VietinBank (970415) in TINGEE_ENABLED_BANKS and defense-in-depth in isTingeeBankEnabled.
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_ENABLED_BANKS: `${TINGEE_ACB_BIN},${TINGEE_VIETINBANK_BIN}`,
+      })
+    ).toThrowError(TingeeConfigError)
+    expect(isTingeeBankEnabled(TINGEE_VIETINBANK_BIN, { enabledBankBins: new Set([TINGEE_VIETINBANK_BIN]) })).toBe(
+      false
+    )
+
+    // Config accepts multi-bank Tier 1 + Tier 2 enabled lists.
+    const multiBank = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+      TINGEE_ENABLED_BANKS: "970416,970423,970422,970436,970418,970432",
+    })
+    expect([...multiBank.enabledBankBins]).toEqual(["970416", "970423", "970422", "970436", "970418", "970432"])
+    expect(isTingeeBankEnabled("970422", multiBank)).toBe(true)
+    expect(isTingeeBankEnabled("970436", multiBank)).toBe(true)
 
     const baokim = tingeeBankByBin(TINGEE_BAOKIM_CODE)
     expect(baokim?.isWallet).toBe(true)
@@ -83,6 +127,66 @@ describe("Tingee bank capability registry & config", () => {
     expect(loaded.webhookVerifyClientId).toBeUndefined()
     expect(loaded.webhookMaxBodyBytes).toBe(65536)
     expect([...loaded.enabledBankBins]).toEqual([TINGEE_ACB_BIN])
+    // Auto-provisioning defaults to false (explicit opt-in only, even when TINGEE_MERCHANT_ID is unset).
+    expect(loaded.autoProvisionSubMerchant).toBe(false)
+
+    const withFixedMerchant = loadTingeeConfig({
+      TINGEE_CLIENT_ID: "cid-1",
+      TINGEE_SECRET_TOKEN: "sec-1",
+      TINGEE_MERCHANT_ID: "1042",
+    })
+    expect(withFixedMerchant.merchantId).toBe(1042)
+    expect(withFixedMerchant.autoProvisionSubMerchant).toBe(false)
+
+    // Explicit opt-in enables auto-provisioning (with or without TINGEE_MERCHANT_ID).
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "true",
+      }).autoProvisionSubMerchant
+    ).toBe(true)
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_MERCHANT_ID: "1042",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "true",
+      }).autoProvisionSubMerchant
+    ).toBe(true)
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_MERCHANT_ID: "1042",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "1",
+      }).autoProvisionSubMerchant
+    ).toBe(true)
+
+    // Explicit opt-out disables auto-provisioning even when TINGEE_MERCHANT_ID is unset.
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "false",
+      }).autoProvisionSubMerchant
+    ).toBe(false)
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "0",
+      }).autoProvisionSubMerchant
+    ).toBe(false)
+
+    // Invalid boolean fails closed.
+    expect(() =>
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "maybe",
+      })
+    ).toThrowError(TingeeConfigError)
 
     const separateVerify = loadTingeeConfig({
       TINGEE_CLIENT_ID: "cid-1",

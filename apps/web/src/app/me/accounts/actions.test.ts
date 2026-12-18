@@ -460,6 +460,128 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     const createRpc = state.serviceCalls.find((c) => c.target === "rpc:create_pending_tingee_link")
     expect(createRpc).toBeDefined()
   })
+
+  it("requires explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT opt-in, auto-provisions sub-merchants, guides missing phone / collisions, and fails closed pre-migration (DOS/Give#862)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+
+    // With TINGEE_MERCHANT_ID empty and TINGEE_AUTO_PROVISION_SUB_MERCHANT unset, fail closed with zero service calls.
+    state.serviceCalls.length = 0
+    state.userHandler = bindReads({
+      acc: acbAccount(),
+      org: { ...organizer, display_name: "Quỹ Đào", phone: "+84 901 234 567" },
+    })
+    const optInRequired = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(optInRequired.ok).toBe(false)
+    expect(optInRequired.message).toContain("chưa bật")
+    expect(state.serviceCalls).toHaveLength(0)
+
+    // Explicit opt-in enables per-organizer sub-merchant auto-provisioning.
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "true")
+
+    // Missing valid phone returns clear plain-Vietnamese guidance without calling Tingee API.
+    state.userHandler = bindReads({
+      acc: acbAccount(),
+      org: { ...organizer, display_name: "Quỹ Đào", phone: "12345" },
+    })
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return undefined
+    }
+    const noPhoneResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(noPhoneResult.ok).toBe(false)
+    expect(noPhoneResult.message).toContain("số điện thoại di động Việt Nam hợp lệ")
+
+    // Valid +84 phone auto-provisions sub-merchant, persists it, and opens bank-link session.
+    state.serviceCalls.length = 0
+    state.userHandler = bindReads({
+      acc: acbAccount(),
+      org: { ...organizer, display_name: "Quỹ Đào", phone: "+84 901 234 567" },
+    })
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") return { data: null }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return undefined
+    }
+
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const target = String(url)
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      if (target === "https://open-api.tingee.vn/v1/merchant/create") {
+        expect(body.name).toBe("Quỹ Đào")
+        expect(body.phoneNumber).toBe("0901234567")
+        expect(typeof body.password).toBe("string")
+        expect((body.password as string).length).toBeGreaterThanOrEqual(24)
+        return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7788 } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      expect(target).toBe("https://open-api.tingee.vn/v1/create-bank-link-session")
+      expect(body.merchantId).toBe(7788)
+      return new Response(
+        JSON.stringify({ code: "00", message: "Success", data: "https://uat-bank-link.tingee.vn?token=auto" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const okResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(okResult).toMatchObject({ ok: true, url: "https://uat-bank-link.tingee.vn?token=auto", linkId: LINK_ID })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(true)
+
+    // Cross-organizer collision (GIVE_TINGEE_MERCHANT_ID_IN_USE) maps to clear plain-Vietnamese message.
+    state.serviceCalls.length = 0
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") {
+        return { error: { code: "23505", message: "GIVE_TINGEE_MERCHANT_ID_IN_USE" } }
+      }
+      return undefined
+    }
+    const collisionFetch = vi.fn(async () => {
+      return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7788 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    })
+    vi.stubGlobal("fetch", collisionFetch)
+
+    const collisionResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(collisionResult.ok).toBe(false)
+    expect(collisionResult.message).toContain("người tổ chức khác")
+    expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+
+    // Pre-migration DB (missing organizers.tingee_merchant_id column) fails closed with TINGEE_NOT_ENABLED_MESSAGE and ZERO Tingee API calls.
+    state.serviceCalls.length = 0
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") {
+        return { error: { code: "42703", message: "column organizers.tingee_merchant_id does not exist" } }
+      }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return undefined
+    }
+    const preMigFetch = vi.fn()
+    vi.stubGlobal("fetch", preMigFetch)
+
+    const preMigResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(preMigResult.ok).toBe(false)
+    expect(preMigResult.message).toContain("chưa bật")
+    expect(preMigFetch).not.toHaveBeenCalled()
+    expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+  })
 })
 
 describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {
@@ -556,5 +678,77 @@ describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {
       },
     ]
     expect(selectDisplayTingeeLinks(history)[ACCOUNT]).toBeUndefined()
+  })
+
+  it("allows enabled Tier 2 VA banks (MBBank, Vietcombank personal) and blocks VCB/VPBank corporate/HKD with plain Vietnamese (DOS/Give#863)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970422,970436,970432")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+
+    const LINK_VA_ID = "77777777-7777-4777-8777-777777777788"
+
+    // VCB and VPBank reject business-account and business-household-account before touching dbService()
+    for (const [bankBin, bankName] of [
+      ["970436", "Vietcombank"],
+      ["970432", "VPBank"],
+    ] as const) {
+      for (const accountType of ["business-account", "business-household-account"] as const) {
+        state.serviceCalls.length = 0
+        state.userHandler = bindReads({
+          acc: account({ channel: "statement_import", bank_bin: bankBin, account_number: "0011012345678" }),
+        })
+        const refused = await startTingeeBankLink(ACCOUNT, accountType)
+        expect(refused.ok).toBe(false)
+        expect(refused.message).toContain(bankName)
+        expect(refused.message).toContain("tài khoản cá nhân")
+        expect(refused.message).toContain("tải sao kê ngân hàng")
+        expect(refused.message).not.toContain("1133")
+        expect(refused.message).not.toMatch(/\bVA\b/)
+        expect(state.serviceCalls).toHaveLength(0)
+      }
+    }
+
+    // MBBank business-account and VCB personal-account succeed when enabled
+    state.serviceHandler = (call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_VA_ID }
+      return undefined
+    }
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({ code: "00", message: "Success", data: "https://bank-link.tingee.vn?token=va-ok" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    state.userHandler = bindReads({
+      acc: account({ channel: "statement_import", bank_bin: "970422", account_number: "998877665544" }),
+    })
+    const mbResult = await startTingeeBankLink(ACCOUNT, "business-account")
+    expect(mbResult.ok).toBe(true)
+
+    state.userHandler = bindReads({
+      acc: account({ channel: "statement_import", bank_bin: "970436", account_number: "0011012345678" }),
+    })
+    const vcbPersonalResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(vcbPersonalResult.ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    // Pre-migration DB fails closed with plain Vietnamese message (no Tingee API call)
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return { error: { code: "42703", message: "column payment_account.tingee_va_account_number does not exist" } }
+      }
+      return undefined
+    }
+    const preMigrationResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(preMigrationResult.ok).toBe(false)
+    expect(preMigrationResult.message).toContain("chưa sẵn sàng")
+    expect(preMigrationResult.message).toContain("tải sao kê ngân hàng")
+    expect(preMigrationResult.message).not.toMatch(/\bVA\b/)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

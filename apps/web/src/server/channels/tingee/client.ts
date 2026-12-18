@@ -1,6 +1,11 @@
 import "server-only"
 
-import { isExplicitlyUnsupportedTingeeBank, TINGEE_ACB_BIN, TINGEE_BAOKIM_CODE } from "./banks"
+import {
+  isExplicitlyUnsupportedTingeeBank,
+  TINGEE_ACB_BIN,
+  TINGEE_BAOKIM_CODE,
+  type TingeeBankAccountType,
+} from "./banks"
 import type { TingeeConfig } from "./config"
 import { formatTingeeDateTimeUtc7, signTingeeRequest } from "./signature"
 
@@ -15,7 +20,7 @@ export const DEFAULT_TINGEE_TIMEOUT_MS = 8_000
 export const MAX_TINGEE_PAGING_WINDOW_MS = 10 * 24 * 60 * 60 * 1_000
 export const MAX_TINGEE_PAGE_SIZE = 100
 
-export type TingeeAccountType = "personal-account" | "business-account" | "business-household-account"
+export type TingeeAccountType = TingeeBankAccountType
 
 export type TingeeApiErrorCode =
   | "TINGEE_API_INVALID_PAGING_WINDOW"

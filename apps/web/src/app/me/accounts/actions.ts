@@ -29,7 +29,13 @@ import {
   type StartTingeeLinkResult,
 } from "@/lib/tingee-links"
 import { firstError, formFields } from "@/lib/validation"
-import { isTechcombankBin, tingeeBankByBin } from "@/server/channels/tingee/banks"
+import {
+  isTechcombankBin,
+  isTingeeAccountTypeAllowedForBank,
+  isTingeeLinkableBankBin,
+  isVietinBankBin,
+  tingeeBankByBin,
+} from "@/server/channels/tingee/banks"
 import { TingeeApiError } from "@/server/channels/tingee/client"
 import { isTingeeBankEnabled, isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { startTingeeBankLinkSession, TingeeLinkError, unlinkOrganizerTingeeLink } from "@/server/channels/tingee/links"
@@ -53,6 +59,10 @@ const TINGEE_NOT_ENABLED_MESSAGE =
 
 function bankNotEnabledMessage(bankName: string): string {
   return `${bankName} hiện chưa hỗ trợ kết nối tự động. Bạn vẫn tiếp tục tải sao kê ngân hàng như bình thường.`
+}
+
+function accountTypeNotSupportedMessage(bankName: string): string {
+  return `Với ${bankName}, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân. Tài khoản hộ kinh doanh và doanh nghiệp vẫn tiếp tục tải sao kê ngân hàng như bình thường.`
 }
 
 /** Declares a bank account for receiving money; the page then shows its verification code. */
@@ -258,7 +268,7 @@ export async function startTingeeBankLink(
   }
 
   const config = loadTingeeConfig()
-  if (config.merchantId === undefined) {
+  if (config.merchantId === undefined && !config.autoProvisionSubMerchant) {
     return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
   }
 
@@ -266,11 +276,15 @@ export async function startTingeeBankLink(
   const bankCap = tingeeBankByBin(account.bank_bin)
   if (
     isTechcombankBin(account.bank_bin) ||
+    isVietinBankBin(account.bank_bin) ||
     !bankCap ||
-    bankCap.linkMode !== "real_account" ||
+    !isTingeeLinkableBankBin(account.bank_bin) ||
     !isTingeeBankEnabled(account.bank_bin, config)
   ) {
     return { ok: false, message: bankNotEnabledMessage(bankName) }
+  }
+  if (!isTingeeAccountTypeAllowedForBank(account.bank_bin, accountType)) {
+    return { ok: false, message: accountTypeNotSupportedMessage(bankName) }
   }
 
   try {
@@ -280,6 +294,11 @@ export async function startTingeeBankLink(
       accountNumber: account.account_number,
       accountType,
       redirectUrl: buildTingeeReturnUrl(),
+      organizerUserId: session.user.id,
+      organizerVerified: organizer?.verification_status === "verified",
+      organizerName: organizer?.display_name || organizer?.legal_name,
+      organizerPhone: organizer?.phone,
+      organizerEmail: session.user.email,
     })
 
     revalidatePath("/me/accounts")
@@ -294,14 +313,34 @@ export async function startTingeeBankLink(
       if (error.code === "TINGEE_LINK_ALREADY_ACTIVE") {
         return { ok: false, message: "Tài khoản này đã được kết nối tự động." }
       }
-      if (
-        error.code === "TINGEE_BANK_UNSUPPORTED" ||
-        error.code === "TINGEE_BANK_NOT_ENABLED" ||
-        error.code === "TINGEE_VA_LINK_NOT_READY"
-      ) {
+      if (error.code === "TINGEE_ORGANIZER_PHONE_REQUIRED") {
+        return {
+          ok: false,
+          message:
+            "Cần cập nhật số điện thoại di động Việt Nam hợp lệ (10 chữ số, bắt đầu bằng 0) trong hồ sơ người tổ chức tại mục Tạo chiến dịch trước khi bật kết nối tự động.",
+        }
+      }
+      if (error.code === "TINGEE_ORGANIZER_NOT_VERIFIED") {
+        return { ok: false, message: dbErrorMessage({ message: "GIVE_ORGANIZER_NOT_VERIFIED" }) }
+      }
+      if (error.code === "TINGEE_ACCOUNT_TYPE_UNSUPPORTED") {
+        return { ok: false, message: accountTypeNotSupportedMessage(bankName) }
+      }
+      if (error.code === "TINGEE_VA_SCHEMA_NOT_READY") {
+        return {
+          ok: false,
+          message:
+            "Hệ thống chưa sẵn sàng bật xác nhận chuyển khoản tự động cho ngân hàng này. Bạn vui lòng thử lại sau hoặc tiếp tục dùng tải sao kê ngân hàng.",
+        }
+      }
+      if (error.code === "TINGEE_BANK_UNSUPPORTED" || error.code === "TINGEE_BANK_NOT_ENABLED") {
         return { ok: false, message: bankNotEnabledMessage(bankName) }
       }
-      if (error.code === "TINGEE_NOT_CONFIGURED" || error.code === "TINGEE_MERCHANT_ID_REQUIRED") {
+      if (
+        error.code === "TINGEE_NOT_CONFIGURED" ||
+        error.code === "TINGEE_MERCHANT_ID_REQUIRED" ||
+        error.code === "TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY"
+      ) {
         return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
       }
     }
