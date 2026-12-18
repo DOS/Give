@@ -2,7 +2,11 @@ import { Window } from "happy-dom"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("server-only", () => ({}))
+
 import type { PlatformStats } from "@/lib/platform-stats"
+import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 const state = vi.hoisted(() => ({
   stats: null as PlatformStats | null,
@@ -21,7 +25,13 @@ vi.mock("@/lib/platform-stats", async (importOriginal) => {
 })
 
 const pageModule = await import("./page")
-const { default: TransparencyPage, metadata, TRANSPARENCY_FAQS } = pageModule
+const { default: TransparencyPage, generateMetadata, buildTransparencyFaqs, TRANSPARENCY_FAQS } = pageModule
+
+function stubTingeeEnv(config: { configured: boolean; enabledBanks?: string }): void {
+  vi.stubEnv("TINGEE_CLIENT_ID", config.configured ? "client-test" : "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", config.configured ? "secret-test" : "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", config.enabledBanks ?? "")
+}
 
 const window = new Window()
 const parser = new window.DOMParser()
@@ -36,28 +46,50 @@ async function renderPage() {
 beforeEach(() => {
   state.loadCalls = 0
   state.stats = null
+  stubTingeeEnv({ configured: false })
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
 describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
-  it("omits dead route revalidate and exports canonical/OpenGraph metadata", () => {
+  it("omits dead route revalidate and exports dynamic canonical/OpenGraph metadata across runtime Tingee states", () => {
     expect("revalidate" in pageModule).toBe(false)
-    expect(metadata.title).toBe("Minh bạch & Sổ cái công khai")
-    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(metadata.description).toContain("47 ngân hàng NAPAS")
-    expect(metadata.alternates?.canonical).toBe("/minh-bach")
-    expect(metadata.openGraph).toMatchObject({
+
+    // Safe Mode (unconfigured)
+    const safeMetadata = generateMetadata()
+    expect(safeMetadata.title).toBe("Minh bạch & Sổ cái công khai")
+    expect(safeMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(safeMetadata.description).not.toContain("dưới 60 giây")
+    expect(safeMetadata.description).not.toContain("15 ngân hàng")
+    expect(safeMetadata.alternates?.canonical).toBe("/minh-bach")
+    expect(safeMetadata.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
       url: "/minh-bach",
     })
+
+    // Prod default: ACB-only (1 bank)
+    stubTingeeEnv({ configured: true })
+    const acbMetadata = generateMetadata()
+    expect(acbMetadata.description).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbMetadata.description).toContain("47 ngân hàng NAPAS")
+    expect(acbMetadata.description).not.toContain("15 ngân hàng")
+
+    // Full 15-bank rollout
+    stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
+    const fullMetadata = generateMetadata()
+    expect(fullMetadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(fullMetadata.description).toContain("47 ngân hàng NAPAS")
   })
 
-  it("renders live platform aggregates, both Give/Back 3-step flows, Decree 93/2021 rules, CSV/PDF verification, and FAQPage JSON-LD", async () => {
+  it("renders live platform aggregates, both Give/Back 3-step flows, Decree 93/2021 rules, CSV/PDF verification, and FAQPage JSON-LD under full 15-bank config", async () => {
+    stubTingeeEnv({ configured: true, enabledBanks: ALL_LINKABLE_TINGEE_BANK_BINS.join(",") })
+    const metadata = generateMetadata()
+    const expectedFaqs = buildTransparencyFaqs(getPublicTingeeRealtimeSummary())
     state.stats = {
       publicCampaignCount: 12,
       liveCampaignCount: 4,
@@ -166,7 +198,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     expect(mechanismSection?.querySelector("#mechanism-immutable-ledger-info")?.getAttribute("data-slot")).toBe(
       "infotip-popover"
     )
-    const realtimeBanksInfo = mechanismSection?.querySelector("#mechanism-realtime-15-banks-info")
+    const realtimeBanksInfo = mechanismSection?.querySelector("#mechanism-realtime-banks-info")
     expect(realtimeBanksInfo?.getAttribute("data-slot")).toBe("infotip-popover")
     for (const bank of [
       "ACB",
@@ -175,9 +207,9 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       "Co-opBank",
       "MBBank",
       "BIDV",
-      "Vietcombank cá nhân",
+      "Vietcombank (cá nhân)",
       "OCB",
-      "VPBank cá nhân",
+      "VPBank (cá nhân)",
       "Sacombank",
       "Agribank",
       "VIB",
@@ -222,15 +254,50 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     const parsed = JSON.parse(scripts[0].textContent ?? "")
     expect(parsed["@context"]).toBe("https://schema.org")
     expect(parsed["@type"]).toBe("FAQPage")
-    expect(parsed.mainEntity).toHaveLength(TRANSPARENCY_FAQS.length)
+    expect(parsed.mainEntity).toHaveLength(expectedFaqs.length)
     expect(parsed.mainEntity[0]).toEqual({
       "@type": "Question",
-      name: TRANSPARENCY_FAQS[0].question,
+      name: expectedFaqs[0].question,
       acceptedAnswer: {
         "@type": "Answer",
-        text: TRANSPARENCY_FAQS[0].answer,
+        text: expectedFaqs[0].answer,
       },
     })
+  })
+
+  it("gates public realtime copy truthfully across Safe Mode (0 banks), ACB-only (1 bank), and partial rollout (DOS/Give#886)", async () => {
+    // 1. Safe Mode (0 banks)
+    stubTingeeEnv({ configured: false })
+    const safeRender = await renderPage()
+    expect(safeRender.html).toContain("47 ngân hàng NAPAS")
+    expect(safeRender.html).not.toContain("15 ngân hàng")
+    expect(safeRender.html).not.toContain("dưới 60 giây")
+    expect(safeRender.doc.querySelector("#mechanism-realtime-banks-info")).toBeNull()
+    expect(TRANSPARENCY_FAQS[0].answer).not.toContain("15 ngân hàng")
+    expect(TRANSPARENCY_FAQS[0].answer).not.toContain("dưới 60 giây")
+
+    // 2. Prod default: ACB-only (1 bank)
+    stubTingeeEnv({ configured: true })
+    const acbRender = await renderPage()
+    expect(acbRender.html).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbRender.html).not.toContain("15 ngân hàng")
+    expect(acbRender.html).not.toContain("tài khoản định danh VA")
+    const acbInfo = acbRender.doc.querySelector("#mechanism-realtime-banks-info")
+    expect(acbInfo).not.toBeNull()
+    expect(acbInfo?.textContent).toContain("ACB")
+    expect(acbInfo?.textContent).not.toContain("ShinhanBank")
+    expect(acbInfo?.textContent).not.toContain("Co-opBank")
+
+    // 3. Partial rollout (3 banks: ACB + TPBank + Vietcombank)
+    stubTingeeEnv({ configured: true, enabledBanks: "970416,970423,970436" })
+    const partialRender = await renderPage()
+    expect(partialRender.html).toContain("dưới 60 giây cho 3 ngân hàng")
+    expect(partialRender.html).not.toContain("15 ngân hàng")
+    const partialInfo = partialRender.doc.querySelector("#mechanism-realtime-banks-info")
+    expect(partialInfo?.textContent).toContain("ACB")
+    expect(partialInfo?.textContent).toContain("TPBank")
+    expect(partialInfo?.textContent).toContain("Vietcombank (cá nhân)")
+    expect(partialInfo?.textContent).not.toContain("VPBank")
   })
 
   it("renders graceful empty/zero state with '—' for disbursement percentage when no disbursements exist", async () => {

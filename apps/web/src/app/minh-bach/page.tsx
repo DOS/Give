@@ -25,6 +25,8 @@ import { formatVnd } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { loadOpenTransparencyLedger } from "@/lib/open-transparency-ledger"
 import { loadPlatformStats, PLATFORM_STATS_CAMPAIGN_LIMIT, type PlatformStats } from "@/lib/platform-stats"
+import { SAFE_MODE_TINGEE_SUMMARY, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { DossierIntegrityVerifier } from "./DossierIntegrityVerifier"
 import { OpenLedgerSection } from "./OpenLedgerSection"
@@ -32,21 +34,26 @@ import { OpenLedgerSection } from "./OpenLedgerSection"
 // RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
 // loadPlatformStats() and loadOpenTransparencyLedger() cache for 300s via unstable_cache.
 const PAGE_TITLE = "Minh bạch & Sổ cái công khai"
-const PAGE_DESCRIPTION =
-  "Give không giữ tiền. Tìm hiểu cách đối soát 2 lớp — tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."
 
-export const metadata: Metadata = {
-  title: PAGE_TITLE,
-  description: PAGE_DESCRIPTION,
-  alternates: { canonical: "/minh-bach" },
-  openGraph: {
-    type: "website",
-    siteName: "Give",
-    locale: "vi_VN",
-    title: `${PAGE_TITLE} · Give`,
-    description: PAGE_DESCRIPTION,
-    url: "/minh-bach",
-  },
+export function generateMetadata(): Metadata {
+  const realtime = getPublicTingeeRealtimeSummary()
+  const description = realtime.isRealtimeEnabled
+    ? `Give không giữ tiền. Tìm hiểu cách đối soát 2 lớp — tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng.`
+    : "Give không giữ tiền. Tìm hiểu cách đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS qua mã VietQR GV…, quy tắc mỗi chiến dịch một tài khoản riêng theo Nghị định 93/2021 và số liệu công khai toàn nền tảng."
+
+  return {
+    title: PAGE_TITLE,
+    description,
+    alternates: { canonical: "/minh-bach" },
+    openGraph: {
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: `${PAGE_TITLE} · Give`,
+      description,
+      url: "/minh-bach",
+    },
+  }
 }
 
 const COUNT = new Intl.NumberFormat("vi-VN")
@@ -55,44 +62,53 @@ function formatCount(value: number): string {
   return COUNT.format(value)
 }
 
-export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer: string }[] = [
-  {
-    id: "no-fund-holding",
-    question: "Give có giữ tiền hay thu phí từ khoản ủng hộ không?",
-    answer:
-      "Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát theo 2 lớp: tự động dưới 60 giây cho 15 ngân hàng (4 ngân hàng liên kết tài khoản thực và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch) và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng) để công khai cho cộng đồng cùng theo dõi.",
-  },
-  {
-    id: "missing-code",
-    question: "Nếu tôi quên ghi mã GV… khi chuyển khoản thì tiền có bị mất không?",
-    answer:
-      'Tiền của bạn vẫn đã vào thẳng tài khoản nhận của chiến dịch và vẫn xuất hiện công khai trên trang sao kê với nhãn "Chưa khớp với lượt ủng hộ nào", vẫn được tính vào số dư thực nhận của chiến dịch. Người tổ chức hoặc bộ phận tài chính của Give có thể đối chiếu và ghép giao dịch đó vào đúng khoản ủng hộ của bạn.',
-  },
-  {
-    id: "account-verification",
-    question: "Làm sao biết tài khoản nhận đúng là của người tổ chức?",
-    answer:
-      "Trước khi chiến dịch được duyệt mở gây quỹ, người tổ chức phải xác minh danh tính và chứng minh quyền sở hữu tài khoản bằng giao dịch thử mang mã xác minh XM… từ chính tài khoản đứng tên pháp lý của mình. Mỗi tài khoản chỉ gắn với duy nhất một chiến dịch đang hoạt động, theo tinh thần tách bạch tài khoản của Nghị định 93/2021.",
-  },
-  {
-    id: "unexplained-out",
-    question: "Điều gì xảy ra nếu người tổ chức rút tiền mà không giải trình?",
-    answer:
-      'Mọi giao dịch tiền ra khỏi tài khoản chiến dịch đều tự động hiện trên sao kê công khai với nhãn "Chưa giải trình" cho tới khi người tổ chức bổ sung mục đích chi và chứng từ liên quan. Tỷ lệ giải trình được tính tự động trên hồ sơ người tổ chức, đồng thời tài khoản đó không được mở khóa để dùng cho chiến dịch mới khi còn giao dịch chưa giải trình.',
-  },
-  {
-    id: "back-goal-commitment",
-    question: "Với dự án sáng tạo (Back), nếu không đạt mục tiêu thì tiền của tôi đi đâu?",
-    answer:
-      "Bạn không phải chuyển tiền ngay lúc cam kết. Give áp dụng cơ chế cam kết trước — góp sau: chỉ khi dự án đạt 100% mục tiêu trước thời hạn, hệ thống mới mở đợt thanh toán (mặc định 7 ngày) bằng VietQR. Nếu dự án không đạt mục tiêu, toàn bộ cam kết tự hủy và bạn không mất khoản tiền nào.",
-  },
-  {
-    id: "donor-privacy",
-    question: "Thông tin cá nhân của người ủng hộ có bị lộ trên sao kê công khai không?",
-    answer:
-      'Không. Trang sao kê và tệp CSV công khai của Give chỉ hiển thị thời gian, chiều giao dịch, số tiền, trạng thái khớp hoặc giải trình, mục đích chi (với khoản chi) và tên hiển thị bạn chọn (hoặc "Ẩn danh" nếu bạn chọn ẩn danh). Mã ủng hộ, tên chủ tài khoản ngân hàng, nội dung chuyển khoản gốc, email, số điện thoại và số tài khoản đầy đủ của người gửi không bao giờ được công khai trên Give. Lưu ý: ẩn danh áp dụng trên các trang của Give; nếu ngân hàng có trang sao kê công khai riêng cho tài khoản từ thiện, ngân hàng có thể hiển thị tên người chuyển theo quy định của ngân hàng đó.',
-  },
-]
+export function buildTransparencyFaqs(
+  realtime: PublicTingeeRealtimeSummary
+): readonly { id: string; question: string; answer: string }[] {
+  return [
+    {
+      id: "no-fund-holding",
+      question: "Give có giữ tiền hay thu phí từ khoản ủng hộ không?",
+      answer: realtime.isRealtimeEnabled
+        ? `Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát theo 2 lớp: tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) và tải lên sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm lớp đối soát chéo chống trùng) để công khai cho cộng đồng cùng theo dõi.`
+        : "Không. Give không giữ tiền hộ, không thu phí nền tảng và không đứng làm tài khoản trung gian. Tiền ủng hộ đi thẳng từ ứng dụng ngân hàng của bạn vào tài khoản nhận riêng của chiến dịch. Give đối soát công khai qua sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS để cộng đồng cùng theo dõi.",
+    },
+    {
+      id: "missing-code",
+      question: "Nếu tôi quên ghi mã GV… khi chuyển khoản thì tiền có bị mất không?",
+      answer:
+        'Tiền của bạn vẫn đã vào thẳng tài khoản nhận của chiến dịch và vẫn xuất hiện công khai trên trang sao kê với nhãn "Chưa khớp với lượt ủng hộ nào", vẫn được tính vào số dư thực nhận của chiến dịch. Người tổ chức hoặc bộ phận tài chính của Give có thể đối chiếu và ghép giao dịch đó vào đúng khoản ủng hộ của bạn.',
+    },
+    {
+      id: "account-verification",
+      question: "Làm sao biết tài khoản nhận đúng là của người tổ chức?",
+      answer:
+        "Trước khi chiến dịch được duyệt mở gây quỹ, người tổ chức phải xác minh danh tính và chứng minh quyền sở hữu tài khoản bằng giao dịch thử mang mã xác minh XM… từ chính tài khoản đứng tên pháp lý của mình. Mỗi tài khoản chỉ gắn với duy nhất một chiến dịch đang hoạt động, theo tinh thần tách bạch tài khoản của Nghị định 93/2021.",
+    },
+    {
+      id: "unexplained-out",
+      question: "Điều gì xảy ra nếu người tổ chức rút tiền mà không giải trình?",
+      answer:
+        'Mọi giao dịch tiền ra khỏi tài khoản chiến dịch đều tự động hiện trên sao kê công khai với nhãn "Chưa giải trình" cho tới khi người tổ chức bổ sung mục đích chi và chứng từ liên quan. Tỷ lệ giải trình được tính tự động trên hồ sơ người tổ chức, đồng thời tài khoản đó không được mở khóa để dùng cho chiến dịch mới khi còn giao dịch chưa giải trình.',
+    },
+    {
+      id: "back-goal-commitment",
+      question: "Với dự án sáng tạo (Back), nếu không đạt mục tiêu thì tiền của tôi đi đâu?",
+      answer:
+        "Bạn không phải chuyển tiền ngay lúc cam kết. Give áp dụng cơ chế cam kết trước — góp sau: chỉ khi dự án đạt 100% mục tiêu trước thời hạn, hệ thống mới mở đợt thanh toán (mặc định 7 ngày) bằng VietQR. Nếu dự án không đạt mục tiêu, toàn bộ cam kết tự hủy và bạn không mất khoản tiền nào.",
+    },
+    {
+      id: "donor-privacy",
+      question: "Thông tin cá nhân của người ủng hộ có bị lộ trên sao kê công khai không?",
+      answer:
+        'Không. Trang sao kê và tệp CSV công khai của Give chỉ hiển thị thời gian, chiều giao dịch, số tiền, trạng thái khớp hoặc giải trình, mục đích chi (với khoản chi) và tên hiển thị bạn chọn (hoặc "Ẩn danh" nếu bạn chọn ẩn danh). Mã ủng hộ, tên chủ tài khoản ngân hàng, nội dung chuyển khoản gốc, email, số điện thoại và số tài khoản đầy đủ của người gửi không bao giờ được công khai trên Give. Lưu ý: ẩn danh áp dụng trên các trang của Give; nếu ngân hàng có trang sao kê công khai riêng cho tài khoản từ thiện, ngân hàng có thể hiển thị tên người chuyển theo quy định của ngân hàng đó.',
+    },
+  ]
+}
+
+/** Fail-closed default Transparency FAQs (Safe Mode, zero unverified realtime claims). */
+export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer: string }[] =
+  buildTransparencyFaqs(SAFE_MODE_TINGEE_SUMMARY)
 
 /**
  * Public Transparency Charter & Live Platform Ledger (`/minh-bach`, DOS/Give#376).
@@ -106,7 +122,9 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
  */
 export default async function TransparencyPage() {
   const [stats, openLedger] = await Promise.all([loadPlatformStats(), loadOpenTransparencyLedger()])
-  const faqJsonLd = buildFaqPageJsonLd(TRANSPARENCY_FAQS)
+  const realtime = getPublicTingeeRealtimeSummary()
+  const transparencyFaqs = buildTransparencyFaqs(realtime)
+  const faqJsonLd = buildFaqPageJsonLd(transparencyFaqs)
 
   return (
     <>
@@ -119,9 +137,9 @@ export default async function TransparencyPage() {
               Give không giữ tiền. Mọi đồng vào và ra đều có sao kê.
             </h1>
             <p className="mt-4 max-w-[68ch] text-muted sm:mt-6">
-              Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát theo
-              2 lớp — tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS (kiêm đối soát chéo chống
-              trùng) — rồi công khai toàn bộ để ai cũng có thể tự kiểm chứng.
+              {realtime.isRealtimeEnabled
+                ? `Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát theo 2 lớp — tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng) — rồi công khai toàn bộ để ai cũng có thể tự kiểm chứng.`
+                : "Tiền ủng hộ đi thẳng từ ngân hàng của bạn vào tài khoản nhận riêng của từng chiến dịch. Give đối soát công khai qua sao kê cho toàn bộ 47 ngân hàng NAPAS để ai cũng có thể tự kiểm chứng."}
             </p>
             <div className="mt-6 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               <ButtonLink href="/chien-dich" size="lg" className="max-sm:w-full">
@@ -171,12 +189,19 @@ export default async function TransparencyPage() {
                 body: "Bạn chuyển tiền từ ứng dụng ngân hàng của mình. Tiền đi thẳng tới tài khoản chiến dịch, không qua trung gian Give.",
               },
               {
-                title: "Đối soát tự động dưới 60 giây hoặc sao kê và giải trình khoản chi",
-                body: (
+                title: realtime.isRealtimeEnabled
+                  ? "Đối soát tự động dưới 60 giây hoặc sao kê và giải trình khoản chi"
+                  : "Đối soát sao kê và giải trình khoản chi công khai",
+                body: realtime.isRealtimeEnabled ? (
                   <>
-                    Giao dịch khớp tự động dưới 60 giây với 15 ngân hàng hoặc cập nhật từ sao kê CSV/Excel cho toàn bộ
-                    47 ngân hàng NAPAS theo mã <RefCode>GV…</RefCode>. Mọi khoản tiền ra đều phải công khai mục đích chi
-                    và chứng từ.
+                    Giao dịch khớp tự động dưới 60 giây cho {realtime.scopePhrase} hoặc cập nhật từ sao kê CSV/Excel cho
+                    toàn bộ 47 ngân hàng NAPAS theo mã <RefCode>GV…</RefCode>. Mọi khoản tiền ra đều phải công khai mục
+                    đích chi và chứng từ.
+                  </>
+                ) : (
+                  <>
+                    Giao dịch cập nhật từ sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS theo mã <RefCode>GV…</RefCode>
+                    . Mọi khoản tiền ra đều phải công khai mục đích chi và chứng từ.
                   </>
                 ),
               },
@@ -224,15 +249,21 @@ export default async function TransparencyPage() {
         <ul className="mt-6 grid gap-8 md:grid-cols-2 md:gap-6">
           <MechanismPoint
             icon={<QrCodeIcon width={24} height={24} />}
-            title="Đối soát VietQR bằng mã GV… (dưới 60 giây & sao kê)"
-            infoId="mechanism-realtime-15-banks-info"
-            infoLabel="Danh sách 15 ngân hàng đối soát tự động dưới 60 giây và 47 ngân hàng NAPAS"
-            infoText="15 ngân hàng đối soát tự động dưới 60 giây gồm 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank, Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV, Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank), giữ nguyên nguyên tắc không giữ tiền và 0% phí nền tảng. Toàn bộ 47 ngân hàng NAPAS (bao gồm Techcombank, VietinBank) hỗ trợ tải lên sao kê CSV/Excel kiêm lớp đối soát chéo chống trùng."
+            title={
+              realtime.isRealtimeEnabled
+                ? "Đối soát VietQR bằng mã GV… (dưới 60 giây & sao kê)"
+                : "Đối soát VietQR bằng mã GV… qua sao kê ngân hàng"
+            }
+            infoId={realtime.isRealtimeEnabled ? "mechanism-realtime-banks-info" : undefined}
+            infoLabel={realtime.isRealtimeEnabled ? (realtime.infoTipLabel ?? undefined) : undefined}
+            infoText={realtime.isRealtimeEnabled ? (realtime.infoTipText ?? undefined) : undefined}
           >
             Mỗi khoản đóng góp có một mã riêng (ví dụ <RefCode>GVA7K3M9P</RefCode>) không chứa ký tự dễ nhầm (0/O,
-            1/I/L). Give chỉ ghi nhận &ldquo;đã nhận&rdquo; khi khớp giao dịch thực tế từ ngân hàng — tự động dưới 60
-            giây cho 15 ngân hàng hoặc qua sao kê CSV/Excel 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng) — không
-            bao giờ xác nhận chỉ vì ai đó bấm &ldquo;tôi đã chuyển&rdquo;.
+            1/I/L). Give chỉ ghi nhận &ldquo;đã nhận&rdquo; khi khớp giao dịch thực tế từ ngân hàng —{" "}
+            {realtime.isRealtimeEnabled
+              ? `tự động dưới 60 giây cho ${realtime.scopePhrase} hoặc qua sao kê CSV/Excel 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng)`
+              : "qua sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS"}{" "}
+            — không bao giờ xác nhận chỉ vì ai đó bấm &ldquo;tôi đã chuyển&rdquo;.
           </MechanismPoint>
 
           <MechanismPoint
@@ -387,7 +418,7 @@ export default async function TransparencyPage() {
         </p>
 
         <div className="mt-6 divide-y divide-border card">
-          {TRANSPARENCY_FAQS.map((faq) => (
+          {transparencyFaqs.map((faq) => (
             <details key={faq.id} className="group px-4 py-1 sm:px-6">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-3 text-base font-semibold text-fg transition-colors duration-150 hover:text-primary [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 break-words">{faq.question}</span>

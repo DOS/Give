@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
 
 import { GIVE_CONTACT_EMAIL, GIVE_CONTACT_HREF } from "@/lib/contact"
+import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 
-import AboutPage, { ABOUT_FAQS, metadata } from "./page"
+import AboutPage, { ABOUT_FAQS, generateMetadata } from "./page"
 
 const RAW_PALETTE_REGEX =
   /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-/
@@ -28,27 +31,55 @@ function renderAboutPage() {
   return { html, doc }
 }
 
+beforeEach(() => {
+  vi.stubEnv("TINGEE_CLIENT_ID", "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
-  it("exports canonical and OpenGraph metadata in Vietnamese", () => {
-    expect(metadata.title).toBe("Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền")
-    expect(metadata.description).toContain("không giữ tiền")
-    expect(metadata.description).toContain("0% phí nền tảng")
-    expect(metadata.description).toContain("dưới 60 giây cho 15 ngân hàng")
-    expect(metadata.description).toContain("47 ngân hàng NAPAS")
-    expect(metadata.description).toContain("PDF/CSV/Excel")
-    expect(metadata.description).not.toContain("9 ngân hàng Việt Nam")
-    expect(metadata.description).not.toMatch(/\b5 ngân hàng\b/)
-    expect(metadata.alternates?.canonical).toBe("/gioi-thieu")
-    expect(metadata.openGraph).toMatchObject({
+  it("generates runtime-accurate canonical and OpenGraph metadata in Vietnamese across Tingee states (DOS/Give#886)", () => {
+    const safeMeta = generateMetadata()
+    expect(safeMeta.title).toBe("Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền")
+    expect(safeMeta.description).toContain("không giữ tiền")
+    expect(safeMeta.description).toContain("0% phí nền tảng")
+    expect(safeMeta.description).toContain("47 ngân hàng NAPAS")
+    expect(safeMeta.description).toContain("PDF/CSV/Excel")
+    expect(safeMeta.description).not.toContain("dưới 60 giây")
+    expect(safeMeta.description).not.toContain("15 ngân hàng")
+    expect(safeMeta.description).not.toContain("9 ngân hàng Việt Nam")
+    expect(safeMeta.description).not.toMatch(/\b5 ngân hàng\b/)
+    expect(safeMeta.alternates?.canonical).toBe("/gioi-thieu")
+    expect(safeMeta.openGraph).toMatchObject({
       type: "website",
       siteName: "Give",
       locale: "vi_VN",
       title: "Giới thiệu Give — Nền tảng gây quỹ minh bạch không giữ tiền · Give",
       url: "/gioi-thieu",
     })
+
+    // ACB-only Prod default
+    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+    const acbMeta = generateMetadata()
+    expect(acbMeta.description).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbMeta.description).not.toContain("15 ngân hàng")
+
+    // Full 15-bank rollout
+    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
+    const fullMeta = generateMetadata()
+    expect(fullMeta.description).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(fullMeta.description).toContain("47 ngân hàng NAPAS")
   })
 
-  it("covers zero-custody, 0% fee, Give & Back modes, 9 banks, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
+  it("covers zero-custody, 0% fee, Give & Back modes, 15 realtime banks, 9 statement templates, Decree 93, DOS Labs Vietnam, and editorial cross-links", () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
     const { doc } = renderAboutPage()
     const text = doc.body.textContent ?? ""
 
@@ -85,9 +116,9 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
       "PGBank",
       "Co-opBank",
       "MBBank",
-      "Vietcombank cá nhân",
+      "Vietcombank (cá nhân)",
       "OCB",
-      "VPBank cá nhân",
+      "VPBank (cá nhân)",
       "Agribank",
       "VIB",
       "MSB",
@@ -126,7 +157,38 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     expect(faqSection.querySelectorAll('[data-slot="accordion-trigger"]')).toHaveLength(ABOUT_FAQS.length)
   })
 
+  it("renders truthful Safe Mode, ACB-only (1 bank), and partial copy on /gioi-thieu (DOS/Give#886)", () => {
+    // Safe Mode: 47 NAPAS + 9 statement templates only; zero <60s or 15-bank claims
+    const safe = renderAboutPage()
+    const safeText = safe.doc.body.textContent ?? ""
+    expect(safeText).toContain("47 ngân hàng NAPAS")
+    expect(safeText).toContain("9 mẫu sao kê chuyên biệt")
+    expect(safeText).not.toContain("dưới 60 giây")
+    expect(safeText).not.toContain("15 ngân hàng")
+    expect(safe.doc.querySelector("#about-pillar-napas-info")?.textContent).not.toContain("dưới 60 giây")
+    expect(safe.doc.querySelector("#about-supported-banks-info")?.textContent).not.toContain("dưới 60 giây")
+
+    // ACB-only Prod default
+    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+    const acb = renderAboutPage()
+    const acbText = acb.doc.body.textContent ?? ""
+    expect(acbText).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbText).not.toContain("15 ngân hàng")
+    expect(acbText).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank|Co-opBank|PGBank/)
+
+    // Partial rollout (3 banks)
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423,970432")
+    const partial = renderAboutPage()
+    expect(partial.doc.body.textContent ?? "").toContain("dưới 60 giây cho 3 ngân hàng")
+    expect(partial.doc.body.textContent ?? "").not.toContain("15 ngân hàng")
+  })
+
   it("enforces DESIGN.md, canonical links, heading outline, unique IDs, and valid FAQPage JSON-LD", () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
+    const meta = generateMetadata()
     const { html, doc } = renderAboutPage()
 
     // Single H1 and sequential heading levels.
@@ -201,8 +263,8 @@ describe("AboutPage (/gioi-thieu, DOS/Give#544)", () => {
     )
     for (const copy of [
       doc.body.textContent ?? "",
-      String(metadata.title ?? ""),
-      String(metadata.description ?? ""),
+      String(meta.title ?? ""),
+      String(meta.description ?? ""),
       doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "",
     ]) {
       expect(copy).not.toMatch(
