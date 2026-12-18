@@ -640,10 +640,11 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     expect(text).not.toContain("Chưa kết nối")
   })
 
-  it("enables Tingee UI in auto-provision mode without TINGEE_MERCHANT_ID and shows phone guidance when phone is missing (DOS/Give#862)", async () => {
+  it("requires explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT opt-in when TINGEE_MERCHANT_ID is unset and shows phone guidance when phone is missing (DOS/Give#862)", async () => {
     vi.stubEnv("TINGEE_CLIENT_ID", "client-auto")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-auto")
     vi.stubEnv("TINGEE_MERCHANT_ID", "")
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "")
 
     const acbVerified = {
       ...accountsFixture[0],
@@ -652,6 +653,24 @@ describe("/me/accounts page (DOS/Give#454)", () => {
       account_number: "91919191",
       bindings: [],
     }
+
+    // Without explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT="true" and with empty TINGEE_MERCHANT_ID, Tingee UI stays disabled.
+    state.handler = (call) => {
+      if (call.target === "organizers") return { data: organizer }
+      if (call.target === "receiving_accounts") return { data: [acbVerified] }
+      if (call.target === "rpc:managed_campaigns") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: [] }
+    }
+    const disabledByDefault = await render()
+    const disabledText = disabledByDefault.doc.body.textContent ?? ""
+    expect(state.dbServiceCalls).toBe(0)
+    expect(disabledText).not.toContain("Kết nối ngân hàng tự động")
+    expect(disabledText).not.toContain("Cần thêm số điện thoại")
+
+    // Explicit opt-in enables auto-provision UI.
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "true")
 
     // Pre-migration (42703 on tingee_merchant_id) + missing phone -> renders phone guidance with zero dbService calls.
     state.handler = (call) => {

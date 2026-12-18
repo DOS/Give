@@ -336,7 +336,11 @@ export async function startTingeeBankLink(
       if (error.code === "TINGEE_BANK_UNSUPPORTED" || error.code === "TINGEE_BANK_NOT_ENABLED") {
         return { ok: false, message: bankNotEnabledMessage(bankName) }
       }
-      if (error.code === "TINGEE_NOT_CONFIGURED" || error.code === "TINGEE_MERCHANT_ID_REQUIRED") {
+      if (
+        error.code === "TINGEE_NOT_CONFIGURED" ||
+        error.code === "TINGEE_MERCHANT_ID_REQUIRED" ||
+        error.code === "TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY"
+      ) {
         return { ok: false, message: TINGEE_NOT_ENABLED_MESSAGE }
       }
     }

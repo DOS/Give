@@ -575,7 +575,28 @@ export async function hasActiveOrPendingTingeeLinkForDeleteWebhook(
 }
 
 const COLUMN_UNAVAILABLE_CODES = new Set(["42703", "PGRST204"])
+const SUB_MERCHANT_SCHEMA_UNAVAILABLE_CODES = new Set(["42703", "PGRST204", "42P01", "PGRST205"])
 const POSITIVE_INT_STRING_RE = /^[1-9]\d{0,18}$/
+
+/**
+ * Probes whether `DOS/DOS.Me` migration `20270120000000_give_tingee_submerchant_and_va.sql`
+ * (`give.organizers.tingee_merchant_id`) is deployed before calling Tingee's
+ * `POST /v1/merchant/create`. Returns `false` on schema-missing error codes
+ * (`42703`/`PGRST204`/`42P01`/`PGRST205`) and throws `TingeeRpcError` on
+ * transient DB failures so callers fail closed before any external API call.
+ */
+export async function isSubMerchantSchemaReady(db: Db, signal?: AbortSignal): Promise<boolean> {
+  let query = db.from("organizers").select("tingee_merchant_id").limit(1)
+  if (signal) query = query.abortSignal(signal)
+  const { error } = await query
+  if (error) {
+    if (typeof error.code === "string" && SUB_MERCHANT_SCHEMA_UNAVAILABLE_CODES.has(error.code)) {
+      return false
+    }
+    throw toRpcError("check_sub_merchant_schema", error)
+  }
+  return true
+}
 
 /**
  * Reads `give.organizers.tingee_merchant_id` (`service_role`). Pre-migration
