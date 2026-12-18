@@ -1,0 +1,827 @@
+import clsx from "clsx"
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { cache } from "react"
+
+import { formatLatestPublicAccountTarget, maskDecree13Text } from "@/components/campaign/PrintVerificationHeader"
+import { VerificationQrCard } from "@/components/report/VerificationQrCard"
+import { Badge } from "@/components/ui/Badge"
+import { CheckBadgeIcon, ShieldIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table"
+import { listPublicAccountChanges, type PublicAccountChange } from "@/lib/account-swaps"
+import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
+import { campaignReportHref, ORGANIZER_KIND_LABELS } from "@/lib/campaign-dossier"
+import {
+  getCampaignBySlug,
+  getPublicOrganizer,
+  isPublicStatus,
+  STATUS_LABELS,
+  VERIFICATION_LABELS,
+  type PublicCampaign,
+  type PublicOrganizer,
+} from "@/lib/campaigns"
+import {
+  buildVerificationQrSvgData,
+  DECREE_93_A4_PRINT_CSS,
+  DECREE_93_MAX_SLUG_LENGTH,
+  DECREE_93_PRIVACY_NOTICE,
+  formatVndBigInt,
+  parseNonNegativeBigInt,
+  sanitizeDecree93Origin,
+  type VerificationQrSvgData,
+} from "@/lib/decree-93-report"
+import { formatDate, formatDateTime } from "@/lib/format"
+import { SLUG_PATTERN } from "@/lib/slug"
+import {
+  formatSponsorMatchRatio,
+  listPublicCampaignSponsorMatches,
+  sanitizeSponsorExternalUrl,
+  sponsorMatchStatusMeta,
+  type PublicCampaignSponsorMatch,
+  type PublicSponsorMatchStatus,
+} from "@/lib/sponsor-matching"
+import { dbAs } from "@/lib/supabase"
+
+import { PrintCertificateButton } from "./PrintCertificateButton"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
+
+interface CertificateSponsorRow {
+  id: string
+  sponsorName: string
+  sponsorTagline: string | null
+  sponsorWebsiteUrl: string | null
+  sponsorWebsiteHost: string | null
+  ratioLabel: string
+  status: PublicSponsorMatchStatus
+  statusLabel: string
+  statusTone: ReturnType<typeof sponsorMatchStatusMeta>["tone"]
+  isReconciledSettled: boolean
+  periodText: string
+  matchCapVnd: bigint
+  eligibleCommunityVnd: bigint
+  matchedCommitmentVnd: bigint
+  remainingCapVnd: bigint
+  verifiedSettledVnd: bigint | null
+  reconciledDateText: string | null
+}
+
+interface CsrCertificateData {
+  campaign: PublicCampaign
+  organizer: PublicOrganizer | null
+  receivingAccountMasked: string | null
+  rows: CertificateSponsorRow[]
+  settledCount: number
+  pendingCount: number
+  totalCapVnd: bigint
+  verifiedSettledVnd: bigint
+  pendingCommitmentVnd: bigint
+  canonicalOrigin: string
+  campaignPath: string
+  certificatePath: string
+  statementPath: string
+  reportPath: string
+  certificateQr: VerificationQrSvgData
+  statementQr: VerificationQrSvgData
+  generatedAtIso: string
+  generatedAtText: string
+}
+
+/**
+ * Standalone, print-ready A4/PDF CSR 1:1 Impact Certificate at
+ * `/chien-dich/[slug]/doi-ung` (DOS/Give#902).
+ *
+ * Security, privacy & money invariants:
+ * - Strictly anonymous `dbAs()` ONLY (ZERO `dbService()`, ZERO `cookies()` or
+ *   session lookups, ZERO donor PII, ZERO raw bank account numbers).
+ * - Fails closed (`notFound()`) on invalid slugs, non-public campaigns
+ *   (`!isPublicStatus(campaign.status)`), non-`give` campaigns, or campaigns
+ *   with zero public sponsor matches (`listPublicCampaignSponsorMatches`).
+ * - Exact `BigInt` VND arithmetic via `parseNonNegativeBigInt` / `formatVndBigInt`.
+ * - Strictly separates bank-reconciled settled sponsor transfers
+ *   (`status === "fulfilled" && verified_amount_vnd !== null`) from open or
+ *   pending commitments (`matched_commitment_vnd`) and committed caps
+ *   (`match_cap_vnd`) — never conflating unverified promises with reconciled
+ *   bank inflows and never double-counting sponsor inflows into community totals.
+ * - Sets `robots: { index: false, follow: false }` so printable certificate URLs
+ *   never compete with canonical campaign pages in search indexes.
+ */
+const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateData | null> => {
+  if (typeof slug !== "string" || slug.length === 0 || slug.length > DECREE_93_MAX_SLUG_LENGTH) {
+    return null
+  }
+  if (!SLUG_PATTERN.test(slug)) {
+    return null
+  }
+
+  // Strictly anonymous client — zero access token, zero service role.
+  const db = dbAs()
+
+  const campaign = await getCampaignBySlug(db, slug)
+  if (!campaign || !isPublicStatus(campaign.status) || campaign.type !== "give") {
+    return null
+  }
+
+  const [sponsorMatches, organizer, accountChanges] = await Promise.all([
+    listPublicCampaignSponsorMatches(db, campaign.id),
+    getPublicOrganizer(db, campaign.id).catch(() => null),
+    listPublicAccountChanges(db, campaign.id).catch(() => [] as PublicAccountChange[]),
+  ])
+
+  if (sponsorMatches.length === 0) {
+    return null
+  }
+
+  const canonicalOrigin = sanitizeDecree93Origin(resolveDisplayOrigin(siteOrigin()))
+  const encodedSlug = encodeURIComponent(campaign.slug)
+  const campaignPath = `/chien-dich/${encodedSlug}`
+  const certificatePath = `/chien-dich/${encodedSlug}/doi-ung`
+  const statementPath = `/chien-dich/${encodedSlug}/sao-ke`
+  const reportPath = campaignReportHref(campaign.slug)
+
+  const certificateQr = buildVerificationQrSvgData(`${canonicalOrigin}${certificatePath}`)
+  const statementQr = buildVerificationQrSvgData(`${canonicalOrigin}${statementPath}`)
+  if (!certificateQr || !statementQr) {
+    return null
+  }
+
+  let totalCapVnd = 0n
+  let verifiedSettledVnd = 0n
+  let pendingCommitmentVnd = 0n
+  let settledCount = 0
+  let pendingCount = 0
+
+  const rows: CertificateSponsorRow[] = sponsorMatches.map((match: PublicCampaignSponsorMatch) => {
+    const matchCap = parseNonNegativeBigInt(match.match_cap_vnd)
+    const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
+    const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
+    const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
+    const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
+    const rawEligible = isReconciledSettled
+      ? (match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd)
+      : match.eligible_community_vnd
+    const eligibleCommunity = parseNonNegativeBigInt(rawEligible)
+
+    totalCapVnd += matchCap
+    if (isReconciledSettled && verifiedSettled !== null) {
+      verifiedSettledVnd += verifiedSettled
+      settledCount += 1
+    } else {
+      pendingCommitmentVnd += matchedCommitment
+      pendingCount += 1
+    }
+
+    const safeWebsiteUrl = sanitizeSponsorExternalUrl(match.sponsor_website_url)
+    let sponsorWebsiteHost: string | null = null
+    if (safeWebsiteUrl) {
+      try {
+        sponsorWebsiteHost = new URL(safeWebsiteUrl).hostname.replace(/^www\./i, "")
+      } catch {
+        sponsorWebsiteHost = null
+      }
+    }
+
+    const statusMeta = sponsorMatchStatusMeta(match.status)
+    const startText = formatDate(match.starts_at)
+    const endText = match.ends_at ? formatDate(match.ends_at) : "Đến khi hết hạn mức"
+    const reconciledIso = match.settlement_booked_at ?? match.fulfilled_at
+    const reconciledDateText = isReconciledSettled && reconciledIso ? formatDate(reconciledIso) : null
+
+    return {
+      id: match.id,
+      sponsorName: maskDecree13Text(match.sponsor_name),
+      sponsorTagline: match.sponsor_tagline ? maskDecree13Text(match.sponsor_tagline) : null,
+      sponsorWebsiteUrl: safeWebsiteUrl,
+      sponsorWebsiteHost,
+      ratioLabel: formatSponsorMatchRatio(match.ratio_num, match.ratio_den),
+      status: match.status,
+      statusLabel: statusMeta.shortLabel,
+      statusTone: statusMeta.tone,
+      isReconciledSettled,
+      periodText: `${startText} – ${endText}`,
+      matchCapVnd: matchCap,
+      eligibleCommunityVnd: eligibleCommunity,
+      matchedCommitmentVnd: matchedCommitment,
+      remainingCapVnd: remainingCap,
+      verifiedSettledVnd: verifiedSettled,
+      reconciledDateText,
+    }
+  })
+
+  const now = new Date()
+  const generatedAtIso = now.toISOString()
+  const generatedAtText = formatDateTime(generatedAtIso)
+
+  return {
+    campaign,
+    organizer,
+    receivingAccountMasked: formatLatestPublicAccountTarget(accountChanges),
+    rows,
+    settledCount,
+    pendingCount,
+    totalCapVnd,
+    verifiedSettledVnd,
+    pendingCommitmentVnd,
+    canonicalOrigin,
+    campaignPath,
+    certificatePath,
+    statementPath,
+    reportPath,
+    certificateQr,
+    statementQr,
+    generatedAtIso,
+    generatedAtText,
+  }
+})
+
+function formatCampaignPeriod(campaign: PublicCampaign): string {
+  const startIso = campaign.starts_at ?? campaign.approved_at
+  const endIso = campaign.outcome_at ?? campaign.ends_at
+  const start = startIso ? formatDate(startIso) : null
+  const end = endIso ? formatDate(endIso) : null
+  if (start && end) return `${start} – ${end}`
+  if (start) return `Từ ${start}`
+  if (end) return `Đến ${end}`
+  return "Chưa ghi nhận mốc thời gian"
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const data = await loadCertificateData((await params).slug)
+  if (!data) {
+    return {
+      title: "Không tìm thấy",
+      robots: { index: false, follow: false },
+    }
+  }
+
+  return {
+    title: `Chứng nhận Tác động Tài trợ Đối ứng 1:1: ${data.campaign.title}`,
+    description:
+      "Chứng nhận tác động tài trợ đối ứng doanh nghiệp 1:1 công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn.",
+    robots: { index: false, follow: false },
+    alternates: {
+      canonical: data.certificatePath,
+    },
+  }
+}
+
+export default async function CsrImpactCertificatePage({ params }: { params: Promise<{ slug: string }> }) {
+  const data = await loadCertificateData((await params).slug)
+  if (!data) notFound()
+
+  const {
+    campaign,
+    organizer,
+    receivingAccountMasked,
+    rows,
+    settledCount,
+    pendingCount,
+    totalCapVnd,
+    verifiedSettledVnd,
+    pendingCommitmentVnd,
+    canonicalOrigin,
+    campaignPath,
+    certificatePath,
+    statementPath,
+    reportPath,
+    certificateQr,
+    statementQr,
+    generatedAtIso,
+    generatedAtText,
+  } = data
+
+  const safeTitle = maskDecree13Text(campaign.title)
+  const safeBeneficiary = campaign.beneficiary_name ? maskDecree13Text(campaign.beneficiary_name) : null
+  const safeOrganizerName = organizer?.display_name ? maskDecree13Text(organizer.display_name) : null
+  const organizerVerified = organizer?.verification_status === "verified"
+  const organizerProfilePath = organizer?.handle ? `/u/${encodeURIComponent(organizer.handle)}` : null
+  const campaignPeriodText = formatCampaignPeriod(campaign)
+  const allSettled = settledCount > 0 && pendingCount === 0
+  const partiallySettled = settledCount > 0 && pendingCount > 0
+
+  const certificateBadge = allSettled
+    ? { label: "Đã đối soát sao kê", tone: "brand" as const }
+    : partiallySettled
+      ? { label: "Đối soát một phần", tone: "info" as const }
+      : { label: "Chứng nhận tạm tính", tone: "warning" as const }
+
+  return (
+    <div
+      className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0"
+      data-csr-impact-certificate
+    >
+      {/* Route-scoped A4 portrait print stylesheet (reused from Decree 93 report, zero global CSS mutation). */}
+      <style data-decree93-print-css>{DECREE_93_A4_PRINT_CSS}</style>
+
+      {/* Screen-only navigation & print/copy toolbar */}
+      <nav aria-label="Điều hướng chứng nhận tài trợ đối ứng" className="space-y-3 print:hidden">
+        <Link
+          href={campaignPath}
+          className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-sm break-words text-muted hover:text-fg hover:underline"
+        >
+          <span aria-hidden>←</span>
+          <span>{safeTitle}</span>
+        </Link>
+
+        <PrintCertificateButton
+          serverOrigin={canonicalOrigin}
+          certificatePath={certificatePath}
+          statementPath={statementPath}
+          reportPath={reportPath}
+        />
+      </nav>
+
+      {/* Print-only A4 verification letterhead (replaces screen header in @media print; never uses <h1>) */}
+      <div
+        role="region"
+        aria-label="CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG 1:1 — GIVE.VN"
+        data-csr-print-letterhead
+        className="decree93-keep-together mb-6 hidden border-b border-border pb-4 [print-color-adjust:exact] print:block print:break-inside-avoid"
+      >
+        <div className="flex items-start justify-between gap-6">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
+                <ShieldIcon width={16} height={16} className="shrink-0" />
+                <span>CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG 1:1 — GIVE.VN</span>
+              </span>
+              <span className="text-xs text-muted">(Đối chiếu sao kê mở · NĐ 13/2023/NĐ-CP)</span>
+            </div>
+
+            <p className="text-h2 break-words text-fg">{safeTitle}</p>
+
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 pt-1 text-xs tabular-nums">
+              <div className="min-w-0">
+                <dt className="inline text-muted">Đơn vị tổ chức: </dt>
+                <dd className="inline font-semibold break-words text-fg">
+                  {safeOrganizerName ?? "Theo hồ sơ công khai trên Give.vn"}
+                  {organizerVerified ? " (Đã xác minh)" : ""}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="inline text-muted">Thời gian chiến dịch: </dt>
+                <dd className="inline font-semibold text-fg">{campaignPeriodText}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="inline text-muted">Mốc xuất chứng nhận: </dt>
+                <dd className="inline font-semibold text-fg">
+                  <time dateTime={generatedAtIso}>{generatedAtText} (+07:00)</time>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="inline text-muted">Đường dẫn xác thực: </dt>
+                <dd className="inline font-medium break-all text-fg">{certificateQr.url}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <figure
+            data-csr-print-header-qr
+            className="flex shrink-0 flex-col items-center gap-2 rounded border border-border bg-raised p-2.5 text-center [print-color-adjust:exact]"
+          >
+            <svg
+              viewBox={`0 0 ${certificateQr.size} ${certificateQr.size}`}
+              width={88}
+              height={88}
+              shapeRendering="crispEdges"
+              role="img"
+              aria-label={`Mã QR xác thực chứng nhận tài trợ đối ứng trực tuyến cho chiến dịch ${safeTitle}`}
+              className="size-22 shrink-0"
+            >
+              <rect width={certificateQr.size} height={certificateQr.size} fill="#ffffff" />
+              <path d={certificateQr.path} fill="#111318" />
+            </svg>
+            <figcaption className="max-w-32 text-xs font-medium text-muted">
+              Quét đối chiếu trực tiếp trên Give.vn
+            </figcaption>
+          </figure>
+        </div>
+
+        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 border-t border-border pt-3 text-xs tabular-nums">
+          <div>
+            <dt className="inline text-muted">Thực chuyển đã đối soát sao kê: </dt>
+            <dd className="inline font-bold text-primary">{formatVndBigInt(verifiedSettledVnd)}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted">Cam kết chờ chuyển khoản: </dt>
+            <dd className="inline font-semibold text-fg">{formatVndBigInt(pendingCommitmentVnd)}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted">Tổng hạn mức cam kết: </dt>
+            <dd className="inline font-semibold text-fg">{formatVndBigInt(totalCapVnd)}</dd>
+          </div>
+        </dl>
+      </div>
+
+      {/* Screen header (hidden in print to avoid duplicate masthead on Page 1) */}
+      <header className="mt-6 space-y-3 border-b border-border pb-6 print:hidden">
+        <p className="text-sm font-semibold text-muted">Give · Chứng nhận minh bạch tài trợ doanh nghiệp</p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={certificateBadge.tone}>{certificateBadge.label}</Badge>
+          <Badge tone="neutral">{STATUS_LABELS[campaign.status]}</Badge>
+          <span className="text-sm text-muted tabular-nums">{COUNT.format(rows.length)} đợt tài trợ đối ứng</span>
+        </div>
+
+        <h1 className="text-h1-phone tracking-tight sm:text-h1">Chứng nhận Tác động Tài trợ Đối ứng 1:1</h1>
+        <p className="text-h2 text-fg">{safeTitle}</p>
+        <p className="max-w-[68ch] text-sm text-muted">
+          Tách bạch rõ giữa hạn mức cam kết, khoản đối ứng tạm tính theo đóng góp cộng đồng và số tiền thực chuyển đã
+          được đối soát trên sao kê ngân hàng công khai.
+        </p>
+      </header>
+
+      {/* Honest interim / pending settlement notice whenever any round is not yet bank-reconciled */}
+      {pendingCount > 0 && (
+        <div
+          role="note"
+          data-csr-interim-notice
+          className={clsx(
+            "decree93-keep-together mt-4 rounded-md p-4 text-sm text-fg [print-color-adjust:exact] print:break-inside-avoid",
+            settledCount === 0 ? "bg-warning-soft" : "bg-surface"
+          )}
+        >
+          <p className={clsx("font-semibold", settledCount === 0 ? "text-warning" : "text-fg")}>
+            {settledCount === 0
+              ? "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
+              : `Đang có ${COUNT.format(pendingCount)} đợt tài trợ đối ứng chờ doanh nghiệp chuyển khoản`}
+          </p>
+          <p className="mt-1 max-w-[68ch] text-muted">
+            {settledCount === 0
+              ? "Các đợt tài trợ đối ứng dưới đây đang mở hoặc chờ doanh nghiệp chuyển khoản, nên số tiền thực chuyển đã đối soát sao kê hiện là 0 ₫. Số liệu chính thức sẽ cập nhật ngay khi giao dịch được ghi sổ trên sao kê công khai."
+              : "Chỉ những đợt đã đối soát sao kê ngân hàng mới được tính vào mục Thực chuyển đã đối soát. Các khoản cam kết đang mở hoặc chờ chuyển khoản được hiển thị tách biệt và chưa cộng vào tiền thực nhận."}
+          </p>
+        </div>
+      )}
+
+      <div className="mt-8 space-y-8 print:mt-6 print:space-y-6">
+        {/* Section 1: Campaign & Organizer Identity */}
+        <section
+          aria-labelledby="csr-identity-heading"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+        >
+          <h2 id="csr-identity-heading" className="text-h2">
+            1. Thông tin chiến dịch &amp; đơn vị tổ chức
+          </h2>
+
+          <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-sm font-medium text-muted">Chiến dịch thụ hưởng</dt>
+              <dd className="mt-1 text-base font-semibold text-fg">
+                <Link href={campaignPath} className="link print:text-fg print:no-underline">
+                  {safeTitle}
+                </Link>
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="text-sm font-medium text-muted">Đơn vị / cá nhân tổ chức</dt>
+              <dd className="mt-1 flex flex-wrap items-center gap-2 text-base font-semibold text-fg">
+                {organizer && safeOrganizerName ? (
+                  <>
+                    {organizerProfilePath ? (
+                      <Link href={organizerProfilePath} className="link print:text-fg print:no-underline">
+                        {safeOrganizerName}
+                      </Link>
+                    ) : (
+                      <span>{safeOrganizerName}</span>
+                    )}
+                    {organizerVerified && <CheckBadgeIcon width={16} height={16} className="shrink-0 text-primary" />}
+                    <Badge tone={organizerVerified ? "brand" : "neutral"}>
+                      {VERIFICATION_LABELS[organizer.verification_status]}
+                    </Badge>
+                    <span className="text-sm font-normal text-muted">({ORGANIZER_KIND_LABELS[organizer.kind]})</span>
+                  </>
+                ) : (
+                  <span className="font-normal text-muted">Theo hồ sơ công khai trên Give.vn</span>
+                )}
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="text-sm font-medium text-muted">Trạng thái chiến dịch</dt>
+              <dd className="mt-1 text-base text-fg">{STATUS_LABELS[campaign.status]}</dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="text-sm font-medium text-muted">Thời gian thực hiện</dt>
+              <dd className="mt-1 text-base text-fg tabular-nums">{campaignPeriodText}</dd>
+            </div>
+
+            {safeBeneficiary && (
+              <div className="min-w-0">
+                <dt className="text-sm font-medium text-muted">Đối tượng thụ hưởng</dt>
+                <dd className="mt-1 text-base text-fg">
+                  <span className="font-medium">{safeBeneficiary}</span>
+                  {campaign.beneficiary_relation && (
+                    <span className="text-sm text-muted"> · {maskDecree13Text(campaign.beneficiary_relation)}</span>
+                  )}
+                </dd>
+              </div>
+            )}
+
+            {receivingAccountMasked && (
+              <div className="min-w-0">
+                <dt className="text-sm font-medium text-muted">Tài khoản nhận công khai</dt>
+                <dd className="mt-1 text-base font-medium text-fg tabular-nums">{receivingAccountMasked}</dd>
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <dt className="text-sm font-medium text-muted">Mốc xuất chứng nhận</dt>
+              <dd className="mt-1 text-base text-fg tabular-nums">
+                <time dateTime={generatedAtIso}>{generatedAtText} (+07:00)</time>
+              </dd>
+            </div>
+
+            <div className="min-w-0">
+              <dt className="text-sm font-medium text-muted">Sao kê ngân hàng đối chiếu</dt>
+              <dd className="mt-1 text-sm break-all text-fg">
+                <Link href={statementPath} className="link print:text-fg print:no-underline">
+                  {statementQr.url}
+                </Link>
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* Section 2: Reconciled CSR Totals Summary */}
+        <section
+          aria-labelledby="csr-summary-heading"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+        >
+          <div className="flex items-start gap-3">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary [print-color-adjust:exact]">
+              <ShieldIcon width={20} height={20} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="csr-summary-heading" className="text-h2">
+                  2. Tổng hợp tác động tài trợ đối ứng (VND)
+                </h2>
+                <InfoTip label="Giải thích cách đối chiếu độc lập các số liệu tài trợ đối ứng trên Give">
+                  Mọi con số trên chứng nhận này được trích trực tiếp từ sổ cái sao kê mở của chiến dịch. Chỉ khoản tiền
+                  doanh nghiệp đã chuyển vào tài khoản nhận và khớp giao dịch sao kê mới ghi nhận là Đã đối soát; các
+                  khoản cam kết đang mở luôn được tách riêng.
+                </InfoTip>
+              </div>
+              <p className="mt-1 max-w-[68ch] text-sm text-muted">
+                Tính chính xác đến từng đồng Việt Nam (VND), tách bạch tuyệt đối giữa tiền đã vào sổ cái ngân hàng và
+                cam kết chờ chuyển khoản.
+              </p>
+            </div>
+          </div>
+
+          <dl className="mt-6 grid gap-3 sm:grid-cols-3 print:grid-cols-3">
+            <div
+              data-csr-verified-total
+              className="decree93-keep-together min-w-0 rounded-md bg-primary-soft/60 p-4 [print-color-adjust:exact]"
+            >
+              <dt className="flex items-center gap-1.5 text-sm font-medium text-fg">
+                <span>Thực chuyển đã đối soát sao kê</span>
+                <InfoTip label="Giải thích số tiền thực chuyển đã đối soát sao kê ngân hàng">
+                  Tổng số tiền doanh nghiệp đã chuyển khoản thực tế vào tài khoản nhận của chiến dịch và được đối soát
+                  công khai trên sao kê ngân hàng.
+                </InfoTip>
+              </dt>
+              <dd className={clsx("mt-1 text-h3 tabular-nums", verifiedSettledVnd > 0n ? "text-primary" : "text-fg")}>
+                {formatVndBigInt(verifiedSettledVnd)}
+              </dd>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                {settledCount > 0
+                  ? `${COUNT.format(settledCount)}/${COUNT.format(rows.length)} đợt đã ghi sổ ngân hàng`
+                  : "0 đợt đã ghi sổ ngân hàng"}
+              </p>
+            </div>
+
+            <div
+              data-csr-pending-total
+              className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]"
+            >
+              <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+                <span>Cam kết đối ứng chờ chuyển</span>
+                <InfoTip label="Giải thích khoản cam kết đối ứng đang chờ doanh nghiệp chuyển khoản">
+                  Khoản đối ứng tạm tính theo đóng góp hợp lệ của cộng đồng ở các đợt chưa tất toán. Khoản này chưa về
+                  tài khoản nhận và chưa cộng vào tổng tiền thực nhận.
+                </InfoTip>
+              </dt>
+              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(pendingCommitmentVnd)}</dd>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                {pendingCount > 0
+                  ? `${COUNT.format(pendingCount)} đợt chưa về tài khoản nhận`
+                  : "Toàn bộ các đợt đã hoàn tất đối soát"}
+              </p>
+            </div>
+
+            <div
+              data-csr-cap-total
+              className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]"
+            >
+              <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
+                <span>Tổng hạn mức cam kết</span>
+                <InfoTip label="Giải thích tổng hạn mức cam kết tài trợ của doanh nghiệp">
+                  Mức trần tối đa mà doanh nghiệp cam kết tài trợ đối ứng theo tỷ lệ đã công bố trong thời gian diễn ra
+                  các đợt đối ứng.
+                </InfoTip>
+              </dt>
+              <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(totalCapVnd)}</dd>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                Trên {COUNT.format(rows.length)} đợt tài trợ đối ứng công khai
+              </p>
+            </div>
+          </dl>
+
+          <p
+            role="note"
+            data-csr-accounting-note
+            className="mt-4 rounded-md bg-surface p-3 text-sm text-muted [print-color-adjust:exact]"
+          >
+            Give không giữ tiền: các khoản tài trợ đối ứng đã đối soát được hạch toán trực tiếp trong sao kê công khai
+            của tài khoản nhận (mục &ldquo;Khoản tiền vào không phải ủng hộ&rdquo;) và không cộng trùng vào tổng tiền
+            ủng hộ cộng đồng.
+          </p>
+        </section>
+
+        {/* Section 3: Per-Sponsor Breakdown Table */}
+        <section
+          aria-labelledby="csr-breakdown-heading"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="csr-breakdown-heading" className="text-h2">
+              3. Chi tiết đối ứng theo từng doanh nghiệp
+            </h2>
+            <InfoTip label="Giải thích ý nghĩa các cột trong bảng chi tiết tài trợ đối ứng">
+              Mỗi dòng tương ứng một đợt tài trợ đối ứng công khai. Cột Cộng đồng ủng hộ hợp lệ phản ánh đóng góp cộng
+              đồng phát sinh trong khung thời gian của đợt; cột Đã đối soát sao kê chỉ hiển thị số tiền thực chuyển đã
+              khớp giao dịch ngân hàng.
+            </InfoTip>
+          </div>
+
+          <Table
+            regionLabel="Bảng chi tiết tài trợ đối ứng theo từng doanh nghiệp"
+            wrapperClassName="decree93-table-wrap mt-4"
+            scrollHint
+            className="border-collapse"
+            data-csr-sponsor-table
+          >
+            <TableHeader className="bg-raised">
+              <TableRow className="hover:bg-raised">
+                <TableHead className="px-0 py-2 pr-3 font-semibold">Doanh nghiệp &amp; thời gian</TableHead>
+                <TableHead className="px-0 py-2 pr-3 font-semibold">Tỷ lệ &amp; trạng thái</TableHead>
+                <TableHead numeric className="px-0 py-2 pr-3 font-semibold">
+                  Hạn mức cam kết
+                </TableHead>
+                <TableHead numeric className="px-0 py-2 pr-3 font-semibold">
+                  Cộng đồng ủng hộ hợp lệ
+                </TableHead>
+                <TableHead numeric className="px-0 py-2 pr-3 font-semibold">
+                  Đối ứng theo đợt
+                </TableHead>
+                <TableHead numeric className="px-0 py-2 font-semibold">
+                  Đã đối soát sao kê
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="tabular-nums">
+              {rows.map((row) => (
+                <TableRow key={row.id} data-csr-sponsor-row={row.id} data-csr-row-status={row.status}>
+                  <TableHead scope="row" className="px-0 py-3 pr-3 align-top font-normal text-fg">
+                    <p className="font-semibold text-fg">{row.sponsorName}</p>
+                    {row.sponsorTagline && <p className="mt-0.5 text-sm text-muted">{row.sponsorTagline}</p>}
+                    <p className="mt-1 text-sm text-muted tabular-nums">{row.periodText}</p>
+                    {row.sponsorWebsiteUrl && row.sponsorWebsiteHost && (
+                      <p className="mt-0.5 text-sm">
+                        <a
+                          href={row.sponsorWebsiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="link print:text-fg print:no-underline"
+                        >
+                          {row.sponsorWebsiteHost}
+                        </a>
+                      </p>
+                    )}
+                  </TableHead>
+
+                  <TableCell className="px-0 py-3 pr-3 align-top">
+                    <div className="flex flex-col items-start gap-1.5">
+                      <span className="font-semibold text-fg tabular-nums">Tỷ lệ {row.ratioLabel}</span>
+                      <Badge tone={row.statusTone}>{row.statusLabel}</Badge>
+                    </div>
+                  </TableCell>
+
+                  <TableCell numeric className="px-0 py-3 pr-3 align-top whitespace-nowrap text-muted">
+                    {formatVndBigInt(row.matchCapVnd)}
+                  </TableCell>
+
+                  <TableCell numeric className="px-0 py-3 pr-3 align-top whitespace-nowrap text-fg">
+                    {formatVndBigInt(row.eligibleCommunityVnd)}
+                  </TableCell>
+
+                  <TableCell numeric className="px-0 py-3 pr-3 align-top whitespace-nowrap">
+                    <p className="font-semibold text-fg">{formatVndBigInt(row.matchedCommitmentVnd)}</p>
+                    {!row.isReconciledSettled && (
+                      <p className="mt-0.5 text-sm text-muted">Còn lại {formatVndBigInt(row.remainingCapVnd)}</p>
+                    )}
+                  </TableCell>
+
+                  <TableCell
+                    numeric
+                    className="px-0 py-3 align-top whitespace-nowrap"
+                    data-csr-row-settled={row.isReconciledSettled ? "true" : "false"}
+                  >
+                    {row.isReconciledSettled && row.verifiedSettledVnd !== null ? (
+                      <>
+                        <p className="font-bold text-primary">{formatVndBigInt(row.verifiedSettledVnd)}</p>
+                        {row.reconciledDateText && (
+                          <p className="mt-0.5 text-sm text-muted">Ghi sổ {row.reconciledDateText}</p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted">Chưa chuyển khoản</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+
+        {/* Section 4: Independent Verification & Decree 13/2023 Zero-PII Guarantee */}
+        <section
+          aria-labelledby="csr-privacy-heading"
+          data-csr-privacy-section
+          className="decree93-keep-together rounded-md border border-border bg-surface p-4 [print-color-adjust:exact] sm:p-6"
+        >
+          <h2 id="csr-privacy-heading" className="text-h3">
+            4. Nguyên tắc đối chiếu độc lập &amp; bảo vệ dữ liệu cá nhân
+          </h2>
+          <p className="mt-2 max-w-[68ch] text-sm text-fg">
+            Chứng nhận này tổng hợp tự động từ dữ liệu tài trợ đối ứng và sao kê công khai của tài khoản nhận chiến dịch
+            trên Give.vn. Give không giữ tiền, không phải đơn vị kiểm toán độc lập và chứng nhận này không thay thế hóa
+            đơn tài chính hay xác nhận khấu trừ thuế của cơ quan nhà nước.
+          </p>
+          <p className="mt-2 max-w-[68ch] text-sm text-muted" data-csr-decree13-notice>
+            {DECREE_93_PRIVACY_NOTICE}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-4 text-sm print:hidden">
+            <Link href={statementPath} className="link">
+              Đối chiếu từng giao dịch trên sao kê công khai →
+            </Link>
+            <Link href={reportPath} className="link">
+              Xem Hồ sơ minh bạch Nghị định 93/2021 →
+            </Link>
+          </div>
+        </section>
+
+        {/* Section 5: Pure SSR Dual Vector SVG QR Verification Card */}
+        <VerificationQrCard
+          campaignTitle={safeTitle}
+          statementQr={statementQr}
+          reportQr={certificateQr}
+          generatedAtText={generatedAtText}
+          generatedAtIso={generatedAtIso}
+          heading="Mã QR xác thực trực tiếp trên sổ cái Give.vn"
+          description="Quét bằng camera điện thoại để đối chiếu bản in A4/PDF này với sao kê gốc và chứng nhận tài trợ đối ứng trực tuyến trên Give.vn."
+          statementQrMeta={{
+            title: "Sao kê gốc trực tiếp",
+            subtitle: "Quét để đối chiếu giao dịch chuyển khoản vào tài khoản nhận",
+            ariaLabel: `Mã QR mở sao kê gốc trực tiếp trên Give.vn cho chiến dịch ${safeTitle}`,
+          }}
+          reportQrMeta={{
+            title: "Chứng nhận đối ứng trực tuyến",
+            subtitle: "Quét để kiểm tra trạng thái mới nhất của chứng nhận này",
+            ariaLabel: `Mã QR mở chứng nhận tài trợ đối ứng trực tuyến trên Give.vn cho chiến dịch ${safeTitle}`,
+          }}
+        />
+
+        {/* Print-only A4 archiving & signature block */}
+        <footer data-csr-print-footer className="decree93-keep-together hidden border-t border-border pt-6 print:block">
+          <p className="text-xs font-semibold text-fg">
+            Bản lưu Chứng nhận Tác động Tài trợ Đối ứng 1:1 — đối chiếu độc lập trên sổ cái công khai Give.vn
+          </p>
+          <p className="mt-1 text-xs break-all text-muted tabular-nums">
+            Ngày xuất bản lưu: {generatedAtText} (+07:00) · Xác thực tại:{" "}
+            <span className="font-medium text-fg">{certificateQr.url}</span>
+          </p>
+          <div className="mt-6 grid grid-cols-2 gap-8 text-center text-xs text-fg">
+            <div>
+              <p className="font-semibold">Đại diện doanh nghiệp tài trợ</p>
+              <p className="mt-1 text-muted">(Ký, ghi rõ họ tên và đóng dấu nếu có)</p>
+              <div className="mt-14 border-b border-border" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="font-semibold">Đại diện đơn vị tổ chức chiến dịch</p>
+              <p className="mt-1 text-muted">(Ký, ghi rõ họ tên và đóng dấu nếu có)</p>
+              <div className="mt-14 border-b border-border" aria-hidden="true" />
+            </div>
+          </div>
+        </footer>
+      </div>
+    </div>
+  )
+}
