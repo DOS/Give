@@ -431,6 +431,28 @@ describe("tingeeProcessor", () => {
       final: true,
     })
 
+    // When a matching `pending` link exists (bank-link activation still in flight), TINGEE_UNKNOWN_ACCOUNT stays retryable (final = false).
+    const pendingAcctDb = fakeDb((call) => {
+      if (call.target === "inbound_events") {
+        return { data: { id: EVENT_ID, channel: "tingee", signature_valid: true } }
+      }
+      if (call.target === "tingee_links") {
+        const isPendingQuery = call.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "pending")
+        return { data: isPendingQuery ? [{ id: LINK_ID }] : [] }
+      }
+      return { data: null }
+    }) as unknown as Db
+    await expect(
+      fallbackProcessor(
+        pendingAcctDb,
+        makeEvent(webhookPayload({ bank: "ACB", accountNumber: "16888899" })),
+        new AbortController().signal
+      )
+    ).rejects.toMatchObject({
+      code: "TINGEE_UNKNOWN_ACCOUNT",
+      final: false,
+    })
+
     await expect(
       fallbackProcessor(db, makeEvent(webhookPayload({ amount: "500000.00" })), new AbortController().signal)
     ).rejects.toMatchObject({

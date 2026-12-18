@@ -722,10 +722,10 @@ describe("POST /api/webhooks/tingee", () => {
     const linkQueries = state.calls.filter((c) => c.target === "tingee_links")
     expect(linkQueries.length).toBeGreaterThan(0)
     expect(linkQueries.some((c) => c.ops.some(([name]) => name === "in"))).toBe(false)
-    const queriedActiveOnly = linkQueries.every((c) =>
-      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && val === "active")
+    const queriedActiveOrPendingOnly = linkQueries.every((c) =>
+      c.ops.some(([n, col, val]) => n === "eq" && col === "status" && (val === "active" || val === "pending"))
     )
-    expect(queriedActiveOnly).toBe(true)
+    expect(queriedActiveOrPendingOnly).toBe(true)
 
     // Cross-column match (accountNumber carries unlinked va_account_number) is also dropped cleanly.
     state.calls.length = 0
@@ -893,8 +893,27 @@ describe("POST /api/webhooks/tingee", () => {
     expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(0)
     expect(afterTasks).toHaveLength(0)
 
-    // 2. Foreign bank-link webhook (no give:v1: metadata AND unknown merchantAccountNumberId) -> dropped cleanly.
+    // 1b. Payment arriving while a Give link is still `pending` (bank-link activation in flight) IS durably recorded.
+    tableRows = [
+      { ...DEFAULT_ACTIVE_LINK_ROW, status: "pending", account_number: "7777666655", va_account_number: "7777666655" },
+    ]
     state.calls.length = 0
+    afterTasks.length = 0
+    const pendingPayRes = await POST(
+      new Request("https://give.vn/api/webhooks/tingee", {
+        method: "POST",
+        headers: signedHeaders(foreignPayment),
+        body: foreignPayment,
+      })
+    )
+    expect(pendingPayRes.status).toBe(200)
+    expect(state.calls.filter((c) => c.target === "rpc:record_inbound_event")).toHaveLength(1)
+    expect(afterTasks).toHaveLength(1)
+
+    // 2. Foreign bank-link webhook (no give:v1: metadata AND unknown merchantAccountNumberId) -> dropped cleanly.
+    tableRows = []
+    state.calls.length = 0
+    afterTasks.length = 0
     const foreignBankLink = JSON.stringify({
       clientId: CLIENT_ID,
       type: "bank-link",

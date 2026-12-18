@@ -14,6 +14,7 @@ import { tingeeProcessor } from "@/server/channels/tingee/processor"
 import {
   findActiveTingeeLinkForWebhook,
   hasActiveOrPendingTingeeLinkForDeleteWebhook,
+  hasPendingTingeeLinkForWebhook,
   hasTingeeLinkByMerchantAccountNumberId,
   recordTingeeInboundEvent,
 } from "@/server/channels/tingee/rpc"
@@ -386,13 +387,17 @@ export async function POST(request: Request): Promise<NextResponse> {
       }
     } else if (vaAccountNumber || accountNumber) {
       try {
-        const activeLookup = await findActiveTingeeLinkForWebhook(service, {
+        const lookupQuery = {
           bankBin: resolvedBankBin,
           vaAccountNumber,
           accountNumber,
-        })
+        }
+        const activeLookup = await findActiveTingeeLinkForWebhook(service, lookupQuery)
         if (activeLookup.kind === "none") {
-          return jsonNoStore({ code: "00", message: "Success" }, 200)
+          const hasPending = await hasPendingTingeeLinkForWebhook(service, lookupQuery)
+          if (!hasPending) {
+            return jsonNoStore({ code: "00", message: "Success" }, 200)
+          }
         }
       } catch {
         // Fail open to durable recording on transient lookup error so active donations are never lost.

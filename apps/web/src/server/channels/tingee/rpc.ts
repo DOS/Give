@@ -249,6 +249,55 @@ export async function findActiveTingeeLinkForWebhook(
   return { kind: "none" }
 }
 
+/**
+ * True iff a `pending` `give.tingee_links` row matches an incoming payment
+ * webhook by `(bank_bin, va_account_number / account_number)`. Used alongside
+ * `findActiveTingeeLinkForWebhook` so a real donation arriving while a newly
+ * authorized `bank-link` webhook is still activating in `after()` is recorded
+ * and retried rather than dropped as foreign traffic.
+ */
+export async function hasPendingTingeeLinkForWebhook(
+  db: Db,
+  input: FindTingeeLinkQuery,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const trimmedBin = (input.bankBin ?? "").trim()
+  const bankBin = trimmedBin !== "" ? trimmedBin : null
+  const va = normalizeAccountToken(input.vaAccountNumber) ?? ""
+  const acct = normalizeAccountToken(input.accountNumber) ?? ""
+
+  const hasPendingByColumn = async (
+    column: "va_account_number" | "account_number",
+    value: string
+  ): Promise<boolean> => {
+    let query = db.from("tingee_links").select("id").eq("status", "pending").eq(column, value)
+    if (bankBin && bankBin !== "") {
+      query = query.eq("bank_bin", bankBin)
+    }
+    query = query.limit(1)
+    if (signal) query = query.abortSignal(signal)
+    const { data, error } = await query
+    if (error) throw toRpcError("read_tingee_links", error)
+    return Array.isArray(data) && data.length > 0
+  }
+
+  if (va !== "" && (await hasPendingByColumn("va_account_number", va))) {
+    return true
+  }
+
+  const fallbackTarget = acct !== "" ? acct : va
+  if (fallbackTarget !== "") {
+    if (await hasPendingByColumn("account_number", fallbackTarget)) {
+      return true
+    }
+    if (acct !== "" && acct !== va && (await hasPendingByColumn("va_account_number", acct))) {
+      return true
+    }
+  }
+
+  return false
+}
+
 function parseTingeeLinkWithNonceRow(raw: unknown): TingeeLinkWithNonce | null {
   const base = parseTingeeLinkRow(raw)
   if (!base || !isPlainRecord(raw)) return null

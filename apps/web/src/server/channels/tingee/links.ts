@@ -34,6 +34,7 @@ import {
   findTingeeLinkById,
   findTingeeLinksByReceivingAccount,
   setOrganizerTingeeMerchantId,
+  TingeeRpcError,
   unlinkTingeeLink,
   type TingeeLink,
   type TingeeLinkMismatchReason,
@@ -282,7 +283,7 @@ export async function startTingeeBankLinkSession(
 
   const shouldAutoProvision = input.provisionSubMerchant ?? config.autoProvisionSubMerchant
   if (numericMerchantId === undefined && shouldAutoProvision) {
-    if (input.organizerVerified === false || (organizerUserId !== null && input.organizerVerified !== true)) {
+    if (input.organizerVerified !== true) {
       throw new TingeeLinkError("TINGEE_ORGANIZER_NOT_VERIFIED")
     }
     const normalizedPhone = normalizeVnMobilePhone(input.organizerPhone)
@@ -307,10 +308,31 @@ export async function startTingeeBankLinkSession(
     numericMerchantId = created.merchantId
 
     if (organizerUserId) {
-      // Pre-migration safe (`unavailable` on 42883/PGRST202), but fails closed on
-      // `GIVE_TINGEE_MERCHANT_ID_IN_USE` / `GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`
-      // BEFORE creating any pending link or bank-link session.
-      await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+      // Pre-migration safe (`unavailable` on 42883/PGRST202).
+      // - Cross-organizer collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`) ALWAYS fails closed.
+      // - Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
+      //   re-reads and adopts the winning canonical `tingee_merchant_id` if present.
+      // - Transient DB errors (retryable, non-`GIVE_*`) log and continue so
+      //   `create_pending_tingee_link` still records `p_tingee_merchant_id` for recovery.
+      try {
+        await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+      } catch (error) {
+        if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
+          const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
+          if (winnerId !== undefined) {
+            numericMerchantId = winnerId
+          } else {
+            throw error
+          }
+        } else if (error instanceof TingeeRpcError && error.retryable) {
+          console.warn(
+            "tingee set_organizer_tingee_merchant_id transient failure; preserving merchantId via pending link",
+            error.code
+          )
+        } else {
+          throw error
+        }
+      }
     }
   }
 
@@ -322,11 +344,16 @@ export async function startTingeeBankLinkSession(
     throw new TingeeLinkError("TINGEE_MERCHANT_ID_REQUIRED")
   }
 
+  const dbMerchantId = String(numericMerchantId)
+  // Couple shopId strictly to the resolved merchantId so a per-organizer
+  // sub-merchant never inherits the Master Merchant's or another merchant's shopId.
   const priorShopInt = existingLinks
+    .filter((l) => l.tingeeMerchantId === dbMerchantId)
     .map((l) => toOptionalPositiveInt(l.tingeeShopId))
     .find((id): id is number => id !== undefined)
-  const dbMerchantId = String(numericMerchantId)
-  const numericShopId = toOptionalPositiveInt(input.tingeeShopId) ?? priorShopInt ?? config.shopId
+  const fallbackShopId =
+    config.merchantId !== undefined && numericMerchantId === config.merchantId ? config.shopId : undefined
+  const numericShopId = toOptionalPositiveInt(input.tingeeShopId) ?? priorShopInt ?? fallbackShopId
   const dbShopId = numericShopId !== undefined ? String(numericShopId) : null
 
   const pendingLinks = existingLinks.filter((link) => link.status === "pending")
