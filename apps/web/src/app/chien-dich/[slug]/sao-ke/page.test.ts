@@ -900,3 +900,243 @@ describe("StatementPage realtime (<60s) reconciliation badge (DOS/Give#879)", ()
     warnSpy.mockRestore()
   })
 })
+
+describe("StatementPage CSR 1:1 cross-link & first-transfer empty-state guidance (DOS/Give#926)", () => {
+  const SPONSOR_MATCH_ROW = {
+    id: "sm-1",
+    campaign_id: CAMPAIGN_ID,
+    sponsor_name: "Tập đoàn Mùa Xuân",
+    sponsor_tagline: "Đợt 1",
+    sponsor_website_url: "https://muaxuan.vn",
+    sponsor_logo_url: null,
+    ratio_num: 1,
+    ratio_den: 1,
+    match_cap_vnd: 25_000_000,
+    starts_at: "2026-10-01T00:00:00.000Z",
+    ends_at: "2026-10-31T00:00:00.000Z",
+    status: "active",
+    eligible_community_vnd: 5_000_000,
+    matched_commitment_vnd: 5_000_000,
+    remaining_cap_vnd: 20_000_000,
+    verified_amount_vnd: null,
+    eligible_at_fulfillment_vnd: null,
+    fulfilled_at: null,
+    settlement_booked_at: null,
+  }
+
+  it("renders CSR 1:1 certificate button next to Decree 93 report for public give campaigns with matches via anonymous dbAs() only", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live", { type: "give" }) }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [SPONSOR_MATCH_ROW] }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const reportLink = doc.querySelector(`a[href="/chien-dich/${SLUG}/bao-cao"]`)
+    const csrLink = doc.querySelector("[data-statement-csr-certificate-link]")
+    expect(reportLink).not.toBeNull()
+    expect(csrLink).not.toBeNull()
+    expect(csrLink?.getAttribute("href")).toBe(`/chien-dich/${SLUG}/doi-ung`)
+    expect(csrLink?.textContent).toContain("Chứng nhận CSR 1:1 (A4/PDF)")
+    expect(csrLink?.className).toContain("btn-secondary")
+    expect(csrLink?.className).toContain("max-sm:min-h-11")
+    expect(csrLink?.className).toContain("print:hidden")
+    expect(csrLink?.closest(".print\\:hidden")).not.toBeNull()
+    expect(reportLink?.nextElementSibling).toBe(csrLink)
+
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(true)
+    expect(state.serviceCalls).toHaveLength(0)
+  })
+
+  it("omits CSR 1:1 certificate button on give campaigns with 0 matches and never queries RPC on back campaigns", async () => {
+    // 1. give campaign with 0 matches
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live", { type: "give" }) }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
+      return undefined
+    }
+
+    const emptyGiveHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const emptyGiveDoc = parseDoc(emptyGiveHtml)
+    expect(emptyGiveDoc.querySelector("[data-statement-csr-certificate-link]")).toBeNull()
+    expect(emptyGiveDoc.querySelector(`a[href="/chien-dich/${SLUG}/doi-ung"]`)).toBeNull()
+
+    // 2. back campaign -> 0 RPC calls and no CSR link
+    state.anonCalls.length = 0
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("live", { type: "back" }) }
+      if (call.target === "public_campaigns") return { data: { ...TOTALS_ROW, type: "back" } }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [SPONSOR_MATCH_ROW] }
+      return undefined
+    }
+
+    const backHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const backDoc = parseDoc(backHtml)
+    expect(backDoc.querySelector("[data-statement-csr-certificate-link]")).toBeNull()
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
+  })
+
+  it("degrades cleanly (fail-closed) when sponsor match RPC errors or rejects", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      // 1. RPC returns error object
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: campaignFixture("live", { type: "give" }) }
+        if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+        if (call.target === "public_statement") return { data: [], count: 0 }
+        if (call.target === "public_account_changes") return { data: [] }
+        if (call.target === "public_disbursement_evidence") return { data: [] }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          return { error: { code: "57014", message: "statement timeout" } }
+        }
+        return undefined
+      }
+
+      const rpcErrHtml = renderToStaticMarkup(
+        await StatementPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({}),
+        })
+      )
+      const rpcErrDoc = parseDoc(rpcErrHtml)
+      expect(rpcErrDoc.querySelector("h1")?.textContent).toBe("Sao kê chiến dịch")
+      expect(rpcErrDoc.querySelector("[data-statement-csr-certificate-link]")).toBeNull()
+
+      // 2. RPC throws unexpectedly
+      state.anonHandler = (call) => {
+        if (call.target === "campaigns") return { data: campaignFixture("live", { type: "give" }) }
+        if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+        if (call.target === "public_statement") return { data: [], count: 0 }
+        if (call.target === "public_account_changes") return { data: [] }
+        if (call.target === "public_disbursement_evidence") return { data: [] }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          throw new Error("network reset")
+        }
+        return undefined
+      }
+
+      const throwHtml = renderToStaticMarkup(
+        await StatementPage({
+          params: Promise.resolve({ slug: SLUG }),
+          searchParams: Promise.resolve({}),
+        })
+      )
+      const throwDoc = parseDoc(throwHtml)
+      expect(throwDoc.querySelector("h1")?.textContent).toBe("Sao kê chiến dịch")
+      expect(throwDoc.querySelector("[data-statement-csr-certificate-link]")).toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it("shows <60s VietQR/GV guidance and live campaign CTA on unfiltered empty ledger when realtime reconciled", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-live" }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: "acc-live" }] }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const doc = parseDoc(html)
+
+    const emptyBlock = doc.querySelector("[data-statement-empty-state]")
+    expect(emptyBlock).not.toBeNull()
+    expect(emptyBlock?.querySelector("h3")?.textContent).toBe("Chưa có giao dịch nào trong sao kê")
+    expect(emptyBlock?.textContent).toContain("VietQR")
+    expect(emptyBlock?.textContent).toContain("GV")
+    expect(emptyBlock?.textContent).toContain("<60 giây")
+
+    const cta = emptyBlock?.querySelector(`a[href="/chien-dich/${SLUG}"]`)
+    expect(cta).not.toBeNull()
+    expect(cta?.textContent).toContain("Về trang chiến dịch để ủng hộ →")
+    expect(cta?.className).toContain("print:hidden")
+  })
+
+  it("shows organizer statement upload guidance when not realtime reconciled, hides live CTA when closed, and preserves filtered empty copy", async () => {
+    // 1. Live, non-realtime reconciled
+    const nonRealtimeHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const nonRealtimeDoc = parseDoc(nonRealtimeHtml)
+    const nonRealtimeBlock = nonRealtimeDoc.querySelector("[data-statement-empty-state]")
+    expect(nonRealtimeBlock).not.toBeNull()
+    expect(nonRealtimeBlock?.textContent).toContain("người tổ chức tải lên sao kê ngân hàng")
+    expect(nonRealtimeBlock?.textContent).not.toContain("<60 giây")
+    expect(nonRealtimeBlock?.querySelector(`a[href="/chien-dich/${SLUG}"]`)?.textContent).toContain(
+      "Về trang chiến dịch để ủng hộ →"
+    )
+
+    // 2. Closed public campaign -> omits live CTA
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture("closed") }
+      if (call.target === "public_campaigns") return { data: TOTALS_ROW }
+      if (call.target === "public_statement") return { data: [], count: 0 }
+      if (call.target === "public_account_changes") return { data: [] }
+      if (call.target === "public_disbursement_evidence") return { data: [] }
+      return undefined
+    }
+    const closedHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({}),
+      })
+    )
+    const closedDoc = parseDoc(closedHtml)
+    const closedBlock = closedDoc.querySelector("[data-statement-empty-state]")
+    expect(closedBlock).not.toBeNull()
+    expect(closedBlock?.querySelector(`a[href="/chien-dich/${SLUG}"]`)).toBeNull()
+
+    // 3. Filter tab ("unexplained") preserves existing terse empty copy
+    const unexplainedHtml = renderToStaticMarkup(
+      await StatementPage({
+        params: Promise.resolve({ slug: SLUG }),
+        searchParams: Promise.resolve({ filter: "unexplained" }),
+      })
+    )
+    const unexplainedDoc = parseDoc(unexplainedHtml)
+    expect(unexplainedDoc.querySelector("[data-statement-empty-state]")).toBeNull()
+    expect(unexplainedHtml).toContain("Không có khoản chi nào chưa giải trình.")
+  })
+})
