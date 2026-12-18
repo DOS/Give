@@ -1,3 +1,6 @@
+import Link from "next/link"
+
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { AlertCircleIcon, CheckIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
@@ -8,17 +11,38 @@ import {
   type ReadinessStageItem,
 } from "@/lib/campaign-readiness"
 
+export interface CampaignReconciliationHint {
+  readonly isRealtimeEnabled: boolean
+  readonly isAccountRealtimeReady: boolean
+}
+
 /**
  * Pre-submission readiness checklist card for editable campaigns
- * (`draft` / `changes_requested`, DOS/Give#360, DOS/Give#732).
+ * (`draft` / `changes_requested`, DOS/Give#360, DOS/Give#732, DOS/Give#925).
  *
  * Flat `.card` with semantic tokens and dividers only (no nested bordered
- * boxes, DESIGN.md 1 & 5), a 4-stage macro launch stepper header, and >= 44px
- * anchor jump targets for incomplete items.
+ * boxes, DESIGN.md 1 & 5), a 4-stage macro launch stepper header, optional
+ * owner-only reconciliation mode guidance, and >= 44px anchor jump targets for
+ * incomplete items.
  */
-export function CampaignReadinessCard({ readiness, isOwner }: { readiness: CampaignReadiness; isOwner: boolean }) {
+export function CampaignReadinessCard({
+  readiness,
+  isOwner,
+  reconciliationHint = null,
+}: {
+  readiness: CampaignReadiness
+  isOwner: boolean
+  reconciliationHint?: CampaignReconciliationHint | null
+}) {
   const missingRequired = readiness.requiredTotalCount - readiness.requiredPassedCount
   const stages = readiness.stages ?? buildCampaignReadinessStages({ items: readiness.items, isOwner })
+  const receivingAccountItem = readiness.items.find((item) => item.id === "receiving_account")
+  const hasBoundAccount = receivingAccountItem?.passed === true
+  const showReconciliationHint = isOwner && reconciliationHint !== null && hasBoundAccount
+  const isRealtimeReady =
+    showReconciliationHint && reconciliationHint.isRealtimeEnabled && reconciliationHint.isAccountRealtimeReady
+  const canUpgradeToRealtime =
+    showReconciliationHint && reconciliationHint.isRealtimeEnabled && !reconciliationHint.isAccountRealtimeReady
 
   return (
     <section id="readiness" aria-labelledby="readiness-title" className="scroll-mt-24 card p-4 sm:p-6">
@@ -78,6 +102,61 @@ export function CampaignReadinessCard({ readiness, isOwner }: { readiness: Campa
           <ReadinessRow key={item.id} item={item} />
         ))}
       </ul>
+
+      {showReconciliationHint && (
+        <div
+          data-readiness-reconciliation-hint={
+            isRealtimeReady ? "realtime" : canUpgradeToRealtime ? "statement_upgradeable" : "statement_only"
+          }
+          className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-sm text-muted"
+        >
+          {isRealtimeReady ? (
+            <>
+              <RealtimeReconcileBadge />
+              <span>Tài khoản đang gắn đã sẵn sàng xác nhận giao dịch tự động.</span>
+              <InfoTip
+                id="readiness_reconciliation_tip"
+                variant="info"
+                label="Giải thích chế độ đối soát tự động dưới 60 giây của tài khoản đang gắn"
+              >
+                Tài khoản nhận tiền đã bật kết nối đối soát tự động &lt;60 giây. Khi chiến dịch công khai, khoản ủng hộ
+                chuyển đúng mã GV… được xác nhận và công khai tự động — tiền vẫn đi thẳng vào tài khoản của bạn.
+              </InfoTip>
+            </>
+          ) : canUpgradeToRealtime ? (
+            <>
+              <span>Chế độ đối soát: tải sao kê 47 ngân hàng (chưa bật tự động &lt;60 giây).</span>
+              <InfoTip
+                id="readiness_reconciliation_tip"
+                variant="help"
+                label="Giải thích chế độ tải sao kê 47 ngân hàng và cách bật đối soát tự động dưới 60 giây"
+              >
+                Chiến dịch vẫn gửi duyệt và nhận ủng hộ bình thường bằng cách tải sao kê từ 47 ngân hàng Việt Nam. Bạn
+                có thể bật đối soát tự động &lt;60 giây cho ngân hàng được hỗ trợ tại trang Tài khoản nhận tiền.
+              </InfoTip>
+              <Link
+                href="/me/accounts"
+                data-readiness-reconciliation-accounts-link
+                className="inline-flex min-h-11 items-center link font-medium"
+              >
+                Bật tại Tài khoản nhận tiền →
+              </Link>
+            </>
+          ) : (
+            <>
+              <span>Chế độ đối soát: tải sao kê công khai 47 ngân hàng.</span>
+              <InfoTip
+                id="readiness_reconciliation_tip"
+                variant="info"
+                label="Giải thích chế độ đối soát sao kê 47 ngân hàng"
+              >
+                Chiến dịch sử dụng quy trình tải sao kê chuẩn từ 47 ngân hàng Việt Nam để đối chiếu công khai minh bạch
+                trên Give.vn.
+              </InfoTip>
+            </>
+          )}
+        </div>
+      )}
 
       {readiness.isReadyToSubmit && isOwner && (
         <div className="mt-4 border-t border-border pt-3">

@@ -250,4 +250,66 @@ describe("organizer-launch-kit (DOS/Give#798)", () => {
       expect(kit.templates[2].body).not.toContain("?ref=")
     }
   })
+
+  it("enriches launch_post and statement_update with <60s wording strictly when isRealtimeReconciled === true (DOS/Give#925)", () => {
+    // Default / Safe Mode (omitted or false): never claims <60s or realtime across any stage or type
+    for (const type of ["give", "back"] as const) {
+      const stages = [
+        sampleCampaign({ status: "live", type }),
+        sampleCampaign({ status: "live", type, isRealtimeReconciled: false }),
+        sampleCampaign({
+          status: "approved",
+          type,
+          prelaunch_public: true,
+          starts_at: "2027-01-10T00:00:00.000Z",
+          isRealtimeReconciled: false,
+        }),
+        sampleCampaign({ status: "closed", type, isRealtimeReconciled: false }),
+      ]
+      for (const campaign of stages) {
+        const kit = buildOrganizerLaunchKit({
+          campaign,
+          totals: { raisedVnd: 50_000_000, supportersCount: 25, payments_stopped_at: null },
+          isOwner: true,
+          serverOrigin: "https://give.vn",
+          now: NOW,
+        })!
+        expect(kit.isRealtimeReconciled).toBe(false)
+        expect(kit.templates[0].body).not.toContain("<60 giây")
+        expect(kit.templates[1].body).not.toContain("<60 giây")
+        expect(kit.templates[1].body).not.toContain("theo thời gian thực")
+      }
+    }
+
+    // Active realtime reconciliation (isRealtimeReconciled === true): enriches both launch_post and statement_update
+    for (const type of ["give", "back"] as const) {
+      const stages = [
+        sampleCampaign({ status: "live", type, isRealtimeReconciled: true }),
+        sampleCampaign({
+          status: "approved",
+          type,
+          prelaunch_public: true,
+          starts_at: "2027-01-10T00:00:00.000Z",
+          isRealtimeReconciled: true,
+        }),
+        sampleCampaign({ status: "closed", type, isRealtimeReconciled: true }),
+      ]
+      for (const campaign of stages) {
+        for (const isOwner of [true, false]) {
+          const kit = buildOrganizerLaunchKit({
+            campaign,
+            totals: isOwner
+              ? { raisedVnd: 50_000_000, supportersCount: 25, payments_stopped_at: null }
+              : { payments_stopped_at: null },
+            isOwner,
+            serverOrigin: "https://give.vn",
+            now: NOW,
+          })!
+          expect(kit.isRealtimeReconciled).toBe(true)
+          expect(kit.templates[0].body).toContain("đối soát tự động <60 giây")
+          expect(kit.templates[1].body).toContain("đối soát tự động <60 giây")
+        }
+      }
+    }
+  })
 })

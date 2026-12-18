@@ -2699,3 +2699,345 @@ describe("EditCampaignPage Campaign Launch Kit #lan-toa (DOS/Give#798)", () => {
     expect(state.serviceCalls).toHaveLength(0)
   })
 })
+
+describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & CampaignReadinessCard (DOS/Give#925)", () => {
+  function verifiedBoundAccount() {
+    return [
+      {
+        ...accountWithDisabledBinding()[0],
+        verification_status: "verified",
+      },
+    ]
+  }
+
+  function activeTingeeLinkRow(accountId = "acc-1") {
+    return [
+      {
+        id: "77777777-7777-4777-8777-777777777788",
+        receiving_account_id: accountId,
+        bank_bin: "970436",
+        account_number: "0011012345678",
+        va_account_number: "VQR963388009",
+        link_mode: "va",
+        notifies_debit: false,
+        status: "active",
+        linked_at: "2026-12-17T08:00:00.000Z",
+        unlinked_at: null,
+        created_at: "2026-12-17T07:55:00.000Z",
+      },
+    ]
+  }
+
+  it("wires owner CampaignReadinessCard reconciliationHint via dbAs only across Safe Mode, upgradeable, and <60s-ready drafts", async () => {
+    const setupOwnerDraft = (withActiveTingee: boolean) => {
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return { data: { ...campaignRow("draft", "give"), ends_at: "2030-12-31T00:00:00.000Z" } }
+        }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount() }
+        if (call.target === "organizers")
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        if (call.target === "bank_transactions") return { data: [] }
+        if (call.target === "account_swap_requests") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        if (call.target === "tingee_links") return { data: withActiveTingee ? activeTingeeLinkRow() : [] }
+        return undefined
+      }
+    }
+
+    try {
+      // 1. Safe Mode (TINGEE_* unset): fails closed to 47-bank statement upload even if active link exists
+      vi.stubEnv("TINGEE_CLIENT_ID", "")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+      setupOwnerDraft(true)
+      const safeDoc = new Window().document
+      safeDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(safeDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_only"]')).not.toBeNull()
+      expect(safeDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(safeDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 2. Tingee configured + no active link -> upgradeable 47-bank hint with /me/accounts link
+      vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      setupOwnerDraft(false)
+      const upgradeDoc = new Window().document
+      upgradeDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(
+        upgradeDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_upgradeable"]')
+      ).not.toBeNull()
+      expect(
+        upgradeDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")?.getAttribute("href")
+      ).toBe("/me/accounts")
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 3. Tingee configured + active link -> <60s ready badge & InfoTip, zero dbService() calls
+      setupOwnerDraft(true)
+      const readyDoc = new Window().document
+      readyDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(readyDoc.querySelector('#readiness [data-readiness-reconciliation-hint="realtime"]')).not.toBeNull()
+      expect(readyDoc.querySelector("#readiness [data-realtime-reconcile-badge]")?.textContent).toContain(
+        "Đối soát tự động <60 giây"
+      )
+      expect(readyDoc.querySelector("#readiness [data-readiness-reconciliation-accounts-link]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("hides CampaignReadinessCard reconciliationHint and avoids dbService/account queries for #264 co-organizer drafts", async () => {
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    try {
+      vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              ...campaignRow("draft", "give"),
+              organizer_id: OTHER_OWNER,
+              ends_at: "2030-12-31T00:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+        }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+
+      const editorDraftDoc = new Window().document
+      editorDraftDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(editorDraftDoc.querySelector("#readiness")).not.toBeNull()
+      expect(editorDraftDoc.querySelector("[data-readiness-reconciliation-hint]")).toBeNull()
+      expect(editorDraftDoc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+      expect(editorDraftDoc.querySelector('#readiness a[href="/me/accounts"]')).toBeNull()
+      expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+      expect(state.calls.some((c) => c.target === "tingee_links")).toBe(false)
+      expect(state.serviceCalls).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("wires #lan-toa <60s badge & copy fail-closed for owners (via dbAs) and #264 public editors (via boolean public lookup)", async () => {
+    const OTHER_OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    try {
+      // 1. Owner live campaign: Safe Mode omits badge & <60s copy even when active tingee_links row exists
+      vi.stubEnv("TINGEE_CLIENT_ID", "")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: { ...campaignRow("live", "give"), ends_at: "2030-12-31T00:00:00.000Z", payments_stopped_at: null },
+          }
+        }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: verifiedBoundAccount() }
+        if (call.target === "organizers")
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        if (call.target === "tingee_links") return { data: activeTingeeLinkRow() }
+        if (call.target === "account_swap_requests") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+
+      const ownerSafeDoc = new Window().document
+      ownerSafeDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(ownerSafeDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      expect(
+        ownerSafeDoc.querySelector('section#lan-toa [data-launch-kit-preview="launch_post"]')?.textContent
+      ).not.toContain("đối soát tự động <60 giây")
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 2. Owner live campaign with Tingee configured -> shows badge & <60s copy via dbAs only (zero dbService calls)
+      vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      state.serviceCalls.length = 0
+      const ownerLiveDoc = new Window().document
+      ownerLiveDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      const ownerKit = ownerLiveDoc.querySelector("section#lan-toa")
+      expect(ownerKit?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toContain(
+        "Đối soát tự động <60 giây"
+      )
+      expect(ownerKit?.querySelector('[data-launch-kit-preview="launch_post"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+      expect(ownerKit?.querySelector('[data-launch-kit-preview="statement_update"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+      expect(ownerKit?.textContent).not.toContain("0011012345678")
+      expect(ownerKit?.textContent).not.toContain("VQR963388009")
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 2b. Owner with unusable (disabled) bound account fails closed even when Tingee is configured + active link exists
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: { ...campaignRow("live", "give"), ends_at: "2030-12-31T00:00:00.000Z", payments_stopped_at: null },
+          }
+        }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: accountWithDisabledBinding() }
+        if (call.target === "organizers")
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        if (call.target === "tingee_links") return { data: activeTingeeLinkRow() }
+        if (call.target === "account_swap_requests") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+      const ownerUnusableDoc = new Window().document
+      ownerUnusableDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(ownerUnusableDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 3. #264 co-organizer on live campaign under explicit Safe Mode never calls dbService() even if rows exist
+      vi.stubEnv("TINGEE_CLIENT_ID", "")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              ...campaignRow("live", "give"),
+              organizer_id: OTHER_OWNER,
+              ends_at: "2030-12-31T00:00:00.000Z",
+              payments_stopped_at: null,
+            },
+          }
+        }
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+        }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return { data: [{ campaign_id: CAMPAIGN, receiving_account_id: "acc-1" }] }
+        }
+        if (call.target === "tingee_links") {
+          return { data: [{ receiving_account_id: "acc-1" }] }
+        }
+        return undefined
+      }
+      const editorSafeDoc = new Window().document
+      editorSafeDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(editorSafeDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 4. #264 co-organizer on live campaign with Tingee configured -> boolean public lookup enables badge & <60s copy with zero account leaks
+      vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+
+      const editorLiveDoc = new Window().document
+      editorLiveDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      const editorKit = editorLiveDoc.querySelector("section#lan-toa")
+      expect(editorKit?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toContain(
+        "Đối soát tự động <60 giây"
+      )
+      expect(editorKit?.querySelector('[data-launch-kit-preview="launch_post"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+      expect(editorKit?.querySelector('[data-launch-kit-preview="statement_update"]')?.textContent).toContain(
+        "đối soát tự động <60 giây"
+      )
+      expect(state.calls.some((c) => c.target === "receiving_accounts")).toBe(false)
+      expect(state.calls.some((c) => c.target === "public_campaigns")).toBe(false)
+      expect(editorKit?.textContent).not.toContain("acc-1")
+      expect(editorKit?.textContent).not.toContain("0011012345678")
+
+      // 5. #264 co-organizer on live campaign fails closed when public lookup errors
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        state.serviceHandler = () => ({ error: { code: "57014", message: "timeout" } })
+        const editorErrorDoc = new Window().document
+        editorErrorDoc.body.innerHTML = renderToStaticMarkup(
+          await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+        )
+        expect(editorErrorDoc.querySelector("section#lan-toa")).not.toBeNull()
+        expect(editorErrorDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      } finally {
+        errorSpy.mockRestore()
+      }
+
+      // 6. #264 co-organizer on approved public pre-launch NEVER invokes dbService()
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              ...campaignRow("approved", "give"),
+              organizer_id: OTHER_OWNER,
+              prelaunch_public: true,
+              starts_at: "2030-01-15T00:00:00.000Z",
+              ends_at: "2030-12-31T00:00:00.000Z",
+            },
+          }
+        }
+        if (call.target === "rpc:my_campaign_roles") {
+          return { data: [{ campaign_id: CAMPAIGN, role: "editor" }] }
+        }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        return undefined
+      }
+      const editorPrelaunchDoc = new Window().document
+      editorPrelaunchDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(editorPrelaunchDoc.querySelector("section#lan-toa")).not.toBeNull()
+      expect(editorPrelaunchDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})

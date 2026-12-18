@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 
 import { CopyButton } from "@/components/CopyButton"
 import { EmbedWidgetPanel } from "@/components/EmbedWidgetPanel"
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass, ButtonLink } from "@/components/ui/Button"
 import { CodeIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon } from "@/components/ui/icons"
@@ -120,6 +121,7 @@ export function CampaignLaunchKitPanel({
           <Badge tone={stageBadge.tone} data-launch-kit-stage={model.stage}>
             {stageBadge.label}
           </Badge>
+          {model.isRealtimeReconciled && <RealtimeReconcileBadge showInfoTip />}
           {model.scope === "content_only" && (
             <Badge tone="info" data-launch-kit-editor-badge>
               Đồng tổ chức · Dữ liệu công khai
