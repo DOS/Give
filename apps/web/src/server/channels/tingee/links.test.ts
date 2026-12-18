@@ -578,8 +578,6 @@ describe("startTingeeBankLinkSession", () => {
   })
 
   it("couples shopId strictly to the resolved merchantId and handles transient persist errors, concurrent IMMUTABLE races, and unverified callers", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-
     // 1. Sub-merchant must NEVER inherit Master Merchant's config.shopId or another merchant's prior shopId.
     const shopCalls: Call[] = []
     const createBankLinkShop = vi.fn().mockResolvedValue({
@@ -623,12 +621,10 @@ describe("startTingeeBankLinkSession", () => {
       p_tingee_shop_id: null,
     })
 
-    // 2. Transient DB error on set_organizer_tingee_merchant_id logs and continues so create_pending_tingee_link preserves the new merchantId.
+    // 2. Transient DB error on set_organizer_tingee_merchant_id MUST fail closed before creating any pending link or bank-link session.
     const transientCalls: Call[] = []
     const createMerchantTransient = vi.fn().mockResolvedValueOnce({ merchantId: 9111 })
-    const createBankLinkTransient = vi.fn().mockResolvedValueOnce({
-      url: "https://bank-link.tingee.vn?token=transient-ok",
-    })
+    const createBankLinkTransient = vi.fn()
     const transientClient = makeMockClient({
       createMerchant: createMerchantTransient,
       createBankLinkSession: createBankLinkTransient,
@@ -644,32 +640,32 @@ describe("startTingeeBankLinkSession", () => {
       return { data: null }
     }, transientCalls) as unknown as Db
 
-    const transientRes = await startTingeeBankLinkSession(
-      transientDb,
-      {
-        receivingAccountId: ACCOUNT_ID,
-        bankBin: TINGEE_ACB_BIN,
-        accountNumber: "16888899",
-        organizerUserId: ORGANIZER_USER_ID,
-        organizerVerified: true,
-        organizerName: "Quỹ Minh Bạch",
-        organizerPhone: "0901234567",
-      },
-      {
-        client: transientClient,
-        loadConfig: () => ({ ...CONFIG, merchantId: undefined, shopId: undefined, autoProvisionSubMerchant: true }),
-        generateNonce: () => NONCE,
-      }
+    await expect(
+      startTingeeBankLinkSession(
+        transientDb,
+        {
+          receivingAccountId: ACCOUNT_ID,
+          bankBin: TINGEE_ACB_BIN,
+          accountNumber: "16888899",
+          organizerUserId: ORGANIZER_USER_ID,
+          organizerVerified: true,
+          organizerName: "Quỹ Minh Bạch",
+          organizerPhone: "0901234567",
+        },
+        {
+          client: transientClient,
+          loadConfig: () => ({ ...CONFIG, merchantId: undefined, shopId: undefined, autoProvisionSubMerchant: true }),
+          generateNonce: () => NONCE,
+        }
+      )
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof TingeeRpcError &&
+        err.code === "TINGEE_DB_SET_ORGANIZER_TINGEE_MERCHANT_ID_FAILED" &&
+        err.retryable
     )
-    expect(transientRes.linkId).toBe(LINK_ID)
-    expect(
-      op(
-        transientCalls.find((c) => c.target === "rpc:create_pending_tingee_link"),
-        "args"
-      )?.[0]
-    ).toMatchObject({
-      p_tingee_merchant_id: "9111",
-    })
+    expect(transientCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+    expect(createBankLinkTransient).not.toHaveBeenCalled()
 
     // 3. Concurrent double-click hitting GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE adopts the winning canonical merchantId.
     let orgReadCount = 0
@@ -723,32 +719,33 @@ describe("startTingeeBankLinkSession", () => {
       p_tingee_merchant_id: "9200",
     })
 
-    // 4. Caller omitting organizerUserId and organizerVerified is refused unconditionally before createMerchant.
+    // 4. Caller omitting organizerUserId (even with organizerVerified: true) is refused unconditionally before createMerchant.
     const anonCreateMerchant = vi.fn()
     const anonDb = fakeDb((call) => {
       if (call.target === "tingee_links") return { data: [] }
       return { data: null }
     }) as unknown as Db
-    await expect(
-      startTingeeBankLinkSession(
-        anonDb,
-        {
-          receivingAccountId: ACCOUNT_ID,
-          bankBin: TINGEE_ACB_BIN,
-          accountNumber: "16888899",
-          organizerName: "Quỹ Minh Bạch",
-          organizerPhone: "0901234567",
-          provisionSubMerchant: true,
-        },
-        {
-          client: makeMockClient({ createMerchant: anonCreateMerchant }),
-          loadConfig: () => ({ ...CONFIG, merchantId: undefined, shopId: undefined, autoProvisionSubMerchant: true }),
-        }
-      )
-    ).rejects.toMatchObject({ code: "TINGEE_ORGANIZER_NOT_VERIFIED" })
+    for (const verifiedFlag of [undefined, true]) {
+      await expect(
+        startTingeeBankLinkSession(
+          anonDb,
+          {
+            receivingAccountId: ACCOUNT_ID,
+            bankBin: TINGEE_ACB_BIN,
+            accountNumber: "16888899",
+            organizerVerified: verifiedFlag,
+            organizerName: "Quỹ Minh Bạch",
+            organizerPhone: "0901234567",
+            provisionSubMerchant: true,
+          },
+          {
+            client: makeMockClient({ createMerchant: anonCreateMerchant }),
+            loadConfig: () => ({ ...CONFIG, merchantId: undefined, shopId: undefined, autoProvisionSubMerchant: true }),
+          }
+        )
+      ).rejects.toMatchObject({ code: "TINGEE_ORGANIZER_NOT_VERIFIED" })
+    }
     expect(anonCreateMerchant).not.toHaveBeenCalled()
-
-    warnSpy.mockRestore()
   })
 })
 

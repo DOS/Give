@@ -283,7 +283,7 @@ export async function startTingeeBankLinkSession(
 
   const shouldAutoProvision = input.provisionSubMerchant ?? config.autoProvisionSubMerchant
   if (numericMerchantId === undefined && shouldAutoProvision) {
-    if (input.organizerVerified !== true) {
+    if (!organizerUserId || input.organizerVerified !== true) {
       throw new TingeeLinkError("TINGEE_ORGANIZER_NOT_VERIFIED")
     }
     const normalizedPhone = normalizeVnMobilePhone(input.organizerPhone)
@@ -307,31 +307,25 @@ export async function startTingeeBankLinkSession(
     )
     numericMerchantId = created.merchantId
 
-    if (organizerUserId) {
-      // Pre-migration safe (`unavailable` on 42883/PGRST202).
-      // - Cross-organizer collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`) ALWAYS fails closed.
-      // - Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
-      //   re-reads and adopts the winning canonical `tingee_merchant_id` if present.
-      // - Transient DB errors (retryable, non-`GIVE_*`) log and continue so
-      //   `create_pending_tingee_link` still records `p_tingee_merchant_id` for recovery.
-      try {
-        await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
-      } catch (error) {
-        if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
-          const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
-          if (winnerId !== undefined) {
-            numericMerchantId = winnerId
-          } else {
-            throw error
-          }
-        } else if (error instanceof TingeeRpcError && error.retryable) {
-          console.warn(
-            "tingee set_organizer_tingee_merchant_id transient failure; preserving merchantId via pending link",
-            error.code
-          )
+    // Pre-migration safe (`unavailable` on 42883/PGRST202).
+    // - Cross-organizer collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`) and transient DB errors
+    //   ALWAYS fail closed before creating any pending link or bank-link session (Tingee
+    //   `POST /v1/merchant/create` is idempotent by phone, so retries are safe and never
+    //   bypass the DB uniqueness guard).
+    // - Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
+    //   re-reads and adopts the winning canonical `tingee_merchant_id` if present.
+    try {
+      await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+    } catch (error) {
+      if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
+        const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))
+        if (winnerId !== undefined) {
+          numericMerchantId = winnerId
         } else {
           throw error
         }
+      } else {
+        throw error
       }
     }
   }

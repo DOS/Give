@@ -424,6 +424,15 @@ export async function isUnlinkedOnlyTingeeAccount(
     return false
   }
 
+  const hasPending = await hasPendingTingeeLinkForWebhook(
+    db,
+    { bankBin, vaAccountNumber: va, accountNumber: acct },
+    signal
+  )
+  if (hasPending) {
+    return false
+  }
+
   const hasUnlinkedByColumn = async (
     column: "va_account_number" | "account_number",
     value: string
@@ -642,6 +651,8 @@ export async function findPriorTingeeMerchantIdForOrganizer(
 
 export type SetOrganizerTingeeMerchantIdResult = { outcome: "persisted" } | { outcome: "unavailable" }
 
+const RPC_UNAVAILABLE_CODES = new Set(["42883", "PGRST202"])
+
 /**
  * Persists a per-organizer Tingee sub-merchant ID via
  * `give.set_organizer_tingee_merchant_id` (`service_role` ONLY, DOS/DOS.Me#2943).
@@ -668,7 +679,7 @@ export async function setOrganizerTingeeMerchantId(
     if (GIVE_CODE_RE.test(message)) {
       throw toRpcError("set_organizer_tingee_merchant_id", error)
     }
-    if (typeof error.code === "string" && SCHEMA_UNAVAILABLE_CODES.has(error.code)) {
+    if (typeof error.code === "string" && RPC_UNAVAILABLE_CODES.has(error.code)) {
       return { outcome: "unavailable" }
     }
     throw toRpcError("set_organizer_tingee_merchant_id", error)
