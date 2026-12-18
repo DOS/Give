@@ -233,6 +233,41 @@ describe("CsrImpactCertificatePage fail-closed security & gating (DOS/Give#902)"
     expect(state.dbServiceCalls).toBe(0)
   })
 
+  it("propagates transient list_public_campaign_sponsor_matches RPC errors to error.tsx while keeping generateMetadata fail-closed (DOS/Give#914)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { error: { code: "57014", message: "statement timeout" } }
+      }
+      return baseHandler(call)
+    }
+
+    await expect(CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toMatchObject({
+      code: "57014",
+    })
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng")
+    expect(meta.robots).toEqual({ index: false, follow: false })
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
+  it("propagates transient campaign DB errors to error.tsx while keeping generateMetadata fail-closed (DOS/Give#914)", async () => {
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { error: { code: "08006", message: "connection failure" } }
+      }
+      return undefined
+    }
+
+    await expect(CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })).rejects.toMatchObject({
+      code: "08006",
+    })
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng")
+    expect(meta.robots).toEqual({ index: false, follow: false })
+    expect(state.dbServiceCalls).toBe(0)
+  })
+
   it("uses strictly anonymous dbAs() with zero tokens and zero dbService() calls", async () => {
     await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) })
     expect(state.dbServiceCalls).toBe(0)
