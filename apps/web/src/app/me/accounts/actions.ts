@@ -6,6 +6,7 @@ import { siteOrigin } from "@/lib/auth/origin"
 import { getSession } from "@/lib/auth/session"
 import { bankLabel } from "@/lib/banks"
 import { getCampaignById, getOrganizer } from "@/lib/campaigns"
+import { VIA_CONTACT_EMAIL } from "@/lib/contact"
 import { dbErrorMessage, done, fail, type ActionResult } from "@/lib/errors"
 import { isUuid } from "@/lib/ids"
 import {
@@ -318,6 +319,12 @@ export async function startTingeeBankLink(
           ok: false,
           message:
             "Cần cập nhật số điện thoại di động Việt Nam hợp lệ (10 chữ số, bắt đầu bằng 0) trong hồ sơ người tổ chức tại mục Tạo chiến dịch trước khi bật kết nối tự động.",
+        }
+      }
+      if (error.code === "TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT") {
+        return {
+          ok: false,
+          message: `Số điện thoại trong hồ sơ người tổ chức đã được liên kết với một tài khoản khác bên ngoài Give. Hãy kiểm tra lại số điện thoại của bạn hoặc liên hệ đội ngũ Give ${VIA_CONTACT_EMAIL} để được hỗ trợ.`,
         }
       }
       if (error.code === "TINGEE_ORGANIZER_NOT_VERIFIED") {

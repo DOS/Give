@@ -525,6 +525,13 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
           headers: { "content-type": "application/json" },
         })
       }
+      if (target === "https://open-api.tingee.vn/v1/get-va-paging") {
+        expect(body).toEqual({ merchantId: 7788, skipCount: 0, maxResultCount: 1 })
+        return new Response(JSON.stringify({ code: "00", message: "Success", data: { totalCount: 0, items: [] } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
       expect(target).toBe("https://open-api.tingee.vn/v1/create-bank-link-session")
       expect(body.merchantId).toBe(7788)
       return new Response(
@@ -536,7 +543,7 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
 
     const okResult = await startTingeeBankLink(ACCOUNT, "personal-account")
     expect(okResult).toMatchObject({ ok: true, url: "https://uat-bank-link.tingee.vn?token=auto", linkId: LINK_ID })
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(state.serviceCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(true)
 
     // Cross-organizer collision (GIVE_TINGEE_MERCHANT_ID_IN_USE) maps to clear plain-Vietnamese message.
@@ -550,7 +557,13 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
       }
       return undefined
     }
-    const collisionFetch = vi.fn(async () => {
+    const collisionFetch = vi.fn(async (url: string | URL) => {
+      if (String(url) === "https://open-api.tingee.vn/v1/get-va-paging") {
+        return new Response(JSON.stringify({ code: "00", message: "Success", data: { totalCount: 0, items: [] } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
       return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7788 } }), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -561,6 +574,70 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     const collisionResult = await startTingeeBankLink(ACCOUNT, "personal-account")
     expect(collisionResult.ok).toBe(false)
     expect(collisionResult.message).toContain("người tổ chức khác")
+    expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+
+    // Cross-product external sub-merchant (`get-va-paging` totalCount > 0) fails closed with plain-Vietnamese message (zero jargon).
+    state.serviceCalls.length = 0
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return undefined
+    }
+    const externalConflictFetch = vi.fn(async (url: string | URL) => {
+      if (String(url) === "https://open-api.tingee.vn/v1/get-va-paging") {
+        return new Response(
+          JSON.stringify({
+            code: "00",
+            message: "Success",
+            data: {
+              totalCount: 1,
+              items: [
+                {
+                  merchantId: 7799,
+                  bankBin: "970416",
+                  accountNumber: "99998888",
+                  vaAccountNumber: "99998888",
+                  status: "active",
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+      }
+      return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7799 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    })
+    vi.stubGlobal("fetch", externalConflictFetch)
+
+    const externalResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(externalResult.ok).toBe(false)
+    expect(externalResult.message).toContain("liên kết với một tài khoản khác")
+    expect(externalResult.message).toContain("hi@give.vn")
+    expect(externalResult.message).not.toMatch(/tingee|merchant|webhook|api|\bva\b/i)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
+    expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+
+    // Transient `get-va-paging` failure fails closed with retryable plain-Vietnamese message and zero DB writes.
+    state.serviceCalls.length = 0
+    const probeErrorFetch = vi.fn(async (url: string | URL) => {
+      if (String(url) === "https://open-api.tingee.vn/v1/get-va-paging") {
+        return new Response("Service Unavailable", { status: 503 })
+      }
+      return new Response(JSON.stringify({ code: "00", message: "Success", data: { merchantId: 7800 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    })
+    vi.stubGlobal("fetch", probeErrorFetch)
+
+    const probeErrorResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(probeErrorResult.ok).toBe(false)
+    expect(probeErrorResult.message).toContain("Chưa kết nối được tới cổng xác nhận ngân hàng")
+    expect(state.serviceCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
     expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
 
     // Pre-migration DB (missing organizers.tingee_merchant_id column) fails closed with TINGEE_NOT_ENABLED_MESSAGE and ZERO Tingee API calls.

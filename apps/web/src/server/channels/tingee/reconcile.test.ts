@@ -1347,7 +1347,11 @@ describe("Tingee reconcile alert persistence (DOS/Give#855)", () => {
       p_tingee_link_id: link2.id,
       p_alert_code: "incomplete_paging",
       p_severity: "error",
-      p_dedupe_ref: `link:${link2.id}:day:2026-12-18`,
+      p_dedupe_ref: `link:${link2.id}:deadline:2026-12-18`,
+      p_details: expect.objectContaining({
+        sourceCode: "reconcile_deadline_exceeded",
+        reason: `resume_link:${link2.id}`,
+      }),
     })
     expect(alertCalls[1]).toMatchObject({
       p_receiving_account_id: link1.receiving_account_id,
@@ -1355,5 +1359,202 @@ describe("Tingee reconcile alert persistence (DOS/Give#855)", () => {
       p_dedupe_ref: "tx:tx-card-before-abort",
       p_transaction_id: "tx-card-before-abort",
     })
+  })
+
+  it("deduplicates reconcile_deadline_exceeded across continuation hops via the daily sweep pivot and keeps it distinct from per-link incomplete_paging (DOS/Give#869)", async () => {
+    const now = new Date("2026-12-18T19:00:00.000Z") // VN 2026-12-19 rotates [L1, L2, L3] -> [L2, L3, L1]
+    const link1 = makeLinkRow({ id: LINK_1_ID, receiving_account_id: ACCT_1_ID, tingee_merchant_id: "10042" })
+    const link2 = makeLinkRow({
+      id: LINK_2_ID,
+      receiving_account_id: ACCT_2_ID,
+      tingee_merchant_id: "20099",
+      account_number: "987654321",
+      va_account_number: "9900987654321",
+    })
+    const link3 = makeLinkRow({
+      id: LINK_3_ID,
+      receiving_account_id: ACCT_3_ID,
+      tingee_merchant_id: "30099",
+      account_number: "555666777",
+      va_account_number: "9900555666777",
+    })
+
+    const vaForMerchant = (merchantId?: number) => {
+      if (merchantId === 20099) {
+        return makeVaRecord({ merchantId: 20099, accountNumber: "987654321", vaAccountNumber: "9900987654321" })
+      }
+      if (merchantId === 30099) {
+        return makeVaRecord({ merchantId: 30099, accountNumber: "555666777", vaAccountNumber: "9900555666777" })
+      }
+      return makeVaRecord({ merchantId: 10042 })
+    }
+
+    const seenKeys = new Set<string>()
+    const makeMultiHopDb = (calls: Call[]) =>
+      fakeDb((call) => {
+        if (call.target === "tingee_links") return { data: [link1, link2, link3] }
+        if (call.target === "bank_transactions") return { data: [] }
+        if (call.target === "rpc:record_tingee_reconcile_alert") {
+          const args = op(call, "args")?.[0] as Record<string, unknown>
+          const key = `${args.p_receiving_account_id}:${args.p_alert_code}:${args.p_dedupe_ref}`
+          const existed = seenKeys.has(key)
+          seenKeys.add(key)
+          return { data: { id: "alert-deadline-hop", outcome: existed ? "updated" : "inserted" } }
+        }
+        return undefined
+      }, calls) as unknown as Db
+
+    // Hop 0: pivot is LINK_2_ID; finishes LINK_2_ID (with a per-link paging error) then aborts on LINK_3_ID.
+    const hop0Controller = new AbortController()
+    const hop0Calls: Call[] = []
+    const hop0 = await reconcileTingeeAccounts(makeMultiHopDb(hop0Calls), {
+      client: makeClient({
+        getVaPaging: vi.fn(async (input: TingeeGetVaPagingInput) => {
+          if (input.merchantId === 30099) {
+            hop0Controller.abort()
+            throw new DOMException("The operation was aborted", "AbortError")
+          }
+          return { totalCount: 1, items: [vaForMerchant(input.merchantId)] }
+        }),
+        getTransactionsPaging: vi.fn(async () => ({
+          // totalCount exceeds returned items on an empty page -> triggers per-link `reconcile_incomplete_paging` on LINK_2_ID.
+          totalCount: 50,
+          items: [],
+        })),
+      }),
+      now,
+      concurrency: 1,
+      signal: hop0Controller.signal,
+    })
+
+    expect(hop0.ok).toBe(false)
+    expect(hop0.nextCursor).toBe(`${LINK_2_ID}:${LINK_3_ID}`)
+    const hop0Alerts = hop0Calls
+      .filter((c) => c.target === "rpc:record_tingee_reconcile_alert")
+      .map((c) => op(c, "args")?.[0] as Record<string, unknown>)
+    // Both per-link `incomplete_paging` (`day:2026-12-19`) and sweep `deadline` (`deadline:2026-12-19`) persist without colliding!
+    expect(hop0Alerts).toHaveLength(2)
+    expect(hop0Alerts).toContainEqual(
+      expect.objectContaining({
+        p_receiving_account_id: ACCT_2_ID,
+        p_tingee_link_id: LINK_2_ID,
+        p_alert_code: "incomplete_paging",
+        p_dedupe_ref: `link:${LINK_2_ID}:deadline:2026-12-19`,
+        p_details: expect.objectContaining({
+          sourceCode: "reconcile_deadline_exceeded",
+          reason: `resume_link:${LINK_3_ID}`,
+          skippedCount: 2,
+        }),
+      })
+    )
+    expect(hop0Alerts).toContainEqual(
+      expect.objectContaining({
+        p_receiving_account_id: ACCT_2_ID,
+        p_tingee_link_id: LINK_2_ID,
+        p_alert_code: "incomplete_paging",
+        p_dedupe_ref: `link:${LINK_2_ID}:day:2026-12-19`,
+        p_details: expect.objectContaining({
+          sourceCode: "reconcile_incomplete_paging",
+        }),
+      })
+    )
+
+    // Hop 1: resumes from `${LINK_2_ID}:${LINK_3_ID}`, finishes LINK_3_ID, then aborts on LINK_1_ID.
+    // Must upsert the EXACT same pivot-anchored row (`ACCT_2_ID`, `link:${LINK_2_ID}:deadline:2026-12-19`).
+    const hop1Controller = new AbortController()
+    const hop1Calls: Call[] = []
+    const hop1 = await reconcileTingeeAccounts(makeMultiHopDb(hop1Calls), {
+      client: makeClient({
+        getVaPaging: vi.fn(async (input: TingeeGetVaPagingInput) => {
+          if (input.merchantId === 10042) {
+            hop1Controller.abort()
+            throw new DOMException("The operation was aborted", "AbortError")
+          }
+          return { totalCount: 1, items: [vaForMerchant(input.merchantId)] }
+        }),
+      }),
+      now,
+      startFromLinkId: hop0.nextCursor,
+      concurrency: 1,
+      signal: hop1Controller.signal,
+    })
+
+    expect(hop1.ok).toBe(false)
+    expect(hop1.nextCursor).toBe(`${LINK_2_ID}:${LINK_1_ID}`)
+    const hop1Alerts = hop1Calls
+      .filter((c) => c.target === "rpc:record_tingee_reconcile_alert")
+      .map((c) => op(c, "args")?.[0] as Record<string, unknown>)
+    expect(hop1Alerts).toHaveLength(1)
+    expect(hop1Alerts[0]).toMatchObject({
+      p_receiving_account_id: ACCT_2_ID,
+      p_tingee_link_id: LINK_2_ID,
+      p_alert_code: "incomplete_paging",
+      p_dedupe_ref: `link:${LINK_2_ID}:deadline:2026-12-19`,
+      p_details: expect.objectContaining({
+        sourceCode: "reconcile_deadline_exceeded",
+        reason: `resume_link:${LINK_1_ID}`,
+        skippedCount: 1,
+      }),
+    })
+
+    // Hop 2: finishes LINK_1_ID cleanly -> zero deadline alerts emitted.
+    const hop2Calls: Call[] = []
+    const hop2 = await reconcileTingeeAccounts(makeMultiHopDb(hop2Calls), {
+      client: makeClient({
+        getVaPaging: vi.fn(async (input: TingeeGetVaPagingInput) => ({
+          totalCount: 1,
+          items: [vaForMerchant(input.merchantId)],
+        })),
+      }),
+      now,
+      startFromLinkId: hop1.nextCursor,
+      concurrency: 1,
+    })
+    expect(hop2.ok).toBe(true)
+    expect(hop2.nextCursor).toBeNull()
+    expect(hop2Calls.filter((c) => c.target === "rpc:record_tingee_reconcile_alert")).toHaveLength(0)
+  })
+
+  it("accurately counts alertsAlreadyDismissed alongside alertsPersisted and alertsSuppressedByWebhook (DOS/Give#869)", async () => {
+    const now = new Date("2026-12-17T19:00:00.000Z")
+    const db = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [makeLinkRow()] }
+      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "rpc:record_tingee_reconcile_alert") {
+        const args = op(call, "args")?.[0] as Record<string, unknown>
+        if (args.p_transaction_id === "tx-card-dismissed-1" || args.p_transaction_id === "tx-card-dismissed-2") {
+          return { data: { id: "alert-dismissed", outcome: "already_dismissed" } }
+        }
+        if (args.p_transaction_id === "tx-card-parked") {
+          return { data: { id: null, outcome: "suppressed_by_parked_webhook" } }
+        }
+        if (args.p_transaction_id === "tx-usd-updated") {
+          return { data: { id: "alert-updated", outcome: "updated" } }
+        }
+        return { data: { id: "alert-inserted", outcome: "inserted" } }
+      }
+      return undefined
+    }) as unknown as Db
+
+    const client = makeClient({
+      getTransactionsPaging: vi.fn(async () => ({
+        totalCount: 5,
+        items: [
+          makeApiTx({ transactionId: "tx-card-inserted", cashFlowSource: "card" }),
+          makeApiTx({ transactionId: "tx-usd-updated", currency: "USD" }),
+          makeApiTx({ transactionId: "tx-card-dismissed-1", cashFlowSource: "card" }),
+          makeApiTx({ transactionId: "tx-card-dismissed-2", cashFlowSource: "card" }),
+          makeApiTx({ transactionId: "tx-card-parked", cashFlowSource: "card" }),
+        ],
+      })),
+    })
+
+    const summary = await reconcileTingeeAccounts(db, { client, now })
+    expect(summary.ok).toBe(true)
+    expect(summary.alertsPersisted).toBe(2)
+    expect(summary.alertsAlreadyDismissed).toBe(2)
+    expect(summary.alertsSuppressedByWebhook).toBe(1)
+    expect(summary.alertsPersistenceFailed).toBe(0)
+    expect(summary.alertsDroppedByCap).toBe(0)
   })
 })

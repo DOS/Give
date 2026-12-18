@@ -5,7 +5,7 @@ import { InboundError } from "@/server/inbound"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 import { TINGEE_ACB_BIN, TINGEE_TECHCOMBANK_BIN, TINGEE_VIETINBANK_BIN } from "./banks"
-import type { TingeeClient, TingeeVaAccountRecord } from "./client"
+import { TingeeApiError, type TingeeClient, type TingeeVaAccountRecord } from "./client"
 import type { TingeeConfig } from "./config"
 import {
   confirmTingeeBankLinkWebhook,
@@ -42,7 +42,7 @@ const CONFIG: TingeeConfig = {
 function makeMockClient(overrides: Partial<TingeeClient> = {}): TingeeClient {
   return {
     getTransactionsPaging: vi.fn(),
-    getVaPaging: vi.fn(),
+    getVaPaging: vi.fn().mockResolvedValue({ totalCount: 0, items: [] }),
     createDebit: vi.fn(),
     createMerchant: vi.fn(),
     createBankLinkSession: vi.fn(),
@@ -372,10 +372,11 @@ describe("startTingeeBankLinkSession", () => {
     }, calls) as unknown as Db
 
     const createMerchant = vi.fn().mockResolvedValueOnce({ merchantId: 7788 })
+    const getVaPaging = vi.fn().mockResolvedValueOnce({ totalCount: 0, items: [] })
     const createBankLinkSession = vi.fn().mockResolvedValueOnce({
       url: "https://bank-link.tingee.vn?token=sub",
     })
-    const client = makeMockClient({ createMerchant, createBankLinkSession })
+    const client = makeMockClient({ createMerchant, getVaPaging, createBankLinkSession })
     const configAutoProvision: TingeeConfig = {
       ...CONFIG,
       merchantId: undefined,
@@ -399,6 +400,7 @@ describe("startTingeeBankLinkSession", () => {
     )
 
     expect(createMerchant).toHaveBeenCalledTimes(1)
+    expect(getVaPaging).toHaveBeenCalledWith({ merchantId: 7788, skipCount: 0, maxResultCount: 1 }, undefined)
     const [merchantArg] = createMerchant.mock.calls[0]
     expect(merchantArg).toMatchObject({
       name: "Quỹ Minh Bạch",
@@ -856,6 +858,148 @@ describe("startTingeeBankLinkSession", () => {
       ).rejects.toMatchObject({ code: "TINGEE_ORGANIZER_NOT_VERIFIED" })
     }
     expect(anonCreateMerchant).not.toHaveBeenCalled()
+  })
+
+  it("guards against adopting pre-existing external sub-merchants, fails closed on transient getVaPaging errors, and retries safely after transient merchant persist failure (DOS/Give#869)", async () => {
+    const configAuto: TingeeConfig = {
+      ...CONFIG,
+      merchantId: undefined,
+      shopId: undefined,
+      autoProvisionSubMerchant: true,
+    }
+    const baseInput = {
+      receivingAccountId: ACCOUNT_ID,
+      bankBin: TINGEE_ACB_BIN,
+      accountNumber: "16888899",
+      organizerUserId: ORGANIZER_USER_ID,
+      organizerVerified: true,
+      organizerName: "Quỹ Minh Bạch",
+      organizerPhone: "0901234567",
+    }
+
+    // 1. Pre-existing external sub-merchant (`getVaPaging` returns totalCount > 0) MUST fail closed with
+    //    TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT BEFORE calling set_organizer_tingee_merchant_id or createBankLinkSession.
+    const externalCalls: Call[] = []
+    const externalDb = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }, externalCalls) as unknown as Db
+    const externalCreateMerchant = vi.fn().mockResolvedValueOnce({ merchantId: 9500 })
+    const externalGetVaPaging = vi.fn().mockResolvedValueOnce({
+      totalCount: 1,
+      items: [makeVaRecord({ merchantId: 9500 })],
+    })
+    const externalCreateBankLink = vi.fn()
+    const externalClient = makeMockClient({
+      createMerchant: externalCreateMerchant,
+      getVaPaging: externalGetVaPaging,
+      createBankLinkSession: externalCreateBankLink,
+    })
+
+    await expect(
+      startTingeeBankLinkSession(externalDb, baseInput, {
+        client: externalClient,
+        loadConfig: () => configAuto,
+        generateNonce: () => NONCE,
+      })
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof TingeeLinkError && err.code === "TINGEE_MERCHANT_PHONE_EXTERNAL_CONFLICT"
+    )
+    expect(externalCreateMerchant).toHaveBeenCalledTimes(1)
+    expect(externalGetVaPaging).toHaveBeenCalledWith({ merchantId: 9500, skipCount: 0, maxResultCount: 1 }, undefined)
+    expect(externalCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
+    expect(externalCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+    expect(externalCreateBankLink).not.toHaveBeenCalled()
+
+    // 2. Transient `getVaPaging` failure right after `createMerchant` MUST fail closed without adopting the merchant.
+    const probeErrCalls: Call[] = []
+    const probeErrDb = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return { data: null }
+    }, probeErrCalls) as unknown as Db
+    const probeErrCreateBankLink = vi.fn()
+    const probeErrClient = makeMockClient({
+      createMerchant: vi.fn().mockResolvedValueOnce({ merchantId: 9501 }),
+      getVaPaging: vi
+        .fn()
+        .mockRejectedValueOnce(new TingeeApiError("TINGEE_API_HTTP_ERROR", { httpStatus: 503, retryable: true })),
+      createBankLinkSession: probeErrCreateBankLink,
+    })
+
+    await expect(
+      startTingeeBankLinkSession(probeErrDb, baseInput, {
+        client: probeErrClient,
+        loadConfig: () => configAuto,
+        generateNonce: () => NONCE,
+      })
+    ).rejects.toBeInstanceOf(TingeeApiError)
+    expect(probeErrCalls.some((c) => c.target === "rpc:set_organizer_tingee_merchant_id")).toBe(false)
+    expect(probeErrCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+    expect(probeErrCreateBankLink).not.toHaveBeenCalled()
+
+    // 3. Retrying after a transient `set_organizer_tingee_merchant_id` DB error safely re-receives the idempotent
+    //    merchantId from `createMerchant`, passes the empty `getVaPaging` check, persists it, and succeeds.
+    let persistAttempt = 0
+    const retryCalls: Call[] = []
+    const retryDb = fakeDb((call) => {
+      if (call.target === "organizers") return { data: { tingee_merchant_id: null } }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT_ID }] }
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:set_organizer_tingee_merchant_id") {
+        persistAttempt += 1
+        if (persistAttempt === 1) {
+          return { data: null, error: { code: "57014", message: "statement timeout" } }
+        }
+        return { data: null }
+      }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }, retryCalls) as unknown as Db
+    const retryCreateMerchant = vi.fn().mockResolvedValue({ merchantId: 9502 })
+    const retryGetVaPaging = vi.fn().mockResolvedValue({ totalCount: 0, items: [] })
+    const retryCreateBankLink = vi.fn().mockResolvedValue({
+      url: "https://bank-link.tingee.vn?token=retry-ok",
+    })
+    const retryClient = makeMockClient({
+      createMerchant: retryCreateMerchant,
+      getVaPaging: retryGetVaPaging,
+      createBankLinkSession: retryCreateBankLink,
+    })
+
+    // First attempt fails transiently at persist step — never creates pending link or bank-link session.
+    await expect(
+      startTingeeBankLinkSession(retryDb, baseInput, {
+        client: retryClient,
+        loadConfig: () => configAuto,
+        generateNonce: () => NONCE,
+      })
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof TingeeRpcError &&
+        err.code === "TINGEE_DB_SET_ORGANIZER_TINGEE_MERCHANT_ID_FAILED" &&
+        err.retryable
+    )
+    expect(retryCreateBankLink).not.toHaveBeenCalled()
+
+    // Second attempt retries cleanly, passes empty getVaPaging check, persists 9502, and opens bank-link session.
+    const recovered = await startTingeeBankLinkSession(retryDb, baseInput, {
+      client: retryClient,
+      loadConfig: () => configAuto,
+      generateNonce: () => NONCE,
+    })
+    expect(recovered).toMatchObject({
+      linkId: LINK_ID,
+      sessionUrl: "https://bank-link.tingee.vn?token=retry-ok",
+    })
+    expect(retryCreateMerchant).toHaveBeenCalledTimes(2)
+    expect(retryGetVaPaging).toHaveBeenCalledTimes(2)
+    expect(retryGetVaPaging).toHaveBeenLastCalledWith({ merchantId: 9502, skipCount: 0, maxResultCount: 1 }, undefined)
+    expect(retryCreateBankLink).toHaveBeenCalledTimes(1)
+    expect(retryCreateBankLink.mock.calls[0][0].merchantId).toBe(9502)
   })
 })
 
