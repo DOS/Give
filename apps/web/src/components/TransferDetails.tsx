@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
 import { SaveQrButton } from "@/components/SaveQrButton"
+import { InfoTip } from "@/components/ui/InfoTip"
 import { RefCode } from "@/components/ui/RefCode"
 import { bankLabel } from "@/lib/banks"
 import { formatVnd } from "@/lib/format"
@@ -47,12 +48,14 @@ export function formatFullTransferDetails({
 
 function Row({
   label,
+  labelAside,
   value,
   copy,
   copyName,
   emphasis,
 }: {
   label: string
+  labelAside?: ReactNode
   value: string
   copy?: string
   /** What the copy button copies, for screen readers ("số tài khoản"). */
@@ -62,7 +65,16 @@ function Row({
 }) {
   return (
     <div className={clsx("py-3", emphasis && "mt-2 rounded-md bg-warning-soft px-3")}>
-      <dt className={clsx("text-sm", emphasis ? "font-semibold text-fg" : "text-muted")}>{label}</dt>
+      <dt
+        className={clsx(
+          "text-sm",
+          labelAside && "flex items-center gap-1.5",
+          emphasis ? "font-semibold text-fg" : "text-muted"
+        )}
+      >
+        {label}
+        {labelAside}
+      </dt>
       <dd className="mt-1 flex flex-wrap items-center justify-between gap-3">
         {emphasis ? (
           <RefCode size="lg">{value}</RefCode>
@@ -91,6 +103,7 @@ export function TransferDetails({
   amount,
   reference,
   footnote,
+  isAutomatedReceivingNumber = false,
 }: {
   svg: string
   filename: string
@@ -101,8 +114,17 @@ export function TransferDetails({
   amount: number
   reference: string
   footnote: ReactNode
+  /**
+   * True when `accountNumber` is a bank-issued automated-confirmation receiving
+   * number that routes directly into the organizer's real bank account.
+   */
+  isAutomatedReceivingNumber?: boolean
 }) {
   const fullTransferText = formatFullTransferDetails({ bankBin, accountNumber, accountName, amount, reference })
+  const trimmedAccountName = accountName.trim()
+  const organizerAccountPhrase = trimmedAccountName
+    ? `tài khoản của ${trimmedAccountName}`
+    : "tài khoản của người tổ chức"
 
   return (
     <section aria-labelledby="transfer-title" className="card">
@@ -131,7 +153,21 @@ export function TransferDetails({
         <div className="min-w-0">
           <dl className="divide-y divide-border">
             <Row label="Ngân hàng" value={formatTransferBankLabel(bankBin)} />
-            <Row label="Số tài khoản" value={accountNumber} copy={accountNumber} copyName="số tài khoản" />
+            <Row
+              label="Số tài khoản"
+              labelAside={
+                isAutomatedReceivingNumber ? (
+                  <InfoTip label="Giải thích số tài khoản nhận xác nhận tự động">
+                    Đây là số tài khoản nhận xác nhận tự động do ngân hàng của người tổ chức cấp. Tiền bạn chuyển đi
+                    thẳng vào {organizerAccountPhrase} tại cùng ngân hàng và được Give ghi nhận ngay — Give không giữ
+                    tiền.
+                  </InfoTip>
+                ) : undefined
+              }
+              value={accountNumber}
+              copy={accountNumber}
+              copyName="số tài khoản"
+            />
             <Row label="Chủ tài khoản" value={accountName} />
             <Row label="Số tiền" value={formatVnd(amount)} copy={String(amount)} copyName="số tiền" />
             <Row

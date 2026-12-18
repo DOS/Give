@@ -70,6 +70,10 @@ export function buildServerPosterData({
 
   if (allowVietQr && account) {
     try {
+      // Static printable/shared posters are long-lived artifacts with no `GV` reference
+      // code, so always encode the organizer's real bank account rather than a Tingee VA
+      // receiving number (which gives no automatic code matching and can be deleted on
+      // unlink, invalidating already printed/shared posters).
       const payload = encodeVietQr({
         bankBin: account.bank_bin,
         consumerId: account.account_number,

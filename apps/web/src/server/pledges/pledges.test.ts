@@ -39,10 +39,48 @@ describe("pledgePayment", () => {
       received_amount: 200_000,
       amount_due: 300_000,
       payment_due_at: "2026-11-10T00:00:00Z",
-      account: { bank_bin: "970436", account_number: "0123456789", account_name: "NGUYEN VAN A" },
+      account: {
+        bank_bin: "970436",
+        account_number: "0123456789",
+        account_name: "NGUYEN VAN A",
+        tingee_va_account_number: null,
+        tingee_link_mode: null,
+      },
     })
     expect(calls[0].target).toBe("rpc:pledge_payment")
     expect(op(calls[0], "args")).toEqual([{ p_contribution_id: PLEDGE, p_user_id: USER }])
+  })
+
+  it("reads active Tingee VA metadata and falls back cleanly on pre-migration databases (42703/PGRST204)", async () => {
+    const vaDb = fakeDb(() => ({
+      data: { ...paymentRow, tingee_va_account_number: "VQR963388002", tingee_link_mode: "va" },
+    }))
+    expect((await pledgePayment(vaDb as never, PLEDGE, USER))?.account).toEqual({
+      bank_bin: "970436",
+      account_number: "0123456789",
+      account_name: "NGUYEN VAN A",
+      tingee_va_account_number: "VQR963388002",
+      tingee_link_mode: "va",
+    })
+
+    for (const code of ["42703", "PGRST204"]) {
+      const calls: Call[] = []
+      const preMigDb = fakeDb((call) => {
+        const selected = String(op(call, "select")?.[0] ?? "")
+        if (selected.includes("tingee_va_account_number")) {
+          return { error: { code, message: "column does not exist" } }
+        }
+        return { data: paymentRow }
+      }, calls)
+      expect((await pledgePayment(preMigDb as never, PLEDGE, USER))?.account).toEqual({
+        bank_bin: "970436",
+        account_number: "0123456789",
+        account_name: "NGUYEN VAN A",
+        tingee_va_account_number: null,
+        tingee_link_mode: null,
+      })
+      expect(calls).toHaveLength(2)
+    }
   })
 
   it.each([

@@ -235,14 +235,82 @@ describe("startTingeeBankLinkSession", () => {
       )
     ).rejects.toMatchObject({ code: "TINGEE_MERCHANT_ID_REQUIRED" })
 
-    // Gates VA-only banks (e.g. MBBank 970422) until donor VietQR supports VAs
-    await expect(
-      startTingeeBankLinkSession(
-        emptyDb,
-        { receivingAccountId: ACCOUNT_ID, bankBin: "970422", accountNumber: "16888899" },
-        { client, loadConfig: () => ({ ...CONFIG, enabledBankBins: new Set([TINGEE_ACB_BIN, "970422"]) }) }
+    // Pre-migration DB guard: VA-mode banks fail closed with TINGEE_VA_SCHEMA_NOT_READY when
+    // `give.payment_account` has not yet been migrated to return `tingee_va_account_number` / `tingee_link_mode`.
+    for (const code of ["42703", "PGRST204"]) {
+      const unmigratedDb = fakeDb((call) => {
+        if (call.target === "rpc:payment_account") {
+          return { error: { code, message: "column payment_account.tingee_va_account_number does not exist" } }
+        }
+        return { data: [] }
+      }) as unknown as Db
+      const unmigratedClient = makeMockClient()
+      await expect(
+        startTingeeBankLinkSession(
+          unmigratedDb,
+          { receivingAccountId: ACCOUNT_ID, bankBin: "970422", accountNumber: "16888899" },
+          {
+            client: unmigratedClient,
+            loadConfig: () => ({ ...CONFIG, enabledBankBins: new Set([TINGEE_ACB_BIN, "970422"]) }),
+          }
+        )
+      ).rejects.toMatchObject({ code: "TINGEE_VA_SCHEMA_NOT_READY" })
+      expect(unmigratedClient.createBankLinkSession).not.toHaveBeenCalled()
+    }
+
+    // Allows enabled Tier 2 VA banks (e.g. MBBank 970422) and returns linkMode: "va"
+    const vaDb = fakeDb((call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_ID }
+      return { data: null }
+    }) as unknown as Db
+    const vaClient = makeMockClient({
+      createBankLinkSession: vi.fn().mockResolvedValue({ url: "https://bank-link.tingee.vn?token=mb-va" }),
+    })
+    const mbStarted = await startTingeeBankLinkSession(
+      vaDb,
+      { receivingAccountId: ACCOUNT_ID, bankBin: "970422", accountNumber: "16888899", accountType: "business-account" },
+      { client: vaClient, loadConfig: () => ({ ...CONFIG, enabledBankBins: new Set([TINGEE_ACB_BIN, "970422"]) }) }
+    )
+    expect(mbStarted).toMatchObject({
+      linkId: LINK_ID,
+      bankCode: "MB",
+      linkMode: "va",
+      sessionUrl: "https://bank-link.tingee.vn?token=mb-va",
+    })
+
+    // Per-bank account-type guard: Vietcombank (970436) and VPBank (970432) allow personal-account only
+    const restrictedConfig = () => ({
+      ...CONFIG,
+      enabledBankBins: new Set([TINGEE_ACB_BIN, "970436", "970432"]),
+    })
+    for (const restrictedBin of ["970436", "970432"]) {
+      for (const blockedType of ["business-account", "business-household-account"] as const) {
+        await expect(
+          startTingeeBankLinkSession(
+            vaDb,
+            {
+              receivingAccountId: ACCOUNT_ID,
+              bankBin: restrictedBin,
+              accountNumber: "0011012345678",
+              accountType: blockedType,
+            },
+            { client: vaClient, loadConfig: restrictedConfig }
+          )
+        ).rejects.toMatchObject({ code: "TINGEE_ACCOUNT_TYPE_UNSUPPORTED" })
+      }
+      const personalOk = await startTingeeBankLinkSession(
+        vaDb,
+        {
+          receivingAccountId: ACCOUNT_ID,
+          bankBin: restrictedBin,
+          accountNumber: "0011012345678",
+          accountType: "personal-account",
+        },
+        { client: vaClient, loadConfig: restrictedConfig }
       )
-    ).rejects.toMatchObject({ code: "TINGEE_VA_LINK_NOT_READY" })
+      expect(personalOk.linkMode).toBe("va")
+    }
 
     // Active link refuses new session
     const activeDb = fakeDb((call) => {
@@ -273,11 +341,20 @@ describe("startTingeeBankLinkSession", () => {
       )
     ).rejects.toMatchObject({ code: "TINGEE_BANK_UNSUPPORTED" })
 
-    // Supported bank not yet enabled in TINGEE_ENABLED_BANKS is refused cleanly
+    // VietinBank (970415) is explicitly excluded until Dynamic QR / billId matching exists
     await expect(
       startTingeeBankLinkSession(
         activeDb,
         { receivingAccountId: ACCOUNT_ID, bankBin: TINGEE_VIETINBANK_BIN, accountNumber: "101012345678" },
+        { client, loadConfig: () => ({ ...CONFIG, enabledBankBins: new Set([TINGEE_ACB_BIN, TINGEE_VIETINBANK_BIN]) }) }
+      )
+    ).rejects.toMatchObject({ code: "TINGEE_BANK_UNSUPPORTED" })
+
+    // Linkable bank not yet enabled in TINGEE_ENABLED_BANKS is refused cleanly
+    await expect(
+      startTingeeBankLinkSession(
+        activeDb,
+        { receivingAccountId: ACCOUNT_ID, bankBin: "970423", accountNumber: "101012345678" },
         { client, loadConfig: () => CONFIG }
       )
     ).rejects.toMatchObject({ code: "TINGEE_BANK_NOT_ENABLED" })

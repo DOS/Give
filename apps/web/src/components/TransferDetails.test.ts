@@ -134,4 +134,26 @@ describe("TransferDetails (DOS/Give#727, DOS/Give#17, DOS/Give#796)", () => {
     expect(writeText).toHaveBeenCalledWith(expectedText)
     expect(copyAllBtn.querySelector('[aria-live="polite"]')?.textContent).toBe("Đã chép")
   })
+
+  it("shows a plain-Vietnamese InfoTip with zero jargon when isAutomatedReceivingNumber is true (DOS/Give#863)", () => {
+    const standardHtml = renderToStaticMarkup(createElement(TransferDetails, BASE_PROPS))
+    expect(standardHtml).not.toContain('data-slot="infotip"')
+
+    const automatedHtml = renderToStaticMarkup(
+      createElement(TransferDetails, {
+        ...BASE_PROPS,
+        accountNumber: "VQR963388001",
+        isAutomatedReceivingNumber: true,
+      })
+    )
+    expect(automatedHtml).toContain("VQR963388001")
+    expect(automatedHtml).toContain('data-slot="infotip"')
+    expect(automatedHtml).toContain("Giải thích số tài khoản nhận xác nhận tự động")
+    expect(automatedHtml).toContain("QUY BUA TRUA CHO EM")
+    expect(automatedHtml).toContain("Give không giữ tiền")
+    for (const banned of ["Virtual Account", "Zero-Custody", "webhook", "1133", "API"]) {
+      expect(automatedHtml).not.toContain(banned)
+    }
+    expect(automatedHtml).not.toMatch(/\bVA\b/)
+  })
 })

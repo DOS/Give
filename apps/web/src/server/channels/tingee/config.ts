@@ -1,6 +1,6 @@
 import "server-only"
 
-import { isTechcombankBin, isTingeeSupportedBankBin, TINGEE_ACB_BIN, TINGEE_BAOKIM_CODE } from "./banks"
+import { isTechcombankBin, isTingeeLinkableBankBin, isVietinBankBin, TINGEE_ACB_BIN, TINGEE_BAOKIM_CODE } from "./banks"
 
 /**
  * Fail-closed server configuration for Tingee Open API v1 and webhooks
@@ -103,7 +103,12 @@ function parseEnabledBanks(raw: string | undefined): ReadonlySet<string> {
   }
   const bins = new Set<string>()
   for (const bin of items) {
-    if (bin.toUpperCase() === TINGEE_BAOKIM_CODE || isTechcombankBin(bin) || !isTingeeSupportedBankBin(bin)) {
+    if (
+      bin.toUpperCase() === TINGEE_BAOKIM_CODE ||
+      isTechcombankBin(bin) ||
+      isVietinBankBin(bin) ||
+      !isTingeeLinkableBankBin(bin)
+    ) {
       throw new TingeeConfigError("TINGEE_CONFIG_INVALID_ENABLED_BANKS", "TINGEE_ENABLED_BANKS")
     }
     bins.add(bin)
@@ -194,5 +199,6 @@ export function isTingeeConfigured(env: EnvSource = process.env): boolean {
 }
 
 export function isTingeeBankEnabled(bankBin: string, config: Pick<TingeeConfig, "enabledBankBins">): boolean {
-  return config.enabledBankBins.has(bankBin.trim())
+  const trimmed = bankBin.trim()
+  return isTingeeLinkableBankBin(trimmed) && config.enabledBankBins.has(trimmed)
 }

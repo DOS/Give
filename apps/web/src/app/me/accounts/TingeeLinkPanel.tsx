@@ -15,6 +15,7 @@ import {
   type StartTingeeLinkResult,
   type TingeeUiConfig,
 } from "@/lib/tingee-links"
+import { allowedTingeeAccountTypesForBank, tingeeBankByBin } from "@/lib/tingee-banks"
 
 export interface TingeeLinkPanelProps {
   bankBin: string | null
@@ -78,6 +79,28 @@ export function TingeeLinkPanel({
 
   if (isCrypto || !bankBin) return null
 
+  const bankCap = tingeeBankByBin(bankBin)
+  const allowedAccountTypes = allowedTingeeAccountTypesForBank(bankBin)
+  const hasRestrictedAccountTypes =
+    allowedAccountTypes.length > 0 && allowedAccountTypes.length < TINGEE_ACCOUNT_TYPE_OPTIONS.length
+  const effectiveAccountType: OrganizerTingeeAccountType =
+    allowedAccountTypes.length > 0 && !allowedAccountTypes.includes(accountType) ? allowedAccountTypes[0] : accountType
+  const isVaBank = bankCap?.linkMode === "va"
+  const enabledBankNames = [
+    ...new Set(
+      tingeeUiConfig.enabledBankBins
+        .map((bin) => tingeeBankByBin(bin)?.name)
+        .filter((name): name is string => Boolean(name))
+    ),
+  ]
+  const activeAutomatedNumber =
+    link?.status === "active" &&
+    link.link_mode === "va" &&
+    link.va_account_number.trim() !== "" &&
+    link.va_account_number.trim() !== link.account_number.trim()
+      ? link.va_account_number.trim()
+      : null
+
   const bankEnabled = tingeeUiConfig.configured && tingeeUiConfig.enabledBankBins.includes(bankBin)
   const needsValidPhone = tingeeUiConfig.needsValidPhone === true
   const canStart = isVerifiedAndUsable && bankEnabled && !needsValidPhone
@@ -93,7 +116,7 @@ export function TingeeLinkPanel({
     setStartError(null)
     setDismissedUnlinkNotice(true)
     startTransition(async () => {
-      const result = await startAction(accountType)
+      const result = await startAction(effectiveAccountType)
       if (!result.ok) {
         setStartError(result.message)
         return
@@ -105,6 +128,44 @@ export function TingeeLinkPanel({
       window.location.assign(result.url)
     })
   }
+
+  const accountTypeSelect = (
+    <div className="sm:min-w-60">
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={selectId} className="label text-sm">
+          Loại tài khoản ngân hàng
+        </label>
+        {hasRestrictedAccountTypes && (
+          <InfoTip label={`Giải thích loại tài khoản được hỗ trợ cho ${bankName}`}>
+            Với {bankName}, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân. Tài khoản hộ kinh doanh và doanh
+            nghiệp vẫn hoạt động bình thường bằng hình thức tải sao kê ngân hàng.
+          </InfoTip>
+        )}
+        {isVaBank && (
+          <InfoTip label={`Giải thích cách nhận chuyển khoản tự động với ${bankName}`}>
+            Với {bankName}, ngân hàng sẽ cấp một số tài khoản nhận riêng gắn liền với tài khoản của bạn để Give tự động
+            ghi nhận chuyển khoản. Tiền ủng hộ vẫn đi thẳng vào tài khoản của bạn ngay lập tức; Give không giữ tiền.
+          </InfoTip>
+        )}
+      </div>
+      <select
+        id={selectId}
+        value={effectiveAccountType}
+        onChange={(e) => setAccountType(e.target.value as OrganizerTingeeAccountType)}
+        className="field"
+        disabled={isStarting}
+      >
+        {TINGEE_ACCOUNT_TYPE_OPTIONS.map((opt) => {
+          const isAllowed = allowedAccountTypes.length === 0 || allowedAccountTypes.includes(opt.value)
+          return (
+            <option key={opt.value} value={opt.value} disabled={!isAllowed}>
+              {isAllowed ? opt.label : `${opt.label} (chưa hỗ trợ kết nối tự động)`}
+            </option>
+          )
+        })}
+      </select>
+    </div>
+  )
 
   return (
     <div className="space-y-3 border-t border-border pt-4">
@@ -152,6 +213,18 @@ export function TingeeLinkPanel({
               </span>
             )}
           </div>
+          {activeAutomatedNumber && (
+            <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+              <span>
+                Số nhận tự động:{" "}
+                <span className="font-mono font-semibold text-fg tabular-nums">{activeAutomatedNumber}</span>
+              </span>
+              <InfoTip label="Giải thích số tài khoản nhận xác nhận tự động">
+                Ngân hàng cấp số nhận riêng này cho tài khoản của bạn để xác nhận chuyển khoản tự động. Tiền ủng hộ vẫn
+                vào thẳng tài khoản chính của bạn ngay lập tức; Give không giữ tiền.
+              </InfoTip>
+            </div>
+          )}
           <div>
             <Button ref={unlinkTriggerRef} type="button" variant="secondary" onClick={() => setConfirmUnlinkOpen(true)}>
               Ngắt kết nối tự động
@@ -166,24 +239,7 @@ export function TingeeLinkPanel({
           </p>
           {canStart && (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="sm:min-w-60">
-                <label htmlFor={selectId} className="label text-sm">
-                  Loại tài khoản ngân hàng
-                </label>
-                <select
-                  id={selectId}
-                  value={accountType}
-                  onChange={(e) => setAccountType(e.target.value as OrganizerTingeeAccountType)}
-                  className="field"
-                  disabled={isStarting}
-                >
-                  {TINGEE_ACCOUNT_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {accountTypeSelect}
               <Button
                 type="button"
                 variant="secondary"
@@ -223,8 +279,9 @@ export function TingeeLinkPanel({
             <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
               <span>{bankName} hiện chưa hỗ trợ kết nối tự động — bạn vẫn tải sao kê ngân hàng như bình thường.</span>
               <InfoTip label="Giải thích phạm vi ngân hàng hỗ trợ kết nối tự động">
-                Hiện Give mở kết nối tự động trước cho ngân hàng ACB. Các ngân hàng khác như Techcombank vẫn dùng tải
-                sao kê ngân hàng đầy đủ và minh bạch như bình thường.
+                {enabledBankNames.length > 0
+                  ? `Hiện Give hỗ trợ kết nối tự động cho ${enabledBankNames.join(", ")}. Các ngân hàng khác vẫn dùng tải sao kê ngân hàng đầy đủ và minh bạch như bình thường.`
+                  : "Hiện chưa có ngân hàng nào bật kết nối tự động. Bạn vẫn dùng tải sao kê ngân hàng đầy đủ và minh bạch như bình thường."}
               </InfoTip>
             </div>
           ) : needsValidPhone ? (
@@ -247,24 +304,7 @@ export function TingeeLinkPanel({
             </div>
           ) : (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="sm:min-w-60">
-                <label htmlFor={selectId} className="label text-sm">
-                  Loại tài khoản ngân hàng
-                </label>
-                <select
-                  id={selectId}
-                  value={accountType}
-                  onChange={(e) => setAccountType(e.target.value as OrganizerTingeeAccountType)}
-                  className="field"
-                  disabled={isStarting}
-                >
-                  {TINGEE_ACCOUNT_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {accountTypeSelect}
               <Button
                 type="button"
                 variant="secondary"
@@ -308,7 +348,9 @@ export function TingeeLinkPanel({
         <p className="text-sm text-fg">
           {link?.status === "pending"
             ? "Phiên chờ xác nhận ngân hàng hiện tại sẽ bị hủy. Bạn có thể bắt đầu kết nối lại bất cứ lúc nào."
-            : "Give sẽ ngừng nhận và không lưu thêm thông báo chuyển khoản tự động cho tài khoản này. Các giao dịch đã ghi nhận vẫn giữ nguyên, và bạn tiếp tục cập nhật bằng cách tải sao kê ngân hàng. Nếu muốn hủy hoàn toàn quyền chia sẻ biến động phía ngân hàng, bạn có thể tắt thêm trong ứng dụng ngân hàng của mình."}
+            : activeAutomatedNumber
+              ? "Give sẽ ngừng nhận và không lưu thêm thông báo chuyển khoản tự động cho tài khoản này. Số tài khoản nhận tự động sẽ ngừng hoạt động và các ảnh mã QR đã lưu trước đó chứa số này sẽ không còn chuyển khoản được; các giao dịch mới trên trang chiến dịch sẽ tự chuyển về số tài khoản chính của bạn. Các giao dịch đã ghi nhận vẫn giữ nguyên, và bạn tiếp tục cập nhật bằng cách tải sao kê ngân hàng."
+              : "Give sẽ ngừng nhận và không lưu thêm thông báo chuyển khoản tự động cho tài khoản này. Các giao dịch đã ghi nhận vẫn giữ nguyên, và bạn tiếp tục cập nhật bằng cách tải sao kê ngân hàng. Nếu muốn hủy hoàn toàn quyền chia sẻ biến động phía ngân hàng, bạn có thể tắt thêm trong ứng dụng ngân hàng của mình."}
         </p>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <Button type="button" variant="secondary" disabled={isUnlinking} onClick={() => setConfirmUnlinkOpen(false)}>

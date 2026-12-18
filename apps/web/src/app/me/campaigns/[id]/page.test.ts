@@ -2518,6 +2518,75 @@ describe("EditCampaignPage 4-stage readiness, live VietQR donor preview & InfoTi
       "Chưa tạo được mã QR minh họa"
     )
   })
+
+  it("shows the active VA receiving number in the donor VietQR preview with InfoTip while keeping real account on AccountRow (DOS/Give#863)", async () => {
+    const bound = accountWithDisabledBinding()[0]
+    const vaPreview = buildBoundAccountVietQrPreview(
+      { bank_bin: "970436", account_number: "0011012345678", account_name: "NGUYEN THI DAO" },
+      { status: "active", link_mode: "va", va_account_number: "VQR963388003" }
+    )
+    expect(vaPreview.accountNumber).toBe("VQR963388003")
+    expect(vaPreview.isAutomatedReceivingNumber).toBe(true)
+    expect(vaPreview.svg).toContain("<svg")
+
+    const pendingPreview = buildBoundAccountVietQrPreview(
+      { bank_bin: "970436", account_number: "0011012345678", account_name: "NGUYEN THI DAO" },
+      { status: "pending", link_mode: "va", va_account_number: "VQR963388003" }
+    )
+    expect(pendingPreview.accountNumber).toBe("0011012345678")
+    expect(pendingPreview.isAutomatedReceivingNumber).toBe(false)
+
+    state.serviceCalls.length = 0
+    state.handler = (call) => {
+      if (call.target === "rpc:managed_campaigns") {
+        return { data: { ...campaignRow("changes_requested", "give"), ends_at: "2030-12-31T00:00:00.000Z" } }
+      }
+      if (call.target === "categories") return { data: [] }
+      if (call.target === "campaign_milestones") return { data: [] }
+      if (call.target === "campaign_updates") return { data: [] }
+      if (call.target === "receiving_accounts") return { data: [bound] }
+      if (call.target === "organizers")
+        return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+      if (call.target === "bank_transactions") return { data: [] }
+      if (call.target === "account_swap_requests") return { data: [] }
+      if (call.target === "campaign_status_events") return { data: [] }
+      if (call.target === "tingee_links") {
+        return {
+          data: [
+            {
+              id: "77777777-7777-4777-8777-777777777799",
+              receiving_account_id: bound.id,
+              bank_bin: "970436",
+              account_number: "0011012345678",
+              va_account_number: "VQR963388003",
+              link_mode: "va",
+              notifies_debit: false,
+              status: "active",
+              linked_at: "2026-12-17T08:00:00.000Z",
+              unlinked_at: null,
+              created_at: "2026-12-17T07:55:00.000Z",
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const doc = new Window().document
+    doc.body.innerHTML = renderToStaticMarkup(await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) }))
+    expect(state.serviceCalls).toHaveLength(0)
+
+    const section = doc.querySelector("#receiving-account")
+    // Real registered account stays visible on AccountRow
+    expect(section?.textContent).toContain("0011012345678")
+    // Donor VietQR preview shows VA receiving number + InfoTip
+    const preview = doc.querySelector("#receiving-account [data-vietqr-donor-preview]")
+    expect(preview?.querySelector("[data-vietqr-preview-account-number]")?.textContent).toBe("VQR963388003")
+    const automatedTip = preview?.querySelector("#vietqr_preview_automated_account_tip")
+    expect(automatedTip).not.toBeNull()
+    expect(automatedTip?.textContent).toContain("Give không giữ tiền")
+    expect(automatedTip?.textContent).not.toMatch(/\bVA\b/)
+  })
 })
 
 describe("EditCampaignPage Campaign Launch Kit #lan-toa (DOS/Give#798)", () => {

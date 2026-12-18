@@ -170,4 +170,76 @@ describe("TingeeLinkPanel Safe Mode behavior (DOS/Give#25)", () => {
     expect(html).toContain('href="/tao-chien-dich"')
     expect(html).not.toContain("Kết nối ngân hàng tự động")
   })
+
+  it("renders dynamic enabled-bank copy, VA receiving-number InfoTip, and personal-only guards for VCB/VPBank with zero jargon (DOS/Give#863)", () => {
+    const multiConfig: TingeeUiConfig = {
+      configured: true,
+      enabledBankBins: ["970422", "970418", "970436", "970432"],
+    }
+
+    // Non-enabled bank (Techcombank) dynamically lists the enabled bank names (no hardcoded ACB)
+    const tcbHtml = renderToStaticMarkup(
+      createElement(
+        TingeeLinkPanel,
+        makeProps({
+          bankBin: "970407",
+          bankName: "Techcombank",
+          tingeeUiConfig: multiConfig,
+          link: null,
+        })
+      )
+    )
+    expect(tcbHtml).toContain("MBBank, BIDV, Vietcombank, VPBank")
+    expect(tcbHtml).not.toContain("ACB")
+
+    // VCB disables business & HKD options and renders plain-Vietnamese personal-only + VA InfoTips
+    const vcbHtml = renderToStaticMarkup(
+      createElement(
+        TingeeLinkPanel,
+        makeProps({
+          bankBin: "970436",
+          bankName: "Vietcombank",
+          tingeeUiConfig: multiConfig,
+          link: null,
+        })
+      )
+    )
+    expect(vcbHtml).toContain("Kết nối ngân hàng tự động")
+    expect(vcbHtml).toContain('value="business-account" disabled=""')
+    expect(vcbHtml).toContain('value="business-household-account" disabled=""')
+    expect(vcbHtml).toContain("Với Vietcombank, kết nối xác nhận tự động hiện chỉ hỗ trợ tài khoản cá nhân.")
+    expect(vcbHtml).toContain("ngân hàng sẽ cấp một số tài khoản nhận riêng")
+    expect(vcbHtml).toContain("Give không giữ tiền")
+
+    // Active VA link displays automated receiving number with InfoTip
+    const activeVaLink: OrganizerTingeeLink = {
+      ...makeLink("active"),
+      bank_bin: "970422",
+      account_number: "0123456789",
+      va_account_number: "VQR963388007",
+      link_mode: "va",
+      notifies_debit: false,
+    }
+    const activeVaHtml = renderToStaticMarkup(
+      createElement(
+        TingeeLinkPanel,
+        makeProps({
+          bankBin: "970422",
+          bankName: "MBBank",
+          tingeeUiConfig: multiConfig,
+          link: activeVaLink,
+        })
+      )
+    )
+    expect(activeVaHtml).toContain("Số nhận tự động:")
+    expect(activeVaHtml).toContain("VQR963388007")
+    expect(activeVaHtml).toContain("Giải thích số tài khoản nhận xác nhận tự động")
+
+    for (const html of [tcbHtml, vcbHtml, activeVaHtml]) {
+      for (const banned of ["Virtual Account", "Zero-Custody", "webhook", "1133", "API", "Master Merchant"]) {
+        expect(html).not.toContain(banned)
+      }
+      expect(html).not.toMatch(/\bVA\b/)
+    }
+  })
 })

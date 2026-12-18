@@ -156,4 +156,37 @@ describe("buildServerPosterData (DOS/Give#313)", () => {
       })!.vietQr
     ).toBeNull()
   })
+
+  it("keeps static printable poster VietQR on the real bank account even when an active Tingee VA link exists (DOS/Give#863)", () => {
+    const vaAccount = {
+      ...ACCOUNT,
+      tingee_va_account_number: "VQR9633889999",
+      tingee_link_mode: "va" as const,
+    }
+    const vaPoster = buildServerPosterData({
+      campaign: campaignFixture(),
+      totals: totalsFixture(),
+      organizer: { display_name: "Quỹ Bản Mây", verification_status: "verified" },
+      account: vaAccount,
+      origin: "https://give.vn",
+      now: NOW,
+    })!
+    const realPoster = buildServerPosterData({
+      campaign: campaignFixture(),
+      totals: totalsFixture(),
+      organizer: { display_name: "Quỹ Bản Mây", verification_status: "verified" },
+      account: ACCOUNT,
+      origin: "https://give.vn",
+      now: NOW,
+    })!
+
+    expect(vaPoster.vietQr?.bankName).toBe("Vietcombank")
+    expect(vaPoster.vietQr?.maskedAccount).toBe("•••• 5678")
+    expect(vaPoster.vietQr?.qr.bits).toEqual(realPoster.vietQr?.qr.bits)
+
+    const serialized = JSON.stringify(vaPoster)
+    expect(serialized).not.toContain(ACCOUNT.account_number)
+    expect(serialized).not.toContain("VQR9633889999")
+    expect(serialized).not.toContain(ACCOUNT.account_name)
+  })
 })
