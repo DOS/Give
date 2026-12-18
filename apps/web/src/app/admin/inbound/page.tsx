@@ -16,9 +16,9 @@ import {
   type AdminInboundWorkbenchData,
 } from "@/lib/admin-ops-health-workbench"
 import { requireSession } from "@/lib/auth/session"
-import { listInboundAudit } from "@/lib/inbound"
+import { listInboundAudit, listOpenTingeeReconcileAlerts, type TingeeReconcileAlert } from "@/lib/inbound"
 import { listStaff } from "@/lib/staff"
-import type { AuditEntry } from "@/lib/statement-import"
+import { accountLabels, type AuditEntry } from "@/lib/statement-import"
 import { dbAs } from "@/lib/supabase"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -68,17 +68,35 @@ export default async function AdminInboundPage({
 
   let workbench: AdminInboundWorkbenchData
   let isAdmin = false
+  let reconcileAlerts: TingeeReconcileAlert[] = []
+  let reconcileAlertsTruncated = false
+  let reconcileAlertAccountLabels = new Map<string, string>()
   let audit: AuditEntry[] = []
   let staffNames = new Map<string, string>()
 
   try {
-    ;[workbench, isAdmin] = await Promise.all([fetchAdminInboundWorkbench(db), isAdminOnlyStrict(db)])
+    let reconcileAlertResult: { alerts: TingeeReconcileAlert[]; isTruncated: boolean }
+    ;[workbench, isAdmin, reconcileAlertResult] = await Promise.all([
+      fetchAdminInboundWorkbench(db),
+      isAdminOnlyStrict(db),
+      listOpenTingeeReconcileAlerts(db),
+    ])
+    reconcileAlerts = reconcileAlertResult.alerts
+    reconcileAlertsTruncated = reconcileAlertResult.isTruncated
 
+    const alertAccountIds = reconcileAlerts.map((alert) => alert.receiving_account_id)
     if (isAdmin) {
       // give.audit_log and the staff list are strictly readable by admins only.
-      const [auditRows, staffRows] = await Promise.all([listInboundAudit(db), listStaff(db)])
+      const [auditRows, staffRows, labelsMap] = await Promise.all([
+        listInboundAudit(db),
+        listStaff(db),
+        alertAccountIds.length > 0 ? accountLabels(db, alertAccountIds) : Promise.resolve(new Map<string, string>()),
+      ])
       audit = auditRows
       staffNames = new Map(staffRows.map((s) => [s.user_id, s.email ?? s.display_name ?? s.user_id]))
+      reconcileAlertAccountLabels = labelsMap
+    } else if (alertAccountIds.length > 0) {
+      reconcileAlertAccountLabels = await accountLabels(db, alertAccountIds)
     }
   } catch (error) {
     if (isSessionRejected(error)) {
@@ -125,6 +143,9 @@ export default async function AdminInboundPage({
         isAdmin={isAdmin}
         auditEntries={audit}
         staffNames={staffNames}
+        reconcileAlerts={reconcileAlerts}
+        reconcileAlertsTruncated={reconcileAlertsTruncated}
+        reconcileAlertAccountLabels={reconcileAlertAccountLabels}
       />
     </AdminPage>
   )

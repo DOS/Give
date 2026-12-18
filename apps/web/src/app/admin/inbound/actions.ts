@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
+import { isFinanceOrAdminStrict } from "@/lib/admin-ops-health-workbench"
 import { getSession } from "@/lib/auth/session"
 import { isStaff } from "@/lib/campaigns"
 import { dbErrorMessage, done, fail, type ActionResult, type DbErrorLike } from "@/lib/errors"
@@ -32,6 +33,22 @@ const MESSAGES: Record<string, string> = {
   GIVE_INBOUND_EVENT_NOT_PARKED: NOT_PARKED,
   GIVE_INBOUND_EVENT_NOT_FOUND: NOT_PARKED,
   GIVE_DISMISS_NOTE_REQUIRED: NOTE_REQUIRED,
+}
+
+const ALERT_NOT_FOUND =
+  "Cảnh báo đối soát này không tồn tại hoặc đã được nhân viên khác đánh dấu xử lý. Hãy tải lại trang."
+const ALERT_ALREADY_DISMISSED = "Cảnh báo đối soát này đã được đánh dấu xử lý từ trước. Hãy tải lại trang."
+const ALERT_NOTE_REQUIRED = "Ghi rõ cách đã xử lý cảnh báo đối soát này."
+const ALERT_SELF_REVIEW =
+  "Bạn không thể đánh dấu đã xử lý cảnh báo thuộc tài khoản nhận tiền của chính mình. Hãy nhờ nhân viên tài chính hoặc quản trị viên khác xử lý."
+
+const ALERT_DISMISS_MESSAGES: Record<string, string> = {
+  GIVE_NOT_ALLOWED: NOT_ALLOWED,
+  GIVE_SELF_REVIEW: ALERT_SELF_REVIEW,
+  GIVE_RECONCILE_ALERT_NOT_FOUND: ALERT_NOT_FOUND,
+  GIVE_RECONCILE_ALERT_ALREADY_DISMISSED: ALERT_ALREADY_DISMISSED,
+  GIVE_NOTE_REQUIRED: ALERT_NOTE_REQUIRED,
+  GIVE_NOTE_TOO_LONG: NOTE_TOO_LONG,
 }
 
 type Checked = { actorId: string; event: ParkedInboundEvent; db: ReturnType<typeof dbAs> }
@@ -116,4 +133,43 @@ export async function dismissInboundEvent(
   if (error) return fail(dbErrorMessage(error, MESSAGES))
   revalidatePath("/admin/inbound")
   return done("Đã bỏ qua sự kiện. Give sẽ không xử lý nó nữa; lý do được ghi vào nhật ký kiểm toán.")
+}
+
+/**
+ * Finance/admin staff mark an open Tingee reconcile alert as resolved with a
+ * required audit note (DOS/Give#855). Role is verified strictly via caller JWT
+ * (`isFinanceOrAdminStrict(dbAs(session.accessToken))`) before calling
+ * `give.dismiss_tingee_reconcile_alert` as `service_role`.
+ */
+export async function dismissTingeeReconcileAlert(
+  alertId: string,
+  _state: ActionResult,
+  form: FormData
+): Promise<ActionResult> {
+  const note = String(form.get("note") ?? "")
+    .replace(/\r\n/g, "\n")
+    .trim()
+  if (!note) return fail(ALERT_NOTE_REQUIRED)
+  if ([...note].length > MAX_DISMISS_NOTE_LENGTH) return fail(NOTE_TOO_LONG)
+
+  const session = await getSession()
+  if (!session) return fail(SIGNED_OUT)
+  if (!isUuid(alertId)) return fail(ALERT_NOT_FOUND)
+
+  const db = dbAs(session.accessToken)
+  try {
+    if (!(await isFinanceOrAdminStrict(db))) return fail(NOT_ALLOWED)
+  } catch (error) {
+    return fail(dbErrorMessage(error as DbErrorLike))
+  }
+
+  const { error } = await dbService().rpc("dismiss_tingee_reconcile_alert", {
+    p_alert_id: alertId,
+    p_actor_id: session.user.id,
+    p_note: note,
+  })
+  if (error) return fail(dbErrorMessage(error, ALERT_DISMISS_MESSAGES))
+
+  revalidatePath("/admin/inbound")
+  return done("Đã đánh dấu xử lý cảnh báo đối soát Tingee; ghi chú đã được lưu vào nhật ký kiểm toán.")
 }

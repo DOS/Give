@@ -33,11 +33,126 @@ export const INBOUND_CHANNEL_LABELS: Record<string, string> = {
   crypto: "Tiền mã hóa",
 }
 
-export const INBOUND_AUDIT_ACTIONS = ["inbound_event.retry", "inbound_event.dismiss"] as const
+export const INBOUND_AUDIT_ACTIONS = [
+  "inbound_event.retry",
+  "inbound_event.dismiss",
+  "tingee_reconcile_alert.dismiss",
+] as const
 
 export const INBOUND_AUDIT_LABELS: Record<string, string> = {
   "inbound_event.retry": "Gửi lại để xử lý tự động",
   "inbound_event.dismiss": "Bỏ qua sự kiện",
+  "tingee_reconcile_alert.dismiss": "Đánh dấu đã xử lý cảnh báo đối soát Tingee",
+}
+
+/** Allowlisted `give.tingee_reconcile_alerts.alert_code` values (DOS/Give#855). */
+export const TINGEE_RECONCILE_ALERT_CODES = [
+  "reconcile_conflict_for_staff",
+  "reconcile_ambiguous_for_staff",
+  "card_payment_refused",
+  "non_vnd_refused",
+  "unsupported_cash_flow_source",
+  "account_mismatch",
+  "normalize_failed",
+  "inactive_link",
+  "plan_lapsed",
+  "api_error",
+  "rpc_error",
+  "give_tx_missing_in_tingee",
+  "incomplete_paging",
+] as const
+
+export type TingeeReconcileAlertCode = (typeof TINGEE_RECONCILE_ALERT_CODES)[number]
+
+export interface TingeeReconcileAlert {
+  id: string
+  receiving_account_id: string
+  tingee_link_id: string | null
+  alert_code: string
+  severity: "warning" | "error"
+  dedupe_ref: string
+  transaction_id: string | null
+  details: Record<string, unknown>
+  occurrence_count: number
+  first_seen_at: string
+  last_seen_at: string
+  dismissed_at: string | null
+  dismissed_by: string | null
+  dismiss_note: string | null
+}
+
+/** Explicit columns granted to `authenticated` on `give.tingee_reconcile_alerts`. */
+export const TINGEE_RECONCILE_ALERT_COLUMNS =
+  "id, receiving_account_id, tingee_link_id, alert_code, severity, dedupe_ref, transaction_id, details, occurrence_count, first_seen_at, last_seen_at, dismissed_at, dismissed_by, dismiss_note"
+
+export const RECONCILE_ALERTS_PAGE = 100
+
+const RECONCILE_ALERT_LABELS: Record<TingeeReconcileAlertCode, string> = {
+  reconcile_conflict_for_staff:
+    "Giao dịch Tingee mâu thuẫn dữ liệu với giao dịch đã ghi từ sao kê, cần bộ phận tài chính đối chiếu.",
+  reconcile_ambiguous_for_staff:
+    "Giao dịch Tingee trùng khớp nhiều dòng sao kê cùng lúc, cần bộ phận tài chính xác định đúng giao dịch.",
+  card_payment_refused:
+    "Từ chối giao dịch thanh toán bằng thẻ qua Tingee (Give chỉ nhận chuyển khoản ngân hàng trực tiếp vào tài khoản tổ chức).",
+  non_vnd_refused: "Từ chối giao dịch không phải tiền đồng Việt Nam (VND) từ Tingee.",
+  unsupported_cash_flow_source:
+    "Từ chối giao dịch từ nguồn tiền chưa được hỗ trợ trên Tingee (chỉ hỗ trợ chuyển khoản ngân hàng).",
+  account_mismatch: "Giao dịch hoặc liên kết Tingee không khớp ngân hàng hoặc số tài khoản nhận đã đăng ký trên Give.",
+  normalize_failed: "Không đọc được định dạng dữ liệu giao dịch từ Tingee để ghi nhận tự động.",
+  inactive_link: "Liên kết tự động Tingee của tài khoản nhận đang không hoạt động, bị khóa hoặc cấu hình không hợp lệ.",
+  plan_lapsed: "Gói dịch vụ hoặc quyền truy cập Tingee của tài khoản có dấu hiệu hết hạn hay bị tạm ngưng.",
+  api_error: "Gặp lỗi khi truy vấn dữ liệu đối soát từ hệ thống Tingee.",
+  rpc_error: "Gặp lỗi cơ sở dữ liệu khi lưu giao dịch trong phiên đối soát tự động Tingee.",
+  give_tx_missing_in_tingee:
+    "Có giao dịch đã ghi nhận trên Give nhưng không xuất hiện trong danh sách trả về từ Tingee.",
+  incomplete_paging:
+    "Phiên đối soát Tingee chưa tải trọn vẹn toàn bộ trang giao dịch (quá giới hạn trang, thiếu dữ liệu hoặc quá thời gian).",
+}
+
+/** Plain-Vietnamese description of a Tingee reconcile alert code for finance/admin staff. */
+export function reconcileAlertLabel(code: string | null | undefined): string {
+  if (!code) return "Cảnh báo đối soát Tingee cần bộ phận tài chính kiểm tra."
+  if (Object.hasOwn(RECONCILE_ALERT_LABELS, code)) {
+    return RECONCILE_ALERT_LABELS[code as TingeeReconcileAlertCode]
+  }
+  return "Cảnh báo đối soát Tingee cần bộ phận tài chính kiểm tra."
+}
+
+export interface OpenTingeeReconcileAlertsResult {
+  alerts: TingeeReconcileAlert[]
+  isTruncated: boolean
+}
+
+/**
+ * Open (undismissed) Tingee reconciliation staff alerts, most recently seen
+ * first (`give.tingee_reconcile_alerts` RLS restricts reads to finance/admin).
+ * Fetches `RECONCILE_ALERTS_PAGE + 1` rows so callers can detect truncation
+ * without an extra exact-count query.
+ *
+ * Pre-migration safe: returns `{ alerts: [], isTruncated: false }` ONLY on
+ * missing-table codes (`42P01`, `PGRST205`); rethrows JWT (`PGRST301`/`PGRST303`)
+ * and other DB errors so callers fail closed.
+ */
+export async function listOpenTingeeReconcileAlerts(db: Db): Promise<OpenTingeeReconcileAlertsResult> {
+  const { data, error } = await db
+    .from("tingee_reconcile_alerts")
+    .select(TINGEE_RECONCILE_ALERT_COLUMNS)
+    .is("dismissed_at", null)
+    .order("last_seen_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(RECONCILE_ALERTS_PAGE + 1)
+  if (error) {
+    if (error.code === "42P01" || error.code === "PGRST205") {
+      return { alerts: [], isTruncated: false }
+    }
+    throw error
+  }
+  const rows = (data ?? []) as unknown as TingeeReconcileAlert[]
+  const isTruncated = rows.length > RECONCILE_ALERTS_PAGE
+  return {
+    alerts: isTruncated ? rows.slice(0, RECONCILE_ALERTS_PAGE) : rows,
+    isTruncated,
+  }
 }
 
 /**
