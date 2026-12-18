@@ -127,8 +127,8 @@ describe("Tingee bank capability registry & config", () => {
     expect(loaded.webhookVerifyClientId).toBeUndefined()
     expect(loaded.webhookMaxBodyBytes).toBe(65536)
     expect([...loaded.enabledBankBins]).toEqual([TINGEE_ACB_BIN])
-    // Auto-provisioning defaults to true iff TINGEE_MERCHANT_ID is unset.
-    expect(loaded.autoProvisionSubMerchant).toBe(true)
+    // Auto-provisioning defaults to false (explicit opt-in only, even when TINGEE_MERCHANT_ID is unset).
+    expect(loaded.autoProvisionSubMerchant).toBe(false)
 
     const withFixedMerchant = loadTingeeConfig({
       TINGEE_CLIENT_ID: "cid-1",
@@ -138,7 +138,14 @@ describe("Tingee bank capability registry & config", () => {
     expect(withFixedMerchant.merchantId).toBe(1042)
     expect(withFixedMerchant.autoProvisionSubMerchant).toBe(false)
 
-    // Explicit opt-in overrides fixed TINGEE_MERCHANT_ID.
+    // Explicit opt-in enables auto-provisioning (with or without TINGEE_MERCHANT_ID).
+    expect(
+      loadTingeeConfig({
+        TINGEE_CLIENT_ID: "cid-1",
+        TINGEE_SECRET_TOKEN: "sec-1",
+        TINGEE_AUTO_PROVISION_SUB_MERCHANT: "true",
+      }).autoProvisionSubMerchant
+    ).toBe(true)
     expect(
       loadTingeeConfig({
         TINGEE_CLIENT_ID: "cid-1",

@@ -36,6 +36,7 @@ import {
   findPriorTingeeMerchantIdForOrganizer,
   findTingeeLinkById,
   findTingeeLinksByReceivingAccount,
+  isSubMerchantSchemaReady,
   setOrganizerTingeeMerchantId,
   TingeeRpcError,
   unlinkTingeeLink,
@@ -80,6 +81,7 @@ export type TingeeLinkErrorCode =
   | "TINGEE_BANK_NOT_ENABLED"
   | "TINGEE_ACCOUNT_TYPE_UNSUPPORTED"
   | "TINGEE_VA_SCHEMA_NOT_READY"
+  | "TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY"
   | "TINGEE_INVALID_ACCOUNT"
   | "TINGEE_LINK_ALREADY_ACTIVE"
   | "TINGEE_LINK_ALREADY_PENDING"
@@ -235,6 +237,19 @@ async function assertVaPaymentAccountSchemaReady(db: Db, signal?: AbortSignal): 
 }
 
 /**
+ * Verifies that `DOS/DOS.Me` migration `20270120000000_give_tingee_submerchant_and_va.sql`
+ * (`give.organizers.tingee_merchant_id` + `give.set_organizer_tingee_merchant_id`) is
+ * deployed BEFORE calling Tingee `POST /v1/merchant/create`. Fails closed so we never
+ * provision an unpersisted, unguarded sub-merchant on a pre-migration database.
+ */
+async function assertSubMerchantSchemaReady(db: Db, signal?: AbortSignal): Promise<void> {
+  const ready = await isSubMerchantSchemaReady(db, signal)
+  if (!ready) {
+    throw new TingeeLinkError("TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY")
+  }
+}
+
+/**
  * Starts a hosted Tingee Bank Link session for an organizer's verified
  * receiving account. Creates a `pending` `give.tingee_links` row with a
  * cryptographic `session_nonce` before calling Tingee's
@@ -332,6 +347,8 @@ export async function startTingeeBankLinkSession(
       throw new TingeeLinkError("TINGEE_MERCHANT_ID_REQUIRED")
     }
 
+    await assertSubMerchantSchemaReady(db, deps.signal)
+
     const password = (deps.generatePassword ?? generateSubMerchantPassword)()
     const created = await client.createMerchant(
       {
@@ -344,15 +361,17 @@ export async function startTingeeBankLinkSession(
     )
     numericMerchantId = created.merchantId
 
-    // Pre-migration safe (`unavailable` on 42883/PGRST202).
-    // - Cross-organizer collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`) and transient DB errors
-    //   ALWAYS fail closed before creating any pending link or bank-link session (Tingee
-    //   `POST /v1/merchant/create` is idempotent by phone, so retries are safe and never
-    //   bypass the DB uniqueness guard).
-    // - Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
-    //   re-reads and adopts the winning canonical `tingee_merchant_id` if present.
+    // Fail closed on missing RPC (`unavailable` on 42883/PGRST202), cross-organizer
+    // collision (`GIVE_TINGEE_MERCHANT_ID_IN_USE`), and transient DB errors before
+    // creating any pending link or bank-link session (Tingee `POST /v1/merchant/create`
+    // is idempotent by phone, so retries are safe and never bypass the DB uniqueness guard).
+    // Concurrent double-click for the same organizer (`GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE`)
+    // re-reads and adopts the winning canonical `tingee_merchant_id` if present.
     try {
-      await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+      const persisted = await setOrganizerTingeeMerchantId(db, organizerUserId, String(numericMerchantId), deps.signal)
+      if (persisted.outcome === "unavailable") {
+        throw new TingeeLinkError("TINGEE_SUB_MERCHANT_SCHEMA_NOT_READY")
+      }
     } catch (error) {
       if (error instanceof TingeeRpcError && error.code === "GIVE_ORGANIZER_TINGEE_MERCHANT_IMMUTABLE") {
         const winnerId = toOptionalPositiveInt(await findOrganizerTingeeMerchantId(db, organizerUserId, deps.signal))

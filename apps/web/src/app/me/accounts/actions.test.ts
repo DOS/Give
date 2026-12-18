@@ -461,11 +461,26 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     expect(createRpc).toBeDefined()
   })
 
-  it("auto-provisions a per-organizer sub-merchant when TINGEE_MERCHANT_ID is unset and guides missing phone / collisions (DOS/Give#862)", async () => {
+  it("requires explicit TINGEE_AUTO_PROVISION_SUB_MERCHANT opt-in, auto-provisions sub-merchants, guides missing phone / collisions, and fails closed pre-migration (DOS/Give#862)", async () => {
     vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
     vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
     vi.stubEnv("TINGEE_MERCHANT_ID", "")
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "")
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+
+    // With TINGEE_MERCHANT_ID empty and TINGEE_AUTO_PROVISION_SUB_MERCHANT unset, fail closed with zero service calls.
+    state.serviceCalls.length = 0
+    state.userHandler = bindReads({
+      acc: acbAccount(),
+      org: { ...organizer, display_name: "Quỹ Đào", phone: "+84 901 234 567" },
+    })
+    const optInRequired = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(optInRequired.ok).toBe(false)
+    expect(optInRequired.message).toContain("chưa bật")
+    expect(state.serviceCalls).toHaveLength(0)
+
+    // Explicit opt-in enables per-organizer sub-merchant auto-provisioning.
+    vi.stubEnv("TINGEE_AUTO_PROVISION_SUB_MERCHANT", "true")
 
     // Missing valid phone returns clear plain-Vietnamese guidance without calling Tingee API.
     state.userHandler = bindReads({
@@ -546,6 +561,25 @@ describe("startTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     const collisionResult = await startTingeeBankLink(ACCOUNT, "personal-account")
     expect(collisionResult.ok).toBe(false)
     expect(collisionResult.message).toContain("người tổ chức khác")
+    expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
+
+    // Pre-migration DB (missing organizers.tingee_merchant_id column) fails closed with TINGEE_NOT_ENABLED_MESSAGE and ZERO Tingee API calls.
+    state.serviceCalls.length = 0
+    state.serviceHandler = (call) => {
+      if (call.target === "organizers") {
+        return { error: { code: "42703", message: "column organizers.tingee_merchant_id does not exist" } }
+      }
+      if (call.target === "receiving_accounts") return { data: [{ id: ACCOUNT }] }
+      if (call.target === "tingee_links") return { data: [] }
+      return undefined
+    }
+    const preMigFetch = vi.fn()
+    vi.stubGlobal("fetch", preMigFetch)
+
+    const preMigResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(preMigResult.ok).toBe(false)
+    expect(preMigResult.message).toContain("chưa bật")
+    expect(preMigFetch).not.toHaveBeenCalled()
     expect(state.serviceCalls.some((c) => c.target === "rpc:create_pending_tingee_link")).toBe(false)
   })
 })

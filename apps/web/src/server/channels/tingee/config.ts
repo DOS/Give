@@ -52,9 +52,8 @@ export interface TingeeConfig {
   shopId?: number
   /**
    * Auto-provision an isolated Tingee sub-merchant per verified organizer when
-   * they do not yet hold a `tingee_merchant_id`. Defaults to `true` iff
-   * `TINGEE_MERCHANT_ID` is unset; explicit `TINGEE_AUTO_PROVISION_SUB_MERCHANT`
-   * (`"true"`/`"1"` or `"false"`/`"0"`) overrides the default.
+   * they do not yet hold a `tingee_merchant_id`. Defaults to `false` (explicit
+   * opt-in only via `TINGEE_AUTO_PROVISION_SUB_MERCHANT="true"` or `"1"`).
    */
   autoProvisionSubMerchant: boolean
 }
@@ -133,11 +132,10 @@ function parseOptionalPositiveInt(
   return value
 }
 
-function parseAutoProvisionSubMerchant(raw: string | undefined, merchantId: number | undefined): boolean {
+function parseAutoProvisionSubMerchant(raw: string | undefined): boolean {
   const normalized = (raw ?? "").trim().toLowerCase()
-  if (normalized === "") return merchantId === undefined
+  if (normalized === "" || normalized === "false" || normalized === "0") return false
   if (normalized === "true" || normalized === "1") return true
-  if (normalized === "false" || normalized === "0") return false
   throw new TingeeConfigError("TINGEE_CONFIG_INVALID_AUTO_PROVISION", "TINGEE_AUTO_PROVISION_SUB_MERCHANT")
 }
 
@@ -165,7 +163,7 @@ export function loadTingeeConfig(env: EnvSource = process.env): TingeeConfig {
     "TINGEE_MERCHANT_ID"
   )
   const shopId = parseOptionalPositiveInt(env.TINGEE_SHOP_ID, "TINGEE_CONFIG_INVALID_SHOP_ID", "TINGEE_SHOP_ID")
-  const autoProvisionSubMerchant = parseAutoProvisionSubMerchant(env.TINGEE_AUTO_PROVISION_SUB_MERCHANT, merchantId)
+  const autoProvisionSubMerchant = parseAutoProvisionSubMerchant(env.TINGEE_AUTO_PROVISION_SUB_MERCHANT)
 
   return {
     apiBaseUrl,
