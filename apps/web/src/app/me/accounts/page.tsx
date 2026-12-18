@@ -190,9 +190,9 @@ export default async function MyAccountsPage({
       item.account.bank_bin !== null &&
       enabledRealtimeBins.has(item.account.bank_bin)
 
-    if (realtimeSummary.isRealtimeEnabled && link?.status === "active") {
+    if (realtimeSummary.isRealtimeEnabled && bankEligible && link?.status === "active") {
       realtimeLinkedAccounts += 1
-    } else if (realtimeSummary.isRealtimeEnabled && link?.status === "pending") {
+    } else if (realtimeSummary.isRealtimeEnabled && bankEligible && link?.status === "pending") {
       realtimePendingAccounts += 1
     }
 

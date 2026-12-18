@@ -424,8 +424,16 @@ export function DemoShowcase({
                           disabled={reachedSimLimit}
                           onClick={() => handleRunSimulation(selectedTier.amountVnd)}
                         >
-                          <ClockIcon width={20} height={20} />
-                          <span>Thử mô phỏng đối soát &lt;60 giây</span>
+                          {realtimeSummary.isRealtimeEnabled ? (
+                            <ClockIcon width={20} height={20} />
+                          ) : (
+                            <LedgerIcon width={20} height={20} />
+                          )}
+                          <span>
+                            {realtimeSummary.isRealtimeEnabled
+                              ? "Thử mô phỏng đối soát <60 giây"
+                              : "Thử mô phỏng đối soát sao kê"}
+                          </span>
                         </Button>
                         {hasSimulated && (
                           <Button
@@ -438,7 +446,13 @@ export function DemoShowcase({
                             Đặt lại mô phỏng
                           </Button>
                         )}
-                        <InfoTip label="Giải thích cơ chế mô phỏng đối soát dưới 60 giây trên trình duyệt">
+                        <InfoTip
+                          label={
+                            realtimeSummary.isRealtimeEnabled
+                              ? "Giải thích cơ chế mô phỏng đối soát dưới 60 giây trên trình duyệt"
+                              : "Giải thích cơ chế mô phỏng đối soát sao kê trên trình duyệt"
+                          }
+                        >
                           Mô phỏng chạy 100% trên bộ nhớ trình duyệt bằng mã giả lập GV-DEMO-*, không gọi máy chủ và
                           không tạo giao dịch chuyển khoản thật.
                         </InfoTip>
@@ -480,7 +494,7 @@ export function DemoShowcase({
                         <p data-demo-sim-realtime-note className="text-sm text-muted">
                           {realtimeSummary.isRealtimeEnabled
                             ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê 47 ngân hàng NAPAS.`
-                            : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopePhrase}, không giữ tiền trung gian.`}
+                            : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopeShort}, không giữ tiền trung gian.`}
                         </p>
                       </div>
 
@@ -490,9 +504,15 @@ export function DemoShowcase({
                           className="space-y-2 rounded-md bg-primary-soft p-4 motion-safe:transition-colors motion-safe:duration-150 motion-reduce:transition-none"
                         >
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
-                              Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
-                            </Badge>
+                            {realtimeSummary.isRealtimeEnabled ? (
+                              <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                                Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
+                              </Badge>
+                            ) : (
+                              <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
+                                Đã đối soát sao kê (mô phỏng)
+                              </Badge>
+                            )}
                             <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
                           </div>
                           <p className="text-sm text-fg tabular-nums">
@@ -516,7 +536,9 @@ export function DemoShowcase({
 
                       <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-sim-status-live>
                         {latestSimEntry
-                          ? `Đã mô phỏng đối soát tự động sau ${latestSimEntry.reconciledInSeconds} giây với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
+                          ? realtimeSummary.isRealtimeEnabled
+                            ? `Đã mô phỏng đối soát tự động sau ${latestSimEntry.reconciledInSeconds} giây với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
+                            : `Đã mô phỏng đối soát sao kê với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
                           : simResetAnnounced
                             ? "Đã đặt lại toàn bộ dữ liệu mô phỏng về trạng thái ban đầu."
                             : ""}
@@ -721,8 +743,16 @@ export function DemoShowcase({
                             disabled={donationVnd <= 0 || reachedSimLimit}
                             onClick={() => handleRunSimulation(donationVnd)}
                           >
-                            <ClockIcon width={20} height={20} />
-                            <span>Thử mô phỏng đối soát &lt;60 giây &amp; đối ứng 1:1</span>
+                            {realtimeSummary.isRealtimeEnabled ? (
+                              <ClockIcon width={20} height={20} />
+                            ) : (
+                              <LedgerIcon width={20} height={20} />
+                            )}
+                            <span>
+                              {realtimeSummary.isRealtimeEnabled
+                                ? "Thử mô phỏng đối soát <60 giây & đối ứng 1:1"
+                                : "Thử mô phỏng đối soát sao kê & đối ứng 1:1"}
+                            </span>
                           </Button>
                           {hasSimulated && (
                             <Button
@@ -735,7 +765,13 @@ export function DemoShowcase({
                               Đặt lại mô phỏng
                             </Button>
                           )}
-                          <InfoTip label="Giải thích cơ chế mô phỏng đối soát dưới 60 giây và đối ứng 1:1 trên trình duyệt">
+                          <InfoTip
+                            label={
+                              realtimeSummary.isRealtimeEnabled
+                                ? "Giải thích cơ chế mô phỏng đối soát dưới 60 giây và đối ứng 1:1 trên trình duyệt"
+                                : "Giải thích cơ chế mô phỏng đối soát sao kê và đối ứng 1:1 trên trình duyệt"
+                            }
+                          >
                             Mô phỏng chạy 100% trong bộ nhớ trình duyệt bằng mã giả lập GV-DEMO-*, không gọi mạng, không
                             tạo giao dịch ngân hàng thật và giữ nguyên tắc tách bạch cam kết đối ứng với tiền thực nhận
                             trên sổ cái.
@@ -800,7 +836,7 @@ export function DemoShowcase({
                           <p data-demo-sim-realtime-note className="text-sm text-muted">
                             {realtimeSummary.isRealtimeEnabled
                               ? `Chiến dịch thật đối soát tự động <60 giây cho ${realtimeSummary.scopePhrase}${realtimeBreakdownSuffix} và sao kê 47 ngân hàng NAPAS.`
-                              : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopePhrase} và tách bạch cam kết đối ứng 1:1.`}
+                              : `Chiến dịch thật hiện đối soát sao kê CSV/Excel cho ${realtimeSummary.scopeShort} và tách bạch cam kết đối ứng 1:1.`}
                           </p>
                         </div>
 
@@ -810,9 +846,15 @@ export function DemoShowcase({
                             className="space-y-3 rounded-md bg-primary-soft p-4 motion-safe:transition-colors motion-safe:duration-150 motion-reduce:transition-none"
                           >
                             <div className="flex flex-wrap items-center gap-2">
-                              <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
-                                Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
-                              </Badge>
+                              {realtimeSummary.isRealtimeEnabled ? (
+                                <Badge tone="brand" icon={<ClockIcon width={14} height={14} />}>
+                                  Khớp tự động sau {latestSimEntry.reconciledInSeconds} giây (mô phỏng)
+                                </Badge>
+                              ) : (
+                                <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
+                                  Đã đối soát sao kê (mô phỏng)
+                                </Badge>
+                              )}
                               <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
                             </div>
                             <ol className="space-y-2 text-sm text-fg tabular-nums">
@@ -850,7 +892,9 @@ export function DemoShowcase({
 
                         <div className="sr-only" aria-live="polite" aria-atomic="true" data-demo-sim-status-live>
                           {latestSimEntry
-                            ? `Đã mô phỏng đối soát tự động sau ${latestSimEntry.reconciledInSeconds} giây với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, cam kết đối ứng ${formatVnd(latestSimEntry.sponsorMatchVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
+                            ? realtimeSummary.isRealtimeEnabled
+                              ? `Đã mô phỏng đối soát tự động sau ${latestSimEntry.reconciledInSeconds} giây với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, cam kết đối ứng ${formatVnd(latestSimEntry.sponsorMatchVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
+                              : `Đã mô phỏng đối soát sao kê với mã ${latestSimEntry.refCode}, số tiền ${formatVnd(latestSimEntry.donationVnd)}, cam kết đối ứng ${formatVnd(latestSimEntry.sponsorMatchVnd)}, tổng nguồn lực mẫu ${formatVnd(overview.totalResourcesVnd)}.`
                             : simResetAnnounced
                               ? "Đã đặt lại toàn bộ dữ liệu mô phỏng về trạng thái ban đầu."
                               : ""}
@@ -1548,48 +1592,52 @@ export function DemoShowcase({
 
               <Separator />
 
-              {/* Section 4: Standalone CSR 1:1 Impact Certificate (/doi-ung) & Embed Widget 2.0 */}
+              {/* Section 4: Standalone CSR 1:1 Impact Certificate (/doi-ung, give-only) & Embed Widget 2.0 */}
               <section aria-labelledby={`${uid}-dossier-s4`} className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 id={`${uid}-dossier-s4`} className="text-base font-semibold text-fg">
-                    4. Chứng nhận tác động CSR 1:1 (A4/PDF) &amp; Tiện ích nhúng Embed Widget 2.0
+                    {isBack
+                      ? "4. Tiện ích nhúng Embed Widget 2.0"
+                      : "4. Chứng nhận tác động CSR 1:1 (A4/PDF) & Tiện ích nhúng Embed Widget 2.0"}
                   </h4>
                   <Badge tone="warning">{DEMO_SAMPLE_BADGE}</Badge>
                 </div>
 
-                <div data-demo-dossier-ecosystem className="grid gap-4 sm:grid-cols-2">
-                  <div data-demo-dossier-csr-cert className="min-w-0 space-y-3 rounded-md bg-surface p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
-                        Chứng nhận A4/PDF · /doi-ung
-                      </Badge>
-                      <InfoTip label="Giải thích Chứng nhận tác động CSR 1:1 độc lập trên Give.vn">
-                        Chiến dịch có tài trợ đối ứng 1:1 tự động sinh trang chứng nhận in A4/PDF độc lập tại
-                        /chien-dich/[slug]/doi-ung, tách bạch khoản doanh nghiệp đã chuyển khớp sao kê với cam kết đang
-                        tích lũy và đính kèm mã QR kiểm chứng sổ cái công khai.
-                      </InfoTip>
-                    </div>
-                    <p className="text-base font-semibold text-fg">Chứng nhận tác động CSR 1:1 độc lập</p>
-                    <p className="text-sm text-muted">
-                      Bản chứng nhận chuẩn in A4/PDF tại <span className="font-semibold text-fg">/doi-ung</span> giúp
-                      doanh nghiệp lưu hồ sơ ESG và đối chiếu trực tiếp với sao kê ngân hàng của chiến dịch.
-                    </p>
-                    <dl className="space-y-2 rounded bg-raised p-3 text-sm tabular-nums">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <dt className="text-muted">Đối ứng thực nhận đã khớp sao kê</dt>
-                        <dd className="font-semibold text-primary">{formatVnd(overview.sponsorMatchedVnd)}</dd>
+                <div data-demo-dossier-ecosystem className={cn("grid gap-4", !isBack && "sm:grid-cols-2")}>
+                  {!isBack && (
+                    <div data-demo-dossier-csr-cert className="min-w-0 space-y-3 rounded-md bg-surface p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge tone="brand" icon={<SparkIcon width={14} height={14} />}>
+                          Chứng nhận A4/PDF · /doi-ung
+                        </Badge>
+                        <InfoTip label="Giải thích Chứng nhận tác động CSR 1:1 độc lập trên Give.vn">
+                          Chiến dịch có tài trợ đối ứng 1:1 tự động sinh trang chứng nhận in A4/PDF độc lập tại
+                          /chien-dich/[slug]/doi-ung, tách bạch khoản doanh nghiệp đã chuyển khớp sao kê với cam kết
+                          đang tích lũy và đính kèm mã QR kiểm chứng sổ cái công khai.
+                        </InfoTip>
                       </div>
-                      {simulatorMatch && (
+                      <p className="text-base font-semibold text-fg">Chứng nhận tác động CSR 1:1 độc lập</p>
+                      <p className="text-sm text-muted">
+                        Bản chứng nhận chuẩn in A4/PDF tại <span className="font-semibold text-fg">/doi-ung</span> giúp
+                        doanh nghiệp lưu hồ sơ ESG và đối chiếu trực tiếp với sao kê ngân hàng của chiến dịch.
+                      </p>
+                      <dl className="space-y-2 rounded bg-raised p-3 text-sm tabular-nums">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <dt className="text-muted">Cam kết đợt {ratioLabel} đang tích lũy</dt>
-                          <dd className="font-semibold text-fg">
-                            {formatVnd(simulatorMatch.matched_commitment_vnd)} /{" "}
-                            {formatVnd(simulatorMatch.match_cap_vnd)}
-                          </dd>
+                          <dt className="text-muted">Đối ứng thực nhận đã khớp sao kê</dt>
+                          <dd className="font-semibold text-primary">{formatVnd(overview.sponsorMatchedVnd)}</dd>
                         </div>
-                      )}
-                    </dl>
-                  </div>
+                        {simulatorMatch && (
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <dt className="text-muted">Cam kết đợt {ratioLabel} đang tích lũy</dt>
+                            <dd className="font-semibold text-fg">
+                              {formatVnd(simulatorMatch.matched_commitment_vnd)} /{" "}
+                              {formatVnd(simulatorMatch.match_cap_vnd)}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    </div>
+                  )}
 
                   <div data-demo-dossier-embed-v2 className="min-w-0 space-y-3 rounded-md bg-surface p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
