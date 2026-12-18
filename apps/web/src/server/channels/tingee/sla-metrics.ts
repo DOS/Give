@@ -12,7 +12,10 @@ import { isTingeeConfigured } from "./config"
  * Security, privacy & reliability invariants:
  * - Uses caller-authenticated `dbAs(session.accessToken)` ONLY (ZERO `dbService()`).
  * - Verifies `isFinanceOrAdminStrict(db)` before querying any table and throws
- *   `TingeeSlaAccessError` for unauthorized callers.
+ *   `TingeeSlaAccessError` for unauthorized callers (strictly fail-closed by
+ *   default; callers may pass `{ verifiedFinanceOrAdmin: true }` ONLY
+ *   immediately after verifying `isFinanceOrAdminStrict(db)` on the same `dbAs`
+ *   client to avoid a duplicate RPC round-trip).
  * - Selects explicit, minimal, zero-PII columns ONLY — NEVER selects `*`,
  *   `session_nonce`, `tingee_credentials`, bank account numbers, transfer
  *   descriptions, counterparty fields, or raw payloads.
@@ -31,6 +34,7 @@ export const TINGEE_SLA_MAX_TX_SCAN = 2_000
 export const TINGEE_SLA_MAX_ALERTS_SCAN = 500
 export const TINGEE_SLA_DB_PAGE_SIZE = 500
 export const TINGEE_SLA_IN_BATCH_SIZE = 200
+export const TINGEE_SLA_BATCH_CONCURRENCY = 4
 const TINGEE_SLA_MAX_SOURCE_PAGES_PER_BATCH = 10
 
 const DAY_MS = 24 * 60 * 60 * 1_000
@@ -127,12 +131,21 @@ export interface FetchTingeeSlaMetricsOptions {
   now?: Date
   /** Override Tingee configuration check (defaults to `isTingeeConfigured`). */
   isConfigured?: () => boolean
+  /**
+   * Caller-verified RBAC attestation (defaults to `false`, strictly fail-closed).
+   * Pass `true` ONLY immediately after the caller has verified
+   * `await isFinanceOrAdminStrict(db)` on the exact same `dbAs(session.accessToken)`
+   * client to avoid a duplicate RPC round-trip.
+   */
+  verifiedFinanceOrAdmin?: boolean
   /** Override bounded scan limits for unit testing. */
   maxLinksScan?: number
   maxTxScan?: number
   maxAlertsScan?: number
   dbPageSize?: number
   inBatchSize?: number
+  /** Bounded per-table ID-chunk concurrency (clamped to `1..TINGEE_SLA_BATCH_CONCURRENCY`). */
+  batchConcurrency?: number
 }
 
 export interface RawSlaLinkRow {
@@ -641,15 +654,92 @@ async function queryRecentIncomingTransactions(
   return { kind: "ok", data: collected, count: null }
 }
 
+function chunkIds(ids: readonly string[], batchSize: number): string[][] {
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += batchSize) {
+    chunks.push(ids.slice(i, i + batchSize))
+  }
+  return chunks
+}
+
+/**
+ * Runs ID-chunk queries with bounded concurrency while preserving exact batch-index
+ * ordering, fail-closed error precedence, short-circuiting of queued batches, and
+ * guaranteed rethrow of `isSessionRejected` (`PGRST301`/`PGRST303`) errors.
+ */
+async function runBoundedBatches<T>(
+  batches: readonly string[][],
+  concurrency: number,
+  worker: (batch: string[]) => Promise<QueryOutcome<T[]>>
+): Promise<QueryOutcome<T[]>> {
+  if (batches.length === 0) {
+    return { kind: "ok", data: [], count: null }
+  }
+
+  const workerCount = Math.min(Math.max(1, concurrency), batches.length)
+  const outcomes: Array<QueryOutcome<T[]> | undefined> = new Array(batches.length)
+  let nextIndex = 0
+  let stop = false
+  let hasThrown = false
+  let firstThrown: unknown = null
+
+  const runWorker = async (): Promise<void> => {
+    while (!stop) {
+      const idx = nextIndex
+      if (idx >= batches.length) return
+      nextIndex += 1
+      try {
+        const outcome = await worker(batches[idx])
+        outcomes[idx] = outcome
+        if (outcome.kind !== "ok") {
+          stop = true
+        }
+      } catch (error) {
+        stop = true
+        if (!hasThrown || (isSessionRejected(error) && !isSessionRejected(firstThrown))) {
+          firstThrown = error
+          hasThrown = true
+        }
+        return
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+
+  if (hasThrown) {
+    throw firstThrown
+  }
+
+  let firstMissing: QueryOutcome<T[]> | null = null
+  for (let idx = 0; idx < outcomes.length; idx += 1) {
+    const outcome = outcomes[idx]
+    if (!outcome) continue
+    if (outcome.kind === "error") return outcome
+    if (outcome.kind === "missing" && firstMissing === null) firstMissing = outcome
+  }
+  if (firstMissing !== null) return firstMissing
+
+  const allRows: T[] = []
+  for (let idx = 0; idx < outcomes.length; idx += 1) {
+    const outcome = outcomes[idx]
+    if (outcome?.kind === "ok") {
+      allRows.push(...outcome.data)
+    }
+  }
+  return { kind: "ok", data: allRows, count: null }
+}
+
 async function queryTransactionSourcesBatched(
   db: Db,
   txIds: readonly string[],
   batchSize: number,
-  dbPageSize: number
+  dbPageSize: number,
+  concurrency: number
 ): Promise<QueryOutcome<RawSlaSourceRow[]>> {
-  const allRows: RawSlaSourceRow[] = []
-  for (let i = 0; i < txIds.length; i += batchSize) {
-    const batch = txIds.slice(i, i + batchSize)
+  const batches = chunkIds(txIds, batchSize)
+  return runBoundedBatches(batches, concurrency, async (batch) => {
+    const rows: RawSlaSourceRow[] = []
     let offset = 0
     for (let page = 0; page < TINGEE_SLA_MAX_SOURCE_PAGES_PER_BATCH; page += 1) {
       const { data, error } = await db
@@ -660,44 +750,46 @@ async function queryTransactionSourcesBatched(
         .range(offset, offset + dbPageSize - 1)
       if (error) return classifyQueryError("bank_transaction_sources", error)
       const rawCount = Array.isArray(data) ? data.length : 0
-      allRows.push(...parseSourceRows(data))
+      rows.push(...parseSourceRows(data))
       if (rawCount < dbPageSize) break
       offset += rawCount
     }
-  }
-  return { kind: "ok", data: allRows, count: null }
+    return { kind: "ok", data: rows, count: null }
+  })
 }
 
 async function queryTransactionMatchesBatched(
   db: Db,
   txIds: readonly string[],
-  batchSize: number
+  batchSize: number,
+  concurrency: number
 ): Promise<QueryOutcome<RawSlaMatchRow[]>> {
-  const allRows: RawSlaMatchRow[] = []
-  for (let i = 0; i < txIds.length; i += batchSize) {
-    const batch = txIds.slice(i, i + batchSize)
+  const batches = chunkIds(txIds, batchSize)
+  return runBoundedBatches(batches, concurrency, async (batch) => {
     const { data, error } = await db
       .from("transaction_matches")
       .select(SLA_MATCH_COLUMNS)
       .in("bank_transaction_id", batch)
     if (error) return classifyQueryError("transaction_matches", error)
-    allRows.push(...parseMatchRows(data))
-  }
-  return { kind: "ok", data: allRows, count: null }
+    return { kind: "ok", data: parseMatchRows(data), count: null }
+  })
 }
 
 /**
  * Fetches bounded, zero-PII M2 Tingee SLA health metrics via caller-authenticated
- * `dbAs(session.accessToken)` after verifying `isFinanceOrAdminStrict(db)`.
+ * `dbAs(session.accessToken)`. Verifies `isFinanceOrAdminStrict(db)` by default
+ * (fail-closed) unless `options.verifiedFinanceOrAdmin === true`.
  */
 export async function fetchTingeeSlaMetrics(
   db: Db,
   options: FetchTingeeSlaMetricsOptions = {}
 ): Promise<TingeeSlaMetrics> {
   const now = options.now ?? new Date()
-  const allowed = await isFinanceOrAdminStrict(db)
-  if (!allowed) {
-    throw new TingeeSlaAccessError()
+  if (options.verifiedFinanceOrAdmin !== true) {
+    const allowed = await isFinanceOrAdminStrict(db)
+    if (!allowed) {
+      throw new TingeeSlaAccessError()
+    }
   }
 
   const checkConfigured = options.isConfigured ?? isTingeeConfigured
@@ -710,6 +802,10 @@ export async function fetchTingeeSlaMetrics(
   const maxAlertsScan = clampPositiveInt(options.maxAlertsScan, TINGEE_SLA_MAX_ALERTS_SCAN)
   const dbPageSize = Math.min(clampPositiveInt(options.dbPageSize, TINGEE_SLA_DB_PAGE_SIZE), 1_000)
   const inBatchSize = Math.min(clampPositiveInt(options.inBatchSize, TINGEE_SLA_IN_BATCH_SIZE), dbPageSize)
+  const batchConcurrency = Math.min(
+    clampPositiveInt(options.batchConcurrency, TINGEE_SLA_BATCH_CONCURRENCY),
+    TINGEE_SLA_BATCH_CONCURRENCY
+  )
 
   const since30dIso = new Date(now.getTime() - 30 * DAY_MS).toISOString()
 
@@ -751,8 +847,8 @@ export async function fetchTingeeSlaMetrics(
   if (transactions.length > 0) {
     const txIds = transactions.map((tx) => tx.id)
     const [sourcesRes, matchesRes] = await Promise.all([
-      queryTransactionSourcesBatched(db, txIds, inBatchSize, dbPageSize),
-      queryTransactionMatchesBatched(db, txIds, inBatchSize),
+      queryTransactionSourcesBatched(db, txIds, inBatchSize, dbPageSize, batchConcurrency),
+      queryTransactionMatchesBatched(db, txIds, inBatchSize, batchConcurrency),
     ])
 
     for (const res of [sourcesRes, matchesRes]) {

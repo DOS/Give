@@ -605,6 +605,19 @@ describe("AdminInboundPage (/admin/inbound, DOS/Give#467)", () => {
 
       const liveRendered = await renderPage()
       expect(state.dbServiceCalls).toBe(0)
+      // DOS/Give#904: single FINANCE_ROLES rpc:is_admin gate in page.tsx (no duplicate RPC inside fetchTingeeSlaMetrics).
+      const financeRoleChecks = state.calls.filter((c) => {
+        if (c.target !== "rpc:is_admin") return false
+        const arg = op(c, "args")?.[0] as { p_roles?: string[] } | undefined
+        return Array.isArray(arg?.p_roles) && arg.p_roles.includes("finance")
+      })
+      const adminOnlyChecks = state.calls.filter((c) => {
+        if (c.target !== "rpc:is_admin") return false
+        const arg = op(c, "args")?.[0] as { p_roles?: string[] } | undefined
+        return Array.isArray(arg?.p_roles) && arg.p_roles.length === 1 && arg.p_roles[0] === "admin"
+      })
+      expect(financeRoleChecks).toHaveLength(1)
+      expect(adminOnlyChecks).toHaveLength(1)
       expect(liveRendered.html).toContain("Sức khỏe đối soát Tingee (M2)")
       expect(liveRendered.html).toContain("TK thực: 1 · VA: 1")
       expect(liveRendered.html).toContain("50%")
