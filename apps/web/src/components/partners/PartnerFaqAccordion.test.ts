@@ -5,11 +5,18 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import {
+  buildOrganizerFaqs,
   ORGANIZER_FAQS,
   PartnerFaqAccordion,
   SPONSOR_FAQS,
   type PartnerFaqItem,
 } from "@/components/partners/PartnerFaqAccordion"
+import { TINGEE_ACB_BIN } from "@/lib/tingee-banks"
+import {
+  ALL_LINKABLE_TINGEE_BANK_BINS,
+  buildPublicTingeeRealtimeSummary,
+  SAFE_MODE_TINGEE_SUMMARY,
+} from "@/lib/tingee-public-copy"
 import { installRadixDomPolyfills } from "@/test-utils/radix-dom"
 
 declare global {
@@ -111,13 +118,10 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
     expect(organizerText).toContain("VietQR")
     expect(organizerText).toContain("xác minh")
     expect(organizerText).toContain("Nghị định 93")
-    expect(organizerText).toContain("dưới 60 giây")
-    expect(organizerText).toContain("15 ngân hàng")
-    expect(organizerText).toContain("PGBank")
-    expect(organizerText).toContain("Co-opBank")
-    expect(organizerText).toContain("ShinhanBank")
-    expect(organizerText).toContain("đối soát chéo chống trùng")
     expect(organizerText).toContain("47 ngân hàng NAPAS")
+    // Default ORGANIZER_FAQS fails closed to Safe Mode (zero unverified realtime claims)
+    expect(organizerText).not.toContain("dưới 60 giây")
+    expect(organizerText).not.toContain("15 ngân hàng")
     expect(organizerText).not.toMatch(/\b5 ngân hàng\b/)
     expect(organizerText).not.toContain("9 ngân hàng phổ biến")
     for (const bank of [
@@ -167,6 +171,65 @@ describe("PartnerFaqAccordion (DOS/Give#512 & #809)", () => {
     expect(aiControlFull).toContain("không tự ghi đè hay tự động đăng")
     expect(aiControlFull).toContain("đồng tổ chức biên tập viên")
     expect(aiControlFull).toContain("không ghi lưu dữ liệu cá nhân")
+  })
+
+  it("builds dynamic ORGANIZER_FAQS truthfully for Safe Mode, ACB-only, partial, and full 15-bank configs while preserving <= 2 sentence limit (DOS/Give#886)", () => {
+    const configs = [
+      { name: "safe-mode", summary: SAFE_MODE_TINGEE_SUMMARY },
+      {
+        name: "acb-only",
+        summary: buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: [TINGEE_ACB_BIN] }),
+      },
+      {
+        name: "partial-3",
+        summary: buildPublicTingeeRealtimeSummary({
+          configured: true,
+          enabledBankBins: [TINGEE_ACB_BIN, "970423", "970432"],
+        }),
+      },
+      {
+        name: "full-15",
+        summary: buildPublicTingeeRealtimeSummary({
+          configured: true,
+          enabledBankBins: ALL_LINKABLE_TINGEE_BANK_BINS,
+        }),
+      },
+    ]
+
+    for (const { name, summary } of configs) {
+      const faqs = buildOrganizerFaqs(summary)
+      expect(faqs, name).toHaveLength(8)
+      for (const item of faqs) {
+        expect(countSentences(item.answer), `${name}:${item.id} answer`).toBeLessThanOrEqual(2)
+        for (const bullet of item.bullets ?? []) {
+          expect(countSentences(bullet), `${name}:${item.id} bullet`).toBeLessThanOrEqual(2)
+        }
+      }
+      const copy = collectFaqCopy(faqs)
+      for (const token of FORBIDDEN_ENGINEERING_TOKENS) {
+        expect(copy, `${name} forbidden ${token}`).not.toContain(token)
+      }
+    }
+
+    const acbFaqs = buildOrganizerFaqs(
+      buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: [TINGEE_ACB_BIN] })
+    )
+    const acbDirect = acbFaqs.find((i) => i.id === "organizer-direct-bank")!
+    const acbDirectText = [acbDirect.answer, ...(acbDirect.bullets ?? [])].join(" ")
+    expect(acbDirectText).toContain("dưới 60 giây cho ngân hàng ACB")
+    expect(acbDirectText).toContain("ACB (liên kết tài khoản thực)")
+    expect(acbDirectText).not.toContain("15 ngân hàng")
+    expect(acbDirectText).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank|Co-opBank|PGBank/)
+
+    const fullFaqs = buildOrganizerFaqs(
+      buildPublicTingeeRealtimeSummary({ configured: true, enabledBankBins: ALL_LINKABLE_TINGEE_BANK_BINS })
+    )
+    const fullText = collectFaqCopy(fullFaqs)
+    expect(fullText).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(fullText).toContain("PGBank")
+    expect(fullText).toContain("Co-opBank")
+    expect(fullText).toContain("ShinhanBank")
+    expect(fullText).toContain("đối soát chéo chống trùng")
   })
 
   it("renders nothing when items is empty", () => {

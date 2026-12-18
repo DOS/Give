@@ -1,10 +1,22 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
 import { QUICK_PROMPTS_BY_MODE, type ChatStreamEvent } from "@/lib/dosclaw-chat/types"
+import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 
 import { buildGuidedVietnameseResponse, streamGuidedVietnameseFallback } from "./guided-fallback"
+
+const SAFE_ENV: Readonly<Record<string, string | undefined>> = {}
+const ACB_ONLY_ENV: Readonly<Record<string, string | undefined>> = {
+  TINGEE_CLIENT_ID: "client-test",
+  TINGEE_SECRET_TOKEN: "secret-test",
+}
+const FULL_15_BANKS_ENV: Readonly<Record<string, string | undefined>> = {
+  TINGEE_CLIENT_ID: "client-test",
+  TINGEE_SECRET_TOKEN: "secret-test",
+  TINGEE_ENABLED_BANKS: ALL_LINKABLE_TINGEE_BANK_BINS.join(","),
+}
 
 const FORBIDDEN_JARGON_REGEX =
   /\b(?:AI Gateway|zero-custody|all-or-nothing|BigInt|RAM|PII|PKCE|Blob|localStorage|sessionStorage|webhook|HMAC-SHA512|sub-merchant|Master Merchant)\b|Canvas 2D|window\.print\(\)|Row-Level Security|EXIF\/GPS|POST \/api\/|\[(?:slug|id)\]/i
@@ -16,6 +28,16 @@ const UPDATE_SECTION_MARKER = "mục bản tin cập nhật trong trang quản l
 const UPDATE_AI_MARKER = "Trợ lý biên tập AI 1 chạm"
 const IMPACT_REPORT_SECTION_MARKER = "mục báo cáo tổng kết tác động trong trang quản lý chiến dịch"
 const IMPACT_REPORT_AI_MARKER = "Trợ lý AI báo cáo tổng kết 1 chạm"
+
+beforeEach(() => {
+  vi.stubEnv("TINGEE_CLIENT_ID", "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe("guided-fallback", () => {
   it("answers Decree 93 questions with Article 17/18-20, Article 8.2 90-day scope, and /nghi-dinh-93", () => {
@@ -70,24 +92,34 @@ describe("guided-fallback", () => {
     expect(screenshotPrompt).toContain("DOSafe")
     expect(screenshotPrompt).toContain("Nghị định 13/2023")
 
-    const defaultPublic = buildGuidedVietnameseResponse({
+    const defaultPublicFull = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Xin chào, Give hỗ trợ những gì?",
+      env: FULL_15_BANKS_ENV,
     })
-    expect(defaultPublic).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
-    expect(defaultPublic).toContain("/tao-chien-dich")
-    expect(defaultPublic).toContain("trang quản lý chiến dịch")
-    expect(defaultPublic).toContain("Đối soát tự động dưới 60 giây (15 ngân hàng)")
-    expect(defaultPublic).toContain("/minh-bach")
-    expect(defaultPublic).toContain("/kiem-tra-sao-ke")
-    expect(defaultPublic).toContain("PDF / CSV / Excel")
-    expect(defaultPublic).toContain("47 ngân hàng NAPAS")
-    expect(defaultPublic).toContain("Khoản 2 Điều 8")
-    expect(defaultPublic).toContain("Điều 22–24")
-    expect(defaultPublic).toContain("Nghị định 13")
-    expect(defaultPublic).toContain("/kiem-tra-ai")
-    expect(defaultPublic).toContain("quét ảnh")
-    expect(defaultPublic).toContain("không lưu trữ trên máy chủ")
+    expect(defaultPublicFull).toContain("Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe")
+    expect(defaultPublicFull).toContain("/tao-chien-dich")
+    expect(defaultPublicFull).toContain("trang quản lý chiến dịch")
+    expect(defaultPublicFull).toContain("Đối soát tự động dưới 60 giây (15 ngân hàng)")
+    expect(defaultPublicFull).toContain("/minh-bach")
+    expect(defaultPublicFull).toContain("/kiem-tra-sao-ke")
+    expect(defaultPublicFull).toContain("PDF / CSV / Excel")
+    expect(defaultPublicFull).toContain("47 ngân hàng NAPAS")
+    expect(defaultPublicFull).toContain("Khoản 2 Điều 8")
+    expect(defaultPublicFull).toContain("Điều 22–24")
+    expect(defaultPublicFull).toContain("Nghị định 13")
+    expect(defaultPublicFull).toContain("/kiem-tra-ai")
+    expect(defaultPublicFull).toContain("quét ảnh")
+    expect(defaultPublicFull).toContain("không lưu trữ trên máy chủ")
+
+    const defaultPublicSafe = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Xin chào, Give hỗ trợ những gì?",
+      env: SAFE_ENV,
+    })
+    expect(defaultPublicSafe).toContain("47 ngân hàng NAPAS")
+    expect(defaultPublicSafe).not.toContain("15 ngân hàng")
+    expect(defaultPublicSafe).not.toContain("dưới 60 giây")
   })
 
   it("answers PDF & bank statement verification queries with /kiem-tra-sao-ke, 47 NAPAS banks, Decree 13 zero-upload, and /kiem-tra-ai for scans", () => {
@@ -748,7 +780,7 @@ describe("guided-fallback", () => {
     }
   })
 
-  it("routes live 15-bank realtime (<60s) Tingee reconciliation queries cleanly without colliding with existing intents (DOS/Give#878)", () => {
+  it("routes live realtime (<60s) Tingee reconciliation queries truthfully across 15-bank, ACB-only, partial, and Safe Mode configs without colliding with existing intents (DOS/Give#878, #886)", () => {
     const realtimeMarker = "Đối soát tự động dưới 60 giây (15 ngân hàng) & Sao kê 47 ngân hàng NAPAS"
     const positivePrompts = [
       "Đối soát tự động dưới 60 giây trên Give hỗ trợ những ngân hàng nào?",
@@ -761,14 +793,14 @@ describe("guided-fallback", () => {
     ]
 
     for (const text of positivePrompts) {
-      const answer = buildGuidedVietnameseResponse({ mode: "public", text })
+      const answer = buildGuidedVietnameseResponse({ mode: "public", text, env: FULL_15_BANKS_ENV })
       expect(answer, `Prompt: ${text}`).toContain(realtimeMarker)
       expect(answer, `Prompt: ${text}`).toContain("Tingee")
       expect(answer, `Prompt: ${text}`).toContain("ACB, TPBank, PGBank, Co-opBank")
-      expect(answer, `Prompt: ${text}`).toContain("Vietcombank (tài khoản cá nhân)")
-      expect(answer, `Prompt: ${text}`).toContain("VPBank (tài khoản cá nhân)")
+      expect(answer, `Prompt: ${text}`).toContain("Vietcombank (cá nhân)")
+      expect(answer, `Prompt: ${text}`).toContain("VPBank (cá nhân)")
       expect(answer, `Prompt: ${text}`).toContain("ShinhanBank")
-      expect(answer, `Prompt: ${text}`).toContain("Techcombank, VietinBank")
+      expect(answer, `Prompt: ${text}`).toContain("Techcombank và VietinBank")
       expect(answer, `Prompt: ${text}`).toContain("47 ngân hàng NAPAS")
       expect(answer, `Prompt: ${text}`).toContain("đối soát chéo chống trùng")
       expect(answer, `Prompt: ${text}`).toContain("Bảo Kim")
@@ -778,10 +810,55 @@ describe("guided-fallback", () => {
       expect(answer, `Prompt: ${text}`).not.toMatch(FORBIDDEN_JARGON_REGEX)
     }
 
+    // Safe Mode (unconfigured Tingee): never claims realtime <60s or 15 banks
+    const safeModeRealtime = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Đối soát tự động dưới 60 giây hỗ trợ những ngân hàng nào?",
+      env: SAFE_ENV,
+    })
+    expect(safeModeRealtime).toContain("Đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS")
+    expect(safeModeRealtime).toContain("chưa bật trên môi trường này")
+    expect(safeModeRealtime).toContain("Bảo Kim")
+    expect(safeModeRealtime).not.toContain("15 ngân hàng")
+    expect(safeModeRealtime).not.toContain("dưới 60 giây")
+    expect(safeModeRealtime).not.toMatch(FORBIDDEN_JARGON_REGEX)
+
+    // Prod default: ACB-only (1 bank)
+    const acbOnlyRealtime = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Đối soát tự động dưới 60 giây hỗ trợ những ngân hàng nào?",
+      env: ACB_ONLY_ENV,
+    })
+    expect(acbOnlyRealtime).toContain("Đối soát tự động dưới 60 giây (ACB) & Sao kê 47 ngân hàng NAPAS")
+    expect(acbOnlyRealtime).toContain("Liên kết tài khoản thực:** ACB")
+    expect(acbOnlyRealtime).not.toContain("15 ngân hàng")
+    expect(acbOnlyRealtime).not.toContain("tài khoản định danh VA")
+    expect(acbOnlyRealtime).not.toContain("ShinhanBank")
+    expect(acbOnlyRealtime).not.toMatch(FORBIDDEN_JARGON_REGEX)
+
+    // Partial rollout (3 banks: ACB + TPBank + Vietcombank)
+    const partialRealtime = buildGuidedVietnameseResponse({
+      mode: "public",
+      text: "Đối soát tự động dưới 60 giây hỗ trợ những ngân hàng nào?",
+      env: {
+        TINGEE_CLIENT_ID: "client-test",
+        TINGEE_SECRET_TOKEN: "secret-test",
+        TINGEE_ENABLED_BANKS: "970416,970423,970436",
+      },
+    })
+    expect(partialRealtime).toContain("Đối soát tự động dưới 60 giây (3 ngân hàng) & Sao kê 47 ngân hàng NAPAS")
+    expect(partialRealtime).toContain("2 ngân hàng liên kết tài khoản thực:** ACB, TPBank")
+    expect(partialRealtime).toContain("1 ngân hàng qua tài khoản định danh VA")
+    expect(partialRealtime).toContain("Vietcombank (cá nhân)")
+    expect(partialRealtime).not.toContain("15 ngân hàng")
+    expect(partialRealtime).not.toContain("VPBank")
+    expect(partialRealtime).not.toMatch(FORBIDDEN_JARGON_REGEX)
+
     // Explicit Decree 93 + realtime question combines both cleanly
     const combined = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Đối soát tự động 15 ngân hàng có tuân thủ Nghị định 93 không?",
+      env: FULL_15_BANKS_ENV,
     })
     expect(combined).toContain(realtimeMarker)
     expect(combined).toContain("/nghi-dinh-93")
@@ -790,6 +867,7 @@ describe("guided-fallback", () => {
     const statementMb = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Đọc sao kê PDF MB Bank không tải lên máy chủ thế nào?",
+      env: FULL_15_BANKS_ENV,
     })
     expect(statementMb).toContain("/kiem-tra-sao-ke")
     expect(statementMb).not.toContain(realtimeMarker)
@@ -798,6 +876,7 @@ describe("guided-fallback", () => {
     const donorScamBank = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Kiểm tra số tài khoản Vietcombank này có lừa đảo trên DOSafe không?",
+      env: FULL_15_BANKS_ENV,
     })
     expect(donorScamBank).toContain("/kiem-tra-ai")
     expect(donorScamBank).not.toContain(realtimeMarker)
@@ -806,6 +885,7 @@ describe("guided-fallback", () => {
     const substringWord = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Chia sẻ vibe ấm áp hỗ trợ học sinh vùng cao",
+      env: FULL_15_BANKS_ENV,
     })
     expect(substringWord).not.toContain(realtimeMarker)
 
@@ -813,6 +893,7 @@ describe("guided-fallback", () => {
     const supportedBanksForStatements = buildGuidedVietnameseResponse({
       mode: "public",
       text: "Ngân hàng nào hỗ trợ sao kê trên Give?",
+      env: FULL_15_BANKS_ENV,
     })
     expect(supportedBanksForStatements).toContain(realtimeMarker)
     expect(supportedBanksForStatements).toContain("47 ngân hàng NAPAS")
@@ -945,9 +1026,11 @@ describe("guided-fallback", () => {
       ...QUICK_PROMPTS_BY_MODE.admin.map((p) => ({ mode: "admin" as const, text: p.promptVi })),
     ]
 
-    for (const input of representativeInputs) {
-      const answer = buildGuidedVietnameseResponse(input)
-      expect(answer, `${input.mode}: ${input.text}`).not.toMatch(FORBIDDEN_JARGON_REGEX)
+    for (const env of [SAFE_ENV, ACB_ONLY_ENV, FULL_15_BANKS_ENV]) {
+      for (const input of representativeInputs) {
+        const answer = buildGuidedVietnameseResponse({ ...input, env })
+        expect(answer, `${input.mode}: ${input.text}`).not.toMatch(FORBIDDEN_JARGON_REGEX)
+      }
     }
   })
 })

@@ -3,7 +3,9 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 
 import type { ChatMode, ChatStreamEvent, OrganizerChatScope } from "@/lib/dosclaw-chat/types"
+import { formatVietnameseBankList, type PublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { redactPiiForLlm } from "@/server/ai-screening/ai-auditor"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 export interface SanitizedCampaignContext {
   campaignId: string
@@ -24,6 +26,8 @@ export interface GuidedFallbackInput {
   campaignContext?: SanitizedCampaignContext
   scope?: OrganizerChatScope
   prependNoticeVi?: string
+  env?: Readonly<Record<string, string | undefined>>
+  tingeeSummary?: PublicTingeeRealtimeSummary
 }
 
 export interface GuidedFallbackStreamOptions {
@@ -71,30 +75,84 @@ function buildSanitizedCampaignHeader(
   return `> ${parts.join(" · ")}`
 }
 
-function buildRealtimeBankReconciliationGuidance(): string {
+function buildRealtimeBankReconciliationGuidance(realtime: PublicTingeeRealtimeSummary): string {
+  const notableStatementBanks = formatVietnameseBankList(realtime.statementOnlyNotableBankNames)
+  const excludedWallets = formatVietnameseBankList(realtime.excludedWalletNames)
+
+  if (!realtime.isRealtimeEnabled) {
+    return [
+      "### Đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS",
+      "",
+      "Give hiện vận hành đối soát công khai qua sao kê ngân hàng trên nguyên tắc **không giữ tiền** và **0% phí nền tảng**:",
+      "",
+      "1. **Toàn bộ 47 ngân hàng NAPAS (CSV/Excel):** Mọi chiến dịch nhận tiền trực tiếp qua VietQR vào tài khoản ngân hàng riêng đã xác minh và cập nhật sổ cái bằng tải lên sao kê CSV/Excel (`.xlsx`), hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt cùng tự động nhận diện cấu trúc cột.",
+      "2. **Tự kiểm tra sao kê cục bộ trên trình duyệt:** Bất kỳ ai cũng có thể tự kiểm tra sao kê PDF gốc kỹ thuật số, CSV, TSV hoặc Excel (`.xlsx`) 100% cục bộ trên trình duyệt (0 tải lên máy chủ theo Nghị định 13/2023) tại `/kiem-tra-sao-ke`.",
+      `3. **Lưu ý về ví điện tử & kết nối tự động:** ${excludedWallets ? `**Ví điện tử ${excludedWallets}** không được hỗ trợ để đảm bảo nguyên tắc không giữ tiền trung gian; ` : ""}kết nối đối soát tự động qua Tingee hiện chưa bật trên môi trường này.`,
+      "",
+      "Xem cơ chế đối soát công khai tại `/minh-bach` hoặc thử đọc sao kê cục bộ tại `/kiem-tra-sao-ke`.",
+    ].join("\n")
+  }
+
+  const layer1Bullets: string[] = []
+  if (realtime.totalCount === 1) {
+    if (realtime.hasRealAccount) {
+      layer1Bullets.push(
+        `   - **Liên kết tài khoản thực:** ${realtime.realAccountLabels.join(", ")} — giữ nguyên 100% nguyên tắc Give không giữ tiền và 0% phí nền tảng.`
+      )
+    } else if (realtime.hasVa) {
+      layer1Bullets.push(
+        `   - **Tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch:** ${realtime.vaLabels.join(", ")} — giữ nguyên 100% nguyên tắc Give không giữ tiền và 0% phí nền tảng.`
+      )
+    }
+  } else {
+    if (realtime.hasRealAccount) {
+      layer1Bullets.push(
+        `   - **${realtime.realAccountCount} ngân hàng liên kết tài khoản thực:** ${realtime.realAccountLabels.join(", ")}.`
+      )
+    }
+    if (realtime.hasVa) {
+      layer1Bullets.push(
+        `   - **${realtime.vaCount} ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch:** ${realtime.vaLabels.join(", ")} — giữ nguyên 100% nguyên tắc Give không giữ tiền và 0% phí nền tảng.`
+      )
+    }
+  }
+
+  const exclusionParts: string[] = []
+  if (realtime.personalOnlyNote !== "") {
+    exclusionParts.push(realtime.personalOnlyNote)
+  }
+  if (excludedWallets !== "") {
+    exclusionParts.push(
+      `**Ví điện tử ${excludedWallets}** không được hỗ trợ để đảm bảo nguyên tắc không giữ tiền trung gian.`
+    )
+  }
+
   return [
-    "### Đối soát tự động dưới 60 giây (15 ngân hàng) & Sao kê 47 ngân hàng NAPAS",
+    `### Đối soát tự động dưới 60 giây (${realtime.scopeShort}) & Sao kê 47 ngân hàng NAPAS`,
     "",
     "Give đang vận hành **2 lớp đối soát** song song trên nguyên tắc **không giữ tiền** và **0% phí nền tảng**:",
     "",
-    "1. **Lớp 1 — Đối soát tự động dưới 60 giây cho 15 ngân hàng (kết nối Tingee):**",
-    "   - **4 ngân hàng liên kết tài khoản thực:** ACB, TPBank, PGBank, Co-opBank.",
-    "   - **11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch:** MBBank, BIDV, Vietcombank (tài khoản cá nhân), OCB, VPBank (tài khoản cá nhân), Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank — giữ nguyên 100% nguyên tắc Give không giữ tiền và 0% phí nền tảng.",
+    `1. **Lớp 1 — Đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (kết nối Tingee):**`,
+    ...layer1Bullets,
     "2. **Lớp 2 — Đối soát sao kê CSV/Excel cho toàn bộ 47 ngân hàng NAPAS (kiêm đối soát chéo chống trùng):**",
-    "   - **Techcombank, VietinBank** và các ngân hàng NAPAS còn lại vẫn nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel (.xlsx).",
+    `   - ${notableStatementBanks ? `**${notableStatementBanks}** và các ngân hàng NAPAS còn lại` : "Các ngân hàng NAPAS còn lại"} vẫn nhận tiền trực tiếp qua VietQR và cập nhật sổ cái bằng tải lên sao kê CSV/Excel (.xlsx).`,
     "   - Với tài khoản đã bật đối soát tự động, chủ chiến dịch vẫn có thể tải sao kê CSV/Excel làm **lớp đối soát chéo chống trùng**; bất kỳ ai cũng có thể tự kiểm tra sao kê PDF/CSV/Excel 100% cục bộ trên trình duyệt tại `/kiem-tra-sao-ke`.",
-    "3. **Lưu ý loại trừ:** Vietcombank và VPBank hiện áp dụng đối soát tự động cho **tài khoản cá nhân**; **ví điện tử Bảo Kim** không được hỗ trợ để đảm bảo nguyên tắc không giữ tiền trung gian.",
+    ...(exclusionParts.length > 0 ? [`3. **Lưu ý loại trừ:** ${exclusionParts.join(" ")}`] : []),
     "",
     "Xem cơ chế đối soát công khai tại `/minh-bach` hoặc thử đọc sao kê cục bộ tại `/kiem-tra-sao-ke`.",
   ].join("\n")
 }
 
-function buildStatementCheckerGuidance(): string {
+function buildStatementCheckerGuidance(realtime: PublicTingeeRealtimeSummary): string {
+  const layer2Detail = realtime.isRealtimeEnabled
+    ? `với chiến dịch đã bật đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (\`/minh-bach\`), tải lên sao kê CSV/Excel đóng vai trò lớp đối soát chéo chống trùng.`
+    : "tải lên sao kê CSV/Excel giúp khớp từng giao dịch công khai trên `/minh-bach`."
+
   return [
     "### Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ trên trình duyệt",
     "",
     "1. **Xử lý 100% cục bộ — 0 tải lên máy chủ (Nghị định 13/2023):** Truy cập `/kiem-tra-sao-ke` để kéo thả tệp sao kê **PDF gốc kỹ thuật số** (tải từ ứng dụng/Internet Banking), **CSV, TSV hoặc Excel (.xlsx)**. Toàn bộ việc đọc PDF, che ẩn số điện thoại/CCCD/số tài khoản đối ứng, khớp mã ủng hộ GV và kiểm tra chuỗi số dư liên tục chính xác đến từng đồng VNĐ diễn ra ngay trên trình duyệt, tuyệt đối không tải lên máy chủ.",
-    "2. **Tự động nhận diện 47 ngân hàng NAPAS & bổ trợ lớp đối soát tự động:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác; với chiến dịch đã bật đối soát tự động dưới 60 giây cho 15 ngân hàng (`/minh-bach`), tải lên sao kê CSV/Excel đóng vai trò lớp đối soát chéo chống trùng.",
+    `2. **Tự động nhận diện 47 ngân hàng NAPAS${realtime.isRealtimeEnabled ? " & bổ trợ lớp đối soát tự động" : ""}:** Hỗ trợ sẵn 9 mẫu chuẩn chuyên biệt (MB Bank, Vietcombank, BIDV, ACB, Techcombank, VPBank, TPBank, VietinBank, Sacombank) cùng suy luận cấu trúc cột bằng toán học cho các ngân hàng NAPAS khác; ${layer2Detail}`,
     "3. **PDF bản scan hoặc ảnh chụp màn hình:** Nếu bạn chỉ có tệp PDF bản scan (quét từ giấy, không có lớp văn bản) hoặc ảnh chụp bài kêu gọi/biên nhận chuyển khoản, hãy chụp ảnh trang sao kê (JPEG/PNG/WebP) rồi dùng công cụ `/kiem-tra-ai` để nhận diện ảnh bằng AI và đối chiếu cảnh báo DOSafe (ảnh chỉ được xử lý tạm thời trong bộ nhớ xử lý của máy chủ rồi xóa ngay sau khi trả kết quả, không lưu trữ).",
     "4. **Lưu ý tệp PDF đặt mật khẩu:** Nếu ngân hàng đặt mật khẩu cho tệp PDF, hãy mở khóa/lưu bản PDF không mật khẩu trên thiết bị cá nhân hoặc xuất định dạng Excel (`.xlsx`) / CSV từ ngân hàng trước khi đối soát.",
     "",
@@ -142,11 +200,15 @@ function buildBudgetMilestonesGuidance(): string {
   ].join("\n")
 }
 
-function buildCsrZeroCustodyGuidance(): string {
+function buildCsrZeroCustodyGuidance(realtime: PublicTingeeRealtimeSummary): string {
+  const reconciliationSentence = realtime.isRealtimeEnabled
+    ? `kết hợp đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và đối soát sao kê 47 ngân hàng NAPAS minh bạch.`
+    : "và được đối soát công khai qua sao kê cho toàn bộ 47 ngân hàng NAPAS."
+
   return [
     "### Mô hình nền tảng không giữ tiền quyên góp & Tài trợ đối ứng CSR 1:1",
     "",
-    "1. **Give không giữ tiền quyên góp:** Toàn bộ khoản đóng góp đi trực tiếp từ nhà hảo tâm tới tài khoản chuyên biệt đã xác minh của chiến dịch thông qua mã VietQR, kết hợp đối soát tự động dưới 60 giây cho 15 ngân hàng và đối soát sao kê 47 ngân hàng NAPAS minh bạch.",
+    `1. **Give không giữ tiền quyên góp:** Toàn bộ khoản đóng góp đi trực tiếp từ nhà hảo tâm tới tài khoản chuyên biệt đã xác minh của chiến dịch thông qua mã VietQR, ${reconciliationSentence}`,
     "2. **Cơ chế đối ứng CSR 1:1:** Doanh nghiệp cam kết ngân sách đối ứng theo tỷ lệ (ví dụ 1:1) với mỗi khoản đóng góp hợp lệ từ cộng đồng, sau đó chuyển khoản trực tiếp vào tài khoản chiến dịch và được đối soát công khai.",
     "3. **Hồ sơ đề xuất CSR:** Chiến dịch cần có mục tiêu đo lường được, dự toán rõ ràng, tiến độ giải ngân theo mốc và cam kết báo cáo tác động.",
     "",
@@ -268,13 +330,21 @@ function buildAdminChecklistGuidance(): string {
   ].join("\n")
 }
 
-function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | undefined): string {
+function buildDefaultModeGuidance(
+  mode: ChatMode,
+  scope: OrganizerChatScope | undefined,
+  realtime: PublicTingeeRealtimeSummary
+): string {
   if (mode === "admin") {
     return buildAdminChecklistGuidance()
   }
   if (mode === "organizer") {
     return buildOrganizerGuidance(scope, true)
   }
+  const reconciliationBullet = realtime.isRealtimeEnabled
+    ? `- **Đối soát tự động dưới 60 giây (${realtime.scopeShort}) & sao kê 47 ngân hàng NAPAS** (${realtime.breakdownSummary}, 0% phí nền tảng): \`/minh-bach\``
+    : "- **Đối soát sao kê công khai 47 ngân hàng NAPAS** (0% phí nền tảng, không giữ tiền): `/minh-bach`"
+
   return [
     "### Trợ lý hướng dẫn Give",
     "",
@@ -282,7 +352,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
     "",
     "Bạn có thể hỏi mình về:",
     "- **Trợ lý AI & Kiểm tra Nghị định 93 + DOSafe cho Người tổ chức** (chấm điểm sẵn sàng 0–100 cục bộ, gợi ý 1 chạm có nút Hoàn tác, không tự ghi đè, che ẩn dữ liệu cá nhân theo Nghị định 13): `/tao-chien-dich` và trang quản lý chiến dịch",
-    "- **Đối soát tự động dưới 60 giây (15 ngân hàng) & sao kê 47 ngân hàng NAPAS** (4 ngân hàng liên kết tài khoản thực + 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch, 0% phí nền tảng): `/minh-bach`",
+    reconciliationBullet,
     "- **Kiểm tra & đối soát sao kê PDF / CSV / Excel cục bộ** (47 ngân hàng NAPAS, 0 tải lên máy chủ theo Nghị định 13): `/kiem-tra-sao-ke`",
     "- **Nghị định 93/2021/NĐ-CP** (tài khoản chuyên biệt Điều 17, phạm vi trần 90 ngày với thiên tai, dịch bệnh, sự cố theo Khoản 2 Điều 8, phân biệt hỗ trợ bệnh nhân bệnh hiểm nghèo Điều 22–24, giải ngân Điều 18–20): `/nghi-dinh-93`",
     "- **In / xuất Báo cáo minh bạch Nghị định 93 khổ A4/PDF & mã QR đối chiếu** (100% cục bộ ngay trên trình duyệt, không lưu PDF trên máy chủ, đối soát chính xác đến từng đồng VNĐ, loại bỏ dữ liệu cá nhân theo Nghị định 13): xem chiến dịch tại `/chien-dich` hoặc bản mẫu tại `/trai-nghiem`",
@@ -297,6 +367,7 @@ function buildDefaultModeGuidance(mode: ChatMode, scope: OrganizerChatScope | un
  * real compliance rules and routes. Never echoes raw user text or PII.
  */
 export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): string {
+  const realtime = input.tingeeSummary ?? getPublicTingeeRealtimeSummary(input.env)
   const normalized = normalizeForMatch(input.text)
   const sections: string[] = []
 
@@ -416,8 +487,8 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     /(cau chuyen|chung tu|giai ngan|viet bai|bien tap|ho so chien dich)/.test(normalized) || matchesCampaignPreflight
 
   const matchedBodies: string[] = []
-  if (matchesStatementChecker) matchedBodies.push(buildStatementCheckerGuidance())
-  if (matchesRealtimeBanks) matchedBodies.push(buildRealtimeBankReconciliationGuidance())
+  if (matchesStatementChecker) matchedBodies.push(buildStatementCheckerGuidance(realtime))
+  if (matchesRealtimeBanks) matchedBodies.push(buildRealtimeBankReconciliationGuidance(realtime))
   if (matchesClosingImpactReportCoach) matchedBodies.push(buildClosingImpactReportCoachGuidance())
   if (matchesCampaignUpdateCoach) matchedBodies.push(buildCampaignUpdateCoachGuidance())
   if (matchesDisbursementEvidenceRedaction) {
@@ -428,7 +499,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     matchedBodies.push(buildDecree93Guidance())
   }
   if (matchesBudget) matchedBodies.push(buildBudgetMilestonesGuidance())
-  if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance())
+  if (matchesCsr) matchedBodies.push(buildCsrZeroCustodyGuidance(realtime))
   if (matchesFraud) matchedBodies.push(buildFraudDosafeGuidance())
 
   if (matchedBodies.length === 0) {
@@ -437,7 +508,7 @@ export function buildGuidedVietnameseResponse(input: GuidedFallbackInput): strin
     } else if (input.mode === "organizer" || matchesOrganizerStory) {
       matchedBodies.push(buildOrganizerGuidance(input.scope, input.mode === "organizer"))
     } else {
-      matchedBodies.push(buildDefaultModeGuidance(input.mode, input.scope))
+      matchedBodies.push(buildDefaultModeGuidance(input.mode, input.scope, realtime))
     }
   } else {
     if (

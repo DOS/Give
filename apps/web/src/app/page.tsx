@@ -25,20 +25,27 @@ import { homeSections } from "@/lib/home"
 import { buildOrganizationJsonLd, buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { filterActiveLiveCampaigns } from "./chien-dich/explore-filters"
 
-export const metadata: Metadata = {
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: "Give",
-    locale: "vi_VN",
-    title: "Give – Gây quỹ minh bạch",
-    description:
-      "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho 15 ngân hàng và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS.",
-    url: "/",
-  },
+export function generateMetadata(): Metadata {
+  const realtime = getPublicTingeeRealtimeSummary()
+  const description = realtime.isRealtimeEnabled
+    ? `Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS. Một sản phẩm của DOS.`
+    : "Gây quỹ từ thiện và dự án sáng tạo 0% phí nền tảng, đối soát sao kê công khai cho toàn bộ 47 ngân hàng NAPAS. Một sản phẩm của DOS."
+
+  return {
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName: "Give",
+      locale: "vi_VN",
+      title: "Give – Gây quỹ minh bạch",
+      description,
+      url: "/",
+    },
+  }
 }
 
 const LOGIN_ERRORS: Record<string, string> = {
@@ -112,6 +119,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const origin = siteOrigin()
   const websiteJsonLd = origin ? buildWebsiteJsonLd(origin) : null
   const organizationJsonLd = origin ? buildOrganizationJsonLd(origin) : null
+  const realtime = getPublicTingeeRealtimeSummary()
 
   return (
     <>
@@ -140,8 +148,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               Gây quỹ minh&nbsp;bạch, từng đồng đều có sao kê
             </h1>
             <p className="mt-3 max-w-[52ch] text-base text-muted sm:mt-6 sm:text-lg">
-              Tiền đi thẳng vào tài khoản của chiến dịch. Give đối soát tự động dưới 60 giây cho 15 ngân hàng, hỗ trợ
-              sao kê 47 ngân hàng NAPAS và công khai cho mọi người cùng xem.
+              {realtime.isRealtimeEnabled
+                ? `Tiền đi thẳng vào tài khoản của chiến dịch. Give đối soát tự động dưới 60 giây cho ${realtime.scopePhrase}, hỗ trợ sao kê 47 ngân hàng NAPAS và công khai cho mọi người cùng xem.`
+                : "Tiền đi thẳng vào tài khoản của chiến dịch. Give hỗ trợ đối soát sao kê cho toàn bộ 47 ngân hàng NAPAS và công khai từng giao dịch cho mọi người cùng xem."}
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:mt-8 sm:flex-row sm:items-center sm:gap-6">
               {/* With 0 live campaigns, keep 1 primary CTA (/tao-chien-dich) + quiet link to interactive /demo. */}
@@ -259,20 +268,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <h2 id="minh-bach-heading" className="text-h2 text-balance">
             Tiền đi thẳng vào tài khoản chiến dịch
           </h2>
-          <InfoTip
-            id="home-realtime-banks-info"
-            label="Danh sách 15 ngân hàng đối soát tự động dưới 60 giây và 47 ngân hàng NAPAS"
-          >
-            Đối soát tự động dưới 60 giây cho 15 ngân hàng: 4 ngân hàng liên kết tài khoản thực (ACB, TPBank, PGBank,
-            Co-opBank) và 11 ngân hàng qua tài khoản định danh VA chuyển thẳng về tài khoản chiến dịch (MBBank, BIDV,
-            Vietcombank cá nhân, OCB, VPBank cá nhân, Sacombank, Agribank, VIB, MSB, HDBank, ShinhanBank). Toàn bộ 47
-            ngân hàng NAPAS (bao gồm Techcombank, VietinBank) đều hỗ trợ đối soát sao kê CSV/Excel kiêm đối soát chéo
-            chống trùng.
-          </InfoTip>
+          {realtime.isRealtimeEnabled && realtime.infoTipLabel && realtime.infoTipText ? (
+            <InfoTip id="home-realtime-banks-info" label={realtime.infoTipLabel}>
+              {realtime.infoTipText}
+            </InfoTip>
+          ) : null}
         </div>
         <p className="mt-2 max-w-[68ch] text-muted">
-          Không qua ví trung gian, 0% phí nền tảng: mọi giao dịch VietQR được khớp tự động dưới 60 giây cho 15 ngân hàng
-          và đối soát sao kê cho 47 ngân hàng NAPAS, công khai kèm chứng từ giải ngân.
+          {realtime.isRealtimeEnabled
+            ? `Không qua ví trung gian, 0% phí nền tảng: mọi giao dịch VietQR được khớp tự động dưới 60 giây cho ${realtime.scopePhrase} và đối soát sao kê cho 47 ngân hàng NAPAS, công khai kèm chứng từ giải ngân.`
+            : "Không qua ví trung gian, 0% phí nền tảng: mọi giao dịch VietQR được đối soát công khai qua sao kê cho toàn bộ 47 ngân hàng NAPAS, kèm chứng từ giải ngân."}
         </p>
         <MoneyFlowDiagram />
         <div className="mt-6">
