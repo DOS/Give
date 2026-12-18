@@ -12,6 +12,74 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v54 (2026-12-19)
+
+Changes on `dev` since Give v53 (`b7ccd0bd`, interactive client-only `<60s`
+auto-reconcile & CSR 1:1 walkthrough on `/trai-nghiem`, 4-step organizer launch
+readiness strip on `/don-vi-to-chuc` & Safe-Mode-aware `<60s` bank compatibility
+preview on `/tao-chien-dich`, Give v53 P2 CSR ledger accounting / strict
+`/doi-ung` error boundary / active `1:1` badge gating, enhanced 4-step
+`AccountReadinessChecklist` with Safe-Mode `<60s` guidance & campaign CTAs on
+`/me/accounts`, and Give v53 LIVE docs sync — pure app-layer & docs release,
+zero database migrations, zero new required environment variables, `6,758/6,758`
+Vitest tests across `579` files):
+
+- Interactive Client-Only `<60s` Auto-Reconcile & CSR 1:1 Walkthrough on
+  `/trai-nghiem` (`#912` / `#921`, `56433127`): upgrades `/trai-nghiem` with a
+  100% in-browser simulation engine (`createInitialDemoSimulationState`,
+  `simulateDemoContribution`, `resetDemoSimulationState` in `demo-campaign.ts`)
+  using exact `BigInt`/safe-integer VND arithmetic, synthetic
+  `GV-DEMO-901`..`920` statement rows, `<60s` latency values, visible
+  `"Dữ liệu mẫu minh họa"` badges, zero double-counting of unsettled 1:1
+  commitments, zero network calls, non-scannable QR invariants,
+  `prefers-reduced-motion` support, `aria-live="polite"` announcements, and
+  keyboard-focus-safe one-click reset; wires runtime Safe-Mode-gated
+  `getPublicTingeeRealtimeSummary()` (zero hardcoded bank counts, zero leaked
+  `9704xx` BINs) into `/trai-nghiem` and `generateMetadata()`, and adds Tab 4
+  Dossier Section 4 highlighting the standalone A4/PDF CSR 1:1 Impact
+  Certificate (`/doi-ung`) and Embed Widget 2.0 (`/embed`) (`6,758/6,758`
+  Vitest tests across `579` files).
+- Enhanced 4-Step `AccountReadinessChecklist` with Safe-Mode `<60s` Guidance &
+  Contextual Campaign CTAs on `/me/accounts` (`#915` / `#920`, `5671f23a`):
+  wires Safe-Mode-gated `getPublicTingeeRealtimeSummary()` (falling back to
+  `SAFE_MODE_TINGEE_SUMMARY` when Tingee UI linking is disabled) and live
+  organizer `AccountReadinessMetrics` from `/me/accounts/page.tsx` into
+  `AccountReadinessChecklist.tsx` (`buildOrganizerReadinessPlan` 4-step
+  declare -> verify -> reconcile -> launch progression, dynamic `<InfoTip>`
+  direct vs VA & 47-bank NAPAS fallback via `buildReconciliationInfoCopy`,
+  contextual `/tao-chien-dich`, `/me/campaigns`, `#new-account-heading`, and
+  `#accounts-heading` CTAs, and progressive-disclosure `<details>` for Decree 93
+  advisory self-checks) while preserving caller-authenticated `dbAs` RLS, zero
+  `dbService()`, and the `#880` grouped bank selector.
+- Give v53 P2 CSR Ledger Accounting Alignment, Strict `/doi-ung` Error Boundary
+  & Active `1:1` Badge Gating (`#914` / `#918`, `bed50a42`): aligns
+  `computePublicCsrShowcase` with `/doi-ung`'s `isReconciledSettled` rule so
+  malformed `fulfilled` rows with `verified_amount_vnd === null` route into
+  open-commitment totals instead of silently vanishing; exports
+  `fetchPublicCampaignSponsorMatchesStrict` from `sponsor-matching.server.ts`
+  (preserving `import "server-only"`, anonymous `dbAs()`, zero `dbService()`)
+  and wires `/chien-dich/[slug]/doi-ung/page.tsx` so transient DB/RPC failures
+  propagate to `error.tsx` retry UI (with fail-closed `generateMetadata()`
+  returning `noindex, nofollow`) instead of misreporting `404`; and tightens
+  `summarizeCampaignSponsorMatchBadge` (`remaining_cap_vnd > 0`) and
+  `CampaignCard` (`isGive && campaign.status === "live" && (days === null || days > 0)`)
+  so exhausted, ended, or expired campaigns never show an active `"Đối ứng 1:1"`
+  discovery badge.
+- 4-Step Organizer Launch Readiness Strip & Safe-Mode `<60s` Bank Compatibility
+  Preview (`#913` / `#919`, `193cd8b8`): adds a scannable 4-step launch
+  readiness roadmap (`#lo-trinh`, `buildLaunchRoadmapSteps`, borderless
+  `bg-surface` CSS subgrid panels, `<InfoTip>`, `min-h-11` links) on
+  `/don-vi-to-chuc` and a zero-network `<details>` bank-readiness preview
+  (`[data-bank-readiness-preview]`, `BankReadinessPreview`) on
+  `/tao-chien-dich` Step 1 `PublicLaunchStepPreview` powered dynamically by
+  `getPublicTingeeRealtimeSummary()` (direct vs VA `<60s` banks plus 47-bank
+  NAPAS statement import fallback, fail-closed to `SAFE_MODE_TINGEE_SUMMARY`,
+  preserving `sessionStorage` draft handoff without `?title=` in URLs).
+- Give v53 LIVE Docs Sync (`#916` / `#917`, `f8ed33d8`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v53 (`PR #911`, `3ef6f8bd`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v53 (2026-12-18)
 
 Changes on `dev` since Give v52 (`86d72afd`, CSR 1:1 discovery badges on `/` &
@@ -5353,3 +5421,33 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   showcase (`#chien-dich-doi-ung`) on `/doanh-nghiep` via strictly anonymous
   `dbAs()`, `import "server-only"`, bounded concurrency `cap = 6`, and
   throw-on-error `unstable_cache` 180s TTL (`#901` / `PR #910`, `b7ccd0bd`).
+
+### On Production (2026-12-19)
+
+- **Give v54 (`#912`–`#916`, Interactive `<60s` & CSR 1:1 Walkthrough on
+  `/trai-nghiem`, 4-Step Organizer Launch Readiness & Bank `<60s` Preview,
+  Enhanced `/me/accounts` `AccountReadinessChecklist` & Give v53 P2 CSR
+  Hardening):** Give `main` merged `dev` through `PR #922` (merge commit
+  `6f024aed7a032a1ef1303d48c39f79455135a1eb`, `dev` `56433127`, Vercel
+  Production deployment `dpl_3LL7tysC9un3PDXuS91jwtpd22Ce` at
+  `https://give-j8gf61rzx-metados.vercel.app` in `sin1`, `● Ready`, zero new
+  database migrations — `DOS/DOS.Me` `main` `3f60a6ae` unchanged, zero new
+  required environment variables, `$0` Vercel AI Gateway spend, `6,758/6,758`
+  Vitest tests across `579` files, verified live on `https://give.vn`,
+  `2026-12-19`; rollback target Give v53 `dpl_5fU9RBeobegxekKu4pRosksHyq7G` /
+  `3ef6f8bd`), deploying Give v53 LIVE docs sync (`#916` / `PR #917`,
+  `f8ed33d8`), 4-step organizer launch readiness strip (`#lo-trinh`) on
+  `/don-vi-to-chuc` + Safe-Mode-aware `<60s` vs 47-bank NAPAS compatibility
+  preview on `/tao-chien-dich` Step 1 (`#913` / `PR #919`, `193cd8b8`), Give
+  v53 P2 CSR ledger accounting alignment (`computePublicCsrShowcase`), strict
+  `/chien-dich/[slug]/doi-ung` RPC error propagation
+  (`fetchPublicCampaignSponsorMatchesStrict` + fail-closed `generateMetadata`),
+  and active `1:1` `CampaignCard` badge gating (`remaining_cap_vnd > 0`, live &
+  non-expired `give` campaigns) (`#914` / `PR #918`, `bed50a42`), enhanced
+  4-step `AccountReadinessChecklist` on `/me/accounts` with Safe-Mode `<60s`
+  guidance, direct vs VA & 47-bank `<InfoTip>`, contextual campaign CTAs, and
+  progressive-disclosure Decree 93 details (`#915` / `PR #920`, `5671f23a`),
+  and interactive client-only `<60s` auto-reconcile & CSR 1:1 walkthrough on
+  `/trai-nghiem` (synthetic `GV-DEMO-901`..`920`, zero network/QR,
+  Safe-Mode-aware bank scope, Tab 4 A4 CSR Certificate & Embed Widget 2.0
+  highlights) (`#912` / `PR #921`, `56433127`).
