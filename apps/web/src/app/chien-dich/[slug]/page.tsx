@@ -21,6 +21,7 @@ import { ProgressBar } from "@/components/ProgressBar"
 import { QrPosterButton } from "@/components/QrPosterButton"
 import { RewardTiers } from "@/components/RewardTiers"
 import { ShareButtons } from "@/components/ShareButtons"
+import { StretchGoalProgressCard } from "@/components/StretchGoalProgressCard"
 import { Badge } from "@/components/ui/Badge"
 import { Button, ButtonLink, buttonClass } from "@/components/ui/Button"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
@@ -397,6 +398,20 @@ export default async function CampaignPage({
 
   const raised = raisedAmount(totals, campaign.type)
   const percent = progressPercent(raised, campaign.goal_amount)
+  const stretchGoalAmount =
+    !isGive &&
+    typeof campaign.stretch_goal_amount === "number" &&
+    Number.isSafeInteger(campaign.stretch_goal_amount) &&
+    campaign.stretch_goal_amount > campaign.goal_amount
+      ? campaign.stretch_goal_amount
+      : null
+  const showStretchGoalCard =
+    stretchGoalAmount !== null &&
+    !halted &&
+    campaign.status !== "failed" &&
+    (preLaunch || pledgesOpen || raised >= stretchGoalAmount)
+  const showStaticStretchGoal =
+    stretchGoalAmount !== null && !showStretchGoalCard && !halted && campaign.status === "succeeded"
   const days = daysLeft(campaign.ends_at)
   const options = campaign.display_options
   const people = totals ? (isGive ? totals.supporters_count : totals.backers_count) : null
@@ -674,6 +689,14 @@ export default async function CampaignPage({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {showStretchGoalCard && (
+                      <StretchGoalProgressCard
+                        goalAmount={campaign.goal_amount}
+                        stretchGoalAmount={stretchGoalAmount}
+                        committedAmount={0}
+                        className="mt-3"
+                      />
+                    )}
                     <p className="mt-3 text-sm text-muted">
                       {isGive
                         ? "Chiến dịch đã được duyệt và sắp mở nhận ủng hộ. Đăng ký để nhận thông báo ngay khi mở."
@@ -761,15 +784,23 @@ export default async function CampaignPage({
                         <span className="font-semibold tabular-nums">{monthlySupporters}</span> người ủng hộ hằng tháng
                       </p>
                     )}
-                    {(campaign.ends_at || campaign.stretch_goal_amount) && (
-                      <p className="mt-3 text-sm text-muted">
-                        {[
-                          campaign.ends_at && `Kết thúc ${formatDate(campaign.ends_at)}`,
-                          campaign.stretch_goal_amount && `Mục tiêu mở rộng ${formatVnd(campaign.stretch_goal_amount)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
+                    {campaign.ends_at && (
+                      <p className="mt-3 text-sm text-muted">Kết thúc {formatDate(campaign.ends_at)}</p>
+                    )}
+                    {showStretchGoalCard ? (
+                      <StretchGoalProgressCard
+                        goalAmount={campaign.goal_amount}
+                        stretchGoalAmount={stretchGoalAmount}
+                        committedAmount={raised}
+                        className="mt-3"
+                      />
+                    ) : (
+                      showStaticStretchGoal && (
+                        <p className="mt-2 text-sm text-muted">
+                          Mục tiêu mở rộng:{" "}
+                          <span className="font-semibold text-fg tabular-nums">{formatVnd(stretchGoalAmount)}</span>
+                        </p>
+                      )
                     )}
                     {activeSponsorMatch && (
                       <a
