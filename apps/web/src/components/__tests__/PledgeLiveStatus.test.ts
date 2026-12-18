@@ -78,7 +78,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: true,
         })
@@ -88,8 +87,9 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
     const realtimeRegion = container.querySelector('[role="status"]')!
     expect(realtimeRegion.getAttribute("aria-live")).toBe("polite")
     expect(realtimeRegion.getAttribute("aria-atomic")).toBe("true")
+    expect(realtimeRegion.querySelector('[data-slot="infotip-trigger"]')).toBeNull()
     expect(container.querySelector("[data-realtime-reconcile-badge]")).not.toBeNull()
-    expect(realtimeRegion.textContent).toContain("Đối soát tự động <60 giây")
+    expect(container.textContent).toContain("Đối soát tự động <60 giây")
     expect(realtimeRegion.textContent).toContain("dưới 60 giây")
     expect(realtimeRegion.textContent).not.toContain("vài ngày")
 
@@ -100,7 +100,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: false,
         })
@@ -110,7 +109,8 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
     const statementRegion = container.querySelector('[role="status"]')!
     expect(container.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
     expect(statementRegion.textContent).toContain("đối soát qua sao kê")
-    expect(statementRegion.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toBe(
+    expect(statementRegion.querySelector('[data-slot="infotip-trigger"]')).toBeNull()
+    expect(container.querySelector('[data-slot="infotip-trigger"]')?.getAttribute("aria-label")).toBe(
       "Giải thích thời gian đối soát sao kê"
     )
   })
@@ -137,7 +137,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: true,
         })
@@ -214,7 +213,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: true,
         })
@@ -257,7 +255,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
             code: CODE,
             initialStatus: "payment_due",
             initialPaidAmountVnd: 0,
-            pledgedAmountVnd: 350_000,
             active: true,
             hasRealtimeReconcile: true,
           })
@@ -295,7 +292,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: true,
         })
@@ -331,7 +327,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: false,
         })
@@ -369,12 +364,12 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
             code: CODE,
             initialStatus: props.initialStatus,
             initialPaidAmountVnd: 0,
-            pledgedAmountVnd: 350_000,
             active: props.active,
             hasRealtimeReconcile: true,
           })
         )
       })
+      expect(container.querySelector("[data-pledge-live-status]")).toBeNull()
     }
 
     await act(async () => {
@@ -398,7 +393,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: true,
         })
@@ -444,7 +438,6 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
           code: CODE,
           initialStatus: "payment_due",
           initialPaidAmountVnd: 0,
-          pledgedAmountVnd: 350_000,
           active: true,
           hasRealtimeReconcile: false,
         })
@@ -475,5 +468,81 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
     })
     expect(fetchSpy).toHaveBeenCalledTimes(callsAtPause + 1)
     expect(refreshMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("aborts an in-flight poll when the tab hides and polls immediately when returning", async () => {
+    vi.useFakeTimers()
+    let aborted = false
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(
+        (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              aborted = true
+              reject(new DOMException("Aborted", "AbortError"))
+            })
+          })
+      )
+      .mockResolvedValueOnce(okResponse({ status: "paid", paidAmountVnd: 350_000, paidAt: "2026-12-18T10:01:00.000Z" }))
+
+    await act(async () => {
+      root.render(
+        createElement(PledgeLiveStatus, {
+          code: CODE,
+          initialStatus: "payment_due",
+          initialPaidAmountVnd: 0,
+          active: true,
+          hasRealtimeReconcile: true,
+        })
+      )
+    })
+
+    // Start poll #1 and leave it hanging in-flight (e.g. mobile OS socket suspended).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // Tab hides -> aborts the hanging request.
+    setVisibility(true)
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(aborted).toBe(true)
+
+    // Tab returns -> immediately starts a fresh poll instead of waiting for backoff.
+    setVisibility(false)
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(refreshMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not fabricate a paid amount when status transitions to paid with paidAmountVnd=0", async () => {
+    vi.useFakeTimers()
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      okResponse({ status: "paid", paidAmountVnd: 0, paidAt: "2026-12-18T10:01:00.000Z" })
+    )
+
+    await act(async () => {
+      root.render(
+        createElement(PledgeLiveStatus, {
+          code: CODE,
+          initialStatus: "payment_due",
+          initialPaidAmountVnd: 0,
+          active: true,
+          hasRealtimeReconcile: true,
+        })
+      )
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    })
+    const liveText = container.querySelector('[role="status"]')?.textContent ?? ""
+    expect(liveText).toContain("Đã xác nhận thanh toán.")
+    expect(liveText).not.toContain("350.000")
   })
 })

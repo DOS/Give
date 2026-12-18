@@ -121,7 +121,10 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
   // Never asks for the payment details while payment requests are stopped.
   // Public organizer info is fetched strictly through the anonymous client for public campaigns only.
   const canHaveSurvey = pledge.status === "paid" && campaign.type === "back" && campaign.status === "succeeded"
-  const shouldCheckRealtime = awaitsPayment(pledge.status) && isPublicStatus(campaign.status as CampaignStatus)
+  const shouldCheckRealtime =
+    awaitsPayment(pledge.status) &&
+    isPublicStatus(campaign.status as CampaignStatus) &&
+    !stopHoldsPledge(campaign, pledge)
   const [{ payment, balance }, survey, organizer, hasRealtimeReconcile] = await Promise.all([
     loadPledgeMoney(service, pledge, campaign, userId),
     canHaveSurvey
@@ -302,12 +305,21 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
       } else if (view === "nothing_due") {
         // amount_due is net of refunds, so this is only a pledge Give has not marked paid yet: no QR for 0 đồng.
         body = (
-          <Note tone="amber">
-            Give ghi nhận cam kết này không còn thiếu tiền, nên không hiển thị mã chuyển khoản. Đừng chuyển thêm;{" "}
-            {hasRealtimeReconcile
-              ? "Give tự động cập nhật trạng thái trong vòng 60 giây."
-              : "Give cập nhật trạng thái khi đối soát sao kê."}
-          </Note>
+          <>
+            <PledgeLiveStatus
+              code={payment.reference_code}
+              initialStatus={pledge.status}
+              initialPaidAmountVnd={payment.received_amount}
+              active
+              hasRealtimeReconcile={hasRealtimeReconcile}
+            />
+            <Note tone="amber">
+              Give ghi nhận cam kết này không còn thiếu tiền, nên không hiển thị mã chuyển khoản. Đừng chuyển thêm;{" "}
+              {hasRealtimeReconcile
+                ? "Give tự động cập nhật trạng thái trong vòng 60 giây."
+                : "Give cập nhật trạng thái khi đối soát sao kê."}
+            </Note>
+          </>
         )
       } else if (view === "no_account" || !payment.account) {
         body = (
@@ -333,7 +345,6 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
               code={payment.reference_code}
               initialStatus={pledge.status}
               initialPaidAmountVnd={payment.received_amount}
-              pledgedAmountVnd={pledge.intended_amount}
               active
               hasRealtimeReconcile={hasRealtimeReconcile}
             />
@@ -346,7 +357,7 @@ export default async function PledgePaymentPage({ params }: { params: Promise<{ 
                     refunded > 0 ? ` và đã hoàn lại ${formatVnd(refunded)}` : ""
                   }.`}
               </p>
-              <p className="flex flex-wrap items-center gap-1.5">
+              <p className="flex flex-wrap items-center gap-2">
                 <span>
                   {hasRealtimeReconcile
                     ? "Khoản chuyển đúng mã đối chiếu được xác nhận tự động dưới 60 giây — nếu bạn đã chuyển khoản, đừng chuyển lại."

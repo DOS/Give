@@ -116,6 +116,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const paidAmountVnd = toNonNegativeInt(row.received_amount)
   const pledgedAmountVnd = toNonNegativeInt(row.intended_amount)
+  // Best-effort confirmation timestamp under the caller-RLS-only invariant:
+  // `give.transaction_matches` is not readable by backers (organizer/finance RLS),
+  // so `contributions.updated_at` is returned only when paid (note: later fulfillment updates also bump updated_at).
   const paidAt =
     row.status === "paid" && typeof row.updated_at === "string" && row.updated_at.trim() !== "" ? row.updated_at : null
 

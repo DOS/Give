@@ -63,8 +63,6 @@ export interface PledgeLiveStatusProps {
   initialStatus: string
   /** Server-rendered initial received amount in VND. */
   initialPaidAmountVnd: number
-  /** Server-rendered intended pledge amount in VND. */
-  pledgedAmountVnd: number
   /**
    * True only while the pledge is actively awaiting transfer (not stopped by
    * moderation, payment window still open, transfer details active).
@@ -99,7 +97,6 @@ export function PledgeLiveStatus({
   code,
   initialStatus,
   initialPaidAmountVnd,
-  pledgedAmountVnd,
   active,
   hasRealtimeReconcile,
 }: PledgeLiveStatusProps) {
@@ -177,10 +174,14 @@ export function PledgeLiveStatus({
       clearTimeout(timer)
       timer = undefined
       inFlight = true
-      controller = new AbortController()
-      const next = await check(controller.signal)
-      inFlight = false
-      if (stopped) return
+      const current = new AbortController()
+      controller = current
+      const next = await check(current.signal)
+      if (controller === current) {
+        inFlight = false
+        controller = undefined
+      }
+      if (stopped || current.signal.aborted) return
 
       if (typeof next === "string") {
         setWatch(next)
@@ -233,6 +234,11 @@ export function PledgeLiveStatus({
       if (isPageHidden()) {
         clearTimeout(timer)
         timer = undefined
+        if (controller) {
+          controller.abort()
+          controller = undefined
+          inFlight = false
+        }
         return
       }
       if (!inFlight) {
@@ -267,20 +273,39 @@ export function PledgeLiveStatus({
     }
   }, [code, effectiveWatch, canWatch, check])
 
-  if (!active && awaitsPayment(status)) {
+  if (!awaitsPayment(initialStatus) || (!active && awaitsPayment(status))) {
     return null
   }
 
   const isPaid = status === "paid"
   const isTerminalOther = !awaitsPayment(status) && !isPaid
-  const displayPaidAmount = paidAmountVnd > 0 ? paidAmountVnd : pledgedAmountVnd
+  const paidHeadline =
+    paidAmountVnd > 0 ? `Đã xác nhận thanh toán ${formatVnd(paidAmountVnd)}.` : "Đã xác nhận thanh toán."
+  const paidSubline = `Đang hiển thị biên nhận đối soát${surveyEligible ? " và khảo sát nhận quà" : ""} của bạn…`
+
+  const liveAnnouncement = isPaid
+    ? `${paidHeadline} ${paidSubline}`
+    : isTerminalOther
+      ? `${pledgeStatusLabel(status)}. Trạng thái cam kết đã thay đổi. Đang cập nhật trang…`
+      : effectiveWatch === "paused"
+        ? `${pledgeStatusLabel(status)}. Trang đã ngừng tự kiểm tra.`
+        : effectiveWatch === "signed_out"
+          ? `${pledgeStatusLabel(status)}. Phiên đăng nhập đã hết.`
+          : effectiveWatch === "lost"
+            ? `${pledgeStatusLabel(status)}. Không còn xem được trạng thái cam kết này ở đây.`
+            : hasRealtimeReconcile
+              ? `${pledgeStatusLabel(status)}. Trang tự cập nhật dưới 60 giây khi tiền về.`
+              : `${pledgeStatusLabel(status)}. Trang tự cập nhật khi khoản chuyển được đối soát qua sao kê.`
 
   const containerClass = isPaid
     ? "flex flex-wrap items-center gap-3 rounded-md bg-primary-soft px-4 py-4 sm:px-6 print:hidden"
     : "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-surface px-4 py-3 print:hidden"
 
   return (
-    <div role="status" aria-live="polite" aria-atomic="true" data-pledge-live-status className={containerClass}>
+    <div data-pledge-live-status className={containerClass}>
+      <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {liveAnnouncement}
+      </span>
       {isPaid ? (
         <>
           <span
@@ -290,10 +315,8 @@ export function PledgeLiveStatus({
             <CheckIcon width={20} height={20} strokeWidth={2} />
           </span>
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="font-semibold text-fg">Đã xác nhận thanh toán {formatVnd(displayPaidAmount)}.</p>
-            <p className="text-sm text-fg">
-              Đang hiển thị biên nhận đối soát{surveyEligible ? " và khảo sát nhận quà" : ""} của bạn…
-            </p>
+            <p className="font-semibold text-fg">{paidHeadline}</p>
+            <p className="text-sm text-fg">{paidSubline}</p>
           </div>
         </>
       ) : isTerminalOther ? (
@@ -324,7 +347,7 @@ export function PledgeLiveStatus({
                   <span className="text-sm text-fg">Trang tự cập nhật dưới 60 giây khi tiền về.</span>
                 </>
               ) : (
-                <span className="inline-flex flex-wrap items-center gap-1.5 text-sm text-fg">
+                <span className="inline-flex flex-wrap items-center gap-2 text-sm text-fg">
                   <span>Trang tự cập nhật khi khoản chuyển được đối soát qua sao kê.</span>
                   <InfoTip label="Giải thích thời gian đối soát sao kê">
                     Dự án này chưa liên kết đối soát tự động dưới 60 giây, nên Give cập nhật trạng thái khi sao kê ngân

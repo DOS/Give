@@ -621,13 +621,18 @@ describe("PledgePaymentPage live status & realtime <60s vs statement copy (DOS/G
   const prevClientId = process.env.TINGEE_CLIENT_ID
   const prevSecret = process.env.TINGEE_SECRET_TOKEN
 
-  function setupPaymentDueMocks(options: { hasActiveTingeeLink: boolean; paymentsStoppedAt?: string | null }) {
+  function setupPaymentDueMocks(options: {
+    hasActiveTingeeLink: boolean
+    paymentsStoppedAt?: string | null
+    amountDue?: number
+    receivedAmount?: number
+  }) {
     state.handler = (call) => {
       if (call.target === "contributions") {
         return {
           data: makePledge({
             status: "payment_due",
-            received_amount: 0,
+            received_amount: options.receivedAmount ?? 0,
             payment_due_at: "2099-12-31T00:00:00Z",
           }),
         }
@@ -645,8 +650,8 @@ describe("PledgePaymentPage live status & realtime <60s vs statement copy (DOS/G
             reference_code: CODE,
             status: "payment_due",
             intended_amount: 350_000,
-            received_amount: 0,
-            amount_due: 350_000,
+            received_amount: options.receivedAmount ?? 0,
+            amount_due: options.amountDue ?? 350_000,
             payment_due_at: "2099-12-31T00:00:00Z",
             channel: "statement_import",
             bank_bin: "970416",
@@ -712,10 +717,37 @@ describe("PledgePaymentPage live status & realtime <60s vs statement copy (DOS/G
     }
   })
 
-  it("omits PledgeLiveStatus when payment requests are stopped by moderation", async () => {
-    setupPaymentDueMocks({ hasActiveTingeeLink: true, paymentsStoppedAt: "2026-12-18T00:00:00Z" })
-    const html = await renderPage()
-    expect(html).not.toContain("data-pledge-live-status")
-    expect(html).toContain("tạm dừng yêu cầu thanh toán")
+  it("omits PledgeLiveStatus and skips realtime lookup when payment requests are stopped by moderation", async () => {
+    process.env.TINGEE_CLIENT_ID = "test-client-id"
+    process.env.TINGEE_SECRET_TOKEN = "test-secret-token"
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: true, paymentsStoppedAt: "2026-12-18T00:00:00Z" })
+      const html = await renderPage()
+      expect(html).not.toContain("data-pledge-live-status")
+      expect(html).toContain("tạm dừng yêu cầu thanh toán")
+      expect(state.serviceCalls.some((c) => c.target === "tingee_links")).toBe(false)
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
+  })
+
+  it("mounts PledgeLiveStatus in nothing_due state so the promised <60s auto-update actually polls and refreshes", async () => {
+    process.env.TINGEE_CLIENT_ID = "test-client-id"
+    process.env.TINGEE_SECRET_TOKEN = "test-secret-token"
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: true, amountDue: 0, receivedAmount: 350_000 })
+      const html = await renderPage()
+      expect(html).toContain('data-pledge-live-status="true"')
+      expect(html).toContain("không còn thiếu tiền")
+      expect(html).toContain("trong vòng 60 giây")
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
   })
 })
