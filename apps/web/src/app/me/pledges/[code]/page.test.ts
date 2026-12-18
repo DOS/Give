@@ -33,6 +33,11 @@ vi.mock("next/navigation", () => ({
   notFound: notFoundMock,
   redirect: redirectMock,
   usePathname: () => `/me/pledges/${CODE}`,
+  useRouter: () => ({
+    refresh: vi.fn(),
+    push: vi.fn(),
+    replace: vi.fn(),
+  }),
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/auth/session", () => ({
@@ -609,5 +614,162 @@ describe("PledgePaymentPage printable verified receipt & thank-you card (DOS/Giv
     expect(html).toContain("XUONG DEN GO")
     expect(html).toContain("Give không giữ tiền")
     expect(html).not.toMatch(/\bVA\b/)
+  })
+})
+
+describe("PledgePaymentPage live status & realtime <60s vs statement copy (DOS/Give#894)", () => {
+  const prevClientId = process.env.TINGEE_CLIENT_ID
+  const prevSecret = process.env.TINGEE_SECRET_TOKEN
+
+  function setupPaymentDueMocks(options: {
+    hasActiveTingeeLink: boolean
+    paymentsStoppedAt?: string | null
+    amountDue?: number
+    receivedAmount?: number
+    paymentDueAt?: string
+  }) {
+    state.handler = (call) => {
+      if (call.target === "contributions") {
+        return {
+          data: makePledge({
+            status: "payment_due",
+            received_amount: options.receivedAmount ?? 0,
+            payment_due_at: options.paymentDueAt ?? "2099-12-31T00:00:00Z",
+          }),
+        }
+      }
+      if (call.target === "reward_tiers") return { data: { title: "Bản sớm", estimated_delivery: null } }
+      return undefined
+    }
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: makeCampaign({ payments_stopped_at: options.paymentsStoppedAt ?? null }) }
+      }
+      if (call.target === "rpc:pledge_payment") {
+        const dueAt = options.paymentDueAt ?? "2099-12-31T00:00:00Z"
+        if (Date.parse(dueAt) <= Date.now()) return { data: null }
+        return {
+          data: {
+            reference_code: CODE,
+            status: "payment_due",
+            intended_amount: 350_000,
+            received_amount: options.receivedAmount ?? 0,
+            amount_due: options.amountDue ?? 350_000,
+            payment_due_at: dueAt,
+            channel: "statement_import",
+            bank_bin: "970416",
+            account_number: "0011012345678",
+            account_name: "XUONG DEN GO",
+            tingee_va_account_number: null,
+            tingee_link_mode: options.hasActiveTingeeLink ? "real_account" : null,
+          },
+        }
+      }
+      if (call.target === "rpc:pledge_balances") return { data: [] }
+      if (call.target === "account_bindings") {
+        return {
+          data: options.hasActiveTingeeLink ? [{ campaign_id: CAMPAIGN, receiving_account_id: "acct-realtime-1" }] : [],
+        }
+      }
+      if (call.target === "tingee_links") {
+        return {
+          data: options.hasActiveTingeeLink ? [{ receiving_account_id: "acct-realtime-1" }] : [],
+        }
+      }
+      return undefined
+    }
+  }
+
+  it("renders PledgeLiveStatus, RealtimeReconcileBadge, and truthful <60s copy when campaign has an active Tingee link", async () => {
+    process.env.TINGEE_CLIENT_ID = "test-client-id"
+    process.env.TINGEE_SECRET_TOKEN = "test-secret-token"
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: true })
+      const html = await renderPage()
+      expect(html).toContain('data-pledge-live-status="true"')
+      expect(html).toContain('data-realtime-reconcile-badge="true"')
+      expect(html).toContain("Đối soát tự động &lt;60 giây")
+      expect(html).toContain("dưới 60 giây")
+      expect(html).toContain("trong vòng 60 giây")
+      expect(html).toContain("Quy định hạn thanh toán và hoàn tiền cam kết")
+      expect(html).not.toContain("có thể sau vài ngày")
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
+  })
+
+  it("retains honest statement-reconciliation copy without RealtimeReconcileBadge when campaign is not Tingee-linked", async () => {
+    delete process.env.TINGEE_CLIENT_ID
+    delete process.env.TINGEE_SECRET_TOKEN
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: false })
+      const html = await renderPage()
+      expect(html).toContain('data-pledge-live-status="true"')
+      expect(html).not.toContain("data-realtime-reconcile-badge")
+      expect(html).toContain("đối soát qua sao kê")
+      expect(html).toContain("đối soát sao kê")
+      expect(html).toContain("Quy định hạn thanh toán và hoàn tiền cam kết")
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
+  })
+
+  it("omits PledgeLiveStatus and skips realtime lookup when payment requests are stopped by moderation", async () => {
+    process.env.TINGEE_CLIENT_ID = "test-client-id"
+    process.env.TINGEE_SECRET_TOKEN = "test-secret-token"
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: true, paymentsStoppedAt: "2026-12-18T00:00:00Z" })
+      const html = await renderPage()
+      expect(html).not.toContain("data-pledge-live-status")
+      expect(html).toContain("tạm dừng yêu cầu thanh toán")
+      expect(state.serviceCalls.some((c) => c.target === "tingee_links")).toBe(false)
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
+  })
+
+  it("does not mount PledgeLiveStatus or promise <60s updates in nothing_due state (no transfer expected)", async () => {
+    process.env.TINGEE_CLIENT_ID = "test-client-id"
+    process.env.TINGEE_SECRET_TOKEN = "test-secret-token"
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: true, amountDue: 0, receivedAmount: 350_000 })
+      const html = await renderPage()
+      expect(html).not.toContain("data-pledge-live-status")
+      expect(html).not.toContain("data-realtime-reconcile-badge")
+      expect(html).not.toContain("60 giây")
+      expect(html).toContain("không còn thiếu tiền")
+      expect(html).toContain("Đừng chuyển thêm; Give cập nhật trạng thái khi đối soát sao kê.")
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
+  })
+
+  it("skips hasCampaignRealtimeReconcile lookup when payment window is already closed (overdue)", async () => {
+    process.env.TINGEE_CLIENT_ID = "test-client-id"
+    process.env.TINGEE_SECRET_TOKEN = "test-secret-token"
+    try {
+      setupPaymentDueMocks({ hasActiveTingeeLink: true, paymentDueAt: "2020-01-01T00:00:00Z" })
+      const html = await renderPage()
+      expect(html).not.toContain("data-pledge-live-status")
+      expect(html).not.toContain("data-realtime-reconcile-badge")
+      expect(state.serviceCalls.some((c) => c.target === "tingee_links")).toBe(false)
+    } finally {
+      if (prevClientId === undefined) delete process.env.TINGEE_CLIENT_ID
+      else process.env.TINGEE_CLIENT_ID = prevClientId
+      if (prevSecret === undefined) delete process.env.TINGEE_SECRET_TOKEN
+      else process.env.TINGEE_SECRET_TOKEN = prevSecret
+    }
   })
 })
