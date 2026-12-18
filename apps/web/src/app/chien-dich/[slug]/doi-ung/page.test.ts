@@ -242,11 +242,32 @@ describe("CsrImpactCertificatePage fail-closed security & gating (DOS/Give#902)"
 })
 
 describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hygiene (DOS/Give#902)", () => {
-  it("sets robots noindex/nofollow metadata even for valid public CSR certificates", async () => {
+  it("sets robots noindex/nofollow metadata and ratio-neutral title for mixed-ratio CSR certificates", async () => {
+    const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
+    expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng: Xây trường Bản Mây")
+    expect(meta.robots).toEqual({ index: false, follow: false })
+    expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/doi-ung`)
+  })
+
+  it("includes shared ratio (e.g. 1:1) in title and H1 when all rounds share one ratio", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [defaultSponsorMatches()[0]] }
+      }
+      return baseHandler(call)
+    }
+
     const meta = await generateMetadata({ params: Promise.resolve({ slug: SLUG }) })
     expect(meta.title).toBe("Chứng nhận Tác động Tài trợ Đối ứng 1:1: Xây trường Bản Mây")
     expect(meta.robots).toEqual({ index: false, follow: false })
-    expect(meta.alternates?.canonical).toBe(`/chien-dich/${SLUG}/doi-ung`)
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    expect(doc.querySelector("h1")?.textContent).toBe("Chứng nhận Tác động Tài trợ Đối ứng 1:1")
+    expect(doc.querySelector("[data-csr-print-letterhead]")?.textContent).toContain(
+      "CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG 1:1 — GIVE.VN"
+    )
   })
 
   it("distinguishes committed cap, eligible community total, pending commitment, and bank-reconciled settled VND honestly", async () => {
@@ -262,14 +283,14 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
 
     const pendingTile = doc.querySelector("[data-csr-pending-total]")
     expect(pendingTile?.textContent).toContain("18.000.000")
-    expect(pendingTile?.textContent).toContain("1 đợt chưa về tài khoản nhận")
+    expect(pendingTile?.textContent).toContain("1 đợt đã chốt · chờ doanh nghiệp chuyển khoản")
 
     const capTile = doc.querySelector("[data-csr-cap-total]")
     expect(capTile?.textContent).toContain("65.000.000")
 
-    // Interim notice is shown because 1 round is still pending bank transfer
+    // Interim notice is shown because 1 round is closed awaiting bank transfer
     expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
-      "Đang có 1 đợt tài trợ đối ứng chờ doanh nghiệp chuyển khoản"
+      "Đang có 1 đợt tài trợ đối ứng đã chốt, chờ doanh nghiệp chuyển khoản"
     )
 
     // Per-sponsor breakdown rows
@@ -367,7 +388,39 @@ describe("CsrImpactCertificatePage money honesty, QR verification & A4 print hyg
 
     expect(doc.querySelector("[data-csr-verified-total]")?.textContent).toMatch(/0[\s\u00a0]₫/)
     expect(doc.querySelector('[data-csr-row-settled="false"]')?.textContent).toContain("Chưa chuyển khoản")
+    // Row badge must NOT contradict "Chưa chuyển khoản" by claiming "Đã đối soát"
+    expect(doc.querySelector("[data-csr-row-badge]")?.textContent).toBe("Chờ đối soát")
     expect(doc.querySelector("[data-csr-interim-notice]")).not.toBeNull()
+  })
+
+  it("distinguishes active accruing rounds from closed awaiting-transfer rounds in copy", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            defaultSponsorMatches()[0],
+            {
+              ...defaultSponsorMatches()[1],
+              id: "match-active-3",
+              status: "active",
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CsrImpactCertificatePage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-csr-pending-total]")?.textContent).toContain(
+      "1 đợt đang mở (chưa chốt chuyển khoản)"
+    )
+    expect(doc.querySelector("[data-csr-interim-notice]")?.textContent).toContain(
+      "Đang có 1 đợt tài trợ đối ứng đang mở (chưa chốt chuyển khoản)"
+    )
+    expect(doc.querySelector('[data-csr-sponsor-row="match-active-3"]')?.textContent).toContain("Còn lại")
   })
 
   it("renders A4 print stylesheet, single H1, print-safe table, and dual crisp SSR SVG QR codes pointing to /sao-ke and /doi-ung", async () => {

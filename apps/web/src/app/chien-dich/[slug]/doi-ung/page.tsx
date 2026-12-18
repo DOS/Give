@@ -59,6 +59,7 @@ interface CertificateSponsorRow {
   statusLabel: string
   statusTone: ReturnType<typeof sponsorMatchStatusMeta>["tone"]
   isReconciledSettled: boolean
+  isAccruingOpen: boolean
   periodText: string
   matchCapVnd: bigint
   eligibleCommunityVnd: bigint
@@ -70,14 +71,21 @@ interface CertificateSponsorRow {
 
 interface CsrCertificateData {
   campaign: PublicCampaign
+  safeTitle: string
   organizer: PublicOrganizer | null
   receivingAccountMasked: string | null
   rows: CertificateSponsorRow[]
+  sharedRatioLabel: string | null
+  certificateHeading: string
+  printLetterheadHeading: string
   settledCount: number
+  openAccruingCount: number
+  awaitingTransferCount: number
   pendingCount: number
   totalCapVnd: bigint
   verifiedSettledVnd: bigint
   pendingCommitmentVnd: bigint
+  configuredServerOrigin: string | undefined
   canonicalOrigin: string
   campaignPath: string
   certificatePath: string
@@ -90,7 +98,7 @@ interface CsrCertificateData {
 }
 
 /**
- * Standalone, print-ready A4/PDF CSR 1:1 Impact Certificate at
+ * Standalone, print-ready A4/PDF CSR Impact Certificate at
  * `/chien-dich/[slug]/doi-ung` (DOS/Give#902).
  *
  * Security, privacy & money invariants:
@@ -101,10 +109,11 @@ interface CsrCertificateData {
  *   with zero public sponsor matches (`listPublicCampaignSponsorMatches`).
  * - Exact `BigInt` VND arithmetic via `parseNonNegativeBigInt` / `formatVndBigInt`.
  * - Strictly separates bank-reconciled settled sponsor transfers
- *   (`status === "fulfilled" && verified_amount_vnd !== null`) from open or
- *   pending commitments (`matched_commitment_vnd`) and committed caps
- *   (`match_cap_vnd`) — never conflating unverified promises with reconciled
- *   bank inflows and never double-counting sponsor inflows into community totals.
+ *   (`status === "fulfilled" && verified_amount_vnd !== null`) from open
+ *   accruing rounds (`active`/`paused`) and closed awaiting-transfer rounds
+ *   (`closed_pending_transfer`) — never conflating unverified promises with
+ *   reconciled bank inflows and never double-counting sponsor inflows into
+ *   community totals.
  * - Sets `robots: { index: false, follow: false }` so printable certificate URLs
  *   never compete with canonical campaign pages in search indexes.
  */
@@ -134,7 +143,8 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     return null
   }
 
-  const canonicalOrigin = sanitizeDecree93Origin(resolveDisplayOrigin(siteOrigin()))
+  const configuredServerOrigin = siteOrigin()
+  const canonicalOrigin = sanitizeDecree93Origin(resolveDisplayOrigin(configuredServerOrigin))
   const encodedSlug = encodeURIComponent(campaign.slug)
   const campaignPath = `/chien-dich/${encodedSlug}`
   const certificatePath = `/chien-dich/${encodedSlug}/doi-ung`
@@ -151,13 +161,15 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
   let verifiedSettledVnd = 0n
   let pendingCommitmentVnd = 0n
   let settledCount = 0
-  let pendingCount = 0
+  let openAccruingCount = 0
+  let awaitingTransferCount = 0
 
   const rows: CertificateSponsorRow[] = sponsorMatches.map((match: PublicCampaignSponsorMatch) => {
     const matchCap = parseNonNegativeBigInt(match.match_cap_vnd)
     const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
     const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
     const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
+    const isAccruingOpen = match.status === "active" || match.status === "paused"
     const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
     const rawEligible = isReconciledSettled
       ? (match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd)
@@ -170,7 +182,11 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
       settledCount += 1
     } else {
       pendingCommitmentVnd += matchedCommitment
-      pendingCount += 1
+      if (isAccruingOpen) {
+        openAccruingCount += 1
+      } else {
+        awaitingTransferCount += 1
+      }
     }
 
     const safeWebsiteUrl = sanitizeSponsorExternalUrl(match.sponsor_website_url)
@@ -183,7 +199,10 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
       }
     }
 
-    const statusMeta = sponsorMatchStatusMeta(match.status)
+    const baseStatusMeta = sponsorMatchStatusMeta(match.status)
+    const statusLabel =
+      match.status === "fulfilled" && !isReconciledSettled ? "Chờ đối soát" : baseStatusMeta.shortLabel
+    const statusTone = match.status === "fulfilled" && !isReconciledSettled ? "warning" : baseStatusMeta.tone
     const startText = formatDate(match.starts_at)
     const endText = match.ends_at ? formatDate(match.ends_at) : "Đến khi hết hạn mức"
     const reconciledIso = match.settlement_booked_at ?? match.fulfilled_at
@@ -197,9 +216,10 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
       sponsorWebsiteHost,
       ratioLabel: formatSponsorMatchRatio(match.ratio_num, match.ratio_den),
       status: match.status,
-      statusLabel: statusMeta.shortLabel,
-      statusTone: statusMeta.tone,
+      statusLabel,
+      statusTone,
       isReconciledSettled,
+      isAccruingOpen,
       periodText: `${startText} – ${endText}`,
       matchCapVnd: matchCap,
       eligibleCommunityVnd: eligibleCommunity,
@@ -210,20 +230,36 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     }
   })
 
+  const uniqueRatios = Array.from(new Set(rows.map((row) => row.ratioLabel)))
+  const sharedRatioLabel = uniqueRatios.length === 1 ? (uniqueRatios[0] ?? null) : null
+  const certificateHeading = sharedRatioLabel
+    ? `Chứng nhận Tác động Tài trợ Đối ứng ${sharedRatioLabel}`
+    : "Chứng nhận Tác động Tài trợ Đối ứng"
+  const printLetterheadHeading = sharedRatioLabel
+    ? `CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG ${sharedRatioLabel} — GIVE.VN`
+    : "CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG — GIVE.VN"
+
   const now = new Date()
   const generatedAtIso = now.toISOString()
   const generatedAtText = formatDateTime(generatedAtIso)
 
   return {
     campaign,
+    safeTitle: maskDecree13Text(campaign.title),
     organizer,
     receivingAccountMasked: formatLatestPublicAccountTarget(accountChanges),
     rows,
+    sharedRatioLabel,
+    certificateHeading,
+    printLetterheadHeading,
     settledCount,
-    pendingCount,
+    openAccruingCount,
+    awaitingTransferCount,
+    pendingCount: openAccruingCount + awaitingTransferCount,
     totalCapVnd,
     verifiedSettledVnd,
     pendingCommitmentVnd,
+    configuredServerOrigin,
     canonicalOrigin,
     campaignPath,
     certificatePath,
@@ -247,6 +283,36 @@ function formatCampaignPeriod(campaign: PublicCampaign): string {
   return "Chưa ghi nhận mốc thời gian"
 }
 
+function buildPendingSubtext(openAccruingCount: number, awaitingTransferCount: number): string {
+  if (openAccruingCount > 0 && awaitingTransferCount > 0) {
+    return `${COUNT.format(openAccruingCount)} đợt đang mở · ${COUNT.format(awaitingTransferCount)} đợt chờ chuyển khoản`
+  }
+  if (openAccruingCount > 0) {
+    return `${COUNT.format(openAccruingCount)} đợt đang mở (chưa chốt chuyển khoản)`
+  }
+  if (awaitingTransferCount > 0) {
+    return `${COUNT.format(awaitingTransferCount)} đợt đã chốt · chờ doanh nghiệp chuyển khoản`
+  }
+  return "Toàn bộ các đợt đã hoàn tất đối soát"
+}
+
+function buildInterimNoticeTitle(
+  settledCount: number,
+  openAccruingCount: number,
+  awaitingTransferCount: number
+): string {
+  if (settledCount === 0) {
+    return "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
+  }
+  if (openAccruingCount > 0 && awaitingTransferCount > 0) {
+    return `Đang có ${COUNT.format(openAccruingCount)} đợt đang mở và ${COUNT.format(awaitingTransferCount)} đợt chờ doanh nghiệp chuyển khoản`
+  }
+  if (openAccruingCount > 0) {
+    return `Đang có ${COUNT.format(openAccruingCount)} đợt tài trợ đối ứng đang mở (chưa chốt chuyển khoản)`
+  }
+  return `Đang có ${COUNT.format(awaitingTransferCount)} đợt tài trợ đối ứng đã chốt, chờ doanh nghiệp chuyển khoản`
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const data = await loadCertificateData((await params).slug)
   if (!data) {
@@ -257,9 +323,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 
   return {
-    title: `Chứng nhận Tác động Tài trợ Đối ứng 1:1: ${data.campaign.title}`,
+    title: `${data.certificateHeading}: ${data.safeTitle}`,
     description:
-      "Chứng nhận tác động tài trợ đối ứng doanh nghiệp 1:1 công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn.",
+      "Chứng nhận tác động tài trợ đối ứng doanh nghiệp công khai, tách bạch cam kết và thực chuyển đã đối soát sao kê ngân hàng trên Give.vn.",
     robots: { index: false, follow: false },
     alternates: {
       canonical: data.certificatePath,
@@ -273,14 +339,20 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
 
   const {
     campaign,
+    safeTitle,
     organizer,
     receivingAccountMasked,
     rows,
+    certificateHeading,
+    printLetterheadHeading,
     settledCount,
+    openAccruingCount,
+    awaitingTransferCount,
     pendingCount,
     totalCapVnd,
     verifiedSettledVnd,
     pendingCommitmentVnd,
+    configuredServerOrigin,
     canonicalOrigin,
     campaignPath,
     certificatePath,
@@ -292,7 +364,6 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
     generatedAtText,
   } = data
 
-  const safeTitle = maskDecree13Text(campaign.title)
   const safeBeneficiary = campaign.beneficiary_name ? maskDecree13Text(campaign.beneficiary_name) : null
   const safeOrganizerName = organizer?.display_name ? maskDecree13Text(organizer.display_name) : null
   const organizerVerified = organizer?.verification_status === "verified"
@@ -309,7 +380,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
 
   return (
     <div
-      className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:pt-0 print:pb-0"
+      className="decree93-report-root container-page pt-6 pb-16 sm:pt-8 lg:pb-24 print:px-0 print:pt-0 print:pb-0"
       data-csr-impact-certificate
     >
       {/* Route-scoped A4 portrait print stylesheet (reused from Decree 93 report, zero global CSS mutation). */}
@@ -326,7 +397,8 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         </Link>
 
         <PrintCertificateButton
-          serverOrigin={canonicalOrigin}
+          serverOrigin={configuredServerOrigin}
+          fallbackOrigin={canonicalOrigin}
           certificatePath={certificatePath}
           statementPath={statementPath}
           reportPath={reportPath}
@@ -336,7 +408,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
       {/* Print-only A4 verification letterhead (replaces screen header in @media print; never uses <h1>) */}
       <div
         role="region"
-        aria-label="CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG 1:1 — GIVE.VN"
+        aria-label={printLetterheadHeading}
         data-csr-print-letterhead
         className="decree93-keep-together mb-6 hidden border-b border-border pb-4 [print-color-adjust:exact] print:block print:break-inside-avoid"
       >
@@ -345,7 +417,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase">
                 <ShieldIcon width={16} height={16} className="shrink-0" />
-                <span>CHỨNG NHẬN TÁC ĐỘNG TÀI TRỢ ĐỐI ỨNG 1:1 — GIVE.VN</span>
+                <span>{printLetterheadHeading}</span>
               </span>
               <span className="text-xs text-muted">(Đối chiếu sao kê mở · NĐ 13/2023/NĐ-CP)</span>
             </div>
@@ -405,7 +477,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             <dd className="inline font-bold text-primary">{formatVndBigInt(verifiedSettledVnd)}</dd>
           </div>
           <div>
-            <dt className="inline text-muted">Cam kết chờ chuyển khoản: </dt>
+            <dt className="inline text-muted">Cam kết đối ứng tạm tính: </dt>
             <dd className="inline font-semibold text-fg">{formatVndBigInt(pendingCommitmentVnd)}</dd>
           </div>
           <div>
@@ -425,7 +497,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
           <span className="text-sm text-muted tabular-nums">{COUNT.format(rows.length)} đợt tài trợ đối ứng</span>
         </div>
 
-        <h1 className="text-h1-phone tracking-tight sm:text-h1">Chứng nhận Tác động Tài trợ Đối ứng 1:1</h1>
+        <h1 className="text-h1-phone tracking-tight sm:text-h1">{certificateHeading}</h1>
         <p className="text-h2 text-fg">{safeTitle}</p>
         <p className="max-w-[68ch] text-sm text-muted">
           Tách bạch rõ giữa hạn mức cam kết, khoản đối ứng tạm tính theo đóng góp cộng đồng và số tiền thực chuyển đã
@@ -444,13 +516,11 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
           )}
         >
           <p className={clsx("font-semibold", settledCount === 0 ? "text-warning" : "text-fg")}>
-            {settledCount === 0
-              ? "Chứng nhận tạm tính — chưa có khoản đối ứng nào về tài khoản nhận"
-              : `Đang có ${COUNT.format(pendingCount)} đợt tài trợ đối ứng chờ doanh nghiệp chuyển khoản`}
+            {buildInterimNoticeTitle(settledCount, openAccruingCount, awaitingTransferCount)}
           </p>
           <p className="mt-1 max-w-[68ch] text-muted">
             {settledCount === 0
-              ? "Các đợt tài trợ đối ứng dưới đây đang mở hoặc chờ doanh nghiệp chuyển khoản, nên số tiền thực chuyển đã đối soát sao kê hiện là 0 ₫. Số liệu chính thức sẽ cập nhật ngay khi giao dịch được ghi sổ trên sao kê công khai."
+              ? "Các đợt tài trợ đối ứng dưới đây đang mở nhận đóng góp hoặc chờ doanh nghiệp chuyển khoản, nên số tiền thực chuyển đã đối soát sao kê hiện là 0 ₫. Số liệu chính thức sẽ cập nhật ngay khi giao dịch được ghi sổ trên sao kê công khai."
               : "Chỉ những đợt đã đối soát sao kê ngân hàng mới được tính vào mục Thực chuyển đã đối soát. Các khoản cam kết đang mở hoặc chờ chuyển khoản được hiển thị tách biệt và chưa cộng vào tiền thực nhận."}
           </p>
         </div>
@@ -460,7 +530,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         {/* Section 1: Campaign & Organizer Identity */}
         <section
           aria-labelledby="csr-identity-heading"
-          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6 print:p-4"
         >
           <h2 id="csr-identity-heading" className="text-h2">
             1. Thông tin chiến dịch &amp; đơn vị tổ chức
@@ -550,7 +620,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         {/* Section 2: Reconciled CSR Totals Summary */}
         <section
           aria-labelledby="csr-summary-heading"
-          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6 print:p-4"
         >
           <div className="flex items-start gap-3">
             <span className="inline-flex size-10 shrink-0 items-center justify-center rounded bg-primary-soft text-primary [print-color-adjust:exact]">
@@ -569,7 +639,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
               </div>
               <p className="mt-1 max-w-[68ch] text-sm text-muted">
                 Tính chính xác đến từng đồng Việt Nam (VND), tách bạch tuyệt đối giữa tiền đã vào sổ cái ngân hàng và
-                cam kết chờ chuyển khoản.
+                cam kết đang mở hoặc chờ chuyển khoản.
               </p>
             </div>
           </div>
@@ -589,11 +659,11 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
               <dd className={clsx("mt-1 text-h3 tabular-nums", verifiedSettledVnd > 0n ? "text-primary" : "text-fg")}>
                 {formatVndBigInt(verifiedSettledVnd)}
               </dd>
-              <p className="mt-1 text-sm text-muted tabular-nums">
+              <dd className="mt-1 text-sm text-muted tabular-nums">
                 {settledCount > 0
                   ? `${COUNT.format(settledCount)}/${COUNT.format(rows.length)} đợt đã ghi sổ ngân hàng`
                   : "0 đợt đã ghi sổ ngân hàng"}
-              </p>
+              </dd>
             </div>
 
             <div
@@ -601,18 +671,16 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
               className="decree93-keep-together min-w-0 rounded-md bg-surface p-4 [print-color-adjust:exact]"
             >
               <dt className="flex items-center gap-1.5 text-sm font-medium text-muted">
-                <span>Cam kết đối ứng chờ chuyển</span>
-                <InfoTip label="Giải thích khoản cam kết đối ứng đang chờ doanh nghiệp chuyển khoản">
-                  Khoản đối ứng tạm tính theo đóng góp hợp lệ của cộng đồng ở các đợt chưa tất toán. Khoản này chưa về
-                  tài khoản nhận và chưa cộng vào tổng tiền thực nhận.
+                <span>Cam kết đối ứng tạm tính</span>
+                <InfoTip label="Giải thích khoản cam kết đối ứng đang mở hoặc chờ chuyển khoản">
+                  Khoản đối ứng tạm tính theo đóng góp hợp lệ của cộng đồng ở các đợt đang mở hoặc chờ doanh nghiệp
+                  chuyển khoản. Khoản này chưa về tài khoản nhận và chưa cộng vào tổng tiền thực nhận.
                 </InfoTip>
               </dt>
               <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(pendingCommitmentVnd)}</dd>
-              <p className="mt-1 text-sm text-muted tabular-nums">
-                {pendingCount > 0
-                  ? `${COUNT.format(pendingCount)} đợt chưa về tài khoản nhận`
-                  : "Toàn bộ các đợt đã hoàn tất đối soát"}
-              </p>
+              <dd className="mt-1 text-sm text-muted tabular-nums">
+                {buildPendingSubtext(openAccruingCount, awaitingTransferCount)}
+              </dd>
             </div>
 
             <div
@@ -627,9 +695,9 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                 </InfoTip>
               </dt>
               <dd className="mt-1 text-h3 text-fg tabular-nums">{formatVndBigInt(totalCapVnd)}</dd>
-              <p className="mt-1 text-sm text-muted tabular-nums">
+              <dd className="mt-1 text-sm text-muted tabular-nums">
                 Trên {COUNT.format(rows.length)} đợt tài trợ đối ứng công khai
-              </p>
+              </dd>
             </div>
           </dl>
 
@@ -647,7 +715,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         {/* Section 3: Per-Sponsor Breakdown Table */}
         <section
           aria-labelledby="csr-breakdown-heading"
-          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6"
+          className="decree93-section rounded-md border border-border bg-raised p-4 sm:p-6 print:p-4"
         >
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="csr-breakdown-heading" className="text-h2">
@@ -664,20 +732,20 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             regionLabel="Bảng chi tiết tài trợ đối ứng theo từng doanh nghiệp"
             wrapperClassName="decree93-table-wrap mt-4"
             scrollHint
-            className="border-collapse"
+            className="border-collapse print:text-xs"
             data-csr-sponsor-table
           >
             <TableHeader className="bg-raised">
               <TableRow className="hover:bg-raised">
-                <TableHead className="px-0 py-2 pr-3 font-semibold">Doanh nghiệp &amp; thời gian</TableHead>
-                <TableHead className="px-0 py-2 pr-3 font-semibold">Tỷ lệ &amp; trạng thái</TableHead>
-                <TableHead numeric className="px-0 py-2 pr-3 font-semibold">
+                <TableHead className="px-0 py-2 pr-3 font-semibold print:pr-2">Doanh nghiệp &amp; thời gian</TableHead>
+                <TableHead className="px-0 py-2 pr-3 font-semibold print:pr-2">Tỷ lệ &amp; trạng thái</TableHead>
+                <TableHead numeric className="px-0 py-2 pr-3 font-semibold print:pr-2">
                   Hạn mức cam kết
                 </TableHead>
-                <TableHead numeric className="px-0 py-2 pr-3 font-semibold">
+                <TableHead numeric className="px-0 py-2 pr-3 font-semibold print:pr-2">
                   Cộng đồng ủng hộ hợp lệ
                 </TableHead>
-                <TableHead numeric className="px-0 py-2 pr-3 font-semibold">
+                <TableHead numeric className="px-0 py-2 pr-3 font-semibold print:pr-2">
                   Đối ứng theo đợt
                 </TableHead>
                 <TableHead numeric className="px-0 py-2 font-semibold">
@@ -688,12 +756,14 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             <TableBody className="tabular-nums">
               {rows.map((row) => (
                 <TableRow key={row.id} data-csr-sponsor-row={row.id} data-csr-row-status={row.status}>
-                  <TableHead scope="row" className="px-0 py-3 pr-3 align-top font-normal text-fg">
+                  <TableHead scope="row" className="px-0 py-3 pr-3 align-top font-normal text-fg print:pr-2">
                     <p className="font-semibold text-fg">{row.sponsorName}</p>
-                    {row.sponsorTagline && <p className="mt-0.5 text-sm text-muted">{row.sponsorTagline}</p>}
-                    <p className="mt-1 text-sm text-muted tabular-nums">{row.periodText}</p>
+                    {row.sponsorTagline && (
+                      <p className="mt-0.5 text-sm text-muted print:text-xs">{row.sponsorTagline}</p>
+                    )}
+                    <p className="mt-1 text-sm text-muted tabular-nums print:text-xs">{row.periodText}</p>
                     {row.sponsorWebsiteUrl && row.sponsorWebsiteHost && (
-                      <p className="mt-0.5 text-sm">
+                      <p className="mt-0.5 text-sm print:text-xs">
                         <a
                           href={row.sponsorWebsiteUrl}
                           target="_blank"
@@ -706,42 +776,61 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                     )}
                   </TableHead>
 
-                  <TableCell className="px-0 py-3 pr-3 align-top">
+                  <TableCell className="px-0 py-3 pr-3 align-top print:pr-2">
                     <div className="flex flex-col items-start gap-1.5">
-                      <span className="font-semibold text-fg tabular-nums">Tỷ lệ {row.ratioLabel}</span>
-                      <Badge tone={row.statusTone}>{row.statusLabel}</Badge>
+                      <span className="font-semibold whitespace-nowrap text-fg tabular-nums">
+                        Tỷ lệ {row.ratioLabel}
+                      </span>
+                      <Badge tone={row.statusTone} data-csr-row-badge>
+                        {row.statusLabel}
+                      </Badge>
                     </div>
                   </TableCell>
 
-                  <TableCell numeric className="px-0 py-3 pr-3 align-top whitespace-nowrap text-muted">
-                    {formatVndBigInt(row.matchCapVnd)}
+                  <TableCell numeric className="px-0 py-3 pr-3 align-top text-muted print:pr-2">
+                    <span className="whitespace-nowrap">{formatVndBigInt(row.matchCapVnd)}</span>
                   </TableCell>
 
-                  <TableCell numeric className="px-0 py-3 pr-3 align-top whitespace-nowrap text-fg">
-                    {formatVndBigInt(row.eligibleCommunityVnd)}
+                  <TableCell numeric className="px-0 py-3 pr-3 align-top text-fg print:pr-2">
+                    <span className="whitespace-nowrap">{formatVndBigInt(row.eligibleCommunityVnd)}</span>
                   </TableCell>
 
-                  <TableCell numeric className="px-0 py-3 pr-3 align-top whitespace-nowrap">
-                    <p className="font-semibold text-fg">{formatVndBigInt(row.matchedCommitmentVnd)}</p>
-                    {!row.isReconciledSettled && (
-                      <p className="mt-0.5 text-sm text-muted">Còn lại {formatVndBigInt(row.remainingCapVnd)}</p>
-                    )}
+                  <TableCell numeric className="px-0 py-3 pr-3 align-top print:pr-2">
+                    <p className="font-semibold whitespace-nowrap text-fg">
+                      {formatVndBigInt(row.matchedCommitmentVnd)}
+                    </p>
+                    {row.isAccruingOpen ? (
+                      <p className="mt-0.5 text-sm whitespace-normal text-muted print:text-xs">
+                        Còn lại <span className="whitespace-nowrap">{formatVndBigInt(row.remainingCapVnd)}</span>
+                      </p>
+                    ) : !row.isReconciledSettled ? (
+                      <p className="mt-0.5 text-sm whitespace-normal text-muted print:text-xs">Đã chốt đợt</p>
+                    ) : null}
                   </TableCell>
 
                   <TableCell
                     numeric
-                    className="px-0 py-3 align-top whitespace-nowrap"
+                    className="px-0 py-3 align-top"
                     data-csr-row-settled={row.isReconciledSettled ? "true" : "false"}
                   >
                     {row.isReconciledSettled && row.verifiedSettledVnd !== null ? (
                       <>
-                        <p className="font-bold text-primary">{formatVndBigInt(row.verifiedSettledVnd)}</p>
+                        <p
+                          className={clsx(
+                            "font-bold whitespace-nowrap",
+                            row.verifiedSettledVnd > 0n ? "text-primary" : "text-fg"
+                          )}
+                        >
+                          {formatVndBigInt(row.verifiedSettledVnd)}
+                        </p>
                         {row.reconciledDateText && (
-                          <p className="mt-0.5 text-sm text-muted">Ghi sổ {row.reconciledDateText}</p>
+                          <p className="mt-0.5 text-sm whitespace-normal text-muted print:text-xs">
+                            Ghi sổ {row.reconciledDateText}
+                          </p>
                         )}
                       </>
                     ) : (
-                      <span className="text-muted">Chưa chuyển khoản</span>
+                      <span className="whitespace-normal text-muted">Chưa chuyển khoản</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -754,7 +843,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         <section
           aria-labelledby="csr-privacy-heading"
           data-csr-privacy-section
-          className="decree93-keep-together rounded-md border border-border bg-surface p-4 [print-color-adjust:exact] sm:p-6"
+          className="decree93-keep-together rounded-md border border-border bg-surface p-4 [print-color-adjust:exact] sm:p-6 print:p-4"
         >
           <h2 id="csr-privacy-heading" className="text-h3">
             4. Nguyên tắc đối chiếu độc lập &amp; bảo vệ dữ liệu cá nhân
@@ -768,11 +857,11 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
             {DECREE_93_PRIVACY_NOTICE}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-sm print:hidden">
-            <Link href={statementPath} className="link">
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm print:hidden">
+            <Link href={statementPath} className="inline-flex min-h-11 items-center link">
               Đối chiếu từng giao dịch trên sao kê công khai →
             </Link>
-            <Link href={reportPath} className="link">
+            <Link href={reportPath} className="inline-flex min-h-11 items-center link">
               Xem Hồ sơ minh bạch Nghị định 93/2021 →
             </Link>
           </div>
@@ -802,7 +891,7 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
         {/* Print-only A4 archiving & signature block */}
         <footer data-csr-print-footer className="decree93-keep-together hidden border-t border-border pt-6 print:block">
           <p className="text-xs font-semibold text-fg">
-            Bản lưu Chứng nhận Tác động Tài trợ Đối ứng 1:1 — đối chiếu độc lập trên sổ cái công khai Give.vn
+            Bản lưu {certificateHeading} — đối chiếu độc lập trên sổ cái công khai Give.vn
           </p>
           <p className="mt-1 text-xs break-all text-muted tabular-nums">
             Ngày xuất bản lưu: {generatedAtText} (+07:00) · Xác thực tại:{" "}

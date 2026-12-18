@@ -8,8 +8,14 @@ import { CheckIcon, LedgerIcon, LinkIcon, PrinterIcon } from "@/components/ui/ic
 import { resolveDisplayOrigin } from "@/lib/auth/origin"
 
 export interface PrintCertificateButtonProps {
-  /** Server-resolved canonical origin (e.g. `https://give.vn`). */
-  serverOrigin: string
+  /**
+   * Raw configured `siteOrigin()` from the server (may be `undefined` or a
+   * `*.vercel.app` preview alias so `resolveDisplayOrigin` can upgrade to the
+   * active custom browser host such as `https://beta.give.vn`).
+   */
+  serverOrigin?: string
+  /** Guaranteed canonical fallback origin (e.g. `https://give.vn`) when neither origin is set. */
+  fallbackOrigin: string
   /** Relative path of this CSR certificate (`/chien-dich/[slug]/doi-ung`). */
   certificatePath: string
   /** Relative path of the live public statement (`/chien-dich/[slug]/sao-ke`). */
@@ -21,7 +27,7 @@ export interface PrintCertificateButtonProps {
 const FEEDBACK_RESET_MS = 3_000
 
 /**
- * Screen-only (`print:hidden`) action toolbar for the standalone A4/PDF CSR 1:1
+ * Screen-only (`print:hidden`) action toolbar for the standalone A4/PDF CSR
  * Impact Certificate (`/chien-dich/[slug]/doi-ung`, DOS/Give#902).
  *
  * Accessibility & boundary invariants:
@@ -29,11 +35,13 @@ const FEEDBACK_RESET_MS = 3_000
  * - Resolves the copied verification URL through `resolveDisplayOrigin` so
  *   preview deployments on custom domains (e.g. `beta.give.vn`) copy their
  *   canonical host while Production stays `https://give.vn`.
- * - Keeps buttons >= 44px (`min-h-11`), never disables copy button during
- *   feedback, and announces status via a persistent polite live region.
+ * - Keeps buttons >= 44px (`min-h-11`), 20px button icons (DESIGN.md 6), never
+ *   disables the copy button during feedback, and announces status via a
+ *   persistent polite live region.
  */
 export function PrintCertificateButton({
   serverOrigin,
+  fallbackOrigin,
   certificatePath,
   statementPath,
   reportPath,
@@ -83,7 +91,7 @@ export function PrintCertificateButton({
 
   async function handleCopyLink() {
     const browserOrigin = typeof window !== "undefined" ? window.location.origin : undefined
-    const resolvedOrigin = resolveDisplayOrigin(serverOrigin, browserOrigin) ?? serverOrigin
+    const resolvedOrigin = resolveDisplayOrigin(serverOrigin, browserOrigin) ?? fallbackOrigin
     const shareUrl = `${resolvedOrigin.replace(/\/+$/, "")}${certificatePath}`
 
     if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
@@ -111,7 +119,7 @@ export function PrintCertificateButton({
         className="flex flex-wrap items-center gap-2"
       >
         <Button type="button" variant="primary" size="sm" className="min-h-11" onClick={handlePrint}>
-          <PrinterIcon width={18} height={18} />
+          <PrinterIcon />
           <span>In / Lưu chứng nhận PDF (A4)</span>
         </Button>
 
@@ -123,16 +131,16 @@ export function PrintCertificateButton({
           data-copy-state={copyState}
           onClick={() => void handleCopyLink()}
         >
-          {copyState === "copied" ? <CheckIcon width={18} height={18} /> : <LinkIcon width={18} height={18} />}
+          {copyState === "copied" ? <CheckIcon /> : <LinkIcon />}
           <span>{copyState === "copied" ? "Đã sao chép đường dẫn" : "Sao chép đường dẫn xác thực"}</span>
         </Button>
 
-        <Link href={statementPath} className={`${buttonClass({ variant: "secondary", size: "sm" })} min-h-11`}>
-          <LedgerIcon width={18} height={18} />
+        <Link href={statementPath} className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}>
+          <LedgerIcon />
           <span>Mở sao kê gốc</span>
         </Link>
 
-        <Link href={reportPath} className={`${buttonClass({ variant: "secondary", size: "sm" })} min-h-11`}>
+        <Link href={reportPath} className={buttonClass({ variant: "secondary", size: "sm", className: "min-h-11" })}>
           <span>Hồ sơ Nghị định 93</span>
         </Link>
       </div>

@@ -33,6 +33,7 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
       root.render(
         createElement(PrintCertificateButton, {
           serverOrigin: "https://give.vn",
+          fallbackOrigin: "https://give.vn",
           certificatePath: "/chien-dich/xay-truong/doi-ung",
           statementPath: "/chien-dich/xay-truong/sao-ke",
           reportPath: "/chien-dich/xay-truong/bao-cao",
@@ -62,6 +63,7 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
       root.render(
         createElement(PrintCertificateButton, {
           serverOrigin: "https://give.vn",
+          fallbackOrigin: "https://give.vn",
           certificatePath: "/chien-dich/xay-truong/doi-ung",
           statementPath: "/chien-dich/xay-truong/sao-ke",
           reportPath: "/chien-dich/xay-truong/bao-cao",
@@ -83,11 +85,55 @@ describe("PrintCertificateButton (DOS/Give#902)", () => {
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Đã sao chép đường dẫn xác thực")
   })
 
+  it("upgrades unset or *.vercel.app serverOrigin to custom browser origin (e.g. beta.give.vn)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    const originalOrigin = window.location.origin
+    Object.defineProperty(window, "location", {
+      value: { ...window.location, origin: "https://beta.give.vn" },
+      configurable: true,
+    })
+
+    try {
+      for (const serverOrigin of [undefined, "https://give-git-dev-metados.vercel.app"]) {
+        writeText.mockClear()
+        act(() => {
+          root.render(
+            createElement(PrintCertificateButton, {
+              serverOrigin,
+              fallbackOrigin: "https://give.vn",
+              certificatePath: "/chien-dich/xay-truong/doi-ung",
+              statementPath: "/chien-dich/xay-truong/sao-ke",
+              reportPath: "/chien-dich/xay-truong/bao-cao",
+            })
+          )
+        })
+
+        const copyBtn = container.querySelector("button[data-copy-state]") as HTMLButtonElement | null
+        expect(copyBtn).not.toBeNull()
+        await act(async () => {
+          copyBtn?.click()
+        })
+
+        expect(writeText).toHaveBeenCalledWith("https://beta.give.vn/chien-dich/xay-truong/doi-ung")
+      }
+    } finally {
+      Object.defineProperty(window, "location", {
+        value: { ...window.location, origin: originalOrigin },
+        configurable: true,
+      })
+    }
+  })
+
   it("links to /sao-ke and /bao-cao and hides the toolbar in print", () => {
     act(() => {
       root.render(
         createElement(PrintCertificateButton, {
           serverOrigin: "https://give.vn",
+          fallbackOrigin: "https://give.vn",
           certificatePath: "/chien-dich/xay-truong/doi-ung",
           statementPath: "/chien-dich/xay-truong/sao-ke",
           reportPath: "/chien-dich/xay-truong/bao-cao",
