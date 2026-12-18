@@ -49,6 +49,13 @@ export interface OrganizerLaunchKitCampaignInput {
   readonly ends_at: string | null
   readonly prelaunch_public?: boolean | null
   readonly payments_stopped_at?: string | null
+  /**
+   * Safe-Mode-gated boolean indicating active `<60s` automatic reconciliation
+   * (`isTingeeConfigured()` + active Tingee link). Strictly boolean — never
+   * carries bank account numbers, BINs, or owner-only financial metadata
+   * (`DOS/Give#925`, `#264`). Defaults to `false`.
+   */
+  readonly isRealtimeReconciled?: boolean
 }
 
 export interface OrganizerLaunchKitTotalsInput {
@@ -70,6 +77,7 @@ export interface OrganizerOutreachTemplate {
 export interface OrganizerLaunchKitModel {
   readonly scope: OrganizerLaunchKitScope
   readonly stage: OrganizerLaunchKitStage
+  readonly isRealtimeReconciled: boolean
   readonly origin: string
   readonly cleanTitle: string
   readonly campaignPath: string
@@ -198,12 +206,14 @@ function buildLaunchPostBody({
   campaign,
   cleanTitle,
   stage,
+  isRealtimeReconciled,
   campaignUrl,
   statementUrl,
 }: {
   campaign: OrganizerLaunchKitCampaignInput
   cleanTitle: string
   stage: OrganizerLaunchKitStage
+  isRealtimeReconciled: boolean
   campaignUrl: string
   statementUrl: string | null
 }): string {
@@ -216,8 +226,12 @@ function buildLaunchPostBody({
       `[Sắp ra mắt] ${cleanTitle}${openDateText}`,
       `Mục tiêu dự kiến: ${goalText}.`,
       isGive
-        ? "Mời mọi người xem trước câu chuyện, dự toán giải ngân và bấm “Nhận thông báo khi mở” trên Give.vn. Tài khoản chuyên biệt chỉ mở nhận ủng hộ từ ngày ra mắt chính thức:"
-        : "Mời mọi người xem trước thông tin dự án, các mốc mục tiêu và bấm “Nhận thông báo khi mở” trên Give.vn:",
+        ? isRealtimeReconciled
+          ? "Mời mọi người xem trước câu chuyện, dự toán giải ngân và bấm “Nhận thông báo khi mở” trên Give.vn. Tài khoản chuyên biệt hỗ trợ đối soát tự động <60 giây và chỉ mở nhận ủng hộ từ ngày ra mắt chính thức:"
+          : "Mời mọi người xem trước câu chuyện, dự toán giải ngân và bấm “Nhận thông báo khi mở” trên Give.vn. Tài khoản chuyên biệt chỉ mở nhận ủng hộ từ ngày ra mắt chính thức:"
+        : isRealtimeReconciled
+          ? "Mời mọi người xem trước thông tin dự án, các mốc mục tiêu (hỗ trợ đối soát tự động <60 giây khi mở nhận thanh toán) và bấm “Nhận thông báo khi mở” trên Give.vn:"
+          : "Mời mọi người xem trước thông tin dự án, các mốc mục tiêu và bấm “Nhận thông báo khi mở” trên Give.vn:",
       campaignUrl,
     ].join("\n\n")
   }
@@ -226,8 +240,12 @@ function buildLaunchPostBody({
     return [
       `[Tổng kết & đối chiếu] ${cleanTitle}`,
       isGive
-        ? "Đợt vận động đã khép lại. Cảm ơn cộng đồng đã tin tưởng đồng hành — toàn bộ sao kê và chứng từ giải trình tiếp tục được lưu trữ công khai tại:"
-        : "Đợt gọi vốn cộng đồng đã khép lại. Cảm ơn mọi người đã đồng hành — thông tin dự án và sổ cái đối chiếu công khai tại:",
+        ? isRealtimeReconciled
+          ? "Đợt vận động đã khép lại. Cảm ơn cộng đồng đã tin tưởng đồng hành — toàn bộ sao kê (đối soát tự động <60 giây) và chứng từ giải trình tiếp tục được lưu trữ công khai tại:"
+          : "Đợt vận động đã khép lại. Cảm ơn cộng đồng đã tin tưởng đồng hành — toàn bộ sao kê và chứng từ giải trình tiếp tục được lưu trữ công khai tại:"
+        : isRealtimeReconciled
+          ? "Đợt gọi vốn cộng đồng đã khép lại. Cảm ơn mọi người đã đồng hành — thông tin dự án và sổ cái đối chiếu công khai (hỗ trợ đối soát tự động <60 giây) tại:"
+          : "Đợt gọi vốn cộng đồng đã khép lại. Cảm ơn mọi người đã đồng hành — thông tin dự án và sổ cái đối chiếu công khai tại:",
       statementUrl ? `Trang chiến dịch: ${campaignUrl}\nSao kê công khai: ${statementUrl}` : campaignUrl,
     ].join("\n\n")
   }
@@ -236,8 +254,12 @@ function buildLaunchPostBody({
     `${isGive ? "[Chiến dịch minh bạch]" : "[Dự án cộng đồng]"} ${cleanTitle}`,
     `Mục tiêu ${isGive ? "gây quỹ" : "gọi vốn"}: ${goalText}.`,
     isGive
-      ? "Mỗi khoản ủng hộ qua Give.vn đều cấp mã VietQR định danh (GV…) để tự động đối soát thẳng lên sổ cái công khai theo Nghị định 93/2021/NĐ-CP — không qua tài khoản trung gian cá nhân."
-      : "Mỗi lượt đồng hành trên Give.vn đều có mã tham chiếu riêng và theo dõi tiến độ các mốc triển khai minh bạch.",
+      ? isRealtimeReconciled
+        ? "Mỗi khoản ủng hộ qua Give.vn đều cấp mã VietQR định danh (GV…) để đối soát tự động <60 giây thẳng lên sổ cái công khai theo Nghị định 93/2021/NĐ-CP — không qua tài khoản trung gian cá nhân."
+        : "Mỗi khoản ủng hộ qua Give.vn đều cấp mã VietQR định danh (GV…) để đối chiếu công khai trên sổ cái theo Nghị định 93/2021/NĐ-CP — không qua tài khoản trung gian cá nhân."
+      : isRealtimeReconciled
+        ? "Mỗi lượt đồng hành trên Give.vn đều có mã tham chiếu riêng, hỗ trợ đối soát tự động <60 giây lên sổ cái công khai và theo dõi tiến độ các mốc triển khai minh bạch."
+        : "Mỗi lượt đồng hành trên Give.vn đều có mã tham chiếu riêng và theo dõi tiến độ các mốc triển khai minh bạch.",
     statementUrl
       ? `Xem câu chuyện & chung tay tại: ${campaignUrl}\nTheo dõi sao kê trực tiếp: ${statementUrl}`
       : `Xem chi tiết tại: ${campaignUrl}`,
@@ -248,6 +270,7 @@ function buildStatementUpdateBody({
   campaign,
   cleanTitle,
   stage,
+  isRealtimeReconciled,
   totals,
   campaignUrl,
   statementUrl,
@@ -255,6 +278,7 @@ function buildStatementUpdateBody({
   campaign: OrganizerLaunchKitCampaignInput
   cleanTitle: string
   stage: OrganizerLaunchKitStage
+  isRealtimeReconciled: boolean
   totals: OrganizerLaunchKitTotalsInput | null | undefined
   campaignUrl: string
   statementUrl: string | null
@@ -266,7 +290,9 @@ function buildStatementUpdateBody({
   if (stage === "prelaunch" || !statementUrl) {
     return [
       `[Cam kết minh bạch trước ngày mở] ${cleanTitle}`,
-      `Mục tiêu dự kiến: ${goalText}. Ngay khi chiến dịch chính thức mở nhận đóng góp, trang sao kê đối chiếu tự động của Give.vn sẽ hiển thị công khai từng giao dịch theo thời gian thực.`,
+      isRealtimeReconciled
+        ? `Mục tiêu dự kiến: ${goalText}. Ngay khi chiến dịch chính thức mở nhận đóng góp, trang sao kê công khai của Give.vn sẽ đối soát tự động <60 giây và hiển thị minh bạch từng giao dịch.`
+        : `Mục tiêu dự kiến: ${goalText}. Ngay khi chiến dịch chính thức mở nhận đóng góp, trang sao kê công khai của Give.vn sẽ hiển thị minh bạch từng giao dịch và chứng từ giải ngân.`,
       `Xem trước hồ sơ chiến dịch & đăng ký nhận thông báo khi mở: ${campaignUrl}`,
     ].join("\n\n")
   }
@@ -291,8 +317,12 @@ function buildStatementUpdateBody({
     `[Cập nhật sao kê minh bạch] ${cleanTitle}`,
     progressLine,
     isGive
-      ? "Mọi giao dịch thu — chi và chứng từ giải ngân đều được đối chiếu công khai trên sổ cái để nhà hảo tâm tự kiểm tra bất cứ lúc nào:"
-      : "Mọi khoản thanh toán và tiến độ giải ngân dự án đều được ghi nhận minh bạch trên sổ cái công khai:",
+      ? isRealtimeReconciled
+        ? "Mọi giao dịch thu — chi được đối soát tự động <60 giây cùng chứng từ giải ngân công khai trên sổ cái để nhà hảo tâm tự kiểm tra bất cứ lúc nào:"
+        : "Mọi giao dịch thu — chi và chứng từ giải ngân đều được đối chiếu công khai trên sổ cái để nhà hảo tâm tự kiểm tra bất cứ lúc nào:"
+      : isRealtimeReconciled
+        ? "Mọi khoản thanh toán được đối soát tự động <60 giây và tiến độ giải ngân dự án đều được ghi nhận minh bạch trên sổ cái công khai:"
+        : "Mọi khoản thanh toán và tiến độ giải ngân dự án đều được ghi nhận minh bạch trên sổ cái công khai:",
     `Sao kê & chứng từ trực tiếp: ${statementUrl}\nTrang chiến dịch: ${campaignUrl}`,
   ].join("\n\n")
 }
@@ -399,6 +429,7 @@ export function buildOrganizerLaunchKit({
 
   const scope: OrganizerLaunchKitScope = isOwner ? "owner" : "content_only"
   const stage = resolveStage(campaign, totals, now)
+  const isRealtimeReconciled = campaign.isRealtimeReconciled === true
   const origin = resolveLaunchKitOrigin(serverOrigin, browserOrigin)
   const cleanTitle = sanitizeOutreachTitle(campaign.title)
   const encodedSlug = encodeURIComponent(campaign.slug)
@@ -425,7 +456,7 @@ export function buildOrganizerLaunchKit({
       tipLabel: launchPostMeta.tipLabel,
       tipBody: launchPostMeta.tipBody,
       copyName: launchPostMeta.copyName,
-      body: buildLaunchPostBody({ campaign, cleanTitle, stage, campaignUrl, statementUrl }),
+      body: buildLaunchPostBody({ campaign, cleanTitle, stage, isRealtimeReconciled, campaignUrl, statementUrl }),
     },
     {
       id: "statement_update",
@@ -435,7 +466,15 @@ export function buildOrganizerLaunchKit({
       tipBody:
         "Đăng định kỳ mỗi tuần hoặc ngay sau mỗi đợt giải ngân kèm đường dẫn sao kê để người ủng hộ tự tra cứu giao dịch mà không cần hỏi riêng.",
       copyName: "bản cập nhật sao kê minh bạch",
-      body: buildStatementUpdateBody({ campaign, cleanTitle, stage, totals, campaignUrl, statementUrl }),
+      body: buildStatementUpdateBody({
+        campaign,
+        cleanTitle,
+        stage,
+        isRealtimeReconciled,
+        totals,
+        campaignUrl,
+        statementUrl,
+      }),
     },
     {
       id: "ambassador_invite",
@@ -451,6 +490,7 @@ export function buildOrganizerLaunchKit({
   return {
     scope,
     stage,
+    isRealtimeReconciled,
     origin,
     cleanTitle,
     campaignPath,
