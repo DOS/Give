@@ -715,6 +715,8 @@ describe("M2 <60s realtime coverage in open-transparency-ledger (DOS/Give#893)",
     expect(computeRealtimeCoverageSharePercent(1000, 999, true)).toBe(99)
     expect(computeRealtimeCoverageSharePercent(4, 4, true)).toBe(100)
     expect(computeRealtimeCoverageSharePercent(4, 10, true)).toBe(100)
+    expect(computeRealtimeCoverageSharePercent(4, Number.NaN, true)).toBe(0)
+    expect(computeRealtimeCoverageSharePercent(Number.POSITIVE_INFINITY, 3, true)).toBeNull()
 
     const campaigns = [
       { id: "c-live-1", status: "live" as const },

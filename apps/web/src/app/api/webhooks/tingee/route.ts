@@ -87,7 +87,8 @@ type TingeeWebhookOutcome =
   | "record_error"
 
 function emitWebhookMetrics(startedAt: number, outcome: TingeeWebhookOutcome, eventType: TingeeWebhookEventType): void {
-  const durationMs = Math.max(0, Math.round((performance.now() - startedAt) * 100) / 100)
+  const rawElapsed = performance.now() - startedAt
+  const durationMs = Number.isFinite(rawElapsed) ? Math.max(0, Math.round(rawElapsed * 100) / 100) : 0
   try {
     metric("tingee.webhook.processed", 1, { outcome, event_type: eventType })
     metric("tingee.webhook.duration_ms", durationMs, { outcome })

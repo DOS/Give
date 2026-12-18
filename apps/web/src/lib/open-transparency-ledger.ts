@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { unstable_cache } from "next/cache"
 
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
@@ -34,7 +35,12 @@ import { listPublishedImpactReportCampaignIds } from "./transparency"
  * Public Open Transparency Data Portal & Downloadable Platform Ledger (DOS/Give#429).
  *
  * Security & privacy invariants:
- * - Reads strictly via anonymous `dbAs()` only (ZERO `dbService()`).
+ * - Core ledger reads (`fetchOpenTransparencyLedger`, `loadOpenTransparencyLedgerStrict`,
+ *   `loadOpenTransparencyLedger`) run strictly via anonymous `dbAs()` only (ZERO `dbService()`).
+ *   Optional M2 realtime coverage (`loadOpenLedgerRealtimeCoverage`) only calls
+ *   `listRealtimeCampaignIds(dbService(), liveIds)` AFTER `ledger` has already verified
+ *   public `live` campaign IDs via `dbAs()` and only when Tingee is configured (0 `dbService()`
+ *   calls in Safe Mode or when no `live` campaigns exist).
  * - Filters `PUBLIC_STATUSES` in SQL and double-checks `isPublicStatus()` in
  *   TypeScript on both `give.public_campaigns` and `give.campaigns` rows so
  *   draft, in-review, pre-launch `approved`, suspended, and cancelled campaigns
@@ -412,11 +418,14 @@ export function computeRealtimeCoverageSharePercent(
   realtimeLiveCampaignCount: number,
   isRealtimeEnabled: boolean
 ): number | null {
-  if (!isRealtimeEnabled || !(liveCampaignCount > 0)) return null
-  const clamped = Math.min(liveCampaignCount, Math.max(0, Math.trunc(realtimeLiveCampaignCount)))
+  if (!isRealtimeEnabled || !Number.isFinite(liveCampaignCount)) return null
+  const safeLive = Math.trunc(liveCampaignCount)
+  if (!(safeLive > 0)) return null
+  const safeRealtime = Number.isFinite(realtimeLiveCampaignCount) ? Math.trunc(realtimeLiveCampaignCount) : 0
+  const clamped = Math.min(safeLive, Math.max(0, safeRealtime))
   if (clamped === 0) return 0
-  if (clamped >= liveCampaignCount) return 100
-  return Math.min(99, Math.floor((clamped * 100) / liveCampaignCount))
+  if (clamped >= safeLive) return 100
+  return Math.min(99, Math.floor((clamped * 100) / safeLive))
 }
 
 /**
@@ -990,22 +999,13 @@ const getCachedOpenTransparencyLedger = unstable_cache(
 
 async function fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds: readonly string[]): Promise<string[]> {
   if (liveCampaignIds.length === 0) return []
-  try {
-    const service = dbService()
-    if (isPlaceholderSupabaseClient(service)) return []
-    const ids = await listRealtimeCampaignIds(service, liveCampaignIds)
-    return Array.from(ids).sort()
-  } catch (error: unknown) {
-    console.error("open-transparency-ledger: realtime reconciliation status lookup failed", error)
-    return []
+  const service = dbService()
+  if (isPlaceholderSupabaseClient(service)) {
+    throw new Error("Supabase placeholder configuration cannot be contacted")
   }
+  const ids = await listRealtimeCampaignIds(service, liveCampaignIds)
+  return Array.from(ids).sort()
 }
-
-const getCachedRealtimeLiveCampaignIds = unstable_cache(
-  async (sortedLiveCampaignIds: string[]) => fetchRealtimeLiveCampaignIdsDirect(sortedLiveCampaignIds),
-  ["give-open-ledger-realtime-ids-v1"],
-  { revalidate: OPEN_LEDGER_REVALIDATE_SECONDS }
-)
 
 /**
  * Loads live `<60s` Tingee auto-reconciliation coverage for verified public
@@ -1017,8 +1017,10 @@ const getCachedRealtimeLiveCampaignIds = unstable_cache(
  *   only when `realtimeSummary.isRealtimeEnabled === true`.
  * - In Safe Mode (`!realtimeSummary.isRealtimeEnabled`) or when `live` count is
  *   `0`, returns fail-closed zero coverage with ZERO `dbService()` calls.
- * - Fails closed to `0` linked campaigns on missing service credentials,
- *   pre-migration tables, or transient DB errors without disrupting the ledger.
+ * - Throws inside the cached fetcher on missing service credentials / runtime
+ *   errors so `unstable_cache` never caches an error as `[]` for 300s, while
+ *   catching fail-closed here to return `0` linked campaigns without disrupting
+ *   the ledger.
  */
 export async function loadOpenLedgerRealtimeCoverage(
   ledger: Pick<OpenTransparencyLedger, "campaigns">,
@@ -1054,12 +1056,24 @@ export async function loadOpenLedgerRealtimeCoverage(
     })
   }
 
+  const liveIdsDigest = createHash("sha256").update(liveCampaignIds.join(",")).digest("hex").slice(0, 24)
+  const getCachedRealtimeLiveCampaignIds = unstable_cache(
+    async () => fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds),
+    ["give-open-ledger-realtime-ids-v1", liveIdsDigest],
+    { revalidate: OPEN_LEDGER_REVALIDATE_SECONDS }
+  )
+
   let matchedIds: string[] = []
   try {
-    matchedIds = await getCachedRealtimeLiveCampaignIds(liveCampaignIds)
+    matchedIds = await getCachedRealtimeLiveCampaignIds()
   } catch (cacheError: unknown) {
     if (cacheError instanceof Error && cacheError.message.includes("incrementalCache")) {
-      matchedIds = await fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds)
+      try {
+        matchedIds = await fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds)
+      } catch (directError: unknown) {
+        console.error("open-transparency-ledger: realtime reconciliation status lookup failed", directError)
+        matchedIds = []
+      }
     } else {
       console.error("open-transparency-ledger: cached realtime coverage lookup failed", cacheError)
       matchedIds = []

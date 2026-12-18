@@ -127,7 +127,10 @@ export const TRANSPARENCY_FAQS: readonly { id: string; question: string; answer:
 export default async function TransparencyPage() {
   const [stats, openLedger] = await Promise.all([loadPlatformStats(), loadOpenTransparencyLedger()])
   const realtime = getPublicTingeeRealtimeSummary()
-  const realtimeCoverage = openLedger ? await loadOpenLedgerRealtimeCoverage(openLedger, realtime) : null
+  const realtimeCoverage =
+    stats && openLedger && realtime.isRealtimeEnabled
+      ? await loadOpenLedgerRealtimeCoverage(openLedger, realtime)
+      : null
   const transparencyFaqs = buildTransparencyFaqs(realtime)
   const faqJsonLd = buildFaqPageJsonLd(transparencyFaqs)
 
