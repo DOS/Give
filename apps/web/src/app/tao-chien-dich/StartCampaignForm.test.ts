@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { clearToasts } from "@/components/ui/Toast"
 import { CAMPAIGN_TEMPLATES, getCampaignTemplate } from "@/lib/campaign-templates"
 import type { ActionResult } from "@/lib/errors"
+import { ALL_LINKABLE_TINGEE_BANK_BINS, buildPublicTingeeRealtimeSummary } from "@/lib/tingee-public-copy"
 import { newCampaignSchema } from "@/lib/validation"
 
 import {
@@ -716,9 +717,13 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       window.history.replaceState(null, "", "/tao-chien-dich?kind=creative&goal=120000000")
 
       const previewSsrDraft = parseLaunchDraftSearchParams({ kind: "creative", goal: "120000000" })
+      const previewRealtime = buildPublicTingeeRealtimeSummary({
+        configured: true,
+        enabledBankBins: ALL_LINKABLE_TINGEE_BANK_BINS,
+      })
       const previewContainer = document.createElement("div")
       previewContainer.innerHTML = renderToString(
-        createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft })
+        createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft, realtime: previewRealtime })
       )
       document.body.append(previewContainer)
 
@@ -726,12 +731,17 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       act(() => {
         previewRoot = hydrateRoot(
           previewContainer,
-          createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft })
+          createElement(PublicLaunchStepPreview, { initialDraft: previewSsrDraft, realtime: previewRealtime })
         )
       })
       expect(errorSpy).not.toHaveBeenCalled()
       expect(previewContainer.querySelector<HTMLInputElement>("#preview_title")?.value).toBe("Kỳ Sử Đại Việt — Mùa 2")
       expect(previewContainer.querySelector<HTMLInputElement>("#preview_goal")?.value).toBe("120.000.000")
+      expect(
+        previewContainer.querySelector("[data-bank-readiness-preview]")?.getAttribute("data-realtime-enabled")
+      ).toBe("true")
+      expect(previewContainer.querySelectorAll("[data-realtime-direct-banks] li")).toHaveLength(4)
+      expect(previewContainer.querySelectorAll("[data-realtime-va-banks] li")).toHaveLength(11)
       const previewLoginCta = previewContainer.querySelector<HTMLAnchorElement>("[data-launch-login-cta]")
       const loginHref = previewLoginCta?.getAttribute("href")
       expect(loginHref).toBe("/auth/login?return_path=%2Ftao-chien-dich%3Fkind%3Dcreative%26goal%3D120000000")

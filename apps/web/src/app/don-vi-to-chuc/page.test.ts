@@ -175,6 +175,36 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(csrProposalLink?.className).toContain("link")
     expect(csrProposalLink?.className).not.toContain("btn-primary")
 
+    // 4-step organizer launch readiness strip (#lo-trinh, DOS/Give#913).
+    const roadmapSection = doc.querySelector("section#lo-trinh[data-organizer-launch-roadmap]")!
+    expect(roadmapSection).not.toBeNull()
+    expect(roadmapSection.querySelectorAll(".btn-primary")).toHaveLength(0)
+    expect(roadmapSection.querySelectorAll(".card")).toHaveLength(0)
+    const roadmapItems = Array.from(roadmapSection.querySelectorAll("ol > li[data-roadmap-step]"))
+    expect(roadmapItems).toHaveLength(4)
+    for (const [idx, item] of roadmapItems.entries()) {
+      expect(item.getAttribute("data-roadmap-step")).toBe(String(idx + 1))
+      expect(item.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0", "bg-surface"])
+      )
+      const link = item.querySelector("a.link")
+      expect(link).not.toBeNull()
+      expect(link?.className).toContain("min-h-11")
+    }
+    expect(roadmapSection.textContent).toContain("Tạo nháp & gửi duyệt")
+    expect(roadmapSection.textContent).toContain("Xác minh tài khoản nhận & bật đối soát dưới 60 giây")
+    expect(roadmapSection.textContent).toContain("dưới 60 giây cho 15 ngân hàng")
+    expect(roadmapSection.textContent).toContain("Lan tỏa qua áp phích QR A4/A5 & thẻ nhúng 2.0")
+    expect(roadmapSection.textContent).toContain("Công khai sao kê, Hồ sơ Nghị định 93 & Chứng nhận CSR 1:1")
+    const roadmapStep2Info = roadmapSection.querySelector("#roadmap-step-2-info")
+    expect(roadmapStep2Info?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(roadmapStep2Info?.textContent).toContain("ACB")
+    expect(roadmapStep2Info?.textContent).toContain("ShinhanBank")
+    expect(roadmapSection.querySelector('a[href="/tao-chien-dich"]')).not.toBeNull()
+    expect(roadmapSection.querySelector('a[href="/kiem-tra-sao-ke"]')).not.toBeNull()
+    expect(roadmapSection.querySelector('a[href="/tao-poster-qr"]')).not.toBeNull()
+    expect(roadmapSection.querySelector('a[href="/de-xuat-csr"]')).not.toBeNull()
+
     // Interactive 0% fee comparator mounted with direct launch bridge to /tao-chien-dich + /du-toan.
     const feeCard = doc.querySelector("[data-organizer-fee-comparison]")!
     expect(feeCard).not.toBeNull()
@@ -294,6 +324,11 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(safe.html).toContain("47 ngân hàng NAPAS")
     expect(safe.html).not.toContain("dưới 60 giây")
     expect(safe.html).not.toContain("15 ngân hàng")
+    const safeRoadmap = safe.doc.querySelector("#lo-trinh")!
+    expect(safeRoadmap.textContent).toContain("Xác minh tài khoản nhận & đối soát sao kê 47 ngân hàng")
+    expect(safeRoadmap.textContent).toContain("47 ngân hàng NAPAS")
+    expect(safeRoadmap.textContent).not.toContain("dưới 60 giây")
+    expect(safeRoadmap.querySelector("#roadmap-step-2-info")?.textContent).toContain("47 ngân hàng NAPAS")
 
     // ACB-only (Prod default)
     vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
@@ -306,12 +341,16 @@ describe("ForOrganizersPage (/don-vi-to-chuc, DOS/Give#513)", () => {
     expect(acbInfo?.getAttribute("data-slot")).toBe("infotip-popover")
     expect(acbInfo?.textContent).toContain("ACB (liên kết tài khoản thực)")
     expect(acbInfo?.textContent).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank|Co-opBank|PGBank/)
+    const acbRoadmap = acb.doc.querySelector("#lo-trinh")!
+    expect(acbRoadmap.textContent).toContain("ACB liên kết tài khoản thực")
+    expect(acbRoadmap.textContent).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank|15 ngân hàng/)
 
     // Partial rollout (2 banks)
     vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970423")
     const partial = renderOrganizersPage()
     expect(partial.html).toContain("dưới 60 giây cho 2 ngân hàng")
     expect(partial.html).not.toContain("15 ngân hàng")
+    expect(partial.doc.querySelector("#lo-trinh")?.textContent).toContain("dưới 60 giây cho 2 ngân hàng")
   })
 
   it("maintains unique DOM IDs, sequential heading hierarchy, and valid FAQPage JSON-LD", () => {

@@ -3,11 +3,14 @@ import { Writable } from "node:stream"
 import { redirect } from "next/navigation"
 import type { ReactNode } from "react"
 import { renderToPipeableStream } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
 
 import { getSession, requireSession } from "@/lib/auth/session"
 import type { Organizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
+import { ALL_LINKABLE_TINGEE_BANK_BINS } from "@/lib/tingee-public-copy"
 import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 const USER = "11111111-1111-4111-8111-111111111111"
@@ -77,9 +80,16 @@ function expectOrganizerRead() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubEnv("TINGEE_CLIENT_ID", "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", "")
   state.calls.length = 0
   state.handler = () => undefined
   vi.mocked(getSession).mockResolvedValue({ user: { id: USER, email: null, name: null }, accessToken: "token" })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe("StartPage (DOS/Give#208 & #761)", () => {
@@ -158,6 +168,90 @@ describe("StartPage (DOS/Give#208 & #761)", () => {
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
+
+  it("renders Safe-Mode-aware bank compatibility preview in Step 1 across Safe Mode, ACB-only, and full 15-bank M2 rollout (DOS/Give#913)", async () => {
+    // 1. Safe Mode (default env stubbed empty): 47-bank NAPAS fallback, zero <60s or 15-bank claims
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const safeHtml = await renderAsync(await StartPage())
+    const safeDoc = new Window().document
+    safeDoc.body.innerHTML = safeHtml
+
+    const safePanel = safeDoc.querySelector("[data-bank-readiness-preview]")
+    expect(safePanel).not.toBeNull()
+    expect(safePanel?.getAttribute("data-realtime-enabled")).toBe("false")
+    expect(safePanel?.textContent).toContain("47 ngân hàng NAPAS")
+    expect(safePanel?.textContent).not.toContain("dưới 60 giây")
+    expect(safePanel?.textContent).not.toContain("15 ngân hàng")
+    expect(safePanel?.querySelector("[data-realtime-direct-banks]")).toBeNull()
+    expect(safePanel?.querySelector("[data-realtime-va-banks]")).toBeNull()
+    expect(safePanel?.querySelector("[data-statement-fallback-banks]")).not.toBeNull()
+    const safeSummary = safePanel?.querySelector("[data-bank-readiness-disclosure] > summary")
+    expect(safeSummary?.className).toContain("min-h-11")
+    expect(safePanel?.querySelector("#preview_bank_readiness_info")?.getAttribute("data-slot")).toBe("infotip-popover")
+
+    // 2. ACB-only (1 direct bank, 0 VA banks)
+    vi.stubEnv("TINGEE_CLIENT_ID", "client_prod")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret_prod")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const acbHtml = await renderAsync(await StartPage())
+    const acbDoc = new Window().document
+    acbDoc.body.innerHTML = acbHtml
+
+    const acbPanel = acbDoc.querySelector("[data-bank-readiness-preview]")
+    expect(acbPanel?.getAttribute("data-realtime-enabled")).toBe("true")
+    expect(acbPanel?.textContent).toContain("ACB")
+    expect(acbPanel?.textContent).toContain("dưới 60 giây")
+    expect(acbPanel?.textContent).not.toContain("15 ngân hàng")
+    expect(acbPanel?.querySelector("[data-realtime-direct-banks]")?.textContent).toContain("ACB")
+    expect(acbPanel?.querySelector("[data-realtime-va-banks]")).toBeNull()
+    expect(acbPanel?.textContent).not.toMatch(/tài khoản định danh|\bVA\b|ShinhanBank/)
+
+    // 3. Full 15-bank M2 rollout (4 direct + 11 VA + 47-bank NAPAS fallback)
+    vi.stubEnv("TINGEE_ENABLED_BANKS", ALL_LINKABLE_TINGEE_BANK_BINS.join(","))
+    vi.mocked(getSession).mockResolvedValueOnce(null)
+    const fullHtml = await renderAsync(await StartPage())
+    const fullDoc = new Window().document
+    fullDoc.body.innerHTML = fullHtml
+
+    const fullPanel = fullDoc.querySelector("[data-bank-readiness-preview]")
+    expect(fullPanel?.getAttribute("data-realtime-enabled")).toBe("true")
+    expect(fullPanel?.textContent).toContain("15 ngân hàng")
+    expect(fullPanel?.textContent).toContain("47 ngân hàng NAPAS")
+    const directSection = fullPanel?.querySelector("[data-realtime-direct-banks]")
+    const vaSection = fullPanel?.querySelector("[data-realtime-va-banks]")
+    expect(directSection?.querySelectorAll("li")).toHaveLength(4)
+    expect(vaSection?.querySelectorAll("li")).toHaveLength(11)
+    for (const bank of ["ACB", "TPBank", "PGBank", "Co-opBank"]) {
+      expect(directSection?.textContent).toContain(bank)
+    }
+    for (const bank of [
+      "MBBank",
+      "BIDV",
+      "Vietcombank (cá nhân)",
+      "OCB",
+      "VPBank (cá nhân)",
+      "Sacombank",
+      "Agribank",
+      "VIB",
+      "MSB",
+      "HDBank",
+      "ShinhanBank",
+    ]) {
+      expect(vaSection?.textContent).toContain(bank)
+    }
+    const checkerLink = fullPanel?.querySelector('a[href="/kiem-tra-sao-ke"]')
+    expect(checkerLink).not.toBeNull()
+    expect(checkerLink?.className).toContain("min-h-11")
+    expect(fullPanel?.querySelectorAll(".card")).toHaveLength(0)
+
+    // Unique DOM IDs & semantic tokens only
+    const fullIds = Array.from(fullDoc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(fullIds).size).toBe(fullIds.length)
+    expect(fullHtml).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+    )
   })
 
   it("sanitizes Step 1 query params on anonymous preview and strips title and non-whitelisted params from login return_path (DOS/Give#761 & #819)", async () => {
