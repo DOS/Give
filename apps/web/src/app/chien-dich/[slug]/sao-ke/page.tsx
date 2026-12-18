@@ -11,6 +11,7 @@ import {
 } from "@/components/campaign/PrintVerificationHeader"
 import { MoneyTotals } from "@/components/MoneyTotals"
 import { PublicEvidenceList } from "@/components/PublicEvidence"
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { DisbursementBreakdownCard } from "@/components/statement/DisbursementBreakdownCard"
 import { StatementAiSummaryCard } from "@/components/statement/StatementAiSummaryCard"
 import { Badge } from "@/components/ui/Badge"
@@ -55,7 +56,9 @@ import {
   type StatementSearchFilters,
 } from "@/lib/statement"
 import { computeStatementBreakdown, fetchStatementBreakdownRows } from "@/lib/statement-breakdown"
-import { dbAs } from "@/lib/supabase"
+import { dbAs, dbService } from "@/lib/supabase"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 
 import { PrintStatementButton } from "./PrintStatementButton"
 import { reportEvidence } from "./actions"
@@ -172,6 +175,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 }
 
+async function loadCampaignRealtimeReconcile(publicCampaignId: string): Promise<boolean> {
+  if (!isTingeeConfigured()) return false
+  try {
+    return await hasCampaignRealtimeReconcile(dbService(), publicCampaignId)
+  } catch (error: unknown) {
+    console.error("statement page: realtime reconciliation status lookup failed", error)
+    return false
+  }
+}
+
 export default async function StatementPage({
   params,
   searchParams,
@@ -187,18 +200,21 @@ export default async function StatementPage({
   const activeSearchCount = countActiveStatementFilters({ milestone, category, from, to, q })
   const hasAnyFilter = filter !== "all" || activeSearchCount > 0
 
-  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows, organizer] = await Promise.all([
-    getMoneyTotals(db, campaign.id),
-    listStatement(db, campaign.id, filter, page, activeFilters),
-    getSession(),
-    // A failed read hides the notice rather than the statement.
-    listPublicAccountChanges(db, campaign.id).catch(() => []),
-    listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
-    // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
-    fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
-    // Fail-open: public organizer card enriches the A4 verification letterhead without blocking statement reads.
-    getPublicOrganizer(db, campaign.id).catch(() => null),
-  ])
+  const [totals, { rows, total }, session, accountChanges, milestones, breakdownRows, organizer, isRealtimeReconciled] =
+    await Promise.all([
+      getMoneyTotals(db, campaign.id),
+      listStatement(db, campaign.id, filter, page, activeFilters),
+      getSession(),
+      // A failed read hides the notice rather than the statement.
+      listPublicAccountChanges(db, campaign.id).catch(() => []),
+      listMilestones(db, campaign.id).catch(() => [] as Milestone[]),
+      // Fail-open: a breakdown loader error hides the breakdown card without breaking the statement.
+      fetchStatementBreakdownRows(db, campaign.id).catch(() => null),
+      // Fail-open: public organizer card enriches the A4 verification letterhead without blocking statement reads.
+      getPublicOrganizer(db, campaign.id).catch(() => null),
+      // Fail-closed realtime (<60s) reconciliation status for this already-authorized public campaign (DOS/Give#879).
+      loadCampaignRealtimeReconcile(campaign.id),
+    ])
   if (!totals) notFound()
   const breakdown = breakdownRows
     ? computeStatementBreakdown(breakdownRows.rows, milestones, {
@@ -327,7 +343,12 @@ export default async function StatementPage({
           },
         ]}
       />
-      <p className="mt-6 max-w-[68ch] text-fg print:hidden">
+      {isRealtimeReconciled && (
+        <div className="mt-6 print:hidden">
+          <RealtimeReconcileBadge showInfoTip />
+        </div>
+      )}
+      <p className={`${isRealtimeReconciled ? "mt-3" : "mt-6"} max-w-[68ch] text-fg print:hidden`}>
         Đây là bản sao sao kê tài khoản nhận của chiến dịch. Give không giữ tiền và không sửa số liệu: mỗi khoản chi do
         người tổ chức tự giải trình, kèm ảnh chứng từ. Tiền vào hiện tên hiển thị người ủng hộ đã chọn, hoặc &quot;Ẩn
         danh&quot;; tên chủ tài khoản ngân hàng, số tài khoản của người ủng hộ và nội dung chuyển khoản không được công

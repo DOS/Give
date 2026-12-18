@@ -70,10 +70,13 @@ const CATEGORIES: Category[] = [
 const state = vi.hoisted(() => ({
   handler: (() => undefined) as Handler,
   calls: [] as Call[],
+  serviceHandler: (() => undefined) as Handler,
+  serviceCalls: [] as Call[],
 }))
 
 vi.mock("@/lib/supabase", () => ({
   dbAs: () => fakeDb((call) => state.handler(call), state.calls),
+  dbService: () => fakeDb((call) => state.serviceHandler(call), state.serviceCalls),
 }))
 
 vi.mock("@/lib/campaigns", async (importOriginal) => {
@@ -186,10 +189,13 @@ function navLinks(doc: ReturnType<typeof parser.parseFromString>, label: string)
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   state.calls.length = 0
+  state.serviceCalls.length = 0
+  state.serviceHandler = () => undefined
   setupDiscovery()
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -773,6 +779,78 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(card2Img?.getAttribute("fetchpriority")).toBeNull()
       expect(card3Img?.getAttribute("loading")).toBe("lazy")
       expect(card3Img?.getAttribute("fetchpriority")).toBeNull()
+    })
+  })
+
+  describe("realtime (<60s) reconciliation badge on discovery cards (DOS/Give#879)", () => {
+    it("shows non-interactive realtime badge only on active Tingee-linked cards and skips dbService in Safe Mode", async () => {
+      const rows = [campaignRow(1), campaignRow(2)]
+      const acc1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      const acc2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+
+      state.handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: rows.length })) }
+        }
+        if (call.target === "campaigns") return { data: rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: rows.map((r) => totalsRow(r.id, r.type)) }
+        return undefined
+      }
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return {
+            data: [
+              { campaign_id: rows[0].id, receiving_account_id: acc1 },
+              { campaign_id: rows[1].id, receiving_account_id: acc2 },
+            ],
+          }
+        }
+        if (call.target === "tingee_links") {
+          return { data: [{ receiving_account_id: acc1 }] }
+        }
+        return undefined
+      }
+
+      // Safe Mode (default: Tingee env unset) -> zero dbService calls and zero badges
+      vi.stubEnv("TINGEE_CLIENT_ID", "")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+      const safeResult = await renderDiscovery({})
+      expect(state.serviceCalls).toHaveLength(0)
+      expect(safeResult.html).not.toContain("Đối soát tự động")
+
+      // Tingee configured -> only card 1 shows non-interactive badge; zero PII/account IDs leaked
+      vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+      const liveResult = await renderDiscovery({})
+      const card1 = liveResult.doc.querySelector("#chien-dich-1")
+      const card2 = liveResult.doc.querySelector("#chien-dich-2")
+      expect(card1?.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+      expect(card1?.querySelector("button")).toBeNull()
+      expect(card2?.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+      expect(liveResult.html).not.toContain(acc1)
+      expect(liveResult.html).not.toContain(acc2)
+    })
+
+    it("fails closed without crashing when tingee_links returns pre-migration 42P01", async () => {
+      vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return { data: [{ campaign_id: campaignRow(1).id, receiving_account_id: "acc-1" }] }
+        }
+        if (call.target === "tingee_links") {
+          return { error: { code: "42P01", message: "missing table" } }
+        }
+        return undefined
+      }
+
+      const { html } = await renderDiscovery({})
+      expect(html).toContain("Chiến dịch số 1")
+      expect(html).not.toContain("Đối soát tự động")
+      expect(warnSpy).toHaveBeenCalled()
     })
   })
 })

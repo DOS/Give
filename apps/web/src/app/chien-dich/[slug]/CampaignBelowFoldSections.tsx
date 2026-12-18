@@ -518,9 +518,11 @@ export async function CampaignRecentSupportersSection({
 export async function CampaignTransparencySection({
   slug,
   loaders,
+  isRealtimeReconciled = false,
 }: {
   slug: string
   loaders: CampaignSecondaryLoaders
+  isRealtimeReconciled?: boolean
 }) {
   const [transparencySummary, impactReport] = await Promise.all([
     loaders.getTransparencySummary(),
@@ -533,6 +535,7 @@ export async function CampaignTransparencySection({
       slug={slug}
       summary={transparencySummary}
       showImpactReportLink={Boolean(publishedImpactReport)}
+      isRealtimeReconciled={isRealtimeReconciled}
     />
   )
 }

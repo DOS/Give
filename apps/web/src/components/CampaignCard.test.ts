@@ -517,4 +517,40 @@ describe("CampaignCard", () => {
     )
     expect(forcedOffArticle.children[0].getAttribute("data-view-transition")).toBeNull()
   })
+
+  it("shows non-interactive realtime (<60s) reconciliation badge on public cards, preserves 5 subgrid tracks, and suppresses it on pre-launch/non-public cards (DOS/Give#879)", () => {
+    const html = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        campaign: campaign({
+          display_name: "Quỹ Nhịp Tim Việt",
+          kind: "organization",
+          verification_status: "verified",
+        }),
+        raised: 60_000_000,
+        isRealtimeReconciled: true,
+      })
+    )
+    const article = parseArticle(html)
+    expect(article.children).toHaveLength(5)
+    expect(article.className.split(/\s+/)).toContain("grid-rows-subgrid")
+
+    const badge = article.querySelector("[data-realtime-reconcile-badge]")
+    expect(badge).not.toBeNull()
+    expect(badge?.textContent).toBe("Đối soát tự động <60 giây")
+    // Strictly non-interactive on cards: zero <button> or <InfoTip> inside clickable card
+    expect(article.querySelector("button")).toBeNull()
+    expect(article.querySelector('[role="tooltip"]')).toBeNull()
+    expect(html).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+
+    // Suppressed on pre-launch approved and non-public statuses
+    for (const status of ["approved", "draft", "in_review", "changes_requested", "suspended", "cancelled"] as const) {
+      const suppressed = renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, { status }),
+          isRealtimeReconciled: true,
+        })
+      )
+      expect(suppressed, status).not.toContain("Đối soát tự động")
+    }
+  })
 })
