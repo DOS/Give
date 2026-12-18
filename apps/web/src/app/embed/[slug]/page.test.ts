@@ -12,6 +12,7 @@ const SLUG = "xay-truong-ban-may"
 const state = vi.hoisted(() => ({
   anonHandler: (() => undefined) as Handler,
   anonCalls: [] as Call[],
+  serviceHandler: null as Handler | null,
   serviceCalls: [] as Call[],
 }))
 
@@ -34,8 +35,11 @@ vi.mock("@/lib/supabase", () => ({
     return fakeDb((call) => state.anonHandler(call), state.anonCalls)
   },
   dbService: () => {
-    state.serviceCalls.push({ target: "dbService", ops: [] })
-    throw new Error("embed/[slug] must NEVER use dbService()")
+    if (!state.serviceHandler) {
+      state.serviceCalls.push({ target: "dbService", ops: [] })
+      throw new Error("embed/[slug] must NEVER use dbService() in Safe Mode")
+    }
+    return fakeDb((call) => state.serviceHandler!(call), state.serviceCalls)
   },
 }))
 
@@ -107,8 +111,11 @@ function parseDoc(html: string) {
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.vn")
+  vi.stubEnv("TINGEE_CLIENT_ID", "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", "")
   state.anonCalls.length = 0
   state.serviceCalls.length = 0
+  state.serviceHandler = null
   getSessionSpy.mockClear()
   state.anonHandler = (call) => {
     if (call.target === "campaigns") return { data: campaignFixture() }
@@ -116,6 +123,7 @@ beforeEach(() => {
       return { data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: "verified" }] }
     }
     if (call.target === "public_campaigns") return { data: totalsFixture() }
+    if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [] }
     return undefined
   }
 })
@@ -174,11 +182,24 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(metaLine?.className.split(/\s+/)).toContain("tabular-nums")
 
     const links = [...doc.querySelectorAll("a")]
-    expect(links).toHaveLength(1)
-    expect(links[0].getAttribute("href")).toBe(`https://give.vn/chien-dich/${SLUG}`)
-    expect(links[0].getAttribute("target")).toBe("_blank")
-    expect(links[0].getAttribute("rel")).toBe("noopener noreferrer")
-    expect(links[0].textContent).toContain("Ủng hộ ngay")
+    expect(links).toHaveLength(2)
+    for (const link of links) {
+      expect(link.getAttribute("target")).toBe("_blank")
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+    }
+    const statementLink = doc.querySelector("a[data-embed-statement-link]")!
+    expect(statementLink).not.toBeNull()
+    expect(statementLink.getAttribute("href")).toBe(`https://give.vn/chien-dich/${SLUG}/sao-ke`)
+    expect(statementLink.textContent).toContain("Sao kê công khai")
+
+    const ctaLink = doc.querySelector("a[data-embed-cta-link]")!
+    expect(ctaLink).not.toBeNull()
+    expect(ctaLink.getAttribute("href")).toBe(`https://give.vn/chien-dich/${SLUG}`)
+    expect(ctaLink.textContent).toContain("Ủng hộ ngay")
+
+    // Safe Mode (Tingee unconfigured) and no sponsor match hide trust badges cleanly.
+    expect(doc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(doc.querySelector("[data-sponsor-match-badge]")).toBeNull()
   })
 
   it("renders back campaign labels and ended campaign CTA cleanly", async () => {
@@ -201,7 +222,11 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(doc.body.textContent).toContain("đã cam kết")
     expect(doc.body.textContent).toContain("42 người đồng hành")
     expect(doc.querySelector('[aria-label="Đã xác minh"]')).toBeNull()
-    expect(doc.querySelector("a")?.textContent).toContain("Xem chi tiết")
+    expect(doc.querySelector("a[data-embed-cta-link]")?.textContent).toContain("Xem chi tiết")
+    expect(doc.querySelector("a[data-embed-statement-link]")?.getAttribute("href")).toBe(
+      `https://give.vn/chien-dich/${SLUG}/sao-ke`
+    )
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
   })
 
   it("enforces strict query allowlists for theme, compact, and ref without CSS/URL injection", async () => {
@@ -217,8 +242,11 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(darkCompactDoc.querySelector("article")?.className).toContain("rounded-md")
     expect(darkCompactDoc.querySelector("h1")?.className).toContain("truncate")
     expect(darkCompactDoc.body.textContent).not.toContain("Mục tiêu")
-    expect(darkCompactDoc.querySelector("a")?.getAttribute("href")).toBe(
+    expect(darkCompactDoc.querySelector("a[data-embed-cta-link]")?.getAttribute("href")).toBe(
       `https://give.vn/chien-dich/${SLUG}?ref=ab23cd45ef`
+    )
+    expect(darkCompactDoc.querySelector("a[data-embed-statement-link]")?.getAttribute("href")).toBe(
+      `https://give.vn/chien-dich/${SLUG}/sao-ke`
     )
 
     const autoDoc = parseDoc(
@@ -245,7 +273,12 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     )
     expect(injectedDoc.querySelector("article")?.getAttribute("data-embed-theme")).toBe("light")
     expect(injectedDoc.querySelector("article")?.getAttribute("style")).toBeNull()
-    expect(injectedDoc.querySelector("a")?.getAttribute("href")).toBe(`https://give.vn/chien-dich/${SLUG}`)
+    expect(injectedDoc.querySelector("a[data-embed-cta-link]")?.getAttribute("href")).toBe(
+      `https://give.vn/chien-dich/${SLUG}`
+    )
+    expect(injectedDoc.querySelector("a[data-embed-statement-link]")?.getAttribute("href")).toBe(
+      `https://give.vn/chien-dich/${SLUG}/sao-ke`
+    )
   })
 
   it("NEVER queries getMoneyTotals or renders amounts on pre-launch approved teasers", async () => {
@@ -270,13 +303,19 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     const doc = parseDoc(html)
 
     expect(state.anonCalls.some((c) => c.target === "public_campaigns")).toBe(false)
+    expect(state.anonCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
+    expect(state.serviceCalls).toEqual([])
     expect(doc.querySelector('[role="progressbar"]')).toBeNull()
     expect(doc.querySelector("img")).toBeNull()
+    expect(doc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(doc.querySelector("[data-sponsor-match-badge]")).toBeNull()
+    expect(doc.querySelector("a[data-embed-statement-link]")).toBeNull()
     expect(html).not.toContain("₫")
     expect(html).not.toContain("Ủng hộ ngay")
+    expect(html).not.toContain("Sao kê công khai")
     expect(doc.body.textContent).toContain("Sắp ra mắt")
     expect(doc.body.textContent).toContain("Dự kiến mở ngày 15/06/2099")
-    expect(doc.querySelector("a")?.textContent).toContain("Xem chi tiết")
+    expect(doc.querySelector("a[data-embed-cta-link]")?.textContent).toContain("Xem chi tiết")
   })
 
   it.each<CampaignStatus>(["draft", "in_review", "changes_requested", "approved", "suspended", "cancelled"])(
@@ -354,7 +393,235 @@ describe("/embed/[slug] page (DOS/Give#335)", () => {
     expect(expiredDoc.querySelector('[role="progressbar"]')).toBeNull()
     expect(expiredDoc.body.textContent).not.toContain("5 người ủng hộ")
     expect(expiredDoc.body.textContent).toContain("Đã hết hạn")
-    expect(expiredDoc.querySelector("a")?.textContent).toContain("Xem chi tiết")
-    expect(expiredDoc.querySelector("a")?.textContent).not.toContain("Ủng hộ ngay")
+    expect(expiredDoc.querySelector("a[data-embed-cta-link]")?.textContent).toContain("Xem chi tiết")
+    expect(expiredDoc.querySelector("a[data-embed-cta-link]")?.textContent).not.toContain("Ủng hộ ngay")
+    expect(expiredDoc.querySelector("a[data-embed-statement-link]")?.textContent).toContain("Sao kê công khai")
+  })
+
+  it("renders Safe-Mode-gated <60s RealtimeReconcileBadge and non-interactive Đối ứng 1:1 chip when active (DOS/Give#903)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "tingee-client-live")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-secret-live")
+
+    state.serviceHandler = (call) => {
+      if (call.target === "account_bindings") {
+        return { data: [{ campaign_id: CAMPAIGN_ID, receiving_account_id: "acc-1" }] }
+      }
+      if (call.target === "tingee_links") {
+        return { data: [{ receiving_account_id: "acc-1" }] }
+      }
+      return undefined
+    }
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture() }
+      if (call.target === "rpc:public_organizer") {
+        return { data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: "verified" }] }
+      }
+      if (call.target === "public_campaigns") return { data: totalsFixture() }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "match-1",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Xanh",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 50_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 10_000_000,
+              matched_commitment_vnd: 10_000_000,
+              remaining_cap_vnd: 40_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const realtimeBadge = doc.querySelector("[data-realtime-reconcile-badge]")
+    expect(realtimeBadge).not.toBeNull()
+    expect(realtimeBadge?.textContent).toContain("Đối soát tự động <60 giây")
+    expect(doc.querySelector('[data-slot="infotip-trigger"]')).toBeNull()
+
+    const matchBadge = doc.querySelector("[data-sponsor-match-badge]")
+    expect(matchBadge).not.toBeNull()
+    expect(matchBadge?.tagName).toBe("SPAN")
+    expect(matchBadge?.textContent).toContain("Đối ứng 1:1")
+
+    // Semantic tokens only: zero raw palette classes, zero rounded-full.
+    expect(html).not.toContain("rounded-full")
+    expect(html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange|red|blue|amber|yellow)-/
+    )
+    expect(getSessionSpy).not.toHaveBeenCalled()
+    expect(state.serviceCalls.map((c) => c.target)).toEqual(["account_bindings", "tingee_links"])
+  })
+
+  it("fails closed on Tingee DB errors and suppresses Đối ứng chip for non-active sponsor matches (DOS/Give#903)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubEnv("TINGEE_CLIENT_ID", "tingee-client-live")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-secret-live")
+
+    state.serviceHandler = () => {
+      throw new Error("DB unavailable")
+    }
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture() }
+      if (call.target === "rpc:public_organizer") {
+        return { data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: "verified" }] }
+      }
+      if (call.target === "public_campaigns") return { data: totalsFixture() }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "match-paused",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Tạm Dừng",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 50_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: null,
+              status: "paused",
+              eligible_community_vnd: 10_000_000,
+              matched_commitment_vnd: 10_000_000,
+              remaining_cap_vnd: 40_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(doc.querySelector("[data-sponsor-match-badge]")).toBeNull()
+    expect(doc.querySelector("a[data-embed-cta-link]")?.textContent).toContain("Ủng hộ ngay")
+    expect(doc.querySelector("a[data-embed-statement-link]")?.textContent).toContain("Sao kê công khai")
+    errorSpy.mockRestore()
+  })
+
+  it("skips Tingee dbService lookup on pre-launch approved campaigns even when Tingee env vars are configured", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "tingee-client-live")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "tingee-secret-live")
+
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: campaignFixture({
+            status: "approved",
+            prelaunch_public: true,
+            starts_at: "2099-06-15T00:00:00.000Z",
+          }),
+        }
+      }
+      if (call.target === "rpc:public_organizer") {
+        return { data: [{ display_name: "Quỹ Bản Mây", kind: "organization", verification_status: "verified" }] }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+    expect(state.serviceCalls).toEqual([])
+    expect(doc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(doc.querySelector("[data-sponsor-match-badge]")).toBeNull()
+    expect(doc.querySelector("a[data-embed-statement-link]")).toBeNull()
+  })
+
+  it("suppresses Đối ứng 1:1 badge when remaining_cap_vnd is 0, payments are stopped, or campaign is ended/expired", async () => {
+    const activeMatchRow = {
+      id: "match-1",
+      campaign_id: CAMPAIGN_ID,
+      sponsor_name: "Công ty Xanh",
+      sponsor_tagline: null,
+      sponsor_website_url: null,
+      sponsor_logo_url: null,
+      ratio_num: 1,
+      ratio_den: 1,
+      match_cap_vnd: 50_000_000,
+      starts_at: "2026-11-01T00:00:00.000Z",
+      ends_at: null,
+      status: "active",
+      eligible_community_vnd: 50_000_000,
+      matched_commitment_vnd: 50_000_000,
+      remaining_cap_vnd: 0,
+      verified_amount_vnd: null,
+      eligible_at_fulfillment_vnd: null,
+      fulfilled_at: null,
+      settlement_booked_at: null,
+    }
+
+    // 1. Exhausted cap (remaining_cap_vnd === 0)
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture() }
+      if (call.target === "rpc:public_organizer") return { data: [] }
+      if (call.target === "public_campaigns") return { data: totalsFixture() }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") return { data: [activeMatchRow] }
+      return undefined
+    }
+    const exhaustedDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(exhaustedDoc.querySelector("[data-sponsor-match-badge]")).toBeNull()
+    const actionWrap = exhaustedDoc.querySelector("a[data-embed-cta-link]")?.parentElement
+    expect(actionWrap?.className.split(/\s+/)).toEqual(expect.arrayContaining(["min-w-0", "max-w-full", "flex-wrap"]))
+    expect(actionWrap?.className.split(/\s+/)).not.toContain("shrink-0")
+
+    // 2. Payments stopped on live campaign
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignFixture() }
+      if (call.target === "rpc:public_organizer") return { data: [] }
+      if (call.target === "public_campaigns") {
+        return { data: totalsFixture({ payments_stopped_at: "2026-12-01T00:00:00.000Z" }) }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [{ ...activeMatchRow, remaining_cap_vnd: 25_000_000 }] }
+      }
+      return undefined
+    }
+    const stoppedDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(stoppedDoc.querySelector("[data-sponsor-match-badge]")).toBeNull()
+
+    // 3. Ended / expired campaign
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: campaignFixture({ status: "live", ends_at: "2020-01-01T00:00:00.000Z" }) }
+      }
+      if (call.target === "rpc:public_organizer") return { data: [] }
+      if (call.target === "public_campaigns") return { data: totalsFixture() }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return { data: [{ ...activeMatchRow, remaining_cap_vnd: 25_000_000 }] }
+      }
+      return undefined
+    }
+    const expiredDoc = parseDoc(
+      renderToStaticMarkup(await EmbedCampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(expiredDoc.querySelector("[data-sponsor-match-badge]")).toBeNull()
   })
 })

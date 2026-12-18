@@ -1,11 +1,12 @@
 "use client"
 
-import { useMemo, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import { CopyButton } from "@/components/CopyButton"
+import { EmbedWidgetPanel } from "@/components/EmbedWidgetPanel"
 import { Badge } from "@/components/ui/Badge"
-import { ButtonLink } from "@/components/ui/Button"
-import { LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon } from "@/components/ui/icons"
+import { buttonClass, ButtonLink } from "@/components/ui/Button"
+import { CodeIcon, LedgerIcon, PrinterIcon, QrCodeIcon, ShareIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
@@ -65,6 +66,13 @@ export function CampaignLaunchKitPanel({
   origin,
   nowIso,
 }: CampaignLaunchKitPanelProps) {
+  const [embedOpen, setEmbedOpen] = useState(false)
+  const embedDetailsRef = useRef<HTMLDetailsElement | null>(null)
+  useEffect(() => {
+    if (embedDetailsRef.current?.open) {
+      setEmbedOpen(true)
+    }
+  }, [])
   const browserOrigin = useSyncExternalStore(
     noSubscribe,
     () => siteOrigin(window.location.origin) ?? "",
@@ -236,6 +244,50 @@ export function CampaignLaunchKitPanel({
               </pre>
             </div>
           ))}
+        </div>
+
+        {/* Campaign embed widget generator & live preview (DOS/Give#903) */}
+        <div data-launch-kit-embed className="min-w-0 rounded-md bg-surface p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h3 className="text-h3 text-fg">Nhúng thẻ chiến dịch lên website / báo chí</h3>
+              <Badge tone="neutral">Iframe công khai</Badge>
+              <InfoTip
+                id="launch_kit_embed_tip"
+                variant="help"
+                label="Giải thích cách hoạt động và tính an toàn của thẻ nhúng website"
+              >
+                Thẻ nhúng chỉ đọc số liệu công khai và luôn mở trang Give chính thức trong thẻ mới — không bao giờ hiển
+                thị số tài khoản ngân hàng hay nhận tiền trực tiếp trong khung nhúng.
+              </InfoTip>
+            </div>
+          </div>
+          <details
+            ref={embedDetailsRef}
+            data-launch-kit-embed-disclosure
+            className="group mt-3"
+            onToggle={(event) => setEmbedOpen(event.currentTarget.open)}
+          >
+            <summary
+              className={buttonClass({
+                variant: "secondary",
+                size: "sm",
+                className:
+                  "min-h-11 cursor-pointer list-none max-sm:w-full sm:min-h-9 [&::-webkit-details-marker]:hidden",
+              })}
+            >
+              <CodeIcon />
+              {embedOpen ? "Ẩn xem trước & mã nhúng" : "Xem trước & lấy mã nhúng"}
+            </summary>
+            {embedOpen && (
+              <EmbedWidgetPanel
+                slug={campaign.slug}
+                title={model.cleanTitle}
+                origin={model.origin}
+                className="mt-3 space-y-4 rounded bg-raised p-3 sm:p-4"
+              />
+            )}
+          </details>
         </div>
       </div>
     </Panel>
