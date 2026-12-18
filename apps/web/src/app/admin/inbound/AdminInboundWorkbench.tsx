@@ -35,10 +35,12 @@ import {
   type TingeeReconcileAlert,
 } from "@/lib/inbound"
 import type { AuditEntry } from "@/lib/statement-import"
+import type { TingeeSlaMetrics } from "@/server/channels/tingee/sla-metrics"
 
 import { AdminSection, DataTable, ItemActions, ItemCard, ItemList } from "../_components/ui"
 import { dismissInboundEvent, retryInboundEvent } from "./actions"
 import { TingeeReconcileAlertsSection } from "./TingeeReconcileAlertsSection"
+import { TingeeSlaPanel } from "./TingeeSlaPanel"
 
 const COUNT = new Intl.NumberFormat("vi-VN")
 
@@ -84,6 +86,7 @@ export function AdminInboundWorkbench({
   reconcileAlertsTruncated = false,
   reconcileAlertAccountLabels = EMPTY_ACCOUNT_LABELS,
   reconcileAlertResumeAccountLabels = EMPTY_ACCOUNT_LABELS,
+  tingeeSla,
 }: {
   workbench: AdminInboundWorkbenchData
   filters: AdminInboundFilters
@@ -95,6 +98,7 @@ export function AdminInboundWorkbench({
   reconcileAlertsTruncated?: boolean
   reconcileAlertAccountLabels?: ReadonlyMap<string, string>
   reconcileAlertResumeAccountLabels?: ReadonlyMap<string, string>
+  tingeeSla?: TingeeSlaMetrics
 }) {
   const { summary } = workbench
   const hasFilters = hasActiveAdminInboundFilters(filters)
@@ -146,6 +150,8 @@ export function AdminInboundWorkbench({
           </p>
         </Callout>
       )}
+
+      {tingeeSla && <TingeeSlaPanel metrics={tingeeSla} />}
 
       <section aria-label="Chỉ số sức khỏe sự kiện tiền vào" className="min-w-0">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">

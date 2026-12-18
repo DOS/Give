@@ -3974,3 +3974,123 @@ describe("CampaignPage realtime (<60s) reconciliation badge (DOS/Give#879)", () 
     expect(unlinkedHtml).not.toContain("Đối soát tự động")
   })
 })
+
+describe("CampaignPage StretchGoalProgressCard (DOS/Give#895)", () => {
+  function setupBackCampaign(overrides: Partial<PublicCampaign>, pledgedAmount: number) {
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return {
+          data: {
+            ...campaignFixture("live"),
+            type: "back",
+            funding_model: "all_or_nothing",
+            beneficiary_name: null,
+            beneficiary_relation: null,
+            goal_amount: 100_000_000,
+            stretch_goal_amount: 150_000_000,
+            ...overrides,
+          },
+        }
+      }
+      if (call.target === "public_campaigns") {
+        return {
+          data: {
+            campaign_id: CAMPAIGN,
+            received_amount: 0,
+            spent_amount: 0,
+            refunded_amount: 0,
+            supporters_count: 0,
+            pledged_amount: pledgedAmount,
+            paid_amount: 0,
+            refund_owed_amount: 0,
+            backers_count: 42,
+            payments_stopped_at: null,
+            payments_stopped_note: null,
+            own_transfer_amount: 0,
+          },
+        }
+      }
+      if (call.target === "public_reward_tiers") return { data: [] }
+      return baseAnon(call)
+    }
+  }
+
+  it("renders pre-100% preview strip, 100%-stretch momentum card, and unlocked card for back campaigns", async () => {
+    // 1. Pre-100% preview strip
+    setupBackCampaign({ stretch_goal_amount: 150_000_000 }, 60_000_000)
+    const previewDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const previewCard = previewDoc.querySelector("[data-stretch-goal-card]")
+    expect(previewCard?.getAttribute("data-stretch-goal-state")).toBe("preview")
+    expect(previewCard?.textContent?.replace(/\u00a0/g, " ")).toContain(
+      "Mục tiêu mở rộng: 150.000.000 ₫ — mở khóa sau khi đạt 100% mục tiêu gốc"
+    )
+    expect(previewCard?.querySelector('[role="progressbar"]')).toBeNull()
+
+    // 2. At or above 100% base goal -> active momentum card
+    setupBackCampaign({ stretch_goal_amount: 150_000_000 }, 120_000_000)
+    const activeDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const activeCard = activeDoc.querySelector("[data-stretch-goal-card]")
+    expect(activeCard?.getAttribute("data-stretch-goal-state")).toBe("active")
+    expect(activeCard?.querySelector("[data-stretch-goal-percent]")?.textContent?.trim()).toBe("40%")
+    expect(activeCard?.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("40")
+    expect(activeCard?.querySelector("[data-stretch-goal-remaining]")?.textContent?.replace(/\u00a0/g, " ")).toContain(
+      "30.000.000 ₫"
+    )
+
+    // 3. At or above stretch goal -> reached card
+    setupBackCampaign({ stretch_goal_amount: 150_000_000 }, 165_000_000)
+    const reachedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    const reachedCard = reachedDoc.querySelector("[data-stretch-goal-card]")
+    expect(reachedCard?.getAttribute("data-stretch-goal-state")).toBe("reached")
+    expect(reachedCard?.textContent).toContain("Đã vượt mục tiêu mở rộng")
+    expect(reachedCard?.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("100")
+  })
+
+  it("omits StretchGoalProgressCard for give campaigns and for back campaigns without stretch_goal_amount > goal_amount", async () => {
+    // 1. Give campaign (even if fixture carries a stretch_goal_amount) -> NEVER shown
+    const baseAnon = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "campaigns") {
+        return { data: { ...campaignFixture("live"), type: "give", stretch_goal_amount: 150_000_000 } }
+      }
+      return baseAnon(call)
+    }
+    const giveDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(giveDoc.querySelector("[data-stretch-goal-card]")).toBeNull()
+    expect(giveDoc.body.textContent).not.toContain("Mục tiêu mở rộng")
+
+    // 2. Back campaign with stretch_goal_amount <= goal_amount -> omitted
+    setupBackCampaign({ stretch_goal_amount: 100_000_000 }, 120_000_000)
+    const equalDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(equalDoc.querySelector("[data-stretch-goal-card]")).toBeNull()
+
+    // 3. Back campaign with null stretch_goal_amount -> omitted
+    setupBackCampaign({ stretch_goal_amount: null }, 120_000_000)
+    const nullDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(nullDoc.querySelector("[data-stretch-goal-card]")).toBeNull()
+
+    // 4. Failed back campaigns omit stretch goal; unreached succeeded keeps static target text without future-tense card; surpassed succeeded keeps reached celebration
+    setupBackCampaign({ status: "failed", stretch_goal_amount: 150_000_000 }, 60_000_000)
+    const failedDoc = parseDoc(await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) })))
+    expect(failedDoc.querySelector("[data-stretch-goal-card]")).toBeNull()
+    expect(failedDoc.body.textContent).not.toContain("Mục tiêu mở rộng")
+
+    setupBackCampaign({ status: "succeeded", stretch_goal_amount: 150_000_000 }, 120_000_000)
+    const unreachedEndedDoc = parseDoc(
+      await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(unreachedEndedDoc.querySelector("[data-stretch-goal-card]")).toBeNull()
+    expect(unreachedEndedDoc.body.textContent).toContain("Mục tiêu mở rộng")
+    expect(unreachedEndedDoc.body.textContent).toContain("150.000.000")
+    expect(unreachedEndedDoc.body.textContent).not.toContain("để đạt mục tiêu mở rộng")
+
+    setupBackCampaign({ status: "succeeded", stretch_goal_amount: 150_000_000 }, 160_000_000)
+    const reachedEndedDoc = parseDoc(
+      await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+    )
+    expect(reachedEndedDoc.querySelector("[data-stretch-goal-card]")?.getAttribute("data-stretch-goal-state")).toBe(
+      "reached"
+    )
+  })
+})
