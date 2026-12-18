@@ -10,6 +10,7 @@ import {
   computeSlaRate,
   createEmptyTingeeSlaMetrics,
   fetchTingeeSlaMetrics,
+  TINGEE_SLA_BATCH_CONCURRENCY,
   TINGEE_SLA_TARGET_SECONDS,
   TingeeSlaAccessError,
 } from "../sla-metrics"
@@ -26,6 +27,34 @@ function secondsAfter(iso: string, seconds: number): string {
 
 function makeDb(handler: Handler, log: Call[] = []): Db {
   return fakeDb(handler, log) as unknown as Db
+}
+
+type AsyncResult = { data?: unknown; error?: { code?: string; message?: string } | null; count?: number | null }
+type AsyncHandler = (call: Call) => Promise<AsyncResult | undefined> | AsyncResult | undefined
+
+function makeAsyncDb(handler: AsyncHandler, log: Call[] = []): Db {
+  const run = async (call: Call): Promise<AsyncResult> => {
+    log.push(call)
+    const result = (await handler(call)) ?? {}
+    return { data: result.data ?? null, error: result.error ?? null, count: result.count ?? null }
+  }
+  const chain = (target: string, ops: Call["ops"] = []) => {
+    const call: Call = { target, ops }
+    const builder: Record<string, unknown> = {}
+    for (const opName of ["select", "eq", "gte", "in", "is", "order", "limit", "range"]) {
+      builder[opName] = (...args: unknown[]) => {
+        call.ops.push([opName, ...args])
+        return builder
+      }
+    }
+    builder.then = (resolve: (value: AsyncResult) => unknown, reject: (reason: unknown) => unknown) =>
+      run(call).then(resolve, reject)
+    return builder
+  }
+  return {
+    from: (table: string) => chain(table),
+    rpc: (fn: string, args: unknown) => chain(`rpc:${fn}`, [["args", args]]),
+  } as unknown as Db
 }
 
 describe("Tingee SLA metrics pure helpers", () => {
@@ -536,6 +565,165 @@ describe("fetchTingeeSlaMetrics (DOS/Give#892)", () => {
     // All 200 cross-paired transactions in the 1,200-row batch were paginated without silent clipping
     expect(result.windows["7d"].sourceCoverage.crossPaired).toBe(200)
     expect(result.windows["7d"].sourceCoverage.tingeeOnly).toBe(1_800)
+  })
+
+  it("stays strictly fail-closed by default and skips duplicate rpc:is_admin only when verifiedFinanceOrAdmin === true (DOS/Give#904)", async () => {
+    // 1. Default (omitted), explicit false, and runtime non-boolean values MUST run isFinanceOrAdminStrict(db) and reject.
+    for (const badOpt of [undefined, false, "true" as unknown as boolean, 1 as unknown as boolean]) {
+      const calls: Call[] = []
+      const db = makeDb((call) => {
+        if (call.target === "rpc:is_admin") return { data: false }
+        return { data: [] }
+      }, calls)
+      await expect(
+        fetchTingeeSlaMetrics(db, { now: NOW, isConfigured: () => true, verifiedFinanceOrAdmin: badOpt })
+      ).rejects.toBeInstanceOf(TingeeSlaAccessError)
+      expect(calls.map((c) => c.target)).toEqual(["rpc:is_admin"])
+    }
+
+    // 2. Explicit verifiedFinanceOrAdmin: true skips the duplicate rpc:is_admin while preserving caller-authenticated reads & JWT expiry rethrow.
+    const verifiedCalls: Call[] = []
+    const verifiedDb = makeDb((call) => {
+      if (call.target === "tingee_reconcile_alerts") return { data: [], count: 0 }
+      return { data: [] }
+    }, verifiedCalls)
+    const result = await fetchTingeeSlaMetrics(verifiedDb, {
+      now: NOW,
+      isConfigured: () => true,
+      verifiedFinanceOrAdmin: true,
+    })
+    expect(result.availability).toBe("live")
+    expect(verifiedCalls.some((c) => c.target === "rpc:is_admin")).toBe(false)
+    expect(verifiedCalls.map((c) => c.target).sort()).toEqual([
+      "bank_transactions",
+      "tingee_links",
+      "tingee_reconcile_alerts",
+    ])
+
+    const expiredDb = makeDb((call) => {
+      if (call.target === "bank_transactions") return { error: { code: "PGRST301", message: "JWT expired" } }
+      return { data: [] }
+    })
+    await expect(
+      fetchTingeeSlaMetrics(expiredDb, { now: NOW, isConfigured: () => true, verifiedFinanceOrAdmin: true })
+    ).rejects.toMatchObject({ code: "PGRST301" })
+  })
+
+  it("runs source/match ID-chunk batches concurrently capped at 4 with deterministic ordering and short-circuiting on failure (DOS/Give#904)", async () => {
+    // 10 chunks of 2 IDs = 20 transactions; track per-table active concurrency & invert resolution timing so later batches finish earlier.
+    const txs = Array.from({ length: 20 }, (_, idx) => {
+      const booked = hoursAgo(idx + 1)
+      return {
+        id: `tx-${String(idx).padStart(2, "0")}`,
+        booked_at: booked,
+        booked_date_only: false,
+        recorded_at: secondsAfter(booked, 15),
+        source: "webhook",
+      }
+    })
+
+    const active = { bank_transaction_sources: 0, transaction_matches: 0 }
+    const maxInFlight = { bank_transaction_sources: 0, transaction_matches: 0 }
+    let sourceBatchSeq = 0
+    let matchBatchSeq = 0
+
+    const db = makeAsyncDb(async (call) => {
+      if (call.target === "rpc:is_admin") return { data: true }
+      if (call.target === "tingee_reconcile_alerts") return { data: [], count: 0 }
+      if (call.target === "bank_transactions") return { data: txs }
+      if (call.target === "bank_transaction_sources" || call.target === "transaction_matches") {
+        const key = call.target
+        active[key] += 1
+        maxInFlight[key] = Math.max(maxInFlight[key], active[key])
+        const seq = key === "bank_transaction_sources" ? sourceBatchSeq++ : matchBatchSeq++
+        // Resolve earlier chunks slower than later chunks to verify deterministic batch-index assembly.
+        const delayMs = (10 - (seq % 10)) * 2
+        await new Promise((resolve) => setTimeout(resolve, delayMs))
+        active[key] -= 1
+
+        const ids = (op(call, "in")?.[1] as string[]) ?? []
+        if (key === "bank_transaction_sources") {
+          return {
+            data: ids.map((id) => ({
+              bank_transaction_id: id,
+              source: "tingee",
+              via: "webhook",
+              created_at: hoursAgo(1),
+            })),
+          }
+        }
+        return {
+          data: ids.map((id) => {
+            const tx = txs.find((row) => row.id === id)!
+            return {
+              bank_transaction_id: id,
+              matched_by: "auto_reference",
+              matched_at: secondsAfter(tx.booked_at, 12),
+            }
+          }),
+        }
+      }
+      return { data: [] }
+    })
+
+    // Pass an excessive batchConcurrency (99) to verify the hard cap of TINGEE_SLA_BATCH_CONCURRENCY (4) is enforced.
+    const metrics = await fetchTingeeSlaMetrics(db, {
+      now: NOW,
+      isConfigured: () => true,
+      inBatchSize: 2,
+      batchConcurrency: 99,
+    })
+
+    expect(metrics.availability).toBe("live")
+    expect(metrics.windows["7d"].incomingCount).toBe(20)
+    expect(metrics.windows["7d"].autoMatchedCount).toBe(20)
+    expect(metrics.windows["7d"].latency.sampleCount).toBe(20)
+    expect(metrics.windows["7d"].latency.p50Seconds).toBe(12)
+    expect(maxInFlight.bank_transaction_sources).toBe(TINGEE_SLA_BATCH_CONCURRENCY)
+    expect(maxInFlight.transaction_matches).toBe(TINGEE_SLA_BATCH_CONCURRENCY)
+
+    // Verify JWT expiry (PGRST303) still wins and rethrows even when an earlier in-flight batch returns a non-auth DB error,
+    // and queued batches beyond the initial 4 in-flight wave are short-circuited.
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const failCalls: Call[] = []
+      let batchCount = 0
+      const raceDb = makeAsyncDb(async (call) => {
+        if (call.target === "tingee_reconcile_alerts") return { data: [], count: 0 }
+        if (call.target === "bank_transactions") return { data: txs }
+        if (call.target === "bank_transaction_sources") {
+          const seq = batchCount++
+          if (seq === 0) {
+            // Fast non-auth error in batch 0
+            return { error: { code: "57014", message: "timeout" } }
+          }
+          if (seq === 1) {
+            // Slower JWT expiry in batch 1 MUST still be rethrown
+            await new Promise((resolve) => setTimeout(resolve, 10))
+            return { error: { code: "PGRST303", message: "JWT expired" } }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 15))
+          return { data: [] }
+        }
+        return { data: [] }
+      }, failCalls)
+
+      await expect(
+        fetchTingeeSlaMetrics(raceDb, {
+          now: NOW,
+          isConfigured: () => true,
+          verifiedFinanceOrAdmin: true,
+          inBatchSize: 2,
+        })
+      ).rejects.toMatchObject({ code: "PGRST303" })
+
+      // Short-circuited: at most the initial 4 concurrent source batches were launched out of 10 total chunks.
+      expect(failCalls.filter((c) => c.target === "bank_transaction_sources").length).toBeLessThanOrEqual(
+        TINGEE_SLA_BATCH_CONCURRENCY
+      )
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })
 

@@ -9,6 +9,7 @@ import { trackShareClick } from "@/lib/analytics-client"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import {
   buildEmbedIframeCode,
+  buildEmbedPath,
   EMBED_HEIGHT_COMPACT,
   EMBED_HEIGHT_DEFAULT,
   EMBED_THEME_LABELS,
@@ -24,12 +25,13 @@ export interface EmbedWidgetPanelProps {
   origin?: string
   campaignId?: string
   ambassadorRef?: string | null
+  className?: string
 }
 
 /**
- * Heavy interactive iframe snippet builder inside `EmbedWidgetDisclosure`
- * (DOS/Give#335, code-split in DOS/Give#786 so visitors who never expand the
- * disclosure do not download `@/lib/embed` or segmented controls upfront).
+ * Heavy interactive iframe snippet builder & live preview inside
+ * `EmbedWidgetDisclosure` and `#lan-toa` (DOS/Give#335, code-split in
+ * DOS/Give#786, live preview added in DOS/Give#903).
  */
 export function EmbedWidgetPanel({
   slug,
@@ -37,6 +39,7 @@ export function EmbedWidgetPanel({
   origin: configuredOrigin,
   campaignId,
   ambassadorRef,
+  className,
 }: EmbedWidgetPanelProps) {
   const [compact, setCompact] = useState(false)
   const [theme, setTheme] = useState<EmbedTheme>("light")
@@ -62,6 +65,15 @@ export function EmbedWidgetPanel({
     () => ""
   )
   const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
+
+  const previewHeight = compact ? EMBED_HEIGHT_COMPACT : EMBED_HEIGHT_DEFAULT
+  const previewPath = buildEmbedPath(slug, {
+    theme,
+    compact,
+    ref: ambassadorRef,
+  })
+  const cleanTitle = title.replace(/\s+/g, " ").trim()
+  const previewTitle = cleanTitle ? `Xem trước thẻ nhúng: ${cleanTitle} · Give` : "Xem trước thẻ nhúng chiến dịch Give"
 
   const snippet = buildEmbedIframeCode({
     slug,
@@ -94,7 +106,7 @@ export function EmbedWidgetPanel({
   }
 
   return (
-    <div className="mt-4 space-y-4 border-t border-border pt-4">
+    <div className={clsx("min-w-0", className ?? "mt-4 space-y-4 border-t border-border pt-4")}>
       <p className="text-sm text-muted">
         Dán mã HTML dưới đây vào bài viết hoặc website. Thẻ nhúng chỉ đọc dữ liệu công khai và mở trang ủng hộ chính
         thức trên Give.
@@ -152,6 +164,27 @@ export function EmbedWidgetPanel({
               </button>
             )
           })}
+        </div>
+      </div>
+
+      <div className="space-y-2" data-embed-preview>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium text-fg">Xem trước trực tiếp</p>
+          <span className="text-sm text-muted tabular-nums">
+            {EMBED_THEME_LABELS[theme]} · {previewHeight}px
+          </span>
+        </div>
+        <div className="rounded-md bg-surface p-2">
+          <iframe
+            src={previewPath}
+            title={previewTitle}
+            width="100%"
+            height={previewHeight}
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            data-embed-preview-frame
+            className="block w-full rounded-md border-0 bg-bg"
+          />
         </div>
       </div>
 

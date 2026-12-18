@@ -28,7 +28,7 @@ export interface PledgeLiveStatusPayload {
   referenceCode: string
   paidAmountVnd: number
   pledgedAmountVnd: number
-  paidAt: string | null
+  lastUpdatedAt: string | null
   surveyEligible: boolean
 }
 
@@ -116,11 +116,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
   const paidAmountVnd = toNonNegativeInt(row.received_amount)
   const pledgedAmountVnd = toNonNegativeInt(row.intended_amount)
-  // Best-effort confirmation timestamp under the caller-RLS-only invariant:
-  // `give.transaction_matches` is not readable by backers (organizer/finance RLS),
-  // so `contributions.updated_at` is returned only when paid (note: later fulfillment updates also bump updated_at).
-  const paidAt =
-    row.status === "paid" && typeof row.updated_at === "string" && row.updated_at.trim() !== "" ? row.updated_at : null
+  // Honest row-level timestamp from `contributions.updated_at` (NOT an immutable
+  // payment-confirmation timestamp — fulfillment or note updates also bump `updated_at`,
+  // and `give.transaction_matches` is not readable by backers under caller-RLS-only).
+  const lastUpdatedAt = typeof row.updated_at === "string" && row.updated_at.trim() !== "" ? row.updated_at : null
 
   let surveyEligible = false
   if (
@@ -173,7 +172,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     referenceCode: row.reference_code,
     paidAmountVnd,
     pledgedAmountVnd,
-    paidAt,
+    lastUpdatedAt,
     surveyEligible,
   }
 

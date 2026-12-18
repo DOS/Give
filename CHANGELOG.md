@@ -12,6 +12,67 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v52 (2026-12-18)
+
+Changes on `dev` since Give v51.1 (`8f161c70`, M2 Tingee live SLA health panel &
+CSV export on `/admin/inbound`, public `<60s` M2 realtime campaign coverage on
+`/minh-bach` & `ledger.json` + `@vercel/functions` Custom Metrics, Give Back
+live `<60s` pledge status polling & instant receipt reveal on
+`/me/pledges/[code]`, Stretch Goal momentum progress card & `<60s` pledge signal
+on `/dong-hanh`, and Give v51–v51.1 docs sync — pure app-layer & docs release,
+zero database migrations, zero new required environment variables, `6,694/6,694`
+Vitest tests across `576` files):
+
+- Give Back Live `<60s` Payment Status Polling & Instant Receipt Reveal on
+  `/me/pledges/[code]` (`#894` / `#899`, `2f9bf67b`): adds caller-authenticated,
+  owner-only `GET /api/pledges/[code]/status` (`dbAs(session.accessToken)` under
+  RLS, zero `dbService()`, strict `isDonationCode(code)` validation, explicit
+  `contributor_user_id` check returning `401`/`404` without leaking existence,
+  minimal non-PII payload, `Cache-Control: no-store, private`) and
+  visibility-aware client watcher `PledgeLiveStatus.tsx` (intentionally omitted
+  in `nothing_due` view to preserve honest statement-reconciliation copy when no
+  transfer is expected, and skipping `<60s` realtime checks for overdue or
+  payment-stopped pledges) that automatically triggers `router.refresh()` to
+  reveal the verified receipt and `#khao-sat` survey once payment settles
+  (`6,694/6,694` Vitest tests across `576` files).
+- M2 Tingee Live SLA Health Panel & CSV Export on `/admin/inbound` (`#892` /
+  `#898`, `f28c2ae7`): adds caller-authenticated `dbAs` SLA metrics aggregator
+  `apps/web/src/server/channels/tingee/sla-metrics.ts` (unconditional
+  `isFinanceOrAdminStrict` RBAC enforcement, zero `dbService()`, zero PII,
+  bounded pagination under PostgREST's 1,000-row cap with explicit `isTruncated`
+  flags, rethrowing expired JWT `PGRST301`/`PGRST303`, and fail-closed
+  `safe_mode` / `schema_unavailable` / `error` degradation), interactive 7d/30d
+  `TingeeSlaPanel.tsx` on `/admin/inbound` (link status by `real_account` / `va`
+  mode, auto-match rate, p50/p95 confirmation latency vs `<60s` SLA target,
+  source coverage, open alert severity), and DDE-neutralized UTF-8 BOM CSV
+  export (`tingee-sla-csv.ts`).
+- Public `<60s` M2 Realtime Campaign Coverage on `/minh-bach` & `ledger.json` +
+  Vercel Custom Metrics (`#893` / `#897`, `c6fe84e8`): publishes public M2
+  `<60s` live campaign coverage strip (`RealtimeCoverageStrip`) on `/minh-bach`
+  and strictly additive `realtime_reconciliation` fields (`enabled`,
+  `coverage_status: "available" | "unavailable" | "disabled"`, `sla_seconds`,
+  enabled bank counts/list, live campaign coverage counts & share) on
+  `/minh-bach/ledger.json` (zero PII, `0` `dbService()` calls in Safe Mode,
+  24-char SHA-256 `unstable_cache` key that throws transient DB errors out of
+  cache so failures surface as `coverage_status: "unavailable"` with `null`
+  counts instead of caching a false `0%`), and instruments
+  `POST /api/webhooks/tingee` & `GET /api/cron/reconcile-accounts` with
+  low-cardinality `@vercel/functions@^4.0.4` Custom Metrics
+  (`tingee.webhook.processed`, `tingee.webhook.duration_ms`,
+  `tingee.reconcile.run`, `tingee.reconcile.duration_ms`,
+  `tingee.reconcile.matched`, `tingee.reconcile.alerts`).
+- Give Back Stretch Goal Momentum Progress Card & `<60s` Pledge Signal on
+  `/dong-hanh` (`#895` / `#896`, `a630312c`): adds `StretchGoalProgressCard.tsx`
+  (`computeStretchGoalState` with `preview` / `active` / `reached` phases,
+  `DESIGN.md` v2 semantic tokens, accessible Radix `<Progress>`, plain-Vietnamese
+  `<InfoTip>`) on `/chien-dich/[slug]` and Safe-Mode-gated
+  `RealtimeReconcileBadge` on `/chien-dich/[slug]/dong-hanh` and
+  `PublicPledgePreview.tsx`.
+- Give v51 & v51.1 Docs Sync (`#890` / `#891`, `46fc90be`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v51 (`PR #887`, `6b61c904`) and Give v51.1 (`PR #889`,
+  `8f161c70`) LIVE on Production (`https://give.vn`).
+
 ### Give v51.1 (2026-12-18)
 
 Changes on `dev` since Give v51 (`6b61c904`, runtime-driven single-source-of-truth
@@ -5167,6 +5228,25 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   (`#886` / `PR #888`, `1a4f71a0`), with live Production SSR runtime proof of
   exact 15-bank / 4 real-account / 11 VA dynamic copy across `/`,
   `/don-vi-to-chuc`, `/gioi-thieu`, `/minh-bach`, and `/tro-ly`.
+
+- **Give v52 (`#890`, `#892`–`#895`, M2 Tingee SLA Panel & CSV, `/minh-bach`
+  `<60s` Coverage + Vercel Custom Metrics, Give Back `<60s` Pledge Polling &
+  `StretchGoalProgressCard`):** Give `main` merged `dev` through `PR #900`
+  (merge commit `86d72afd48326c1db64d2de32676ee7b6c9962e2`, Vercel deployment
+  `dpl_BtHVdvKbadcHqJkvs6obbuQcX6LL`, zero new database migrations, zero new
+  required environment variables, `$0` Vercel AI Gateway spend, `6,694/6,694`
+  Vitest tests across `576` files, verified live on `https://give.vn`,
+  `2026-12-18`), deploying Give v51–v51.1 docs sync (`#890` / `PR #891`,
+  `46fc90be`), Give Back `StretchGoalProgressCard` & Safe-Mode-gated `<60s`
+  pledge signal on `/chien-dich/[slug]` & `/dong-hanh` (`#895` / `PR #896`,
+  `a630312c`), public `<60s` M2 realtime campaign coverage on `/minh-bach` &
+  additive `ledger.json` fields + `@vercel/functions@^4.0.4` Custom Metrics on
+  Tingee webhook & `reconcile-accounts` cron (`#893` / `PR #897`, `c6fe84e8`),
+  caller-authenticated `dbAs` M2 Tingee live SLA health panel (7d/30d) &
+  DDE-safe CSV export on `/admin/inbound` (`#892` / `PR #898`, `f28c2ae7`), and
+  owner-only `GET /api/pledges/[code]/status` + visibility-aware
+  `PledgeLiveStatus` `<60s` polling & instant receipt/`#khao-sat` reveal on
+  `/me/pledges/[code]` (`#894` / `PR #899`, `2f9bf67b`).
 
 - **Cross-Repo Production Closure (`#94`) & DOS Claw Production Pre-Staging
   (`#874`) (`2026-12-18`):**

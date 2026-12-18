@@ -1,21 +1,40 @@
 // @vitest-environment happy-dom
-import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fakeDb, op, type Call, type Handler } from "@/test/fake-db"
 
 vi.mock("@/app/actions/partner-inquiry", () => ({
   submitPilotInquiry: vi.fn(),
 }))
 
+const state = vi.hoisted(() => ({
+  handler: (() => undefined) as Handler,
+  calls: [] as Call[],
+}))
+
+vi.mock("@/lib/supabase", () => ({
+  dbAs: () => fakeDb((call) => state.handler(call), state.calls),
+}))
+
 import { SPONSOR_FAQS } from "@/components/partners/PartnerFaqAccordion"
 
-import ForSponsorsPage, { metadata } from "./page"
+const { default: ForSponsorsPage, metadata } = await import("./page")
 
-function renderSponsorsPage() {
-  const html = renderToStaticMarkup(createElement(ForSponsorsPage)).replace(/\u00a0/g, " ")
+async function renderSponsorsPage() {
+  const element = await ForSponsorsPage()
+  const html = renderToStaticMarkup(element).replace(/\u00a0/g, " ")
   const doc = new DOMParser().parseFromString(html, "text/html")
   return { html, doc }
 }
+
+beforeEach(() => {
+  state.calls.length = 0
+  state.handler = (call) => {
+    if (call.target === "rpc:discover_campaigns") return { data: [] }
+    return undefined
+  }
+})
 
 describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
   it("exports canonical and OpenGraph metadata in Vietnamese", () => {
@@ -32,8 +51,8 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     })
   })
 
-  it("renders hero, 3-step zero-custody flow, CSR 1:1 simulator, governance guarantees, FAQ accordion, and sponsor inquiry form", () => {
-    const { html, doc } = renderSponsorsPage()
+  it("renders hero, honest empty CSR showcase, 3-step zero-custody flow, CSR 1:1 simulator, governance guarantees, FAQ accordion, and sponsor inquiry form", async () => {
+    const { html, doc } = await renderSponsorsPage()
 
     // Single H1 with clear Vietnamese CSR 1:1 positioning.
     const h1s = doc.querySelectorAll("h1")
@@ -59,6 +78,16 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     for (const section of Array.from(doc.querySelectorAll("section"))) {
       expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
     }
+
+    // Honest empty CSR showcase when 0 matched campaigns exist: points to calculator & #dang-ky, never fabricates totals.
+    const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+    expect(showcase).not.toBeNull()
+    expect(showcase.querySelector("[data-csr-showcase-empty]")).not.toBeNull()
+    expect(showcase.querySelector("[data-csr-showcase-totals]")).toBeNull()
+    expect(showcase.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+    expect(showcase.querySelector('a[href="#mo-phong-doi-ung"]')).not.toBeNull()
+    expect(showcase.querySelector('a[href="#dang-ky"]')).not.toBeNull()
+    expect(showcase.querySelector('a[href="/chien-dich"]')).not.toBeNull()
 
     // 3-step zero-custody flow in an ordered list.
     const flowSection = doc.querySelector("#quy-trinh")!
@@ -120,8 +149,8 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     }
   })
 
-  it("maintains unique DOM IDs, sequential heading hierarchy, and valid FAQPage JSON-LD", () => {
-    const { doc } = renderSponsorsPage()
+  it("maintains unique DOM IDs, sequential heading hierarchy, and valid FAQPage JSON-LD", async () => {
+    const { doc } = await renderSponsorsPage()
 
     // Zero duplicate HTML id attributes across the entire page.
     const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
@@ -145,5 +174,190 @@ describe("ForSponsorsPage (/doanh-nghiep, DOS/Give#513)", () => {
     expect(parsed["@type"]).toBe("FAQPage")
     expect(parsed.mainEntity).toHaveLength(SPONSOR_FAQS.length)
     expect(parsed.mainEntity[0].name).toBe(SPONSOR_FAQS[0].question)
+  })
+
+  it("renders live ledger-backed CSR 1:1 showcase totals and campaign cards linking to /chien-dich/[slug] and /chien-dich/[slug]/doi-ung (DOS/Give#901)", async () => {
+    const activeId = "10000000-0000-4000-8000-000000000001"
+    const fulfilledId = "10000000-0000-4000-8000-000000000002"
+
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        return {
+          data: [
+            { campaign_id: activeId, total_count: 2 },
+            { campaign_id: fulfilledId, total_count: 2 },
+          ],
+        }
+      }
+      if (call.target === "campaigns") {
+        return {
+          data: [
+            {
+              id: activeId,
+              slug: "nuoc-sach-vung-cao",
+              type: "give",
+              title: "Nước sạch vùng cao Hà Giang",
+              goal_amount: 120_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: "2999-01-01T00:00:00.000Z",
+              status: "live",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+            {
+              id: fulfilledId,
+              slug: "bua-com-cho-em",
+              type: "give",
+              title: "Bữa cơm cho em vùng biên",
+              goal_amount: 80_000_000,
+              starts_at: "2026-10-01T00:00:00.000Z",
+              ends_at: "2026-11-30T00:00:00.000Z",
+              status: "succeeded",
+              prelaunch_public: false,
+              display_options: {},
+              cover: null,
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:public_campaign_organizers") {
+        return {
+          data: [
+            {
+              campaign_id: activeId,
+              display_name: "Quỹ Mùa Xuân",
+              kind: "organization",
+              verification_status: "verified",
+            },
+            {
+              campaign_id: fulfilledId,
+              display_name: "Quỹ Ánh Sáng",
+              kind: "organization",
+              verification_status: "verified",
+            },
+          ],
+        }
+      }
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+        if (arg === activeId) {
+          return {
+            data: [
+              {
+                id: "m-1",
+                campaign_id: activeId,
+                sponsor_name: "Công ty Cổ phần Ánh Dương",
+                sponsor_tagline: "Đồng hành nước sạch cho học sinh",
+                sponsor_website_url: "https://anhduong.vn",
+                sponsor_logo_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: "50000000",
+                starts_at: "2026-11-05T00:00:00.000Z",
+                ends_at: "2026-12-31T23:59:59.000Z",
+                status: "active",
+                eligible_community_vnd: "20000000",
+                matched_commitment_vnd: "20000000",
+                remaining_cap_vnd: "30000000",
+                verified_amount_vnd: null,
+                eligible_at_fulfillment_vnd: null,
+                fulfilled_at: null,
+                settlement_booked_at: null,
+              },
+            ],
+          }
+        }
+        if (arg === fulfilledId) {
+          return {
+            data: [
+              {
+                id: "m-2",
+                campaign_id: fulfilledId,
+                sponsor_name: "Tập đoàn Sao Mai",
+                sponsor_tagline: null,
+                sponsor_website_url: null,
+                sponsor_logo_url: null,
+                ratio_num: 1,
+                ratio_den: 1,
+                match_cap_vnd: "40000000",
+                starts_at: "2026-10-05T00:00:00.000Z",
+                ends_at: "2026-11-20T00:00:00.000Z",
+                status: "fulfilled",
+                eligible_community_vnd: "35000000",
+                matched_commitment_vnd: "35000000",
+                remaining_cap_vnd: "5000000",
+                verified_amount_vnd: "35000000",
+                eligible_at_fulfillment_vnd: "35000000",
+                fulfilled_at: "2026-11-25T10:00:00.000Z",
+                settlement_booked_at: "2026-11-24T08:00:00.000Z",
+              },
+            ],
+          }
+        }
+      }
+      return undefined
+    }
+
+    const { html, doc } = await renderSponsorsPage()
+    const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+    expect(showcase.querySelector("[data-csr-showcase-empty]")).toBeNull()
+
+    const totals = showcase.querySelector("[data-csr-showcase-totals]")!
+    expect(totals).not.toBeNull()
+    expect(totals.textContent).toContain("90.000.000 ₫")
+    expect(totals.textContent).toContain("35.000.000 ₫")
+    expect(totals.textContent).toContain("20.000.000 ₫")
+    expect(totals.querySelectorAll(".tabular-nums").length).toBeGreaterThanOrEqual(3)
+    expect(showcase.querySelectorAll('[data-slot="infotip-trigger"]')).toHaveLength(2)
+
+    const cards = Array.from(showcase.querySelectorAll("[data-csr-showcase-card]"))
+    expect(cards).toHaveLength(2)
+    for (const card of cards) {
+      expect(card.className.split(/\s+/)).toEqual(
+        expect.arrayContaining(["grid", "row-span-4", "grid-rows-subgrid", "gap-y-0"])
+      )
+    }
+
+    // Card 1 (active) & Card 2 (fulfilled) each link to /chien-dich/[slug] and /chien-dich/[slug]/doi-ung
+    expect(cards[0].textContent).toContain("Nước sạch vùng cao Hà Giang")
+    expect(cards[0].textContent).toContain("Công ty Cổ phần Ánh Dương")
+    expect(cards[0].querySelector('a[href="/chien-dich/nuoc-sach-vung-cao"]')).not.toBeNull()
+    expect(cards[0].querySelector('a[href="/chien-dich/nuoc-sach-vung-cao/doi-ung"]')).not.toBeNull()
+
+    expect(cards[1].textContent).toContain("Bữa cơm cho em vùng biên")
+    expect(cards[1].textContent).toContain("Tập đoàn Sao Mai")
+    expect(cards[1].querySelector('a[href="/chien-dich/bua-com-cho-em"]')).not.toBeNull()
+    expect(cards[1].querySelector('a[href="/chien-dich/bua-com-cho-em/doi-ung"]')).not.toBeNull()
+
+    // Unique DOM IDs, semantic tokens only, and <= 1 primary CTA per section preserved
+    const ids = Array.from(doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+    for (const section of Array.from(doc.querySelectorAll("section"))) {
+      expect(section.querySelectorAll(".btn-primary").length).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it("degrades cleanly to an honest unavailable state on DB error without fabricating numbers (DOS/Give#901)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.handler = (call) => {
+      if (call.target === "rpc:discover_campaigns") {
+        return { error: { code: "57014", message: "timeout" } }
+      }
+      return undefined
+    }
+    try {
+      const { doc } = await renderSponsorsPage()
+      const showcase = doc.querySelector("section#chien-dich-doi-ung")!
+      expect(showcase.querySelector("[data-csr-showcase-totals]")).toBeNull()
+      expect(showcase.querySelector("[data-csr-showcase-empty]")?.textContent).toContain(
+        "Tạm thời chưa tải được danh sách đợt đối ứng công khai"
+      )
+      expect(showcase.querySelector('a[href="#mo-phong-doi-ung"]')).not.toBeNull()
+      expect(showcase.querySelector('a[href="#dang-ky"]')).not.toBeNull()
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })

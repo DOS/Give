@@ -64,15 +64,31 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
       origin: "https://give.vn",
     })
 
-    const details = container.querySelector("details[data-organizer-embed-disclosure]")!
+    const details = container.querySelector<HTMLDetailsElement>("details[data-organizer-embed-disclosure]")!
     expect(details).not.toBeNull()
     const summary = details.querySelector("summary")!
     expect(summary.textContent).toContain("Nhúng huy hiệu minh bạch")
+    // Live preview iframe stays lazy until disclosure is opened (DOS/Give#903).
+    expect(container.querySelector("iframe[data-organizer-embed-preview-frame]")).toBeNull()
 
     const textarea = container.querySelector("textarea")!
     expect(textarea.value).toBe(
       '<iframe src="https://give.vn/embed/u/quy-ban-may" title="Hồ sơ minh bạch Quỹ &quot;Bản Mây&quot; &amp; &lt;Trẻ Em&gt; · Give" width="100%" height="280" style="border:0;border-radius:6px;overflow:hidden" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>'
     )
+
+    act(() => {
+      details.open = true
+      details.dispatchEvent(new Event("toggle"))
+    })
+
+    const previewFrame = container.querySelector<HTMLIFrameElement>("iframe[data-organizer-embed-preview-frame]")!
+    expect(previewFrame).not.toBeNull()
+    expect(previewFrame.getAttribute("src")).toBe("/embed/u/quy-ban-may")
+    expect(previewFrame.getAttribute("height")).toBe("280")
+    expect(previewFrame.getAttribute("loading")).toBe("lazy")
+    expect(previewFrame.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin")
+    expect(previewFrame.getAttribute("title")).toBe('Xem trước huy hiệu minh bạch Quỹ "Bản Mây" & <Trẻ Em> · Give')
+    expect(previewFrame.getAttribute("scrolling")).toBeNull()
 
     const compactBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Thu gọn"))!
     const darkBtn = [...container.querySelectorAll("button")].find((b) => b.textContent === "Tối")!
@@ -87,12 +103,21 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
     expect(darkBtn.getAttribute("aria-pressed")).toBe("true")
     expect(textarea.value).toContain('src="https://give.vn/embed/u/quy-ban-may?theme=dark&amp;compact=1"')
     expect(textarea.value).toContain('height="180"')
+    expect(previewFrame.getAttribute("src")).toBe("/embed/u/quy-ban-may?theme=dark&compact=1")
+    expect(previewFrame.getAttribute("height")).toBe("180")
 
     act(() => {
       autoBtn.click()
     })
     expect(autoBtn.getAttribute("aria-pressed")).toBe("true")
     expect(textarea.value).toContain('src="https://give.vn/embed/u/quy-ban-may?theme=auto&amp;compact=1"')
+    expect(previewFrame.getAttribute("src")).toBe("/embed/u/quy-ban-may?theme=auto&compact=1")
+
+    act(() => {
+      details.open = false
+      details.dispatchEvent(new Event("toggle"))
+    })
+    expect(container.querySelector("iframe[data-organizer-embed-preview-frame]")).toBeNull()
 
     const copyBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Sao chép mã nhúng"))!
     await act(async () => {
@@ -152,6 +177,8 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
         expect.arrayContaining(["min-h-11", "sm:min-h-9", "motion-reduce:transition-none"])
       )
     }
+    const copyBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Sao chép mã nhúng"))!
+    expect(copyBtn.className.split(/\s+/)).toContain("max-sm:min-h-11")
   })
 
   it("prefers active custom host over vercel.app preview alias without hydration mismatch (DOS/Give#799)", async () => {
@@ -175,6 +202,7 @@ describe("OrganizerEmbedDisclosure (DOS/Give#418)", () => {
     const textarea = host.querySelector("textarea")!
     expect(textarea.value).toContain('src="https://beta.give.vn/embed/u/quy-ban-may"')
     expect(textarea.value).not.toContain("vercel.app")
+    expect(host.querySelector("iframe[data-organizer-embed-preview-frame]")).toBeNull()
     expect(errorSpy).not.toHaveBeenCalled()
 
     act(() => hydrated?.unmount())

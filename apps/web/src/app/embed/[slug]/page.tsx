@@ -5,9 +5,10 @@ import { notFound } from "next/navigation"
 
 import { StatusBadge, TypeBadge } from "@/components/badges"
 import { ProgressBar } from "@/components/ProgressBar"
+import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { buttonClass } from "@/components/ui/Button"
-import { CheckIcon } from "@/components/ui/icons"
+import { CheckIcon, LedgerIcon, SparkIcon } from "@/components/ui/icons"
 import { siteOrigin } from "@/lib/auth/origin"
 import {
   getCampaignBySlug,
@@ -20,8 +21,15 @@ import { publicCoverUrl } from "@/lib/cover-urls"
 import { buildCampaignOutboundUrl, parseEmbedOptions } from "@/lib/embed"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
+import {
+  formatSponsorMatchRatio,
+  listPublicCampaignSponsorMatches,
+  type PublicCampaignSponsorMatch,
+} from "@/lib/sponsor-matching"
 import { getMoneyTotals, raisedAmount } from "@/lib/statement"
-import { dbAs } from "@/lib/supabase"
+import { dbAs, dbService } from "@/lib/supabase"
+import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { hasCampaignRealtimeReconcile } from "@/server/channels/tingee/public-status"
 
 export const dynamic = "force-dynamic"
 
@@ -50,15 +58,31 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 }
 
+async function loadCampaignRealtimeReconcile(publicCampaignId: string): Promise<boolean> {
+  if (!isTingeeConfigured()) return false
+  try {
+    return await hasCampaignRealtimeReconcile(dbService(), publicCampaignId)
+  } catch (error: unknown) {
+    console.error("embed page: realtime reconciliation status lookup failed", error)
+    return false
+  }
+}
+
 /**
  * Clickjacking-safe, chrome-free, strictly read-only campaign widget for
- * third-party `<iframe>` embeds (`/embed/[slug]`, DOS/Give#335).
+ * third-party `<iframe>` embeds (`/embed/[slug]`, DOS/Give#335 & DOS/Give#903).
  *
  * Security invariants:
- * - This route uses anonymous `dbAs()` ONLY (zero `getSession()`, cookie reads, or `dbService()`).
+ * - Zero `getSession()`, zero cookie reads, zero GA4/analytics cookies.
+ * - Campaign, organizer, totals, and public sponsor match reads use anonymous
+ *   `dbAs()` ONLY.
+ * - Safe-Mode-gated realtime (`<60s`) status calls `hasCampaignRealtimeReconcile`
+ *   via `dbService()` ONLY after verifying `isPublicStatus` and
+ *   `isTingeeConfigured()`, returning a boolean only and failing closed on error.
  * - Zero `<form>` mutations, zero inline VietQR / bank transfer details.
- * - Pre-launch (`approved`) teasers NEVER call `getMoneyTotals` and NEVER
- *   render raised/goal amounts or progress bars.
+ * - Pre-launch (`approved`) teasers NEVER call `getMoneyTotals`,
+ *   `hasCampaignRealtimeReconcile`, or `listPublicCampaignSponsorMatches`, and
+ *   NEVER render raised/goal amounts, progress bars, or `/sao-ke` links.
  */
 export default async function EmbedCampaignPage({
   params,
@@ -75,15 +99,21 @@ export default async function EmbedCampaignPage({
   const publicStatus = isPublicStatus(campaign.status)
   const isGive = campaign.type === "give"
 
-  const [organizer, totals] = await Promise.all([
+  const [organizer, totals, isRealtimeReconciled, sponsorMatches] = await Promise.all([
     getPublicOrganizer(db, campaign.id).catch(() => null),
     publicStatus ? getMoneyTotals(db, campaign.id).catch(() => null) : Promise.resolve(null),
+    publicStatus ? loadCampaignRealtimeReconcile(campaign.id) : Promise.resolve(false),
+    publicStatus && isGive
+      ? listPublicCampaignSponsorMatches(db, campaign.id).catch(() => [] as PublicCampaignSponsorMatch[])
+      : Promise.resolve([] as PublicCampaignSponsorMatch[]),
   ])
 
+  const origin = siteOrigin() ?? ""
   const outboundUrl = buildCampaignOutboundUrl(campaign.slug, {
-    origin: siteOrigin(),
+    origin,
     ref: options.ref,
   })
+  const statementOutboundUrl = publicStatus ? `${origin}/chien-dich/${encodeURIComponent(campaign.slug)}/sao-ke` : null
   const coverSrc = campaign.cover?.storage_path ? publicCoverUrl(campaign.cover.storage_path) : null
   const displayOptions: Partial<DisplayOptions> = campaign.display_options ?? {}
   const showProgress = displayOptions.progress_bar !== false
@@ -102,6 +132,11 @@ export default async function EmbedCampaignPage({
     new Date(campaign.starts_at).getTime() > now.getTime()
   const expired = days !== null && days <= 0
   const canSupportNow = publicStatus && campaign.status === "live" && !expired && !notStarted
+  const paymentsStopped = totals?.payments_stopped_at != null
+  const activeSponsorMatch =
+    canSupportNow && !paymentsStopped
+      ? (sponsorMatches.find((match) => match.status === "active" && match.remaining_cap_vnd > 0) ?? null)
+      : null
   const validStartsAt = campaign.starts_at && !Number.isNaN(Date.parse(campaign.starts_at)) ? campaign.starts_at : null
 
   const metaParts = publicStatus
@@ -154,11 +189,25 @@ export default async function EmbedCampaignPage({
               <div
                 className={clsx(
                   "flex min-w-0 items-center",
-                  options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-2"
+                  options.compact ? "gap-1 overflow-hidden" : "flex-wrap gap-1 @xs/card:gap-2"
                 )}
               >
                 <TypeBadge type={campaign.type} />
                 {publicStatus ? <StatusBadge status={campaign.status} /> : <Badge tone="info">Sắp ra mắt</Badge>}
+                {isRealtimeReconciled && (
+                  <RealtimeReconcileBadge className={options.compact ? "hidden @sm/card:inline-flex" : undefined} />
+                )}
+                {activeSponsorMatch && (
+                  <Badge
+                    tone="brand"
+                    size="sm"
+                    icon={<SparkIcon width={16} height={16} className="shrink-0" />}
+                    data-sponsor-match-badge
+                    className={options.compact ? "hidden @sm/card:inline-flex" : undefined}
+                  >
+                    Đối ứng {formatSponsorMatchRatio(activeSponsorMatch.ratio_num, activeSponsorMatch.ratio_den)}
+                  </Badge>
+                )}
               </div>
               <span className="shrink-0 text-sm font-bold text-primary">Give</span>
             </div>
@@ -194,9 +243,9 @@ export default async function EmbedCampaignPage({
               {hasTotals && showProgress && <ProgressBar percent={percent} size="sm" />}
               <div
                 className={clsx(
-                  "flex items-center justify-between gap-3",
-                  hasTotals && showProgress && "mt-2",
-                  !options.compact && "flex-wrap"
+                  "flex flex-wrap items-center justify-between",
+                  options.compact ? "gap-2" : "gap-3",
+                  hasTotals && showProgress && "mt-2"
                 )}
               >
                 <div className="min-w-0 flex-1">
@@ -219,19 +268,45 @@ export default async function EmbedCampaignPage({
                     <p className="truncate text-sm text-muted tabular-nums">{metaParts.join(" · ")}</p>
                   )}
                 </div>
-                <a
-                  href={outboundUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonClass({
-                    variant: "primary",
-                    size: options.compact ? "sm" : "md",
-                    className: "shrink-0 whitespace-nowrap",
-                  })}
-                >
-                  {ctaLabel}
-                  <span className="sr-only"> (mở thẻ mới)</span>
-                </a>
+                <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+                  {statementOutboundUrl && (
+                    <a
+                      href={statementOutboundUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-embed-statement-link
+                      className={buttonClass({
+                        variant: "secondary",
+                        size: options.compact ? "sm" : "md",
+                        className: clsx(
+                          "shrink-0 whitespace-nowrap",
+                          !options.compact && "px-3 text-sm @sm/card:px-4 @sm/card:text-base"
+                        ),
+                      })}
+                    >
+                      {!options.compact && <LedgerIcon width={20} height={20} className="hidden @sm/card:inline" />}
+                      Sao kê công khai
+                      <span className="sr-only"> (mở thẻ mới)</span>
+                    </a>
+                  )}
+                  <a
+                    href={outboundUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-embed-cta-link
+                    className={buttonClass({
+                      variant: "primary",
+                      size: options.compact ? "sm" : "md",
+                      className: clsx(
+                        "shrink-0 whitespace-nowrap",
+                        !options.compact && "px-3 text-sm @sm/card:px-4 @sm/card:text-base"
+                      ),
+                    })}
+                  >
+                    {ctaLabel}
+                    <span className="sr-only"> (mở thẻ mới)</span>
+                  </a>
+                </div>
               </div>
             </>
           ) : (
@@ -246,6 +321,7 @@ export default async function EmbedCampaignPage({
                 href={outboundUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-embed-cta-link
                 className={buttonClass({
                   variant: "primary",
                   size: options.compact ? "sm" : "md",

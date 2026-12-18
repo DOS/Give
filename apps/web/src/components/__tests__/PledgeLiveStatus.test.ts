@@ -46,7 +46,7 @@ function okResponse(overrides: Record<string, unknown> = {}) {
       referenceCode: CODE,
       paidAmountVnd: 0,
       pledgedAmountVnd: 350_000,
-      paidAt: null,
+      lastUpdatedAt: null,
       surveyEligible: false,
       ...overrides,
     }),
@@ -126,7 +126,7 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
       return okResponse({
         status: "paid",
         paidAmountVnd: 350_000,
-        paidAt: "2026-12-18T10:03:20.000Z",
+        lastUpdatedAt: "2026-12-18T10:03:20.000Z",
         surveyEligible: true,
       })
     })
@@ -202,7 +202,7 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
         okResponse({
           status: "paid",
           paidAmountVnd: 350_000,
-          paidAt: "2026-12-18T10:01:00.000Z",
+          lastUpdatedAt: "2026-12-18T10:01:00.000Z",
           surveyEligible: false,
         })
       )
@@ -385,7 +385,9 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(okResponse({ status: "partially_paid", paidAmountVnd: 150_000 }))
       .mockResolvedValueOnce(okResponse({ status: "partially_paid", paidAmountVnd: 150_000 }))
-      .mockResolvedValueOnce(okResponse({ status: "paid", paidAmountVnd: 350_000, paidAt: "2026-12-18T10:00:15.000Z" }))
+      .mockResolvedValueOnce(
+        okResponse({ status: "paid", paidAmountVnd: 350_000, lastUpdatedAt: "2026-12-18T10:00:15.000Z" })
+      )
 
     await act(async () => {
       root.render(
@@ -460,7 +462,7 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
 
     // Clicking Kiểm tra lại checks immediately.
     fetchSpy.mockResolvedValueOnce(
-      okResponse({ status: "paid", paidAmountVnd: 350_000, paidAt: "2026-12-18T10:32:00.000Z" })
+      okResponse({ status: "paid", paidAmountVnd: 350_000, lastUpdatedAt: "2026-12-18T10:32:00.000Z" })
     )
     await act(async () => {
       retryBtn.click()
@@ -484,7 +486,9 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
             })
           })
       )
-      .mockResolvedValueOnce(okResponse({ status: "paid", paidAmountVnd: 350_000, paidAt: "2026-12-18T10:01:00.000Z" }))
+      .mockResolvedValueOnce(
+        okResponse({ status: "paid", paidAmountVnd: 350_000, lastUpdatedAt: "2026-12-18T10:01:00.000Z" })
+      )
 
     await act(async () => {
       root.render(
@@ -523,7 +527,7 @@ describe("PledgeLiveStatus (DOS/Give#894)", () => {
   it("does not fabricate a paid amount when status transitions to paid with paidAmountVnd=0", async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      okResponse({ status: "paid", paidAmountVnd: 0, paidAt: "2026-12-18T10:01:00.000Z" })
+      okResponse({ status: "paid", paidAmountVnd: 0, lastUpdatedAt: "2026-12-18T10:01:00.000Z" })
     )
 
     await act(async () => {

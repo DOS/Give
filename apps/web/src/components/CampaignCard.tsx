@@ -7,11 +7,12 @@ import { ProgressBar } from "@/components/ProgressBar"
 import { RealtimeReconcileBadge } from "@/components/RealtimeReconcileBadge"
 import { Badge } from "@/components/ui/Badge"
 import { CoverPlaceholder } from "@/components/ui/CoverPlaceholder"
-import { CheckIcon } from "@/components/ui/icons"
+import { CheckIcon, SparkIcon } from "@/components/ui/icons"
 import { isPublicStatus, STATUS_LABELS, type DisplayOptions, type ListedCampaign } from "@/lib/campaigns"
 import { publicCoverUrl } from "@/lib/cover-urls"
 import { daysLeft, formatDate, formatVnd, progressPercent } from "@/lib/format"
 import { isNavigableOrganizerHandle, organizerProfileHref } from "@/lib/organizer-handle"
+import type { PublicSponsorMatchBadge } from "@/lib/sponsor-matching"
 import { cn } from "@/lib/utils"
 
 const RESERVED_TRANSITION_NAMES = new Set([
@@ -69,6 +70,7 @@ export function CampaignCard({
   headingLevel = 3,
   hasImpactReport = false,
   isRealtimeReconciled = false,
+  sponsorMatch = null,
   lastStatementAt = null,
   viewTransition,
   id,
@@ -85,6 +87,8 @@ export function CampaignCard({
   hasImpactReport?: boolean
   /** Shows a non-interactive realtime (<60s) reconciliation badge when active Tingee link exists (DOS/Give#879). */
   isRealtimeReconciled?: boolean
+  /** Shows a compact non-interactive 1:1 corporate sponsor matching badge when an active public match exists (DOS/Give#901). */
+  sponsorMatch?: PublicSponsorMatchBadge | null
   /**
    * Verified bank statement import timestamp from give.public_campaign_statement_freshness
    * (DOS/Give#318). Strictly suppressed on non-public statuses (including pre-launch `approved`).
@@ -114,6 +118,7 @@ export function CampaignCard({
       ? lastStatementAt
       : null
   const showRealtimeBadge = isPublicStatus(campaign.status) && isRealtimeReconciled
+  const showSponsorMatchBadge = isGive && isPublicStatus(campaign.status) && Boolean(sponsorMatch?.isActive)
   const meta = prelaunch
     ? validStartsAt
       ? [`Mở ngày ${formatDate(validStartsAt)}`]
@@ -192,6 +197,15 @@ export function CampaignCard({
               <Badge tone="info">Sắp ra mắt</Badge>
             ) : (
               <>
+                {showSponsorMatchBadge && (
+                  <Badge
+                    tone="brand"
+                    icon={<SparkIcon width={14} height={14} className="shrink-0" />}
+                    data-sponsor-match-badge
+                  >
+                    {`Đối ứng ${sponsorMatch?.ratioLabel || "1:1"}`}
+                  </Badge>
+                )}
                 {showRealtimeBadge && <RealtimeReconcileBadge />}
                 {hasImpactReport && <Badge tone="brand">Có báo cáo tổng kết</Badge>}
               </>
