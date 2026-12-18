@@ -82,10 +82,18 @@ export function filterSponsorMatchCandidateIds(
   return normalizeUniqueIdsPreservingOrder(eligibleIds, limit)
 }
 
-async function fetchPublicCampaignSponsorMatchesStrict(
+/**
+ * Strictly throws on RPC/DB errors when fetching public sponsor matching rounds
+ * for a single campaign via anonymous `dbAs()` (`list_public_campaign_sponsor_matches`).
+ * Used by cache callbacks (so transient outages are never cached as empty) and
+ * by `/chien-dich/[slug]/doi-ung` (so outages propagate to `error.tsx` instead
+ * of misreporting 404).
+ */
+export async function fetchPublicCampaignSponsorMatchesStrict(
   db: Db,
   campaignId: string
 ): Promise<PublicCampaignSponsorMatch[]> {
+  if (typeof campaignId !== "string") return []
   const trimmed = campaignId.trim()
   if (!trimmed) return []
   const { data, error } = await db.rpc("list_public_campaign_sponsor_matches", {

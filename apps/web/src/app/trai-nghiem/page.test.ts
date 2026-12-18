@@ -1,11 +1,27 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("server-only", () => ({}))
 
 import { sampleCoverTransitionName } from "@/components/demo/SampleCampaignCard"
 import { DEMO_BANK_ACCOUNT, SAMPLE_CAMPAIGN_SLUGS } from "@/lib/demo-campaign"
 
-import DemoPage, { generateMetadata } from "./page"
+const { default: DemoPage, generateMetadata } = await import("./page")
+
+function stubTingeeEnv(config: { configured: boolean; enabledBanks?: string }): void {
+  vi.stubEnv("TINGEE_CLIENT_ID", config.configured ? "client-test" : "")
+  vi.stubEnv("TINGEE_SECRET_TOKEN", config.configured ? "secret-test" : "")
+  vi.stubEnv("TINGEE_ENABLED_BANKS", config.enabledBanks ?? "")
+}
+
+beforeEach(() => {
+  stubTingeeEnv({ configured: false })
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 async function renderDemoPage(params: Record<string, string | string[] | undefined> = {}) {
   const element = await DemoPage({ searchParams: Promise.resolve(params) })
@@ -209,5 +225,38 @@ describe("DemoPage (/trai-nghiem, DOS/Give#520, #536 & #761)", () => {
         expect(headingLevels[i] - headingLevels[i - 1], `${slug}:h-idx-${i}`).toBeLessThanOrEqual(1)
       }
     }
+  })
+
+  it("renders Safe Mode cleanly when TINGEE_ENABLED_BANKS is unset and reflects live enabled bank scope dynamically without hardcoded counts or leaked BINs (DOS/Give#912)", async () => {
+    // Safe Mode (default from beforeEach)
+    const safeMode = await renderDemoPage()
+    const safeScope = safeMode.doc.querySelector("[data-demo-realtime-scope]")!
+    expect(safeScope).not.toBeNull()
+    expect(safeScope.textContent).toContain("Sao kê công khai · 47 ngân hàng NAPAS")
+    expect(safeScope.textContent).not.toContain("Đối soát tự động <60 giây")
+    expect(safeScope.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+    expect(safeMode.html).not.toMatch(/\b9704\d{2}\b/)
+
+    // Single enabled bank (ACB = 970416)
+    stubTingeeEnv({ configured: true, enabledBanks: "970416" })
+    const singleBank = await renderDemoPage()
+    const singleScope = singleBank.doc.querySelector("[data-demo-realtime-scope]")!
+    expect(singleScope.textContent).toContain("Đối soát tự động <60 giây · ACB")
+    expect(singleScope.textContent).toContain("ngân hàng ACB")
+    expect(singleScope.querySelector('[data-slot="infotip-trigger"]')).not.toBeNull()
+    expect(singleBank.html).not.toMatch(/\b9704\d{2}\b/)
+    const singleMeta = await generateMetadata()
+    expect(singleMeta.description).toContain("ngân hàng ACB")
+
+    // Multi-bank enabled (ACB + Vietcombank = 970416,970436)
+    stubTingeeEnv({ configured: true, enabledBanks: "970416,970436" })
+    const multiBank = await renderDemoPage()
+    const multiScope = multiBank.doc.querySelector("[data-demo-realtime-scope]")!
+    expect(multiScope.textContent).toContain("Đối soát tự động <60 giây · 2 ngân hàng")
+    expect(multiScope.textContent).toContain("2 ngân hàng")
+    expect(multiBank.doc.querySelector("[data-demo-sim-realtime-note]")?.textContent).toContain("2 ngân hàng")
+    expect(multiBank.html).not.toMatch(/\b9704\d{2}\b/)
+    const multiMeta = await generateMetadata()
+    expect(multiMeta.description).toContain("2 ngân hàng")
   })
 })

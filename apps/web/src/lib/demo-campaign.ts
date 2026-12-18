@@ -1,4 +1,5 @@
-import type { PublicCampaignSponsorMatch } from "./sponsor-matching"
+import { formatVnd } from "./format"
+import { formatSponsorMatchRatio, type PublicCampaignSponsorMatch } from "./sponsor-matching"
 
 /**
  * 100% pure in-memory illustrative datasets for the Give.vn sample showcase
@@ -67,6 +68,8 @@ export interface DemoStatementRow {
   voucherCode: string | null
   /** Short Vietnamese audit note explaining match or review state. */
   auditNote: string
+  /** True only for client-side simulated rows generated during `/trai-nghiem` walkthrough. */
+  isSimulated?: boolean
 }
 
 export interface DemoDisbursementProof {
@@ -1997,4 +2000,199 @@ export function filterDemoStatementRows(
     )
     return haystack.includes(normalizedQuery)
   })
+}
+
+/* -------------------------------------------------------------------------- */
+/* Client-Only Interactive <60s Auto-Reconcile & CSR 1:1 Simulation Helpers   */
+/* -------------------------------------------------------------------------- */
+
+/** Maximum synthetic contributions per `/trai-nghiem` session before requiring reset. */
+export const DEMO_MAX_SIMULATED_STEPS = 20
+
+/** Deterministic illustrative <60s reconciliation durations (seconds) for demo steps. */
+export const DEMO_SIMULATED_LATENCY_SECONDS = [14, 18, 22, 16, 19] as const
+
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
+
+function toSafeInt(value: bigint): number | null {
+  if (value < 0n || value > MAX_SAFE_BIGINT) return null
+  return Number(value)
+}
+
+export interface DemoSimulationEntry {
+  readonly step: number
+  /** Synthetic reference code (`GV-DEMO-901` .. `GV-DEMO-920`). */
+  readonly refCode: string
+  /** Exact integer VND contribution amount. */
+  readonly donationVnd: number
+  /** Exact integer VND 1:1 CSR sponsor commitment triggered by this step (0 if none or cap exhausted). */
+  readonly sponsorMatchVnd: number
+  /** Exact integer VND total combined impact (`donationVnd + sponsorMatchVnd`). */
+  readonly totalImpactVnd: number
+  /** True when the active 1:1 cap truncated the triggered commitment. */
+  readonly cappedByRemaining: boolean
+  /** Illustrative <60s reconciliation duration in seconds. */
+  readonly reconciledInSeconds: number
+  /** Synthetic statement row prepended to the demo statement table. */
+  readonly row: DemoStatementRow
+}
+
+export interface DemoSimulationState {
+  readonly baseDataset: DemoCampaignDataset
+  readonly entries: readonly DemoSimulationEntry[]
+  readonly overview: DemoCampaignOverview
+  readonly simulatorMatch: PublicCampaignSponsorMatch | null
+  readonly statementRows: readonly DemoStatementRow[]
+}
+
+/** Creates a fresh, immutable simulation state anchored to the static dataset snapshot. */
+export function createInitialDemoSimulationState(dataset: DemoCampaignDataset): DemoSimulationState {
+  return {
+    baseDataset: dataset,
+    entries: [],
+    overview: dataset.overview,
+    simulatorMatch: dataset.simulatorMatch,
+    statementRows: dataset.statementRows,
+  }
+}
+
+/** Resets all client-side simulated rows and totals back to the pristine base dataset. */
+export function resetDemoSimulationState(state: DemoSimulationState): DemoSimulationState {
+  return createInitialDemoSimulationState(state.baseDataset)
+}
+
+/**
+ * Pure, 100% client-only simulation step for `/trai-nghiem` (DOS/Give#912).
+ *
+ * Uses `BigInt` internally for exact integer VND arithmetic and fails closed
+ * (returns `state` unchanged) on non-positive, non-integer, overflow, or step-cap
+ * inputs. Strictly preserves Give's zero-double-counting rule:
+ * - Community donation increases `communityRaisedVnd`, `communityMatchedVnd`,
+ *   `totalResourcesVnd`, `remainingVnd`, and `supportersCount`, and prepends a
+ *   synthetic `GV-DEMO-9xx` reconciled row to `statementRows`.
+ * - Corresponding 1:1 sponsor commitment updates `simulatorMatch`
+ *   (`eligible_community_vnd`, `matched_commitment_vnd`, `remaining_cap_vnd`)
+ *   WITHOUT double-counting into `overview.sponsorMatchedVnd` or `totalResourcesVnd`.
+ */
+export function simulateDemoContribution(state: DemoSimulationState, rawDonationVnd: number): DemoSimulationState {
+  if (!Number.isSafeInteger(rawDonationVnd) || rawDonationVnd <= 0) return state
+  if (state.entries.length >= DEMO_MAX_SIMULATED_STEPS) return state
+  const donationVnd = rawDonationVnd
+
+  const amountBig = BigInt(donationVnd)
+  const step = state.entries.length + 1
+  const refCode = `GV-DEMO-${900 + step}`
+  const reconciledInSeconds = DEMO_SIMULATED_LATENCY_SECONDS[(step - 1) % DEMO_SIMULATED_LATENCY_SECONDS.length]
+
+  const baseTimestampMs = Date.parse(state.baseDataset.overview.lastStatementAt)
+  const bookedAt = Number.isFinite(baseTimestampMs)
+    ? new Date(baseTimestampMs + step * 42_000).toISOString()
+    : state.baseDataset.overview.lastStatementAt
+
+  const nextCommunityRaised = toSafeInt(BigInt(state.overview.communityRaisedVnd) + amountBig)
+  const nextCommunityMatched = toSafeInt(BigInt(state.overview.communityMatchedVnd) + amountBig)
+  const nextTotalResources = toSafeInt(BigInt(state.overview.totalResourcesVnd) + amountBig)
+  const nextRemaining = toSafeInt(BigInt(state.overview.remainingVnd) + amountBig)
+  if (
+    nextCommunityRaised === null ||
+    nextCommunityMatched === null ||
+    nextTotalResources === null ||
+    nextRemaining === null
+  ) {
+    return state
+  }
+
+  let sponsorMatchVnd = 0
+  let cappedByRemaining = false
+  let nextSimulatorMatch: PublicCampaignSponsorMatch | null = state.simulatorMatch
+
+  if (state.simulatorMatch) {
+    const ratioNum =
+      Number.isSafeInteger(state.simulatorMatch.ratio_num) && state.simulatorMatch.ratio_num > 0
+        ? BigInt(state.simulatorMatch.ratio_num)
+        : 1n
+    const ratioDen =
+      Number.isSafeInteger(state.simulatorMatch.ratio_den) && state.simulatorMatch.ratio_den > 0
+        ? BigInt(state.simulatorMatch.ratio_den)
+        : 1n
+    const remainingCapBig =
+      Number.isSafeInteger(state.simulatorMatch.remaining_cap_vnd) && state.simulatorMatch.remaining_cap_vnd > 0
+        ? BigInt(state.simulatorMatch.remaining_cap_vnd)
+        : 0n
+
+    const rawMatchBig = (amountBig * ratioNum) / ratioDen
+    cappedByRemaining = rawMatchBig > remainingCapBig
+    const sponsorMatchBig = cappedByRemaining ? remainingCapBig : rawMatchBig
+
+    const safeMatch = toSafeInt(sponsorMatchBig)
+    const nextEligible = toSafeInt(BigInt(state.simulatorMatch.eligible_community_vnd) + amountBig)
+    const nextMatched = toSafeInt(BigInt(state.simulatorMatch.matched_commitment_vnd) + sponsorMatchBig)
+    const nextRemainingCap = toSafeInt(remainingCapBig - sponsorMatchBig)
+    if (safeMatch === null || nextEligible === null || nextMatched === null || nextRemainingCap === null) {
+      return state
+    }
+
+    sponsorMatchVnd = safeMatch
+    nextSimulatorMatch = {
+      ...state.simulatorMatch,
+      eligible_community_vnd: nextEligible,
+      matched_commitment_vnd: nextMatched,
+      remaining_cap_vnd: nextRemainingCap,
+    }
+  }
+
+  const totalImpactVnd = toSafeInt(amountBig + BigInt(sponsorMatchVnd))
+  if (totalImpactVnd === null) return state
+
+  const ratioLabel = state.simulatorMatch
+    ? formatSponsorMatchRatio(state.simulatorMatch.ratio_num, state.simulatorMatch.ratio_den)
+    : "1:1"
+
+  const auditNote =
+    sponsorMatchVnd > 0
+      ? `${DEMO_SAMPLE_BADGE}: Khớp tự động sau ${reconciledInSeconds} giây qua mã ${refCode} và kích hoạt cam kết đối ứng ${ratioLabel} trị giá +${formatVnd(sponsorMatchVnd)} (chỉ cộng vào sổ cái khi doanh nghiệp chuyển khoản thực nhận).`
+      : `${DEMO_SAMPLE_BADGE}: Khớp tự động sau ${reconciledInSeconds} giây qua mã ${refCode} vào sao kê công khai (không phát sinh chuyển khoản thật).`
+
+  const row: DemoStatementRow = {
+    id: `demo-sim-${state.baseDataset.overview.slug}-${step}`,
+    refCode,
+    bookedAt,
+    direction: "in",
+    category: "community_in",
+    reconciliationStatus: "reconciled",
+    amountVnd: donationVnd,
+    counterpartyLabel: `Người ủng hộ mô phỏng #${step} (${DEMO_SAMPLE_BADGE})`,
+    memo: `${refCode} MO PHONG DOI SOAT TU DONG DUOI 60 GIAY`,
+    milestoneId: null,
+    voucherCode: null,
+    auditNote,
+    isSimulated: true,
+  }
+
+  const entry: DemoSimulationEntry = {
+    step,
+    refCode,
+    donationVnd,
+    sponsorMatchVnd,
+    totalImpactVnd,
+    cappedByRemaining,
+    reconciledInSeconds,
+    row,
+  }
+
+  return {
+    baseDataset: state.baseDataset,
+    entries: [entry, ...state.entries],
+    overview: {
+      ...state.overview,
+      communityRaisedVnd: nextCommunityRaised,
+      communityMatchedVnd: nextCommunityMatched,
+      totalResourcesVnd: nextTotalResources,
+      remainingVnd: nextRemaining,
+      supportersCount: state.overview.supportersCount + 1,
+      lastStatementAt: bookedAt,
+    },
+    simulatorMatch: nextSimulatorMatch,
+    statementRows: [row, ...state.statementRows],
+  }
 }

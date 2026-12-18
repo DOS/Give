@@ -12,6 +12,67 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v53 (2026-12-18)
+
+Changes on `dev` since Give v52 (`86d72afd`, CSR 1:1 discovery badges on `/` &
+`/chien-dich` + live public-ledger CSR showcase on `/doanh-nghiep`, standalone
+A4/PDF CSR 1:1 Impact Certificate on `/chien-dich/[slug]/doi-ung`, Embed Widget
+2.0 trust signals & lazy live `<iframe>` previews, Give v52 Opus P2 hardening on
+`/admin/inbound` & `/api/pledges/[code]/status`, and Give v52 LIVE docs sync —
+pure app-layer & docs release, zero database migrations, zero new environment
+variables, `6,740/6,740` Vitest tests across `578` files):
+
+- CSR 1:1 Discovery Badges on `/` & `/chien-dich` + Live Public-Ledger CSR
+  Showcase on `/doanh-nghiep` (`#901` / `#910`, `b7ccd0bd`): surfaces active
+  corporate 1:1 sponsor-match badges on `CampaignCard` across `/` and
+  `/chien-dich` and adds a live public-ledger CSR showcase
+  (`#chien-dich-doi-ung`) on `/doanh-nghiep` strictly via anonymous `dbAs()`
+  calls to `give.list_public_campaign_sponsor_matches` (zero `dbService()`,
+  never mutating community raised totals); splits server-only Next.js cache and
+  DB loaders into `apps/web/src/lib/sponsor-matching.server.ts` guarded with
+  `import "server-only"` (keeping `sponsor-matching.ts` pure and
+  client-bundle-safe), preserves caller display order before capping
+  `maxIds = 48`, bounds RPC concurrency to `SPONSOR_MATCH_BATCH_CONCURRENCY = 6`
+  with sibling worker short-circuiting on first DB error, caches via
+  `unstable_cache` with 180s TTL and canonical SHA-256 key digests over sorted
+  IDs (throwing transient errors out of cache), and uses valid `<dd>` elements
+  inside `<dl>` with status-specific showcase progress copy (`6,740/6,740`
+  Vitest tests across `578` files).
+- Embed Widget 2.0 Trust Signals, Lazy Live `<iframe>` Previews & `#lan-toa`
+  Integration (`#903` / `#909`, `d8f065ca`): upgrades `/embed/[slug]` with a
+  Safe-Mode-gated `<60s` `RealtimeReconcileBadge`, an active `Đối ứng` 1:1
+  sponsor-match badge chip (shown only for live, non-paused campaigns with
+  remaining cap and active payments), and an outbound `"Sao kê công khai"`
+  button with `@container/card` wrap safety while preserving clickjacking-safe
+  read-only invariants (zero cookies/GA4/forms, pre-launch `approved` teasers
+  issuing zero totals/realtime/match queries); adds hydration-safe lazy live
+  `<iframe>` previews in `EmbedWidgetPanel`, `OrganizerEmbedDisclosure`, and
+  `#lan-toa` (`CampaignLaunchKitPanel`).
+- Standalone A4/PDF CSR 1:1 Impact Certificate (`/chien-dich/[slug]/doi-ung`) &
+  `/bao-cao` Cross-Link (`#902` / `#908`, `5fe4201c`): adds a public,
+  printer-ready A4/PDF CSR 1:1 Impact Certificate route at
+  `/chien-dich/[slug]/doi-ung` (with `PrintCertificateButton` using
+  `resolveDisplayOrigin`, `error.tsx`, and `not-found.tsx`) featuring dual SSR
+  vector ledger verification QRs, exact `BigInt` separation of committed cap /
+  eligible community volume / open commitments (distinguishing accruing vs
+  awaiting-transfer) / bank-reconciled settled VND, dynamic single-ratio vs
+  mixed-ratio headlines, malformed fulfilled-row badge downgrade when
+  `verified_amount_vnd` is null, `maskDecree13Text` in `generateMetadata`,
+  honest zero-custody & non-tax-invoice disclaimers, `robots: noindex, nofollow`,
+  and a `print:hidden` cross-link from `/chien-dich/[slug]/bao-cao`.
+- Give v52 Opus P2 Hardening on `/admin/inbound` & `/api/pledges/[code]/status`
+  (`#904` / `#907`, `a52bff08`): parallelizes ID-chunk queries inside
+  `apps/web/src/server/channels/tingee/sla-metrics.ts` with bounded concurrency
+  (`TINGEE_SLA_BATCH_CONCURRENCY = 4`), deduplicates the `isFinanceOrAdminStrict`
+  RBAC round-trip on `/admin/inbound` via a fail-closed default-`false`
+  `verifiedFinanceOrAdmin` option, and renames `paidAt` -> `lastUpdatedAt` on
+  `GET /api/pledges/[code]/status` & `PledgeLiveStatus.tsx` to honestly reflect
+  row-level `contributions.updated_at`.
+- Give v52 LIVE Docs Sync (`#905` / `#906`, `6ad5d79f`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v52 (`PR #900`, `86d72afd`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v52 (2026-12-18)
 
 Changes on `dev` since Give v51.1 (`8f161c70`, M2 Tingee live SLA health panel &
@@ -5266,3 +5327,29 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
     `deterministic_fallback` (`$0` Vercel AI Gateway spend) until
     `DOS/DOS.AI#10062` / `#7053` and `DOS.Me` Production promotion unblock
     Production `agent_id` & `grant_id` issuance.
+
+- **Give v53 (`#901`–`#905`, CSR 1:1 Discovery Badges & Live Showcase,
+  Standalone A4/PDF CSR 1:1 Impact Certificate, Embed Widget 2.0 & Give v52 Opus
+  P2 Hardening):** Give `main` merged `dev` through `PR #911` (merge commit
+  `3ef6f8bda51335bd667b72e42a093be557351fa7`, `dev` `b7ccd0bd`, Vercel
+  deployment `dpl_5fU9RBeobegxekKu4pRosksHyq7G` in `sin1`, zero new database
+  migrations, zero new environment variables, `$0` Vercel AI Gateway spend,
+  `6,740/6,740` Vitest tests across `578` files, verified live on
+  `https://give.vn`, `2026-12-18`; rollback target Give v52
+  `dpl_BtHVdvKbadcHqJkvs6obbuQcX6LL` / `86d72afd`), deploying Give v52 LIVE docs
+  sync (`#905` / `PR #906`, `6ad5d79f`), Give v52 Opus P2 hardening (parallel
+  SLA batching cap `4` + fail-closed single RBAC check on `/admin/inbound`,
+  `paidAt` -> `lastUpdatedAt` on `/api/pledges/[code]/status` &
+  `PledgeLiveStatus`) (`#904` / `PR #907`, `a52bff08`), standalone A4/PDF CSR
+  1:1 Impact Certificate (`/chien-dich/[slug]/doi-ung`) with dual SSR vector
+  ledger QRs, exact `BigInt` cap/eligible/open/settled separation, honest
+  zero-custody & non-tax-invoice disclaimers, `robots: noindex, nofollow`, and
+  `print:hidden` cross-link from `/bao-cao` (`#902` / `PR #908`, `5fe4201c`),
+  Embed Widget 2.0 (`/embed/[slug]` Safe-Mode-gated `<60s` badge, active
+  `Đối ứng 1:1` chip, `"Sao kê công khai"` button with `@container/card` wrap
+  safety) + hydration-safe lazy live `<iframe>` previews in `EmbedWidgetPanel`,
+  `OrganizerEmbedDisclosure`, and `#lan-toa` (`#903` / `PR #909`, `d8f065ca`),
+  and CSR 1:1 discovery badges on `/` & `/chien-dich` + live public-ledger CSR
+  showcase (`#chien-dich-doi-ung`) on `/doanh-nghiep` via strictly anonymous
+  `dbAs()`, `import "server-only"`, bounded concurrency `cap = 6`, and
+  throw-on-error `unstable_cache` 180s TTL (`#901` / `PR #910`, `b7ccd0bd`).

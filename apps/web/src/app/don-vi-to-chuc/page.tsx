@@ -102,6 +102,105 @@ function buildCorePillars(realtime: PublicTingeeRealtimeSummary): readonly CoreP
   ] as const
 }
 
+interface LaunchRoadmapStep {
+  readonly id: string
+  readonly stepNumber: 1 | 2 | 3 | 4
+  readonly title: string
+  readonly description: string
+  readonly href: string
+  readonly linkLabel: string
+  readonly info: {
+    readonly id: string
+    readonly label: string
+    readonly variant: "info" | "help"
+    readonly text: string
+  }
+}
+
+function buildLaunchRoadmapSteps(realtime: PublicTingeeRealtimeSummary): readonly LaunchRoadmapStep[] {
+  const bankStepTitle = realtime.isRealtimeEnabled
+    ? "Xác minh tài khoản nhận & bật đối soát dưới 60 giây"
+    : "Xác minh tài khoản nhận & đối soát sao kê 47 ngân hàng"
+
+  const bankStepDescription = realtime.isRealtimeEnabled
+    ? realtime.totalCount === 1
+      ? `Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (0% giữ hộ tiền). Hỗ trợ đối soát tự động dưới 60 giây cho ${realtime.breakdownSummary} và nhập sao kê cho toàn bộ 47 ngân hàng NAPAS.`
+      : `Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (0% giữ hộ tiền). Hỗ trợ đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} (${realtime.breakdownSummary}) và nhập sao kê cho toàn bộ 47 ngân hàng NAPAS.`
+    : "Liên kết tài khoản ngân hàng chính chủ để nhận tiền trực tiếp qua VietQR (0% giữ hộ tiền) và tải lên sao kê CSV/Excel tự động cho toàn bộ 47 ngân hàng NAPAS."
+
+  const bankStepInfo =
+    realtime.isRealtimeEnabled && realtime.infoTipText
+      ? {
+          id: "roadmap-step-2-info",
+          label: `Chi tiết ngân hàng đối soát tự động cho ${realtime.scopePhrase} ở bước xác minh tài khoản nhận`,
+          variant: "info" as const,
+          text: realtime.infoTipText,
+        }
+      : {
+          id: "roadmap-step-2-info",
+          label: "Chi tiết quy trình xác minh tài khoản nhận và sao kê 47 ngân hàng NAPAS",
+          variant: "info" as const,
+          text: "Mọi tài khoản ngân hàng thuộc mạng lưới 47 ngân hàng NAPAS đều có thể nhận ủng hộ trực tiếp qua VietQR và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt. Give.vn không giữ tiền trung gian và không hỗ trợ ví điện tử.",
+        }
+
+  return [
+    {
+      id: "step-draft",
+      stepNumber: 1,
+      title: "Tạo nháp & gửi duyệt",
+      description:
+        "Phác thảo tiêu đề, mục tiêu và lộ trình giải ngân ngay trên trình duyệt, kèm điểm sẵn sàng Nghị định 93 và kiểm tra chéo DOSafe trước khi gửi duyệt.",
+      href: "/tao-chien-dich",
+      linkLabel: "Phác thảo chiến dịch ngay →",
+      info: {
+        id: "roadmap-step-1-info",
+        label: "Cần chuẩn bị gì ở bước tạo bản nháp và gửi duyệt chiến dịch",
+        variant: "help",
+        text: "Bạn có thể phác thảo ngay trên trang Tạo chiến dịch trước khi đăng nhập DOS.Me; bản phác thảo được lưu cục bộ trong phiên trình duyệt. Hồ sơ người tổ chức dùng tên pháp lý trùng khớp chủ tài khoản nhận tiền để duyệt nhanh.",
+      },
+    },
+    {
+      id: "step-bank",
+      stepNumber: 2,
+      title: bankStepTitle,
+      description: bankStepDescription,
+      href: "/kiem-tra-sao-ke",
+      linkLabel: "Kiểm tra tương thích sao kê →",
+      info: bankStepInfo,
+    },
+    {
+      id: "step-share",
+      stepNumber: 3,
+      title: "Lan tỏa qua áp phích QR A4/A5 & thẻ nhúng 2.0",
+      description:
+        "Ngay khi chiến dịch mở công khai, bộ công cụ lan tỏa trong bảng quản lý tạo sẵn áp phích VietQR khổ A4/A5 để in ấn, mã thẻ nhúng 2.0 cho website riêng và mẫu chia sẻ cộng đồng.",
+      href: "/tao-poster-qr",
+      linkLabel: "Mở trình tạo Poster VietQR →",
+      info: {
+        id: "roadmap-step-3-info",
+        label: "Giải thích bộ công cụ lan tỏa áp phích QR A4/A5 và thẻ nhúng 2.0",
+        variant: "help",
+        text: "Khi chiến dịch đang gây quỹ, mục Lan tỏa trong bảng quản lý cung cấp áp phích VietQR A4/A5 sẵn sàng in, thẻ nhúng 2.0 đồng bộ số tiền theo thời gian thực và liên kết đại sứ lan tỏa mà không lộ thông tin cá nhân nhạy cảm.",
+      },
+    },
+    {
+      id: "step-transparency",
+      stepNumber: 4,
+      title: "Công khai sao kê, Hồ sơ Nghị định 93 & Chứng nhận CSR 1:1",
+      description:
+        "Cập nhật sao kê thu–chi, đăng chứng từ giải ngân đã che dữ liệu cá nhân, xuất Hồ sơ minh bạch Nghị định 93 khổ A4/PDF và kết nối Chứng nhận đối ứng CSR 1:1 cho doanh nghiệp.",
+      href: "/de-xuat-csr",
+      linkLabel: "Tạo đề xuất đối ứng CSR 1:1 →",
+      info: {
+        id: "roadmap-step-4-info",
+        label: "Giải thích Hồ sơ Nghị định 93 và Chứng nhận đối ứng CSR 1:1",
+        variant: "info",
+        text: "Báo cáo Nghị định 93/2021 khổ A4/PDF được tạo trực tiếp trên trình duyệt kèm mã QR đối chiếu sổ cái công khai và tự ẩn dữ liệu cá nhân theo Nghị định 13/2023. Doanh nghiệp tài trợ đối ứng 1:1 có thể kiểm chứng trực tiếp và xuất Chứng nhận CSR.",
+      },
+    },
+  ] as const
+}
+
 /**
  * Verified Charities, Volunteer Clubs, NGOs & KOLs landing page (`/don-vi-to-chuc`,
  * DOS/Give#513).
@@ -109,14 +208,15 @@ function buildCorePillars(realtime: PublicTingeeRealtimeSummary): readonly CoreP
  * Strictly adheres to DESIGN.md:
  * - Single `container-page` alignment, vertical rhythm 64px phone / 96px desktop.
  * - One primary CTA per screen region (`/tao-chien-dich` in Hero; submit button in `#dang-ky`).
- * - Zero nested bordered cards: borderless `bg-surface` panels for core pillars,
- *   open 2-column editorial grid for the organizer toolkit, single-Card fee
- *   comparator & inquiry form.
+ * - Zero nested bordered cards: borderless `bg-surface` panels for core pillars and
+ *   4-step launch readiness strip, open 2-column editorial grid for the organizer
+ *   toolkit, single-Card fee comparator & inquiry form.
  * - Semantic tokens only, 44px touch targets (`min-h-11`), unique DOM IDs.
  */
 export default function ForOrganizersPage() {
   const realtime = getPublicTingeeRealtimeSummary()
   const corePillars = buildCorePillars(realtime)
+  const launchRoadmapSteps = buildLaunchRoadmapSteps(realtime)
   const organizerFaqs = buildOrganizerFaqs(realtime)
   const faqJsonLd = buildFaqPageJsonLd(organizerFaqs)
 
@@ -199,6 +299,57 @@ export default function ForOrganizersPage() {
             Tạo đề xuất tài trợ CSR 1:1 →
           </Link>
         </div>
+      </section>
+
+      <section
+        id="lo-trinh"
+        aria-labelledby="lo-trinh-heading"
+        data-organizer-launch-roadmap
+        className="container-page scroll-mt-24 pt-16 lg:pt-24"
+      >
+        <h2 id="lo-trinh-heading" className="text-h2 text-balance">
+          Lộ trình 4 bước sẵn sàng mở chiến dịch đầu tiên
+        </h2>
+        <p className="mt-2 max-w-[68ch] text-muted tabular-nums">
+          {realtime.isRealtimeEnabled
+            ? `Chuẩn bị trọn vẹn từ bản nháp đến sao kê công khai — đối soát tự động dưới 60 giây cho ${realtime.scopePhrase} và sao kê 47 ngân hàng NAPAS.`
+            : "Chuẩn bị trọn vẹn từ bản nháp đến sao kê công khai — tiền về thẳng tài khoản qua VietQR và đối soát sao kê toàn bộ 47 ngân hàng NAPAS."}
+        </p>
+
+        <ol className="mt-6 grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
+          {launchRoadmapSteps.map((step) => (
+            <li
+              key={step.id}
+              data-roadmap-step={step.stepNumber}
+              className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-md bg-surface p-6"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded bg-primary-soft text-sm font-semibold text-primary tabular-nums"
+                >
+                  {String(step.stepNumber).padStart(2, "0")}
+                </span>
+                <span className="text-sm font-medium text-muted tabular-nums">Bước {step.stepNumber}/4</span>
+              </div>
+              <div className="mt-4 flex items-start justify-between gap-2">
+                <h3 className="text-h3">{step.title}</h3>
+                <InfoTip
+                  id={step.info.id}
+                  label={step.info.label}
+                  variant={step.info.variant}
+                  className="mt-1 shrink-0"
+                >
+                  {step.info.text}
+                </InfoTip>
+              </div>
+              <p className="mt-2 max-w-[68ch] text-muted tabular-nums">{step.description}</p>
+              <Link href={step.href} className="mt-4 inline-flex min-h-11 items-center justify-self-start link">
+                {step.linkLabel}
+              </Link>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section className="container-page pt-16 lg:pt-24">

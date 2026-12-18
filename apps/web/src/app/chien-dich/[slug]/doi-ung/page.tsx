@@ -36,12 +36,12 @@ import { formatDate, formatDateTime } from "@/lib/format"
 import { SLUG_PATTERN } from "@/lib/slug"
 import {
   formatSponsorMatchRatio,
-  listPublicCampaignSponsorMatches,
   sanitizeSponsorExternalUrl,
   sponsorMatchStatusMeta,
   type PublicCampaignSponsorMatch,
   type PublicSponsorMatchStatus,
 } from "@/lib/sponsor-matching"
+import { fetchPublicCampaignSponsorMatchesStrict } from "@/lib/sponsor-matching.server"
 import { dbAs } from "@/lib/supabase"
 
 import { PrintCertificateButton } from "./PrintCertificateButton"
@@ -106,7 +106,9 @@ interface CsrCertificateData {
  *   session lookups, ZERO donor PII, ZERO raw bank account numbers).
  * - Fails closed (`notFound()`) on invalid slugs, non-public campaigns
  *   (`!isPublicStatus(campaign.status)`), non-`give` campaigns, or campaigns
- *   with zero public sponsor matches (`listPublicCampaignSponsorMatches`).
+ *   with genuinely zero public sponsor matches, while letting transient RPC/DB
+ *   errors from `fetchPublicCampaignSponsorMatchesStrict` propagate to
+ *   `doi-ung/error.tsx` (retry UI).
  * - Exact `BigInt` VND arithmetic via `parseNonNegativeBigInt` / `formatVndBigInt`.
  * - Strictly separates bank-reconciled settled sponsor transfers
  *   (`status === "fulfilled" && verified_amount_vnd !== null`) from open
@@ -134,7 +136,7 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
   }
 
   const [sponsorMatches, organizer, accountChanges] = await Promise.all([
-    listPublicCampaignSponsorMatches(db, campaign.id),
+    fetchPublicCampaignSponsorMatchesStrict(db, campaign.id),
     getPublicOrganizer(db, campaign.id).catch(() => null),
     listPublicAccountChanges(db, campaign.id).catch(() => [] as PublicAccountChange[]),
   ])
@@ -314,7 +316,15 @@ function buildInterimNoticeTitle(
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const data = await loadCertificateData((await params).slug)
+  let data: CsrCertificateData | null
+  try {
+    data = await loadCertificateData((await params).slug)
+  } catch {
+    return {
+      title: "Chứng nhận Tác động Tài trợ Đối ứng",
+      robots: { index: false, follow: false },
+    }
+  }
   if (!data) {
     return {
       title: "Không tìm thấy",

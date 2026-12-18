@@ -5,10 +5,15 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } fr
 
 import { buttonClass } from "@/components/ui/Button"
 import { Field } from "@/components/ui/Field"
-import { CheckIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { BankIcon, CheckIcon, ChevronDownIcon, HeartIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { formatTemplateGoal } from "@/lib/campaign-templates"
 import { formatVnd } from "@/lib/format"
+import {
+  formatVietnameseBankList,
+  SAFE_MODE_TINGEE_SUMMARY,
+  type PublicTingeeRealtimeSummary,
+} from "@/lib/tingee-public-copy"
 import { cn } from "@/lib/utils"
 import { MIN_GOAL } from "@/lib/validation"
 
@@ -90,7 +95,13 @@ export function PreservedLaunchDraftNotice({ initialDraft }: { initialDraft: San
  * sign-in — keeping free-form titles strictly in same-tab `sessionStorage` and out of
  * `/auth/login?return_path=...` URLs.
  */
-export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: SanitizedLaunchDraft }) {
+export function PublicLaunchStepPreview({
+  initialDraft,
+  realtime = SAFE_MODE_TINGEE_SUMMARY,
+}: {
+  initialDraft: SanitizedLaunchDraft
+  realtime?: PublicTingeeRealtimeSummary
+}) {
   const isHydrated = useSyncExternalStore(noOpSubscribe, getClientHydratedSnapshot, getServerHydratedSnapshot)
   const rawSession = useSyncExternalStore(
     subscribeLaunchDraftSession,
@@ -359,6 +370,8 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
           </ul>
         </div>
 
+        <BankReadinessPreview realtime={realtime} />
+
         <div className="space-y-3 pt-2">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-6">
             <a
@@ -379,5 +392,132 @@ export function PublicLaunchStepPreview({ initialDraft }: { initialDraft: Saniti
         </div>
       </form>
     </section>
+  )
+}
+
+function BankReadinessPreview({ realtime }: { realtime: PublicTingeeRealtimeSummary }) {
+  const notableStatementBanks = formatVietnameseBankList(realtime.statementOnlyNotableBankNames)
+  const excludedWallets = formatVietnameseBankList(realtime.excludedWalletNames)
+
+  return (
+    <div
+      data-bank-readiness-preview
+      data-realtime-enabled={realtime.isRealtimeEnabled ? "true" : "false"}
+      className="space-y-4 rounded-md bg-surface p-4 sm:p-6"
+    >
+      <div className="flex items-start gap-3">
+        <BankIcon width={20} height={20} className="mt-1 shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-h3 text-fg tabular-nums">
+              {realtime.isRealtimeEnabled
+                ? `Tài khoản nhận tiền — đối soát tự động dưới 60 giây (${realtime.scopeShort})`
+                : "Tài khoản nhận tiền — hỗ trợ toàn bộ 47 ngân hàng NAPAS"}
+            </h3>
+            <InfoTip
+              id="preview_bank_readiness_info"
+              label={
+                realtime.isRealtimeEnabled && realtime.infoTipLabel
+                  ? realtime.infoTipLabel
+                  : "Giải thích hỗ trợ 47 ngân hàng NAPAS và nguyên tắc không giữ tiền trung gian"
+              }
+              variant="info"
+              className="mt-1 shrink-0"
+            >
+              {realtime.isRealtimeEnabled && realtime.infoTipText
+                ? realtime.infoTipText
+                : "Mọi tài khoản thuộc mạng lưới 47 ngân hàng NAPAS đều nhận ủng hộ trực tiếp qua VietQR (0% giữ hộ tiền) và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt. Ví điện tử không được hỗ trợ để đảm bảo tiền không đi qua trung gian."}
+            </InfoTip>
+          </div>
+          <p className="mt-1 text-sm text-muted tabular-nums">
+            {realtime.isRealtimeEnabled
+              ? realtime.totalCount === 1
+                ? `Đối soát tự động dưới 60 giây đang bật cho ${realtime.breakdownSummary}; mọi tài khoản thuộc 47 ngân hàng NAPAS đều nhận trực tiếp qua VietQR và tải lên sao kê CSV/Excel.`
+                : `Đối soát tự động dưới 60 giây đang bật cho ${realtime.scopePhrase} (${realtime.breakdownSummary}); toàn bộ 47 ngân hàng NAPAS đều nhận trực tiếp qua VietQR và đối soát sao kê CSV/Excel.`
+              : "Mọi tài khoản thuộc 47 ngân hàng NAPAS đều nhận ủng hộ trực tiếp qua VietQR và đối soát công khai bằng sao kê CSV/Excel ngay trên trình duyệt."}
+          </p>
+        </div>
+      </div>
+
+      <details data-bank-readiness-disclosure className="group border-t border-border pt-2">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded py-2 text-sm font-semibold text-primary tabular-nums [&::-webkit-details-marker]:hidden">
+          <span>
+            {realtime.isRealtimeEnabled
+              ? `Kiểm tra danh sách ${realtime.scopeShort} tự động dưới 60 giây & 47 ngân hàng NAPAS`
+              : "Xem chi tiết tương thích 47 ngân hàng NAPAS & sao kê CSV/Excel"}
+          </span>
+          <ChevronDownIcon
+            width={16}
+            height={16}
+            className="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+
+        <div className="mt-3 space-y-4 text-sm text-fg">
+          {realtime.isRealtimeEnabled && realtime.hasRealAccount ? (
+            <div data-realtime-direct-banks className="space-y-2">
+              <p className="font-semibold text-fg tabular-nums">
+                Liên kết tài khoản thực ({realtime.realAccountCount} ngân hàng)
+              </p>
+              <ul className="flex flex-wrap gap-2">
+                {realtime.realAccountBanks.map((bank) => (
+                  <li
+                    key={bank.bankBin}
+                    className="inline-flex min-h-7 items-center rounded bg-primary-soft px-2.5 text-sm font-medium text-primary"
+                  >
+                    {bank.displayLabel}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {realtime.isRealtimeEnabled && realtime.hasVa ? (
+            <div data-realtime-va-banks className="space-y-2">
+              <p className="font-semibold text-fg tabular-nums">
+                Tài khoản định danh VA chuyển thẳng về chiến dịch ({realtime.vaCount} ngân hàng)
+              </p>
+              <ul className="flex flex-wrap gap-2">
+                {realtime.vaBanks.map((bank) => (
+                  <li
+                    key={bank.bankBin}
+                    className="inline-flex min-h-7 items-center rounded bg-raised px-2.5 text-sm font-medium text-fg"
+                  >
+                    {bank.displayLabel}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {realtime.isRealtimeEnabled && realtime.personalOnlyNote ? (
+            <p className="text-sm text-muted">{realtime.personalOnlyNote}</p>
+          ) : null}
+
+          <div data-statement-fallback-banks className="space-y-1">
+            <p className="font-semibold text-fg tabular-nums">
+              Toàn bộ 47 ngân hàng NAPAS — đối soát sao kê CSV/Excel miễn phí
+            </p>
+            <p className="text-muted">
+              {realtime.isRealtimeEnabled
+                ? notableStatementBanks
+                  ? `Mọi ngân hàng khác trong mạng lưới 47 ngân hàng NAPAS (bao gồm ${notableStatementBanks}) đều hoạt động đầy đủ qua VietQR và tải lên sao kê CSV/Excel — kiêm lớp đối soát chéo chống trùng.`
+                  : "Mọi ngân hàng khác trong mạng lưới 47 ngân hàng NAPAS đều hoạt động đầy đủ qua VietQR và tải lên sao kê CSV/Excel — kiêm lớp đối soát chéo chống trùng."
+                : notableStatementBanks
+                  ? `Toàn bộ 47 ngân hàng NAPAS (bao gồm ${notableStatementBanks}) đều nhận ủng hộ trực tiếp qua VietQR và tải lên sao kê CSV/Excel ngay trên trình duyệt.`
+                  : "Toàn bộ 47 ngân hàng NAPAS đều nhận ủng hộ trực tiếp qua VietQR và tải lên sao kê CSV/Excel ngay trên trình duyệt."}
+            </p>
+            {excludedWallets ? (
+              <p className="text-muted">
+                Ví điện tử ({excludedWallets}) không được hỗ trợ để giữ nguyên nguyên tắc 0% giữ hộ tiền.
+              </p>
+            ) : null}
+            <Link href="/kiem-tra-sao-ke" className="inline-flex min-h-11 items-center link">
+              Thử kiểm tra sao kê 47 ngân hàng NAPAS →
+            </Link>
+          </div>
+        </div>
+      </details>
+    </div>
   )
 }

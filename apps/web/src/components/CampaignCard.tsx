@@ -118,7 +118,8 @@ export function CampaignCard({
       ? lastStatementAt
       : null
   const showRealtimeBadge = isPublicStatus(campaign.status) && isRealtimeReconciled
-  const showSponsorMatchBadge = isGive && isPublicStatus(campaign.status) && Boolean(sponsorMatch?.isActive)
+  const showSponsorMatchBadge =
+    isGive && campaign.status === "live" && (days === null || days > 0) && Boolean(sponsorMatch?.isActive)
   const meta = prelaunch
     ? validStartsAt
       ? [`Mở ngày ${formatDate(validStartsAt)}`]

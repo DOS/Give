@@ -9,6 +9,7 @@ import { InfoTip } from "@/components/ui/InfoTip"
 import { getSession } from "@/lib/auth/session"
 import { getOrganizer, type Organizer } from "@/lib/campaigns"
 import { dbAs } from "@/lib/supabase"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 
 import { createCampaign, saveOrganizer } from "./actions"
 import { parseLaunchDraftSearchParams } from "./launch-draft"
@@ -187,6 +188,7 @@ export default async function StartPage({
 
   if (!session) {
     const publicSteps = buildPublicLaunchSteps()
+    const realtime = getPublicTingeeRealtimeSummary()
     return (
       <div className="container-page pt-8 pb-16 sm:pt-12 lg:pb-24">
         <div className="max-w-160 space-y-12">
@@ -203,7 +205,7 @@ export default async function StartPage({
             <LaunchStepper steps={publicSteps} />
           </div>
 
-          <PublicLaunchStepPreview initialDraft={initialDraft} />
+          <PublicLaunchStepPreview initialDraft={initialDraft} realtime={realtime} />
         </div>
       </div>
     )

@@ -612,15 +612,49 @@ describe("CampaignCard", () => {
     expect(backHtml).not.toContain("data-sponsor-match-badge")
     expect(backHtml).not.toContain("Đối ứng 1:1")
 
-    // Suppressed on pre-launch approved and non-public statuses
-    for (const status of ["approved", "draft", "in_review", "changes_requested", "suspended", "cancelled"] as const) {
+    // Suppressed on ended/settling public statuses and pre-launch/non-public statuses (DOS/Give#914)
+    for (const status of [
+      "settling",
+      "succeeded",
+      "failed",
+      "closed",
+      "approved",
+      "draft",
+      "in_review",
+      "changes_requested",
+      "suspended",
+      "cancelled",
+    ] as const) {
       const suppressed = renderToStaticMarkup(
         createElement(CampaignCard, {
-          campaign: campaign(null, { status }),
+          campaign: campaign(null, { status, ends_at: "2999-01-01T00:00:00Z" }),
           sponsorMatch: activeBadge,
         })
       )
+      expect(suppressed, status).not.toContain("data-sponsor-match-badge")
       expect(suppressed, status).not.toContain("Đối ứng 1:1")
     }
+
+    // Suppressed on live give campaigns that have already expired (ends_at in the past) or have unparseable ends_at (DOS/Give#914)
+    for (const ends_at of ["2026-01-01T00:00:00Z", "not-a-date"] as const) {
+      const expiredHtml = renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, { status: "live", ends_at }),
+          sponsorMatch: activeBadge,
+        })
+      )
+      expect(expiredHtml, ends_at).not.toContain("data-sponsor-match-badge")
+      expect(expiredHtml, ends_at).not.toContain("Đối ứng 1:1")
+    }
+
+    // Shown on live give campaign with a future end date (days > 0)
+    const liveFutureHtml = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        campaign: campaign(null, { status: "live", ends_at: "2999-01-01T00:00:00Z" }),
+        sponsorMatch: activeBadge,
+      })
+    )
+    expect(liveFutureHtml).toContain("data-sponsor-match-badge")
+    expect(liveFutureHtml).toContain("Đối ứng 1:1")
   })
 })
