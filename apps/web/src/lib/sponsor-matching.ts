@@ -525,8 +525,9 @@ export function summarizeCampaignSponsorMatchBadge(
   const { primary } = partitionSponsorMatches(matches)
   if (!primary) return null
 
-  const activeMatches = matches.filter((m) => m.status === "active")
+  const activeMatches = matches.filter((m) => m.status === "active" && m.remaining_cap_vnd > 0)
   const isActive = activeMatches.length > 0
+  const ratioSource = activeMatches[0] ?? primary
   const capSource = isActive ? activeMatches : matches
   let maxCapVnd = 0
   for (const match of capSource) {
@@ -540,7 +541,7 @@ export function summarizeCampaignSponsorMatchBadge(
   }
 
   return {
-    ratioLabel: formatSponsorMatchRatio(primary.ratio_num, primary.ratio_den),
+    ratioLabel: formatSponsorMatchRatio(ratioSource.ratio_num, ratioSource.ratio_den),
     maxCapVnd,
     sponsorCount: Math.max(1, distinctSponsors.size),
     isActive,
@@ -571,9 +572,12 @@ function parseTimestampMs(iso: string | null | undefined): number {
 
 /**
  * Pure aggregation for `/doanh-nghiep`'s live CSR 1:1 showcase.
- * Strictly separates verified bank-reconciled transfers (`fulfilled` only) from
- * open community-triggered commitments (`active` / `paused` / `closed_pending_transfer`),
- * never fabricates totals, and prioritizes active campaigns first.
+ * Strictly separates verified bank-reconciled transfers
+ * (`status === "fulfilled" && verified_amount_vnd !== null`) from open
+ * community-triggered commitments (`active` / `paused` /
+ * `closed_pending_transfer`, plus any malformed `fulfilled` row lacking a
+ * reconciled `verified_amount_vnd`), never fabricates totals, and prioritizes
+ * active campaigns first.
  */
 export function computePublicCsrShowcase(
   entries: readonly ShowcaseMatchEntry[],
@@ -617,10 +621,9 @@ export function computePublicCsrShowcase(
         hasActive = true
       }
 
-      if (match.status === "fulfilled") {
-        const verified = match.verified_amount_vnd ?? 0
-        campaignVerifiedVnd += verified
-        totalVerifiedMatchedVnd += verified
+      if (match.status === "fulfilled" && match.verified_amount_vnd !== null) {
+        campaignVerifiedVnd += match.verified_amount_vnd
+        totalVerifiedMatchedVnd += match.verified_amount_vnd
         totalEligibleCommunityVnd += match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd
       } else {
         campaignOpenCommitmentVnd += match.matched_commitment_vnd

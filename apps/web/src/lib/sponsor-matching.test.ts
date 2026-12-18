@@ -24,6 +24,7 @@ import {
   type PublicCampaignSponsorMatch,
 } from "./sponsor-matching"
 import {
+  fetchPublicCampaignSponsorMatchesStrict,
   fetchPublicCsrShowcaseStrict,
   fetchPublicSponsorMatchBadgesStrict,
   filterSponsorMatchCandidateIds,
@@ -377,6 +378,66 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
       sponsorCount: 1,
       isActive: false,
     })
+
+    // Exhausted active round (remaining_cap_vnd === 0) MUST NOT set isActive: true (DOS/Give#914).
+    const exhaustedActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_1,
+        status: "active",
+        sponsor_name: "Công ty Ánh Dương",
+        ratio_num: 2,
+        ratio_den: 1,
+        match_cap_vnd: "90000000",
+        matched_commitment_vnd: "90000000",
+        remaining_cap_vnd: "0",
+      })
+    )!
+    expect(summarizeCampaignSponsorMatchBadge([exhaustedActive])).toEqual({
+      ratioLabel: "2:1",
+      maxCapVnd: 90_000_000,
+      sponsorCount: 1,
+      isActive: false,
+    })
+
+    // When an exhausted active round precedes a still-open active round, isActive is true and cap/ratio use the open round.
+    const openActive = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_2,
+        status: "active",
+        sponsor_name: "Tập đoàn Sao Mai",
+        ratio_num: 1,
+        ratio_den: 1,
+        match_cap_vnd: "30000000",
+        matched_commitment_vnd: "10000000",
+        remaining_cap_vnd: "20000000",
+      })
+    )!
+    expect(summarizeCampaignSponsorMatchBadge([exhaustedActive, openActive])).toEqual({
+      ratioLabel: "1:1",
+      maxCapVnd: 30_000_000,
+      sponsorCount: 2,
+      isActive: true,
+    })
+  })
+
+  it("fetchPublicCampaignSponsorMatchesStrict parses rows, skips blank IDs, and propagates RPC errors (DOS/Give#914)", async () => {
+    const blankCalls: Call[] = []
+    const blankDb = fakeDb(() => ({ data: [rawRow()] }), blankCalls)
+    expect(await fetchPublicCampaignSponsorMatchesStrict(blankDb as never, "   ")).toEqual([])
+    expect(blankCalls).toHaveLength(0)
+
+    const okCalls: Call[] = []
+    const okDb = fakeDb(() => ({ data: [rawRow(), { bad: true }] }), okCalls)
+    const rows = await fetchPublicCampaignSponsorMatchesStrict(okDb as never, CAMPAIGN_ID)
+    expect(okCalls).toHaveLength(1)
+    expect(okCalls[0].target).toBe("rpc:list_public_campaign_sponsor_matches")
+    expect(rows).toHaveLength(1)
+    expect(rows[0].id).toBe(MATCH_ID_1)
+
+    const errDb = fakeDb(() => ({ error: { code: "57014", message: "statement timeout" } }))
+    await expect(fetchPublicCampaignSponsorMatchesStrict(errDb as never, CAMPAIGN_ID)).rejects.toMatchObject({
+      code: "57014",
+    })
   })
 
   it("listPublicSponsorMatchBadges skips DB on empty input, enforces concurrency cap <= 6, and fails closed on DB error", async () => {
@@ -573,6 +634,43 @@ describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => 
     expect(emptyShowcase.campaigns).toEqual([])
     expect(emptyShowcase.totals.matchedCampaignCount).toBe(0)
     expect(emptyShowcase.totals.totalVerifiedMatchedVnd).toBe(0)
+
+    // Malformed fulfilled row with verified_amount_vnd: null routes into openCommitment so funds never vanish (DOS/Give#914).
+    const malformedFulfilled = parsePublicSponsorMatchRow(
+      rawRow({
+        id: "66666666-6666-4666-8666-666666666666",
+        campaign_id: "camp-malformed",
+        sponsor_name: "Quỹ Minh Bạch",
+        status: "fulfilled",
+        match_cap_vnd: "30000000",
+        eligible_community_vnd: "15000000",
+        matched_commitment_vnd: "15000000",
+        remaining_cap_vnd: "15000000",
+        verified_amount_vnd: null,
+        eligible_at_fulfillment_vnd: "20000000",
+        fulfilled_at: "2026-12-06T10:00:00.000Z",
+      })
+    )!
+    const malformedShowcase = computePublicCsrShowcase([
+      {
+        campaign: {
+          id: "camp-malformed",
+          slug: "quy-minh-bach",
+          title: "Học bổng vùng cao",
+          type: "give",
+          status: "live",
+          organizer: null,
+        },
+        matches: [malformedFulfilled, fulfilledMatch],
+      },
+    ])
+    expect(malformedShowcase.campaigns).toHaveLength(1)
+    expect(malformedShowcase.campaigns[0].totalVerifiedMatchedVnd).toBe(35_000_000)
+    expect(malformedShowcase.campaigns[0].totalOpenCommitmentVnd).toBe(15_000_000)
+    expect(malformedShowcase.totals.totalVerifiedMatchedVnd).toBe(35_000_000)
+    expect(malformedShowcase.totals.totalOpenCommitmentVnd).toBe(15_000_000)
+    // Uses eligible_community_vnd (15M) for unsettled row + eligible_at_fulfillment_vnd (35M) for reconciled row = 50M.
+    expect(malformedShowcase.totals.totalEligibleCommunityVnd).toBe(50_000_000)
 
     // Strict showcase fetcher throws on RPC error; loadPublicCsrShowcase fails closed to null.
     const errDb = fakeDb((call) => {
