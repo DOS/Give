@@ -553,4 +553,74 @@ describe("CampaignCard", () => {
       expect(suppressed, status).not.toContain("Đối soát tự động")
     }
   })
+
+  it("shows compact non-interactive 1:1 Sponsor Match badge on active public give cards, preserves 5 subgrid tracks alongside RealtimeReconcileBadge, and suppresses on back/inactive/non-public cards (DOS/Give#901)", () => {
+    const activeBadge = {
+      ratioLabel: "1:1",
+      maxCapVnd: 50_000_000,
+      sponsorCount: 1,
+      isActive: true,
+    }
+
+    const html = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        campaign: campaign({
+          display_name: "Quỹ Nhịp Tim Việt",
+          kind: "organization",
+          verification_status: "verified",
+        }),
+        raised: 60_000_000,
+        isRealtimeReconciled: true,
+        sponsorMatch: activeBadge,
+      })
+    )
+    const article = parseArticle(html)
+    // Exact 5 direct subgrid tracks preserved (0px row drift)
+    expect(article.children).toHaveLength(5)
+    expect(article.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["row-span-5", "grid-rows-subgrid", "gap-y-0"])
+    )
+
+    const sponsorBadge = article.querySelector("[data-sponsor-match-badge]")
+    expect(sponsorBadge).not.toBeNull()
+    expect(sponsorBadge?.textContent).toBe("Đối ứng 1:1")
+    // Compatible with RealtimeReconcileBadge in the same badge row
+    expect(article.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+    // Strictly non-interactive & semantic tokens only
+    expect(article.querySelector("button")).toBeNull()
+    expect(article.querySelector('[role="tooltip"]')).toBeNull()
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+    expect(html).not.toMatch(/\b(?:p|px|py|pt|pr|pb|pl|gap)-\d+\.5\b/)
+
+    // Suppressed when sponsor match is inactive (e.g. fulfilled/paused)
+    const inactiveHtml = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        campaign: campaign(null, { status: "live" }),
+        sponsorMatch: { ...activeBadge, isActive: false },
+      })
+    )
+    expect(inactiveHtml).not.toContain("data-sponsor-match-badge")
+    expect(inactiveHtml).not.toContain("Đối ứng 1:1")
+
+    // Suppressed on reward (`back`) campaigns
+    const backHtml = renderToStaticMarkup(
+      createElement(CampaignCard, {
+        campaign: campaign(null, { type: "back", status: "live" }),
+        sponsorMatch: activeBadge,
+      })
+    )
+    expect(backHtml).not.toContain("data-sponsor-match-badge")
+    expect(backHtml).not.toContain("Đối ứng 1:1")
+
+    // Suppressed on pre-launch approved and non-public statuses
+    for (const status of ["approved", "draft", "in_review", "changes_requested", "suspended", "cancelled"] as const) {
+      const suppressed = renderToStaticMarkup(
+        createElement(CampaignCard, {
+          campaign: campaign(null, { status }),
+          sponsorMatch: activeBadge,
+        })
+      )
+      expect(suppressed, status).not.toContain("Đối ứng 1:1")
+    }
+  })
 })

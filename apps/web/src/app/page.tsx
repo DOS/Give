@@ -23,6 +23,11 @@ import {
 import { DEMO_CAMPAIGN } from "@/lib/demo-campaign"
 import { homeSections } from "@/lib/home"
 import { buildOrganizationJsonLd, buildWebsiteJsonLd, safeJsonLd } from "@/lib/jsonld"
+import {
+  filterSponsorMatchCandidateIds,
+  listPublicSponsorMatchBadges,
+  type PublicSponsorMatchBadge,
+} from "@/lib/sponsor-matching"
 import { listMoneyTotals, raisedAmount, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
 import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
@@ -103,15 +108,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   ])
   const almostFunded = almostFundedLive.slice(0, INTERESTING)
   const recentlyAudited = recentlyAuditedPage.campaigns.filter((c) => c.status !== "approved").slice(0, INTERESTING)
-  const publicIds = [
-    ...new Set(
-      [...campaigns, ...almostFunded, ...recentlyAudited].filter((c) => c.status !== "approved").map((c) => c.id)
-    ),
-  ]
+  const allListed = [...campaigns, ...almostFunded, ...recentlyAudited]
+  const publicIds = [...new Set(allListed.filter((c) => c.status !== "approved").map((c) => c.id))]
   const auditedIds = recentlyAudited.map((c) => c.id)
-  const [totals, statementFreshness] = await Promise.all([
+  const sponsorMatchCandidateIds = filterSponsorMatchCandidateIds(allListed)
+  const [totals, statementFreshness, sponsorMatches] = await Promise.all([
     listMoneyTotals(db, publicIds),
     listCampaignStatementFreshness(db, auditedIds),
+    listPublicSponsorMatchBadges(db, sponsorMatchCandidateIds),
   ])
   const { featured, trending, newest } = homeSections(campaigns, totals)
   // Closest to their goal first, topped up with the newest so the row is full.
@@ -199,6 +203,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             href="/chien-dich"
             campaigns={interesting}
             totals={totals}
+            sponsorMatches={sponsorMatches}
             priorityCount={featured ? 0 : INTERESTING}
             viewTransition={true}
           />
@@ -212,6 +217,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           href={discoveryHref({ sort: "almost_funded" })}
           campaigns={almostFunded}
           totals={totals}
+          sponsorMatches={sponsorMatches}
           priorityCount={!featured && interesting.length === 0 ? INTERESTING : 0}
           viewTransition={interesting.length === 0}
         />
@@ -225,6 +231,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           campaigns={recentlyAudited}
           totals={totals}
           statementFreshness={statementFreshness}
+          sponsorMatches={sponsorMatches}
         />
       )}
 
@@ -325,6 +332,7 @@ function CampaignStrip({
   campaigns,
   totals,
   statementFreshness,
+  sponsorMatches,
   priorityCount = 0,
   viewTransition = false,
 }: {
@@ -334,6 +342,7 @@ function CampaignStrip({
   campaigns: readonly ListedCampaign[]
   totals: ReadonlyMap<string, MoneyTotals>
   statementFreshness?: ReadonlyMap<string, string>
+  sponsorMatches?: ReadonlyMap<string, PublicSponsorMatchBadge>
   /** Number of leading cards above the fold whose cover images get LCP priority. */
   priorityCount?: number
   /** Enables shared-element `<ViewTransition>` on this strip without duplicating transition names across strips. */
@@ -371,6 +380,7 @@ function CampaignStrip({
               priority={index < priorityCount}
               viewTransition={viewTransition}
               lastStatementAt={statementFreshness?.get(campaign.id) ?? null}
+              sponsorMatch={sponsorMatches?.get(campaign.id) ?? null}
               className={index === 2 ? "sm:max-lg:hidden" : undefined}
             />
           )

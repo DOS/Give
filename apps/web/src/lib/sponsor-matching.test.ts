@@ -3,15 +3,25 @@ import { describe, expect, it, vi } from "vitest"
 import { fakeDb, op, type Call } from "@/test/fake-db"
 
 import {
+  computePublicCsrShowcase,
   computeSponsorMatchPreview,
+  fetchPublicCsrShowcaseStrict,
+  fetchPublicSponsorMatchBadgesStrict,
+  filterSponsorMatchCandidateIds,
   formatSponsorMatchRatio,
   listPublicCampaignSponsorMatches,
+  listPublicSponsorMatchBadges,
+  loadPublicCsrShowcase,
   parsePublicSponsorMatchRow,
   partitionSponsorMatches,
   sanitizeSponsorExternalUrl,
   sanitizeSponsorLogoUrl,
+  SPONSOR_MATCH_BADGE_REVALIDATE_SECONDS,
+  SPONSOR_MATCH_BATCH_CONCURRENCY,
+  SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS,
   sponsorMatchStatusMeta,
   sponsorMonogram,
+  summarizeCampaignSponsorMatchBadge,
   type PublicCampaignSponsorMatch,
 } from "./sponsor-matching"
 
@@ -282,6 +292,264 @@ describe("parsePublicSponsorMatchRow, partitionSponsorMatches, and listPublicCam
       expect(errorSpy).toHaveBeenCalledWith("sponsor-matching: list_public_campaign_sponsor_matches failed", {
         code: "57014",
       })
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+})
+
+describe("batch sponsor match badges & live CSR showcase (DOS/Give#901)", () => {
+  it("filterSponsorMatchCandidateIds keeps only deduplicated sorted public give campaign IDs", () => {
+    const ids = filterSponsorMatchCandidateIds([
+      { id: "c-live-b", type: "give", status: "live" },
+      { id: "c-back", type: "back", status: "live" },
+      { id: "c-prelaunch", type: "give", status: "approved" },
+      { id: "c-draft", type: "give", status: "draft" },
+      { id: "c-suspended", type: "give", status: "suspended" },
+      { id: "c-live-a", type: "give", status: "live" },
+      { id: "c-live-b", type: "give", status: "live" },
+      { id: "c-closed", type: "give", status: "closed" },
+      { id: "  ", type: "give", status: "live" },
+    ])
+    expect(ids).toEqual(["c-closed", "c-live-a", "c-live-b"])
+    expect(filterSponsorMatchCandidateIds([{ id: "c-back", type: "back", status: "live" }])).toEqual([])
+  })
+
+  it("summarizeCampaignSponsorMatchBadge computes active & fulfilled badge summaries accurately", () => {
+    expect(summarizeCampaignSponsorMatchBadge([])).toBeNull()
+
+    const active = parsePublicSponsorMatchRow(
+      rawRow({ id: MATCH_ID_1, status: "active", sponsor_name: "Công ty Ánh Dương", match_cap_vnd: "50000000" })
+    )!
+    const fulfilled = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_2,
+        status: "fulfilled",
+        sponsor_name: "Tập đoàn Sao Mai",
+        match_cap_vnd: "80000000",
+        verified_amount_vnd: "75000000",
+        eligible_at_fulfillment_vnd: "75000000",
+        fulfilled_at: "2026-12-01T00:00:00.000Z",
+      })
+    )!
+
+    // Active match takes priority; cap comes from active matches while sponsorCount counts distinct sponsors.
+    expect(summarizeCampaignSponsorMatchBadge([fulfilled, active])).toEqual({
+      ratioLabel: "1:1",
+      maxCapVnd: 50_000_000,
+      sponsorCount: 2,
+      isActive: true,
+    })
+
+    // Fulfilled-only match marks isActive = false so discovery cards do not advertise an inactive match as live.
+    expect(summarizeCampaignSponsorMatchBadge([fulfilled])).toEqual({
+      ratioLabel: "1:1",
+      maxCapVnd: 80_000_000,
+      sponsorCount: 1,
+      isActive: false,
+    })
+  })
+
+  it("listPublicSponsorMatchBadges skips DB on empty input, enforces concurrency cap <= 6, and fails closed on DB error", async () => {
+    const emptyCalls: Call[] = []
+    const emptyDb = fakeDb(() => ({ data: [] }), emptyCalls)
+    expect((await listPublicSponsorMatchBadges(emptyDb as never, [], { useCache: false })).size).toBe(0)
+    expect(emptyCalls).toHaveLength(0)
+
+    // Verify bounded concurrency <= SPONSOR_MATCH_BATCH_CONCURRENCY (6) across 10 unique IDs + duplicates.
+    let inFlight = 0
+    let maxInFlight = 0
+    const seenIds: string[] = []
+    const ids = Array.from({ length: 10 }, (_, idx) => `00000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`)
+    const slowDb = {
+      rpc: (_fn: string, args: { p_campaign_id: string }) => {
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        seenIds.push(args.p_campaign_id)
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            inFlight -= 1
+            if (args.p_campaign_id === ids[0]) {
+              resolve({ data: [rawRow({ campaign_id: ids[0], status: "active" })], error: null })
+            } else {
+              resolve({ data: [], error: null })
+            }
+          }, 5)
+        })
+      },
+    }
+
+    const badges = await listPublicSponsorMatchBadges(slowDb as never, [...ids, ids[0], ids[1]], { useCache: false })
+    expect(seenIds).toHaveLength(10)
+    expect(maxInFlight).toBeLessThanOrEqual(SPONSOR_MATCH_BATCH_CONCURRENCY)
+    expect(badges.size).toBe(1)
+    expect(badges.get(ids[0])).toEqual({
+      ratioLabel: "1:1",
+      maxCapVnd: 50_000_000,
+      sponsorCount: 1,
+      isActive: true,
+    })
+
+    // Strict fetcher MUST throw on DB error (preventing unstable_cache empty-map poisoning),
+    // while listPublicSponsorMatchBadges catches outside cache and fails closed cleanly.
+    const errDb = fakeDb(() => ({ error: { code: "57014", message: "statement timeout" } }))
+    await expect(fetchPublicSponsorMatchBadgesStrict(errDb as never, [ids[0]])).rejects.toMatchObject({
+      code: "57014",
+    })
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const degraded = await listPublicSponsorMatchBadges(errDb as never, [ids[0]], { useCache: false })
+      expect(degraded.size).toBe(0)
+      expect(errorSpy).toHaveBeenCalledWith("sponsor-matching: listPublicSponsorMatchBadges failed", {
+        code: "57014",
+      })
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it("registers compact SHA-256 unstable_cache key with 180s TTL and never caches transient DB errors", async () => {
+    const cacheRegistrations: { keyParts?: string[]; revalidate?: number }[] = []
+    let failNext = true
+    vi.doMock("next/cache", () => ({
+      unstable_cache: <T extends (...args: unknown[]) => Promise<unknown>>(
+        fn: T,
+        keyParts?: string[],
+        options?: { revalidate?: number }
+      ) => {
+        cacheRegistrations.push({ keyParts, revalidate: options?.revalidate })
+        return fn
+      },
+    }))
+
+    try {
+      const mod = await import("./sponsor-matching")
+      const flakyDb = fakeDb(() => {
+        if (failNext) return { error: { code: "57014", message: "transient" } }
+        return { data: [rawRow({ campaign_id: CAMPAIGN_ID, status: "active" })] }
+      })
+
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        const failedResult = await mod.listPublicSponsorMatchBadges(flakyDb as never, [CAMPAIGN_ID])
+        expect(failedResult.size).toBe(0)
+      } finally {
+        errorSpy.mockRestore()
+      }
+
+      failNext = false
+      const recovered = await mod.listPublicSponsorMatchBadges(flakyDb as never, [CAMPAIGN_ID])
+      expect(recovered.get(CAMPAIGN_ID)?.isActive).toBe(true)
+
+      expect(cacheRegistrations.length).toBeGreaterThanOrEqual(2)
+      expect(cacheRegistrations[0].revalidate).toBe(SPONSOR_MATCH_BADGE_REVALIDATE_SECONDS)
+      expect(cacheRegistrations[0].keyParts?.[0]).toBe("give-public-sponsor-match-badges-v1")
+      expect(cacheRegistrations[0].keyParts?.[1]).toMatch(/^[a-f0-9]{24}$/)
+      expect(SPONSOR_MATCH_SHOWCASE_REVALIDATE_SECONDS).toBe(180)
+    } finally {
+      vi.doUnmock("next/cache")
+    }
+  })
+
+  it("computePublicCsrShowcase & loadPublicCsrShowcase aggregate verified vs open totals honestly and fail closed on DB error", async () => {
+    const activeMatch = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_1,
+        campaign_id: "camp-active",
+        sponsor_name: "Công ty Ánh Dương",
+        status: "active",
+        match_cap_vnd: "50000000",
+        eligible_community_vnd: "20000000",
+        matched_commitment_vnd: "20000000",
+        remaining_cap_vnd: "30000000",
+      })
+    )!
+    const fulfilledMatch = parsePublicSponsorMatchRow(
+      rawRow({
+        id: MATCH_ID_2,
+        campaign_id: "camp-fulfilled",
+        sponsor_name: "Tập đoàn Sao Mai",
+        status: "fulfilled",
+        match_cap_vnd: "40000000",
+        eligible_community_vnd: "35000000",
+        matched_commitment_vnd: "35000000",
+        remaining_cap_vnd: "5000000",
+        verified_amount_vnd: "35000000",
+        eligible_at_fulfillment_vnd: "35000000",
+        fulfilled_at: "2026-12-05T10:00:00.000Z",
+      })
+    )!
+
+    const showcase = computePublicCsrShowcase([
+      {
+        campaign: {
+          id: "camp-fulfilled",
+          slug: "truong-hoc-vung-cao",
+          title: "Xây trường vùng cao",
+          type: "give",
+          status: "succeeded",
+          organizer: { display_name: "Quỹ Mùa Xuân", kind: "organization", verification_status: "verified" },
+        },
+        matches: [fulfilledMatch],
+      },
+      {
+        campaign: {
+          id: "camp-active",
+          slug: "nuoc-sach-ban-lang",
+          title: "Nước sạch bản làng",
+          type: "give",
+          status: "live",
+          organizer: { display_name: "Quỹ Xanh", kind: "organization", verification_status: "verified" },
+        },
+        matches: [activeMatch],
+      },
+      {
+        // Ignored: non-give campaign
+        campaign: {
+          id: "camp-back",
+          slug: "du-an-back",
+          title: "Dự án sáng tạo",
+          type: "back",
+          status: "live",
+          organizer: null,
+        },
+        matches: [activeMatch],
+      },
+    ])
+
+    // Active campaign is sorted before fulfilled campaign.
+    expect(showcase.campaigns.map((c) => c.slug)).toEqual(["nuoc-sach-ban-lang", "truong-hoc-vung-cao"])
+    expect(showcase.totals).toEqual({
+      matchedCampaignCount: 2,
+      activeCampaignCount: 1,
+      totalMatchRounds: 2,
+      distinctSponsorCount: 2,
+      totalMatchCapVnd: 90_000_000,
+      // Strictly verified bank-reconciled transfers ONLY (never includes uncommitted active caps).
+      totalVerifiedMatchedVnd: 35_000_000,
+      totalOpenCommitmentVnd: 20_000_000,
+      totalEligibleCommunityVnd: 55_000_000,
+    })
+
+    // Honest empty state when 0 matches exist.
+    const emptyShowcase = computePublicCsrShowcase([])
+    expect(emptyShowcase.campaigns).toEqual([])
+    expect(emptyShowcase.totals.matchedCampaignCount).toBe(0)
+    expect(emptyShowcase.totals.totalVerifiedMatchedVnd).toBe(0)
+
+    // Strict showcase fetcher throws on RPC error; loadPublicCsrShowcase fails closed to null.
+    const errDb = fakeDb((call) => {
+      if (call.target === "rpc:discover_campaigns") return { error: { code: "08006", message: "connection failure" } }
+      return undefined
+    })
+    await expect(fetchPublicCsrShowcaseStrict(errDb as never)).rejects.toMatchObject({ code: "08006" })
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const degraded = await loadPublicCsrShowcase(() => errDb as never, { useCache: false })
+      expect(degraded).toBeNull()
+      expect(errorSpy).toHaveBeenCalledWith("sponsor-matching: loadPublicCsrShowcase failed", { code: "08006" })
     } finally {
       errorSpy.mockRestore()
     }

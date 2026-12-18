@@ -5,10 +5,25 @@ import type { ReactNode } from "react"
 import { PartnerFaqAccordion, SPONSOR_FAQS } from "@/components/partners/PartnerFaqAccordion"
 import { PilotInquiryForm } from "@/components/partners/PilotInquiryForm"
 import { SponsorMatchCalculator } from "@/components/partners/SponsorMatchCalculator"
+import { ProgressBar } from "@/components/ProgressBar"
 import { Badge } from "@/components/ui/Badge"
 import { ButtonLink } from "@/components/ui/Button"
-import { BankIcon, CheckBadgeIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { BankIcon, CheckBadgeIcon, CheckIcon, LedgerIcon, ShieldIcon, SparkIcon } from "@/components/ui/icons"
+import { InfoTip } from "@/components/ui/InfoTip"
+import { formatVnd, progressPercent } from "@/lib/format"
 import { buildFaqPageJsonLd, safeJsonLd } from "@/lib/jsonld"
+import {
+  formatSponsorMatchRatio,
+  loadPublicCsrShowcase,
+  SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT,
+  sponsorMatchStatusMeta,
+  sponsorMonogram,
+  type PublicCsrShowcase,
+  type PublicCsrShowcaseCampaign,
+} from "@/lib/sponsor-matching"
+import { dbAs } from "@/lib/supabase"
+
+const COUNT = new Intl.NumberFormat("vi-VN")
 
 const PAGE_TITLE = "Tài trợ đối ứng CSR 1:1 cho Doanh nghiệp"
 const PAGE_DESCRIPTION =
@@ -59,8 +74,13 @@ const MATCHING_STEPS = [
  *   2-column editorial grid for governance guarantees, single-Card simulator & form.
  * - Semantic tokens only, 44px touch targets (`min-h-11`), unique DOM IDs.
  */
-export default function ForSponsorsPage() {
-  const faqJsonLd = buildFaqPageJsonLd(SPONSOR_FAQS)
+// RootLayout reads headers()/cookies() for CSP and session chrome, so route-segment ISR is bypassed;
+// loadPublicCsrShowcase() caches the anonymous public CSR snapshot for 180s via unstable_cache.
+export default async function ForSponsorsPage() {
+  const [faqJsonLd, showcase] = await Promise.all([
+    Promise.resolve(buildFaqPageJsonLd(SPONSOR_FAQS)),
+    loadPublicCsrShowcase(dbAs),
+  ])
 
   return (
     <>
@@ -97,6 +117,8 @@ export default function ForSponsorsPage() {
           </div>
         </div>
       </section>
+
+      <LiveCsrShowcaseSection showcase={showcase} />
 
       <section
         id="quy-trinh"
@@ -208,6 +230,208 @@ export default function ForSponsorsPage() {
         </div>
       </section>
     </>
+  )
+}
+
+function LiveCsrShowcaseSection({ showcase }: { showcase: PublicCsrShowcase | null }) {
+  const hasMatches = showcase !== null && showcase.campaigns.length > 0
+
+  return (
+    <section
+      id="chien-dich-doi-ung"
+      data-csr-live-showcase
+      aria-labelledby="chien-dich-doi-ung-heading"
+      className="container-page scroll-mt-24 pt-16 lg:pt-24"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="chien-dich-doi-ung-heading" className="text-h2 text-balance">
+          Chiến dịch đối ứng 1:1 trên sổ cái công khai
+        </h2>
+        <InfoTip
+          id="csr-showcase-ledger-info"
+          label="Giải thích cách tổng hợp số liệu đối ứng 1:1 trên sổ cái công khai"
+        >
+          Số liệu được đọc trực tiếp từ sổ cái công khai của các chiến dịch từ thiện trên Give.vn. Khoản cam kết đối ứng
+          chưa cộng vào tổng tiền cộng đồng thực nhận; phần đã đối soát chỉ ghi nhận khi giao dịch chuyển khoản của
+          doanh nghiệp khớp sao kê ngân hàng.
+        </InfoTip>
+      </div>
+      <p className="mt-2 max-w-[68ch] text-muted">
+        {hasMatches
+          ? "Theo dõi trực tiếp các chiến dịch đang mở hoặc đã hoàn tất đối ứng 1:1 cùng chứng nhận minh bạch cho kiểm toán ESG."
+          : "Mọi số liệu hiển thị tại đây đều đọc trực tiếp từ sổ cái chiến dịch công khai — tuyệt đối không dùng số ước lượng hay giả lập."}
+      </p>
+
+      {hasMatches ? (
+        <>
+          <div data-csr-showcase-totals className="mt-6 rounded-md bg-surface p-6">
+            <dl className="grid gap-6 sm:grid-cols-3">
+              <div className="min-w-0">
+                <dt className="text-sm text-muted">Chiến dịch có đối ứng 1:1</dt>
+                <dd className="mt-1 text-figure text-fg tabular-nums">
+                  {COUNT.format(showcase.totals.matchedCampaignCount)}
+                </dd>
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  {COUNT.format(showcase.totals.activeCampaignCount)} đang mở ·{" "}
+                  {COUNT.format(showcase.totals.distinctSponsorCount)} doanh nghiệp đồng hành
+                </p>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-sm text-muted">Tổng hạn mức cam kết 1:1</dt>
+                <dd className="mt-1 text-figure text-primary tabular-nums">
+                  {formatVnd(showcase.totals.totalMatchCapVnd)}
+                </dd>
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  {showcase.totals.totalOpenCommitmentVnd > 0
+                    ? `Đang kích hoạt theo sao kê: ${formatVnd(showcase.totals.totalOpenCommitmentVnd)}`
+                    : `Từ ${COUNT.format(showcase.totals.totalMatchRounds)} đợt tài trợ công khai`}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <dt className="flex items-center gap-1 text-sm text-muted">
+                  <span>Đã đối soát sao kê ngân hàng</span>
+                  <InfoTip
+                    id="csr-showcase-verified-info"
+                    label="Giải thích khoản đối ứng đã đối soát sao kê ngân hàng"
+                  >
+                    Chỉ tính các đợt đã hoàn tất chuyển khoản trực tiếp từ doanh nghiệp vào tài khoản chiến dịch và được
+                    khớp bút toán công khai trên sao kê ngân hàng.
+                  </InfoTip>
+                </dt>
+                <dd className="mt-1 text-figure text-fg tabular-nums">
+                  {formatVnd(showcase.totals.totalVerifiedMatchedVnd)}
+                </dd>
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  Cộng đồng đủ điều kiện: {formatVnd(showcase.totals.totalEligibleCommunityVnd)}
+                </p>
+              </div>
+            </dl>
+            {showcase.isTruncated && (
+              <p className="mt-4 text-sm text-muted tabular-nums">
+                Tổng hợp từ {COUNT.format(SPONSOR_MATCH_SHOWCASE_SCAN_LIMIT)} chiến dịch từ thiện công khai mới nhất.
+              </p>
+            )}
+          </div>
+
+          <div data-csr-showcase-grid className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            {showcase.campaigns.map((item) => (
+              <CsrShowcaseCampaignCard key={item.campaignId} item={item} />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div data-csr-showcase-empty className="mt-6 rounded-md bg-surface p-6 sm:p-8">
+          <SparkIcon width={40} height={40} className="text-muted" />
+          <h3 className="mt-4 text-h3">
+            {showcase === null
+              ? "Tạm thời chưa tải được danh sách đợt đối ứng công khai"
+              : "Chưa có chiến dịch đối ứng 1:1 công khai nào đang mở"}
+          </h3>
+          <p className="mt-2 max-w-[68ch] text-muted">
+            {showcase === null
+              ? "Bạn vẫn có thể ước tính tác động CSR 1:1 bằng công cụ mô phỏng bên dưới hoặc đăng ký để đội ngũ Give.vn gửi danh sách chiến dịch phù hợp."
+              : "Doanh nghiệp của bạn có thể trở thành đơn vị tiên phong mở đợt tài trợ đối ứng 1:1 minh bạch sao kê đầu tiên trên Give.vn."}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link href="#mo-phong-doi-ung" className="inline-flex min-h-11 items-center link">
+              Thử công cụ mô phỏng ngân sách 1:1 →
+            </Link>
+            <Link href="#dang-ky" className="inline-flex min-h-11 items-center link">
+              Đăng ký thí điểm 1:1 →
+            </Link>
+            <Link href="/chien-dich" className="inline-flex min-h-11 items-center link">
+              Khám phá chiến dịch đang gây quỹ →
+            </Link>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function CsrShowcaseCampaignCard({ item }: { item: PublicCsrShowcaseCampaign }) {
+  const { primaryMatch } = item
+  const statusMeta = sponsorMatchStatusMeta(primaryMatch.status)
+  const ratioLabel = formatSponsorMatchRatio(primaryMatch.ratio_num, primaryMatch.ratio_den)
+  const isFulfilled = primaryMatch.status === "fulfilled"
+  const progressValue = isFulfilled ? (primaryMatch.verified_amount_vnd ?? 0) : primaryMatch.matched_commitment_vnd
+  const matchPercent = progressPercent(progressValue, primaryMatch.match_cap_vnd)
+
+  return (
+    <article data-csr-showcase-card className="row-span-4 grid min-w-0 grid-rows-subgrid gap-y-0 card p-4 sm:p-6">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={statusMeta.tone}>{statusMeta.shortLabel}</Badge>
+          <Badge tone="brand" icon={<SparkIcon width={14} height={14} className="shrink-0" />}>
+            {`Đối ứng ${ratioLabel}`}
+          </Badge>
+        </div>
+        <h3 className="mt-3 line-clamp-2 text-h3 text-balance">{item.title}</h3>
+        {item.organizerName && (
+          <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
+            <span className="truncate">{item.organizerName}</span>
+            {item.organizerVerified && (
+              <CheckIcon
+                width={16}
+                height={16}
+                className="shrink-0 text-primary"
+                role="img"
+                aria-hidden={false}
+                aria-label="Đã xác minh"
+              />
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 flex min-w-0 items-center gap-3 self-start rounded bg-surface p-3">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded bg-primary-soft text-sm font-bold text-primary"
+        >
+          {sponsorMonogram(primaryMatch.sponsor_name)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-fg">{primaryMatch.sponsor_name}</p>
+          <p className="truncate text-sm text-muted">
+            {item.matchCount > 1
+              ? `${COUNT.format(item.matchCount)} đợt tài trợ công khai`
+              : (primaryMatch.sponsor_tagline ?? `Doanh nghiệp tài trợ đối ứng ${ratioLabel}`)}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 min-w-0 self-end">
+        <ProgressBar percent={matchPercent} size="sm" />
+        <p className="mt-2 text-sm tabular-nums">
+          <span className="font-semibold text-fg">{formatVnd(progressValue)}</span>{" "}
+          <span className="text-muted">
+            {isFulfilled ? "đã đối soát" : "đang đối ứng"} · {matchPercent}%
+          </span>
+        </p>
+        <p className="mt-1 text-sm text-muted tabular-nums">
+          Hạn mức {formatVnd(primaryMatch.match_cap_vnd)}
+          {!isFulfilled && ` · Còn lại ${formatVnd(primaryMatch.remaining_cap_vnd)}`}
+        </p>
+      </div>
+
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-sm">
+        <Link
+          href={`/chien-dich/${item.slug}`}
+          aria-label={`Xem chiến dịch ${item.title}`}
+          className="inline-flex min-h-11 items-center link"
+        >
+          Xem chiến dịch
+        </Link>
+        <Link
+          href={`/chien-dich/${item.slug}/doi-ung`}
+          aria-label={`Xem chứng nhận đối ứng 1:1 của ${item.title}`}
+          className="inline-flex min-h-11 items-center link"
+        >
+          Chứng nhận 1:1 →
+        </Link>
+      </footer>
+    </article>
   )
 }
 

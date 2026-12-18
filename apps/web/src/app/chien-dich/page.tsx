@@ -28,6 +28,7 @@ import {
   type Db,
   type DiscoveryFilters,
 } from "@/lib/campaigns"
+import { filterSponsorMatchCandidateIds, listPublicSponsorMatchBadges } from "@/lib/sponsor-matching"
 import { listMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
@@ -225,12 +226,14 @@ export default async function CampaignsPage({
       ? filteredLive.campaigns.length
       : Math.max(campaigns.length, rawPage.total - filteredLive.droppedCount)
   const nonPrelaunchIds = campaigns.filter((c) => c.status !== "approved").map((c) => c.id)
-  const [totals, statementFreshness, realtimeCampaignIds] = await Promise.all([
+  const sponsorMatchCandidateIds = filterSponsorMatchCandidateIds(campaigns)
+  const [totals, statementFreshness, realtimeCampaignIds, sponsorMatches] = await Promise.all([
     listMoneyTotals(db, nonPrelaunchIds),
     filters.sort === "recently_audited"
       ? listCampaignStatementFreshness(db, nonPrelaunchIds)
       : Promise.resolve(new Map<string, string>()),
     loadRealtimeCampaignIds(nonPrelaunchIds),
+    listPublicSponsorMatchBadges(db, sponsorMatchCandidateIds),
   ])
   const status = DISCOVERY_STATUSES.find((s) => s.value === filters.status) ?? DISCOVERY_STATUSES[0]
   const sort = DISCOVERY_SORTS.find((s) => s.value === filters.sort) ?? DISCOVERY_SORTS[0]
@@ -398,6 +401,7 @@ export default async function CampaignsPage({
                   priority={index === 0}
                   lastStatementAt={statementFreshness.get(campaign.id) ?? null}
                   isRealtimeReconciled={realtimeCampaignIds.has(campaign.id)}
+                  sponsorMatch={sponsorMatches.get(campaign.id) ?? null}
                 />
               )
             })}

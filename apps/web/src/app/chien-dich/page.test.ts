@@ -853,4 +853,106 @@ describe("CampaignsPage (/chien-dich, DOS/Give#209 & #760)", () => {
       expect(warnSpy).toHaveBeenCalled()
     })
   })
+
+  describe("1:1 Sponsor Match badges on discovery cards (DOS/Give#901)", () => {
+    it("uses anonymous dbAs() only, skips back/prelaunch cards, renders alongside RealtimeReconcileBadge, and fails closed on error", async () => {
+      const giveRow = campaignRow(1, "give", "live")
+      const backRow = campaignRow(2, "back", "live")
+      const prelaunchRow = campaignRow(3, "give", "approved")
+      const rows = [giveRow, backRow, prelaunchRow]
+      const acc1 = "11111111-1111-4111-8111-111111111111"
+
+      const baseHandler: Handler = (call) => {
+        if (call.target === "categories") return { data: CATEGORIES }
+        if (call.target === "rpc:discover_campaigns") {
+          return { data: rows.map((r) => ({ campaign_id: r.id, total_count: rows.length })) }
+        }
+        if (call.target === "campaigns") return { data: rows }
+        if (call.target === "rpc:public_campaign_organizers") return { data: [] }
+        if (call.target === "public_campaigns") return { data: rows.map((r) => totalsRow(r.id, r.type)) }
+        if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+          const arg = (op(call, "args")?.[0] as { p_campaign_id?: string } | undefined)?.p_campaign_id
+          if (arg === giveRow.id) {
+            return {
+              data: [
+                {
+                  id: "m-disc-1",
+                  campaign_id: giveRow.id,
+                  sponsor_name: "Công ty Ánh Dương",
+                  sponsor_tagline: null,
+                  sponsor_website_url: null,
+                  sponsor_logo_url: null,
+                  ratio_num: 1,
+                  ratio_den: 1,
+                  match_cap_vnd: "50000000",
+                  starts_at: "2026-11-01T00:00:00.000Z",
+                  ends_at: null,
+                  status: "active",
+                  eligible_community_vnd: "15000000",
+                  matched_commitment_vnd: "15000000",
+                  remaining_cap_vnd: "35000000",
+                  verified_amount_vnd: null,
+                  eligible_at_fulfillment_vnd: null,
+                  fulfilled_at: null,
+                  settlement_booked_at: null,
+                },
+              ],
+            }
+          }
+          return { data: [] }
+        }
+        return undefined
+      }
+
+      state.handler = baseHandler
+      state.serviceHandler = (call) => {
+        if (call.target === "account_bindings") {
+          return { data: [{ campaign_id: giveRow.id, receiving_account_id: acc1 }] }
+        }
+        if (call.target === "tingee_links") {
+          return { data: [{ receiving_account_id: acc1 }] }
+        }
+        return undefined
+      }
+
+      vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+
+      const { doc } = await renderDiscovery({ status: "all" })
+
+      // Strictly queried via anon dbAs() ONLY for public giveRow (backRow & prelaunchRow skipped with 0 RPCs).
+      const anonSponsorCalls = state.calls.filter((c) => c.target === "rpc:list_public_campaign_sponsor_matches")
+      expect(anonSponsorCalls).toHaveLength(1)
+      expect((op(anonSponsorCalls[0], "args")?.[0] as { p_campaign_id?: string })?.p_campaign_id).toBe(giveRow.id)
+      expect(state.serviceCalls.some((c) => c.target === "rpc:list_public_campaign_sponsor_matches")).toBe(false)
+
+      const card1 = doc.querySelector("#chien-dich-1")!
+      const card2 = doc.querySelector("#chien-dich-2")
+      const card3 = doc.querySelector("#chien-dich-3")
+      expect(card2).not.toBeNull()
+      expect(card3).not.toBeNull()
+      expect(card1.children).toHaveLength(5)
+      expect(card1.querySelector("[data-sponsor-match-badge]")?.textContent).toBe("Đối ứng 1:1")
+      expect(card1.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+      expect(card1.querySelector("button")).toBeNull()
+      expect(card2?.querySelector("[data-sponsor-match-badge]")).toBeNull()
+      expect(card3?.querySelector("[data-sponsor-match-badge]")).toBeNull()
+
+      // Fails closed cleanly on DB error
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        state.handler = (call) => {
+          if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+            return { error: { code: "57014", message: "timeout" } }
+          }
+          return baseHandler(call)
+        }
+        const degraded = await renderDiscovery({ status: "all" })
+        expect(degraded.doc.querySelector("#chien-dich-1")?.querySelector("[data-sponsor-match-badge]")).toBeNull()
+        expect(degraded.html).toContain("Chiến dịch số 1")
+      } finally {
+        errorSpy.mockRestore()
+      }
+    })
+  })
 })
