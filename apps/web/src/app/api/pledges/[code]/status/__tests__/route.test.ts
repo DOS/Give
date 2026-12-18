@@ -134,9 +134,10 @@ describe("GET /api/pledges/[code]/status (DOS/Give#894)", () => {
       referenceCode: CODE,
       paidAmountVnd: 0,
       pledgedAmountVnd: 350_000,
-      paidAt: null,
+      lastUpdatedAt: "2026-12-18T08:00:00.000Z",
       surveyEligible: false,
     })
+    expect(body).not.toHaveProperty("paidAt")
 
     // Zero PII serialized or selected.
     const serialized = JSON.stringify(body)
@@ -165,7 +166,19 @@ describe("GET /api/pledges/[code]/status (DOS/Give#894)", () => {
     expect(state.anonCalls).toHaveLength(0)
   })
 
-  it("transitions to paid with paidAt and surveyEligible=true when campaign is succeeded back with open published survey", async () => {
+  it("returns lastUpdatedAt=null when updated_at is null or blank", async () => {
+    state.session = { user: { id: USER, email: null, name: null }, accessToken: ACCESS_TOKEN }
+    state.userHandler = (call) =>
+      call.target === "contributions" ? { data: pledgeRow({ updated_at: null }) } : undefined
+
+    const response = await GET(makeRequest(CODE), ctx(CODE))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.lastUpdatedAt).toBeNull()
+    expect(body).not.toHaveProperty("paidAt")
+  })
+
+  it("transitions to paid with lastUpdatedAt and surveyEligible=true when campaign is succeeded back with open published survey", async () => {
     state.session = { user: { id: USER, email: null, name: null }, accessToken: ACCESS_TOKEN }
     state.userHandler = (call) => {
       if (call.target === "contributions") {
@@ -190,14 +203,16 @@ describe("GET /api/pledges/[code]/status (DOS/Give#894)", () => {
     const response = await GET(makeRequest(CODE), ctx(CODE))
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({
+    const body = await response.json()
+    expect(body).toEqual({
       status: "paid",
       referenceCode: CODE,
       paidAmountVnd: 350_000,
       pledgedAmountVnd: 350_000,
-      paidAt: "2026-12-18T09:15:00.000Z",
+      lastUpdatedAt: "2026-12-18T09:15:00.000Z",
       surveyEligible: true,
     })
+    expect(body).not.toHaveProperty("paidAt")
     expect(state.serviceCalls).toHaveLength(0)
     expect(state.anonCalls).toHaveLength(0)
     const surveyCall = state.userCalls.find((c) => c.target === "campaign_surveys")

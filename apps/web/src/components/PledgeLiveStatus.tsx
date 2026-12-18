@@ -16,7 +16,7 @@ interface PledgeStatusResponse {
   referenceCode: string
   paidAmountVnd: number
   pledgedAmountVnd: number
-  paidAt: string | null
+  lastUpdatedAt: string | null
   surveyEligible: boolean
 }
 

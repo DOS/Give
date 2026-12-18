@@ -90,7 +90,8 @@ export default async function AdminInboundPage({
       fetchAdminInboundWorkbench(db),
       isAdminOnlyStrict(db),
       listOpenTingeeReconcileAlerts(db),
-      fetchTingeeSlaMetrics(db),
+      // Safe: `isFinanceOrAdminStrict(db)` was verified (`allowed === true`) immediately above on this `dbAs` client.
+      fetchTingeeSlaMetrics(db, { verifiedFinanceOrAdmin: true }),
     ])
     reconcileAlerts = reconcileAlertResult.alerts
     reconcileAlertsTruncated = reconcileAlertResult.isTruncated
