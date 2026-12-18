@@ -472,7 +472,7 @@ describe("fetchTingeeSlaMetrics (DOS/Give#892)", () => {
       booked_at: hoursAgo(1),
       booked_date_only: false,
       recorded_at: hoursAgo(1),
-      source: "tingee",
+      source: "webhook",
     }))
     // Simulate 6 source rows per transaction for the first 200 txs (= 1,200 source rows in one 200-ID batch!)
     const allSources = allTxs.flatMap((tx, idx) =>

@@ -133,13 +133,6 @@ export interface FetchTingeeSlaMetricsOptions {
   maxAlertsScan?: number
   dbPageSize?: number
   inBatchSize?: number
-  /**
-   * Set to `true` ONLY when the caller has ALREADY verified
-   * `isFinanceOrAdminStrict(db)` on the same request (e.g. `/admin/inbound`
-   * `page.tsx`), avoiding a duplicate `rpc:is_admin` round-trip. Defaults to
-   * `false` so standalone callers always enforce strict RBAC.
-   */
-  preAuthorized?: boolean
 }
 
 export interface RawSlaLinkRow {
@@ -345,7 +338,7 @@ function aggregateWindow(
     metrics.incomingCount += 1
 
     const srcInfo = sourcesByTx.get(tx.id)
-    const hasTingee = srcInfo?.sources.has("tingee") === true || tx.source === "tingee"
+    const hasTingee = srcInfo?.sources.has("tingee") === true
     const hasStatement = srcInfo?.sources.has("statement_import") === true || tx.source === "statement_import"
 
     if (hasTingee) {
@@ -702,11 +695,9 @@ export async function fetchTingeeSlaMetrics(
   options: FetchTingeeSlaMetricsOptions = {}
 ): Promise<TingeeSlaMetrics> {
   const now = options.now ?? new Date()
-  if (options.preAuthorized !== true) {
-    const allowed = await isFinanceOrAdminStrict(db)
-    if (!allowed) {
-      throw new TingeeSlaAccessError()
-    }
+  const allowed = await isFinanceOrAdminStrict(db)
+  if (!allowed) {
+    throw new TingeeSlaAccessError()
   }
 
   const checkConfigured = options.isConfigured ?? isTingeeConfigured
