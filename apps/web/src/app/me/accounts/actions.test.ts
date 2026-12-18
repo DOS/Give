@@ -645,4 +645,76 @@ describe("unlinkTingeeBankLink (DOS/Give#25 Phase 2)", () => {
     ]
     expect(selectDisplayTingeeLinks(history)[ACCOUNT]).toBeUndefined()
   })
+
+  it("allows enabled Tier 2 VA banks (MBBank, Vietcombank personal) and blocks VCB/VPBank corporate/HKD with plain Vietnamese (DOS/Give#863)", async () => {
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test-token")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970422,970436,970432")
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://give.dos.me")
+
+    const LINK_VA_ID = "77777777-7777-4777-8777-777777777788"
+
+    // VCB and VPBank reject business-account and business-household-account before touching dbService()
+    for (const [bankBin, bankName] of [
+      ["970436", "Vietcombank"],
+      ["970432", "VPBank"],
+    ] as const) {
+      for (const accountType of ["business-account", "business-household-account"] as const) {
+        state.serviceCalls.length = 0
+        state.userHandler = bindReads({
+          acc: account({ channel: "statement_import", bank_bin: bankBin, account_number: "0011012345678" }),
+        })
+        const refused = await startTingeeBankLink(ACCOUNT, accountType)
+        expect(refused.ok).toBe(false)
+        expect(refused.message).toContain(bankName)
+        expect(refused.message).toContain("tài khoản cá nhân")
+        expect(refused.message).toContain("tải sao kê ngân hàng")
+        expect(refused.message).not.toContain("1133")
+        expect(refused.message).not.toMatch(/\bVA\b/)
+        expect(state.serviceCalls).toHaveLength(0)
+      }
+    }
+
+    // MBBank business-account and VCB personal-account succeed when enabled
+    state.serviceHandler = (call) => {
+      if (call.target === "tingee_links") return { data: [] }
+      if (call.target === "rpc:create_pending_tingee_link") return { data: LINK_VA_ID }
+      return undefined
+    }
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({ code: "00", message: "Success", data: "https://bank-link.tingee.vn?token=va-ok" }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    state.userHandler = bindReads({
+      acc: account({ channel: "statement_import", bank_bin: "970422", account_number: "998877665544" }),
+    })
+    const mbResult = await startTingeeBankLink(ACCOUNT, "business-account")
+    expect(mbResult.ok).toBe(true)
+
+    state.userHandler = bindReads({
+      acc: account({ channel: "statement_import", bank_bin: "970436", account_number: "0011012345678" }),
+    })
+    const vcbPersonalResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(vcbPersonalResult.ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    // Pre-migration DB fails closed with plain Vietnamese message (no Tingee API call)
+    state.serviceHandler = (call) => {
+      if (call.target === "rpc:payment_account") {
+        return { error: { code: "42703", message: "column payment_account.tingee_va_account_number does not exist" } }
+      }
+      return undefined
+    }
+    const preMigrationResult = await startTingeeBankLink(ACCOUNT, "personal-account")
+    expect(preMigrationResult.ok).toBe(false)
+    expect(preMigrationResult.message).toContain("chưa sẵn sàng")
+    expect(preMigrationResult.message).toContain("tải sao kê ngân hàng")
+    expect(preMigrationResult.message).not.toMatch(/\bVA\b/)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 })

@@ -9,6 +9,9 @@ import { InboundError } from "@/server/inbound"
 
 import {
   isTechcombankBin,
+  isTingeeAccountTypeAllowedForBank,
+  isTingeeLinkableBankBin,
+  isVietinBankBin,
   TINGEE_ACB_BIN,
   tingeeBankByBin,
   tingeeBankRequiresOtpToDelete,
@@ -75,7 +78,8 @@ export type TingeeLinkErrorCode =
   | "TINGEE_ORGANIZER_PHONE_REQUIRED"
   | "TINGEE_BANK_UNSUPPORTED"
   | "TINGEE_BANK_NOT_ENABLED"
-  | "TINGEE_VA_LINK_NOT_READY"
+  | "TINGEE_ACCOUNT_TYPE_UNSUPPORTED"
+  | "TINGEE_VA_SCHEMA_NOT_READY"
   | "TINGEE_INVALID_ACCOUNT"
   | "TINGEE_LINK_ALREADY_ACTIVE"
   | "TINGEE_LINK_ALREADY_PENDING"
@@ -208,6 +212,28 @@ async function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
   }
 }
 
+const ZERO_UUID = "00000000-0000-0000-0000-000000000000"
+
+/**
+ * Verifies that the connected Supabase database has `DOS/DOS.Me` migration
+ * `20270120000000_give_tingee_submerchant_and_va.sql` applied so donors actually
+ * receive `tingee_va_account_number` / `tingee_link_mode` from `give.payment_account`.
+ * Fails closed (`TINGEE_VA_SCHEMA_NOT_READY`) before creating a VA link if the
+ * migration has not landed yet, preventing organizers from activating a VA link
+ * while donor VietQR still routes to their real account number.
+ */
+async function assertVaPaymentAccountSchemaReady(db: Db, signal?: AbortSignal): Promise<void> {
+  const base = db
+    .rpc("payment_account", { p_campaign_id: ZERO_UUID })
+    .select("tingee_va_account_number, tingee_link_mode")
+    .limit(1)
+  const query = signal ? base.abortSignal(signal) : base
+  const { error } = await query
+  if (error) {
+    throw new TingeeLinkError("TINGEE_VA_SCHEMA_NOT_READY")
+  }
+}
+
 /**
  * Starts a hosted Tingee Bank Link session for an organizer's verified
  * receiving account. Creates a `pending` `give.tingee_links` row with a
@@ -229,20 +255,31 @@ export async function startTingeeBankLinkSession(
 
   const bankBin = input.bankBin.trim()
   const bankCap = tingeeBankByBin(bankBin)
-  if (!bankCap || bankCap.isWallet || isTechcombankBin(bankBin)) {
+  if (
+    !bankCap ||
+    bankCap.isWallet ||
+    isTechcombankBin(bankBin) ||
+    isVietinBankBin(bankBin) ||
+    !isTingeeLinkableBankBin(bankBin)
+  ) {
     throw new TingeeLinkError("TINGEE_BANK_UNSUPPORTED")
   }
   if (!isTingeeBankEnabled(bankBin, config)) {
     throw new TingeeLinkError("TINGEE_BANK_NOT_ENABLED")
   }
-  if (bankCap.linkMode !== "real_account") {
-    // Gate VA-only banks until donor VietQR and payment instructions resolve the active VA.
-    throw new TingeeLinkError("TINGEE_VA_LINK_NOT_READY")
+
+  const resolvedAccountType: TingeeAccountType = input.accountType ?? "personal-account"
+  if (!isTingeeAccountTypeAllowedForBank(bankBin, resolvedAccountType)) {
+    throw new TingeeLinkError("TINGEE_ACCOUNT_TYPE_UNSUPPORTED")
   }
 
   const accountNumber = normalizeAccountToken(input.accountNumber)
   if (!accountNumber) {
     throw new TingeeLinkError("TINGEE_INVALID_ACCOUNT")
+  }
+
+  if (bankCap.linkMode === "va") {
+    await assertVaPaymentAccountSchemaReady(db, deps.signal)
   }
 
   const client = deps.client ?? createTingeeClient(config)
@@ -372,7 +409,7 @@ export async function startTingeeBankLinkSession(
           type: "bank-link",
           allowedBanks: [bankCap.code],
           bankName: bankCap.code,
-          bankAccountType: input.accountType ?? "personal-account",
+          bankAccountType: resolvedAccountType,
           redirectUrl: toSafeHttpsRedirectUrl(input.redirectUrl),
           metadata: encodeTingeeLinkMetadata(reusable.id, reusable.sessionNonce),
           merchantId: numericMerchantId,
@@ -416,7 +453,7 @@ export async function startTingeeBankLinkSession(
         type: "bank-link",
         allowedBanks: [bankCap.code],
         bankName: bankCap.code,
-        bankAccountType: input.accountType ?? "personal-account",
+        bankAccountType: resolvedAccountType,
         redirectUrl: toSafeHttpsRedirectUrl(input.redirectUrl),
         metadata: encodeTingeeLinkMetadata(linkId, sessionNonce),
         merchantId: numericMerchantId,

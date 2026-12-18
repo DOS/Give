@@ -96,10 +96,12 @@ import {
   type OrganizerLaunchKitCampaignInput,
   type OrganizerLaunchKitTotalsInput,
 } from "@/lib/organizer-launch-kit"
+import { resolvePayableBankAccount } from "@/lib/payable-account"
 import { canAskRelease, isBindableStatus, type ReceivingAccount } from "@/lib/receiving-accounts"
 import { listCampaignTiers } from "@/lib/reward-tiers"
 import { getMoneyTotals, type MoneyTotals } from "@/lib/statement"
 import { dbAs } from "@/lib/supabase"
+import type { OrganizerTingeeLink } from "@/lib/tingee-links"
 import { canEditImpactReport, getCampaignImpactReport, type CampaignImpactReport } from "@/lib/transparency"
 import { buildDonationPayload, renderVietQrSvg } from "@/server/vietqr"
 
@@ -1441,16 +1443,26 @@ export interface BoundAccountVietQrPreview {
   bankLabelText: string
   accountNumber: string
   accountName: string
+  isAutomatedReceivingNumber: boolean
   sampleAmountVnd: number
   sampleRefCode: string
 }
 
 export function buildBoundAccountVietQrPreview(
-  account: Pick<ReceivingAccount, "bank_bin" | "account_number" | "account_name">
+  account: Pick<ReceivingAccount, "bank_bin" | "account_number" | "account_name">,
+  activeTingeeLink?: Pick<OrganizerTingeeLink, "status" | "link_mode" | "va_account_number"> | null
 ): BoundAccountVietQrPreview {
-  const bankBin = account.bank_bin ?? ""
-  const accountNumber = account.account_number ?? ""
-  const accountName = account.account_name ?? ""
+  const isActiveLink = activeTingeeLink?.status === "active"
+  const payable = resolvePayableBankAccount({
+    bank_bin: account.bank_bin ?? "",
+    account_number: account.account_number ?? "",
+    account_name: account.account_name ?? "",
+    tingee_va_account_number: isActiveLink ? activeTingeeLink.va_account_number : null,
+    tingee_link_mode: isActiveLink ? activeTingeeLink.link_mode : null,
+  })
+  const bankBin = payable.bankBin
+  const accountNumber = payable.accountNumber
+  const accountName = payable.accountName
   let svg: string | null = null
   try {
     const payload = buildDonationPayload({
@@ -1468,13 +1480,22 @@ export function buildBoundAccountVietQrPreview(
     bankLabelText: bankBin ? formatTransferBankLabel(bankBin) : "—",
     accountNumber,
     accountName,
+    isAutomatedReceivingNumber: payable.isAutomatedReceivingNumber,
     sampleAmountVnd: SAMPLE_VIETQR_AMOUNT_VND,
     sampleRefCode: SAMPLE_VIETQR_REF_CODE,
   }
 }
 
-function BoundAccountVietQrPreviewCard({ account }: { account: ReceivingAccount }) {
-  const preview = buildBoundAccountVietQrPreview(account)
+function BoundAccountVietQrPreviewCard({
+  account,
+  activeTingeeLink,
+}: {
+  account: ReceivingAccount
+  activeTingeeLink?: OrganizerTingeeLink | null
+}) {
+  const preview = buildBoundAccountVietQrPreview(account, activeTingeeLink)
+  const trimmedAccountName = preview.accountName.trim()
+  const organizerAccountPhrase = trimmedAccountName ? `tài khoản của ${trimmedAccountName}` : "tài khoản của bạn"
 
   return (
     <div
@@ -1519,7 +1540,20 @@ function BoundAccountVietQrPreviewCard({ account }: { account: ReceivingAccount 
             </dd>
           </div>
           <div className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-            <dt className="text-muted">Số tài khoản</dt>
+            <dt className={preview.isAutomatedReceivingNumber ? "flex items-center gap-1.5 text-muted" : "text-muted"}>
+              Số tài khoản
+              {preview.isAutomatedReceivingNumber && (
+                <InfoTip
+                  id="vietqr_preview_automated_account_tip"
+                  variant="info"
+                  label="Giải thích số tài khoản nhận xác nhận tự động"
+                >
+                  Đây là số tài khoản nhận xác nhận tự động do ngân hàng cấp cho kết nối tự động của bạn. Tiền ủng hộ đi
+                  thẳng vào {organizerAccountPhrase} tại cùng ngân hàng và được Give ghi nhận ngay — Give không giữ
+                  tiền.
+                </InfoTip>
+              )}
+            </dt>
             <dd data-vietqr-preview-account-number className="font-mono font-semibold text-fg tabular-nums">
               {preview.accountNumber}
             </dd>
@@ -1563,7 +1597,7 @@ function ReceivingAccountSection({
   type: CampaignType
   accounts: EditorAccounts
 }) {
-  const { bound, boundUnusable, boundHasTransactions, hasPaymentsDue, choices, swaps } = accounts
+  const { bound, boundTingeeLink, boundUnusable, boundHasTransactions, hasPaymentsDue, choices, swaps } = accounts
   // A binding that recorded money is never released early; where eligible it is swapped instead (DOS/Give#55, #77, #92).
   const releasable = canAskRelease(status, type) && !(isEditableStatus(status) && boundHasTransactions)
   const canSwap = canAskSwap(status, type, boundHasTransactions, hasPaymentsDue)
@@ -1607,7 +1641,7 @@ function ReceivingAccountSection({
               Tài khoản đang gắn tạm không dùng được: {boundUnusable} Chiến dịch không nhận được tiền qua tài khoản này.
             </Callout>
           )}
-          <BoundAccountVietQrPreviewCard account={bound} />
+          <BoundAccountVietQrPreviewCard account={bound} activeTingeeLink={boundTingeeLink} />
           {releasable ? (
             <ActionForm
               action={releaseAccount.bind(null, bound.id)}

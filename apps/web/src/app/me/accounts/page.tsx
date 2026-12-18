@@ -39,7 +39,7 @@ import {
   type OrganizerTingeeProfile,
   type TingeeUiConfig,
 } from "@/lib/tingee-links"
-import { tingeeBankByBin } from "@/server/channels/tingee/banks"
+import { isTingeeLinkableBankBin } from "@/server/channels/tingee/banks"
 import { isTingeeConfigured, loadTingeeConfig } from "@/server/channels/tingee/config"
 import { isSessionRejected } from "@/server/contributions"
 
@@ -122,9 +122,7 @@ export default async function MyAccountsPage({
     tingeeConfig && (tingeeConfig.merchantId !== undefined || tingeeConfig.autoProvisionSubMerchant)
       ? {
           configured: true,
-          enabledBankBins: [...tingeeConfig.enabledBankBins].filter(
-            (bin) => tingeeBankByBin(bin)?.linkMode === "real_account"
-          ),
+          enabledBankBins: [...tingeeConfig.enabledBankBins].filter((bin) => isTingeeLinkableBankBin(bin)),
           ...(needsValidPhone ? { needsValidPhone: true } : {}),
         }
       : { configured: false, enabledBankBins: [] }

@@ -398,4 +398,40 @@ describe("DonationPage printable verified reconciliation receipt (DOS/Give#395)"
     expect(awaitingHtml).toContain('<header class="min-w-0 group-has-[[data-verified-receipt]]/donation:print:hidden">')
     expect(awaitingHtml).toContain("print:static group-has-[[data-verified-receipt]]/donation:print:hidden")
   })
+
+  it("routes donor VietQR and transfer instructions to the active Tingee VA receiving number with plain-Vietnamese InfoTip (DOS/Give#863)", async () => {
+    state.session = { user: { id: USER, email: null, name: null }, accessToken: "jwt" }
+    const freshRow = guestRow({
+      status: "awaiting_transfer",
+      received_amount: 0,
+      created_at: new Date().toISOString(),
+      plan_id: null,
+      plan_period: null,
+    })
+    state.userHandler = (call) => (call.target === "contributions" ? { data: freshRow } : undefined)
+    state.serviceHandler = (call) => {
+      if (call.target === "campaigns") return { data: campaignRow() }
+      if (call.target === "rpc:payment_account") {
+        return {
+          data: {
+            channel: "statement_import",
+            bank_bin: "970422",
+            account_number: "0123456789",
+            account_name: "QUY A",
+            tingee_va_account_number: "VQR963388001",
+            tingee_link_mode: "va",
+          },
+        }
+      }
+      return undefined
+    }
+
+    const html = renderToStaticMarkup(await DonationPage({ params: Promise.resolve({ code: "GVABCDEFG" }) }))
+    expect(html).toContain("VQR963388001")
+    expect(html).not.toContain("0123456789")
+    expect(html).toContain("Giải thích số tài khoản nhận xác nhận tự động")
+    expect(html).toContain("QUY A")
+    expect(html).toContain("Give không giữ tiền")
+    expect(html).not.toMatch(/\bVA\b/)
+  })
 })

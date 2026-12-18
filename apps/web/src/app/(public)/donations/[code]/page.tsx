@@ -24,6 +24,7 @@ import {
   ownContribution,
   paymentAccount,
   paymentCampaign,
+  resolvePayableBankAccount,
   type PaymentContribution,
 } from "@/server/contributions"
 import { buildDonationPayload, isDonationCode, renderVietQrSvg } from "@/server/vietqr"
@@ -157,10 +158,11 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
   // The server decides expiry too, so the QR is never sent once its 24 hours
   // (a plan donation: its month) have passed.
   if (!received && !qrExpired && payable && expiresAt && open && account) {
+    const payableAccount = resolvePayableBankAccount(account)
     const svg = renderVietQrSvg(
       buildDonationPayload({
-        bankBin: account.bank_bin,
-        accountNumber: account.account_number,
+        bankBin: payableAccount.bankBin,
+        accountNumber: payableAccount.accountNumber,
         amount: donation.intended_amount,
         addInfo: donation.reference_code,
       })
@@ -172,9 +174,10 @@ export default async function DonationPage({ params }: { params: Promise<{ code:
         qrCaption={
           planPeriod ? planQrCaption(expiresAt, planPeriod) : `Mã hiển thị tới ${timeFormat.format(expiresAt)}.`
         }
-        bankBin={account.bank_bin}
-        accountNumber={account.account_number}
-        accountName={account.account_name}
+        bankBin={payableAccount.bankBin}
+        accountNumber={payableAccount.accountNumber}
+        accountName={payableAccount.accountName}
+        isAutomatedReceivingNumber={payableAccount.isAutomatedReceivingNumber}
         amount={donation.intended_amount}
         reference={donation.reference_code}
         footnote={

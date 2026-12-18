@@ -281,12 +281,49 @@ describe("paymentAccount", () => {
       bank_bin: "970436",
       account_number: "0123456789",
       account_name: "NGUYEN VAN A",
+      tingee_va_account_number: null,
+      tingee_link_mode: null,
     })
     expect(calls).toHaveLength(1)
     expect(calls[0].target).toBe("rpc:payment_account")
     expect(op(calls[0], "args")).toEqual([{ p_campaign_id: CAMPAIGN }])
-    expect(op(calls[0], "select")).toEqual(["channel, bank_bin, account_number, account_name"])
+    expect(op(calls[0], "select")).toEqual([
+      "channel, bank_bin, account_number, account_name, tingee_va_account_number, tingee_link_mode",
+    ])
     expect(op(calls[0], "maybeSingle")).toEqual([])
+  })
+
+  it("returns active Tingee VA metadata and degrades cleanly on pre-migration databases (42703/PGRST204)", async () => {
+    const vaDb = fakeDb(() => ({
+      data: row({ tingee_va_account_number: " VQR963388001 ", tingee_link_mode: "va" }),
+    }))
+    expect(await paymentAccount(vaDb as never, CAMPAIGN)).toEqual({
+      bank_bin: "970436",
+      account_number: "0123456789",
+      account_name: "NGUYEN VAN A",
+      tingee_va_account_number: "VQR963388001",
+      tingee_link_mode: "va",
+    })
+
+    for (const code of ["42703", "PGRST204"]) {
+      const calls: Call[] = []
+      const preMigDb = fakeDb((call) => {
+        const selected = String(op(call, "select")?.[0] ?? "")
+        if (selected.includes("tingee_va_account_number")) {
+          return { error: { code, message: "column does not exist" } }
+        }
+        return { data: row() }
+      }, calls)
+      expect(await paymentAccount(preMigDb as never, CAMPAIGN)).toEqual({
+        bank_bin: "970436",
+        account_number: "0123456789",
+        account_name: "NGUYEN VAN A",
+        tingee_va_account_number: null,
+        tingee_link_mode: null,
+      })
+      expect(calls).toHaveLength(2)
+      expect(op(calls[1], "select")).toEqual(["channel, bank_bin, account_number, account_name"])
+    }
   })
 
   it("shows nothing when the database returns no account", async () => {
@@ -334,7 +371,13 @@ describe("paymentAccounts", () => {
 
     const result = await paymentAccounts(db as never, [c1, c2, c1, c3, c2], { onError })
     expect(calls).toHaveLength(3)
-    expect(result.get(c1)).toEqual({ bank_bin: "970436", account_number: "1111", account_name: "NGUYEN VAN A" })
+    expect(result.get(c1)).toEqual({
+      bank_bin: "970436",
+      account_number: "1111",
+      account_name: "NGUYEN VAN A",
+      tingee_va_account_number: null,
+      tingee_link_mode: null,
+    })
     expect(result.get(c2)).toBeNull()
     expect(result.has(c3)).toBe(false)
     expect(onError).toHaveBeenCalledTimes(1)

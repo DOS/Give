@@ -6,7 +6,11 @@ import { isIP } from "node:net"
 import { cookieName, isLocalhost } from "@/lib/auth/cookies"
 import type { Db } from "@/lib/campaigns"
 import { isStatusToken, type ContributionStatus } from "@/lib/contributions"
+import { resolvePayableBankAccount, type ResolvedPayableBankAccount } from "@/lib/payable-account"
+import type { OrganizerTingeeLinkMode } from "@/lib/tingee-links"
 import { isDonationCode } from "@/server/vietqr"
+
+export { resolvePayableBankAccount, type ResolvedPayableBankAccount }
 
 /**
  * Server side of the donate flow. Money tables are never selected with `*`
@@ -489,6 +493,10 @@ export interface PaymentAccount {
   bank_bin: string
   account_number: string
   account_name: string
+  /** Bank-issued automated receiving number when an active Tingee link exists, else null. */
+  tingee_va_account_number?: string | null
+  /** Active Tingee link mode (`"real_account"` or `"va"`), or null when unlinked / pre-migration. */
+  tingee_link_mode?: OrganizerTingeeLinkMode | null
 }
 
 interface PaymentAccountRow {
@@ -496,6 +504,22 @@ interface PaymentAccountRow {
   bank_bin: string | null
   account_number: string | null
   account_name: string | null
+  tingee_va_account_number?: unknown
+  tingee_link_mode?: unknown
+}
+
+const MISSING_COLUMN_CODES = new Set(["42703", "PGRST204"])
+const PAYMENT_ACCOUNT_BASE_SELECT = "channel, bank_bin, account_number, account_name"
+const PAYMENT_ACCOUNT_SELECT = `${PAYMENT_ACCOUNT_BASE_SELECT}, tingee_va_account_number, tingee_link_mode`
+
+function parseTingeeLinkMode(raw: unknown): OrganizerTingeeLinkMode | null {
+  return raw === "real_account" || raw === "va" ? raw : null
+}
+
+function parseTingeeVaAccountNumber(raw: unknown): string | null {
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  return trimmed !== "" ? trimmed : null
 }
 
 /**
@@ -506,16 +530,36 @@ interface PaymentAccountRow {
  * so the rule lives in the database only. Give shows bank transfers only, so
  * a wallet counts as no payment details. When there are none Give shows no
  * payment details at all, also for donations created earlier.
+ *
+ * Pre-migration resilience (DOS/Give#863): tolerates databases before
+ * `20270120000000_give_tingee_submerchant_and_va.sql` where
+ * `tingee_va_account_number` / `tingee_link_mode` are absent (`42703`/`PGRST204`).
  */
 export async function paymentAccount(service: Db, campaignId: string): Promise<PaymentAccount | null> {
-  const { data, error } = await service
+  const primary = await service
     .rpc("payment_account", { p_campaign_id: campaignId })
-    .select("channel, bank_bin, account_number, account_name")
+    .select(PAYMENT_ACCOUNT_SELECT)
     .maybeSingle()
-  if (error) throw error
-  const a = data as PaymentAccountRow | null
+  let rawData: unknown = primary.data
+  let rawError = primary.error
+  if (rawError && typeof rawError.code === "string" && MISSING_COLUMN_CODES.has(rawError.code)) {
+    const fallback = await service
+      .rpc("payment_account", { p_campaign_id: campaignId })
+      .select(PAYMENT_ACCOUNT_BASE_SELECT)
+      .maybeSingle()
+    rawData = fallback.data
+    rawError = fallback.error
+  }
+  if (rawError) throw rawError
+  const a = rawData as PaymentAccountRow | null
   if (!a || a.channel === "crypto" || !a.bank_bin || !a.account_number) return null
-  return { bank_bin: a.bank_bin, account_number: a.account_number, account_name: a.account_name ?? "" }
+  return {
+    bank_bin: a.bank_bin,
+    account_number: a.account_number,
+    account_name: a.account_name ?? "",
+    tingee_va_account_number: parseTingeeVaAccountNumber(a.tingee_va_account_number),
+    tingee_link_mode: parseTingeeLinkMode(a.tingee_link_mode),
+  }
 }
 
 /** Maximum concurrent give.payment_account RPCs in one batch lookup. */
