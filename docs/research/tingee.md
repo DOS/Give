@@ -13,6 +13,15 @@
 > organizers whose receiving account is at one of its 16 listed banks. Every
 > other bank, Techcombank included, stays on statement import. That covers
 > Give's Techcombank Business verification account (DOS/Give#46, #231).
+>
+> **Production status update (2026-12-18, Give v47–v48):** M2 Tingee is now
+> **LIVE on Production (`https://give.vn`)** under Master Merchant
+> `Công ty TNHH DOS` (`https://baas.tingee.vn`), with per-organizer
+> sub-merchant auto-provisioning, multi-tenant webhook allowlist, durable
+> reconcile staff alerts, and 15 enabled banks (4 real-account + 11 VA banks;
+> VietinBank, Techcombank, and Bảo Kim excluded). See **Section 11** below for
+> the live Production configuration and observed webhook sender IPs. Sections
+> 1–10 are preserved as the original 2026-11-18 desk research record.
 
 ## 1. Scope and method
 
@@ -797,6 +806,65 @@ account's outflows wait for a parser of its bank.
 - Whether an MB Thiện Nguyện account can be linked.
 - Whether the bank truncates Give's reference code on any Tingee bank.
 - Fees: plan price per merchant or per linked account, and bank-side VA fees.
+
+## 11. Production live status & webhook operational reference (2026-12-18)
+
+M2 Tingee Auto-Reconciliation is **LIVE on Production (`https://give.vn`)**
+across **Give v47** (`PR #861`, `8d77747f`, Vercel
+`dpl_EovuXN81XSJJE4wEj2SepHgM4ipW`, DB `DOS/DOS.Me#2938` `30eb5849`
+`20270119000000_give_tingee_reconcile_alerts.sql`) and **Give v48**
+(`PR #867`, `b2db8936`, Vercel `dpl_mVge4c9Z4W89WC6waiu5oetgDnUX`, DB
+`DOS/DOS.Me#2949` `3f60a6ae`
+`20270120000000_give_tingee_submerchant_and_va.sql`, `5,060/5,060` pgTAP tests
+across `68` suites). No secret tokens, API keys, passwords, or client IDs are
+recorded in this document.
+
+### 11.1 Production activation & live configuration
+
+- **Master Merchant:** `Công ty TNHH DOS` on `https://baas.tingee.vn`.
+- **Domain verification:** `give.vn` verified via DNS TXT record
+  `_tingee-verification.give.vn`.
+- **API authentication:** isolated `Give` API credentials active on Vercel
+  Production.
+- **Webhook endpoint (`Give Production M2`):**
+  `https://give.vn/api/webhooks/tingee`
+  - Event scope: `QR code` -> `Tất cả` + `Liên kết ngân hàng` ON.
+  - Retry policy: `10s` timeout / `5` retries / `60s` interval.
+  - Blacklist: empty.
+  - Auth: `Give` API credentials (HMAC-SHA512 verified before any DB lookup).
+  - Multi-tenant allowlist (`#862` / `PR #864` + `PR #866`): non-Give Master
+    Merchant payments, `bank-link`, and `bank-delete-va` events are silently
+    acknowledged (`200 {"code":"00","message":"Success"}`) with zero writes to
+    `give.inbound_events`; transient DB errors fail open.
+- **Per-organizer sub-merchant auto-provisioning (`#862`):** enabled via
+  `TINGEE_AUTO_PROVISION_SUB_MERCHANT=true` (fail-closed default `false`), with
+  pre-call DB schema readiness probe (`isSubMerchantSchemaReady`) and
+  cross-organizer `GIVE_TINGEE_MERCHANT_ID_IN_USE` collision protection.
+- **Enabled banks (`#863` / `PR #865`, `TINGEE_ENABLED_BANKS` — 15 banks):**
+  - **4 real-account banks:** ACB (`970416`, supports debit webhooks), TPBank
+    (`970423`), PGBank (`970430`), Co-opBank (`970446`).
+  - **11 VA-backed banks (automatic VA VietQR via `give.payment_account()`):**
+    MBBank (`970422`), BIDV (`970418`), Vietcombank (`970436`, personal accounts
+    only), OCB (`970448`), VPBank (`970432`, personal accounts only), Sacombank
+    (`970403`), Agribank (`970405`), VIB (`970441`), MSB (`970426`), HDBank
+    (`970437`), ShinhanBank (`970424`).
+  - **Explicitly excluded:** VietinBank (`970415`, no transfer content until
+    Dynamic QR/`billId` matching exists), Techcombank (`970407`, remains on
+    `statement_import`), and Bảo Kim (`BAOKIM`, e-wallet disallowed by D3).
+
+### 11.2 Observed Production webhook sender IPs (`baas.tingee.vn/webhook`)
+
+Public outbound IPs observed on Tingee's Production webhook configuration page
+(`baas.tingee.vn/webhook`, verified `2026-12-18`) for firewall/WAF reference
+(signature verification remains the primary security control):
+
+- `109.237.65.82`
+- `109.237.65.216`
+- `109.237.65.183`
+- `109.237.65.68`
+- `109.237.65.126`
+- `109.237.65.173`
+- `109.237.65.58`
 
 ## Sources
 
