@@ -8,6 +8,7 @@ import { CheckIcon, CodeIcon } from "@/components/ui/icons"
 import { resolveDisplayOrigin, siteOrigin } from "@/lib/auth/origin"
 import {
   buildOrganizerEmbedIframeCode,
+  buildOrganizerEmbedPath,
   EMBED_THEME_LABELS,
   EMBED_THEMES,
   ORGANIZER_EMBED_HEIGHT_COMPACT,
@@ -36,15 +37,20 @@ export function OrganizerEmbedDisclosure({
   origin?: string
   className?: string
 }) {
+  const [isOpen, setIsOpen] = useState(false)
   const [compact, setCompact] = useState(false)
   const [theme, setTheme] = useState<EmbedTheme>("light")
   const [status, setStatus] = useState<string | null>(null)
   const codeId = useId()
+  const detailsRef = useRef<HTMLDetailsElement | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mountedRef = useRef(true)
 
   useEffect(() => {
     mountedRef.current = true
+    if (detailsRef.current?.open) {
+      setIsOpen(true)
+    }
     return () => {
       mountedRef.current = false
       if (timerRef.current !== null) {
@@ -60,6 +66,16 @@ export function OrganizerEmbedDisclosure({
     () => ""
   )
   const origin = resolveDisplayOrigin(configuredOrigin, browserOrigin) ?? ""
+
+  const previewHeight = compact ? ORGANIZER_EMBED_HEIGHT_COMPACT : ORGANIZER_EMBED_HEIGHT_DEFAULT
+  const previewPath = buildOrganizerEmbedPath(handle, {
+    theme,
+    compact,
+  })
+  const cleanName = displayName.replace(/\s+/g, " ").trim()
+  const previewTitle = cleanName
+    ? `Xem trước huy hiệu minh bạch ${cleanName} · Give`
+    : "Xem trước huy hiệu minh bạch Give"
 
   const snippet = buildOrganizerEmbedIframeCode({
     handle,
@@ -90,7 +106,12 @@ export function OrganizerEmbedDisclosure({
   }
 
   return (
-    <details data-organizer-embed-disclosure className={clsx("group min-w-0", className)}>
+    <details
+      ref={detailsRef}
+      data-organizer-embed-disclosure
+      className={clsx("group min-w-0", className)}
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+    >
       <summary
         className={buttonClass({
           variant: "secondary",
@@ -162,6 +183,29 @@ export function OrganizerEmbedDisclosure({
           </div>
         </div>
 
+        {isOpen && (
+          <div className="space-y-2" data-organizer-embed-preview>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-fg">Xem trước trực tiếp</p>
+              <span className="text-sm text-muted tabular-nums">
+                {EMBED_THEME_LABELS[theme]} · {previewHeight}px
+              </span>
+            </div>
+            <div className="rounded-md bg-surface p-2">
+              <iframe
+                src={previewPath}
+                title={previewTitle}
+                width="100%"
+                height={previewHeight}
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                data-organizer-embed-preview-frame
+                className="block w-full rounded-md border-0 bg-bg"
+              />
+            </div>
+          </div>
+        )}
+
         <div>
           <label htmlFor={codeId} className="label">
             Mã nhúng iframe
@@ -177,7 +221,11 @@ export function OrganizerEmbedDisclosure({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={handleCopy} className={buttonClass({ variant: "secondary" })}>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className={buttonClass({ variant: "secondary", className: "max-sm:min-h-11 max-sm:w-full" })}
+          >
             {status?.startsWith("Đã") ? <CheckIcon /> : <CodeIcon />}
             Sao chép mã nhúng
           </button>

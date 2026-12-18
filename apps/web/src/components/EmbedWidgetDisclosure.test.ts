@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 import { act, createElement, type ComponentProps } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { createRoot, hydrateRoot, type Root } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EmbedWidgetDisclosure } from "./EmbedWidgetDisclosure"
+import { EmbedWidgetPanel } from "./EmbedWidgetPanel"
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined
@@ -91,6 +93,7 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
     })
     expect(container.querySelector("summary")?.textContent).toContain("Nhúng vào website / báo chí")
     expect(container.querySelector("textarea")).toBeNull()
+    expect(container.querySelector("iframe[data-embed-preview-frame]")).toBeNull()
     expect(container.querySelectorAll('div[role="group"] button')).toHaveLength(0)
   })
 
@@ -127,6 +130,15 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
       '<iframe src="https://give.vn/embed/xay-truong?ref=ab23cd45ef" title="Xây &quot;trường&quot; &amp; lớp &lt;mới&gt; · Give" width="100%" height="280" style="border:0;border-radius:6px;overflow:hidden" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>'
     )
 
+    const previewFrame = container.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")!
+    expect(previewFrame).not.toBeNull()
+    expect(previewFrame.getAttribute("src")).toBe("/embed/xay-truong?ref=ab23cd45ef")
+    expect(previewFrame.getAttribute("height")).toBe("280")
+    expect(previewFrame.getAttribute("loading")).toBe("lazy")
+    expect(previewFrame.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin")
+    expect(previewFrame.getAttribute("title")).toBe('Xem trước thẻ nhúng: Xây "trường" & lớp <mới> · Give')
+    expect(previewFrame.getAttribute("scrolling")).toBeNull()
+
     const compactBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Thu gọn"))!
     const darkBtn = [...container.querySelectorAll("button")].find((b) => b.textContent === "Tối")!
     act(() => {
@@ -138,6 +150,8 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
       'src="https://give.vn/embed/xay-truong?theme=dark&amp;compact=1&amp;ref=ab23cd45ef"'
     )
     expect(textarea.value).toContain('height="180"')
+    expect(previewFrame.getAttribute("src")).toBe("/embed/xay-truong?theme=dark&compact=1&ref=ab23cd45ef")
+    expect(previewFrame.getAttribute("height")).toBe("180")
 
     const copyBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Sao chép mã nhúng"))!
     await act(async () => {
@@ -175,6 +189,8 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
 
     const textarea = container.querySelector("textarea")!
     expect(textarea.value).toContain('src="https://give.vn/embed/xay-truong"')
+    const previewFrame = container.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")!
+    expect(previewFrame.getAttribute("src")).toBe("/embed/xay-truong")
 
     const copyBtn = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Sao chép mã nhúng"))!
     await act(async () => {
@@ -220,5 +236,37 @@ describe("EmbedWidgetDisclosure (DOS/Give#335 & #786)", () => {
     const textarea = container.querySelector("textarea")!
     expect(textarea.value).toContain('src="https://beta.give.vn/embed/xay-truong"')
     expect(textarea.value).not.toContain("vercel.app")
+    const previewFrame = container.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")!
+    expect(previewFrame.getAttribute("src")).toBe("/embed/xay-truong")
+  })
+
+  it("hydrates EmbedWidgetPanel live preview without hydration mismatch (DOS/Give#903)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    window.location.href = "https://beta.give.vn/chien-dich/xay-truong"
+
+    const props = {
+      slug: "xay-truong",
+      title: "Xây trường",
+      origin: "https://give-git-dev-metados.vercel.app",
+      ambassadorRef: "javascript:alert(1)",
+    }
+    const host = document.createElement("div")
+    host.innerHTML = renderToString(createElement(EmbedWidgetPanel, props))
+    document.body.append(host)
+
+    let hydrated: Root | undefined
+    await act(async () => {
+      hydrated = hydrateRoot(host, createElement(EmbedWidgetPanel, props))
+    })
+
+    const previewFrame = host.querySelector<HTMLIFrameElement>("iframe[data-embed-preview-frame]")!
+    expect(previewFrame).not.toBeNull()
+    expect(previewFrame.getAttribute("src")).toBe("/embed/xay-truong")
+    expect(previewFrame.getAttribute("height")).toBe("280")
+    expect(host.querySelector("textarea")?.value).toContain('src="https://beta.give.vn/embed/xay-truong"')
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    act(() => hydrated?.unmount())
+    host.remove()
   })
 })
