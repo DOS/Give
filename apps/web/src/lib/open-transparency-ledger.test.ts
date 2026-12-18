@@ -831,6 +831,7 @@ describe("M2 <60s realtime coverage in open-transparency-ledger (DOS/Give#893)",
     expect(json.summary.realtime_live_campaign_share_percent).toBe(50)
     expect(json.realtime_reconciliation).toEqual({
       enabled: true,
+      coverage_status: "available",
       sla_seconds: 60,
       enabled_bank_count: 1,
       real_account_bank_count: 1,
@@ -846,13 +847,28 @@ describe("M2 <60s realtime coverage in open-transparency-ledger (DOS/Give#893)",
     expect(json.campaigns.find((c) => c.id === "c-live-2")?.realtime_reconcile_enabled).toBe(false)
     expect(json.campaigns.find((c) => c.id === "c-closed-1")?.realtime_reconcile_enabled).toBe(false)
 
-    // 3. Fail-closed on missing service key / DB error without throwing
+    // 3. Fail-closed on PostgREST query error: marks coverageUnavailable (never caches or publishes false 0%)
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    state.serviceHandler = () => ({ error: { code: "57014", message: "statement timeout" } })
+    const queryDegraded = await loadOpenLedgerRealtimeCoverage(ledger)
+    expect(queryDegraded.isRealtimeEnabled).toBe(true)
+    expect(queryDegraded.coverageUnavailable).toBe(true)
+    expect(queryDegraded.realtimeLiveCampaignCount).toBeNull()
+    expect(queryDegraded.realtimeLiveCampaignSharePercent).toBeNull()
+    const degradedJson = buildOpenLedgerJsonPayload(ledger, queryDegraded)
+    expect(degradedJson.realtime_reconciliation.coverage_status).toBe("unavailable")
+    expect(degradedJson.summary.realtime_live_campaign_count).toBeNull()
+    expect(degradedJson.summary.realtime_live_campaign_share_percent).toBeNull()
+    expect(degradedJson.campaigns.find((c) => c.id === "c-live-1")?.realtime_reconcile_enabled).toBeNull()
+    expect(degradedJson.campaigns.find((c) => c.id === "c-closed-1")?.realtime_reconcile_enabled).toBe(false)
+
+    // 4. Fail-closed on missing service key without throwing
     state.throwOnDbService = true
-    const degraded = await loadOpenLedgerRealtimeCoverage(ledger)
-    expect(degraded.isRealtimeEnabled).toBe(true)
-    expect(degraded.realtimeLiveCampaignCount).toBe(0)
-    expect(degraded.realtimeLiveCampaignSharePercent).toBe(0)
-    expect(errSpy).toHaveBeenCalledTimes(1)
+    const keyDegraded = await loadOpenLedgerRealtimeCoverage(ledger)
+    expect(keyDegraded.isRealtimeEnabled).toBe(true)
+    expect(keyDegraded.coverageUnavailable).toBe(true)
+    expect(keyDegraded.realtimeLiveCampaignCount).toBeNull()
+    expect(keyDegraded.realtimeLiveCampaignSharePercent).toBeNull()
+    expect(errSpy).toHaveBeenCalled()
   })
 })

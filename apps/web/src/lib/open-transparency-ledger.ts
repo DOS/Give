@@ -219,17 +219,27 @@ export interface OpenLedgerRealtimeCoverage {
   readonly enabledBanks: readonly OpenLedgerRealtimeBankInfo[]
   /** Count of currently running (`status === "live"`) public campaigns in the ledger. */
   readonly liveCampaignCount: number
-  /** Count of `live` public campaigns with an active `<60s` Tingee link (0 in Safe Mode). */
-  readonly realtimeLiveCampaignCount: number
+  /**
+   * True when Tingee is configured (`isRealtimeEnabled === true`) and `liveCampaignCount > 0`,
+   * but the realtime link lookup failed transiently (DB error / missing service credentials).
+   * Callers MUST omit coverage UI and emit `null` counts/shares instead of a false `0` / `0%`.
+   */
+  readonly coverageUnavailable: boolean
+  /**
+   * Count of `live` public campaigns with an active `<60s` Tingee link:
+   * - `0` in Safe Mode or when verified `0` live campaigns are linked.
+   * - `null` when `coverageUnavailable === true` (never fabricate `0` on transient DB failure).
+   */
+  readonly realtimeLiveCampaignCount: number | null
   /**
    * Whole-number floored percentage (0..100) of `live` public campaigns with `<60s`
    * auto-reconciliation enabled:
-   * - `null` in Safe Mode or when `liveCampaignCount === 0` (never misleading `0%` or `NaN`).
+   * - `null` in Safe Mode, when `coverageUnavailable === true`, or when `liveCampaignCount === 0`.
    * - `100` only when `realtimeLiveCampaignCount === liveCampaignCount` (> 0).
    * - Capped at `99` whenever any `live` campaign is not realtime-linked.
    */
   readonly realtimeLiveCampaignSharePercent: number | null
-  /** Verified public `live` campaign IDs with active `<60s` Tingee links (empty in Safe Mode). */
+  /** Verified public `live` campaign IDs with active `<60s` Tingee links (empty in Safe Mode or when unavailable). */
   readonly realtimeCampaignIds: ReadonlySet<string>
 }
 
@@ -237,6 +247,7 @@ export interface ComputeOpenLedgerRealtimeCoverageInput {
   campaigns: readonly Pick<OpenLedgerCampaignEntry, "id" | "status">[]
   realtimeSummary: PublicTingeeRealtimeSummary
   realtimeCampaignIds: ReadonlySet<string>
+  coverageUnavailable?: boolean
 }
 
 export interface OpenLedgerJsonPayload {
@@ -257,7 +268,7 @@ export interface OpenLedgerJsonPayload {
   summary: {
     public_campaign_count: number
     live_campaign_count: number
-    realtime_live_campaign_count: number
+    realtime_live_campaign_count: number | null
     realtime_live_campaign_share_percent: number | null
     give_campaign_count: number
     back_campaign_count: number
@@ -277,6 +288,7 @@ export interface OpenLedgerJsonPayload {
   }
   realtime_reconciliation: {
     enabled: boolean
+    coverage_status: "available" | "unavailable" | "disabled"
     sla_seconds: 60 | null
     enabled_bank_count: number
     real_account_bank_count: number
@@ -289,7 +301,7 @@ export interface OpenLedgerJsonPayload {
       personal_account_only: boolean
     }>
     live_campaign_count: number
-    realtime_live_campaign_count: number
+    realtime_live_campaign_count: number | null
     realtime_live_campaign_share_percent: number | null
   }
   by_type: Array<{
@@ -353,7 +365,7 @@ export interface OpenLedgerJsonPayload {
     backers_count: number
     contributors_count: number
     has_impact_report: boolean
-    realtime_reconcile_enabled: boolean
+    realtime_reconcile_enabled: boolean | null
     ends_at: string | null
     created_at: string | null
     campaign_path: string
@@ -440,7 +452,7 @@ export function computeRealtimeCoverageSharePercent(
 export function computeOpenLedgerRealtimeCoverage(
   input: ComputeOpenLedgerRealtimeCoverageInput
 ): OpenLedgerRealtimeCoverage {
-  const { campaigns, realtimeSummary, realtimeCampaignIds } = input
+  const { campaigns, realtimeSummary, realtimeCampaignIds, coverageUnavailable = false } = input
   const liveIds = new Set<string>()
   for (const campaign of campaigns) {
     if (
@@ -457,12 +469,36 @@ export function computeOpenLedgerRealtimeCoverage(
   if (!realtimeSummary.isRealtimeEnabled) {
     return {
       isRealtimeEnabled: false,
+      coverageUnavailable: false,
       enabledBankCount: 0,
       realAccountBankCount: 0,
       vaBankCount: 0,
       enabledBanks: [],
       liveCampaignCount,
       realtimeLiveCampaignCount: 0,
+      realtimeLiveCampaignSharePercent: null,
+      realtimeCampaignIds: new Set<string>(),
+    }
+  }
+
+  const enabledBanks = realtimeSummary.enabledBanks.map((bank) => ({
+    bankBin: bank.bankBin,
+    code: bank.code,
+    name: bank.name,
+    linkMode: bank.linkMode,
+    personalAccountOnly: bank.personalAccountOnly,
+  }))
+
+  if (coverageUnavailable && liveCampaignCount > 0) {
+    return {
+      isRealtimeEnabled: true,
+      coverageUnavailable: true,
+      enabledBankCount: realtimeSummary.totalCount,
+      realAccountBankCount: realtimeSummary.realAccountCount,
+      vaBankCount: realtimeSummary.vaCount,
+      enabledBanks,
+      liveCampaignCount,
+      realtimeLiveCampaignCount: null,
       realtimeLiveCampaignSharePercent: null,
       realtimeCampaignIds: new Set<string>(),
     }
@@ -478,16 +514,11 @@ export function computeOpenLedgerRealtimeCoverage(
   const realtimeLiveCampaignCount = verifiedRealtimeIds.size
   return {
     isRealtimeEnabled: true,
+    coverageUnavailable: false,
     enabledBankCount: realtimeSummary.totalCount,
     realAccountBankCount: realtimeSummary.realAccountCount,
     vaBankCount: realtimeSummary.vaCount,
-    enabledBanks: realtimeSummary.enabledBanks.map((bank) => ({
-      bankBin: bank.bankBin,
-      code: bank.code,
-      name: bank.name,
-      linkMode: bank.linkMode,
-      personalAccountOnly: bank.personalAccountOnly,
-    })),
+    enabledBanks,
     liveCampaignCount,
     realtimeLiveCampaignCount,
     realtimeLiveCampaignSharePercent: computeRealtimeCoverageSharePercent(
@@ -997,13 +1028,80 @@ const getCachedOpenTransparencyLedger = unstable_cache(
   { revalidate: OPEN_LEDGER_REVALIDATE_SECONDS }
 )
 
+/**
+ * Wraps a Supabase client so we can reuse `listRealtimeCampaignIds()` verbatim
+ * while still detecting any PostgREST `{ error }` or rejected query that
+ * `listRealtimeCampaignIds()` catches internally. Throwing on observed errors
+ * guarantees `unstable_cache` NEVER caches a transient DB outage as `[]` for 300s.
+ */
+function observeSupabaseQueryErrors(service: Db): { db: Db; getError: () => unknown } {
+  let capturedError: unknown = null
+
+  const wrapBuilder = (target: unknown): unknown => {
+    if (typeof target !== "object" || target === null) return target
+    return new Proxy(target as Record<string, unknown>, {
+      get(obj, prop, receiver) {
+        if (prop === "then") {
+          const thenFn = Reflect.get(obj, prop, obj)
+          if (typeof thenFn !== "function") return thenFn
+          return (onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) =>
+            (thenFn as PromiseLike<unknown>["then"]).call(
+              obj,
+              (result: unknown) => {
+                if (
+                  capturedError === null &&
+                  typeof result === "object" &&
+                  result !== null &&
+                  "error" in result &&
+                  (result as { error?: unknown }).error != null
+                ) {
+                  capturedError = (result as { error?: unknown }).error
+                }
+                return onFulfilled ? onFulfilled(result) : result
+              },
+              (err: unknown) => {
+                if (capturedError === null) capturedError = err
+                if (onRejected) return onRejected(err)
+                throw err
+              }
+            )
+        }
+        const value = Reflect.get(obj, prop, obj)
+        if (typeof value === "function") {
+          return (...args: unknown[]) => wrapBuilder((value as (...a: unknown[]) => unknown).apply(obj, args))
+        }
+        return Reflect.get(obj, prop, receiver)
+      },
+    })
+  }
+
+  const db = new Proxy(service as unknown as Record<string, unknown>, {
+    get(obj, prop, receiver) {
+      if (prop === "from") {
+        const fromFn = Reflect.get(obj, prop, obj)
+        if (typeof fromFn === "function") {
+          return (...args: unknown[]) => wrapBuilder((fromFn as (...a: unknown[]) => unknown).apply(obj, args))
+        }
+      }
+      return Reflect.get(obj, prop, receiver)
+    },
+  }) as unknown as Db
+
+  return { db, getError: () => capturedError }
+}
+
 async function fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds: readonly string[]): Promise<string[]> {
   if (liveCampaignIds.length === 0) return []
   const service = dbService()
   if (isPlaceholderSupabaseClient(service)) {
     throw new Error("Supabase placeholder configuration cannot be contacted")
   }
-  const ids = await listRealtimeCampaignIds(service, liveCampaignIds)
+  const observed = observeSupabaseQueryErrors(service)
+  const ids = await listRealtimeCampaignIds(observed.db, liveCampaignIds)
+  const dbError = observed.getError()
+  if (dbError !== null) {
+    throw dbError instanceof Error ? dbError : new Error("Realtime reconciliation status query failed")
+  }
   return Array.from(ids).sort()
 }
 
@@ -1017,10 +1115,11 @@ async function fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds: readonly stri
  *   only when `realtimeSummary.isRealtimeEnabled === true`.
  * - In Safe Mode (`!realtimeSummary.isRealtimeEnabled`) or when `live` count is
  *   `0`, returns fail-closed zero coverage with ZERO `dbService()` calls.
- * - Throws inside the cached fetcher on missing service credentials / runtime
- *   errors so `unstable_cache` never caches an error as `[]` for 300s, while
- *   catching fail-closed here to return `0` linked campaigns without disrupting
- *   the ledger.
+ * - Throws inside the cached fetcher on missing service credentials OR any
+ *   observed Supabase query error so `unstable_cache` NEVER caches a transient
+ *   failure as `[]` for 300s; on failure returns `coverageUnavailable: true`
+ *   (`null` counts/shares) so public pages omit the strip and `ledger.json`
+ *   never publishes a false `0` / `0%`.
  */
 export async function loadOpenLedgerRealtimeCoverage(
   ledger: Pick<OpenTransparencyLedger, "campaigns">,
@@ -1064,6 +1163,7 @@ export async function loadOpenLedgerRealtimeCoverage(
   )
 
   let matchedIds: string[] = []
+  let coverageUnavailable = false
   try {
     matchedIds = await getCachedRealtimeLiveCampaignIds()
   } catch (cacheError: unknown) {
@@ -1072,18 +1172,19 @@ export async function loadOpenLedgerRealtimeCoverage(
         matchedIds = await fetchRealtimeLiveCampaignIdsDirect(liveCampaignIds)
       } catch (directError: unknown) {
         console.error("open-transparency-ledger: realtime reconciliation status lookup failed", directError)
-        matchedIds = []
+        coverageUnavailable = true
       }
     } else {
       console.error("open-transparency-ledger: cached realtime coverage lookup failed", cacheError)
-      matchedIds = []
+      coverageUnavailable = true
     }
   }
 
   return computeOpenLedgerRealtimeCoverage({
     campaigns: ledger.campaigns,
     realtimeSummary,
-    realtimeCampaignIds: new Set(Array.isArray(matchedIds) ? matchedIds : []),
+    realtimeCampaignIds: coverageUnavailable ? new Set() : new Set(Array.isArray(matchedIds) ? matchedIds : []),
+    coverageUnavailable,
   })
 }
 
@@ -1224,7 +1325,7 @@ export function buildOpenLedgerJsonPayload(
       disbursements_explained_formula:
         "floor(explained_out_vnd * 100 / disbursed_vnd), capped at 99 when unexplained_out_count > 0, null when disbursed_vnd = 0",
       realtime_coverage_formula:
-        "floor(realtime_live_campaign_count * 100 / live_campaign_count), capped at 99 when realtime_live_campaign_count < live_campaign_count, null when disabled or live_campaign_count = 0",
+        "floor(realtime_live_campaign_count * 100 / live_campaign_count), capped at 99 when realtime_live_campaign_count < live_campaign_count, null when disabled, unavailable, or live_campaign_count = 0",
       public_statuses: [...PUBLIC_STATUSES],
       zero_custody: true,
       pii_included: false,
@@ -1254,6 +1355,11 @@ export function buildOpenLedgerJsonPayload(
     },
     realtime_reconciliation: {
       enabled: coverage.isRealtimeEnabled,
+      coverage_status: !coverage.isRealtimeEnabled
+        ? "disabled"
+        : coverage.coverageUnavailable
+          ? "unavailable"
+          : "available",
       sla_seconds: coverage.isRealtimeEnabled ? 60 : null,
       enabled_bank_count: coverage.enabledBankCount,
       real_account_bank_count: coverage.realAccountBankCount,
@@ -1333,8 +1439,13 @@ export function buildOpenLedgerJsonPayload(
       backers_count: c.backersCount,
       contributors_count: c.contributorsCount,
       has_impact_report: c.hasImpactReport,
-      realtime_reconcile_enabled:
-        coverage.isRealtimeEnabled && c.status === "live" && coverage.realtimeCampaignIds.has(c.id),
+      realtime_reconcile_enabled: !coverage.isRealtimeEnabled
+        ? false
+        : coverage.coverageUnavailable
+          ? c.status === "live"
+            ? null
+            : false
+          : c.status === "live" && coverage.realtimeCampaignIds.has(c.id),
       ends_at: c.endsAt,
       created_at: c.createdAt,
       campaign_path: c.campaignPath,

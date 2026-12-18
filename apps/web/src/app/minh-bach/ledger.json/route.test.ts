@@ -215,6 +215,7 @@ describe("GET /minh-bach/ledger.json (DOS/Give#429)", () => {
     })
     expect(payload.realtime_reconciliation).toEqual({
       enabled: false,
+      coverage_status: "disabled",
       sla_seconds: null,
       enabled_bank_count: 0,
       real_account_bank_count: 0,
@@ -353,6 +354,7 @@ describe("GET /minh-bach/ledger.json (DOS/Give#429)", () => {
     })
     expect(payload.realtime_reconciliation).toEqual({
       enabled: true,
+      coverage_status: "available",
       sla_seconds: 60,
       enabled_bank_count: 2,
       real_account_bank_count: 2,
@@ -375,19 +377,23 @@ describe("GET /minh-bach/ledger.json (DOS/Give#429)", () => {
     expect(raw).not.toContain("acct-rt-secret-id")
     expect(raw).not.toContain("c-draft")
 
-    // Fail-closed on service DB error: still returns HTTP 200 with 0 linked realtime campaigns
+    // Fail-closed on service DB error: still returns HTTP 200 with null/unavailable coverage (never false 0%)
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     state.serviceHandler = () => ({ error: { code: "42P01", message: "relation tingee_links does not exist" } })
     const degradedRes = await GET()
     expect(degradedRes.status).toBe(200)
     const degraded = await degradedRes.json()
-    expect(degraded.summary.realtime_live_campaign_count).toBe(0)
-    expect(degraded.summary.realtime_live_campaign_share_percent).toBe(0)
-    expect(degraded.realtime_reconciliation.realtime_live_campaign_count).toBe(0)
-    expect(
-      degraded.campaigns.every((c: { realtime_reconcile_enabled: boolean }) => !c.realtime_reconcile_enabled)
-    ).toBe(true)
+    expect(degraded.summary.realtime_live_campaign_count).toBeNull()
+    expect(degraded.summary.realtime_live_campaign_share_percent).toBeNull()
+    expect(degraded.realtime_reconciliation.coverage_status).toBe("unavailable")
+    expect(degraded.realtime_reconciliation.realtime_live_campaign_count).toBeNull()
+    expect(degraded.realtime_reconciliation.realtime_live_campaign_share_percent).toBeNull()
+    expect(degraded.campaigns.find((c: { id: string }) => c.id === "c-live-rt")?.realtime_reconcile_enabled).toBeNull()
+    expect(degraded.campaigns.find((c: { id: string }) => c.id === "c-live-csv")?.realtime_reconcile_enabled).toBeNull()
+    expect(degraded.campaigns.find((c: { id: string }) => c.id === "c-closed")?.realtime_reconcile_enabled).toBe(false)
     expect(warnSpy).toHaveBeenCalled()
+    expect(errSpy).toHaveBeenCalled()
   })
 
   it("fails closed with 503 JSON error and Cache-Control: no-store on DB error", async () => {

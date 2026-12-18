@@ -41,6 +41,7 @@ vi.mock("@/lib/open-transparency-ledger", async (importOriginal) => {
           campaigns: ledger.campaigns,
           realtimeSummary,
           realtimeCampaignIds: state.realtimeCoverage.realtimeCampaignIds,
+          coverageUnavailable: state.realtimeCoverage.coverageUnavailable,
         })
       }
       return actual.computeOpenLedgerRealtimeCoverage({
@@ -455,6 +456,7 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
     state.openLedger = sampleLedger
     state.realtimeCoverage = {
       isRealtimeEnabled: true,
+      coverageUnavailable: false,
       enabledBankCount: 1,
       realAccountBankCount: 1,
       vaBankCount: 0,
@@ -515,7 +517,19 @@ describe("TransparencyPage (/minh-bach, DOS/Give#376)", () => {
       "0 chiến dịch đang gây quỹ"
     )
 
-    // 5. DB unavailable (openLedger === null) -> omits coverage strip cleanly
+    // 5. Transient realtime lookup failure (coverageUnavailable === true) -> omits strip instead of false 0/N
+    state.openLedger = sampleLedger
+    state.realtimeCoverage = {
+      ...state.realtimeCoverage,
+      coverageUnavailable: true,
+      realtimeLiveCampaignCount: null,
+      realtimeLiveCampaignSharePercent: null,
+      realtimeCampaignIds: new Set(),
+    }
+    const lookupUnavailableRender = await renderPage()
+    expect(lookupUnavailableRender.doc.querySelector("[data-realtime-coverage]")).toBeNull()
+
+    // 6. DB unavailable (openLedger === null) -> omits coverage strip cleanly
     state.openLedger = null
     const unavailableRender = await renderPage()
     expect(unavailableRender.doc.querySelector("[data-realtime-coverage]")).toBeNull()

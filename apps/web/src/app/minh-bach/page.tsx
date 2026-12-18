@@ -611,7 +611,10 @@ function PlatformLedgerStrip({
       {stats !== null &&
         realtime.isRealtimeEnabled &&
         realtimeCoverage !== null &&
-        realtimeCoverage.isRealtimeEnabled && <RealtimeCoverageStrip realtime={realtime} coverage={realtimeCoverage} />}
+        realtimeCoverage.isRealtimeEnabled &&
+        !realtimeCoverage.coverageUnavailable && (
+          <RealtimeCoverageStrip realtime={realtime} coverage={realtimeCoverage} />
+        )}
 
       {scopeNotes.length > 0 && (
         <p className="mt-4 border-t border-border pt-3 text-sm text-muted" data-ledger-scope-notes>
@@ -629,6 +632,9 @@ function RealtimeCoverageStrip({
   realtime: PublicTingeeRealtimeSummary
   coverage: OpenLedgerRealtimeCoverage
 }) {
+  if (coverage.coverageUnavailable || coverage.realtimeLiveCampaignCount === null) {
+    return null
+  }
   const hasLive = coverage.liveCampaignCount > 0
   const hasLinked = coverage.realtimeLiveCampaignCount > 0
   const state = hasLinked ? "active" : hasLive ? "zero" : "empty"
