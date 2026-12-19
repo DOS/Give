@@ -20,6 +20,7 @@ import { isSessionRejected } from "@/server/contributions"
 
 import { AdminPage } from "../_components/ui"
 import { AdminEmailsWorkbench } from "./AdminEmailsWorkbench"
+import { buildOnboardingEmailPreviews } from "./onboarding-preview"
 
 export const metadata: Metadata = {
   title: "Giám sát gửi email",
@@ -62,6 +63,7 @@ export default async function AdminEmailsPage({
 
   const workbench: AdminEmailWorkbenchData = await fetchAdminEmailWorkbench(dbService())
   const filteredItems = filterAndSortAdminEmailItems(workbench.items, filters)
+  const onboardingPreviews = buildOnboardingEmailPreviews()
   const hasFilters = hasActiveAdminEmailFilters(filters)
   const exportHref = adminEmailExportHref(filters)
   const exportFilename = adminEmailExportFilename(filters)
@@ -89,7 +91,12 @@ export default async function AdminEmailsPage({
         </p>
       }
     >
-      <AdminEmailsWorkbench workbench={workbench} filters={filters} filteredItems={filteredItems} />
+      <AdminEmailsWorkbench
+        workbench={workbench}
+        filters={filters}
+        filteredItems={filteredItems}
+        onboardingPreviews={onboardingPreviews}
+      />
     </AdminPage>
   )
 }

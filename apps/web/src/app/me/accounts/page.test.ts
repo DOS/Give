@@ -1091,4 +1091,68 @@ describe("/me/accounts page (DOS/Give#454)", () => {
     expect(mixedChecklistText).toContain("Có thể bật <60 giây")
     expect(mixedChecklistText).not.toContain("TK tự động <60 giây")
   })
+
+  it("renders progressive-disclosure first-account InfoTips in both readiness checklist and register form across Safe Mode and 15-bank M2 config (DOS/Give#969)", async () => {
+    // 1. Safe Mode: mentions Give <no-reply@give.vn> 3-step guide + 47 NAPAS banks, omits <60s & 15-bank claims
+    vi.stubEnv("TINGEE_CLIENT_ID", "")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "")
+
+    const safeRender = await render()
+    expect(state.dbServiceCalls).toBe(0)
+    const safeChecklistTip = safeRender.doc.querySelector("#readiness-first-account-info")
+    const safeFormTip = safeRender.doc.querySelector("#register_account_next_steps_info")
+    expect(safeChecklistTip?.getAttribute("data-slot")).toBe("infotip-popover")
+    expect(safeFormTip?.getAttribute("data-slot")).toBe("infotip-popover")
+
+    for (const tipText of [safeChecklistTip?.textContent ?? "", safeFormTip?.textContent ?? ""]) {
+      expect(tipText).toContain("Give <no-reply@give.vn>")
+      expect(tipText).toContain("3 bước")
+      expect(tipText).toContain("DOS.ID")
+      expect(tipText).toContain(`${BANKS.length} ngân hàng NAPAS`)
+      expect(tipText).toContain("CSV/Excel")
+      expect(tipText).not.toContain("60 giây")
+      expect(tipText).not.toContain("<60")
+      expect(tipText).not.toContain("15 ngân hàng")
+      expect(tipText).not.toContain("Tingee")
+      expect(tipText).not.toMatch(/gộp/i)
+    }
+
+    // Distinct accessible trigger labels & unique DOM IDs
+    const safeChecklistLabel =
+      safeRender.doc.querySelector('[popovertarget="readiness-first-account-info"]')?.getAttribute("aria-label") ?? ""
+    const safeFormLabel =
+      safeRender.doc.querySelector('[popovertarget="register_account_next_steps_info"]')?.getAttribute("aria-label") ??
+      ""
+    expect(safeChecklistLabel.length).toBeGreaterThan(10)
+    expect(safeFormLabel.length).toBeGreaterThan(10)
+    expect(safeChecklistLabel).not.toBe(safeFormLabel)
+    const safeIds = Array.from(safeRender.doc.querySelectorAll("[id]")).map((el) => el.id)
+    expect(new Set(safeIds).size).toBe(safeIds.length)
+
+    // 2. Full 15-bank M2 config: cross-references 15 <60s banks + 47 NAPAS banks with zero banned jargon
+    const all15Bins = TINGEE_BANKS.filter((bank) => isTingeeLinkableBankBin(bank.bankBin)).map((bank) => bank.bankBin)
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-969")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-969")
+    vi.stubEnv("TINGEE_MERCHANT_ID", "1042")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", all15Bins.join(","))
+
+    const m2Render = await render()
+    expect(state.dbServiceCalls).toBe(0)
+    const m2ChecklistTip = m2Render.doc.querySelector("#readiness-first-account-info")?.textContent ?? ""
+    const m2FormTip = m2Render.doc.querySelector("#register_account_next_steps_info")?.textContent ?? ""
+    for (const tipText of [m2ChecklistTip, m2FormTip]) {
+      expect(tipText).toContain("Give <no-reply@give.vn>")
+      expect(tipText).toContain("3 bước")
+      expect(tipText).toContain(`${all15Bins.length} ngân hàng`)
+      expect(tipText).toContain("dưới 60 giây")
+      expect(tipText).toContain(`${BANKS.length} ngân hàng NAPAS`)
+      expect(tipText).toContain("CSV/Excel")
+      expect(tipText).not.toMatch(/gộp/i)
+      expect(tipText).not.toMatch(/\bVA\b/)
+    }
+    expect(m2Render.html).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+    )
+  })
 })

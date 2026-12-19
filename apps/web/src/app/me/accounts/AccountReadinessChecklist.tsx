@@ -90,6 +90,42 @@ export interface OrganizerReadinessPlan {
 }
 
 /**
+ * Builds plain-Vietnamese progressive-disclosure `<InfoTip>` copy for Step 1
+ * (first receiving account registration, DOS/Give#969). Clarifies the one-time
+ * 3-step organizer guide email from `Give <no-reply@give.vn>` and truthfully
+ * cross-references runtime-enabled `<60s` auto-reconcile banks vs. all NAPAS
+ * banks via CSV/Excel statement import (Safe-Mode clean, zero hardcoded counts).
+ */
+export function buildFirstAccountInfoCopy(realtimeSummary: PublicTingeeRealtimeSummary): {
+  label: string
+  text: string
+} {
+  const napasBankCount = COUNT.format(BANKS.length)
+  const emailSentence =
+    "Khai báo tài khoản nhận đầu tiên cũng tự động gửi một lần duy nhất email hướng dẫn 3 bước cho người tổ chức từ Give <no-reply@give.vn> (riêng biệt với email đăng ký tài khoản DOS.ID)."
+
+  if (!realtimeSummary.isRealtimeEnabled) {
+    return {
+      label: `Giải thích email hướng dẫn 3 bước và ${napasBankCount} ngân hàng NAPAS khi khai báo tài khoản đầu tiên`,
+      text: `${emailSentence} Toàn bộ ${napasBankCount} ngân hàng NAPAS đều được hỗ trợ nhận ủng hộ trực tiếp qua VietQR và đối soát minh bạch qua sao kê CSV/Excel.`,
+    }
+  }
+
+  const totalCount = COUNT.format(realtimeSummary.totalCount)
+  if (realtimeSummary.totalCount === 1) {
+    return {
+      label: `Giải thích email hướng dẫn 3 bước và đối soát tự động dưới 60 giây cho ${realtimeSummary.scopePhrase}`,
+      text: `${emailSentence} Bạn có thể chọn ${realtimeSummary.scopePhrase} để bật đối soát tự động dưới 60 giây sau khi xác minh (xem chi tiết ở Bước 3), hoặc dùng bất kỳ ngân hàng nào trong ${napasBankCount} ngân hàng NAPAS qua sao kê CSV/Excel.`,
+    }
+  }
+
+  return {
+    label: `Giải thích email hướng dẫn 3 bước và ${totalCount} ngân hàng đối soát tự động dưới 60 giây`,
+    text: `${emailSentence} Bạn có thể chọn một trong ${totalCount} ngân hàng hỗ trợ để bật đối soát tự động dưới 60 giây sau khi xác minh (xem chi tiết ở Bước 3), hoặc dùng bất kỳ ngân hàng nào trong ${napasBankCount} ngân hàng NAPAS qua sao kê CSV/Excel.`,
+  }
+}
+
+/**
  * Builds plain-Vietnamese progressive-disclosure `<InfoTip>` copy strictly from
  * runtime `PublicTingeeRealtimeSummary` and `BANKS.length` (zero hardcoded bank
  * counts, zero engineering jargon, Safe-Mode clean).
@@ -194,6 +230,12 @@ export function buildOrganizerReadinessPlan({
 }): OrganizerReadinessPlan {
   const napasBankCount = COUNT.format(BANKS.length)
   const hasUsableVerified = readiness.usableVerifiedAccounts > 0
+  const firstAccountInfoCopy = buildFirstAccountInfoCopy(realtimeSummary)
+  const firstAccountInfoTip = {
+    id: "readiness-first-account-info",
+    label: firstAccountInfoCopy.label,
+    text: firstAccountInfoCopy.text,
+  }
   const infoCopy = buildReconciliationInfoCopy(realtimeSummary)
 
   // Step 1: Add a dedicated zero-custody VietQR receiving bank account
@@ -207,6 +249,7 @@ export function buildOrganizerReadinessPlan({
           status: "done",
           statusLabel: `${COUNT.format(readiness.totalAccounts)} tài khoản`,
           badgeTone: "brand",
+          infoTip: firstAccountInfoTip,
         }
       : {
           id: "declare_account",
@@ -217,6 +260,7 @@ export function buildOrganizerReadinessPlan({
           status: "current",
           statusLabel: "Cần thực hiện",
           badgeTone: "info",
+          infoTip: firstAccountInfoTip,
         }
 
   // Step 2: Verify ownership of the receiving account

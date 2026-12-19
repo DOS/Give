@@ -1022,4 +1022,51 @@ describe("sessionStorage launch draft handoff & legacy ?title= compatibility (DO
       root = createRoot(container)
     }
   })
+
+  it("renders progressive-disclosure InfoTip guidance for private draft & one-time Give <no-reply@give.vn> 3-step email on both StartCampaignForm and PublicLaunchStepPreview (DOS/Give#969)", () => {
+    renderForm()
+
+    const formTrigger = container.querySelector<HTMLButtonElement>(
+      'button[data-slot="infotip-trigger"][popovertarget="start_campaign_next_steps_info"]'
+    )
+    const formPopover = container.querySelector("#start_campaign_next_steps_info")
+    expect(formTrigger).not.toBeNull()
+    expect((formTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+    expect(formPopover?.getAttribute("data-slot")).toBe("infotip-popover")
+    const formText = formPopover?.textContent ?? ""
+    expect(formText).toContain("bản nháp riêng tư")
+    expect(formText).toContain("chưa công khai")
+    expect(formText).toContain("một lần duy nhất")
+    expect(formText).toContain("3 bước")
+    expect(formText).toContain("Give <no-reply@give.vn>")
+    expect(formText).toContain("DOS.ID")
+    expect(formText).not.toMatch(/gộp/i)
+
+    act(() => {
+      root.render(
+        createElement(PublicLaunchStepPreview, {
+          initialDraft: parseLaunchDraftSearchParams(undefined),
+        })
+      )
+    })
+
+    const previewTrigger = container.querySelector<HTMLButtonElement>(
+      'button[data-slot="infotip-trigger"][popovertarget="public_launch_next_steps_info"]'
+    )
+    const previewPopover = container.querySelector("#public_launch_next_steps_info")
+    expect(previewTrigger).not.toBeNull()
+    expect((previewTrigger?.getAttribute("aria-label") ?? "").length).toBeGreaterThan(10)
+    expect(previewPopover?.getAttribute("data-slot")).toBe("infotip-popover")
+    const previewText = previewPopover?.textContent ?? ""
+    expect(previewText).toContain("bản nháp riêng tư")
+    expect(previewText).toContain("chưa công khai")
+    expect(previewText).toContain("một lần duy nhất")
+    expect(previewText).toContain("3 bước")
+    expect(previewText).toContain("Give <no-reply@give.vn>")
+    expect(previewText).toContain("DOS.ID")
+    expect(previewText).not.toMatch(/gộp/i)
+    expect(container.innerHTML).not.toMatch(
+      /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+    )
+  })
 })

@@ -49,7 +49,11 @@ import { MePage } from "../_components/MePage"
 import { checkInputClass, checkLabelClass } from "../_components/Panel"
 
 import { AccountLifecycleWorkbench, type BindChoice } from "./AccountLifecycleWorkbench"
-import { AccountReadinessChecklist, type AccountReadinessMetrics } from "./AccountReadinessChecklist"
+import {
+  AccountReadinessChecklist,
+  buildFirstAccountInfoCopy,
+  type AccountReadinessMetrics,
+} from "./AccountReadinessChecklist"
 import { registerAccount } from "./actions"
 import { buildBankSelectInfoCopy, buildBankSelectModel } from "./bank-select-groups"
 
@@ -136,6 +140,7 @@ export default async function MyAccountsPage({
     : SAFE_MODE_TINGEE_SUMMARY
   const bankSelectModel = buildBankSelectModel(tingeeUiConfig)
   const bankSelectInfoCopy = buildBankSelectInfoCopy(bankSelectModel)
+  const firstAccountInfoCopy = buildFirstAccountInfoCopy(realtimeSummary)
 
   const { organizer, accounts, campaigns, swaps, items, summary, isTruncated, truncationFlags } = data
 
@@ -433,7 +438,19 @@ export default async function MyAccountsPage({
               placeholder="https://"
             />
           </div>
-          <SubmitButton className={buttonClass()}>Khai báo tài khoản</SubmitButton>
+          <div className="flex flex-wrap items-center gap-3">
+            <SubmitButton className={buttonClass()}>Khai báo tài khoản</SubmitButton>
+            <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+              <span>Lưu ở trạng thái chờ xác minh</span>
+              <InfoTip
+                id="register_account_next_steps_info"
+                variant="info"
+                label="Giải thích quy trình xác minh, email hướng dẫn 3 bước và ngân hàng hỗ trợ sau khi khai báo tài khoản"
+              >
+                {firstAccountInfoCopy.text}
+              </InfoTip>
+            </span>
+          </div>
         </ActionForm>
       </section>
     </MePage>

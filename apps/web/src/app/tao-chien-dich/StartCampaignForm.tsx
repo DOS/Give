@@ -458,7 +458,21 @@ export function StartCampaignForm({
         headingLevel="h3"
       />
 
-      <SubmitButton>Tạo bản nháp</SubmitButton>
+      <div className="flex flex-wrap items-center gap-3">
+        <SubmitButton>Tạo bản nháp</SubmitButton>
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted">
+          <span>Lưu ở chế độ bản nháp riêng tư</span>
+          <InfoTip
+            id="start_campaign_next_steps_info"
+            variant="info"
+            label="Giải thích trạng thái bản nháp riêng tư và email hướng dẫn 3 bước cho người tổ chức"
+          >
+            Chiến dịch mới được lưu ở chế độ bản nháp riêng tư (chưa công khai) để bạn bổ sung câu chuyện và gắn tài
+            khoản nhận tiền. Lần đầu khởi tạo, Give.vn cũng tự động gửi một lần duy nhất email hướng dẫn 3 bước từ Give
+            &lt;no-reply@give.vn&gt; (riêng biệt với email đăng ký tài khoản DOS.ID).
+          </InfoTip>
+        </span>
+      </div>
     </ActionForm>
   )
 }
