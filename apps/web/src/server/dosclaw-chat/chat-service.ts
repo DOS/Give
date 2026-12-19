@@ -243,8 +243,12 @@ interface AuthorizedActor {
 
 function resolveDosClawMember(
   actorHash: string,
-  env: Readonly<Record<string, string | undefined>>
+  env: Readonly<Record<string, string | undefined>>,
+  config: DosClawConfig
 ): string | undefined {
+  if (config.authMode === "agent_api_key") {
+    return actorHash
+  }
   return env.DOSCLAW_MEMBER_MODE?.trim().toLowerCase() === "true" ? actorHash : undefined
 }
 
@@ -710,7 +714,7 @@ export async function createAssistantSession(
 
   if (dosClawConfig) {
     const createSessionFn = deps.createDosClawSessionImpl ?? createDosClawSession
-    const member = resolveDosClawMember(actor.actorHash, env)
+    const member = resolveDosClawMember(actor.actorHash, env, dosClawConfig)
     const created = await createSessionFn(dosClawConfig, { member, now, randomUUID: nextUuid })
     if (created.status === "ok") {
       provider = "dosclaw"
@@ -854,8 +858,21 @@ export async function prepareAssistantTurn(
 
 function mapStreamErrorMessageVi(code: string | undefined): string {
   switch (code) {
+    case "invalid_request_error":
+      return "Yêu cầu gửi đến trợ lý không hợp lệ. Vui lòng kiểm tra nội dung tin nhắn và thử lại."
+    case "authentication_error":
+      return "Kết nối trợ lý AI tạm thời gặp lỗi xác thực. Vui lòng thử lại sau."
+    case "not_found_error":
+      return "Phiên trò chuyện đã hết hạn hoặc không còn tồn tại. Vui lòng tạo phiên mới để tiếp tục."
     case "session_busy":
       return "Phiên trò chuyện đang xử lý câu hỏi trước đó. Vui lòng đợi hoàn tất rồi thử lại."
+    case "rate_limit_error":
+      return "Bạn đang gửi yêu cầu quá nhanh. Vui lòng đợi giây lát rồi thử lại."
+    case "agent_error":
+    case "stream_interrupted":
+      return "Phản hồi từ trợ lý bị gián đoạn giữa chừng. Vui lòng thử gửi lại câu hỏi."
+    case "unavailable":
+      return "Trợ lý AI tạm thời gián đoạn. Vui lòng thử lại sau ít phút."
     case "turn_timeout":
     case "stream_idle":
       return "Trợ lý mất quá nhiều thời gian để phản hồi. Vui lòng thử gửi lại câu hỏi ngắn gọn hơn."
@@ -926,7 +943,7 @@ export async function executeAssistantTurnStream(
   })
 
   const streamFn = deps.streamDosClawTurnImpl ?? streamDosClawTurn
-  const member = resolveDosClawMember(turn.actor.actorHash, env)
+  const member = resolveDosClawMember(turn.actor.actorHash, env, dosClawConfig)
 
   let emittedAssistantEvent = false
   let emittedErrorEvent = false
@@ -965,7 +982,12 @@ export async function executeAssistantTurnStream(
     return
   }
 
-  if ((result.status === "agent_starting" || result.status === "agent_unavailable") && !emittedAssistantEvent) {
+  if (
+    (result.status === "agent_starting" ||
+      result.status === "agent_unavailable" ||
+      (result.status === "error" && result.httpStatus === 503 && result.code === "unavailable")) &&
+    !emittedAssistantEvent
+  ) {
     const notice =
       result.status === "agent_starting"
         ? "Trợ lý AI DOS Claw đang khởi động — dưới đây là hướng dẫn nhanh tiếng Việt từ Give:"
@@ -1026,7 +1048,7 @@ export async function listAssistantSessionEvents(
   }
 
   const getEventsFn = deps.getDosClawSessionEventsImpl ?? getDosClawSessionEvents
-  const member = resolveDosClawMember(auth.actor.actorHash, env)
+  const member = resolveDosClawMember(auth.actor.actorHash, env, dosClawConfig)
   const result = await getEventsFn(dosClawConfig, {
     sessionId: auth.claims.sid,
     member,
@@ -1045,6 +1067,25 @@ export async function listAssistantSessionEvents(
       error: result.status,
       retryAfterSeconds: result.retryAfterSeconds ?? 30,
       messageVi: "Trợ lý AI tạm thời chưa sẵn sàng để tải lịch sử trò chuyện.",
+    }
+  }
+
+  if (result.status === "error" && result.httpStatus === 429) {
+    return {
+      ok: false,
+      status: 429,
+      error: result.code ?? "rate_limit_error",
+      retryAfterSeconds: result.retryAfterSeconds ?? 15,
+      messageVi: "Bạn đang tải lịch sử quá nhanh. Vui lòng đợi giây lát rồi thử lại.",
+    }
+  }
+
+  if (result.status === "error" && result.httpStatus === 404) {
+    return {
+      ok: false,
+      status: 404,
+      error: result.code ?? "not_found_error",
+      messageVi: "Phiên trò chuyện đã hết hạn hoặc không còn tồn tại.",
     }
   }
 
@@ -1095,7 +1136,7 @@ export async function interruptAssistantSessionRun(
   }
 
   const interruptFn = deps.interruptDosClawRunImpl ?? interruptDosClawRun
-  const member = resolveDosClawMember(auth.actor.actorHash, env)
+  const member = resolveDosClawMember(auth.actor.actorHash, env, dosClawConfig)
   const result = await interruptFn(dosClawConfig, {
     sessionId: auth.claims.sid,
     runId: cleanRunId,
@@ -1115,6 +1156,25 @@ export async function interruptAssistantSessionRun(
       error: result.status,
       retryAfterSeconds: result.retryAfterSeconds ?? 30,
       messageVi: "Không thể gửi yêu cầu dừng lúc này vì trợ lý AI đang ngoại tuyến.",
+    }
+  }
+
+  if (result.status === "error" && result.httpStatus === 429) {
+    return {
+      ok: false,
+      status: 429,
+      error: result.code ?? "rate_limit_error",
+      retryAfterSeconds: result.retryAfterSeconds ?? 15,
+      messageVi: "Bạn đang gửi yêu cầu dừng quá nhanh. Vui lòng đợi giây lát rồi thử lại.",
+    }
+  }
+
+  if (result.status === "error" && result.httpStatus === 404) {
+    return {
+      ok: false,
+      status: 404,
+      error: result.code ?? "not_found_error",
+      messageVi: "Phiên trò chuyện đã hết hạn hoặc không còn tồn tại.",
     }
   }
 
