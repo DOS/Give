@@ -200,6 +200,116 @@ export const EMAIL_SORT_LABELS: Readonly<Record<EmailSortOption, string>> = {
   expires_asc: "Sắp hết hạn nhất",
 }
 
+export const ONBOARDING_EMAIL_KINDS = ["give_welcome", "organizer_welcome"] as const
+export type OnboardingEmailKind = (typeof ONBOARDING_EMAIL_KINDS)[number]
+
+export const ONBOARDING_EMAIL_LABELS: Readonly<Record<OnboardingEmailKind, string>> = {
+  give_welcome: "Chào mừng Give.vn",
+  organizer_welcome: "Hướng dẫn Người tổ chức",
+}
+
+export interface OnboardingEmailKindStats {
+  kind: OnboardingEmailKind
+  label: string
+  /** Count of `sent` items present in the loaded snapshot (0 for actionable-only queue loads). */
+  sent: number
+  /** Count of loaded `pending` / `retrying` / `held` / `sending` items. */
+  pendingRetrying: number
+  /** Subset of `pendingRetrying` held by SES throttle. */
+  held: number
+  /** Subset of `pendingRetrying` retrying after a failed attempt. */
+  retrying: number
+  /** Count of loaded `dead` items. */
+  dead: number
+  /** Total actionable (`pendingRetrying + dead`) items loaded for this kind. */
+  actionable: number
+  /** Total loaded items (`sent + pendingRetrying + dead`) for this kind. */
+  total: number
+}
+
+export interface OnboardingEmailSummary {
+  giveWelcome: OnboardingEmailKindStats
+  organizerWelcome: OnboardingEmailKindStats
+  byKind: Readonly<Record<OnboardingEmailKind, OnboardingEmailKindStats>>
+  items: readonly OnboardingEmailKindStats[]
+  totalSent: number
+  totalPendingRetrying: number
+  totalDead: number
+  totalActionable: number
+}
+
+export type OnboardingEmailSummaryItem = Pick<AdminEmailMonitorItem, "kind" | "status"> & {
+  bucket?: EmailQueueBucket
+}
+
+function emptyOnboardingKindStats(kind: OnboardingEmailKind): OnboardingEmailKindStats {
+  return {
+    kind,
+    label: ONBOARDING_EMAIL_LABELS[kind],
+    sent: 0,
+    pendingRetrying: 0,
+    held: 0,
+    retrying: 0,
+    dead: 0,
+    actionable: 0,
+    total: 0,
+  }
+}
+
+/**
+ * Aggregates deliverability stats for Give.vn's two dedicated onboarding email
+ * kinds (`give_welcome` & `organizer_welcome`) strictly from already-fetched
+ * `workbench.items` (ZERO extra DB queries; DOS/Give#968).
+ */
+export function computeOnboardingEmailSummary(items: readonly OnboardingEmailSummaryItem[]): OnboardingEmailSummary {
+  const byKind: Record<OnboardingEmailKind, OnboardingEmailKindStats> = {
+    give_welcome: emptyOnboardingKindStats("give_welcome"),
+    organizer_welcome: emptyOnboardingKindStats("organizer_welcome"),
+  }
+
+  for (const item of items) {
+    if (item.kind !== "give_welcome" && item.kind !== "organizer_welcome") continue
+    const target = byKind[item.kind]
+
+    if (item.status === "sent") {
+      target.sent += 1
+      target.total += 1
+    } else if (item.status === "skipped") {
+      continue
+    } else if (item.status === "dead" || item.bucket === "dead") {
+      target.dead += 1
+      target.actionable += 1
+      target.total += 1
+    } else if (item.bucket === "held") {
+      target.held += 1
+      target.pendingRetrying += 1
+      target.actionable += 1
+      target.total += 1
+    } else if (item.bucket === "retrying") {
+      target.retrying += 1
+      target.pendingRetrying += 1
+      target.actionable += 1
+      target.total += 1
+    } else if (item.status === "pending" || item.status === "sending") {
+      target.pendingRetrying += 1
+      target.actionable += 1
+      target.total += 1
+    }
+  }
+
+  const ordered = [byKind.give_welcome, byKind.organizer_welcome] as const
+  return {
+    giveWelcome: byKind.give_welcome,
+    organizerWelcome: byKind.organizer_welcome,
+    byKind,
+    items: ordered,
+    totalSent: byKind.give_welcome.sent + byKind.organizer_welcome.sent,
+    totalPendingRetrying: byKind.give_welcome.pendingRetrying + byKind.organizer_welcome.pendingRetrying,
+    totalDead: byKind.give_welcome.dead + byKind.organizer_welcome.dead,
+    totalActionable: byKind.give_welcome.actionable + byKind.organizer_welcome.actionable,
+  }
+}
+
 export interface AdminEmailFilters {
   view: EmailViewFilter
   kind: string
