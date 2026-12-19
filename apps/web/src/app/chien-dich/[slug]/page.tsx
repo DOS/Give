@@ -70,6 +70,7 @@ import { getMoneyTotals, raisedAmount } from "@/lib/statement"
 import { dbAs, dbService } from "@/lib/supabase"
 import { canEditImpactReport } from "@/lib/transparency"
 import { isTingeeConfigured } from "@/server/channels/tingee/config"
+import { getPublicTingeeRealtimeSummary } from "@/server/channels/tingee/public-copy"
 import { acceptsDonations, paymentAccount } from "@/server/contributions"
 import { listPublicTiers, organizesCampaign } from "@/server/pledges"
 import { buildServerPosterData } from "@/server/viral-sharing"
@@ -366,7 +367,15 @@ export default async function CampaignPage({
   const pitchVideo =
     youtubeMedia.find((m): m is YoutubeMediaRow & { youtube_id: string } => isValidYoutubeId(m.youtube_id)) ?? null
   const canDonate = donationsOpen && account !== null
-  const isRealtimeReconciled = Boolean(account?.tingee_link_mode) && isTingeeConfigured()
+  const realtimeSummary = getPublicTingeeRealtimeSummary()
+  const enabledRealtimeBins = new Set(realtimeSummary.enabledBanks.map((bank) => bank.bankBin))
+  const accountBankBin = typeof account?.bank_bin === "string" ? account.bank_bin.trim() : ""
+  const isRealtimeReconciled =
+    Boolean(account?.tingee_link_mode) &&
+    isTingeeConfigured() &&
+    realtimeSummary.isRealtimeEnabled &&
+    accountBankBin !== "" &&
+    enabledRealtimeBins.has(accountBankBin)
   const ownProject = pledgesOpen && ownCampaign
   const canPledge = pledgesOpen && !ownProject
   // create_donation_plan also needs an end date and the usable account canDonate checked.

@@ -3973,6 +3973,54 @@ describe("CampaignPage realtime (<60s) reconciliation badge (DOS/Give#879)", () 
     const unlinkedHtml = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
     expect(unlinkedHtml).not.toContain("Đối soát tự động")
   })
+
+  it("enforces TINGEE_ENABLED_BANKS BIN filtering and trims account.bank_bin fail-closed (DOS/Give#943)", async () => {
+    setupTransparencySummary()
+    vi.stubEnv("TINGEE_CLIENT_ID", "client-test")
+    vi.stubEnv("TINGEE_SECRET_TOKEN", "secret-test")
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+
+    const renderWithAccount = async (bankBin: string, linkMode: "va" | "real_account" = "va") => {
+      state.serviceCalls.length = 0
+      state.serviceHandler = (call) => {
+        if (call.target === "rpc:payment_account") {
+          return {
+            data: {
+              channel: "bank",
+              bank_bin: bankBin,
+              account_number: "9988776655",
+              account_name: "QUY BAN MAY",
+              tingee_va_account_number: linkMode === "va" ? "VA9988776655" : null,
+              tingee_link_mode: linkMode,
+            },
+          }
+        }
+        return undefined
+      }
+      const html = await renderPageHtml(await CampaignPage({ params: Promise.resolve({ slug: SLUG }) }))
+      expect(state.serviceCalls.map((c) => c.target)).toEqual(["rpc:payment_account"])
+      return parseDoc(html)
+    }
+
+    // Enabled BIN with surrounding whitespace -> trimmed & shows <60s badge with zero extra DB calls
+    const trimmedDoc = await renderWithAccount(" 970416 ", "va")
+    expect(trimmedDoc.querySelector("[data-realtime-reconcile-badge]")?.textContent).toBe("Đối soát tự động <60 giây")
+
+    // BIN excluded from TINGEE_ENABLED_BANKS subset (MB 970422) -> fails closed even with active tingee_link_mode
+    const excludedSubsetDoc = await renderWithAccount("970422", "va")
+    expect(excludedSubsetDoc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(excludedSubsetDoc.body.textContent).not.toContain("Đối soát tự động")
+
+    // Whitespace-only bank_bin -> fails closed
+    const blankBinDoc = await renderWithAccount("   ", "va")
+    expect(blankBinDoc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+
+    // Non-linkable bank (Techcombank 970407) even under default TINGEE_ENABLED_BANKS -> fails closed
+    vi.stubEnv("TINGEE_ENABLED_BANKS", "")
+    const techcombankDoc = await renderWithAccount("970407", "real_account")
+    expect(techcombankDoc.querySelector("[data-realtime-reconcile-badge]")).toBeNull()
+    expect(techcombankDoc.body.textContent).not.toContain("Đối soát tự động")
+  })
 })
 
 describe("CampaignPage StretchGoalProgressCard (DOS/Give#895)", () => {

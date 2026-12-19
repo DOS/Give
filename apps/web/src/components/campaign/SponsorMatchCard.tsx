@@ -281,6 +281,22 @@ function SponsorMatchCalculator({
   )
 }
 
+function isReconciledFulfilledMatch(match: PublicCampaignSponsorMatch): boolean {
+  return (
+    match.status === "fulfilled" &&
+    typeof match.verified_amount_vnd === "number" &&
+    Number.isFinite(match.verified_amount_vnd)
+  )
+}
+
+function isOpenActiveMatch(match: PublicCampaignSponsorMatch): boolean {
+  return match.status === "active" && match.remaining_cap_vnd > 0
+}
+
+function isExhaustedActiveMatch(match: PublicCampaignSponsorMatch): boolean {
+  return match.status === "active" && !isOpenActiveMatch(match)
+}
+
 function PrimarySponsorMatchBody({
   match,
   campaignSlug,
@@ -296,12 +312,21 @@ function PrimarySponsorMatchBody({
   const ratioLabel = formatSponsorMatchRatio(match.ratio_num, match.ratio_den)
   const safeWebsite = sanitizeSponsorExternalUrl(match.sponsor_website_url)
   const statementUrl = statementHref(campaignSlug, "all")
-  const isFulfilled = match.status === "fulfilled"
+  const isReconciledFulfilled = isReconciledFulfilledMatch(match)
+  const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledFulfilled
+  const isOpenActive = isOpenActiveMatch(match)
+  const isExhaustedActive = isExhaustedActiveMatch(match)
   const capPercent = progressPercent(match.matched_commitment_vnd, match.match_cap_vnd)
+  const safeRemainingCapVnd = match.remaining_cap_vnd > 0 ? match.remaining_cap_vnd : 0
   const transferDateIso = match.settlement_booked_at ?? match.fulfilled_at
-  const verifiedAmount = match.verified_amount_vnd ?? 0
-  const verifiedDiffersFromCap =
-    isFulfilled && match.verified_amount_vnd !== null && verifiedAmount !== match.match_cap_vnd
+  const verifiedAmount = isReconciledFulfilled ? (match.verified_amount_vnd as number) : 0
+  const verifiedDiffersFromCap = isReconciledFulfilled && verifiedAmount !== match.match_cap_vnd
+  const primaryBadgeTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : statusMeta.tone
+  const primaryBadgeLabel = isExhaustedActive
+    ? "Đã chạm trần đối ứng"
+    : isUnreconciledFulfilled
+      ? "Chờ đối soát"
+      : statusMeta.label
 
   return (
     <div>
@@ -310,15 +335,19 @@ function PrimarySponsorMatchBody({
           <SponsorAvatar name={match.sponsor_name} logoUrl={match.sponsor_logo_url} size="md" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              {isFulfilled ? (
+              {isReconciledFulfilled ? (
                 <span data-sponsor-verified-badge>
                   <Badge tone="brand" icon={<CheckBadgeIcon width={14} height={14} />}>
                     Đã đối soát sao kê ngân hàng
                   </Badge>
                 </span>
               ) : (
-                <Badge tone={statusMeta.tone} icon={<SparkIcon width={14} height={14} />}>
-                  {statusMeta.label}
+                <Badge
+                  data-sponsor-status-badge
+                  tone={primaryBadgeTone}
+                  icon={isOpenActive ? <SparkIcon width={14} height={14} /> : undefined}
+                >
+                  {primaryBadgeLabel}
                 </Badge>
               )}
             </div>
@@ -350,7 +379,7 @@ function PrimarySponsorMatchBody({
         )}
       </div>
 
-      {isFulfilled ? (
+      {isReconciledFulfilled ? (
         <div data-sponsor-match-fulfilled className="mt-4 space-y-4 border-t border-border pt-4">
           <dl className="grid gap-3 sm:grid-cols-3">
             <div className="min-w-0 rounded-md bg-surface p-3">
@@ -398,8 +427,19 @@ function PrimarySponsorMatchBody({
         <div className="mt-4 border-t border-border pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
             <span className="font-medium text-fg tabular-nums">
-              Cam kết đối ứng tạm tính:{" "}
-              <span className="font-bold text-primary">{formatVnd(match.matched_commitment_vnd)}</span>
+              {isExhaustedActive
+                ? "Đã chạm trần cam kết đối ứng:"
+                : isUnreconciledFulfilled
+                  ? "Cam kết đối ứng chờ đối soát:"
+                  : "Cam kết đối ứng tạm tính:"}{" "}
+              <span
+                className={clsx(
+                  "font-bold",
+                  isExhaustedActive ? "text-fg" : isUnreconciledFulfilled ? "text-warning" : "text-primary"
+                )}
+              >
+                {formatVnd(match.matched_commitment_vnd)}
+              </span>
             </span>
             <span className="text-muted tabular-nums">
               Hạn mức tối đa <span className="font-semibold text-fg">{formatVnd(match.match_cap_vnd)}</span> (
@@ -420,22 +460,45 @@ function PrimarySponsorMatchBody({
                 {formatVnd(match.eligible_community_vnd)}
               </dd>
             </div>
-            <div className="min-w-0">
-              <dt className="text-sm font-medium text-muted">Hạn mức đối ứng còn lại</dt>
-              <dd className="mt-1 text-base font-bold text-primary tabular-nums">
-                {formatVnd(match.remaining_cap_vnd)}
-              </dd>
-            </div>
+            {isUnreconciledFulfilled ? (
+              <div className="min-w-0">
+                <dt className="text-sm font-medium text-muted">Trạng thái đối soát</dt>
+                <dd className="mt-1 text-base font-bold text-warning">Chờ khớp sao kê</dd>
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <dt className="text-sm font-medium text-muted">Hạn mức đối ứng còn lại</dt>
+                <dd
+                  className={clsx(
+                    "mt-1 text-base font-bold tabular-nums",
+                    isExhaustedActive ? "text-muted" : "text-primary"
+                  )}
+                >
+                  {formatVnd(safeRemainingCapVnd)}
+                </dd>
+              </div>
+            )}
           </dl>
 
-          {match.status === "active" && match.remaining_cap_vnd > 0 && (
-            <SponsorMatchCalculator match={match} canDonate={canDonate} ambassadorRef={ambassadorRef} />
+          {isOpenActive && <SponsorMatchCalculator match={match} canDonate={canDonate} ambassadorRef={ambassadorRef} />}
+
+          {isExhaustedActive && (
+            <p data-sponsor-cap-exhausted-note className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
+              Đợt tài trợ đối ứng này đã chạm trần hạn mức (còn lại {formatVnd(0)}), nên các đóng góp mới sẽ không phát
+              sinh thêm đối ứng {ratioLabel} cho đợt này. Doanh nghiệp sẽ chuyển khoản trực tiếp vào tài khoản nhận của
+              chiến dịch để đối soát sao kê công khai.
+            </p>
           )}
 
-          {match.status === "active" && match.remaining_cap_vnd === 0 && (
-            <p className="mt-4 rounded-md bg-surface px-3 py-3 text-sm text-muted">
-              Hạn mức cam kết đối ứng cho đợt này đã đạt 100%. Doanh nghiệp sẽ chuyển khoản trực tiếp vào tài khoản nhận
-              của chiến dịch để đối soát sao kê công khai.
+          {isUnreconciledFulfilled && (
+            <p
+              data-sponsor-awaiting-reconciliation-note
+              className="mt-4 rounded-md bg-warning-soft px-3 py-3 text-sm text-fg"
+            >
+              <span className="font-semibold text-warning">Chờ đối soát sao kê ngân hàng:</span> Đợt tài trợ đối ứng đã
+              hoàn tất ghi nhận cam kết{" "}
+              <span className="font-semibold tabular-nums">{formatVnd(match.matched_commitment_vnd)}</span> và đang chờ
+              khớp bút toán thực chuyển trên sao kê công khai.
             </p>
           )}
 
@@ -457,9 +520,12 @@ function PrimarySponsorMatchBody({
  * Public Corporate Sponsor Matching card for `/chien-dich/[slug]` (DOS/Give#490).
  *
  * Shows the active/primary corporate matching round (with interactive 1:1 impact
- * calculator when `active` and `remaining_cap_vnd > 0`, strict zero-custody
- * disclosure for non-fulfilled rounds, and bank-verified reconciliation details
- * for fulfilled rounds) plus a compact history list when multiple rounds exist.
+ * calculator when `active` and `remaining_cap_vnd > 0`, neutral cap-exhausted
+ * status when `active` with `remaining_cap_vnd <= 0`, strict zero-custody
+ * disclosure for non-reconciled rounds including unreconciled `fulfilled` rows
+ * with `verified_amount_vnd === null`, and bank-verified reconciliation details
+ * only for reconciled `fulfilled` rounds) plus a compact history list when
+ * multiple rounds exist.
  */
 export function SponsorMatchCard({
   matches,
@@ -479,6 +545,7 @@ export function SponsorMatchCard({
 
   const statementUrl = statementHref(campaignSlug, "all")
   const effectiveRef = ambassadorRef !== undefined ? ambassadorRef : refCode
+  const primaryIsReconciled = isReconciledFulfilledMatch(primary)
 
   return (
     <section
@@ -501,12 +568,25 @@ export function SponsorMatchCard({
             {others.map((round) => {
               const meta = sponsorMatchStatusMeta(round.status)
               const safeWebsite = sanitizeSponsorExternalUrl(round.sponsor_website_url)
-              const isRoundFulfilled = round.status === "fulfilled"
+              const isRoundReconciled = isReconciledFulfilledMatch(round)
+              const isRoundUnreconciledFulfilled = round.status === "fulfilled" && !isRoundReconciled
+              const isRoundExhaustedActive = isExhaustedActiveMatch(round)
+              const roundBadgeTone = isRoundExhaustedActive
+                ? "neutral"
+                : isRoundUnreconciledFulfilled
+                  ? "warning"
+                  : meta.tone
+              const roundBadgeLabel = isRoundExhaustedActive
+                ? "Đã chạm trần đối ứng"
+                : isRoundUnreconciledFulfilled
+                  ? "Chờ đối soát"
+                  : meta.shortLabel
               const transferIso = round.settlement_booked_at ?? round.fulfilled_at
-              const verified = round.verified_amount_vnd ?? 0
+              const verified = isRoundReconciled ? (round.verified_amount_vnd as number) : 0
               return (
                 <li
                   key={round.id}
+                  data-sponsor-other-round={round.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface p-3 text-sm"
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -525,14 +605,32 @@ export function SponsorMatchCard({
                         ) : (
                           <span className="font-semibold text-fg">{round.sponsor_name}</span>
                         )}
-                        <Badge tone={meta.tone}>{meta.shortLabel}</Badge>
+                        <Badge
+                          data-sponsor-other-badge
+                          tone={roundBadgeTone}
+                          className={isRoundExhaustedActive ? "border border-border" : undefined}
+                        >
+                          {roundBadgeLabel}
+                        </Badge>
                       </div>
                       <p className="mt-1 text-sm text-muted tabular-nums">
-                        {isRoundFulfilled ? (
+                        {isRoundReconciled ? (
                           <>
                             Thực chuyển sao kê: <span className="font-semibold text-fg">{formatVnd(verified)}</span>
                             {verified !== round.match_cap_vnd && ` (hạn mức ${formatVnd(round.match_cap_vnd)})`}
                             {transferIso && ` · Ngày ${formatDate(transferIso)}`}
+                          </>
+                        ) : isRoundUnreconciledFulfilled ? (
+                          <>
+                            Cam kết chờ đối soát:{" "}
+                            <span className="font-semibold text-fg">{formatVnd(round.matched_commitment_vnd)}</span> /{" "}
+                            {formatVnd(round.match_cap_vnd)} (chờ khớp sao kê, chưa cộng vào sổ cái)
+                          </>
+                        ) : isRoundExhaustedActive ? (
+                          <>
+                            Đã chạm trần cam kết:{" "}
+                            <span className="font-semibold text-fg">{formatVnd(round.matched_commitment_vnd)}</span> /{" "}
+                            {formatVnd(round.match_cap_vnd)} (còn lại {formatVnd(0)}, chưa cộng vào sổ cái)
                           </>
                         ) : (
                           <>
@@ -545,7 +643,7 @@ export function SponsorMatchCard({
                     </div>
                   </div>
 
-                  {isRoundFulfilled && (
+                  {isRoundReconciled && (
                     <Link href={statementUrl} className="inline-flex min-h-11 shrink-0 items-center text-sm link">
                       Xem sao kê →
                     </Link>
@@ -554,10 +652,10 @@ export function SponsorMatchCard({
               )
             })}
           </ul>
-          {others.some((round) => round.status === "fulfilled") && primary.status !== "fulfilled" && (
+          {others.some(isReconciledFulfilledMatch) && !primaryIsReconciled && (
             <p className="mt-3 text-sm text-muted">{SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE}</p>
           )}
-          {others.some((round) => round.status !== "fulfilled") && primary.status === "fulfilled" && (
+          {others.some((round) => !isReconciledFulfilledMatch(round)) && primaryIsReconciled && (
             <p className="mt-3 text-sm text-muted">{SPONSOR_ZERO_CUSTODY_DISCLOSURE}</p>
           )}
         </div>

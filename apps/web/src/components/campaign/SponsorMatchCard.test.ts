@@ -399,4 +399,190 @@ describe("SponsorMatchCard (DOS/Give#490)", () => {
     const rejectedRefCta = rejectedRefEl.querySelector<HTMLAnchorElement>("[data-sponsor-match-calculator] a")!
     expect(rejectedRefCta.getAttribute("href")).toBe("?amount=200000#ung-ho")
   })
+
+  it("renders neutral cap-exhausted badge and hides calculator/CTA when active round has remaining_cap_vnd <= 0 (DOS/Give#944)", () => {
+    for (const remainingCap of [0, -100_000]) {
+      const html = renderToStaticMarkup(
+        createElement(SponsorMatchCard, {
+          matches: [
+            matchFixture({
+              status: "active",
+              match_cap_vnd: 50_000_000,
+              eligible_community_vnd: 50_000_000,
+              matched_commitment_vnd: 50_000_000,
+              remaining_cap_vnd: remainingCap,
+            }),
+          ],
+          campaignSlug: SLUG,
+          canDonate: true,
+        })
+      ).replace(/\u00a0/g, " ")
+      const doc = new DOMParser().parseFromString(html, "text/html")
+
+      const badge = doc.querySelector("[data-sponsor-status-badge]")
+      expect(badge?.textContent?.trim()).toBe("Đã chạm trần đối ứng")
+      expect(badge?.className).toContain("bg-surface")
+      expect(badge?.className).toContain("text-muted")
+      expect(badge?.className).not.toContain("bg-primary-soft")
+
+      expect(doc.body.textContent).not.toContain("Đang tài trợ đối ứng 1:1")
+      expect(doc.body.textContent).not.toContain("Đang mở đối ứng")
+      expect(doc.body.textContent).not.toContain("Ủng hộ ngay để kích hoạt đối ứng")
+      expect(doc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+      expect(doc.querySelector("[data-sponsor-verified-badge]")).toBeNull()
+      expect(doc.querySelector("[data-sponsor-cap-exhausted-note]")?.textContent).toContain("đã chạm trần hạn mức")
+      expect(doc.querySelector("[data-sponsor-cap-exhausted-note]")?.textContent).toContain("0 ₫")
+      expect(doc.querySelector("[data-sponsor-zero-custody-disclosure]")?.textContent).toContain(
+        SPONSOR_ZERO_CUSTODY_DISCLOSURE
+      )
+      expect(html).not.toMatch(
+        /\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/
+      )
+    }
+  })
+
+  it("renders warning 'Chờ đối soát' badge and matched_commitment_vnd for unreconciled fulfilled rounds with verified_amount_vnd === null (DOS/Give#944)", () => {
+    const html = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [
+          matchFixture({
+            status: "fulfilled",
+            match_cap_vnd: 30_000_000,
+            eligible_community_vnd: 15_000_000,
+            matched_commitment_vnd: 15_000_000,
+            remaining_cap_vnd: 15_000_000,
+            verified_amount_vnd: null,
+            fulfilled_at: "2026-12-05T10:00:00.000Z",
+            settlement_booked_at: null,
+          }),
+        ],
+        campaignSlug: SLUG,
+        canDonate: true,
+      })
+    ).replace(/\u00a0/g, " ")
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    const badge = doc.querySelector("[data-sponsor-status-badge]")
+    expect(badge?.textContent?.trim()).toBe("Chờ đối soát")
+    expect(badge?.className).toContain("bg-warning-soft")
+    expect(badge?.className).toContain("text-warning")
+
+    expect(doc.querySelector("[data-sponsor-verified-badge]")).toBeNull()
+    expect(doc.querySelector("[data-sponsor-match-fulfilled]")).toBeNull()
+    expect(doc.querySelector("[data-sponsor-match-calculator]")).toBeNull()
+    expect(doc.body.textContent).not.toContain("Đã đối soát sao kê ngân hàng")
+    expect(doc.body.textContent).not.toContain("Số tiền thực chuyển qua sao kê")
+    expect(doc.body.textContent).toContain("15.000.000 ₫")
+    expect(doc.body.textContent).toContain("Chờ khớp sao kê")
+    expect(doc.querySelector("[data-sponsor-awaiting-reconciliation-note]")?.textContent).toContain("15.000.000 ₫")
+    expect(doc.querySelector("[data-sponsor-zero-custody-disclosure]")?.textContent).toContain(
+      SPONSOR_ZERO_CUSTODY_DISCLOSURE
+    )
+    expect(html).not.toMatch(/\b(?:bg|text|border)-(?:white|black|gray|slate|zinc|neutral|stone|emerald|green|orange)-/)
+  })
+
+  it("handles mixed [exhaustedActive, openActive] plus unreconciled fulfilled in others list truthfully (DOS/Give#944)", () => {
+    const html = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [
+          matchFixture({
+            id: "exhausted-round",
+            sponsor_name: "Công ty Đợt Một Hết Trần",
+            status: "active",
+            match_cap_vnd: 40_000_000,
+            eligible_community_vnd: 40_000_000,
+            matched_commitment_vnd: 40_000_000,
+            remaining_cap_vnd: 0,
+          }),
+          matchFixture({
+            id: "open-round",
+            sponsor_name: "Tập đoàn Đợt Hai Đang Mở",
+            status: "active",
+            match_cap_vnd: 30_000_000,
+            eligible_community_vnd: 10_000_000,
+            matched_commitment_vnd: 10_000_000,
+            remaining_cap_vnd: 20_000_000,
+          }),
+          matchFixture({
+            id: "unreconciled-round",
+            sponsor_name: "Quỹ Chờ Đối Soát",
+            status: "fulfilled",
+            match_cap_vnd: 25_000_000,
+            eligible_community_vnd: 18_000_000,
+            matched_commitment_vnd: 18_000_000,
+            remaining_cap_vnd: 7_000_000,
+            verified_amount_vnd: null,
+          }),
+        ],
+        campaignSlug: SLUG,
+        canDonate: true,
+      })
+    ).replace(/\u00a0/g, " ")
+    const doc = new DOMParser().parseFromString(html, "text/html")
+
+    // Primary picks open active round with live calculator
+    expect(doc.querySelector("#sponsor-match-heading")?.textContent).toBe("Tập đoàn Đợt Hai Đang Mở")
+    expect(doc.querySelector("[data-sponsor-status-badge]")?.textContent?.trim()).toBe("Đang tài trợ đối ứng 1:1")
+    expect(doc.querySelector("[data-sponsor-match-calculator]")).not.toBeNull()
+
+    // Exhausted active secondary row shows neutral "Đã chạm trần đối ứng" (never "Đang mở đối ứng")
+    const exhaustedRow = doc.querySelector('[data-sponsor-other-round="exhausted-round"]')
+    expect(exhaustedRow).not.toBeNull()
+    const exhaustedBadge = exhaustedRow?.querySelector("[data-sponsor-other-badge]")
+    expect(exhaustedBadge?.textContent?.trim()).toBe("Đã chạm trần đối ứng")
+    expect(exhaustedBadge?.className).toContain("bg-surface")
+    expect(exhaustedBadge?.className).toContain("text-muted")
+    expect(exhaustedBadge?.className).toContain("border-border")
+    expect(exhaustedRow?.textContent).toContain("40.000.000 ₫")
+    expect(exhaustedRow?.textContent).not.toContain("Đang mở đối ứng")
+    expect(exhaustedRow?.querySelector('a[href*="/sao-ke"]')).toBeNull()
+
+    // Unreconciled fulfilled secondary row shows warning "Chờ đối soát" with matched_commitment_vnd and no statement link
+    const unreconciledRow = doc.querySelector('[data-sponsor-other-round="unreconciled-round"]')
+    expect(unreconciledRow).not.toBeNull()
+    const unreconciledBadge = unreconciledRow?.querySelector("[data-sponsor-other-badge]")
+    expect(unreconciledBadge?.textContent?.trim()).toBe("Chờ đối soát")
+    expect(unreconciledBadge?.className).toContain("bg-warning-soft")
+    expect(unreconciledBadge?.className).toContain("text-warning")
+    expect(unreconciledRow?.textContent).toContain("18.000.000 ₫")
+    expect(unreconciledRow?.textContent).not.toContain("Đã đối soát")
+    expect(unreconciledRow?.textContent).not.toContain("Thực chuyển sao kê")
+    expect(unreconciledRow?.querySelector('a[href*="/sao-ke"]')).toBeNull()
+
+    // No reconciled round exists at all -> non-double-count verified note must NOT appear
+    expect(doc.body.textContent).not.toContain(SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE)
+  })
+
+  it("shows zero-custody disclosure in others footer when primary is reconciled fulfilled and secondary is unreconciled fulfilled (DOS/Give#944)", () => {
+    const html = renderToStaticMarkup(
+      createElement(SponsorMatchCard, {
+        matches: [
+          matchFixture({
+            id: "reconciled-primary",
+            sponsor_name: "Tập đoàn Đã Đối Soát",
+            status: "fulfilled",
+            match_cap_vnd: 50_000_000,
+            verified_amount_vnd: 50_000_000,
+            remaining_cap_vnd: 0,
+            settlement_booked_at: "2026-12-01T08:00:00.000Z",
+          }),
+          matchFixture({
+            id: "unreconciled-secondary",
+            sponsor_name: "Quỹ Chờ Khớp Sao Kê",
+            status: "fulfilled",
+            match_cap_vnd: 20_000_000,
+            matched_commitment_vnd: 12_000_000,
+            remaining_cap_vnd: 8_000_000,
+            verified_amount_vnd: null,
+          }),
+        ],
+        campaignSlug: SLUG,
+      })
+    ).replace(/\u00a0/g, " ")
+
+    expect(html).toContain("data-sponsor-verified-badge")
+    expect(html).toContain(SPONSOR_VERIFIED_NON_DOUBLE_COUNT_NOTE)
+    expect(html).toContain(SPONSOR_ZERO_CUSTODY_DISCLOSURE)
+    expect(html).toContain("12.000.000 ₫")
+  })
 })

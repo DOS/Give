@@ -112,10 +112,11 @@ interface CsrCertificateData {
  * - Exact `BigInt` VND arithmetic via `parseNonNegativeBigInt` / `formatVndBigInt`.
  * - Strictly separates bank-reconciled settled sponsor transfers
  *   (`status === "fulfilled" && verified_amount_vnd !== null`) from open
- *   accruing rounds (`active`/`paused`) and closed awaiting-transfer rounds
- *   (`closed_pending_transfer`) — never conflating unverified promises with
- *   reconciled bank inflows and never double-counting sponsor inflows into
- *   community totals.
+ *   accruing rounds (`active`/`paused` with `remaining_cap_vnd > 0`) and
+ *   exhausted/closed awaiting-transfer rounds (`active`/`paused` with
+ *   `remaining_cap_vnd <= 0`, `closed_pending_transfer`, or unreconciled
+ *   `fulfilled`) — never conflating unverified promises with reconciled bank
+ *   inflows and never double-counting sponsor inflows into community totals.
  * - Sets `robots: { index: false, follow: false }` so printable certificate URLs
  *   never compete with canonical campaign pages in search indexes.
  */
@@ -171,7 +172,9 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     const matchedCommitment = parseNonNegativeBigInt(match.matched_commitment_vnd)
     const remainingCap = parseNonNegativeBigInt(match.remaining_cap_vnd)
     const isReconciledSettled = match.status === "fulfilled" && match.verified_amount_vnd !== null
-    const isAccruingOpen = match.status === "active" || match.status === "paused"
+    const isAccruingOpen = (match.status === "active" || match.status === "paused") && remainingCap > 0n
+    const isExhaustedActive = match.status === "active" && !isAccruingOpen
+    const isUnreconciledFulfilled = match.status === "fulfilled" && !isReconciledSettled
     const verifiedSettled = isReconciledSettled ? parseNonNegativeBigInt(match.verified_amount_vnd) : null
     const rawEligible = isReconciledSettled
       ? (match.eligible_at_fulfillment_vnd ?? match.eligible_community_vnd)
@@ -202,9 +205,12 @@ const loadCertificateData = cache(async (slug: string): Promise<CsrCertificateDa
     }
 
     const baseStatusMeta = sponsorMatchStatusMeta(match.status)
-    const statusLabel =
-      match.status === "fulfilled" && !isReconciledSettled ? "Chờ đối soát" : baseStatusMeta.shortLabel
-    const statusTone = match.status === "fulfilled" && !isReconciledSettled ? "warning" : baseStatusMeta.tone
+    const statusLabel = isExhaustedActive
+      ? "Đã chạm trần đối ứng"
+      : isUnreconciledFulfilled
+        ? "Chờ đối soát"
+        : baseStatusMeta.shortLabel
+    const statusTone = isExhaustedActive ? "neutral" : isUnreconciledFulfilled ? "warning" : baseStatusMeta.tone
     const startText = formatDate(match.starts_at)
     const endText = match.ends_at ? formatDate(match.ends_at) : "Đến khi hết hạn mức"
     const reconciledIso = match.settlement_booked_at ?? match.fulfilled_at
@@ -814,7 +820,16 @@ export default async function CsrImpactCertificatePage({ params }: { params: Pro
                         Còn lại <span className="whitespace-nowrap">{formatVndBigInt(row.remainingCapVnd)}</span>
                       </p>
                     ) : !row.isReconciledSettled ? (
-                      <p className="mt-0.5 text-sm whitespace-normal text-muted print:text-xs">Đã chốt đợt</p>
+                      <p className="mt-0.5 text-sm whitespace-normal text-muted print:text-xs">
+                        {row.status === "active" || row.status === "paused" ? (
+                          <>
+                            Đã chạm trần (còn lại{" "}
+                            <span className="whitespace-nowrap">{formatVndBigInt(row.remainingCapVnd)}</span>)
+                          </>
+                        ) : (
+                          "Đã chốt đợt"
+                        )}
+                      </p>
                     ) : null}
                   </TableCell>
 

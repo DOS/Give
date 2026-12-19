@@ -12,6 +12,56 @@ they reach Production with a separate, approved promotion of DOS.Me `main`.
 
 ## Unreleased (dev)
 
+### Give v56 (2026-12-19)
+
+Changes on `dev` since Give v55 (`619b3097`, Tingee `TINGEE_ENABLED_BANKS` BIN
+enforcement in `public-status.ts` + 4-state workbench `CampaignReadinessCard`
+differentiation & `/donations/[code]` lookup guard, `/doanh-nghiep` CSR showcase
+exhausted-cap & unreconciled-fulfilled badge alignment + `BigInt` totals &
+open-active-first ordering, Give Back empty-ledger CTA/copy &
+`encodeURIComponent(slug)` on `/chien-dich/[slug]/sao-ke`, and Give v55 LIVE
+docs sync — pure app-layer & docs release, zero database migrations, zero new
+required environment variables, `6,783/6,783` Vitest tests across `579` files):
+
+- Enforce `TINGEE_ENABLED_BANKS` BIN Check in `public-status.ts`, 4-State
+  Workbench `CampaignReadinessCard` & `/donations/[code]` Lookup Guard (`#934` /
+  `#941`, `c7640f65`): updates `listRealtimeCampaignIds` and
+  `hasCampaignRealtimeReconcile` (`public-status.ts`) to select
+  `receiving_account_id, bank_bin` and verify `bank_bin` against runtime
+  `getPublicTingeeRealtimeSummary()` / `enabledBankBins` (failing closed on
+  Safe Mode, missing, or excluded BINs); extends `loadEditorAccounts`
+  (`campaign-account.ts`) to return the highest-priority display link
+  (`active` > `pending` > recent `failed`, passing only `active` links to
+  `BoundAccountVietQrPreviewCard`) and updates `/me/campaigns/[id]` +
+  `CampaignReadinessCard.tsx` to differentiate 4 owner-only reconciliation
+  states (`realtime`, `realtime_pending`, `statement_upgradeable`,
+  `statement_only`) using `isBankEligibleForRealtime` & `isRealtimePending`
+  while preserving caller-authenticated `dbAs()` and strict `#264` co-organizer
+  isolation; and guards the `/donations/[code]/page.tsx` realtime lookup to
+  `isTingeeConfigured() && isPublicCampaign && (open || received)`
+  (`6,783/6,783` Vitest tests across `579` files).
+- Align `/doanh-nghiep` CSR Showcase Badges, `BigInt` Totals & Open-Active-First
+  Ordering (`#935` / `#940`, `717a67cb`): updates `CsrShowcaseCampaignCard`
+  (`/doanh-nghiep/page.tsx`) to render a neutral `"Đã chạm trần đối ứng"` badge
+  for cap-exhausted active rounds (`remaining_cap_vnd <= 0`) and a warning
+  `"Chờ đối soát"` badge + `matched_commitment_vnd` progress fallback for
+  unreconciled `fulfilled` rows (`verified_amount_vnd === null`); converts
+  `computePublicCsrShowcase` (`sponsor-matching.ts`) monetary aggregates to
+  `BigInt` via `safeNonNegativeInt`; and updates `partitionSponsorMatches` &
+  showcase sorting (`matchDisplayPriority`) to rank open active rounds
+  (`remaining_cap_vnd > 0`) ahead of exhausted active, `paused`,
+  `closed_pending_transfer`, and `fulfilled`.
+- Tailor `/chien-dich/[slug]/sao-ke` Empty-Ledger CTA & Copy for Give Back and
+  Encode Slug (`#936` / `#939`, `363bcebd`): differentiates Give Back (`back`)
+  empty-ledger CTA (`"Về trang dự án để đồng hành →"`) and explanatory copy
+  (target-met VietQR collection in `<60s` vs organizer statement upload) from
+  charity (`give`) campaigns, and wraps the empty-state link with
+  `encodeURIComponent(campaign.slug)`.
+- Give v55 LIVE Docs Sync (`#937` / `#938`, `9961b464`): syncs `CHANGELOG.md`,
+  `docs/Platform-Roadmap.md`, and `docs/Give-Technical-Design.md` (Section 7)
+  through Give v55 (`PR #933`, `699a23b7`) LIVE on Production
+  (`https://give.vn`).
+
 ### Give v55 (2026-12-19)
 
 Changes on `dev` since Give v54 (`56433127`, Safe-Mode-aware `<60s` status &
@@ -5542,3 +5592,26 @@ tự động <60 giây"` trust badges on `/chien-dich`, `/chien-dich/[slug]`, an
   guidance in `CampaignReadinessCard` on `/me/campaigns/[id]` (owners via
   `dbAs()`, strict `#264` co-organizer isolation preserved) (`#925` /
   `PR #932`, `619b3097`).
+
+- **Give v56 (`#934`–`#937`, Tingee Runtime BIN Check & 4-State Workbench
+  Readiness, `/doanh-nghiep` CSR Badge & `BigInt` Alignment, Give Back
+  Empty-Ledger UX, and Give v55 LIVE Docs Sync):** Give `main` merged `dev`
+  through `PR #942` (merge commit `d3640e7cb823505bca6d5b9e39544a30a7409076`,
+  `dev` `c7640f65`, Vercel Production deployment
+  `dpl_3tpyDderecAKbzDZUfGddsmjACf5` at
+  `https://give-aporuyes1-metados.vercel.app` in `sin1`, `● Ready`, zero new
+  database migrations — `DOS/DOS.Me` `main` `3f60a6ae` unchanged, zero new
+  required environment variables, `$0` Vercel AI Gateway spend, `6,783/6,783`
+  Vitest tests across `579` files, verified live on `https://give.vn`,
+  `2026-12-19`; rollback target Give v55 `dpl_2tKaSce42UwBej9SKs8mBVHajVMA` /
+  `699a23b7`), deploying Give v55 LIVE docs sync (`#937` / `PR #938`,
+  `9961b464`), `/doanh-nghiep` `CsrShowcaseCampaignCard` exhausted-cap
+  (`"Đã chạm trần đối ứng"`) & unreconciled-fulfilled (`"Chờ đối soát"`) badge
+  alignment, `BigInt` showcase totals, and `partitionSponsorMatches`
+  open-active-first ordering (`#935` / `PR #940`, `717a67cb`), Give Back
+  empty-ledger CTA/copy & `encodeURIComponent(slug)` on
+  `/chien-dich/[slug]/sao-ke` (`#936` / `PR #939`, `363bcebd`), and Tingee
+  `TINGEE_ENABLED_BANKS` BIN verification in `public-status.ts`, 4-state
+  owner-only `CampaignReadinessCard` differentiation (strict `#264`
+  co-organizer isolation, `active`-only QR preview), and `/donations/[code]`
+  lookup guard (`#934` / `PR #941`, `c7640f65`).

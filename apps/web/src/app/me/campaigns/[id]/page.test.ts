@@ -3124,4 +3124,191 @@ describe("EditCampaignPage Safe-Mode <60s reconciliation status in #lan-toa & Ca
       vi.unstubAllEnvs()
     }
   })
+
+  it("trims bank_bin, cross-checks boundTingeeLink.bank_bin, and omits readinessReconciliationHint for crypto accounts (DOS/Give#943)", async () => {
+    const setupOwner = ({
+      status,
+      account,
+      link,
+    }: {
+      status: "draft" | "live"
+      account: Record<string, unknown>
+      link?: Record<string, unknown>[]
+    }) => {
+      state.calls.length = 0
+      state.serviceCalls.length = 0
+      state.handler = (call) => {
+        if (call.target === "rpc:managed_campaigns") {
+          return {
+            data: {
+              ...campaignRow(status, "give"),
+              ends_at: "2030-12-31T00:00:00.000Z",
+              payments_stopped_at: null,
+            },
+          }
+        }
+        if (call.target === "public_campaigns") return { data: publicTotals() }
+        if (call.target === "categories") return { data: [] }
+        if (call.target === "campaign_milestones") return { data: [] }
+        if (call.target === "campaign_updates") return { data: [] }
+        if (call.target === "receiving_accounts") return { data: [account] }
+        if (call.target === "organizers") {
+          return { data: { legal_name: "Nguyễn Thị Đào", verification_status: "verified" } }
+        }
+        if (call.target === "bank_transactions") return { data: [] }
+        if (call.target === "account_swap_requests") return { data: [] }
+        if (call.target === "campaign_status_events") return { data: [] }
+        if (call.target === "tingee_links") return { data: link ?? [] }
+        return undefined
+      }
+    }
+
+    try {
+      vi.stubEnv("TINGEE_CLIENT_ID", "test-client")
+      vi.stubEnv("TINGEE_SECRET_TOKEN", "test-secret")
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416")
+
+      // 1. Untrimmed bank_bin on bound account + active link -> trimmed cleanly and treated as <60s ready
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount(" 970416 ")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: " 970416 ", status: "active" }),
+      })
+      const trimmedDraftDoc = new Window().document
+      trimmedDraftDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(trimmedDraftDoc.querySelector('#readiness [data-readiness-reconciliation-hint="realtime"]')).not.toBeNull()
+      expect(trimmedDraftDoc.querySelector("#readiness [data-realtime-reconcile-badge]")?.textContent).toContain(
+        "Đối soát tự động <60 giây"
+      )
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 2. Whitespace-only bound bank_bin -> fails closed to statement_only
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount("   ")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: "970416", status: "active" }),
+      })
+      const blankBoundBinDoc = new Window().document
+      blankBoundBinDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(
+        blankBoundBinDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_only"]')
+      ).not.toBeNull()
+      expect(blankBoundBinDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 3. Mismatched/excluded boundTingeeLink.bank_bin (bound is 970416, link is 970422) -> fails closed on draft & live
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount("970416")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: "970422", status: "active" }),
+      })
+      const mismatchedExcludedDraftDoc = new Window().document
+      mismatchedExcludedDraftDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(mismatchedExcludedDraftDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(
+        mismatchedExcludedDraftDoc.querySelector(
+          '#readiness [data-readiness-reconciliation-hint="statement_upgradeable"]'
+        )
+      ).not.toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      setupOwner({
+        status: "live",
+        account: { ...verifiedBoundAccount("970416")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: "970422", status: "active" }),
+      })
+      const mismatchedExcludedLiveDoc = new Window().document
+      mismatchedExcludedLiveDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(mismatchedExcludedLiveDoc.querySelector("section#lan-toa [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 3b. Mismatched boundTingeeLink.bank_bin even when both BINs are enabled, and pending link with mismatched BIN -> fail closed
+      vi.stubEnv("TINGEE_ENABLED_BANKS", "970416,970422")
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount("970416")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: "970422", status: "active" }),
+      })
+      const mismatchedEnabledDoc = new Window().document
+      mismatchedEnabledDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(mismatchedEnabledDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(
+        mismatchedEnabledDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_upgradeable"]')
+      ).not.toBeNull()
+
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount("970416")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: "970422", status: "pending" }),
+      })
+      const mismatchedPendingDoc = new Window().document
+      mismatchedPendingDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(
+        mismatchedPendingDoc.querySelector('#readiness [data-readiness-reconciliation-hint="realtime_pending"]')
+      ).toBeNull()
+      expect(
+        mismatchedPendingDoc.querySelector('#readiness [data-readiness-reconciliation-hint="statement_upgradeable"]')
+      ).not.toBeNull()
+
+      // 3c. Blank or missing boundTingeeLink.bank_bin -> fails closed (matches public-status.ts)
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount("970416")[0] },
+        link: tingeeLinkRow("acc-1", { bankBin: "   ", status: "active" }),
+      })
+      const blankLinkBinDoc = new Window().document
+      blankLinkBinDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(blankLinkBinDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+
+      setupOwner({
+        status: "draft",
+        account: { ...verifiedBoundAccount("970416")[0] },
+        link: [{ ...tingeeLinkRow("acc-1", { bankBin: "970416", status: "active" })[0], bank_bin: null }],
+      })
+      const nullLinkBinDoc = new Window().document
+      nullLinkBinDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(nullLinkBinDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(state.serviceCalls).toHaveLength(0)
+
+      // 4. Usable verified crypto account -> omits readinessReconciliationHint completely (no 47-bank hint)
+      setupOwner({
+        status: "draft",
+        account: {
+          ...verifiedBoundAccount("970416")[0],
+          channel: "crypto",
+          bank_bin: null,
+          account_number: null,
+          account_name: null,
+        },
+        link: [],
+      })
+      const cryptoDraftDoc = new Window().document
+      cryptoDraftDoc.body.innerHTML = renderToStaticMarkup(
+        await EditCampaignPage({ params: Promise.resolve({ id: CAMPAIGN }) })
+      )
+      expect(cryptoDraftDoc.querySelector("#readiness")).not.toBeNull()
+      expect(cryptoDraftDoc.querySelector("#readiness [data-readiness-reconciliation-hint]")).toBeNull()
+      expect(cryptoDraftDoc.querySelector("#readiness [data-realtime-reconcile-badge]")).toBeNull()
+      expect(cryptoDraftDoc.querySelector("#readiness")?.textContent).not.toContain("47 ngân hàng")
+      expect(state.serviceCalls).toHaveLength(0)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

@@ -464,19 +464,32 @@ export default async function EditCampaignPage({
     targetAmountVnd: String(m.target_amount),
     description: m.description ?? null,
   }))
+  const boundBankBin = typeof accounts?.bound?.bank_bin === "string" ? accounts.bound.bank_bin.trim() : ""
   const isOwnerAccountBankEligible =
     isOwner &&
     isRealtimeEnabled &&
     accounts?.bound != null &&
     accounts.boundUnusable === null &&
     accounts.bound.channel !== "crypto" &&
-    accounts.bound.bank_bin != null &&
-    enabledRealtimeBins.has(accounts.bound.bank_bin)
-  const isOwnerAccountRealtimeReady = isOwnerAccountBankEligible && accounts?.boundTingeeLink?.status === "active"
-  const isOwnerAccountRealtimePending = isOwnerAccountBankEligible && accounts?.boundTingeeLink?.status === "pending"
+    boundBankBin !== "" &&
+    enabledRealtimeBins.has(boundBankBin)
+  const boundTingeeLinkBankBin =
+    typeof accounts?.boundTingeeLink?.bank_bin === "string" ? accounts.boundTingeeLink.bank_bin.trim() : ""
+  const isBoundTingeeLinkBankEnabled =
+    boundTingeeLinkBankBin !== "" &&
+    boundTingeeLinkBankBin === boundBankBin &&
+    enabledRealtimeBins.has(boundTingeeLinkBankBin)
+  const isOwnerAccountRealtimeReady =
+    isOwnerAccountBankEligible && accounts?.boundTingeeLink?.status === "active" && isBoundTingeeLinkBankEnabled
+  const isOwnerAccountRealtimePending =
+    isOwnerAccountBankEligible && accounts?.boundTingeeLink?.status === "pending" && isBoundTingeeLinkBankEnabled
   const isRealtimeReconciled = isOwner ? isOwnerAccountRealtimeReady : editorPublicRealtimeReconciled
   const readinessReconciliationHint =
-    isOwner && editable && accounts?.bound != null && accounts.boundUnusable === null
+    isOwner &&
+    editable &&
+    accounts?.bound != null &&
+    accounts.boundUnusable === null &&
+    accounts.bound.channel !== "crypto"
       ? {
           isRealtimeEnabled,
           isAccountRealtimeReady: isOwnerAccountRealtimeReady,
