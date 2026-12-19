@@ -242,6 +242,10 @@ function buildSummaryJsonContent(
   return `${JSON.stringify(payload, null, 2)}\n`
 }
 
+function isReconciledSettledSponsorMatch(match: DossierSponsorMatch): boolean {
+  return match.isFulfilled && match.status === "fulfilled" && match.verifiedAmountVnd !== null
+}
+
 function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatch[]): string[] {
   const lines: string[] = ["## 3. Tài trợ đối ứng từ doanh nghiệp", ""]
   if (sponsorMatches.length === 0) {
@@ -249,20 +253,20 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
     return lines
   }
 
-  const fulfilled = sponsorMatches.filter((match) => match.isFulfilled)
-  const open = sponsorMatches.filter((match) => !match.isFulfilled)
+  const fulfilled = sponsorMatches.filter(isReconciledSettledSponsorMatch)
+  const open = sponsorMatches.filter((match) => !isReconciledSettledSponsorMatch(match))
+  const hasAccruingOpen = open.some(
+    (match) => (match.status === "active" || match.status === "paused") && match.remainingCapVnd > 0
+  )
 
-  lines.push("### Đã giải ngân vào tài khoản chiến dịch", "")
+  lines.push("### Đã đối soát sao kê ngân hàng", "")
   if (fulfilled.length === 0) {
-    lines.push("Chưa có khoản tài trợ đối ứng nào hoàn tất giải ngân.", "")
+    lines.push("Chưa có khoản tài trợ đối ứng nào hoàn tất đối soát sao kê.", "")
   } else {
     lines.push("| Đơn vị tài trợ | Tỷ lệ | Hạn mức | Đã xác nhận vào tài khoản | Ngày ghi nhận | Trạng thái |")
     lines.push("| --- | --- | --- | --- | --- | --- |")
     for (const match of fulfilled) {
-      const verified =
-        match.verifiedAmountVnd !== null
-          ? formatVndBigInt(parseNonNegativeBigInt(match.verifiedAmountVnd))
-          : formatVndBigInt(parseNonNegativeBigInt(match.matchedCommitmentVnd))
+      const verified = formatVndBigInt(parseNonNegativeBigInt(match.verifiedAmountVnd))
       const name = match.sponsorTagline
         ? `${escapeMarkdownCell(match.sponsorName)} (${escapeMarkdownCell(match.sponsorTagline)})`
         : escapeMarkdownCell(match.sponsorName)
@@ -273,9 +277,14 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
     lines.push("")
   }
 
-  lines.push("### Đang mở / Chưa hoàn tất giải ngân", "")
+  lines.push(
+    open.length > 0 && !hasAccruingOpen
+      ? "### Chờ chuyển khoản / Chờ đối soát sao kê"
+      : "### Đang mở / Chờ chuyển khoản & đối soát",
+    ""
+  )
   if (open.length === 0) {
-    lines.push("Không có khoản tài trợ đối ứng nào đang mở.", "")
+    lines.push("Không có khoản tài trợ đối ứng nào đang mở hoặc chờ đối soát.", "")
   } else {
     lines.push(
       "| Đơn vị tài trợ | Tỷ lệ | Hạn mức | Cộng đồng hợp lệ | Cam kết đối ứng | Hạn mức còn lại | Thời hạn | Trạng thái |"
@@ -286,8 +295,14 @@ function renderSponsorMatchesSection(sponsorMatches: readonly DossierSponsorMatc
         ? `${escapeMarkdownCell(match.sponsorName)} (${escapeMarkdownCell(match.sponsorTagline)})`
         : escapeMarkdownCell(match.sponsorName)
       const period = match.endsAtText ? `${match.startsAtText} – ${match.endsAtText}` : `Từ ${match.startsAtText}`
+      const safeStatusLabel =
+        match.status === "fulfilled" && match.verifiedAmountVnd === null
+          ? "Chờ đối soát"
+          : match.status === "active" && match.remainingCapVnd <= 0
+            ? "Đã chạm trần đối ứng"
+            : match.statusLabel
       lines.push(
-        `| ${name} | ${match.ratioNum}:${match.ratioDen} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchCapVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.eligibleCommunityVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchedCommitmentVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.remainingCapVnd))} | ${escapeMarkdownCell(period)} | ${escapeMarkdownCell(match.statusLabel)} |`
+        `| ${name} | ${match.ratioNum}:${match.ratioDen} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchCapVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.eligibleCommunityVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.matchedCommitmentVnd))} | ${formatVndBigInt(parseNonNegativeBigInt(match.remainingCapVnd))} | ${escapeMarkdownCell(period)} | ${escapeMarkdownCell(safeStatusLabel)} |`
       )
     }
     lines.push("")

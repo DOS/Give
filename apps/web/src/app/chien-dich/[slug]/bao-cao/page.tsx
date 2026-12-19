@@ -139,8 +139,15 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
   const hasUnexplainedOut =
     caveats.hasUnexplainedOut || bigIntLedger.unexplainedOutCount > 0 || bigIntLedger.unexplainedOutVnd > 0n
   const showUnexplainedWarning = hasUnexplainedOut || caveats.hasUnexplainedInbound
-  const fulfilledSponsorMatches = dossier.sponsorMatches.filter((m) => m.isFulfilled)
-  const openSponsorMatches = dossier.sponsorMatches.filter((m) => !m.isFulfilled)
+  const fulfilledSponsorMatches = dossier.sponsorMatches.filter(
+    (m) => m.isFulfilled && m.status === "fulfilled" && m.verifiedAmountVnd !== null
+  )
+  const openSponsorMatches = dossier.sponsorMatches.filter(
+    (m) => !(m.isFulfilled && m.status === "fulfilled" && m.verifiedAmountVnd !== null)
+  )
+  const hasAccruingOpenSponsorMatch = openSponsorMatches.some(
+    (m) => (m.status === "active" || m.status === "paused") && m.remainingCapVnd > 0
+  )
 
   const explainedPercentText =
     bigIntLedger.disbursementsExplainedPercent !== null ? `${bigIntLedger.disbursementsExplainedPercent}%` : "Chưa chi"
@@ -664,7 +671,11 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     </TableHeader>
                     <TableBody className="tabular-nums">
                       {fulfilledSponsorMatches.map((match) => (
-                        <TableRow key={match.id}>
+                        <TableRow
+                          key={match.id}
+                          data-dossier-sponsor-row={match.id}
+                          data-dossier-sponsor-status={match.status}
+                        >
                           <TableCell className="px-0 py-3 pr-4 font-medium">{match.sponsorName}</TableCell>
                           <TableCell numeric className="px-0 py-3 pr-4 text-muted">
                             {formatVnd(match.matchCapVnd)}
@@ -692,9 +703,17 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
 
               {openSponsorMatches.length > 0 && (
                 <div data-dossier-sponsor-open className="space-y-3">
-                  <h4 className="text-sm font-semibold text-fg">Đang mở / chờ chuyển khoản</h4>
+                  <h4 className="text-sm font-semibold text-fg">
+                    {hasAccruingOpenSponsorMatch
+                      ? "Đang mở / chờ chuyển khoản & đối soát"
+                      : "Chờ chuyển khoản / đối soát sao kê"}
+                  </h4>
                   <Table
-                    regionLabel="Bảng tài trợ đối ứng doanh nghiệp đang mở hoặc chờ chuyển khoản"
+                    regionLabel={
+                      hasAccruingOpenSponsorMatch
+                        ? "Bảng tài trợ đối ứng doanh nghiệp đang mở hoặc chờ đối soát sao kê"
+                        : "Bảng tài trợ đối ứng doanh nghiệp chờ chuyển khoản hoặc đối soát sao kê"
+                    }
                     wrapperClassName="decree93-table-wrap"
                     scrollHint
                     className="border-collapse"
@@ -713,9 +732,34 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     </TableHeader>
                     <TableBody className="tabular-nums">
                       {openSponsorMatches.map((match) => (
-                        <TableRow key={match.id}>
+                        <TableRow
+                          key={match.id}
+                          data-dossier-sponsor-row={match.id}
+                          data-dossier-sponsor-status={match.status}
+                        >
                           <TableCell className="px-0 py-3 pr-4 font-medium">{match.sponsorName}</TableCell>
-                          <TableCell className="px-0 py-3 pr-4 text-muted">{match.statusLabel}</TableCell>
+                          <TableCell className="px-0 py-3 pr-4">
+                            <Badge
+                              tone={match.statusTone}
+                              data-dossier-sponsor-status-badge
+                              className={clsx(
+                                "[print-color-adjust:exact] print:h-auto print:py-0.5 print:whitespace-normal",
+                                match.isExhaustedActive && "border border-border"
+                              )}
+                            >
+                              {match.statusLabel}
+                            </Badge>
+                            {match.isExhaustedActive && (
+                              <p className="mt-1 text-xs text-muted">
+                                Hạn mức đối ứng còn lại {formatVnd(0)} · chờ doanh nghiệp chuyển khoản
+                              </p>
+                            )}
+                            {match.isUnreconciledFulfilled && (
+                              <p className="mt-1 text-xs text-muted">
+                                Đang chờ khớp bút toán thực chuyển trên sao kê công khai
+                              </p>
+                            )}
+                          </TableCell>
                           <TableCell numeric className="px-0 py-3 pr-4 text-muted">
                             {formatVnd(match.matchCapVnd)}
                           </TableCell>
