@@ -1526,6 +1526,12 @@ describe("dosclaw-client", () => {
           body: { type: "error", error: { type: TEST_AGENT_API_KEY } },
           expected: { status: "error", httpStatus: 401 },
         },
+        {
+          // Embedded secret prefix in error.type must also be stripped
+          status: 401,
+          body: { type: "error", error: { type: `invalid_key:${TEST_AGENT_API_KEY}` } },
+          expected: { status: "error", httpStatus: 401 },
+        },
       ]
 
       for (const tc of cases) {
@@ -1544,6 +1550,58 @@ describe("dosclaw-client", () => {
         expect(JSON.stringify(result)).not.toContain(TEST_AGENT_API_KEY)
         expect(JSON.stringify(result)).not.toContain("dos_ag_")
       }
+    })
+
+    it("canonicalizes uppercase DOSCLAW_AGENT_ID UUIDs to lowercase in config and outgoing URLs", async () => {
+      const upperUuid = "33333333-3333-4333-8333-3333333333AA"
+      const lowerUuid = upperUuid.toLowerCase()
+
+      const parsed = parseDosClawConfig(makeAgentApiKeyEnv({ DOSCLAW_AGENT_ID: upperUuid }))
+      expect(parsed).toEqual({
+        authMode: "agent_api_key",
+        baseUrl: DEFAULT_DOSCLAW_API_BASE_URL,
+        agentApiKey: TEST_AGENT_API_KEY,
+        agentId: lowerUuid,
+      })
+
+      // Even if a caller constructs a config manually with uppercase UUID, outgoing URL is canonical lowercase
+      const mockFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        new Response(JSON.stringify({ type: "session", id: "ses_upper_uuid", agent_id: lowerUuid }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      const res = await createDosClawSession(makeAgentApiKeyConfig({ agentId: upperUuid }), {
+        fetchImpl: mockFetch,
+      })
+      expect(res).toEqual({ status: "ok", sessionId: "ses_upper_uuid" })
+      expect(mockFetch.mock.calls[0]?.[0]).toBe(`https://api.dos.ai/v1/agent/${lowerUuid}/sessions`)
+    })
+
+    it("rejects Unicode control, format, private-use, and line/paragraph separator characters in member", async () => {
+      const neverFetch = vi.fn<typeof fetch>()
+      for (const badMember of ["user\u0085next", "user\u200dzwj", "user\u202ertl", "user\ue000pua", "user\u2028sep"]) {
+        const res = await createDosClawSession(makeAgentApiKeyConfig(), {
+          member: badMember,
+          fetchImpl: neverFetch,
+        })
+        expect(res).toEqual({ status: "error", code: "invalid_member" })
+      }
+      expect(neverFetch).not.toHaveBeenCalled()
+    })
+
+    it("diagnoseDosClawReadiness allows omitted DOSCLAW_API_BASE_URL in app_oauth mode (defaults to https://api.dos.ai)", () => {
+      const env = makeValidEnv({ GIVE_ASSISTANT_SESSION_SECRET: VALID_SESSION_SECRET })
+      delete env.DOSCLAW_API_BASE_URL
+      expect(diagnoseDosClawReadiness(env)).toEqual({
+        mode: "dosclaw",
+        authMode: "app_oauth",
+        ready: true,
+        sessionSecretReady: true,
+        missing: [],
+        invalid: [],
+        zeroAiGatewaySpend: true,
+      })
     })
   })
 })

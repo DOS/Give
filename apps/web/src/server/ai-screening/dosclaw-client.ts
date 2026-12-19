@@ -29,7 +29,8 @@ const SESSION_ID_RE = /^ses_[A-Za-z0-9._:-]+$/
 const AGENT_API_KEY_RE = /^dos_ag_[0-9a-f]{16}_[0-9a-f]{48}$/
 const AGENT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SAFE_ERROR_CODE_RE = /^[A-Za-z0-9._:-]{1,128}$/
-const SECRET_PREFIX_RE = /^(?:dos_ag_|dos_sk_|dos_mk_)/i
+const SECRET_PREFIX_RE = /(?:dos_ag_|dos_sk_|dos_mk_)/i
+const DISALLOWED_MEMBER_UNICODE_RE = /[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}]/u
 
 export type DosClawAuthMode = "agent_api_key" | "app_oauth"
 export type DosClawReadinessAuthMode = DosClawAuthMode | "unconfigured"
@@ -353,7 +354,7 @@ export function parseDosClawConfig(
       authMode: "agent_api_key",
       baseUrl,
       agentApiKey,
-      agentId,
+      agentId: agentId.toLowerCase(),
     }
   }
 
@@ -438,9 +439,7 @@ export function diagnoseDosClawReadiness(
   } else if (hasAnyAppOAuthVar) {
     authMode = "app_oauth"
 
-    if (!rawBaseUrl) {
-      missing.push("DOSCLAW_API_BASE_URL")
-    } else if (!resolveDosClawBaseUrl(rawBaseUrl)) {
+    if (rawBaseUrl && !resolveDosClawBaseUrl(rawBaseUrl)) {
       invalid.push("DOSCLAW_API_BASE_URL")
     }
 
@@ -570,7 +569,9 @@ function normalizeOptionalMember(rawMember?: string): { valid: true; value?: str
   if (rawMember === undefined) return { valid: true }
   const trimmed = rawMember.trim()
   if (!trimmed) return { valid: true }
-  if (hasAsciiControlChars(trimmed) || trimmed.length > 256) return { valid: false }
+  if (hasAsciiControlChars(trimmed) || DISALLOWED_MEMBER_UNICODE_RE.test(trimmed) || trimmed.length > 256) {
+    return { valid: false }
+  }
   return { valid: true, value: trimmed }
 }
 
@@ -583,6 +584,7 @@ function normalizeDirectAgentUser(member: string | undefined): string | undefine
 function resolveAgentPathSegment(config: DosClawConfig): string | null {
   if (config.authMode === "agent_api_key") {
     if (!isValidDosClawAgentUuid(config.agentId)) return null
+    return encodeDosClawPathSegment(config.agentId.trim().toLowerCase())
   }
   return encodeDosClawPathSegment(config.agentId)
 }
