@@ -876,4 +876,218 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(doc.querySelector("[data-dossier-reconciliation-warning]")?.textContent).toContain("cần đối chiếu bổ sung")
     expect(doc.querySelector("[data-dossier-excluded-non-vnd-warning]")?.textContent).toContain("1 giao dịch tiền ra")
   })
+
+  it("aligns exhausted active and unreconciled fulfilled CSR badges & placement with /doanh-nghiep and /doi-ung (DOS/Give#950)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "sm-reconciled",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Tập đoàn Đã Đối Soát",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 25_000_000,
+              starts_at: "2026-10-01T00:00:00.000Z",
+              ends_at: "2026-10-15T00:00:00.000Z",
+              status: "fulfilled",
+              eligible_community_vnd: 25_000_000,
+              matched_commitment_vnd: 25_000_000,
+              remaining_cap_vnd: 0,
+              verified_amount_vnd: 25_000_000,
+              eligible_at_fulfillment_vnd: 25_000_000,
+              fulfilled_at: "2026-10-18T08:00:00.000Z",
+              settlement_booked_at: "2026-10-17T08:00:00.000Z",
+            },
+            {
+              id: "sm-unreconciled",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Chờ Đối Soát",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 40_000_000,
+              starts_at: "2026-10-20T00:00:00.000Z",
+              ends_at: "2026-10-31T00:00:00.000Z",
+              status: "fulfilled",
+              eligible_community_vnd: 32_000_000,
+              matched_commitment_vnd: 32_000_000,
+              remaining_cap_vnd: 8_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: "2026-11-02T09:00:00.000Z",
+              settlement_booked_at: "2026-11-01T09:00:00.000Z",
+            },
+            {
+              id: "sm-exhausted",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Chạm Trần",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 30_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 45_000_000,
+              matched_commitment_vnd: 30_000_000,
+              remaining_cap_vnd: 0,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+            {
+              id: "sm-open-active",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Đang Mở",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 20_000_000,
+              starts_at: "2026-11-10T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 8_000_000,
+              matched_commitment_vnd: 8_000_000,
+              remaining_cap_vnd: 12_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    // Only the bank-reconciled fulfilled round appears in the verified settled table
+    const fulfilledBlock = doc.querySelector("[data-dossier-sponsor-fulfilled]")
+    expect(fulfilledBlock?.textContent).toContain("Tập đoàn Đã Đối Soát")
+    expect(fulfilledBlock?.textContent).toContain("17/10/2026")
+    expect(fulfilledBlock?.textContent).not.toContain("Công ty Chờ Đối Soát")
+    expect(fulfilledBlock?.textContent).not.toContain("Công ty Chạm Trần")
+    expect(fulfilledBlock?.textContent).not.toContain("01/11/2026")
+
+    const openBlock = doc.querySelector("[data-dossier-sponsor-open]")
+    expect(openBlock).not.toBeNull()
+    expect(openBlock?.querySelector("h4")?.textContent).toBe("Đang mở / chờ chuyển khoản & đối soát")
+
+    // Unreconciled fulfilled: warning badge "Chờ đối soát" + matchedCommitmentVnd (never "Đã đối soát" or 0 ₫ settled)
+    const unreconciledRow = openBlock?.querySelector('[data-dossier-sponsor-row="sm-unreconciled"]')
+    expect(unreconciledRow).not.toBeNull()
+    const unreconciledBadge = unreconciledRow?.querySelector("[data-dossier-sponsor-status-badge]")
+    expect(unreconciledBadge?.textContent?.trim()).toBe("Chờ đối soát")
+    expect(unreconciledBadge?.getAttribute("class")).toContain("bg-warning-soft")
+    expect(unreconciledBadge?.getAttribute("class")).toContain("text-warning")
+    expect(unreconciledRow?.textContent).toContain("32.000.000")
+    expect(unreconciledRow?.textContent).not.toContain("Đã đối soát")
+    expect(unreconciledRow?.textContent).not.toContain("01/11/2026")
+
+    // Exhausted active: neutral badge "Đã chạm trần đối ứng" + exhausted-cap copy (never claiming active open matching)
+    const exhaustedRow = openBlock?.querySelector('[data-dossier-sponsor-row="sm-exhausted"]')
+    expect(exhaustedRow).not.toBeNull()
+    const exhaustedBadge = exhaustedRow?.querySelector("[data-dossier-sponsor-status-badge]")
+    expect(exhaustedBadge?.textContent?.trim()).toBe("Đã chạm trần đối ứng")
+    expect(exhaustedBadge?.getAttribute("class")).toContain("bg-surface")
+    expect(exhaustedBadge?.getAttribute("class")).toContain("text-muted")
+    expect(exhaustedRow?.textContent).toContain("30.000.000")
+    expect(exhaustedRow?.textContent).toContain("Hạn mức đối ứng còn lại")
+    expect(exhaustedRow?.textContent).toContain("đóng góp mới không phát sinh thêm đối ứng")
+    expect(exhaustedRow?.textContent).not.toContain("chờ doanh nghiệp chuyển khoản")
+    expect(exhaustedRow?.textContent).not.toContain("Đang tài trợ đối ứng 1:1")
+
+    // Open active: brand badge "Đang tài trợ đối ứng 1:1"
+    const openActiveRow = openBlock?.querySelector('[data-dossier-sponsor-row="sm-open-active"]')
+    expect(openActiveRow).not.toBeNull()
+    const openActiveBadge = openActiveRow?.querySelector("[data-dossier-sponsor-status-badge]")
+    expect(openActiveBadge?.textContent?.trim()).toBe("Đang tài trợ đối ứng 1:1")
+    expect(openActiveBadge?.getAttribute("class")).toContain("bg-primary-soft")
+    expect(openActiveBadge?.getAttribute("class")).toContain("text-primary")
+    expect(openActiveRow?.textContent).toContain("8.000.000")
+  })
+
+  it("omits verified settled table and avoids active-open heading when only unreconciled fulfilled and exhausted active rounds exist (DOS/Give#950)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "sm-unreconciled-only",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Chờ Khớp Sao Kê",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 15_000_000,
+              starts_at: "2026-10-01T00:00:00.000Z",
+              ends_at: "2026-10-20T00:00:00.000Z",
+              status: "fulfilled",
+              eligible_community_vnd: 12_000_000,
+              matched_commitment_vnd: 12_000_000,
+              remaining_cap_vnd: 3_000_000,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: "2026-10-21T08:00:00.000Z",
+              settlement_booked_at: null,
+            },
+            {
+              id: "sm-exhausted-only",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Đã Chạm Trần",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 20_000_000,
+              starts_at: "2026-10-10T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 25_000_000,
+              matched_commitment_vnd: 20_000_000,
+              remaining_cap_vnd: 0,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    expect(doc.querySelector("[data-dossier-sponsor-fulfilled]")).toBeNull()
+    const openBlock = doc.querySelector("[data-dossier-sponsor-open]")
+    expect(openBlock).not.toBeNull()
+    expect(openBlock?.querySelector("h4")?.textContent).toBe("Chờ chuyển khoản / đối soát sao kê")
+    expect(openBlock?.textContent).not.toContain("Đã đối soát")
+    expect(openBlock?.textContent).not.toContain("Đang mở")
+    expect(openBlock?.textContent).toContain("Chờ đối soát")
+    expect(openBlock?.textContent).toContain("Đã chạm trần đối ứng")
+    expect(openBlock?.textContent).toContain("12.000.000")
+    expect(openBlock?.textContent).toContain("20.000.000")
+  })
 })

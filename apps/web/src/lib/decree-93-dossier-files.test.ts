@@ -823,6 +823,109 @@ describe("buildDecree93DossierFiles — BigInt precision, honesty cap, caveats &
     }
   })
 
+  it("places unreconciled fulfilled and exhausted active sponsor matches in the awaiting section of 02-bao-cao-minh-bach.md (DOS/Give#950)", () => {
+    const dossier = buildDossierFixture({
+      sponsorMatches: [
+        {
+          id: "sm-unreconciled",
+          campaign_id: CAMPAIGN_ID,
+          sponsor_name: "Công ty Chờ Đối Soát",
+          sponsor_tagline: null,
+          sponsor_logo_url: null,
+          sponsor_website_url: null,
+          ratio_num: 1,
+          ratio_den: 1,
+          match_cap_vnd: 40_000_000,
+          starts_at: "2026-10-01T00:00:00.000Z",
+          ends_at: "2026-10-31T00:00:00.000Z",
+          status: "fulfilled",
+          eligible_community_vnd: 28_000_000,
+          matched_commitment_vnd: 28_000_000,
+          remaining_cap_vnd: 12_000_000,
+          verified_amount_vnd: null,
+          eligible_at_fulfillment_vnd: null,
+          fulfilled_at: "2026-11-02T03:00:00.000Z",
+          settlement_booked_at: "2026-11-01T03:00:00.000Z",
+        },
+        {
+          id: "sm-exhausted",
+          campaign_id: CAMPAIGN_ID,
+          sponsor_name: "Tập đoàn Chạm Trần",
+          sponsor_tagline: null,
+          sponsor_logo_url: null,
+          sponsor_website_url: null,
+          ratio_num: 1,
+          ratio_den: 1,
+          match_cap_vnd: 25_000_000,
+          starts_at: "2026-11-01T00:00:00.000Z",
+          ends_at: null,
+          status: "active",
+          eligible_community_vnd: 30_000_000,
+          matched_commitment_vnd: 25_000_000,
+          remaining_cap_vnd: 0,
+          verified_amount_vnd: null,
+          eligible_at_fulfillment_vnd: null,
+          fulfilled_at: null,
+          settlement_booked_at: null,
+        },
+      ],
+    })
+    const bigIntLedger = computeDecree93LedgerBigInt({
+      totals: totalsFixture(),
+      transparency: transparencyFixture(),
+    })
+
+    const files = buildDecree93DossierFiles({
+      dossier,
+      bigIntLedger,
+      reportUrl: REPORT_URL,
+      statementUrl: STATEMENT_URL,
+      statementExport: { exportedRowCount: 10, maxRows: 5000, truncated: false },
+    })
+
+    const reportMd = findFile(files, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)
+    const sponsorSection = reportMd.split("## 3. Tài trợ đối ứng từ doanh nghiệp")[1].split("## 4.")[0]
+
+    expect(sponsorSection).toContain("Chưa có khoản tài trợ đối ứng nào hoàn tất đối soát sao kê.")
+    expect(sponsorSection).toContain("### Chờ chuyển khoản / Chờ đối soát sao kê")
+    expect(sponsorSection).not.toContain("### Đang mở")
+    expect(sponsorSection).toContain(
+      "| Công ty Chờ Đối Soát | 1:1 | 40.000.000\u00a0₫ | 28.000.000\u00a0₫ | 28.000.000\u00a0₫ | 12.000.000\u00a0₫ | 01/10/2026 – 31/10/2026 | Chờ đối soát |"
+    )
+    expect(sponsorSection).toContain(
+      "| Tập đoàn Chạm Trần | 1:1 | 25.000.000\u00a0₫ | 30.000.000\u00a0₫ | 25.000.000\u00a0₫ | 0\u00a0₫ | Từ 01/11/2026 | Đã chạm trần đối ứng |"
+    )
+    expect(sponsorSection).not.toContain("Đã đối soát sao kê |")
+    expect(sponsorSection).not.toContain("Đang tài trợ đối ứng 1:1")
+
+    // Defense-in-depth: even a hand-constructed malformed DossierSponsorMatch with
+    // isFulfilled: true and verifiedAmountVnd: null never renders as bank-verified settled.
+    const malformedDossier = {
+      ...dossier,
+      sponsorMatches: [
+        {
+          ...dossier.sponsorMatches[0],
+          isFulfilled: true,
+          statusLabel: "Đã đối soát sao kê",
+          verifiedAmountVnd: null,
+        },
+      ],
+    }
+    const malformedFiles = buildDecree93DossierFiles({
+      dossier: malformedDossier,
+      bigIntLedger,
+      reportUrl: REPORT_URL,
+      statementUrl: STATEMENT_URL,
+      statementExport: { exportedRowCount: 10, maxRows: 5000, truncated: false },
+    })
+    const malformedSection = findFile(malformedFiles, DECREE_93_DOSSIER_FILES.REPORT_MARKDOWN)
+      .split("## 3. Tài trợ đối ứng từ doanh nghiệp")[1]
+      .split("## 4.")[0]
+    expect(malformedSection).toContain("Chưa có khoản tài trợ đối ứng nào hoàn tất đối soát sao kê.")
+    expect(malformedSection).toContain("| Chờ đối soát |")
+    expect(malformedSection).not.toContain("Đã đối soát sao kê |")
+  })
+
   it("remains 100% client-safe with zero server-only, supabase, or src/server runtime imports", () => {
     const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "decree-93-dossier-files.ts"), "utf8")
     expect(source).not.toMatch(/import\s+["']server-only["']/)

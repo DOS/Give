@@ -17,6 +17,7 @@ import {
   sponsorMatchStatusMeta,
   type PublicCampaignSponsorMatch,
   type PublicSponsorMatchStatus,
+  type SponsorMatchStatusMeta,
 } from "./sponsor-matching"
 import {
   explainedOutAmount,
@@ -184,7 +185,10 @@ export interface DossierSponsorMatch {
   sponsorTagline: string | null
   status: PublicSponsorMatchStatus
   statusLabel: string
+  statusTone: SponsorMatchStatusMeta["tone"]
   isFulfilled: boolean
+  isExhaustedActive: boolean
+  isUnreconciledFulfilled: boolean
   ratioNum: number
   ratioDen: number
   matchCapVnd: number
@@ -280,6 +284,13 @@ export interface BuildCampaignDossierInput {
 function safeNonNegativeInt(value: number | string | null | undefined): number {
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0
+}
+
+/** Nullable bigint/integer parser preserving explicit `0` while returning `null` for nullish/malformed/negative inputs. */
+function safeNullableNonNegativeInt(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
+  return Number.isFinite(n) && n >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n)) : null
 }
 
 function safeSortOrder(value: number | string | null | undefined): number {
@@ -539,22 +550,36 @@ export function buildCampaignDossier(input: BuildCampaignDossierInput): Campaign
   }
 
   const mappedSponsorMatches: DossierSponsorMatch[] = (input.sponsorMatches ?? []).map((match) => {
-    const isFulfilled = match.status === "fulfilled"
     const matchCapVnd = safeNonNegativeInt(match.match_cap_vnd)
     const matchedCommitmentVnd = Math.min(matchCapVnd, safeNonNegativeInt(match.matched_commitment_vnd))
     const remainingCapVnd = Math.min(matchCapVnd, safeNonNegativeInt(match.remaining_cap_vnd))
-    const verifiedAmountVnd =
-      match.verified_amount_vnd !== null && match.verified_amount_vnd !== undefined
-        ? safeNonNegativeInt(match.verified_amount_vnd)
-        : null
+    const rawVerifiedAmountVnd = safeNullableNonNegativeInt(match.verified_amount_vnd)
+    const isFulfilled = match.status === "fulfilled" && rawVerifiedAmountVnd !== null
+    const verifiedAmountVnd = isFulfilled ? rawVerifiedAmountVnd : null
+    const isUnreconciledFulfilled = match.status === "fulfilled" && !isFulfilled
+    const isExhaustedActive = match.status === "active" && remainingCapVnd <= 0
+    const baseStatusMeta = sponsorMatchStatusMeta(match.status)
+    const statusLabel = isUnreconciledFulfilled
+      ? "Chờ đối soát"
+      : isExhaustedActive
+        ? "Đã chạm trần đối ứng"
+        : baseStatusMeta.label
+    const statusTone: SponsorMatchStatusMeta["tone"] = isUnreconciledFulfilled
+      ? "warning"
+      : isExhaustedActive
+        ? "neutral"
+        : baseStatusMeta.tone
     const transferIso = match.settlement_booked_at ?? match.fulfilled_at
     return {
       id: match.id,
       sponsorName: safeTrim(match.sponsor_name) || "Doanh nghiệp tài trợ",
       sponsorTagline: safeTrim(match.sponsor_tagline) || null,
       status: match.status,
-      statusLabel: sponsorMatchStatusMeta(match.status).label,
+      statusLabel,
+      statusTone,
       isFulfilled,
+      isExhaustedActive,
+      isUnreconciledFulfilled,
       ratioNum: match.ratio_num > 0 ? Math.trunc(match.ratio_num) : 1,
       ratioDen: match.ratio_den > 0 ? Math.trunc(match.ratio_den) : 1,
       matchCapVnd,
