@@ -1020,6 +1020,12 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(openActiveBadge?.getAttribute("class")).toContain("bg-primary-soft")
     expect(openActiveBadge?.getAttribute("class")).toContain("text-primary")
     expect(openActiveRow?.textContent).toContain("8.000.000")
+
+    // Unreconciled fulfilled row present -> footnote accurately notes awaiting bank-statement reconciliation (DOS/Give#955)
+    const openNote = doc.querySelector("[data-dossier-sponsor-open-note]")?.textContent?.trim()
+    expect(openNote).toBe(
+      "Cam kết dự kiến hoặc đã ghi nhận chuyển khoản nhưng chưa khớp bút toán sao kê ngân hàng; chưa tính vào phần tài trợ đối ứng đã đối soát."
+    )
   })
 
   it("omits verified settled table and avoids active-open heading when only unreconciled fulfilled and exhausted active rounds exist (DOS/Give#950)", async () => {
@@ -1089,5 +1095,113 @@ describe("CampaignReportPage rendering, caveats, and safety (DOS/Give#417)", () 
     expect(openBlock?.textContent).toContain("Đã chạm trần đối ứng")
     expect(openBlock?.textContent).toContain("12.000.000")
     expect(openBlock?.textContent).toContain("20.000.000")
+    expect(doc.querySelector("[data-dossier-sponsor-open-note]")?.textContent?.trim()).toBe(
+      "Cam kết dự kiến hoặc đã ghi nhận chuyển khoản nhưng chưa khớp bút toán sao kê ngân hàng; chưa tính vào phần tài trợ đối ứng đã đối soát."
+    )
+  })
+
+  it("keeps active badge & standard open-table footnote when active remaining_cap_vnd is null/malformed and no unreconciled fulfilled rows exist (DOS/Give#955)", async () => {
+    const baseHandler = state.anonHandler
+    state.anonHandler = (call) => {
+      if (call.target === "rpc:list_public_campaign_sponsor_matches") {
+        return {
+          data: [
+            {
+              id: "sm-null-remaining",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Null Cap",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 25_000_000,
+              starts_at: "2026-11-01T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 10_000_000,
+              matched_commitment_vnd: 10_000_000,
+              remaining_cap_vnd: null,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+            {
+              id: "sm-null-at-cap",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Null Chạm Mức",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 20_000_000,
+              starts_at: "2026-11-02T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 20_000_000,
+              matched_commitment_vnd: 20_000_000,
+              remaining_cap_vnd: null,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+            {
+              id: "sm-explicit-zero",
+              campaign_id: CAMPAIGN_ID,
+              sponsor_name: "Công ty Chạm Trần Thực",
+              sponsor_tagline: null,
+              sponsor_website_url: null,
+              sponsor_logo_url: null,
+              ratio_num: 1,
+              ratio_den: 1,
+              match_cap_vnd: 15_000_000,
+              starts_at: "2026-11-05T00:00:00.000Z",
+              ends_at: null,
+              status: "active",
+              eligible_community_vnd: 20_000_000,
+              matched_commitment_vnd: 15_000_000,
+              remaining_cap_vnd: 0,
+              verified_amount_vnd: null,
+              eligible_at_fulfillment_vnd: null,
+              fulfilled_at: null,
+              settlement_booked_at: null,
+            },
+          ],
+        }
+      }
+      return baseHandler(call)
+    }
+
+    const html = renderToStaticMarkup(await CampaignReportPage({ params: Promise.resolve({ slug: SLUG }) }))
+    const doc = parseDoc(html)
+
+    const openBlock = doc.querySelector("[data-dossier-sponsor-open]")
+    expect(openBlock).not.toBeNull()
+    expect(openBlock?.querySelector("h4")?.textContent).toBe("Đang mở / chờ chuyển khoản & đối soát")
+
+    // Null remaining_cap_vnd stays active ("Đang tài trợ đối ứng 1:1", brand tone), NOT "Đã chạm trần đối ứng"
+    for (const rowId of ["sm-null-remaining", "sm-null-at-cap"]) {
+      const nullRow = openBlock?.querySelector(`[data-dossier-sponsor-row="${rowId}"]`)
+      const nullBadge = nullRow?.querySelector("[data-dossier-sponsor-status-badge]")
+      expect(nullBadge?.textContent?.trim()).toBe("Đang tài trợ đối ứng 1:1")
+      expect(nullBadge?.getAttribute("class")).toContain("bg-primary-soft")
+      expect(nullRow?.textContent).not.toContain("Đã chạm trần đối ứng")
+      expect(nullRow?.textContent).not.toContain("đóng góp mới không phát sinh thêm đối ứng")
+    }
+
+    // Explicit remaining_cap_vnd: 0 still renders "Đã chạm trần đối ứng" (neutral)
+    const zeroRow = openBlock?.querySelector('[data-dossier-sponsor-row="sm-explicit-zero"]')
+    const zeroBadge = zeroRow?.querySelector("[data-dossier-sponsor-status-badge]")
+    expect(zeroBadge?.textContent?.trim()).toBe("Đã chạm trần đối ứng")
+    expect(zeroBadge?.getAttribute("class")).toContain("bg-surface")
+    expect(zeroRow?.textContent).toContain("đóng góp mới không phát sinh thêm đối ứng")
+
+    // Zero unreconciled fulfilled rows -> preserves original pending open-table footnote
+    expect(doc.querySelector("[data-dossier-sponsor-open-note]")?.textContent?.trim()).toBe(
+      "Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận."
+    )
   })
 })

@@ -39,6 +39,8 @@ export interface PublicCampaignSponsorMatch {
   eligible_community_vnd: number
   matched_commitment_vnd: number
   remaining_cap_vnd: number
+  /** `false` only when the raw RPC `remaining_cap_vnd` was null/malformed (while `remaining_cap_vnd` stays fail-closed `0`). */
+  remaining_cap_known?: boolean
   verified_amount_vnd: number | null
   eligible_at_fulfillment_vnd: number | null
   fulfilled_at: string | null
@@ -174,7 +176,8 @@ function safeNullableNonNegativeInt(value: unknown): number | null {
   const n =
     typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value.trim()) : NaN
   if (!Number.isFinite(n) || n < 0) return null
-  return Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n))
+  // `+ 0` normalizes JavaScript `-0` (e.g. `"-0"`) to `+0`.
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(n) + 0)
 }
 
 function safeRequiredString(value: unknown): string | null {
@@ -415,7 +418,10 @@ export function parsePublicSponsorMatchRow(raw: unknown): PublicCampaignSponsorM
 
   const matchCapVnd = safeNonNegativeInt(row.match_cap_vnd)
   const matchedCommitmentVnd = Math.min(matchCapVnd, safeNonNegativeInt(row.matched_commitment_vnd))
-  const remainingCapVnd = Math.min(matchCapVnd, safeNonNegativeInt(row.remaining_cap_vnd))
+  const rawRemainingCapVnd = safeNullableNonNegativeInt(row.remaining_cap_vnd)
+  // Fail closed to `0` for donor flows whenever the RPC omits or corrupts `remaining_cap_vnd`,
+  // while signaling `remaining_cap_known: false` so dossier views do not falsely label it exhausted.
+  const remainingCapVnd = Math.min(matchCapVnd, rawRemainingCapVnd ?? 0)
 
   return {
     id,
@@ -433,6 +439,7 @@ export function parsePublicSponsorMatchRow(raw: unknown): PublicCampaignSponsorM
     eligible_community_vnd: safeNonNegativeInt(row.eligible_community_vnd),
     matched_commitment_vnd: matchedCommitmentVnd,
     remaining_cap_vnd: remainingCapVnd,
+    ...(rawRemainingCapVnd === null ? { remaining_cap_known: false } : {}),
     verified_amount_vnd: safeNullableNonNegativeInt(row.verified_amount_vnd),
     eligible_at_fulfillment_vnd: safeNullableNonNegativeInt(row.eligible_at_fulfillment_vnd),
     fulfilled_at: safeOptionalString(row.fulfilled_at),

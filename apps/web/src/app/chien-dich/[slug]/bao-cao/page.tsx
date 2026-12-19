@@ -18,7 +18,12 @@ import { siteOrigin } from "@/lib/auth/origin"
 import {
   campaignReportHref,
   DOSSIER_DECREE_REFERENCE,
+  DOSSIER_SPONSOR_OPEN_NOTE_PENDING,
+  DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED,
   isClosingDossierStatus,
+  isExhaustedActiveSponsorMatch,
+  isReconciledSettledSponsorMatch,
+  isUnreconciledFulfilledSponsorMatch,
   type CampaignDossierModel,
 } from "@/lib/campaign-dossier"
 import { csvFilenameSlug } from "@/lib/csv"
@@ -139,13 +144,12 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
   const hasUnexplainedOut =
     caveats.hasUnexplainedOut || bigIntLedger.unexplainedOutCount > 0 || bigIntLedger.unexplainedOutVnd > 0n
   const showUnexplainedWarning = hasUnexplainedOut || caveats.hasUnexplainedInbound
-  const fulfilledSponsorMatches = dossier.sponsorMatches.filter(
-    (m) => m.isFulfilled && m.status === "fulfilled" && m.verifiedAmountVnd !== null
+  const fulfilledSponsorMatches = dossier.sponsorMatches.filter(isReconciledSettledSponsorMatch)
+  const openSponsorMatches = dossier.sponsorMatches.filter((m) => !isReconciledSettledSponsorMatch(m))
+  const hasAccruingOpenSponsorMatch = openSponsorMatches.some(
+    (m) => m.status === "active" && !isExhaustedActiveSponsorMatch(m) && m.remainingCapVnd > 0
   )
-  const openSponsorMatches = dossier.sponsorMatches.filter(
-    (m) => !(m.isFulfilled && m.status === "fulfilled" && m.verifiedAmountVnd !== null)
-  )
-  const hasAccruingOpenSponsorMatch = openSponsorMatches.some((m) => m.status === "active" && m.remainingCapVnd > 0)
+  const hasUnreconciledOpenSponsorMatch = openSponsorMatches.some(isUnreconciledFulfilledSponsorMatch)
 
   const explainedPercentText =
     bigIntLedger.disbursementsExplainedPercent !== null ? `${bigIntLedger.disbursementsExplainedPercent}%` : "Chưa chi"
@@ -773,7 +777,9 @@ export default async function CampaignReportPage({ params }: { params: Promise<{
                     data-dossier-sponsor-open-note
                     className="rounded-md bg-surface p-3 text-sm text-muted [print-color-adjust:exact]"
                   >
-                    Cam kết dự kiến, chưa về tài khoản nhận và chưa tính vào tổng thu chi thực nhận.
+                    {hasUnreconciledOpenSponsorMatch
+                      ? DOSSIER_SPONSOR_OPEN_NOTE_WITH_UNRECONCILED
+                      : DOSSIER_SPONSOR_OPEN_NOTE_PENDING}
                   </p>
                 </div>
               )}
