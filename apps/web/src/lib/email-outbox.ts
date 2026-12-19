@@ -22,6 +22,8 @@ export const OUTBOX_KIND_LABELS: Record<string, string> = {
   plan_ended: "Kế hoạch hằng tháng đã dừng",
   plan_account_swapped: "Thay đổi tài khoản nhận của kế hoạch hằng tháng",
   pledge_account_swapped: "Thay đổi tài khoản nhận của cam kết thanh toán",
+  give_welcome: "Chào mừng thành viên mới",
+  organizer_welcome: "Hướng dẫn người tổ chức mới",
 }
 
 export const OUTBOX_STATUS_LABELS: Record<string, string> = {

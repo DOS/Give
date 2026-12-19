@@ -493,6 +493,93 @@ describe("pledge_account_swapped email (DOS/Give#92)", () => {
   })
 })
 
+describe("renderEmail: onboarding emails (DOS/Give#962)", () => {
+  it("renders give_welcome with zero-custody, 0% fee, <60s/15-bank copy, primary/secondary links, and exact footer", () => {
+    const r = renderEmail(
+      email({
+        kind: "give_welcome",
+        category: "transactional",
+        payload: null,
+        reference_code: null,
+        tracking_token: null,
+        unsubscribe_token: null,
+        stop_token: null,
+      }),
+      ORIGIN
+    )
+    expect(r.subject).toBe("Chào mừng bạn đến với Give.vn")
+    expect(r.text).toContain("Give không giữ tiền")
+    expect(r.text).toContain("0% phí nền tảng")
+    expect(r.text).toContain("sao kê")
+    expect(r.text).toContain("dưới 60 giây")
+    expect(r.text).toContain("15 ngân hàng")
+    expect(r.text).toContain(`Khám phá chiến dịch minh bạch: ${ORIGIN}/chien-dich`)
+    expect(r.text).toContain(`${ORIGIN}/tao-chien-dich`)
+    expect(r.text).toContain(`${ORIGIN}/minh-bach`)
+    expect(r.text).toContain("Bạn nhận email này một lần duy nhất vì bạn vừa đăng nhập lần đầu vào Give.vn.")
+    expect(r.html).toContain(`href="${ORIGIN}/chien-dich"`)
+    expect(r.html).toContain(`href="${ORIGIN}/tao-chien-dich"`)
+    expect(r.html).toContain(`href="${ORIGIN}/minh-bach"`)
+    expect(r.html).not.toMatch(/<img|<link|url\(/i)
+    expect(r.text).not.toContain("gộp")
+    expect(r.html).not.toContain("gộp")
+    expect(r.unsubscribeUrl).toBeNull()
+    expect(r.oneClickUnsubscribeUrl).toBeNull()
+    expect(r.text).not.toContain("Hủy đăng ký")
+  })
+
+  it("renders organizer_welcome with 3-step guide, optional escaped display_name, and exact footer", () => {
+    const withName = renderEmail(
+      email({
+        kind: "organizer_welcome",
+        category: "transactional",
+        payload: { display_name: 'Quỹ <script>alert("x")</script>\r\nÁnh Sáng' },
+        reference_code: null,
+        tracking_token: null,
+        unsubscribe_token: null,
+        stop_token: null,
+      }),
+      ORIGIN
+    )
+    expect(withName.subject).toBe("Hướng dẫn bắt đầu tổ chức chiến dịch trên Give.vn")
+    expect(withName.text).toContain('Xin chào Quỹ <script>alert("x")</script> Ánh Sáng,')
+    expect(withName.html).not.toContain("<script>")
+    expect(withName.html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;")
+    expect(withName.text).toContain("/me/accounts")
+    expect(withName.text).toContain("<60 giây")
+    expect(withName.text).toContain("47 ngân hàng")
+    expect(withName.text).toContain("VietQR")
+    expect(withName.text).toContain("Nghị định 93")
+    expect(withName.text).toContain(`Mở bàn làm việc chiến dịch: ${ORIGIN}/me/campaigns`)
+    expect(withName.text).toContain(`${ORIGIN}/me/accounts`)
+    expect(withName.text).toContain(
+      "Bạn nhận email này một lần duy nhất vì bạn vừa bắt đầu tổ chức chiến dịch trên Give.vn."
+    )
+    expect(withName.html).toContain(`href="${ORIGIN}/me/campaigns"`)
+    expect(withName.html).toContain(`href="${ORIGIN}/me/accounts"`)
+    expect(withName.html).not.toMatch(/<img|<link|url\(/i)
+    expect(withName.text).not.toContain("gộp")
+    expect(withName.html).not.toContain("gộp")
+    expect(withName.unsubscribeUrl).toBeNull()
+    expect(withName.oneClickUnsubscribeUrl).toBeNull()
+
+    const withoutName = renderEmail(
+      email({
+        kind: "organizer_welcome",
+        category: "transactional",
+        payload: { display_name: "   " },
+        reference_code: null,
+        tracking_token: null,
+        unsubscribe_token: null,
+        stop_token: null,
+      }),
+      ORIGIN
+    )
+    expect(withoutName.text).not.toContain("Xin chào")
+    expect(withoutName.text).toContain("Cảm ơn bạn đã bắt đầu hành trình tổ chức chiến dịch minh bạch trên Give.vn.")
+  })
+})
+
 describe("renderEmail", () => {
   it("refuses an unknown kind", () => {
     expect(() => renderEmail(email({ kind: "marketing" }), ORIGIN)).toThrow(EmailRenderError)
