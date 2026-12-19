@@ -386,9 +386,22 @@ export function PublicLaunchStepPreview({
               Xem thử dự án mẫu 60 giây
             </Link>
           </div>
-          <p className="text-sm text-muted">
-            Bạn sẽ đăng nhập an toàn qua DOS.Me và quay lại đúng bản nháp này để hoàn tất hồ sơ người tổ chức.
-          </p>
+          <div className="flex items-start gap-1.5 text-sm text-muted">
+            <p className="max-w-[68ch]">
+              Bạn sẽ đăng nhập an toàn qua DOS.Me và quay lại đúng bản nháp này để hoàn tất hồ sơ người tổ chức.
+            </p>
+            <InfoTip
+              id="public_launch_next_steps_info"
+              variant="info"
+              label="Giải thích trạng thái bản nháp riêng tư và email hướng dẫn 3 bước từ Give.vn"
+              className="mt-0.5 shrink-0"
+            >
+              Chiến dịch mới luôn bắt đầu ở chế độ bản nháp riêng tư (chưa công khai) để bạn hoàn thiện nội dung và gắn
+              tài khoản nhận tiền. Lần đầu tạo chiến dịch hoặc khai báo tài khoản nhận, Give.vn tự động gửi một lần duy
+              nhất email hướng dẫn 3 bước từ Give &lt;no-reply@give.vn&gt; (riêng biệt với email đăng ký tài khoản
+              DOS.ID).
+            </InfoTip>
+          </div>
         </div>
       </form>
     </section>
